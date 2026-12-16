@@ -38,7 +38,7 @@ pub enum Kind {
 pub enum Shape {
     Capture,
     // Live vertex-buffer triangles drawn with the browser's vs and fs.
-    Triangles,
+    Triangles { classic: bool, full_coverage: bool },
     Lines(bool),
     Points,
     Shadow,
@@ -56,6 +56,8 @@ pub fn record_creation() {
 }
 
 pub struct Gpu {
+    /// Set before creating pipelines. The host owns persistence and reuse.
+    pub pipeline_cache: Option<PipelineCache>,
     pub device: Device,
     pub queue: Queue,
     modules: HashMap<&'static str, ShaderModule>,
@@ -257,6 +259,7 @@ impl Gpu {
             mapped_at_creation: false,
         });
         Ok(Self {
+            pipeline_cache: None,
             device,
             queue,
             modules,
@@ -365,7 +368,7 @@ impl Gpu {
             } => {
                 shadow = matches!(shape, Depth | Shadow);
                 let instanced =
-                    retained && (shadow || matches!(shape, Capture | Triangles)) && !alpha;
+                    retained && (shadow || matches!(shape, Capture | Triangles { .. })) && !alpha;
                 groups.extend([
                     Some(&self.frame),
                     Some(if instanced {
@@ -403,7 +406,14 @@ impl Gpu {
                         vert = "vsCapture";
                         frag = "fsCapture";
                     }
-                    Triangles => {
+                    Triangles {
+                        classic,
+                        full_coverage,
+                    } => {
+                        if retained {
+                            constants.push(("classicSurface", classic as u8 as f64));
+                            constants.push(("fullCoverage", full_coverage as u8 as f64));
+                        }
                         attrs = 7;
                         if instanced {
                             vert = "vsLive";
@@ -551,7 +561,7 @@ impl Gpu {
                         },
                     }),
                 multiview_mask: None,
-                cache: None,
+                cache: self.pipeline_cache.as_ref(),
             })
     }
     pub fn compute(&self, module: &'static str, entry: &'static str) -> ComputePipeline {
@@ -576,7 +586,7 @@ impl Gpu {
                         module: &self.modules[module],
                         entry_point: Some(entry),
                         compilation_options: Default::default(),
-                        cache: None,
+                        cache: self.pipeline_cache.as_ref(),
                     })
             })
             .clone()

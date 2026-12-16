@@ -162,7 +162,7 @@ impl Placement {
     // Instanced triangles select placement slots through `instances`.
     fn issue(&self, pass: &mut RenderPass, r: Rect, instances: Range<u32>) {
         match self.shape {
-            Shape::Triangles => {
+            Shape::Triangles { .. } => {
                 pass.set_vertex_buffer(0, Some(self.vb.slice(..)));
                 if let Some(ib) = &self.ib {
                     pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
@@ -181,7 +181,7 @@ impl Placement {
         }
     }
     fn instanced(&self) -> bool {
-        !self.blend && matches!(self.shape, Shape::Capture | Shape::Triangles)
+        !self.blend && matches!(self.shape, Shape::Capture | Shape::Triangles { .. })
     }
 }
 pub struct Cache {
@@ -508,7 +508,14 @@ impl Cache {
         let shape = mesh.shape(&mat.front);
         if self.mode == Mode::Live && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
         {
-            Shape::Triangles
+            Shape::Triangles {
+                classic: mat.classic && it.projectors == 0,
+                full_coverage: !mat.blended(mesh)
+                    && it.info.clip_plane_count == 0
+                    && !mesh.glyph
+                    && mat.front.filled != 0
+                    && mat.front.alpha_mode != X3D_ALPHA_MASK,
+            }
         } else {
             shape
         }
@@ -895,7 +902,7 @@ impl Cache {
                     times.pipelines += 1;
                     times.bindings += 3;
                 }
-                if p.shape != Shape::Triangles {
+                if !matches!(p.shape, Shape::Triangles { .. }) {
                     pass.set_bind_group(3, &p.primitive, &[]);
                 }
                 p.issue(&mut pass, frame.rect, instances.clone());
@@ -937,7 +944,7 @@ impl Cache {
                 pass.set_bind_group(0, &frame.camera.group, &[]);
                 pass.set_bind_group(1, &p.item, &[]);
                 pass.set_bind_group(2, &p.material, &[]);
-                if p.shape != Shape::Triangles {
+                if !matches!(p.shape, Shape::Triangles { .. }) {
                     pass.set_bind_group(3, &p.primitive, &[]);
                 }
                 p.issue(&mut pass, frame.rect, 0..1);
@@ -1264,7 +1271,11 @@ fn live_cave_views() -> Result<()> {
             cache: Cache::new(&g, &scene, &images, Mode::Live, [SIDE; 2], COLOR)?,
         }];
         let live = targets[0].cache.as_ref().expect("expected live rendering");
-        assert!(live.placements.iter().any(|p| p.shape == Shape::Triangles));
+        assert!(
+            live.placements
+                .iter()
+                .any(|p| matches!(p.shape, Shape::Triangles { .. }))
+        );
         for frame in 1..=3 {
             let t = frame as f64 / 90.;
             let head = super::tracked(room, t);
