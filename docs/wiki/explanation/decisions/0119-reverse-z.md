@@ -6,8 +6,8 @@ updated: 2026-12-13
 related:
   - 0113-reference-shadow-maps.md
   - ../../reference/examples/cpu-raster.md
-  - ../../reference/examples/web.md
-  - ../../reference/c-api.md
+  - ../../reference/examples/webgpu.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0119: Reverse Z for reference cameras

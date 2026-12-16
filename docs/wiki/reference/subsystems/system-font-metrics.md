@@ -15,7 +15,7 @@ related:
 
 The host callback in `runtime/extract/FontMetrics.hpp` is available through
 `x3d/sdk.hpp`. C hosts supply it as `x3d_session_options.glyph_handler`
-([C API](../c-api.md#text-glyphs)).
+([C API](../c-api/render-feed.md#text-glyphs)).
 
 ```cpp
 using FontMetrics = std::function<GlyphResult(const FontKey&)>;

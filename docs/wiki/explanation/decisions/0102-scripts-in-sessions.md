@@ -6,7 +6,7 @@ updated: 2026-12-05
 related:
   - ../../reference/runtime-session.md
   - ../../reference/subsystems/system-script.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
   - 0097-script-engine-per-url-entry.md
   - 0101-pending-inline-content.md
 ---
@@ -56,6 +56,6 @@ tick is the same with and without Scripts.
 
 - [RuntimeSession and SessionOptions](../../reference/runtime-session.md#scripts-in-a-session)
 - [Script execution](../../reference/subsystems/system-script.md)
-- [C API](../../reference/c-api.md#scripts)
+- [C API](../../reference/c-api/services.md#scripts)
 - [ADR-0097: One ScriptSystem picks a Script's engine per url entry](0097-script-engine-per-url-entry.md)
 - [ADR-0101: Pending Inline content](0101-pending-inline-content.md)

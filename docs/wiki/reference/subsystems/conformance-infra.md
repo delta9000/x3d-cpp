@@ -36,10 +36,11 @@ The conformance infrastructure joins structural checks, generated-source checks,
   (node exists, extracts, has a System wired) from the generated bindings and
   runtime registry, field data from the 4.1 UOM with the errata overlays,
   scene coverage from `tests/scenes/` and the fields each
-  [spec model](../spec-models.md) decides from `tests/spec_models/`. It joins them with the YAML JUDGMENTS
+  [spec model](../spec-models/index.md) decides from `tests/spec_models/`. It joins them with the YAML JUDGMENTS
   and emits `docs/conformance/model.json`, the
-  [node reference](../nodes/index.md) (one page per component and per node) and
-  the [errata page](../errata.md). These outputs are git-ignored: every wiki
+  [node reference](../nodes/index.md) (one page per component and per node),
+  the [errata page](../errata.md) and the [spec model rules](../spec-models/rules.md)
+  (every model's rules, from `tests/spec_models/`). These outputs are git-ignored: every wiki
   build renders them first (`scripts/mkdocs_hooks.py`), so branches never
   conflict over them.
 - The split prevents judgments from rotting into stale code claims and vice
@@ -69,11 +70,12 @@ The conformance infrastructure joins structural checks, generated-source checks,
 | `docs/conformance/model.json` | Generated machine- and agent-queryable merged conformance model (git-ignored) |
 | `docs/wiki/reference/nodes/` | Generated node reference: index, one page per component and one per node (git-ignored) |
 | `docs/wiki/reference/errata.md` | Generated errata page (git-ignored): UOM corrections, fields the UOM omits, unresolved UOM disagreements, deliberate deviations |
+| `docs/wiki/reference/spec-models/rules.md` | Generated spec model rules (git-ignored): each module's summary, its models and every rule with clause and kind |
 | `docs/conformance/REPORT.md` | Generated structural conformance report (per-version scorecard + residual findings) |
 | `tools/corpus_audit.hpp` | Header-only oracle-free audit engine (invariants + round-trip fidelity) |
 | `tools/corpus_audit.cpp` | CLI binary `x3d_corpus_audit` — directory walk + JSONL output |
 | `tools/corpus_sweep.cpp` | CLI binary `x3d_corpus_sweep` — breadth smoke over the full archive |
-| `scripts/conformance_view.py` | View generator: `generate` (writes model.json, the node reference and the errata page) and `check` (CI gate) |
+| `scripts/conformance_view.py` | View generator: `generate` (writes model.json, the node reference, the errata page and the spec model rules) and `check` (CI gate) |
 | `scripts/mkdocs_hooks.py` | mkdocs `on_pre_build` hook: runs `generate` before every wiki build |
 | `tests/conformance/` | Python pytest suite for the validator, manifests, errata, fidelity, and version resolution |
 
@@ -226,7 +228,7 @@ Check families: `bounds-finite`, `bounds-nonempty`, `transform-finite`, `tick-de
 
 The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and queries the generated bindings, `X3DInterfaceRegistry`, and `runtime/` System registration for FACTS. Field tables come from `parse_x3d_model` with `apply_field_additions_model` and `apply_errata_model` applied, as in `x3d-cpp-gen`, and the `since` column from `VersionFloors`. Scene coverage comes from each `tests/scenes/**/*.yaml` `covers` list and the `DEF.field` references in its `expect` and `inputs`, resolved through the scene's DEFs. Spec model coverage comes from each model's `covers` declaration (`tests.spec_models.field_coverage()`), with event names mapped to their fields. Callers of the view:
 
-- `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference and the errata page.
+- `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference, the errata page and the spec model rules.
 - `mise run conformance-gate` — `conformance_view.py check` — validates the schema and node references and renders every generated file in memory (CI gate, wired into `mise run ci`).
 - `mise run docs` / `mise run docs-build` and CI's strict wiki build — the `scripts/mkdocs_hooks.py` hook runs `generate` before mkdocs collects pages.
 - `scripts/scene_suite.py` — `conformance_view.node_components()` (generated headers + UOM, no `x3d_cpp_gen` import) for its node-name lint.

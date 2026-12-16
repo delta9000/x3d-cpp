@@ -146,7 +146,8 @@ class ProximitySensor(Model):
         "store": Rule("22.3.1", "enabled, center and size hold the last value received."),
         "region-time": Rule(
             "22.4.1", "A change of center or size that moves the box onto or off a still viewer "
-            "enters or leaves at the time of the change: there is no motion to interpolate.",
+            "enters or leaves at the time of the change: there is no motion to interpolate"
+            " (finding PROX-ENTRY-WITHOUT-MOTION).",
             "reading"),
         "disable-pose": Rule(
             "22.4.1", "Whether disabling sends the pose is not stated.", "open"),
@@ -440,7 +441,7 @@ class TransformSensor(Model):
         "target-pose": Rule(
             "22.4.2", "The target's position and orientation are those of its own coordinate "
             "system (its origin and axes) in the sensor's coordinate system, not relative to "
-            "center.", "reading"),
+            "center (finding TS-REGION-FRAME).", "reading"),
         "enter-pose": Rule(
             "22.4.2", "Entering sends position_changed and orientation_changed."),
         "pose": Rule(

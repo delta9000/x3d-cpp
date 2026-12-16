@@ -1,0 +1,260 @@
+---
+title: "C API: render feed"
+summary: "Read placements, meshes, materials, textures, lights, layers and the other per-frame data a renderer draws, plus shader programs, Text glyphs and external geometry, through the C ABI."
+tags: [reference, c-api, sdk, rendering]
+updated: 2026-12-16
+related:
+  - index.md
+  - views.md
+  - ../subsystems/extract.md
+  - ../subsystems/extract-deltas.md
+  - ../subsystems/shaders.md
+  - ../subsystems/system-font-metrics.md
+---
+
+# C API: render feed
+
+## Render feed
+
+`x3d_camera_data.far_limited`, on `x3d_session_camera`, each
+`x3d_layer_data.camera` and each `x3d_rendered_texture_data.camera`, says
+whether `far_plane` clips. Use the camera's own `near_plane` and check
+`far_limited` before using `far_plane` as a clipping distance. A value of 1
+means a positive Viewpoint `farDistance` or, in its absence, a positive
+NavigationInfo `visibilityLimit`. Zero means unlimited even though `far_plane`
+contains a finite hint. The [reference cameras](../../explanation/decisions/0119-reverse-z.md)
+use an infinite perspective projection in this case.
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_snapshot` | Starts a fresh baseline and returns all live placement IDs in `added`. |
+| `x3d_session_snapshot_view`, `x3d_session_delta_view` | Snapshot or delta for a [specified view](views.md#multiple-views). |
+| `x3d_session_delta` | Returns changes from the latest tick. The first call returns a baseline. Repeating the call with no changes returns an empty delta. Switching back from an indexed view replaces the live set. |
+| `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
+| `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. |
+| `x3d_delta_truncated` | 1 when the walk behind the delta stopped at the graph-walk or mesh-vertex budget, so the delta is a partial view ([ADR-0099](../../explanation/decisions/0099-parse-budgets-and-cancellation.md)); 0 otherwise. The delta still applies. |
+| `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
+| `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
+| `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh, unpacking [external geometry](#external-geometry). |
+| `x3d_session_item_mesh_key` | The placement's mesh identity `(source, version)`. Placements with equal keys carry the same mesh, so a host uploads one buffer for every USE. |
+| `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
+| `x3d_session_item_skin` | GPU skinning input fixed by a skin placement's mesh and binding: each vertex's binding source (`X3D_SKIN_KEEP` keeps the mesh value), the corner normals to skin, bind positions and the CSR (joint, weight) influences. `X3D_ERR_ARGUMENT` for a placement without a skin. The header states the formula that reproduces `x3d_session_item_deformed_mesh`. |
+| `x3d_skin_view`, `x3d_skin_free` | Borrow the skin arrays, or release them. |
+| `x3d_session_item_skin_pose` | The current pose, evaluated at the call: the palette, its inverse transpose for normals, humanoid and joint displacer offsets per source (NULL without displacers) and the deformed source positions for bounds and shadow fits. |
+| `x3d_skin_pose_view`, `x3d_skin_pose_free` | Borrow the pose arrays, or release them. |
+| `x3d_session_item_render_target` | Returns 0 for a main-scene placement, or the target key of the RenderedTexture whose scene holds it. |
+| `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
+| `x3d_mesh_texcoord_set` | Borrows texture coordinate set *n* (2 floats per vertex). |
+| `x3d_mesh_texcoords3` | Borrows the authored TextureCoordinate3D/4D (s, t, r), 3 floats per vertex (a 4D coordinate divided by q); `X3D_ERR_NOT_FOUND` without one. |
+| `x3d_session_item_material` | Copies the placement's material, its textures and its back material. |
+| `x3d_material_view`, `x3d_material_texture`, `x3d_material_texture_stage`, `x3d_material_back`, `x3d_material_acoustic`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, the back material, or the AcousticProperties, or release the copy. |
+| `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |
+| `x3d_shader_view`, `x3d_shader_stage_get`, `x3d_shader_field`, `x3d_shader_field_texture`, `x3d_shader_field_texture_stage`, `x3d_shader_free` | Borrow the program's language and counts, a stage's type and source, an author field's uniform value, a node field's texture or its stage, or release the copy. |
+| `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
+| `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. `world_to_falloff` maps a world offset from a point or spot light into the frame its attenuation, radius and cone are measured in (column-major, no translation; identity for directional lights). |
+| `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
+| `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. |
+| `x3d_session_item_info` | A placement's kind (mesh, particles, volume, splats), role (visual or collision proxy), layer ordinal, viewport, `castShadow`, far-cull hint, LocalFog index, and up to six world clip planes. |
+| `x3d_session_item_clip` | A placement's LayoutLayer clip rectangle (§36.4.3) as left, right, bottom, top surface fractions (`0 1 0 1` outside a LayoutLayer with a Layout). |
+| `x3d_session_local_fog_count`, `x3d_session_local_fog` | The enabled LocalFogs that `x3d_item_info.local_fog` indexes: colour, type and world visibility range. |
+| `x3d_session_layer_count`, `x3d_session_layer`, `x3d_session_layer_environment` | The layers to draw in LayerSet order: ordinal, viewport, pickable, active, headlight and camera, and each layer's own Background, Fog and headlight. |
+| `x3d_session_set_surface` | The drawing surface in pixels and the pixels in one point, which §36 Layout PIXEL units, ScreenGroup and ScreenFontStyle are measured against (default 800 x 600, 96/72). The next tick re-publishes the placements it moves. Sizes of 0 or above 65536 and negative or non-finite densities return `X3D_ERR_ARGUMENT`. |
+| `x3d_session_projectors`, `x3d_projectors_count`, `x3d_projectors_get`, `x3d_projectors_texture`, `x3d_projectors_for_item`, `x3d_projectors_free` | TextureProjector and TextureProjectorParallel in world space with their view and projection matrices and texture, and the ones that reach a placement. |
+| `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation, layer ordinal, render target, diffuse and specular textures, and the lights that reach a placement. |
+| `x3d_environment_lights_texture_stage` | Read a ComposedCubeMapTexture face as `x3d_texture_data` from the light snapshot. As in `x3d_environment_lights_texture`, `which` selects diffuseTexture (0) or specularTexture (1). Stages 0–5 are front, back, left, right, top and bottom. |
+| `x3d_session_rendered_texture_count`, `x3d_session_rendered_texture`, `x3d_session_rendered_texture_environment` | RenderedTextures: target key, size, colour depth, depth map, whether to draw this frame, camera, output urls and frame number, and the texture scene's Background, Fog and headlight. |
+| `x3d_session_generated_cube_maps`, `x3d_generated_cube_maps_count`, `x3d_generated_cube_maps_get`, `x3d_generated_cube_maps_users`, `x3d_generated_cube_maps_free` | GeneratedCubeMapTextures: target key, face size, `update`, whether to draw this frame, the world origin to draw from and the placements to leave out. Draw the six faces along the world axes ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). |
+| `x3d_session_bbox_display_count`, `x3d_session_bbox_display` | §10.3.1 `bboxDisplay` data for selected placements, including hidden content. Each entry carries the node, local box centre and size, local-to-world matrix, authored-size flag, layer and render target. Transform the eight corners and take their world-space minima and maxima to draw a world-aligned outline. |
+| `x3d_session_pdu_visual_count`, `x3d_session_pdu_visual` | §28.4.4-6 radio PDU placements whose `whichGeometry` is not −1: node, world matrix, `whichGeometry` and bounding box. |
+| `x3d_session_item_particles`, `x3d_particles_view`, `x3d_particles_free` | A particle placement's live particles: position, velocity, size, age, lifetime, and ramp colour and texture coordinates. |
+| `x3d_session_item_particle_mesh` | The particles expanded to a mesh, with sprites facing the given camera axes. |
+| `x3d_session_item_volume`, `x3d_volume_view`, `x3d_volume_texture`, `x3d_volume_style`, `x3d_volume_free` | A volume placement's data node, textures and render styles; nested Composed and Blended styles follow in the same table. |
+| `x3d_session_item_splats`, `x3d_splats_view`, `x3d_splats_free` | A GaussianSplats placement's scales, rotations, opacities and spherical-harmonic coefficients, parallel to the mesh positions. `x3d_splat_data.linear_color` distinguishes linear RGB from sRGB. |
+
+Read a delta after each tick. Apply removals first because an ID can occur in
+both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
+Use the live IDs from the snapshot and deltas for item lookup.
+
+A delta's change flags:
+
+| Signal | When it is set |
+|---|---|
+| `updated_material`, `updated_skin_pose` | The listed placements have material or skin changes. Read them again with `x3d_session_item_material`, and `x3d_session_item_skin_pose` or `x3d_session_item_deformed_mesh`. |
+| `background_changed`, `lights_changed` | A snapshot initializes the state, or the extractor reports a changed background or light list. |
+| `camera_changed`, `fog_changed` | A snapshot or advancing delta requests a refresh, including when the values stay the same. |
+
+| Mesh array | Contents |
+|---|---|
+| `positions`, `normals` | 3 floats per vertex. `normals` is NULL when the geometry has none. |
+| `indices`, `topology`, `ccw`, `solid` | Triangle, line or point indices and the face rules. |
+| `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples: below `texcoord_set_count`, with a MultiTexture stage past the last set using the last one, or 0 when the mesh has none. |
+| `colors`, `color_alpha` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. Its alpha replaces `1 - transparency` only when `color_alpha` is 1 (a ColorRGBA node, particles, splats); a Color node's fourth float is a filler 1. |
+| `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
+| `glyph_mesh` | 1 for Text glyph quads. With a `glyph_handler` (see [Text glyphs](#text-glyphs)) their texture coordinates locate glyphs in the host atlas `x3d_mesh_glyph_atlas` names; without one they follow the SDK's monospace metrics (0.6 em advance) and carry zero texture coordinates. |
+| `vertex_attribute_count` | §31.4.2 FloatVertexAttribute, Matrix3VertexAttribute and Matrix4VertexAttribute streams. `x3d_mesh_vertex_attribute` gives each one's `name`, `components` (1–4, 9 or 16) and vertex-major `values`. |
+| `fog_depths` | §24.4.3 FogCoordinate: one depth per vertex in [0, 1] that replaces the viewer-distance fog depth, or NULL. |
+
+| Texture source | What the descriptor carries |
+|---|---|
+| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba` is set only when a texture resolver decoded the image; the adapter installs none. |
+| `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
+| `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
+| `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
+| `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
+| `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages (plus the composed volume in `rgba` once every slice is decoded, the only form a volume texture offers), or ImageTexture3D `urls`. |
+
+Use `x3d_mesh_texcoord_set3` to read the authored 3D coordinates for the
+selected stream. If that stream has no authored 3D coordinates,
+`x3d_material_volume_box_default` distinguishes the geometry-box default
+from `(s, t, 0)` on the selected 2D stream. Apply `texture3d_matrix` to
+the resulting coordinates.
+
+Draw each entry of the layer list with the items whose `x3d_item_info.layer`
+equals its ordinal, inside the item's `viewport`, clearing depth between
+layers. Items whose `x3d_session_item_render_target` is non-zero belong to a
+RenderedTexture and are drawn only into it. Collision proxies appear only when
+the session was created with `emit_collision_proxies`.
+
+An EnvironmentLight's `x3d_environment_light_data.layer` matches
+`x3d_layer_data.ordinal` and is 0 outside a LayerSet. Its `target` is 0 for
+the main scene or matches `x3d_rendered_texture_data.target` for the
+RenderedTexture whose scene holds the light. These fields identify the pass
+for a generated cube map used by the light.
+
+For a light's composed cube, `stage_count` is six even when a face is
+absent. An absent face has no URLs or pixels. A stage outside `stage_count`
+returns `X3D_ERR_NOT_FOUND`. Face views remain valid until
+`x3d_environment_lights_free`.
+
+`x3d_texture_data` also carries the sampler (boundary modes, border colour,
+filters, mipmaps, anisotropy, and the border width, priority and compression
+hints), a TextureCoordinateGenerator mode with its parameters,
+`generated_transform` (a row-major 3×3 matrix on `(s, t, 1)` for generated
+coordinates and point-sprite footprint coordinates), the 3D
+texture transform, `components` (the source image's channel count, which
+§41 volume normals and transfer functions depend on), and `refresh_generation`, the source node's
+[autoRefresh](../subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
+PointProperties and FillProperties, and `back_material_constraint_met` (the
+back material has the front's model and texture slots, §12.2.3).
+`point_sprite` is 1 for a PointSet with both PointProperties and
+`Appearance.texture`, and 0 otherwise.
+`alpha_mode` is `X3D_ALPHA_OPAQUE`, `X3D_ALPHA_MASK`, `X3D_ALPHA_BLEND` or
+`X3D_ALPHA_AUTO`, the X3D default, under which the host chooses: blend when
+`transparency` is above 0 and draw opaque otherwise is the X3D 3 behaviour;
+`x3d_material_acoustic` returns the AcousticProperties coefficients, or
+`X3D_ERR_NOT_FOUND` without one.
+
+## Shader programs
+
+A placement with a supported, valid entry in `Appearance.shaders` (§31.2.2.3)
+has a shader program; draw it with that program instead of the material.
+`x3d_shader_data` gives the `language` ("GLSL") and the stage and field
+counts. Each `x3d_shader_stage_data` has the part type
+(`X3D_SHADER_VERTEX`, `_FRAGMENT`, `_GEOMETRY`, `_TESS_CONTROL`,
+`_TESS_EVALUATION`), its resolved `source` and `entry_point`. Each
+`x3d_shader_field_data` has the author field's `name`, authored `type`,
+`access` and `value` in its GLSL uniform form (Annex I Table I.3):
+
+| Authored type | `value.type` |
+|---|---|
+| SFFloat, SFDouble, SFTime | `X3D_SFFLOAT` |
+| SFInt32, SFBool, SFString, SFColor, SFColorRGBA, SFVec2f/3f/4f | The same type |
+| SFVec2d/3d/4d | `X3D_SFVEC2F`/`3F`/`4F` |
+| SFRotation (x, y, z, angle), SFQuaternion | `X3D_SFVEC4F` |
+| SFMatrix3f/3d, SFMatrix4f/4d | `X3D_SFMATRIX3F`/`4F`, row by row |
+| An MF field | The MF tag of its SF element's form |
+| SFImage, MFImage | `X3D_MFINT32`: width, height, components, then one packed int per pixel |
+| MFString, SFNode, MFNode, or an SF field without a value yet | 0, with `count` 0 |
+
+A node field's X3DTextureNodes, other nodes skipped, are read with
+`x3d_shader_field_texture` and bind to `sampler2D`, `sampler3D`
+(`X3D_TEXTURE_3D`) or `samplerCube` (`X3D_TEXTURE_CUBE`,
+`X3D_TEXTURE_GENERATED_CUBE`) (Annex I Table I.2). The program's per-vertex
+inputs are the mesh's vertex attribute streams, bound by name. Read the program
+again when a uniform update or a linked program change lists the placement in
+`updated_material`.
+
+Part urls other than `data:` load through `resource_handler` as
+`X3D_RESOURCE_SHADER`, resolved against the world's base, else from the
+document's directory on the local file system. Set `shader_stage_compiler` to
+compile a borrowed GLSL stage when its source arrives, including after a URL
+edit. A URL edit keeps the current program active. A TRUE `activate` event
+requests a link and replaces the program on success. The stage compilation
+result also drives GLSL LoadSensor activity independently of program linking.
+
+`shader_validator` checks the assembled program at initial selection and on
+explicit activation. It can read the borrowed program with the `x3d_shader_*`
+calls. It returns 1 for a usable program, or 0 with an optional error. An
+initial failure reports `isValid` FALSE and allows selection of a later
+candidate. A failed replacement preserves the previously linked program. If no
+program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
+part and rejects duplicate stage types. Both shader callbacks run on the
+session thread. Session calls from either callback return `X3D_ERR_BUSY`.
+
+## Text glyphs
+
+`x3d_session_options.glyph_handler(user, request, &metrics)` gives Text the
+host's fonts ([ADR-0025](../../explanation/decisions/0025-fontmetrics-second-backend-swap-test.md)).
+The runtime asks for one code point of a resolved `family` (`SERIF`, `SANS`,
+`TYPEWRITER` or a named family; a family probe asks for `A`), a `style` and
+the FontStyle `language`. It runs on the session's thread during ticks and
+extraction; session calls from it return `X3D_ERR_BUSY`.
+
+| Return | Effect |
+|---|---|
+| `X3D_GLYPH_READY` | The glyph lays out with `metrics`, in em units: `advance_em`, an optional box (`has_glyph_box`, `bearing_x`, `size_x`, `size_y`, `top`), `ascent` and `descent`, and with `has_atlas_uv` the `u0`, `v0`, `u1`, `v1` rectangle of atlas `atlas`. A non-finite value, a negative ascent or size, or a positive descent counts as FAILED. |
+| `X3D_GLYPH_PENDING` | The glyph has no quad yet and is asked for again on a later tick. |
+| `X3D_GLYPH_FAILED` | The font lacks the glyph. |
+
+A Text whose textured glyphs come from more than one atlas gets no quads.
+`x3d_mesh_glyph_atlas` returns a glyph mesh's atlas and the revision its
+texture coordinates were built against. After drawing new glyphs into an
+atlas, call `x3d_session_invalidate_glyphs`: the next delta lists the Text
+placements using it in `updated_geometry`, even without a tick.
+
+## External geometry
+
+`x3d_load_options.extensions` expands the SDK's extension EXTERNPROTOs
+([ADR-0001](../../explanation/decisions/0001-ext-firewall.md)): an
+`urn:x3d-cpp-gen:ext:ExternalGeometry` instance becomes a native
+`ExternalGeometry` node, in the document, its Inline documents, and the
+Inlines its session loads later. Without a resource handler, those documents
+load from the local file system under the base directory. A library built
+without `X3D_CPP_BUILD_EXT` returns `X3D_ERR_UNSUPPORTED`.
+
+The session decodes geometry it does not tessellate itself once per node and
+shares the mesh among the node's placements. That covers `ExternalGeometry`
+and, with or without extensions, an instance of an EXTERNPROTO the loader
+could not resolve, such as a host's own binary geometry declaration.
+
+| `external_geometry` handler | Decoding |
+|---|---|
+| NULL | Binary STL for `ExternalGeometry`, from `.stl` url entries in authored order, through `resource_handler` as `X3D_RESOURCE_EXTERNAL_GEOMETRY` or from local files. Needs the ext layer. |
+| Set | `x3d_external_geometry_handler(user, request, &mesh)` receives the node, its type name (the PROTO name for an unresolved instance), `base_url` (the directory of the document that holds it, an Inline's own directory inside an Inline), and the MFString `url` and SFString `contentType` field or fieldValue, verbatim. Session calls from it return `X3D_ERR_BUSY`. |
+
+| Handler answer | Effect |
+|---|---|
+| `X3D_RESOURCE_READY` | The adapter copies the `x3d_packed_mesh` slabs before the call returns. A layout whose views overrun their slabs, disagree on `vertex_count`, use an unsupported component count or type, or index past `vertex_count` is a malformed failure and draws nothing. |
+| `X3D_RESOURCE_PENDING` | Nothing is drawn. The delta after each later tick asks again, and the answer that turns READY adds the placements. |
+| `X3D_RESOURCE_FAILED` | Nothing is drawn until a field edit of the node asks again. |
+
+`x3d_packed_mesh` follows glTF accessor layout: eight attribute slots
+(`X3D_PACKED_POSITION` to `X3D_PACKED_WEIGHTS`), each a little-endian slab with
+`byte_offset`, `byte_stride` (0 for tightly packed), `component_type` (the glTF
+constants `X3D_COMPONENT_BYTE` to `X3D_COMPONENT_FLOAT`), `components` and
+`normalized`, plus optional `X3D_COMPONENT_USHORT` or `_UINT` indices. `x3d_session_item_mesh` and `x3d_session_item_deformed_mesh` unpack a
+packed placement into the usual float arrays:
+
+| Packed slot | Mesh array |
+|---|---|
+| Position, normal, tangent | `positions`, `normals`, `tangents`, with normalized integers decoded |
+| Texcoord 0 and 1 | `texcoords` and `texcoord_set_count`: 1 with texcoord 0, 2 with both. Texcoord 1 alone is not a set. `x3d_session_item_material` clamps texture channels to this count. |
+| Colour | `colors`; `color_alpha` is 1 only for a four-component view. A three-component view gets alpha 1. |
+| Indices | `indices`, the trivial run for a non-indexed slab |
+| Joints, weights | Not exposed. Packed placements are not skinned. |
+
+## Related
+
+- [C API](index.md) and [Views and visibility](views.md)
+- [Extraction pipeline](../subsystems/extract.md) and [Extraction delta contracts](../subsystems/extract-deltas.md)
+- [Shaders](../subsystems/shaders.md) and [Font metrics](../subsystems/system-font-metrics.md)

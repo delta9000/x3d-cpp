@@ -6,7 +6,7 @@ updated: 2026-12-04
 related:
   - ../../reference/subsystems/inline-expand.md
   - ../../reference/subsystems/asset-loader-policy.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
   - 0070-deferred-inline-loader-ancestry.md
   - 0079-resource-requests-and-typed-diagnostics.md
 ---
@@ -63,4 +63,4 @@ same place in the event cascade as an Inline whose `load` turned TRUE.
 
 - [Inline expansion](../../reference/subsystems/inline-expand.md#pending-content)
 - [Asset loader policy](../../reference/subsystems/asset-loader-policy.md)
-- [C API](../../reference/c-api.md)
+- [C API](../../reference/c-api/index.md)

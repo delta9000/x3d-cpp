@@ -984,6 +984,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- The three largest wiki pages are split by area. Spec models has harness,
+  behaviour, geometry and pixel pages, and every wiki build renders
+  `reference/spec-models/rules.md` from `tests/spec_models/` (each module's
+  summary, its models and every rule); node pages link each model there. The
+  C API is `reference/c-api/` with one page per area. The browser viewer and
+  the WebGPU renderer have a page each.
 - QuickJS is the default ECMAScript engine (ADR-0124). quickjs-ng 0.15.1 is
   vendored (`X3D_CPP_BUILD_QUICKJS`, ON, no download) and runs Scripts in the
   CLI, the scene runner, `x3drc-serve` and the C ABI. It installs as

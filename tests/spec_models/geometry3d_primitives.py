@@ -1,3 +1,11 @@
+"""Box, Cone, Cylinder and Sphere meshes (ISO/IEC 19775-1 §13.3.1 to §13.3.3
+and §13.3.7), read from the clause.
+
+Random sizes, with each part of Cone and Cylinder on or off. The clause leaves
+the tessellation of curved parts to the browser, so those are checked against
+the exact surface.
+"""
+
 from __future__ import annotations
 
 import math

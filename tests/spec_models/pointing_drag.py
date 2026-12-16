@@ -1,3 +1,10 @@
+"""Drag sensors (ISO/IEC 19775-1 §20.2.2, §20.4.1 to §20.4.3), read from the clause.
+
+PlaneSensor, CylinderSensor and SphereSensor in the TouchSensor scenes: a
+sensor beside a Box in nested Transforms, with an unsensed Box that can block
+the bearing.
+"""
+
 from __future__ import annotations
 
 import math

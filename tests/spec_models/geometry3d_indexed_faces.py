@@ -1,3 +1,9 @@
+"""IndexedFaceSet meshes (ISO/IEC 19775-1 §13.3.6), read from the clause.
+
+Prisms, pyramids, folded strips and height grids under random affine maps,
+with convex and concave faces and per-corner attributes (§11.2.3, §11.3.2).
+"""
+
 from __future__ import annotations
 
 import math
@@ -29,7 +35,7 @@ IFS_RULES = {
         "unit normal on the front side."),
     "face-normal": Rule(
         "11.3.2", "With normalPerVertex FALSE and no normal node, each face takes its own unit "
-        "front normal.", "reading"),
+        "front normal (finding GENERATED-NORMALS-PER-FACE).", "reading"),
     "crease-normal": Rule(
         "11.2.3", "A generated normal at a vertex averages the front normals of the faces "
         "sharing the vertex whose normals lie within creaseAngle of the corner's face (mean of "

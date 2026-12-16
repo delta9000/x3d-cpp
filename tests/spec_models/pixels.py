@@ -6,7 +6,7 @@ harness compares them with the image a renderer writes. A pixel checks a rule
 when falsifying that rule would change the pixel by more than the tolerance,
 so every count names a prediction the rule really decided.
 
-Format and rules: docs/wiki/reference/spec-models.md.
+Format and rules: docs/wiki/reference/spec-models/index.md.
 """
 
 from __future__ import annotations

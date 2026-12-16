@@ -8,7 +8,7 @@ related:
   - 0094-x3drc-control-protocol.md
   - 0089-c-api-abi.md
   - ../../reference/x3drc.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0098: Retire the sai/ SDK and its native provider

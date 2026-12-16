@@ -6,4 +6,5 @@ The x3d-cpp C ABI compiled to WebAssembly, drawn with WebGPU.
 source emsdk_env.sh && mise run web    # stages build-web/site/
 ```
 
-Documentation: [docs/wiki/reference/examples/web.md](../../docs/wiki/reference/examples/web.md).
+Documentation: [Browser viewer](../../docs/wiki/reference/examples/web.md) and
+[WebGPU renderer](../../docs/wiki/reference/examples/webgpu.md).

@@ -59,12 +59,14 @@ BIND_RULES = {
                       "sends bindTime with the timestamp of the set_bind event."),
     "bind-time-other": Rule(
         "23.3.1", "A Background, Fog or NavigationInfo sends bindTime as 23.3.1 states for "
-        "viewpoints; its own clause does not describe the field.", "reading"),
+        "viewpoints; its own clause does not describe the field"
+        " (finding BIND-TIME-EVERY-TRANSITION).", "reading"),
     "bind-time-pushed": Rule(
         "23.3.1", "A node pushed down from the top ceases to be bound, so it is unbound and sends "
-        "bindTime.", "reading"),
+        "bindTime (finding BIND-TIME-EVERY-TRANSITION).", "reading"),
     "no-bind-time": Rule(
-        "23.3.1", "A node removed from below the top was not bound, so it sends no bindTime.",
+        "23.3.1", "A node removed from below the top was not bound, so it sends no bindTime"
+        " (finding BIND-TIME-EVERY-TRANSITION).",
         "reading"),
     "same-time": Rule("4.4.8.3", "Two set_bind events with one timestamp apply in either order.",
                       "open"),
@@ -367,7 +369,7 @@ class ViewpointBinding(BindingStack):
                           "the timestamp the viewpoint is removed from the top."),
     "vp-nav-pushed": Rule(
         "23.3.1", "A viewpoint pushed down from the top is unbound, so its navigationInfo node "
-        "receives set_bind FALSE.", "reading"),
+        "receives set_bind FALSE (finding BIND-NAVINFO-PUSHED-DOWN).", "reading"),
     }
 
 
@@ -379,7 +381,8 @@ class BackgroundBinding(BindingStack):
     rules = {
         **BIND_RULES,
         "shared-stack": Rule("24.2.1", "Background and TextureBackground bind on one Background "
-                             "stack, as 24.2.1 states, not one stack per type as 7.2.2 lists them.",
+                             "stack, as 24.2.1 states, not one stack per type as 7.2.2 lists them"
+                             " (finding BIND-BACKGROUND-SHARED-STACK).",
                              "reading"),
     }
 

@@ -55,7 +55,7 @@ When adding or revising a page:
 | READMEs under `examples/` and `adapters/` | What the directory is and one command | Short pointers into the tree |
 | READMEs under `examples/*/assets/` | Asset provenance, licensing and the recipe that regenerates the assets | Stay with the assets; how to run an example goes in `reference/examples/` |
 | `README.generator.md` | The PyPI package description for `x3d-cpp-gen` | Packaged metadata; keep self-contained |
-| `docs/conformance/` | The findings register, the profile table and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; `model.json`, `reference/nodes/` and `reference/errata.md` are rendered by the wiki build and not committed |
+| `docs/conformance/` | The findings register, the profile table and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; `model.json`, `reference/nodes/`, `reference/errata.md` and `reference/spec-models/rules.md` are rendered by the wiki build and not committed |
 | `CHANGELOG.md` | Release notes | |
 
 The old dated specs and plans (`docs/superpowers/`, `docs/plans/`,
@@ -85,7 +85,8 @@ related:                    # paths relative to this file; may be []
 | `updated` | The date the content changed, not the git date |
 | `related` | Pages a reader should also visit. Every entry also appears as an in-page link |
 
-Generated pages (`reference/nodes/` and `reference/errata.md`) carry no
+Generated pages (`reference/nodes/`, `reference/errata.md` and
+`reference/spec-models/rules.md`) carry no
 `updated` field; every wiki build renders them from their sources.
 
 The theme does not display `related` metadata. Add the links to the page body

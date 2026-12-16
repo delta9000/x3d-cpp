@@ -6,7 +6,7 @@ updated: 2026-12-03
 related:
   - ../../reference/subsystems/reflection.md
   - ../../reference/subsystems/generator.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0093: Field accessors as function pointers

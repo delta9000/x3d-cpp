@@ -121,7 +121,8 @@ class Text(Model):
         "length": Rule("15.4.2", "A positive length sets a line's major dimension and zero "
                        "or omitted lengths keep the natural dimension."),
         "max-extent": Rule("15.4.2", "When the longest line exceeds maxExtent, all line "
-                           "lengths along the major axis are reduced by the same factor.", "reading"),
+                           "lengths along the major axis are reduced by the same factor"
+                           " (finding TEXT-MAX-EXTENT-SCALE).", "reading"),
         "spacing": Rule("15.4.1", "Adjacent lines advance by size times spacing."),
         "direction": Rule("15.2.2.3", "The major axis is X for horizontal text and Y otherwise, "
                           "with advance signs selected by leftToRight and topToBottom."),

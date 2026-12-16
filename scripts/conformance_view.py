@@ -4,7 +4,8 @@
 Joins CODE FACTS (auto-derived, cannot rot) with JUDGMENTS (authored in
 docs/conformance/findings.yaml) into one machine model (docs/conformance/model.json)
 and the node reference (docs/wiki/reference/nodes/: one page per component and per
-node) plus the errata page (docs/wiki/reference/errata.md).
+node), the errata page (docs/wiki/reference/errata.md) and the spec model rules
+(docs/wiki/reference/spec-models/rules.md).
 
   facts    : node exists?  extracts?  has a System wired?  component/level/profile?
              -> derived from generated_cpp_bindings + X3DInterfaceRegistry + runtime/
@@ -21,7 +22,8 @@ The outputs are not committed: every wiki build renders them first
 (scripts/mkdocs_hooks.py), so parallel branches never conflict over them.
 
 CLI:
-  conformance_view.py generate           write model.json, the node reference and the errata page
+  conformance_view.py generate           write model.json, the node reference, the errata page
+                                         and the spec model rules
   conformance_view.py check              gate: validate findings + render every output in memory (CI)
 """
 from __future__ import annotations
@@ -624,6 +626,7 @@ def _finding_components(f: dict, nodes: dict[str, NodeFact], registry: dict) -> 
 REPO_BLOB = "https://github.com/delta9000/x3d-cpp/blob/main"
 NODES_DIR = pathlib.Path("docs") / "wiki" / "reference" / "nodes"
 ERRATA_PAGE = pathlib.Path("docs") / "wiki" / "reference" / "errata.md"
+SPEC_RULES_PAGE = pathlib.Path("docs") / "wiki" / "reference" / "spec-models" / "rules.md"
 BEHAVES_TEXT = {
     "yes": "Wired, covered by scenes, no open finding",
     "partial": "Wired, with open findings",
@@ -707,7 +710,7 @@ def render_index(model: dict) -> str:
                           "`tests/spec_models/`"), "",
           "Each component page lists its nodes; each node page gives the field table "
           "the bindings use, the node's findings, the scenes that test it and the "
-          "[spec models](../spec-models.md) that check it. "
+          "[spec models](../spec-models/index.md) that check it. "
           "Corrections to the UOM and deliberate departures from the standard are "
           "collected on the [errata](../errata.md) page.", ""]
     sev = s["open_by_severity"]
@@ -751,7 +754,7 @@ def render_index(model: dict) -> str:
           "✓ means no gap is recorded; it does not prove that every field is honoured |",
           "| Fields in scenes | Fields that at least one scene in `tests/scenes/` reads or sends, of all fields. "
           "A default or stored-value check counts, so this shows where scenes look, not that the runtime uses the value |",
-          "| Fields under a model | Fields whose events or effect a [spec model](../spec-models.md) predicts from the clause; "
+          "| Fields under a model | Fields whose events or effect a [spec model](../spec-models/index.md) predicts from the clause; "
           "the prediction is compared in generated cases on every run of the models, each under a named rule. "
           "What a model leaves open is listed with the model |",
           "| Extract | Geometry nodes the extractor turns into meshes, of all geometry nodes |",
@@ -814,9 +817,10 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
           f"| Extraction | {EXTRACTS_TEXT[n['extracts']]} |",
           f"| Behaviour | {GLYPH[n['behaves']]} {BEHAVES_TEXT[n['behaves']]} |",
           f"| Scenes | {len(n['scenes'])}, touching {len(n['field_scenes'])} of {n['field_count']} fields |",
-          (f"| [Spec models](../../spec-models.md) | {', '.join(models)}, deciding "
+          (f"| [Spec models](../../spec-models/index.md) | "
+           f"{', '.join(f'[{m}](../../spec-models/rules.md#{m.lower()})' for m in models)}, deciding "
            f"{len(n['field_models'])} of {n['field_count']} fields |" if models else
-           "| [Spec models](../../spec-models.md) | None |"), ""]
+           "| [Spec models](../../spec-models/index.md) | None |"), ""]
 
     # field notes: overlays and findings that name the field
     notes: dict[str, list[str]] = {}
@@ -966,6 +970,63 @@ def _abbrev(p: str) -> str:
             "MedicalInterchange": "Med"}.get(p, p)
 
 
+def render_spec_rules(repo: pathlib.Path) -> str:
+    """Every spec model's rules, grouped by module, from tests/spec_models/."""
+    if str(repo) not in sys.path:
+        sys.path.insert(0, str(repo))
+    import inspect
+    from tests import spec_models
+    from tests.spec_models import framework
+    L = _frontmatter("Spec model rules",
+                     "Every spec model under tests/spec_models: its module, the nodes it checks, "
+                     "and each rule with its clause and kind.",
+                     ["reference", "testing", "conformance", "spec-models"])
+    L += ["# Spec model rules", "",
+          _generated_note("`tests/spec_models/`"), "",
+          "A rule's kind is `determined` when the clause decides the outcome, `reading` when "
+          "the clause is ambiguous and the statement is the reading taken, and `open` when the "
+          "outcome is not compared ([Rules](index.md#rules)). `python3 scripts/spec_oracle.py "
+          "rules` prints the same list.", ""]
+    def text(t) -> str:  # rule and docstring prose: brackets are never links
+        return _md(t).replace("[", "\\[").replace("]", "\\]")
+
+    families = [("Behaviour models", spec_models.MODULES, "behaviour.md"),
+                ("Geometry models", spec_models.GEOMETRY_MODULES, "geometry.md"),
+                ("Pixel models", spec_models.PIXEL_MODULES, "pixels.md")]
+    counts = []
+    for title, modules, page in families:
+        models = [cls for m in modules for cls in m.MODELS]
+        rules = sum(len(cls.rules) for cls in models)
+        counts.append(f"| [{title}]({page}) | {len(modules)} | {len(models)} | {rules:,} |")
+    L += ["| Family | Modules | Models | Rules |", "|---|---|---|---|", *counts, ""]
+    for title, modules, _page in families:
+        L += [f"## {title}", ""]
+        for module in modules:
+            short = module.__name__.rsplit(".", 1)[-1]
+            L += [f"### `{short}.py`", ""]
+            doc = inspect.getdoc(module) or ""
+            for para in [p for p in doc.split("\n\n") if p.strip()]:
+                L += [text(para), ""]
+            for cls in module.MODELS:
+                name = cls.__name__
+                covers = cls.covers
+                if isinstance(covers, dict):
+                    nodes = ", ".join(sorted(covers))
+                else:
+                    nodes = getattr(cls, "node", "") or getattr(cls, "root", "")
+                needs = f" Needs the `{'`, `'.join(cls.requires)}` runner backend." if getattr(
+                    cls, "requires", ()) else ""
+                L += [f"#### {name}", "", f"Checks {_md(nodes) or '—'}.{needs}", "",
+                      "| Rule | Clause | Kind | Statement |", "|---|---|---|---|"]
+                rules = dict(cls.rules)
+                if issubclass(cls, framework.Model):
+                    rules[framework.SILENT] = framework.SILENT_RULE
+                for rid, rule in rules.items():
+                    L.append(f"| `{rid}` | §{_md(rule.clause)} | {rule.kind} | {text(rule.text)} |")
+                L.append("")
+    return "\n".join(L).rstrip() + "\n"
+
+
 # Output + CLI
 def render_outputs(repo: pathlib.Path, model: dict) -> dict[pathlib.Path, str]:
     """Every generated file, keyed by its path relative to the repo."""
@@ -978,6 +1039,8 @@ def render_outputs(repo: pathlib.Path, model: dict) -> dict[pathlib.Path, str]:
         NODES_DIR / "index.md": render_index(model),
         ERRATA_PAGE: render_errata(model, ERRATA, FIELD_ADDITIONS, COMPONENT_LEVELS),
     }
+    if (repo / "tests" / "spec_models" / "__init__.py").exists():
+        out[SPEC_RULES_PAGE] = render_spec_rules(repo)
     for comp in model["components"]:
         out[NODES_DIR / comp["name"] / "index.md"] = render_component(model, comp)
         for n in comp["nodes"]:
