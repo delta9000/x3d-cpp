@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- The [native wgpu host](docs/wiki/reference/examples/wgpu-host.md#drawing-into-host-targets)
+  accepts host-timed deltas and rectangular eye cameras across devices. One
+  visibility query supplies retained shadow casters. Hosts can draw the
+  full renderer into the same views, configure document loading and
+  headlights, and supply a pipeline cache.
+
 - **Python binding covers the whole C ABI.** `adapters/c_api/python/generate.py`
   now writes the ctypes signature of every `x3d_c.h` function (236), and
   `Library.native` exposes them with `Session.handle` for raw calls; a pytest
