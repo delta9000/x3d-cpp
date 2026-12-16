@@ -592,8 +592,8 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
       if (a.field == "addChildren") firstChild = list->size();
       // A routed addChildren queues a second write of the final children
       // list. Only fold that publication into an unchanged append.
-      if (a.field == "children" && placementEdit_.parent == a.node &&
-          placementEdit_.firstChild && placementEdit_.after == before)
+      if (a.field == "children" && placementEdit_.firstChild &&
+          placementEdit_.parents.front() == a.node && placementEdit_.after == before)
         if (const auto *current = std::any_cast<MFNode>(&value)) echo = *current == *list;
       for (const auto &n : *list)
         if (n) replaced.push_back(n.get());
@@ -607,7 +607,7 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
     if (echo)
       placementEdit_.after = sceneTopologyRevision_;
     else if (firstChild)
-      placementEdit_ = {before, sceneTopologyRevision_, a.node, firstChild, {}, tickGeneration_};
+      placementEdit_ = {before, sceneTopologyRevision_, {a.node}, firstChild, {}, tickGeneration_};
   }
   if (hasFieldListeners()) notifyFieldListeners(a, value);
 }

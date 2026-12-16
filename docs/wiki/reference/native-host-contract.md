@@ -95,7 +95,7 @@ API clip conventions.
 
 | Edit | Extraction path |
 |---|---|
-| Single eligible Inline load, unload or URL change, or one appended child | Scoped delta: only that site's placements are removed or added; other IDs and meshes stay live |
+| Eligible Inline loads or unloads in one tick, one URL change or one child append | A scoped delta removes or adds only affected placements. Other IDs and meshes stay live |
 | Any other structural SFNode/MFNode edit, `visible` change | Replacement delta |
 | Scoped descriptor or visibility-hint change | Can require a replacement delta |
 | Ordinary scalar geometry, material or TRS edit | Incremental channels where possible |
