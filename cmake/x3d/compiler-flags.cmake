@@ -7,6 +7,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     # Sources are UTF-8 (U'\u00e9' literals, UTF-8 string tests); without this
     # cl reads them in the system code page.
     add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
+    # Executables reserve 8 MB of main-thread stack, as Linux and macOS give,
+    # instead of Windows' 1 MB: inputs at the nesting caps (RecursionLimits.hpp)
+    # recurse deeper than 1 MB holds in an unoptimized build.
+    string(APPEND CMAKE_EXE_LINKER_FLAGS " /STACK:8388608")
 else()
     add_compile_options(-Wall -Wextra)
     # No fused multiply-add contraction (ADR-0125): Clang contracts by default

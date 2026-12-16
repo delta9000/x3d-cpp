@@ -658,6 +658,10 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    env:
+      # The Python test drivers print non-ASCII names; Windows' console code
+      # page cannot encode them.
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: (macOS) Install Ninja + ccache

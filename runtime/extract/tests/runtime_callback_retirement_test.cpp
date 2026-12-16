@@ -535,6 +535,12 @@ TEST_CASE("Runtime retirement: standalone binding captures cannot reenter destro
     if (slot == 2)
       poster = [capture, &posted](X3DNode *, const std::string &, const std::any &) { ++posted; };
     bindings->enrollScene(scene, std::move(poster), std::move(clock), std::move(sink));
+    // A moved-from std::function is valid but unspecified: libc++ keeps a
+    // copy of a small callable in it. Empty them so only BindingSystem owns
+    // the capture.
+    poster = nullptr;
+    clock = nullptr;
+    sink = nullptr;
     bindings->bindDefaults();
     capture.reset(); // BindingSystem holds the only capture owner.
     bindings.reset();
