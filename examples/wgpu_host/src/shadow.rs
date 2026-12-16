@@ -173,21 +173,10 @@ impl Lights {
         }
         Ok(masks)
     }
-    pub fn light_data(&self, view: Mat4) -> Vec<f32> {
+    pub fn light_data(&self, view: Mat4, head: Option<x3d_light_data>) -> Vec<f32> {
         let inv = inverse(view);
         let mut data = vec![0.; (self.list.len() + 1) * LIGHT_BYTES / 4];
-        let forward = self
-            .head
-            .map_or(Vec3::NEG_Z, |f| dir(view, f).normalize_or(Vec3::NEG_Z));
-        let head = x3d_light_data {
-            type_: X3D_LIGHT_DIRECTIONAL,
-            direction: forward.to_array(),
-            color: [1.; 3],
-            intensity: 1.,
-            attenuation: [1., 0., 0.],
-            ..Default::default()
-        };
-        for (i, l) in self.list.iter().chain([&head]).enumerate() {
+        for (i, l) in self.list.iter().chain(head.as_ref()).enumerate() {
             let off = i * LIGHT_BYTES / 4;
             let f = &mut data[off..];
             let m = if i == self.list.len() {
@@ -220,6 +209,7 @@ impl Lights {
         enc: &mut CommandEncoder,
         illum: &Illumination,
         view: Mat4,
+        head: Option<x3d_light_data>,
         draws: &[Draw],
         clip: Option<Mat4>,
         session: &crate::feed::Session,
@@ -234,7 +224,7 @@ impl Lights {
             ShadowVisibility::Snapshot(session),
             &mut maps,
         )?;
-        let mut data = self.light_data(view);
+        let mut data = self.light_data(view, head);
         let matrices = maps.eye(self, view, &mut data);
         Ok(Shadows {
             lights: g.storage(&data),

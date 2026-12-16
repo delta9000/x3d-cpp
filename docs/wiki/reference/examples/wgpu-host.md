@@ -38,8 +38,10 @@ build-wgpu/cargo/release/x3d-wgpu examples/web/web/worlds/scripts.x3d \
 ```
 
 `X3D_C_LIB_DIR` selects a directory containing the matching shared library.
-The default is `build-wgpu/adapters/c_api`. The build embeds its absolute
-path as a library search path. The host checks the ABI version at startup.
+The default is `build-wgpu/adapters/c_api`. `X3D_C_LIB_NAME` selects its
+link name (default `x3d_c`, without the prefix or extension). The executable
+embeds the directory as a search path. A consuming binary or shared library
+sets its own runtime search path. Loading checks the C ABI version.
 
 | Argument | Meaning |
 |---|---|
@@ -77,7 +79,7 @@ to one and use a less-than test with positive slope bias.
 | Source | Responsibility |
 |---|---|
 | `src/lib.rs`, `src/main.rs` | The `x3d_wgpu` library and the `x3d-wgpu` executable over it |
-| `src/cave.rs`, `src/cave/cache.rs` | Room frames, eyes, visibility and drawing targets; the retained cache, live and exact drawing, and `draw_into` |
+| `src/cave.rs`, `src/cave/cache.rs` | Room frames, host deltas, eyes, visibility, retained targets and live and exact drawing |
 | `build.rs`, `extract.mjs` | Generate native FFI declarations, capture WGSL and layout sizes, validate the modules and build the glyph atlas in Cargo’s output directory |
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
@@ -139,12 +141,11 @@ pipelines, bindings and draw calls.
    target uses room-wide eye indices. Query a separate set of caster masks
    for each shadowed PointLight and SpotLight.
 
-Drawing then makes no session calls. A target holds a cache for a range of
-room eyes at one size; targets can differ in size and could record in
-parallel. The head pose is separate from the wall cameras: the headlight
-points along the head's forward vector, transformed into each eye's view
-space, rather than along each wall camera's −Z, which would light the floor
-from straight above.
+Retained drawing then makes no session calls. Each target groups a range of
+room eyes at one size. Targets can differ in size. `cave::frame` points the
+headlight along the tracked head's forward vector, transformed into each
+eye's view space. This keeps the light level when looking at the floor
+with the head upright.
 
 `src/cave/cache.rs` keeps the layer's surfaces across frames. Placements have
 slots in a shared matrix table and transform updates scatter into it with one
@@ -178,23 +179,18 @@ skin pose update reruns the placement's skin compute pass into its own vertex
 buffer and uploads only the pose; the placement, its bindings and the cache
 stay as they are. A skinned mesh is never shared with an instance run. A
 geometry update keeps the placement's packed light offset while its
-scoped light list, layer and render target are unchanged. Additions under
-lights, changed light membership and geometry edits with projectors or
-EnvironmentLight repack the lights and rebuild the cache. Removals leave
-unused entries in place.
+scoped light list, layer and render target are unchanged. New placements
+may share an identical packed range with an existing placement. Removals
+leave unused entries in place. Geometry edits with projectors or
+EnvironmentLight require fresh per-placement bindings.
 
-For a `lights_changed` delta, `cave::frame` calls
-`scene.lights.refresh(scene.session, &mut scene.items)`. This reads the
-current light descriptors and checks each placement's scoped indices.
-A host applying its own deltas can use the same call after updating the
-item list. A `true` result keeps the cache, including for a ROUTE to
-`PointLight.intensity`. On `false`, the count or membership changed.
-Repack with `Lights::read` and recreate the target caches with `Cache::new`
-using the current items. Neither case needs a new session snapshot.
-Supply fresh `Visibility` each room frame and share it across that frame's
-eyes. `Visibility::query` alone supplies wall masks and leaves shadow
-clipping to the GPU. Truncated deltas and changes to the background or
-fog still cause `cave::frame` to return an error.
+For a `lights_changed` delta, `cave::apply_delta` calls `Lights::refresh`.
+It updates light descriptors and checks each placement's scoped indices.
+A ROUTE to `PointLight.intensity` keeps the cache. Changes to light count
+or membership repack the lights and rebuild the caches. A background edit
+refreshes the layer environment and rebuilds bindings. These changes reuse
+the imported geometry. The [embedding contract](#drawing-into-host-targets)
+describes when `cave::frame` takes a replacement snapshot.
 
 Live drawing keeps the capture entry points for triangles with
 EnvironmentLight, image cube textures, back materials or hatching. Lines and
@@ -207,27 +203,72 @@ contain the kind, the specialization, the sample count and the colour format.
 
 ### Drawing into host targets
 
-The crate is also a library, `x3d_wgpu`, for hosts that own presentation.
-A host embeds it as follows.
+Use `x3d-wgpu` as a Cargo path dependency on `examples/wgpu_host` in a
+checkout with the C header and browser sources. The Rust crate is
+`x3d_wgpu`. A single-device host can use `feed::Session::load`,
+`cave::set_views` and `Session::tick(g, time, false)` for the first scene,
+then `cave::frame` for each subsequent frame. For host-controlled time or
+multiple devices, use the same operations separately.
 
-| Step | API |
+| Step | API and ownership |
 |---|---|
-| Share the host's device | `gpu::Gpu::from_device(device, queue)` creates the modules and layouts on it. Exact mode needs `Gpu::FEATURES`; live mode needs no optional features. |
-| Load and tick | `feed::Session::load`, then `cave::set_views` with every eye and `Session::tick` for the first scene. |
-| Choose targets | A `cave::Target` per group of eyes at one square size, with `Cache::new(…, mode, side, format)`. The format is `Rgba8Unorm` or `Bgra8Unorm`. |
-| Advance | `cave::frame` once per room frame with all eyes and the tracked head pose. It returns the room's visibility. |
-| Draw | `Cache::draw_into(…, index, eye, visibility, times, color, depth)` for each eye of the target. |
+| Create devices | One `gpu::Gpu::from_device(device, queue)` per device. Request `Gpu::FEATURES` for exact mode and full rendering. Live retained drawing alone needs no optional features. |
+| Start one session | `Session::load` returns an `Rc<Session>`. For separate parsing and session creation use `feed::Document` as described below. Set `session.fit.set(false)` to skip automatic camera fitting. |
+| Register cameras and tick | Build each `cave::Eye::new(view, projection, [width, height])` from world-to-eye and reverse-Z matrices with depth in [0, 1]. Call `cave::set_views(&session, &eyes)` with all room eyes (up to 16), then `ffi::x3d_session_tick` once. |
+| Import the first frame | Take one `x3d_session_snapshot`. Wrap the result in `feed::Owned(ptr, x3d_delta_free)`. Call `session.snapshot(g, &full)` on each device with that same full extraction. Each `Scene` holds the shared session and device-local resources. |
+| Group eyes | Keep a `material::Captures` per scene and one `cave::Target { size, format, eyes, cache }` per range of room eyes of the same size. Use `Cache::new(g, &scene, &images, mode, size, format)`. |
+| Advance | After each new tick take one `x3d_session_delta` and wrap it as above. Call `cave::apply_delta(g, &mut scene, &mut targets, &images, &delta, mode)` once per device, before the next tick. |
+| Query visibility | Call `cave::Visibility::query(&scene, &eyes, targets)` once with any current replica and an iterator over references to **all** devices' targets. Share this frame's result across the room. It includes positional shadow casters. |
+| Draw retained eyes | For `Some(cache)`, call `cache.draw_into(g, &scene, index, &eyes[index], &visibility, &mut times, color, depth)`. Use the room index, starting at zero. |
+| Draw other eyes | For `None`, call `scene.draw_into(g, &eyes[index], &mut images, &mut times, color, depth)`. This runs the full renderer with the host camera on the active layer. |
 
-`draw_into` takes a single-sampled colour view in the cache's format and a
-Depth32Float view, both `side` × `side`. It clears colour and depth (to zero)
-and leaves reverse-Z depth for the opaque surfaces, nearer surfaces greater.
-In live mode it draws straight into the colour view. In exact mode it shades
-into its own float target and encodes into the colour view. It returns the
-submission. A consumer on another API, such as a Vulkan compositor sharing
-the images, must wait for that submission before sampling them. The host
-must also not hand the views back to `draw_into` until the last consumer has
-finished with them, including when the consumer replays a frame. The example
-renders no window and does not present.
+`Apply::Applied` and `Apply::BackgroundRefreshed` are ready to draw. On
+`Apply::SnapshotRequired` (truncation, fog change, multiple or inactive
+layers, layer selection or viewport change), take one full snapshot at the
+current time and replace all scenes and targets **without another tick**.
+On an error discard all replicas together. A missing cache alone needs no
+new snapshot. Continue to apply deltas even while drawing in full.
+
+The session, snapshots, deltas, visibility queries and full draws stay on
+the feed thread. For scoped recording on separate devices, pass
+`cave::Retained::from(&scene)` to `Cache::draw_into` in place of `&scene`.
+This borrows only the items, layer and lights. Join all workers before
+advancing again. A fresh visibility query each frame also tells the cache
+when to redraw shared shadow maps.
+
+Both draw calls require single-sampled, full-size `RENDER_ATTACHMENT` views
+of `Rgba8Unorm` or `Bgra8Unorm` colour and `Depth32Float` depth. For volumes
+and splats also enable `TEXTURE_BINDING` on depth. They clear colour and
+depth and leave opaque reverse-Z depth, zero at uncovered pixels. Live mode
+draws directly into colour. Exact and full rendering encode from float.
+Wait for the returned submission before sampling the images on another API.
+Only reuse them after every consumer, including any frame replay, finishes.
+
+#### Host options
+
+- `unsafe Document::parse(path, LoadOptions { .. })` checks the document
+  and local resources against a canonical content root. The default root
+  and the base for relative paths are the document directory. Local files
+  must be regular files of at most 256 MiB. `strict_urls` rejects empty
+  paths, a leading `//` and any `:`, `?`, `%` or backslash in the path
+  before the fragment. Data URLs remain supported. The resolver refuses
+  `X3D_RESOURCE_SCRIPT` unless `allow_script_resources` is set.
+- Borrow `doc.as_ptr()` for `x3d_session_check_anchor_world`, then drop the
+  document or consume it with `unsafe doc.start(size, x3d_session_options { .. })`.
+  Set `interactive`, `scripts`, the Anchor candidate callback and user data
+  there. Script execution and external Script resources are independent.
+  `Session::load` permits external scripts and enables scripts when an engine
+  is available. Keep the parse cancellation token and callback state alive
+  through the last session reference. A custom glyph handler needs a
+  matching `Gpu::glyphs` atlas on each device before importing materials.
+- Set `Layer::lighting` to `feed::Headlight::Scene` (default), `Off`, `On`
+  or `Ambient(intensity)`. For host eyes set `scene.lights.head` to a
+  world-space forward vector, for example `Some(layer.forward())` each
+  frame. `None` uses camera-local −Z. Overrides leave authored fields,
+  RenderedTexture cameras and generated cube cameras alone.
+- With device feature `PIPELINE_CACHE`, install a device-local
+  `Gpu::pipeline_cache` before creating pipelines. The host can warm
+  selected variants with `Gpu::pipeline_for` and manages cache data.
 
 `draw_into_host_targets` draws two frames of `tests/live.x3d` into a
 Bgra8Unorm and a depth texture created by the test on a device passed through
@@ -249,7 +290,7 @@ the following adaptations in `OUT_DIR`. Both versions remain there for inspectio
 | `surface`, `volume`, `volume-msaa` | An integer shift preserves the high part of the renderer’s split division by 255. This prevents folding to a single rounded reciprocal, which moves some texels across a half-byte boundary. |
 | `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
 | `surface` | Naga 31 declares a `sample_mask` output as a scalar, which Vulkan rejects (`VUID-SampleMask-SampleMask-04359`). The capture fragment stage reads `sample_index` instead, so it runs once per sample, and discards every sample but its instance's own after shading. |
-| `retained`, `instances` | Retained draws read matrices from a slot table. `instances` reads item data and the visible slot per instance, and adds `vsLive` and `fsLive`. A `premultiply` override serves blending into byte targets. |
+| `retained`, `instances` | Retained draws read matrices from a slot table. `instances` reads item data and the visible slot per instance, and adds `vsLive` and `fsLive`. A `premultiply` override serves blending into byte targets. Live triangle pipelines use `classicSurface` for simple Phong or unlit materials and `fullCoverage` when no fragment can discard. Both keep shadow lookups. |
 | `skin` | Vulkan permits fusing a multiply and an add, and Mesa fuses them. Every product passes through an integer OR with a uniform zero, and the point transform and squared length sum in the CPU skinner's order, so on lavapipe the skinned positions and normals equal `x3d_session_item_deformed_mesh` bit for bit (`skinned_poses`). |
 | `surface`, `capture`, `resolve` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
 
@@ -289,8 +330,12 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs eight CAVE tests, including `draw_into_host_targets`
-(described [above](#drawing-into-host-targets)). `retained_cave_views` requires exact
+The task also runs nine CAVE tests, including `draw_into_host_targets`
+(described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
+two devices from one session and compares 192 × 112 off-axis eyes with
+independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
+a sky edit, a fog edit and a switch to full rendering with a volume.
+`retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `shadowed_cave_views` compares all twelve eyes of `tests/shadows.x3d`
 with independent snapshots in both modes. A PointLight dims, a caster moves

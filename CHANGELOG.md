@@ -15,6 +15,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - C ABI minor 7 adds `x3d_session_x3drc_listen` and
   `x3d_session_x3drc_disconnect` for token-authenticated loopback control of
   an existing session. Check `X3D_FEATURE_X3DRC` for availability (ADR-0129).
+- The [native wgpu host](docs/wiki/reference/examples/wgpu-host.md#drawing-into-host-targets)
+  accepts host-timed deltas and rectangular eye cameras across devices. One
+  visibility query supplies retained shadow casters. Hosts can draw the
+  full renderer into the same views, configure document loading and
+  headlights, and supply a pipeline cache.
 
 - **Python binding covers the whole C ABI.** `adapters/c_api/python/generate.py`
   now writes the ctypes signature of every `x3d_c.h` function, and

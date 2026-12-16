@@ -1,5 +1,5 @@
 // The feed supplies bottom-up RGBA or URL candidates. Confine external
-// reads to the scene directory, including after symlink resolution.
+// reads to the content root, including after symlink resolution.
 use crate::{feed::*, ffi::*, gpu::*};
 use anyhow::{Result, ensure};
 use std::{ffi::CStr, io::Cursor, path::Path};

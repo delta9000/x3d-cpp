@@ -1,5 +1,7 @@
-//! Linux host-thread CPU benchmark for the twelve off-axis wall views.
+//! Shared room feed, retained drawing and the twelve-view Linux benchmark.
 mod cache;
+#[cfg(test)]
+mod host;
 use crate::{
     camera::inverse,
     feed::*,
@@ -78,10 +80,30 @@ fn track(s: &Session, view: Mat4, head: Mat4) -> Result<()> {
 pub struct Eye {
     pub view: Mat4,
     pub projection: Mat4,
-    pub side: u32,
+    pub size: [u32; 2],
     pub eye: x3d_view_eye,
 }
 impl Eye {
+    /// World-to-eye view and reverse-Z projection with depth in [0, 1].
+    pub fn new(view: Mat4, projection: Mat4, size: [u32; 2]) -> Result<Self> {
+        let pose = inverse(view);
+        ensure!(
+            pose.is_finite()
+                && (projection * view).is_finite()
+                && size.iter().all(|&n| n > 0 && n <= i32::MAX as u32),
+            "invalid eye camera or extent"
+        );
+        Ok(Self {
+            view,
+            projection,
+            size,
+            eye: x3d_view_eye {
+                position: pose.w_axis.truncate().to_array(),
+                up: pose.y_axis.truncate().normalize().to_array(),
+            },
+        })
+    }
+
     pub fn camera(&self) -> (Mat4, Mat4) {
         (self.view, self.projection)
     }
@@ -134,7 +156,7 @@ pub fn walls(room: Mat4, head: Mat4, sides: &[u32; 12]) -> Result<Vec<Eye>> {
             eyes.push(Eye {
                 view: Mat4::from_cols_array(&v),
                 projection: Mat4::from_cols_array(&p),
-                side: sides[eyes.len()],
+                size: [sides[eyes.len()]; 2],
                 eye: x3d_view_eye {
                     position,
                     up: [v[1], v[5], v[9]],
@@ -146,18 +168,19 @@ pub fn walls(room: Mat4, head: Mat4, sides: &[u32; 12]) -> Result<Vec<Eye>> {
 }
 // Register every current eye and its pixel size before the tick.
 pub fn set_views(s: &Session, eyes: &[Eye]) -> Result<()> {
+    ensure!(eyes.len() <= 16, "the session accepts at most 16 eyes");
     let clips: Vec<_> = eyes
         .iter()
         .map(|e| (e.projection * e.view).to_cols_array())
         .collect();
     let views: Vec<_> = eyes.iter().map(|e| e.eye).collect();
-    let pixels: Vec<_> = eyes.iter().flat_map(|e| [e.side as i32; 2]).collect();
+    let pixels: Vec<_> = eyes.iter().map(|e| e.size.map(|n| n as i32)).collect();
     unsafe {
         check(x3d_session_set_view_volumes_ex(
             s.raw,
             clips.as_ptr().cast(),
             views.as_ptr(),
-            pixels.as_ptr(),
+            pixels.as_ptr().cast(),
             eyes.len() as _,
             X3D_CLIP_ZERO_TO_ONE,
         ))
@@ -178,11 +201,18 @@ impl Visibility {
         Arc::ptr_eq(&self.masks, &other.masks)
     }
 
-    pub fn query(
-        s: &Session,
+    /// Query once after all devices have applied the same extraction. Supply
+    /// one replica and the union of the targets from every device.
+    pub fn query<'a>(
+        scene: &Scene,
         eyes: &[Eye],
-        sizes: impl IntoIterator<Item = (u32, u32)>,
+        targets: impl IntoIterator<Item = &'a Target>,
     ) -> Result<Self> {
+        let s = &scene.session;
+        let sizes = targets
+            .into_iter()
+            .filter_map(|t| t.cache.as_ref())
+            .flat_map(Cache::sizes);
         let clips: Vec<_> = eyes.iter().map(|e| e.projection * e.view).collect();
         let mut masks = HashMap::new();
         for size in sizes {
@@ -194,9 +224,14 @@ impl Visibility {
                 entry.insert(chunks);
             }
         }
+        let casters = if masks.is_empty() {
+            HashMap::new()
+        } else {
+            scene.lights.positional_masks(s)?
+        };
         Ok(Self {
             masks: Arc::new(masks),
-            ..Default::default()
+            casters: Arc::new(casters),
         })
     }
     // The masks and bit for one room eye at one viewport size.
@@ -205,10 +240,28 @@ impl Visibility {
     }
 }
 
+/// The part of a device replica a scoped recording worker can borrow.
+/// The session and all C handles stay on the feed thread.
+#[derive(Clone, Copy)]
+pub struct Retained<'a> {
+    items: &'a [Item],
+    layer: &'a Layer,
+    lights: &'a crate::lighting::Lights,
+}
+impl<'a> From<&'a Scene> for Retained<'a> {
+    fn from(scene: &'a Scene) -> Self {
+        Self {
+            items: &scene.items,
+            layer: &scene.layers[0],
+            lights: &scene.lights,
+        }
+    }
+}
+
 // A drawing target: a retained cache for a subset of the room's eyes.
 // Without a cache, every eye uses the full renderer.
 pub struct Target {
-    pub side: u32,
+    pub size: [u32; 2],
     // Rgba8Unorm or Bgra8Unorm: the byte format the cache writes.
     pub format: wgpu::TextureFormat,
     pub eyes: std::ops::Range<usize>,
@@ -230,49 +283,80 @@ pub fn frame(
     mode: Mode,
     times: &mut Times,
 ) -> Result<Visibility> {
-    set_views(scene.session, eyes)?;
-    advance(g, scene, targets, images, t, mode)?;
+    set_views(&scene.session, eyes)?;
+    let s = scene.session.raw;
+    let delta = unsafe {
+        check(x3d_session_tick(s, t))?;
+        Owned(out(|p| x3d_session_delta(s, p))?, x3d_delta_free)
+    };
+    if apply_delta(g, scene, targets, images, &delta, mode)? == Apply::SnapshotRequired {
+        let full = unsafe { Owned(out(|p| x3d_session_snapshot(s, p))?, x3d_delta_free) };
+        *scene = scene.session.snapshot(g, &full)?;
+        rebuild(g, scene, targets, images, mode)?;
+    }
     scene.lights.head = Some(head.transform_vector3(Vec3::NEG_Z));
     let start = cpu();
-    let mut sizes = Vec::new();
-    for target in targets.iter() {
-        if let Some(c) = &target.cache {
-            sizes.extend(c.sizes());
-        }
-    }
-    let mut visibility = Visibility::query(scene.session, eyes, sizes)?;
-    if !visibility.masks.is_empty() && scene.lights.casts_shadows() {
-        visibility.casters = Arc::new(scene.lights.positional_masks(scene.session)?);
-    }
+    let visibility = Visibility::query(scene, eyes, targets.iter())?;
     times.visible += cpu() - start;
     Ok(visibility)
 }
 
-// Session-dependent changes of one delta, applied identically to every target.
-fn advance(
+fn rebuild(
+    g: &Gpu,
+    scene: &Scene,
+    targets: &mut [Target],
+    images: &Captures,
+    mode: Mode,
+) -> Result<()> {
+    for target in targets {
+        target.cache = Cache::new(g, scene, images, mode, target.size, target.format)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Apply {
+    Applied,
+    /// The layer environment and its bindings were replaced in place.
+    BackgroundRefreshed,
+    /// Take one new snapshot without ticking and replace every replica.
+    SnapshotRequired,
+}
+
+/// Apply the host's current delta to one replica and all its targets.
+/// A missing cache means draw the updated scene in full. On error discard
+/// all replicas together, since some updates may already have been applied.
+pub fn apply_delta(
     g: &Gpu,
     scene: &mut Scene,
     targets: &mut [Target],
     images: &Captures,
-    t: f64,
+    delta: &Owned<x3d_delta>,
     mode: Mode,
-) -> Result<()> {
+) -> Result<Apply> {
     let s = scene.session.raw;
     unsafe {
-        check(x3d_session_tick(s, t))?;
-        let delta = Owned(out(|p| x3d_session_delta(s, p))?, x3d_delta_free);
         let d = out(|p| x3d_delta_view(delta.0, p))?;
-        ensure!(
-            out(|p| x3d_delta_truncated(delta.0, p))? == 0
-                && d.background_changed == 0
-                && d.fog_changed == 0,
-            "truncated delta or changed background or fog"
-        );
+        if out(|p| x3d_delta_truncated(delta.0, p))? != 0
+            || d.fog_changed != 0
+            || scene.layers.len() != 1
+            || out(|p| x3d_session_layer_count(s, p))? != 1
+        {
+            return Ok(Apply::SnapshotRequired);
+        }
         // A ROUTE can toggle NavigationInfo.headlight without a lighting change.
-        scene.layers[0].data = out(|p| x3d_session_layer(s, 0, p))?;
-        let ids = |list: x3d_item_ids| slice(&delta, list.data, list.count);
+        let layer = out(|p| x3d_session_layer(s, 0, p))?;
+        let previous = &scene.layers[0].data;
+        if layer.active == 0
+            || layer.ordinal != previous.ordinal
+            || layer.viewport != previous.viewport
+        {
+            return Ok(Apply::SnapshotRequired);
+        }
+        scene.layers[0].data = layer;
+        let ids = |list: x3d_item_ids| slice(delta, list.data, list.count);
         let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
-        let added: BTreeSet<u32> = ids(d.added).iter().copied().collect();
         let mut changed = BTreeSet::new();
         for list in [d.added, d.updated_geometry] {
             changed.extend(ids(list).iter().copied());
@@ -290,7 +374,7 @@ fn advance(
                 .map(|i| &mut scene.items[i]);
             match item.map(|it| &mut it.content) {
                 Some(Content::Surface(surface)) if surface.0.skin.is_some() => {
-                    surface.0.pose(g, scene.session, id)?;
+                    surface.0.pose(g, &scene.session, id)?;
                 }
                 _ => {
                     changed.insert(id);
@@ -300,16 +384,19 @@ fn advance(
         // Removals first: an addition in the same delta may reuse the ID.
         let mut discard = changed.clone();
         discard.extend(&removed);
-        // Packed light offsets of placements whose membership is unchanged.
+        // The packed light ranges are read-only. Even a delta replacing all
+        // IDs can reuse them by membership. Projector masks and environment
+        // indices are per placement and need a fresh pack.
+        let mut stale = !scene.lights.reusable_offsets() && !changed.is_empty();
         let mut offsets = HashMap::new();
         if !discard.is_empty() {
             scene.items.retain_mut(|it| {
                 if !discard.contains(&it.id) {
                     return true;
                 }
-                if !added.contains(&it.id) && !removed.contains(&it.id) {
+                if !stale && scene.lights.scoped() && !changed.is_empty() {
                     let key = (std::mem::take(&mut it.lights), it.info.layer, it.target);
-                    offsets.insert(it.id, (key, it.light_start));
+                    offsets.insert(key, it.light_start);
                 }
                 for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
                     c.remove(it.id);
@@ -317,19 +404,20 @@ fn advance(
                 false
             });
         }
-        // A rebuild repacks every offset. Removals leave unused entries.
-        let mut stale = !scene.lights.reusable_offsets() && !changed.is_empty();
         for &id in &changed {
             if let Some(mut item) = scene.session.read_item(g, id)? {
-                match offsets.remove(&id) {
-                    Some(((lights, layer, target), start))
-                        if lights == item.lights
-                            && layer == item.info.layer
-                            && target == item.target =>
-                    {
+                if !stale && scene.lights.scoped() {
+                    let key = (item.lights, item.info.layer, item.target);
+                    if let Some(&start) = offsets.get(&key) {
                         item.light_start = start;
+                    } else if let Some(peer) = scene.items.iter().find(|it| {
+                        it.info.layer == key.1 && it.target == key.2 && it.lights == key.0
+                    }) {
+                        item.light_start = peer.light_start;
+                    } else {
+                        stale = true;
                     }
-                    _ => stale = true,
+                    item.lights = key.0;
                 }
                 for target in targets.iter_mut() {
                     if let Some(c) = target.cache.as_mut() {
@@ -360,7 +448,7 @@ fn advance(
             };
             if let Content::Surface(surface) = &mut scene.items[i].content {
                 surface.1 =
-                    crate::material::Material::read(g, scene.session, id, &surface.0, false)?;
+                    crate::material::Material::read(g, &scene.session, id, &surface.0, false)?;
             } else {
                 // Volumes and splats are never retained. Reread the item.
                 if let Some(item) = scene.session.read_item(g, id)? {
@@ -376,14 +464,32 @@ fn advance(
                 }
             }
         }
+        // The cube query walks every material. Skip it on ordinary motion
+        // unless the scene already has capture nodes (even when dormant).
+        let had_captures = scene.has_captures;
+        if had_captures || !discard.is_empty() || d.updated_material.count != 0 {
+            (scene.rendered, scene.cubes, scene.has_captures) = scene.session.captures(g)?;
+        }
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
         let repack =
-            d.lights_changed != 0 && !scene.lights.refresh(scene.session, &mut scene.items)?;
-        if retry || repack || (stale && scene.lights.scoped()) {
-            scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
-            for target in targets.iter_mut() {
-                target.cache = Cache::new(g, scene, images, mode, target.side, target.format)?;
-            }
+            d.lights_changed != 0 && !scene.lights.refresh(&scene.session, &mut scene.items)?;
+        let relight = repack || (stale && scene.lights.scoped());
+        if relight {
+            let head = scene.lights.head;
+            scene.lights = crate::lighting::Lights::read(g, &scene.session, &mut scene.items)?;
+            scene.lights.head = head;
+        }
+        let background = d.background_changed != 0;
+        if background {
+            let env = Owned(
+                out(|p| x3d_session_layer_environment(s, 0, p))?,
+                x3d_environment_free,
+            );
+            scene.layers[0].env =
+                crate::lighting::Environment::read(g, &scene.session, env, false)?;
+        }
+        if retry || relight || background || scene.has_captures != had_captures {
+            rebuild(g, scene, targets, images, mode)?;
         }
         for &id in ids(d.updated_transform) {
             if changed.contains(&id) {
@@ -406,8 +512,12 @@ fn advance(
                 c.transform_at(i, it);
             }
         }
+        Ok(if background {
+            Apply::BackgroundRefreshed
+        } else {
+            Apply::Applied
+        })
     }
-    Ok(())
 }
 
 pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
@@ -415,9 +525,9 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let mut session = Session::load_with_input(path, SIDE, SIDE, true)?;
+    let session = Session::load_with_input(path, SIDE, SIDE, true)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
-    session.fit = false;
+    session.fit.set(false);
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
     let view = Mat4::from_cols_array(&layer.camera.view);
     let room = bench_room(path, inverse(view));
@@ -433,10 +543,10 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     );
     let mut images = Captures::new();
     let mut targets = [Target {
-        side: SIDE,
+        size: [SIDE; 2],
         eyes: 0..12,
         format: COLOR,
-        cache: Cache::new(g, &scene, &images, mode, SIDE, COLOR)?,
+        cache: Cache::new(g, &scene, &images, mode, [SIDE; 2], COLOR)?,
     }];
     println!(
         "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"
@@ -448,7 +558,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         let t = f as f64 / 90.;
         let start = cpu();
         let head = tracked(room, t);
-        track(scene.session, view, head)?;
+        track(&scene.session, view, head)?;
         let eyes = walls(room, head, &[SIDE; 12])?;
         let mut times = Times::default();
         let visibility = frame(
@@ -488,8 +598,8 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
                 } else {
                     scene.pixels(
                         g,
-                        target.side,
-                        target.side,
+                        target.size[0],
+                        target.size[1],
                         1,
                         Some(eyes[e].camera()),
                         &mut images,
