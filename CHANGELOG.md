@@ -8,8 +8,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- [Host document adaptation](docs/wiki/reference/c-api/render-feed.md#host-document-adaptation)
+  documents and tests how a C host can load private geometry syntax through
+  the existing resource and packed mesh handlers (ADR-0130).
+
+- C ABI minor 7 adds `x3d_session_x3drc_listen` and
+  `x3d_session_x3drc_disconnect` for token-authenticated loopback control of
+  an existing session. Check `X3D_FEATURE_X3DRC` for availability (ADR-0129).
+
 - **Python binding covers the whole C ABI.** `adapters/c_api/python/generate.py`
-  now writes the ctypes signature of every `x3d_c.h` function (236), and
+  now writes the ctypes signature of every `x3d_c.h` function, and
   `Library.native` exposes them with `Session.handle` for raw calls; a pytest
   checks the generated file against the header. New high-level calls:
   `Session.item_mesh` (flat `array` copies of every vertex stream and the

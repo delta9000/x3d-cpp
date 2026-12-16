@@ -3,6 +3,11 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#if defined(X3D_HAVE_EXT)
+#include "XmlLite.hpp" // stands in for the host's XML parser, outside the C adapter
+#endif
+
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -192,6 +197,151 @@ struct Mesh {
 
 
 #if defined(X3D_HAVE_EXT)
+
+// A C host's document and mesh callbacks share a descriptor table. The
+// fixture handles plain XML and one Float32 triangle per descriptor.
+struct BinaryHost {
+  Files files;
+  std::map<std::string, std::string> documents;
+  std::map<std::string, std::string> adapted;
+  using Attributes = std::map<std::string, std::string>;
+  std::map<std::string, Attributes> descriptors;
+
+  void write(const x3d::xml::Element &element, std::string &out) {
+    if (element.name == "BinaryGeometry") {
+      out += "<ProtoInstance name='ExternalGeometry' containerField='geometry'";
+      if (const auto *use = element.attr("USE")) {
+        out += " USE='" + x3d::xml::escape(*use) + "'/>";
+        return;
+      }
+      if (const auto *def = element.attr("DEF")) out += " DEF='" + x3d::xml::escape(*def) + "'";
+      const auto key = "urn:example:mesh:" + std::to_string(descriptors.size());
+      descriptors.try_emplace(key, element.attributes.begin(), element.attributes.end());
+      out += "><fieldValue name='url' value='\"" + key + "\"'/>"
+             "<fieldValue name='contentType' value='model/x-binary-geometry'/>"
+             "</ProtoInstance>";
+      return;
+    }
+    out += "<" + element.name;
+    for (const auto &[name, value] : element.attributes)
+      out += " " + name + "='" + x3d::xml::escape(value) + "'";
+    out += ">" + x3d::xml::escape(element.text);
+    if (element.name == "Scene") out += kDeclaration;
+    for (const auto &child : element.children) write(*child, out);
+    out += "</" + element.name + ">";
+  }
+
+  std::string adapt(const std::string &xml) {
+    if (xml.find("BinaryGeometry") == std::string::npos) return xml;
+    std::string result;
+    write(*x3d::xml::parse(xml), result);
+    return result;
+  }
+
+  static x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
+                                  const uint8_t **data, size_t *size) {
+    auto &host = *static_cast<BinaryHost *>(user);
+    if (kind != X3D_RESOURCE_INLINE && kind != X3D_RESOURCE_EXTERNPROTO)
+      return Files::serve(&host.files, url, kind, data, size);
+    const auto source = host.documents.find(url);
+    if (source == host.documents.end()) return X3D_RESOURCE_FAILED;
+    if (host.files.pendingAnswers[url] > 0) {
+      --host.files.pendingAnswers[url];
+      return X3D_RESOURCE_PENDING;
+    }
+    auto [entry, added] = host.adapted.try_emplace(url);
+    if (added) entry->second = host.adapt(source->second);
+    *data = reinterpret_cast<const uint8_t *>(entry->second.data());
+    *size = entry->second.size();
+    return X3D_RESOURCE_READY;
+  }
+
+  static x3d_resource_status decode(void *user, const x3d_external_geometry_request *request,
+                                   x3d_packed_mesh *mesh) {
+    auto &host = *static_cast<BinaryHost *>(user);
+    if (std::strcmp(request->type_name, "ExternalGeometry") || request->url_count != 1 ||
+        std::strcmp(request->content_type, "model/x-binary-geometry"))
+      return X3D_RESOURCE_FAILED;
+    const auto found = host.descriptors.find(request->urls[0]);
+    if (found == host.descriptors.end()) return X3D_RESOURCE_FAILED;
+    const auto &desc = found->second;
+    if (!desc.contains("coord") || !desc.contains("coordType") || desc.at("coordType") != "Float32" ||
+        !desc.contains("vertexCount") || desc.at("vertexCount") != "3")
+      return X3D_RESOURCE_FAILED;
+    const auto path = std::string(request->base_url) + "/" + desc.at("coord");
+    if (path.find('\0') != std::string::npos) return X3D_RESOURCE_FAILED;
+    const uint8_t *data = nullptr;
+    size_t size = 0;
+    const auto status = fetch(user, path.c_str(), X3D_RESOURCE_EXTERNAL_GEOMETRY, &data, &size);
+    if (status != X3D_RESOURCE_READY) return status;
+    if (size != 9 * sizeof(float)) return X3D_RESOURCE_FAILED;
+    mesh->attributes[X3D_PACKED_POSITION] = {data, size, 0, 0, X3D_COMPONENT_FLOAT, 3, 0};
+    mesh->vertex_count = 3;
+    mesh->topology = X3D_TRIANGLES;
+    mesh->ccw = 1;
+    mesh->solid = !desc.contains("solid") || desc.at("solid") == "true";
+    return X3D_RESOURCE_READY;
+  }
+};
+
+TEST_CASE("C external geometry: host adapts BinaryGeometry in main, EXTERNPROTO and late Inline") {
+  BinaryHost host;
+  const std::string base = "https://example.test/world";
+  const std::string shapeXml = R"(<Shape><BinaryGeometry DEF='Tri' coord='tri.bin' coordType='Float32'
+                                                        vertexCount='3' solid='false'/></Shape>)";
+  auto document = [](const std::string &body) {
+    return "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
+  };
+  host.documents[base + "/lib/item.x3d"] = document(
+      "<ProtoDeclare name='Item'><ProtoBody>" + shapeXml + "</ProtoBody></ProtoDeclare>");
+  host.documents[base + "/sub/child.x3d"] = document(shapeXml);
+  host.files.pendingAnswers[base + "/sub/child.x3d"] = 1;
+  host.files.pendingAnswers[base + "/sub/tri.bin"] = 1;
+  for (const std::string dir : {"", "/lib", "/sub"})
+    for (float v : {0.f, 0.f, 0.f, dir == "/sub" ? 2.f : 1.f, 0.f, 0.f, 0.f, 1.f, 0.f})
+      append(host.files.bytes[base + dir + "/tri.bin"], v);
+
+  const auto xml = host.adapt(document(
+      R"(<ExternProtoDeclare name='External' url='"lib/item.x3d#Item"'/>)" + shapeXml +
+      R"(<Shape><BinaryGeometry USE='Tri'/></Shape>)"
+      R"(<ProtoInstance name='External'/><Inline url='"sub/child.x3d"'/>)"));
+  x3d_load_options loadOptions{};
+  loadOptions.struct_size = sizeof loadOptions;
+  loadOptions.extensions = 1;
+  loadOptions.base_dir = base.c_str();
+  loadOptions.resource_handler = BinaryHost::fetch;
+  loadOptions.resource_user = &host;
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &loadOptions, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = BinaryHost::fetch;
+  options.external_geometry = BinaryHost::decode;
+  options.resource_user = options.external_geometry_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  CHECK(added(session, true).size() == 3);
+  CHECK(host.descriptors.size() == 2);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  (void)added(session); // loading the Inline can republish the existing placements
+  size_t count = 0;
+  REQUIRE(x3d_session_item_count(session, &count) == X3D_OK);
+  CHECK(count == 3); // the Inline's buffer is still pending
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  const auto ids = added(session);
+  CHECK(ids.size() == 1);
+  if (!ids.empty()) {
+    const Mesh m(session, ids.front());
+    REQUIRE(m.data.vertex_count == 3);
+    CHECK(m.data.positions[3] == 2);
+    CHECK(m.data.solid == 0);
+  }
+  CHECK(host.descriptors.size() == 3);
+  CHECK(std::count(host.files.asked.begin(), host.files.asked.end(), base + "/tri.bin") > 0);
+  CHECK(std::count(host.files.asked.begin(), host.files.asked.end(), base + "/lib/tri.bin") > 0);
+  CHECK(std::count(host.files.asked.begin(), host.files.asked.end(), base + "/sub/tri.bin") == 2);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
 
 TEST_CASE("C external geometry: a host-decoded packed layout reads as a mesh") {
   for (uint8_t components : {uint8_t{4}, uint8_t{3}}) {

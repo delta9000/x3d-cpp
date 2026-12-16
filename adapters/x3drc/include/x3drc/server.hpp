@@ -8,6 +8,8 @@
 #ifndef X3DRC_SERVER_HPP
 #define X3DRC_SERVER_HPP
 
+#include "X3DExecutionContext.hpp"
+
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -168,7 +170,7 @@ public:
   void service();
   /// Owner thread: service(), then one tick of the runtime at `now` carrying
   /// the next queued submission, then frames and statuses.
-  void tick(double now);
+  void tick(double now, runtime::X3DExecutionContext::TickTimings *timings = nullptr);
   /// Owner thread: block until a message arrives or `deadline` passes.
   void waitForWork(std::chrono::steady_clock::time_point deadline);
 

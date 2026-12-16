@@ -17,6 +17,9 @@ other programs control it by adding the X3DRC server to that loop. The server is
 you own and tick; it does not start a clock or take over your thread. Its C++ interface is
 in [X3DRC server](../reference/subsystems/x3drc-server.md).
 
+For a C host, use [the two session calls](../reference/c-api/sessions.md#x3drc)
+and keep calling `x3d_session_tick`. The steps below are for C++ hosts.
+
 ## 1. Link the target
 
 The `x3drc` target is built in the x3d-cpp tree with `X3D_CPP_BUILD_X3DRC=ON` (on in the

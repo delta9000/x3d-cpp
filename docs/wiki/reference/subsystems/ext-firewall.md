@@ -160,6 +160,10 @@ asset loaders, and a session without an `external_geometry` handler uses
 local files. Without the flag, `extensions` returns `X3D_ERR_UNSUPPORTED`
 and no ext header is compiled. See [C API](../c-api/render-feed.md#external-geometry).
 
+The same declaration can carry a host key for a private geometry format.
+[Host document adaptation](../c-api/render-feed.md#host-document-adaptation)
+uses the existing decorator, including for delayed Inline content.
+
 ### Data flow summary
 
 ```
@@ -200,6 +204,7 @@ layer are documented in [Room and device input](room-and-device-input.md).
   runs `ctest --preset ext`.
 - `mise run ci` depends on it, and the GitHub `variants` job runs the same steps.
 
+- `x3d_c_api_doctest_c_api_feed_external` in the ext preset exercises a host XML adapter, EXTERNPROTO and Inline provenance, pending mesh buffers and the built-in STL reader.
 - `x3d_ext_stl_reader` (`runtime/ext/tests/stl_reader_test.cpp`) — binary STL layout, attributes, AABB, and malformed-input handling.
 - `x3d_ext_external_geometry_node` (`runtime/ext/tests/external_geometry_node_test.cpp`) — `ExternalGeometry` defaults, accessors, reflection table, and DEF/USE inheritance.
 - `x3d_ext_external_geometry_roundtrip` (`runtime/ext/tests/external_geometry_roundtrip_test.cpp`) — EXTERNPROTO expansion with `install()`, `expandedSources`, XML round-trip without a raw `<ExternalGeometry>` element, graceful degradation without `install()`, and URN delegation.

@@ -285,11 +285,11 @@ struct WebSocketListener::Impl {
     nonBlocking(listenFd);
     try {
       wakePipe = std::make_shared<WakePipe>();
+      thread = std::thread([this] { run(); });
     } catch (...) {
       ::close(listenFd);
       throw;
     }
-    thread = std::thread([this] { run(); });
   }
 
   ~Impl() {

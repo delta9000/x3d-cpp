@@ -45,6 +45,30 @@ TEST_CASE("C API reports its version and build features") {
   CHECK(std::string(shortInfo.sdk_version) == "untouched");
 }
 
+TEST_CASE("C API: X3DRC availability and listener arguments") {
+  x3d_build_info info{};
+  info.struct_size = sizeof info;
+  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  const char xml[] = "<X3D><Scene/></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  uint16_t port = 42;
+  CHECK(x3d_session_x3drc_listen(session, "policy.json", nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_x3drc_listen(session, nullptr, &port) == X3D_ERR_ARGUMENT);
+  CHECK(port == 0);
+  if (info.features & X3D_FEATURE_X3DRC) {
+    CHECK(x3d_session_x3drc_listen(session, "", &port) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_x3drc_disconnect(session) == X3D_OK);
+  } else {
+    CHECK(x3d_session_x3drc_listen(session, "policy.json", &port) == X3D_ERR_UNSUPPORTED);
+    CHECK(x3d_session_x3drc_disconnect(session) == X3D_ERR_UNSUPPORTED);
+  }
+  CHECK(x3d_session_tick(session, 1) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
   const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"
                      "<StaticGroup DEF='Fixed'><Transform DEF='Hidden'/></StaticGroup>"
@@ -182,6 +206,7 @@ TEST_CASE("C API reports a call that meets another thread's call as busy") {
     x3d_session *session;
     const x3d_node *root;
     x3d_status other = X3D_OK, otherDestroy = X3D_OK, reentry = X3D_ERR_INTERNAL;
+    x3d_status listen = X3D_OK, disconnect = X3D_OK;
   } probe{session, root};
   // The listener runs inside the tick: a call from it on the same thread
   // re-enters, and calls from another thread meanwhile are refused.
@@ -189,6 +214,9 @@ TEST_CASE("C API reports a call that meets another thread's call as busy") {
     auto &p = *static_cast<Probe *>(user);
     const x3d_node *found = nullptr;
     p.reentry = x3d_session_find_def(p.session, "Root", &found);
+    uint16_t port = 0;
+    p.listen = x3d_session_x3drc_listen(p.session, "policy.json", &port);
+    p.disconnect = x3d_session_x3drc_disconnect(p.session);
     std::thread([&p] {
       const x3d_node *again = nullptr;
       p.other = x3d_session_find_def(p.session, "Root", &again);
@@ -203,6 +231,8 @@ TEST_CASE("C API reports a call that meets another thread's call as busy") {
   REQUIRE(x3d_session_set_field(session, root, "translation", &value) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(probe.reentry == X3D_OK);
+  CHECK(probe.listen == X3D_ERR_BUSY);
+  CHECK(probe.disconnect == X3D_ERR_BUSY);
   CHECK(probe.other == X3D_ERR_BUSY);
   CHECK(probe.otherDestroy == X3D_ERR_BUSY);
   // Once the tick returns, the other thread may call again.

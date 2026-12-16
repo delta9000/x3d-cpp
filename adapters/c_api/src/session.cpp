@@ -5,6 +5,10 @@
 #include "ViewDependentSystem.hpp"
 #include "io/file/FileResolver.hpp"
 
+#if defined(X3D_C_X3DRC)
+#include "x3drc/transport.hpp"
+#endif
+
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -21,6 +25,18 @@ static_assert(offsetof(x3d_rendered_texture_data, camera) == 24);
 static_assert(offsetof(x3d_rendered_texture_data, write) == 124);
 
 using namespace x3d::c_api;
+
+#if defined(X3D_C_X3DRC)
+namespace rc = x3d::x3drc;
+
+struct x3d_session::Remote {
+  rc::Server server;
+  rc::WebSocketListener listener; // joins the IO thread before destroying server
+
+  Remote(sdk::RuntimeSession &runtime, rc::ServerOptions options, rc::WebSocketOptions socket)
+      : server(runtime, options), listener(server, std::move(options.policy), std::move(socket)) {}
+};
+#endif
 
 namespace x3d::c_api {
 
@@ -196,6 +212,9 @@ x3d_status x3d_get_build_info(x3d_build_info *out) {
 #endif
 #if defined(X3D_C_HAVE_DRACO)
     features |= X3D_FEATURE_DRACO;
+#endif
+#if defined(X3D_C_X3DRC)
+    features |= X3D_FEATURE_X3DRC;
 #endif
     x3d_build_info full{};
     full.struct_size = static_cast<uint32_t>(std::min<std::size_t>(size, sizeof(x3d_build_info)));
@@ -425,6 +444,48 @@ x3d_status x3d_session_set_view_volumes_with_eyes(x3d_session *session, const fl
   return setViewVolumes(session, matrices16, eyes, count, true);
 }
 
+x3d_status x3d_session_x3drc_listen(x3d_session *pointer, const char *policy_file, uint16_t *port) {
+  if (port) *port = 0;
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    require(port && policy_file && *policy_file, X3D_ERR_ARGUMENT, "expected a policy file and port output");
+#if defined(X3D_C_X3DRC)
+    rc::ServerOptions options;
+    options.serverVersion = X3D_C_SDK_VERSION;
+    try {
+      options.policy = rc::Policy::load(policy_file);
+    } catch (const std::runtime_error &e) {
+      throw OwnedError{X3D_ERR_ARGUMENT, e.what()};
+    }
+    require(!options.policy.tokens.empty(), X3D_ERR_ARGUMENT, "X3DRC requires a token");
+    rc::WebSocketOptions socket;
+    socket.port = 0;
+    try {
+      session.remote = std::make_unique<x3d_session::Remote>(
+          *session.runtime, std::move(options), std::move(socket));
+    } catch (const std::invalid_argument &e) {
+      throw OwnedError{X3D_ERR_ARGUMENT, e.what()};
+    }
+    *port = session.remote->listener.port();
+#else
+    throw Error{X3D_ERR_UNSUPPORTED, "this library was built without X3DRC"};
+#endif
+  }, X3D_ERR_IO);
+}
+
+x3d_status x3d_session_x3drc_disconnect(x3d_session *pointer) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+#if defined(X3D_C_X3DRC)
+    session.remote.reset();
+#else
+    throw Error{X3D_ERR_UNSUPPORTED, "this library was built without X3DRC"};
+#endif
+  });
+}
+
 x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
   return x3d_session_tick_timed(pointer, now_seconds, nullptr);
 }
@@ -454,7 +515,14 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
     }
     runtime::X3DExecutionContext::TickTimings timings;
     try {
-      session.runtime->tick(now_seconds, out ? &timings : nullptr);
+#if defined(X3D_C_X3DRC)
+      if (session.remote) {
+        auto &server = session.remote->server;
+        server.tick(now_seconds, out ? &timings : nullptr);
+        require(!server.faulted(), X3D_ERR_INTERNAL, "X3DRC submission faulted the session");
+      } else
+#endif
+        session.runtime->tick(now_seconds, out ? &timings : nullptr);
     } catch (const x3d::OperationCancelled &) {
       // A cancel requested from another thread after the check above: the
       // runtime stopped before changing anything, and the events posted above

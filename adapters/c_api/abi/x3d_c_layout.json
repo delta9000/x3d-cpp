@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "minor": 6,
+ "minor": 7,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -207,6 +207,8 @@
   "x3d_session_viewpoint_group_count",
   "x3d_session_visible_items",
   "x3d_session_write_glb",
+  "x3d_session_x3drc_disconnect",
+  "x3d_session_x3drc_listen",
   "x3d_shader_field",
   "x3d_shader_field_texture",
   "x3d_shader_field_texture_stage",

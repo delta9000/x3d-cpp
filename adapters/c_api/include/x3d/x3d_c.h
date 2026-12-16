@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 6u
+#define X3D_C_API_MINOR 7u
 
 typedef int32_t x3d_status;
 enum {
@@ -74,7 +74,8 @@ enum {
   X3D_FEATURE_SCRIPT_HOST = 2,     /* x3d_session_options.script_host */
   X3D_FEATURE_PHYSICS = 4,         /* a rigid-body backend (x3d_physics_backend) */
   X3D_FEATURE_EXTENSIONS = 8,      /* x3d_load_options.extensions */
-  X3D_FEATURE_DRACO = 16           /* KHR_draco_mesh_compression in glTF import */
+  X3D_FEATURE_DRACO = 16,          /* KHR_draco_mesh_compression in glTF import */
+  X3D_FEATURE_X3DRC = 32           /* loopback control of a live session */
 };
 typedef struct x3d_build_info {
   uint32_t struct_size;        /* Set by the caller to sizeof(x3d_build_info); the library
@@ -108,7 +109,8 @@ typedef struct x3d_buffer {
 
 /* Bytes for a URL the runtime needs: an Inline or EXTERNPROTO document, or
  * another resource. `url` is fragment-free and resolved against the
- * requesting document's base. Return READY with *data and *size (copied
+ * requesting document's base. A URL with an embedded NUL fails without
+ * calling the handler. Return READY with *data and *size (copied
  * before the call returns), FAILED to try the next candidate, or PENDING
  * while the host is still fetching: a pending Inline stays unloaded and the
  * runtime asks again on a later tick, a pending Script entry is asked again on
@@ -345,6 +347,16 @@ typedef struct x3d_tick_timings {
 /* x3d_session_tick that also measures its phases. */
 X3D_C_API x3d_status x3d_session_tick_timed(x3d_session *session, double now_seconds,
                                            x3d_tick_timings *out);
+/* Serve this session at ws://127.0.0.1:<port>/x3drc using an X3DRC policy
+ * file with at least one token. Each ordinary or timed tick services clients
+ * and advances the same world once. On success replaces any prior listener.
+ * On failure leaves it intact and writes zero to port. Added in minor 7. */
+X3D_C_API x3d_status x3d_session_x3drc_listen(x3d_session *session, const char *policy_file,
+                                             uint16_t *port);
+/* Close the listener and clients, if any. Destroy also does this. Both calls
+ * require an idle session and return X3D_ERR_UNSUPPORTED without
+ * X3D_FEATURE_X3DRC. Added in minor 7. */
+X3D_C_API x3d_status x3d_session_x3drc_disconnect(x3d_session *session);
 /* Pull from the first audio destination into caller-owned storage for
  * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
  * Sample rate: finite, positive and at most 384000 Hz. Requires enable_audio
@@ -1781,8 +1793,9 @@ typedef struct x3d_packed_attribute {
                                 * Tangent, joints, weights: 4. */
   uint8_t normalized;          /* Integer types map to [0, 1] or [-1, 1]. */
 } x3d_packed_attribute;
-/* A mesh in glTF accessor layout. The adapter copies every slab before the
- * handler returns and rejects a layout whose views overrun their slabs, whose
+/* A mesh in glTF accessor layout. Keep slabs readable after the handler
+ * returns until the next callback or the enclosing C call returns. The
+ * adapter copies them and rejects a layout whose views overrun their slabs, whose
  * counts disagree or whose indices exceed vertex_count. */
 typedef struct x3d_packed_mesh {
   x3d_packed_attribute attributes[8]; /* X3D_PACKED_SLOTS; position is required. */
@@ -1797,6 +1810,9 @@ typedef struct x3d_packed_mesh {
 /* A geometry node the SDK does not tessellate itself: an ExternalGeometry
  * node of a document loaded with x3d_load_options.extensions, or an instance
  * of an EXTERNPROTO that did not resolve (a host's own binary geometry node).
+ * A host adapting private XML can put a descriptor key in ExternalGeometry's
+ * url and look up the original attributes in its own callback state. Adapt
+ * both the memory input and fetched Inline and EXTERNPROTO XML bytes.
  * Every pointer lasts only through the callback. */
 typedef struct x3d_external_geometry_request {
   const x3d_node *node;        /* Valid for the session's lifetime. */

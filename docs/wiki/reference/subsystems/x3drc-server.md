@@ -2,7 +2,7 @@
 title: X3DRC server
 summary: The X3DRC 0.1 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-07
+updated: 2026-12-16
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -25,6 +25,9 @@ through retained ingress. Transports run their own IO threads and reach the serv
 through `Channel` queues. The adapter is outside the runtime library: it builds only with
 `X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci` and `san` presets) and is POSIX only: on
 Windows the option is skipped with a configure warning.
+
+[C hosts](../c-api/sessions.md#x3drc) can attach a loopback listener to a
+running session. Both C tick calls then go through this server.
 
 ## Key files
 
@@ -59,7 +62,7 @@ public:
   Server(runtime::RuntimeSession &session, ServerOptions options);
   std::shared_ptr<Channel> open(ChannelInfo info); // any thread; null beyond maxSessions
   void service();                                  // owner thread: handle messages
-  void tick(double now);                           // owner thread: replaces RuntimeSession::tick
+  void tick(double now, runtime::X3DExecutionContext::TickTimings *timings = nullptr);
   void waitForWork(std::chrono::steady_clock::time_point deadline);
   bool faulted() const;
   std::size_t sessionCount() const;
@@ -71,8 +74,10 @@ class StdioTransport { public: StdioTransport(Server &, Role, int in = 0, int ou
 
 A host loop: `server.waitForWork(nextTick)`, then `server.tick(now)` at each tick time.
 `tick` calls `service()`, pops the next submission, preflights it, and runs
-`RuntimeSession::tick(now, nullptr, ingress, &outcomes)`. Frames and statuses go out after
-the tick settles. A host exception in a tick with no submission is rethrown to the host.
+`RuntimeSession::tick(now, timings, ingress, &outcomes)`. Frames and statuses go out after
+the tick settles. A cancellation at runtime entry cancels the selected
+submission and propagates to the host without faulting the server.
+A host exception in a tick with no submission is rethrown to the host.
 
 ### Seam points
 
