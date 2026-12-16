@@ -266,8 +266,28 @@ fn advance(
         let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
         let added: BTreeSet<u32> = ids(d.added).iter().copied().collect();
         let mut changed = BTreeSet::new();
-        for list in [d.added, d.updated_geometry, d.updated_skin_pose] {
+        for list in [d.added, d.updated_geometry] {
             changed.extend(ids(list).iter().copied());
+        }
+        // A new pose of a GPU-skinned mesh rewrites its own vertex buffer in
+        // place. Every other pose change re-reads the placement.
+        for &id in ids(d.updated_skin_pose) {
+            if changed.contains(&id) || removed.contains(&id) {
+                continue;
+            }
+            let item = scene
+                .items
+                .binary_search_by_key(&id, |it| it.id)
+                .ok()
+                .map(|i| &mut scene.items[i]);
+            match item.map(|it| &mut it.content) {
+                Some(Content::Surface(surface)) if surface.0.skin.is_some() => {
+                    surface.0.pose(g, scene.session, id)?;
+                }
+                _ => {
+                    changed.insert(id);
+                }
+            }
         }
         // Removals first: an addition in the same delta may reuse the ID.
         let mut discard = changed.clone();
