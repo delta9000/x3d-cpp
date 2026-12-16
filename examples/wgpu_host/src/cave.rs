@@ -78,10 +78,30 @@ fn track(s: &Session, view: Mat4, head: Mat4) -> Result<()> {
 pub struct Eye {
     pub view: Mat4,
     pub projection: Mat4,
-    pub side: u32,
+    pub size: [u32; 2],
     pub eye: x3d_view_eye,
 }
 impl Eye {
+    /// World-to-eye view and reverse-Z projection with depth in [0, 1].
+    pub fn new(view: Mat4, projection: Mat4, size: [u32; 2]) -> Result<Self> {
+        let pose = inverse(view);
+        ensure!(
+            pose.is_finite()
+                && (projection * view).is_finite()
+                && size.iter().all(|&n| n > 0 && n <= i32::MAX as u32),
+            "invalid eye camera or extent"
+        );
+        Ok(Self {
+            view,
+            projection,
+            size,
+            eye: x3d_view_eye {
+                position: pose.w_axis.truncate().to_array(),
+                up: pose.y_axis.truncate().normalize().to_array(),
+            },
+        })
+    }
+
     pub fn camera(&self) -> (Mat4, Mat4) {
         (self.view, self.projection)
     }
@@ -134,7 +154,7 @@ pub fn walls(room: Mat4, head: Mat4, sides: &[u32; 12]) -> Result<Vec<Eye>> {
             eyes.push(Eye {
                 view: Mat4::from_cols_array(&v),
                 projection: Mat4::from_cols_array(&p),
-                side: sides[eyes.len()],
+                size: [sides[eyes.len()]; 2],
                 eye: x3d_view_eye {
                     position,
                     up: [v[1], v[5], v[9]],
@@ -146,18 +166,19 @@ pub fn walls(room: Mat4, head: Mat4, sides: &[u32; 12]) -> Result<Vec<Eye>> {
 }
 // Register every current eye and its pixel size before the tick.
 pub fn set_views(s: &Session, eyes: &[Eye]) -> Result<()> {
+    ensure!(eyes.len() <= 16, "the session accepts at most 16 eyes");
     let clips: Vec<_> = eyes
         .iter()
         .map(|e| (e.projection * e.view).to_cols_array())
         .collect();
     let views: Vec<_> = eyes.iter().map(|e| e.eye).collect();
-    let pixels: Vec<_> = eyes.iter().flat_map(|e| [e.side as i32; 2]).collect();
+    let pixels: Vec<_> = eyes.iter().map(|e| e.size.map(|n| n as i32)).collect();
     unsafe {
         check(x3d_session_set_view_volumes_ex(
             s.raw,
             clips.as_ptr().cast(),
             views.as_ptr(),
-            pixels.as_ptr(),
+            pixels.as_ptr().cast(),
             eyes.len() as _,
             X3D_CLIP_ZERO_TO_ONE,
         ))
@@ -217,10 +238,28 @@ impl Visibility {
     }
 }
 
+/// The part of a device replica a scoped recording worker can borrow.
+/// The session and all C handles stay on the feed thread.
+#[derive(Clone, Copy)]
+pub struct Retained<'a> {
+    items: &'a [Item],
+    layer: &'a Layer,
+    lights: &'a crate::lighting::Lights,
+}
+impl<'a> From<&'a Scene> for Retained<'a> {
+    fn from(scene: &'a Scene) -> Self {
+        Self {
+            items: &scene.items,
+            layer: &scene.layers[0],
+            lights: &scene.lights,
+        }
+    }
+}
+
 // A drawing target: a retained cache for a subset of the room's eyes.
 // Without a cache, every eye uses the full renderer.
 pub struct Target {
-    pub side: u32,
+    pub size: [u32; 2],
     // Rgba8Unorm or Bgra8Unorm: the byte format the cache writes.
     pub format: wgpu::TextureFormat,
     pub eyes: std::ops::Range<usize>,
@@ -268,7 +307,7 @@ fn rebuild(
     mode: Mode,
 ) -> Result<()> {
     for target in targets {
-        target.cache = Cache::new(g, scene, images, mode, target.side, target.format)?;
+        target.cache = Cache::new(g, scene, images, mode, target.size, target.format)?;
     }
     Ok(())
 }
@@ -512,10 +551,10 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     );
     let mut images = Captures::new();
     let mut targets = [Target {
-        side: SIDE,
+        size: [SIDE; 2],
         eyes: 0..12,
         format: COLOR,
-        cache: Cache::new(g, &scene, &images, mode, SIDE, COLOR)?,
+        cache: Cache::new(g, &scene, &images, mode, [SIDE; 2], COLOR)?,
     }];
     println!(
         "feed,visible,groups,encode,submit,total,prepared,drawn,objects,writes,pipelines,bindings,calls"
@@ -567,8 +606,8 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
                 } else {
                     scene.pixels(
                         g,
-                        target.side,
-                        target.side,
+                        target.size[0],
+                        target.size[1],
                         1,
                         Some(eyes[e].camera()),
                         &mut images,

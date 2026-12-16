@@ -588,7 +588,11 @@ impl Gpu {
         target: &TextureView,
         bindings: &[BindingResource],
     ) {
-        let pipe = self.pipeline(kind, target.texture().sample_count());
+        let pipe = self.pipeline_for(
+            kind,
+            target.texture().sample_count(),
+            target.texture().format(),
+        );
         let group = self.group(&pipe.get_bind_group_layout(0), bindings);
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
             color_attachments: &[Some(color(target, Some(Color::TRANSPARENT)))],
@@ -598,6 +602,26 @@ impl Gpu {
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
     }
+}
+
+pub(crate) fn validate_targets(
+    size: [u32; 2],
+    format: TextureFormat,
+    color: &TextureView,
+    depth: &TextureView,
+) -> Result<()> {
+    ensure!(
+        matches!(format, COLOR | TextureFormat::Bgra8Unorm),
+        "expected a byte colour target"
+    );
+    for (view, expected) in [(color, format), (depth, DEPTH)] {
+        let t = view.texture();
+        ensure!(
+            t.format() == expected && t.sample_count() == 1 && [t.width(), t.height()] == size,
+            "expected a single-sampled {size:?} {expected:?} target"
+        );
+    }
+    Ok(())
 }
 
 pub fn color(view: &TextureView, clear: Option<Color>) -> RenderPassColorAttachment<'_> {

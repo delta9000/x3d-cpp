@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use x3d_wgpu::{camera, cave, feed, ffi, gpu, material};
+use x3d_wgpu::{cave, feed, gpu, material};
 
 fn render(
     g: &gpu::Gpu,
@@ -35,21 +35,7 @@ fn render(
         );
         let view = glam::Mat4::from_cols_slice(&values);
         let projection = glam::Mat4::from_cols_slice(&values[16..]);
-        let pose = camera::inverse(view);
-        let eye = ffi::x3d_view_eye {
-            position: pose.w_axis.truncate().to_array(),
-            up: pose.y_axis.truncate().to_array(),
-        };
-        unsafe {
-            feed::check(ffi::x3d_session_set_view_volumes_ex(
-                session.raw,
-                (projection * view).to_cols_array().as_ptr(),
-                &eye,
-                [w as i32, h as i32].as_ptr(),
-                1,
-                1,
-            ))?;
-        }
+        cave::set_views(&session, &[cave::Eye::new(view, projection, [w, h])?])?;
         Some((view, projection))
     } else {
         None

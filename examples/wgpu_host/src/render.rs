@@ -1,9 +1,9 @@
-use crate::cave::{Times, cpu};
+use crate::cave::{Eye, Times, cpu};
 use crate::{
     camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
     mesh::Mesh, splats::Batch,
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
 use wgpu::{
     BindGroup, BindingResource::TextureView as Tex, BufferUsages, Color, CommandEncoder,
@@ -306,6 +306,7 @@ impl View<'_> {
         draws.sort_by(|a, b| sort_key(a).total_cmp(&sort_key(b)));
         volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
 
+        let splat_items = splats.len();
         let splats = Batch::new(g, enc, &splats, view)?;
         let (triangles, scale) = lights.projector_triangles(
             g,
@@ -368,6 +369,7 @@ impl View<'_> {
             };
             if let Some(stats) = times.as_deref_mut() {
                 stats.drawn += 1;
+                stats.calls += 1;
             }
             if d.blend && blended {
                 // Each source-over operation reads the previous byte result.
@@ -426,7 +428,12 @@ impl View<'_> {
                 ..Default::default()
             });
             self.region.set(self.region, &mut pass, self.height);
-            vol.draw(g, &mut pass, self, it, depth_view, temp);
+            if vol.draw(g, &mut pass, self, it, depth_view, temp)
+                && let Some(stats) = times.as_deref_mut()
+            {
+                stats.drawn += 1;
+                stats.calls += 1;
+            }
         }
         drop(pass);
         if let Some(batch) = splats {
@@ -438,6 +445,10 @@ impl View<'_> {
                 None,
             );
             batch.composite(g, enc, frame, color_view, depth_view);
+            if let Some(stats) = times {
+                stats.drawn += splat_items;
+                stats.calls += 1;
+            }
         }
         Ok(())
     }
@@ -479,6 +490,63 @@ impl Scene {
         images: &mut Captures,
         mut times: Option<&mut Times>,
     ) -> Result<Vec<u8>> {
+        let output = texture(&g.device, [w, h, 1], COLOR, 1, 1);
+        let depth = texture(&g.device, [w, h, 1], DEPTH, n, 1);
+        let enc = self.record(
+            g,
+            n,
+            host,
+            images,
+            times.as_deref_mut(),
+            &level(&output, 0, 0),
+            &level(&depth, 0, 0),
+        )?;
+        if let Some(stats) = times {
+            Self::submit(g, enc, stats)?;
+            return Ok(Vec::new());
+        }
+        Self::readback(g, enc, &output)
+    }
+
+    /// Full-renderer fallback for a single-sampled host eye. May query the
+    /// session. Volumes and splats also sample the supplied depth texture.
+    pub fn draw_into(
+        &self,
+        g: &Gpu,
+        eye: &Eye,
+        images: &mut Captures,
+        times: &mut Times,
+        output: &TextureView,
+        depth: &TextureView,
+    ) -> Result<wgpu::SubmissionIndex> {
+        validate_targets(eye.size, output.texture().format(), output, depth)?;
+        ensure!(
+            g.device.features().contains(Gpu::FEATURES),
+            "full rendering needs blendable float targets"
+        );
+        let enc = self.record(g, 1, Some(eye.camera()), images, Some(times), output, depth)?;
+        Self::submit(g, enc, times)
+    }
+
+    fn submit(g: &Gpu, enc: CommandEncoder, times: &mut Times) -> Result<wgpu::SubmissionIndex> {
+        let cmd = enc.finish();
+        let start = cpu();
+        let submission = g.queue.submit([cmd]);
+        times.submit += cpu() - start;
+        submission.context("submission did not start")
+    }
+
+    fn record(
+        &self,
+        g: &Gpu,
+        n: u32,
+        host: Option<(Mat4, Mat4)>,
+        images: &mut Captures,
+        mut times: Option<&mut Times>,
+        output: &TextureView,
+        depth_view: &TextureView,
+    ) -> Result<CommandEncoder> {
+        let (w, h) = (output.texture().width(), output.texture().height());
         let full = Rect::full(w, h);
         let mut enc = g.device.create_command_encoder(&Default::default());
         let mut layers = Vec::new();
@@ -603,12 +671,11 @@ impl Scene {
             illum = self.lights.prepare(g, &mut enc, images)?;
         }
         let color_tex = texture(&g.device, [w, h, 1], TARGET, n, 1);
-        let depth_tex = texture(&g.device, [w, h, 1], DEPTH, n, 1);
         let color_view = level(&color_tex, 0, 0);
-        let depth_view = level(&depth_tex, 0, 0);
         if layers.is_empty() {
             enc.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(color(&color_view, Some(SKY)))],
+                depth_stencil_attachment: Some(depth(depth_view, Some(0.), false)),
                 ..Default::default()
             });
         }
@@ -618,32 +685,20 @@ impl Scene {
                 &mut enc,
                 images,
                 &illum,
-                (&color_view, &depth_view),
+                (&color_view, depth_view),
                 (i == 0).then_some(SKY),
                 times.as_deref_mut(),
             )?;
         }
-        let resolved = texture(&g.device, [w, h, 1], COLOR, 1, 1);
         g.fullscreen(
             &mut enc,
             if n == 4 { Kind::Resolve } else { Kind::Encode },
-            &level(&resolved, 0, 0),
+            output,
             &[Tex(&color_view)],
         );
-        if let Some(stats) = times {
-            let cmd = enc.finish();
-            let start = cpu();
-            g.queue.submit([cmd]);
-            stats.submit += cpu() - start;
-            return Ok(Vec::new());
-        }
-        Self::readback(g, enc, &resolved)
+        Ok(enc)
     }
-    pub(crate) fn readback(
-        g: &Gpu,
-        enc: CommandEncoder,
-        resolved: &wgpu::Texture,
-    ) -> Result<Vec<u8>> {
+    pub fn readback(g: &Gpu, enc: CommandEncoder, resolved: &wgpu::Texture) -> Result<Vec<u8>> {
         let texels = Self::texels(g, enc, resolved)?;
         Ok(texels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect())
     }

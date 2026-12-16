@@ -290,8 +290,10 @@ impl Volume {
         it: &Item,
         depth: &TextureView,
         previous: &TextureView,
-    ) {
-        let Some(atlas) = &self.atlas else { return };
+    ) -> bool {
+        let Some(atlas) = &self.atlas else {
+            return false;
+        };
         let r = view.region.flip(view.height);
         let camera = view.camera;
         let inv = inverse(it.model);
@@ -372,5 +374,6 @@ impl Volume {
         pass.set_pipeline(&pipe);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
+        true
     }
 }
