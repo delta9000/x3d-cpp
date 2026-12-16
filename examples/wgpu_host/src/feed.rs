@@ -83,39 +83,70 @@ unsafe extern "C" fn glyph(
 }
 // A session can request Inline, EXTERNPROTO, glTF and Script bytes while
 // loading or ticking. It copies the returned buffer before the next call.
+#[derive(Default)]
+pub struct LoadOptions<'a> {
+    /// Defaults to the document directory. Relative URLs always start there.
+    pub root: Option<&'a Path>,
+    pub strict_urls: bool,
+    pub allow_script_resources: bool,
+    pub cancel: *const x3d_cancel,
+}
+
+const LIMIT: u64 = 256 << 20;
+fn read_file(path: &Path) -> Result<Vec<u8>> {
+    let meta = path.metadata()?;
+    ensure!(
+        meta.is_file() && meta.len() <= LIMIT,
+        "expected a regular file up to 256 MiB"
+    );
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= LIMIT, "file exceeds 256 MiB");
+    Ok(bytes)
+}
+
 pub struct Resources {
     root: PathBuf,
+    directory: PathBuf,
+    strict_urls: bool,
+    allow_script_resources: bool,
     last: RefCell<Vec<u8>>,
 }
 impl Resources {
     pub fn read(&self, base: &Path, url: &str) -> Option<Vec<u8>> {
+        if url.len() as u64 > LIMIT {
+            return None;
+        }
         if let Ok(data) = data_url::DataUrl::process(url) {
             return data.decode_to_vec().ok().map(|(bytes, _)| bytes);
         }
-        let path = base.join(url.split(['?', '#']).next()?);
-        let path = fs::canonicalize(self.root.join(path)).ok()?;
-        let meta = path.metadata().ok()?;
-        const LIMIT: u64 = 256 << 20;
-        if !path.starts_with(&self.root) || !meta.is_file() || meta.len() > LIMIT {
+        let name = url.split('#').next()?;
+        if self.strict_urls
+            && (name.is_empty() || name.starts_with("//") || name.contains([':', '?', '%', '\\']))
+        {
             return None;
         }
-        let mut bytes = Vec::new();
-        fs::File::open(path)
-            .ok()?
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        (bytes.len() as u64 <= LIMIT).then_some(bytes)
+        let path =
+            fs::canonicalize(self.directory.join(base).join(name.split('?').next()?)).ok()?;
+        if !path.starts_with(&self.root) {
+            return None;
+        }
+        read_file(&path).ok()
     }
 }
 unsafe extern "C" fn resource(
     user: *mut c_void,
     url: *const std::ffi::c_char,
-    _: u32,
+    kind: u32,
     data: *mut *const u8,
     size: *mut usize,
 ) -> u32 {
     let resources = unsafe { &*user.cast::<Resources>() };
+    if kind == X3D_RESOURCE_SCRIPT && !resources.allow_script_resources {
+        return X3D_RESOURCE_FAILED;
+    }
     let Ok(url) = unsafe { CStr::from_ptr(url) }.to_str() else {
         return X3D_RESOURCE_FAILED;
     };
@@ -220,62 +251,126 @@ impl Session {
     }
 
     pub fn load_with_input(path: &Path, w: u32, h: u32, interactive: bool) -> Result<Rc<Self>> {
+        unsafe {
+            let doc = Document::parse(
+                path,
+                LoadOptions {
+                    allow_script_resources: true,
+                    ..Default::default()
+                },
+            )?;
+            let options = x3d_session_options {
+                interactive: interactive.into(),
+                scripts: u8::from(!x3d_script_engine().is_null()),
+                ..Default::default()
+            };
+            doc.start([w, h], options)
+        }
+    }
+}
+
+/// Parsed candidate. Inspect it with the C ABI before consuming it or dropping it.
+pub struct Document {
+    raw: Owned<x3d_doc>,
+    resources: Box<Resources>,
+    url: CString,
+    cancel: *const x3d_cancel,
+    fit: bool,
+}
+
+impl Document {
+    /// # Safety
+    /// A non-null cancel token must remain live through the document and
+    /// the last reference to the session started from it.
+    pub unsafe fn parse(path: &Path, options: LoadOptions<'_>) -> Result<Self> {
         let path = fs::canonicalize(path)?;
+        let directory = path
+            .parent()
+            .ok_or_else(|| anyhow::anyhow!("expected a scene file"))?
+            .to_owned();
+        let root = fs::canonicalize(options.root.unwrap_or(&directory))?;
         ensure!(
-            fs::metadata(&path)?.len() <= 256 << 20,
-            "scene exceeds 256 MiB"
+            root.is_dir() && path.starts_with(&root),
+            "scene outside content root"
         );
-        let bytes = fs::read(&path)?;
-        let root = path.parent().unwrap().to_owned();
-        let base = CString::new(root.as_os_str().as_encoded_bytes())?;
+        let bytes = read_file(&path)?;
+        let base = CString::new(directory.as_os_str().as_encoded_bytes())?;
         let url = CString::new(path.as_os_str().as_encoded_bytes())?;
         let fit = !bytes
             .split(|c| !c.is_ascii_alphanumeric() && *c != b'_')
             .any(|s| s == b"LayerSet");
         let resources = Box::new(Resources {
             root,
+            directory,
+            strict_urls: options.strict_urls,
+            allow_script_resources: options.allow_script_resources,
             last: Default::default(),
         });
-        let user = ptr::from_ref(&*resources).cast_mut().cast();
         unsafe {
             ensure!(
                 x3d_abi_version() == X3D_C_API_VERSION,
                 "C ABI version mismatch"
             );
-            let mut doc = out(|p| {
-                x3d_doc_load_memory_with_resources(
-                    bytes.as_ptr().cast(),
-                    bytes.len(),
-                    X3D_ENCODING_AUTO,
-                    base.as_ptr(),
-                    Some(resource),
-                    user,
-                    p,
-                )
-            })?;
-            let opt = x3d_session_options {
-                interactive: interactive.into(),
-                struct_size: size_of::<x3d_session_options>() as _,
-                scripts: u8::from(!x3d_script_engine().is_null()),
+            let load = x3d_load_options {
+                struct_size: size_of::<x3d_load_options>() as _,
+                encoding: X3D_ENCODING_AUTO,
+                base_dir: base.as_ptr(),
                 resource_handler: Some(resource),
-                resource_user: user,
-                world_url: url.as_ptr(),
-                glyph_handler: Some(glyph),
+                resource_user: ptr::from_ref(&*resources).cast_mut().cast(),
+                cancel: options.cancel,
                 ..Default::default()
             };
-            let session = out(|p| x3d_session_create_with_options(&mut doc, &opt, p));
-            if !doc.is_null() {
-                x3d_doc_free(doc);
-            }
-            let this = Self {
-                raw: session?,
+            let doc = out(|p| {
+                x3d_doc_load_memory_with_options(bytes.as_ptr().cast(), bytes.len(), &load, p)
+            })?;
+            Ok(Self {
+                raw: Owned(doc, x3d_doc_free),
                 resources,
-                fit: Cell::new(fit),
+                url,
+                cancel: options.cancel,
+                fit,
+            })
+        }
+    }
+
+    pub fn as_ptr(&self) -> *const x3d_doc {
+        self.raw.0
+    }
+
+    /// Start once, preserving the load resolver and cancel token. A null
+    /// world URL or glyph callback selects the file URL or built-in glyphs.
+    ///
+    /// # Safety
+    /// Follow the C ABI lifetime and callback contracts for all pointers in
+    /// options. Callback state must outlive the last session reference.
+    pub unsafe fn start(
+        mut self,
+        [w, h]: [u32; 2],
+        mut options: x3d_session_options,
+    ) -> Result<Rc<Session>> {
+        options.struct_size = size_of::<x3d_session_options>() as _;
+        options.resource_handler = Some(resource);
+        options.resource_user = ptr::from_ref(&*self.resources).cast_mut().cast();
+        options.cancel = self.cancel;
+        if options.world_url.is_null() {
+            options.world_url = self.url.as_ptr();
+        }
+        if options.glyph_handler.is_none() {
+            options.glyph_handler = Some(glyph);
+        }
+        unsafe {
+            let this = Session {
+                raw: out(|p| x3d_session_create_with_options(&mut self.raw.0, &options, p))?,
+                resources: self.resources,
+                fit: Cell::new(self.fit),
             };
             check(x3d_session_set_surface(this.raw, w, h, 1.))?;
             Ok(Rc::new(this))
         }
     }
+}
+
+impl Session {
     pub fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
         let s = self.raw;
         unsafe {
@@ -466,5 +561,163 @@ impl Session {
             }
             Ok((rendered, cubes, count != 0 || maps_count != 0))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_root_and_script_policy() -> Result<()> {
+        let path = Path::new("tests/host.x3d");
+        let options = LoadOptions {
+            root: Some(Path::new(".")),
+            strict_urls: true,
+            ..Default::default()
+        };
+        let doc = unsafe { Document::parse(path, options)? };
+        let r = &doc.resources;
+        let read = |url| r.read(Path::new(""), url);
+        assert!(read("swap-box.x3d#Box").is_some());
+        assert!(read("../Cargo.toml").is_some());
+        assert!(read("../../web/gen_bindings.py").is_none());
+        assert_eq!(read("data:,a%20b").unwrap(), b"a b");
+        for url in ["host.x3d?x", "x:y", "x%2ey", "x\\y", "//host.x3d"] {
+            assert!(read(url).is_none());
+        }
+        let default = Session::load(path, 64, 32)?;
+        assert!(
+            default
+                .resources
+                .read(Path::new(""), "../Cargo.toml")
+                .is_none()
+        );
+        let options = LoadOptions {
+            root: Some(Path::new("src")),
+            ..Default::default()
+        };
+        assert!(unsafe { Document::parse(path, options) }.is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn inline_and_external_scripts_are_independent() -> Result<()> {
+        let path = Path::new("../web/web/worlds/scripts.x3d");
+        unsafe {
+            for (scripts, external) in [(false, true), (true, false), (true, true)] {
+                let doc = Document::parse(
+                    path,
+                    LoadOptions {
+                        allow_script_resources: external,
+                        ..Default::default()
+                    },
+                )?;
+                let session = doc.start(
+                    [64, 32],
+                    x3d_session_options {
+                        scripts: scripts.into(),
+                        ..Default::default()
+                    },
+                );
+                if scripts && x3d_script_engine().is_null() {
+                    assert!(session.is_err());
+                    continue;
+                }
+                let s = session?;
+                check(x3d_session_tick(s.raw, 0.))?;
+                check(x3d_session_tick(s.raw, 1.))?;
+                let read = |name: &CStr, field: &CStr| -> Result<[f32; 3]> {
+                    let node = out(|p| x3d_session_find_def(s.raw, name.as_ptr(), p))?;
+                    let value = Owned(
+                        out(|p| x3d_session_get_field(s.raw, node, field.as_ptr(), p))?,
+                        x3d_field_value_free,
+                    );
+                    let v = out(|p| x3d_field_value_view(value.0, p))?;
+                    assert!(matches!(v.type_, X3D_SFCOLOR | X3D_SFVEC3F) && v.count == 1);
+                    Ok(*v.data.cast::<[f32; 3]>())
+                };
+                assert_eq!(
+                    read(c"HubMat", c"diffuseColor")? != [0.8, 0.3, 0.2],
+                    scripts
+                );
+                assert_eq!(
+                    read(c"MoonA", c"translation")? != [0.; 3],
+                    scripts && external
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn parse_and_check_anchor_before_start() -> Result<()> {
+        struct Candidate {
+            source: *mut x3d_session,
+            doc: *const x3d_doc,
+            status: Option<x3d_status>,
+        }
+        unsafe extern "C" fn accept(
+            user: *mut c_void,
+            _: *const x3d_anchor_activation,
+            _: usize,
+        ) -> u32 {
+            let state = unsafe { &mut *user.cast::<Candidate>() };
+            state.status = Some(unsafe { x3d_session_check_anchor_world(state.source, state.doc) });
+            X3D_RESOURCE_READY
+        }
+        unsafe {
+            let cancel = Owned(out(|p| x3d_cancel_create(p))?, x3d_cancel_free);
+            let parse = || {
+                Document::parse(
+                    Path::new("tests/swap-box.x3d"),
+                    LoadOptions {
+                        cancel: cancel.0,
+                        ..Default::default()
+                    },
+                )
+            };
+            x3d_cancel_request(cancel.0);
+            assert!(parse().is_err());
+            x3d_cancel_reset(cancel.0);
+            let next = parse()?;
+            let mut state = Candidate {
+                source: ptr::null_mut(),
+                doc: next.as_ptr(),
+                status: None,
+            };
+            let current = Document::parse(Path::new("tests/host.x3d"), Default::default())?;
+            let source = current.start(
+                [64, 32],
+                x3d_session_options {
+                    interactive: 1,
+                    anchor_candidate_handler: Some(accept),
+                    anchor_candidate_user: ptr::from_mut(&mut state).cast(),
+                    ..Default::default()
+                },
+            )?;
+            state.source = source.raw;
+            check(x3d_session_tick(source.raw, 0.))?;
+            for (t, button) in [(0.1, 1), (0.2, 0)] {
+                let pointer = x3d_pointer {
+                    ray_origin: [0., 0., 5.],
+                    ray_direction: [0., 0., -1.],
+                    present: 1,
+                    button,
+                    ..Default::default()
+                };
+                check(x3d_session_set_pointer(source.raw, &pointer))?;
+                check(x3d_session_tick(source.raw, t))?;
+            }
+            assert_eq!(state.status, Some(0));
+            drop(source);
+            let started = next.start([64, 32], Default::default())?;
+            x3d_cancel_request(cancel.0);
+            assert_eq!(
+                x3d_session_tick(started.raw, 0.),
+                X3D_ERR_CANCELLED as x3d_status
+            );
+        }
+        Ok(())
     }
 }
