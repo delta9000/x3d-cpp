@@ -223,7 +223,7 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
     auto &result = output(out);
     const auto &request = *required(world).request;
     const auto &session = *world->session;
-    checkThread(session);
+    enterSession(session);
     const auto &base = request.baseUrl;
     auto document = [&] {
       if (session.worldAssets) {

@@ -71,6 +71,16 @@ struct x3d_cancel {
   std::atomic<bool> requested{false};
 };
 
+namespace x3d::c_api {
+// ADR-0125: a session or tileset is used by one thread at a time, and any
+// thread may be that one. `owner` is the thread inside a call, if any: a call
+// from another thread meanwhile gets X3D_ERR_BUSY, and a call from a callback
+// on the owning thread re-enters. A diagnostic, not a lock.
+struct CallGate {
+  std::atomic<std::thread::id> owner{};
+};
+} // namespace x3d::c_api
+
 struct x3d_node {
   const x3d_session *session;
   std::string def;
@@ -85,7 +95,7 @@ struct x3d_session {
     bool viewpointSelection = false;
   };
 
-  const std::thread::id thread = std::this_thread::get_id();
+  mutable x3d::c_api::CallGate gate;
   bool busy = false;
   bool failed = false;
   // The first failure of a tick, extraction or audio render, kept for
@@ -177,8 +187,37 @@ struct OwnedError {
   std::string message;
 };
 
+// The gates this thread took inside the boundary() calls now on its stack.
+std::vector<CallGate *> &enteredGates() noexcept;
+
+// Take `gate` for the current boundary() call, or re-enter it from a callback
+// on the thread that holds it. X3D_ERR_BUSY while another thread holds it.
+// Returns false on re-entry.
+bool enterGate(CallGate &gate, const char *what);
+// Give back, now, a gate this boundary() call took (before freeing its owner).
+void leaveGate(CallGate &gate) noexcept;
+
+// Releases, when a boundary() call returns, the gates it took.
+class GateScope {
+public:
+  GateScope() noexcept : mark_(enteredGates().size()) {}
+  ~GateScope() {
+    auto &gates = enteredGates();
+    while (gates.size() > mark_) {
+      gates.back()->owner.store(std::thread::id{}, std::memory_order_release);
+      gates.pop_back();
+    }
+  }
+  GateScope(const GateScope &) = delete;
+  GateScope &operator=(const GateScope &) = delete;
+
+private:
+  std::size_t mark_;
+};
+
 template <class F>
 x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept {
+  const GateScope gates;
   try {
     fn();
     lastError[0] = '\0';
@@ -226,14 +265,15 @@ inline x3d_buffer ownedBuffer(std::string_view bytes) {
   return {data, bytes.size()};
 }
 
-inline void checkThread(const x3d_session &session) {
-  require(session.thread == std::this_thread::get_id(), X3D_ERR_THREAD,
-          "session belongs to another thread");
+// Take the session's gate for this call (see CallGate). Returns false when a
+// callback re-enters a call on its own thread.
+inline bool enterSession(const x3d_session &session) {
+  return enterGate(session.gate, "session is in use by another thread");
 }
 
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
-  checkThread(session);
+  enterSession(session);
   require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
   if (session.failed)
     throw OwnedError{X3D_ERR_SESSION_FAILED,
@@ -266,18 +306,19 @@ private:
 };
 
 // boundary() for a call that may fail its session: the first failure's status
-// and message are kept on the session. Only the session's own thread records.
+// and message are kept on the session. The outer call holds the session's
+// gate, so the record is made before another thread can enter.
 template <class F> x3d_status sessionBoundary(x3d_session *session, F &&fn) noexcept {
-  const x3d_status status = boundary(std::forward<F>(fn));
-  if (status != X3D_OK && session && session->thread == std::this_thread::get_id() &&
-      session->failed && session->failureStatus == X3D_OK) {
-    session->failureStatus = status;
-    try {
+  return boundary([&] {
+    if (session) enterSession(*session);
+    const x3d_status status = boundary(std::forward<F>(fn));
+    if (status == X3D_OK) return;
+    if (session && session->failed && session->failureStatus == X3D_OK) {
+      session->failureStatus = status;
       session->failureMessage = lastError;
-    } catch (...) { // keep the status when the text cannot be stored
     }
-  }
-  return status;
+    throw OwnedError{status, lastError};
+  });
 }
 
 // A field of a caller's options struct, or nullopt past its struct_size.

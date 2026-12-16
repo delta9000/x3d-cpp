@@ -12,7 +12,7 @@ namespace tiles = x3d::tiles;
 
 struct x3d_tileset {
   tiles::Tileset controller;
-  const std::thread::id thread = std::this_thread::get_id();
+  x3d::c_api::CallGate gate; // ADR-0125: one thread at a time
   bool busy = false;
 };
 
@@ -62,8 +62,7 @@ runtime::geo::OriginFrame tileOrigin(const x3d_tileset_options *opts) {
 
 x3d_tileset &idleTileset(x3d_tileset *pointer) {
   auto &set = required(pointer);
-  require(set.thread == std::this_thread::get_id(), X3D_ERR_THREAD,
-          "tileset belongs to another thread");
+  enterGate(set.gate, "tileset is in use by another thread");
   require(!set.busy, X3D_ERR_BUSY, "tileset is already advancing");
   return set;
 }
@@ -120,7 +119,7 @@ x3d_status x3d_tileset_create(const char *json, size_t size, const char *documen
     }
     auto models = runtime::importer::assetResolversWithGltf(std::move(modelAssets)).inlineScene;
     result = new x3d_tileset{tiles::Tileset({reinterpret_cast<const uint8_t *>(json), size},
-        document_uri, std::move(assets), std::move(models), limits, tileOrigin(opts))};
+        document_uri, std::move(assets), std::move(models), limits, tileOrigin(opts)), {}, false};
   }, X3D_ERR_PARSE);
 }
 
@@ -128,6 +127,7 @@ x3d_status x3d_tileset_destroy(x3d_tileset *set) {
   return boundary([&] {
     if (set) {
       idleTileset(set);
+      leaveGate(set->gate);
       delete set;
     }
   });

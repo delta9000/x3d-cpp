@@ -24,9 +24,11 @@ binding session functions. A mismatch raises `ImportError`.
 ## Sessions
 
 Use `with library.load_file(path) as scene:` or
-`with library.load_string(source) as scene:` on the thread that will drive the
-session. A context manager releases the native session on exit. Call
-`scene.close()` on its creating thread when managing its lifetime explicitly.
+`with library.load_string(source) as scene:`. Any thread may use a session or
+tileset, one at a time; a call that meets another thread's call raises
+`X3DError` with `X3D_ERR_BUSY`. A context manager releases the native session
+on exit, `scene.close()` releases it explicitly, and a collected session is
+released by its finalizer on whichever thread collects it.
 
 | Call | Result |
 | --- | --- |

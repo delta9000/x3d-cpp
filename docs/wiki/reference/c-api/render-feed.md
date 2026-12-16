@@ -189,7 +189,7 @@ initial failure reports `isValid` FALSE and allows selection of a later
 candidate. A failed replacement preserves the previously linked program. If no
 program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
 part and rejects duplicate stage types. Both shader callbacks run on the
-session thread. Session calls from either callback return `X3D_ERR_BUSY`.
+thread inside the session call. Session calls from either callback return `X3D_ERR_BUSY`.
 
 ## Text glyphs
 
@@ -197,8 +197,8 @@ session thread. Session calls from either callback return `X3D_ERR_BUSY`.
 host's fonts ([ADR-0025](../../explanation/decisions/0025-fontmetrics-second-backend-swap-test.md)).
 The runtime asks for one code point of a resolved `family` (`SERIF`, `SANS`,
 `TYPEWRITER` or a named family; a family probe asks for `A`), a `style` and
-the FontStyle `language`. It runs on the session's thread during ticks and
-extraction; session calls from it return `X3D_ERR_BUSY`.
+the FontStyle `language`. It runs inside ticks and extraction, on the
+calling thread; session calls from it return `X3D_ERR_BUSY`.
 
 | Return | Effect |
 |---|---|

@@ -227,7 +227,11 @@ class BindingTests(unittest.TestCase):
             self.assertIn("DEF", str(unknown.exception))
             with self.assertRaises(ValueError):
                 scene.get_field("Imported\0junk", "translation")
-            with ThreadPoolExecutor(1) as pool, self.assertRaisesRegex(RuntimeError, "thread"):
+            # Any thread may drive or release the session, one at a time.
+            with ThreadPoolExecutor(1) as pool:
+                pool.submit(scene.tick, 0).result()
+                self.assertEqual(pool.submit(scene.get_field, "Imported", "translation").result(),
+                                 (0, 0, 0))
                 pool.submit(scene.close).result()
         scene.close()
         with self.assertRaisesRegex(RuntimeError, "closed"):
@@ -432,7 +436,7 @@ class TilesTests(unittest.TestCase):
             self.assertEqual(invalid.exception.status, 1)
             with self.assertRaises(ValueError):
                 tiles.tick([TileView(world_to_clip=identity[:15])])
-            with ThreadPoolExecutor(1) as pool, self.assertRaisesRegex(RuntimeError, "thread"):
+            with ThreadPoolExecutor(1) as pool:
                 pool.submit(tiles.close).result()
         with self.assertRaisesRegex(RuntimeError, "closed"):
             tiles.tick([])

@@ -33,6 +33,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -797,7 +798,20 @@ struct QuickJsBackend::Impl {
     // Each outputOnly field's value as this program last emitted it
     // (see readbackAuthorGlobals).
     std::unordered_map<std::string, std::any> lastOutput;
+    // The thread that last entered this runtime. QuickJS measures its stack
+    // limit from that thread's stack, so a host that moves the session to
+    // another thread (ADR-0125) must move the limit with it.
+    std::thread::id thread = std::this_thread::get_id();
   };
+
+  // Called at every entry into a script's runtime. A thread change cannot
+  // happen while a call is inside the runtime: one thread at a time uses it.
+  static void enter(Entry &e) {
+    const auto self = std::this_thread::get_id();
+    if (e.thread == self) return;
+    if (e.rt) JS_UpdateStackTop(e.rt);
+    e.thread = self;
+  }
 
   ScriptHandle nextHandle = 1;  // start at 1 so 0 stays kInvalidScriptHandle
   std::unordered_map<ScriptHandle, Entry> entries;
@@ -881,6 +895,7 @@ struct QuickJsBackend::Impl {
   }
 
   static void freeEntry(Entry &e) {
+    enter(e); // finalizers run on the freeing thread
     if (e.ctx && e.state) {
       JS_FreeValue(e.ctx, std::exchange(e.state->protos, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
@@ -904,7 +919,9 @@ struct QuickJsBackend::Impl {
 
   Entry *entryFor(ScriptHandle handle) {
     auto it = entries.find(handle);
-    return (it != entries.end()) ? &it->second : nullptr;
+    if (it == entries.end()) return nullptr;
+    enter(it->second);
+    return &it->second;
   }
 
   // Look up a global by name; returns an owned JsValue (UNDEFINED if absent).

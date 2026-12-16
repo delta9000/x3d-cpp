@@ -1,6 +1,6 @@
 {
  "abi": 6,
- "minor": 2,
+ "minor": 3,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
