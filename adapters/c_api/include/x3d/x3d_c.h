@@ -22,7 +22,13 @@
 extern "C" {
 #endif
 
+/* The ABI major: a library loads only into hosts built against the same
+ * major (it is the shared library's SOVERSION). The minor counts the additive
+ * changes within a major (new functions, enumerators and struct_size members)
+ * and restarts at 0 with each major. A library built before the minor existed
+ * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
+#define X3D_C_API_MINOR 1u
 
 typedef int32_t x3d_status;
 enum {
@@ -57,6 +63,32 @@ typedef struct x3d_tileset x3d_tileset;
 typedef struct x3d_tile_selection x3d_tile_selection;
 
 X3D_C_API uint32_t x3d_abi_version(void);
+/* The library's X3D_C_API_MINOR. A host that calls a function added in minor
+ * N checks x3d_abi_minor() >= N before calling it. */
+X3D_C_API uint32_t x3d_abi_minor(void);
+
+/* Optional parts compiled into this library. */
+typedef uint64_t x3d_feature;
+enum {
+  X3D_FEATURE_SCRIPT_ENGINE = 1,   /* a linked Script engine (x3d_script_engine) */
+  X3D_FEATURE_SCRIPT_HOST = 2,     /* x3d_session_options.script_host */
+  X3D_FEATURE_PHYSICS = 4,         /* a rigid-body backend (x3d_physics_backend) */
+  X3D_FEATURE_EXTENSIONS = 8,      /* x3d_load_options.extensions */
+  X3D_FEATURE_DRACO = 16           /* KHR_draco_mesh_compression in glTF import */
+};
+typedef struct x3d_build_info {
+  uint32_t struct_size;        /* Set by the caller to sizeof(x3d_build_info); the library
+                                * fills only the fields that fit. */
+  uint32_t abi_major;          /* X3D_C_API_VERSION of the library. */
+  uint32_t abi_minor;          /* X3D_C_API_MINOR of the library. */
+  const char *sdk_version;     /* The SDK release, such as "0.1.0". Static storage. */
+  const char *script_engine;   /* As x3d_script_engine. */
+  const char *physics_backend; /* As x3d_physics_backend. */
+  x3d_feature features;        /* X3D_FEATURE_* bits. */
+} x3d_build_info;
+/* Fills `out` up to its struct_size. ERR_ARGUMENT when struct_size does not
+ * reach abi_minor. Added in minor 1. */
+X3D_C_API x3d_status x3d_get_build_info(x3d_build_info *out);
 /* Thread-local text, valid until the next status-returning API call on
  * this thread completes. Empty after success. */
 X3D_C_API const char *x3d_last_error(void);

@@ -8,6 +8,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- C ABI minor version: `X3D_C_API_MINOR` and `x3d_abi_minor()` count additive
+  changes within a major, and `x3d_get_build_info` reports the SDK release,
+  Script engine, physics backend and optional features in one call. The ABI
+  layout record now holds the minor and the function list, and the layout
+  check fails when a function or struct member is added without a minor bump.
 - GPU skinning input for HAnim skins: `SceneExtractor::skinStream` and
   `skinFrame`, reached from C as `x3d_session_item_skin` and
   `x3d_session_item_skin_pose`. The WebGPU renderer skins in a compute pass

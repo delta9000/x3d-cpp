@@ -22,7 +22,7 @@ def _record() -> dict:
                     reason="no C compiler")
 def test_header_layouts_match_the_record() -> None:
     text = layout.HEADER.read_text(encoding="utf-8")
-    current = layout.measure(text)
+    current = layout.describe(text)
     if current["pointer"] != 8:
         pytest.skip("the record is for LP64 targets")
     assert layout.problems(_record(), current, layout.abi_major(text)) == []
@@ -56,7 +56,7 @@ def test_update_requires_major_bump_for_breaking_change(tmp_path, monkeypatch) -
     current = {"pointer": 8, "structs": _one([["a", 0], ["b", 16]], 24)["structs"]}
     monkeypatch.setattr(layout, "ROOT", tmp_path)
     monkeypatch.setattr(layout, "RECORD", record)
-    monkeypatch.setattr(layout, "measure", lambda text: current)
+    monkeypatch.setattr(layout, "describe", lambda text: current)
     monkeypatch.setattr(layout.sys, "argv", ["c_abi_layout.py", "--update"])
     monkeypatch.setattr(layout, "abi_major", lambda text: 2)
     assert layout.main() == 1
@@ -64,3 +64,23 @@ def test_update_requires_major_bump_for_breaking_change(tmp_path, monkeypatch) -
     monkeypatch.setattr(layout, "abi_major", lambda text: 3)
     assert layout.main() == 0
     assert json.loads(record.read_text()) == {"abi": 3, **current}
+
+
+def test_additions_need_a_minor_bump() -> None:
+    versioned = [["struct_size", 0], ["b", 8]]
+    old = {"abi": 2, "minor": 1, "functions": ["x3d_a"], **_one(versioned)}
+    same = {"minor": 1, "functions": ["x3d_a"], **_one(versioned)}
+    grown = {"minor": 1, "functions": ["x3d_a", "x3d_b"], **_one(versioned + [["c", 16]], 24)}
+    assert layout.stale_minor(old, same, 2) == []
+    assert len(layout.stale_minor(old, grown, 2)) == 2          # new function, appended member
+    assert layout.stale_minor(old, {**grown, "minor": 2}, 2) == []
+    assert layout.stale_minor(old, {**same, "minor": 0}, 2)     # minor went back
+    assert layout.stale_minor(old, same, 3) == []               # a new major resets the minor
+    assert layout.problems(old, {**same, "functions": []}, 2)   # a removed function is breaking
+
+
+def test_record_matches_the_header_minor_and_functions() -> None:
+    text = layout.HEADER.read_text(encoding="utf-8")
+    record = _record()
+    assert record["minor"] == layout.abi_minor(text)
+    assert record["functions"] == layout.functions(text)
