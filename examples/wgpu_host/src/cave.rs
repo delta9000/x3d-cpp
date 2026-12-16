@@ -230,7 +230,7 @@ pub fn frame(
     mode: Mode,
     times: &mut Times,
 ) -> Result<Visibility> {
-    set_views(scene.session, eyes)?;
+    set_views(&scene.session, eyes)?;
     advance(g, scene, targets, images, t, mode)?;
     scene.lights.head = Some(head.transform_vector3(Vec3::NEG_Z));
     let start = cpu();
@@ -240,9 +240,9 @@ pub fn frame(
             sizes.extend(c.sizes());
         }
     }
-    let mut visibility = Visibility::query(scene.session, eyes, sizes)?;
+    let mut visibility = Visibility::query(&scene.session, eyes, sizes)?;
     if !visibility.masks.is_empty() && scene.lights.casts_shadows() {
-        visibility.casters = Arc::new(scene.lights.positional_masks(scene.session)?);
+        visibility.casters = Arc::new(scene.lights.positional_masks(&scene.session)?);
     }
     times.visible += cpu() - start;
     Ok(visibility)
@@ -290,7 +290,7 @@ fn advance(
                 .map(|i| &mut scene.items[i]);
             match item.map(|it| &mut it.content) {
                 Some(Content::Surface(surface)) if surface.0.skin.is_some() => {
-                    surface.0.pose(g, scene.session, id)?;
+                    surface.0.pose(g, &scene.session, id)?;
                 }
                 _ => {
                     changed.insert(id);
@@ -360,7 +360,7 @@ fn advance(
             };
             if let Content::Surface(surface) = &mut scene.items[i].content {
                 surface.1 =
-                    crate::material::Material::read(g, scene.session, id, &surface.0, false)?;
+                    crate::material::Material::read(g, &scene.session, id, &surface.0, false)?;
             } else {
                 // Volumes and splats are never retained. Reread the item.
                 if let Some(item) = scene.session.read_item(g, id)? {
@@ -378,9 +378,9 @@ fn advance(
         }
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
         let repack =
-            d.lights_changed != 0 && !scene.lights.refresh(scene.session, &mut scene.items)?;
+            d.lights_changed != 0 && !scene.lights.refresh(&scene.session, &mut scene.items)?;
         if retry || repack || (stale && scene.lights.scoped()) {
-            scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
+            scene.lights = crate::lighting::Lights::read(g, &scene.session, &mut scene.items)?;
             for target in targets.iter_mut() {
                 target.cache = Cache::new(g, scene, images, mode, target.side, target.format)?;
             }
@@ -415,9 +415,9 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let mut session = Session::load_with_input(path, SIDE, SIDE, true)?;
+    let session = Session::load_with_input(path, SIDE, SIDE, true)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
-    session.fit = false;
+    session.fit.set(false);
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
     let view = Mat4::from_cols_array(&layer.camera.view);
     let room = bench_room(path, inverse(view));
@@ -448,7 +448,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         let t = f as f64 / 90.;
         let start = cpu();
         let head = tracked(room, t);
-        track(scene.session, view, head)?;
+        track(&scene.session, view, head)?;
         let eyes = walls(room, head, &[SIDE; 12])?;
         let mut times = Times::default();
         let visibility = frame(

@@ -996,16 +996,16 @@ fn retained_multi_mesh() -> Result<()> {
 
 #[cfg(test)]
 fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
-    let mut session = Session::load(path, SIDE, SIDE)?;
-    session.fit = false;
+    let session = Session::load(path, SIDE, SIDE)?;
+    session.fit.set(false);
     let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
     let room = inverse(Mat4::from_cols_array(&layer.camera.view));
     let head = super::tracked(room, 0.);
     let eyes = super::walls(room, head, &[SIDE; 12])?;
     super::set_views(&session, &eyes)?;
     let mut scene = session.tick(g, 0., false)?;
-    let mut reference = Session::load(path, SIDE, SIDE)?;
-    reference.fit = false;
+    let reference = Session::load(path, SIDE, SIDE)?;
+    reference.fit.set(false);
     super::set_views(&reference, &eyes)?;
     reference.tick(g, 0., false)?;
     let mut images = Captures::new();
@@ -1079,8 +1079,8 @@ fn retained_cave_views() -> Result<()> {
     let g = Gpu::new()?;
     for (name, meshes, last_frame) in [("city100", 4, 3), ("inline80", 4, 3), ("animated50", 1, 4)]
     {
-        let mut session = Session::load(&dir.join(format!("{name}.x3d")), SIDE, SIDE)?;
-        session.fit = false;
+        let session = Session::load(&dir.join(format!("{name}.x3d")), SIDE, SIDE)?;
+        session.fit.set(false);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let mut room = inverse(Mat4::from_cols_array(&layer.camera.view));
         super::set_views(
@@ -1252,8 +1252,8 @@ fn live_cave_views() -> Result<()> {
         (dir.join("animated50.x3d"), inside),
         (dir.join("city100.x3d"), inside),
     ] {
-        let mut session = Session::load(&path, SIDE, SIDE)?;
-        session.fit = false;
+        let session = Session::load(&path, SIDE, SIDE)?;
+        session.fit.set(false);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = match inside {
             Some(at) => Mat4::from_translation(at),
@@ -1362,14 +1362,14 @@ fn shadowed_cave_views() -> Result<()> {
     let side = 256;
     let room = Mat4::IDENTITY;
     let eyes = super::walls(room, room, &[side; 12])?;
-    let open = || -> Result<Session> {
-        let mut session = Session::load(std::path::Path::new("tests/shadows.x3d"), side, side)?;
-        session.fit = false;
+    let open = || -> Result<std::rc::Rc<Session>> {
+        let session = Session::load(std::path::Path::new("tests/shadows.x3d"), side, side)?;
+        session.fit.set(false);
         super::set_views(&session, &eyes)?;
         Ok(session)
     };
     for mode in [Mode::Exact, Mode::Live] {
-        let (mut session, mut reference) = (open()?, open()?);
+        let (session, reference) = (open()?, open()?);
         let mut scene = session.tick(&g, 0., false)?;
         reference.tick(&g, 0., false)?;
         let mut images = Captures::new();
@@ -1474,9 +1474,9 @@ fn compare_room(
     times: &[f64],
     mut check: impl FnMut(f64, &Scene),
 ) -> Result<()> {
-    let open = || -> Result<(Session, Mat4)> {
-        let mut session = Session::load(path, SIDE, SIDE)?;
-        session.fit = false;
+    let open = || -> Result<(std::rc::Rc<Session>, Mat4)> {
+        let session = Session::load(path, SIDE, SIDE)?;
+        session.fit.set(false);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = match inside {
             Some(at) => Mat4::from_translation(at),
@@ -1484,8 +1484,8 @@ fn compare_room(
         };
         Ok((session, room))
     };
-    let (mut session, room) = open()?;
-    let (mut reference, _) = open()?;
+    let (session, room) = open()?;
+    let (reference, _) = open()?;
     let mut sides = [SIDE; 12];
     sides[6..].fill(SIDE / 2);
     let eyes = super::walls(room, super::tracked(room, 0.), &sides)?;
@@ -1589,8 +1589,8 @@ fn room_targets() -> Result<()> {
 fn headlight_follows_head() -> Result<()> {
     let g = Gpu::new()?;
     for mode in [Mode::Exact, Mode::Live] {
-        let mut session = Session::load(std::path::Path::new("tests/headlight.x3d"), SIDE, SIDE)?;
-        session.fit = false;
+        let session = Session::load(std::path::Path::new("tests/headlight.x3d"), SIDE, SIDE)?;
+        session.fit.set(false);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = inverse(Mat4::from_cols_array(&layer.camera.view));
         let sides = [SIDE; 12];
@@ -1666,12 +1666,12 @@ fn small_edits() -> Result<()> {
     let g = Gpu::new()?;
     let path = std::path::Path::new("tests/edits.x3d");
     for mode in [Mode::Exact, Mode::Live] {
-        let open = || -> Result<Session> {
-            let mut session = Session::load(path, SIDE, SIDE)?;
-            session.fit = false;
+        let open = || -> Result<std::rc::Rc<Session>> {
+            let session = Session::load(path, SIDE, SIDE)?;
+            session.fit.set(false);
             Ok(session)
         };
-        let (mut session, mut reference) = (open()?, open()?);
+        let (session, reference) = (open()?, open()?);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = inverse(Mat4::from_cols_array(&layer.camera.view));
         let head = super::tracked(room, 0.);
@@ -1792,8 +1792,8 @@ fn draw_into_host_targets() -> Result<()> {
     let color_view = color_texture.create_view(&Default::default());
     let depth_view = depth_texture.create_view(&Default::default());
     for mode in [Mode::Live, Mode::Exact] {
-        let mut session = Session::load(path, SIDE, SIDE)?;
-        session.fit = false;
+        let session = Session::load(path, SIDE, SIDE)?;
+        session.fit.set(false);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = inverse(Mat4::from_cols_array(&layer.camera.view));
         let head = super::tracked(room, 0.);
@@ -1904,12 +1904,12 @@ fn skinned_poses() -> Result<()> {
         Ok(values)
     };
     for mode in [Mode::Exact, Mode::Live] {
-        let open = || -> Result<Session> {
-            let mut session = Session::load(path, SIDE, SIDE)?;
-            session.fit = false;
+        let open = || -> Result<std::rc::Rc<Session>> {
+            let session = Session::load(path, SIDE, SIDE)?;
+            session.fit.set(false);
             Ok(session)
         };
-        let (mut session, mut reference) = (open()?, open()?);
+        let (session, reference) = (open()?, open()?);
         let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = inverse(Mat4::from_cols_array(&layer.camera.view));
         let head = super::tracked(room, 0.);

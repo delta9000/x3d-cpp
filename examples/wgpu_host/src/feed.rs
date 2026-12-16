@@ -12,12 +12,13 @@ use crate::{
 use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     ffi::{CStr, CString, c_void},
     fs,
     io::Read,
     path::{Path, PathBuf},
     ptr,
+    rc::Rc,
 };
 
 pub fn check(s: x3d_status) -> Result<()> {
@@ -132,7 +133,7 @@ unsafe extern "C" fn resource(
 pub struct Session {
     pub raw: *mut x3d_session,
     pub resources: Box<Resources>,
-    pub fit: bool,
+    pub fit: Cell<bool>,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -178,8 +179,8 @@ pub struct Cube {
     pub origin: Vec3,
     pub users: Vec<u32>,
 }
-pub struct Scene<'s> {
-    pub session: &'s Session,
+pub struct Scene {
+    pub session: Rc<Session>,
     pub items: Vec<Item>,
     pub layers: Vec<Layer>,
     pub lights: Lights,
@@ -213,11 +214,11 @@ impl Session {
         }
     }
 
-    pub fn load(path: &Path, w: u32, h: u32) -> Result<Self> {
+    pub fn load(path: &Path, w: u32, h: u32) -> Result<Rc<Self>> {
         Self::load_with_input(path, w, h, false)
     }
 
-    pub fn load_with_input(path: &Path, w: u32, h: u32, interactive: bool) -> Result<Self> {
+    pub fn load_with_input(path: &Path, w: u32, h: u32, interactive: bool) -> Result<Rc<Self>> {
         let path = fs::canonicalize(path)?;
         ensure!(
             fs::metadata(&path)?.len() <= 256 << 20,
@@ -268,10 +269,10 @@ impl Session {
             let this = Self {
                 raw: session?,
                 resources,
-                fit,
+                fit: Cell::new(fit),
             };
             check(x3d_session_set_surface(this.raw, w, h, 1.))?;
-            Ok(this)
+            Ok(Rc::new(this))
         }
     }
     pub fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
@@ -341,7 +342,7 @@ impl Session {
             }))
         }
     }
-    pub fn tick(&mut self, g: &Gpu, time: f64, indexed: bool) -> Result<Scene<'_>> {
+    pub fn tick(self: &Rc<Self>, g: &Gpu, time: f64, indexed: bool) -> Result<Scene> {
         let s = self.raw;
         unsafe {
             check(x3d_session_tick(s, time))?;
@@ -355,13 +356,22 @@ impl Session {
                 })?,
                 x3d_delta_free,
             );
+            self.snapshot(g, &delta)
+        }
+    }
+
+    /// Import the current full extraction on one device, without ticking or
+    /// consuming the session feed. Share the same snapshot across devices.
+    pub fn snapshot(self: &Rc<Self>, g: &Gpu, delta: &Owned<x3d_delta>) -> Result<Scene> {
+        let s = self.raw;
+        unsafe {
             ensure!(
                 out(|p| x3d_delta_truncated(delta.0, p))? == 0,
                 "truncated snapshot"
             );
             let ids = out(|p| x3d_delta_view(delta.0, p))?.added;
             let mut items = Vec::new();
-            for &id in slice(&delta, ids.data, ids.count) {
+            for &id in slice(delta, ids.data, ids.count) {
                 if let Some(item) = self.read_item(g, id)? {
                     items.push(item);
                 }
@@ -371,7 +381,7 @@ impl Session {
             for i in 0..out(|p| x3d_session_local_fog_count(s, p))? {
                 fogs.push(out(|p| x3d_session_local_fog(s, i, p))?);
             }
-            let mut fit = self.fit;
+            let mut fit = self.fit.get();
             if fit {
                 for i in 0..out(|p| x3d_session_viewpoint_count(s, p))? {
                     fit &= out(|p| x3d_session_viewpoint(s, i, p))?.bound == 0;
@@ -433,7 +443,7 @@ impl Session {
                 });
             }
             Ok(Scene {
-                session: self,
+                session: self.clone(),
                 items,
                 layers,
                 lights,

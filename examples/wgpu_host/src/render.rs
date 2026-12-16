@@ -18,7 +18,7 @@ pub(crate) const SKY: Color = Color {
 };
 
 pub struct View<'a> {
-    pub scene: &'a Scene<'a>,
+    pub scene: &'a Scene,
     pub layer: &'a Layer,
     pub region: Rect,
     pub height: u32,
@@ -229,7 +229,7 @@ impl View<'_> {
         let mut particles = std::collections::HashMap::new();
         for &it in &self.items {
             if it.info.kind == X3D_ITEM_PARTICLES {
-                particles.insert(it.id, Mesh::read(g, self.scene.session, it.id, Some(inv))?);
+                particles.insert(it.id, Mesh::read(g, &self.scene.session, it.id, Some(inv))?);
             }
         }
         for &it in &self.items {
@@ -309,7 +309,7 @@ impl View<'_> {
         let splats = Batch::new(g, enc, &splats, view)?;
         let (triangles, scale) = lights.projector_triangles(
             g,
-            self.scene.session,
+            &self.scene.session,
             &self.items,
             self.bounds_items.unwrap_or(&self.items),
             view,
@@ -321,7 +321,7 @@ impl View<'_> {
             view,
             &draws,
             self.camera.host_projection.map(|p| p * view),
-            self.scene.session,
+            &self.scene.session,
         )?;
         let n = self.samples;
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
@@ -442,7 +442,7 @@ impl View<'_> {
         Ok(())
     }
 }
-impl Scene<'_> {
+impl Scene {
     fn fit_depth(
         &self,
         g: &Gpu,
@@ -458,7 +458,7 @@ impl Scene<'_> {
             bounds.push((it.model, it.lo, it.hi));
             if let Content::Surface(surface) = &it.content {
                 let (lo, hi) = if it.info.kind == X3D_ITEM_PARTICLES {
-                    Mesh::read(g, self.session, it.id, Some(inverse(camera.view)))?.bounds
+                    Mesh::read(g, &self.session, it.id, Some(inverse(camera.view)))?.bounds
                 } else {
                     surface.0.bounds
                 };

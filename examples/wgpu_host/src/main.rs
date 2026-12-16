@@ -23,7 +23,7 @@ fn render(
         "invalid image dimensions"
     );
     ensure!(matches!(n, 1 | 4), "expected 1 or 4 samples");
-    let mut session = feed::Session::load(Path::new(path), w, h)?;
+    let session = feed::Session::load(Path::new(path), w, h)?;
     let host = if let Some(file) = camera_file {
         let values = std::fs::read_to_string(file)?
             .split_whitespace()
