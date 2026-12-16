@@ -357,7 +357,6 @@ pub fn apply_delta(
         scene.layers[0].data = layer;
         let ids = |list: x3d_item_ids| slice(delta, list.data, list.count);
         let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
-        let added: BTreeSet<u32> = ids(d.added).iter().copied().collect();
         let mut changed = BTreeSet::new();
         for list in [d.added, d.updated_geometry] {
             changed.extend(ids(list).iter().copied());
@@ -385,16 +384,19 @@ pub fn apply_delta(
         // Removals first: an addition in the same delta may reuse the ID.
         let mut discard = changed.clone();
         discard.extend(&removed);
-        // Packed light offsets of placements whose membership is unchanged.
+        // The packed light ranges are read-only. Even a delta replacing all
+        // IDs can reuse them by membership. Projector masks and environment
+        // indices are per placement and need a fresh pack.
+        let mut stale = !scene.lights.reusable_offsets() && !changed.is_empty();
         let mut offsets = HashMap::new();
         if !discard.is_empty() {
             scene.items.retain_mut(|it| {
                 if !discard.contains(&it.id) {
                     return true;
                 }
-                if !added.contains(&it.id) && !removed.contains(&it.id) {
+                if !stale && scene.lights.scoped() && !changed.is_empty() {
                     let key = (std::mem::take(&mut it.lights), it.info.layer, it.target);
-                    offsets.insert(it.id, (key, it.light_start));
+                    offsets.insert(key, it.light_start);
                 }
                 for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
                     c.remove(it.id);
@@ -402,32 +404,20 @@ pub fn apply_delta(
                 false
             });
         }
-        // A rebuild repacks every offset. Removals leave unused entries.
-        let mut stale = !scene.lights.reusable_offsets() && !changed.is_empty();
         for &id in &changed {
             if let Some(mut item) = scene.session.read_item(g, id)? {
-                match offsets.remove(&id) {
-                    Some(((lights, layer, target), start))
-                        if lights == item.lights
-                            && layer == item.info.layer
-                            && target == item.target =>
-                    {
+                if !stale && scene.lights.scoped() {
+                    let key = (item.lights, item.info.layer, item.target);
+                    if let Some(&start) = offsets.get(&key) {
                         item.light_start = start;
+                    } else if let Some(peer) = scene.items.iter().find(|it| {
+                        it.info.layer == key.1 && it.target == key.2 && it.lights == key.0
+                    }) {
+                        item.light_start = peer.light_start;
+                    } else {
+                        stale = true;
                     }
-                    // A new placement can share a read-only packed range.
-                    // Projector masks and environment ranges are per item.
-                    _ if !stale && scene.lights.scoped() => {
-                        if let Some(peer) = scene.items.iter().find(|it| {
-                            it.info.layer == item.info.layer
-                                && it.target == item.target
-                                && it.lights == item.lights
-                        }) {
-                            item.light_start = peer.light_start;
-                        } else {
-                            stale = true;
-                        }
-                    }
-                    _ => stale = true,
+                    item.lights = key.0;
                 }
                 for target in targets.iter_mut() {
                     if let Some(c) = target.cache.as_mut() {

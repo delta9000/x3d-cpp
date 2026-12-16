@@ -1576,7 +1576,15 @@ fn room_targets() -> Result<()> {
         std::path::Path::new("tests/swap.x3d"),
         None,
         &[0.25, 0.75, 1.25],
-        |_, scene| {
+        |t, scene| {
+            // The newly mounted shape shares the unchanged cone's light
+            // membership. It can use the same packed range even on ID reuse.
+            if t > 0.5 {
+                assert_eq!(scene.items.len(), 2);
+                let (a, b) = (&scene.items[0], &scene.items[1]);
+                assert!(!a.lights.is_empty() && a.lights == b.lights);
+                assert_eq!(a.light_start, b.light_start);
+            }
             for it in &scene.items {
                 let Content::Surface(surface) = &it.content else {
                     continue;
