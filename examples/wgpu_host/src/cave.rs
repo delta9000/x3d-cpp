@@ -171,8 +171,13 @@ type ViewMasks = HashMap<(u32, u32), Vec<Vec<u16>>>;
 #[derive(Clone, Default)]
 pub struct Visibility {
     masks: Arc<ViewMasks>,
+    casters: Arc<HashMap<usize, Vec<u16>>>,
 }
 impl Visibility {
+    fn same_frame(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.masks, &other.masks)
+    }
+
     pub fn query(
         s: &Session,
         eyes: &[Eye],
@@ -191,6 +196,7 @@ impl Visibility {
         }
         Ok(Self {
             masks: Arc::new(masks),
+            ..Default::default()
         })
     }
     // The masks and bit for one room eye at one viewport size.
@@ -234,9 +240,12 @@ pub fn frame(
             sizes.extend(c.sizes());
         }
     }
-    let visibility = Visibility::query(scene.session, eyes, sizes);
+    let mut visibility = Visibility::query(scene.session, eyes, sizes)?;
+    if !visibility.masks.is_empty() && scene.lights.casts_shadows() {
+        visibility.casters = Arc::new(scene.lights.positional_masks(scene.session)?);
+    }
     times.visible += cpu() - start;
-    visibility
+    Ok(visibility)
 }
 
 // Session-dependent changes of one delta, applied identically to every target.
@@ -255,10 +264,9 @@ fn advance(
         let d = out(|p| x3d_delta_view(delta.0, p))?;
         ensure!(
             out(|p| x3d_delta_truncated(delta.0, p))? == 0
-                && d.lights_changed == 0
                 && d.background_changed == 0
                 && d.fog_changed == 0,
-            "truncated delta or changed scene-wide lighting"
+            "truncated delta or changed background or fog"
         );
         // A ROUTE can toggle NavigationInfo.headlight without a lighting change.
         scene.layers[0].data = out(|p| x3d_session_layer(s, 0, p))?;
@@ -369,7 +377,9 @@ fn advance(
             }
         }
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
-        if retry || (stale && scene.lights.scoped()) {
+        let repack =
+            d.lights_changed != 0 && !scene.lights.refresh(scene.session, &mut scene.items)?;
+        if retry || repack || (stale && scene.lights.scoped()) {
             scene.lights = crate::lighting::Lights::read(g, scene.session, &mut scene.items)?;
             for target in targets.iter_mut() {
                 target.cache = Cache::new(g, scene, images, mode, target.side, target.format)?;

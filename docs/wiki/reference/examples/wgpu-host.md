@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-14
+updated: 2026-12-16
 related:
   - index.md
   - webgpu.md
@@ -107,8 +107,8 @@ The extractor also reads the renderer’s layout constants and
 MultiTexture mode order. See [ADR-0117](../../explanation/decisions/0117-native-wgpu-host.md).
 
 The host queries [placement masks](../c-api/views.md#placement-visibility) per
-layer viewport, RenderedTexture and generated cube face. It batches each
-light's shadow faces after fitting them. Projector rays and transparent
+layer viewport, RenderedTexture and generated cube face. The snapshot renderer
+batches each light's shadow faces after fitting them. Projector rays and transparent
 sorting use the full list before the host skips draws.
 
 ## CAVE frames
@@ -136,7 +136,8 @@ pipelines, bindings and draw calls.
    even when the delta reports no lighting change.
 4. Query visibility once per viewport size for all eyes. Eye `e` reads bit
    `e % 16` of the masks of the `e / 16`-th group of 16 views, so every
-   target uses room-wide eye indices.
+   target uses room-wide eye indices. Query a separate set of caster masks
+   for each shadowed PointLight and SpotLight.
 
 Drawing then makes no session calls. A target holds a cache for a range of
 room eyes at one size; targets can differ in size and could record in
@@ -151,9 +152,18 @@ compute dispatch. The cache groups opaque meshes by pipeline, material,
 viewport and clip. For each batch of up to 16 eyes it walks the instance
 runs once, appends each placement's slot to the eyes in its mask and uploads
 the packed lists together. Each eye issues one draw per visible mesh in a
-group. Scenes with shadows, generated cube maps, RenderedTexture, volumes,
-splats, particles, more than one layer or any other render target use the
-full renderer for every eye.
+group. Shadow-enabled texture projectors, generated cube maps,
+RenderedTexture, volumes, splats, particles, more than one layer or any
+other render target still use the full renderer for every eye.
+
+Both modes draw [shadow maps](../../explanation/decisions/0113-reference-shadow-maps.md)
+from the retained placements after applying transform updates. A caster
+outside a wall's view can still shadow that wall. Each target reuses its
+depth array and face bindings, growing them as needed. When only point and
+spot lights cast shadows, the first eye draws the maps once per room frame.
+Each eye gets its own lookup matrices. A shadowed DirectionalLight fits
+receivers to the eye's frustum, so the target redraws the maps per eye and
+lets the GPU clip directional casters.
 
 | Mode | Triangles | Target | Blending |
 |---|---|---|---|
@@ -168,9 +178,23 @@ skin pose update reruns the placement's skin compute pass into its own vertex
 buffer and uploads only the pose; the placement, its bindings and the cache
 stay as they are. A skinned mesh is never shared with an instance run. A
 geometry update keeps the placement's packed light offset while its
-scoped light list, layer and render target are unchanged. Additions, a
-changed light list, projectors or EnvironmentLight repack the lights and
-rebuild the cache. Removals leave unused entries in place.
+scoped light list, layer and render target are unchanged. Additions under
+lights, changed light membership and geometry edits with projectors or
+EnvironmentLight repack the lights and rebuild the cache. Removals leave
+unused entries in place.
+
+For a `lights_changed` delta, `cave::frame` calls
+`scene.lights.refresh(scene.session, &mut scene.items)`. This reads the
+current light descriptors and checks each placement's scoped indices.
+A host applying its own deltas can use the same call after updating the
+item list. A `true` result keeps the cache, including for a ROUTE to
+`PointLight.intensity`. On `false`, the count or membership changed.
+Repack with `Lights::read` and recreate the target caches with `Cache::new`
+using the current items. Neither case needs a new session snapshot.
+Supply fresh `Visibility` each room frame and share it across that frame's
+eyes. `Visibility::query` alone supplies wall masks and leaves shadow
+clipping to the GPU. Truncated deltas and changes to the background or
+fog still cause `cave::frame` to return an error.
 
 Live drawing keeps the capture entry points for triangles with
 EnvironmentLight, image cube textures, back materials or hatching. Lines and
@@ -265,10 +289,15 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs seven CAVE tests, including `draw_into_host_targets`
+The task also runs eight CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
-scenes. `room_targets` feeds two targets, six eyes at 1024 and six at 512,
+scenes. `shadowed_cave_views` compares all twelve eyes of `tests/shadows.x3d`
+with independent snapshots in both modes. A PointLight dims, a caster moves
+and a DirectionalLight starts casting. The test checks the original cache
+survives and compares the front wall with an unshadowed image to verify
+the SpotLight and PointLight each cast a visible shadow.
+`room_targets` feeds two targets, six eyes at 1024 and six at 512,
 from one room frame and compares each eye with an independent session's
 snapshot render. It uses `animated50` and `tests/swap.x3d`, where one Inline
 unloads a box and another loads a sphere that takes the box's ID in the same

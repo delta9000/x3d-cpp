@@ -190,14 +190,36 @@ pub struct Illumination {
     specular: Texture,
 }
 impl Lights {
-    pub fn read(g: &Gpu, s: &Session, items: &mut [Item]) -> Result<Self> {
-        let limit = g.device.limits().max_texture_dimension_2d;
+    fn read_list(s: &Session) -> Result<Vec<x3d_light_data>> {
         unsafe {
             let h = Owned(out(|p| x3d_session_lights(s.raw, p))?, x3d_lights_free);
             let mut list = Vec::new();
             for i in 0..out(|p| x3d_lights_count(h.0, p))? {
                 list.push(out(|p| x3d_lights_get(h.0, i, p))?);
             }
+            Ok(list)
+        }
+    }
+    // A lights_changed delta can change scope even at the same light count.
+    // Keep the packed offsets and GPU bindings only if every list still fits.
+    pub fn refresh(&mut self, s: &Session, items: &mut [Item]) -> Result<bool> {
+        let list = Self::read_list(s)?;
+        let mut reusable = list.len() == self.list.len();
+        for it in items {
+            let lights =
+                indices(|p, n, c| unsafe { x3d_session_item_lights(s.raw, it.id, p, n, c) })?;
+            if lights != it.lights {
+                it.lights = lights;
+                reusable = false;
+            }
+        }
+        self.list = list;
+        Ok(reusable)
+    }
+    pub fn read(g: &Gpu, s: &Session, items: &mut [Item]) -> Result<Self> {
+        let limit = g.device.limits().max_texture_dimension_2d;
+        let list = Self::read_list(s)?;
+        unsafe {
             let pp = Owned(
                 out(|p| x3d_session_projectors(s.raw, p))?,
                 x3d_projectors_free,
@@ -546,13 +568,18 @@ impl Lights {
         !self.list.is_empty() || !self.projectors.is_empty() || !self.env.is_empty()
     }
     pub fn retainable(&self) -> bool {
+        self.projectors
+            .iter()
+            .all(|p| p.data.shadows == 0 || p.data.shadow_intensity <= 0.)
+    }
+    pub(crate) fn shadow_lights(&self) -> impl Iterator<Item = (usize, &x3d_light_data)> {
         self.list
             .iter()
-            .all(|l| l.shadows == 0 || l.shadow_intensity <= 0.)
-            && self
-                .projectors
-                .iter()
-                .all(|p| p.data.shadows == 0 || p.data.shadow_intensity <= 0.)
+            .enumerate()
+            .filter(|(_, l)| l.shadows != 0 && l.shadow_intensity > 0.)
+    }
+    pub(crate) fn casts_shadows(&self) -> bool {
+        self.shadow_lights().next().is_some()
     }
     pub fn frame(
         &self,

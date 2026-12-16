@@ -1,8 +1,9 @@
 // Fit hard shadows to indexed placements in each light's scope. Keep the
 // binary32 multiply order here: it can change the selected depth texel.
-use crate::{camera::*, ffi::*, gpu::*, lighting::*, render::Draw};
+use crate::{camera::*, feed::Session, ffi::*, gpu::*, lighting::*, render::Draw};
 use glam::{Mat4, Vec3};
-use wgpu::{Buffer, CommandEncoder, RenderPassDescriptor, Texture};
+use std::collections::HashMap;
+use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, RenderPassDescriptor, Texture};
 
 fn rotation(axis: Vec3) -> Mat4 {
     let d = axis.normalize();
@@ -108,12 +109,70 @@ fn frusta(l: &x3d_light_data, scoped: &[&Draw], clip: Option<Mat4>) -> Vec<(Mat4
     }
     cube_views(Vec3::ZERO).map(|v| (v * frame, p)).to_vec()
 }
+
+fn face_masks(s: &Session, views: &[(Mat4, Mat4)]) -> anyhow::Result<Vec<u16>> {
+    let matrices: Vec<_> = views.iter().map(|&(v, p)| p * v).collect();
+    s.visibility(&matrices, SHADOW_SIDE as _, SHADOW_SIDE as _)
+}
+
+// Snapshot draws can query the session directly. A room queries positional
+// lights once on the feed thread, before any target starts drawing.
+pub(crate) enum ShadowVisibility<'a> {
+    Snapshot(&'a Session),
+    Room(&'a HashMap<usize, Vec<u16>>),
+}
 pub struct Shadows {
     pub lights: Buffer,
     pub depth: Texture,
     pub matrices: Vec<[f32; 16]>,
 }
+// World-space light views and depth layers. A retained target can use one
+// set for all eyes unless a directional light fits its receivers to the eye.
+pub(crate) struct ShadowMaps {
+    pub depth: Texture,
+    frames: Vec<(Buffer, BindGroup)>,
+    views: Vec<(Mat4, Mat4)>,
+    ranges: Vec<(usize, usize, usize)>,
+}
+impl ShadowMaps {
+    pub fn new(g: &Gpu) -> Self {
+        Self {
+            depth: g.empty_depth.clone(),
+            frames: Vec::new(),
+            views: Vec::new(),
+            ranges: Vec::new(),
+        }
+    }
+    pub fn eye(&self, lights: &Lights, view: Mat4, data: &mut [f32]) -> Vec<[f32; 16]> {
+        for &(i, first, count) in &self.ranges {
+            let f = &mut data[i * LIGHT_BYTES / 4..];
+            f[19] = lights.list[i].shadow_intensity.min(1.);
+            uint(f, 32, &[first as _, count as _]);
+        }
+        let inv = inverse(view);
+        self.views
+            .iter()
+            .map(|&(v, p)| (p * (v * inv)).to_cols_array())
+            .collect()
+    }
+}
 impl Lights {
+    pub(crate) fn positional_masks(&self, s: &Session) -> anyhow::Result<HashMap<usize, Vec<u16>>> {
+        let mut masks = HashMap::new();
+        for (i, l) in self.shadow_lights() {
+            if l.type_ == X3D_LIGHT_DIRECTIONAL {
+                continue;
+            }
+            let views = frusta(l, &[], None);
+            if !views.is_empty() {
+                masks.insert(i, face_masks(s, &views)?);
+            }
+            if masks.len() == MAX_SHADOW_FACES {
+                break;
+            }
+        }
+        Ok(masks)
+    }
     pub fn light_data(&self, view: Mat4) -> Vec<f32> {
         let inv = inverse(view);
         let mut data = vec![0.; (self.list.len() + 1) * LIGHT_BYTES / 4];
@@ -165,13 +224,40 @@ impl Lights {
         clip: Option<Mat4>,
         session: &crate::feed::Session,
     ) -> anyhow::Result<Shadows> {
-        let inv = inverse(view);
+        let mut maps = ShadowMaps::new(g);
+        self.draw_shadows(
+            g,
+            enc,
+            illum,
+            draws,
+            clip,
+            ShadowVisibility::Snapshot(session),
+            &mut maps,
+        )?;
         let mut data = self.light_data(view);
+        let matrices = maps.eye(self, view, &mut data);
+        Ok(Shadows {
+            lights: g.storage(&data),
+            depth: maps.depth,
+            matrices,
+        })
+    }
+    pub(crate) fn draw_shadows(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        illum: &Illumination,
+        draws: &[Draw],
+        clip: Option<Mat4>,
+        visibility: ShadowVisibility,
+        maps: &mut ShadowMaps,
+    ) -> anyhow::Result<()> {
+        maps.ranges.clear();
+        maps.views.clear();
         let mut faces = Vec::new();
-        for (i, l) in self.list.iter().enumerate() {
-            let f = &mut data[i * LIGHT_BYTES / 4..];
-            if l.shadows == 0 || l.shadow_intensity <= 0. || faces.len() == MAX_SHADOW_FACES {
-                continue;
+        for (i, l) in self.shadow_lights() {
+            if faces.len() == MAX_SHADOW_FACES {
+                break;
             }
             let scoped = draws
                 .iter()
@@ -191,36 +277,42 @@ impl Lights {
             if views.is_empty() || faces.len() + views.len() > MAX_SHADOW_FACES {
                 continue;
             }
-            f[19] = l.shadow_intensity.min(1.);
-            uint(f, 32, &[faces.len() as _, views.len() as _]);
-            let matrices: Vec<_> = views.iter().map(|&(v, p)| p * v).collect();
-            let masks = session.visibility(&matrices, SHADOW_SIDE as _, SHADOW_SIDE as _)?;
+            maps.ranges.push((i, faces.len(), views.len()));
+            // A missing mask (including an eye-fitted directional map)
+            // leaves clipping to the GPU. Never cull by the wall camera.
+            let snapshot;
+            let masks = match visibility {
+                ShadowVisibility::Snapshot(s) => {
+                    snapshot = face_masks(s, &views)?;
+                    Some(&snapshot)
+                }
+                ShadowVisibility::Room(masks) => masks.get(&i),
+            };
             for (i, (v, p)) in views.into_iter().enumerate() {
                 let visible = casters
                     .iter()
                     .copied()
-                    .filter(|d| masks[d.it.id as usize] & (1 << i) != 0)
+                    .filter(|d| masks.is_none_or(|m| m[d.it.id as usize] & (1 << i) != 0))
                     .collect::<Vec<_>>();
                 faces.push((v, p, visible));
             }
         }
-        let mut result = Shadows {
-            lights: g.storage(&data),
-            depth: g.empty_depth.clone(),
-            matrices: Vec::new(),
-        };
-        if faces.is_empty() {
-            return Ok(result);
+        if faces.len() > maps.frames.len() {
+            maps.depth = texture(
+                &g.device,
+                [SHADOW_SIDE as _, SHADOW_SIDE as _, faces.len() as _],
+                DEPTH,
+                1,
+                1,
+            );
+            while maps.frames.len() < faces.len() {
+                let uniform = g.writable(FRAME_BYTES as _, BufferUsages::UNIFORM);
+                let frame = self.frame(g, illum, &uniform, &g.empty, &g.empty_depth, &g.empty);
+                maps.frames.push((uniform, frame));
+            }
         }
-        result.depth = texture(
-            &g.device,
-            [SHADOW_SIDE as _, SHADOW_SIDE as _, faces.len() as _],
-            DEPTH,
-            1,
-            1,
-        );
         for (layer, (v, p, casters)) in faces.into_iter().enumerate() {
-            result.matrices.push((p * (v * inv)).to_cols_array());
+            maps.views.push((v, p));
             let mut f = [0.; FRAME_BYTES / 4];
             put(&mut f, 0, &v.to_cols_array());
             put(&mut f, 16, &p.to_cols_array());
@@ -230,16 +322,17 @@ impl Lights {
                 EYE_TO_WORLD_OFF / 4,
                 &inverse(v).to_cols_array()[..12],
             );
-            let frame = self.frame(g, illum, &g.uniform(&f), &g.empty, &g.empty_depth, &g.empty);
+            let (uniform, frame) = &maps.frames[layer];
+            g.queue.write_buffer(uniform, 0, bytemuck::cast_slice(&f));
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
                 depth_stencil_attachment: Some(depth(
-                    &level(&result.depth, layer as _, 0),
+                    &level(&maps.depth, layer as _, 0),
                     Some(1.),
                     false,
                 )),
                 ..Default::default()
             });
-            pass.set_bind_group(0, &frame, &[]);
+            pass.set_bind_group(0, frame, &[]);
             for d in casters {
                 let m = d.mat.front;
                 let discard = d.it.info.clip_plane_count > 0
@@ -248,7 +341,7 @@ impl Lights {
                     || m.alpha_mode == X3D_ALPHA_MASK;
                 pass.set_pipeline(&g.pipeline(
                     Kind::Surface {
-                        retained: false,
+                        retained: d.slot.is_some(),
                         shape: if discard { Shape::Shadow } else { Shape::Depth },
                         solid: false,
                         ccw: d.mesh.ccw,
@@ -261,9 +354,9 @@ impl Lights {
                 if discard {
                     pass.set_bind_group(2, &d.textures, &[]);
                 }
-                d.mesh.triangles(&mut pass);
+                d.mesh.triangles_at(&mut pass, d.slot.unwrap_or(0));
             }
         }
-        Ok(result)
+        Ok(())
     }
 }

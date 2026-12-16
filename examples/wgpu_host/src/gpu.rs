@@ -363,8 +363,9 @@ impl Gpu {
                 blend: alpha,
                 env,
             } => {
-                let instanced = retained && matches!(shape, Capture | Triangles) && !alpha;
                 shadow = matches!(shape, Depth | Shadow);
+                let instanced =
+                    retained && (shadow || matches!(shape, Capture | Triangles)) && !alpha;
                 groups.extend([
                     Some(&self.frame),
                     Some(if instanced {
@@ -424,6 +425,9 @@ impl Gpu {
                     }
                     Shadow => {
                         attrs = 7;
+                        if instanced {
+                            vert = "vsLive";
+                        }
                         frag = "fsShadow";
                     }
                     Depth => {

@@ -100,8 +100,8 @@ fn main() {
             );
         }
         if name == "surface" {
-            // Retained draws share a table across eyes. Snapshot and shadow
-            // pipelines keep the ordinary uniform-only surface layout.
+            // Retained draws share a table across eyes and shadow passes.
+            // Snapshot pipelines keep the ordinary uniform-only layout.
             let retained = replace_once(
                 &native,
                 "model : mat4x4f, normalModel : mat4x4f,",
@@ -448,6 +448,20 @@ var<private> placement : u32;",
     let src = src
         .replace("p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)", "p")
         .replace("1u << t.sampleIndex", "1u");
+    // A shadow draw passes the caster's slot directly as firstInstance.
+    // It need not appear in the visible instances of any wall.
+    let src = replace_once(
+        &src,
+        "fn vsDepth(@location(0) p : vec3f) -> @builtin(position) vec4f {",
+        "fn vsDepth(@location(0) p : vec3f, @builtin(instance_index) k : u32) -> @builtin(position) vec4f {
+    placement = k;",
+    );
+    let src = replace_once(
+        &src,
+        "fn fsShadow(v : VOut, @builtin(front_facing) front : bool) {",
+        "fn fsShadow(v : VOut, @builtin(front_facing) front : bool) {
+    placement = v.slot;",
+    );
     live(&src)
 }
 
@@ -466,7 +480,7 @@ fn live(source: &str) -> String {
 @vertex fn vsLive(@location(0) p : vec3f, @location(1) n : vec3f, @location(2) c : vec4f,
                   @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
                   @location(6) tc3 : vec3f, @builtin(instance_index) k : u32) -> VOut {{
-    placement = slots[k];
+    placement = select(slots[k], k, shadowPass);
     var o = triangleVertex(p, n, c, fd, uv01, uv23, tc3);
     o.slot = placement;
     return o;

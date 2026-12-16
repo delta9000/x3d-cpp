@@ -14,7 +14,8 @@ use crate::{
     gpu::*,
     lighting::Illumination,
     material::Captures,
-    render::{SKY, item_data},
+    render::{Draw, SKY, item_data},
+    shadow::{ShadowMaps, ShadowVisibility},
 };
 use anyhow::{Context, Result};
 use glam::Mat4;
@@ -200,6 +201,7 @@ pub struct Cache {
     frames: Vec<Viewport>,
     illumination: Illumination,
     lights: Buffer,
+    shadows: ShadowMaps,
     background: Option<Background>,
     quantize: Option<Quantize>,
     placements: Vec<Placement>,
@@ -317,6 +319,7 @@ impl Cache {
             frames: Vec::new(),
             illumination,
             lights,
+            shadows: ShadowMaps::new(g),
             background,
             quantize: None,
             placements: Vec::with_capacity(s.items.len()),
@@ -383,7 +386,7 @@ impl Cache {
                         &self.illumination,
                         &uniform,
                         &self.lights,
-                        &g.empty_depth,
+                        &self.shadows.depth,
                         &g.empty,
                     );
                     Frame {
@@ -619,7 +622,7 @@ impl Cache {
             self.group(s);
         } else if let Some((previous, batch)) = &self.selected
             && *batch == chunk
-            && std::sync::Arc::ptr_eq(&previous.masks, &visibility.masks)
+            && previous.same_frame(visibility)
         {
             return;
         }
@@ -672,6 +675,61 @@ impl Cache {
             .iter()
             .filter(|f| f.rect.valid())
             .map(|f| (f.rect.w, f.rect.h))
+    }
+
+    // Use the complete placement set, before camera culling and grouping.
+    // Colour and shadow passes read the same slots and posed vertex buffers.
+    fn draw_shadows(
+        &mut self,
+        g: &Gpu,
+        s: &Scene,
+        enc: &mut wgpu::CommandEncoder,
+        clip: Mat4,
+        visibility: &Visibility,
+    ) -> Result<()> {
+        let draws: Vec<_> = s
+            .items
+            .iter()
+            .zip(&self.placements)
+            .map(|(it, p)| {
+                let Content::Surface(surface) = &it.content else {
+                    unreachable!()
+                };
+                Draw {
+                    it,
+                    mesh: &surface.0,
+                    mat: &surface.1,
+                    blend: p.blend,
+                    item: p.item.clone(),
+                    textures: p.material.clone(),
+                    slot: Some(p.slot),
+                    viewport: None,
+                }
+            })
+            .collect();
+        let depth = self.shadows.depth.clone();
+        s.lights.draw_shadows(
+            g,
+            enc,
+            &self.illumination,
+            &draws,
+            Some(clip),
+            ShadowVisibility::Room(&visibility.casters),
+            &mut self.shadows,
+        )?;
+        if depth != self.shadows.depth {
+            for frame in &mut self.frames {
+                frame.camera.group = s.lights.frame(
+                    g,
+                    &self.illumination,
+                    &frame.camera.uniform,
+                    &self.lights,
+                    &self.shadows.depth,
+                    &g.empty,
+                );
+            }
+        }
+        Ok(())
     }
 
     // Draw one room eye into the cache's own targets. Makes no session
@@ -745,6 +803,24 @@ impl Cache {
         };
         let layer = &s.layers[0];
         let region = Rect::full(self.side, self.side).region(layer.data.viewport, false);
+        let mut enc = g.device.create_command_encoder(&Default::default());
+        let shadowed = s.lights.casts_shadows();
+        // Each room frame has fresh visibility. Point and spot maps are
+        // independent of the eye, but directional fits use its clip planes.
+        let new_frame = self
+            .selected
+            .as_ref()
+            .is_none_or(|(previous, _)| !previous.same_frame(visibility));
+        self.updates.apply(g, &mut enc);
+        if shadowed
+            && (new_frame
+                || self.dirty
+                || s.lights
+                    .shadow_lights()
+                    .any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL))
+        {
+            self.draw_shadows(g, s, &mut enc, projection * view, visibility)?;
+        }
         let start = cpu();
         self.select(g, s, visibility, index / 16);
         self.transparent.clear();
@@ -765,13 +841,13 @@ impl Cache {
         camera.host_projection = Some(projection);
         camera.ortho = projection.w_axis.w != 0.;
         // The headlight follows the tracked head, not this eye's camera.
+        let mut matrices = Vec::new();
         if !s.lights.list.is_empty() || layer.data.headlight != 0 {
-            write_buffer(
-                g,
-                &self.lights,
-                0,
-                bytemuck::cast_slice(&s.lights.light_data(view)),
-            );
+            let mut data = s.lights.light_data(view);
+            if shadowed {
+                matrices = self.shadows.eye(&s.lights, view, &mut data);
+            }
+            write_buffer(g, &self.lights, 0, bytemuck::cast_slice(&data));
         }
         if let Some(bg) = &self.background {
             let data = layer.env.background_data(camera, region, false).unwrap();
@@ -782,7 +858,7 @@ impl Cache {
                 continue;
             }
             let eye = &mut frame.camera;
-            let data = s.lights.camera(
+            let mut data = s.lights.camera(
                 camera,
                 frame.rect,
                 layer.data.headlight != 0,
@@ -790,14 +866,13 @@ impl Cache {
                 frame.triangles && self.mode == Mode::Exact,
                 None,
             );
+            put(&mut data, SHADOW_OFF / 4, matrices.as_flattened());
             if bytemuck::cast_slice::<_, u8>(&eye.previous) != bytemuck::cast_slice(&data) {
                 write_buffer(g, &eye.uniform, 0, bytemuck::cast_slice(&data));
                 eye.previous = data;
             }
         }
         times.groups += cpu() - start;
-        let mut enc = g.device.create_command_encoder(&Default::default());
-        self.updates.apply(g, &mut enc);
         times.prepared += self.transparent.len();
         times.drawn += self.transparent.len();
 
@@ -1259,6 +1334,7 @@ fn live_cave_views() -> Result<()> {
             masks[1][b as usize] = 1;
             let visibility = Visibility {
                 masks: HashMap::from([((SIDE, SIDE), masks)]).into(),
+                ..Default::default()
             };
             cache.select(&g, &scene, &visibility, 0);
             assert_eq!(cache.packed, [first, first, second]);
@@ -1276,6 +1352,114 @@ fn live_cave_views() -> Result<()> {
         0,
         "Vulkan validation errors"
     );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires Vulkan"]
+fn shadowed_cave_views() -> Result<()> {
+    let g = Gpu::new()?;
+    let side = 256;
+    let room = Mat4::IDENTITY;
+    let eyes = super::walls(room, room, &[side; 12])?;
+    let open = || -> Result<Session> {
+        let mut session = Session::load(std::path::Path::new("tests/shadows.x3d"), side, side)?;
+        session.fit = false;
+        super::set_views(&session, &eyes)?;
+        Ok(session)
+    };
+    for mode in [Mode::Exact, Mode::Live] {
+        let (mut session, mut reference) = (open()?, open()?);
+        let mut scene = session.tick(&g, 0., false)?;
+        reference.tick(&g, 0., false)?;
+        let mut images = Captures::new();
+        let cache = Cache::new(&g, &scene, &images, mode, side, COLOR)?
+            .expect("shadowed spot and point lights must be retained");
+        let items = cache.items.clone();
+        let mut targets = [super::Target {
+            side,
+            eyes: 0..12,
+            format: COLOR,
+            cache: Some(cache),
+        }];
+        // First only the point intensity changes, then a caster moves.
+        // Finally the directional light starts casting, growing the array.
+        for (t, layers) in [(0.2, 7), (0.4, 7), (0.7, 8)] {
+            let hashed = crate::mesh::hashed();
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                room,
+                t,
+                mode,
+                &mut Times::default(),
+            )?;
+            let c = targets[0].cache.as_mut().expect("lost shadow cache");
+            assert_eq!(c.items, items, "rebuilt the cache");
+            assert_eq!(crate::mesh::hashed(), hashed);
+            let lamp = scene
+                .lights
+                .list
+                .iter()
+                .find(|l| l.type_ == X3D_LIGHT_POINT)
+                .unwrap();
+            assert!((lamp.intensity - (1. - 0.7 * t as f32)).abs() < 1e-5);
+            let mut snapshot = reference.tick(&g, t, false)?;
+            for (i, eye) in eyes.iter().enumerate() {
+                c.draw(&g, &scene, i, eye, &visibility, &mut Times::default())?;
+                let actual = Scene::readback(
+                    &g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.resolved.texture(),
+                )?;
+                let expected =
+                    snapshot.pixels(&g, side, side, 1, Some(eye.camera()), &mut images, None)?;
+                let label = format!("{mode:?} t={t} eye={i}");
+                if mode == Mode::Exact {
+                    assert!(actual == expected, "{label}: image mismatch");
+                } else {
+                    let e = live_error(&actual, &expected, side as usize, 2);
+                    assert!(
+                        e.over * 500 <= e.foreground,
+                        "{label}: {}/{}",
+                        e.over,
+                        e.foreground
+                    );
+                }
+                if i == 0 {
+                    assert_eq!(c.shadows.depth.depth_or_array_layers(), layers);
+                    // Also prove each light casts a visible shadow. A shared
+                    // failure to enable shadows would pass image equality.
+                    let saved = snapshot.lights.list.clone();
+                    for light in &mut snapshot.lights.list {
+                        light.shadows = 0;
+                    }
+                    let lit = snapshot.pixels(
+                        &g,
+                        side,
+                        side,
+                        1,
+                        Some(eye.camera()),
+                        &mut images,
+                        None,
+                    )?;
+                    snapshot.lights.list = saved;
+                    for channel in [0, 2] {
+                        let darker = expected
+                            .chunks_exact(3)
+                            .zip(lit.chunks_exact(3))
+                            .filter(|(a, b)| b[channel].saturating_sub(a[channel]) > 20)
+                            .count();
+                        assert!(darker > 100, "{label}: missing shadow in channel {channel}");
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(validation_errors(), 0, "Vulkan validation errors");
     Ok(())
 }
 

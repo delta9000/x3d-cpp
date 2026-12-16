@@ -36,7 +36,8 @@ pub struct Draw<'a> {
     pub blend: bool,
     pub item: BindGroup,
     pub textures: BindGroup,
-    viewport: Option<(Rect, Rect)>,
+    pub(crate) slot: Option<u32>,
+    pub(crate) viewport: Option<(Rect, Rect)>,
 }
 fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
     put(f, 0, if physical { &m.base_color } else { &m.diffuse });
@@ -205,10 +206,7 @@ impl View<'_> {
         let inv = inverse(view);
         let headlight = self.layer.data.headlight != 0;
         // Shadow fitting and casting can depend on offscreen surfaces.
-        let shadows_enabled = lights
-            .list
-            .iter()
-            .any(|l| l.shadows != 0 && l.shadow_intensity > 0.);
+        let shadows_enabled = lights.casts_shadows();
         let full = Rect::full(self.width, self.height);
         let mut visible = |r: Rect, id: u32| -> Result<bool> {
             let masks = match visibility.entry((r.w, r.h)) {
@@ -268,6 +266,7 @@ impl View<'_> {
                         blend,
                         item,
                         textures,
+                        slot: None,
                         viewport,
                     });
                 }
