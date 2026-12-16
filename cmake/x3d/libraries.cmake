@@ -9,13 +9,16 @@ set(_x3d_generated_test_source
     "${CMAKE_CURRENT_SOURCE_DIR}/generated_cpp_bindings/x3d/nodes/test.cpp")
 list(REMOVE_ITEM X3D_CPP_NODE_SOURCES "${_x3d_generated_test_source}")
 
-if(WIN32)
+# Shared runtime libraries shorten relinks in this checkout. A project that adds
+# x3d-cpp with add_subdirectory or FetchContent links it statically by default,
+# and an install needs the static build (ADR-0127).
+if(WIN32 OR NOT PROJECT_IS_TOP_LEVEL)
     set(_x3d_shared_nodes_default OFF)
 else()
     set(_x3d_shared_nodes_default ON)
 endif()
 option(X3D_CPP_SHARED_NODES
-    "Build the node and runtime libraries as shared libraries"
+    "Build the node and runtime libraries as shared libraries (build tree only; cmake --install needs OFF)"
     ${_x3d_shared_nodes_default})
 unset(_x3d_shared_nodes_default)
 
@@ -35,14 +38,7 @@ add_library(x3d_cpp_nodes ${_x3d_node_library_type} ${X3D_CPP_NODE_SOURCES})
 add_library(x3d_cpp::nodes ALIAS x3d_cpp_nodes)
 
 # Unity builds share framework-header parsing across generated node sources.
-set_target_properties(x3d_cpp_nodes PROPERTIES
-    EXPORT_NAME nodes
-    UNITY_BUILD ON)
-if(X3D_CPP_SHARED_NODES)
-    set_target_properties(x3d_cpp_nodes PROPERTIES
-        VERSION "${PROJECT_VERSION}"
-        SOVERSION "${X3D_CPP_SOVERSION}")
-endif()
+set_target_properties(x3d_cpp_nodes PROPERTIES UNITY_BUILD ON)
 if(MSVC)
     # Unity batches of generated nodes exceed the default COFF section count.
     target_compile_options(x3d_cpp_nodes PRIVATE /bigobj)
@@ -75,8 +71,6 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ProfileFit.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
-set_target_properties(x3d_cpp_authoring_runtime PROPERTIES
-    EXPORT_NAME authoring_runtime)
 target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes x3d_cpp_authoring_headers)
 # Its sources reach further (hanim, scene); consumers do not.
 target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
@@ -195,7 +189,6 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterScene.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriterSkins.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
-set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
 target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_include_directories(x3d_cpp_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
@@ -257,7 +250,6 @@ add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Tileset.cpp"
     ${_x3d_meshoptimizer_sources})
 add_library(x3d_cpp::import ALIAS x3d_cpp_import)
-set_target_properties(x3d_cpp_import PROPERTIES EXPORT_NAME import)
 target_link_libraries(x3d_cpp_import PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_include_directories(x3d_cpp_import PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -267,27 +259,6 @@ target_include_directories(x3d_cpp_import PRIVATE
 target_compile_features(x3d_cpp_import PUBLIC cxx_std_20)
 
 if(X3D_CPP_SHARED_NODES)
-    if(APPLE)
-        set(_x3d_runtime_install_rpath "@loader_path")
-    elseif(UNIX)
-        set(_x3d_runtime_install_rpath "$ORIGIN")
-    endif()
-    foreach(_runtime_target IN ITEMS
-            x3d_cpp_authoring_runtime
-            x3d_cpp_runtime
-            x3d_cpp_import)
-        set_target_properties(${_runtime_target} PROPERTIES
-            VERSION "${PROJECT_VERSION}"
-            SOVERSION "${X3D_CPP_SOVERSION}")
-        # Each installed DSO resolves the next implementation layer beside
-        # itself. Executable RUNPATH is not inherited for indirect dependencies.
-        if(DEFINED _x3d_runtime_install_rpath)
-            set_property(TARGET ${_runtime_target} PROPERTY
-                INSTALL_RPATH "${_x3d_runtime_install_rpath}")
-        endif()
-    endforeach()
-    unset(_x3d_runtime_install_rpath)
-
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         # Resolve references to functions defined in the same DSO at link time.
         # Data symbols such as RTTI and vtables retain normal interposition.
@@ -308,19 +279,14 @@ target_link_libraries(x3d_cpp INTERFACE x3d_cpp::runtime)
 # include/, and omits parse/extract/script/sound/import/dis/physics/scene.
 add_library(x3d_cpp_authoring INTERFACE)
 add_library(x3d_cpp::authoring ALIAS x3d_cpp_authoring)
-set_target_properties(x3d_cpp_authoring PROPERTIES EXPORT_NAME authoring)
 target_link_libraries(x3d_cpp_authoring INTERFACE
     x3d_cpp::authoring_runtime)
 target_include_directories(x3d_cpp_authoring INTERFACE
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp>")
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_compile_features(x3d_cpp_authoring INTERFACE cxx_std_20)
-install(TARGETS x3d_cpp_authoring EXPORT x3d_cppTargets)
 
 add_library(x3d_cpp_sdk INTERFACE)
 add_library(x3d_cpp::sdk ALIAS x3d_cpp_sdk)
-set_target_properties(x3d_cpp_sdk PROPERTIES EXPORT_NAME sdk)
 target_include_directories(x3d_cpp_sdk INTERFACE
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp>")
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_link_libraries(x3d_cpp_sdk INTERFACE x3d_cpp::x3d_cpp x3d_cpp::import)

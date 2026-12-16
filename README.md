@@ -47,13 +47,13 @@ declared version is reported. See the
 Requires a C++20 compiler, a C compiler, CMake 3.21+, Ninja, and Git.
 
 ```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DX3D_CPP_BUILD_TESTS=OFF
-cmake --build build --parallel 2
-cmake --install build --prefix "$PWD/install"
+cmake --preset install
+cmake --build --preset install --parallel 2
+cmake --install build-install --prefix "$PWD/install"
 ```
 
-Try the installed command-line tool:
+The install holds the `x3d` tool and the C library (`include/x3d/x3d_c.h`,
+`x3d_cpp::c_api`). Try the tool:
 
 ```bash
 install/bin/x3d validate scene.x3d
@@ -63,10 +63,10 @@ install/bin/x3d extract scene.x3d -o scene.glb
 install/bin/x3d import model.glb -o model.x3d
 ```
 
-Or embed the SDK:
+Or embed the C++ SDK by adding the source tree to your build:
 
 ```cmake
-find_package(x3d_cpp CONFIG REQUIRED)
+add_subdirectory(path/to/x3d-cpp x3d_cpp EXCLUDE_FROM_ALL)
 target_link_libraries(my_app PRIVATE x3d_cpp::sdk)
 ```
 
@@ -87,7 +87,7 @@ auto changes = session->delta();          // apply only what changed
 |---|---|
 | Build a first host step by step | [Load, run and extract your first scene](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) |
 | Try the tool without code | [Tour the x3d command line](https://delta9000.github.io/x3d-cpp/tutorials/cli-tour/) |
-| Build, install and link | [Build and install the SDK](https://delta9000.github.io/x3d-cpp/how-to/build-and-install/) |
+| Build, install and link | [Build, embed and install x3d-cpp](https://delta9000.github.io/x3d-cpp/how-to/build-and-install/) |
 | Integrate with a renderer and event loop | [Integrate a native host](https://delta9000.github.io/x3d-cpp/how-to/integrate-a-native-host/) |
 | Build scenes in code | [Build a scene in code](https://delta9000.github.io/x3d-cpp/how-to/build-a-scene-in-code/) |
 | See what is covered | [SDK capabilities](https://delta9000.github.io/x3d-cpp/reference/capabilities/) |

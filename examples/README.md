@@ -3,7 +3,7 @@
 | Directory or file | What it is |
 |---|---|
 | `01_*.cpp`, `02_*.cpp`, `03_*.cpp` | Headless programs on the public `x3d::sdk` façade; built and run as CTests |
-| `embed_minimal/` | A downstream project that consumes the installed package |
+| `embed_minimal/` | A C++ host project that adds the x3d-cpp source tree with `add_subdirectory` |
 | `cpu_raster/`, `poc_renderer/`, `x3d2svg/` | Renderers built on the extraction feed; off by default |
 | `web/` | The C ABI in WebAssembly with a WebGPU viewer and renderer; `mise run web` |
 

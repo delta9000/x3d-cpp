@@ -18,15 +18,16 @@ related:
 # C API
 
 Include `<x3d/x3d_c.h>` from C99 or C++. Set
-`X3D_CPP_BUILD_C_API=ON` to build and install the adapter. The `dev` preset
-enables it. The CMake package exports `x3d_cpp::c_api` and
-`x3d_cpp::c_api_static`. A static consumer needs a C++ linker and the SDK
-implementation libraries. On Windows, the shared adapter embeds the static SDK
-runtime and exports only the C entry points. On other platforms,
-`X3D_CPP_SHARED_NODES=ON` is the default and the shared adapter loads the SDK
-runtime libraries beside it. With `X3D_CPP_SHARED_NODES=OFF`, the shared
-adapter embeds the SDK implementation. To start, follow
-[Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md).
+`X3D_CPP_BUILD_C_API=ON` to build the adapter; the `dev`, `ci` and `install`
+presets enable it.
+
+| Artefact | Where | Contents |
+|---|---|---|
+| `x3d_cpp::c_api` | Installed (`find_package(x3d_cpp)`) and build tree | Shared library that exports only the C entry points. Installed, it has the runtime linked in and needs no other x3d library ([ADR-0127](../../explanation/decisions/0127-install-ships-the-c-abi.md)). In a build tree with `X3D_CPP_SHARED_NODES=ON` it loads the runtime libraries beside it |
+| `x3d_cpp::c_api_static` | Build tree only (`add_subdirectory`) | Static archive; the consumer links it with a C++ linker |
+
+`cmake --install` needs `X3D_CPP_SHARED_NODES=OFF`, as in the `install`
+preset. To start, follow [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md).
 
 | Page | Covers |
 |---|---|

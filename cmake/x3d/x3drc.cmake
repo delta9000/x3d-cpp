@@ -38,8 +38,6 @@ if(X3D_CPP_BUILD_X3DRC)
                 target_compile_definitions(${_target} PRIVATE X3D_C_SCRIPT_HOST)
             endif()
         endforeach()
-        install(TARGETS x3drc_script_host EXPORT x3d_cppTargets
-            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
     endif()
 
     add_library(x3drc STATIC

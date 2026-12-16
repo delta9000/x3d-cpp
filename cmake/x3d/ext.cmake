@@ -11,16 +11,7 @@ if(X3D_CPP_BUILD_EXT)
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/codecs>"
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    set_target_properties(x3d_cpp_ext PROPERTIES EXPORT_NAME ext)
-    target_include_directories(x3d_cpp_ext INTERFACE
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/ext>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/ext/codecs>")
-    install(TARGETS x3d_cpp_ext EXPORT x3d_cppTargets)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/ext.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/x3d")
-    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/ext"
-        FILES_MATCHING PATTERN "*.hpp" ${_x3d_install_excludes})
+    # Scenes name the fallback PROTOs by URL; hosts resolve them from here.
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/protos/cave-fallbacks.x3d"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp/ext")
     target_compile_features(x3d_cpp_ext INTERFACE cxx_std_20)
@@ -35,6 +26,12 @@ if(X3D_CPP_BUILD_EXT)
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/tests/stl_reader_test.cpp")
         target_link_libraries(x3d_ext_stl_reader PRIVATE x3d_cpp::ext x3d_doctest_main)
         add_test(NAME x3d_ext_stl_reader COMMAND x3d_ext_stl_reader)
+        # examples/embed_minimal/ext.cpp reads the fallback PROTOs from a directory.
+        add_executable(x3d_ext_embed_example
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/embed_minimal/ext.cpp")
+        target_link_libraries(x3d_ext_embed_example PRIVATE x3d_cpp::sdk x3d_cpp::ext)
+        add_test(NAME x3d_ext_embed_example
+            COMMAND x3d_ext_embed_example "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/protos")
 
         # STL writer round-trip test: writeStlBinary → parseStlBinary (bit-exact).
         # Uses StlReader (ext-gated) to validate the writer output.
@@ -96,7 +93,7 @@ if(X3D_CPP_BUILD_EXT)
         # One aggregate so `mise run build-ext` and the GitHub ext-gate job
         # build exactly the executables registered above (ctest --preset ext).
         add_custom_target(x3d_ext_tests DEPENDS
-            x3d_ext_stl_reader x3d_stl_write_test x3d_extract_oracle_test
+            x3d_ext_stl_reader x3d_ext_embed_example x3d_stl_write_test x3d_extract_oracle_test
             x3d_ext_external_geometry_node x3d_ext_external_geometry_roundtrip
             x3d_ext_external_geometry_e2e x3d_ext_extension_registration
             x3d_ext_cave_tests)

@@ -39,7 +39,7 @@ material and explanations of the design.
 
 Embed the runtime:
 
-- [Build and install the SDK](how-to/build-and-install.md)
+- [Build, embed and install x3d-cpp](how-to/build-and-install.md)
 - [Integrate a native host](how-to/integrate-a-native-host.md)
 - [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md)
 - [Supply resources through the seams](how-to/supply-resources.md)

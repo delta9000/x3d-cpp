@@ -2,7 +2,7 @@
 title: Ext firewall
 summary: The ext firewall isolates binary-mesh, STL, ExternalGeometry, and physical room/device input code behind a quarantined directory, a one-way dependency, and an opt-in CMake flag, so core stays free of nonstandard nodes and transforms.
 tags: [subsystem, ext-firewall, binary, stl, external-geometry, externproto, cave]
-updated: 2026-12-02
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0001-ext-firewall.md
@@ -85,17 +85,15 @@ auto resolver = x3d::ext::install();
 auto doc = x3d::sdk::parseDocument(text, x3d::sdk::Encoding::XML, "", resolver);
 ```
 
-### Installed extension layer
+### Linking the extension layer
 
-- With `X3D_CPP_BUILD_EXT=ON`, installation exports `x3d_cpp::ext` alongside
-  `x3d_cpp::sdk`.
-- Link both targets and include `<x3d/ext.hpp>`; no source-checkout include
-  directories are needed.
-- Headers install under `include/x3d_cpp/ext`, and the portable fallback
-  installs at `share/x3d_cpp/ext/cave-fallbacks.x3d` under the default GNU
-  install directories.
+- With `X3D_CPP_BUILD_EXT=ON`, a C++ host built with the source tree links
+  `x3d_cpp::ext` beside `x3d_cpp::sdk` and includes `<x3d/ext.hpp>`.
+- An install of that build puts the portable fallback at
+  `share/x3d_cpp/ext/cave-fallbacks.x3d` under the default GNU install
+  directories; the C library reaches the extensions through
+  `x3d_load_options.extensions`.
 - Copy that file beside authored scenes when distributing them.
-- With the option off, neither ext headers nor the ext target are installed.
 
 For a confined recursive loader, decorate the factory callback:
 
@@ -229,11 +227,10 @@ layer are documented in [Room and device input](room-and-device-input.md).
 | `x3d_ext_cave_input_diagnostics` | Rejection messages identify room or device input, distinguish transform and sample failures, and clear on recovery. |
 | `x3d_ext_cave_fallback` | The file resolver reads fallback fragment URLs without ext interception; no native sensors appear, output ROUTEs remain legal, children extract at identity room placement, and the fallback XML round-trips. |
 
-`x3d_install_embed_smoke` also builds an ext consumer when the producing build
-has ext enabled. It resolves a native declaration and reads the installed
-fallback before and after relocating the prefix. It is outside the `ext`
-preset's test filter, so it runs in a full ext-enabled build
-(`ctest --test-dir build-ext`) rather than in the ext gate.
+`x3d_ext_embed_example` builds `examples/embed_minimal/ext.cpp`, which resolves
+a native declaration and reads the fallback PROTOs from `runtime/ext/protos`.
+An install of an ext-enabled build puts `cave-fallbacks.x3d` in
+`share/x3d_cpp/ext`.
 
 ## Related
 

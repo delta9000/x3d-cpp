@@ -13,7 +13,7 @@ related:
 # Register a native extension node
 
 Build or install the SDK with `X3D_CPP_BUILD_EXT=ON` and link your C++20 host
-against `x3d_cpp::sdk` and `x3d_cpp::ext`. [Build and install the SDK](build-and-install.md)
+against `x3d_cpp::sdk` and `x3d_cpp::ext`. [Build, embed and install x3d-cpp](build-and-install.md)
 
 ## Define and register the node
 

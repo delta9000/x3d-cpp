@@ -1,8 +1,8 @@
 // The "Build a scene in code" hello world (docs/wiki/how-to/build-a-scene-in-code.md), built against the slim authoring
 // surface: x3d/authoring.hpp + the x3d_cpp::authoring target (no runtime, no
 // extraction). x3d/sdk.hpp re-exports the same builder as sdk::SceneBuilder.
-// verify_install_embed.sh runs this binary from a scratch dir and then feeds
-// the hello.x3d it writes to x3d_embed_minimal (the consumer half).
+// It writes hello.x3d to the working directory; x3d_embed_minimal (main.cpp)
+// reads it back.
 #include "x3d/authoring.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Material.hpp"

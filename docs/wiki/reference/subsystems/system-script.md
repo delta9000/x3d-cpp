@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-15
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -71,9 +71,9 @@ A `RuntimeSession` attaches a `ScriptSystem` when
 engine. The C ABI embeds one engine chosen at build time; see
 [C API](../c-api/index.md).
 
-An installed-package consumer links `x3d_cpp::quickjs` (or `x3d_cpp::duktape`)
-for a bundled engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
-`examples/embed_minimal` is the installed-package check.
+A C++ host links `x3d_cpp::quickjs` (or `x3d_cpp::duktape`) for a bundled
+engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
+`examples/embed_minimal/script.cpp` that way.
 
 ## Interfaces and seams
 
