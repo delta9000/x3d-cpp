@@ -122,6 +122,10 @@ pub fn validation_errors() -> usize {
 
 impl Gpu {
     pub fn new() -> Result<Self> {
+        Self::request(Features::empty())
+    }
+
+    pub(crate) fn request(optional: Features) -> Result<Self> {
         let validate = std::env::var_os("X3D_VULKAN_VALIDATION").is_some();
         let mut flags = InstanceFlags::default();
         if validate {
@@ -147,7 +151,7 @@ impl Gpu {
         }
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
             required_limits: adapter.limits(),
-            required_features: Self::FEATURES,
+            required_features: Self::FEATURES | (optional & adapter.features()),
             ..Default::default()
         }))?;
         Self::from_device(device, queue)

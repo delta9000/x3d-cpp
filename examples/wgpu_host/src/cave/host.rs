@@ -52,7 +52,22 @@ fn host_driven_frame() -> Result<()> {
         ]);
         Eye::new(view, p, size).unwrap()
     });
-    let mut devices = [Gpu::new()?, Gpu::new()?];
+    // Exercise the same frame with and without a host pipeline cache.
+    let feature = wgpu::Features::PIPELINE_CACHE;
+    let mut cached = Gpu::request(feature)?;
+    if cached.device.features().contains(feature) {
+        // SAFETY: start empty, with no externally supplied cache data.
+        cached.pipeline_cache = Some(unsafe {
+            cached
+                .device
+                .create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
+                    label: None,
+                    data: None,
+                    fallback: true,
+                })
+        });
+    }
+    let mut devices = [Gpu::new()?, cached];
     assert_ne!(devices[0].device, devices[1].device);
     let views = devices.each_ref().map(|g| {
         let view = |format| level(&texture(&g.device, [w, h, 1], format, 1, 1), 0, 0);
@@ -217,6 +232,9 @@ fn host_driven_frame() -> Result<()> {
                 }
             }
         }
+    }
+    if let Some(cache) = &devices[1].pipeline_cache {
+        assert!(cache.get_data().is_some_and(|bytes| !bytes.is_empty()));
     }
     assert_eq!(gpu::validation_errors(), 0);
     Ok(())
