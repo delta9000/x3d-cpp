@@ -107,26 +107,11 @@ if(X3D_CPP_BUILD_PHYSICS)
     # Keep Jolt architecture flags private: leaking -mfma changes rounding in
     # unrelated code. The static archive still links transitively.
     add_library(x3d_cpp::physics_jolt ALIAS x3d_physics_jolt)
-    set_target_properties(x3d_physics_jolt PROPERTIES EXPORT_NAME physics_jolt)
     target_link_libraries(x3d_physics_jolt PUBLIC x3d_cpp::sdk)
     target_link_libraries(x3d_physics_jolt PRIVATE Jolt)
     target_include_directories(x3d_physics_jolt PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/physics/jolt>")
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt>")
     target_compile_definitions(x3d_physics_jolt PUBLIC X3D_HAVE_PHYSICS=1)
-    # x3d_cpp::physics_jolt installs with the static Jolt archive it links
-    # (Jolt's own headers stay private to the backend), JoltBackend.hpp
-    # and the x3d/physics.hpp facade. install.cmake keeps physics/jolt out of
-    # the generic runtime install.
-    install(TARGETS x3d_physics_jolt Jolt
-        EXPORT x3d_cppTargets
-        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/physics/jolt")
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/physics.hpp"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/x3d")
     # Jolt headers are warning-noisy; silence them on this target only.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_physics_jolt PRIVATE -w)

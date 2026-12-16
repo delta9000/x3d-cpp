@@ -14,7 +14,7 @@ related:
 
 ## Status
 
-Accepted. The install rules still ship the C++ package until the change lands.
+Accepted; implemented.
 
 ## Context
 
@@ -49,7 +49,15 @@ contract alive for no user.
    `FetchContent`) and links `x3d_cpp::sdk`. The C++ SDK carries no source or
    binary compatibility promise between commits.
 5. `X3D_CPP_SHARED_NODES` remains a build-tree option for link times and is
-   not part of an install.
+   not part of an install. It defaults to ON only in a top-level build outside
+   Windows; `cmake --install` of a build with it ON stops with an error.
+
+| Piece | Where |
+|---|---|
+| Install rules | `cmake/x3d/install.cmake` (guard, licences), `adapters/c_api/CMakeLists.txt` (library, header, package), `cmake/x3d/cli.cmake` (tool, web viewer), `cmake/x3d/ext.cmake` (fallback PROTOs) |
+| Install build | The `install` preset: Release, `X3D_CPP_SHARED_NODES=OFF`, `X3D_CPP_BUILD_C_API=ON`, tests off |
+| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix |
+| C++ host example | `examples/embed_minimal/`, added with `add_subdirectory`; its programs also run in-tree as ctests |
 
 ## Consequences
 
@@ -59,6 +67,8 @@ contract alive for no user.
 - A wheel, a crate or a CAVE deployment ships one library.
 - Runtime headers can be renamed or moved without an installed consumer.
 - The install-tree C++ checks and the package version contract are deleted.
+- A project that adds x3d-cpp as a subdirectory links it statically by
+  default, so its own install needs no x3d library.
 
 **Trade-offs / costs:**
 

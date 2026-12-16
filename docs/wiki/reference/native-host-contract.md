@@ -2,7 +2,7 @@
 title: Native host contract
 summary: The rules a host follows for session ownership, input, mutation, deltas, lifetimes and resources.
 tags: [reference, embedding, extraction]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - ../how-to/integrate-a-native-host.md
   - ../explanation/tick-model.md
@@ -190,9 +190,7 @@ placement's set as one immutable, revisioned value; see
 
 `examples/embed_minimal/native_host.cpp` exercises a CPU mirror of the render
 feed with static meshes and Phong materials. It runs in-tree as
-`x3d_native_host_contract`, and `scripts/verify_install_embed.sh` builds and
-runs it against installed and relocated packages. These are library-boundary
-checks, not Vulkan or CAVEOS renderer validation.
+`x3d_native_host_contract`. These are library-boundary checks, not Vulkan or CAVEOS renderer validation.
 
 The render feed is experimental; the [seam matrix](seam-matrix.md) records its
 state. Pin an SDK revision during integration and test the actual host. The

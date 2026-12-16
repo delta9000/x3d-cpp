@@ -35,12 +35,6 @@ target_include_directories(x3d_cli PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
 target_link_libraries(x3d_cli PRIVATE x3d_cpp::sdk)
-# `cmake --install` puts the tool in bin/, finding the shared libraries in lib/.
-if(APPLE)
-    set_property(TARGET x3d_cli PROPERTY INSTALL_RPATH "@loader_path/../${CMAKE_INSTALL_LIBDIR}")
-elseif(UNIX)
-    set_property(TARGET x3d_cli PROPERTY INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
-endif()
 install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # `x3d view` serves the browser viewer staged by `mise run web`. From a build
 # tree it finds the checkout's build-web/site; X3D_CPP_WEB_SITE installs a

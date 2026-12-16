@@ -1,51 +1,44 @@
 ---
-title: Build and install the SDK
-summary: Build x3d-cpp from a checkout, install it to a prefix and link it from another CMake project.
+title: Build, embed and install x3d-cpp
+summary: Add x3d-cpp to a C++ project's build, or install the C library and the tools to a prefix.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
+  - ../explanation/decisions/0127-install-ships-the-c-abi.md
 ---
 
-# Build and install the SDK
+# Build, embed and install x3d-cpp
 
 You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja and `git`
 ([prerequisites](../reference/build-and-tasks.md#prerequisites)).
 
-## Build and install
+| You are writing | Use |
+|---|---|
+| A C++ host | The source tree, added to your build ([below](#embed-it-in-a-c-project)) |
+| A host in C or another language | The installed C library ([below](#install-the-c-library-and-the-tools)) |
+| Nothing; you want the `x3d` tool | The install |
 
-Run these commands from the x3d-cpp checkout and keep using the same shell:
+The install holds no C++ headers or C++ libraries
+([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)).
 
-```sh
-cmake -S . -B build -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DX3D_CPP_BUILD_TESTS=OFF
-cmake --build build --parallel 2
-x3d_prefix="$PWD/install"
-cmake --install build --prefix "$x3d_prefix"
-```
+## Embed it in a C++ project
 
-- Use `RelWithDebInfo` when you need debug information.
-- The node and runtime libraries are static by default on Windows. On other
-  platforms, add `-DX3D_CPP_SHARED_NODES=OFF` to build static libraries.
-- The install puts the `x3d` tool in `$x3d_prefix/bin`; check it with
-  `"$x3d_prefix/bin/x3d" --help`.
-
-## Link it from your project
-
-In your application's `CMakeLists.txt`, after defining the `my_app` target:
+Add the checkout to your application's `CMakeLists.txt`, after defining the
+`my_app` target:
 
 ```cmake
-find_package(x3d_cpp CONFIG REQUIRED)
+add_subdirectory(path/to/x3d-cpp x3d_cpp EXCLUDE_FROM_ALL)
 target_link_libraries(my_app PRIVATE x3d_cpp::sdk)
 ```
 
-From your application's source directory, configure and build with the SDK
-install prefix:
+`FetchContent_Declare(x3d_cpp GIT_REPOSITORY ... GIT_TAG <commit>)` with
+`FetchContent_MakeAvailable(x3d_cpp)` works the same way. Configure and build
+your project as usual:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$x3d_prefix"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
@@ -55,6 +48,11 @@ In your C++ source, include the SDK header:
 #include "x3d/sdk.hpp"
 namespace sdk = x3d::sdk;
 ```
+
+- Inside another project the runtime links statically and x3d-cpp's tests are
+  off. Set x3d-cpp options such as `X3D_CPP_BUILD_PHYSICS` before
+  `add_subdirectory`.
+- The C++ SDK carries no compatibility promise between commits; pin a commit.
 
 ## Choose a target
 
@@ -67,11 +65,37 @@ namespace sdk = x3d::sdk;
 
 Target compatibility is described in [API stability](../reference/api-stability.md).
 
+## Install the C library and the tools
+
+Run these commands from the x3d-cpp checkout and keep using the same shell:
+
+```sh
+cmake --preset install
+cmake --build --preset install
+x3d_prefix="$PWD/install"
+cmake --install build-install --prefix "$x3d_prefix"
+```
+
+| Installed | Path under the prefix |
+|---|---|
+| The C library, with the runtime linked in | `lib/libx3d_c.so` (`.dylib`, `x3d_c.dll`) |
+| Its header | `include/x3d/x3d_c.h` |
+| The CMake package, target `x3d_cpp::c_api` | `lib/cmake/x3d_cpp/` |
+| The `x3d` tool | `bin/x3d` |
+| Licence texts | `share/licenses/x3d_cpp/` |
+
+- The `install` preset is a Release build with `X3D_CPP_SHARED_NODES=OFF`,
+  `X3D_CPP_BUILD_C_API=ON` and no tests. `cmake --install` stops on a build
+  with shared runtime libraries.
+- [Use x3d-cpp from C](use-x3d-cpp-from-c.md) links a C program against the
+  prefix.
+- Check the tool with `"$x3d_prefix/bin/x3d" --help`.
+
 ## Turn on optional backends
 
 Choose the CMake options for the backends you need from the
 [option table](../reference/build-and-tasks.md#cmake-options). Configure each backend
-combination in its own build directory and install it to a separate prefix.
+combination in its own build directory.
 
 See [Supply resources through the seams](supply-resources.md) for wiring
 backends into a host.
@@ -91,20 +115,21 @@ cmake --build --preset full
 ctest --preset full
 ```
 
-## Check the install
+## Try the example host
 
-`examples/embed_minimal/` is a complete downstream project that uses only the
-installed package. Run these commands from the SDK checkout after installing:
+`examples/embed_minimal/` is a complete C++ host that adds this checkout with
+`add_subdirectory`. Run these commands from the checkout:
 
 ```sh
-cmake -S examples/embed_minimal -B build-embed -G Ninja \
-  -DCMAKE_PREFIX_PATH="$x3d_prefix"
+cmake -S examples/embed_minimal -B build-embed -G Ninja
 cmake --build build-embed
 cd build-embed && ./x3d_embed_authoring && ./x3d_embed_minimal
 ```
 
 The authoring example writes `hello.x3d`. The SDK example loads it and reports
-one render item.
+one render item. `mise run build-install` checks an install: it builds the
+`install` preset, installs it, and builds and runs a C99 host against the
+prefix before and after moving it.
 
 ## Next steps
 

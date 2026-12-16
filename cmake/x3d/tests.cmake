@@ -581,26 +581,22 @@ if(X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/examples/embed_minimal/native_host.cpp")
     target_link_libraries(x3d_native_host_contract PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_native_host_contract COMMAND x3d_native_host_contract)
-
-    # Install and build a separate consumer to check exports and shipped headers.
-    # Skip under sanitizers: the plain consumer cannot link instrumented libraries
-    # without the matching ASan/UBSan runtime flags.
-    if(NOT X3D_CPP_SAN)
-        add_test(NAME x3d_install_embed_smoke
-            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_install_embed.sh"
-                    "${CMAKE_CURRENT_BINARY_DIR}"
-                    "${CMAKE_CURRENT_BINARY_DIR}/install-embed-smoke"
-                    "${CMAKE_GENERATOR}"
-                    "${CMAKE_CXX_COMPILER_LAUNCHER}")
-        set_tests_properties(x3d_install_embed_smoke PROPERTIES COST 60)
+    # The rest of examples/embed_minimal, built as a C++ host builds them: the
+    # consumer reads back the hello.x3d the authoring example writes, and the
+    # Script example runs QuickJS.
+    set_tests_properties(x3d_authoring_link_contract PROPERTIES FIXTURES_SETUP x3d_hello_x3d)
+    add_executable(x3d_embed_consumer
+        "${CMAKE_CURRENT_SOURCE_DIR}/examples/embed_minimal/main.cpp")
+    target_link_libraries(x3d_embed_consumer PRIVATE x3d_cpp::sdk)
+    add_test(NAME x3d_embed_consumer
+        COMMAND x3d_embed_consumer "${CMAKE_CURRENT_BINARY_DIR}/hello.x3d")
+    set_tests_properties(x3d_embed_consumer PROPERTIES FIXTURES_REQUIRED x3d_hello_x3d)
+    if(TARGET x3d_quickjs)
+        add_executable(x3d_embed_script
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/embed_minimal/script.cpp")
+        target_link_libraries(x3d_embed_script PRIVATE x3d_cpp::sdk x3d_cpp::quickjs)
+        add_test(NAME x3d_embed_script COMMAND x3d_embed_script)
     endif()
-
-    # Check minor-version and pointer-size compatibility without a cross-compiler.
-    add_test(NAME x3d_package_version_contract
-        COMMAND "${CMAKE_COMMAND}"
-                "-DVERSION_FILE=${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfigVersion.cmake"
-                "-DBUILD_SIZEOF_VOID_P=${CMAKE_SIZEOF_VOID_P}"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/package_version/check_version_file.cmake")
 
     # Contract: adding x3d_cpp with add_subdirectory() must not mutate cache or
     # global state that reaches the consumer. Configure-only.

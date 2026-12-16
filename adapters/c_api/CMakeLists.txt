@@ -24,7 +24,6 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/x3d_c.h" _abi
     REGEX "^#define X3D_C_API_VERSION [0-9]+u$")
 string(REGEX REPLACE "^#define X3D_C_API_VERSION ([0-9]+)u$" "\\1" _abi "${_abi}")
 set_target_properties(x3d_c PROPERTIES EXPORT_NAME c_api VERSION ${_abi}.0.0 SOVERSION ${_abi})
-set_target_properties(x3d_c_static PROPERTIES EXPORT_NAME c_api_static)
 target_compile_definitions(x3d_c PRIVATE X3D_C_BUILDING_LIBRARY)
 foreach(_target IN ITEMS x3d_c x3d_c_static)
     target_compile_definitions(${_target} PRIVATE X3D_C_SDK_VERSION="${PROJECT_VERSION}")
@@ -96,20 +95,36 @@ if(APPLE)
     set(_exports "${CMAKE_CURRENT_BINARY_DIR}/x3d_c.exports")
     file(WRITE "${_exports}" "${_symbols}\n")
     target_link_options(x3d_c PRIVATE "LINKER:-exported_symbols_list,${_exports}")
-    set_target_properties(x3d_c PROPERTIES INSTALL_RPATH "@loader_path")
 elseif(UNIX)
     target_link_options(x3d_c PRIVATE "LINKER:--version-script,${_map}")
-    set_target_properties(x3d_c PROPERTIES LINK_DEPENDS "${_map}" INSTALL_RPATH "$ORIGIN")
+    set_target_properties(x3d_c PROPERTIES LINK_DEPENDS "${_map}")
 endif()
 
-install(TARGETS x3d_c x3d_c_static EXPORT x3d_cppTargets
-    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+# The install provides the shared library with the runtime linked in, its
+# header and the x3d_cpp::c_api target for find_package(x3d_cpp) (ADR-0127).
+# The static archive stays a build-tree target, and a build with shared runtime
+# libraries installs nothing (install.cmake stops it).
+if(NOT X3D_CPP_SHARED_NODES)
+    install(TARGETS x3d_c EXPORT x3d_cppTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+    include(CMakePackageConfigHelpers)
+    install(EXPORT x3d_cppTargets
+        FILE x3d_cppTargets.cmake
+        NAMESPACE x3d_cpp::
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/x3d_cpp")
+    configure_package_config_file(
+        "${PROJECT_SOURCE_DIR}/cmake/x3d_cppConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfig.cmake"
+        INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/x3d_cpp")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfig.cmake"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/x3d_cpp")
+endif()
 
 # The host interpreter must be able to load the target library. Like the
-# installed SDK smoke test, it uses an ordinary, uninstrumented host process.
+# installed C library smoke test, it uses an ordinary, uninstrumented host process.
 if(X3D_CPP_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND NOT X3D_CPP_SAN
         AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}"

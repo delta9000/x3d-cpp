@@ -38,6 +38,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_authoring_link_contract
         x3d_authoring_builder
         x3d_native_host_contract
+        x3d_embed_consumer
         ${_x3d_sound_targets}
         x3d_sound_immersive
         x3d_sound_breadth
@@ -91,6 +92,9 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
     if(TARGET x3d_quickjs_swap)
         list(APPEND _x3d_behavior_targets x3d_quickjs_swap)
+    endif()
+    if(TARGET x3d_embed_script)
+        list(APPEND _x3d_behavior_targets x3d_embed_script)
     endif()
 
     if(TARGET x3d_c_api_test)
@@ -154,6 +158,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_authoring_link_contract
         x3d_authoring_builder
         x3d_native_host_contract
+        x3d_embed_consumer
         x3d_sound_system
         x3d_sound_priority
         x3d_sound_enabled
@@ -221,8 +226,11 @@ if(X3D_CPP_BUILD_TESTS)
     if(TARGET x3d_quickjs_swap)
         list(APPEND _x3d_behavior_tests x3d_quickjs_swap)
     endif()
+    if(TARGET x3d_embed_script)
+        list(APPEND _x3d_behavior_tests x3d_embed_script)
+    endif()
     if(NOT X3D_CPP_SAN)
-        list(APPEND _x3d_behavior_tests x3d_install_embed_smoke x3d_scene_suite_mutation)
+        list(APPEND _x3d_behavior_tests x3d_scene_suite_mutation)
     endif()
 
     if(TARGET x3d_c_api_test)
@@ -261,7 +269,6 @@ if(X3D_CPP_BUILD_TESTS)
 
     set(_x3d_compile_contract_tests
         x3d_cpp_all_headers
-        x3d_package_version_contract
         x3d_dev_tooling_isolation
         x3d_test_selection_examples_on
         x3d_test_selection_examples_off

@@ -7,17 +7,6 @@ project(x3d_cpp
     LANGUAGES CXX C)
 
 include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
-
-# Before 1.0, sonames track major.minor so the loader enforces minor-version
-# ABI separation. From 1.0, the major version is the ABI boundary.
-# Configure-time package checks alone do not constrain the dynamic loader.
-# See CONTRIBUTING.md for the compatibility policy.
-if(PROJECT_VERSION_MAJOR EQUAL 0)
-    set(X3D_CPP_SOVERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
-else()
-    set(X3D_CPP_SOVERSION "${PROJECT_VERSION_MAJOR}")
-endif()
 
 # The build is split by area under cmake/x3d/. Order matters: later fragments
 # use options, targets and variables defined by earlier ones.

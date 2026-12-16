@@ -985,6 +985,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- **The installed C++ package (ADR-0127).** `cmake --install` provides the C
+  library with the runtime linked in (`libx3d_c`, exporting only the C entry
+  points), `x3d/x3d_c.h`, the `x3d_cpp::c_api` package, the `x3d` tool, the
+  web viewer, the ext fallback PROTOs and the licences. No C++ header, C++
+  library, `x3d_cpp::c_api_static` or package version file is installed. C++
+  hosts add the source tree with `add_subdirectory` or FetchContent, where
+  `X3D_CPP_SHARED_NODES` now defaults to OFF. An install of a build with
+  shared runtime libraries stops with an error; the new `install` preset is
+  the install build. `scripts/verify_install_embed.sh` (`mise run
+  build-install`) checks the prefix with a C99 host; `examples/embed_minimal`
+  builds from the source tree and its programs run in-tree as
+  `x3d_embed_consumer`, `x3d_embed_script` and `x3d_ext_embed_example`.
+  `tests/cmake/installed_targets` and `tests/cmake/package_version` are gone.
+
 - **The three.js viewer.** `examples/web/web/x3d-three.js` (`X3DThreeView`) and
   its import maps are gone. The `<x3d-viewer>` element, the demo page, the
   playground and the `x3d view` page draw with WebGPU only; without WebGPU, or

@@ -2,7 +2,7 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
@@ -111,9 +111,9 @@ Jolt bounds body speeds at 1e5 m/s and 1e4 rad/s, far above its own defaults
 
 ## Jolt backend
 
-Enable `X3D_CPP_BUILD_PHYSICS` to fetch and build Jolt. The build installs
-`x3d_cpp::physics_jolt` with the static Jolt archive, `JoltBackend.hpp` and
-`x3d/physics.hpp`; Jolt's headers stay private to the backend. The default SDK
+Enable `X3D_CPP_BUILD_PHYSICS` to fetch and build Jolt. A C++ host links
+`x3d_cpp::physics_jolt` and includes `x3d/physics.hpp`; Jolt's headers stay
+private to the backend. The C library links the backend when it is built. The default SDK
 build does not fetch Jolt.
 
 | `JoltOptions` field | Default | Meaning |

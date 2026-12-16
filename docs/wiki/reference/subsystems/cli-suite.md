@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -18,7 +18,7 @@ and extractor.
 ## Commands
 
 The top-level CMake build produces `build/x3d`; `cmake --install` puts it in
-`bin/` with a run path to the installed `lib/`.
+`bin/`. The installed tool links the runtime statically.
 
 | Command | Behavior |
 |---|---|
