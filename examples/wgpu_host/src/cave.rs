@@ -1,5 +1,7 @@
 //! Shared room feed, retained drawing and the twelve-view Linux benchmark.
 mod cache;
+#[cfg(test)]
+mod host;
 use crate::{
     camera::inverse,
     feed::*,
