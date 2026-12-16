@@ -30,6 +30,12 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/x3d_c.h" _abi
 string(REGEX REPLACE "^#define X3D_C_API_VERSION ([0-9]+)u$" "\\1" _abi "${_abi}")
 set_target_properties(x3d_c PROPERTIES EXPORT_NAME c_api VERSION ${_abi}.0.0 SOVERSION ${_abi})
 set_target_properties(x3d_c_static PROPERTIES EXPORT_NAME c_api_static)
+# Windows finds a DLL next to the executable, not through an rpath: put
+# x3d_c.dll beside the tests and tools in the top build directory, or they
+# stop at a "DLL not found" dialog.
+if(WIN32 AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set_target_properties(x3d_c PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+endif()
 target_compile_definitions(x3d_c PRIVATE X3D_C_BUILDING_LIBRARY)
 target_compile_definitions(x3d_c_static PUBLIC X3D_C_STATIC)
 foreach(_target IN ITEMS x3d_c x3d_c_static)

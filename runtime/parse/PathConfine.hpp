@@ -116,7 +116,7 @@ confineLocalIncludePath(const std::string &url, const std::string &baseDir,
   if (rel.empty() || *rel.begin() == "..")
     return std::nullopt;
 
-  return cand.string();
+  return cand.generic_string();
 }
 
 /// Keep deferred Inline loads within the same tree as the original document.

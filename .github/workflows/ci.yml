@@ -710,8 +710,18 @@ jobs:
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
-      - name: Behavior suite
+      - name: (macOS) Behavior suite
+        if: runner.os == 'macOS'
         run: ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
+      # The installed-consumer smoke test configures its own projects, so it
+      # needs cl on PATH too.
+      - name: (Windows) Behavior suite
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
+          call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
+          ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
 
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
   # compilers. The nightly run and dispatch only (the 4× build is too heavy for

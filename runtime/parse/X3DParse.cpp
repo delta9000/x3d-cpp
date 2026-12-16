@@ -780,7 +780,9 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
                              path);
   // Derive the base directory so relative EXTERNPROTO urls resolve against the
   // source file's location rather than the process cwd.
-  const auto base = std::filesystem::path(path).parent_path().string();
+  // Generic ('/') spellings: these are URLs in diagnostics and base URLs, on
+  // Windows too.
+  const auto base = std::filesystem::path(path).parent_path().generic_string();
   // Default the confinement root to this top-level file's directory (secure
   // per-file default) unless a trusted caller widened it. `.` when base is
   // empty (a bare filename) so the root is never the empty "fall back to
@@ -791,7 +793,7 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
                              : (base.empty() ? std::string(".") : base);
   std::error_code canonicalError;
   const auto canonical = std::filesystem::weakly_canonical(path, canonicalError);
-  const auto &documentUrl = canonicalError ? path : canonical.string();
+  const auto documentUrl = canonicalError ? path : canonical.generic_string();
   return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, {}, documentUrl));
 }
 
