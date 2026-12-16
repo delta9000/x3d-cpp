@@ -194,9 +194,62 @@ pub struct Item {
     pub env_range: [u32; 2],
     pub content: Content,
 }
+/// Draw-time override. Ambient supplies the host's fill intensity.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Headlight {
+    #[default]
+    Scene,
+    Off,
+    On,
+    Ambient(f32),
+}
 pub struct Layer {
+    pub lighting: Headlight,
     pub data: x3d_layer_data,
     pub env: Environment,
+}
+impl Layer {
+    /// World-space forward of the layer camera, for hosts that want the
+    /// same light on every wall but have no separate tracked head pose.
+    pub fn forward(&self) -> Vec3 {
+        crate::camera::dir(
+            crate::camera::inverse(Mat4::from_cols_array(&self.data.camera.view)),
+            Vec3::NEG_Z,
+        )
+    }
+
+    pub(crate) fn headlight(
+        &self,
+        camera: crate::camera::Camera,
+        head: Option<Vec3>,
+        capture: bool,
+    ) -> Option<x3d_light_data> {
+        let mode = if capture {
+            Headlight::Scene
+        } else {
+            self.lighting
+        };
+        let (intensity, ambient_intensity) = match mode {
+            Headlight::Off => return None,
+            Headlight::Scene if self.data.headlight == 0 => return None,
+            Headlight::Ambient(fill) => (0., fill),
+            Headlight::On | Headlight::Scene => (1., 0.),
+        };
+        let direction = head
+            .filter(|_| !capture && camera.host_projection.is_some())
+            .map_or(Vec3::NEG_Z, |forward| {
+                crate::camera::dir(camera.view, forward).normalize_or(Vec3::NEG_Z)
+            });
+        Some(x3d_light_data {
+            type_: X3D_LIGHT_DIRECTIONAL,
+            direction: direction.to_array(),
+            color: [1.; 3],
+            intensity,
+            ambient_intensity,
+            attenuation: [1., 0., 0.],
+            ..Default::default()
+        })
+    }
 }
 pub struct Rendered {
     pub target: u64,
@@ -491,6 +544,7 @@ impl Session {
                     x3d_environment_free,
                 );
                 layers.push(Layer {
+                    lighting: Headlight::Scene,
                     data,
                     env: Environment::read(g, self, e, false)?,
                 });
@@ -535,6 +589,7 @@ impl Session {
                     size: [t.width, t.height].map(|x| x.clamp(1, 4096)),
                     channels: if t.depth_map != 0 { 0 } else { t.color_depth },
                     layer: Layer {
+                        lighting: Headlight::Scene,
                         data,
                         env: Environment::read(g, self, e, true)?,
                     },

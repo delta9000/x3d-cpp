@@ -204,7 +204,7 @@ impl View<'_> {
         let lights = &self.scene.lights;
         let view = self.camera.view;
         let inv = inverse(view);
-        let headlight = self.layer.data.headlight != 0;
+        let headlight = self.layer.headlight(self.camera, lights.head, self.capture);
         // Shadow fitting and casting can depend on offscreen surfaces.
         let shadows_enabled = lights.casts_shadows();
         let full = Rect::full(self.width, self.height);
@@ -320,6 +320,7 @@ impl View<'_> {
             enc,
             illum,
             view,
+            headlight,
             &draws,
             self.camera.host_projection.map(|p| p * view),
             &self.scene.session,
@@ -388,7 +389,7 @@ impl View<'_> {
             r.set(clip, &mut pass, self.height);
             let per_sample = mesh.topology == X3D_TRIANGLES;
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
-                let mut f = lights.camera(self.camera, r, headlight, per_sample, scale);
+                let mut f = lights.camera(self.camera, r, headlight.is_some(), per_sample, scale);
                 put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
                 lights.frame(
                     g,
@@ -428,7 +429,7 @@ impl View<'_> {
                 ..Default::default()
             });
             self.region.set(self.region, &mut pass, self.height);
-            if vol.draw(g, &mut pass, self, it, depth_view, temp)
+            if vol.draw(g, &mut pass, self, it, headlight, depth_view, temp)
                 && let Some(stats) = times.as_deref_mut()
             {
                 stats.drawn += 1;
@@ -440,7 +441,7 @@ impl View<'_> {
             let frame = lights.camera(
                 self.camera,
                 self.region.flip(self.height),
-                headlight,
+                headlight.is_some(),
                 false,
                 None,
             );

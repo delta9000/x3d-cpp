@@ -254,7 +254,7 @@ impl Cache {
         let illumination = s.lights.prepare(g, &mut enc, images)?;
         g.queue.submit([enc.finish()]);
         let lights = g.buffer(
-            &s.lights.light_data(Mat4::IDENTITY),
+            &s.lights.light_data(Mat4::IDENTITY, None),
             Usage::STORAGE | Usage::COPY_DST,
         );
         let background = if layer
@@ -830,10 +830,10 @@ impl Cache {
         camera.view = view;
         camera.host_projection = Some(projection);
         camera.ortho = projection.w_axis.w != 0.;
-        // The headlight follows the tracked head, not this eye's camera.
+        let head = layer.headlight(camera, s.lights.head, false);
         let mut matrices = Vec::new();
-        if !s.lights.list.is_empty() || layer.data.headlight != 0 {
-            let mut data = s.lights.light_data(view);
+        if !s.lights.list.is_empty() || head.is_some() {
+            let mut data = s.lights.light_data(view, head);
             if shadowed {
                 matrices = self.shadows.eye(s.lights, view, &mut data);
             }
@@ -851,7 +851,7 @@ impl Cache {
             let mut data = s.lights.camera(
                 camera,
                 frame.rect,
-                layer.data.headlight != 0,
+                head.is_some(),
                 // Exact mode reproduces the CPU's column order in vs.
                 frame.triangles && self.mode == Mode::Exact,
                 None,
@@ -1637,6 +1637,33 @@ fn headlight_follows_head() -> Result<()> {
                         "{label}: {channel} expected {expected}"
                     );
                 }
+            }
+            if !lit {
+                // The ROUTE switched off the authored headlight. Override it
+                // without changing the field or inheriting the tracked pitch.
+                scene.lights.head = Some(scene.layers[0].forward());
+                for (override_mode, front, floor) in [
+                    (Headlight::On, 255, 0),
+                    (Headlight::Ambient(0.5), 26, 26),
+                    (Headlight::Off, 0, 0),
+                ] {
+                    scene.layers[0].lighting = override_mode;
+                    for (e, expected) in [(0, front), (10, floor)] {
+                        c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                        let pixels = Scene::readback(
+                            &g,
+                            g.device.create_command_encoder(&Default::default()),
+                            c.outputs.as_ref().unwrap().0.texture(),
+                        )?;
+                        let center = ((SIDE / 2 * SIDE + SIDE / 2) * 3) as usize;
+                        assert!(
+                            pixels[center].abs_diff(expected) <= 1,
+                            "{mode:?} {override_mode:?} eye {e}: {}",
+                            pixels[center]
+                        );
+                    }
+                }
+                assert_eq!(scene.layers[0].data.headlight, 0);
             }
         }
     }
