@@ -1646,7 +1646,7 @@ struct Server::Impl {
 
   // --- the tick --------------------------------------------------------------------
 
-  void tick(double now) {
+  void tick(double now, runtime::X3DExecutionContext::TickTimings *timings) {
     service();
     std::optional<Submission> sub;
     Session *owner = nullptr;
@@ -1685,7 +1685,12 @@ struct Server::Impl {
     std::string why;
     std::exception_ptr error;
     try {
-      rt.tick(now, nullptr, ingress, &outcomes);
+      rt.tick(now, timings, ingress, &outcomes);
+    } catch (const OperationCancelled &) {
+      // A host cancellation at runtime entry is recoverable. Do not retry
+      // it as invalid ingress or fault the world.
+      if (sub && owner) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
+      throw;
     } catch (const std::exception &e) {
       threw = true;
       why = e.what();
@@ -1701,7 +1706,10 @@ struct Server::Impl {
       early = err(code::InvalidValue, "invalid_value", why);
       threw = false;
       try {
-        rt.tick(now, nullptr, {}, nullptr);
+        rt.tick(now, timings, {}, nullptr);
+      } catch (const OperationCancelled &) {
+        if (owner) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
+        throw;
       } catch (const std::exception &e) {
         threw = true;
         why = e.what();
@@ -1815,7 +1823,9 @@ std::shared_ptr<Channel> Server::open(ChannelInfo info) {
 }
 
 void Server::service() { impl_->service(); }
-void Server::tick(double now) { impl_->tick(now); }
+void Server::tick(double now, runtime::X3DExecutionContext::TickTimings *timings) {
+  impl_->tick(now, timings);
+}
 void Server::waitForWork(std::chrono::steady_clock::time_point deadline) { impl_->waitForWork(deadline); }
 bool Server::faulted() const { return impl_->faulted; }
 std::size_t Server::sessionCount() const { return impl_->count; }

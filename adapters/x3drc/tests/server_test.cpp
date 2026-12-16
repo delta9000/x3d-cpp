@@ -812,6 +812,26 @@ struct Bomb : x3d::runtime::System {
 
 } // namespace
 
+TEST_CASE("x3drc: cancelling a tick at runtime entry leaves the server usable") {
+  std::atomic<bool> stop{false};
+  x3d::sdk::SessionOptions options;
+  options.budget.cancel = &stop;
+  Harness h({}, kScene, kPolicy, {}, std::move(options));
+  Client c(h);
+  c.hello("op");
+  auto s = result(c.call("update.submit", submitOne("Lamp#intensity", "0.2")));
+  REQUIRE(s);
+  stop = true;
+  CHECK_THROWS_AS(h.tick(), x3d::OperationCancelled);
+  CHECK_FALSE(h.server->faulted());
+  CHECK(states(c, str(s, "submission")) == std::vector<std::string>{"submitted", "cancelled"});
+  stop = false;
+  s = result(c.call("update.submit", submitOne("Lamp#intensity", "0.4")));
+  REQUIRE(s);
+  h.tick();
+  CHECK(states(c, str(s, "submission")).back() == "processed");
+}
+
 TEST_CASE("x3drc faults: partial failure faults the world; no frame; selections lost") {
   Harness h;
   auto bomb = std::make_shared<Bomb>();

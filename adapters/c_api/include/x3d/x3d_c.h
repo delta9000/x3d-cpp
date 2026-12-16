@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 6u
+#define X3D_C_API_MINOR 7u
 
 typedef int32_t x3d_status;
 enum {
@@ -74,7 +74,8 @@ enum {
   X3D_FEATURE_SCRIPT_HOST = 2,     /* x3d_session_options.script_host */
   X3D_FEATURE_PHYSICS = 4,         /* a rigid-body backend (x3d_physics_backend) */
   X3D_FEATURE_EXTENSIONS = 8,      /* x3d_load_options.extensions */
-  X3D_FEATURE_DRACO = 16           /* KHR_draco_mesh_compression in glTF import */
+  X3D_FEATURE_DRACO = 16,          /* KHR_draco_mesh_compression in glTF import */
+  X3D_FEATURE_X3DRC = 32           /* loopback control of a live session */
 };
 typedef struct x3d_build_info {
   uint32_t struct_size;        /* Set by the caller to sizeof(x3d_build_info); the library
@@ -346,6 +347,16 @@ typedef struct x3d_tick_timings {
 /* x3d_session_tick that also measures its phases. */
 X3D_C_API x3d_status x3d_session_tick_timed(x3d_session *session, double now_seconds,
                                            x3d_tick_timings *out);
+/* Serve this session at ws://127.0.0.1:<port>/x3drc using an X3DRC policy
+ * file with at least one token. Each ordinary or timed tick services clients
+ * and advances the same world once. On success replaces any prior listener.
+ * On failure leaves it intact and writes zero to port. Added in minor 7. */
+X3D_C_API x3d_status x3d_session_x3drc_listen(x3d_session *session, const char *policy_file,
+                                             uint16_t *port);
+/* Close the listener and clients, if any. Destroy also does this. Both calls
+ * require an idle session and return X3D_ERR_UNSUPPORTED without
+ * X3D_FEATURE_X3DRC. Added in minor 7. */
+X3D_C_API x3d_status x3d_session_x3drc_disconnect(x3d_session *session);
 /* Pull from the first audio destination into caller-owned storage for
  * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
  * Sample rate: finite, positive and at most 384000 Hz. Requires enable_audio

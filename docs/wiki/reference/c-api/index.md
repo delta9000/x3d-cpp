@@ -53,6 +53,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf` | `x3d_doc_import_file`, `x3d_doc_import_gltf` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
 | Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` | [Sessions](sessions.md) |
+| Loopback X3DRC | `x3drc::Server`, `WebSocketListener` | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect` | [Sessions](sessions.md#x3drc) |
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
@@ -138,9 +139,9 @@ Release functions accept NULL. Outputs that receive an owned result must
 refer to an empty slot or uninitialized storage. Release the previous result
 before reusing its slot.
 
-A host may exit with sessions, tilesets, documents and results still live: the
-library runs no threads and no handle teardown at process exit, so unreleased
-handles are leaked, not destroyed. The `x3d_c_exit_leak` behavior test (also
+Disconnect [X3DRC](sessions.md#x3drc) or destroy listening sessions before
+exit or unloading the library so their I/O threads stop. Other live handles
+are leaked at process exit. The library runs no handle teardown then. The `x3d_c_exit_leak` behavior test (also
 run under ASan and UBSan) and the Python binding test cover this.
 
 ## Status codes and version
@@ -188,11 +189,12 @@ function names its minor.
 | 4 | `x3d_session_options.texture_decoder`, `x3d_texture_pixels` |
 | 5 | `x3d_material_texture_node`, `x3d_session_report_movie`, `x3d_movie_report` |
 | 6 | `x3d_session_child_count`, `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route`; `x3d_image` values for SF/MFImage |
+| 7 | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect`, `X3D_FEATURE_X3DRC` |
 
 `x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
 caller sets: ABI major and minor, the SDK release, the Script engine and
 physics backend names, and `X3D_FEATURE_*` bits for a linked Script engine,
-external Script hosts, physics, SDK extensions and Draco glTF decoding.
+external Script hosts, physics, SDK extensions, Draco glTF decoding and X3DRC.
 
 `adapters/c_api/abi/x3d_c_layout.json` records, for LP64 targets, the minor,
 the declared functions, and the size, alignment and member offsets of every
