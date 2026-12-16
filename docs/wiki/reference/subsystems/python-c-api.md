@@ -77,6 +77,6 @@ changed placement ID and the translation `(2.0, 0.0, 0.0)`.
 [Read the example](https://github.com/delta9000/x3d-cpp/blob/main/adapters/c_api/python/examples/move_box.py).
 
 The `x3d_c_python` behavior test compares a snapshot and 100 deltas per scene
-with a C reader. It also checks field values, resource callbacks and layout
-drift. Run `python adapters/c_api/python/generate.py` to regenerate the bound
+with a C reader. It also checks field values, resource callbacks, layout
+drift and handles left open at interpreter exit. Run `python adapters/c_api/python/generate.py` to regenerate the bound
 structs from the C header's field types and the ABI layout JSON.

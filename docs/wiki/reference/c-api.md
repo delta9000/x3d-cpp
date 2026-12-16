@@ -891,6 +891,11 @@ Release functions accept NULL. Outputs that receive an owned result must
 refer to an empty slot or uninitialized storage. Release the previous result
 before reusing its slot.
 
+A host may exit with sessions, tilesets, documents and results still live: the
+library runs no threads and no handle teardown at process exit, so unreleased
+handles are leaked, not destroyed. The `x3d_c_exit_leak` behavior test (also
+run under ASan and UBSan) and the Python binding test cover this.
+
 ## C++ SDK features without a C entry point
 
 The C ABI reaches every host-facing feature except the ones below, which take

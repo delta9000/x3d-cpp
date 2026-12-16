@@ -234,6 +234,30 @@ class BindingTests(unittest.TestCase):
             scene.tick(1)
 
 
+    def test_unclosed_handles_at_exit(self):
+        # Hosts may leave handles for interpreter shutdown (module globals, a
+        # cycle, another thread's session) or drop them on the C side.
+        leaks = {
+            "global": "s = LIB.load_string(SCENE, resolver=lambda u, k: PENDING); s.tick(0)",
+            "cycle": "s = LIB.load_string(SCENE); s.tick(0); s.me = s",
+            "thread": "import threading\nkeep = []\n"
+                      "t = threading.Thread(target=lambda: keep.append(LIB.load_string(SCENE)))\n"
+                      "t.start(); t.join()",
+            "native": "import ctypes\ns = LIB.load_string(SCENE); s.tick(0); s._ptr = ctypes.c_void_p()",
+            "tileset": "t = LIB.load_tileset(TILES, 'city/root.json', resolver=lambda *_: None)",
+        }
+        prelude = (f"import sys; sys.path.insert(0, {str(PYTHON)!r})\n"
+                   "from x3d_c import Library, PENDING\n"
+                   f"LIB = Library({LIB_PATH!r})\n"
+                   f"SCENE = {INLINE!r}\n"
+                   f"TILES = {(FIXTURES / 'explicit.json').read_text()!r}\n")
+        for name, body in leaks.items():
+            with self.subTest(name):
+                run = subprocess.run([sys.executable, "-c", prelude + body],
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stderr)
+
+
 class TilesTests(unittest.TestCase):
     explicit = (FIXTURES / "explicit.json").read_bytes()
     cloud = (FIXTURES / "trees.pnts").read_bytes()
@@ -433,6 +457,7 @@ class TilesTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    LIB = Library(sys.argv.pop(1))
+    LIB_PATH = sys.argv.pop(1)
+    LIB = Library(LIB_PATH)
     DUMP = sys.argv.pop(1)
     unittest.main(verbosity=2)

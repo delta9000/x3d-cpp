@@ -66,6 +66,13 @@ if(X3D_CPP_BUILD_TESTS)
             list(APPEND X3D_C_API_THEME_TESTS ${_test})
         endforeach()
         add_test(NAME x3d_c_header_test COMMAND x3d_c_header_test)
+        # A host that exits with live sessions must exit cleanly. LSan would
+        # report the deliberate leaks, so only ASan/UBSan errors fail it.
+        add_executable(x3d_c_exit_leak "${_c_api_tests}/exit_leak.c")
+        target_link_libraries(x3d_c_exit_leak PRIVATE x3d_cpp::c_api)
+        set_target_properties(x3d_c_exit_leak PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+        add_test(NAME x3d_c_exit_leak COMMAND x3d_c_exit_leak)
+        set_tests_properties(x3d_c_exit_leak PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
         # The linked library exports exactly the header's functions (ELF only).
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_NM)
             find_package(Python3 COMPONENTS Interpreter QUIET)
