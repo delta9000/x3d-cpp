@@ -4,6 +4,9 @@
 # cl.exe rejects GCC/Clang flags with D8021; clang-cl accepts them.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     add_compile_options(/W3)   # MSVC baseline; the tree is not yet /W4-clean
+    # Sources are UTF-8 (U'\u00e9' literals, UTF-8 string tests); without this
+    # cl reads them in the system code page.
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
 else()
     add_compile_options(-Wall -Wextra)
 endif()

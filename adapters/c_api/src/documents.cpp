@@ -324,8 +324,9 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
       }
       diagnostics->entries.push_back(
           {category,
-           d.severity == sdk::DiagnosticSeverity::Error ? X3D_DIAGNOSTIC_ERROR
-                                                        : X3D_DIAGNOSTIC_WARNING,
+           static_cast<x3d_diagnostic_severity>(d.severity == sdk::DiagnosticSeverity::Error
+                                                    ? X3D_DIAGNOSTIC_ERROR
+                                                    : X3D_DIAGNOSTIC_WARNING),
            std::move(d.message)});
     }
     if (const auto engine = makeScriptEngine())

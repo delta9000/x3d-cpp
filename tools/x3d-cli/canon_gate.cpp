@@ -16,7 +16,14 @@
 #include <string>
 #include <cerrno>
 #include <cstdlib>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <random>
+#include <sys/stat.h>
+#else
 #include <unistd.h>
+#endif
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -58,6 +65,17 @@ static std::vector<std::string> loadSubset(const std::string &path) {
 
 static std::string g_x3dBin; // set from argv[1] in main()
 
+#ifdef _WIN32
+// Double-quote `s` for cmd.exe. Paths cannot contain '"', so a path that does
+// is refused rather than escaped.
+static std::string shellQuote(const std::string &s) {
+    if (s.find('"') != std::string::npos) throw std::runtime_error("path contains a double quote: " + s);
+    return "\"" + s + "\"";
+}
+#define X3D_POPEN _popen
+#define X3D_PCLOSE _pclose
+static const char *const kNullStderr = " 2>NUL";
+#else
 // Single-quote `s` for the POSIX shell, escaping any embedded single-quotes.
 static std::string shellQuote(const std::string &s) {
     std::string q = "'";
@@ -68,19 +86,26 @@ static std::string shellQuote(const std::string &s) {
     q += "'";
     return q;
 }
+#define X3D_POPEN popen
+#define X3D_PCLOSE pclose
+static const char *const kNullStderr = " 2>/dev/null";
+#endif
 
 // Invoke `x3d canonicalize <path>` as a subprocess; return stdout.
 // Throws on non-zero exit or pipe failure. Both the binary and the scene path
 // are quoted, so neither can inject shell syntax.
 static std::string canonicalizeViaProc(const std::string &path) {
-    const std::string cmd = shellQuote(g_x3dBin) + " canonicalize " +
-                            shellQuote(path) + " 2>/dev/null";
-    FILE *pipe = popen(cmd.c_str(), "r");
+    std::string cmd = shellQuote(g_x3dBin) + " canonicalize " + shellQuote(path) + kNullStderr;
+#ifdef _WIN32
+    // cmd /c strips the outer quotes of a line that starts with one.
+    cmd = "\"" + cmd + "\"";
+#endif
+    FILE *pipe = X3D_POPEN(cmd.c_str(), "r");
     if (!pipe) throw std::runtime_error("popen failed: " + cmd);
     std::string result;
     char buf[4096];
     while (fgets(buf, sizeof(buf), pipe)) result += buf;
-    int rc = pclose(pipe);
+    int rc = X3D_PCLOSE(pipe);
     if (rc != 0) throw std::runtime_error("x3d canonicalize failed (rc=" + std::to_string(rc) + "): " + path);
     return result;
 }
@@ -89,6 +114,29 @@ static std::string canonicalizeViaProc(const std::string &path) {
 // mode 0600, so an existing file or symlink is never followed); return its
 // path. Caller must remove it.
 static std::string writeTempFile(const std::string &content, const std::string &suffix = ".x3d") {
+#ifdef _WIN32
+    // _O_EXCL refuses an existing name, as mkstemps does.
+    std::string tmpl;
+    int fd = -1;
+    std::random_device rd;
+    for (int attempt = 0; attempt < 100 && fd < 0; ++attempt) {
+        tmpl = (fs::temp_directory_path() / ("canon_gate_" + std::to_string(rd()))).string() + suffix;
+        fd = ::_open(tmpl.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+    }
+    if (fd < 0) throw std::runtime_error("cannot create temp file: " + tmpl);
+    std::size_t done = 0;
+    while (done < content.size()) {
+        const unsigned chunk = static_cast<unsigned>(std::min<std::size_t>(content.size() - done, 1u << 30));
+        const int w = ::_write(fd, content.data() + done, chunk);
+        if (w <= 0) {
+            ::_close(fd);
+            fs::remove(tmpl);
+            throw std::runtime_error("cannot write temp file: " + tmpl);
+        }
+        done += static_cast<std::size_t>(w);
+    }
+    if (::_close(fd) != 0) {
+#else
     std::string tmpl = (fs::temp_directory_path() / "canon_gate_XXXXXX").string() + suffix;
     const int fd = ::mkstemps(tmpl.data(), static_cast<int>(suffix.size()));
     if (fd < 0) throw std::runtime_error("cannot create temp file: " + tmpl);
@@ -104,6 +152,7 @@ static std::string writeTempFile(const std::string &content, const std::string &
         done += static_cast<std::size_t>(w);
     }
     if (::close(fd) != 0) {
+#endif
         fs::remove(tmpl);
         throw std::runtime_error("cannot write temp file: " + tmpl);
     }

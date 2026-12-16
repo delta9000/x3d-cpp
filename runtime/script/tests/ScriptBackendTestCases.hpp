@@ -1082,7 +1082,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((nearly(tu.x, 0) && nearly(tu.y, 1) && nearly(tu.z, 0)), "field types: SFRotation multVec");
       SFRotation ft = rot("fromTo");
       CHECK_MESSAGE((nearly(ft.x, 0) && nearly(ft.y, 1) && nearly(ft.z, 0) &&
-                nearly(ft.angle, M_PI / 2)), "field types: SFRotation(from, to)");
+                nearly(ft.angle, 1.5707963267948966)), "field types: SFRotation(from, to)");
       SFVec3f co = vec("composed");
       CHECK_MESSAGE((nearly(co.x, 0) && nearly(co.y, 0) && nearly(co.z, 1)), "field types: SFRotation multiply applies this first");
       SFRotation hf = rot("half");
