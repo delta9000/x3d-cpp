@@ -94,7 +94,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
 
     if(TARGET x3d_c_api_test)
-        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest)
+        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest x3d_c_exit_leak)
     endif()
     if(TARGET x3drc_server_test)
         list(APPEND _x3d_behavior_targets x3drc_server_test x3drc_serve)
@@ -226,7 +226,8 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
 
     if(TARGET x3d_c_api_test)
-        list(APPEND _x3d_behavior_tests x3d_c_api_test x3d_c_api_doctest ${X3D_C_API_THEME_TESTS})
+        list(APPEND _x3d_behavior_tests x3d_c_api_test x3d_c_api_doctest x3d_c_exit_leak
+            ${X3D_C_API_THEME_TESTS})
         if(TEST x3d_c_api_exports)
             list(APPEND _x3d_behavior_tests x3d_c_api_exports)
         endif()
