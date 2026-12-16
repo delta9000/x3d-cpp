@@ -179,7 +179,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     options.interaction.navigation = sc.navigation;
     // Deferred Inline loads and LoadSensor read local files beside the scene.
     {
-      const auto slash = scenePath.find_last_of('/');
+      const auto slash = scenePath.find_last_of("/\\");
       options.baseUrl = slash == std::string::npos ? "." : scenePath.substr(0, slash);
       options.inlineResolver = x3d::codec::localFileInlineResolver;
       options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);

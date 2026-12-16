@@ -50,6 +50,13 @@ std::string box(const std::string &def) {
   return "<Shape DEF='" + def + "'><Box size='1 1 1'/></Shape>";
 }
 
+// Every element of a matrix, for failure messages.
+std::string elements(const Mat4 &m) {
+  std::string out;
+  for (float v : m.m) out += std::to_string(v) + " ";
+  return out;
+}
+
 // 800 x 600: the ortho view widens to 2.6667 x 2 metres, 2/600 metres a pixel.
 constexpr float kMpp = 2.0f / 600.0f;
 constexpr float kWidth = 800.0f * kMpp;
@@ -141,6 +148,7 @@ TEST_CASE("Layout: the surface size and LayoutGroup.viewport set the pixel scale
   const RenderItem *half = itemOf(*s, "Half");
   REQUIRE(full);
   REQUIRE(half);
+  INFO("Full world transform: " << elements(full->worldTransform));
   CHECK(full->worldTransform.m[0] == doctest::Approx(kMpp));
   // The left half is 400 x 600 px: the ortho view is 2 x 3 metres there.
   CHECK(half->viewport == ViewportFractions{0, 0.5f, 0, 1});
@@ -577,6 +585,7 @@ TEST_CASE("ScreenFontStyle text is sized in points on screen") {
   REQUIRE(label);
   REQUIRE(world);
   // The glyphs are laid out in points; one point is pixelsPerPoint pixels.
+  INFO("Label world transform: " << elements(label->worldTransform));
   CHECK(label->worldTransform.m[0] == doctest::Approx(mpp10 * 2.0f));
   CHECK(world->worldTransform.m[0] == doctest::Approx(1.0f));
 }

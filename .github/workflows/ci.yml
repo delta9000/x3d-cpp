@@ -646,8 +646,10 @@ jobs:
             '
 
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
-  # run all of it, on the schedules and on dispatch. Each OS keeps its own
-  # ccache; these runs are never pull requests, so they always save it.
+  # run all of it, on the schedules and on dispatch. macOS keeps a ccache;
+  # these runs are never pull requests, so they always save it. ccache refuses
+  # every MSVC compile of this tree ("unsupported compiler option"), so
+  # Windows builds cold, in about 22 minutes.
   cross-platform:
     name: Cross-platform behavior suite (${{ matrix.os }})
     needs: changes
@@ -667,9 +669,6 @@ jobs:
       - name: (macOS) Install Ninja + ccache
         if: runner.os == 'macOS'
         run: brew install ninja ccache
-      - name: (Windows) Install ccache
-        if: runner.os == 'Windows'
-        run: choco install ccache --no-progress -y
       # The scene-suite and spec-model runners read YAML.
       - name: Install PyYAML
         shell: bash
@@ -677,13 +676,15 @@ jobs:
           python3 -m pip install --user --break-system-packages pyyaml 2>/dev/null \
             || python -m pip install --user pyyaml
           echo "CCACHE_DIR=${{ runner.temp }}/ccache" >> "$GITHUB_ENV"
-      - name: Restore ccache
+      - name: (macOS) Restore ccache
+        if: runner.os == 'macOS'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
           restore-keys: ccache-xplat-${{ runner.os }}-
-      - name: Bound ccache storage
+      - name: (macOS) Bound ccache storage
+        if: runner.os == 'macOS'
         run: ccache --max-size=2G --zero-stats
 
       - name: (macOS) Configure + build
@@ -701,11 +702,11 @@ jobs:
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           cmake --preset dev || exit /b 1
           cmake --build --preset dev --target x3d_behavior_tests -- -k 0
-      - name: ccache statistics
-        if: ${{ !cancelled() }}
-        run: ccache --show-stats --verbose
-      - name: Save ccache
-        if: ${{ !cancelled() }}
+      - name: (macOS) ccache statistics
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: ccache --show-stats
+      - name: (macOS) Save ccache
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
