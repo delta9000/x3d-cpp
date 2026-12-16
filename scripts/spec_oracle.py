@@ -16,7 +16,7 @@ Each family runs when its program is given. --jobs controls parallel work
 a backend the runner lacks (physics, scriptEngine) is skipped and reported;
 --requires selects the models needing a backend and fails instead of skipping.
 
-Format and rules: docs/wiki/reference/spec-models.md.
+Format and rules: docs/wiki/reference/spec-models/index.md.
 """
 
 from __future__ import annotations

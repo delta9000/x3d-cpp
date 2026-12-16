@@ -27,7 +27,7 @@ Here `host.place` attaches or draws one placement in the embedding application. 
 
 ## From C and Python
 
-The [C API](../c-api.md#3d-tiles) exposes the same controller through
+The [C API](../c-api/tiles.md) exposes the same controller through
 `x3d_tileset_create` and `x3d_tileset_tick`. The asset handler supplies
 original tile bytes. Model urls go to the optional Inline handler, or to
 the asset handler without one. The adapter imports glTF itself, embedded

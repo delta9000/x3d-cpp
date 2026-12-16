@@ -251,7 +251,7 @@ class PointingModel(Model):
         "hover-held": Rule(
             "20.2.1", "While the button is held after a press that activated no sensor, an "
             "enabled sensor still tracks the pointer (isOver and hit events); 20.2.1 bars only "
-            "its activation.", "reading"),
+            "its activation (finding PDS-HOVER-WHILE-HELD).", "reading"),
         "enable-quiet": Rule(
             "20.4.4", "Enabling a sensor sends nothing by itself; isOver changes only when the "
             "pointer moves."),
@@ -260,7 +260,8 @@ class PointingModel(Model):
             "_changed event."),
         "pointer-first": Rule(
             "20.2.3", "A pointer move and a button change in one tick act in that order: the "
-            "press or release happens at the new position.", "reading"),
+            "press or release happens at the new position"
+            " (finding PDS-MOVE-BEFORE-BUTTON).", "reading"),
         "undetermined": Rule(
             "20.2.3", "Outcomes that depend on an over state the clause left undetermined are "
             "not compared until a release and a move settle it.", "open"),

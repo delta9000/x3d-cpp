@@ -5,8 +5,8 @@ tags: [adr, rendering, webgpu, c-api]
 updated: 2026-12-13
 related:
   - ../../reference/examples/wgpu-host.md
-  - ../../reference/examples/web.md
-  - ../../reference/c-api.md
+  - ../../reference/examples/webgpu.md
+  - ../../reference/c-api/index.md
 ---
 
 # ADR-0117: One WGSL source for the browser and native wgpu hosts
@@ -70,7 +70,7 @@ coverage, blending and byte conversion.
 
 ## Related
 
-- [Browser viewer and WebGPU renderer](../../reference/examples/web.md)
-- [C ABI](../../reference/c-api.md)
+- [WebGPU renderer](../../reference/examples/webgpu.md)
+- [C ABI](../../reference/c-api/index.md)
 - [Reference shadow maps](0113-reference-shadow-maps.md)
 - [Mip-Splatting for GaussianSplats](0116-mip-splatting.md)

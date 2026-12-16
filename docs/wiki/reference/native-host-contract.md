@@ -12,7 +12,7 @@ related:
 # Native host contract
 
 For an in-tree C++20 host, include `x3d/sdk.hpp` and link
-`x3d_cpp::sdk`. External hosts use the [C ABI](c-api.md#host-feature-coverage)
+`x3d_cpp::sdk`. External hosts use the [C ABI](c-api/index.md#host-feature-coverage)
 ([ADR-0122](../explanation/decisions/0122-api-roles.md)). `RuntimeSession` creates no window, graphics device or
 renderer. The host owns presentation, input mapping, frame pacing and GPU
 lifetime.

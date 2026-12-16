@@ -4,7 +4,7 @@ summary: The normative sentences of ISO/IEC 19775-1 version 4.0 counted per clau
 tags: [reference, conformance, testing]
 updated: 2026-12-08
 related:
-  - spec-models.md
+  - spec-models/index.md
   - scene-suite.md
   - x3d4-requirements-audit.md
 ---
@@ -51,7 +51,7 @@ hold, without a copy of the standard.
 
 | Line | Means |
 |---|---|
-| A spec model rule cites the clause | Random cases are checked against an executable reading of the clause ([Spec models](spec-models.md)) |
+| A spec model rule cites the clause | Random cases are checked against an executable reading of the clause ([Spec models](spec-models/index.md)) |
 | A scene cites the clause | At least one hand-written assertion derived from the clause ([Scene suite](scene-suite.md)) |
 | Neither, but a finding | The clause is known to the register of findings, open or closed, and has no test |
 | Nothing cites the clause | No test and no finding names the clause |

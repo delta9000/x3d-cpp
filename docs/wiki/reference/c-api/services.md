@@ -1,0 +1,154 @@
+---
+title: "C API: physics, H-Anim, audio and Scripts"
+summary: "Enable and query rigid-body physics, H-Anim tables, mass and IK, pull audio, and run Scripts on the linked engine or an embedder's host through the C ABI."
+tags: [reference, c-api, sdk]
+updated: 2026-12-16
+related:
+  - index.md
+  - ../subsystems/physics.md
+  - ../subsystems/hanim.md
+  - ../subsystems/sound.md
+  - ../subsystems/system-script.md
+  - ../../explanation/external-script-hosts.md
+---
+
+# C API: physics, H-Anim, audio and Scripts
+
+## Rigid-body physics
+
+With `X3D_CPP_BUILD_PHYSICS=ON`, sessions attach Jolt by default.
+`x3d_session_tick` advances rigid bodies, joints and collision sensors using
+the SDK's default fixed-step clock. Set `x3d_session_options.disable_physics`
+to a nonzero value to disable physics for that session. Zero, an older
+`struct_size` that ends before the field, or omitted options keep the default.
+
+`x3d_physics_backend()` returns `"jolt"` when the library includes Jolt and
+NULL otherwise. `x3d_session_body_state` reads a RigidBody's engine state in
+world coordinates: position, axis-angle orientation, linear and angular
+velocity, and `awake` (0 while the engine has put it to sleep). A node that is
+not a RigidBody is `X3D_ERR_TYPE`; a body the engine does not simulate (no
+backend, physics disabled, not in an enabled collection, disabled or dropped)
+is `X3D_ERR_NOT_FOUND`. A build without physics ignores `disable_physics`. The
+browser WebAssembly build omits Jolt. See [Physics](../subsystems/physics.md).
+
+## H-Anim
+
+| Function | Behavior |
+|---|---|
+| `x3d_hanim_name_count`, `x3d_hanim_name_get` | The HAnim 2.0 standard names (`X3D_HANIM_JOINTS`, `_SEGMENTS`, `_SITES`): name, parent in the full hierarchy and first level of articulation, in static storage. A Site name appends `_pt`, `_tip` or `_view`. |
+| `x3d_session_hanim_mass` | §26.3.4 combined mass, centre of mass and inertia tensor (row-major, about the centre, world axes) of an HAnimHumanoid's `segments`, each placed by its first-path world transform as of the last tick (`humanoidMassProperties`). `X3D_ERR_TYPE` for another node. |
+| `x3d_session_hanim_ik` | §26.3.3 stiffness-weighted CCD (`solveJointChainIK` with the scene's frame above the first joint): rotations that move an effector in the tip joint's frame toward a world target, root first, 4 floats each. The host writes them to the joints' `rotation`. `iterations` <= 0 uses 16 (at most 256); a negative `tolerance` uses 1e-4. Chains are limited to 4096 joints. |
+
+`X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` reports names and hierarchy
+against the same tables. See [H-Anim](../subsystems/hanim.md).
+
+## Audio
+
+Set `x3d_session_options.enable_audio` to a nonzero value to attach the built-in
+DSP backend. The default is off, including for options structs that end before
+this field. An audio-enabled tick updates the sound graph and listener pose.
+Audio samples are computed only when the host calls
+`x3d_session_render_audio(session, out, frames, channels, sample_rate)`.
+
+| Parameter or result | Contract |
+|---|---|
+| `out` | Caller-owned storage for at least `frames * channels` floats, interleaved by frame. Stereo is left then right. |
+| `frames`, `channels`, `sample_rate` | 1 to 16,384 frames, 1 to 32 channels, and a finite rate greater than zero and at most 384,000 Hz. |
+| `X3D_OK` | Renders the first enrolled destination, as in the SDK's default `SoundSystem::renderChannels` call. With no destination, fills the buffer with zeros. |
+| `X3D_ERR_ARGUMENT` | A required pointer is NULL, or a frame count, channel count or rate is out of range. |
+| `X3D_ERR_UNSUPPORTED` | Audio was disabled at session creation. |
+
+Each pull advances DSP state, including oscillator phase, even when several
+pulls use the same scene timestamp. `x3d_session_tick` advances the scene clock
+and delivers queued events. Spatialization follows the destination's graph and
+the current scene listener. Output uses the SDK's speaker mixing rules for
+mono, stereo, quad and 5.1 and discrete mixing for other widths. Output lanes
+beyond the destination's channel capacity are silent. See
+[Sound](../subsystems/sound.md) for listener selection and mixing.
+
+The adapter resolves audio URLs against the session's document directory. It
+fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
+the local file system when no handler is set.
+Movie audio and live audio input and output require additional host hooks in
+the C++ SDK.
+
+## Scripts
+
+The library embeds at most one script engine, chosen when it is built with the
+CMake cache variable `X3D_C_API_SCRIPT_ENGINE`:
+
+| Value | Engine |
+|---|---|
+| `AUTO` (default) | QuickJS when `X3D_CPP_BUILD_QUICKJS` is on (the default), else Duktape when `X3D_CPP_BUILD_DUKTAPE` is on, else none |
+| `QUICKJS` | QuickJS; requires `X3D_CPP_BUILD_QUICKJS` |
+| `DUKTAPE` | Duktape (ES5); requires `X3D_CPP_BUILD_DUKTAPE` |
+| `NONE` | No engine |
+
+`x3d_script_engine()` returns `"quickjs"`, `"duktape"` or NULL. With
+`x3d_session_options.scripts` nonzero the session runs every Script node,
+including those in Inlines loaded later, and `Browser.createX3DFromString`
+parses with the SDK's string scene factory. External Script urls go to the
+`resource_handler` as `X3D_RESOURCE_SCRIPT`, or are read from the document's
+directory without a handler. Without an engine, `scripts` makes
+`x3d_session_create_with_options` return `X3D_ERR_UNSUPPORTED`. Engine and
+limits are in [Script execution](../subsystems/system-script.md).
+
+`x3d_session_script_log(session, &buffer)` returns what the session's Scripts
+wrote since the previous call: `Browser.print` output and the errors their
+programs raised while loading or handling events, one `NAME: line` per line,
+`NAME` being the Script's DEF name or `Script`. An engine error always starts a
+line of its own. Each Script's log is bounded (`SaiContext` `logBytes`); output
+past the bound is dropped. The buffer is empty when nothing was written; free it
+with `x3d_buffer_free`.
+
+With `scripts` set and `script_host` non-NULL, the session runs Scripts on an
+ECMAScript host the embedder reaches instead of the linked engine: the
+[script-host wire](../../explanation/external-script-hosts.md) (language
+`ecmascript`, one host per Script) travels through the callbacks. The browser
+build uses it to run Scripts in Workers ([ADR-0111](../../explanation/decisions/0111-page-engine-scripts.md)).
+It needs a library built with X3DRC (`X3D_CPP_BUILD_X3DRC`) or the web build's
+`x3d_viewer_pagejs`; otherwise `x3d_session_create_with_options` returns
+`X3D_ERR_UNSUPPORTED`. The struct is copied; `user` must outlive the session.
+
+| `x3d_script_host` member | Meaning |
+|---|---|
+| `struct_size` | `sizeof(x3d_script_host)` the caller was built with; at least through `user` |
+| `open(user, &link)` | Start a host and name it in `link`; nonzero when it cannot start |
+| `write(user, link, data, size, timeout_ms)` | Send all of `data`: `X3D_SCRIPT_IO_OK`, `TIMEOUT` (nothing sent), `BROKEN` (part sent) or `CLOSED` |
+| `read(user, link, buffer, capacity, &size, timeout_ms)` | Copy at most `capacity` bytes that arrive within the timeout; `OK` with `size` > 0, or `TIMEOUT`, `BROKEN`, `CLOSED` |
+| `close(user, link, kill)` | End the host; `kill` when it may be stuck in a call |
+| `user` | Passed to every callback |
+| `call_budget_ms` | A call that runs longer ends its host; the Script loads and initializes again at the next timestamp, state lost, at most 3 times a minute. 0: 2000 |
+
+A negative timeout waits without limit. The callbacks run inside
+`x3d_session_create_with_options`, `x3d_session_tick` and
+`x3d_session_destroy` on the calling thread; a session call from one returns
+`X3D_ERR_BUSY`.
+
+Script world requests reach the host through two more options:
+
+| Option | Effect |
+|---|---|
+| `world_url` | Copied. A matching `#DEF` selects the startup Viewpoint even with scripts disabled. A missing or ineligible name uses the normal default. Also supplies `Browser.getWorldURL()`. NULL means empty. |
+| `browser_handler`, `browser_user` | Called inside `x3d_session_tick`, once per `Browser.loadURL` or `replaceWorld`, in call order, after the tick's cascade. NULL: those calls throw in script code |
+
+| `x3d_browser_request` member | Meaning |
+|---|---|
+| `kind` | `X3D_BROWSER_LOAD_URL` or `X3D_BROWSER_REPLACE_WORLD` |
+| `script` | The calling Script's handle, NULL unless it has a DEF name |
+| `urls`, `parameters` | `LOAD_URL`: the url list in preference order and its parameters |
+| `base_url` | Directory of the document that authored the Script |
+| `world` | `REPLACE_WORLD`: pass to `x3d_world_document` during the callback. Else NULL |
+
+`x3d_world_document(world, &doc)` returns the requested nodes as a new
+document that shares no node with the session, keeping Script and PROTO
+interface field values; ROUTEs are not carried. Its Inline and EXTERNPROTO
+urls load through `resource_handler`, else the local file system, against
+`base_url`. Make the next session from it after the tick returns; the callback
+must not destroy the session it runs in.
+
+## Related
+
+- [C API](index.md)
+- [Physics](../subsystems/physics.md), [H-Anim](../subsystems/hanim.md), [Sound](../subsystems/sound.md) and [Script execution](../subsystems/system-script.md)
+- [External Script hosts](../../explanation/external-script-hosts.md)

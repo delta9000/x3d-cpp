@@ -160,7 +160,7 @@ With `X3D_CPP_BUILD_EXT`, the C adapter links `x3d_cpp::ext`.
 asset loaders, and a session without an `external_geometry` handler uses
 `makeExternalGeometryResolver()` with the session's resource handler or
 local files. Without the flag, `extensions` returns `X3D_ERR_UNSUPPORTED`
-and no ext header is compiled. See [C API](../c-api.md#external-geometry).
+and no ext header is compiled. See [C API](../c-api/render-feed.md#external-geometry).
 
 ### Data flow summary
 

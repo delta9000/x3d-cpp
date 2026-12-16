@@ -4,7 +4,7 @@ summary: Define opaque C handles, explicit ownership, status errors, and an inde
 tags: [adr, c-api, sdk]
 updated: 2026-12-06
 related:
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
   - ../architecture.md
 ---
 
@@ -39,5 +39,5 @@ layouts independently of the C++ SDK release.
 
 ## Related
 
-- [C API](../../reference/c-api.md)
+- [C API](../../reference/c-api/index.md)
 - [Architecture](../architecture.md)

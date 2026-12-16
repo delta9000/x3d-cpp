@@ -1,0 +1,145 @@
+---
+title: "C API: documents"
+summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
+tags: [reference, c-api, sdk]
+updated: 2026-12-16
+related:
+  - index.md
+  - ../subsystems/validation.md
+  - ../subsystems/authoring.md
+  - ../../explanation/decisions/0101-pending-inline-content.md
+---
+
+# C API: documents
+
+Calls on an `x3d_doc` before it becomes a session. Status codes, ownership and
+field value layouts are on [C API](index.md).
+
+## Documents and diagnostics
+
+| Function | Behavior |
+|---|---|
+| `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. |
+| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO` sniffs the content. The optional base directory anchors relative includes. |
+| `x3d_doc_load_memory_with_resources` | The same, with every Inline and EXTERNPROTO document fetched through an `x3d_resource_handler` instead of the local file system. |
+| `x3d_doc_load_memory_with_options`, `x3d_doc_load_file_with_options` | The same loads with `x3d_load_options` (see [Load options and cancel](#load-options-and-cancel)). NULL options behave as `x3d_doc_load_memory` with `X3D_ENCODING_AUTO`, or as `x3d_doc_load_file`. |
+| `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
+| `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
+| `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
+| `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
+| `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
+| `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |
+| `x3d_doc_profile_shortfalls`, `x3d_shortfalls_count`, `x3d_shortfalls_get`, `x3d_shortfalls_free` | The components the scene uses above a profile (NULL: the declared one) plus the document's `component` statements, for its declared version (`profileShortfalls`): component, level and up to three node types. An unknown profile name is `X3D_ERR_ARGUMENT`. |
+| `x3d_doc_import_file` | Imports a glTF (`.gltf`, `.glb`) or BVH model as a document (`importFile` with the built-in backends; Assimp and USD are optional C++ backends). `x3d_import_options` sets the backend, output path (texture urls are relative to its directory, and the textures are written below it), assets and texture roots, `no_textures`, `hanim`, `autoplay`, `samples_per_interval` and `bvh_metres_per_unit`. The optional warnings list holds `X3D_DIAGNOSTIC_IMPORT` entries for content the backend could not map. `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
+| `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_INLINE` (`X3D_PENDING` while pending), and images become texture urls the session resolves. |
+| `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
+
+Validation success means the diagnostics are available. Inspect their severity
+to determine whether the document has errors.
+
+| Severity | Diagnostics |
+|---|---|
+| Warning | Range, PROTO and EXTERNPROTO expansion, Inline expansion, and reader recovery |
+| Error | Content newer than the declared X3D version, rejected ROUTEs, and unresolved ordinary DEF endpoints in scene ROUTEs |
+
+An unresolved IMPORT endpoint can bind when its Inline loads. Validation
+covers the checks in the table. File loading and session Inline resolution use
+the same local-file boundary. Relative URLs resolve from the file that declares
+them. The top-level file's directory, or the memory loader's base directory,
+bounds the entire include tree. The memory loader uses the working directory
+at load time when `base_dir` is NULL or empty, and an empty base when the host
+has no working directory (WebAssembly without a filesystem). A `base_dir` that
+contains `://` is kept as written: it is a URL, and the base reported with
+textures and Anchor activations, not a local directory.
+
+## Editing a document
+
+These calls change an `x3d_doc` in place, as an authoring tool does; save it
+with `x3d_doc_write`. A session consumes its document, so edit before
+`x3d_session_create`. The edits go through
+[SceneBuilder](../subsystems/authoring.md#scenebuilder).
+
+| Function | Behavior |
+|---|---|
+| `x3d_doc_create_node` | A detached node of a built-in type, or an instance of a PROTO or EXTERNPROTO the scene declares. Unknown type: `ERR_ARGUMENT`. |
+| `x3d_doc_find_def` | The node a DEF name binds. |
+| `x3d_doc_node_describe` | Type (the PROTO name for an instance), DEF name, whether it is a PROTO instance, whether it is reachable from a root. |
+| `x3d_doc_set_def` | Binds a DEF name, following the ROUTEs that name the node. NULL or `""` removes it; `ERR_ARGUMENT` while a ROUTE or a second USE needs it, or when the name binds another node. |
+| `x3d_doc_field_count`, `x3d_doc_field_desc` | Reflected fields, then author-declared fields (Script, shader); a PROTO instance lists its interface. |
+| `x3d_doc_get_field_text`, `x3d_doc_set_field_text` | A value as XML attribute text, in both directions. Malformed text: `ERR_PARSE`, value unchanged. Node fields: `ERR_TYPE`. inputOnly and outputOnly: `ERR_NOT_READABLE` / `ERR_NOT_WRITABLE`. |
+| `x3d_doc_child_count`, `x3d_doc_child` | Nodes in a slot; a NULL parent names the root nodes. |
+| `x3d_doc_insert` | Puts a node at an index (`SIZE_MAX` appends) of a node field, or of the roots. An empty field takes the child's containerField. An SFNode slot must be empty; a child that contains the parent is `ERR_ARGUMENT`. A node already in the scene is shared (DEF/USE). |
+| `x3d_doc_remove` | Takes the node at an index out of its slot. A node in the scene nowhere else loses its DEF binding and the ROUTEs, IMPORTs and EXPORTs that name it; the handle still names it, so it can be inserted again. |
+| `x3d_doc_route_count`, `x3d_doc_route` | ROUTEs as DEF names and fields. |
+| `x3d_doc_add_route` | Adds a ROUTE between two nodes in the scene: output to input, same type (`ERR_TYPE`). `set_x` and `x_changed` name inputOutput `x`. An endpoint without a DEF gets a generated `_Type<n>` name. |
+| `x3d_doc_remove_route` | Deletes the ROUTE at an index. |
+
+An `x3d_doc_node` belongs to its document and stays valid until
+`x3d_doc_free`. Strings in `x3d_doc_node_info`, `x3d_route_info` and
+`x3d_field_desc` stay valid until the next call on the document.
+
+A PROTO instance is one node: its fields are the interface, its body is not
+reachable through these calls, and its node-valued interface fields are
+`ERR_UNSUPPORTED`. Setting an interface field rebuilds the body from the
+declaration; the instance's handle and DEF name follow the new body. An
+instance out of the scene drops its body's peer nodes and internal ROUTEs, and
+gets a fresh body when it is inserted again. Inserting into or removing from a
+node field that a Script or shader declares is `ERR_UNSUPPORTED`.
+
+## Load options and cancel
+
+`x3d_load_options` bounds the work one load may do. `struct_size` is the
+caller's `sizeof`, and it must cover `encoding`. A zero field, or one past
+`struct_size`, keeps the default limit. The work counts cover every nested
+Inline and EXTERNPROTO document and every PROTO expansion.
+
+| Field | Effect |
+|---|---|
+| `encoding`, `base_dir`, `resource_handler`, `resource_user` | Apply to memory loads, as in `x3d_doc_load_memory_with_resources`. A file load uses the file's own directory and the local file system. |
+| `defer_extern_protos` | Memory loads may accept a pending EXTERNPROTO and attach it on a subsequent session tick. Keep the load resource callback and its user data valid until the document is freed or its session is destroyed. The default reports `X3D_PENDING` from the load. |
+| `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
+| `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
+| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. |
+
+`x3d_session_options.cancel` governs a session. It stops
+`x3d_session_create`. It is checked before each tick, which then changes
+nothing, so queued events stay queued. It also stops snapshot and delta
+walks. Each of these returns `X3D_ERR_CANCELLED`. A cancel requested from
+another thread while a tick starts also leaves that tick without effect. After
+a cancelled snapshot or delta, no item is live. Both delta functions return
+`X3D_ERR_CANCELLED` until a snapshot succeeds, indexed or unindexed.
+`x3d_cancel_reset` lets the governed operations run again.
+A typical host requests the cancel from a watchdog
+thread when a frame budget passes.
+
+## Resource handler
+
+`x3d_resource_handler(user, url, kind, &data, &size)` supplies bytes for a
+URL the runtime needs. `url` is fragment-free and resolved against the
+requesting document's base, which may be a URL. `kind` is
+`X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
+`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
+A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
+
+| Return | Effect |
+|---|---|
+| `X3D_RESOURCE_READY` | The adapter copies `size` bytes from `data` before the call returns. |
+| `X3D_RESOURCE_FAILED` | The next url candidate is tried. |
+| `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. A Script url stays unloaded and is asked for again on later ticks. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory_with_resources` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
+
+An Inline url ending in `.gltf` or `.glb` (or a `data:model/gltf…` url) is
+imported as a glTF model: its external buffers come through the handler as
+`X3D_RESOURCE_INLINE`, and its images become texture urls (embedded images as
+`data:` urls). See [Asset import](../subsystems/asset-import.md#inline-and-inlinegeometry-urls).
+
+A host that fetches asynchronously, such as a browser, starts the fetch on the
+first PENDING answer and keeps the bytes to answer later requests. On
+`X3D_PENDING` from the loader it waits for those fetches and loads again. Pass
+the same handler to the document loader and the session. See
+[ADR-0101](../../explanation/decisions/0101-pending-inline-content.md).
+
+## Related
+
+- [C API](index.md) and [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md)
+- [Validation](../subsystems/validation.md) and [SceneBuilder](../subsystems/authoring.md#scenebuilder)
+- [ADR-0101: Pending Inline content](../../explanation/decisions/0101-pending-inline-content.md)

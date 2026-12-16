@@ -5,7 +5,7 @@ tags: [reference, testing, conformance, scene-suite]
 updated: 2026-12-08
 related:
   - gates.md
-  - spec-models.md
+  - spec-models/index.md
   - subsystems/event-cascade.md
   - subsystems/extract.md
   - ../how-to/add-a-scene-to-the-suite.md
@@ -273,6 +273,6 @@ For the third, state the rule in the relation's `make` function
   Its interface fields are not addressable by `send` or `field`. Drive one
   through a ROUTE and read the body node or the feed.
 - The feed snapshot summarises a mesh by counts and bounds. `at T mesh` dumps
-  the streams, which [spec models](spec-models.md#geometry-models) read; scene
+  the streams, which [spec models](spec-models/geometry.md) read; scene
   assertions cannot address them. Neither holds texture pixels, volume data or
   shader source.

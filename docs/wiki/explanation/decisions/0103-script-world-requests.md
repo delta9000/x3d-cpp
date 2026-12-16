@@ -6,7 +6,7 @@ updated: 2026-12-05
 related:
   - ../../reference/script-api.md
   - ../../reference/runtime-session.md
-  - ../../reference/c-api.md
+  - ../../reference/c-api/index.md
   - 0102-scripts-in-sessions.md
 ---
 
@@ -58,5 +58,5 @@ X3DRC included, so there is one replaceWorld path.
 
 - [Script ECMAScript API](../../reference/script-api.md#world-requests)
 - [RuntimeSession and SessionOptions](../../reference/runtime-session.md#scripts-in-a-session)
-- [C API](../../reference/c-api.md#scripts)
+- [C API](../../reference/c-api/services.md#scripts)
 - [ADR-0102: Scripts in sessions and the C ABI](0102-scripts-in-sessions.md)
