@@ -65,7 +65,7 @@ their zero value. Each callback has a `*_user` pointer passed back to it.
 With C ABI minor 7 or later, check `x3d_get_build_info` for
 `X3D_FEATURE_X3DRC` (POSIX, `X3D_CPP_BUILD_X3DRC=ON`). Both calls return
 `X3D_ERR_UNSUPPORTED` in a build without the server. Use them between
-calls on the session. Calling from a tick returns `X3D_ERR_BUSY`.
+calls on the session. Disconnect also works on a failed session. Calling from a tick returns `X3D_ERR_BUSY`.
 
 | Function | Behavior |
 |---|---|
@@ -76,7 +76,10 @@ Keep ticking while clients await replies. Both tick calls service requests
 and carry at most one queued submission into the same runtime tick as local
 events. The I/O thread only handles transport. It never runs callbacks or
 advances time. Timings cover the runtime phases. A fault during a submission
-fails the session. See [ADR-0129](../../explanation/decisions/0129-x3drc-c-sessions.md).
+fails the session, as a failed local tick does: the runtime has no rollback.
+`x3d_session_failure` names the submission, the tick and the exception.
+Clients have already been told of the fault. Disconnect to release them before
+replacing the session. See [ADR-0129](../../explanation/decisions/0129-x3drc-c-sessions.md).
 
 ## Fields
 

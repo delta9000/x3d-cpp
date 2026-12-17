@@ -40,7 +40,10 @@ queues cross threads. The host still serializes calls and supplies time
 ## Consequences
 
 The host links only the C library. A failed replacement leaves the old
-listener intact. Shutdown joins the transport before removing observers and
+listener intact. A submission that throws after the tick advanced fails the
+session, as a local tick does: there is no rollback, so the world is in an unknown
+state. The failure records the submission, tick and exception. Disconnect stays
+available, so the host can release clients before it replaces the world. Shutdown joins the transport before removing observers and
 freeing the runtime. Calls that wait for a reply need the host to keep
 ticking. Each listening session costs a socket and an I/O thread.
 

@@ -405,6 +405,7 @@ struct Server::Impl {
   std::vector<NodeRule> rules;
   ListenerId detachListener = 0;
   bool faulted = false;
+  std::string faultReason; // the submission, tick and exception of the fault
   bool ticked = false;
   Clock::time_point lastTick;
   bool inFaultedTick = false;
@@ -1736,6 +1737,8 @@ struct Server::Impl {
               " effects=partialOrUnknown reason=" + quote(why));
       }
       audit("faulted tick=" + std::to_string(tickNo) + " reason=" + quote(why));
+      faultReason = (sub ? "submission " + sub->id + " " : std::string()) + "at tick " +
+                    std::to_string(tickNo) + ": " + why;
       fault();
       removeEnded();
       // A fault the host's own systems raised, with no submission in the
@@ -1828,6 +1831,7 @@ void Server::tick(double now, runtime::X3DExecutionContext::TickTimings *timings
 }
 void Server::waitForWork(std::chrono::steady_clock::time_point deadline) { impl_->waitForWork(deadline); }
 bool Server::faulted() const { return impl_->faulted; }
+const std::string &Server::faultReason() const { return impl_->faultReason; }
 std::size_t Server::sessionCount() const { return impl_->count; }
 
 } // namespace x3d::x3drc

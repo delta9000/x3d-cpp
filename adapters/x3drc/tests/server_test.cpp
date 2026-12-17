@@ -844,6 +844,8 @@ TEST_CASE("x3drc faults: partial failure faults the world; no frame; selections 
   bomb->armed = true;
   h.tick();
   CHECK(h.server->faulted());
+  CHECK(h.server->faultReason() ==
+        "submission " + str(s1, "submission") + " at tick 1: boom");
   CHECK(c.take("events.frame").empty());
   auto st = c.take("update.status");
   REQUIRE(st.size() == 3);

@@ -15,6 +15,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - C ABI minor 7 adds `x3d_session_x3drc_listen` and
   `x3d_session_x3drc_disconnect` for token-authenticated loopback control of
   an existing session. Check `X3D_FEATURE_X3DRC` for availability (ADR-0129).
+  A submission that faults mid-tick fails the session, and the failure names
+  the submission, tick and exception. Disconnect works on a failed session.
 
 - **Python binding covers the whole C ABI.** `adapters/c_api/python/generate.py`
   now writes the ctypes signature of every `x3d_c.h` function, and

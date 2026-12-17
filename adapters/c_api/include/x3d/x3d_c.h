@@ -355,7 +355,9 @@ X3D_C_API x3d_status x3d_session_x3drc_listen(x3d_session *session, const char *
                                              uint16_t *port);
 /* Close the listener and clients, if any. Destroy also does this. Both calls
  * require an idle session and return X3D_ERR_UNSUPPORTED without
- * X3D_FEATURE_X3DRC. Added in minor 7. */
+ * X3D_FEATURE_X3DRC. Disconnect also succeeds on a failed session; a remote
+ * submission that faults fails the session like a failed local tick, and
+ * x3d_session_failure names the submission and tick. Added in minor 7. */
 X3D_C_API x3d_status x3d_session_x3drc_disconnect(x3d_session *session);
 /* Pull from the first audio destination into caller-owned storage for
  * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.

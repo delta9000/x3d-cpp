@@ -176,6 +176,8 @@ public:
 
   /// True once a submission failed after it started writing.
   bool faulted() const;
+  /// Once faulted: the submission, tick and exception text. Empty before.
+  const std::string &faultReason() const;
   std::size_t sessionCount() const;
 
 private:
