@@ -405,6 +405,7 @@ struct Server::Impl {
   std::vector<NodeRule> rules;
   ListenerId detachListener = 0;
   bool faulted = false;
+  std::string faultReason; // the submission, tick and exception of the fault
   bool ticked = false;
   Clock::time_point lastTick;
   bool inFaultedTick = false;
@@ -1646,7 +1647,7 @@ struct Server::Impl {
 
   // --- the tick --------------------------------------------------------------------
 
-  void tick(double now) {
+  void tick(double now, runtime::X3DExecutionContext::TickTimings *timings) {
     service();
     std::optional<Submission> sub;
     Session *owner = nullptr;
@@ -1685,7 +1686,12 @@ struct Server::Impl {
     std::string why;
     std::exception_ptr error;
     try {
-      rt.tick(now, nullptr, ingress, &outcomes);
+      rt.tick(now, timings, ingress, &outcomes);
+    } catch (const OperationCancelled &) {
+      // A host cancellation at runtime entry is recoverable. Do not retry
+      // it as invalid ingress or fault the world.
+      if (sub && owner) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
+      throw;
     } catch (const std::exception &e) {
       threw = true;
       why = e.what();
@@ -1701,7 +1707,10 @@ struct Server::Impl {
       early = err(code::InvalidValue, "invalid_value", why);
       threw = false;
       try {
-        rt.tick(now, nullptr, {}, nullptr);
+        rt.tick(now, timings, {}, nullptr);
+      } catch (const OperationCancelled &) {
+        if (owner) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
+        throw;
       } catch (const std::exception &e) {
         threw = true;
         why = e.what();
@@ -1728,6 +1737,8 @@ struct Server::Impl {
               " effects=partialOrUnknown reason=" + quote(why));
       }
       audit("faulted tick=" + std::to_string(tickNo) + " reason=" + quote(why));
+      faultReason = (sub ? "submission " + sub->id + " " : std::string()) + "at tick " +
+                    std::to_string(tickNo) + ": " + why;
       fault();
       removeEnded();
       // A fault the host's own systems raised, with no submission in the
@@ -1815,9 +1826,12 @@ std::shared_ptr<Channel> Server::open(ChannelInfo info) {
 }
 
 void Server::service() { impl_->service(); }
-void Server::tick(double now) { impl_->tick(now); }
+void Server::tick(double now, runtime::X3DExecutionContext::TickTimings *timings) {
+  impl_->tick(now, timings);
+}
 void Server::waitForWork(std::chrono::steady_clock::time_point deadline) { impl_->waitForWork(deadline); }
 bool Server::faulted() const { return impl_->faulted; }
+const std::string &Server::faultReason() const { return impl_->faultReason; }
 std::size_t Server::sessionCount() const { return impl_->count; }
 
 } // namespace x3d::x3drc

@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -125,7 +125,7 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DExecutionContextFieldWrites.cpp` | Checks and posts field values, installs the write observer and tracks dirty nodes. Defines `EventCascade::normalizeEnumList` and `EventCascade::normalizedEnumInput` so the cascade header can omit the field codec. |
 | `runtime/events/X3DExecutionContextRoutes.cpp` | Resolves ROUTE endpoints and PROTO fields, registers listeners and dispatches notifications. |
 | `runtime/events/X3DExecutionContextNodes.cpp` | Attaches and detaches nodes as scene membership changes. |
-| `runtime/events/X3DExecutionContextInline.cpp` | Updates the scene indexes when Inline subtrees load or unload. |
+| `runtime/events/X3DExecutionContextInline.cpp` | Updates the scene indexes when Inline subtrees load or unload and follows the bounds index to recover each edited site’s unique placement path. |
 | `runtime/events/X3DExecutionContextSpatial.cpp` | Supplies pointer and keyboard state, transforms, bounds and picking to scene systems. |
 | `runtime/events/X3DExecutionContextViewpoints.cpp` | Tracks viewpoint transitions and computes camera poses and projections. |
 

@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-12
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -380,6 +380,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
     - During `RuntimeSession::create`, a tree of generated nodes with implicit units can supply the membership preorder to both spatial indexes, layer zero and system attachment. The route bridge uses the unit marks recorded during capture. A separate call to `buildFrom` checks the current fields again so edits made after `buildSceneGraph` take effect.
     - A flat set of mounted Inlines can participate in the preorder. Shared nodes, PROTO peers, nested mounts, custom fields and nodes that can invoke host measurement or projection callbacks retain the independent attachment walk. It visits rendered roots and non-rendered PROTO peers via `detail::forEachNode`. A topology revision or changed root count during attachment invalidates either list. See [ADR-0115](../../explanation/decisions/0115-session-load.md).
     - `InlineRuntimeSystem` refreshes membership, transforms, bounds and picking once per batch of successful expansions. It enrolls the arriving nodes and adds their routes to the live graph. The bridge records the node kinds accepted by each filtered standard system for later attachment. Host systems receive every live node.
+    - The context records the sites and exact topology revision interval for [scoped Inline deltas](extract-deltas.md#scoped-structural-deltas). A mount batch advances the revision once. Consecutive unloads in one tick each advance it once and contribute the detached node identities.
     - Unconnected PROTO interface fields use Scene-owned entries.
 
 - Consumer input seams — the context owns `PointerState`, `KeyState`, and `HeadPose` structs that the consumer writes between ticks via the `setPointer*`, `setKey*`, `push*Key*`, and `setHeadPose` methods. Systems read these via `ctx.pointerState()`, `ctx.keyState()`, and `ctx.headPose()` inside `update`.

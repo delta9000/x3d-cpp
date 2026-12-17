@@ -7,4 +7,9 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME x3d_c_python COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_LIST_DIR}/test_binding.py" "$<TARGET_FILE:x3d_c>" "$<TARGET_FILE:x3d_c_python_dump>")
     set_tests_properties(x3d_c_python PROPERTIES LABELS behavior)
+    if(TARGET x3drc)
+        add_test(NAME x3d_c_python_x3drc COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_LIST_DIR}/test_x3drc.py" "$<TARGET_FILE:x3d_c>")
+        set_tests_properties(x3d_c_python_x3drc PROPERTIES LABELS behavior TIMEOUT 40)
+    endif()
 endif()

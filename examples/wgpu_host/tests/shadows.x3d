@@ -1,0 +1,33 @@
+<X3D profile="Full" version="4.0"><Scene>
+  <!-- The room receives shadows on all six walls. Red and blue let the
+       test distinguish the spot's single face from the point's cube. -->
+  <NavigationInfo headlight="false"/>
+  <Viewpoint position="0 0 0"/>
+  <SpotLight global="true" shadows="true" color="1 0 0" location="-3 0 0"
+             direction="0.6 0 -1" beamWidth="0.9" cutOffAngle="1.1"/>
+  <PointLight DEF="Lamp" global="true" shadows="true" shadowIntensity="0.7"
+              color="0 0 1" location="3.5 0 0"/>
+  <DirectionalLight DEF="Sun" global="true" color="0 1 0" direction="0.4 -0.3 -1"/>
+  <Shape castShadow="false">
+    <Appearance DEF="White"><Material diffuseColor="1 1 1"/></Appearance>
+    <Box size="10 10 10" solid="false"/>
+  </Shape>
+  <Transform DEF="Moving" translation="0 0 -2.5">
+    <Shape><Appearance USE="White"/><Box size="0.8 1.2 0.5"/></Shape>
+  </Transform>
+  <!-- Outside the front wall's frustum, casting onto it from the right. -->
+  <Transform translation="2.7 0 -1.8">
+    <ClipPlane plane="0 1 0 0"/>
+    <Shape><Appearance USE="White"/><Box size="0.5 1 0.4"/></Shape>
+  </Transform>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <ScalarInterpolator DEF="Dim" key="0 1" keyValue="1 0.3"/>
+  <PositionInterpolator DEF="Path" key="0 0.25 1" keyValue="0 0 -2.5, 0 0 -2.5, 0 1 -2.5"/>
+  <BooleanSequencer DEF="Enable" key="0 0.5" keyValue="false true"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Dim" toField="set_fraction"/>
+  <ROUTE fromNode="Dim" fromField="value_changed" toNode="Lamp" toField="set_intensity"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+  <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Enable" toField="set_fraction"/>
+  <ROUTE fromNode="Enable" fromField="value_changed" toNode="Sun" toField="set_shadows"/>
+</Scene></X3D>

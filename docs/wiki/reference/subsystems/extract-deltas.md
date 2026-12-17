@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-13
+updated: 2026-12-16
 related:
   - extract.md
   - ../native-host-contract.md
@@ -103,9 +103,9 @@ Selection deltas are decided in
 A structural tick is one with `DirtyChildren` (SFNode/MFNode writes, Inline
 loads and unloads, `visible` changes, `LayerSet.order` edits), a scalar
 `HAnimHumanoid` configuration edit, or a scene topology revision. The
-extractor first tries a scoped walk for a single eligible edit
-(`SceneExtractor::Impl::refreshStructureScoped`); otherwise it takes one
-replacement snapshot.
+extractor checks the whole edit against its last topology revision in
+`SceneExtractor::Impl::refreshStructureScoped`. If any site fails a check,
+the extractor takes one replacement snapshot for the whole scene.
 
 ### Scoped structural deltas
 
@@ -116,23 +116,37 @@ updates still appear in their usual buckets.
 
 | Edit | Scoped result |
 |---|---|
-| Inline mount | Add the visible placements in the arriving document. |
-| Inline unload | Remove the site's live placements and forget its inactive choices. |
+| Inline mounts | Add the visible placements of each arriving document in mount order, using each site's current transform and light membership. |
+| Inline unloads | Remove each site's live placements and forget its inactive choices and transform dependencies before reusing IDs. |
 | Inline URL change | Remove the old placements and add the replacement. A pending load can deliver the additions on a later tick. |
 | `Group.addChildren` or `Transform.addChildren` | Add placements from the appended children. Existing siblings stay live. |
 | Switch or LOD selection | Remove the outgoing choice and add the incoming choice per placement. Unedited dormant meshes keep their content identities. |
+
+A batch can cover up to 128 distinct, non-overlapping Inline sites in one
+tick. All mounts must share one topology revision. Batched unloads must
+occupy consecutive revisions, retire at least one node each and retire at
+most `kMaxGraphWalkVisits` nodes in total. All arriving documents share
+one verification budget. The scoped walk uses the remaining snapshot visits.
+
+Unchanged lights directly at the scene root can stay in scope for Inline
+edits. Every light and every ancestor in the previous light census must
+still be a root light. The arriving documents must contain no lights,
+even in inactive choices.
 
 The extractor takes a replacement snapshot for an Inline or child edit
 under any of the following conditions.
 
 | Condition | Cases |
 |---|---|
-| Missing proof of a single edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, a batch of sites, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
-| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, an append that reuses a previously walked node, or an unloaded node still reachable elsewhere. |
+| Incomplete or mixed edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, mixed mounts and unloads except for one same-site URL replacement, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
+| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, an append or batch that reuses a previously walked node, a node shared across arriving documents, or an unloaded node still reachable elsewhere. |
 | Additional document scopes | PROTO peers or expanded sources, dynamic fields, substituted InlineGeometry or a nested Inline in the arriving or departing branch. |
-| Scene-wide or ordered state | Lights, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
+| Scene-wide or ordered state | Lights outside the root-light exception, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
 | Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
 | Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |
+
+The C ABI regression in `adapters/c_api/tests/c_api_inline_batch_test.cpp`
+compares retained deltas with independent full snapshots over 70 ticks.
 
 Switch/LOD selection on its own uses `DirtyActiveChild` and the retained-path
 walk under [View-dependent placements](#view-dependent-placements). Design:

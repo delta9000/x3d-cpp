@@ -97,5 +97,8 @@ if(X3D_CPP_BUILD_EXT)
             x3d_ext_external_geometry_node x3d_ext_external_geometry_roundtrip
             x3d_ext_external_geometry_e2e x3d_ext_extension_registration
             x3d_ext_cave_tests)
+        if(TARGET x3d_c_api_doctest)
+            add_dependencies(x3d_ext_tests x3d_c_api_doctest)
+        endif()
     endif()
 endif()

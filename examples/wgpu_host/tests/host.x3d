@@ -1,0 +1,33 @@
+<X3D profile="Full" version="4.0"><Scene>
+  <Viewpoint position="0 0 5"/>
+  <Background DEF="Sky" skyColor="0.1 0.2 0.3"/>
+  <Fog DEF="Mist"/>
+  <NavigationInfo headlight="false"/>
+  <SpotLight DEF="Lamp" global="true" shadows="true" location="-3 2 4"
+             direction="0.6 -0.4 -1" beamWidth="0.8" cutOffAngle="1.1"/>
+  <Transform translation="0 0 -2">
+    <Shape castShadow="false"><Appearance><Material/></Appearance><Box size="7 5 0.1"/></Shape>
+  </Transform>
+  <Transform DEF="Moving">
+    <Anchor url='"swap-box.x3d"'>
+      <Shape><Appearance><Material diffuseColor="1 0.4 0.2"/></Appearance><Box/></Shape>
+    </Anchor>
+  </Transform>
+  <!-- The second half-cycle needs the full renderer on both devices. -->
+  <Switch DEF="Volume" whichChoice="-1">
+    <Transform translation="1.5 0 0"><VolumeData>
+      <PixelTexture3D containerField="voxels" image="1 2 2 2 0 255 0 255 0 255 0 255"/>
+      <ShadedVolumeStyle containerField="renderStyle" lighting="true"/>
+    </VolumeData></Transform>
+  </Switch>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <IntegerSequencer DEF="Show" key="0 0.5" keyValue="-1 0"/>
+  <ScalarInterpolator DEF="Dim" key="0 1" keyValue="1 0.3"/>
+  <PositionInterpolator DEF="Path" key="0 1" keyValue="0 0 0, -1 0 0"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Show" toField="set_fraction"/>
+  <ROUTE fromNode="Show" fromField="value_changed" toNode="Volume" toField="set_whichChoice"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Dim" toField="set_fraction"/>
+  <ROUTE fromNode="Dim" fromField="value_changed" toNode="Lamp" toField="set_intensity"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+  <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+</Scene></X3D>

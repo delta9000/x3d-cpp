@@ -28,17 +28,6 @@ if(X3D_CPP_BUILD_X3DRC)
         PRIVATE "${_x3drc}/src")
     target_compile_definitions(x3drc_script_host PRIVATE X3DRC_HAVE_PROCESS_LINK=1)
     target_link_libraries(x3drc_script_host PUBLIC x3d_cpp::x3d_cpp)
-    # The C API runs Scripts on an embedder's x3d_script_host through it; the
-    # shared C library embeds the archive.
-    if(TARGET x3d_c)
-        set_target_properties(x3drc_script_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
-        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
-            if(TARGET ${_target})
-                target_link_libraries(${_target} PRIVATE x3drc_script_host)
-                target_compile_definitions(${_target} PRIVATE X3D_C_SCRIPT_HOST)
-            endif()
-        endforeach()
-    endif()
 
     add_library(x3drc STATIC
         "${_x3drc}/src/policy.cpp"
@@ -49,6 +38,17 @@ if(X3D_CPP_BUILD_X3DRC)
         PUBLIC "${_x3drc}/include"
         PRIVATE "${_x3drc}/src")
     target_link_libraries(x3drc PUBLIC x3drc_script_host x3d_cpp::x3d_cpp Threads::Threads)
+    # The C library embeds both archives. Web builds can use the Script
+    # host without compiling the POSIX server or its transports.
+    if(TARGET x3d_c)
+        set_target_properties(x3drc x3drc_script_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3drc)
+                target_compile_definitions(${_target} PRIVATE X3D_C_SCRIPT_HOST X3D_C_X3DRC)
+            endif()
+        endforeach()
+    endif()
 
     add_executable(x3drc_serve "${_x3drc}/tools/x3drc_serve.cpp")
     set_target_properties(x3drc_serve PROPERTIES OUTPUT_NAME "x3drc-serve")

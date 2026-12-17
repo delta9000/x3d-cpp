@@ -38,7 +38,7 @@ pub enum Kind {
 pub enum Shape {
     Capture,
     // Live vertex-buffer triangles drawn with the browser's vs and fs.
-    Triangles,
+    Triangles { classic: bool, full_coverage: bool },
     Lines(bool),
     Points,
     Shadow,
@@ -56,6 +56,8 @@ pub fn record_creation() {
 }
 
 pub struct Gpu {
+    /// Set before creating pipelines. The host owns persistence and reuse.
+    pub pipeline_cache: Option<PipelineCache>,
     pub device: Device,
     pub queue: Queue,
     modules: HashMap<&'static str, ShaderModule>,
@@ -120,6 +122,10 @@ pub fn validation_errors() -> usize {
 
 impl Gpu {
     pub fn new() -> Result<Self> {
+        Self::request(Features::empty())
+    }
+
+    pub(crate) fn request(optional: Features) -> Result<Self> {
         let validate = std::env::var_os("X3D_VULKAN_VALIDATION").is_some();
         let mut flags = InstanceFlags::default();
         if validate {
@@ -145,7 +151,7 @@ impl Gpu {
         }
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
             required_limits: adapter.limits(),
-            required_features: Self::FEATURES,
+            required_features: Self::FEATURES | (optional & adapter.features()),
             ..Default::default()
         }))?;
         Self::from_device(device, queue)
@@ -257,6 +263,7 @@ impl Gpu {
             mapped_at_creation: false,
         });
         Ok(Self {
+            pipeline_cache: None,
             device,
             queue,
             modules,
@@ -363,8 +370,9 @@ impl Gpu {
                 blend: alpha,
                 env,
             } => {
-                let instanced = retained && matches!(shape, Capture | Triangles) && !alpha;
                 shadow = matches!(shape, Depth | Shadow);
+                let instanced =
+                    retained && (shadow || matches!(shape, Capture | Triangles { .. })) && !alpha;
                 groups.extend([
                     Some(&self.frame),
                     Some(if instanced {
@@ -402,7 +410,14 @@ impl Gpu {
                         vert = "vsCapture";
                         frag = "fsCapture";
                     }
-                    Triangles => {
+                    Triangles {
+                        classic,
+                        full_coverage,
+                    } => {
+                        if retained {
+                            constants.push(("classicSurface", classic as u8 as f64));
+                            constants.push(("fullCoverage", full_coverage as u8 as f64));
+                        }
                         attrs = 7;
                         if instanced {
                             vert = "vsLive";
@@ -424,6 +439,9 @@ impl Gpu {
                     }
                     Shadow => {
                         attrs = 7;
+                        if instanced {
+                            vert = "vsLive";
+                        }
                         frag = "fsShadow";
                     }
                     Depth => {
@@ -547,7 +565,7 @@ impl Gpu {
                         },
                     }),
                 multiview_mask: None,
-                cache: None,
+                cache: self.pipeline_cache.as_ref(),
             })
     }
     pub fn compute(&self, module: &'static str, entry: &'static str) -> ComputePipeline {
@@ -572,7 +590,7 @@ impl Gpu {
                         module: &self.modules[module],
                         entry_point: Some(entry),
                         compilation_options: Default::default(),
-                        cache: None,
+                        cache: self.pipeline_cache.as_ref(),
                     })
             })
             .clone()
@@ -584,7 +602,11 @@ impl Gpu {
         target: &TextureView,
         bindings: &[BindingResource],
     ) {
-        let pipe = self.pipeline(kind, target.texture().sample_count());
+        let pipe = self.pipeline_for(
+            kind,
+            target.texture().sample_count(),
+            target.texture().format(),
+        );
         let group = self.group(&pipe.get_bind_group_layout(0), bindings);
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
             color_attachments: &[Some(color(target, Some(Color::TRANSPARENT)))],
@@ -594,6 +616,26 @@ impl Gpu {
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
     }
+}
+
+pub(crate) fn validate_targets(
+    size: [u32; 2],
+    format: TextureFormat,
+    color: &TextureView,
+    depth: &TextureView,
+) -> Result<()> {
+    ensure!(
+        matches!(format, COLOR | TextureFormat::Bgra8Unorm),
+        "expected a byte colour target"
+    );
+    for (view, expected) in [(color, format), (depth, DEPTH)] {
+        let t = view.texture();
+        ensure!(
+            t.format() == expected && t.sample_count() == 1 && [t.width(), t.height()] == size,
+            "expected a single-sampled {size:?} {expected:?} target"
+        );
+    }
+    Ok(())
 }
 
 pub fn color(view: &TextureView, clear: Option<Color>) -> RenderPassColorAttachment<'_> {

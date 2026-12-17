@@ -17,6 +17,9 @@ other programs control it by adding the X3DRC server to that loop. The server is
 you own and tick; it does not start a clock or take over your thread. Its C++ interface is
 in [X3DRC server](../reference/subsystems/x3drc-server.md).
 
+For a C host, use [the two session calls](../reference/c-api/sessions.md#x3drc)
+and keep calling `x3d_session_tick`. The steps below are for C++ hosts.
+
 ## 1. Link the target
 
 The `x3drc` target is built in the x3d-cpp tree with `X3D_CPP_BUILD_X3DRC=ON` (on in the
@@ -92,7 +95,7 @@ call the server or the session from another thread.
 | A stdio session | `x3d::x3drc::StdioTransport io(server, x3d::x3drc::Role::Operator);` and stop when `io.finished()` |
 | The browser console | Load `adapters/x3drc/console/index.html` into `listen.consolePage` |
 | A non-loopback interface | `listen.host = "0.0.0.0"; listen.allowRemote = true;` behind a TLS proxy |
-| To know a write failed mid-tick | `server.faulted()`; after a fault the server refuses writes and subscriptions |
+| To know a write failed mid-tick | `server.faulted()` and `server.faultReason()`; after a fault the server refuses writes and subscriptions |
 
 An exception from a tick that carried no submission is rethrown to your loop, as it would be
 from `session->tick`.
