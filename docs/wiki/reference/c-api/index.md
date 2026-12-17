@@ -165,7 +165,7 @@ the adapter.
 | `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
 | `X3D_ERR_BUSY` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or another thread called while a call was in progress. Value 11, formerly `X3D_ERR_THREAD`, is retired. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
-| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only `x3d_session_failure` and destruction are available. The message ends with the first failure's text, and `x3d_session_failure` returns its status and text. |
+| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only `x3d_session_failure`, `x3d_session_x3drc_disconnect` and destruction are available. The message ends with the first failure's text, and `x3d_session_failure` returns its status and text. |
 | `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
 | `X3D_ERR_CANCELLED` | An `x3d_cancel` was requested or `timeout_seconds` passed. The session stays usable. |
 
