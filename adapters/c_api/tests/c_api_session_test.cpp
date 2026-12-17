@@ -3,11 +3,23 @@
 #include "doctest/doctest.h"
 #include "x3d/x3d_c.h"
 
+#include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
+
+#if !defined(_WIN32)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 TEST_SUITE_BEGIN("c_api_session");
 
@@ -68,6 +80,111 @@ TEST_CASE("C API: X3DRC availability and listener arguments") {
   CHECK(x3d_session_tick(session, 1) == X3D_OK);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
+
+#if !defined(_WIN32)
+namespace {
+
+// A raw loopback WebSocket client: upgrade, then masked text frames.
+int remoteConnect(uint16_t port) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0);
+  const std::string req = "GET /x3drc HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                          "Sec-WebSocket-Protocol: x3drc.0\r\n\r\n";
+  REQUIRE(::send(fd, req.data(), req.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(req.size()));
+  std::string head;
+  char c;
+  while (head.find("\r\n\r\n") == std::string::npos && ::recv(fd, &c, 1, 0) == 1) head += c;
+  REQUIRE(head.find(" 101 ") != std::string::npos);
+  return fd;
+}
+
+void remoteSend(int fd, const std::string &payload) {
+  const std::size_t n = payload.size();
+  REQUIRE(n < 65536);
+  std::string f(1, static_cast<char>(0x81));
+  if (n < 126) {
+    f += static_cast<char>(0x80 | n);
+  } else {
+    f += static_cast<char>(0x80 | 126);
+    f += static_cast<char>(n >> 8);
+    f += static_cast<char>(n & 0xFF);
+  }
+  f.append(4, '\0');
+  f += payload;
+  REQUIRE(::send(fd, f.data(), f.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(f.size()));
+}
+
+} // namespace
+
+TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself and can be released") {
+  x3d_build_info info{};
+  info.struct_size = sizeof info;
+  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  if (!(info.features & X3D_FEATURE_X3DRC)) return;
+  const auto policy = std::filesystem::temp_directory_path() /
+                      ("x3d_c_fault_policy_" + std::to_string(::getpid()) + ".json");
+  std::ofstream(policy) << R"({"tokens": {"fault-test-token-0123456789abcdef": "admin"}})";
+  const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Root", &node) == X3D_OK);
+  // The remote write reaches this listener after the tick has advanced.
+  x3d_field_listener listener = [](void *, const x3d_node *, const char *, const x3d_value *) {
+    throw std::runtime_error("remote callback failure");
+  };
+  x3d_listener_id id = 0;
+  REQUIRE(x3d_session_add_field_listener(session, node, "translation", listener, nullptr, &id) == X3D_OK);
+  uint16_t port = 0;
+  REQUIRE(x3d_session_x3drc_listen(session, policy.string().c_str(), &port) == X3D_OK);
+  const int fd = remoteConnect(port);
+  remoteSend(fd, R"({"jsonrpc":"2.0","id":1,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"},"auth":{"token":"fault-test-token-0123456789abcdef"}}})");
+  remoteSend(fd, R"({"jsonrpc":"2.0","id":2,"method":"update.submit","params":{"ops":[{"op":"set","at":"Root#translation","value":[1,2,3]}]}})");
+  x3d_status status = X3D_OK;
+  double now = 0;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (status == X3D_OK && std::chrono::steady_clock::now() < deadline) {
+    status = x3d_session_tick(session, now += 0.01);
+    if (status == X3D_OK) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  REQUIRE(status == X3D_ERR_INTERNAL);
+  const std::string error = x3d_last_error();
+  CHECK(error.starts_with("X3DRC submission faulted the session: submission "));
+  CHECK(error.ends_with(": remote callback failure"));
+  CHECK(error.find(" at tick ") != std::string::npos);
+  CHECK(x3d_session_tick(session, now + 1) == X3D_ERR_SESSION_FAILED);
+  x3d_status cause = X3D_OK;
+  x3d_buffer message{};
+  REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
+  CHECK(cause == X3D_ERR_INTERNAL);
+  CHECK(std::string(message.data, message.size) == error);
+  x3d_buffer_free(&message);
+  // Release the client at once, as a host replacing the world would. The
+  // fault notice queued during the failed tick must still reach it.
+  CHECK(x3d_session_x3drc_disconnect(session) == X3D_OK);
+  std::string received;
+  char buf[4096];
+  for (;;) {
+    pollfd p{fd, POLLIN, 0};
+    if (::poll(&p, 1, 5000) <= 0) break;
+    const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+    if (n <= 0) break;
+    received.append(buf, static_cast<std::size_t>(n));
+  }
+  ::close(fd);
+  CHECK(received.find(R"("state":"failed")") != std::string::npos);
+  CHECK(received.find(R"("effects":"partialOrUnknown")") != std::string::npos);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  std::filesystem::remove(policy);
+}
+#endif
 
 TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
   const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"
