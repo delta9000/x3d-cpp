@@ -95,7 +95,7 @@ call the server or the session from another thread.
 | A stdio session | `x3d::x3drc::StdioTransport io(server, x3d::x3drc::Role::Operator);` and stop when `io.finished()` |
 | The browser console | Load `adapters/x3drc/console/index.html` into `listen.consolePage` |
 | A non-loopback interface | `listen.host = "0.0.0.0"; listen.allowRemote = true;` behind a TLS proxy |
-| To know a write failed mid-tick | `server.faulted()`; after a fault the server refuses writes and subscriptions |
+| To know a write failed mid-tick | `server.faulted()` and `server.faultReason()`; after a fault the server refuses writes and subscriptions |
 
 An exception from a tick that carried no submission is rethrown to your loop, as it would be
 from `session->tick`.

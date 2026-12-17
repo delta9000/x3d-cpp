@@ -273,6 +273,12 @@ TEST_CASE("C API contains native exceptions and retires a partially advanced ses
         "session failed and must be destroyed: test callback failure");
   x3d_delta *delta = nullptr;
   CHECK(x3d_session_delta(session, &delta) == X3D_ERR_SESSION_FAILED);
+  // Releasing remote clients is still allowed.
+  x3d_build_info info{};
+  info.struct_size = sizeof info;
+  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  CHECK(x3d_session_x3drc_disconnect(session) ==
+        ((info.features & X3D_FEATURE_X3DRC) ? X3D_OK : X3D_ERR_UNSUPPORTED));
   // The first failure is kept; later refusals do not replace it.
   REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
   CHECK(cause == X3D_ERR_INTERNAL);

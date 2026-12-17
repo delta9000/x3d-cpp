@@ -65,6 +65,7 @@ public:
   void tick(double now, runtime::X3DExecutionContext::TickTimings *timings = nullptr);
   void waitForWork(std::chrono::steady_clock::time_point deadline);
   bool faulted() const;
+  const std::string &faultReason() const; // submission, tick and exception
   std::size_t sessionCount() const;
 };
 class WebSocketListener { public: WebSocketListener(Server &, Policy, WebSocketOptions); std::uint16_t port() const; };

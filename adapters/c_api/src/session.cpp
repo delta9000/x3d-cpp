@@ -476,7 +476,11 @@ x3d_status x3d_session_x3drc_listen(x3d_session *pointer, const char *policy_fil
 
 x3d_status x3d_session_x3drc_disconnect(x3d_session *pointer) {
   return boundary([&] {
-    auto &session = checkedSession(pointer);
+    // A failed session may still release its clients: they have heard of the
+    // fault and otherwise wait, unserviced, until the session is destroyed.
+    auto &session = required(pointer);
+    enterSession(session);
+    require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
     requireIdle(session);
 #if defined(X3D_C_X3DRC)
     session.remote.reset();
@@ -519,7 +523,9 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
       if (session.remote) {
         auto &server = session.remote->server;
         server.tick(now_seconds, out ? &timings : nullptr);
-        require(!server.faulted(), X3D_ERR_INTERNAL, "X3DRC submission faulted the session");
+        if (server.faulted())
+          throw OwnedError{X3D_ERR_INTERNAL,
+                           "X3DRC submission faulted the session: " + server.faultReason()};
       } else
 #endif
         session.runtime->tick(now_seconds, out ? &timings : nullptr);
