@@ -117,10 +117,8 @@ export class X3DWebGPUView {
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
     for (const b of this.lightPool) b.destroy();
     for (const r of [...this.envImages.values(), ...this.frameResources]) r.destroy();
-    if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
-    for (const L of [...this.layers, ...this.rendered]) if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
     this.untextured?.texBuffer.destroy();
@@ -412,7 +410,7 @@ export class X3DWebGPUView {
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
     // §35 layers: re-read each sync (cameras follow navigation); environments when they change.
     const layers = br.layers(), envChanged = d.background || d.fog || full || layers.length !== this.layers.length;
-    if (envChanged) for (const L of this.layers) { L.dropped = true; if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy(); }
+    if (envChanged) for (const L of this.layers) { L.dropped = true; this._releaseTexture(L.bgAtlas); }
     this.layers = layers.map((ld, i) => {
       const L = envChanged ? { env: br.environment(i) } : this.layers[i];
       Object.assign(L, { ordinal: ld.ordinal, active: !!ld.active, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });

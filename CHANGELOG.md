@@ -1414,6 +1414,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - The Python binding's library load error names `X3D_C_LIBRARY`.
 - The browser WebGPU viewer uploads one texture for all items that draw the
   same image, and a material change or full sync no longer uploads it again.
+- In the same viewer a Background panorama from URLs draws while a Fog or
+  Background animates; it used to be replaced by white before every frame.
 - In the same viewer a light change no longer re-reads every item's mesh,
   material and textures, a moved volume or clipped item re-reads only its
   placement, and volume voxels upload again only when they change.

@@ -107,30 +107,14 @@ export const backgroundMethods = {
     const gen = (L.bgGen = (L.bgGen || 0) + 1);
     const order = [0, 1, 3, 2, 4, 5], src = new Array(6).fill(null);
     L.env.faces.forEach((fc, k) => { src[order[k]] = fc; });
-    const build = imgs => {
+    const images = src.map(fc => fc && { ...fc, base: fc.baseURL });
+    this._whenImages(images, imgs => {
       if (gen !== L.bgGen || this.destroyed || L.dropped) return;
-      if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
-      const ok = imgs.map(im => im && im.rgba && im.width && im.height ? im : null);
-      L.bgFaces = src.map(() => [0, 1, 1, 0]);
-      L.bgAtlas = this.white;
-      if (ok.some(Boolean)) {
-        const W = Math.max(...ok.map(im => im ? im.width : 1)), H = ok.reduce((h, im) => h + (im ? im.height : 0), 0);
-        const t = this.device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-        let y = 0;
-        ok.forEach((im, i) => {
-          if (!im) return;
-          this.device.queue.writeTexture({ texture: t, origin: [0, y] }, im.rgba.subarray(0, im.width * im.height * 4), { bytesPerRow: im.width * 4 }, [im.width, im.height]);
-          L.bgFaces[i] = [y, im.width, im.height, 1]; y += im.height;
-        });
-        L.bgAtlas = t;
-      }
-    };
-    build(src);
-    if (src.some(fc => fc && !fc.rgba && fc.urls.length)) {
-      const p = Promise.all(src.map(fc => fc && !fc.rgba && fc.urls.length ? this._decodeURL(fc.urls, fc.baseURL) : fc))
-        .then(build).finally(() => this.pending.delete(p));
-      this.pending.add(p);
-    }
+      const { texture, rows } = this._sharedAtlas(imgs);
+      this._releaseTexture(L.bgAtlas);
+      L.bgAtlas = texture;
+      L.bgFaces = rows.map(r => r || [0, 1, 1, 0]);
+    });
   },
 
   _writeBackground(L, cameraToWorld, proj, target, capture) {

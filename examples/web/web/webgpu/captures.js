@@ -60,7 +60,7 @@ export const captureMethods = {
     const br = this.browser, b = br.b;
     for (const L of this.rendered) {
       L.dropped = true;
-      if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
+      this._releaseTexture(L.bgAtlas);
     }
     this.rendered = []; this.cubes = [];
     // A one-shot capture (RenderedTexture update NEXT_FRAME_ONLY, GeneratedCubeMapTexture

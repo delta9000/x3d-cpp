@@ -135,3 +135,45 @@ test('a re-read volume keeps its voxel atlas', async () => {
     assert.equal(s.log.destroyed, 0);
   } finally { s.close(); }
 });
+
+// A 4 x 4 image for every URL, decoded after a turn of the event loop.
+function stubImages(view) {
+  view._fetchImage = async () => ({ width: 4, height: 4, rgba: new Uint8Array(64), alpha: false });
+}
+
+test('animated fog keeps a URL panorama drawn without uploading it again', async () => {
+  const faces = ['front', 'back', 'left', 'right', 'top', 'bottom'].map(f => `${f}Url='"${f}.png"'`).join(' ');
+  const s = await open(scene(`<Background ${faces}/><Fog DEF='F' visibilityRange='100'/>`));
+  try {
+    stubImages(s.view);
+    s.view.decoded.clear();
+    s.view.sync(true);
+    await s.view.texturesReady();
+    const atlas = s.view.layers[0].bgAtlas;
+    assert.notEqual(atlas, s.view.white);
+    s.render();
+    s.log.clear();
+    for (const [t, range] of [[1, 90], [2, 80], [3, 70]]) {
+      s.browser.node('F').set('visibilityRange', range);
+      s.tick(t);
+      assert.equal(s.view.layers[0].bgAtlas, atlas, 'the atlas is there before the frame draws');
+      s.render();
+    }
+    assert.equal(s.log.texWrites.length, 0);
+    assert.equal(s.log.destroyed, 0);
+  } finally { s.close(); }
+});
+
+test('a light change keeps the projector atlas', async () => {
+  const s = await open(scene(`<TextureProjector DEF='P' global='true'>${PIXELS}</TextureProjector>${textured(0)}`));
+  try {
+    const atlas = s.view.projectorAtlas;
+    assert.notEqual(atlas, s.view.white);
+    s.render();
+    s.log.clear();
+    s.browser.node('P').set('intensity', 0.5);
+    s.tick(1);
+    assert.equal(s.view.projectorAtlas, atlas);
+    assert.equal(s.log.texWrites.length, 0);
+  } finally { s.close(); }
+});

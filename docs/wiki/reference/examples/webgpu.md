@@ -76,6 +76,7 @@ steps up.
 |---|---|
 | Material, cube and 3D textures | Every item with the same pixels and mipmap need samples one reference-counted texture. A rebuild keeps it |
 | Volume voxel atlas | The voxels and tables are unchanged, so a style change uploads only the style tables |
+| Background panorama and projector atlases | Their images are unchanged. Once URL images are decoded a rebuild (an animated Fog or Background) has them at once |
 | Item meshes, materials, volumes | A light change re-reads only each item's light list; a transform only its placement, clip rectangle and world clip planes |
 
 ### Depth

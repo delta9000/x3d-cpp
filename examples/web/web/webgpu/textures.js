@@ -186,6 +186,35 @@ export const textureMethods = {
   },
 
 
+  // Images stacked bottom to top into one shared atlas; rows[i] is [row, width, height, 1],
+  // or null for a missing image.
+  _sharedAtlas(images) {
+    const ok = images.map(im => im && im.rgba && im.width && im.height ? im : null);
+    let height = 0;
+    const rows = ok.map(im => {
+      if (!im) return null;
+      height += im.height;
+      return [height - im.height, im.width, im.height, 1];
+    });
+    if (!height) return { texture: this.white, rows };
+    const texture = this._cachedTexture(`atlas:${ok.map(imageKey)}`, () => {
+      const width = Math.max(...ok.map(im => im ? im.width : 1));
+      const t = this.device.createTexture({ size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      ok.forEach((im, i) => {
+        if (im) this.device.queue.writeTexture({ texture: t, origin: [0, rows[i][0]] }, im.rgba.subarray(0, im.width * im.height * 4), { bytesPerRow: im.width * 4 }, [im.width, im.height]);
+      });
+      return t;
+    });
+    return { texture, rows };
+  },
+  // Install the images synchronously once every URL is decoded, so a rebuild
+  // never draws without them. Until then, install what is already there.
+  _whenImages(images, install) {
+    let done = false;
+    this._whenCubeFaces(images, ready => { done = true; install(ready); });
+    if (!done) install(images);
+  },
+
   // RGBA8 rows from the bottom; levels 1.. are the 2 x 2 box averages Texture.hpp builds.
   _uploadTexture(img, mipmaps) {
     const levels = [img.rgba];
