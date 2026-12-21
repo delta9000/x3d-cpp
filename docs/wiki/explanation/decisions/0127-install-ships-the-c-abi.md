@@ -2,7 +2,7 @@
 title: "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source"
 summary: "cmake --install provides a self-contained C library, its header and the command-line tools. C++ hosts build the source tree; no C++ headers or C++ targets are installed."
 tags: [adr, c-api, sdk, build, packaging]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - 0089-c-api-abi.md
   - 0122-api-roles.md
@@ -40,8 +40,8 @@ contract alive for no user.
 ## Decision
 
 1. `cmake --install` provides the C library, `x3d/x3d_c.h`, the CMake target
-   `x3d_cpp::c_api`, the command-line tools, the web viewer assets and the
-   licence files.
+   `x3d_cpp::c_api`, the command-line tools with the data files they read
+   (browser viewer, X3DRC console, Java Script host) and the licence files.
 2. The installed C library is self-contained on every platform: the runtime
    is linked into it and it exports the C entry points alone.
 3. No C++ header, C++ library or C++ CMake target is installed.
@@ -51,12 +51,16 @@ contract alive for no user.
 5. `X3D_CPP_SHARED_NODES` remains a build-tree option for link times and is
    not part of an install. It defaults to ON only in a top-level build outside
    Windows; `cmake --install` of a build with it ON stops with an error.
+6. The `install` preset turns on every host-facing feature that needs no
+   download: scripting, X3DRC, external Script hosts and the extensions. Each
+   does nothing until a host asks for it. Jolt physics is fetched at configure
+   time and stays an option.
 
 | Piece | Where |
 |---|---|
-| Install rules | `cmake/x3d/install.cmake` (guard, licences), `adapters/c_api/CMakeLists.txt` (library, header, package), `cmake/x3d/cli.cmake` (tool, web viewer), `cmake/x3d/ext.cmake` (fallback PROTOs) |
-| Install build | The `install` preset: Release, `X3D_CPP_SHARED_NODES=OFF`, `X3D_CPP_BUILD_C_API=ON`, tests off |
-| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix |
+| Install rules | `cmake/x3d/install.cmake` (guard, licences), `adapters/c_api/CMakeLists.txt` (library, header, package), `cmake/x3d/cli.cmake` (tool, web viewer), `cmake/x3d/x3drc.cmake` (`x3drc-serve`, console, Java host), `cmake/x3d/ext.cmake` (fallback PROTOs) |
+| Install build | The `install` preset: Release, `X3D_CPP_SHARED_NODES=OFF`, `X3D_CPP_BUILD_C_API=ON`, `X3D_CPP_BUILD_X3DRC=ON`, `X3D_CPP_BUILD_EXT=ON`, tests off |
+| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix, reported features against the build options, X3DRC, Java Scripts and `x3d view` from the moved prefix |
 | C++ host example | `examples/embed_minimal/`, added with `add_subdirectory`; its programs also run in-tree as ctests |
 
 ## Consequences

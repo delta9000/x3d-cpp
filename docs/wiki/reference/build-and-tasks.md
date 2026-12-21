@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-16
+updated: 2026-12-21
 related: []
 ---
 
@@ -31,7 +31,7 @@ for Python commands, so you don't need to activate a virtual environment.
 |---|---|---|
 | `dev` | `build/` | Unoptimized; per-header isolation disabled |
 | `full` | `build-full/` | `dev` with stb_image, Wuffs, KTX2 (Basis Universal), stb_truetype, libcurl, Duktape, DIS, pl_mpeg, Draco and Jolt physics; fetches the pinned Cesium 3D Tiles samples for the importer tests (`X3D_CPP_FETCH_TILES_SAMPLES`) |
-| `install` | `build-install/` | Release; static runtime, the C API, tests off. The build for `cmake --install` ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)) |
+| `install` | `build-install/` | Release; static runtime, the C API with X3DRC and the `runtime/ext` extensions, tests off. The build for `cmake --install` ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)) |
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
 | `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, Duktape, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
@@ -88,7 +88,7 @@ at configure time; optional backends that fetch sources do so at configure time.
 | `X3D_CPP_FETCH_TILES_SAMPLES` | OFF | Fetch the pinned Cesium 3D Tiles samples for the importer tests |
 | `X3D_TILES_SAMPLE_DIR` | empty | Local Cesium 3D Tiles samples checkout for the importer tests |
 | `X3D_CPP_CORPUS_DIR` | `$X3D_CORPUS_DIR` | X3D conformance archive for the corpus smoke test; skipped when empty |
-| `X3D_CPP_WEB_SITE` | empty | Staged browser viewer (`build-web/site`) that `x3d view` installs |
+| `X3D_CPP_WEB_SITE` | empty | Staged browser viewer to install for `x3d view`; empty installs the checkout's `build-web/site` when it is staged |
 | `X3D_CPP_BUILD_POC` | OFF | OpenGL proof-of-concept renderer ([poc renderer](examples/poc-renderer.md)) |
 | `X3D_CPP_BUILD_CPURASTER` | OFF | Headless CPU rasterizer, the reference renderer (also builds stb_image) |
 | `X3D_CPP_BUILD_X3D2SVG` | OFF | Headless X3D-to-SVG projector example |

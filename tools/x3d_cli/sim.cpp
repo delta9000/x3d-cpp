@@ -5,6 +5,7 @@
 #include "x3d/nodes/Script.hpp"
 #include "x3d/extract.hpp"
 #ifdef X3D_SIM_HAVE_JAVA
+#include "../install_layout.hpp"
 #include "x3drc/script_host.hpp"
 #endif
 
@@ -266,7 +267,7 @@ int cmdSim(const std::vector<std::string> &args) {
     if (java) {
         x3d::x3drc::ScriptHostOptions host;
         host.command = x3d::x3drc::javaHostCommand(
-            std::string(X3DRC_JAVA_HOST_JAR) + (javaClasspath.empty() ? "" : ":" + javaClasspath));
+            x3d::tools::javaHostJar(X3DRC_JAVA_HOST_JAR) + (javaClasspath.empty() ? "" : ":" + javaClasspath));
         host.scene = &doc.scene;
         host.document = &doc;
         host.resolver = x3d::runtime::io::file::makeFileResolver(runtimeOptions.resourceDir);

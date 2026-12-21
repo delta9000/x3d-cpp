@@ -52,8 +52,8 @@ cmake --build --preset install --parallel 2
 cmake --install build-install --prefix "$PWD/install"
 ```
 
-The install holds the `x3d` tool and the C library (`include/x3d/x3d_c.h`,
-`x3d_cpp::c_api`). Try the tool:
+The install holds the `x3d` and `x3drc-serve` tools and the C library
+(`include/x3d/x3d_c.h`, `x3d_cpp::c_api`). Try the `x3d` tool:
 
 ```bash
 install/bin/x3d validate scene.x3d

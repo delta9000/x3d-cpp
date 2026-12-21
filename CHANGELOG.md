@@ -8,6 +8,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- The `install` preset builds the C library with X3DRC, external Script hosts
+  and the extension nodes, and installs `x3drc-serve`, its console page and the
+  Java Script host. `cmake --install` adds the browser viewer for `x3d view`
+  when `mise run web` has staged it. Physics stays an option
+  (`-DX3D_CPP_BUILD_PHYSICS=ON`). See
+  [Build, embed and install](docs/wiki/how-to/build-and-install.md#install-the-c-library-and-the-tools).
+
 - [Host document adaptation](docs/wiki/reference/c-api/render-feed.md#host-document-adaptation)
   documents and tests how a C host can load private geometry syntax through
   the existing resource and packed mesh handlers (ADR-0130).
