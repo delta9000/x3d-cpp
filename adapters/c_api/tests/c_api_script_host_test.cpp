@@ -1,7 +1,7 @@
 // x3d_session_options.script_host: the embedder's callbacks carry the X3DRC
 // script-host stream. Here they forward to node_host.js over a process link,
 // the way the browser build forwards to Workers.
-#include "x3d/x3d_c.h"
+#include "c_api_test.h"
 #include "x3drc/script_host.hpp"
 
 #include <doctest/doctest.h>
