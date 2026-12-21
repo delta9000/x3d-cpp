@@ -2,7 +2,7 @@
 title: "C API: sessions"
 summary: "Create and tick a session through the C ABI, read and write fields, listen for changes, drive interaction and pick placements."
 tags: [reference, c-api, sdk]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - index.md
   - views.md
@@ -32,6 +32,7 @@ value layouts are on [C API](index.md); host views are on
 | `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](../subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_inline_diagnostics` | Inline load reports appended since the host's cursor (start at 0 to include parse-time reports), advancing the cursor. Deferred loads report during ticks. |
 | `x3d_session_anchor_diagnostics` | Every in-scene `#Viewpoint` an Anchor activation missed, in activation order. |
+| `x3d_session_route_report` | How many authored ROUTEs are bound (`routes().routesAdded`) and an `x3d_diagnostics` list of the rejected ones, each "ROUTE a.b TO c.d: reason" in category `ROUTE`. ROUTEs to an IMPORTed node join when its Inline loads. A ROUTE naming an unknown node counts in neither; `x3d_doc_validate` reports it. Either output may be NULL, not both. |
 | `x3d_resource_diagnostics_count`, `x3d_resource_diagnostics_get`, `x3d_resource_diagnostics_free` | Read a report list: `reason` (`X3D_RESOURCE_REASON_UNRESOLVED`, `_PENDING`, `_MALFORMED`, `_UNSUPPORTED`, `_CYCLE`, `_SOURCE`, `_CAPABILITY_MISMATCH`, `_INTERFACE_MISMATCH`), `source_url`, `url`, `node_type`, `node_def`, `field` and `detail`, borrowed until the list is freed ([ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md)). |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
 | `x3d_field_value_view`, `x3d_field_value_free` | Borrow the typed data from a read result, or release the result. |
@@ -167,6 +168,7 @@ apply on the next tick.
 | `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](../subsystems/system-navigation.md#exposed-interface). |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
 | `x3d_session_view_offset`, `x3d_session_set_view_offset` | Read the user's navigation offset from the bound viewpoint as of the last tick (column-major 4×4 in the viewpoint's frame; identity before the first tick), or replace it on the next tick. A host keeps the view across a reload of the same world by reading it and the bound viewpoint first, then binding that viewpoint and setting the offset. A non-finite element is `X3D_ERR_ARGUMENT`. |
+| `x3d_session_set_viewer_pose` | Places the active layer's camera from host tracking (`setViewerWorldPose`): a rigid column-major camera-to-world matrix that replaces the bound viewpoint, navigation offset and head pose across ticks and binds. NULL returns to the bound viewpoint. A matrix that is not finite and rigid is `X3D_ERR_ARGUMENT` and leaves the last pose. Works without `interactive`. See [Input and view conventions](../native-host-contract.md#input-and-view-conventions). |
 | `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
 | `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index in the viewpoint list. |
 | `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The viewpoints of every layer in document order (`ctx.sceneViewpoints()`, see [extraction](../subsystems/extract.md)): node, description, type name and whether it is bound in the active layer. Every viewpoint call reads the current scene, so an index always names the same viewpoint in all of them. |
@@ -183,6 +185,26 @@ The optional `anchor_candidate_handler` takes precedence over
 For a candidate X3D document, use `x3d_session_check_anchor_world` to compare
 its profile and component requirements with the current session before accepting
 it. Local viewpoint fragments can still bind in the runtime.
+
+## Room and device input
+
+A document loaded with `x3d_load_options.extensions` can hold the CAVE nodes
+TrackedDeviceSensor, RoomFrameSensor and RoomGroup. Their coordinates,
+lifecycle and validation are on
+[Room and device input](../subsystems/room-and-device-input.md). Both calls
+return `X3D_ERR_UNSUPPORTED` for a session whose document was loaded without
+`extensions`.
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_submit_room_frame` | Copies one complete snapshot for the next ticks, replacing the last: a valid flag, the column-major `room_from_world` matrix, and an array of named devices, each with its own valid flag, room position (metres), axis-angle orientation (radians), buttons and joystick. Submit once per application frame before the tick. |
+| `x3d_session_room_diagnostics` | An `x3d_diagnostics` list of what the last tick found wrong with the input or with RoomGroup placement (`CaveInputSystem::warnings`), as warnings in category `X3D_DIAGNOSTIC_ROOM`. Empty for a scene without CAVE nodes. |
+
+Set `struct_size` on the frame and on every device; it must be equal across the
+device array, which the library steps by that size. A NULL or empty device
+name, NULL buttons with a nonzero count, or a short struct is
+`X3D_ERR_ARGUMENT` and keeps the previous snapshot. A bad matrix, pose or
+joystick value is accepted and reported by the diagnostics after the tick.
 
 ## Selecting placements
 

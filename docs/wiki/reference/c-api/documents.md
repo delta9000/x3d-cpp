@@ -2,7 +2,7 @@
 title: "C API: documents"
 summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
 tags: [reference, c-api, sdk]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - index.md
   - ../subsystems/validation.md
@@ -26,6 +26,7 @@ field value layouts are on [C API](index.md).
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
 | `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
+| `x3d_doc_meta_count`, `x3d_doc_meta_at` | The head's `<meta>` statements in document order: `name`, `content`, `dir`, `http_equiv`, `lang` and `scheme`, empty when absent. Names may repeat. An index past the end is `X3D_ERR_NOT_FOUND`. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
 | `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
 | `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |

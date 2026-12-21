@@ -8,6 +8,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- C ABI minor 8 covers what a tracked-room host had to take from the C++
+  runtime: `x3d_session_submit_room_frame` and `x3d_session_room_diagnostics`
+  feed and check the [room and device
+  sensors](docs/wiki/reference/c-api/sessions.md#room-and-device-input),
+  `x3d_session_set_viewer_pose` places the camera from an absolute tracked
+  pose, `x3d_session_visible_bounds` bounds the visible scene without an
+  extraction, `x3d_session_route_report` counts bound ROUTEs and lists the
+  rejected ones, and `x3d_doc_meta_count` and `x3d_doc_meta_at` read the head's
+  meta statements.
+- The native wgpu host's `LoadOptions` gains `extensions` and an `adapt`
+  callback that rewrites document bytes before they are parsed.
 - The `install` preset builds the C library with X3DRC, external Script hosts
   and the extension nodes, and installs `x3drc-serve`, its console page and the
   Java Script host. `cmake --install` adds the browser viewer for `x3d view`

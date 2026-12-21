@@ -2,7 +2,7 @@
 title: SDK capabilities
 summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - native-host-contract.md
   - seam-matrix.md
@@ -71,7 +71,7 @@ resource, and identity rules.
 | Asset loading | Host byte resolution with file and optional libcurl adapters, and resolver callbacks that receive the requesting node's source base URL. | [Asset loading](subsystems/system-asset-io.md) |
 | Image decoding | Optional stb and Wuffs resolvers decode DDS layers, cube maps and volumes, and NRRD, DICOM and .vol volumes. The optional Basis Universal backend decodes 2D ETC1S and UASTC KTX2 textures to RGBA8 at mip level zero. | [Image decoding](subsystems/system-texture-decode.md) |
 | Script execution | ScriptEngine interface, engine choice per url entry, Script nodes in a `RuntimeSession` and through the C ABI (one engine chosen at build time), QuickJS implementation (the default), optional Duktape ES5 engine, Java Scripts in an external JVM (X3DRC builds with a JDK), ECMAScript Scripts on an external engine (one sandboxed Worker per Script on the browser's engine, through `x3d_script_host`), bounded script heaps, length-preserving string fields and scene creation, and the Browser services (currentScene root changes, createNode, createX3DFromURL, currentSpeed, and loadURL and replaceWorld handed to the host). | [Script execution](subsystems/system-script.md) |
-| Extensions | Opt-in registration of host-native EXTERNPROTO nodes, foreign geometry support, and physical-room and tracked-device sensors behind a separate header and target. | [Extensions](subsystems/ext-firewall.md) |
+| Extensions | Opt-in registration of host-native EXTERNPROTO nodes, foreign geometry support, and physical-room and tracked-device sensors behind a separate header and target. C hosts feed the sensors with [`x3d_session_submit_room_frame`](c-api/sessions.md#room-and-device-input). | [Extensions](subsystems/ext-firewall.md) |
 
 ## Related
 

@@ -2,7 +2,7 @@
 title: C API
 summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, ownership, threading, status codes and ABI versions."
 tags: [reference, c-api, sdk]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - documents.md
   - sessions.md
@@ -53,6 +53,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 |---|---|---|---|
 | Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` | [Documents](documents.md) |
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf` | `x3d_doc_import_file`, `x3d_doc_import_gltf` | [Documents](documents.md) |
+| Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
 | Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` | [Sessions](sessions.md) |
 | Loopback X3DRC | `x3drc::Server`, `WebSocketListener` | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect` | [Sessions](sessions.md#x3drc) |
@@ -60,6 +61,9 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
+| ROUTE binding report | `RuntimeSession::routes` | `x3d_session_route_report` | [Sessions](sessions.md) |
+| Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |
+| Room and device input | `ext::installCaveInput`, `CaveInputSystem::submit`, `warnings` | `x3d_load_options.extensions`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics` | [Sessions](sessions.md#room-and-device-input) |
 | Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
 | Host view volumes and eyes | `RuntimeSession::setViewVolumes`, `ViewEye`, `ViewPixels`, `ClipDepth` | `x3d_session_set_view_volumes`, `_with_eyes`, `_ex` | [Views](views.md#multiple-views) |
@@ -69,6 +73,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Placement visibility | `SceneExtractor::visiblePlacements` | `x3d_session_visible_items` | [Views](views.md#placement-visibility) |
 | Reverse-Z and off-axis projections | `reverseProjection`, `offAxisProjection`, `reverseOffAxisProjection`, `offAxisView` | `x3d_reverse_projection`, `x3d_off_axis_projection` | [Views](views.md#placement-visibility) |
 | Camera fit | `sceneWorldBounds`, `fitCamera`, `fitClipPlanes` | `x3d_session_bounds`, `x3d_fit_camera`, `x3d_fit_clip_planes` | [Views](views.md#placement-visibility) |
+| Visible scene bounds | `X3DExecutionContext::visibleSceneBounds` | `x3d_session_visible_bounds` | [Views](views.md#placement-visibility) |
 | Extraction | `x3d/extract.hpp`: `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries | [Render feed](render-feed.md) |
 | [Placement identity](../subsystems/extract-deltas.md#placement-identity) | `RenderItemId` | `x3d_delta_view` IDs, `x3d_pick_hit.item_id` | [Render feed](render-feed.md) |
 | Reverse-Z camera limits | `CameraDesc::nearPlane`, `farPlane`, `farLimited` | `x3d_camera_data.near_plane`, `far_plane`, `far_limited` | [Render feed](render-feed.md) |
@@ -164,7 +169,7 @@ the adapter.
 | `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
 | `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
-| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, or `script_host` from one built without external Script hosts. |
+| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, `script_host` from one built without external Script hosts, or room input was submitted to a session loaded without extensions. |
 | `X3D_ERR_BUSY` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or another thread called while a call was in progress. Value 11, formerly `X3D_ERR_THREAD`, is retired. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
 | `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only `x3d_session_failure`, `x3d_session_x3drc_disconnect` and destruction are available. The message ends with the first failure's text, and `x3d_session_failure` returns its status and text. |
@@ -193,6 +198,7 @@ function names its minor.
 | 5 | `x3d_material_texture_node`, `x3d_session_report_movie`, `x3d_movie_report` |
 | 6 | `x3d_session_child_count`, `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route`; `x3d_image` values for SF/MFImage |
 | 7 | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect`, `X3D_FEATURE_X3DRC` |
+| 8 | `x3d_doc_meta_count`, `x3d_doc_meta_at`, `x3d_session_route_report`, `x3d_session_visible_bounds`, `x3d_session_set_viewer_pose`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics`, `X3D_DIAGNOSTIC_ROOM` |
 
 `x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
 caller sets: ABI major and minor, the SDK release, the Script engine and

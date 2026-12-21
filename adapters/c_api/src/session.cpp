@@ -370,6 +370,7 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     configureScripts(*session, options, opts);
     configureExternalGeometry(*session, options, opts);
     session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));
+    if (extensions) installRoomInput(*session);
     result = session.release();
   });
 }

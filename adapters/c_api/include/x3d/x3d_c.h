@@ -28,7 +28,7 @@ extern "C" {
  * and restarts at 0 with each major. A library built before the minor existed
  * has no x3d_abi_minor; treat it as minor 0. */
 #define X3D_C_API_VERSION 6u
-#define X3D_C_API_MINOR 7u
+#define X3D_C_API_MINOR 8u
 
 typedef int32_t x3d_status;
 enum {
@@ -101,6 +101,11 @@ enum {
   X3D_ENCODING_CLASSIC = 2,
   X3D_ENCODING_JSON = 3
 };
+
+typedef struct x3d_string {
+  const char *data;
+  size_t size;  /* Bytes, excluding any terminator. */
+} x3d_string;
 
 typedef struct x3d_buffer {
   char *data;   /* Owned, NUL-terminated. */
@@ -223,7 +228,8 @@ enum {
   X3D_DIAGNOSTIC_HANIM = 11,
   X3D_DIAGNOSTIC_DEF_NAME = 12,
   X3D_DIAGNOSTIC_SCRIPT = 13,         /* a Script program the linked engine does not compile */
-  X3D_DIAGNOSTIC_IMPORT = 14          /* model content an import could not map */
+  X3D_DIAGNOSTIC_IMPORT = 14,         /* model content an import could not map */
+  X3D_DIAGNOSTIC_ROOM = 15            /* rejected room input or RoomGroup placement */
 };
 
 typedef uint32_t x3d_diagnostic_severity;
@@ -240,6 +246,18 @@ X3D_C_API x3d_status x3d_diagnostics_count(const x3d_diagnostics *diagnostics, s
 X3D_C_API x3d_status x3d_diagnostics_get(const x3d_diagnostics *diagnostics, size_t index,
                                         x3d_diagnostic *out);
 X3D_C_API void x3d_diagnostics_free(x3d_diagnostics *diagnostics);
+
+/* ---- Document metadata ---- */
+
+/* One <meta> statement of the document's head. Absent attributes are empty.
+ * Borrowed until the document is edited, consumed or freed. */
+typedef struct x3d_meta_data {
+  x3d_string name, content;
+  x3d_string dir, http_equiv, lang, scheme;
+} x3d_meta_data;
+/* The head's meta statements in document order; names may repeat (since minor 8). */
+X3D_C_API x3d_status x3d_doc_meta_count(const x3d_doc *doc, size_t *out);
+X3D_C_API x3d_status x3d_doc_meta_at(const x3d_doc *doc, size_t index, x3d_meta_data *out);
 
 /* ---- Profile and version fit ---- */
 
@@ -432,11 +450,6 @@ typedef struct x3d_image {
   const uint8_t *pixels;  /* width * height * components bytes */
 } x3d_image;
 
-typedef struct x3d_string {
-  const char *data;
-  size_t size;  /* Bytes, excluding any terminator. */
-} x3d_string;
-
 /* Data is an array of uint8_t (bool 0/1), int32_t, float, double, x3d_string
  * or x3d_image aligned for the selected element type. Tuples are flattened in X3D field order.
  * count is the number of X3D elements, 1 for SF and possibly 0 for MF.
@@ -458,6 +471,14 @@ X3D_C_API x3d_status x3d_session_set_field(x3d_session *session, const x3d_node 
                                           const char *field, const x3d_value *value);
 X3D_C_API x3d_status x3d_session_post_event(x3d_session *session, const x3d_node *node,
                                            const char *field, const x3d_value *value);
+
+/* The count of authored ROUTEs the session bound and those it rejected
+ * (unknown field, wrong direction, type mismatch), as X3D_DIAGNOSTIC_ROUTE errors, up to the last
+ * tick: a ROUTE to an IMPORTed node binds when its Inline loads. A ROUTE that
+ * names an unknown node counts in neither; x3d_doc_validate reports it. Either
+ * output may be NULL (since minor 8). */
+X3D_C_API x3d_status x3d_session_route_report(const x3d_session *session, size_t *bound,
+                                             x3d_diagnostics **rejected);
 
 /* Runs synchronously on the ticking thread. field and value are valid
  * throughout the callback, including across nested calls into this API.
@@ -903,6 +924,10 @@ typedef struct x3d_bounds {
 } x3d_bounds;
 /* The union of every placement's world box in the last extraction. */
 X3D_C_API x3d_status x3d_session_bounds(const x3d_session *session, x3d_bounds *out);
+/* The world box of the geometry the last tick left visible (Switch and LOD
+ * choices, visible fields), over every layer and without camera clipping. It
+ * is computed on each call and needs no extraction (since minor 8). */
+X3D_C_API x3d_status x3d_session_visible_bounds(const x3d_session *session, x3d_bounds *out);
 /* A perspective camera that frames `bounds`: it looks at the centre from
  * `direction` (centre toward eye; NULL: +Z), far enough for the bounding
  * sphere to fit `field_of_view` (radians, the smaller side) times `margin`
@@ -2065,6 +2090,13 @@ X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
  * the offset after it. */
 X3D_C_API x3d_status x3d_session_view_offset(const x3d_session *session, float out16[16]);
 X3D_C_API x3d_status x3d_session_set_view_offset(x3d_session *session, const float matrix16[16]);
+/* Place the viewer from host tracking: a rigid, column-major camera-to-world
+ * matrix that replaces the bound viewpoint and the user's navigation offset as
+ * the active layer's camera, for sensors, LOD, Billboards, sound and
+ * extraction. It holds across ticks and viewpoint binds until replaced; NULL
+ * returns to the bound viewpoint. ERR_ARGUMENT for a matrix that is not finite
+ * and rigid leaves the current pose (since minor 8). */
+X3D_C_API x3d_status x3d_session_set_viewer_pose(x3d_session *session, const float matrix16[16]);
 /* Override NavigationInfo.type; X3D_NAV_SCENE restores it. Browser menus
  * use x3d_session_navigation().offered_modes to restrict user choices. */
 X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
@@ -2113,6 +2145,40 @@ X3D_C_API x3d_status x3d_session_viewpoint_group(const x3d_session *session, siz
  * pose unless it retains user offsets. Returns X3D_ERR_ARGUMENT when an
  * enclosing ViewpointGroup is out of range. */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
+
+/* ---- Room and tracked devices (since minor 8) ---- */
+
+/* One tracked device's sample, for the TrackedDeviceSensors that name it. */
+typedef struct x3d_room_device {
+  uint32_t struct_size;        /* Set to sizeof(x3d_room_device). */
+  const char *name;            /* "HEAD", "WAND" or an application's own name. */
+  uint8_t valid;               /* Zero: tracking is lost; the pose and controls are ignored. */
+  float position[3];           /* Device origin in the room, metres. */
+  float orientation[4];        /* Room-from-device rotation: axis x y z, angle in radians. */
+  const uint8_t *buttons;      /* 0 or 1 each; HEAD reports none. */
+  size_t button_count;
+  float joystick[2];           /* +X right, +Y forward, clamped to [-1, 1]. */
+} x3d_room_device;
+typedef struct x3d_room_frame {
+  uint32_t struct_size;        /* Set to sizeof(x3d_room_frame). */
+  uint8_t valid;               /* Zero: no usable room frame; every CAVE sensor goes inactive. */
+  float room_from_world[16];   /* Column-major. A rotation, translation and uniform scale. */
+  const x3d_room_device *devices; /* The first sample of a name wins. */
+  size_t device_count;
+} x3d_room_frame;
+/* The room input the extension nodes read (TrackedDeviceSensor,
+ * RoomFrameSensor, RoomGroup) from the next tick on. Submit one complete
+ * snapshot per application frame, before the tick: it is copied, replaces the
+ * previous one and holds until replaced. The room is in metres with a
+ * floor-centre origin, +Y up and the front wall at -Z. The frame and every
+ * device must set struct_size, equal across the device array. Input the nodes
+ * reject is reported by x3d_session_room_diagnostics. ERR_UNSUPPORTED unless
+ * the document was loaded with x3d_load_options.extensions. */
+X3D_C_API x3d_status x3d_session_submit_room_frame(x3d_session *session, const x3d_room_frame *frame);
+/* What the last tick found wrong with the room input and with RoomGroup
+ * placement, as X3D_DIAGNOSTIC_ROOM warnings. Empty when the scene has no CAVE
+ * sensors. ERR_UNSUPPORTED as x3d_session_submit_room_frame. */
+X3D_C_API x3d_status x3d_session_room_diagnostics(const x3d_session *session, x3d_diagnostics **out);
 
 typedef struct x3d_pointer_target {
   uint8_t hit;

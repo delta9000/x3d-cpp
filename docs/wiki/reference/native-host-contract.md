@@ -2,7 +2,7 @@
 title: Native host contract
 summary: The rules a host follows for session ownership, input, mutation, deltas, lifetimes and resources.
 tags: [reference, embedding, extraction]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - ../how-to/integrate-a-native-host.md
   - ../explanation/tick-model.md
@@ -63,6 +63,7 @@ and hand it to the frame thread between frames:
 | `context().clearViewerWorldPose()` | Returns camera control to the bound Viewpoint and the stored relative inputs |
 | `context().boundViewpointWorldPose()` | The authored bound viewpoint only: excludes navigation, head tracking and the override; identity when no Viewpoint is bound |
 
+From C, `x3d_session_set_viewer_pose` sets or clears the override.
 `setViewerWorldPose` returns `false` and keeps the previous pose for a
 non-finite matrix or one with scale, shear or reflection beyond a 1e-3
 tolerance. Small float drift is re-orthonormalized. See
