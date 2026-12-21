@@ -91,7 +91,8 @@ an infinite far plane when `far_limited` is zero. Orthographic projection
 preserves the extent centre and requires `far_plane > near_plane`.
 
 `x3d_session_bounds` returns the union of the last extraction's world
-placement boxes (`sceneWorldBounds`). `x3d_session_visible_bounds` returns the
+placement boxes (`sceneWorldBounds`); a particle system counts its GEOMETRY
+template, not its live particles. `x3d_session_visible_bounds` returns the
 box of the geometry the last tick left visible (`visibleSceneBounds`): it
 follows Switch, LOD and `visible`, ignores the camera, walks the scene on each
 call and needs no extraction. Both set `empty` when nothing is there. `x3d_fit_camera` builds a perspective

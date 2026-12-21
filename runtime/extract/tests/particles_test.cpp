@@ -260,6 +260,12 @@ TEST_CASE("Particles: bounds follow the live particles") {
   CHECK(b.max.y == doctest::Approx(top + 0.2f));
   CHECK(b.max.z == doctest::Approx(0.0f)); // the 50 m box is not part of the extent
   CHECK(s->context().worldBounds(&ps).min.x == doctest::Approx(4.9f));
+  // The placement reports the same box. The scene's box leaves it out, so a
+  // fitted camera does not follow the particles.
+  const auto ids = s->fullSnapshot().added;
+  REQUIRE(ids.size() == 1);
+  CHECK(s->extractor().localBounds(ids.front()).max.y == b.max.y);
+  CHECK(s->extractor().sceneWorldBounds().empty);
   // Bounds grow with the particles and empty when they are removed.
   run(*s, 1.0 + 1.0 / 60.0, 1.5);
   CHECK(s->context().localBounds(&ps).max.y > b.max.y);

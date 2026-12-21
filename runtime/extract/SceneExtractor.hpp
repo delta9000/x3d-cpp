@@ -377,6 +377,8 @@ public:
   // transformed by that item's per-path world matrix). Per-path-correct: it does
   // not use ctx.worldBounds(root), which is first-path and undercounts a second
   // USE placement.
+  // A particle system counts its GEOMETRY template, not its live particles, so
+  // a camera fitted to the box does not follow them; localBounds has their box.
   Aabb sceneWorldBounds() const;
 
   // Bounds of live visual placements for viewAll, before clipping to the

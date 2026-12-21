@@ -164,7 +164,8 @@ std::vector<LightDesc> textureLights = ex.lights(rendered.front().node);
 std::vector<FontLibraryDesc> fontLibs = ex.fontLibraries();
 ex.invalidateText();
 
-// World-bounds of the main scene (per-path-correct, not first-path-only).
+// World-bounds of the main scene (per-path-correct, not first-path-only),
+// with a particle system's GEOMETRY template but not its live particles.
 Aabb bounds = ex.sceneWorldBounds();
 // One placement's box in its mesh's own frame, computed once per shared mesh.
 Aabb box = ex.localBounds(id);

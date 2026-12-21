@@ -1079,7 +1079,8 @@ Aabb SceneExtractor::sceneWorldBounds() const {
   for (RenderItemId id : liveIds_) {
     const RenderItem &it = impl_->items_[id];
     if (it.renderedTexture) continue; // drawn into a texture, not the world
-    const Aabb local = localBounds(id);
+    // Not the live particles: they move every tick, and so would a fitted camera.
+    const Aabb local = it.particles ? impl_->boxOf(it.mesh) : localBounds(id);
     if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
   }
   return out;
