@@ -151,6 +151,14 @@ public:
   void renderAllDestinations(int frames, float sampleRate, int channels,
                              std::vector<std::vector<float>> &audible);
 
+  /**
+   * @brief Render every audible destination and add them into one block: what
+   *        a scene with several Sounds plays through one output.
+   * @details `out` holds frames * channels interleaved samples, or is empty
+   *          without a destination. The sum is not limited, so it can pass 1.
+   */
+  void renderMix(int frames, float sampleRate, int channels, std::vector<float> &out);
+
   /** @brief Number of attached StreamAudioDestination nodes. */
   std::size_t streamDestinationCount() const;
 

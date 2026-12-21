@@ -29,6 +29,9 @@ the SDK's stb `TextureResolver` decode-seam backend (ADR-0024) — the example
 composes a first-party SDK seam rather than vendoring its own decoder. `proc:`
 textures stay built-in.
 
+Inlines load X3D and glTF files beside the scene, with the images embedded in
+them. One that does not load is named on stderr.
+
 Set `X3D_CPP_BUILD_CPURASTER=ON` (default OFF) to build the example; it also
 builds the stb backend (`X3D_CPP_BUILD_STB`).
 

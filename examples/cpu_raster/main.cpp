@@ -10,9 +10,10 @@
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
 #include "io/file/FileResolver.hpp"
+#include "ImportInlineResolver.hpp"
+#include "SchemeRouter.hpp"
 #ifdef X3D_CPURASTER_CURL
 #include "HttpResolver.hpp"
-#include "SchemeRouter.hpp"
 #endif
 
 #include "cpuraster/AuthorShader.hpp"
@@ -168,7 +169,10 @@ int main(int argc, char **argv) {
 
   x3d::runtime::X3DDocument doc;
   try {
-    doc = x3d::codec::parseFile(scenePath);
+    // glTF Inlines keep their images as data: urls for the texture resolver.
+    const auto loaders = x3d::runtime::importer::assetResolversWithGltf(
+        x3d::runtime::io::file::makeFileDocumentResolver(dirOf(scenePath)));
+    doc = x3d::codec::parseFile(scenePath, "", {}, loaders.proto, loaders.inlineScene);
   } catch (const std::exception &e) {
     std::fprintf(stderr, "[cpu-raster] parse failed: %s\n", e.what());
     return 1;
@@ -177,6 +181,8 @@ int main(int argc, char **argv) {
   x3d::runtime::Scene &scene = doc.getScene();
   x3d::runtime::X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
+  for (const auto &w : doc.inlineWarnings)
+    std::fprintf(stderr, "[cpu-raster] Inline '%s' not loaded: %s\n", w.inlineDEF.c_str(), w.detail.c_str());
   x3d::runtime::BridgeResult bridge = ctx.buildFrom(scene);
   if (!bridge.ok())
     std::fprintf(stderr, "[cpu-raster] scene bridge: %zu rejected route(s)\n",
@@ -188,20 +194,22 @@ int main(int argc, char **argv) {
   ex::MeshBuildOptions meshOpts;
   meshOpts.fontMetrics = font.metrics;
   // Texture resolver: procedural images and stb-decoded local/fetched bytes.
-  ex::AssetResolver fetch;
-  auto file = x3d::runtime::io::file::makeFileResolver(dirOf(scenePath));
+  const auto file = x3d::runtime::io::file::makeFileResolver(dirOf(scenePath));
 #ifdef X3D_CPURASTER_CURL
-  auto http = x3d::runtime::io::curl::makeHttpResolver();
-  fetch =
-      ex::makeSchemeRouter({{"file", file},
-                            {"http", http},
-                            {"https", http},
-                            {"ftp", x3d::runtime::io::curl::makeFtpResolver()}},
-                           file);
+  const auto http = x3d::runtime::io::curl::makeHttpResolver();
 #endif
+  const ex::AssetResolver fetch = ex::makeSchemeRouter(
+      {{"data", ex::makeDataUrlResolver()},
+#ifdef X3D_CPURASTER_CURL
+       {"http", http},
+       {"https", http},
+       {"ftp", x3d::runtime::io::curl::makeFtpResolver()},
+#endif
+       {"file", file}},
+      file);
   // §31: ShaderPart urls load like textures; a program is valid when its
   // fragment stage compiles in the interpreter (else selection falls through).
-  meshOpts.shaders.resolver = fetch ? fetch : file;
+  meshOpts.shaders.resolver = fetch;
   meshOpts.shaders.validator = cr::interpreterShaderValidator();
   if (animate)
     x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOpts.shaders);

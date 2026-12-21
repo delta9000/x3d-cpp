@@ -79,6 +79,7 @@ at configure time; optional backends that fetch sources do so at configure time.
 | `X3D_CPP_BUILD_STBTT` | OFF | stb_truetype font metrics |
 | `X3D_CPP_BUILD_CURL` | OFF | libcurl HTTP asset resolver (needs libcurl development files) |
 | `X3D_CPP_BUILD_PLMPEG` | OFF | pl_mpeg MovieTexture decoder |
+| `X3D_CPP_BUILD_MPG123` | OFF | MP3 audio decoder (needs a system libmpg123 and pkg-config) |
 | `X3D_CPP_BUILD_DIS` | OFF | open-dis-cpp and asio UDP DIS network backend (fetched) |
 | `X3D_CPP_BUILD_PROJ` | OFF | PROJ GeoProjection backend (needs a system PROJ) |
 | `X3D_CPP_BUILD_PHYSICS` | OFF | Jolt rigid-body physics (fetches Jolt 5.5.0 and applies its vendored patch with `git apply`) |

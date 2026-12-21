@@ -33,6 +33,7 @@ related:
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
 | `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. Lanes beyond an `AudioDestination`'s live capacity carry silence. |
 | `renderAllDestinations(frames, sampleRate, channels, audible)` | Renders the indexed audible destinations and delivers stream blocks in one call. The built-in backend shares each live input block across the outputs. |
+| `renderMix(frames, sampleRate, channels, out)` | Adds every indexed audible destination into one block, for a host with one output. The sum is not limited. |
 | `setAudioInputOpener(opener)` | Opens live input for `StreamAudioSource` and `MicrophoneSource` (see [Live audio](#live-audio)). Setting it reopens every attached source. |
 | `setAudioOutputSink(sink)` | Receives each `StreamAudioDestination` block. |
 | `renderStreams(frames, sampleRate, channels)` | Renders every stream destination at 1 to 32 interleaved channels and passes each block to the sink. |
@@ -290,7 +291,15 @@ Buffer in once it is Ready. A BufferAudioSource refresh tries its selected
 URL first, then falls back to the other entries in order.
 `io::wav::makeWavDecoder()` decodes WAV integer PCM or float samples into separate
 channel planes. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
-program streams.
+program streams. `firstAudioDecoderOf({...})` tries several decoders in order.
+
+`io::mpg123::makeMpg123AudioDecoder()` decodes MP3 with the system libmpg123, an
+optional library that no default build needs. Build it with
+`-DX3D_CPP_BUILD_MPG123=ON` and link `x3d_mpg123`. `x3d run`, `x3d_scene_run` and an
+audio-enabled C ABI session then also play MP3 files. It leaves out the
+encoder padding a LAME header declares, so a loop has no gap, and rejects a file
+whose rate or channel count changes midway or that decodes to more than 2^28 samples
+(about 50 minutes of 44.1 kHz stereo).
 
 | Other field or node | Limit |
 |---|---|

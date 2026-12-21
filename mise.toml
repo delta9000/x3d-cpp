@@ -53,6 +53,14 @@ cmake --build --preset dev --target x3d_proj_geo_swap -j4
 ctest --preset dev -R x3d_proj_geo_swap -V
 """
 
+[tasks.mp3]
+description = "Build and test the optional libmpg123 MP3 AudioDecoder (requires libmpg123-dev)."
+run = """
+cmake --preset dev -DX3D_CPP_BUILD_MPG123=ON
+cmake --build --preset dev --target x3d_mpg123_tests -j4
+ctest --preset dev -R x3d_mpg123_tests -V
+"""
+
 # Cross-toolchain setup: cmake/toolchains/clang-cl-msvc.cmake.
 [tasks.build-msvc]
 description = "Cross-build and run LoadSensor and FileResolver with clang-cl, xwin, and Wine. See cmake/toolchains/clang-cl-msvc.cmake."

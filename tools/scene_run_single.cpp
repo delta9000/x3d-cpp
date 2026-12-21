@@ -1,5 +1,6 @@
 #include "scene_run_detail.hpp"
 
+#include "x3d/import.hpp"
 #include "x3d/session.hpp"
 #include "x3d/nodes/Script.hpp"
 
@@ -12,6 +13,9 @@
 #include "sim_tracer.hpp"
 #ifdef X3D_HAVE_PHYSICS
 #include "JoltBackend.hpp"
+#endif
+#ifdef X3D_HAVE_MPG123
+#include "Mpg123AudioDecoder.hpp"
 #endif
 
 #include <algorithm>
@@ -181,7 +185,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     {
       const auto slash = scenePath.find_last_of("/\\");
       options.baseUrl = slash == std::string::npos ? "." : scenePath.substr(0, slash);
-      options.inlineResolver = x3d::codec::localFileInlineResolver;
+      options.inlineResolver = sdk::meshInlineResolver();
       options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
     }
 #ifdef X3D_HAVE_PHYSICS
@@ -194,12 +198,18 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       sound = std::make_shared<x3d::runtime::SoundSystem>(
           std::make_shared<x3d::runtime::BuiltinDspBackend>());
       sound->setAssetResolver(options.assetResolver);
-      sound->setAudioDecoder(x3d::runtime::io::wav::makeWavDecoder());
+      sound->setAudioDecoder(x3d::runtime::firstAudioDecoderOf({
+          x3d::runtime::io::wav::makeWavDecoder(),
+#ifdef X3D_HAVE_MPG123
+          x3d::runtime::io::mpg123::makeMpg123AudioDecoder(),
+#endif
+      }));
       if (sc.audioVoices) sound->setMaxVoices(*sc.audioVoices);
       options.systems.push_back(sound);
     }
-    session = sdk::RuntimeSession::create(x3d::codec::parseFile(scenePath),
-                                          std::move(options));
+    auto document = x3d::codec::parseFile(scenePath, "", {}, x3d::codec::localFileProtoResolver,
+                                          options.inlineResolver);
+    session = sdk::RuntimeSession::create(std::move(document), std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
     scriptEngine = true;
     sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {

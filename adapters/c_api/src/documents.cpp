@@ -71,12 +71,8 @@ x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler,
                                                    x3d::codec::InlineExternProtos mode) {
   // The loaders hand over urls already resolved against the requesting
   // document. Local reads stay under the top document's directory.
-  auto local = [root = base](const std::string &url, runtime::extract::AssetKind) {
-    const auto relative = std::filesystem::path(url).lexically_relative(root);
-    if (relative.empty()) return runtime::extract::AssetResult::makeFailed();
-    return runtime::io::file::detail::readLocalAsset(relative.generic_string(), root, root);
-  };
-  auto assets = handler ? assetResolverFor(handler, user) : runtime::extract::AssetResolver(local);
+  auto assets = handler ? assetResolverFor(handler, user)
+                        : runtime::io::file::makeFileDocumentResolver(base);
   return runtime::importer::assetResolversWithGltf(std::move(assets), sdk::Encoding::Unknown,
                                                    extensionDecorator(extensions), mode);
 }

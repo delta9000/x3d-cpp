@@ -3,6 +3,9 @@
 #include "SoundSystem.hpp"
 #include "dsp/BuiltinDspBackend.hpp"
 #include "io/wav/WavDecoder.hpp"
+#ifdef X3D_HAVE_MPG123
+#include "Mpg123AudioDecoder.hpp"
+#endif
 
 #include <cmath>
 
@@ -15,7 +18,12 @@ void enableAudio(x3d_session &session, sdk::SessionOptions &options,
   session.sound = std::make_shared<runtime::SoundSystem>(
       std::make_shared<runtime::BuiltinDspBackend>());
   session.sound->setAssetResolver(std::move(resolveAsset));
-  session.sound->setAudioDecoder(runtime::io::wav::makeWavDecoder());
+  session.sound->setAudioDecoder(runtime::firstAudioDecoderOf({
+      runtime::io::wav::makeWavDecoder(),
+#ifdef X3D_HAVE_MPG123
+      runtime::io::mpg123::makeMpg123AudioDecoder(),
+#endif
+  }));
   options.systems.push_back(session.sound);
 }
 
@@ -36,8 +44,8 @@ x3d_status x3d_session_render_audio(x3d_session *pointer, float *out,
     require(bool(session.sound), X3D_ERR_UNSUPPORTED, "session was created without audio");
     SessionOperation operation(session);
     std::vector<float> samples;
-    session.sound->renderChannels(static_cast<int>(frames), sample_rate,
-                                  static_cast<int>(channels), samples);
+    session.sound->renderMix(static_cast<int>(frames), sample_rate, static_cast<int>(channels),
+                             samples);
     if (samples.empty())
       std::fill_n(out, frames * channels, 0.0f);
     else

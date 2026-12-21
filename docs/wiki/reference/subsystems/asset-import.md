@@ -289,8 +289,10 @@ disk and nothing is read from the file system:
 | `data:` model | Decoded in place; its relative uris resolve against the including document's directory. 3D Tiles hands embedded b3dm and i3dm GLBs over this way. |
 
 The loader keeps its own url stack, so a document that includes itself is
-rejected as an Inline cycle. The C ABI uses it whenever the host passes an
-`x3d_resource_handler`.
+rejected as an Inline cycle. The C ABI uses it for every document, and
+`x3d_cpu_raster` for the scene it draws. `io::file::makeFileDocumentResolver(root)`
+is its `assets` for local files, and `extract::makeDataUrlResolver()` hands the
+embedded images to a texture decoder. `x3d_scene_run` uses `sdk::meshInlineResolver`.
 
 ## Tests
 

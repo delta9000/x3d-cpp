@@ -181,6 +181,16 @@ void SoundSystem::renderAllDestinations(int frames, float sampleRate, int channe
   renderDestinationBatch(frames, sampleRate, channels, &audible);
 }
 
+void SoundSystem::renderMix(int frames, float sampleRate, int channels, std::vector<float> &out) {
+  std::vector<std::vector<float>> blocks;
+  renderDestinationBatch(frames, sampleRate, channels, &blocks);
+  out.clear();
+  for (const auto &block : blocks) {
+    if (out.size() < block.size()) out.resize(block.size(), 0.0f);
+    for (std::size_t i = 0; i < block.size(); ++i) out[i] += block[i];
+  }
+}
+
 std::size_t SoundSystem::streamDestinationCount() const { return streamDestinations_.size(); }
 
 std::string SoundSystem::mediaDeviceID(std::size_t destIndex) const {

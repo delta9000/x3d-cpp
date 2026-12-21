@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -29,6 +30,15 @@ struct DecodedAudio {
 };
 
 using AudioDecoder = std::function<DecodedAudio(const std::vector<std::uint8_t> &bytes)>;
+
+/// Tries each decoder in order and returns the first successful result.
+inline AudioDecoder firstAudioDecoderOf(std::vector<AudioDecoder> decoders) {
+  return [decoders = std::move(decoders)](const std::vector<std::uint8_t> &bytes) {
+    for (const AudioDecoder &decode : decoders)
+      if (DecodedAudio audio = decode(bytes); audio.ok) return audio;
+    return DecodedAudio{};
+  };
+}
 
 } // namespace x3d::runtime
 

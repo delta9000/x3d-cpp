@@ -79,6 +79,19 @@ function(_x3d_c_link_ext)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_ext)
 
+# X3D_CPP_BUILD_MPG123 lets an audio-enabled session play MP3 files.
+function(_x3d_c_link_mpg123)
+    if(TARGET x3d_mpg123)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3d_mpg123)
+                target_compile_definitions(${_target} PRIVATE X3D_HAVE_MPG123=1)
+            endif()
+        endforeach()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_mpg123)
+
 # x3d_get_build_info reports Draco when the glTF importer links the decoder.
 function(_x3d_c_report_draco)
     if(TARGET x3d_draco_decoder)

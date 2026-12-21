@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <string>
 
 TEST_SUITE_BEGIN("c_api_audio");
 
@@ -65,6 +66,42 @@ TEST_CASE("C API pulls stereo audio at the current scene time") {
   CHECK(next[0] == doctest::Approx(expected));
   CHECK(next[1] == doctest::Approx(expected));
   CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API audio mixes every Sound in the scene") {
+  const auto rms = [](const char *sounds) {
+    const std::string xml = std::string("<X3D version='4.1' profile='Full'><Scene>"
+                                        "<Viewpoint position='0 0 0'/>") + sounds + "</Scene></X3D>";
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.enable_audio = 1;
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_tick(session, 0.0) == X3D_OK);
+    REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
+    std::array<float, 2048> block{};
+    REQUIRE(x3d_session_render_audio(session, block.data(), 1024, 2, 8000) == X3D_OK);
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+    double energy = 0;
+    for (const float sample : block) energy += double(sample) * sample;
+    return std::sqrt(energy / block.size());
+  };
+#define X3D_TEST_SOUND(where, hz)                                                                \
+  "<Sound location='" where "'><OscillatorSource containerField='children' frequency='" hz       \
+  "' startTime='0.1'/></Sound>"
+  const double far = rms(X3D_TEST_SOUND("9000 0 0", "250"));
+  const double low = rms(X3D_TEST_SOUND("0 0 0", "250"));
+  const double high = rms(X3D_TEST_SOUND("0 0 0", "500"));
+  CHECK(far == 0.0);
+  REQUIRE(low > 0.1);
+  // The first Sound is out of range; the later ones still play.
+  CHECK(rms(X3D_TEST_SOUND("9000 0 0", "250") X3D_TEST_SOUND("0 0 0", "250")) == doctest::Approx(low));
+  // Tones of different frequency add in power.
+  CHECK(rms(X3D_TEST_SOUND("0 0 0", "250") X3D_TEST_SOUND("0 0 0", "500")) ==
+        doctest::Approx(std::hypot(low, high)).epsilon(0.02));
+#undef X3D_TEST_SOUND
 }
 
 TEST_CASE("C API audio opt-in and pull argument checks") {
