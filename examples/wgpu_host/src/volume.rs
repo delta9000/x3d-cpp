@@ -159,7 +159,7 @@ impl Volume {
                 out(|p| x3d_session_item_volume(s.raw, id, p))?,
                 x3d_volume_free,
             );
-            let d = out(|p| x3d_volume_view(h.0, p))?;
+            let d = sized(|p, n| x3d_volume_view(h.0, p, n))?;
             let max = g.device.limits().max_storage_buffer_binding_size as usize;
             ensure!(
                 d.texture_count <= max / 32
@@ -169,7 +169,7 @@ impl Volume {
             );
             let mut styles = Vec::new();
             for i in 0..d.total_style_count {
-                styles.push(out(|p| x3d_volume_style(h.0, i, p))?);
+                styles.push(sized(|p, n| x3d_volume_style_at(h.0, i, p, n))?);
             }
             let mut v = Self {
                 dims: d.dimensions,
@@ -185,7 +185,7 @@ impl Volume {
             let mut count = 0usize;
             let mut layers = 0;
             for i in 0..d.texture_count {
-                let t = out(|p| x3d_volume_texture(h.0, i, p))?;
+                let t = sized(|p, n| x3d_volume_texture_at(h.0, i, p, n))?;
                 let im = image(s, &t, g.device.limits().max_texture_dimension_2d);
                 if let Some(im) = &im {
                     tex.push([im.w, im.h, im.d, count as _, im.components, 0, 0, 0]);

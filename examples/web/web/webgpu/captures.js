@@ -1,4 +1,3 @@
-import { C } from '../x3d_c.js';
 import { FULLSCREEN_VS } from './background.js';
 
 const CAPTURE_WGSL = FULLSCREEN_VS + /* wgsl */`
@@ -41,14 +40,11 @@ export const captureMethods = {
       br._check(b.fn.x3d_session_rendered_texture_environment(br.session, index, out));
       const ep = b.u32(out);
       try {
-        const d = a.struct('x3d_environment_data'), fd = a.struct('x3d_texture_data');
-        br._check(b.fn.x3d_environment_view(ep, d));
-        const e = b.read('x3d_environment_data', d);
+        const e = br._read('x3d_environment_data', b.fn.x3d_environment_view, ep);
         const floats = (p, n) => M.HEAPF32.slice(p >> 2, (p >> 2) + n);
         const faces = Array.from({ length: 6 }, (_, i) => {
-          if (b.fn.x3d_environment_face(ep, i, fd) !== C.X3D_OK) return null;
-          const t = b.read('x3d_texture_data', fd);
-          return { width: t.width, height: t.height, repeatS: t.repeat_s, repeatT: t.repeat_t,
+          const [, t] = b.fill('x3d_texture_data', b.fn.x3d_environment_face, ep, i);
+          return t && { width: t.width, height: t.height, repeatS: t.repeat_s, repeatT: t.repeat_t,
             urls: Array.from({ length: t.url_count }, (_, k) => b.xstr(b.read('x3d_string', t.urls + k * 8))),
             baseURL: b.str(t.base_url), rgba: t.rgba ? M.HEAPU8.slice(t.rgba, t.rgba + t.width * t.height * 4) : null };
         });
@@ -77,11 +73,11 @@ export const captureMethods = {
       if (t.render) this.pendingCaptures.add(t.target);
     };
     b.scoped(a => {
-      const count = a.out(), td = a.struct('x3d_rendered_texture_data');
+      const count = a.out();
       br._check(b.fn.x3d_session_rendered_texture_count(br.session, count));
       for (let i = 0; i < b.u32(count); i++) {
-        br._check(b.fn.x3d_session_rendered_texture(br.session, i, td));
-        const t = b.read('x3d_rendered_texture_data', td);
+        const t = br._read('x3d_rendered_texture_data', b.fn.x3d_session_rendered_texture_at, br.session, i);
+        t.camera = br._read('x3d_camera_data', b.fn.x3d_session_rendered_texture_camera, br.session, i);
         keep(t);
         if (t.render) {
           t.env = this._captureEnvironment(i);
@@ -94,10 +90,9 @@ export const captureMethods = {
       const maps = b.u32(out);
       try {
         br._check(b.fn.x3d_generated_cube_maps_count(maps, count));
-        const cd = a.struct('x3d_generated_cube_map_data'), got = a.out();
+        const got = a.out();
         for (let i = 0; i < b.u32(count); i++) {
-          br._check(b.fn.x3d_generated_cube_maps_get(maps, i, cd));
-          const cube = b.read('x3d_generated_cube_map_data', cd);
+          const cube = br._read('x3d_generated_cube_map_data', b.fn.x3d_generated_cube_maps_at, maps, i);
           const ids = a.bytes(cube.user_count * 4);
           br._check(b.fn.x3d_generated_cube_maps_users(maps, i, ids, cube.user_count, got));
           cube.users = new Set(br.M.HEAPU32.subarray(ids >> 2, (ids >> 2) + b.u32(got)));

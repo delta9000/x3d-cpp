@@ -71,6 +71,9 @@ def layout_of(t, ptr):
     if b in structs: return (struct_layout(b)['size'], struct_layout(b)['align'], 'struct:' + b)
     raise SystemExit(f'unknown type {t}')
 
+# The view index macro is the one constant hosts pass that is not an enum.
+enums['X3D_VIEW_NONE'] = int(re.search(r'#define\s+X3D_VIEW_NONE\s+(\w+?)u\b', hdr).group(1), 0)
+
 layouts = {}
 def struct_layout(name):
     if name in layouts: return layouts[name]
@@ -194,10 +197,16 @@ export function bind(M) {
     };
     try { return f(a); } finally { for (const p of owned) M._free(p); }
   }
+  /** Call `f(...args, out, size)` with a zeroed `name` for the library to fill:
+   *  [status, the struct], or [status, null] on failure. */
+  const fill = (name, f, ...args) => scoped(a => {
+    const p = a.struct(name), status = f(...args, p, STRUCTS[name].size);
+    return [status, status === C.X3D_OK ? read(name, p) : null];
+  });
   const u32 = p => M.HEAPU32[p >> 2];
   const str = p => p ? M.UTF8ToString(p) : '';
   const xstr = (o) => o.data ? M.UTF8ToString(o.data, o.size) : '';
-  return {fn, read, write, alloc, scoped, u32, str, xstr, M};
+  return {fn, read, write, alloc, scoped, fill, u32, str, xstr, M};
 }
 ''')
 (out / 'x3d_c.js').write_text('\n'.join(js))

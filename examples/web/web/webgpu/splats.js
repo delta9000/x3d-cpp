@@ -383,10 +383,9 @@ export const splatMethods = {
     const sp = b.scoped(a => {
       const out = a.out();
       br._check(b.fn.x3d_session_item_splats(br.session, id, out));
-      const h = b.u32(out), s = a.struct('x3d_splat_data');
+      const h = b.u32(out);
       try {
-        br._check(b.fn.x3d_splats_view(h, s));
-        const d = b.read('x3d_splat_data', s), n = d.count, per = (d.sh_degree + 1) ** 2;
+        const d = br._read('x3d_splat_data', b.fn.x3d_splats_view, h), n = d.count, per = (d.sh_degree + 1) ** 2;
         const f = (p, k) => p ? M.HEAPF32.slice(p >> 2, (p >> 2) + n * k) : new Float32Array(n * k);
         return { count: n, scales: f(d.scales, 3), rotations: f(d.rotations, 4), opacities: f(d.opacities, 1),
           degree: d.sh_degree, per, sh: f(d.sh, 3 * per), linear: !!d.linear_color };
@@ -394,7 +393,7 @@ export const splatMethods = {
     });
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < centres.length; i++) { lo[i % 3] = Math.min(lo[i % 3], centres[i]); hi[i % 3] = Math.max(hi[i % 3], centres[i]); }
-    const item = { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer, target: info.target,
+    const item = { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer, target: info.render_target,
       viewport: Array.from(info.viewport), tex: { texSlots: [] } };
     if (this.options.splatLod) prepareTree(this, item);
     return item;

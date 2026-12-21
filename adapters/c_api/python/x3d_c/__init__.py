@@ -12,7 +12,7 @@ from typing import Callable, Sequence
 from . import _fields
 from . import _layout as abi
 from ._fields import Image
-from ._layout import ResourceKind, ResourceStatus, X3D_C_API_VERSION
+from ._layout import PickSource, ResourceKind, ResourceStatus, X3D_C_API_VERSION
 from ._native import open_library
 
 PENDING = ResourceStatus.PENDING
@@ -79,6 +79,15 @@ class ViewEye:
 
 
 @dataclass(frozen=True)
+class View:
+    """One view the host draws. Without an eye, a perspective matrix gives its own centre."""
+    world_to_clip: Sequence[float]         # Column-major.
+    eye: ViewEye | None = None
+    pixels: tuple[int, int] | None = None  # Width and height; None when unknown.
+    zero_to_one: bool = False              # Clip depth 0..w, else -w..w.
+
+
+@dataclass(frozen=True)
 class PickHit:
     item_id: int | None
     distance: float
@@ -126,6 +135,11 @@ def _unsigned(value, ctype=C.c_size_t):
     return value
 
 
+def _view(value):
+    """A registered view's index, or X3D_VIEW_NONE for the tracked viewer."""
+    return abi.X3D_VIEW_NONE if value is None else _unsigned(value, C.c_uint32)
+
+
 def _vector(values, count, component=C.c_double):
     if len(values) != count:
         raise ValueError(f"expected {count} components")
@@ -143,13 +157,13 @@ def _cstring(value):
 
 
 class _Resolver:
-    def __init__(self, resolve):
+    def __init__(self, lib, resolve):
+        self.lib = lib
         self.resolve = resolve
-        self.buffer = None
         self.error = None
         self.active = False
 
-    def fetch(self, user, url, kind, data, size):
+    def fetch(self, user, url, kind, reply):
         self.active = True
         try:
             if self.error is not None:
@@ -161,16 +175,24 @@ class _Resolver:
                 return ResourceStatus.FAILED
             if not isinstance(result, bytes):
                 raise TypeError("resolver must return bytes, None, or PENDING")
-            # C copies these bytes after this callback returns, before its next request.
-            self.buffer = C.c_char_p(result)
-            data[0] = C.cast(self.buffer, C.c_void_p)
-            size[0] = len(result)
-            return ResourceStatus.READY
+            status = self.lib.x3d_resource_reply_data(reply, *_bytes(result))
+            # The library reports bytes past a limit from the call that asked for them.
+            return ResourceStatus.FAILED if status else ResourceStatus.READY
         except BaseException as exc:
             self.error = exc
             return ResourceStatus.FAILED
         finally:
             self.active = False
+
+
+def _bytes(source):
+    """`source` as the uint8_t pointer and size the C calls take."""
+    if isinstance(source, str):
+        source = source.encode("utf-8")
+    if not isinstance(source, bytes):
+        raise TypeError("source must be str or bytes")
+    # The cast pointer holds the c_char_p, which holds the bytes.
+    return C.cast(C.c_char_p(source), C.POINTER(C.c_uint8)), len(source)
 
 
 class Library:
@@ -186,21 +208,22 @@ class Library:
         """Load from disk. The optional resolver serves subsequent session requests."""
         session = Session(self._lib, resolver)
         doc = C.c_void_p()
-        status = self._lib.x3d_doc_load_file(_cstring(os.fsencode(path)), C.byref(doc))
+        status = self._lib.x3d_doc_load_file(_cstring(os.fsencode(path)), None, C.byref(doc))
         return session._finish_load(doc, status)
 
     def load_string(self, source: str | bytes, *, base_dir: str | os.PathLike | None = None,
                     resolver: Resolver | None = None) -> Session:
         """Auto-detect the encoding. Use the resolver during both load and ticks."""
-        if isinstance(source, str):
-            source = source.encode("utf-8")
-        if not isinstance(source, bytes):
-            raise TypeError("source must be str or bytes")
-        base = None if base_dir is None else _cstring(os.fsencode(base_dir))
+        data, size = _bytes(source)
         session = Session(self._lib, resolver)
+        options = abi.x3d_load_options()
+        options.struct_size = C.sizeof(options)
+        if base_dir is not None:
+            base = C.c_char_p(_cstring(os.fsencode(base_dir)))
+            options.base_dir = C.cast(base, C.POINTER(C.c_char))
+        options.resource_handler = session._callbacks[0]
         doc = C.c_void_p()
-        status = self._lib.x3d_doc_load_memory_with_resources(
-            source, len(source), 0, base, session._callbacks[0], None, C.byref(doc))
+        status = self._lib.x3d_doc_load_memory(data, size, C.byref(options), C.byref(doc))
         return session._finish_load(doc, status)
 
     def load_tileset(self, source: str | bytes, document_uri: str, *, resolver: Resolver,
@@ -209,10 +232,7 @@ class Library:
         """Resolve tile bytes with resolver and model urls with inline_resolver (or resolver without one).
 
         glTF and GLB models, embedded ones included, are imported by the adapter."""
-        if isinstance(source, str):
-            source = source.encode("utf-8")
-        if not isinstance(source, bytes):
-            raise TypeError("source must be str or bytes")
+        data, size = _bytes(source)
         tiles = Tileset(self._lib, self._lib.x3d_tileset_destroy, resolver, inline_resolver)
         options = abi.x3d_tileset_options()
         options.struct_size = C.sizeof(options)
@@ -223,7 +243,7 @@ class Library:
         for member in fields(TileLimits):
             setattr(options, member.name, _unsigned(getattr(limits, member.name)))
         tiles._check(self._lib.x3d_tileset_create(
-            source, len(source), _cstring(document_uri.encode("utf-8")), C.byref(options),
+            data, size, _cstring(document_uri.encode("utf-8")), C.byref(options),
             C.byref(tiles._ptr)))
         return tiles
 
@@ -233,14 +253,13 @@ class _Handle:
         self._lib = lib
         self._release = release
         self._ptr = C.c_void_p()
-        self._resolvers = tuple(_Resolver(fn) for fn in resolvers)
+        self._resolvers = tuple(_Resolver(lib, fn) for fn in resolvers)
         self._callbacks = tuple(abi.ResourceHandler(r.fetch) if r.resolve is not None
                                 else abi.ResourceHandler() for r in self._resolvers)
 
     def _check(self, status):
         error = None
         for resolver in self._resolvers:
-            resolver.buffer = None
             if error is None:
                 error = resolver.error
             resolver.error = None
@@ -303,14 +322,14 @@ class Session(_Handle):
             options = abi.x3d_session_options()
             options.struct_size = C.sizeof(options)
             options.resource_handler = self._callbacks[0]
-            self._check(self._lib.x3d_session_create_with_options(
+            self._check(self._lib.x3d_session_create(
                 C.byref(doc), C.byref(options), C.byref(self._ptr)))
             return self
         except BaseException:
             self.close()
             raise
         finally:
-            # create consumes and clears doc after argument checks.
+            # create clears doc once it consumes it; a refused call leaves it to free.
             self._lib.x3d_doc_free(doc)
 
     @property
@@ -321,45 +340,26 @@ class Session(_Handle):
     def tick(self, now_seconds: float):
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
 
-    def set_view_volumes(self, matrices: Sequence[Sequence[float]],
-                         eyes: Sequence[ViewEye] | None = None, *,
-                         zero_to_one: bool = False,
-                         pixels: Sequence[tuple[int, int]] | None = None):
-        """Replace up to 16 column-major world-to-clip matrices before ticking."""
-        count = len(matrices)
-        if count > 16:
-            raise ValueError("at most 16 view volumes")
-        data = (C.c_float * (16 * count))()
-        for i, matrix in enumerate(matrices):
-            data[i*16:(i+1)*16] = _vector(matrix, 16, C.c_float)
-        native = sizes = None
-        if eyes is not None:
-            if len(eyes) != count:
-                raise ValueError("expected one eye per view volume")
-            native = (abi.x3d_view_eye * count)()
-            for src, dst in zip(eyes, native):
-                dst.position = _vector(src.position, 3, C.c_float)
-                dst.up = _vector(src.up, 3, C.c_float)
-        if pixels is not None:
-            if len(pixels) != count:
-                raise ValueError("expected one pixel size per view volume")
-            sizes = (C.c_int32 * (2 * count))()
-            for i, (w, h) in enumerate(pixels):
-                if not (0 < w < 2**31 and 0 < h < 2**31):
-                    raise ValueError("invalid pixel dimensions")
-                sizes[2*i:2*i+2] = w, h
-        self._check(self._lib.x3d_session_set_view_volumes_ex(
-            self._handle, data, native, sizes, count, int(zero_to_one)))
+    def set_views(self, views: Sequence[View]):
+        """Replace the registered views, at most 16, before ticking. An empty sequence clears them."""
+        native = (abi.x3d_view * len(views))()
+        for src, dst in zip(views, native):
+            dst.struct_size = C.sizeof(dst)
+            dst.clip_depth = int(src.zero_to_one)
+            dst.world_to_clip = _vector(src.world_to_clip, 16, C.c_float)
+            if src.eye is not None:
+                dst.has_eye = 1
+                dst.eye.position = _vector(src.eye.position, 3, C.c_float)
+                dst.eye.up = _vector(src.eye.up, 3, C.c_float)
+            if src.pixels is not None:
+                dst.width, dst.height = (_unsigned(n, C.c_uint32) for n in src.pixels)
+        self._check(self._lib.x3d_session_set_views(self._handle, native, len(native)))
 
     def snapshot(self, view: int | None = None) -> RenderChanges:
-        if view is not None:
-            return self._changes(self._lib.x3d_session_snapshot_view, _unsigned(view, C.c_uint32))
-        return self._changes(self._lib.x3d_session_snapshot)
+        return self._changes(self._lib.x3d_session_snapshot, view)
 
     def delta(self, view: int | None = None) -> RenderChanges:
-        if view is not None:
-            return self._changes(self._lib.x3d_session_delta_view, _unsigned(view, C.c_uint32))
-        return self._changes(self._lib.x3d_session_delta)
+        return self._changes(self._lib.x3d_session_delta, view)
 
     def item_transform(self, item: int) -> tuple[float, ...]:
         """Column-major world matrix from the latest snapshot or delta."""
@@ -375,7 +375,7 @@ class Session(_Handle):
             self._check(self._lib.x3d_session_item_mesh(
                 self._handle, _unsigned(item, C.c_uint32), C.byref(mesh)))
             data = abi.x3d_mesh_data()
-            self._check(self._lib.x3d_mesh_view(mesh, C.byref(data)))
+            self._check(self._lib.x3d_mesh_view(mesh, C.byref(data), C.sizeof(data)))
             n = data.vertex_count
 
             def floats(pointer, width):
@@ -403,7 +403,7 @@ class Session(_Handle):
             self._check(self._lib.x3d_session_item_material(
                 self._handle, _unsigned(item, C.c_uint32), C.byref(material)))
             data = abi.x3d_material_data()
-            self._check(self._lib.x3d_material_view(material, C.byref(data)))
+            self._check(self._lib.x3d_material_view(material, C.byref(data), C.sizeof(data)))
             return Material(**{name: _material_value(getattr(data, name))
                                for name, _ in data._fields_})
         finally:
@@ -411,41 +411,40 @@ class Session(_Handle):
 
     def pick(self, origin, direction, view: int | None = None) -> PickHit | None:
         """Nearest hit on a world ray. An indexed ray tests the navigation layer."""
-        ray = abi.x3d_ray(_vector(origin, 3, C.c_float), _vector(direction, 3, C.c_float))
-        if view is None:
-            return self._nearest(self._lib.x3d_session_pick, C.byref(ray))
-        return self._nearest(self._lib.x3d_session_pick_view,
-                             _unsigned(view, C.c_uint32), C.byref(ray))
+        query = abi.x3d_pick_query(source=PickSource.RAY)
+        query.ray = abi.x3d_ray(_vector(origin, 3, C.c_float), _vector(direction, 3, C.c_float))
+        return self._nearest(view, query)
 
     def pick_pixel(self, view: int, x: float, y: float) -> PickHit | None:
         """Nearest hit through a lower-left pixel of a registered view."""
-        return self._nearest(self._lib.x3d_session_pick_pixel, _unsigned(view, C.c_uint32), x, y)
+        return self._nearest(view, abi.x3d_pick_query(source=PickSource.PIXEL, x=x, y=y))
 
-    def _nearest(self, query, *args):
+    def _nearest(self, view, query):
+        query.struct_size = C.sizeof(query)
         hit = abi.x3d_pick_hit()
         count = C.c_size_t()
-        self._check(query(self._handle, *args, C.byref(hit), 1, C.byref(count)))
+        self._check(self._lib.x3d_session_pick(
+            self._handle, _view(view), C.byref(query), C.byref(hit), C.sizeof(hit), 1,
+            C.byref(count)))
         if not count.value:
             return None
         item = None if hit.item_id == 0xffffffff else hit.item_id
         return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal))
 
-    def _changes(self, extract, *args):
+    def _changes(self, extract, view):
         delta = C.c_void_p()
         try:
-            self._check(extract(self._handle, *args, C.byref(delta)))
-            view = abi.x3d_render_changes()
-            self._check(self._lib.x3d_delta_view(delta, C.byref(view)))
-            truncated = C.c_uint8()
-            self._check(self._lib.x3d_delta_truncated(delta, C.byref(truncated)))
+            self._check(extract(self._handle, _view(view), C.byref(delta)))
+            data = abi.x3d_render_changes()
+            self._check(self._lib.x3d_delta_view(delta, C.byref(data), C.sizeof(data)))
             changes = {}
-            for name, kind in view._fields_:
-                value = getattr(view, name)
+            for name, kind in data._fields_:
+                value = getattr(data, name)
                 if kind is abi.x3d_item_ids:
                     changes[name] = tuple(value.data[:value.count]) if value.count else ()
                 else:
                     changes[name] = bool(value)
-            return RenderChanges(**changes, truncated=bool(truncated.value))
+            return RenderChanges(**changes)
         finally:
             self._lib.x3d_delta_free(delta)
 
@@ -473,14 +472,14 @@ class Session(_Handle):
         node = self._node(def_name)
         name = _cstring(field.encode("utf-8"))
         desc = abi.x3d_field_desc()
-        self._check(self._lib.x3d_session_find_field(self._handle, node, name, C.byref(desc)))
+        self._check(self._lib.x3d_session_find_field(self._handle, node, name, C.byref(desc), C.sizeof(desc)))
         encoded = _fields.encode(desc.type, value)
         self._check(self._lib.x3d_session_set_field(self._handle, node, name, C.byref(encoded)))
 
     def item_metadata(self, item: int) -> tuple[Metadata, ...]:
         """Metadata along a live item's path, from the outermost group to the shape."""
         return self._metadata(_unsigned(item, C.c_uint32), self._lib.x3d_session_item_metadata_count,
-                              self._lib.x3d_session_item_metadata_get)
+                              self._lib.x3d_session_item_metadata_at)
 
     def _metadata(self, parent, count, get):
         n = C.c_size_t()
@@ -517,7 +516,7 @@ class Metadata:
     def children(self) -> tuple[Metadata, ...]:
         lib = self._session._lib
         return self._session._metadata(self._node, lib.x3d_session_metadata_count,
-                                       lib.x3d_session_metadata_get)
+                                       lib.x3d_session_metadata_at)
 
     def __getitem__(self, name: str) -> Metadata:
         for child in self.children:
@@ -574,7 +573,7 @@ class TileSelection(_Handle):
         errors = []
         for i in range(count.value):
             message = abi.x3d_string()
-            self._check(self._lib.x3d_tile_selection_error(self._handle, i, C.byref(message)))
+            self._check(self._lib.x3d_tile_selection_error_at(self._handle, i, C.byref(message)))
             errors.append(_text(message))
         return tuple(errors)
 
@@ -585,7 +584,8 @@ class TileSelection(_Handle):
         contents = []
         for i in range(count.value):
             info = abi.x3d_tile_content()
-            self._check(self._lib.x3d_tile_selection_get(self._handle, i, C.byref(info)))
+            self._check(self._lib.x3d_tile_selection_at(self._handle, i, C.byref(info),
+                                                             C.sizeof(info)))
             contents.append(TileContent(_text(info.tileset_uri), _text(info.uri),
                                         info.group if info.has_group else None,
                                         info.placement_count, self, i))
@@ -607,7 +607,7 @@ class TileContent:
         matrix = (C.c_double * 16)()
         result = []
         for i in range(self.placement_count):
-            selection._check(selection._lib.x3d_tile_selection_placement(
+            selection._check(selection._lib.x3d_tile_selection_placement_at(
                 selection._handle, self._index, i, matrix))
             result.append(tuple(matrix))
         return tuple(result)

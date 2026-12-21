@@ -2,7 +2,7 @@
 title: Use x3d-cpp from C
 summary: Link a C99 program to the C adapter, extract a mesh from an in-memory scene, and edit and save a document.
 tags: [how-to, c-api, sdk]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - ../reference/c-api/index.md
 ---
@@ -36,7 +36,7 @@ In a new application directory, save this as `main.c`.
 
 int main(void)
 {
-    static const char xml[] =
+    static const uint8_t xml[] =
         "<X3D version='4.0' profile='Interchange'>"
         "<Scene><Shape><Box/></Shape></Scene></X3D>";
     x3d_doc *doc = NULL;
@@ -47,17 +47,17 @@ int main(void)
     x3d_mesh_data data;
     int result = 1;
 
-    if (x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, NULL, &doc) ||
-        x3d_session_create(&doc, &session) ||
-        x3d_session_snapshot(session, &snapshot) ||
-        x3d_delta_view(snapshot, &changes))
+    if (x3d_doc_load_memory(xml, sizeof xml - 1, NULL, &doc) ||
+        x3d_session_create(&doc, NULL, &session) ||
+        x3d_session_snapshot(session, X3D_VIEW_NONE, &snapshot) ||
+        x3d_delta_view(snapshot, &changes, sizeof changes))
         goto error;
     if (changes.added.count == 0) {
         fputs("The scene has no render items.\n", stderr);
         goto done;
     }
     if (x3d_session_item_mesh(session, changes.added.data[0], &mesh) ||
-        x3d_mesh_view(mesh, &data))
+        x3d_mesh_view(mesh, &data, sizeof data))
         goto error;
 
     printf("Box has %zu vertices and %zu indices.\n", data.vertex_count, data.index_count);
@@ -113,8 +113,11 @@ Create the session with options to install pointing-device sensors, Anchors,
 key-device sensors and navigation:
 
 ```c
-x3d_session_options options = { sizeof options, 1, on_anchor, app };
-x3d_session_create_with_options(&doc, &options, &session);
+x3d_session_options options = { sizeof options };
+options.interaction = X3D_INTERACTION_ALL;
+options.anchor_handler = on_anchor;
+options.anchor_user = app;
+x3d_session_create(&doc, &options, &session);
 ```
 
 Before each tick, pass the pointer with `x3d_session_set_pointer` (the
@@ -124,10 +127,10 @@ button press and release as it happens so a click shorter than a frame is
 queued, and held arrow keys with `x3d_session_set_nav_key`. Map the wheel to `x3d_session_nav_zoom`, a
 secondary-button drag to `x3d_session_nav_pan`, and View All and Home commands
 to `x3d_session_nav_view_all` and `x3d_session_nav_reset`. Fill a viewpoint
-menu from `x3d_session_viewpoint`, nest it under the groups
-`x3d_session_viewpoint_group` reports and leave out entries whose groups are
-hidden or out of range, and bind with `x3d_session_bind_viewpoint`. `on_anchor` receives Anchor urls that leave
-the scene; load them after the tick returns. Read the camera from
+menu from `x3d_session_viewpoint_at`, nest it under the groups
+`x3d_session_viewpoint_group_at` reports and leave out entries whose groups are
+hidden or out of range, and bind with `x3d_session_bind_viewpoint`. `on_anchor` receives each Anchor url that leaves
+the scene; return `X3D_RESOURCE_READY` to accept it and load it after the tick returns. Read the camera from
 `x3d_session_camera` after each tick, and the clip and mode details from
 `x3d_session_navigation`.
 
@@ -152,7 +155,7 @@ x3d_buffer_free(&xml);
 ```
 
 A NULL parent names the scene's root nodes. `x3d_doc_child_count` and
-`x3d_doc_child` walk the scene, and `x3d_doc_add_route` and
+`x3d_doc_child_at` walk the scene, and `x3d_doc_add_route` and
 `x3d_doc_remove_route` change its ROUTEs. The
 [C API reference](../reference/c-api/documents.md#editing-a-document) lists the checks
 each call makes.

@@ -108,13 +108,13 @@ export const lightingMethods = {
       const pp = b.u32(out);
       try {
         const cnt = a.out(); br._check(b.fn.x3d_projectors_count(pp, cnt));
-        const n = Math.min(MAX_PROJECTORS, b.u32(cnt)), pd = a.struct('x3d_projector_data'), td = a.struct('x3d_texture_data'), list = [];
+        const n = Math.min(MAX_PROJECTORS, b.u32(cnt)), list = [];
         for (let i = 0; i < n; i++) {
-          br._check(b.fn.x3d_projectors_get(pp, i, pd));
-          const P = b.read('x3d_projector_data', pd);
+          const P = br._read('x3d_projector_data', b.fn.x3d_projectors_at, pp, i);
           let img = null;
-          if (b.fn.x3d_projectors_texture(pp, i, td) === C.X3D_OK) {
-            const t = b.read('x3d_texture_data', td), bytes = t.width * t.height * 4;
+          const [, t] = b.fill('x3d_texture_data', b.fn.x3d_projectors_texture, pp, i);
+          if (t) {
+            const bytes = t.width * t.height * 4;
             img = { urls: Array.from({ length: t.url_count }, (_, k) => b.xstr(b.read('x3d_string', t.urls + k * 8))), base: b.str(t.base_url),
               width: t.width, height: t.height, rgba: t.rgba && bytes && t.depth <= 1 ? M.HEAPU8.slice(t.rgba, t.rgba + bytes) : null,
               wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)], mag: t.mag_filter, border: t.border_color };

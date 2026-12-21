@@ -78,8 +78,7 @@ FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const 
 }
 
 x3d_field_desc describe(const x3d_session &session, const FieldInfo &field) {
-  session.fieldName = field.x3dName;
-  return {session.fieldName.c_str(), x3d::c_api::typeTag(field), accessOf(field.access)};
+  return {session.text.name(field.x3dName).c_str(), x3d::c_api::typeTag(field), accessOf(field.access)};
 }
 
 x3d_status queueInput(x3d_session *pointer, const x3d_node *handle, const char *name,
@@ -215,8 +214,7 @@ x3d_status x3d_session_node_type(const x3d_session *pointer, const x3d_node *han
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
-    session.nodeType = std::string(node->nodeTypeName());
-    result = {session.nodeType.data(), session.nodeType.size()};
+    result = viewOf(session.text.name(node->nodeTypeName()));
   });
 }
 
@@ -229,10 +227,9 @@ x3d_status x3d_session_field_count(const x3d_session *pointer, const x3d_node *h
   });
 }
 
-x3d_status x3d_session_field_desc(const x3d_session *pointer, const x3d_node *handle, size_t index,
-                                  x3d_field_desc *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_field_at(const x3d_session *pointer, const x3d_node *handle, size_t index,
+                                  x3d_field_desc *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
     const auto fields = runtime::scene_info::fields(session.runtime->context(), &session.runtime->scene(), *node);
@@ -242,9 +239,8 @@ x3d_status x3d_session_field_desc(const x3d_session *pointer, const x3d_node *ha
 }
 
 x3d_status x3d_session_find_field(const x3d_session *pointer, const x3d_node *handle, const char *field,
-                                  x3d_field_desc *out) {
-  return boundary([&] {
-    auto &result = output(out);
+                                  x3d_field_desc *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
     result = describe(session, findField(session, *node, field));

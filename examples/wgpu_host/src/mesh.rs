@@ -34,7 +34,7 @@ impl Skin {
             }
             check(status)?;
             let skin = Owned(raw, x3d_skin_free);
-            let d = out(|p| x3d_skin_view(skin.0, p))?;
+            let d = sized(|p, n| x3d_skin_view(skin.0, p, n))?;
             let (v, n, k, j) = (
                 d.vertex_count,
                 d.source_count,
@@ -167,7 +167,7 @@ impl Mesh {
                 })?,
                 x3d_mesh_free,
             );
-            let m = out(|p| x3d_mesh_view(mesh.0, p))?;
+            let m = sized(|p, n| x3d_mesh_view(mesh.0, p, n))?;
             let n = m.vertex_count;
             let cap = g.device.limits().max_storage_buffer_binding_size as usize;
             ensure!(
@@ -181,15 +181,15 @@ impl Mesh {
             let uv = slice(&mesh, m.texcoords.cast::<[f32; 2]>(), n);
             let mut sets = vec![];
             for k in 0..m.texcoord_set_count.min(4) {
-                let p = out(|p| x3d_mesh_texcoord_set(mesh.0, k, p))?;
+                let p = out(|p| x3d_mesh_texcoord_set_at(mesh.0, k, p))?;
                 sets.push(slice(&mesh, p.cast::<[f32; 2]>(), n));
             }
             if sets.is_empty() {
                 sets.push(uv);
             }
             let mut p = std::ptr::null();
-            if x3d_mesh_texcoord_set3(mesh.0, 0, &mut p) != 0 || p.is_null() {
-                x3d_mesh_texcoords3(mesh.0, &mut p);
+            if x3d_mesh_texcoord_set3_at(mesh.0, 0, &mut p) != X3D_OK as x3d_status {
+                p = std::ptr::null();
             }
             let coords = slice(&mesh, p.cast::<[f32; 3]>(), n);
             let mut lo = Vec3::INFINITY;
@@ -294,7 +294,7 @@ impl Mesh {
                 out(|p| x3d_session_item_skin_pose(s.raw, id, p))?,
                 x3d_skin_pose_free,
             );
-            let p = out(|q| x3d_skin_pose_view(pose.0, q))?;
+            let p = sized(|q, n| x3d_skin_pose_view(pose.0, q, n))?;
             ensure!(
                 p.joint_count == j && p.source_count == n,
                 "skin pose does not match its skin"

@@ -1,4 +1,4 @@
-import { C } from '../x3d_c.js';
+import { C, STRUCTS } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
 import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection } from './math.js';
 import { BG_BYTES } from './background.js';
@@ -17,13 +17,14 @@ export const frameMethods = {
   _visibility(matrices, width, height) {
     const br = this.browser, { b, M } = br;
     return b.scoped(a => {
-      const data = a.bytes(64 * matrices.length), count = a.out();
-      matrices.forEach((m, i) => M.HEAPF32.set(m, (data >> 2) + 16 * i));
+      const size = STRUCTS.x3d_view.size, views = a.bytes(size * matrices.length), count = a.out();
+      M.HEAPU8.fill(0, views, views + size * matrices.length);
+      matrices.forEach((world_to_clip, i) => b.write('x3d_view', views + size * i,
+        { struct_size: size, clip_depth: C.X3D_CLIP_ZERO_TO_ONE, world_to_clip, width, height }));
       let capacity = Math.max(1, this.items.size);
       for (;;) {
         const out = a.bytes(capacity * 2);
-        br._check(b.fn.x3d_session_visible_items(br.session, data, matrices.length, 0,
-          width, height, out, capacity, count));
+        br._check(b.fn.x3d_session_visible_items(br.session, views, matrices.length, out, capacity, count));
         const n = b.u32(count);
         if (n <= capacity) return new Uint16Array(M.HEAPU8.buffer, out, n).slice();
         capacity = n;

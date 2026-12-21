@@ -108,9 +108,8 @@ x3d_status x3d_session_item_shader(const x3d_session *pointer, uint32_t id, x3d_
   });
 }
 
-x3d_status x3d_shader_view(const x3d_shader *pointer, x3d_shader_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_shader_view(const x3d_shader *pointer, x3d_shader_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &shader = required(pointer);
     result.language = shader.desc.language.c_str();
     result.stage_count = shader.desc.stages.size();
@@ -118,19 +117,18 @@ x3d_status x3d_shader_view(const x3d_shader *pointer, x3d_shader_data *out) {
   });
 }
 
-x3d_status x3d_shader_stage_get(const x3d_shader *pointer, size_t index,
-                                x3d_shader_stage_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_shader_stage_at(const x3d_shader *pointer, size_t index,
+                                x3d_shader_stage_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &shader = required(pointer);
     require(index < shader.desc.stages.size(), X3D_ERR_NOT_FOUND, "no such shader stage");
     result = shaderStageView(shader.desc.stages[index]);
   });
 }
 
-x3d_status x3d_shader_field(const x3d_shader *pointer, size_t index, x3d_shader_field_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_shader_field_at(const x3d_shader *pointer, size_t index, x3d_shader_field_data *out,
+                               size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &shader = required(pointer);
     require(index < shader.fields.size(), X3D_ERR_NOT_FOUND, "no such shader field");
     const auto &binding = shader.desc.fields[index];
@@ -143,10 +141,9 @@ x3d_status x3d_shader_field(const x3d_shader *pointer, size_t index, x3d_shader_
   });
 }
 
-x3d_status x3d_shader_field_texture(const x3d_shader *pointer, size_t field, size_t texture,
-                                    x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_shader_field_texture_at(const x3d_shader *pointer, size_t field, size_t texture,
+                                    x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &shader = required(pointer);
     require(field < shader.fields.size(), X3D_ERR_NOT_FOUND, "no such shader field");
     const auto &textures = shader.fields[field].textures;
@@ -155,10 +152,9 @@ x3d_status x3d_shader_field_texture(const x3d_shader *pointer, size_t field, siz
   });
 }
 
-x3d_status x3d_shader_field_texture_stage(const x3d_shader *pointer, size_t field,
-                                          size_t texture, size_t stage, x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_shader_field_texture_stage_at(const x3d_shader *pointer, size_t field,
+                                          size_t texture, size_t stage, x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &shader = required(pointer);
     require(field < shader.fields.size(), X3D_ERR_NOT_FOUND, "no such shader field");
     const auto &textures = shader.fields[field].textures;

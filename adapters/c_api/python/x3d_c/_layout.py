@@ -2,12 +2,12 @@
 import ctypes as C
 from enum import IntEnum
 
-X3D_C_API_VERSION = 6
+X3D_C_API_VERSION = 7
+X3D_VIEW_NONE = 0xFFFFFFFF
 if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
-ResourceHandler = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.c_char_p, C.c_uint32,
-                              C.POINTER(C.c_void_p), C.POINTER(C.c_size_t))
+ResourceHandler = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.c_char_p, C.c_uint32, C.c_void_p)
 
 
 def _verify(cls, size, alignment, offsets):
@@ -66,15 +66,38 @@ class x3d_render_changes(C.Structure):
         ("background_changed", C.c_uint8),
         ("fog_changed", C.c_uint8),
         ("lights_changed", C.c_uint8),
+        ("truncated", C.c_uint8),
     ]
 
-_verify(x3d_render_changes, 104, 8, (0, 16, 32, 48, 64, 80, 96, 97, 98, 99))
+_verify(x3d_render_changes, 104, 8, (0, 16, 32, 48, 64, 80, 96, 97, 98, 99, 100))
+
+
+class x3d_load_options(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("encoding", C.c_uint32),
+        ("base_dir", C.POINTER(C.c_char)),
+        ("resource_handler", ResourceHandler),
+        ("resource_user", C.c_void_p),
+        ("cancel", C.c_void_p),
+        ("timeout_seconds", C.c_double),
+        ("max_input_bytes", C.c_uint64),
+        ("max_document_depth", C.c_uint64),
+        ("max_nodes", C.c_uint64),
+        ("max_proto_instances", C.c_uint64),
+        ("max_inline_loads", C.c_uint64),
+        ("max_field_elements", C.c_uint64),
+        ("defer_extern_protos", C.c_uint8),
+        ("extensions", C.c_uint8),
+    ]
+
+_verify(x3d_load_options, 104, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 97))
 
 
 class x3d_session_options(C.Structure):
     _fields_ = [
         ("struct_size", C.c_uint32),
-        ("interactive", C.c_uint8),
+        ("interaction", C.c_uint32),
         ("anchor_handler", C.c_void_p),
         ("anchor_user", C.c_void_p),
         ("emit_collision_proxies", C.c_uint8),
@@ -91,18 +114,16 @@ class x3d_session_options(C.Structure):
         ("glyph_user", C.c_void_p),
         ("shader_stage_compiler", C.c_void_p),
         ("shader_stage_user", C.c_void_p),
-        ("anchor_candidate_handler", C.c_void_p),
-        ("anchor_candidate_user", C.c_void_p),
         ("script_host", C.c_void_p),
         ("disable_physics", C.c_uint8),
-        ("enable_audio", C.c_uint64),
+        ("enable_audio", C.c_uint8),
         ("external_geometry", C.c_void_p),
         ("external_geometry_user", C.c_void_p),
         ("texture_decoder", C.c_void_p),
         ("texture_decoder_user", C.c_void_p),
     ]
 
-_verify(x3d_session_options, 208, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192, 200))
+_verify(x3d_session_options, 184, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176))
 
 
 class x3d_tileset_options(C.Structure):
@@ -165,6 +186,20 @@ class x3d_view_eye(C.Structure):
 _verify(x3d_view_eye, 24, 4, (0, 12))
 
 
+class x3d_view(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("clip_depth", C.c_uint32),
+        ("world_to_clip", C.c_float * 16),
+        ("has_eye", C.c_uint8),
+        ("eye", x3d_view_eye),
+        ("width", C.c_uint32),
+        ("height", C.c_uint32),
+    ]
+
+_verify(x3d_view, 108, 4, (0, 4, 8, 72, 76, 100, 104))
+
+
 class x3d_ray(C.Structure):
     _fields_ = [
         ("origin", C.c_float * 3),
@@ -172,6 +207,18 @@ class x3d_ray(C.Structure):
     ]
 
 _verify(x3d_ray, 24, 4, (0, 12))
+
+
+class x3d_pick_query(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("source", C.c_uint32),
+        ("ray", x3d_ray),
+        ("x", C.c_float),
+        ("y", C.c_float),
+    ]
+
+_verify(x3d_pick_query, 40, 4, (0, 4, 8, 32, 36))
 
 
 class x3d_pick_hit(C.Structure):
@@ -220,9 +267,12 @@ class x3d_mesh_data(C.Structure):
         ("color_alpha", C.c_uint8),
         ("vertex_attribute_count", C.c_size_t),
         ("fog_depths", C.POINTER(C.c_float)),
+        ("has_glyph_atlas", C.c_uint8),
+        ("glyph_atlas", C.c_uint64),
+        ("glyph_atlas_revision", C.c_uint64),
     ]
 
-_verify(x3d_mesh_data, 104, 8, (0, 8, 16, 24, 32, 40, 44, 45, 48, 56, 64, 72, 80, 81, 88, 96))
+_verify(x3d_mesh_data, 128, 8, (0, 8, 16, 24, 32, 40, 44, 45, 48, 56, 64, 72, 80, 81, 88, 96, 104, 112, 120))
 
 
 class x3d_material_data(C.Structure):
@@ -257,9 +307,10 @@ class x3d_material_data(C.Structure):
         ("hatch_style", C.c_int32),
         ("back_material_constraint_met", C.c_uint8),
         ("point_sprite", C.c_uint8),
+        ("volume_box_default", C.c_uint8),
     ]
 
-_verify(x3d_material_data, 168, 8, (0, 4, 16, 28, 32, 36, 48, 52, 56, 60, 72, 76, 80, 84, 88, 89, 96, 104, 108, 112, 116, 128, 132, 136, 140, 141, 144, 156, 160, 161))
+_verify(x3d_material_data, 168, 8, (0, 4, 16, 28, 32, 36, 48, 52, 56, 60, 72, 76, 80, 84, 88, 89, 96, 104, 108, 112, 116, 128, 132, 136, 140, 141, 144, 156, 160, 161, 162))
 
 
 class FieldType(IntEnum):
@@ -324,6 +375,12 @@ class ResourceKind(IntEnum):
     METADATA = 10
 
 
+class PickSource(IntEnum):
+    POINTER = 0
+    RAY = 1
+    PIXEL = 2
+
+
 class ResourceStatus(IntEnum):
     READY = 1
     PENDING = 2
@@ -334,40 +391,36 @@ class ResourceStatus(IntEnum):
 FUNCTIONS = {
     "x3d_abi_version": (C.c_uint32, []),
     "x3d_abi_minor": (C.c_uint32, []),
-    "x3d_get_build_info": (C.c_int32, [C.c_void_p]),
+    "x3d_get_build_info": (C.c_int32, [C.c_void_p, C.c_size_t]),
     "x3d_last_error": (C.c_char_p, []),
-    "x3d_doc_load_file": (C.c_int32, [C.c_char_p, C.POINTER(C.c_void_p)]),
-    "x3d_doc_load_memory": (C.c_int32, [C.c_char_p, C.c_size_t, C.c_uint32, C.c_char_p, C.POINTER(C.c_void_p)]),
-    "x3d_doc_load_memory_with_resources": (C.c_int32, [C.c_char_p, C.c_size_t, C.c_uint32, C.c_char_p, ResourceHandler, C.c_void_p, C.POINTER(C.c_void_p)]),
+    "x3d_resource_reply_data": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint8), C.c_size_t]),
+    "x3d_resource_reply_url": (C.c_int32, [C.c_void_p, C.c_char_p]),
     "x3d_cancel_create": (C.c_int32, [C.POINTER(C.c_void_p)]),
     "x3d_cancel_request": (None, [C.c_void_p]),
     "x3d_cancel_reset": (None, [C.c_void_p]),
     "x3d_cancel_free": (None, [C.c_void_p]),
-    "x3d_doc_load_file_with_options": (C.c_int32, [C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_doc_load_memory_with_options": (C.c_int32, [C.c_char_p, C.c_size_t, C.c_void_p, C.POINTER(C.c_void_p)]),
+    "x3d_doc_load_file": (C.c_int32, [C.c_char_p, C.POINTER(x3d_load_options), C.POINTER(C.c_void_p)]),
+    "x3d_doc_load_memory": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.POINTER(x3d_load_options), C.POINTER(C.c_void_p)]),
     "x3d_doc_free": (None, [C.c_void_p]),
     "x3d_doc_write": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_void_p]),
     "x3d_buffer_free": (None, [C.c_void_p]),
     "x3d_doc_validate": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_diagnostics_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_diagnostics_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_diagnostics_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_diagnostics_free": (None, [C.c_void_p]),
     "x3d_doc_meta_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_doc_meta_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_doc_meta_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_doc_fitting_profile": (C.c_int32, [C.c_void_p, C.POINTER(C.c_char_p)]),
     "x3d_doc_required_version": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint32), C.POINTER(C.c_uint32)]),
     "x3d_doc_profile_shortfalls": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p)]),
     "x3d_shortfalls_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_shortfalls_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_shortfalls_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_shortfalls_free": (None, [C.c_void_p]),
     "x3d_doc_import_file": (C.c_int32, [C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p)]),
     "x3d_doc_import_gltf": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.c_char_p, C.c_char_p, ResourceHandler, C.c_void_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p)]),
-    "x3d_session_create": (C.c_int32, [C.POINTER(C.c_void_p), C.POINTER(C.c_void_p)]),
-    "x3d_session_set_view_volumes": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.c_uint32]),
-    "x3d_session_set_view_volumes_with_eyes": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.POINTER(x3d_view_eye), C.c_uint32]),
-    "x3d_session_set_view_volumes_ex": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.POINTER(x3d_view_eye), C.POINTER(C.c_int32), C.c_uint32, C.c_uint32]),
+    "x3d_session_set_views": (C.c_int32, [C.c_void_p, C.POINTER(x3d_view), C.c_uint32]),
     "x3d_session_tick": (C.c_int32, [C.c_void_p, C.c_double]),
-    "x3d_session_tick_timed": (C.c_int32, [C.c_void_p, C.c_double, C.c_void_p]),
+    "x3d_session_tick_timed": (C.c_int32, [C.c_void_p, C.c_double, C.c_void_p, C.c_size_t]),
     "x3d_session_x3drc_listen": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_uint16)]),
     "x3d_session_x3drc_disconnect": (C.c_int32, [C.c_void_p]),
     "x3d_session_render_audio": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.c_uint32, C.c_uint32, C.c_float]),
@@ -384,155 +437,146 @@ FUNCTIONS = {
     "x3d_session_route_report": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t), C.POINTER(C.c_void_p)]),
     "x3d_session_add_field_listener": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p, C.POINTER(C.c_uint64)]),
     "x3d_session_remove_field_listener": (C.c_int32, [C.c_void_p, C.c_uint64]),
-    "x3d_session_snapshot": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_session_delta": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_session_snapshot_view": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_session_delta_view": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_delta_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_render_changes)]),
-    "x3d_delta_truncated": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint8)]),
+    "x3d_session_snapshot": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
+    "x3d_session_delta": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
+    "x3d_delta_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_render_changes), C.c_size_t]),
     "x3d_delta_free": (None, [C.c_void_p]),
     "x3d_session_write_glb": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
     "x3d_session_item_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
     "x3d_session_item_transform": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_float)]),
     "x3d_session_item_mesh": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_session_item_mesh_key": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_uint64), C.POINTER(C.c_uint32)]),
     "x3d_session_item_deformed_mesh": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_session_item_skin": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_skin_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_skin_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_skin_free": (None, [C.c_void_p]),
     "x3d_session_item_skin_pose": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_skin_pose_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_skin_pose_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_skin_pose_free": (None, [C.c_void_p]),
-    "x3d_session_item_render_target": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_uint64)]),
-    "x3d_mesh_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_mesh_data)]),
-    "x3d_mesh_texcoord_set": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
-    "x3d_mesh_texcoords3": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_mesh_texcoord_set3": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
-    "x3d_mesh_vertex_attribute": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_mesh_glyph_atlas": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint64), C.POINTER(C.c_uint64)]),
+    "x3d_mesh_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_mesh_data), C.c_size_t]),
+    "x3d_mesh_texcoord_set_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_mesh_texcoord_set3_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_mesh_vertex_attribute_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_mesh_free": (None, [C.c_void_p]),
     "x3d_session_item_material": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_material_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_material_data)]),
-    "x3d_material_volume_box_default": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint8)]),
-    "x3d_material_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_material_texture_stage": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p]),
+    "x3d_material_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_material_data), C.c_size_t]),
+    "x3d_material_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_material_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_material_back": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_material_texture_node": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_report_movie": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
-    "x3d_material_acoustic": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_material_acoustic": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_material_free": (None, [C.c_void_p]),
-    "x3d_session_camera": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_reverse_projection": (C.c_int32, [C.c_void_p, C.c_float, C.POINTER(C.c_float)]),
+    "x3d_session_camera": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
+    "x3d_reverse_projection": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_float, C.POINTER(C.c_float)]),
     "x3d_session_bounds": (C.c_int32, [C.c_void_p, C.c_void_p]),
     "x3d_session_visible_bounds": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_fit_camera": (C.c_int32, [C.c_void_p, C.c_float, C.POINTER(C.c_float), C.c_float, C.c_void_p]),
-    "x3d_fit_clip_planes": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_off_axis_projection": (C.c_int32, [C.POINTER(C.c_float), C.POINTER(C.c_float), C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_float, C.c_float, C.c_uint32, C.c_uint32, C.POINTER(C.c_float), C.POINTER(C.c_float)]),
-    "x3d_session_visible_items": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.c_uint32, C.c_uint32, C.c_uint32, C.c_uint32, C.POINTER(C.c_uint16), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_fit_camera": (C.c_int32, [C.c_void_p, C.c_float, C.POINTER(C.c_float), C.c_float, C.c_void_p, C.c_size_t]),
+    "x3d_fit_clip_planes": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_off_axis_projection": (C.c_int32, [C.POINTER(C.c_float), C.POINTER(C.c_float), C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_float, C.c_float, C.c_uint8, C.c_uint8, C.POINTER(C.c_float), C.POINTER(C.c_float)]),
+    "x3d_session_visible_items": (C.c_int32, [C.c_void_p, C.POINTER(x3d_view), C.c_uint32, C.POINTER(C.c_uint16), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_lights": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_lights_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_lights_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_lights_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_lights_free": (None, [C.c_void_p]),
     "x3d_session_item_lights": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_environment": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_environment_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_environment_face": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_environment_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
+    "x3d_environment_face": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_environment_free": (None, [C.c_void_p]),
-    "x3d_session_item_info": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_void_p]),
-    "x3d_session_item_clip": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_float)]),
+    "x3d_session_item_info": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_void_p, C.c_size_t]),
     "x3d_session_local_fog_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_local_fog": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_session_local_fog_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_layer_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_layer": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_session_layer_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_session_layer_camera": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_layer_environment": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_set_surface": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_uint32, C.c_float]),
     "x3d_session_projectors": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_projectors_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_projectors_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_projectors_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_projectors_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_projectors_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_projectors_free": (None, [C.c_void_p]),
     "x3d_projectors_for_item": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_environment_lights": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_environment_lights_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_environment_lights_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_environment_lights_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_int, C.c_void_p]),
-    "x3d_environment_lights_texture_stage": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_int, C.c_size_t, C.c_void_p]),
+    "x3d_environment_lights_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_environment_lights_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_uint32, C.c_void_p, C.c_size_t]),
+    "x3d_environment_lights_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_uint32, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_environment_lights_free": (None, [C.c_void_p]),
     "x3d_environment_lights_for_item": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_rendered_texture_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_rendered_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_session_rendered_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_session_rendered_texture_camera": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_rendered_texture_environment": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_generated_cube_maps": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_generated_cube_maps_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_generated_cube_maps_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_generated_cube_maps_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_generated_cube_maps_users": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_uint32), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_generated_cube_maps_free": (None, [C.c_void_p]),
     "x3d_session_bbox_display_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_bbox_display": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_session_bbox_display_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_pdu_visual_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_pdu_visual": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_session_pdu_visual_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_item_particles": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_particles_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_particles_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_particles_free": (None, [C.c_void_p]),
     "x3d_session_item_particle_mesh": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_float), C.POINTER(C.c_float), C.POINTER(C.c_void_p)]),
     "x3d_session_item_volume": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_volume_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_volume_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_volume_style": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_volume_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
+    "x3d_volume_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_volume_style_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_volume_free": (None, [C.c_void_p]),
     "x3d_session_item_splats": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_splats_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_splats_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_splats_free": (None, [C.c_void_p]),
     "x3d_session_node_type": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_string)]),
     "x3d_session_field_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_field_desc": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(x3d_field_desc)]),
-    "x3d_session_find_field": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.POINTER(x3d_field_desc)]),
+    "x3d_session_field_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(x3d_field_desc), C.c_size_t]),
+    "x3d_session_find_field": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.POINTER(x3d_field_desc), C.c_size_t]),
     "x3d_doc_create_node": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p)]),
     "x3d_doc_find_def": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p)]),
-    "x3d_doc_node_describe": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
+    "x3d_doc_node_describe": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_doc_set_def": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p]),
     "x3d_doc_field_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_doc_field_desc": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(x3d_field_desc)]),
+    "x3d_doc_field_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(x3d_field_desc), C.c_size_t]),
     "x3d_doc_get_field_text": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p]),
     "x3d_doc_set_field_text": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_char_p]),
     "x3d_doc_child_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.POINTER(C.c_size_t)]),
-    "x3d_doc_child": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_doc_child_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_doc_insert": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.c_void_p]),
     "x3d_doc_remove": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t]),
     "x3d_doc_route_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_doc_route": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_doc_route_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_doc_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_doc_remove_route": (C.c_int32, [C.c_void_p, C.c_size_t]),
     "x3d_session_child_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_child": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_session_child_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_create_nodes": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_insert": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.c_void_p]),
     "x3d_session_remove": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t]),
     "x3d_session_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_remove_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_item_shader": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
-    "x3d_shader_view": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_shader_stage_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_shader_field": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
-    "x3d_shader_field_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p]),
-    "x3d_shader_field_texture_stage": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_size_t, C.c_void_p]),
+    "x3d_shader_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
+    "x3d_shader_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_shader_field_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_shader_field_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_shader_field_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_shader_free": (None, [C.c_void_p]),
     "x3d_session_check_anchor_world": (C.c_int32, [C.c_void_p, C.c_void_p]),
     "x3d_session_inline_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t), C.POINTER(C.c_void_p)]),
     "x3d_session_anchor_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_resource_diagnostics_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_resource_diagnostics_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_resource_diagnostics_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_resource_diagnostics_free": (None, [C.c_void_p]),
     "x3d_world_document": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_script_engine": (C.c_char_p, []),
+    "x3d_session_create": (C.c_int32, [C.POINTER(C.c_void_p), C.POINTER(x3d_session_options), C.POINTER(C.c_void_p)]),
     "x3d_session_script_log": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_physics_backend": (C.c_char_p, []),
     "x3d_hanim_name_count": (C.c_int32, [C.c_uint32, C.POINTER(C.c_size_t)]),
-    "x3d_hanim_name_get": (C.c_int32, [C.c_uint32, C.c_size_t, C.c_void_p]),
-    "x3d_session_hanim_mass": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
+    "x3d_hanim_name_at": (C.c_int32, [C.c_uint32, C.c_size_t, C.c_void_p, C.c_size_t]),
+    "x3d_session_hanim_mass": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_session_hanim_ik": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_int32, C.c_float, C.POINTER(C.c_float)]),
-    "x3d_session_body_state": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
-    "x3d_session_create_with_options": (C.c_int32, [C.POINTER(C.c_void_p), C.POINTER(x3d_session_options), C.POINTER(C.c_void_p)]),
+    "x3d_session_body_state": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_session_invalidate_glyphs": (C.c_int32, [C.c_void_p, C.c_uint64]),
     "x3d_session_set_pointer": (C.c_int32, [C.c_void_p, C.c_void_p]),
     "x3d_session_set_nav_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
@@ -549,32 +593,30 @@ FUNCTIONS = {
     "x3d_session_set_view_offset": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
     "x3d_session_set_viewer_pose": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
     "x3d_session_set_nav_mode": (C.c_int32, [C.c_void_p, C.c_uint32]),
-    "x3d_session_navigation": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_session_navigation": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_session_viewpoint_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_viewpoint": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p]),
+    "x3d_session_viewpoint_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_viewpoint_group_count": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_size_t)]),
-    "x3d_session_viewpoint_group": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p]),
+    "x3d_session_viewpoint_group_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_bind_viewpoint": (C.c_int32, [C.c_void_p, C.c_size_t]),
     "x3d_session_submit_room_frame": (C.c_int32, [C.c_void_p, C.c_void_p]),
     "x3d_session_room_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
-    "x3d_session_pointer_target": (C.c_int32, [C.c_void_p, C.c_void_p]),
-    "x3d_session_pick": (C.c_int32, [C.c_void_p, C.POINTER(x3d_ray), C.POINTER(x3d_pick_hit), C.c_size_t, C.POINTER(C.c_size_t)]),
-    "x3d_session_pick_view": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(x3d_ray), C.POINTER(x3d_pick_hit), C.c_size_t, C.POINTER(C.c_size_t)]),
-    "x3d_session_pick_pixel": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_float, C.c_float, C.POINTER(x3d_pick_hit), C.c_size_t, C.POINTER(C.c_size_t)]),
-    "x3d_tileset_create": (C.c_int32, [C.c_char_p, C.c_size_t, C.c_char_p, C.POINTER(x3d_tileset_options), C.POINTER(C.c_void_p)]),
+    "x3d_session_pointer_target": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
+    "x3d_session_pick": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(x3d_pick_query), C.POINTER(x3d_pick_hit), C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_tileset_create": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.c_char_p, C.POINTER(x3d_tileset_options), C.POINTER(C.c_void_p)]),
     "x3d_tileset_destroy": (C.c_int32, [C.c_void_p]),
     "x3d_tileset_tick": (C.c_int32, [C.c_void_p, C.POINTER(x3d_tile_view), C.c_size_t, C.c_double, C.POINTER(C.c_void_p)]),
     "x3d_tile_selection_free": (None, [C.c_void_p]),
     "x3d_tile_selection_pending": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint8)]),
     "x3d_tile_selection_error_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_tile_selection_error": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_string)]),
+    "x3d_tile_selection_error_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_string)]),
     "x3d_tile_selection_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_tile_selection_get": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_tile_content)]),
-    "x3d_tile_selection_placement": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_double)]),
+    "x3d_tile_selection_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_tile_content), C.c_size_t]),
+    "x3d_tile_selection_placement_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_double)]),
     "x3d_tile_selection_document": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_item_metadata_count": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_size_t)]),
-    "x3d_session_item_metadata_get": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_session_item_metadata_at": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_metadata_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(C.c_size_t)]),
-    "x3d_session_metadata_get": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_session_metadata_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_feature_properties": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
 }

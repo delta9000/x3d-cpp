@@ -113,7 +113,7 @@ if(X3D_CPP_BUILD_DUKTAPE)
 endif()
 
 # The Script engine linked into the C API (x3d_session_options.scripts,
-# x3d_script_engine). AUTO takes QuickJS when it is built, else Duktape.
+# x3d_build_info.script_engine). AUTO takes QuickJS when it is built, else Duktape.
 set(X3D_C_API_SCRIPT_ENGINE "AUTO" CACHE STRING
     "Script engine in the C API: AUTO, QUICKJS, DUKTAPE or NONE")
 set_property(CACHE X3D_C_API_SCRIPT_ENGINE PROPERTY STRINGS AUTO QUICKJS DUKTAPE NONE)

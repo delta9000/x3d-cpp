@@ -48,14 +48,14 @@ int32_t openHost(void *user, uint64_t *link) {
   return 0;
 }
 
-x3d_script_io writeHost(void *user, uint64_t link, const char *bytes, size_t size, double ms) {
+x3d_script_io writeHost(void *user, uint64_t link, const uint8_t *bytes, size_t size, double ms) {
   auto &hosts = *static_cast<NodeHosts *>(user);
   auto it = hosts.links.find(link);
   if (it == hosts.links.end()) return X3D_SCRIPT_IO_CLOSED;
-  return toC(it->second->write(std::string_view(bytes, size), deadline(ms)));
+  return toC(it->second->write(std::string_view(reinterpret_cast<const char *>(bytes), size), deadline(ms)));
 }
 
-x3d_script_io readHost(void *user, uint64_t link, char *into, size_t capacity, size_t *size, double ms) {
+x3d_script_io readHost(void *user, uint64_t link, uint8_t *into, size_t capacity, size_t *size, double ms) {
   auto &hosts = *static_cast<NodeHosts *>(user);
   auto it = hosts.links.find(link);
   if (it == hosts.links.end()) return X3D_SCRIPT_IO_CLOSED;
@@ -64,7 +64,7 @@ x3d_script_io readHost(void *user, uint64_t link, char *into, size_t capacity, s
     const auto io = it->second->read(got, deadline(ms));
     if (io != ScriptHostLink::Io::Ok) return toC(io);
   }
-  *size = got.copy(into, capacity);
+  *size = got.copy(reinterpret_cast<char *>(into), capacity);
   got.erase(0, *size);
   return X3D_SCRIPT_IO_OK;
 }
@@ -81,7 +81,7 @@ void closeHost(void *user, uint64_t link, uint8_t kill) {
 
 x3d_session *start(const std::string &xml, NodeHosts &hosts, uint32_t budgetMs) {
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   static x3d_script_host host{};
   host = {};
   host.struct_size = sizeof host;
@@ -96,7 +96,7 @@ x3d_session *start(const std::string &xml, NodeHosts &hosts, uint32_t budgetMs) 
   options.scripts = 1;
   options.script_host = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   return session;
 }
 

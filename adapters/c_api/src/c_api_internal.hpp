@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -32,6 +33,26 @@ namespace x3d::runtime::ext { class CaveInputSystem; }
 
 namespace sdk = x3d::sdk;
 namespace runtime = x3d::runtime;
+
+namespace x3d::c_api {
+// Text a call hands out by pointer. A name lasts as long as its owner. Other
+// text lasts until the owner's next tick or edit, which clears it. Equal text
+// is kept once, so repeated reads do not grow either set.
+struct TextPool {
+  const std::string &name(std::string_view text) { return *names.emplace(text).first; }
+  const std::string &transient(std::string_view text) { return *transients.emplace(text).first; }
+
+  std::unordered_set<std::string> names, transients;
+};
+
+// ADR-0125: a session or tileset is used by one thread at a time, and any
+// thread may be that one. `owner` is the thread inside a call, if any: a call
+// from another thread meanwhile gets X3D_ERR_BUSY, and a call from a callback
+// on the owning thread re-enters. A diagnostic, not a lock.
+struct CallGate {
+  std::atomic<std::thread::id> owner{};
+};
+} // namespace x3d::c_api
 
 struct x3d_doc_node;
 
@@ -45,7 +66,7 @@ struct x3d_doc {
   // document. One handle per node, kept until the document is freed.
   std::unique_ptr<sdk::SceneBuilder> editor{};
   std::unordered_map<const sdk::X3DNode *, std::unique_ptr<x3d_doc_node>> handles{};
-  std::array<std::string, 4> scratch{}; // strings handed out by the last call
+  x3d::c_api::TextPool text{};
   // PROTO instances out of the scene whose body peers and ROUTEs were dropped.
   std::unordered_set<const sdk::X3DNode *> retired{};
 
@@ -71,16 +92,6 @@ struct x3d_diagnostics {
 struct x3d_cancel {
   std::atomic<bool> requested{false};
 };
-
-namespace x3d::c_api {
-// ADR-0125: a session or tileset is used by one thread at a time, and any
-// thread may be that one. `owner` is the thread inside a call, if any: a call
-// from another thread meanwhile gets X3D_ERR_BUSY, and a call from a callback
-// on the owning thread re-enters. A diagnostic, not a lock.
-struct CallGate {
-  std::atomic<std::thread::id> owner{};
-};
-} // namespace x3d::c_api
 
 struct x3d_node {
   const x3d_session *session;
@@ -123,12 +134,16 @@ struct x3d_session {
   // stay allocated until destroy so a host's stale pointer is never dangling.
   mutable std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
   mutable std::vector<x3d_pick_step> pickSteps;
-  mutable std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
-  // Views handed out by x3d_session_rendered_texture.
-  mutable runtime::extract::RenderedTextureDesc renderedTexture;
-  mutable std::vector<x3d_string> renderedTextureUrls;
-  x3d_anchor_handler anchorHandler = nullptr;
-  void *anchorUser = nullptr;
+  mutable x3d::c_api::TextPool text;
+  // RenderedTexture output urls handed out since the last extraction, tick or
+  // edit, by index.
+  struct RenderedTextureUrls {
+    std::vector<std::string> text;
+    std::vector<x3d_string> views;
+    std::string baseUrl;
+  };
+  mutable std::unordered_map<std::size_t, RenderedTextureUrls> renderedTextureUrls;
+  x3d_interaction interaction = 0;
   const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;
   void *browserUser = nullptr;
@@ -171,6 +186,7 @@ struct TextureCopy {
   bool hasTexCoordGen = false;
   x3d_tex_coord_gen_mode texCoordGenMode = X3D_TEXGEN_SPHERE;
   std::vector<float> texCoordGenParameter;
+  // Column-major, as the C structs carry them.
   std::array<float, 9> generatedTransform{1, 0, 0, 0, 1, 0, 0, 0, 1};
   std::array<float, 16> texture3DMatrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   uint64_t refreshGeneration = 0;
@@ -269,10 +285,10 @@ inline x3d_string viewOf(std::string_view text) { return {text.data(), text.size
 
 // A NUL-terminated malloc copy for an x3d_buffer the caller frees.
 inline x3d_buffer ownedBuffer(std::string_view bytes) {
-  auto *data = static_cast<char *>(std::malloc(bytes.size() + 1));
+  auto *data = static_cast<uint8_t *>(std::malloc(bytes.size() + 1));
   if (!data) throw std::bad_alloc();
   if (!bytes.empty()) std::memcpy(data, bytes.data(), bytes.size());
-  data[bytes.size()] = '\0';
+  data[bytes.size()] = 0;
   return {data, bytes.size()};
 }
 
@@ -290,6 +306,12 @@ template <class Session> Session &checkedSession(Session *pointer) {
     throw OwnedError{X3D_ERR_SESSION_FAILED,
                      "session failed and must be destroyed: " + session.failureMessage};
   return session;
+}
+
+// Pointers into the scene as it was end here: before a tick or a live edit.
+inline void dropBorrowedText(x3d_session &session) {
+  session.text.transients.clear();
+  session.renderedTextureUrls.clear();
 }
 
 inline void requireIdle(const x3d_session &session) {
@@ -332,15 +354,52 @@ template <class F> x3d_status sessionBoundary(x3d_session *session, F &&fn) noex
   });
 }
 
-// A field of a caller's options struct, or nullopt past its struct_size.
-template <class Options, class T>
-std::optional<T> optionField(const Options *opts, std::size_t offset, const T &value) {
-  if (!opts || opts->struct_size < offset + sizeof(T)) return std::nullopt;
-  return value;
+// boundary() for a call that fills a struct of `size` bytes, as the caller
+// knows it: the members that fit are copied and the rest of it is zero, all of
+// it on failure.
+template <class T, class F> x3d_status fill(T *out, std::size_t size, F &&fn) noexcept {
+  if (out) std::memset(static_cast<void *>(out), 0, size);
+  return boundary([&] {
+    require(out && size, X3D_ERR_ARGUMENT, "output struct or its size is missing");
+    T full{};
+    fn(full);
+    std::memcpy(static_cast<void *>(out), &full, std::min(size, sizeof full));
+  });
 }
 
-inline bool hasOption(const x3d_session_options *opts, std::size_t offset, std::size_t size) {
-  return opts && opts->struct_size >= offset + size;
+// The struct_size of a struct the caller filled.
+inline std::size_t declaredSize(const void *in) {
+  uint32_t size;
+  std::memcpy(&size, in, sizeof size);
+  require(size >= sizeof size, X3D_ERR_ARGUMENT, "struct_size is not set");
+  return size;
+}
+
+// A caller's struct with the members past its struct_size zero, which selects
+// their defaults. All zero for NULL.
+template <class T> T given(const T *in) {
+  static_assert(offsetof(T, struct_size) == 0 && sizeof(T::struct_size) == sizeof(uint32_t));
+  T full{};
+  if (in) std::memcpy(static_cast<void *>(&full), in, std::min(declaredSize(in), sizeof full));
+  return full;
+}
+
+// Entry `index` of a caller's array, stepped by the struct_size its first
+// entry declares and every entry must repeat.
+template <class T> T givenAt(const T *array, std::size_t index) {
+  const std::size_t stride = declaredSize(array);
+  require(stride <= PTRDIFF_MAX / (index + 1), X3D_ERR_ARGUMENT, "struct_size is too large");
+  const auto *at = reinterpret_cast<const T *>(reinterpret_cast<const unsigned char *>(array) +
+                                               index * stride);
+  require(declaredSize(at) == stride, X3D_ERR_ARGUMENT, "struct_size differs across the array");
+  return given(at);
+}
+
+// The float array inside a vector of plain float structs, or NULL when empty.
+template <class V> const float *floatsOf(const std::vector<V> &values) {
+  static_assert(std::is_standard_layout_v<V> && std::is_trivially_copyable_v<V> &&
+                sizeof(V) % sizeof(float) == 0 && alignof(V) == alignof(float));
+  return values.empty() ? nullptr : reinterpret_cast<const float *>(values.data());
 }
 
 // A Budget from a caller's cancel flag and timeout (seconds; <= 0: none).
@@ -354,18 +413,22 @@ x3d::codec::ProtoResolverDecorator extensionDecorator(bool extensions);
 /// Document loaders over the handler, or over local files under `base`.
 x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler, void *user,
                                                    const std::string &base, bool extensions,
-                                                   x3d::codec::InlineExternProtos mode);
+                                                   x3d::codec::InlineExternProtos mode,
+                                                   size_t limit = SIZE_MAX);
 
 #if defined(X3D_HAVE_PHYSICS)
-void configurePhysics(sdk::SessionOptions &options, const x3d_session_options *opts);
+void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &opts);
 #endif
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
                  runtime::extract::AssetResolver &&resolveAsset);
-void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts);
+void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options &opts);
 void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
-                               const x3d_session_options *opts);
+                               const x3d_session_options &opts);
 /// Attach the room and tracked-device input of a document loaded with extensions.
 void installRoomInput(x3d_session &session);
+/// The linked Script engine and rigid-body backend, or null without one.
+const char *scriptEngineName() noexcept;
+const char *physicsBackendName() noexcept;
 /// The Script engine this build links (QuickJS or Duktape), or null.
 std::shared_ptr<runtime::ScriptEngine> makeScriptEngine();
 
@@ -374,6 +437,11 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node);
 const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node);
 x3d_access accessOf(x3d::core::AccessType access);
+
+/// `view` as the runtime's optional index, checked to have an eye.
+std::optional<std::size_t> drawView(const x3d_session &session, uint32_t view);
+/// The host's view for a tick or a visibility test.
+runtime::ViewVolume viewVolumeOf(const x3d_view &view);
 
 const sdk::RenderItem &checkedItem(const x3d_session &session, uint32_t id);
 TextureCopy copyTexture(const runtime::extract::TextureRef &ref);
@@ -389,6 +457,13 @@ inline void copyViewport(float out[4], const runtime::extract::ViewportFractions
   out[1] = v.right;
   out[2] = v.bottom;
   out[3] = v.top;
+}
+
+inline void copyBounds(x3d_bounds &out, const runtime::Aabb &box) {
+  out.empty = box.empty ? 1 : 0;
+  if (box.empty) return;
+  copy3(out.min, box.min);
+  copy3(out.max, box.max);
 }
 
 inline void copyMatrix(float out[16], const runtime::Mat4 &m) { std::copy(m.m.begin(), m.m.end(), out); }

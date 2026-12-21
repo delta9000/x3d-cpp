@@ -8,18 +8,16 @@
 
 namespace x3d::c_api {
 
-void configurePhysics(sdk::SessionOptions &options, const x3d_session_options *opts) {
-  if (!hasOption(opts, offsetof(x3d_session_options, disable_physics), sizeof(uint8_t)) ||
-      !opts->disable_physics)
-    options.physics.backend = sdk::makeJoltBackend();
+void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &opts) {
+  if (!opts.disable_physics) options.physics.backend = sdk::makeJoltBackend();
 }
 
 } // namespace x3d::c_api
 #endif
 
-extern "C" {
+using namespace x3d::c_api;
 
-const char *x3d_physics_backend(void) {
+const char *x3d::c_api::physicsBackendName() noexcept {
 #if defined(X3D_HAVE_PHYSICS)
   return "jolt";
 #else
@@ -27,11 +25,11 @@ const char *x3d_physics_backend(void) {
 #endif
 }
 
+extern "C" {
+
 x3d_status x3d_session_body_state(const x3d_session *pointer, const x3d_node *handle,
-                                  x3d_body_state *out) {
-  return x3d::c_api::boundary([&] {
-    using namespace x3d::c_api;
-    auto &result = output(out);
+                                  x3d_body_state *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
     const auto *body = dynamic_cast<const x3d::nodes::RigidBody *>(node.get());

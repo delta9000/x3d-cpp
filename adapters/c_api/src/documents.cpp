@@ -17,7 +17,22 @@
 
 using namespace x3d::c_api;
 
+// One handler call's answer.
+struct x3d_resource_reply {
+  std::size_t limit;
+  std::vector<uint8_t> bytes = {};
+  std::string finalUrl = {};
+  // Why the answer cannot be used, whatever the handler then returns.
+  bool overLimit = false, outOfMemory = false;
+};
+
 namespace x3d::c_api {
+
+namespace {
+struct ResourceTooLarge : std::runtime_error {
+  ResourceTooLarge() : std::runtime_error("resource exceeds the byte limit") {}
+};
+} // namespace
 
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user,
                                                  size_t limit) {
@@ -40,15 +55,14 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     case K::Metadata: k = X3D_RESOURCE_METADATA; break;
     case K::Anchor: return runtime::extract::AssetResult::makeFailed(); // never fetched
     }
-    const uint8_t *data = nullptr;
-    size_t size = 0;
-    switch (handler(user, url.c_str(), k, &data, &size)) {
+    x3d_resource_reply reply{std::min<std::size_t>(limit, PTRDIFF_MAX)};
+    const auto status = handler(user, url.c_str(), k, &reply);
+    if (reply.outOfMemory) throw std::bad_alloc();
+    if (reply.overLimit) throw ResourceTooLarge();
+    switch (status) {
     case X3D_RESOURCE_READY:
-      if ((!data && size) || size > PTRDIFF_MAX)
-        return runtime::extract::AssetResult::makeFailed();
-      if (size > limit) throw std::runtime_error("resource exceeds the byte limit");
-      return runtime::extract::AssetResult::makeReady(
-          std::vector<std::uint8_t>(data, data + size));
+      return runtime::extract::AssetResult::makeReady(std::move(reply.bytes),
+                                                      std::move(reply.finalUrl));
     case X3D_RESOURCE_PENDING: return runtime::extract::AssetResult::makePending();
     default: return runtime::extract::AssetResult::makeFailed();
     }
@@ -68,7 +82,8 @@ x3d::codec::ProtoResolverDecorator extensionDecorator(bool extensions) {
 
 x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler, void *user,
                                                    const std::string &base, bool extensions,
-                                                   x3d::codec::InlineExternProtos mode) {
+                                                   x3d::codec::InlineExternProtos mode,
+                                                   size_t limit) {
   // The loaders hand over urls already resolved against the requesting
   // document. Local reads stay under the top document's directory.
   auto local = [root = base](const std::string &url, runtime::extract::AssetKind) {
@@ -76,7 +91,18 @@ x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler,
     if (relative.empty()) return runtime::extract::AssetResult::makeFailed();
     return runtime::io::file::detail::readLocalAsset(relative.generic_string(), root, root);
   };
-  auto assets = handler ? assetResolverFor(handler, user) : runtime::extract::AssetResolver(local);
+  runtime::extract::AssetResolver assets = local;
+  if (handler) {
+    // A document over the load's byte limit stops the load, like any other work limit.
+    assets = [fetch = assetResolverFor(handler, user, limit)](const std::string &url,
+                                                             runtime::extract::AssetKind kind) {
+      try {
+        return fetch(url, kind);
+      } catch (const ResourceTooLarge &e) {
+        throw x3d::ParseResourceLimitError(e.what());
+      }
+    };
+  }
   return runtime::importer::assetResolversWithGltf(std::move(assets), sdk::Encoding::Unknown,
                                                    extensionDecorator(extensions), mode);
 }
@@ -146,9 +172,6 @@ void checkLoad(const sdk::LoadResult &loaded) {
   throw OwnedError{X3D_ERR_PARSE, loaded.message};
 }
 
-#define X3D_LOAD_OPTION(opts, member) \
-  optionField(opts, offsetof(x3d_load_options, member), (opts)->member)
-
 struct LoadSettings {
   x3d::codec::ParseLimits limits;
   sdk::Encoding encoding = sdk::Encoding::Unknown;
@@ -159,45 +182,36 @@ struct LoadSettings {
   bool extensions = false;
 };
 
-LoadSettings loadSettings(const x3d_load_options *opts) {
+LoadSettings loadSettings(const x3d_load_options *options) {
+  const auto opts = given(options);
   LoadSettings settings;
-  if (!opts) return settings;
-  require(opts->struct_size >= offsetof(x3d_load_options, encoding) + sizeof(x3d_encoding),
-          X3D_ERR_ARGUMENT, "x3d_load_options.struct_size is too small");
-  settings.encoding = parseEncoding(opts->encoding);
-  settings.baseDir = X3D_LOAD_OPTION(opts, base_dir).value_or(nullptr);
-  settings.handler = X3D_LOAD_OPTION(opts, resource_handler).value_or(nullptr);
-  settings.user = X3D_LOAD_OPTION(opts, resource_user).value_or(nullptr);
-  settings.deferExternProtos = X3D_LOAD_OPTION(opts, defer_extern_protos).value_or(0) != 0;
-  settings.extensions = X3D_LOAD_OPTION(opts, extensions).value_or(0) != 0;
+  settings.encoding = parseEncoding(opts.encoding);
+  settings.baseDir = opts.base_dir;
+  settings.handler = opts.resource_handler;
+  settings.user = opts.resource_user;
+  settings.deferExternProtos = opts.defer_extern_protos != 0;
+  settings.extensions = opts.extensions != 0;
   extensionDecorator(settings.extensions); // X3D_ERR_UNSUPPORTED without the ext layer
-  settings.limits.budget = budgetFor(X3D_LOAD_OPTION(opts, cancel).value_or(nullptr),
-                                     X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0));
-  auto limit = [](std::size_t &target, std::optional<uint64_t> value) {
-    if (value && *value)
+  settings.limits.budget = budgetFor(opts.cancel, opts.timeout_seconds);
+  auto limit = [](std::size_t &target, uint64_t value) {
+    if (value)
       target = static_cast<std::size_t>(
-          std::min<uint64_t>(*value, std::numeric_limits<std::size_t>::max()));
+          std::min<uint64_t>(value, std::numeric_limits<std::size_t>::max()));
   };
-  limit(settings.limits.maxInputBytes, X3D_LOAD_OPTION(opts, max_input_bytes));
-  limit(settings.limits.maxDocumentDepth, X3D_LOAD_OPTION(opts, max_document_depth));
-  limit(settings.limits.maxNodes, X3D_LOAD_OPTION(opts, max_nodes));
-  limit(settings.limits.maxProtoInstances, X3D_LOAD_OPTION(opts, max_proto_instances));
-  limit(settings.limits.maxInlineLoads, X3D_LOAD_OPTION(opts, max_inline_loads));
-  limit(settings.limits.maxFieldElements, X3D_LOAD_OPTION(opts, max_field_elements));
+  limit(settings.limits.maxInputBytes, opts.max_input_bytes);
+  limit(settings.limits.maxDocumentDepth, opts.max_document_depth);
+  limit(settings.limits.maxNodes, opts.max_nodes);
+  limit(settings.limits.maxProtoInstances, opts.max_proto_instances);
+  limit(settings.limits.maxInlineLoads, opts.max_inline_loads);
+  limit(settings.limits.maxFieldElements, opts.max_field_elements);
   return settings;
 }
-#undef X3D_LOAD_OPTION
 
 } // namespace
 
 extern "C" {
 
-x3d_status x3d_doc_load_file(const char *path, x3d_doc **out) {
-  return x3d_doc_load_file_with_options(path, nullptr, out);
-}
-
-x3d_status x3d_doc_load_file_with_options(const char *path, const x3d_load_options *options,
-                                          x3d_doc **out) {
+x3d_status x3d_doc_load_file(const char *path, const x3d_load_options *options, x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(path && *path, X3D_ERR_ARGUMENT, "file path is empty");
@@ -226,27 +240,8 @@ x3d_status x3d_doc_load_file_with_options(const char *path, const x3d_load_optio
   });
 }
 
-x3d_status x3d_doc_load_memory(const char *data, size_t size, x3d_encoding encoding,
-                               const char *base_dir, x3d_doc **out) {
-  return x3d_doc_load_memory_with_resources(data, size, encoding, base_dir, nullptr, nullptr,
-                                            out);
-}
-
-x3d_status x3d_doc_load_memory_with_resources(const char *data, size_t size,
-                                              x3d_encoding encoding, const char *base_dir,
-                                              x3d_resource_handler handler, void *user,
-                                              x3d_doc **out) {
-  x3d_load_options options{};
-  options.struct_size = sizeof options;
-  options.encoding = encoding;
-  options.base_dir = base_dir;
-  options.resource_handler = handler;
-  options.resource_user = user;
-  return x3d_doc_load_memory_with_options(data, size, &options, out);
-}
-
-x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
-                                            const x3d_load_options *options, x3d_doc **out) {
+x3d_status x3d_doc_load_memory(const uint8_t *data, size_t size, const x3d_load_options *options,
+                               x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(data && size, X3D_ERR_ARGUMENT, "document bytes are empty");
@@ -261,8 +256,8 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
       const auto mode = settings.deferExternProtos ? x3d::codec::InlineExternProtos::Defer
                                                   : x3d::codec::InlineExternProtos::Wait;
       auto loaders = documentLoaders(settings.handler, settings.user, base, settings.extensions,
-                                     mode);
-      loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
+                                     mode, settings.limits.maxInputBytes);
+      loaded = sdk::loadDocument(std::string(reinterpret_cast<const char *>(data), size), settings.encoding, base, loaders.proto,
                                  loaders.inlineScene, settings.limits);
       if (settings.deferExternProtos && loaded.status == sdk::LoadResult::Status::Pending) {
         if (loaded.document.scene.canResumeExternProtos())
@@ -270,13 +265,42 @@ x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
       }
       if (settings.deferExternProtos) deferredInline = std::move(loaders.inlineScene);
     } else {
-      loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base,
+      loaded = sdk::loadDocument(std::string(reinterpret_cast<const char *>(data), size), settings.encoding, base,
                                  settings.limits);
     }
     if (!pendingResolver) checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver),
                          std::move(deferredInline)};
     result->extensions = settings.extensions;
+  });
+}
+
+x3d_status x3d_resource_reply_data(x3d_resource_reply *pointer, const uint8_t *data, size_t size) {
+  return boundary([&] {
+    auto &reply = required(pointer);
+    require(data || !size, X3D_ERR_ARGUMENT, "resource bytes are null");
+    reply.bytes.clear();
+    reply.overLimit = size > reply.limit;
+    require(!reply.overLimit, X3D_ERR_LIMIT, "resource exceeds the byte limit");
+    try {
+      reply.bytes.assign(data, data + size);
+    } catch (const std::bad_alloc &) {
+      reply.outOfMemory = true;
+      throw;
+    }
+  });
+}
+
+x3d_status x3d_resource_reply_url(x3d_resource_reply *pointer, const char *final_url) {
+  return boundary([&] {
+    auto &reply = required(pointer);
+    require(final_url && *final_url, X3D_ERR_ARGUMENT, "the final URL is empty");
+    try {
+      reply.finalUrl = final_url;
+    } catch (const std::bad_alloc &) {
+      reply.outOfMemory = true;
+      throw;
+    }
   });
 }
 
@@ -345,9 +369,8 @@ x3d_status x3d_doc_meta_count(const x3d_doc *pointer, size_t *out) {
   });
 }
 
-x3d_status x3d_doc_meta_at(const x3d_doc *pointer, size_t index, x3d_meta_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_doc_meta_at(const x3d_doc *pointer, size_t index, x3d_meta_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &meta = required(pointer).doc().head.meta;
     require(index < meta.size(), X3D_ERR_NOT_FOUND, "meta index is out of range");
     const auto &m = meta[index];
@@ -363,10 +386,9 @@ x3d_status x3d_diagnostics_count(const x3d_diagnostics *diagnostics, size_t *out
   });
 }
 
-x3d_status x3d_diagnostics_get(const x3d_diagnostics *diagnostics, size_t index,
-                               x3d_diagnostic *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_diagnostics_at(const x3d_diagnostics *diagnostics, size_t index,
+                               x3d_diagnostic *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &entries = required(diagnostics).entries;
     require(index < entries.size(), X3D_ERR_NOT_FOUND, "diagnostic index is out of range");
     const auto &entry = entries[index];

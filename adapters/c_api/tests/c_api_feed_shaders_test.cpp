@@ -15,14 +15,12 @@ const char *kShaderFrag = "uniform vec3 uColor; void main(){ gl_FragColor = vec4
 std::string shaderField(const x3d_string &s) { return std::string(s.data, s.size); }
 
 x3d_resource_status fetchShader(void *, const char *url, x3d_resource_kind kind,
-                                const uint8_t **data, size_t *size) {
+                                x3d_resource_reply *reply) {
   const std::string text(url);
   if (kind != X3D_RESOURCE_SHADER || text.size() < 9 ||
       text.compare(text.size() - 9, 9, "frag.glsl") != 0)
     return X3D_RESOURCE_FAILED;
-  *data = reinterpret_cast<const uint8_t *>(kShaderFrag);
-  *size = std::strlen(kShaderFrag);
-  return X3D_RESOURCE_READY;
+  return x3d_test_reply(reply, kShaderFrag, std::strlen(kShaderFrag));
 }
 
 } // namespace
@@ -62,24 +60,24 @@ TEST_CASE("C feed: shader programs with stages, uniforms and sampler textures") 
     REQUIRE(status == X3D_OK);
     ++withShader;
     x3d_shader_data d{};
-    REQUIRE(x3d_shader_view(shader, &d) == X3D_OK);
+    REQUIRE(x3d_shader_view(shader, &d, sizeof d) == X3D_OK);
     CHECK(std::string(d.language) == "GLSL");
     REQUIRE(d.stage_count == 2);
     x3d_shader_stage_data st{};
-    REQUIRE(x3d_shader_stage_get(shader, 0, &st) == X3D_OK);
+    REQUIRE(x3d_shader_stage_at(shader, 0, &st, sizeof st) == X3D_OK);
     CHECK(st.stage == X3D_SHADER_VERTEX);
     CHECK(shaderField(st.source) == kShaderVert);
     CHECK(std::string(st.entry_point) == "main");
-    REQUIRE(x3d_shader_stage_get(shader, 1, &st) == X3D_OK);
+    REQUIRE(x3d_shader_stage_at(shader, 1, &st, sizeof st) == X3D_OK);
     CHECK(st.stage == X3D_SHADER_FRAGMENT);
     CHECK(shaderField(st.source) == kShaderFrag); // fetched through the resource handler
-    CHECK(x3d_shader_stage_get(shader, 2, &st) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_shader_stage_at(shader, 2, &st, sizeof st) == X3D_ERR_NOT_FOUND);
 
     std::map<std::string, x3d_shader_field_data> fields;
     std::map<std::string, size_t> index;
     for (size_t k = 0; k < d.field_count; ++k) {
       x3d_shader_field_data f{};
-      REQUIRE(x3d_shader_field(shader, k, &f) == X3D_OK);
+      REQUIRE(x3d_shader_field_at(shader, k, &f, sizeof f) == X3D_OK);
       fields[f.name] = f;
       index[f.name] = k;
     }
@@ -133,22 +131,22 @@ TEST_CASE("C feed: shader programs with stages, uniforms and sampler textures") 
     CHECK(fields["uLayers"].value.type == 0);
     REQUIRE(fields["uLayers"].texture_count == 2);
     x3d_texture_data t{};
-    REQUIRE(x3d_shader_field_texture(shader, index["uLayers"], 0, &t) == X3D_OK);
+    REQUIRE(x3d_shader_field_texture_at(shader, index["uLayers"], 0, &t, sizeof t) == X3D_OK);
     CHECK(t.source == X3D_TEXTURE_URL);
     REQUIRE(t.url_count == 1);
     CHECK(shaderField(t.urls[0]) == "a.png");
-    REQUIRE(x3d_shader_field_texture(shader, index["uLayers"], 1, &t) == X3D_OK);
+    REQUIRE(x3d_shader_field_texture_at(shader, index["uLayers"], 1, &t, sizeof t) == X3D_OK);
     CHECK(t.source == X3D_TEXTURE_PIXELS);
     CHECK(t.width == 1);
-    CHECK(x3d_shader_field_texture(shader, index["uLayers"], 2, &t) == X3D_ERR_NOT_FOUND);
-    CHECK(x3d_shader_field_texture_stage(shader, index["uLayers"], 0, 0, &t) ==
+    CHECK(x3d_shader_field_texture_at(shader, index["uLayers"], 2, &t, sizeof t) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_shader_field_texture_stage_at(shader, index["uLayers"], 0, 0, &t, sizeof t) ==
           X3D_ERR_NOT_FOUND);
-    CHECK(x3d_shader_field(shader, d.field_count, &fields["x"]) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_shader_field_at(shader, d.field_count, &fields["x"], sizeof(x3d_shader_field_data)) == X3D_ERR_NOT_FOUND);
     x3d_shader_free(shader);
   }
   CHECK(withShader == 1);
   x3d_shader_data d{};
-  CHECK(x3d_shader_view(nullptr, &d) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_shader_view(nullptr, &d, sizeof d) == X3D_ERR_ARGUMENT);
   x3d_shader_free(nullptr);
 }
 
@@ -167,11 +165,11 @@ uint8_t rejectFirst(void *user, const x3d_shader *shader, const char **error) {
     log.reentry = x3d_session_item_count(log.session, &count);
   }
   x3d_shader_data d{};
-  if (x3d_shader_view(shader, &d) != X3D_OK) return 0;
+  if (x3d_shader_view(shader, &d, sizeof d) != X3D_OK) return 0;
   x3d_shader_field_data f{};
   // The shader carrying a uReject field fails to "compile".
   for (size_t k = 0; k < d.field_count; ++k)
-    if (x3d_shader_field(shader, k, &f) == X3D_OK && std::string(f.name) == "uReject") {
+    if (x3d_shader_field_at(shader, k, &f, sizeof f) == X3D_OK && std::string(f.name) == "uReject") {
       *error = "host compile failed";
       return 0;
     }
@@ -218,7 +216,7 @@ TEST_CASE("C feed: a host shader validator picks the next shader") {
   x3d_shader *shader = nullptr;
   REQUIRE(x3d_session_item_shader(s.session, s.items[0], &shader) == X3D_OK);
   x3d_shader_field_data f{};
-  REQUIRE(x3d_shader_field(shader, 0, &f) == X3D_OK);
+  REQUIRE(x3d_shader_field_at(shader, 0, &f, sizeof f) == X3D_OK);
   CHECK(std::string(f.name) == "uKeep");
   x3d_shader_free(shader);
 
@@ -298,7 +296,7 @@ TEST_CASE("C feed: GLSL stage compilation precedes explicit relinking") {
     x3d_shader *shader = nullptr;
     REQUIRE(x3d_session_item_shader(s.session, s.items.front(), &shader) == X3D_OK);
     x3d_shader_stage_data stage{};
-    REQUIRE(x3d_shader_stage_get(shader, 1, &stage) == X3D_OK);
+    REQUIRE(x3d_shader_stage_at(shader, 1, &stage, sizeof stage) == X3D_OK);
     const std::string result(stage.source.data, stage.source.size);
     x3d_shader_free(shader);
     return result;
@@ -326,13 +324,14 @@ TEST_CASE("C feed: GLSL stage compilation precedes explicit relinking") {
   CHECK_FALSE(flag("isActive"));
   CHECK(source() == "replacement");
 
-  Trace legacyTrace;
+  // A host built before shader_stage_compiler existed declares a shorter struct.
+  Trace olderTrace;
   options.struct_size = offsetof(x3d_session_options, shader_stage_compiler);
-  options.shader_user = &legacyTrace;
-  options.shader_stage_user = &legacyTrace;
-  Session legacy(xml, &options);
-  CHECK(legacyTrace.fragments.empty());
-  CHECK(legacyTrace.links == 1);
+  options.shader_user = &olderTrace;
+  options.shader_stage_user = &olderTrace;
+  Session older(xml, &options);
+  CHECK(olderTrace.fragments.empty());
+  CHECK(olderTrace.links == 1);
 }
 
 TEST_SUITE_END();

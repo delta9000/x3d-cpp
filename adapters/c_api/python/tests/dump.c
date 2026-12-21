@@ -29,9 +29,7 @@ static const char *boolean(uint8_t value)
 static void dump(x3d_delta *delta)
 {
     x3d_render_changes changes;
-    uint8_t truncated;
-    check(x3d_delta_view(delta, &changes));
-    check(x3d_delta_truncated(delta, &truncated));
+    check(x3d_delta_view(delta, &changes, sizeof changes));
     putchar('{');
     ids("added", changes.added);
     ids("removed", changes.removed);
@@ -42,7 +40,7 @@ static void dump(x3d_delta *delta)
     printf("\"camera_changed\":%s,\"background_changed\":%s,\"fog_changed\":%s,"
            "\"lights_changed\":%s,\"truncated\":%s}\n", boolean(changes.camera_changed),
            boolean(changes.background_changed), boolean(changes.fog_changed),
-           boolean(changes.lights_changed), boolean(truncated));
+           boolean(changes.lights_changed), boolean(changes.truncated));
     x3d_delta_free(delta);
 }
 
@@ -54,11 +52,11 @@ int main(int argc, char **argv)
     const x3d_node *choice = NULL;
     if (argc != 2 && argc != 3)
         return EXIT_FAILURE;
-    check(x3d_doc_load_file(argv[1], &doc));
-    check(x3d_session_create(&doc, &session));
+    check(x3d_doc_load_file(argv[1], NULL, &doc));
+    check(x3d_session_create(&doc, NULL, &session));
     if (argc == 3)
         check(x3d_session_find_def(session, argv[2], &choice));
-    check(x3d_session_snapshot(session, &delta));
+    check(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta));
     dump(delta);
     for (int frame = 0; frame < 100; ++frame) {
         if (choice && (frame == 20 || frame == 60)) {
@@ -67,7 +65,7 @@ int main(int argc, char **argv)
             check(x3d_session_set_field(session, choice, "whichChoice", &value));
         }
         check(x3d_session_tick(session, frame / 60.0));
-        check(x3d_session_delta(session, &delta));
+        check(x3d_session_delta(session, X3D_VIEW_NONE, &delta));
         dump(delta);
     }
     check(x3d_session_destroy(session));

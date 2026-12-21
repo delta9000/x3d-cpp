@@ -59,17 +59,18 @@ public:
   }
   Io write(std::string_view bytes, Clock::time_point deadline) override {
     if (!open_) return Io::Closed;
-    return io(hook([&] { return host_.write(host_.user, link_, bytes.data(), bytes.size(), ms(deadline)); }));
+    return io(hook([&] { return host_.write(host_.user, link_, reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size(),
+                                       ms(deadline)); }));
   }
   Io read(std::string &into, Clock::time_point deadline) override {
     if (!open_) return Io::Closed;
-    char buffer[65536];
+    uint8_t buffer[65536];
     std::size_t size = 0;
     const auto status =
         hook([&] { return host_.read(host_.user, link_, buffer, sizeof buffer, &size, ms(deadline)); });
     if (status != X3D_SCRIPT_IO_OK) return io(status);
     if (size == 0) return Io::Timeout;
-    into.append(buffer, std::min(size, sizeof buffer));
+    into.append(reinterpret_cast<const char *>(buffer), std::min(size, sizeof buffer));
     return Io::Ok;
   }
   std::string close(bool kill) override {
@@ -118,6 +119,16 @@ private:
 
 namespace x3d::c_api {
 
+const char *scriptEngineName() noexcept {
+#if defined(X3D_C_SCRIPT_QUICKJS)
+  return "quickjs";
+#elif defined(X3D_C_SCRIPT_DUKTAPE)
+  return "duktape";
+#else
+  return nullptr;
+#endif
+}
+
 std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
 #if defined(X3D_C_SCRIPT_QUICKJS)
   return std::make_shared<runtime::QuickJsBackend>();
@@ -128,20 +139,13 @@ std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
 #endif
 }
 
-void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts) {
-  if (hasOption(opts, offsetof(x3d_session_options, world_url), sizeof(const char *)) && opts->world_url)
-    options.scripts.worldUrl = opts->world_url;
-  if (hasOption(opts, offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
-    const x3d_script_host *external =
-        hasOption(opts, offsetof(x3d_session_options, script_host), sizeof(const x3d_script_host *))
-            ? opts->script_host : nullptr;
+void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options &opts) {
+  if (opts.world_url) options.scripts.worldUrl = opts.world_url;
+  if (opts.scripts) {
     std::shared_ptr<runtime::ScriptEngine> engine;
-    if (external) {
+    if (opts.script_host) {
 #if defined(X3D_C_SCRIPT_HOST)
-      x3d_script_host host{};
-      require(external->struct_size >= offsetof(x3d_script_host, user) + sizeof(void *), X3D_ERR_ARGUMENT,
-              "x3d_script_host.struct_size is too small");
-      std::memcpy(&host, external, std::min<std::size_t>(external->struct_size, sizeof host));
+      const auto host = given(opts.script_host);
       require(host.open && host.write && host.read && host.close, X3D_ERR_ARGUMENT,
               "x3d_script_host needs open, write, read and close");
       x3d::x3drc::ScriptHostOptions hostOptions;
@@ -165,10 +169,9 @@ void configureScripts(x3d_session &session, sdk::SessionOptions &options, const 
     options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
     if (!options.assetResolverWithBase)
       options.scripts.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
-    if (hasOption(opts, offsetof(x3d_session_options, browser_user), sizeof(void *)) &&
-        opts->browser_handler) {
-      session.browserHandler = opts->browser_handler;
-      session.browserUser = opts->browser_user;
+    if (opts.browser_handler) {
+      session.browserHandler = opts.browser_handler;
+      session.browserUser = opts.browser_user;
       session.worldAssets = options.assetResolver;
       options.scripts.browserHandler = [state = &session](const runtime::BrowserRequest &r) {
         notifyBrowserRequest(*state, r);
@@ -181,20 +184,9 @@ void configureScripts(x3d_session &session, sdk::SessionOptions &options, const 
 
 extern "C" {
 
-const char *x3d_script_engine(void) {
-#if defined(X3D_C_SCRIPT_QUICKJS)
-  return "quickjs";
-#elif defined(X3D_C_SCRIPT_DUKTAPE)
-  return "duktape";
-#else
-  return nullptr;
-#endif
-}
-
 x3d_status x3d_session_script_log(x3d_session *pointer, x3d_buffer *out) {
   return boundary([&] {
     auto &result = output(out);
-    result = {};
     auto &session = checkedSession(pointer);
     std::string text;
     if (const auto &scripts = session.runtime->scripts())

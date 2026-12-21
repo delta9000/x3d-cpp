@@ -30,7 +30,8 @@ if(X3D_CPP_BUILD_TESTS)
             c_api_scene_edit
             c_api_session
             c_api_work_limits
-            c_api_room)
+            c_api_room
+            c_api_contract)
         add_executable(x3d_c_api_doctest
             "${_c_api_tests}/c_api_resources_doctest.cpp"
             "${_c_api_tests}/c_api_test.c")

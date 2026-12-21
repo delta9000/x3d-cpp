@@ -21,19 +21,18 @@ value layouts are on [C API](index.md); host views are on
 
 | Function | Behavior |
 |---|---|
-| `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with [`x3d_session_options`](#session-options). NULL options behave as `x3d_session_create`. |
+| `x3d_session_create` | Starts a session that runs the document, with [`x3d_session_options`](#session-options) or, for NULL, standard runtime behavior. A rejected argument or a feature the library lacks leaves the document usable. Construction edits the scene in place, so once it starts the document is consumed and `*doc` cleared, on failure too. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_tick_timed` | The same, filling `x3d_tick_timings` with the milliseconds spent in systems and the cascade, post-cascade hooks, transforms and bounds (`TickTimings`). Only the timed entry measures phases. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](services.md#audio). |
-| `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes`, `x3d_session_set_view_volumes_ex` | Supply [view volumes and optional eyes](views.md#multiple-views) before ticking. |
+| `x3d_session_set_views` | Registers the [host's views](views.md#multiple-views) before a tick. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](../subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_inline_diagnostics` | Inline load reports appended since the host's cursor (start at 0 to include parse-time reports), advancing the cursor. Deferred loads report during ticks. |
 | `x3d_session_anchor_diagnostics` | Every in-scene `#Viewpoint` an Anchor activation missed, in activation order. |
 | `x3d_session_route_report` | How many authored ROUTEs are bound (`routes().routesAdded`) and an `x3d_diagnostics` list of the rejected ones, each "ROUTE a.b TO c.d: reason" in category `ROUTE`. ROUTEs to an IMPORTed node join when its Inline loads. A ROUTE naming an unknown node counts in neither; `x3d_doc_validate` reports it. Either output may be NULL, not both. |
-| `x3d_resource_diagnostics_count`, `x3d_resource_diagnostics_get`, `x3d_resource_diagnostics_free` | Read a report list: `reason` (`X3D_RESOURCE_REASON_UNRESOLVED`, `_PENDING`, `_MALFORMED`, `_UNSUPPORTED`, `_CYCLE`, `_SOURCE`, `_CAPABILITY_MISMATCH`, `_INTERFACE_MISMATCH`), `source_url`, `url`, `node_type`, `node_def`, `field` and `detail`, borrowed until the list is freed ([ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md)). |
+| `x3d_resource_diagnostics_count`, `x3d_resource_diagnostics_at`, `x3d_resource_diagnostics_free` | Read a report list: `reason` (`X3D_RESOURCE_REASON_UNRESOLVED`, `_PENDING`, `_MALFORMED`, `_UNSUPPORTED`, `_CYCLE`, `_SOURCE`, `_CAPABILITY_MISMATCH`, `_INTERFACE_MISMATCH`), `source_url`, `url`, `node_type`, `node_def`, `field` and `detail`, borrowed until the list is freed ([ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md)). |
 | `x3d_session_get_field` | Copies a readable field by its exact reflected X3D name. |
 | `x3d_field_value_view`, `x3d_field_value_free` | Borrow the typed data from a read result, or release the result. |
 | `x3d_session_set_field` | Queues a value for an `inputOutput` field. |
@@ -48,8 +47,8 @@ their zero value. Each callback has a `*_user` pointer passed back to it.
 
 | Field | Effect |
 |---|---|
-| `interactive` | Installs pointing-device sensors, Anchors, key-device sensors and SDK navigation ([Interaction](#interaction)) |
-| `anchor_handler`, `anchor_candidate_handler` | Receive Anchor activations ([Interaction](#interaction)) |
+| `interaction` | `X3D_INTERACTION_*` bits: what the session does with the host's pointer and keys ([Interaction](#interaction)) |
+| `anchor_handler` | Decides each external url of an Anchor activation ([Interaction](#interaction)) |
 | `emit_collision_proxies` | Emits §37 collision geometry as collision-proxy items |
 | `resource_handler` | Fetches Inline documents loaded at run time, LoadSensor resources, Script urls, shader part urls, audio and external geometry ([Resource handler](documents.md#resource-handler)) |
 | `cancel` | Governs creation, ticks and extraction ([Load options and cancel](documents.md#load-options-and-cancel)) |
@@ -63,8 +62,7 @@ their zero value. Each callback has a `*_user` pointer passed back to it.
 
 ## X3DRC
 
-With C ABI minor 7 or later, check `x3d_get_build_info` for
-`X3D_FEATURE_X3DRC` (POSIX, `X3D_CPP_BUILD_X3DRC=ON`). Both calls return
+Check `x3d_get_build_info` for `X3D_FEATURE_X3DRC` (POSIX, `X3D_CPP_BUILD_X3DRC=ON`). Both calls return
 `X3D_ERR_UNSUPPORTED` in a build without the server. Use them between
 calls on the session. Disconnect also works on a failed session. Calling from a tick returns `X3D_ERR_BUSY`.
 
@@ -108,17 +106,16 @@ by ID.
 | Function | Behavior |
 |---|---|
 | `x3d_session_node_type` | The node's X3D type name. |
-| `x3d_session_field_count`, `x3d_session_field_desc` | The node's fields by index: reflected fields, then author-declared Script fields and PROTO interface fields with no IS connection. IS-connected interface fields are not listed; `x3d_session_find_field` finds them by name. |
+| `x3d_session_field_count`, `x3d_session_field_at` | The node's fields by index: reflected fields, then author-declared Script fields and PROTO interface fields with no IS connection. IS-connected interface fields are not listed; `x3d_session_find_field` finds them by name. |
 | `x3d_session_find_field` | The description of one field by name. |
 
 `x3d_field_desc` gives the `name`, the `type` tag and the `access`
 (`X3D_ACCESS_INITIALIZE_ONLY`, `_INPUT_ONLY`, `_OUTPUT_ONLY`,
 `_INPUT_OUTPUT`). SFNode and MFNode fields report `X3D_SFNODE` and
-`X3D_MFNODE`; walk them with `x3d_session_child` ([Editing a running
+`X3D_MFNODE`; walk them with `x3d_session_child_at` ([Editing a running
 scene](#editing-a-running-scene)). A type
-the C API cannot carry reports 0. A field description's `name` lasts until the
-next `x3d_session_field_desc` or `x3d_session_find_field` call; the
-`x3d_session_node_type` string lasts until the next call of that function.
+the C API cannot carry reports 0. Field and type names last until the session
+is destroyed.
 
 ## Editing a running scene
 
@@ -131,7 +128,7 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 
 | Function | Behavior |
 |---|---|
-| `x3d_session_child_count`, `x3d_session_child` | Nodes in a node field (an SFNode field holds zero or one), or the root nodes. A PROTO instance answers for its interface fields. Unknown field: `ERR_NOT_FOUND`; a field that holds no nodes: `ERR_TYPE`. |
+| `x3d_session_child_count`, `x3d_session_child_at` | Nodes in a node field (an SFNode field holds zero or one), or the root nodes. A PROTO instance answers for its interface fields. Unknown field: `ERR_NOT_FOUND`; a field that holds no nodes: `ERR_TYPE`. |
 | `x3d_session_create_nodes` | Parses X3D text (XML, ClassicVRML or JSON; a whole document or a fragment of nodes) into new nodes outside the scene, with the parser's default limits and within the scene's declared profile and components. Writes the root nodes' handles to `out` and their number to `*count`. More roots than `capacity`: `ERR_LIMIT`, nothing created. Text that does not parse, has no nodes or exceeds the profile: `ERR_PARSE`. |
 | `x3d_session_insert` | Puts a created node, or a node in the scene (then shared, DEF/USE), at an index of an inputOutput node field or of the roots. An empty field takes the child's containerField. Unknown field: `ERR_NOT_FOUND`; not a node field: `ERR_TYPE`; not inputOutput: `ERR_NOT_WRITABLE`; a full SFNode field, a child that contains the parent, or a node the scene does not allow there (a second root placement, a StaticGroup boundary): `ERR_ARGUMENT`. |
 | `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
@@ -148,43 +145,54 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 
 ## Interaction
 
-Pointer, key and navigation input (`x3d_session_set_pointer`, the key calls,
-the navigation gestures, `x3d_session_set_nav_key` and
-`x3d_session_set_nav_mode`) need a session created with `interactive` set.
-Without it they return `X3D_ERR_UNSUPPORTED`. The queries and viewpoint calls
-work on any session: without `interactive`, `x3d_session_navigation` reports
-`X3D_NAV_NONE` and `x3d_session_pointer_target` reports no hit. Input calls
-apply on the next tick.
+`x3d_session_options.interaction` selects what the session does with the
+host's input. A call that needs a missing bit returns `X3D_ERR_UNSUPPORTED`.
+
+| Bit | Behavior | Calls that need it |
+|---|---|---|
+| `X3D_INTERACTION_SENSORS` | Pointing-device, touch and key-device sensors | The key calls; `x3d_session_set_pointer` needs any bit |
+| `X3D_INTERACTION_ANCHORS` | A click follows an Anchor | |
+| `X3D_INTERACTION_NAVIGATION` | NavigationInfo gestures move the viewer | The navigation gestures, `x3d_session_set_nav_key`, `x3d_session_set_nav_mode` |
+| `X3D_INTERACTION_ALL` | All three | |
+
+The queries and viewpoint calls work on any session: without
+`X3D_INTERACTION_NAVIGATION`, `x3d_session_navigation` reports `X3D_NAV_NONE`,
+and without sensors or Anchors `x3d_session_pointer_target` reports no hit.
+Input calls apply on the next tick. A host that moves the viewer itself, such
+as a tracked room, leaves `X3D_INTERACTION_NAVIGATION` out.
 
 | Function | Behavior |
 |---|---|
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
-| `x3d_session_pick_pixel` | [Pick through a registered view](views.md#multiple-views) without setting the pointer. |
-| `x3d_session_pick`, `x3d_session_pick_view` | [Select placements](#selecting-placements) under the pointer or along a world ray. An [indexed pick](views.md#multiple-views) tests the navigation layer. Both work without installed sensors and leave pointer, hover and grab state unchanged. |
+| `x3d_session_pick` | [Select placements](#selecting-placements) under the pointer, along a world ray or through a pixel of a view. Works without installed sensors and leaves pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
 | `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
 | `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](../subsystems/system-navigation.md#exposed-interface). |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
 | `x3d_session_view_offset`, `x3d_session_set_view_offset` | Read the user's navigation offset from the bound viewpoint as of the last tick (column-major 4×4 in the viewpoint's frame; identity before the first tick), or replace it on the next tick. A host keeps the view across a reload of the same world by reading it and the bound viewpoint first, then binding that viewpoint and setting the offset. A non-finite element is `X3D_ERR_ARGUMENT`. |
-| `x3d_session_set_viewer_pose` | Places the active layer's camera from host tracking (`setViewerWorldPose`): a rigid column-major camera-to-world matrix that replaces the bound viewpoint, navigation offset and head pose across ticks and binds. NULL returns to the bound viewpoint. A matrix that is not finite and rigid is `X3D_ERR_ARGUMENT` and leaves the last pose. Works without `interactive`. See [Input and view conventions](../native-host-contract.md#input-and-view-conventions). |
+| `x3d_session_set_viewer_pose` | Places the active layer's camera from host tracking (`setViewerWorldPose`): a rigid column-major camera-to-world matrix that replaces the bound viewpoint, navigation offset and head pose across ticks and binds. NULL returns to the bound viewpoint. A matrix that is not finite and rigid is `X3D_ERR_ARGUMENT` and leaves the last pose. Works without any interaction bit. See [Input and view conventions](../native-host-contract.md#input-and-view-conventions). |
 | `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
 | `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index in the viewpoint list. |
-| `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The viewpoints of every layer in document order (`ctx.sceneViewpoints()`, see [extraction](../subsystems/extract.md)): node, description, type name and whether it is bound in the active layer. Every viewpoint call reads the current scene, so an index always names the same viewpoint in all of them. |
-| `x3d_session_viewpoint_group_count`, `x3d_session_viewpoint_group` | The ViewpointGroups enclosing a viewpoint, outermost first (§23.4.7): node, description, `displayed`, `in_range` (size 0 0 0, or the last tick's viewer inside `center` ± `size`/2) and `retain_user_offsets`. A viewpoint is usable when every group is in range, and belongs in the list when it is usable and every group is displayed. |
+| `x3d_session_viewpoint_count`, `x3d_session_viewpoint_at` | The viewpoints of every layer in document order (`ctx.sceneViewpoints()`, see [extraction](../subsystems/extract.md)): node, description, type name and whether it is bound in the active layer. Every viewpoint call reads the current scene, so an index always names the same viewpoint in all of them. |
+| `x3d_session_viewpoint_group_count`, `x3d_session_viewpoint_group_at` | The ViewpointGroups enclosing a viewpoint, outermost first (§23.4.7): node, description, `displayed`, `in_range` (size 0 0 0, or the last tick's viewer inside `center` ± `size`/2) and `retain_user_offsets`. A viewpoint is usable when every group is in range, and belongs in the list when it is usable and every group is displayed. |
 | `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. `X3D_ERR_ARGUMENT` when an enclosing ViewpointGroup is out of range. |
 
-An Anchor whose url is a fragment binds that viewpoint in the runtime. Any
-other url reaches `anchor_handler` during the tick with the authored urls,
-parameters, base url and description. The views last for the callback. The
-host loads the url after the tick returns.
+An Anchor url that is a fragment binds that viewpoint in the runtime. Any
+other url reaches `anchor_handler(user, activation, candidate)` during the
+tick. The activation carries the complete authored url list, parameters, base
+url and description, and `candidate` is the index of the url to decide.
 
-The optional `anchor_candidate_handler` takes precedence over
-`anchor_handler` and receives external URLs one at a time in authored order.
-For a candidate X3D document, use `x3d_session_check_anchor_world` to compare
+| Return | Effect |
+|---|---|
+| `X3D_RESOURCE_READY` | Accepts the url. The host loads it after the tick returns. |
+| `X3D_RESOURCE_PENDING` | Asks about the same url again on a later tick. |
+| `X3D_RESOURCE_FAILED` | Tries the next url, which may be a local fragment. |
+
+The activation lasts for the callback. For a candidate X3D document, use `x3d_session_check_anchor_world` to compare
 its profile and component requirements with the current session before accepting
-it. Local viewpoint fragments can still bind in the runtime.
+it.
 
 ## Room and device input
 
@@ -208,22 +216,28 @@ joystick value is accepted and reported by the diagnostics after the tick.
 
 ## Selecting placements
 
-`x3d_session_pick(session, ray, hits, capacity, &count)` reports the nearest
-surface of each hit placement, ordered by world distance from the ray origin.
-Ties follow scene traversal order. A NULL `ray` uses the current pointer and
-returns zero hits when it is absent. An explicit `x3d_ray` works on any
-session. Its world-space origin and direction must be finite and the direction
-must be nonzero.
+`x3d_session_pick(session, view, query, hits, hit_size, capacity, &count)`
+reports the nearest surface of each hit placement, ordered by world distance
+from the ray origin. Ties follow scene traversal order. `view` is a
+[registered view](views.md#multiple-views), whose eye settles LOD and Billboard
+on the navigation layer, or `X3D_VIEW_NONE` for the tracked viewer.
+
+| `x3d_pick_query.source` | Ray |
+|---|---|
+| `X3D_PICK_POINTER` (also a NULL query) | The current pointer's; zero hits while it is absent |
+| `X3D_PICK_RAY` | `ray`: a finite world-space origin and a finite, nonzero direction |
+| `X3D_PICK_PIXEL` | Through pixel (`x`, `y`) of the view, measured from its [lower left](views.md#multiple-views) |
 
 ```c
 x3d_pick_hit nearest;
 size_t count;
-if (x3d_session_pick(session, NULL, &nearest, 1, &count) == X3D_OK && count) {
+if (x3d_session_pick(session, X3D_VIEW_NONE, NULL, &nearest, sizeof nearest, 1,
+                     &count) == X3D_OK && count) {
     /* nearest.shape identifies the node, nearest.item_id its placement. */
 }
 ```
 
-The function writes up to `capacity` entries and reports the total in
+The function writes up to `capacity` entries `hit_size` bytes apart and reports the total in
 `count`. Pass NULL for `hits` and zero capacity to size a buffer. Exceeding
 the graph walk budget returns `X3D_ERR_LIMIT`.
 
@@ -246,11 +260,11 @@ indexes its mounted scene's roots. A nonempty `proto_name` marks the
 expanded primary node of that PROTO instance. Use the returned handles
 directly with `x3d_session_node_type` and field calls. Local DEF names stay
 in their own scopes. An editor can follow `field` and `index` with
-`x3d_doc_child` in a matching document up to the Inline or PROTO instance.
+`x3d_doc_child_at` in a matching document up to the Inline or PROTO instance.
 The document API treats a PROTO instance as one node.
 
-Paths and their strings last until the next pick (indexed or unindexed), tick or
-session destruction. Node handles remain allocated until session destruction
+Paths and their strings last until the next pick, tick, edit or session
+destruction. Node handles remain allocated until session destruction
 and report `X3D_ERR_DETACHED` after detachment.
 
 ## Related

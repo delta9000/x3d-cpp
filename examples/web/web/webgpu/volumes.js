@@ -470,23 +470,21 @@ export const volumeMethods = {
       br._check(b.fn.x3d_session_item_volume(br.session, id, out));
       const h = b.u32(out);
       try {
-        const s = a.struct('x3d_volume_data'); br._check(b.fn.x3d_volume_view(h, s));
-        const d = b.read('x3d_volume_data', s), ts = a.struct('x3d_texture_data'), ss = a.struct('x3d_volume_style_data');
+        const d = br._read('x3d_volume_data', b.fn.x3d_volume_view, h);
         const limit = this.device.limits.maxStorageBufferBindingSize;
         if (d.texture_count * VOL_TEX_WORDS * 4 > limit || d.total_style_count * VOL_STYLE_FLOATS * 4 > limit || d.surface_value_count * 8 > limit)
           throw new RangeError('volume data exceeds storage binding limit');
         const textures = [], styles = [], transfers = new Set();
         for (let k = 0; k < d.total_style_count; k++) {
-          br._check(b.fn.x3d_volume_style(h, k, ss));
-          const style = b.read('x3d_volume_style_data', ss);
+          const style = br._read('x3d_volume_style_data', b.fn.x3d_volume_style_at, h, k);
           styles.push(style);
           transfers.add(style.transfer_function);
           transfers.add(style.weight_transfer_function1);
           transfers.add(style.weight_transfer_function2);
         }
         for (let k = 0; k < d.texture_count; k++) {
-          br._check(b.fn.x3d_volume_texture(h, k, ts));
-          const t = b.read('x3d_texture_data', ts), depth = Math.max(1, t.depth), n = t.width * t.height * depth;
+          const t = br._read('x3d_texture_data', b.fn.x3d_volume_texture_at, h, k);
+          const depth = Math.max(1, t.depth), n = t.width * t.height * depth;
           if (!t.rgba && t.url_count && transfers.has(k)) {
             const urls = Array.from({ length: t.url_count }, (_, j) => b.xstr(b.read('x3d_string', t.urls + j * 8)));
             images.push({ k, urls, base: b.str(t.base_url) });
@@ -520,7 +518,7 @@ export const volumeMethods = {
     values.forEach((v, i) => vol.surfaces.set([v, Math.min(indices.get(v), vol.styleCount - 1)], 2 * i));
     const half = vol.dims.map(x => x / 2);
     const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half, topology: C.X3D_TRIANGLES },
-      model: br.itemTransform(id), layer: info.layer, target: info.target,
+      model: br.itemTransform(id), layer: info.layer, target: info.render_target,
       castShadow: !!info.cast_shadow, viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
     // Opacity and blend weight tables use the same URL list, base and bottom-up pixels as materials.
     for (const { k, urls, base } of images) {

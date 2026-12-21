@@ -19,7 +19,7 @@ TEST_CASE("C feed: live particles and their mesh") {
   x3d_particles *particles = nullptr;
   REQUIRE(x3d_session_item_particles(s.session, id, &particles) == X3D_OK);
   x3d_particle_data p{};
-  REQUIRE(x3d_particles_view(particles, &p) == X3D_OK);
+  REQUIRE(x3d_particles_view(particles, &p, sizeof p) == X3D_OK);
   CHECK(p.type == X3D_PARTICLE_QUAD);
   REQUIRE(p.count > 0);
   CHECK(p.count <= 4);
@@ -37,7 +37,7 @@ TEST_CASE("C feed: live particles and their mesh") {
   x3d_mesh *mesh = nullptr;
   REQUIRE(x3d_session_item_particle_mesh(s.session, id, nullptr, nullptr, &mesh) == X3D_OK);
   x3d_mesh_data m{};
-  REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+  REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
   CHECK(m.topology == X3D_TRIANGLES);
   CHECK(m.vertex_count == count * 6);
   x3d_mesh_free(mesh);
@@ -60,7 +60,7 @@ TEST_CASE("C feed: Gaussian splat attributes") {
   x3d_splats *splats = nullptr;
   REQUIRE(x3d_session_item_splats(s.session, id, &splats) == X3D_OK);
   x3d_splat_data d{};
-  REQUIRE(x3d_splats_view(splats, &d) == X3D_OK);
+  REQUIRE(x3d_splats_view(splats, &d, sizeof d) == X3D_OK);
   REQUIRE(d.count == 2);
   CHECK(d.sh_degree == 0);
   CHECK(d.opacities[0] == doctest::Approx(0.5));
@@ -73,7 +73,7 @@ TEST_CASE("C feed: Gaussian splat attributes") {
   x3d_mesh *mesh = nullptr;
   REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
   x3d_mesh_data m{};
-  REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+  REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
   CHECK(m.vertex_count == 2); // the centres
   x3d_mesh_free(mesh);
 }
@@ -106,8 +106,8 @@ TEST_CASE("C feed: collision proxies are opt-in") {
   x3d_session_options older{};
   older.struct_size = static_cast<uint32_t>(offsetof(x3d_session_options, emit_collision_proxies));
   older.emit_collision_proxies = 1; // past struct_size: ignored
-  Session legacy(xml, &older);
-  CHECK(legacy.items.size() == 1);
+  Session before(xml, &older);
+  CHECK(before.items.size() == 1);
 }
 
 TEST_CASE("C feed: bboxDisplay includes hidden boxes in the selected layer") {
@@ -132,7 +132,7 @@ TEST_CASE("C feed: bboxDisplay includes hidden boxes in the selected layer") {
   REQUIRE(boxes == 2);
 
   x3d_bbox_display_data box{};
-  REQUIRE(x3d_session_bbox_display(s.session, 0, &box) == X3D_OK);
+  REQUIRE(x3d_session_bbox_display_at(s.session, 0, &box, sizeof box) == X3D_OK);
   CHECK(box.node == bounded);
   CHECK(box.layer == 2);
   CHECK(box.authored == 0);
@@ -141,7 +141,7 @@ TEST_CASE("C feed: bboxDisplay includes hidden boxes in the selected layer") {
   CHECK(box.size[0] == doctest::Approx(2));
   CHECK(box.size[1] == doctest::Approx(4));
 
-  REQUIRE(x3d_session_bbox_display(s.session, 1, &box) == X3D_OK);
+  REQUIRE(x3d_session_bbox_display_at(s.session, 1, &box, sizeof box) == X3D_OK);
   CHECK(box.layer == 2);
   CHECK(box.authored == 1);
   CHECK(box.center[1] == doctest::Approx(2));
@@ -165,19 +165,19 @@ TEST_CASE("C feed: bboxDisplay boxes and radio PDU visuals") {
   REQUIRE(x3d_session_bbox_display_count(s.session, &boxes) == X3D_OK);
   REQUIRE(boxes == 1);
   x3d_bbox_display_data box{};
-  REQUIRE(x3d_session_bbox_display(s.session, 0, &box) == X3D_OK);
+  REQUIRE(x3d_session_bbox_display_at(s.session, 0, &box, sizeof box) == X3D_OK);
   CHECK(box.node == t);
   CHECK(box.world[12] == doctest::Approx(5));
   CHECK(box.size[2] == doctest::Approx(6));
   CHECK(box.authored == 0);
   CHECK(box.target == 0);
-  CHECK(x3d_session_bbox_display(s.session, 1, &box) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_bbox_display_at(s.session, 1, &box, sizeof box) == X3D_ERR_NOT_FOUND);
 
   size_t pdus = 0;
   REQUIRE(x3d_session_pdu_visual_count(s.session, &pdus) == X3D_OK);
   REQUIRE(pdus == 1); // whichGeometry -1 is not listed
   x3d_pdu_visual_data pdu{};
-  REQUIRE(x3d_session_pdu_visual(s.session, 0, &pdu) == X3D_OK);
+  REQUIRE(x3d_session_pdu_visual_at(s.session, 0, &pdu, sizeof pdu) == X3D_OK);
   CHECK(pdu.node == r);
   CHECK(pdu.which_geometry == 0);
   CHECK(pdu.world[12] == doctest::Approx(5));
@@ -197,19 +197,17 @@ TEST_CASE("C feed: a delta cut short by the walk budget says so") {
   const std::string small = "<X3D version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
   for (const std::string *scene : {static_cast<const std::string *>(&xml), &small}) {
     x3d_doc *doc = nullptr;
-    REQUIRE(x3d_doc_load_memory(scene->data(), scene->size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+    REQUIRE(x3d_test_load(scene->data(), scene->size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
     x3d_session *session = nullptr;
-    REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
     x3d_delta *delta = nullptr;
-    REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK); // a partial view is still X3D_OK
-    uint8_t truncated = 7;
-    REQUIRE(x3d_delta_truncated(delta, &truncated) == X3D_OK);
-    CHECK(truncated == (scene == &xml ? 1 : 0));
+    REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK); // a partial view is still X3D_OK
+    x3d_render_changes changes{};
+    REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
+    CHECK(changes.truncated == (scene == &xml ? 1 : 0));
     x3d_delta_free(delta);
     x3d_session_destroy(session);
   }
-  uint8_t out = 0;
-  CHECK(x3d_delta_truncated(nullptr, &out) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {
@@ -230,22 +228,22 @@ TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {
     x3d_mesh *mesh = nullptr;
     REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
     x3d_mesh_data md{};
-    REQUIRE(x3d_mesh_view(mesh, &md) == X3D_OK);
+    REQUIRE(x3d_mesh_view(mesh, &md, sizeof md) == X3D_OK);
     x3d_vertex_attribute_data a{};
     if (md.vertex_attribute_count == 0) {
       CHECK(md.fog_depths == nullptr);
-      CHECK(x3d_mesh_vertex_attribute(mesh, 0, &a) == X3D_ERR_NOT_FOUND);
+      CHECK(x3d_mesh_vertex_attribute_at(mesh, 0, &a, sizeof a) == X3D_ERR_NOT_FOUND);
       x3d_mesh_free(mesh);
       continue;
     }
     ++attributed;
     REQUIRE(md.vertex_count == 3);
     REQUIRE(md.vertex_attribute_count == 2);
-    REQUIRE(x3d_mesh_vertex_attribute(mesh, 0, &a) == X3D_OK);
+    REQUIRE(x3d_mesh_vertex_attribute_at(mesh, 0, &a, sizeof a) == X3D_OK);
     CHECK(std::string(a.name) == "aWeight");
     REQUIRE(a.components == 2);
     CHECK(std::vector<float>(a.values, a.values + 6) == std::vector<float>{1, 2, 3, 4, 5, 6});
-    REQUIRE(x3d_mesh_vertex_attribute(mesh, 1, &a) == X3D_OK);
+    REQUIRE(x3d_mesh_vertex_attribute_at(mesh, 1, &a, sizeof a) == X3D_OK);
     CHECK(std::string(a.name) == "aFrame");
     REQUIRE(a.components == 9);
     CHECK(a.values[9] == 2.0f);

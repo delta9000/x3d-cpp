@@ -79,10 +79,9 @@ export const skinMethods = {
       const out = a.out(), status = b.fn.x3d_session_item_skin(br.session, id, out);
       if (status === C.X3D_ERR_ARGUMENT) return null;
       br._check(status);
-      const skin = b.u32(out), view = a.struct('x3d_skin_data');
+      const skin = b.u32(out);
       try {
-        br._check(b.fn.x3d_skin_view(skin, view));
-        const s = b.read('x3d_skin_data', view), V = s.vertex_count, S = s.source_count, I = s.influence_count;
+        const s = br._read('x3d_skin_data', b.fn.x3d_skin_view, skin), V = s.vertex_count, S = s.source_count, I = s.influence_count;
         const u32 = (p, n) => M.HEAPU32.subarray(p >> 2, (p >> 2) + n);
         const f32 = (p, n) => M.HEAPF32.subarray(p >> 2, (p >> 2) + n);
         const indices = new Uint32Array(V + S + 1 + 2 * I);
@@ -119,10 +118,9 @@ export const skinMethods = {
     const data = b.scoped(a => {
       const out = a.out();
       br._check(b.fn.x3d_session_item_skin_pose(br.session, id, out));
-      const pose = b.u32(out), view = a.struct('x3d_skin_pose_data');
+      const pose = b.u32(out);
       try {
-        br._check(b.fn.x3d_skin_pose_view(pose, view));
-        const p = b.read('x3d_skin_pose_data', view);
+        const p = br._read('x3d_skin_pose_data', b.fn.x3d_skin_pose_view, pose);
         const f32 = (ptr, n) => M.HEAPF32.subarray(ptr >> 2, (ptr >> 2) + n);
         const displaced = skin.displacers && p.pre_offsets && p.post_offsets;
         const v = new Float32Array(32 * J + (displaced ? 6 * S : 0));

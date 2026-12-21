@@ -3473,7 +3473,7 @@
     the frame and the default are readings. ADR-0108: the Figure 34.1 axes are the world axes;
     the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to
     world by the inverse view rotation, object-space modes as they are), else the authored
-    TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3),
+    TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoord_set3_at),
     else the camera-space reflection vector carried to world; texture3DMatrix
     (TextureTransform3D/Matrix3D, also set for Source::Cube refs) applies last
     (extract::cubeLookupDirection). A static environment therefore stays put while the object
@@ -5835,7 +5835,7 @@
   status: closed
   fields: [ViewpointGroup.center, ViewpointGroup.size, ViewpointGroup.displayed, ViewpointGroup.retainUserOffsets, ViewpointGroup.description]
   summary: "ViewpointGroup was only traversed: its proximity region (center, size), displayed and retainUserOffsets were not read, so the viewpoint list never hid or grouped its viewpoints."
-  note: "X3DExecutionContext::viewpoints() gives each viewpoint its enclosing groups (description, displayed, retainUserOffsets, inRange: the viewer of the group's layer inside center ± size/2 in the group's frame, or size 0 0 0) and usable / listed; viewpointGroupsOf() and the C ABI's x3d_session_viewpoint_group carry the same. The standard leaves three readings to the runtime: a group's retainUserOffsets TRUE keeps the stored offset of every viewpoint in it on bind, as the viewpoint's own field does; x3d_session_bind_viewpoint refuses a viewpoint whose group is out of range, while set_bind events still bind it; a ViewpointGroup may nest (the UOM allows it, the prose names only X3DViewpointNode children). Tested in camera_feed_test, viewpoint_bind_test and c_api_doctest."
+  note: "X3DExecutionContext::viewpoints() gives each viewpoint its enclosing groups (description, displayed, retainUserOffsets, inRange: the viewer of the group's layer inside center ± size/2 in the group's frame, or size 0 0 0) and usable / listed; viewpointGroupsOf() and the C ABI's x3d_session_viewpoint_group_at carry the same. The standard leaves three readings to the runtime: a group's retainUserOffsets TRUE keeps the stored offset of every viewpoint in it on bind, as the viewpoint's own field does; x3d_session_bind_viewpoint refuses a viewpoint whose group is out of range, while set_bind events still bind it; a ViewpointGroup may nest (the UOM allows it, the prose names only X3DViewpointNode children). Tested in camera_feed_test, viewpoint_bind_test and c_api_doctest."
 
 - id: PICK-LAYER-OBJECTTYPE
   nodes: [Layer, LayoutLayer]
@@ -5893,7 +5893,7 @@
   note: >-
     x3d_session_options.glyph_handler is the C form of MeshBuildOptions::fontMetrics (ADR-0025):
     family, style, code point and language in, em metrics and atlas texcoords out, READY, PENDING
-    or FAILED. x3d_mesh_glyph_atlas gives a glyph mesh's atlas and revision, and
+    or FAILED. x3d_mesh_data.glyph_atlas names a glyph mesh's atlas and revision, and
     x3d_session_invalidate_glyphs republishes Text after the host updates an atlas. Tests:
     c_api_feed_text_test.cpp glyph handler cases.
 
@@ -6401,7 +6401,7 @@
     layout::outermostRectangle(), clamping to the enclosing region and replacing the delta()
     baseline when the clip rectangle changes. The CPU rasterizer (Rasterizer scissor) and GL
     example renderer (glScissor) intersect RenderItem.clip with the item's viewport region, and
-    the C ABI exposes x3d_session_item_clip. Found by the LayoutRectangles pixel model. Tests:
+    the C ABI exposes x3d_item_info.clip. Found by the LayoutRectangles pixel model. Tests:
     runtime/extract/tests/layout_test.cpp, examples/cpu_raster/tests/layer_compositing_test.cpp,
     adapters/c_api/tests/c_api_feed_layers_test.cpp, pixel model rule layer-clip.
 

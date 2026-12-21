@@ -2,7 +2,7 @@
 // on the tick its bytes arrive, a pending EXTERNPROTO makes the load pending,
 // and a pending Script entry runs once it arrives.
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test_calls.hpp"
 
 #include <cstring>
 #include <fstream>
@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+
+using namespace c_api_test;
 
 namespace {
 
@@ -21,7 +23,7 @@ struct Host {
 };
 
 x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
-                          const uint8_t **data, size_t *size) {
+                          x3d_resource_reply *reply) {
   auto &host = *static_cast<Host *>(user);
   CHECK((kind == X3D_RESOURCE_INLINE || kind == X3D_RESOURCE_EXTERNPROTO ||
          kind == X3D_RESOURCE_SCRIPT || kind == X3D_RESOURCE_METADATA));
@@ -29,16 +31,14 @@ x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
   ++host.asked[url];
   const auto it = host.delivered.find(url);
   if (it == host.delivered.end()) return X3D_RESOURCE_PENDING;
-  *data = reinterpret_cast<const uint8_t *>(it->second.data());
-  *size = it->second.size();
-  return X3D_RESOURCE_READY;
+  return x3d_test_reply(reply, it->second.data(), it->second.size());
 }
 
 size_t itemCount(x3d_session *session) {
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   const size_t n = changes.added.count;
   x3d_delta_free(delta);
   return n;
@@ -55,7 +55,7 @@ TEST_CASE("C API: an embedded NUL skips the URL without fetching its prefix") {
   const std::string json = R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{
     "-children":[{"Inline":{"@url":["bad.x3d\u0000suffix","safe.x3d"]}}]}}})";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(json.data(), json.size(), X3D_ENCODING_JSON,
+  REQUIRE(x3d_test_load(json.data(), json.size(), X3D_ENCODING_JSON,
                                              "https://example.test", fetch, &host, &doc) == X3D_OK);
   x3d_doc_free(doc);
   CHECK(host.asked.count("https://example.test/bad.x3d") == 0);
@@ -70,21 +70,21 @@ TEST_CASE("C API: node paths name and find a node inside a loaded Inline") {
   const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
                           "<Inline DEF='Rig' url='\"rig.x3d\"'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                              "https://example.test", fetch, &host, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
 
   const x3d_node *head = nullptr;
   REQUIRE(x3d_session_find_path(session, "Rig::Head", &head) == X3D_OK);
   x3d_buffer path{};
   REQUIRE(x3d_session_node_path(session, head, &path) == X3D_OK);
-  CHECK(std::string(path.data, path.size) == "Rig::Head");
+  CHECK(textOf(path) == "Rig::Head");
   x3d_buffer_free(&path);
   const x3d_node *missing = head;
   CHECK(x3d_session_find_path(session, "Rig::Tail", &missing) == X3D_ERR_NOT_FOUND);
@@ -99,14 +99,14 @@ TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
   const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
                           "<Inline DEF='Broken' url='\"bad.x3d\"'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                              "https://example.test", fetch, &host, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
 
   size_t cursor = 0;
@@ -118,14 +118,14 @@ TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
   REQUIRE(count >= 1);
   CHECK(cursor >= count);
   x3d_resource_diagnostic d{};
-  REQUIRE(x3d_resource_diagnostics_get(list, 0, &d) == X3D_OK);
+  REQUIRE(x3d_resource_diagnostics_at(list, 0, &d, sizeof d) == X3D_OK);
   // No candidate parsed: the whole url list is unresolved.
   CHECK(d.reason == X3D_RESOURCE_REASON_UNRESOLVED);
   CHECK(text(d.node_type) == "Inline");
   CHECK(text(d.node_def) == "Broken");
   CHECK(text(d.field) == "url");
   CHECK(text(d.detail).find("bad.x3d") != std::string::npos);
-  CHECK(x3d_resource_diagnostics_get(list, count, &d) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_resource_diagnostics_at(list, count, &d, sizeof d) == X3D_ERR_NOT_FOUND);
   x3d_resource_diagnostics_free(list);
 
   // The cursor has passed the reports: nothing new on the next read.
@@ -143,7 +143,7 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
                           "<Viewpoint description='Start'/>"
                           "<Inline url='\"child.x3d\"'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                              "https://example.test/worlds", fetch, &host,
                                              &doc) == X3D_OK);
   // Pending is not a failure.
@@ -153,7 +153,7 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   REQUIRE(x3d_diagnostics_count(diagnostics, &count) == X3D_OK);
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic d{};
-    REQUIRE(x3d_diagnostics_get(diagnostics, i, &d) == X3D_OK);
+    REQUIRE(x3d_diagnostics_at(diagnostics, i, &d, sizeof d) == X3D_OK);
     CHECK(d.category != X3D_DIAGNOSTIC_INLINE);
   }
   x3d_diagnostics_free(diagnostics);
@@ -163,7 +163,7 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(itemCount(session) == 0);
   CHECK(host.asked["https://example.test/worlds/child.x3d"] >= 2);
@@ -179,15 +179,15 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   REQUIRE(x3d_session_viewpoint_count(session, &viewpointCount) == X3D_OK);
   REQUIRE(viewpointCount == 2);
   x3d_viewpoint_data viewpoint{};
-  REQUIRE(x3d_session_viewpoint(session, 1, &viewpoint) == X3D_OK);
+  REQUIRE(x3d_session_viewpoint_at(session, 1, &viewpoint, sizeof viewpoint) == X3D_OK);
   CHECK(std::string(viewpoint.description) == "Inside");
   CHECK(viewpoint.bound == 0);
   x3d_viewpoint_group_data group{};
-  REQUIRE(x3d_session_viewpoint_group(session, 1, 0, &group) == X3D_OK);
+  REQUIRE(x3d_session_viewpoint_group_at(session, 1, 0, &group, sizeof group) == X3D_OK);
   CHECK(std::string(group.description) == "Tour");
   REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
-  REQUIRE(x3d_session_viewpoint(session, 1, &viewpoint) == X3D_OK);
+  REQUIRE(x3d_session_viewpoint_at(session, 1, &viewpoint, sizeof viewpoint) == X3D_OK);
   CHECK(viewpoint.bound == 1);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
@@ -202,14 +202,14 @@ TEST_CASE("C API: a loaded Inline handle survives URL replacement and unload") {
     <Group><Inline DEF='Asset' url='"one.x3d"'/></Group>
     <Transform translation='5 0 0'><Inline USE='Asset'/></Transform></Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
               "memory://world", fetch, &host, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   const x3d_node *asset = nullptr;
   REQUIRE(x3d_session_find_def(session, "Asset", &asset) == X3D_OK);
   auto check = [&](double time, size_t items) {
@@ -251,24 +251,24 @@ TEST_CASE("C pick: a shared Inline keeps both placements and its own PROTO scope
     <Transform DEF='Back' translation='0 0 -4'><Inline USE='Mount'/></Transform>
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
               "memory://world", fetch, &host, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   const x3d_ray ray{{0, 0, 5}, {0, 0, -1}};
   x3d_pick_hit hits[2]{};
   size_t count = 0;
-  REQUIRE(x3d_session_pick(session, &ray, hits, 2, &count) == X3D_OK);
+  REQUIRE(pick(session, &ray, hits, 2, &count) == X3D_OK);
   REQUIRE(count == 2);
   CHECK(hits[0].item_id == UINT32_MAX);
   const auto *shape = hits[0].shape;
   REQUIRE(itemCount(session) == 2);
-  REQUIRE(x3d_session_pick(session, &ray, hits, 2, &count) == X3D_OK);
+  REQUIRE(pick(session, &ray, hits, 2, &count) == X3D_OK);
   REQUIRE(count == 2);
   CHECK(hits[0].item_id != hits[1].item_id);
   CHECK(hits[0].geometry == hits[1].geometry);
@@ -306,7 +306,7 @@ TEST_CASE("C pick: a shared Inline keeps both placements and its own PROTO scope
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
   x3d_string type{};
   CHECK(x3d_session_node_type(session, shape, &type) == X3D_ERR_DETACHED);
-  REQUIRE(x3d_session_pick(session, &ray, nullptr, 0, &count) == X3D_OK);
+  REQUIRE(pick(session, &ray, nullptr, 0, &count) == X3D_OK);
   CHECK(count == 0);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
@@ -316,7 +316,7 @@ TEST_CASE("C API: a host-fetched Inline may name a glTF model") {
   const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
                           "<Inline url='\"twobox.glb\"'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                              "https://example.test/models", fetch, &host,
                                              &doc) == X3D_OK);
   x3d_session_options options{};
@@ -324,7 +324,7 @@ TEST_CASE("C API: a host-fetched Inline may name a glTF model") {
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(itemCount(session) == 0);
   std::ifstream glb(X3D_C_TEST_GLB, std::ios::binary);
@@ -343,14 +343,14 @@ TEST_CASE("C API: a watched GeoMetadata link uses the metadata resource kind") {
     <LoadSensor DEF="Watch"><GeoMetadata containerField="children" url='"survey.xml"'/></LoadSensor>
     </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML,
-                              "memory://terrain", &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
+                              "memory://terrain", nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.resource_handler = fetch;
   options.resource_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(host.kinds.at(url) == X3D_RESOURCE_METADATA);
   host.delivered[url] = "<survey/>";
@@ -381,7 +381,7 @@ TEST_CASE("C API: EXTERNPROTO interface mismatches are validation errors") {
       <ProtoInstance name='External'/>
     </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(source.data(), source.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(source.data(), source.size(), X3D_ENCODING_XML,
               "memory://world", fetch, &host, &doc) == X3D_OK);
   x3d_diagnostics *diagnostics = nullptr;
   REQUIRE(x3d_doc_validate(doc, &diagnostics) == X3D_OK);
@@ -390,7 +390,7 @@ TEST_CASE("C API: EXTERNPROTO interface mismatches are validation errors") {
   std::vector<std::string> errors;
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
-    REQUIRE(x3d_diagnostics_get(diagnostics, i, &entry) == X3D_OK);
+    REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
     if (entry.category == X3D_DIAGNOSTIC_PROTO && entry.severity == X3D_DIAGNOSTIC_ERROR)
       errors.emplace_back(entry.message);
   }
@@ -418,7 +418,7 @@ TEST_CASE("C API: incompatible EXTERNPROTO produces a profile error and loads th
       <ProtoInstance name='External'/>
     </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(source.data(), source.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(source.data(), source.size(), X3D_ENCODING_XML,
               "memory://world", fetch, &host, &doc) == X3D_OK);
   CHECK(host.asked["memory://world/high.x3d"] == 1);
   CHECK(host.asked["memory://world/fit.x3d"] == 1);
@@ -429,7 +429,7 @@ TEST_CASE("C API: incompatible EXTERNPROTO produces a profile error and loads th
   unsigned capabilityErrors = 0;
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
-    REQUIRE(x3d_diagnostics_get(diagnostics, i, &entry) == X3D_OK);
+    REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
     if (entry.category == X3D_DIAGNOSTIC_PROFILE && entry.severity == X3D_DIAGNOSTIC_ERROR &&
         std::string_view(entry.message).find("Scripting:1") != std::string_view::npos)
       ++capabilityErrors;
@@ -437,7 +437,7 @@ TEST_CASE("C API: incompatible EXTERNPROTO produces a profile error and loads th
   CHECK(capabilityErrors == 1);
   x3d_diagnostics_free(diagnostics);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   CHECK(itemCount(session) == 1);
   REQUIRE(x3d_session_destroy(session) == X3D_OK);
 }
@@ -449,7 +449,7 @@ TEST_CASE("C API: a pending EXTERNPROTO returns X3D_PENDING until its bytes arri
       "<ExternProtoDeclare name='Ball' url='\"ball.x3d#Ball\"'/>"
       "<ProtoInstance name='Ball'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
-  CHECK(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  CHECK(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                            "https://example.test/worlds", fetch, &host,
                                            &doc) == X3D_PENDING);
   CHECK(doc == nullptr);
@@ -458,11 +458,11 @@ TEST_CASE("C API: a pending EXTERNPROTO returns X3D_PENDING until its bytes arri
   host.delivered["https://example.test/worlds/ball.x3d"] =
       "<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='Ball'><ProtoBody>"
       "<Shape><Sphere/></Shape></ProtoBody></ProtoDeclare></Scene></X3D>";
-  REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                              "https://example.test/worlds", fetch, &host,
                                              &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(itemCount(session) == 1);
   CHECK(x3d_session_destroy(session) == X3D_OK);
@@ -506,16 +506,16 @@ TEST_CASE("C API: deferred EXTERNPROTO keeps its handle and emits only later eve
   options.resource_user = &host;
   options.defer_extern_protos = 1;
   x3d_doc *doc = nullptr;
-  CHECK(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &options, &doc) == X3D_PENDING);
+  CHECK(x3d_test_load_with(xml.data(), xml.size(), &options, &doc) == X3D_PENDING);
   CHECK(doc == nullptr);
   host.asked.clear();
   options.struct_size = sizeof options;
-  REQUIRE(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &options, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load_with(xml.data(), xml.size(), &options, &doc) == X3D_OK);
   const std::string url = "memory://project/item.x3d";
   CHECK(host.asked[url] == 1);
 
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *waiting = nullptr;
   REQUIRE(x3d_session_find_def(session, "Waiting", &waiting) == X3D_OK);
   const auto fieldX = [&](const char *field, x3d_field_type type) {
@@ -589,16 +589,16 @@ TEST_CASE("C API: a prototype field can share a name with a different body field
     <ProtoInstance name='ColorRelay' DEF='Relay'/>
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *relay = nullptr;
   REQUIRE(x3d_session_find_def(session, "Relay", &relay) == X3D_OK);
   size_t count = 0;
   REQUIRE(x3d_session_field_count(session, relay, &count) == X3D_OK);
   REQUIRE(count == 2);
   x3d_field_desc desc{};
-  REQUIRE(x3d_session_field_desc(session, relay, 1, &desc) == X3D_OK);
+  REQUIRE(x3d_session_field_at(session, relay, 1, &desc, sizeof desc) == X3D_OK);
   CHECK(std::string(desc.name) == "translation");
   CHECK(desc.type == X3D_SFCOLOR);
   const auto readColor = [&] {
@@ -633,9 +633,9 @@ TEST_CASE("C API: a PROTO output reads the connected body's initial value") {
     <ROUTE fromNode='Source' fromField='reported' toNode='Sink' toField='set_translation'/>
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *source = nullptr;
   REQUIRE(x3d_session_find_def(session, "Source", &source) == X3D_OK);
   const auto readOutputX = [&] {
@@ -702,9 +702,9 @@ TEST_CASE("C API: a PROTO output follows the latest of multiple IS sources") {
   options.resource_user = &host;
   options.defer_extern_protos = 1;
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &options, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load_with(xml.data(), xml.size(), &options, &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *source = nullptr;
   const x3d_node *sink = nullptr;
   REQUIRE(x3d_session_find_def(session, "Source", &source) == X3D_OK);
@@ -774,9 +774,9 @@ TEST_CASE("C API: an opted-in Inline displays ready content while its EXTERNPROT
   options.resource_user = &host;
   options.defer_extern_protos = 1;
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_options(world.data(), world.size(), &options, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load_with(world.data(), world.size(), &options, &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *waiting = nullptr;
   REQUIRE(x3d_session_find_def(session, "Imported", &waiting) == X3D_OK);
   CHECK(itemCount(session) == 1);
@@ -797,16 +797,16 @@ TEST_CASE("C API: an opted-in Inline displays ready content while its EXTERNPROT
 
 TEST_CASE(
     "C API: scripts run on the linked engine and fetch through the handler") {
-  if (!x3d_script_engine()) {
+  if (!x3d_test_build().script_engine) {
     x3d_doc *doc = nullptr;
     const std::string xml = "<X3D><Scene/></X3D>";
-    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML,
-                                nullptr, &doc) == X3D_OK);
+    REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
+                                nullptr, nullptr, nullptr, &doc) == X3D_OK);
     x3d_session_options options{};
     options.struct_size = sizeof options;
     options.scripts = 1;
     x3d_session *session = nullptr;
-    CHECK(x3d_session_create_with_options(&doc, &options, &session) ==
+    CHECK(x3d_session_create(&doc, &options, &session) ==
           X3D_ERR_UNSUPPORTED);
     x3d_doc_free(doc);
     return;
@@ -827,7 +827,7 @@ TEST_CASE(
       "toField='translation'/>"
       "</Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(
+  REQUIRE(x3d_test_load(
               xml.data(), xml.size(), X3D_ENCODING_XML,
               "https://example.test/worlds", fetch, &host, &doc) == X3D_OK);
   x3d_session_options options{};
@@ -836,7 +836,7 @@ TEST_CASE(
   options.resource_user = &host;
   options.scripts = 1;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(translationX(session, "A") == 1);
   CHECK(translationX(session, "B") == 0);
@@ -849,7 +849,7 @@ TEST_CASE(
 }
 
 TEST_CASE("C API: validate reports Script syntax errors and the session returns Script output") {
-  if (!x3d_script_engine()) return;
+  if (!x3d_test_build().script_engine) return;
   const std::string xml =
       "<X3D profile='Immersive' version='4.0'><Scene>"
       "<Script DEF='Broken'><![CDATA[ecmascript: function initialize( { ]]></Script>"
@@ -858,14 +858,14 @@ TEST_CASE("C API: validate reports Script syntax errors and the session returns 
       " function ping(t) { Browser.print('ping'); missing(); }]]></Script>"
       "</Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_diagnostics *diagnostics = nullptr;
   REQUIRE(x3d_doc_validate(doc, &diagnostics) == X3D_OK);
   size_t count = 0, scripts = 0;
   REQUIRE(x3d_diagnostics_count(diagnostics, &count) == X3D_OK);
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
-    REQUIRE(x3d_diagnostics_get(diagnostics, i, &entry) == X3D_OK);
+    REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
     if (entry.category != X3D_DIAGNOSTIC_SCRIPT) continue;
     ++scripts;
     CHECK(entry.severity == X3D_DIAGNOSTIC_ERROR);
@@ -878,12 +878,12 @@ TEST_CASE("C API: validate reports Script syntax errors and the session returns 
   options.struct_size = sizeof options;
   options.scripts = 1;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   auto drain = [&] {
     x3d_buffer log{};
     REQUIRE(x3d_session_script_log(session, &log) == X3D_OK);
-    std::string text(log.data ? log.data : "", log.size);
+    std::string text = textOf(log);
     x3d_buffer_free(&log);
     return text;
   };
@@ -929,7 +929,7 @@ void onBrowserRequest(void *user, const x3d_browser_request *request) {
 } // namespace
 
 TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
-  if (!x3d_script_engine()) return;
+  if (!x3d_test_build().script_engine) return;
   Host host;
   const std::string xml =
       "<X3D profile='Full' version='4.0'><Scene>"
@@ -942,7 +942,7 @@ TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
       " Browser.replaceWorld(new MFNode(Browser.currentScene.getNamedNode('A'))); }]]>"
       "</Script></Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_resources(
+  REQUIRE(x3d_test_load(
               xml.data(), xml.size(), X3D_ENCODING_XML,
               "https://example.test/worlds", fetch, &host, &doc) == X3D_OK);
   WorldRequests seen;
@@ -955,7 +955,7 @@ TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
   options.browser_user = &seen;
   options.world_url = "https://example.test/worlds/start.x3d";
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(seen.loads == std::vector<std::string>{"next.x3d", "other.x3d"});
   CHECK(seen.loadBase == "https://example.test/worlds");
@@ -976,14 +976,14 @@ TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
 
   // The copy outlives the session it came from.
   x3d_session *next = nullptr;
-  REQUIRE(x3d_session_create(&seen.next, &next) == X3D_OK);
+  REQUIRE(x3d_session_create(&seen.next, nullptr, &next) == X3D_OK);
   REQUIRE(x3d_session_tick(next, 0) == X3D_OK);
   CHECK(translationX(next, "A") == 5);
   CHECK(x3d_session_destroy(next) == X3D_OK);
 }
 
 TEST_CASE("C API: without a browser handler loadURL throws in script code") {
-  if (!x3d_script_engine()) return;
+  if (!x3d_test_build().script_engine) return;
   const std::string xml =
       "<X3D profile='Full' version='4.0'><Scene><Transform DEF='A'/>"
       "<Script DEF='S'><field name='out' type='SFVec3f' accessType='outputOnly'/>"
@@ -992,13 +992,13 @@ TEST_CASE("C API: without a browser handler loadURL throws in script code") {
       "</Script><ROUTE fromNode='S' fromField='out' toNode='A' toField='translation'/>"
       "</Scene></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) ==
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) ==
           X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.scripts = 1;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   CHECK(translationX(session, "A") == 3);
   CHECK(x3d_session_destroy(session) == X3D_OK);
@@ -1021,7 +1021,7 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
         <Shape><Box/></Shape>
       </Anchor></Scene></X3D>)";
     x3d_doc *origin = nullptr;
-    REQUIRE(x3d_doc_load_memory(link.data(), link.size(), X3D_ENCODING_XML, "/start", &origin) == X3D_OK);
+    REQUIRE(x3d_test_load(link.data(), link.size(), X3D_ENCODING_XML, "/start", nullptr, nullptr, &origin) == X3D_OK);
     struct Navigation {
       std::vector<size_t> attempts;
       std::string accepted;
@@ -1030,18 +1030,15 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
       x3d_doc *rejected = nullptr;
       x3d_doc *replacement = nullptr;
     } navigation;
-    REQUIRE(x3d_doc_load_memory(incompatible.data(), incompatible.size(), X3D_ENCODING_XML,
-                                nullptr, &navigation.rejected) == X3D_OK);
-    REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr,
+    REQUIRE(x3d_test_load(incompatible.data(), incompatible.size(), X3D_ENCODING_XML,
+                                nullptr, nullptr, nullptr, &navigation.rejected) == X3D_OK);
+    REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr,
                                 &navigation.replacement) == X3D_OK);
     x3d_session_options opening{};
     opening.struct_size = sizeof opening;
-    opening.interactive = 1;
-    opening.anchor_handler = [](void *, const x3d_anchor_activation *) {
-      FAIL("the candidate callback takes precedence");
-    };
-    opening.anchor_candidate_user = &navigation;
-    opening.anchor_candidate_handler = [](void *user, const x3d_anchor_activation *activation,
+    opening.interaction = X3D_INTERACTION_ALL;
+    opening.anchor_user = &navigation;
+    opening.anchor_handler = [](void *user, const x3d_anchor_activation *activation,
                                           size_t candidate) -> x3d_resource_status {
       auto &state = *static_cast<Navigation *>(user);
       REQUIRE(activation->url_count == 11);
@@ -1062,11 +1059,12 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
       return X3D_RESOURCE_READY;
     };
     x3d_session *old = nullptr;
-    REQUIRE(x3d_session_create_with_options(&origin, &opening, &old) == X3D_OK);
+    REQUIRE(x3d_session_create(&origin, &opening, &old) == X3D_OK);
     navigation.source = old;
     CHECK(x3d_session_check_anchor_world(old, navigation.replacement) == X3D_ERR_ARGUMENT);
     REQUIRE(x3d_session_tick(old, 0) == X3D_OK);
     x3d_pointer pointer{};
+    pointer.struct_size = sizeof pointer;
     pointer.ray_origin[2] = 10;
     pointer.ray_direction[2] = -1;
     pointer.present = 1;
@@ -1089,9 +1087,9 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
     options.struct_size = sizeof options;
     options.world_url = navigation.accepted.c_str();
     x3d_session *session = nullptr;
-    REQUIRE(x3d_session_create_with_options(&navigation.replacement, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&navigation.replacement, &options, &session) == X3D_OK);
     x3d_camera_data camera{};
-    REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+    REQUIRE(x3d_session_camera(session, &camera, sizeof camera) == X3D_OK);
     CHECK(camera.view[14] == doctest::Approx(std::string_view(fragment) == "#Named" ? -30 : -10));
     REQUIRE(x3d_session_destroy(session) == X3D_OK);
   }

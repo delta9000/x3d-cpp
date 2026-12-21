@@ -123,11 +123,11 @@ export class X3DTileset extends EventTarget {
     this.pending = (read(b.fn.x3d_tile_selection_pending) & 0xff) !== 0;
     const errorCount = read(b.fn.x3d_tile_selection_error_count);
     this.errors = Array.from({ length: errorCount }, (_, i) => b.scoped(a => {
-      const s = a.struct('x3d_string'); this.browser._check(b.fn.x3d_tile_selection_error(sel, i, s)); return b.xstr(b.read('x3d_string', s));
+      const s = a.struct('x3d_string'); this.browser._check(b.fn.x3d_tile_selection_error_at(sel, i, s)); return b.xstr(b.read('x3d_string', s));
     }));
     const n = read(b.fn.x3d_tile_selection_count), seen = new Map(), next = new Map();
     for (let i = 0; i < n; i++) {
-      const c = b.scoped(a => { const s = a.struct('x3d_tile_content'); this.browser._check(b.fn.x3d_tile_selection_get(sel, i, s)); return b.read('x3d_tile_content', s); });
+      const c = this.browser._read('x3d_tile_content', b.fn.x3d_tile_selection_at, sel, i);
       const uri = b.xstr(c.uri), k = seen.get(uri) || 0, key = `${uri}#${k}`;
       seen.set(uri, k + 1);
       let entry = this.contents.get(key);
@@ -142,7 +142,7 @@ export class X3DTileset extends EventTarget {
         entry = { uri, child, view, placements: null };
       }
       const placements = Array.from({ length: c.placement_count }, (_, p) => b.scoped(a => {
-        const m = a.bytes(128); this.browser._check(b.fn.x3d_tile_selection_placement(sel, i, p, m));
+        const m = a.bytes(128); this.browser._check(b.fn.x3d_tile_selection_placement_at(sel, i, p, m));
         return Array.from(M.HEAPF64.subarray(m >> 3, (m >> 3) + 16));
       }));
       if (JSON.stringify(placements) !== entry.placements) {

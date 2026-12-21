@@ -12,7 +12,7 @@ use crate::{
 use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     ffi::{CStr, CString, c_void},
     fs,
     io::Read,
@@ -33,6 +33,10 @@ pub fn out<T: Default>(call: impl FnOnce(*mut T) -> x3d_status) -> Result<T> {
     let mut value = T::default();
     check(call(&mut value))?;
     Ok(value)
+}
+/// Reads a struct whose size the call takes after the pointer.
+pub fn sized<T: Default>(call: impl FnOnce(*mut T, usize) -> x3d_status) -> Result<T> {
+    out(|p| call(p, size_of::<T>()))
 }
 pub struct Owned<T>(pub *mut T, pub unsafe extern "C" fn(*mut T));
 impl<T> Drop for Owned<T> {
@@ -85,7 +89,7 @@ unsafe extern "C" fn glyph(
 pub type Adapt = Box<dyn Fn(&str, Vec<u8>) -> Result<Vec<u8>>>;
 
 // A session can request Inline, EXTERNPROTO, glTF and Script bytes while
-// loading or ticking. It copies the returned buffer before the next call.
+// loading or ticking.
 #[derive(Default)]
 pub struct LoadOptions<'a> {
     /// Defaults to the document directory. Relative URLs always start there.
@@ -124,7 +128,6 @@ pub struct Resources {
     strict_urls: bool,
     allow_script_resources: bool,
     adapt: Option<Adapt>,
-    last: RefCell<Vec<u8>>,
 }
 impl Resources {
     pub fn read(&self, base: &Path, url: &str) -> Option<Vec<u8>> {
@@ -152,8 +155,7 @@ unsafe extern "C" fn resource(
     user: *mut c_void,
     url: *const std::ffi::c_char,
     kind: u32,
-    data: *mut *const u8,
-    size: *mut usize,
+    reply: *mut x3d_resource_reply,
 ) -> u32 {
     let resources = unsafe { &*user.cast::<Resources>() };
     if kind == X3D_RESOURCE_SCRIPT && !resources.allow_script_resources {
@@ -176,13 +178,19 @@ unsafe extern "C" fn resource(
             }
         };
     }
-    let mut last = resources.last.borrow_mut();
-    *last = bytes;
-    unsafe {
-        *data = last.as_ptr();
-        *size = last.len();
+    // The reply copies the bytes.
+    if unsafe { x3d_resource_reply_data(reply, bytes.as_ptr(), bytes.len()) } != 0 {
+        return X3D_RESOURCE_FAILED;
     }
     X3D_RESOURCE_READY
+}
+fn mean(points: impl ExactSizeIterator<Item = Vec3>) -> Vec3 {
+    let n = points.len().max(1) as f64;
+    (points.map(Vec3::as_dvec3).sum::<glam::DVec3>() / n).as_vec3()
+}
+pub fn has_feature(feature: impl Into<x3d_feature>) -> Result<bool> {
+    let info = sized(|p, n| unsafe { x3d_get_build_info(p, n) })?;
+    Ok(info.features & feature.into() != 0)
 }
 pub struct Session {
     pub raw: *mut x3d_session,
@@ -206,8 +214,6 @@ pub struct Item {
     pub id: u32,
     pub info: x3d_item_info,
     pub model: Mat4,
-    pub clip: [f32; 4],
-    pub target: u64,
     pub lo: Vec3,
     pub hi: Vec3,
     pub center: Vec3,
@@ -229,6 +235,7 @@ pub enum Headlight {
 pub struct Layer {
     pub lighting: Headlight,
     pub data: x3d_layer_data,
+    pub camera: x3d_camera_data,
     pub env: Environment,
 }
 impl Layer {
@@ -236,7 +243,7 @@ impl Layer {
     /// same light on every wall but have no separate tracked head pose.
     pub fn forward(&self) -> Vec3 {
         crate::camera::dir(
-            crate::camera::inverse(Mat4::from_cols_array(&self.data.camera.view)),
+            crate::camera::inverse(Mat4::from_cols_array(&self.camera.view)),
             Vec3::NEG_Z,
         )
     }
@@ -299,17 +306,24 @@ pub struct Scene {
 }
 impl Session {
     pub fn visibility(&self, views: &[Mat4], w: u32, h: u32) -> Result<Vec<u16>> {
-        let matrices: Vec<_> = views.iter().map(Mat4::to_cols_array).collect();
+        let views: Vec<_> = views
+            .iter()
+            .map(|world_to_clip| x3d_view {
+                struct_size: size_of::<x3d_view>() as _,
+                clip_depth: X3D_CLIP_ZERO_TO_ONE,
+                world_to_clip: world_to_clip.to_cols_array(),
+                width: w,
+                height: h,
+                ..Default::default()
+            })
+            .collect();
         let mut masks = Vec::new();
         loop {
             let count = out(|count| unsafe {
                 x3d_session_visible_items(
                     self.raw,
-                    matrices.as_ptr().cast(),
+                    views.as_ptr(),
                     views.len() as _,
-                    0,
-                    w,
-                    h,
                     masks.as_mut_ptr(),
                     masks.len(),
                     count,
@@ -323,10 +337,15 @@ impl Session {
     }
 
     pub fn load(path: &Path, w: u32, h: u32) -> Result<Rc<Self>> {
-        Self::load_with_input(path, w, h, false)
+        Self::load_with_input(path, w, h, 0)
     }
 
-    pub fn load_with_input(path: &Path, w: u32, h: u32, interactive: bool) -> Result<Rc<Self>> {
+    pub fn load_with_input(
+        path: &Path,
+        w: u32,
+        h: u32,
+        interaction: x3d_interaction,
+    ) -> Result<Rc<Self>> {
         unsafe {
             let doc = Document::parse(
                 path,
@@ -336,8 +355,8 @@ impl Session {
                 },
             )?;
             let options = x3d_session_options {
-                interactive: interactive.into(),
-                scripts: u8::from(!x3d_script_engine().is_null()),
+                interaction,
+                scripts: has_feature(X3D_FEATURE_SCRIPT_ENGINE)?.into(),
                 ..Default::default()
             };
             doc.start([w, h], options)
@@ -384,7 +403,6 @@ impl Document {
             strict_urls: options.strict_urls,
             allow_script_resources: options.allow_script_resources,
             adapt: options.adapt,
-            last: Default::default(),
         });
         unsafe {
             ensure!(
@@ -401,9 +419,7 @@ impl Document {
                 extensions: options.extensions.into(),
                 ..Default::default()
             };
-            let doc = out(|p| {
-                x3d_doc_load_memory_with_options(bytes.as_ptr().cast(), bytes.len(), &load, p)
-            })?;
+            let doc = out(|p| x3d_doc_load_memory(bytes.as_ptr(), bytes.len(), &load, p))?;
             Ok(Self {
                 raw: Owned(doc, x3d_doc_free),
                 resources,
@@ -441,7 +457,7 @@ impl Document {
         }
         unsafe {
             let this = Session {
-                raw: out(|p| x3d_session_create_with_options(&mut self.raw.0, &options, p))?,
+                raw: out(|p| x3d_session_create(&mut self.raw.0, &options, p))?,
                 resources: self.resources,
                 fit: Cell::new(self.fit),
             };
@@ -452,53 +468,53 @@ impl Document {
 }
 
 impl Session {
+    pub fn layer_camera(&self, index: usize) -> Result<x3d_camera_data> {
+        sized(|p, n| unsafe { x3d_session_layer_camera(self.raw, index, p, n) })
+    }
     pub fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
         let s = self.raw;
         unsafe {
-            let info = out(|p| x3d_session_item_info(s, id, p))?;
+            let info = sized(|p, n| x3d_session_item_info(s, id, p, n))?;
             if info.role != X3D_ITEM_VISUAL {
                 return Ok(None);
             }
             let mut matrix = [0.; 16];
             check(x3d_session_item_transform(s, id, matrix.as_mut_ptr()))?;
             let model = Mat4::from_cols_array(&matrix);
-            let target = out(|p| x3d_session_item_render_target(s, id, p))?;
-            let mut clip = [0.; 4];
-            check(x3d_session_item_clip(s, id, clip.as_mut_ptr()))?;
             let lights = indices(|p, n, c| x3d_session_item_lights(s, id, p, n, c))?;
-            let (content, lo, hi, center) = match info.kind {
+            let (mut lo, mut hi) = if info.bounds.empty != 0 {
+                (Vec3::INFINITY, Vec3::NEG_INFINITY)
+            } else {
+                (info.bounds.min.into(), info.bounds.max.into())
+            };
+            let (content, center) = match info.kind {
                 X3D_ITEM_VOLUME => {
                     let vol = Volume::read(g, self, id)?;
                     let half = Vec3::from(vol.dims) * 0.5;
-                    (Content::Volume(Box::new(vol)), -half, half, Vec3::ZERO)
+                    (lo, hi) = (-half, half);
+                    (Content::Volume(Box::new(vol)), Vec3::ZERO)
                 }
-                X3D_ITEM_SPLATS | X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
+                X3D_ITEM_SPLATS => {
                     let base = Owned(out(|p| x3d_session_item_mesh(s, id, p))?, x3d_mesh_free);
-                    let data = out(|p| x3d_mesh_view(base.0, p))?;
+                    let data = sized(|p, n| x3d_mesh_view(base.0, p, n))?;
                     let positions =
                         slice(&base, data.positions.cast::<[f32; 3]>(), data.vertex_count);
-                    let (mut lo, mut hi, mut sum) =
-                        (Vec3::INFINITY, Vec3::NEG_INFINITY, glam::DVec3::ZERO);
-                    for &xyz in positions {
-                        let p = Vec3::from(xyz);
-                        lo = lo.min(p);
-                        hi = hi.max(p);
-                        sum += p.as_dvec3();
-                    }
-                    let content = if info.kind == X3D_ITEM_SPLATS {
-                        Content::Splats(Splats::read(self, id, positions)?)
-                    } else {
-                        let mesh = Mesh::read(g, self, id, None)?;
-                        let mat =
-                            Material::read(g, self, id, &mesh, info.kind == X3D_ITEM_PARTICLES)?;
-                        Content::Surface(Box::new((mesh, mat)))
-                    };
+                    let splats = Splats::read(self, id, positions)?;
                     (
-                        content,
-                        lo,
-                        hi,
-                        (sum / positions.len().max(1) as f64).as_vec3(),
+                        Content::Splats(splats),
+                        mean(positions.iter().map(|&p| p.into())),
                     )
+                }
+                X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
+                    let mesh = Mesh::read(g, self, id, None)?;
+                    let mat = Material::read(g, self, id, &mesh, info.kind == X3D_ITEM_PARTICLES)?;
+                    if info.kind == X3D_ITEM_PARTICLES {
+                        // Like sceneWorldBounds: a fitted camera frames the
+                        // template, not the live particles.
+                        (lo, hi) = mesh.bounds;
+                    }
+                    let center = mean(mesh.vertices.iter().map(|v| Vec3::from_slice(v)));
+                    (Content::Surface(Box::new((mesh, mat))), center)
                 }
                 _ => return Ok(None),
             };
@@ -506,8 +522,6 @@ impl Session {
                 id,
                 info,
                 model,
-                clip,
-                target,
                 lo,
                 hi,
                 center,
@@ -525,11 +539,8 @@ impl Session {
             check(x3d_session_tick(s, time))?;
             let delta = Owned(
                 out(|p| {
-                    if indexed {
-                        x3d_session_snapshot_view(s, 0, p)
-                    } else {
-                        x3d_session_snapshot(s, p)
-                    }
+                    let view = if indexed { 0 } else { X3D_VIEW_NONE };
+                    x3d_session_snapshot(s, view, p)
                 })?,
                 x3d_delta_free,
             );
@@ -542,11 +553,9 @@ impl Session {
     pub fn snapshot(self: &Rc<Self>, g: &Gpu, delta: &Owned<x3d_delta>) -> Result<Scene> {
         let s = self.raw;
         unsafe {
-            ensure!(
-                out(|p| x3d_delta_truncated(delta.0, p))? == 0,
-                "truncated snapshot"
-            );
-            let ids = out(|p| x3d_delta_view(delta.0, p))?.added;
+            let changes = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
+            ensure!(changes.truncated == 0, "truncated snapshot");
+            let ids = changes.added;
             let mut items = Vec::new();
             for &id in slice(delta, ids.data, ids.count) {
                 if let Some(item) = self.read_item(g, id)? {
@@ -556,17 +565,17 @@ impl Session {
             let lights = Lights::read(g, self, &mut items)?;
             let mut fogs = Vec::new();
             for i in 0..out(|p| x3d_session_local_fog_count(s, p))? {
-                fogs.push(out(|p| x3d_session_local_fog(s, i, p))?);
+                fogs.push(sized(|p, n| x3d_session_local_fog_at(s, i, p, n))?);
             }
             let mut fit = self.fit.get();
             if fit {
                 for i in 0..out(|p| x3d_session_viewpoint_count(s, p))? {
-                    fit &= out(|p| x3d_session_viewpoint(s, i, p))?.bound == 0;
+                    fit &= sized(|p, n| x3d_session_viewpoint_at(s, i, p, n))?.bound == 0;
                 }
             }
             let mut layers = Vec::new();
             for i in 0..out(|p| x3d_session_layer_count(s, p))? {
-                let data = out(|p| x3d_session_layer(s, i, p))?;
+                let data = sized(|p, n| x3d_session_layer_at(s, i, p, n))?;
                 let e = Owned(
                     out(|p| x3d_session_layer_environment(s, i, p))?,
                     x3d_environment_free,
@@ -574,6 +583,7 @@ impl Session {
                 layers.push(Layer {
                     lighting: Headlight::Scene,
                     data,
+                    camera: self.layer_camera(i)?,
                     env: Environment::read(g, self, e, false)?,
                 });
             }
@@ -599,7 +609,7 @@ impl Session {
             let mut rendered = Vec::new();
             let count = out(|p| x3d_session_rendered_texture_count(s, p))?;
             for i in 0..count {
-                let t = out(|p| x3d_session_rendered_texture(s, i, p))?;
+                let t = sized(|p, n| x3d_session_rendered_texture_at(s, i, p, n))?;
                 if t.render == 0 {
                     continue;
                 }
@@ -607,8 +617,8 @@ impl Session {
                     out(|p| x3d_session_rendered_texture_environment(s, i, p))?,
                     x3d_environment_free,
                 );
+                let camera = sized(|p, n| x3d_session_rendered_texture_camera(s, i, p, n))?;
                 let data = x3d_layer_data {
-                    camera: t.camera,
                     headlight: t.headlight,
                     ..Default::default()
                 };
@@ -619,6 +629,7 @@ impl Session {
                     layer: Layer {
                         lighting: Headlight::Scene,
                         data,
+                        camera,
                         env: Environment::read(g, self, e, true)?,
                     },
                 });
@@ -630,7 +641,7 @@ impl Session {
             );
             let maps_count = out(|p| x3d_generated_cube_maps_count(maps.0, p))?;
             for i in 0..maps_count {
-                let t = out(|p| x3d_generated_cube_maps_get(maps.0, i, p))?;
+                let t = sized(|p, n| x3d_generated_cube_maps_at(maps.0, i, p, n))?;
                 if t.render == 0 {
                     continue;
                 }
@@ -650,6 +661,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
 
     #[test]
     fn content_root_and_script_policy() -> Result<()> {
@@ -703,7 +715,7 @@ mod tests {
                         ..Default::default()
                     },
                 );
-                if scripts && x3d_script_engine().is_null() {
+                if scripts && !has_feature(X3D_FEATURE_SCRIPT_ENGINE)? {
                     assert!(session.is_err());
                     continue;
                 }
@@ -773,11 +785,6 @@ mod tests {
     #[test]
     fn extensions_take_room_frames() -> Result<()> {
         unsafe {
-            let mut info = x3d_build_info {
-                struct_size: size_of::<x3d_build_info>() as _,
-                ..Default::default()
-            };
-            check(x3d_get_build_info(&mut info))?;
             let parse = |extensions| {
                 Document::parse(
                     Path::new("tests/swap-box.x3d"),
@@ -787,7 +794,7 @@ mod tests {
                     },
                 )
             };
-            if info.features & X3D_FEATURE_EXTENSIONS as x3d_feature == 0 {
+            if !has_feature(X3D_FEATURE_EXTENSIONS)? {
                 assert!(parse(true).is_err());
                 return Ok(());
             }
@@ -855,9 +862,9 @@ mod tests {
             let source = current.start(
                 [64, 32],
                 x3d_session_options {
-                    interactive: 1,
-                    anchor_candidate_handler: Some(accept),
-                    anchor_candidate_user: ptr::from_mut(&mut state).cast(),
+                    interaction: X3D_INTERACTION_ALL,
+                    anchor_handler: Some(accept),
+                    anchor_user: ptr::from_mut(&mut state).cast(),
                     ..Default::default()
                 },
             )?;
@@ -865,6 +872,7 @@ mod tests {
             check(x3d_session_tick(source.raw, 0.))?;
             for (t, button) in [(0.1, 1), (0.2, 0)] {
                 let pointer = x3d_pointer {
+                    struct_size: size_of::<x3d_pointer>() as _,
                     ray_origin: [0., 0., 5.],
                     ray_direction: [0., 0., -1.],
                     present: 1,

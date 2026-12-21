@@ -71,6 +71,6 @@ Static archive text and data, engine plus backend: QuickJS 1.68 MB, Duktape
   ES2023 syntax.
 - Default builds compile about 0.6 MB more engine code.
 - `x3d_cpp::ecmascript` is now `x3d_cpp::duktape`, the C ABI engine value
-  `ECMASCRIPT` is now `DUKTAPE`, and `x3d_script_engine()` names Duktape
+  `ECMASCRIPT` is now `DUKTAPE`, and `x3d_build_info.script_engine` names Duktape
   `"duktape"`.
 - A quickjs-ng update replaces the vendored files and the version in `NOTICE`.

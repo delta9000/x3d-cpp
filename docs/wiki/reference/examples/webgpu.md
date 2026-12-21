@@ -116,7 +116,7 @@ casters. The triangle buffer uses 48 bytes per triangle and must fit
 `maxStorageBufferBindingSize`.
 
 For ComposedCubeMapTexture on an EnvironmentLight, the renderer reads each
-PixelTexture or ImageTexture face through `x3d_environment_lights_texture_stage`.
+PixelTexture or ImageTexture face through `x3d_environment_lights_texture_stage_at`.
 Diffuse projection requires all six faces. Specular reflections use each
 face’s magnification filter, clamp to its edges and sample white where a
 face is missing. The six RGBA8 layers use the largest face width and height
