@@ -22,6 +22,7 @@
 #include "CoreTypes.hpp"
 #include "OrderedNodeMap.hpp"
 #include "Particles.hpp"
+#include "TriangleSegmentIndex.hpp"
 #include "X3DSystem.hpp"
 
 #include <cstddef>
@@ -119,14 +120,8 @@ private:
   // Uniform over the solid angle of a cone of half-angle `angle` about `axis`.
   static SFVec3f inCone(std::mt19937 &rng, SFVec3f axis, float angle);
 
-  struct CollisionTriangle {
-    SFVec3f origin;
-    SFVec3f edge1;
-    SFVec3f edge2;
-  };
-
   struct Boundary {
-    const std::vector<CollisionTriangle> &triangles;
+    const TriangleSegmentIndex &triangles;
     SFVec3f interior{0, 0, 0};
 
     bool inside(const SFVec3f &p) const;
@@ -134,7 +129,8 @@ private:
 
   struct ParticleMesh {
     extract::MeshData mesh;
-    std::optional<std::vector<CollisionTriangle>> triangles;
+    std::optional<TriangleSegmentIndex> triangles;
+    std::vector<double> areas; // running total per triangle, filled by the first sample
 
     Boundary boundary(const X3DNode *geometry = nullptr);
   };
@@ -167,7 +163,7 @@ private:
   };
 
   // An area-weighted point on a triangle mesh, with its interpolated normal.
-  static std::optional<Sample> onSurface(std::mt19937 &rng, const extract::MeshData &m);
+  static std::optional<Sample> onSurface(std::mt19937 &rng, ParticleMesh &surface);
 
   // A length-weighted point on a line mesh.
   static std::optional<SFVec3f> onPolyline(std::mt19937 &rng, const extract::MeshData &m);
@@ -183,11 +179,6 @@ private:
     float pressure = 0.0f;
     float turbulence = 0.0f;
   };
-
-  // Segment p0 -> p1 against a triangle mesh: the nearest hit beyond the start.
-  struct Hit { float t; SFVec3f normal; };
-  static std::optional<Hit> segmentHit(const std::vector<CollisionTriangle> &triangles,
-                                       const SFVec3f &p0, const SFVec3f &p1);
 
   // Reflect a particle's step off a surface: the same angle to the normal,
   // the remaining travel continuing from the impact (§40.4.1).

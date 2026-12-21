@@ -148,6 +148,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/LoadSensorSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/NavigationSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/ParticleSystemSim.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/TriangleSegmentIndex.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/PickSensorSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/PointingSensorSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"

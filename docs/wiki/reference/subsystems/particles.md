@@ -29,6 +29,7 @@ expanded into an ordinary mesh (`particleMesh`).
 | File | Role |
 |---|---|
 | `runtime/events/ParticleSystemSim.hpp`, `runtime/events/ParticleSystemSim.cpp` | The simulation (`ParticleSystemSim`) and `installParticleSystems` |
+| `runtime/events/TriangleSegmentIndex.hpp`, `runtime/events/TriangleSegmentIndex.cpp` | The bounding-volume tree that finds the boundary triangle a particle crosses |
 | `runtime/extract/Particles.hpp`, `runtime/extract/Particles.cpp` | `ParticleGeometry`, `ParticleDesc`, `ParticleFrame`, `ParticleView`, `particleMesh` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachParticleSystems`, called by `attachStandardRuntime` |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per ParticleSystem placement and implements `SceneExtractor::particleFrame` and `SceneExtractor::particleMesh` |
@@ -95,6 +96,11 @@ rounding near a face. Very large boxes, where the intersection calculation
 could overflow, and all other boundary geometries always use the triangle
 mesh.
 
+A particle's step is tested only against the boundary triangles whose bounds
+it meets (`TriangleSegmentIndex`, built once per boundary mesh), so a detailed
+volume costs about as much per particle as a simple one. Of two triangles hit
+at the same point, the earlier in the mesh decides the reflection.
+
 | Choice §40 leaves open | Behaviour |
 |---|---|
 | Frame | Particles live in the ParticleSystem's local frame and move with it |
@@ -160,7 +166,7 @@ whole texture.
 
 ## How it is tested
 
-- `ctest -R x3d_extract_tests` (`particles_test.cpp`): emission rate and `isActive`, `enabled` and `createParticles`, the cap, ExplosionEmitter, every emitter's placement and direction, force, massless particles and wind, BoundedPhysicsModel and VolumeEmitter containment, both ramps, every `geometryType` expansion, extraction, pointer picking, pick sensors, viewer collision and bounds.
+- `ctest -R x3d_extract_tests` (`particles_test.cpp`): emission rate and `isActive`, `enabled` and `createParticles`, the cap, ExplosionEmitter, every emitter's placement and direction, force, massless particles and wind, BoundedPhysicsModel and VolumeEmitter containment, the triangle index against a test of every triangle, both ramps, every `geometryType` expansion, extraction, pointer picking, pick sensors, viewer collision and bounds.
 - `examples/cpu_raster/tests/particle_render_test.cpp` and `examples/poc_renderer/tests/particle_gl_test.py` (the example renderers' ctest suites): QUAD particles in the material colour, SPRITE particles facing a side camera where QUAD particles are edge-on, the colour ramp without a Material, and in CPU a Material overriding the ramp and a disabled system.
 
 ## Related specs and ADRs
