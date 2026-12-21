@@ -77,6 +77,10 @@ options.assetResolverWithBase = [](const std::string &url, sdk::AssetKind kind,
 };
 ```
 
+If a fetch was redirected, pass the last URL to
+`sdk::AssetResult::makeReady(bytes, finalUrl)` so the document's own relative
+URLs resolve from there.
+
 Pass the options to `sdk::RuntimeSession::create`. For base selection and
 callback precedence, see [Resolver base URLs](../explanation/decisions/0063-resolver-base-urls.md).
 

@@ -452,6 +452,48 @@ TEST_CASE("asset policy: paired loaders preserve fetched body and nested source 
         == std::vector<std::string>{"../tiles/inner.x3d"});
 }
 
+TEST_CASE("asset policy: a redirected document's urls resolve against its final url") {
+  std::map<std::string, std::pair<std::string, std::string>> redirects{
+      {"https://a.test/latest", {"https://b.test/v2/part.x3d", scene("<Inline url='&quot;leaf.x3d&quot;'/>")}},
+      {"https://a.test/lib", {"https://b.test/v2/lib.x3d#ignored",
+          scene(proto("P", "<Group><Inline url='&quot;leaf.x3d&quot;'/></Group>"))}},
+      {"https://a.test/loop", {"https://b.test/loop.x3d", scene("<Inline url='&quot;loop.x3d&quot;'/>")}}};
+  Calls calls;
+  const auto direct = memory({{"https://b.test/v2/leaf.x3d", scene("<Transform/>")},
+                              {"https://b.test/loop.x3d", redirects.at("https://a.test/loop").second}}, calls);
+  const AssetResolver assets = [&](const std::string &url, AssetKind kind) {
+    const auto hit = redirects.find(url);
+    if (hit == redirects.end()) return direct(url, kind);
+    calls.emplace_back(url, kind);
+    const auto &[final, body] = hit->second;
+    return AssetResult::makeReady({body.begin(), body.end()}, final);
+  };
+  const auto loaders = assetResolversFrom(assets);
+  const auto count = [&](const std::string &url) {
+    return std::ranges::count_if(calls, [&](const auto &call) { return call.first == url; });
+  };
+  // Two Inlines of one url: the second comes from the parse's source cache.
+  const auto twice = parseDocument(scene("<Inline url='&quot;latest&quot;'/><Inline url='&quot;latest&quot;'/>"),
+                                   Encoding::XML, "https://a.test", loaders.proto, loaders.inlineScene);
+  CHECK(twice.inlineWarnings.empty());
+  CHECK(count("https://a.test/latest") == 1);
+  CHECK(count("https://b.test/v2/leaf.x3d") == 1);
+  CHECK(count("https://a.test/leaf.x3d") == 0);
+
+  calls.clear();
+  const auto library = parseDocument(scene(external("P", "lib#P")), Encoding::XML, "https://a.test",
+                                     loaders.proto, loaders.inlineScene);
+  CHECK(library.protoWarnings.empty());
+  CHECK(count("https://b.test/v2/leaf.x3d") == 1);
+
+  // The document at the final url includes itself by that url.
+  calls.clear();
+  const auto loop = parseDocument(scene("<Inline url='&quot;loop&quot;'/>"), Encoding::XML, "https://a.test",
+                                  loaders.proto, loaders.inlineScene);
+  CHECK(count("https://a.test/loop") == 1);
+  CHECK(count("https://b.test/loop.x3d") == 0);
+}
+
 TEST_CASE("asset policy: cached selected declarations retain origin across importers") {
   Calls calls;
   const auto pair = assetResolversFrom(memory({

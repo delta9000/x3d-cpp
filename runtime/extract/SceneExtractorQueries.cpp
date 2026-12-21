@@ -318,14 +318,15 @@ auto SceneExtractor::Impl::visibilityPlacement(const SceneExtractor &extractor, 
   return placement;
 }
 
-void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
-                                       unsigned width, unsigned height, bool glDepth) const {
+void SceneExtractor::visiblePlacements(std::span<const ViewVolume> views,
+                                       std::span<std::uint16_t> masks) const {
   if (views.empty() || views.size() > 16 || masks.size() < itemCount())
     throw std::invalid_argument("invalid visibility batch");
   std::fill_n(masks.begin(), itemCount(), 0);
   std::vector<Frustum> frusta;
   frusta.reserve(views.size());
-  for (const auto &view : views) frusta.emplace_back(view, 1, 1, glDepth);
+  const auto glDepth = [](const ViewVolume &view) { return view.depth == ClipDepth::MinusOneToOne; };
+  for (const auto &view : views) frusta.emplace_back(view.worldToClip, 1, 1, glDepth(view));
   impl_->prepareVisibility(*this);
   const auto &cache = *impl_->visibilityCache_;
   constexpr unsigned size = Impl::VisibilityBlock::size;
@@ -342,21 +343,22 @@ void SceneExtractor::visiblePlacements(std::span<const Mat4> views, std::span<st
   for (const auto &[id, placement] : cache.special) {
     const auto &[world, pixels, radius] = placement;
     auto &bits = masks[id];
-    bits = static_cast<std::uint16_t>((1u << views.size()) - 1);
-    if (world.empty || !width || !height) continue;
     bits = 0;
-    if (radius) {
-      const auto &model = item(id).worldTransform;
-      for (std::size_t i = 0; i < views.size(); ++i)
-        if (splatsVisible(views[i], model, world, *radius, width, height, glDepth))
-          bits |= static_cast<std::uint16_t>(1u << i);
-      continue;
-    }
     for (std::size_t i = 0; i < views.size(); ++i) {
-      // A pixel diameter D contributes D / viewportSize to the NDC radius.
-      // Allow an extra pixel on each edge for rounding and sample positions.
-      const bool visible = Frustum(views[i], 1 + (pixels + 2) / width,
-          1 + (pixels + 2) / height, glDepth).visible(world);
+      const auto &view = views[i];
+      const auto [width, height] = view.pixels;
+      bool visible = true;
+      if (world.empty || width <= 0 || height <= 0) {
+      } else if (radius) {
+        visible = splatsVisible(view.worldToClip, item(id).worldTransform, world, *radius,
+                                static_cast<unsigned>(width), static_cast<unsigned>(height),
+                                glDepth(view));
+      } else {
+        // A pixel diameter D contributes D / viewportSize to the NDC radius.
+        // Allow an extra pixel on each edge for rounding and sample positions.
+        visible = Frustum(view.worldToClip, 1 + (pixels + 2) / width, 1 + (pixels + 2) / height,
+                          glDepth(view)).visible(world);
+      }
       if (visible) bits |= static_cast<std::uint16_t>(1u << i);
     }
   }
@@ -1043,19 +1045,42 @@ BackgroundDesc SceneExtractor::Impl::handOut(BackgroundDesc value, std::optional
   return value;
 }
 
+template <class Mesh>
+const Aabb &SceneExtractor::Impl::boxOf(const std::shared_ptr<const Mesh> &mesh) {
+  if (meshBoxes_.size() >= meshBoxSweep_) {
+    std::erase_if(meshBoxes_, [](const auto &entry) { return entry.second.owner.expired(); });
+    meshBoxSweep_ = std::max<std::size_t>(256, 2 * meshBoxes_.size());
+  }
+  auto [entry, inserted] = meshBoxes_.try_emplace(mesh.get());
+  auto &[owner, box] = entry->second;
+  if (inserted || owner.expired()) {
+    if constexpr (std::is_same_v<Mesh, PackedMesh>)
+      box = PackedMeshView(*mesh).computeBounds();
+    else
+      box = MeshBounds::compute(*mesh);
+    owner = mesh;
+  }
+  return box;
+}
+
+Aabb SceneExtractor::localBounds(RenderItemId id) const {
+  const RenderItem &it = item(id);
+  if (it.particles) return context().localBounds(it.path.back());
+  if (it.geometry_ext.is_packed()) {
+    // A resolver may fill PackedMesh::bounds; otherwise read the slab.
+    const PackedMeshRef &packed = it.geometry_ext.packed;
+    return packed->bounds.empty ? impl_->boxOf(packed) : packed->bounds;
+  }
+  return impl_->boxOf(it.mesh);
+}
+
 Aabb SceneExtractor::sceneWorldBounds() const {
   Aabb out; // empty == union identity.
   for (RenderItemId id : liveIds_) {
     const RenderItem &it = impl_->items_[id];
     if (it.renderedTexture) continue; // drawn into a texture, not the world
-    Aabb local;
-    if (it.geometry_ext.is_packed()) {
-      // A resolver may fill PackedMesh::bounds; otherwise read the slab.
-      const PackedMesh &packed = *it.geometry_ext.packed;
-      local = packed.bounds.empty ? PackedMeshView(packed).computeBounds() : packed.bounds;
-    } else {
-      for (const SFVec3f &p : it.mesh->positions) local.expand(p);
-    }
+    // Not the live particles: they move every tick, and so would a fitted camera.
+    const Aabb local = it.particles ? impl_->boxOf(it.mesh) : localBounds(id);
     if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
   }
   return out;

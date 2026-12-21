@@ -296,7 +296,12 @@ TEST_CASE("libcurl asset resolver") {
     REQUIRE((local(base + "/redir-ftp", AssetKind::Texture).failed()));
 
     // 7. Same-scheme redirects still follow; the redirect cap bounds a loop.
-    REQUIRE((local(base + "/redir-ok", AssetKind::Texture).ready()));
+    {
+      const AssetResult moved = local(base + "/redir-ok", AssetKind::Texture);
+      REQUIRE((moved.ready()));
+      CHECK(moved.finalUrl == base + "/ok");
+      CHECK(local(base + "/ok", AssetKind::Texture).finalUrl.empty());
+    }
     {
       HttpResolverOptions capped;
       capped.allowPrivateNetworks = true;

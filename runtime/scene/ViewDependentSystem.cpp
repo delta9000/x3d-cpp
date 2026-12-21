@@ -82,10 +82,10 @@ void ViewDependentSystem::setLevelChangedHook(std::function<void(X3DNode *, int)
 
 void ViewDependentSystem::setSensorHook(std::function<void(X3DNode *, bool, double)> h) { sensorHook_ = std::move(h); }
 
-bool ViewDependentSystem::setViewVolumes(std::span<const Mat4> worldToClip, ClipDepth depth) {
-  if (worldToClip.size() > kMaxViewVolumes) return false;
+void ViewDependentSystem::setViews(std::span<const ViewVolume> views) {
   frustumCount_ = 0;
-  for (const Mat4 &matrix : worldToClip) {
+  for (const ViewVolume &view : views.first(std::min(views.size(), kMaxViewVolumes))) {
+    const Mat4 &matrix = view.worldToClip;
     if (!std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); })) continue;
     auto &frustum = frusta_[frustumCount_++];
     // Gribb-Hartmann: the clip inequalities -w <= x,y,z <= w give
@@ -95,12 +95,11 @@ bool ViewDependentSystem::setViewVolumes(std::span<const Mat4> worldToClip, Clip
       for (std::size_t col = 0; col < 4; ++col) {
         const double w = matrix.m[col * 4 + 3];
         const double value = matrix.m[col * 4 + axis];
-        frustum[axis * 2][col] = axis == 2 && depth == ClipDepth::ZeroToOne ? value : w + value;
+        frustum[axis * 2][col] = axis == 2 && view.depth == ClipDepth::ZeroToOne ? value : w + value;
         frustum[axis * 2 + 1][col] = w - value;
       }
     }
   }
-  return true;
 }
 
 void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {

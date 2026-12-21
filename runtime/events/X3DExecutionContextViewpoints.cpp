@@ -436,35 +436,53 @@ std::optional<ViewEye> perspectiveEye(const Mat4 &inverse) {
 bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
                                          std::span<const ViewEye> eyes, ClipDepth depth,
                                          std::span<const ViewPixels> pixels) {
-  auto *system = findSystem<ViewDependentSystem>();
-  if (!system || worldToClip.size() > ViewDependentSystem::kMaxViewVolumes ||
-      (!eyes.empty() && eyes.size() != worldToClip.size())) return false;
-  if (!pixels.empty() && pixels.size() != worldToClip.size()) return false;
+  if (worldToClip.size() > ViewDependentSystem::kMaxViewVolumes ||
+      (!eyes.empty() && eyes.size() != worldToClip.size()) ||
+      (!pixels.empty() && pixels.size() != worldToClip.size())) return false;
   for (auto p : pixels)
     if (p.width <= 0 || p.height <= 0) return false;
-  for (const auto &eye : eyes)
-    if (!finiteVector(eye.position) || !finiteVector(eye.up) || eye.up == SFVec3f{})
+  std::array<ViewVolume, ViewDependentSystem::kMaxViewVolumes> views;
+  for (std::size_t i = 0; i < worldToClip.size(); ++i) {
+    views[i].worldToClip = worldToClip[i];
+    views[i].depth = depth;
+    if (!eyes.empty()) views[i].eye = eyes[i];
+    if (!pixels.empty()) views[i].pixels = pixels[i];
+  }
+  return setViews(std::span{views}.first(worldToClip.size()));
+}
+
+bool X3DExecutionContext::setViews(std::span<const ViewVolume> views) {
+  auto *system = findSystem<ViewDependentSystem>();
+  if (!system || views.size() > ViewDependentSystem::kMaxViewVolumes) return false;
+  for (const auto &view : views) {
+    const auto &[width, height] = view.pixels;
+    if ((width || height) && (width <= 0 || height <= 0)) return false;
+    if (view.eye && (!finiteVector(view.eye->position) || !finiteVector(view.eye->up) ||
+                     view.eye->up == SFVec3f{}))
       return false;
+  }
   // Keep the caller's indices even when a non-finite matrix is skipped by
   // visibility. A continuing slot retains its forceTransitions history.
-  views_.resize(worldToClip.size());
+  views_.resize(views.size());
   for (std::size_t i = 0; i < views_.size(); ++i) {
     auto &view = views_[i];
-    const auto &matrix = worldToClip[i];
-    view.clip = matrix;
-    view.pixels = pixels.empty() ? ViewPixels{} : pixels[i];
+    const auto &from = views[i];
+    view.clip = from.worldToClip;
+    view.pixels = from.pixels;
     view.eye.reset();
     view.projection.reset();
-    if (std::ranges::all_of(matrix.m, [](float v) { return std::isfinite(v); })) {
-      if (auto inverse = matrix.tryInverse()) {
-        view.projection = extract::HostProjection{*inverse, depth, view.pixels.width, view.pixels.height};
-        if (eyes.empty()) view.eye = perspectiveEye(*inverse);
+    if (std::ranges::all_of(view.clip.m, [](float v) { return std::isfinite(v); })) {
+      if (auto inverse = view.clip.tryInverse()) {
+        view.projection =
+            extract::HostProjection{*inverse, from.depth, view.pixels.width, view.pixels.height};
+        view.eye = perspectiveEye(*inverse);
       }
-      if (!eyes.empty()) view.eye = eyes[i];
+      if (from.eye) view.eye = from.eye;
     }
     if (!view.eye) view.levels.clear();
   }
-  return system->setViewVolumes(worldToClip, depth);
+  system->setViews(views);
+  return true;
 }
 
 const ViewEye *X3DExecutionContext::drawViewEye(std::size_t index) const {

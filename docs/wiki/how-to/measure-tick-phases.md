@@ -108,7 +108,7 @@ fields in frame order. Each includes p50 and p99 over the measured frames.
 | Field | Work per frame |
 |---|---|
 | `pose_push_us` | Generate the head pose and call `setViewerWorldPose` (microseconds) |
-| `view_volumes_ms` | Build 12 world-to-clip matrices with `offAxisProjection * offAxisView` and submit them with eye poses and 1024 × 1024 surfaces via `setViewVolumes` using `ClipDepth::ZeroToOne`. The cube is 2 m across and the eyes are 64 mm apart. Forward depth spans 0.05 to 1000 m |
+| `view_volumes_ms` | Build 12 world-to-clip matrices with `offAxisProjection * offAxisView` and submit them with eye poses and 1024 × 1024 surfaces via `setViews` using `ClipDepth::ZeroToOne`. The cube is 2 m across and the eyes are 64 mm apart. Forward depth spans 0.05 to 1000 m |
 | `tick_ms`, `delta_ms` | One shared tick and delta |
 | `visible_placements_ms` | Size the reusable mask buffer and call `visiblePlacements` once for all 12 views |
 | `host_pick_ms` | One `pickPixel` sweeping the front wall for the left eye |

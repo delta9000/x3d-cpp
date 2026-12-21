@@ -70,6 +70,14 @@ struct ViewEye {
   bool operator==(const ViewEye &) const = default;
 };
 
+/// One host view: a wall, an eye or a viewport.
+struct ViewVolume {
+  Mat4 worldToClip;
+  ClipDepth depth = ClipDepth::MinusOneToOne;
+  std::optional<ViewEye> eye = {}; ///< Absent: a perspective matrix defines it.
+  ViewPixels pixels{0, 0};         ///< 0 x 0: unknown.
+};
+
 /// Failed writes leave both the field and dirty tracker unchanged.
 enum class FieldWriteResult {
   Ok,           ///< Written, and the dirty-tracker was updated.
@@ -511,8 +519,12 @@ public:
   static constexpr float kViewerPoseTolerance = 1e-3f;
   bool setViewerWorldPose(const Mat4 &pose);
   void clearViewerWorldPose();
-  /// Up to 16 world-to-clip matrices. Supply one eye per matrix or let perspective
-  /// matrices define the eyes. An empty list restores the viewpoint frustum.
+  /// Up to 16 views. An empty list restores the viewpoint frustum. Returns
+  /// false, changing nothing, for too many views, a non-finite eye, a zero up
+  /// vector, a size with one zero or negative side, or no view-dependent system.
+  bool setViews(std::span<const ViewVolume> views);
+  /// setViews from parallel lists: one depth range, and one eye and one
+  /// positive size per matrix unless that list is empty.
   bool setViewVolumes(std::span<const Mat4> worldToClip, std::span<const ViewEye> eyes = {},
                       ClipDepth depth = ClipDepth::MinusOneToOne,
                       std::span<const ViewPixels> pixels = {});

@@ -33,7 +33,9 @@ original tile bytes. Model urls go to the optional Inline handler, or to
 the asset handler without one. The adapter imports glTF itself, embedded
 GLBs included, through `assetResolversWithGltf`
 ([Asset import](asset-import.md#inline-and-inlinegeometry-urls)). Both
-handlers use the resource callback's ready, pending and failed responses. Each `x3d_tile_selection_document`
+handlers use the resource callback's ready, pending and failed responses. In C++, an
+[`AssetResult::finalUrl`](system-asset-io.md) moves the base of a redirected tileset
+or tile to where it was found. Each `x3d_tile_selection_document`
 call gives the host a new document for the selected content, from `tiles::documentOf`.
 
 In the browser, `examples/web/web/x3d-tiles.js` drives the same calls from the
@@ -81,7 +83,7 @@ An Inline resolver signals asynchronous model loading by throwing `InlinePending
 
 ## Selection and limits
 
-Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `ViewDependentSystem::setViewVolumes`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. Contentless tiles delegate to their children.
+Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. Contentless tiles delegate to their children.
 
 Projected error uses the shortest distance in metres from the eye to the tile volume. Distance is zero inside or on the boundary. A viewer request volume admits an eye at zero distance. The controller tests each clip plane against the farthest point of the volume along the plane normal.
 

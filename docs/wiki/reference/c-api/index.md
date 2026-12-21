@@ -66,7 +66,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Room and device input | `ext::installCaveInput`, `CaveInputSystem::submit`, `warnings` | `x3d_load_options.extensions`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics` | [Sessions](sessions.md#room-and-device-input) |
 | Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
-| Host view volumes and eyes | `RuntimeSession::setViewVolumes`, `ViewEye`, `ViewPixels`, `ClipDepth` | `x3d_session_set_view_volumes`, `_with_eyes`, `_ex` | [Views](views.md#multiple-views) |
+| Host view volumes and eyes | `RuntimeSession::setViews`, `setViewVolumes`, `ViewVolume`, `ViewEye`, `ViewPixels`, `ClipDepth` | `x3d_session_set_view_volumes`, `_with_eyes`, `_ex` | [Views](views.md#multiple-views) |
 | Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | `x3d_session_snapshot_view`, `x3d_session_delta_view`, `x3d_session_pick_view` | [Views](views.md#multiple-views) |
 | Pixel picking through host views | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick_pixel` | [Views](views.md#multiple-views) |
 | VisibilitySensor fallback diagnostic | `X3DExecutionContext::drawViewEye` | Warning from `x3d_session_snapshot_view` and `x3d_session_delta_view` | [Views](views.md#multiple-views) |

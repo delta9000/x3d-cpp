@@ -26,6 +26,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (`-DX3D_CPP_BUILD_PHYSICS=ON`). See
   [Build, embed and install](docs/wiki/how-to/build-and-install.md#install-the-c-library-and-the-tools).
 
+- C++ hosts: `RuntimeSession::setViews` takes one `ViewVolume` per view, each
+  with its own depth range, eye and pixel size, and
+  `SceneExtractor::visiblePlacements` now takes the same records.
+  `SceneExtractor::localBounds` gives a placement's box in its mesh's frame.
+  `AssetResult::finalUrl` reports a redirect, and the relative URLs of the X3D,
+  glTF or 3D Tiles document it delivered resolve from there; the curl resolver
+  sets it.
+
 - [Host document adaptation](docs/wiki/reference/c-api/render-feed.md#host-document-adaptation)
   documents and tests how a C host can load private geometry syntax through
   the existing resource and packed mesh handlers (ADR-0130).

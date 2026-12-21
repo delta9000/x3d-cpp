@@ -51,7 +51,9 @@ The pipeline answers one question per frame: "given the current scene graph stat
 
 `SceneExtractor::visiblePlacements` fills a span of 16-bit masks indexed by
 placement ID. Allocate `itemCount()` entries. Each bit corresponds to one of
-up to sixteen world-to-clip matrices. The extractor caches local bounds and
+up to sixteen [`ViewVolume`](system-viewdependent.md#multiple-views) records,
+each with its own matrix, depth range and pixel size; the eye is unused. A view
+without a size keeps every point, line and splat placement. The extractor caches local bounds and
 splat radii by immutable mesh identity across queries and deltas. The first query
 builds world bounds. For ordinary triangle placements, each block keeps a copy
 of the local bounds and a weak mesh reference. When the address and ownership
@@ -162,8 +164,11 @@ std::vector<LightDesc> textureLights = ex.lights(rendered.front().node);
 std::vector<FontLibraryDesc> fontLibs = ex.fontLibraries();
 ex.invalidateText();
 
-// World-bounds of the main scene (per-path-correct, not first-path-only).
+// World-bounds of the main scene (per-path-correct, not first-path-only),
+// with a particle system's GEOMETRY template but not its live particles.
 Aabb bounds = ex.sceneWorldBounds();
+// One placement's box in its mesh's own frame, computed once per shared mesh.
+Aabb box = ex.localBounds(id);
 
 // §10.3.1 bboxDisplay: one box per flagged placement that has emitted geometry,
 // in the node's frame (world maps it out); authored bboxSize wins, otherwise

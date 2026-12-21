@@ -393,7 +393,10 @@ TEST_CASE("placement visibility agrees with fresh bounds across sparse and skipp
           if (Frustum(views[i], 1, 1, gl).visible(box))
             expected[id] |= static_cast<std::uint16_t>(1u << i);
       }
-      f.ex.visiblePlacements(views, actual, 640, 480, gl);
+      std::array<ViewVolume, 16> volumes;
+      for (std::size_t i = 0; i < views.size(); ++i)
+        volumes[i] = {views[i], gl ? ClipDepth::MinusOneToOne : ClipDepth::ZeroToOne, {}, {640, 480}};
+      f.ex.visiblePlacements(volumes, actual);
       CHECK(actual == expected);
     }
   };
@@ -414,4 +417,39 @@ TEST_CASE("placement visibility agrees with fresh bounds across sparse and skipp
   f.event(moving, "translation", SFVec3f{-4, 0, 0});
   f.tick();
   check();
+}
+
+TEST_CASE("visiblePlacements: each view uses its own depth range and pixel size") {
+  const auto points = createX3DNode("PointSet"), coord = createX3DNode("Coordinate");
+  set(coord, "point", MFVec3f{{1.05f, 0, 0}});
+  set(points, "coord", coord);
+  Fixture f({shape(points), frame({shape()}, {0, 0, -1.5f})});
+  RenderItemId point = 0, box = 0;
+  for (const auto &[id, item] : f.mirror) (item.mesh->topology == Topology::Points ? point : box) = id;
+  // Clip x is world x. Three pixels past the edge reach 1.05 at 40 wide, not at 4000.
+  const std::array<ViewVolume, 4> views{{
+      {Mat4::identity(), ClipDepth::MinusOneToOne, {}, {40, 40}},
+      {Mat4::identity(), ClipDepth::MinusOneToOne, {}, {4000, 4000}},
+      {Mat4::identity(), ClipDepth::ZeroToOne, {}, {40, 40}},
+      {Mat4::identity(), ClipDepth::MinusOneToOne, {}, {}}}}; // unknown size: kept
+  std::vector<std::uint16_t> masks(f.ex.itemCount());
+  f.ex.visiblePlacements(views, masks);
+  CHECK(masks[point] == 0b1101);
+  CHECK(masks[box] == 0b1011); // z in [-2.5, -0.5] is outside 0..1
+}
+
+TEST_CASE("localBounds is the mesh's own box, shared by placements and refreshed on edits") {
+  const auto geometry = createX3DNode("PointSet"), coord = createX3DNode("Coordinate");
+  set(coord, "point", MFVec3f{{0, 0, 0}, {1, 2, 3}});
+  set(geometry, "coord", coord);
+  const auto shared = shape(geometry);
+  Fixture f({frame({shared}, {5, 0, 0}), frame({shared}, {-5, 0, 0})});
+  REQUIRE(f.mirror.size() == 2);
+  for (const auto &[id, item] : f.mirror) {
+    CHECK(f.ex.localBounds(id).min == SFVec3f{0, 0, 0});
+    CHECK(f.ex.localBounds(id).max == SFVec3f{1, 2, 3});
+  }
+  CHECK(f.ex.sceneWorldBounds().max == SFVec3f{6, 2, 3});
+  f.event(coord, "point", MFVec3f{{0, 0, 0}, {4, 2, 3}});
+  for (const auto &[id, item] : f.mirror) CHECK(f.ex.localBounds(id).max == SFVec3f{4, 2, 3});
 }
