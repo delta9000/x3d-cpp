@@ -2,7 +2,7 @@
 title: Run Java Scripts
 summary: Build the Java Script host and run Script nodes written in Java with x3d sim, x3drc-serve or your own host.
 tags: [how-to, script, java, x3drc]
-updated: 2026-12-07
+updated: 2026-12-21
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md
@@ -19,14 +19,15 @@ of its url. How the host works is in [External Script hosts](../explanation/exte
 ## Build with the Java host
 
 The host is built when X3DRC is on and CMake finds a JDK 17 or newer (`JAVA_HOME` or `PATH`).
-The `dev` and `ci` presets turn X3DRC on.
+The `dev`, `ci` and `install` presets turn X3DRC on.
 
 ```sh
 cmake --preset dev
 cmake --build build --target x3d_cli x3drc_serve
 ```
 
-The build writes `build/x3drc-script-host.jar`, and both executables use that path.
+The build writes `build/x3drc-script-host.jar`, and both executables use that path. Installed, they
+use `share/x3d_cpp/x3drc-script-host.jar` under the prefix.
 `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure error. At run time `java` comes
 from `$JAVA_HOME/bin`, else from `PATH`.
 

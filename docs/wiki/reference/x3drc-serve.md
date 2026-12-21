@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes.
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-05
+updated: 2026-12-21
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -17,7 +17,7 @@ x3drc-serve SCENE [options]
 
 Loads `SCENE`, ticks it at a fixed rate on one thread, and serves [X3DRC 0.1](x3drc.md) over
 WebSocket, stdio or both. Source: `adapters/x3drc/tools/x3drc_serve.cpp`; built as
-`build/x3drc-serve` by the `x3drc_serve` target when `X3D_CPP_BUILD_X3DRC` is on.
+`build/x3drc-serve` by the `x3drc_serve` target when `X3D_CPP_BUILD_X3DRC` is on, and [installed](../how-to/build-and-install.md#install-the-c-library-and-the-tools) as `bin/x3drc-serve`.
 Task guide: [Serve a scene over X3DRC](../how-to/x3drc-serve-a-scene.md).
 
 ## Options

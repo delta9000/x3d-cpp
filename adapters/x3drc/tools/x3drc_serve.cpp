@@ -13,6 +13,7 @@
 #include <QuickJsBackend.hpp>
 #endif
 #ifdef X3DRC_HAVE_JAVA
+#include "../../../tools/install_layout.hpp"
 #include "x3drc/script_host.hpp"
 #include <io/file/FileResolver.hpp>
 #endif
@@ -209,7 +210,7 @@ int main(int argc, char **argv) {
     if (java) {
       resolver = x3d::runtime::io::file::makeFileResolver(sessionOptions.baseUrl);
       rc::ScriptHostOptions host;
-      host.command = rc::javaHostCommand(std::string(X3DRC_JAVA_HOST_JAR) +
+      host.command = rc::javaHostCommand(x3d::tools::javaHostJar(X3DRC_JAVA_HOST_JAR) +
                                          (javaClasspath.empty() ? "" : ":" + javaClasspath));
       host.scene = &session->scene();
       host.document = &session->document();

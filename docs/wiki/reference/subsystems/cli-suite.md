@@ -18,7 +18,8 @@ and extractor.
 ## Commands
 
 The top-level CMake build produces `build/x3d`; `cmake --install` puts it in
-`bin/`. The installed tool links the runtime statically.
+`bin/`. The installed tool links the runtime statically and finds
+its data files through `tools/install_layout.hpp`.
 
 | Command | Behavior |
 |---|---|

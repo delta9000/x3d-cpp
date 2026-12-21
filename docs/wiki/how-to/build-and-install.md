@@ -2,11 +2,12 @@
 title: Build, embed and install x3d-cpp
 summary: Add x3d-cpp to a C++ project's build, or install the C library and the tools to a prefix.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
   - ../explanation/decisions/0127-install-ships-the-c-abi.md
+  - view-a-scene-live.md
 ---
 
 # Build, embed and install x3d-cpp
@@ -82,11 +83,28 @@ cmake --install build-install --prefix "$x3d_prefix"
 | Its header | `include/x3d/x3d_c.h` |
 | The CMake package, target `x3d_cpp::c_api` | `lib/cmake/x3d_cpp/` |
 | The `x3d` tool | `bin/x3d` |
+| The [X3DRC server tool](../reference/x3drc-serve.md) and its browser console page (not on Windows) | `bin/x3drc-serve`, `share/x3d_cpp/x3drc-console.html` |
+| The Java Script host, when configure finds a JDK 17 or newer | `share/x3d_cpp/x3drc-script-host.jar` |
+| The browser viewer for `x3d view`, when it is staged | `share/x3d_cpp/web/` |
+| Fallback PROTOs for the CAVE extension nodes | `share/x3d_cpp/ext/cave-fallbacks.x3d` |
 | Licence texts | `share/licenses/x3d_cpp/` |
 
-- The `install` preset is a Release build with `X3D_CPP_SHARED_NODES=OFF`,
-  `X3D_CPP_BUILD_C_API=ON` and no tests. `cmake --install` stops on a build
-  with shared runtime libraries.
+- The `install` preset is a Release build with `X3D_CPP_SHARED_NODES=OFF`
+  and no tests. `cmake --install` stops on a build with shared runtime libraries.
+- `x3d_get_build_info` reports what the library holds. The preset turns on:
+
+| In the library | Option | Used through |
+|---|---|---|
+| QuickJS Script engine | `X3D_CPP_BUILD_QUICKJS` (default) | `x3d_session_options.scripts` |
+| X3DRC listener and external Script hosts (not on Windows) | `X3D_CPP_BUILD_X3DRC` | [`x3d_session_x3drc_listen`](../reference/c-api/sessions.md#x3drc), [`script_host`](../reference/c-api/services.md#scripts) |
+| Extension nodes | `X3D_CPP_BUILD_EXT` | [`x3d_load_options.extensions`](../reference/c-api/render-feed.md#external-geometry); off unless a load asks |
+
+- Rigid-body physics is left out. Add it with
+  `cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON`, which downloads Jolt.
+- `x3d view` needs the browser viewer. Run `mise run web` (needs emsdk) before
+  `cmake --install`, or run both again later: the install picks up
+  `build-web/site/` when it is there and says so when it is not
+  ([View a scene while you edit it](view-a-scene-live.md)).
 - [Use x3d-cpp from C](use-x3d-cpp-from-c.md) links a C program against the
   prefix.
 - Check the tool with `"$x3d_prefix/bin/x3d" --help`.
@@ -128,8 +146,9 @@ cd build-embed && ./x3d_embed_authoring && ./x3d_embed_minimal
 
 The authoring example writes `hello.x3d`. The SDK example loads it and reports
 one render item. `mise run build-install` checks an install: it builds the
-`install` preset, installs it, and builds and runs a C99 host against the
-prefix before and after moving it.
+`install` preset, installs it, builds and runs a C99 host against the prefix
+before and after moving it, and runs the installed X3DRC, Java Script and
+viewer pieces.
 
 ## Next steps
 

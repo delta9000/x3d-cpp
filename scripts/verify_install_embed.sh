@@ -5,7 +5,10 @@
 # C++ library or C++ target. On Linux it also checks that libx3d_c exports
 # only x3d_ entry points and needs no other x3d library. A C99 host
 # (tests/cmake/installed_c_host) then builds and runs against the prefix with
-# find_package(x3d_cpp), first in place and then from a moved prefix.
+# find_package(x3d_cpp), first in place and then from a moved prefix. The
+# library must report the features the build turned on, and in the moved prefix
+# the X3DRC, Java Script host and browser viewer pieces that the build has run
+# from the installed files alone (these need python3).
 set -euo pipefail
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then
@@ -26,6 +29,7 @@ if [ -z "$build_dir" ] || [ -z "$work_dir" ]; then
 fi
 
 fail() { echo "install check: $*" >&2; exit 1; }
+on() { [ "$(cache_value "$1")" = ON ]; }
 cache_value() { sed -n "s/^$1:[A-Z]*=//p" "$build_dir/CMakeCache.txt"; }
 
 [ "$(cache_value X3D_CPP_SHARED_NODES)" = OFF ] ||
@@ -63,7 +67,7 @@ $others"
 for f in LICENSE NOTICE; do
   [ -f "$prefix/share/licenses/x3d_cpp/$f" ] || fail "missing share/licenses/x3d_cpp/$f"
 done
-if [ "$(cache_value X3D_CPP_BUILD_EXT)" = ON ]; then
+if on X3D_CPP_BUILD_EXT; then
   [ -f "$prefix/share/x3d_cpp/ext/cave-fallbacks.x3d" ] || fail "missing share/x3d_cpp/ext/cave-fallbacks.x3d"
 fi
 
@@ -95,16 +99,94 @@ run_host() {
   cmake -S "$host_src" -B "$host_build" "${configure_args[@]}" -DCMAKE_PREFIX_PATH="$from" >/dev/null
   cmake --build "$host_build" >/dev/null
   "$host_build/c_api_host"
+  local features option name
+  features="$("$host_build/c_api_features")" || fail "c_api_features failed"
+  for option in QUICKJS:script_engine X3DRC:script_host X3DRC:x3drc EXT:extensions PHYSICS:physics; do
+    name="${option#*:}"
+    if on "X3D_CPP_BUILD_${option%:*}"; then
+      grep -qx "$name" <<<"$features" || fail "libx3d_c does not report $name"
+    else
+      ! grep -qx "$name" <<<"$features" || fail "libx3d_c reports $name, which the build left out"
+    fi
+  done
+}
+
+# Serve a session of the installed library over X3DRC, then the installed
+# x3drc-serve with its console.
+check_x3drc() {
+  local lib="$moved/$libdir/libx3d_c.so"
+  [ -f "$lib" ] || lib="$moved/$libdir/libx3d_c.dylib"
+  python3 "$repo_root/adapters/c_api/python/tests/test_x3drc.py" "$lib"
+  python3 - "$moved" "$repo_root/adapters/x3drc/tests/java_hosts/world.x3d" <<'PY'
+import re, subprocess, sys, urllib.request
+prefix, scene = sys.argv[1:]
+page = prefix + "/share/x3d_cpp/x3drc-console.html"
+serve = subprocess.Popen([prefix + "/bin/x3drc-serve", scene, "--listen", "127.0.0.1:0", "--console", page],
+                         stderr=subprocess.PIPE, text=True)
+try:
+    url = next(m[1] for line in serve.stderr if (m := re.search(r"console at (\S+)", line)))
+    assert urllib.request.urlopen(url, timeout=10).read() == open(page, "rb").read()
+finally:
+    serve.kill()
+PY
+}
+
+# Compile the test Script against the installed jar and run it with both tools.
+check_java() {
+  local jar="$moved/share/x3d_cpp/x3drc-script-host.jar" classes="$work_dir/java-classes"
+  javac --release 17 -cp "$jar" -d "$classes" "$repo_root/adapters/x3drc/tests/java/scene/Bump.java"
+  X3D_CLI="$moved/bin/x3d" X3DRC_SERVE="$moved/bin/x3drc-serve" X3DRC_SCENE_CLASSES="$classes" \
+    PYTHONPATH="$repo_root/adapters/x3drc/python" \
+    python3 -m unittest discover -s "$repo_root/adapters/x3drc/tests/java_hosts"
+}
+
+# The installed tool serves the installed viewer, not the checkout's.
+check_viewer() {
+  python3 - "$moved" "$repo_root/adapters/x3drc/tests/java_hosts/world.x3d" <<'PY'
+import os, re, subprocess, sys, urllib.request
+prefix, scene = sys.argv[1:]
+env = {k: v for k, v in os.environ.items() if k != "X3D_VIEW_SITE"}
+view = subprocess.Popen([prefix + "/bin/x3d", "view", scene, "--port", "0"],
+                        stdout=subprocess.PIPE, text=True, env=env)
+try:
+    url, site = next(m.groups() for line in view.stdout
+                     if (m := re.search(r"(http://\S+)\s.*site ([^;]+);", line)))
+    assert os.path.samefile(site, prefix + "/share/x3d_cpp/web"), site
+    assert b"x3d-view.js" in urllib.request.urlopen(url, timeout=10).read()
+finally:
+    view.kill()
+PY
 }
 
 run_host "$prefix" "$work_dir/original/host-build"
 
 # Move the prefix and build again from a fresh directory with the original
 # hidden: no configure, link or run step may reach the old location.
+# The build tree's Script host jar is hidden too: the tools fall back to it.
+build_jar="$build_dir/x3drc-script-host.jar"
+restore() {
+  mv "$moved" "$prefix"
+  if [ -f "$build_jar.hidden" ]; then mv "$build_jar.hidden" "$build_jar"; fi
+}
 mv "$prefix" "$moved"
-trap 'mv "$moved" "$prefix"' EXIT
+trap restore EXIT
+if [ -f "$build_jar" ]; then mv "$build_jar" "$build_jar.hidden"; fi
 "$moved/bin/x3d" --help >/dev/null
 run_host "$moved" "$work_dir/relocated/host-build"
-mv "$moved" "$prefix"
+ran="C99 host"
+if on X3D_CPP_BUILD_X3DRC; then
+  check_x3drc
+  ran="$ran, X3DRC"
+  if [ -f "$build_jar.hidden" ]; then
+    [ -f "$moved/share/x3d_cpp/x3drc-script-host.jar" ] || fail "missing share/x3d_cpp/x3drc-script-host.jar"
+    check_java
+    ran="$ran, Java Scripts"
+  fi
+fi
+if [ -d "$moved/share/x3d_cpp/web" ]; then
+  check_viewer
+  ran="$ran, browser viewer"
+fi
+restore
 trap - EXIT
-echo "install check: C99 host built and ran against the installed prefix, in place and moved"
+echo "install check: passed in place and from a moved prefix ($ran)"

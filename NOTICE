@@ -119,12 +119,11 @@ binaries you distribute that link it.
   Zstandard         zstd/ in the same Basis Universal release  BSD-3-Clause
                     (v1.5.7 decompressor, © Meta Platforms, Inc. and affiliates.
                      See zstd/LICENSE in the fetched release.)
-  Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON;
-                                                                         installs libJolt.a with
-                                                                         x3d_cpp::physics_jolt)
+  Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON)
                     (fetched v5.5.0 and patched at configure time with
                      runtime/physics/jolt/jolt-soft-contacts.patch, which adds
-                     soft contacts.)
+                     soft contacts; its LICENSE installs as
+                     share/licenses/x3d_cpp/JOLT_LICENSE.)
   Draco             github.com/google/draco                  Apache-2.0   (-DX3D_CPP_BUILD_DRACO=ON)
                     (fetched 1.5.9; decoder sources only, compiled into
                      x3d_cpp::import for KHR_draco_mesh_compression; its

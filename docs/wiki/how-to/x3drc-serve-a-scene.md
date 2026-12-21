@@ -19,7 +19,8 @@ scene has no host of its own; to serve a scene your program already runs, see
 
 ## Build it
 
-The `dev`, `ci` and `san` presets build it. With another configuration, turn it on:
+The `dev`, `ci`, `san` and `install` presets build it, and an
+[install](build-and-install.md#install-the-c-library-and-the-tools) holds it as `bin/x3drc-serve`. With another configuration, turn it on:
 
 ```sh
 cmake -B build -DX3D_CPP_BUILD_X3DRC=ON

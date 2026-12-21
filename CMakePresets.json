@@ -62,13 +62,15 @@
     {
       "name": "install",
       "displayName": "Install (the C library and tools, ADR-0127)",
-      "description": "Release build for `cmake --install`: the runtime linked statically into libx3d_c and the tools, no tests. `mise run build-install` builds it and checks the installed prefix with a C99 host.",
+      "description": "Release build for `cmake --install`: the runtime linked statically into libx3d_c and the tools, with X3DRC, external Script hosts and the opt-in extensions, no tests. Physics stays off; add -DX3D_CPP_BUILD_PHYSICS=ON. `mise run build-install` builds it and checks the installed prefix with a C99 host.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-install",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "X3D_CPP_SHARED_NODES": "OFF",
         "X3D_CPP_BUILD_C_API": "ON",
+        "X3D_CPP_BUILD_X3DRC": "ON",
+        "X3D_CPP_BUILD_EXT": "ON",
         "X3D_CPP_BUILD_TESTS": "OFF"
       }
     },
