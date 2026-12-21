@@ -154,6 +154,7 @@ export const captureMethods = {
     const buffer = this._pooled(this.captureParams, used.params++, 16);
     const projection = camera.ortho ? 1 : camera.far_limited ? 0 : -1;
     d.queue.writeBuffer(buffer, 0, new Float32Array([camera.near_plane, camera.far_plane, channels, projection]));
+    image.version = (image.version || 0) + 1;
     draw(store, level(0), [{ binding: 0, resource: color }, { binding: 1, resource: depth }, { binding: 2, resource: { buffer } }]);
     for (let i = 1; i < image.levels; i++) draw(mip, level(i), [{ binding: 0, resource: level(i - 1) }]);
   }

@@ -177,3 +177,58 @@ test('a light change keeps the projector atlas', async () => {
     assert.equal(s.log.texWrites.length, 0);
   } finally { s.close(); }
 });
+
+// Counts what a frame's command encoder is asked to do.
+function countingEncoder() {
+  const counts = { compute: 0, copyTexture: 0 };
+  const encoder = new Proxy({}, { get: (_, key) => {
+    if (key === 'beginComputePass') return () => { counts.compute++; return standIn(); };
+    if (key === 'copyTextureToTexture') return () => { counts.copyTexture++; };
+    return standIn()[key];
+  } });
+  return { encoder, counts };
+}
+
+const cube = color => `<ComposedCubeMapTexture containerField='CUBE'>${['front', 'back', 'left', 'right', 'top', 'bottom']
+  .map(face => `<PixelTexture containerField='${face}Texture' image='1 1 3 ${color}'/>`).join('')}</ComposedCubeMapTexture>`;
+const envLight = (def, color) => `<EnvironmentLight DEF='${def}' global='true'>
+  ${cube(color).replace('CUBE', 'diffuseTexture')}${cube(color).replace('CUBE', 'specularTexture')}</EnvironmentLight>`;
+
+test('a static EnvironmentLight is prepared once', async () => {
+  const s = await open(scene(`${envLight('E', '0xff0000')}${envLight('F', '0x00ff00')}
+    <Shape><Appearance><PhysicalMaterial/></Appearance><Box/></Shape>`));
+  try {
+    const { encoder, counts } = countingEncoder();
+    const draw = () => s.view.render(encoder, standIn(), standIn(), 64, 64);
+    draw();
+    assert.deepEqual(counts, { compute: 4, copyTexture: 2 }, 'two projections, two cubes into the atlas');
+    const data = s.view.envData, indices = s.view.envIndices;
+    s.log.clear();
+    for (const t of [1, 2]) { s.tick(t); draw(); }
+    assert.deepEqual(counts, { compute: 4, copyTexture: 2 });
+    assert.equal(s.view.envData, data);
+    assert.equal(s.view.envIndices, indices);
+    assert.equal(s.log.textures.length + s.log.texWrites.length, 0);
+    s.browser.node('E').set('intensity', 0.5);
+    s.tick(3);
+    draw();
+    assert.notEqual(s.view.envData, data, 'the light records are rebuilt');
+    assert.deepEqual(counts, { compute: 4, copyTexture: 2 }, 'the images are not');
+  } finally { s.close(); }
+});
+
+test('a generated cube map that redraws is projected again', async () => {
+  const s = await open(scene(`<EnvironmentLight global='true'>
+      <GeneratedCubeMapTexture containerField='diffuseTexture' update='ALWAYS' size='8'/></EnvironmentLight>
+    <Shape><Appearance><PhysicalMaterial/></Appearance><Box/></Shape>`));
+  try {
+    const { encoder, counts } = countingEncoder();
+    const draw = () => s.view.render(encoder, standIn(), standIn(), 64, 64);
+    draw();
+    const first = counts.compute;
+    assert.ok(first > 0);
+    s.tick(1);
+    draw();
+    assert.equal(counts.compute, first + 2);
+  } finally { s.close(); }
+});

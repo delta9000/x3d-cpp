@@ -41,6 +41,7 @@ export class X3DWebGPUView {
     this.emptyDepth = device.createTexture({ size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.lightPool = [];
     this.environmentLights = []; this.envImages = new Map(); this.frameResources = [];
+    this.irradiance = new Map();
     this.pending = new Set(); this.decoded = new Map();
     this.projectors = []; this.projectorAtlas = this.white;
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
@@ -117,6 +118,9 @@ export class X3DWebGPUView {
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
     for (const b of this.lightPool) b.destroy();
     for (const r of [...this.envImages.values(), ...this.frameResources]) r.destroy();
+    this.envCache?.buffer.destroy();
+    if (this.specularCache?.owned) this.specularCache.atlas.destroy();
+    for (const { sh } of this.irradiance.values()) sh.destroy();
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
