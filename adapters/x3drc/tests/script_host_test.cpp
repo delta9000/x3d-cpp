@@ -59,6 +59,11 @@ struct HeldReplies final : ScriptHostLink {
 /// Script url entries that are files resolve against the scene class directory.
 const runtime::extract::AssetResolver resolve = runtime::io::file::makeFileResolver(X3DRC_SCENE_CLASSES);
 
+/// The per-call budget of a Script that is meant to finish. A handler's first
+/// call loads classes, which takes seconds when the machine is busy; tests of
+/// the budget itself pass their own.
+constexpr milliseconds kGenerousBudget{30000};
+
 /// One scene, one ScriptSystem with two engines: the external JVM first, then
 /// QuickJS for ECMAScript. Each Script runs on the engine that loads the first
 /// usable entry of its url.
@@ -70,7 +75,7 @@ struct World {
   std::vector<std::string> log;
 
   explicit World(const std::string &body, const std::function<void(ScriptHostOptions &)> &tune = {},
-                 milliseconds budget = milliseconds(2000), const std::string &baseUrl = "") {
+                 milliseconds budget = kGenerousBudget, const std::string &baseUrl = "") {
     const std::string doc = "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
     // A scene with a base directory loads its Inlines from there.
     rt = sdk::RuntimeSession::create(sdk::parseDocument(doc, sdk::Encoding::XML, baseUrl, codec::localFileProtoResolver,
@@ -335,7 +340,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
 
   {
     World w(scene + script("B", "java:Browsing", fields, true) + route("Source", "translation_changed", "B", "set_in"),
-            {}, milliseconds(2000), base);
+            {}, kGenerousBudget, base);
     const std::size_t roots = w.rt->scene().rootNodes.size();
     w.set("Source", SFVec3f{1, 0, 0});
     w.rt->tick(1.0);
@@ -414,7 +419,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
   {
     // directOutput FALSE: reads work; changes to the scene's tables are refused.
     World w(scene + script("B", "java:Browsing", fields, false) + route("Source", "translation_changed", "B", "set_in"),
-            {}, milliseconds(2000), base);
+            {}, kGenerousBudget, base);
     w.set("Source", SFVec3f{1, 0, 0});
     w.rt->tick(1.0);
     auto r = entries(w.scriptField<SFString>("B", "report"));
@@ -695,7 +700,7 @@ TEST_CASE("a crashed host is restarted; past maxRestarts it stays down") {
 
 namespace {
 std::unique_ptr<World> rogue(const std::string &mode, const std::function<void(ScriptHostOptions &)> &tune = {},
-                             milliseconds budget = milliseconds(2000)) {
+                             milliseconds budget = kGenerousBudget) {
   return std::make_unique<World>(
       "<Transform DEF='Source'/><Transform DEF='Sink'/><Transform DEF='Target'/>" +
           script("R", "java:Rogue",

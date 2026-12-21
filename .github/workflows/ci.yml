@@ -38,11 +38,10 @@ env:
 
 jobs:
   # Manual dispatch requests every class. A scheduled run whose commit
-  # already went through a completed (passed or failed, not cancelled)
-  # scheduled run of the same kind sets `skip` and selects no class, so every
-  # other job skips: the nightly run compares with the last nightly run whose
-  # baseline matrix completed, the daytime runs with the last completed
-  # scheduled run of either kind.
+  # already went through a full scheduled run of the same kind sets `skip`, so
+  # every other job skips, and fails when that run failed. The nightly run
+  # needs an earlier run whose baseline matrix completed; the daytime runs
+  # accept a full run of either kind (scripts/ci_scheduled_skip.py).
   changes:
     name: detect changed subsystems
     runs-on: ubuntu-24.04
@@ -72,23 +71,7 @@ jobs:
           NIGHTLY: ${{ github.event.schedule == '17 7 * * *' }}
         run: |
           set -euo pipefail
-          skip=false
-          if [ "${{ github.event_name }}" = schedule ]; then
-            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=completed&per_page=30" \
-              --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | "\(.id) \(.head_sha)"')"
-            while read -r id sha; do
-              [ -n "$id" ] || continue
-              if [ "$NIGHTLY" = true ]; then
-                matrix_ok="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-                  --jq '[.jobs[] | select((.name | startswith("C++ baseline matrix")) and (.conclusion == "success" or .conclusion == "failure"))] | length')"
-                [ "$matrix_ok" -gt 0 ] || continue
-              fi
-              echo "last completed scheduled run: $id at $sha"
-              [ "$sha" = "$GITHUB_SHA" ] && skip=true
-              break
-            done <<< "$runs"
-          fi
-          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/ci_scheduled_skip.py | tee -a "$GITHUB_OUTPUT"
       - id: f
         env:
           BASE: ${{ github.base_ref }}

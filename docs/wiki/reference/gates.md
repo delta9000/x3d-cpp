@@ -48,11 +48,12 @@ C ABI. Pushes, schedules and dispatch select every class.
 | `cross-platform` (the whole behavior suite on macOS with Apple Clang and on Windows with MSVC, `dev` preset; ccache on macOS) | no | no | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
 
-A scheduled run skips every job when its commit already went through a
-completed scheduled run, passed or failed: the nightly run compares with the
-last nightly run whose baseline matrix completed, the daytime runs with the
-last completed scheduled run of either kind. A cancelled run does not count.
-Dispatch `ci.yml` on `main` to rerun an unchanged commit.
+A scheduled run skips every job when its commit already went through a full
+scheduled run (`scripts/ci_scheduled_skip.py`). The nightly run needs an
+earlier run whose baseline matrix completed; the daytime runs accept a full run
+of either kind. Cancelled runs and runs that skipped do not count. If that full
+run failed, the skipping run fails too, so `main` shows red until a new commit
+passes or the failed run is rerun and passes.
 
 A regression in a heavy job surfaces within about six hours of its merge, in
 the next scheduled run. Dispatch `ci.yml` on a branch to run every job on it

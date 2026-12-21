@@ -1296,6 +1296,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A light or LocalFog loaded through an Inline under a Switch or LOD is added
+  to and removed from the render feed's deltas when the selection changes.
+  Only full snapshots showed it before.
 - LoadSensor no longer reports a texture as loaded when its bytes do not
   decode: in a session with a texture resolver or C `texture_decoder`, a
   texture child loads when its image decodes (§9.4.3).
