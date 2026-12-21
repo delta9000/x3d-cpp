@@ -21,6 +21,9 @@ byte loading is in [Asset IO](system-asset-io.md).
 - Nested parsing never enables the default local-file loader.
 - Backends receive fragment-free URLs resolved against the source document's
   directory, including nested relative references.
+- When the backend reports an `AssetResult::finalUrl`, nested references resolve
+  against that URL's directory, its name is what encoding detection reads, and
+  it joins the cycle check beside the requested URL.
 - The helper normalizes dot segments for cycle identity while preserving the
   authority, query/fragment bytes, opaque identifiers and significant empty
   path segments.

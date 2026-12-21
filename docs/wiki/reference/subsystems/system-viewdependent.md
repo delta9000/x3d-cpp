@@ -47,35 +47,39 @@ basis. A zero forward vector returns the identity orientation.
 
 ## Multiple views
 
-Call `RuntimeSession::setViewVolumes` or `X3DExecutionContext::setViewVolumes`
-before the tick. Both accept up to 16 column-major world-to-clip matrices
-with `-w <= x,y,z <= w` by default. An optional second span supplies one `sdk::ViewEye`
-per matrix, with a world position and a nonzero world up vector (default
-`0 1 0`). A successful call copies and replaces the list. An empty list
-clears it. A count above 16, mismatched nonempty spans, non-finite eye data,
-zero up or a missing view-dependent system returns `false` and leaves the
-list intact.
+Call `RuntimeSession::setViews` or `X3DExecutionContext::setViews` before the
+tick with up to 16 `ViewVolume` records. A successful call copies and replaces
+the list. An empty list clears it. A count above 16, non-finite eye data, zero
+up, a size with one side missing or negative, or a missing view-dependent
+system returns `false` and leaves the list intact.
+
+| `ViewVolume` field | Meaning |
+|---|---|
+| `worldToClip` | Column-major world-to-clip matrix with `-w <= x,y <= w` |
+| `depth` | `ClipDepth::MinusOneToOne` (GL, the default) or `ClipDepth::ZeroToOne` (`0 <= z <= w`). Each accepts forward and reversed depth. |
+| `eye` | Optional `ViewEye`: world position and nonzero world up vector (default `0 1 0`) |
+| `pixels` | Width and height; `0 x 0` means unknown |
 
 ```cpp
 // leftClip and rightClip include the world-to-eye transforms.
-std::array matrices{leftClip, rightClip};
-std::array eyes{x3d::sdk::ViewEye{{-0.032f, 0, 5}},
-                x3d::sdk::ViewEye{{ 0.032f, 0, 5}}};
-std::array sizes{x3d::sdk::ViewPixels{1920, 1080}, x3d::sdk::ViewPixels{1600, 900}};
-if (session->setViewVolumes(matrices, eyes, x3d::sdk::ClipDepth::ZeroToOne, sizes)) {
+using x3d::sdk::ClipDepth, x3d::sdk::ViewEye, x3d::sdk::ViewVolume;
+std::array views{
+    ViewVolume{leftClip, ClipDepth::ZeroToOne, ViewEye{{-0.032f, 0, 5}}, {1920, 1080}},
+    ViewVolume{rightClip, ClipDepth::ZeroToOne, ViewEye{{0.032f, 0, 5}}, {1600, 900}}};
+if (session->setViews(views)) {
   session->tick(now);
-  for (std::size_t i = 0; i < matrices.size(); ++i) {
+  for (std::size_t i = 0; i < views.size(); ++i) {
     auto frame = session->fullSnapshot(i);
     for (auto id : frame.added)
-      draw(matrices[i], session->extractor().item(id));
+      draw(views[i].worldToClip, session->extractor().item(id));
   }
 }
 ```
 
-The third argument selects `ClipDepth::MinusOneToOne` (GL) or
-`ClipDepth::ZeroToOne` (`0 <= z <= w`). Each accepts forward and reversed depth.
+`setViewVolumes` takes the same facts as parallel spans with one depth range
+for all of them.
+
 An infinite far matrix produces a constant half-space, so no far distance is needed.
-The optional fourth span gives positive pixel widths and heights, one per matrix.
 On indexed navigation-layer draws and picks, Layout, ScreenGroup and ScreenFontStyle
 use the wall axes from inverse clip X and Y. Each axis spans `2w / scale` metres at
 the placement depth, divided by the viewport's pixel count on that axis.
@@ -155,8 +159,8 @@ public:
   // Test/observer seam: fired on each sensor active/inactive edge.
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h);
 
-  bool setViewVolumes(std::span<const Mat4> worldToClip,
-                      ClipDepth depth = ClipDepth::MinusOneToOne);
+  // The frusta VisibilitySensor tests; set through X3DExecutionContext::setViews.
+  void setViews(std::span<const ViewVolume> views);
 };
 ```
 

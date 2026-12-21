@@ -38,6 +38,7 @@ void tick(double now, X3DExecutionContext::TickTimings *timings,
           const std::vector<X3DExecutionContext::RetainedInput> &ingress,
           std::vector<X3DExecutionContext::IngressOutcome> *outcomes);
 
+bool setViews(std::span<const ViewVolume> views);
 bool setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes = {},
                     ClipDepth depth = ClipDepth::MinusOneToOne,
                     std::span<const ViewPixels> pixels = {});
@@ -52,7 +53,7 @@ RenderDelta delta(std::optional<std::size_t> view = std::nullopt);
 | `tick` with `ingress` | Supplies a retained batch before systems run. The batch is checked whole first and throws before the tick advances if any entry fails; rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
 | `tick` with `outcomes` | Also reports one `IngressOutcome` (`Applied` or `Filtered`) per ingress entry |
 | `tick` with `timings` | Fills phase timings when the pointer is non-null. A null pointer disables those clock reads; see [Measure tick phases](../how-to/measure-tick-phases.md) |
-| `setViewVolumes` | Register [display views](subsystems/system-viewdependent.md#multiple-views) before ticking. Indexed snapshots and deltas share one baseline. Changing the view replaces the live set. |
+| `setViews`, `setViewVolumes` | Register [display views](subsystems/system-viewdependent.md#multiple-views) before ticking, as records or as parallel lists. Indexed snapshots and deltas share one baseline. Changing the view replaces the live set. |
 | `fullSnapshot` | Returns every current placement in `added` and replaces the extraction baseline |
 | `delta` | Returns changes for the latest settled tick. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). See the [delta contract](subsystems/extract.md#one-delta-per-tick-contract) for baseline and pull timing rules |
 

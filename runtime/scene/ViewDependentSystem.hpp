@@ -27,6 +27,8 @@ namespace x3d { struct WalkBudget; }
 
 namespace x3d::runtime {
 
+struct ViewVolume;
+
 class ViewDependentSystem : public System {
 public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
@@ -46,7 +48,9 @@ public:
 
   static constexpr std::size_t kMaxViewVolumes = 16;
 
-  bool setViewVolumes(std::span<const Mat4> worldToClip, ClipDepth depth = ClipDepth::MinusOneToOne);
+  /// The frusta VisibilitySensor tests, at most kMaxViewVolumes. Set through
+  /// X3DExecutionContext::setViews.
+  void setViews(std::span<const ViewVolume> views);
   void update(double now, X3DExecutionContext &ctx) override;
   void endTick(double, X3DExecutionContext &ctx) override;
 

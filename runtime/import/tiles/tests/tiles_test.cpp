@@ -246,6 +246,25 @@ TEST_CASE("tiles: external document base, cycles, scaled bounds and request fair
   CHECK(settle(ext,v,20).contents.empty());
 }
 
+TEST_CASE("tiles: a redirected tileset resolves its content and cycles by the final url") {
+  const auto root=document(tile("latest"));
+  std::string child="points";
+  std::vector<std::string> requests;
+  auto assets=[&](const std::string &url,AssetKind){
+    requests.push_back(url);
+    if (url=="https://a.test/latest") return AssetResult::makeReady(document(tile(child)),"https://b.test/v2/set.json");
+    return AssetResult::makeReady(url=="https://b.test/v2/set.json"?document(tile(child)):cloud());
+  };
+  Tileset set(root,"https://a.test/set.json",assets,{});
+  CHECK(settle(set).errors.empty());
+  CHECK(requests==std::vector<std::string>{"https://a.test/latest","https://b.test/v2/points"});
+  child="set.json";
+  Tileset loop(root,"https://a.test/set.json",assets,{});
+  const auto failed=settle(loop);
+  REQUIRE(failed.errors.size()==1);
+  CHECK(failed.errors[0].find("cycle")!=std::string::npos);
+}
+
 TEST_CASE("tiles: malformed lengths and counts are rejected before expansion") {
   Limits l;
   auto valid=cloud();

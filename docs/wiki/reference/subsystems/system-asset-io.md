@@ -15,8 +15,8 @@ related:
 
 # Asset resolution
 
-`AssetResolver` maps `(url, AssetKind)` to `AssetResult`: bytes and one of
-`Ready`, `Pending`, or `Failed`. Its definition is in
+`AssetResolver` maps `(url, AssetKind)` to `AssetResult`: bytes, an optional
+final URL and one of `Ready`, `Pending`, or `Failed`. Its definition is in
 `runtime/extract/AssetResolver.hpp`. The host owns loading policy.
 
 - `AssetResolverWithBase(url, kind, baseUrl)` is an optional contextual
@@ -27,6 +27,10 @@ related:
   provenance.
 - A session's `ScriptSystem` also uses it, with `AssetKind::Script`, unless
   `SessionOptions::scripts.resolver` is set.
+- `AssetResult::finalUrl` names where the bytes came from when that differs
+  from the request, such as the end of a redirect chain. X3D documents, glTF
+  models and 3D Tiles content resolve their own relative URLs against it. The
+  curl resolver sets it after a redirect. Other kinds ignore it.
 - LoadSensor prefers this callback over the plain resolver, including for
   movie URLs it watches, and its Ready memo keys on base, URL, and asset kind.
 - `RuntimeSession` adapts the preferred byte callback for its external geometry

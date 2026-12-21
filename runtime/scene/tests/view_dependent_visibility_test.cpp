@@ -335,4 +335,37 @@ TEST_CASE("visibility_sensor_uses_union_of_active_instances") {
   CHECK_FALSE(active);
 }
 
+TEST_CASE("host views mix depth ranges, explicit eyes and matrix eyes") {
+  auto sensor = createX3DNode("VisibilitySensor");
+  setF(sensor, "size", std::any(SFVec3f{0.1f, 0.1f, 0.1f}));
+  setF(sensor, "center", std::any(SFVec3f{0, 0, -0.5f}));
+  Scene scene;
+  scene.addRootNode(sensor);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  // Clip z is world z: -0.5 lies in -1..1 and outside 0..1.
+  std::array<ViewVolume, 2> views{};
+  views[0] = {Mat4::identity(), ClipDepth::ZeroToOne, ViewEye{{1, 2, 3}}, {800, 600}};
+  views[1] = {Mat4{{1,0,0,0, 0,1,0,0, 0,0,0,-1, 0,0,1,0}} * Mat4::translation({0, 0, 5}), ClipDepth::ZeroToOne};
+  REQUIRE(ctx.setViews(std::span(views).first(1)));
+  ctx.tick(1);
+  CHECK_FALSE(getF<bool>(sensor, "isActive"));
+  views[0].depth = ClipDepth::MinusOneToOne;
+  REQUIRE(ctx.setViews(views));
+  ctx.tick(2);
+  CHECK(getF<bool>(sensor, "isActive"));
+  REQUIRE(ctx.viewEye(0));
+  CHECK(ctx.viewEye(0)->position == SFVec3f{1, 2, 3});
+  REQUIRE(ctx.viewEye(1));
+  CHECK(ctx.viewEye(1)->position.z == doctest::Approx(-5));
+
+  // A refused list changes nothing.
+  auto bad = views;
+  bad[0].eye->position.x = 9;
+  bad[1].pixels = {800, 0};
+  CHECK_FALSE(ctx.setViews(bad));
+  CHECK(ctx.viewEye(0)->position == SFVec3f{1, 2, 3});
+}
+
 TEST_SUITE_END();

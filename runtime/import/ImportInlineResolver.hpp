@@ -133,6 +133,7 @@ struct AssetGltfLoader {
       }
       try {
         std::vector<std::uint8_t> bytes;
+        std::string source = url;
         if (url.rfind("data:", 0) == 0) {
           auto decoded = extract::shader_detail::decodeDataUrl(url);
           if (!decoded) continue;
@@ -142,6 +143,7 @@ struct AssetGltfLoader {
           if (result.pending()) throw InlinePendingError(url);
           if (!result.ready()) continue;
           bytes = std::move(result.bytes);
+          if (!result.finalUrl.empty()) source = std::move(result.finalUrl);
           // An X3D document served under a model name is parsed as one.
           if (!isGltfBytes(bytes)) {
             if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
@@ -150,7 +152,7 @@ struct AssetGltfLoader {
         }
         // A data: model has no directory of its own; its relative uris use
         // the including document's.
-        const std::string dir = url.rfind("data:", 0) == 0 ? baseUrl : detail::documentBaseDir(url);
+        const std::string dir = url.rfind("data:", 0) == 0 ? baseUrl : detail::documentBaseDir(source);
         ImportOptions options;
         auto imported = importGltf(bytes, url.rfind("data:", 0) == 0 ? "data:model/gltf" : url,
                                    dir, policy->assets, options);

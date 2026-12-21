@@ -194,3 +194,18 @@ TEST_CASE("assetResolversWithGltf: a model that names itself is a cycle, not a r
   auto scene = loaders.inlineScene({"self.x3d"}, "https://example.org/");
   CHECK(scene);
 }
+
+TEST_CASE("assetResolversWithGltf: a redirected model reads its buffer beside the final url") {
+  std::vector<std::string> asked;
+  const auto loaders = importer::assetResolversWithGltf([&](const std::string &url, extract::AssetKind) {
+    asked.push_back(url);
+    if (url == "https://example.org/latest.gltf")
+      return extract::AssetResult::makeReady(bytesOf(triangleGltf()), "https://cdn.example.org/v2/tri.gltf");
+    return url == "https://cdn.example.org/v2/tri.bin" ? extract::AssetResult::makeReady(triangleBin())
+                                                       : extract::AssetResult::makeFailed();
+  });
+  const auto scene = loaders.inlineScene({"latest.gltf"}, "https://example.org/");
+  REQUIRE(scene);
+  CHECK(asked == std::vector<std::string>{"https://example.org/latest.gltf", "https://cdn.example.org/v2/tri.bin"});
+  CHECK(textureUrls(*scene).back() == "https://cdn.example.org/v2/tex/base.png");
+}

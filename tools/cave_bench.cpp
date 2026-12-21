@@ -142,14 +142,12 @@ struct Cave {
   };
   static constexpr int side = 1024;
   static constexpr std::size_t count = 2 * std::size(walls);
-  std::array<rt::Mat4, count> clips;
+  std::array<rt::ViewVolume, count> views;
   std::vector<std::uint16_t> masks;
 
   void submit(sdk::RuntimeSession &session, const rt::Mat4 &head, float distance) {
     // Locomotion moves the room. Tracked sway and yaw move only the eyes.
     const auto room = g_room * rt::Mat4::translation({0, 0, -distance});
-    std::array<rt::ViewEye, count> eyes;
-    std::array<rt::ViewPixels, count> pixels;
     std::size_t i = 0;
     for (const auto &wall : walls) {
       const auto ll = room.transformPoint(wall.ll);
@@ -158,13 +156,13 @@ struct Cave {
       for (float offset : {-0.032f, 0.032f}) {
         const auto eye = head.transformPoint({offset, 0, 0});
         const auto view = sdk::offAxisView(eye, ll, lr, ul);
-        clips[i] = sdk::offAxisProjection(eye, ll, lr, ul, 0.05, 1000, true) * view;
-        eyes[i] = {eye, {view.m[1], view.m[5], view.m[9]}};
-        pixels[i] = {side, side};
-        ++i;
+        views[i++] = {.worldToClip = sdk::offAxisProjection(eye, ll, lr, ul, 0.05, 1000, true) * view,
+                      .depth = rt::ClipDepth::ZeroToOne,
+                      .eye = rt::ViewEye{eye, {view.m[1], view.m[5], view.m[9]}},
+                      .pixels = {side, side}};
       }
     }
-    if (!session.setViewVolumes(clips, eyes, rt::ClipDepth::ZeroToOne, pixels))
+    if (!session.setViews(views))
       throw std::runtime_error("CAVE view submission failed");
   }
 };
@@ -272,7 +270,7 @@ int main(int argc, char **argv) {
         tt = Clock::now();
         auto &extractor = session->extractor();
         cave.masks.resize(extractor.itemCount());
-        extractor.visiblePlacements(cave.clips, cave.masks, Cave::side, Cave::side, false);
+        extractor.visiblePlacements(cave.views, cave.masks);
         visibleMs = msSince(tt);
         if (f == 1) {
           std::cerr << "visible_items: [";

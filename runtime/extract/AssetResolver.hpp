@@ -45,20 +45,24 @@ enum class AssetStatus {
   Failed,  // resolution failed (missing file, bad URL, IO error). `bytes` empty.
 };
 
-// The result of resolving one url. POD: a status + the raw bytes (still encoded,
+// The result of resolving one url. A status + the raw bytes (still encoded,
 // e.g. a PNG/JPEG byte stream for a Texture — the consumer DECODES; the SDK
 // never decodes either). For Pending/Failed `bytes` is empty.
 struct AssetResult {
   AssetStatus status = AssetStatus::Failed;
   std::vector<std::uint8_t> bytes;
+  // Where the bytes came from when that is not the requested url, such as the
+  // end of a redirect chain. A document's relative urls resolve against it.
+  // Empty: the requested url.
+  std::string finalUrl = {};
 
   bool ready() const { return status == AssetStatus::Ready; }
   bool pending() const { return status == AssetStatus::Pending; }
   bool failed() const { return status == AssetStatus::Failed; }
 
   // Convenience constructors for the common cases.
-  static AssetResult makeReady(std::vector<std::uint8_t> b) {
-    return AssetResult{AssetStatus::Ready, std::move(b)};
+  static AssetResult makeReady(std::vector<std::uint8_t> b, std::string finalUrl = {}) {
+    return AssetResult{AssetStatus::Ready, std::move(b), std::move(finalUrl)};
   }
   static AssetResult makePending() {
     return AssetResult{AssetStatus::Pending, {}};

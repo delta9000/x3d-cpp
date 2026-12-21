@@ -144,10 +144,16 @@ public:
   // track the live set. Initially empty placements allocate no slot.
   std::size_t itemCount() const;
 
-  // Dense ID -> bit i for each of up to 16 independent clip transforms.
-  // Zero surface dimensions mean unknown screen-space expansion.
-  void visiblePlacements(std::span<const Mat4> views, std::span<std::uint16_t> masks,
-                         unsigned width = 0, unsigned height = 0, bool glDepth = false) const;
+  // Dense ID -> bit i for each of up to 16 views, which need not be the
+  // registered ones. Uses each view's matrix, depth range and pixel size; an
+  // unknown size keeps points and lines, whose screen-space width is unknown.
+  void visiblePlacements(std::span<const ViewVolume> views, std::span<std::uint16_t> masks) const;
+
+  // The box of a live placement in its mesh's own frame, before
+  // worldTransform: once per shared mesh, so repeated calls are cheap. A
+  // skinned item gives its undeformed mesh, a particle system the particles of
+  // the last tick. Empty when it has no vertices or a coordinate is not finite.
+  Aabb localBounds(RenderItemId id) const;
 
   // The tessellation options every buildLocalMesh() call uses, so a caller
   // re-tessellating a geometry (glTF morph targets) matches the items' meshes.

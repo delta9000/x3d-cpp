@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <new>
+#include <optional>
 #include <type_traits>
 #include <string>
 #include <utility>
@@ -262,12 +263,13 @@ std::shared_ptr<Result> resolveDocument(Context &context,
     try {
       // One top-level parse fetches each URL once (ADR-0099).
       auto *sources = detail::activeParseSources();
-      const std::string key = "asset:" + url;
-      std::string body;
+      const std::string key = "asset:" + url, finalKey = "final:" + url;
+      std::string body, finalUrl;
       bool cached = false;
       if (sources)
         if (const auto hit = sources->find(key); hit != sources->end()) {
           body = hit->second;
+          if (const auto to = sources->find(finalKey); to != sources->end()) finalUrl = to->second;
           cached = true;
         }
       if (!cached) {
@@ -275,21 +277,34 @@ std::shared_ptr<Result> resolveDocument(Context &context,
         if (result.pending()) return pending(url);
         if (!result.ready()) continue;
         body.assign(result.bytes.begin(), result.bytes.end());
+        finalUrl = result.finalUrl.substr(0, result.finalUrl.find('#'));
         if (sources) {
           sources->emplace(key, body);
+          if (!finalUrl.empty()) sources->emplace(finalKey, finalUrl);
           if (auto *meter = parse_meter::active()) ++meter->counts.fileReads;
         }
+      }
+      // A redirected document is the one at its final url: that is the base of
+      // its relative urls, and loading it again below itself is a cycle.
+      const std::string source = finalUrl.empty() ? url : finalUrl;
+      std::optional<ActiveGuard> sourceGuard;
+      if (source != url) {
+        if (std::find(context.active.begin(), context.active.end(), source) != context.active.end()) {
+          cycleUrl = source;
+          continue;
+        }
+        sourceGuard.emplace(context.active, source);
       }
       // A fetched .x3dz/.wrz (or any gzip body) is inflated as parseFile does,
       // under the same decompressed-size ceiling.
       if (isGzip(body)) body = inflateGzip(body, kMaxDecompressedBytes);
       const Encoding enc = context.policy.hint == Encoding::Unknown
-          ? sniff(url, body) : context.policy.hint;
+          ? sniff(source, body) : context.policy.hint;
       if (enc == Encoding::Unknown) continue;
       const bool defer = isInline && context.policy.inlineExternProtos == InlineExternProtos::Defer;
       auto nested = nestedResolvers(context, defer ? makeResolvers(context.policy, context.active).proto
                                                    : ProtoDeclarationResolver{});
-      auto doc = detail::parseFetchedDocument(body, enc, documentBaseDir(url), url,
+      auto doc = detail::parseFetchedDocument(body, enc, documentBaseDir(source), url,
                                               nested.proto, nested.inlineScene);
       if (context.pending) return pending(url);
       if (defer && !doc.scene.pendingExternProtos.empty()) {
@@ -385,6 +400,7 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
 
 /// Build both parse-time loaders from one synchronous asset policy. URLs sent
 /// to the backend are fragment-free and resolved against the source directory.
+/// AssetResult::finalUrl, when set, is the base of a document's own urls.
 /// Failed candidates are skipped. A Pending Inline throws InlinePendingError
 /// (the Inline loads later). A Pending EXTERNPROTO makes the Inline that
 /// needs it pending; in the top-level document it throws ProtoPendingError

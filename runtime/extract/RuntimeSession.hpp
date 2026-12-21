@@ -229,8 +229,10 @@ public:
             const std::vector<X3DExecutionContext::RetainedInput> &ingress,
             std::vector<X3DExecutionContext::IngressOutcome> *outcomes);
 
-  /// Supply world-to-clip matrices before ticking, optionally with explicit
-  /// world eyes and up vectors. See X3DExecutionContext::setViewVolumes.
+  /// Register the host's views before ticking, each with its own matrix, depth
+  /// range, eye and pixel size. See X3DExecutionContext::setViews.
+  bool setViews(std::span<const ViewVolume> views) { return ctx_.setViews(views); }
+  /// The same from parallel lists, with one depth range.
   bool setViewVolumes(std::span<const Mat4> matrices, std::span<const ViewEye> eyes = {},
                       ClipDepth depth = ClipDepth::MinusOneToOne,
                       std::span<const ViewPixels> pixels = {});

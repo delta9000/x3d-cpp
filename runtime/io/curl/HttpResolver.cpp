@@ -194,8 +194,14 @@ makeResolver(HttpResolverOptions options, bool ftp) {
 
     const CURLcode rc = curl_easy_perform(curl);
     long http_code = 0;
+    std::string finalUrl;
     if (rc == CURLE_OK) {
       curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+      long redirects = 0;
+      const char *effective = nullptr;
+      curl_easy_getinfo(curl, CURLINFO_REDIRECT_COUNT, &redirects);
+      curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &effective);
+      if (redirects > 0 && effective) finalUrl = effective;
     }
     curl_easy_cleanup(curl);
 
@@ -208,7 +214,7 @@ makeResolver(HttpResolverOptions options, bool ftp) {
     // A 2xx with an empty body is an empty resource, not a failure; the
     // caller decides whether empty bytes are usable.
     return x3d::runtime::extract::AssetResult::makeReady(
-        std::move(sink.bytes));
+        std::move(sink.bytes), std::move(finalUrl));
   };
 }
 

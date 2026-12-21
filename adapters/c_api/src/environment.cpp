@@ -4,6 +4,8 @@
 #include "CameraFit.hpp"
 
 #include <cmath>
+#include <limits>
+#include <span>
 
 using namespace x3d::c_api;
 
@@ -164,10 +166,16 @@ x3d_status x3d_session_visible_items(const x3d_session *pointer, const float *ma
             (masks || !capacity), X3D_ERR_ARGUMENT, "invalid visibility arguments");
     output(count) = ex.itemCount();
     if (capacity < ex.itemCount()) return;
-    std::array<runtime::Mat4, 16> batch;
-    for (uint32_t i = 0; i < views; ++i)
-      std::copy_n(matrices + 16 * i, 16, batch[i].m.begin());
-    ex.visiblePlacements({batch.data(), views}, {masks, ex.itemCount()}, width, height, flags != 0);
+    std::array<runtime::ViewVolume, 16> batch;
+    const auto side = [](uint32_t n) {
+      return static_cast<int>(std::min<uint32_t>(n, std::numeric_limits<int>::max()));
+    };
+    for (uint32_t i = 0; i < views; ++i) {
+      std::copy_n(matrices + 16 * i, 16, batch[i].worldToClip.m.begin());
+      batch[i].depth = flags ? runtime::ClipDepth::MinusOneToOne : runtime::ClipDepth::ZeroToOne;
+      batch[i].pixels = {side(width), side(height)};
+    }
+    ex.visiblePlacements(std::span{batch}.first(views), {masks, ex.itemCount()});
   });
 }
 

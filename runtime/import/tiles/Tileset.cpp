@@ -332,6 +332,8 @@ struct Tileset::Impl {
     if (answer.pending()) { r.setOutstanding(true); return; }
     r.setOutstanding(false);
     if (!answer.ready()) detail::invalid("asset resolver failed");
+    // Relative urls in the content, and the cycle check, follow a redirect.
+    if (!answer.finalUrl.empty()) r.url = contentUrl(answer.finalUrl,{});
     if (answer.bytes.empty() || answer.bytes.size()>limits.contentBytes)
       detail::invalid("content size limit");
     if (w.tile->schemaManifest) {
