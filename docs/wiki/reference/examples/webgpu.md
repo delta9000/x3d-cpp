@@ -74,7 +74,9 @@ steps up.
 
 | Resource | Shared or kept while |
 |---|---|
-| Material, cube and 3D textures | Every item with the same pixels and mipmap need samples one reference-counted texture. A rebuild in the same sync keeps it |
+| Material, cube and 3D textures | Every item with the same pixels and mipmap need samples one reference-counted texture. A rebuild keeps it |
+| Volume voxel atlas | The voxels and tables are unchanged, so a style change uploads only the style tables |
+| Item meshes, materials, volumes | A light change re-reads only each item's light list; a transform only its placement, clip rectangle and world clip planes |
 
 ### Depth
 

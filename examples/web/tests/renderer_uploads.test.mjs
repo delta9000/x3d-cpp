@@ -72,3 +72,66 @@ test('a material change keeps the texture', async () => {
     assert.equal(s.view.texCache.size, 1);
   } finally { s.close(); }
 });
+
+// Spies the full item reads a sync makes.
+function spyReads(view) {
+  const reads = { material: 0, volume: 0 };
+  for (const [key, name] of [['material', '_readMaterial'], ['volume', '_readVolume']]) {
+    const read = view[name].bind(view);
+    view[name] = (...args) => { reads[key]++; return read(...args); };
+  }
+  return reads;
+}
+
+const VOLUME = `<VolumeData dimensions='1 1 1'><ComposedTexture3D containerField='voxels'>
+  <PixelTexture image='2 2 1 0 64 128 255'/><PixelTexture image='2 2 1 0 64 128 255'/>
+  </ComposedTexture3D><OpacityMapVolumeStyle/></VolumeData>`;
+
+test('a light change re-reads only the light lists', async () => {
+  const s = await open(scene(`<DirectionalLight DEF='L' global='true'/>${textured(0, 'A')}${textured(3, 'B')}
+    <Transform translation='-3 0 0'>${VOLUME}</Transform>`));
+  try {
+    s.render();
+    const reads = spyReads(s.view);
+    s.log.clear();
+    s.browser.node('L').set('intensity', 0.5);
+    s.tick(1);
+    assert.deepEqual(reads, { material: 0, volume: 0 });
+    assert.equal(s.log.textures.length + s.log.texWrites.length, 0);
+    assert.ok([...s.view.items.values()].every(it => it.lights.length === 1));
+    s.browser.node('L').set('on', false);
+    s.tick(2);
+    assert.ok([...s.view.items.values()].every(it => it.lights.length === 0));
+  } finally { s.close(); }
+});
+
+test('moving a clipped item or a volume re-reads only its placement', async () => {
+  const s = await open(scene(`<Group><ClipPlane plane='1 0 0 0'/><Transform DEF='T'>${textured(0)}</Transform></Group>
+    <Transform DEF='V' translation='-3 0 0'>${VOLUME}</Transform>`));
+  try {
+    const item = () => [...s.view.items.values()].find(it => it.material);
+    const reads = spyReads(s.view);
+    s.log.clear();
+    s.browser.node('T').set('translation', [2, 0, 0]);
+    s.browser.node('V').set('translation', [-4, 0, 0]);
+    s.tick(1);
+    assert.deepEqual(reads, { material: 0, volume: 0 });
+    assert.equal(s.log.textures.length + s.log.texWrites.length, 0);
+    assert.equal(item().model[12], 2);
+    assert.equal(item().clipCount, 1);
+    assert.equal([...s.view.items.values()].find(it => it.volume).model[12], -4);
+  } finally { s.close(); }
+});
+
+test('a re-read volume keeps its voxel atlas', async () => {
+  const s = await open(scene(VOLUME));
+  try {
+    s.render();
+    assert.ok([...s.view.items.values()][0].tex.atlas, 'the frame built the atlas');
+    s.log.clear();
+    s.view.sync(true);
+    s.render();
+    assert.equal(s.log.texWrites.length, 0, 'no voxels uploaded again');
+    assert.equal(s.log.destroyed, 0);
+  } finally { s.close(); }
+});

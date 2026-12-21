@@ -1,4 +1,5 @@
 import { C } from '../x3d_c.js';
+import { contentKey } from './textures.js';
 import { mul, invert, xformPoint, xformDir } from './math.js';
 import { SPOT_ANGLE } from './shading.js';
 
@@ -529,6 +530,8 @@ export const volumeMethods = {
         if (it.vres) {
           for (const resource of it.tex.gpu) resource.destroy();
           it.tex.gpu.length = 0;
+          this._releaseTexture(it.tex.atlas);
+          it.tex.atlas = null;
           it.vres = undefined;
         }
       };
@@ -551,15 +554,22 @@ export const volumeMethods = {
     const layers = Math.min(maxTextureArrayLayers, Math.max(slices, Math.ceil(count / (max * max))));
     const w = Math.ceil(Math.sqrt(count / layers)), h = Math.ceil(count / (w * layers));
     if (w > max || h > max || count > 0x100000000) throw new RangeError('volume exceeds texture array limits');
+    // Kept across a re-read of the same voxels: a style or clip change uploads only the tables.
+    const key = `voxels:${it.volume.textures.map(t => t ? `${t.w}x${t.h}x${t.d}:${contentKey(t.rgba)}` : '-')}`;
+    it.tex.atlas = this._cachedTexture(key, () => this._uploadAtlas(it.volume.textures, w, h, layers));
+    return it.tex.atlas.createView({ dimension: '2d-array' });
+  },
+
+  _uploadAtlas(textures, w, h, layers) {
+    const d = this.device;
     const atlas = d.createTexture({ size: [w, h, layers], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    it.tex.gpu.push(atlas);
     const page = new Uint8Array(w * h * 4);
     let layer = 0, used = 0;
     const flush = () => {
       d.queue.writeTexture({ texture: atlas, origin: [0, 0, layer++] }, page, { bytesPerRow: w * 4 }, [w, h]);
       used = 0;
     };
-    for (const t of it.volume.textures) if (t) {
+    for (const t of textures) if (t) {
       for (let i = 0; i < t.rgba.length;) {
         const n = Math.min(page.length - used, t.rgba.length - i);
         page.set(t.rgba.subarray(i, i + n), used);
@@ -568,7 +578,7 @@ export const volumeMethods = {
       }
     }
     if (used) flush();
-    return atlas.createView({ dimension: '2d-array' });
+    return atlas;
   },
 
   _volumeResources(it) {

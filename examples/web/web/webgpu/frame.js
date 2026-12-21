@@ -273,6 +273,7 @@ export const frameMethods = {
       r.destroy();
       this.splatPool.delete(key);
     }
+    this._sweepTextures();   // every user of a texture has taken it by now
   },
 
   _drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, capture, sky) {

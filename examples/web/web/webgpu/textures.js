@@ -145,8 +145,8 @@ const imageKey = im => im && im.rgba && im.width && im.height ? `${im.width}x${i
 
 export const textureMethods = {
   // Reference-counted uploads shared by everything that samples the same source.
-  // A texture whose last user let go lives until _sweepTextures(), so a rebuild
-  // that asks for it again in the same sync reuses it.
+  // A texture whose last user let go lives until _sweepTextures() (end of a frame,
+  // start of a sync), so a rebuild reuses it.
   _cachedTexture(key, upload) {
     let rec = this.texCache.get(key);
     if (!rec) {

@@ -309,6 +309,8 @@ export class X3DWebGPUView {
   _releaseTextures(entry) {
     if (entry === this.untextured) return;        // owned by the view
     if (entry.gpu) for (const g of entry.gpu) g.destroy();
+    this._releaseTexture(entry.atlas);
+    entry.atlas = null;
     entry.released = true;
     if (!entry.texBuffer) return;                 // splat and volume items own no material textures
     entry.texBuffer.destroy();
@@ -338,8 +340,13 @@ export class X3DWebGPUView {
     this.hostCamera = { view, hostProjection: projection, ortho: projection[15] !== 0 };
   }
 
+  _clipPlanes(info) {
+    return { clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) };
+  }
+
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
+    this._sweepTextures();   // what an earlier sync released and no frame has taken back
     const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE);
     if (d.lights || full) {
       this.lights = br.lights();
@@ -353,15 +360,22 @@ export class X3DWebGPUView {
       const it = this.items.get(id);
       if (it && !changedMeshes.has(id)) it.mesh = this._mesh(id, it.mesh);
     }
-    if (d.lights) for (const [id, it] of this.items) if (!it.splats) touched.add(id);
-    // A moved mesh keeps its mesh, material and textures: re-read only its placement.
+    // A light change moves no mesh, material or texture: re-read which lights reach each item.
+    if (d.lights) for (const [id, it] of this.items) {
+      if (it.splats || touched.has(id)) continue;
+      it.lights = this._itemLights(id);
+      if (this.fitShadows && !it.particles && !it.volume) it.mesh.positions ??= br.itemMesh(id, true).positions;
+    }
+    // A moved item keeps them too: re-read its placement, and its world clip planes.
     for (const id of d.transform) {
       const it = this.items.get(id);
       if (touched.has(id)) continue;
-      if (it?.splats) { it.model = br.itemTransform(id); continue; }
-      if (!it || it.volume || it.clipCount) { touched.add(id); continue; }
+      if (!it) { touched.add(id); continue; }
       it.model = br.itemTransform(id);
-      it.clip = br.itemInfo(id).clip;
+      if (it.splats || it.volume) continue;
+      const info = br.itemInfo(id);
+      it.clip = info.clip;
+      if (it.clipCount) Object.assign(it, this._clipPlanes(info));
     }
     for (const id of touched) {
       const info = br.itemInfo(id);
@@ -385,7 +399,7 @@ export class X3DWebGPUView {
       this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
         tex: this._itemTextures(surface, pointSprite && !mesh.hasNormals ? C.X3D_MATERIAL_UNLIT : m.model),
         lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.render_target, viewport: info.viewport, clip: info.clip,
-        clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
+        ...this._clipPlanes(info) });
     }
     if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
     // A morph can publish a new geometry version every tick.
@@ -415,7 +429,6 @@ export class X3DWebGPUView {
           br._read('x3d_local_fog_data', br.b.fn.x3d_session_local_fog_at, br.session, i));
       });
     }
-    this._sweepTextures();
   }
 }
 
