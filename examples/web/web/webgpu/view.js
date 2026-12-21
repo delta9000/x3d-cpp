@@ -226,11 +226,13 @@ export class X3DWebGPUView {
     for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_EMISSIVE)) slots[k] = t; }
     const buf = this.device.createBuffer({ size: TEXS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const entry = { texBuffer: buf, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault, alpha: false };
-    // MaterialDesc::alphaTexture(): a colour stage with 2 or 4 components (or, unreported, a pixel alpha below 255).
+    // MaterialDesc::alphaTexture(): a colour stage with an alpha channel and a pixel alpha below 255. The
+    // channel is enough for a MultiTexture stage and for CLAMP_TO_BOUNDARY with a translucent border.
     for (const t of stages) {
       if (t.faces || t.volume || !t.rgba) continue;
-      if (t.components >= 1 && t.components <= 4) entry.alpha ||= t.components === 2 || t.components === 4;
-      else for (let i = 3; i < t.rgba.length && !entry.alpha; i += 4) entry.alpha = t.rgba[i] !== 255;
+      if (t.components === 1 || t.components === 3) continue;
+      if (t.components && (t.mode || (t.border[3] < 1 && t.wrap.includes(4)))) entry.alpha = true;
+      for (let i = 3; i < t.rgba.length && !entry.alpha; i += 4) entry.alpha = t.rgba[i] !== 255;
     }
     const isStage = k => k < stages.length;
     const bind = (buffer, views) => {

@@ -52,9 +52,24 @@ bool MaterialDesc::alphaTexture() const {
 
 bool MaterialDesc::carriesAlpha(const TextureRef &t) {
   using Src = TextureRef::Source;
+  // Out-of-range samples of a CLAMP_TO_BOUNDARY axis take the border's alpha.
+  const auto &sampler = t.extSampler;
+  const bool translucentBorder =
+      sampler.borderColor.a < 1.0f && (sampler.boundaryModeS == BoundaryMode::ClampToBoundary ||
+                                       sampler.boundaryModeT == BoundaryMode::ClampToBoundary);
+  // A MultiTexture mode can lower the alpha of an opaque stage (SUBTRACT), so
+  // there the alpha channel alone decides.
+  const bool channelDecides = t.multiStage || translucentBorder;
   switch (t.source) {
-  case Src::Inline:
-    return t.inlinePixels.numComponents == 2 || t.inlinePixels.numComponents == 4;
+  case Src::Inline: {
+    const int n = t.inlinePixels.numComponents;
+    if (n != 2 && n != 4) return false;
+    if (channelDecides) return true;
+    const auto &data = t.inlinePixels.data;
+    for (std::size_t i = n - 1; i < data.size(); i += n)
+      if (data[i] != 255) return true;
+    return false;
+  }
   case Src::Multi:
     for (const TextureRef &stage : t.multiStages)
       if (carriesAlpha(stage)) return true;
@@ -63,10 +78,8 @@ bool MaterialDesc::carriesAlpha(const TextureRef &t) {
   case Src::Rendered: {
     if (!t.resolvedPixels.ready() || !t.resolvedPixels.pixels) return false;
     const TexturePixels &p = *t.resolvedPixels.pixels;
-    if (p.components >= 1 && p.components <= 4) return p.components == 2 || p.components == 4;
-    for (std::size_t i = 3; i < p.rgba.size(); i += 4)
-      if (p.rgba[i] != 255) return true;
-    return false;
+    if (p.components == 1 || p.components == 3) return false;
+    return (channelDecides && p.components != 0) || !p.allOpaque();
   }
   default:
     return false;

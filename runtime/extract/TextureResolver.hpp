@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <memory>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,16 @@ struct TexturePixels {
     // rgba buffer is always RGBA8; 0 means the decoder did not say, and the SDK
     // infers the count from the pixels (TextureOutputs.hpp).
     std::uint32_t components = 0;
+    // Whether every pixel's alpha is 255. makeReady() fills it in when it takes
+    // ownership; unset on a surface shared some other way.
+    std::optional<bool> opaque{};
+
+    bool allOpaque() const {
+        if (opaque) return *opaque;
+        for (std::size_t i = 3; i < rgba.size(); i += 4)
+            if (rgba[i] != 255) return false;
+        return true;
+    }
 };
 
 // TextureResolveStatus — lifecycle state of a texture resolve.
@@ -95,6 +106,8 @@ struct TexturePixelResult {
 
     // Own the supplied decoded pixels.
     static TexturePixelResult makeReady(TexturePixels p) {
+        p.opaque.reset();
+        p.opaque = p.allOpaque();
         return {TextureResolveStatus::Ready,
                 std::make_shared<const TexturePixels>(std::move(p))};
     }

@@ -33,7 +33,6 @@ void NavigationSystem::detach(X3DNode *node, X3DExecutionContext &) {
   }
   if (previousEye_.viewpoint == node || previousEye_.layer == node) {
     previousEye_ = {};
-    sceneMotionCorrection_.reset();
   }
   if (geoNav_ == node) {
     if (geoScaled_) {
@@ -109,7 +108,6 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   if (resetRequested_) {
     resetRequested_ = false;
     previousEye_ = {};
-    sceneMotionCorrection_.reset();
     ctx.setViewpointOffset(vp, ViewpointOffset{});
     lookat_.active = false;
     panPivot_ = {0, 0, 0};
@@ -128,7 +126,6 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     viewAllRequested_ = false;
     lookat_.active = false;
     if (frameScene(ctx, vp)) {
-      sceneMotionCorrection_.reset();
       lastLandingRevision_ = ctx.viewpointLandingRevision();
       ctx.markViewpointFramed();
       havePlaceRevision_ = false;
@@ -143,10 +140,14 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   const auto landing = ctx.viewpointLandingRevision();
   if (!previousEye_.viewpoint || landing != lastLandingRevision_) {
     lastLandingRevision_ = landing;
-    adjustBindingDestination(ctx, vp, nav, mode == Mode::Walk);
+    if (mode == Mode::Walk || mode == Mode::Fly)
+      adjustBindingDestination(ctx, vp, nav, mode == Mode::Walk);
   }
   const float speed = navigationSpeed(nav);
-  if (mode != lastMode_) havePlaceRevision_ = false;
+  // The scene's own viewpoint motion passes through geometry: collision limits
+  // the user's movement (§23.2.4). Contact is sampled again where it arrives.
+  if (mode != lastMode_ || navigationWorldPose(ctx, vp).m != previousEye_.authored.m)
+    havePlaceRevision_ = false;
   lastMode_ = mode;
 
   // Use screen deltas; camera-derived rays would feed camera motion back into navigation.
@@ -171,11 +172,6 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     advanceLookat(now, ctx, vp, nav);
     return;
   }
-
-  if (mode != Mode::Lookat && mode != Mode::Explore)
-    constrainSceneMotion(ctx, vp, nav, mode == Mode::Walk);
-  else
-    sceneMotionCorrection_.reset();
 
   switch (mode) {
   case Mode::None:
@@ -784,7 +780,8 @@ SFVec3f NavigationSystem::stopAtCollision(X3DExecutionContext &ctx, const Frame 
   return vec3::add(from, vec3::scale(dir, allowed));
 }
 
-// §7.2.2: resolve contact at the bound pose. These are resting queries
+// §7.2.2: resolve contact at the bound pose as if the user had navigated there,
+// so only in the modes that stop the user at geometry. These are resting queries
 // around the endpoint, so obstacles traversed by a jump are skipped.
 void NavigationSystem::adjustBindingDestination(X3DExecutionContext &ctx, X3DNode *vp,
                                                 NavigationInfo *nav, bool walk) {
@@ -827,42 +824,6 @@ void NavigationSystem::adjustBindingDestination(X3DExecutionContext &ctx, X3DNod
   offset.local.m[13] = localEye.y;
   offset.local.m[14] = localEye.z;
   ctx.setViewpointOffset(vp, offset);
-}
-
-// Sweep ordinary changes to the bound viewpoint's authored frame, even in
-// NONE. EXAMINE gestures occur after this check and may suspend collision.
-void NavigationSystem::constrainSceneMotion(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
-                                            bool walk) {
-  const auto *layer = ctx.activeLayer();
-  if (previousEye_.viewpoint != vp || previousEye_.layer != layer || ctx.viewpointJumped(layer)) {
-    sceneMotionCorrection_.reset();
-    havePlaceRevision_ = false;
-    return;
-  }
-  const Mat4 authored = navigationWorldPose(ctx, vp);
-  if (authored.m == previousEye_.authored.m && !sceneMotionCorrection_) return;
-  const ViewpointOffset current = ctx.viewpointOffset(vp);
-  const ViewpointOffset desired =
-      sceneMotionCorrection_ && current.local.m == sceneMotionCorrection_->applied.local.m
-          ? sceneMotionCorrection_->desired : current;
-  const SFVec3f target = desired.worldEye(authored).transformPoint(SFVec3f{0, 0, 0});
-  const Frame f = frameOf(ctx, vp);
-  const Avatar avatar = avatarOf(nav, f.scale, geoAvatarFactor_);
-  const SFVec3f stop = stopAtCollision(ctx, f, avatar, previousEye_.position, target, walk);
-  havePlaceRevision_ = false;
-  sceneMotionCorrection_.reset();
-  ViewpointOffset applied = desired;
-  if (stop != target) {
-    const auto inverse = authored.tryInverse();
-    if (!inverse) return;
-    const auto localEye = inverse->transformPoint(stop);
-    applied.continuousBind.reset();
-    applied.local.m[12] = localEye.x;
-    applied.local.m[13] = localEye.y;
-    applied.local.m[14] = localEye.z;
-    sceneMotionCorrection_ = SceneMotionCorrection{desired, applied};
-  }
-  if (applied.local.m != current.local.m) ctx.setViewpointOffset(vp, applied);
 }
 
 // `WALK`: keep the eye avatarSize[1] above the ground below it. Rising ground

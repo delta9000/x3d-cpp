@@ -217,3 +217,39 @@ TEST_CASE("switching a light or LocalFog that is loaded through an Inline update
           }
         }
 }
+
+TEST_CASE("a node that only names placed content adds no light or LocalFog") {
+  // Each sensor or list follows the placement it names, at the scene's root frame.
+  for (const std::string &reference : {
+           std::string("<LoadSensor><Inline USE='Lamp'/></LoadSensor>"),
+           std::string("<TransformSensor><Group USE='Holder' containerField='targetObject'/></TransformSensor>"),
+           std::string("<PointPickSensor><Group USE='Holder' containerField='pickTarget'/></PointPickSensor>")}) {
+    CAPTURE(reference);
+    SessionOptions options;
+    options.inlineResolver = [](const auto &, const auto &) {
+      auto child = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene><PointLight/>"
+                                             "<LocalFog/><Shape><Box/></Shape></Scene></X3D>");
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Transform translation='9 0 0'><Group DEF='Holder'>"
+        "<Inline DEF='Lamp' url='\"lamp.x3d\"'/></Group></Transform>" + reference + "</Scene></X3D>"), options);
+    session->tick(0);
+    CHECK(session->fullSnapshot().added.size() == 1);
+    const auto &lights = session->extractor().lightFrame()->lights;
+    REQUIRE(lights.size() == 1);
+    CHECK((lights[0].worldLocation == SFVec3f{9, 0, 0}));
+    CHECK(session->extractor().snapshotLocalFogs().size() == 1);
+  }
+}
+
+TEST_CASE("HAnimHumanoid reference lists add no light") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+<HAnimHumanoid><HAnimJoint DEF='Root' name='humanoid_root' containerField='skeleton'>
+<HAnimSegment DEF='Hips' name='sacrum'><PointLight/></HAnimSegment></HAnimJoint>
+<HAnimJoint USE='Root' containerField='joints'/><HAnimSegment USE='Hips' containerField='segments'/>
+</HAnimHumanoid></Scene></X3D>)"));
+  session->tick(0);
+  (void)session->fullSnapshot();
+  CHECK(session->extractor().lightFrame()->lights.size() == 1);
+}

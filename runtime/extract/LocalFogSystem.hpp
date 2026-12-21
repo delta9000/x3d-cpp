@@ -174,14 +174,11 @@ private:
       std::unordered_set<const X3DNode *> walkedChildren;
       forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
         if (rendered::isSceneField(*n, field)) return; // walked as its own scene
-        // Only visual placements establish fog scopes. H-Anim also indexes
-        // its skeleton through joints, segments, and sites reference lists.
-        if (field.x3dName == "metadata" ||
+        // Only visual placements establish fog scopes.
+        if (namesPlacedNodes(*n, field) || field.x3dName == "metadata" ||
             (typeName == "MetadataSet" && field.x3dName == "value") ||
             (typeName == "GeoMetadata" && field.x3dName == "data") ||
-            (typeName == "Collision" && field.x3dName == "proxy") ||
-            (typeName == "HAnimHumanoid" && field.x3dName != "skeleton" &&
-             field.x3dName != "skin")) return;
+            (typeName == "Collision" && field.x3dName == "proxy")) return;
         if (!walkedChildren.insert(c.get()).second) return;
         walk(scene, c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);

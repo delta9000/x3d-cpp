@@ -4859,6 +4859,21 @@
     incompatible explicit pairs and an explicit near distance at or beyond
     the finite visibility limit of a dedicated NavigationInfo.
 
+- id: LIGHT-FOG-REFERENCE-FIELDS
+  nodes: [DirectionalLight, PointLight, SpotLight, EnvironmentLight, TextureProjector, LocalFog, LoadSensor, TransformSensor, HAnimHumanoid]
+  component: Lighting
+  clause: "9.4.3, 17.2.1, 22.4.2, 26.3.2, 38.3.2"
+  severity: major
+  status: fixed
+  summary: "A light or LocalFog inside an Inline that a LoadSensor watches was collected twice, the second time at the sensor's own frame."
+  note: >-
+    The light and fog walks descended into fields that only name nodes placed
+    elsewhere: LoadSensor.children, TransformSensor.targetObject, a pick
+    sensor's pickTarget, and for lights HAnimHumanoid's joints, segments, sites
+    and viewpoints. namesPlacedNodes (X3DScene.hpp) now lists those fields for
+    the light, fog and view-dependent walks. Test:
+    scene_extractor_scoped_light_fog_test.cpp.
+
 - id: LOADSENSOR-INLINE-URL-RELOAD
   nodes: [LoadSensor, Inline]
   component: Networking
@@ -6857,13 +6872,37 @@
     the resulting vector before applying the warm and cool colour equation.
 
 
+- id: NAV-SCENE-MOTION-COLLISION
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo, Collision]
+  component: Navigation
+  clause: "23.2.4, 23.4.2, 23.4.4"
+  severity: major
+  status: closed
+  kind: interpretation
+  summary: "Collision stops the user's movement and does not stop a viewpoint that the scene itself moves."
+  note: >-
+    A viewpoint animated through its own fields or carried by an ancestor
+    Transform was swept against the geometry in every navigation type, so an
+    authored camera path stopped at the first surface it met. The clauses ask
+    the browser to detect collisions between the avatar and the geometry and
+    leave this case open; the SDK reads the response as a limit on navigation.
+    The eye now follows the scene, and contact with Collision groups is sampled
+    where it arrives, so a group crossed between two ticks reports nothing.
+    Binding still clears the destination (NAV-VIEWPOINT-LANDING-CLEARANCE).
+    7.2.2 asks for that adjustment as if the user had navigated to the point, so
+    it applies in WALK and FLY, the types that stop the user at geometry.
+    Tests: collision_test.cpp the scene moves its own viewpoint through
+    geometry; a Transform carries the viewpoint through geometry.
+    navigation_session_test.cpp a bind keeps the authored pose in modes that
+    pass through geometry.
+
 - id: NAV-VIEWPOINT-LANDING-CLEARANCE
   nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo, Collision]
   component: Navigation
   clause: "7.2.2, 23.3.1, 23.4.2"
   severity: major
   status: fixed
-  summary: A bound viewpoint now adjusts its destination when the avatar intersects collidable geometry.
+  summary: A viewpoint bound in WALK or FLY adjusts its destination when the avatar intersects collidable geometry.
   note: >-
     The navigation system checks the avatar at the initially bound pose,
     an instantaneous destination, and the end of an animated transition.
@@ -8122,6 +8161,21 @@
     sample. Tests: browser_services_test.cpp X3DException constants and exception objects (both
     engines); scene Scripting/x3dexception-constants-and-exception-objects.
 
+- id: ALPHA-AUTO-OPAQUE-RGBA
+  nodes: [Appearance, ImageTexture, PixelTexture]
+  component: Shape
+  clause: "12.4.2; 17.2.2; 18.2.2"
+  severity: major
+  status: fixed
+  fields: [Appearance.alphaMode]
+  summary: "With alphaMode AUTO, a colour texture with an alpha channel that is 255 throughout was blended, so a closed or folded mesh showed its far and inner surfaces."
+  note: >-
+    MaterialDesc::alphaTexture() went by the component count. It now needs a
+    pixel alpha below 255 as well; TexturePixelResult::makeReady scans a decoded
+    image once and keeps the answer in TexturePixels::opaque. The channel alone
+    still blends a MultiTexture stage, whose mode can lower the alpha, and
+    CLAMP_TO_BOUNDARY with a translucent border. The WebGPU and wgpu examples
+    follow the same rule. Test: material_system_test.cpp.
 - id: ALPHA-AUTO-TEXTURE-ALPHA
   nodes: [Appearance, ImageTexture, PixelTexture, ColorRGBA]
   component: Shape

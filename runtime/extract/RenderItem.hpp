@@ -344,16 +344,17 @@ struct MaterialDesc {
   // §12.4.2: whether the shape is mixed over what lies behind it. BLEND always
   // is; OPAQUE and MASK never are, whatever the transparency. AUTO is when the
   // final alpha (§17.2.2) can be below 1: the material's transparency is above
-  // 0, a colour texture has an alpha channel (alphaTexture()), or the mesh has
+  // 0, a colour texture is not fully opaque (alphaTexture()), or the mesh has
   // RGBA vertex colours (`vertexAlpha`, MeshData::colorsHaveAlpha).
   bool blended(bool vertexAlpha = false) const;
 
   // A texture that feeds the colour and alpha of the lighting equation (the
   // Appearance texture, diffuseTexture, baseTexture, or an UnlitMaterial's
-  // emissiveTexture) has an alpha channel: an inline image of 2 or 4
-  // components (§5.3.6), or a decoded image whose components say so, or, when
-  // the decoder did not say, any pixel alpha below 255 (§18.2.2). A URL texture
-  // not yet decoded has none yet.
+  // emissiveTexture) can lower it: an image with an alpha channel (2 or 4
+  // components, §5.3.6, §18.2.2) and a pixel alpha below 255. An alpha channel
+  // is enough for a MultiTexture stage, whose mode can lower the alpha, and
+  // under CLAMP_TO_BOUNDARY with a translucent border. A URL texture not yet
+  // decoded counts as opaque.
   bool alphaTexture() const;
 
   static bool carriesAlpha(const TextureRef &t);

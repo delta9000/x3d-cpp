@@ -10,8 +10,15 @@ pub struct Image {
     pub h: u32,
     pub d: u32,
     pub data: Vec<u8>,
+    /// Some pixel is not opaque.
     pub alpha: bool,
+    /// The source image has an alpha channel.
+    pub channel: bool,
     pub components: u32,
+}
+
+fn translucent(rgba: &[u8]) -> bool {
+    rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 255)
 }
 
 fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
@@ -27,15 +34,16 @@ fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
     if w == 0 || h == 0 || w as u64 * h as u64 > 1 << 28 {
         return None;
     }
-    let alpha = im.color().has_alpha();
+    let channel = im.color().has_alpha();
     let mut im = im.into_rgba8();
     image::imageops::flip_vertical_in_place(&mut im);
     Some(Image {
         w,
         h,
         d: 1,
+        alpha: channel && translucent(&im),
+        channel,
         data: im.into_raw(),
-        alpha,
         components: 4,
     })
 }
@@ -77,6 +85,7 @@ fn dds_cube(bytes: &[u8], limit: u32) -> Option<Image> {
         d: 6,
         data,
         alpha: false,
+        channel: false,
         components: 4,
     })
 }
@@ -105,9 +114,8 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
         }
         let mut data = unsafe { slice(t, t.rgba, (w * h * d * 4) as usize) }.to_vec();
         let alpha = match t.components {
-            2 | 4 => true,
             1 | 3 => false,
-            _ => data.as_chunks::<4>().0.iter().any(|p| p[3] < 255),
+            _ => translucent(&data),
         };
         if cube && d == 6 {
             let n = (w * h * 4) as usize;
@@ -120,6 +128,7 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
             d,
             data,
             alpha,
+            channel: matches!(t.components, 2 | 4),
             components: if t.components == 0 { 4 } else { t.components },
         });
     }
@@ -224,6 +233,7 @@ pub fn stacked(slices: &[Option<Image>], limit: u32) -> Option<Image> {
         d,
         data,
         alpha: false,
+        channel: false,
         components: 4,
     })
 }

@@ -128,7 +128,7 @@ TEST_CASE("Session navigation: a viewpoint jump adjusts an occupied destination 
     const auto z = occupied ? "0" : "-5";
     auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
 <X3D profile='Full' version='4.0'><Scene>
-  <NavigationInfo type='"NONE"' transitionType='"TELEPORT"'/>
+  <NavigationInfo type='"FLY"' transitionType='"TELEPORT"'/>
   <Viewpoint position='0 0 5'/>
   <Viewpoint DEF='Destination' position='0 0 )") + z + R"('/>
   <Collision DEF='Landing'><Shape containerField='proxy'><Box size='2 2 2'/></Shape></Collision>
@@ -159,6 +159,27 @@ TEST_CASE("Session navigation: a viewpoint jump adjusts an occupied destination 
   }
 }
 
+TEST_CASE("Session navigation: a bind keeps the authored pose in modes that pass through geometry") {
+  using x3d::core::SFBool;
+  for (const std::string type : {"NONE", "ANY", "EXAMINE", "EXPLORE", "LOOKAT"}) {
+    CAPTURE(type);
+    sdk::SessionOptions options;
+    options.interaction.navigation = true;
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><NavigationInfo type='\"" + type + R"("'/>
+  <Viewpoint position='0 0 0'/>
+  <Viewpoint DEF='Destination' position='0 0 -0.5' jump='true'/>
+  <Shape><Box size='2 2 2'/></Shape>
+</Scene></X3D>)"), options);
+    auto &ctx = s->context();
+    s->tick(0);
+    CHECK(near(ctx.cameraWorldPosition(), {0, 0, 0}));
+    ctx.postEvent(s->scene().resolve("Destination").get(), "set_bind", SFBool{true});
+    for (const double t : {1.0, 2.0, 3.0}) s->tick(t);
+    CHECK(near(ctx.cameraWorldPosition(), {0, 0, -0.5f}));
+  }
+}
+
 TEST_CASE("Session navigation: animated and initial viewpoint binds adjust their destinations") {
   using x3d::core::SFBool;
   for (const bool animated : {false, true}) {
@@ -168,7 +189,7 @@ TEST_CASE("Session navigation: animated and initial viewpoint binds adjust their
     const auto start = animated ? "5" : "0";
     auto s = sdk::RuntimeSession::create(sdk::parseDocument(std::string(R"(
 <X3D profile='Full' version='4.0'><Scene>
-  <NavigationInfo type='"NONE"' transitionType='"LINEAR"' transitionTime='0.5'/>
+  <NavigationInfo type='"FLY"' transitionType='"LINEAR"' transitionTime='0.5'/>
   <Viewpoint position='0 0 )") + start + R"('/>
   <Viewpoint DEF='Destination' position='0 0 0'/>
   <Collision DEF='Landing'><Shape><Box size='2 2 2'/></Shape></Collision>
