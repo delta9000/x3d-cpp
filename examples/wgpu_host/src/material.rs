@@ -213,7 +213,13 @@ impl Material {
                     };
                     if let Some(im) = im.filter(|im| !cube || im.d == 6) {
                         if base && !cube && !volume {
-                            mat.alpha |= im.alpha;
+                            // The alpha channel is enough for a MultiTexture stage,
+                            // whose mode can lower it, and for a translucent border.
+                            let channel = im.channel
+                                && (!modes.is_empty()
+                                    || (t.border_color[3] < 1.
+                                        && [u, v].contains(&X3D_BOUNDARY_CLAMP_TO_BOUNDARY)));
+                            mat.alpha |= im.alpha || channel;
                         }
                         if volume {
                             put(

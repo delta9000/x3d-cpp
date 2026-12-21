@@ -265,13 +265,9 @@ void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<
       const std::string type = node->nodeTypeName();
       std::unordered_set<const X3DNode *> children;
       forEachSceneChild(ctx.inlineScenes(), *node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
-        if (reportsOnly(field) || field.x3dName == "metadata" ||
+        if (namesPlacedNodes(*node, field) || field.x3dName == "metadata" ||
             rendered::isSceneField(*node, field) ||
-            (type == "Collision" && field.x3dName == "proxy") ||
-            (type == "TransformSensor" && field.x3dName == "targetObject") ||
-            (type.ends_with("PickSensor") && field.x3dName == "pickTarget") ||
-            (type == "LoadSensor" && field.x3dName == "children") ||
-            (type == "HAnimHumanoid" && field.x3dName != "skeleton" && field.x3dName != "skin"))
+            (type == "Collision" && field.x3dName == "proxy"))
           return;
         if (children.insert(child.get()).second) descend(child.get());
       });

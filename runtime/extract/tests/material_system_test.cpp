@@ -414,7 +414,7 @@ TEST_CASE("material system: alphaMode tokens, and which modes blend") {
   CHECK(mode("BLEND").blended());
   CHECK(!mode("AUTO").blended());
   // AUTO blends when the final alpha can be below 1 (17.2.2): RGBA vertex
-  // colours, or a colour texture with an alpha channel (18.2.2).
+  // colours, or a colour texture whose alpha does (18.2.2).
   CHECK(mode("AUTO").blended(/*vertexAlpha=*/true));
   CHECK(!mode("OPAQUE").blended(/*vertexAlpha=*/true));
   auto pixels = [&](int components) {
@@ -429,7 +429,11 @@ TEST_CASE("material system: alphaMode tokens, and which modes blend") {
   CHECK(!pixels(3).blended());
   CHECK(pixels(4).blended());
   CHECK(pixels(4).alphaTexture());
-  // A decoded URL image: its components when the decoder gave them, else any
+  auto opaqueRgba = createX3DNode("PixelTexture");
+  setF(opaqueRgba, "image", std::any(SFImage{1, 1, 4, {128, 128, 128, 255}}));
+  setF(app, "texture", std::any(std::shared_ptr<X3DNode>(opaqueRgba)));
+  CHECK(!mode("AUTO").blended());
+  // A decoded URL image with an alpha channel, or of unstated components: any
   // pixel alpha below 255. A texture not yet decoded carries none.
   TextureRef url;
   url.source = TextureRef::Source::Url;
@@ -439,13 +443,29 @@ TEST_CASE("material system: alphaMode tokens, and which modes blend") {
   decoded.rgba = {255, 255, 255, 255};
   decoded.components = 2;
   url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
-  CHECK(MaterialDesc::carriesAlpha(url));
+  CHECK(!MaterialDesc::carriesAlpha(url));
+  // A MultiTexture mode or a translucent border can still lower the alpha of
+  // an opaque image with an alpha channel.
+  TextureRef stage = url;
+  stage.multiStage = true;
+  CHECK(MaterialDesc::carriesAlpha(stage));
+  TextureRef bordered = url;
+  bordered.extSampler.boundaryModeS = BoundaryMode::ClampToBoundary;
+  CHECK(MaterialDesc::carriesAlpha(bordered));
+  bordered.extSampler.borderColor.a = 1.0f;
+  CHECK(!MaterialDesc::carriesAlpha(bordered));
   decoded.components = 0;
   url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
   CHECK(!MaterialDesc::carriesAlpha(url));
   decoded.rgba[3] = 10;
   url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
   CHECK(MaterialDesc::carriesAlpha(url));
+  decoded.components = 4;
+  url.resolvedPixels = TexturePixelResult::makeReady(std::make_shared<const TexturePixels>(decoded));
+  CHECK(MaterialDesc::carriesAlpha(url));
+  decoded.components = 3;
+  url.resolvedPixels = TexturePixelResult::makeReady(TexturePixels(decoded));
+  CHECK(!MaterialDesc::carriesAlpha(url));
   // A normal map's alpha does not reach the final alpha.
   MaterialDesc normalOnly;
   TextureRef normal = url;

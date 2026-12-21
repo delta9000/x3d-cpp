@@ -195,6 +195,7 @@ private:
       std::unordered_set<const X3DNode *> walkedChildren;
       forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
         if (rendered::isSceneField(*n, f)) return; // walked as its own scene
+        if (namesPlacedNodes(*n, f)) return;
         if (!walkedChildren.insert(c.get()).second) return;
         descend(c);
       });

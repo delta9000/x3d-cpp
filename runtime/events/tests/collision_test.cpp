@@ -204,30 +204,27 @@ TEST_CASE("collision: a geometry edit can bring a corner into stationary contact
   CHECK(collideTimeOf(group) == 1.0);
 }
 
-TEST_CASE("collision: scene-driven viewpoints cannot enter bare geometry during ordinary execution") {
+TEST_CASE("collision: the scene moves its own viewpoint through geometry") {
   for (const std::string mode : {"NONE", "EXAMINE", "ANY", "WALK", "FLY"}) {
     CAPTURE(mode);
-    auto wall = boxAt({2, 2, 2}, {0, 0, 0});
-    auto world = makeWorld(mode, {0, 0, 5}, {wall});
+    auto world = makeWorld(mode, {0, 0, 5}, {boxAt({2, 2, 2}, {0, 0, 0})});
     auto &ctx = world->ctx;
     ctx.tick(0);
     auto *vp = ctx.boundViewpoint();
     REQUIRE(vp);
-    ctx.postEvent(vp, "position", SFVec3f{0, 0, -5});
-    ctx.tick(1);
-    CHECK(cam(ctx).z == doctest::Approx(1.25f));
-    const auto *position = findField(*vp, "position");
-    REQUIRE(position);
-    CHECK(std::any_cast<SFVec3f>(position->get(*vp)).z == -5.0f);
-    ctx.tick(2);
-    CHECK(cam(ctx).z == doctest::Approx(1.25f));
-    ctx.postEvent(vp, "position", SFVec3f{0, 0, 4});
-    ctx.tick(3);
-    CHECK(cam(ctx).z == doctest::Approx(4.0f));
+    double now = 0;
+    for (const float z : {-5.0f, 0.0f, 4.0f}) {
+      CAPTURE(z);
+      ctx.postEvent(vp, "position", SFVec3f{0, 0, z});
+      ctx.tick(++now);
+      CHECK(cam(ctx).z == z);
+      ctx.tick(++now);
+      CHECK(cam(ctx).z == z);
+    }
   }
 }
 
-TEST_CASE("collision: ancestor motion is clipped until its blocking geometry moves away") {
+TEST_CASE("collision: a Transform carries the viewpoint through geometry") {
   Scene scene;
   auto frame = createX3DNode("Transform");
   setF(frame, "translation", std::any(SFVec3f{0, 0, 5}));
@@ -235,23 +232,39 @@ TEST_CASE("collision: ancestor motion is clipped until its blocking geometry mov
   setF(viewpoint, "position", std::any(SFVec3f{0, 0, 0}));
   addChild(frame, viewpoint);
   auto navigation = createX3DNode("NavigationInfo");
-  dynamic_cast<NavigationInfo &>(*navigation).setType({"NONE"});
-  auto wall = boxAt({2, 2, 2}, {0, 0, 0});
+  auto &info = dynamic_cast<NavigationInfo &>(*navigation);
+  info.setType({"FLY"});
+  info.setSpeed(10.0f);
+  auto group = createX3DNode("Collision");
+  addChild(group, boxAt({2, 2, 2}, {0, 0, 0}));
   scene.addRootNode(frame);
   scene.addRootNode(navigation);
-  scene.addRootNode(wall);
+  scene.addRootNode(group);
 
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
   ctx.addSystem(std::make_shared<NavigationSystem>());
   ctx.tick(0);
-  CHECK(cam(ctx).z == doctest::Approx(5.0f));
-  ctx.postEvent(frame.get(), "translation", SFVec3f{0, 0, -5});
+  CHECK_FALSE(activeOf(group));
+
+  // Arriving at the surface reports contact without moving the eye.
+  ctx.postEvent(frame.get(), "translation", SFVec3f{0, 0, 1.125f});
   ctx.tick(1);
-  CHECK(cam(ctx).z == doctest::Approx(1.25f));
-  ctx.postEvent(wall.get(), "translation", SFVec3f{3, 0, 0});
   ctx.tick(2);
-  CHECK(cam(ctx).z == doctest::Approx(-5.0f));
+  CHECK(cam(ctx).z == 1.125f);
+  CHECK(activeOf(group));
+
+  ctx.postEvent(frame.get(), "translation", SFVec3f{0, 0, -5});
+  ctx.tick(3);
+  ctx.tick(4);
+  CHECK(cam(ctx).z == -5.0f);
+  CHECK_FALSE(activeOf(group));
+
+  // The user's own movement still stops at the box, now seen from behind.
+  ctx.setKey(NavigationSystem::kKeyBack, true);
+  run(ctx, 4.05, 6);
+  CHECK(cam(ctx).z == doctest::Approx(-1.25f));
+  CHECK(activeOf(group));
 }
 
 TEST_CASE("collision: the avatar only collides with geometry in its navigation layer") {

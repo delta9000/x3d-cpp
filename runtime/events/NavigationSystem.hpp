@@ -192,8 +192,6 @@ private:
                           const SFVec3f &from, const SFVec3f &to, bool walk);
   void adjustBindingDestination(X3DExecutionContext &ctx, X3DNode *vp,
                                 NavigationInfo *nav, bool walk);
-  void constrainSceneMotion(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
-                            bool walk);
   bool followTerrain(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                      SFVec3f &P, double dt);
   static auto avatarVolumes(const Frame &f, const Avatar &avatar, const SFVec3f &eye,
@@ -264,11 +262,6 @@ private:
     SFVec3f position{0, 0, 0};
   } previousEye_;
   std::uint64_t lastLandingRevision_ = 0;
-  struct SceneMotionCorrection {
-    ViewpointOffset desired;
-    ViewpointOffset applied;
-  };
-  std::optional<SceneMotionCorrection> sceneMotionCorrection_;
 
   struct LookatState {
     bool active = false;

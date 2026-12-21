@@ -93,6 +93,16 @@ const MFNode *inlineRoots(const Scene::InlineScenes &scenes, const X3DNode &node
       ? &it->second->rootNodes : nullptr;
 }
 
+bool namesPlacedNodes(const X3DNode &node, const FieldInfo &field) {
+  if (field.access == AccessType::OutputOnly) return true;
+  const std::string type = node.nodeTypeName();
+  const std::string_view name = field.x3dName;
+  return (type == "TransformSensor" && name == "targetObject") ||
+         (type.ends_with("PickSensor") && name == "pickTarget") ||
+         (type == "LoadSensor" && name == "children") ||
+         (type == "HAnimHumanoid" && name != "skeleton" && name != "skin");
+}
+
 bool hasChildScope(const X3DNode &node) {
   return node.nodeTypeName() == "Inline" || findField(node, "children") != nullptr;
 }
