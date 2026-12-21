@@ -2,7 +2,7 @@
 title: View a scene while you edit it
 summary: Run `x3d view` to see a scene in the browser, reloaded on every save, with its validate report and Script errors; add `--edit` to edit it in the page.
 tags: [how-to, cli, view, browser, wasm, webgpu]
-updated: 2026-12-11
+updated: 2026-12-21
 related:
   - ../reference/subsystems/cli-suite.md
   - ../reference/examples/web.md
@@ -27,10 +27,10 @@ cmake --preset dev
 cmake --build --preset dev --target x3d_cli
 ```
 
-A tool built in the checkout finds `build-web/site/` by itself. To install the
-viewer beside an installed `x3d`, configure with
-`-DX3D_CPP_WEB_SITE=$PWD/build-web/site`; `cmake --install` then copies it to
-`share/x3d_cpp/web/`.
+A tool built in the checkout finds `build-web/site/` by itself. `cmake --install`
+copies a staged `build-web/site/` to `share/x3d_cpp/web/`, where the installed
+`x3d` finds it ([Install](build-and-install.md#install-the-c-library-and-the-tools)).
+To install a site staged elsewhere, configure with `-DX3D_CPP_WEB_SITE=<folder>`.
 
 ## 2. Start it
 

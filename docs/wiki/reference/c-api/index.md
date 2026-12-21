@@ -27,7 +27,9 @@ presets enable it.
 | `x3d_cpp::c_api_static` | Build tree only (`add_subdirectory`) | Static archive; the consumer links it with a C++ linker |
 
 `cmake --install` needs `X3D_CPP_SHARED_NODES=OFF`, as in the `install`
-preset. To start, follow [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md).
+preset, which also turns on X3DRC, external Script hosts and the extensions
+([what an install holds](../../how-to/build-and-install.md#install-the-c-library-and-the-tools)).
+To start, follow [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md).
 
 | Page | Covers |
 |---|---|

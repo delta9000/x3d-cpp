@@ -4,6 +4,8 @@
 // the scene file back (PUT /x3d-view/scene).
 #include "view.hpp"
 
+#include "../install_layout.hpp"
+
 #include <iostream>
 
 #if defined(_WIN32)
@@ -22,9 +24,6 @@ int x3d::view::run(const std::vector<std::string> &, const ReportFn &) {
 #include <spawn.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -89,24 +88,6 @@ void onSignal(int) { gStop = 1; }
 // The page entry and the file every site holds.
 constexpr const char *kPage = "x3d-view.html";
 
-std::optional<fs::path> executableDir() {
-#ifdef __APPLE__
-  uint32_t size = 0;
-  _NSGetExecutablePath(nullptr, &size);
-  std::string buf(size, '\0');
-  if (_NSGetExecutablePath(buf.data(), &size) != 0)
-    return std::nullopt;
-  std::error_code ec;
-  const fs::path p = fs::canonical(buf.c_str(), ec);
-#else
-  std::error_code ec;
-  const fs::path p = fs::read_symlink("/proc/self/exe", ec);
-#endif
-  if (ec)
-    return std::nullopt;
-  return p.parent_path();
-}
-
 bool isSite(const fs::path &dir) {
   std::error_code ec;
   return fs::is_regular_file(dir / kPage, ec);
@@ -122,8 +103,8 @@ std::optional<fs::path> findSite(const std::string &option,
   } else {
     if (const char *env = std::getenv("X3D_VIEW_SITE"); env && *env)
       candidates.push_back(env);
-    if (auto dir = executableDir())
-      candidates.push_back(*dir / ".." / "share" / "x3d_cpp" / "web");
+    if (auto web = x3d::tools::installedData("web"))
+      candidates.push_back(*web);
 #ifdef X3D_VIEW_CHECKOUT_SITE
     candidates.push_back(X3D_VIEW_CHECKOUT_SITE);
 #endif
@@ -517,9 +498,10 @@ int x3d::view::run(const std::vector<std::string> &args,
               << "). Looked in:\n";
     for (const auto &t : tried)
       std::cerr << "  " << t << "\n";
-    std::cerr << "Build it with 'mise run web' (needs emsdk) and pass --site "
-                 "build-web/site,\n"
-                 "or set X3D_VIEW_SITE.\n";
+    std::cerr << "Build it in the x3d-cpp checkout with 'mise run web' (needs "
+                 "emsdk). Then run\n"
+                 "'cmake --install' again to add it to an install, or pass "
+                 "--site build-web/site.\n";
     return 1;
   }
 

@@ -117,6 +117,10 @@ if(X3D_CPP_BUILD_PHYSICS)
         target_compile_options(x3d_physics_jolt PRIVATE -w)
     endif()
 
+    # The installed C library and tools link Jolt; its licence ships with them.
+    install(FILES "${joltphysics_SOURCE_DIR}/LICENSE"
+        DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/x3d_cpp" RENAME JOLT_LICENSE)
+
     # Physics tests (only when the test build is also on). enable_testing() runs
     # in the X3D_CPP_BUILD_TESTS block below; CTest tolerates add_test before it.
     if(X3D_CPP_BUILD_TESTS)

@@ -37,16 +37,22 @@ target_include_directories(x3d_cli PRIVATE
 target_link_libraries(x3d_cli PRIVATE x3d_cpp::sdk)
 install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # `x3d view` serves the browser viewer staged by `mise run web`. From a build
-# tree it finds the checkout's build-web/site; X3D_CPP_WEB_SITE installs a
-# staged site as share/x3d_cpp/web for the installed tool.
-target_compile_definitions(x3d_cli PRIVATE
-    X3D_VIEW_CHECKOUT_SITE="${CMAKE_CURRENT_SOURCE_DIR}/build-web/site")
-set(X3D_CPP_WEB_SITE "" CACHE PATH "Staged browser viewer (build-web/site) to install for x3d view")
+# tree it finds the checkout's build-web/site. The install holds the site as
+# share/x3d_cpp/web when it is staged by the time `cmake --install` runs;
+# X3D_CPP_WEB_SITE names another staged site, which must exist.
+set(_x3d_checkout_site "${CMAKE_CURRENT_SOURCE_DIR}/build-web/site")
+target_compile_definitions(x3d_cli PRIVATE X3D_VIEW_CHECKOUT_SITE="${_x3d_checkout_site}")
+set(X3D_CPP_WEB_SITE "" CACHE PATH "Staged browser viewer to install for x3d view (empty: build-web/site when present)")
 if(X3D_CPP_WEB_SITE)
     if(NOT EXISTS "${X3D_CPP_WEB_SITE}/x3d-view.html")
         message(FATAL_ERROR "X3D_CPP_WEB_SITE='${X3D_CPP_WEB_SITE}' holds no x3d-view.html; run `mise run web` first")
     endif()
     install(DIRECTORY "${X3D_CPP_WEB_SITE}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp/web")
+else()
+    install(DIRECTORY "${_x3d_checkout_site}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp/web" OPTIONAL)
+    install(CODE "if(NOT EXISTS \"${_x3d_checkout_site}/x3d-view.html\")
+  message(STATUS \"x3d-cpp: no browser viewer in ${_x3d_checkout_site}, so `x3d view` needs --site. Run `mise run web` (needs emsdk) and install again to add it.\")
+endif()")
 endif()
 # `x3d import` reads glTF through the SDK; the optional Assimp and USD
 # backends and the stb decoder (non-PNG/JPEG textures) join when built.

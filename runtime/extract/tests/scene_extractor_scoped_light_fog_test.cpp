@@ -1,5 +1,7 @@
+#include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "ViewDependentSystem.hpp"
+#include "X3DParse.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "doctest/doctest.h"
@@ -46,7 +48,9 @@ void apply(Feed &feed, const SceneExtractor &extractor, const RenderDelta &delta
     }
 }
 
-void compare(const Feed &actual, const Feed &full) {
+// Content versions count the edits an extractor has seen, so they only match an
+// extractor that has seen the same ones.
+void compare(const Feed &actual, const Feed &full, bool sameEdits = true) {
   REQUIRE(actual.size() == full.size());
   std::map<PathKey, const RenderItem *> byPath;
   for (const auto &[id, item] : actual) byPath.emplace(item.path, &item);
@@ -54,7 +58,8 @@ void compare(const Feed &actual, const Feed &full) {
   for (const auto &[id, expected] : full) {
     REQUIRE(byPath.count(expected.path) == 1);
     const auto &item = *byPath.at(expected.path);
-    CHECK(item.geometry == expected.geometry);
+    CHECK(item.geometry.node == expected.geometry.node);
+    if (sameEdits) CHECK(item.geometry.contentVersion == expected.geometry.contentVersion);
     CHECK(item.worldTransform.m == expected.worldTransform.m);
     CHECK(item.mesh->positions == expected.mesh->positions);
     CHECK(item.mesh->indices == expected.mesh->indices);
@@ -161,4 +166,54 @@ TEST_CASE("scoped selection inherits light and fog tags and falls back for chang
   step(16.0f, hasSwitchedState, hasSpotLight);
   ctx.postEvent(point.get(), "location", SFVec3f{1, 2, 3});
   step(0.0f, true, true);
+}
+
+TEST_CASE("switching a light or LocalFog that is loaded through an Inline updates the feed") {
+  const auto parse = [](const std::string &body) {
+    return x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>");
+  };
+  const std::string lamp = "<PointLight/>", fog = "<LocalFog visibilityRange='5'/>";
+  const std::string cone = "<Shape><Cone/></Shape>";
+  for (const std::string &state : {lamp, fog})
+    for (const std::string &body : {std::string("<Inline url='\"leaf\"'/>"), std::string("<Inline url='\"nested\"'/>")})
+      for (const bool lod : {false, true})
+        for (const bool shownFirst : {false, true}) {
+          CAPTURE(state);
+          CAPTURE(body);
+          CAPTURE(lod);
+          CAPTURE(shownFirst);
+          SessionOptions options;
+          options.inlineResolver = [&](const auto &urls, const auto &) {
+            const bool nested = urls.front().find("nested") != std::string::npos;
+            auto child = parse(nested ? "<Group><Inline url='\"leaf\"'/></Group>" : state + cone);
+            return std::make_shared<Scene>(std::move(child.scene));
+          };
+          const std::string away = "0 0 500", close = "0 0 5";
+          auto session = RuntimeSession::create(parse(
+              "<Shape><Box/></Shape>" +
+              (lod ? "<Transform DEF='Gate' translation='" + (shownFirst ? close : away) +
+                         "'><LOD forceTransitions='true' range='20'><Group>" + body + "</Group><Group/></LOD></Transform>"
+                   : "<Switch DEF='Gate' whichChoice='" + std::string(shownFirst ? "0" : "-1") + "'><Group>" + body +
+                         "</Group></Switch>")), options);
+          auto &ctx = session->context();
+          const auto gate = session->scene().resolve("Gate");
+          session->tick(0);
+          Feed live;
+          apply(live, session->extractor(), session->fullSnapshot());
+          bool shown = shownFirst;
+          for (int t = 1; t <= 3; ++t) {
+            shown = !shown;
+            if (lod) ctx.postEvent(gate.get(), "translation", SFVec3f{0, 0, shown ? 5.0f : 500.0f});
+            else ctx.postEvent(gate.get(), "whichChoice", SFInt32{shown ? 0 : -1});
+            session->tick(t);
+            apply(live, session->extractor(), session->delta());
+            SceneExtractor fresh(ctx, session->scene());
+            Feed expected;
+            apply(expected, fresh, fresh.fullSnapshot());
+            compare(live, expected, false);
+            CHECK(session->extractor().lightFrame()->lights == fresh.lightFrame()->lights);
+            CHECK(session->extractor().snapshotLocalFogs() == fresh.snapshotLocalFogs());
+            CHECK(fresh.lightFrame()->lights.size() + fresh.snapshotLocalFogs().size() == (shown ? 1 : 0));
+          }
+        }
 }

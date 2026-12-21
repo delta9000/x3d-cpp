@@ -19,6 +19,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   meta statements.
 - The native wgpu host's `LoadOptions` gains `extensions` and an `adapt`
   callback that rewrites document bytes before they are parsed.
+- The `install` preset builds the C library with X3DRC, external Script hosts
+  and the extension nodes, and installs `x3drc-serve`, its console page and the
+  Java Script host. `cmake --install` adds the browser viewer for `x3d view`
+  when `mise run web` has staged it. Physics stays an option
+  (`-DX3D_CPP_BUILD_PHYSICS=ON`). See
+  [Build, embed and install](docs/wiki/how-to/build-and-install.md#install-the-c-library-and-the-tools).
 
 - [Host document adaptation](docs/wiki/reference/c-api/render-feed.md#host-document-adaptation)
   documents and tests how a C host can load private geometry syntax through
@@ -1308,6 +1314,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A light or LocalFog loaded through an Inline under a Switch or LOD is added
+  to and removed from the render feed's deltas when the selection changes.
+  Only full snapshots showed it before.
 - LoadSensor no longer reports a texture as loaded when its bytes do not
   decode: in a session with a texture resolver or C `texture_decoder`, a
   texture child loads when its image decodes (§9.4.3).

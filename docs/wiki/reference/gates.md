@@ -17,7 +17,7 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 | Aggregate | Runs |
 |---|---|
 | `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
-| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests and the scene suite with physics), `build-install` (the `install` preset, installed and checked with a C99 host), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
+| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests and the scene suite with physics), `build-install` (the `install` preset, installed and checked with a C99 host, X3DRC clients and a Java Script), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
 
 ## GitHub jobs
 
@@ -48,11 +48,12 @@ C ABI. Pushes, schedules and dispatch select every class.
 | `cross-platform` (the whole behavior suite on macOS with Apple Clang and on Windows with MSVC, `dev` preset; ccache on macOS) | no | no | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
 
-A scheduled run skips every job when its commit already went through a
-completed scheduled run, passed or failed: the nightly run compares with the
-last nightly run whose baseline matrix completed, the daytime runs with the
-last completed scheduled run of either kind. A cancelled run does not count.
-Dispatch `ci.yml` on `main` to rerun an unchanged commit.
+A scheduled run skips every job when its commit already went through a full
+scheduled run (`scripts/ci_scheduled_skip.py`). The nightly run needs an
+earlier run whose baseline matrix completed; the daytime runs accept a full run
+of either kind. Cancelled runs and runs that skipped do not count. If that full
+run failed, the skipping run fails too, so `main` shows red until a new commit
+passes or the failed run is rerun and passes.
 
 A regression in a heavy job surfaces within about six hours of its merge, in
 the next scheduled run. Dispatch `ci.yml` on a branch to run every job on it
@@ -61,7 +62,7 @@ before merging a risky change.
 | Job | Also covers |
 |---|---|
 | `cpp` | Backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
-| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved. A failing variant does not stop the later ones. |
+| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, compares the library's reported features with the build options, and drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host. A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The nine full 500-case GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |

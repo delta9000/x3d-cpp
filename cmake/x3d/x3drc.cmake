@@ -58,6 +58,10 @@ if(X3D_CPP_BUILD_X3DRC)
         target_link_libraries(x3drc_serve PRIVATE x3d_quickjs)
         target_compile_definitions(x3drc_serve PRIVATE X3DRC_HAVE_SCRIPT=1)
     endif()
+    # The console is one static page; `x3drc-serve --console` takes its path.
+    install(TARGETS x3drc_serve RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES "${_x3drc}/console/index.html"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp" RENAME x3drc-console.html)
 
     # The Java Script host (adapters/x3drc/java), as a jar, when a JDK 17+ is
     # found. x3drc-serve and `x3d sim` run Java Scripts with it under --java.
@@ -81,6 +85,8 @@ if(X3D_CPP_BUILD_X3DRC)
         add_dependencies(x3drc_serve x3drc_java_host)
         target_compile_definitions(x3drc_serve PRIVATE
             X3DRC_HAVE_JAVA=1 X3DRC_JAVA_HOST_JAR="${X3DRC_JAVA_HOST_JAR}")
+        # The installed tools find the jar through tools/install_layout.hpp.
+        install(FILES "${X3DRC_JAVA_HOST_JAR}" DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp")
     endif()
 
     if(X3D_CPP_BUILD_TESTS)
