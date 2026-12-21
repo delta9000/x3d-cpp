@@ -548,11 +548,12 @@ void SceneExtractor::Impl::refreshCensus(bool force) {
   });
   if (!lightOrFog.empty() && meshOptions_.scopedSelectionRefresh &&
       !census_.scopedSelectionBlocked && !census_.renderedTextures) {
-    // Follow reverse containment from lights and fogs through every parent.
+    // Follow reverse containment from lights and fogs through every parent,
+    // including from an Inline's loaded scene to the Inline.
     // A visited set handles shared choices and cycles without expanding paths.
     std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents;
     x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
-      forEachChildNode(*n, [&](const FieldInfo &, const SFNode &child) {
+      forEachSceneChild(scene_.expandedInlineScenes, *n, [&](const FieldInfo &, const SFNode &child) {
         parents[child.get()].push_back(n);
       });
     });
