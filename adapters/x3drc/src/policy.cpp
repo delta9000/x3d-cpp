@@ -106,6 +106,8 @@ Policy Policy::parse(const std::string &text) {
   x3d::json::Document root;
   try {
     root = x3d::json::parseComplete(text);
+  } catch (const std::bad_alloc &) {
+    throw;
   } catch (const std::exception &e) {
     bad(e.what());
   }

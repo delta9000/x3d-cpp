@@ -1,9 +1,9 @@
-use crate::cave::{Times, cpu};
+use crate::cave::{Eye, Times, cpu};
 use crate::{
     camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
     mesh::Mesh, splats::Batch,
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
 use wgpu::{
     BindGroup, BindingResource::TextureView as Tex, BufferUsages, Color, CommandEncoder,
@@ -18,7 +18,7 @@ pub(crate) const SKY: Color = Color {
 };
 
 pub struct View<'a> {
-    pub scene: &'a Scene<'a>,
+    pub scene: &'a Scene,
     pub layer: &'a Layer,
     pub region: Rect,
     pub height: u32,
@@ -36,7 +36,8 @@ pub struct Draw<'a> {
     pub blend: bool,
     pub item: BindGroup,
     pub textures: BindGroup,
-    viewport: Option<(Rect, Rect)>,
+    pub(crate) slot: Option<u32>,
+    pub(crate) viewport: Option<(Rect, Rect)>,
 }
 fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
     put(f, 0, if physical { &m.base_color } else { &m.diffuse });
@@ -203,12 +204,9 @@ impl View<'_> {
         let lights = &self.scene.lights;
         let view = self.camera.view;
         let inv = inverse(view);
-        let headlight = self.layer.data.headlight != 0;
+        let headlight = self.layer.headlight(self.camera, lights.head, self.capture);
         // Shadow fitting and casting can depend on offscreen surfaces.
-        let shadows_enabled = lights
-            .list
-            .iter()
-            .any(|l| l.shadows != 0 && l.shadow_intensity > 0.);
+        let shadows_enabled = lights.casts_shadows();
         let full = Rect::full(self.width, self.height);
         let mut visible = |r: Rect, id: u32| -> Result<bool> {
             let masks = match visibility.entry((r.w, r.h)) {
@@ -231,7 +229,7 @@ impl View<'_> {
         let mut particles = std::collections::HashMap::new();
         for &it in &self.items {
             if it.info.kind == X3D_ITEM_PARTICLES {
-                particles.insert(it.id, Mesh::read(g, self.scene.session, it.id, Some(inv))?);
+                particles.insert(it.id, Mesh::read(g, &self.scene.session, it.id, Some(inv))?);
             }
         }
         for &it in &self.items {
@@ -268,6 +266,7 @@ impl View<'_> {
                         blend,
                         item,
                         textures,
+                        slot: None,
                         viewport,
                     });
                 }
@@ -307,10 +306,11 @@ impl View<'_> {
         draws.sort_by(|a, b| sort_key(a).total_cmp(&sort_key(b)));
         volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
 
+        let splat_items = splats.len();
         let splats = Batch::new(g, enc, &splats, view)?;
         let (triangles, scale) = lights.projector_triangles(
             g,
-            self.scene.session,
+            &self.scene.session,
             &self.items,
             self.bounds_items.unwrap_or(&self.items),
             view,
@@ -320,9 +320,10 @@ impl View<'_> {
             enc,
             illum,
             view,
+            headlight,
             &draws,
             self.camera.host_projection.map(|p| p * view),
-            self.scene.session,
+            &self.scene.session,
         )?;
         let n = self.samples;
         let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
@@ -369,6 +370,7 @@ impl View<'_> {
             };
             if let Some(stats) = times.as_deref_mut() {
                 stats.drawn += 1;
+                stats.calls += 1;
             }
             if d.blend && blended {
                 // Each source-over operation reads the previous byte result.
@@ -387,7 +389,7 @@ impl View<'_> {
             r.set(clip, &mut pass, self.height);
             let per_sample = mesh.topology == X3D_TRIANGLES;
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
-                let mut f = lights.camera(self.camera, r, headlight, per_sample, scale);
+                let mut f = lights.camera(self.camera, r, headlight.is_some(), per_sample, scale);
                 put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
                 lights.frame(
                     g,
@@ -427,23 +429,32 @@ impl View<'_> {
                 ..Default::default()
             });
             self.region.set(self.region, &mut pass, self.height);
-            vol.draw(g, &mut pass, self, it, depth_view, temp);
+            if vol.draw(g, &mut pass, self, it, headlight, depth_view, temp)
+                && let Some(stats) = times.as_deref_mut()
+            {
+                stats.drawn += 1;
+                stats.calls += 1;
+            }
         }
         drop(pass);
         if let Some(batch) = splats {
             let frame = lights.camera(
                 self.camera,
                 self.region.flip(self.height),
-                headlight,
+                headlight.is_some(),
                 false,
                 None,
             );
             batch.composite(g, enc, frame, color_view, depth_view);
+            if let Some(stats) = times {
+                stats.drawn += splat_items;
+                stats.calls += 1;
+            }
         }
         Ok(())
     }
 }
-impl Scene<'_> {
+impl Scene {
     fn fit_depth(
         &self,
         g: &Gpu,
@@ -459,7 +470,7 @@ impl Scene<'_> {
             bounds.push((it.model, it.lo, it.hi));
             if let Content::Surface(surface) = &it.content {
                 let (lo, hi) = if it.info.kind == X3D_ITEM_PARTICLES {
-                    Mesh::read(g, self.session, it.id, Some(inverse(camera.view)))?.bounds
+                    Mesh::read(g, &self.session, it.id, Some(inverse(camera.view)))?.bounds
                 } else {
                     surface.0.bounds
                 };
@@ -480,6 +491,63 @@ impl Scene<'_> {
         images: &mut Captures,
         mut times: Option<&mut Times>,
     ) -> Result<Vec<u8>> {
+        let output = texture(&g.device, [w, h, 1], COLOR, 1, 1);
+        let depth = texture(&g.device, [w, h, 1], DEPTH, n, 1);
+        let enc = self.record(
+            g,
+            n,
+            host,
+            images,
+            times.as_deref_mut(),
+            &level(&output, 0, 0),
+            &level(&depth, 0, 0),
+        )?;
+        if let Some(stats) = times {
+            Self::submit(g, enc, stats)?;
+            return Ok(Vec::new());
+        }
+        Self::readback(g, enc, &output)
+    }
+
+    /// Full-renderer fallback for a single-sampled host eye. May query the
+    /// session. Volumes and splats also sample the supplied depth texture.
+    pub fn draw_into(
+        &self,
+        g: &Gpu,
+        eye: &Eye,
+        images: &mut Captures,
+        times: &mut Times,
+        output: &TextureView,
+        depth: &TextureView,
+    ) -> Result<wgpu::SubmissionIndex> {
+        validate_targets(eye.size, output.texture().format(), output, depth)?;
+        ensure!(
+            g.device.features().contains(Gpu::FEATURES),
+            "full rendering needs blendable float targets"
+        );
+        let enc = self.record(g, 1, Some(eye.camera()), images, Some(times), output, depth)?;
+        Self::submit(g, enc, times)
+    }
+
+    fn submit(g: &Gpu, enc: CommandEncoder, times: &mut Times) -> Result<wgpu::SubmissionIndex> {
+        let cmd = enc.finish();
+        let start = cpu();
+        let submission = g.queue.submit([cmd]);
+        times.submit += cpu() - start;
+        submission.context("submission did not start")
+    }
+
+    fn record(
+        &self,
+        g: &Gpu,
+        n: u32,
+        host: Option<(Mat4, Mat4)>,
+        images: &mut Captures,
+        mut times: Option<&mut Times>,
+        output: &TextureView,
+        depth_view: &TextureView,
+    ) -> Result<CommandEncoder> {
+        let (w, h) = (output.texture().width(), output.texture().height());
         let full = Rect::full(w, h);
         let mut enc = g.device.create_command_encoder(&Default::default());
         let mut layers = Vec::new();
@@ -604,12 +672,11 @@ impl Scene<'_> {
             illum = self.lights.prepare(g, &mut enc, images)?;
         }
         let color_tex = texture(&g.device, [w, h, 1], TARGET, n, 1);
-        let depth_tex = texture(&g.device, [w, h, 1], DEPTH, n, 1);
         let color_view = level(&color_tex, 0, 0);
-        let depth_view = level(&depth_tex, 0, 0);
         if layers.is_empty() {
             enc.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(color(&color_view, Some(SKY)))],
+                depth_stencil_attachment: Some(depth(depth_view, Some(0.), false)),
                 ..Default::default()
             });
         }
@@ -619,32 +686,20 @@ impl Scene<'_> {
                 &mut enc,
                 images,
                 &illum,
-                (&color_view, &depth_view),
+                (&color_view, depth_view),
                 (i == 0).then_some(SKY),
                 times.as_deref_mut(),
             )?;
         }
-        let resolved = texture(&g.device, [w, h, 1], COLOR, 1, 1);
         g.fullscreen(
             &mut enc,
             if n == 4 { Kind::Resolve } else { Kind::Encode },
-            &level(&resolved, 0, 0),
+            output,
             &[Tex(&color_view)],
         );
-        if let Some(stats) = times {
-            let cmd = enc.finish();
-            let start = cpu();
-            g.queue.submit([cmd]);
-            stats.submit += cpu() - start;
-            return Ok(Vec::new());
-        }
-        Self::readback(g, enc, &resolved)
+        Ok(enc)
     }
-    pub(crate) fn readback(
-        g: &Gpu,
-        enc: CommandEncoder,
-        resolved: &wgpu::Texture,
-    ) -> Result<Vec<u8>> {
+    pub fn readback(g: &Gpu, enc: CommandEncoder, resolved: &wgpu::Texture) -> Result<Vec<u8>> {
         let texels = Self::texels(g, enc, resolved)?;
         Ok(texels.iter().flat_map(|p| [p[0], p[1], p[2]]).collect())
     }

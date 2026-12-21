@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-11
+updated: 2026-12-16
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -244,7 +244,7 @@ request from them. See [session options](../runtime-session.md#sessionoptions).
 1. Collect distinct Inline nodes from the scene roots and PROTO peers. A visited set handles shared USE references and cycles. The walk stops at `kMaxNestingDepth`. When one known Inline is due in a verified layer-zero tree, the runtime can resolve that site directly with its source declarations, base URL, retained loader and pending candidate.
 2. Resolve each Inline whose `load` field is TRUE and mount the returned child scene. Resolve its ROUTEs in its own DEF scope and hoist their concrete endpoints, including routes from nested scenes.
 3. On runtime load, index the new subtrees, enroll the mounted nodes with the live systems and bind IMPORT routes. On unload, retire child routes, queued events, aliases and per-node state and remove the child edges. A URL write can replace the content in the same tick. [ADR-0115](../../explanation/decisions/0115-session-load.md#runtime-inline-edits) lists the cases that require a full index rebuild.
-4. Extraction reports removed and added render items on topology changes. Every USE placement traverses the same child scene in its own spatial frame.
+4. Extraction can report a batch of mounts or unloads as a [scoped delta](extract-deltas.md#scoped-structural-deltas). A shared site needs a replacement snapshot so every USE placement traverses the child scene in its own spatial frame.
 
 ## Related
 

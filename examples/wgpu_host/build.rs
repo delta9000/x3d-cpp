@@ -35,7 +35,15 @@ fn main() {
         .canonicalize()
         .expect("build the x3d_c target first or set X3D_C_LIB_DIR");
     println!("cargo:rustc-link-search=native={}", lib.display());
-    println!("cargo:rustc-link-lib=dylib=x3d_c");
+    println!("cargo:rerun-if-env-changed=X3D_C_LIB_NAME");
+    let name = env::var("X3D_C_LIB_NAME").unwrap_or_else(|_| "x3d_c".into());
+    assert!(
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+    );
+    println!("cargo:rustc-link-lib=dylib={name}");
     println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
     bindgen::Builder::default()
         .header(header)
@@ -100,8 +108,8 @@ fn main() {
             );
         }
         if name == "surface" {
-            // Retained draws share a table across eyes. Snapshot and shadow
-            // pipelines keep the ordinary uniform-only surface layout.
+            // Retained draws share a table across eyes and shadow passes.
+            // Snapshot pipelines keep the ordinary uniform-only layout.
             let retained = replace_once(
                 &native,
                 "model : mat4x4f, normalModel : mat4x4f,",
@@ -122,6 +130,7 @@ fn primColor(c : vec4f) -> vec4f {
             let retained = format!(
                 "{MATRICES}\n@group(1) @binding(1) var<storage, read> placements : array<Matrices>;\n{retained}"
             );
+            let retained = specialize(retained);
             for (key, src) in [
                 ("instances", instances(&retained)),
                 ("retained", retained),
@@ -197,6 +206,41 @@ fn replace_once(code: &str, from: &str, to: &str) -> String {
         "expected one WGSL fragment: {from}"
     );
     code.replacen(from, to, 1)
+}
+
+// Live triangles can skip texture stages and discards proven unreachable
+// by the pipeline key. Keep the shared at(), lighting and shadow equations:
+// a light may start casting without any material or pipeline change.
+fn specialize(mut src: String) -> String {
+    src.push_str(
+        "\noverride classicSurface : bool = false;\noverride fullCoverage : bool = false;\n",
+    );
+    for test in [
+        "k < I.clipCount",
+        "I.glyph != 0u && glyphCoverage",
+        "I.alphaMode == 2u && alpha < I.alphaCutoff",
+        "I.filled == 0u) { discard;",
+    ] {
+        src = replace_once(&src, test, &format!("!fullCoverage && {test}"));
+    }
+    for test in ["k < 10u; k++", "I.shading == 2u", "p < F.numProjectors"] {
+        src = replace_once(&src, test, &format!("!classicSurface && {test}"));
+    }
+    src = replace_once(
+        &src,
+        "for (var k = 0u; k < T.stages; k++) {",
+        "if (classicSurface && T.stages != 0u) {
+    acc = clamp(at(0u, 0u, v.uv01.xy, false) * initial, vec4f(0.0), vec4f(1.0));
+  }
+  for (var k = 0u; !classicSurface && k < T.stages; k++) {",
+    );
+    // Optional maps, including both interpretations of slot six.
+    for k in 4..10 {
+        let bound = format!("T.t[{k}].bound != 0u");
+        assert_eq!(src.matches(&bound).count(), if k == 6 { 2 } else { 1 });
+        src = src.replace(&bound, &format!("(!classicSurface && {bound})"));
+    }
+    src
 }
 
 fn surface(code: &str) -> String {
@@ -448,6 +492,20 @@ var<private> placement : u32;",
     let src = src
         .replace("p + select(vec2f(0.0), offsets[t.sampleIndex], msaa)", "p")
         .replace("1u << t.sampleIndex", "1u");
+    // A shadow draw passes the caster's slot directly as firstInstance.
+    // It need not appear in the visible instances of any wall.
+    let src = replace_once(
+        &src,
+        "fn vsDepth(@location(0) p : vec3f) -> @builtin(position) vec4f {",
+        "fn vsDepth(@location(0) p : vec3f, @builtin(instance_index) k : u32) -> @builtin(position) vec4f {
+    placement = k;",
+    );
+    let src = replace_once(
+        &src,
+        "fn fsShadow(v : VOut, @builtin(front_facing) front : bool) {",
+        "fn fsShadow(v : VOut, @builtin(front_facing) front : bool) {
+    placement = v.slot;",
+    );
     live(&src)
 }
 
@@ -466,7 +524,7 @@ fn live(source: &str) -> String {
 @vertex fn vsLive(@location(0) p : vec3f, @location(1) n : vec3f, @location(2) c : vec4f,
                   @location(3) fd : f32, @location(4) uv01 : vec4f, @location(5) uv23 : vec4f,
                   @location(6) tc3 : vec3f, @builtin(instance_index) k : u32) -> VOut {{
-    placement = slots[k];
+    placement = select(slots[k], k, shadowPass);
     var o = triangleVertex(p, n, c, fd, uv01, uv23, tc3);
     o.slot = placement;
     return o;

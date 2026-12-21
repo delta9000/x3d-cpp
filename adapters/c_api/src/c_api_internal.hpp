@@ -139,6 +139,11 @@ struct x3d_session {
   std::unordered_map<const sdk::X3DNode *, std::size_t> scriptLogRead;
   // Destroy the native observer before its captured session state.
   std::unique_ptr<sdk::RuntimeSession> runtime;
+#if defined(X3D_C_X3DRC)
+  // The server removes its observers while the runtime is still alive.
+  struct Remote;
+  std::unique_ptr<Remote> remote;
+#endif
 };
 
 namespace x3d::c_api {

@@ -23,6 +23,8 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
                                                  size_t limit) {
   if (!handler) return nullptr;
   return [handler, user, limit](const std::string &url, runtime::extract::AssetKind kind) {
+    // A C string would ask the host for a different resource (the prefix).
+    if (url.find('\0') != std::string::npos) return runtime::extract::AssetResult::makeFailed();
     using K = runtime::extract::AssetKind;
     x3d_resource_kind k = X3D_RESOURCE_INLINE;
     switch (kind) {

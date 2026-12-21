@@ -203,7 +203,7 @@
       "name": "ext",
       "configurePreset": "ext",
       "output": { "outputOnFailure": true },
-      "filter": { "include": { "name": "^x3d_(ext_|stl_write_test$|extract_oracle_test$)" } },
+      "filter": { "include": { "name": "^x3d_(ext_|stl_write_test$|extract_oracle_test$|c_api_doctest_c_api_feed_external$)" } },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     },
     {

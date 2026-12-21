@@ -48,6 +48,20 @@ std::string text(x3d_string s) { return std::string(s.data, s.size); }
 
 } // namespace
 
+TEST_CASE("C API: an embedded NUL skips the URL without fetching its prefix") {
+  Host host;
+  host.delivered["https://example.test/safe.x3d"] =
+      "<X3D><Scene><Shape><Box/></Shape></Scene></X3D>";
+  const std::string json = R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{
+    "-children":[{"Inline":{"@url":["bad.x3d\u0000suffix","safe.x3d"]}}]}}})";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(json.data(), json.size(), X3D_ENCODING_JSON,
+                                             "https://example.test", fetch, &host, &doc) == X3D_OK);
+  x3d_doc_free(doc);
+  CHECK(host.asked.count("https://example.test/bad.x3d") == 0);
+  CHECK(host.asked.count("https://example.test/safe.x3d") == 1);
+}
+
 TEST_CASE("C API: node paths name and find a node inside a loaded Inline") {
   Host host;
   host.delivered["https://example.test/rig.x3d"] =

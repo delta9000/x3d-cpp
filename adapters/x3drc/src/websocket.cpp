@@ -285,11 +285,11 @@ struct WebSocketListener::Impl {
     nonBlocking(listenFd);
     try {
       wakePipe = std::make_shared<WakePipe>();
+      thread = std::thread([this] { run(); });
     } catch (...) {
       ::close(listenFd);
       throw;
     }
-    thread = std::thread([this] { run(); });
   }
 
   ~Impl() {
@@ -297,6 +297,10 @@ struct WebSocketListener::Impl {
     wake();
     if (thread.joinable()) thread.join();
     for (auto &c : conns) {
+      // Send what is already queued, such as the notice of a fault the host
+      // is reacting to, without waiting: one nonblocking write per peer.
+      pump(c);
+      (void)writeTo(c);
       if (c.channel) c.channel->closedByPeer();
       ::close(c.fd);
     }

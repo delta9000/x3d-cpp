@@ -10,6 +10,7 @@ pub struct Material {
     pub back: Option<x3d_material_data>,
     pub box_default: bool,
     pub alpha: bool,
+    pub(crate) classic: bool,
     slots: [Option<Slot>; SLOTS],
     stages: u32,
 }
@@ -38,6 +39,18 @@ pub fn wrap(t: &x3d_texture_data) -> [u32; 2] {
         n => n,
     })
 }
+// Both magnification and minification reduce to at(0, 0, uv, false).
+fn classic_texture(t: &x3d_texture_data, combine: [u32; 4]) -> bool {
+    matches!(t.source, X3D_TEXTURE_URL | X3D_TEXTURE_PIXELS)
+        && t.target == 0
+        && t.texcoord_set == 0
+        && t.has_tex_coord_gen == 0
+        && t.anisotropic_degree <= 1.
+        && matches!(t.mag_filter, X3D_MAG_DEFAULT | X3D_MAG_AVG_PIXEL)
+        && matches!(t.min_filter, X3D_MIN_DEFAULT | X3D_MIN_AVG_PIXEL)
+        && combine == [0; 4]
+}
+
 impl Material {
     pub fn read(g: &Gpu, s: &Session, id: u32, mesh: &Mesh, particles: bool) -> Result<Self> {
         unsafe {
@@ -65,6 +78,7 @@ impl Material {
                 slots: Default::default(),
                 stages: 0,
                 alpha: false,
+                classic: matches!(front.model, X3D_MATERIAL_PHONG | X3D_MATERIAL_UNLIT),
                 box_default: out(|p| x3d_material_volume_box_default(m, p))? != 0,
             };
             let limit = g.device.limits().max_texture_dimension_2d;
@@ -127,14 +141,15 @@ impl Material {
                 } else {
                     0
                 };
+                let combine = [mode(mr), mode(ma), src, fun];
                 uint(
                     f,
                     12,
                     &[
                         t.texcoord_set,
                         0,
-                        mode(mr),
-                        mode(ma),
+                        combine[0],
+                        combine[1],
                         src,
                         fun,
                         generator,
@@ -219,6 +234,7 @@ impl Material {
                         slot.texture = Some(upload(g, &im, mip, volume)?);
                     }
                 }
+                mat.classic &= k == 0 && slot.texture.is_some() && classic_texture(&t, combine);
                 mat.slots[k] = Some(slot);
             }
             Ok(mat)
@@ -291,5 +307,50 @@ impl Material {
         let mut entries = vec![buffer.as_entire_binding()];
         entries.extend(views.iter().map(BindingResource::TextureView));
         g.group(&g.material, &entries)
+    }
+}
+
+#[test]
+fn classic_texture_requires_default_sampling() {
+    let t = x3d_texture_data {
+        source: X3D_TEXTURE_URL,
+        mag_filter: X3D_MAG_DEFAULT,
+        min_filter: X3D_MIN_DEFAULT,
+        ..Default::default()
+    };
+    assert!(classic_texture(&t, [0; 4]));
+    for i in 0..4 {
+        let mut combine = [0; 4];
+        combine[i] = 1;
+        assert!(!classic_texture(&t, combine));
+    }
+    for other in [
+        x3d_texture_data {
+            source: X3D_TEXTURE_CUBE,
+            ..t
+        },
+        x3d_texture_data { target: 1, ..t },
+        x3d_texture_data {
+            texcoord_set: 1,
+            ..t
+        },
+        x3d_texture_data {
+            has_tex_coord_gen: 1,
+            ..t
+        },
+        x3d_texture_data {
+            anisotropic_degree: 2.,
+            ..t
+        },
+        x3d_texture_data {
+            mag_filter: X3D_MAG_NEAREST_PIXEL,
+            ..t
+        },
+        x3d_texture_data {
+            min_filter: X3D_MIN_AVG_PIXEL_AVG_MIPMAP,
+            ..t
+        },
+    ] {
+        assert!(!classic_texture(&other, [0; 4]));
     }
 }

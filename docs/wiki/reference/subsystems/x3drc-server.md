@@ -2,7 +2,7 @@
 title: X3DRC server
 summary: The X3DRC 0.1 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-07
+updated: 2026-12-16
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -25,6 +25,9 @@ through retained ingress. Transports run their own IO threads and reach the serv
 through `Channel` queues. The adapter is outside the runtime library: it builds only with
 `X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci` and `san` presets) and is POSIX only: on
 Windows the option is skipped with a configure warning.
+
+[C hosts](../c-api/sessions.md#x3drc) can attach a loopback listener to a
+running session. Both C tick calls then go through this server.
 
 ## Key files
 
@@ -59,9 +62,10 @@ public:
   Server(runtime::RuntimeSession &session, ServerOptions options);
   std::shared_ptr<Channel> open(ChannelInfo info); // any thread; null beyond maxSessions
   void service();                                  // owner thread: handle messages
-  void tick(double now);                           // owner thread: replaces RuntimeSession::tick
+  void tick(double now, runtime::X3DExecutionContext::TickTimings *timings = nullptr);
   void waitForWork(std::chrono::steady_clock::time_point deadline);
   bool faulted() const;
+  const std::string &faultReason() const; // submission, tick and exception
   std::size_t sessionCount() const;
 };
 class WebSocketListener { public: WebSocketListener(Server &, Policy, WebSocketOptions); std::uint16_t port() const; };
@@ -71,8 +75,10 @@ class StdioTransport { public: StdioTransport(Server &, Role, int in = 0, int ou
 
 A host loop: `server.waitForWork(nextTick)`, then `server.tick(now)` at each tick time.
 `tick` calls `service()`, pops the next submission, preflights it, and runs
-`RuntimeSession::tick(now, nullptr, ingress, &outcomes)`. Frames and statuses go out after
-the tick settles. A host exception in a tick with no submission is rethrown to the host.
+`RuntimeSession::tick(now, timings, ingress, &outcomes)`. Frames and statuses go out after
+the tick settles. A cancellation at runtime entry cancels the selected
+submission and propagates to the host without faulting the server.
+A host exception in a tick with no submission is rethrown to the host.
 
 ### Seam points
 
@@ -95,7 +101,7 @@ the tick settles. A host exception in a tick with no submission is rethrown to t
 | Preflight | Runs at the submission's tick before any write: node identity, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
 | Back-pressure | Frames are the only lossy messages. A frame is built within the soft cap (past it, `every` changes drop and `latest` values become `resource_limit` errors), so a frame that waits always goes out once the queue drains. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
-| WebSocket | Loopback unless `allowRemote`; checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token in that order; a text message that is not UTF-8 closes with 1007. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. A closing connection (refused upgrade, protocol error, or a session the server ended) is dropped `WebSocketOptions::closeTimeout` (5 s) after it started closing, drained or not, so a peer that stops reading cannot keep sockets and queued bytes past its session. Channels wake the IO thread through a shared pipe, so a server that outlives its listener stays safe. |
+| WebSocket | Loopback unless `allowRemote`; checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token in that order; a text message that is not UTF-8 closes with 1007. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. A closing connection (refused upgrade, protocol error, or a session the server ended) is dropped `WebSocketOptions::closeTimeout` (5 s) after it started closing, drained or not, so a peer that stops reading cannot keep sockets and queued bytes past its session. Channels wake the IO thread through a shared pipe, so a server that outlives its listener stays safe. Destroying the listener makes one nonblocking write of what each peer already has queued, such as a fault notice, before closing it. |
 | Tokens | `Policy::roleOf` compares a hello or bearer token against every policy token in full, in time independent of where a guess differs. Policy file errors name a token by position (`tokens[0]`), never by its text. |
 | stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. The writer waits for POLLOUT (or shutdown) before each write of at most `PIPE_BUF` bytes, so a blocking stdout whose reader stopped never holds shutdown. |
 | Script hosts | A Script's writes to its own fields are stored before they are posted, so reads of its outputOnly fields see the last value. A Script names only node handles it was given; `sai.loadClass` fetches as `AssetKind::Script` and never climbs above the Script url's directories. |

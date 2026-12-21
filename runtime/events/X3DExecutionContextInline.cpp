@@ -133,9 +133,9 @@ void X3DExecutionContext::finishInlineEdit(const Scene &scene) {
   layersTopology_ = sceneTopologyRevision_;
 }
 
-std::vector<const X3DNode *> X3DExecutionContext::placementEditPath() const {
+std::vector<const X3DNode *> X3DExecutionContext::placementEditPath(const X3DNode *node) const {
   std::vector<const X3DNode *> path;
-  for (auto *node = placementEdit_.parent; node;) {
+  while (node) {
     const auto it = bounds_.local_.find(node);
     if (it == bounds_.local_.end() || it->second.parents.size() > 1 ||
         it->second.fieldsReadAbove || path.size() >= kMaxNestingDepth)

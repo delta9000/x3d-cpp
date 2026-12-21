@@ -378,12 +378,15 @@ impl Mesh {
         }) as u32
     }
     pub fn triangles(&self, pass: &mut RenderPass) {
+        self.triangles_at(pass, 0);
+    }
+    pub(crate) fn triangles_at(&self, pass: &mut RenderPass, slot: u32) {
         pass.set_vertex_buffer(0, self.vb.slice(..));
         if let Some(ib) = &self.ib {
             pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
-            pass.draw_indexed(0..self.count(), 0, 0..1);
+            pass.draw_indexed(0..self.count(), 0, slot..slot + 1);
         } else {
-            pass.draw(0..self.count(), 0..1);
+            pass.draw(0..self.count(), slot..slot + 1);
         }
     }
     pub fn primitive(&self, g: &Gpu, m: &x3d_material_data) -> BindGroup {

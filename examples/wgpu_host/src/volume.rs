@@ -288,10 +288,13 @@ impl Volume {
         pass: &mut RenderPass,
         view: &crate::render::View,
         it: &Item,
+        headlight: Option<x3d_light_data>,
         depth: &TextureView,
         previous: &TextureView,
-    ) {
-        let Some(atlas) = &self.atlas else { return };
+    ) -> bool {
+        let Some(atlas) = &self.atlas else {
+            return false;
+        };
         let r = view.region.flip(view.height);
         let camera = view.camera;
         let inv = inverse(it.model);
@@ -300,23 +303,13 @@ impl Volume {
             .iter()
             .map(|&i| view.scene.lights.list[i as usize])
             .collect();
-        if view.layer.data.headlight != 0 {
-            lights.push(x3d_light_data {
-                type_: X3D_LIGHT_DIRECTIONAL,
-                color: [1.; 3],
-                intensity: 1.,
-                direction: view
-                    .scene
-                    .lights
-                    .head
-                    .unwrap_or_else(|| dir(inverse(camera.view), Vec3::NEG_Z))
-                    .to_array(),
-                attenuation: [1., 0., 0.],
-                radius: 100.,
-                beam_width: std::f32::consts::FRAC_PI_2,
-                cut_off_angle: std::f32::consts::FRAC_PI_4,
-                ..Default::default()
-            });
+        if let Some(mut head) = headlight {
+            // Volume lights are packed in world space.
+            head.direction = dir(inverse(camera.view), head.direction.into()).to_array();
+            head.radius = 100.;
+            head.beam_width = std::f32::consts::FRAC_PI_2;
+            head.cut_off_angle = std::f32::consts::FRAC_PI_4;
+            lights.push(head);
         }
         let mut f = self.frame.to_vec();
         put(
@@ -372,5 +365,6 @@ impl Volume {
         pass.set_pipeline(&pipe);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
+        true
     }
 }

@@ -8087,8 +8087,10 @@
   note: >-
     The Inline retains its child scene separately. Scripts, X3DRC and C ABI clients can keep a
     reference to the Inline and write url or load across replacements. Event and spatial walks
-    enter the child scene at each placement. Covered by the session Script, X3DRC server and
-    C ABI resource tests and the Networking scene suite.
+    enter the child scene at each placement. The C ABI test c_api_inline_batch_test.cpp compares
+    retained placements with fresh snapshots across loads, unloads, URL replacement and shared
+    USE paths. Other coverage includes the session Script, X3DRC server and C ABI resource tests
+    and the Networking scene suite.
 
 - id: SCRIPT-INIT-TIMESTAMP-EQUAL
   nodes: [Script]

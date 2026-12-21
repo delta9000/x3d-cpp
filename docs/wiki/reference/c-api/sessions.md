@@ -24,7 +24,7 @@ value layouts are on [C API](index.md); host views are on
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
 | `x3d_session_create_with_options` | The same, with [`x3d_session_options`](#session-options). NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
-| `x3d_session_tick_timed` | The same, filling `x3d_tick_timings` with the milliseconds spent in systems and the cascade, post-cascade hooks, transforms and bounds (`TickTimings`). `x3d_session_tick` reads no clock. |
+| `x3d_session_tick_timed` | The same, filling `x3d_tick_timings` with the milliseconds spent in systems and the cascade, post-cascade hooks, transforms and bounds (`TickTimings`). Only the timed entry measures phases. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](services.md#audio). |
 | `x3d_session_set_view_volumes`, `x3d_session_set_view_volumes_with_eyes`, `x3d_session_set_view_volumes_ex` | Supply [view volumes and optional eyes](views.md#multiple-views) before ticking. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
@@ -59,6 +59,27 @@ their zero value. Each callback has a `*_user` pointer passed back to it.
 | `enable_audio` | Attaches the built-in DSP backend ([Audio](services.md#audio)) |
 | `external_geometry` | Decodes geometry the session does not tessellate ([External geometry](render-feed.md#external-geometry)) |
 | `texture_decoder` | Decodes url textures for the feed, the 4.1 texture outputs and LoadSensor ([Texture decoding](render-feed.md#texture-decoding)) |
+
+## X3DRC
+
+With C ABI minor 7 or later, check `x3d_get_build_info` for
+`X3D_FEATURE_X3DRC` (POSIX, `X3D_CPP_BUILD_X3DRC=ON`). Both calls return
+`X3D_ERR_UNSUPPORTED` in a build without the server. Use them between
+calls on the session. Disconnect also works on a failed session. Calling from a tick returns `X3D_ERR_BUSY`.
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_x3drc_listen(session, policy_file, &port)` | Reads a [policy file](../../how-to/x3drc-write-a-policy.md) with at least one token and listens at `ws://127.0.0.1:<port>/x3drc` on a system-assigned port. Success replaces the previous listener and closes its clients. Failure zeros the port and preserves the old listener. Invalid arguments, unreadable or invalid policies give `X3D_ERR_ARGUMENT`. Listener startup failures give `X3D_ERR_IO`. |
+| `x3d_session_x3drc_disconnect(session)` | Closes all clients, discards outstanding remote work and joins the listener thread. Safe to repeat. Destroying the session also closes its listener. |
+
+Keep ticking while clients await replies. Both tick calls service requests
+and carry at most one queued submission into the same runtime tick as local
+events. The I/O thread only handles transport. It never runs callbacks or
+advances time. Timings cover the runtime phases. A fault during a submission
+fails the session, as a failed local tick does: the runtime has no rollback.
+`x3d_session_failure` names the submission, the tick and the exception.
+Clients have already been told of the fault. Disconnect to release them before
+replacing the session. See [ADR-0129](../../explanation/decisions/0129-x3drc-c-sessions.md).
 
 ## Fields
 
