@@ -1412,6 +1412,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `x3d import` of an OBJ, FBX, Collada, PLY, STL, 3DS or USD file without that
   backend names the CMake option that adds it.
 - The Python binding's library load error names `X3D_C_LIBRARY`.
+- The browser WebGPU viewer uploads one texture for all items that draw the
+  same image, and a material change or full sync no longer uploads it again.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.

@@ -33,6 +33,7 @@ export class X3DWebGPUView {
     this.frameGroups = new WeakMap(); this.bgGroups = new WeakMap(); this.staging = new WeakMap();
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
+    this.texCache = new Map();
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
     this.solidDash = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.solidDash, 0, new Float32Array([1, 1, 0, 0]));
@@ -123,6 +124,8 @@ export class X3DWebGPUView {
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
     this.untextured?.texBuffer.destroy();
+    for (const rec of this.texCache.values()) rec.texture.destroy();
+    this.texCache.clear();
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); }
     this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
@@ -272,9 +275,9 @@ export class X3DWebGPUView {
       const mip = t.mipmaps && [3, 4, 6, 7].includes(t.min);
       if (t.volume) {
         const sl = t.volume.slices;
-        if (!sl || !sl.some(x => x && !x.rgba && x.urls.length)) { entry.texViews[k] = this._uploadVolume(t.volume); return; }
+        if (!sl || !sl.some(x => x && !x.rgba && x.urls.length)) { entry.texViews[k] = this._sharedVolume(t.volume); return; }
         const p = Promise.all(sl.map(x => x && !x.rgba && x.urls.length ? this._decodeURL(x.urls, x.base) : x)).then(imgs => {
-          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._uploadVolume({ ...t.volume, slices: imgs }); write(); }
+          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._sharedVolume({ ...t.volume, slices: imgs }); write(); }
         }).finally(() => this.pending.delete(p));
         this.pending.add(p);
         return;
@@ -282,17 +285,17 @@ export class X3DWebGPUView {
       if (t.faces) {
         this._whenCubeFaces(t.faces, faces => {
           if (this.destroyed || entry.released) return;
-          entry.texViews[k] = this._uploadCube(faces);
+          entry.texViews[k] = this._sharedCube(faces);
           if (entry.texGroup) write();
         });
         return;
       }
-      if (t.rgba && t.width && t.height) entry.texViews[k] = this._uploadTexture(t, mip);
+      if (t.rgba && t.width && t.height) entry.texViews[k] = this._shared2D(t, mip);
       else if ((t.source === C.X3D_TEXTURE_URL || t.source === C.X3D_TEXTURE_CUBE) && t.urls.length) {
         const cube = t.source === C.X3D_TEXTURE_CUBE;
         this._whenDecoded(this._decodeURL(t.urls, t.base, cube ? { cube, generation: t.refresh } : undefined), img => {
           if (!img || this.destroyed || entry.released) return;
-          entry.texViews[k] = cube ? this._uploadImageCube(img) : this._uploadTexture(img, mip);
+          entry.texViews[k] = cube ? this._sharedImageCube(img) : this._shared2D(img, mip);
           if (cube) entry.imageCube = true;
           if (isStage(k) && img.alpha) entry.alpha = true;
           if (entry.texGroup) write();
@@ -309,7 +312,7 @@ export class X3DWebGPUView {
     entry.released = true;
     if (!entry.texBuffer) return;                 // splat and volume items own no material textures
     entry.texBuffer.destroy();
-    for (const t of entry.texViews) if (t !== this.white) t.destroy();
+    for (const t of entry.texViews) this._releaseTexture(t);
   }
   /** Resolves when every texture image started so far has been decoded. */
   async texturesReady() { while (this.pending.size) await Promise.all([...this.pending]); }
@@ -412,6 +415,7 @@ export class X3DWebGPUView {
           br._read('x3d_local_fog_data', br.b.fn.x3d_session_local_fog_at, br.session, i));
       });
     }
+    this._sweepTextures();
   }
 }
 

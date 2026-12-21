@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: The browser renderer of the render feed, its view options, what it draws as the CPU rasterizer does, and the pixel-model and scene-suite gates that compare it with that reference.
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - web.md
   - cpu-raster.md
@@ -67,6 +67,14 @@ opaque triangles round half steps up after shading and any hatch overlay.
 Blended triangles keep their unrounded source colour. For 4× readback,
 `renderToPixels` averages the four stored bytes per channel and rounds half
 steps up.
+
+### Uploads and reuse
+
+`sync()` and `render()` keep GPU resources whose inputs have not changed.
+
+| Resource | Shared or kept while |
+|---|---|
+| Material, cube and 3D textures | Every item with the same pixels and mipmap need samples one reference-counted texture. A rebuild in the same sync keeps it |
 
 ### Depth
 

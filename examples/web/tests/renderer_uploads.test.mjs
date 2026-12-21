@@ -1,0 +1,74 @@
+// What the WebGPU renderer creates and uploads, counted on a no-op device: textures
+// shared between items, and what a sync or a repeated frame leaves alone.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeDevice, standIn, page } from './harness.mjs';
+
+const { loadRuntime } = await page('x3d.js');
+const { X3DWebGPUView } = await page('x3d-webgpu.js');
+const runtime = await loadRuntime();
+
+// fakeDevice() that records textures, buffer writes and texture writes.
+function countingDevice() {
+  const device = fakeDevice(), log = { textures: [], destroyed: 0, texWrites: [], bufWrites: [] };
+  const queue = new Proxy({
+    writeTexture: (_, data) => log.texWrites.push(data.byteLength),
+    writeBuffer: (buffer, offset, data, start = 0, size) =>
+      log.bufWrites.push({ buffer, offset, bytes: size ?? data.byteLength - start }),
+  }, { get: (t, k) => t[k] ?? standIn() });
+  const counted = new Proxy({}, { get: (_, key) => {
+    if (key === 'queue') return queue;
+    if (key === 'createTexture') return d => {
+      const t = device.createTexture(d), destroy = t.destroy;
+      t.destroy = () => { log.destroyed++; destroy(); };
+      log.textures.push(t);
+      return t;
+    };
+    return device[key];
+  } });
+  log.clear = () => { log.textures.length = log.texWrites.length = log.bufWrites.length = 0; log.destroyed = 0; };
+  return { device: counted, log };
+}
+
+const scene = body => `<X3D profile='Full' version='4.1'><Scene>${body}</Scene></X3D>`;
+
+async function open(xml) {
+  const browser = runtime.createBrowser();
+  await browser.loadString(xml, 'http://localhost/', 'http://localhost/world.x3d');
+  const { device, log } = countingDevice();
+  const view = new X3DWebGPUView(device, browser, 'rgba8unorm');
+  browser.tick(0);
+  log.clear();
+  view.sync(true);
+  const render = () => view.render(standIn(), standIn(), standIn(), 64, 64);
+  const tick = t => { browser.tick(t); view.sync(); };
+  return { browser, view, log, render, tick, close: () => { view.destroy(); browser.unload(); } };
+}
+
+const PIXELS = "<PixelTexture image='2 2 4 0xff0000ff 0x00ff00ff 0x0000ffff 0xffffffff'/>";
+const textured = (x, def = 'M', texture = PIXELS) => `<Transform translation='${x} 0 0'><Shape><Appearance>
+  <Material DEF='${def}'/>${texture}</Appearance><Box/></Shape></Transform>`;
+
+test('items with the same image share one texture', async () => {
+  const s = await open(scene(textured(0, 'A') + textured(3, 'B') + textured(-3, 'C')));
+  try {
+    assert.equal(s.log.textures.length, 1, 'three items, one upload');
+    s.log.clear();
+    s.view.sync(true);
+    assert.equal(s.log.textures.length, 0, 'a full sync keeps it');
+    assert.equal(s.log.destroyed, 0);
+  } finally { s.close(); }
+});
+
+test('a material change keeps the texture', async () => {
+  const s = await open(scene(textured(0)));
+  try {
+    s.log.clear();
+    s.browser.node('M').set('diffuseColor', [1, 0, 0]);
+    s.tick(1);
+    assert.equal(s.log.textures.length, 0);
+    assert.equal(s.log.texWrites.length, 0);
+    assert.equal(s.log.destroyed, 0);
+    assert.equal(s.view.texCache.size, 1);
+  } finally { s.close(); }
+});
