@@ -48,6 +48,7 @@ export class X3DWebGPUView {
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
     this.meshes = new Map(); this.items = new Map(); this.particleMeshes = [];
     this.attached = new Map();
+    this.slotsByPass = new Map(); this.freeSlots = []; this.slotCount = 0;
     this.inverseModel = new Float32Array(16);
     this.itemCap = 0; this._ensureItemBuffer(64);
   }
@@ -69,9 +70,9 @@ export class X3DWebGPUView {
         placements.forEach((p, k) => {
           const key = `${it.id}:${k}`;
           let c = placed.get(key);
-          if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model) });
+          if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model), slotKey: c?.slotKey ?? {} });
           if (this.fitShadows && !it.splats) it.mesh.positions ??= view.browser.itemMesh(it.id, true).positions;
-          out.push({ ...it, model: c.matrix, sourceBrowser: view.browser, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
+          out.push({ ...it, slotKey: c.slotKey, model: c.matrix, sourceBrowser: view.browser, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
         });
       }
     }

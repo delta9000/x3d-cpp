@@ -1418,6 +1418,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Background animates; it used to be replaced by white before every frame.
 - In the same viewer a static EnvironmentLight is prepared once, not every
   frame.
+- In the same viewer an item entering or leaving the view no longer uploads the
+  uniforms of the items drawn after it.
 - In the same viewer a light change no longer re-reads every item's mesh,
   material and textures, a moved volume or clipped item re-reads only its
   placement, and volume voxels upload again only when they change.

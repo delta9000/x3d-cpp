@@ -78,6 +78,7 @@ steps up.
 | Volume voxel atlas | The voxels and tables are unchanged, so a style change uploads only the style tables |
 | Background panorama and projector atlases | Their images are unchanged. Once URL images are decoded a rebuild (an animated Fog or Background) has them at once |
 | EnvironmentLight index buffer, light records, specular atlas and irradiance | The lights and their images are unchanged. A generated cube map redraws them in every frame it is drawn |
+| Item uniforms | Each item keeps its slot (and one per generated cube), so culling and draw order rewrite nothing else |
 | Item meshes, materials, volumes | A light change re-reads only each item's light list; a transform only its placement, clip rectangle and world clip planes |
 
 ### Depth

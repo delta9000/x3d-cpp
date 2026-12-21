@@ -232,3 +232,23 @@ test('a generated cube map that redraws is projected again', async () => {
     assert.equal(counts.compute, first + 2);
   } finally { s.close(); }
 });
+
+test('an item leaving the frustum leaves the others\' uniforms alone', async () => {
+  const box = (def, x) => `<Transform DEF='${def}' translation='${x} 0 0'>${textured(0, `${def}m`)}</Transform>`;
+  const s = await open(scene(`<Viewpoint position='0 0 20'/>${box('A', -3)}${box('B', 0)}${box('C', 3)}`));
+  try {
+    const itemBytes = () => s.log.bufWrites.filter(w => w.buffer === s.view.itemBuf).reduce((n, w) => n + w.bytes, 0);
+    s.render();
+    const slot = itemBytes() / 3;
+    assert.ok(slot > 0);
+    s.log.clear();
+    s.browser.node('A').set('translation', [-500, 0, 0]);
+    s.tick(1);
+    s.render();
+    assert.equal(itemBytes(), 0, 'the culled item is not drawn and nothing moves slot');
+    s.browser.node('A').set('translation', [-3, 0, 0]);
+    s.tick(2);
+    s.render();
+    assert.equal(itemBytes(), slot, 'only the returning item is written');
+  } finally { s.close(); }
+});

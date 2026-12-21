@@ -134,8 +134,34 @@ export const frameMethods = {
     this._uploadChanged(target);
   },
 
+  // Uniform slots belong to an item, not to its place in the draw order, so
+  // culling or a changed order rewrites nothing else. A generated cube draws the
+  // same items at its own height and keeps a second set, shared by its six faces.
+  _itemSlot(pass, it) {
+    let slots = this.slotsByPass.get(pass);
+    if (!slots) this.slotsByPass.set(pass, slots = new Map());
+    const key = it.slotKey ?? it.id;
+    let slot = slots.get(key);
+    if (slot === undefined) slots.set(key, slot = this.freeSlots.pop() ?? this.slotCount++);
+    return slot;
+  },
+
+  // Return the slots of removed items and cubes, then size the buffer for every
+  // item in every set before any pass binds it.
+  _reserveItemSlots(items) {
+    const live = new Set(items.map(it => it.slotKey ?? it.id));
+    const passes = new Set([0, ...this.cubes.map(c => c.target)]);
+    for (const [pass, slots] of this.slotsByPass) {
+      for (const [key, slot] of slots) if (!passes.has(pass) || !live.has(key)) {
+        this.freeSlots.push(slot);
+        slots.delete(key);
+      }
+      if (!passes.has(pass)) this.slotsByPass.delete(pass);
+    }
+    this._ensureItemBuffer(items.length * passes.size);
+  },
+
   _writeItem(slot, it, height, blend) {
-    // A slot follows draw order, which can change with blending, layers and captures.
     // sync replaces the material snapshot, model or mesh when its inputs change.
     const cached = this.itemSlots[slot] ??= {
       f: new Float32Array(this.itemData, slot * ITEM_BYTES, ITEM_BYTES / 4),
@@ -197,7 +223,7 @@ export const frameMethods = {
     this.retiredCaptures.length = 0;
     for (const r of this.frameResources) r.destroy();
     this.frameResources.length = 0;
-    const used = { items: 0, lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, textures: 0, params: 0 };
+    const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, textures: 0, params: 0 };
     const items = [...this.items.values(), ...this._attachedItems()], main = items.filter(it => !it.target);
     this._writeLightIndices(items);
     const layers = [];
@@ -234,8 +260,7 @@ export const frameMethods = {
       captures.push({ desc: cube, layer, items: layer.items.filter(it => !cube.users.has(it.id)), cameras,
         w: side(cube.size), h: side(cube.size) });
     }
-    this._ensureItemBuffer(layers.reduce((n, L) => n + L.items.length, 0) +
-      captures.reduce((n, c) => n + c.items.length * c.cameras.length, 0));
+    this._reserveItemSlots(items);
 
     const mipmaps = new Set();
     if (captures.length) for (const it of items) for (const t of it.tex.texSlots)
@@ -252,7 +277,8 @@ export const frameMethods = {
         mul(this._projection.call({ camera }, c.w / c.h), camera.view)), c.w, c.h);
       for (const [face, camera] of cameras.entries()) {
         // All six faces of a generated cube share one eye and splat order.
-        const layer = { ...c.layer, items: c.items, boundsItems: c.layer.items, camera, region, splatTarget: desc.target, masks, face };
+        const layer = { ...c.layer, items: c.items, boundsItems: c.layer.items, camera, region, splatTarget: desc.target, masks, face,
+          slotPass: cube ? desc.target : 0 };
         this._drawLayers(encoder, [layer], color, depth, c.w, c.h, undefined, used, true, cube ? sky : [0, 0, 0, 0]);
         this._storeCapture(encoder, target.output, face, color, depth, camera, cube ? 3 : desc.depth_map ? 0 : desc.color_depth, used);
       }
@@ -268,7 +294,6 @@ export const frameMethods = {
     if (cubes.length && this.environmentLights.some(e => e.diffuse?.target || e.specular?.target))
       this._prepareEnvironment(encoder);
     this._drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, false, sky);
-    this.itemSlots.length = used.items;
     for (const [key, r] of this.splatPool) if (!used.splats.has(key)) {
       r.destroy();
       this.splatPool.delete(key);
@@ -350,12 +375,7 @@ export const frameMethods = {
       // Expand sprites with the colour camera's right and up axes.
       const draws = [];
       const fitShadows = this.lights.some(shadowEnabled);
-      // Upload each contiguous run of changed slots in one queue operation.
-      let start = used.items;
-      const flush = end => {
-        if (start < end) this.device.queue.writeBuffer(this.itemBuf, start * ITEM_BYTES, this.itemData,
-          start * ITEM_BYTES, (end - start) * ITEM_BYTES);
-      };
+      const changed = [];
       for (let i = 0; i < opaque.length + blended.length; i++) {
         const blend = i >= opaque.length;  // partition on the template, before expanding particles
         let it = blend ? blended[i - opaque.length] : opaque[i];
@@ -373,18 +393,21 @@ export const frameMethods = {
         }
         const samplesCapture = !!it.tex.bindCaptures && it.tex.texSlots.some(t => this.images.has(t?.target));
         const texGroup = samplesCapture ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
-        const slot = used.items++;
-        if (!this._writeItem(slot, it, h, blend)) {
-          flush(slot);
-          start = slot + 1;
-        }
+        const slot = this._itemSlot(L.slotPass ?? 0, it);
+        if (this._writeItem(slot, it, h, blend)) changed.push(slot);
         // Interpolate image cube directions, specular highlights and fog
         // from unsnapped vertices, as Rasterizer::rasterTriangle does.
         const preciseSurface = (it.backMaterial || it.material.hatched) &&
           (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
         draws.push({ it, blend, slot, texGroup, region: inView ? r : null, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
       }
-      flush(used.items);
+      // Upload each contiguous run of changed slots in one queue operation.
+      changed.sort((a, b) => a - b);
+      for (let i = 0, first = 0; i < changed.length; i++) if (changed[i + 1] !== changed[i] + 1) {
+        const offset = changed[first] * ITEM_BYTES;
+        this.device.queue.writeBuffer(this.itemBuf, offset, this.itemData, offset, (changed[i] + 1) * ITEM_BYTES - offset);
+        first = i + 1;
+      }
       step.lighting = this._lighting(draws, L, view, cameraToWorld, used);
       const groups = new Map();
       for (const draw of draws) {
