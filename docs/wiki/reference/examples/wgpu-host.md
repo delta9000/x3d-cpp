@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - index.md
   - webgpu.md
@@ -253,6 +253,13 @@ Only reuse them after every consumer, including any frame replay, finishes.
   paths, a leading `//` and any `:`, `?`, `%` or backslash in the path
   before the fragment. Data URLs remain supported. The resolver refuses
   `X3D_RESOURCE_SCRIPT` unless `allow_script_resources` is set.
+- `LoadOptions::extensions` loads the SDK's extension nodes; the library
+  must have `X3D_FEATURE_EXTENSIONS`. Submit [room and device
+  input](../c-api/sessions.md#room-and-device-input) through `Session::raw`.
+- `LoadOptions::adapt` rewrites document bytes before they are parsed, for
+  [private geometry syntax](../c-api/render-feed.md#host-document-adaptation).
+  It receives the scene file, then each Inline and EXTERNPROTO file with its
+  URL, during the load and later ticks. An error from it fails that document.
 - Borrow `doc.as_ptr()` for `x3d_session_check_anchor_world`, then drop the
   document or consume it with `unsafe doc.start(size, x3d_session_options { .. })`.
   Set `interactive`, `scripts`, the Anchor candidate callback and user data

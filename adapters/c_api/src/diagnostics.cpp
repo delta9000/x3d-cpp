@@ -1,6 +1,8 @@
-// Typed resource-load reports from a session: Inline loads and Anchor
-// #Viewpoint misses (x3d_resource_diagnostics).
+// Reports from a session: Inline loads and Anchor #Viewpoint misses
+// (x3d_resource_diagnostics), and ROUTE binding (x3d_diagnostics).
 #include "c_api_internal.hpp"
+
+#include "RouteDiagnostics.hpp"
 
 using namespace x3d::c_api;
 using Reason = runtime::extract::ResourceDiagnostic::Reason;
@@ -57,6 +59,25 @@ x3d_status x3d_session_anchor_diagnostics(const x3d_session *pointer, x3d_resour
     for (const auto &diagnostic : session.runtime->anchorDiagnostics())
       list->entries.push_back({diagnostic, {}});
     result = list.release();
+  });
+}
+
+x3d_status x3d_session_route_report(const x3d_session *pointer, size_t *bound,
+                                    x3d_diagnostics **rejected) {
+  return boundary([&] {
+    if (bound) *bound = 0;
+    if (rejected) *rejected = nullptr;
+    require(bound || rejected, X3D_ERR_ARGUMENT, "a route report needs an output");
+    const auto &session = *checkedSession(pointer).runtime;
+    const auto &routes = session.routes();
+    if (rejected) {
+      auto list = std::make_unique<x3d_diagnostics>();
+      for (const auto &error : routes.rejected)
+        list->entries.push_back({X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR,
+                                 runtime::routeErrorMessage(session.scene(), error)});
+      *rejected = list.release();
+    }
+    if (bound) *bound = routes.routesAdded;
   });
 }
 

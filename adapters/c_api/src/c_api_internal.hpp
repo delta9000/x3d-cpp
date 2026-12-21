@@ -28,6 +28,7 @@
 #include <vector>
 
 namespace x3d::runtime { class SoundSystem; }
+namespace x3d::runtime::ext { class CaveInputSystem; }
 
 namespace sdk = x3d::sdk;
 namespace runtime = x3d::runtime;
@@ -135,6 +136,7 @@ struct x3d_session {
   // session's resource handler, else the local file system.
   runtime::extract::AssetResolver worldAssets;
   std::shared_ptr<runtime::SoundSystem> sound;
+  std::shared_ptr<runtime::ext::CaveInputSystem> room; // set with x3d_load_options.extensions
   // How much of each Script's log x3d_session_script_log has returned.
   std::unordered_map<const sdk::X3DNode *, std::size_t> scriptLogRead;
   // Destroy the native observer before its captured session state.
@@ -362,6 +364,8 @@ void enableAudio(x3d_session &session, sdk::SessionOptions &options,
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options *opts);
 void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
                                const x3d_session_options *opts);
+/// Attach the room and tracked-device input of a document loaded with extensions.
+void installRoomInput(x3d_session &session);
 /// The Script engine this build links (QuickJS or Duktape), or null.
 std::shared_ptr<runtime::ScriptEngine> makeScriptEngine();
 

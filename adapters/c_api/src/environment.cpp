@@ -44,6 +44,13 @@ struct x3d_environment_lights {
 
 namespace {
 
+void copyBounds(x3d_bounds &out, const runtime::Aabb &box) {
+  out.empty = box.empty ? 1 : 0;
+  if (box.empty) return;
+  copy3(out.min, box.min);
+  copy3(out.max, box.max);
+}
+
 std::vector<float> flattenColors(const std::vector<x3d::core::SFColor> &colors) {
   std::vector<float> out;
   out.reserve(colors.size() * 3);
@@ -208,11 +215,16 @@ x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) 
 x3d_status x3d_session_bounds(const x3d_session *pointer, x3d_bounds *out) {
   return boundary([&] {
     auto &result = output(out);
-    const auto box = checkedSession(pointer).runtime->extractor().sceneWorldBounds();
-    result.empty = box.empty ? 1 : 0;
-    if (box.empty) return;
-    copy3(result.min, box.min);
-    copy3(result.max, box.max);
+    copyBounds(result, checkedSession(pointer).runtime->extractor().sceneWorldBounds());
+  });
+}
+
+x3d_status x3d_session_visible_bounds(const x3d_session *pointer, x3d_bounds *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    requireIdle(session);
+    copyBounds(result, session.runtime->context().visibleSceneBounds());
   });
 }
 

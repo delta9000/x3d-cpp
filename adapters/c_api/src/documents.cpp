@@ -338,6 +338,24 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
   });
 }
 
+x3d_status x3d_doc_meta_count(const x3d_doc *pointer, size_t *out) {
+  return boundary([&] {
+    auto &count = output(out);
+    count = required(pointer).doc().head.meta.size();
+  });
+}
+
+x3d_status x3d_doc_meta_at(const x3d_doc *pointer, size_t index, x3d_meta_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &meta = required(pointer).doc().head.meta;
+    require(index < meta.size(), X3D_ERR_NOT_FOUND, "meta index is out of range");
+    const auto &m = meta[index];
+    result = {viewOf(m.name),      viewOf(m.content), viewOf(m.dir),
+              viewOf(m.httpEquiv), viewOf(m.lang),    viewOf(m.scheme)};
+  });
+}
+
 x3d_status x3d_diagnostics_count(const x3d_diagnostics *diagnostics, size_t *out) {
   return boundary([&] {
     auto &count = output(out);

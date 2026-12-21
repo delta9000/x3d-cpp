@@ -2,9 +2,10 @@
 title: Room and device input
 summary: "The opt-in physical-room and tracked-device sensor nodes: interfaces, coordinate and lifecycle contract, host submission, RoomGroup placement and the portable fallback."
 tags: [subsystem, ext, sensors, tracking]
-updated: 2026-12-02
+updated: 2026-12-21
 related:
   - ext-firewall.md
+  - ../c-api/sessions.md
   - ../../explanation/decisions/0068-room-frame-sensor-composition.md
 ---
 
@@ -172,6 +173,10 @@ for (const auto &warning : caveInput->warnings()) {
     report(warning.message);
 }
 ```
+
+A C host loads the document with `x3d_load_options.extensions`, which also
+installs the input system, and submits the same snapshot with
+[`x3d_session_submit_room_frame`](../c-api/sessions.md#room-and-device-input).
 
 - `toX3dMatrix` and the pose conversions above belong to the host.
 - Mat4 uses column-major storage, `m[column*4 + row]`.

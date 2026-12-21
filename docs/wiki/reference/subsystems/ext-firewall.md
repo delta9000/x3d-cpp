@@ -2,7 +2,7 @@
 title: Ext firewall
 summary: The ext firewall isolates binary-mesh, STL, ExternalGeometry, and physical room/device input code behind a quarantined directory, a one-way dependency, and an opt-in CMake flag, so core stays free of nonstandard nodes and transforms.
 tags: [subsystem, ext-firewall, binary, stl, external-geometry, externproto, cave]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0001-ext-firewall.md
@@ -159,6 +159,9 @@ asset loaders, and a session without an `external_geometry` handler uses
 `makeExternalGeometryResolver()` with the session's resource handler or
 local files. Without the flag, `extensions` returns `X3D_ERR_UNSUPPORTED`
 and no ext header is compiled. See [C API](../c-api/render-feed.md#external-geometry).
+A session made from such a document has the
+[room and device input](room-and-device-input.md) system installed, fed by
+`x3d_session_submit_room_frame`.
 
 The same declaration can carry a host key for a private geometry format.
 [Host document adaptation](../c-api/render-feed.md#host-document-adaptation)
@@ -205,6 +208,7 @@ layer are documented in [Room and device input](room-and-device-input.md).
 - `mise run ci` depends on it, and the GitHub `variants` job runs the same steps.
 
 - `x3d_c_api_doctest_c_api_feed_external` in the ext preset exercises a host XML adapter, EXTERNPROTO and Inline provenance, pending mesh buffers and the built-in STL reader.
+- `x3d_c_api_doctest_c_api_room` drives a RoomGroup and a tracked wand through `x3d_session_submit_room_frame` and checks the room diagnostics and struct validation.
 - `x3d_ext_stl_reader` (`runtime/ext/tests/stl_reader_test.cpp`) — binary STL layout, attributes, AABB, and malformed-input handling.
 - `x3d_ext_external_geometry_node` (`runtime/ext/tests/external_geometry_node_test.cpp`) — `ExternalGeometry` defaults, accessors, reflection table, and DEF/USE inheritance.
 - `x3d_ext_external_geometry_roundtrip` (`runtime/ext/tests/external_geometry_roundtrip_test.cpp`) — EXTERNPROTO expansion with `install()`, `expandedSources`, XML round-trip without a raw `<ExternalGeometry>` element, graceful degradation without `install()`, and URN delegation.

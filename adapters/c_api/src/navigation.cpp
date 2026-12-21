@@ -178,6 +178,18 @@ x3d_status x3d_session_set_view_offset(x3d_session *pointer, const float *matrix
   });
 }
 
+x3d_status x3d_session_set_viewer_pose(x3d_session *pointer, const float *matrix16) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    auto &ctx = session.runtime->context();
+    if (!matrix16) return ctx.clearViewerWorldPose();
+    runtime::Mat4 pose;
+    std::copy_n(matrix16, pose.m.size(), pose.m.begin());
+    require(ctx.setViewerWorldPose(pose), X3D_ERR_ARGUMENT, "viewer pose must be finite and rigid");
+  });
+}
+
 x3d_status x3d_session_set_nav_mode(x3d_session *pointer, x3d_nav_mode mode) {
   return boundary([&] {
     auto &nav = navigationOf(checkedSession(pointer));

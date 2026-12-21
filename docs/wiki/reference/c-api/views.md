@@ -2,7 +2,7 @@
 title: "C API: views and visibility"
 summary: "Register host views, extract and pick per view, read per-placement visibility masks, and build reverse-Z, off-axis and fitted cameras through the C ABI."
 tags: [reference, c-api, sdk, rendering]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - index.md
   - render-feed.md
@@ -91,7 +91,10 @@ an infinite far plane when `far_limited` is zero. Orthographic projection
 preserves the extent centre and requires `far_plane > near_plane`.
 
 `x3d_session_bounds` returns the union of the last extraction's world
-placement boxes (`sceneWorldBounds`). `x3d_fit_camera` builds a perspective
+placement boxes (`sceneWorldBounds`). `x3d_session_visible_bounds` returns the
+box of the geometry the last tick left visible (`visibleSceneBounds`): it
+follows Switch, LOD and `visible`, ignores the camera, walks the scene on each
+call and needs no extraction. Both set `empty` when nothing is there. `x3d_fit_camera` builds a perspective
 camera that frames an `x3d_bounds` from a direction (`fitCamera`), for hosts
 with no bound Viewpoint; `x3d_fit_clip_planes` sets a camera's near and far
 planes around a box (`fitClipPlanes`). Bounds that are not finite or have

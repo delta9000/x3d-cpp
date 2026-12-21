@@ -81,6 +81,9 @@ unsafe extern "C" fn glyph(
     m.v1 = m.v0 + 1. / 8.;
     X3D_GLYPH_READY
 }
+/// Rewrites the bytes of one document before it is parsed. See [`LoadOptions::adapt`].
+pub type Adapt = Box<dyn Fn(&str, Vec<u8>) -> Result<Vec<u8>>>;
+
 // A session can request Inline, EXTERNPROTO, glTF and Script bytes while
 // loading or ticking. It copies the returned buffer before the next call.
 #[derive(Default)]
@@ -90,6 +93,14 @@ pub struct LoadOptions<'a> {
     pub strict_urls: bool,
     pub allow_script_resources: bool,
     pub cancel: *const x3d_cancel,
+    /// Load the SDK's extension nodes: ExternalGeometry and the room and
+    /// device sensors. The library must have X3D_FEATURE_EXTENSIONS.
+    pub extensions: bool,
+    /// Called with each document's path or URL and bytes: the scene file, then
+    /// every Inline (glTF included) and EXTERNPROTO file, during the load and
+    /// later ticks. Return bytes it does not handle unchanged. An error fails
+    /// that document. It must not call into the session.
+    pub adapt: Option<Adapt>,
 }
 
 const LIMIT: u64 = 256 << 20;
@@ -112,6 +123,7 @@ pub struct Resources {
     directory: PathBuf,
     strict_urls: bool,
     allow_script_resources: bool,
+    adapt: Option<Adapt>,
     last: RefCell<Vec<u8>>,
 }
 impl Resources {
@@ -150,9 +162,20 @@ unsafe extern "C" fn resource(
     let Ok(url) = unsafe { CStr::from_ptr(url) }.to_str() else {
         return X3D_RESOURCE_FAILED;
     };
-    let Some(bytes) = resources.read(Path::new(""), url) else {
+    let Some(mut bytes) = resources.read(Path::new(""), url) else {
         return X3D_RESOURCE_FAILED;
     };
+    if let Some(adapt) = &resources.adapt
+        && matches!(kind, X3D_RESOURCE_INLINE | X3D_RESOURCE_EXTERNPROTO)
+    {
+        bytes = match adapt(url, bytes) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("{url}: {error:#}");
+                return X3D_RESOURCE_FAILED;
+            }
+        };
+    }
     let mut last = resources.last.borrow_mut();
     *last = bytes;
     unsafe {
@@ -346,7 +369,10 @@ impl Document {
             root.is_dir() && path.starts_with(&root),
             "scene outside content root"
         );
-        let bytes = read_file(&path)?;
+        let mut bytes = read_file(&path)?;
+        if let Some(adapt) = &options.adapt {
+            bytes = adapt(&path.to_string_lossy(), bytes)?;
+        }
         let base = CString::new(directory.as_os_str().as_encoded_bytes())?;
         let url = CString::new(path.as_os_str().as_encoded_bytes())?;
         let fit = !bytes
@@ -357,6 +383,7 @@ impl Document {
             directory,
             strict_urls: options.strict_urls,
             allow_script_resources: options.allow_script_resources,
+            adapt: options.adapt,
             last: Default::default(),
         });
         unsafe {
@@ -371,6 +398,7 @@ impl Document {
                 resource_handler: Some(resource),
                 resource_user: ptr::from_ref(&*resources).cast_mut().cast(),
                 cancel: options.cancel,
+                extensions: options.extensions.into(),
                 ..Default::default()
             };
             let doc = out(|p| {
@@ -699,6 +727,88 @@ mod tests {
                 assert_eq!(
                     read(c"MoonA", c"translation")? != [0.; 3],
                     scripts && external
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn adapts_every_document() -> Result<()> {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let load = |refuse: &'static str| -> Result<Rc<Session>> {
+            let seen = seen.clone();
+            seen.borrow_mut().clear();
+            let adapt = move |url: &str, bytes: Vec<u8>| {
+                let name = url.rsplit('/').next().unwrap().to_owned();
+                seen.borrow_mut().push(name.clone());
+                ensure!(name != refuse, "refused");
+                Ok(String::from_utf8(bytes)?
+                    .replace("<Scene>", "<Scene><Group DEF='Added'/>")
+                    .into_bytes())
+            };
+            let options = LoadOptions {
+                adapt: Some(Box::new(adapt)),
+                ..Default::default()
+            };
+            unsafe {
+                let session = Document::parse(Path::new("tests/swap.x3d"), options)?
+                    .start([64, 32], Default::default())?;
+                check(x3d_session_tick(session.raw, 0.))?;
+                out(|p| x3d_session_find_def(session.raw, c"Added".as_ptr(), p))?;
+                Ok(session)
+            }
+        };
+        let bounds = |s: &Session| out(|p| unsafe { x3d_session_visible_bounds(s.raw, p) });
+        let all = load("")?;
+        assert_eq!(seen.borrow()[0], "swap.x3d");
+        assert!(seen.borrow().iter().any(|name| name == "swap-box.x3d"));
+        assert_eq!(bounds(&all)?.min[0], -1.);
+        // A refused Inline is a failed load, not a failed scene: the cone stays.
+        assert_eq!(bounds(&*load("swap-box.x3d")?)?.min[0], 0.5);
+        assert!(load("swap.x3d").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn extensions_take_room_frames() -> Result<()> {
+        unsafe {
+            let mut info = x3d_build_info {
+                struct_size: size_of::<x3d_build_info>() as _,
+                ..Default::default()
+            };
+            check(x3d_get_build_info(&mut info))?;
+            let parse = |extensions| {
+                Document::parse(
+                    Path::new("tests/swap-box.x3d"),
+                    LoadOptions {
+                        extensions,
+                        ..Default::default()
+                    },
+                )
+            };
+            if info.features & X3D_FEATURE_EXTENSIONS as x3d_feature == 0 {
+                assert!(parse(true).is_err());
+                return Ok(());
+            }
+            let head = x3d_room_device {
+                struct_size: size_of::<x3d_room_device>() as _,
+                name: c"HEAD".as_ptr(),
+                valid: 1,
+                ..Default::default()
+            };
+            let frame = x3d_room_frame {
+                struct_size: size_of::<x3d_room_frame>() as _,
+                valid: 1,
+                room_from_world: Mat4::IDENTITY.to_cols_array(),
+                devices: &head,
+                device_count: 1,
+            };
+            for extensions in [false, true] {
+                let s = parse(extensions)?.start([64, 32], Default::default())?;
+                assert_eq!(
+                    x3d_session_submit_room_frame(s.raw, &frame) == X3D_OK as x3d_status,
+                    extensions
                 );
             }
         }
