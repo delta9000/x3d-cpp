@@ -53,7 +53,7 @@ operations, and adds no scene rule to the adapter.
 
 | Capability | C entry | Runtime call |
 |---|---|---|
-| Walk | `x3d_session_child_count`, `x3d_session_child` over a node field or the roots | Reflected, author and PROTO interface node fields |
+| Walk | `x3d_session_child_count`, `x3d_session_child_at` over a node field or the roots | Reflected, author and PROTO interface node fields |
 | Create | `x3d_session_create_nodes` parses X3D text (any encoding) into detached nodes; the text's PROTO interfaces, ROUTEs and author fields join the session, and its DEF names stay local to it | `codec::parseSceneText`, the parser behind `createX3DFromString` |
 | Place and remove | `x3d_session_insert`, `x3d_session_remove` on a node slot or the roots | `writeField` with node values, `addRootNode`, `removeRootNode` |
 | ROUTEs | `x3d_session_add_route`, `x3d_session_remove_route` | `routeEndpoint` (the SAI `addRoute` rules), `addRoute`, `removeRoute` |
@@ -69,7 +69,7 @@ Further rules:
 3. An edit changes the scene when it is made, so a refusal is reported by the
    call that asked. Derived state settles at the next tick, and the delta that
    follows it carries the added and removed placements.
-4. The document edit calls stay. `x3d_doc_child` and `x3d_session_child` share
+4. The document edit calls stay. `x3d_doc_child_at` and `x3d_session_child_at` share
    argument order and index rules, and `x3d_doc_insert` and
    `x3d_session_insert` likewise.
 5. Session edits are not written back to a document. A host that saves its

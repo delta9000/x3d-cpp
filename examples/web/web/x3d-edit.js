@@ -29,22 +29,7 @@ export class X3DEditDocument {
   /** Parse `text` the way `browser.loadString` does, fetching EXTERNPROTO
    *  declarations relative to `baseURL` through the browser's resource cache. */
   static async load(browser, text, baseURL = browser.baseURL) {
-    const b = browser.b, M = browser.M;
-    for (let attempt = 0; ; attempt++) {
-      const doc = b.scoped(a => {
-        const bytes = M.lengthBytesUTF8(text), src = a.bytes(bytes + 1);
-        M.stringToUTF8(text, src, bytes + 1);
-        const out = a.out();
-        const st = b.fn.x3d_doc_load_memory_with_resources(src, bytes, C.X3D_ENCODING_AUTO, a.str(baseURL),
-          browser._resourceFn, 0, out);
-        if (st === C.X3D_PENDING) return 0;
-        browser._check(st);
-        return b.u32(out);
-      });
-      if (doc) return new X3DEditDocument(browser, doc);
-      if (attempt > 32) throw new X3DError(C.X3D_PENDING, 'EXTERNPROTO declarations never arrived');
-      await browser.resourcesSettled();
-    }
+    return new X3DEditDocument(browser, await browser._loadDocument(text, baseURL));
   }
 
   constructor(browser, doc) { this.b = browser.b; this.M = browser.M; this.doc = doc; }
@@ -54,6 +39,11 @@ export class X3DEditDocument {
     if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()));
   }
   _call(name, ...args) { this._check(this.b.fn[name](this.doc, ...args)); }
+  _read(struct, name, ...args) {
+    const [status, value] = this.b.fill(struct, this.b.fn[name], this.doc, ...args);
+    this._check(status);
+    return value;
+  }
   _node(f) { return this.b.scoped(a => { const out = a.out(); f(a, out); return this.b.u32(out); }); }
   _buffer(f) {
     return this.b.scoped(a => {
@@ -83,12 +73,8 @@ export class X3DEditDocument {
   /** {type, def, protoInstance, inScene} */
   info(node) {
     const b = this.b;
-    return b.scoped(a => {
-      const out = a.struct('x3d_doc_node_info');
-      this._call('x3d_doc_node_describe', node, out);
-      const o = b.read('x3d_doc_node_info', out);
-      return { type: b.xstr(o.type), def: b.xstr(o.def), protoInstance: !!o.proto_instance, inScene: !!o.in_scene };
-    });
+    const o = this._read('x3d_doc_node_info', 'x3d_doc_node_describe', node);
+    return { type: b.xstr(o.type), def: b.xstr(o.def), protoInstance: !!o.proto_instance, inScene: !!o.in_scene };
   }
   /** Bind a DEF name; '' removes it. */
   setDEF(node, name) { this.b.scoped(a => this._call('x3d_doc_set_def', node, a.str(name))); }
@@ -100,10 +86,9 @@ export class X3DEditDocument {
     return b.scoped(a => {
       const out = a.out();
       this._call('x3d_doc_field_count', node, out);
-      const n = b.u32(out), d = a.struct('x3d_field_desc'), list = [];
+      const n = b.u32(out), list = [];
       for (let i = 0; i < n; i++) {
-        this._call('x3d_doc_field_desc', node, i, d);
-        const o = b.read('x3d_field_desc', d), type = TYPE_NAMES[o.type] || 'unsupported';
+        const o = this._read('x3d_field_desc', 'x3d_doc_field_at', node, i), type = TYPE_NAMES[o.type] || 'unsupported';
         list.push({ name: b.str(o.name), type, access: ACCESS[o.access], nodes: type === 'SFNode' || type === 'MFNode' });
       }
       return list;
@@ -128,7 +113,7 @@ export class X3DEditDocument {
       const out = a.out(), name = a.str(field);
       this._call('x3d_doc_child_count', parent, name, out);
       const n = b.u32(out), list = [];
-      for (let i = 0; i < n; i++) { this._call('x3d_doc_child', parent, name, i, out); list.push(b.u32(out)); }
+      for (let i = 0; i < n; i++) { this._call('x3d_doc_child_at', parent, name, i, out); list.push(b.u32(out)); }
       return list;
     });
   }
@@ -144,10 +129,9 @@ export class X3DEditDocument {
     return b.scoped(a => {
       const out = a.out();
       this._call('x3d_doc_route_count', out);
-      const n = b.u32(out), r = a.struct('x3d_route_info'), list = [];
+      const n = b.u32(out), list = [];
       for (let i = 0; i < n; i++) {
-        this._call('x3d_doc_route', i, r);
-        const o = b.read('x3d_route_info', r);
+        const o = this._read('x3d_route_info', 'x3d_doc_route_at', i);
         list.push({ fromNode: b.xstr(o.from_node), fromField: b.xstr(o.from_field), toNode: b.xstr(o.to_node), toField: b.xstr(o.to_field) });
       }
       return list;
@@ -168,10 +152,10 @@ export class X3DEditDocument {
       const list = b.u32(out);
       try {
         this._check(b.fn.x3d_diagnostics_count(list, out));
-        const n = b.u32(out), d = a.struct('x3d_diagnostic'), items = [];
+        const n = b.u32(out), items = [];
         for (let i = 0; i < n; i++) {
-          this._check(b.fn.x3d_diagnostics_get(list, i, d));
-          const o = b.read('x3d_diagnostic', d);
+          const [status, o] = b.fill('x3d_diagnostic', b.fn.x3d_diagnostics_at, list, i);
+          this._check(status);
           items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_ERROR ? 'error' : 'warning',
             category: CATEGORIES[o.category] || 'other', message: b.str(o.message) });
         }

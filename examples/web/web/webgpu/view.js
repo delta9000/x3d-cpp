@@ -1,4 +1,4 @@
-import { C } from '../x3d_c.js';
+import { C, STRUCTS } from '../x3d_c.js';
 import { ENV_BYTES, SLOTS, TEX_BYTES, TEXS_BYTES } from './layout.js';
 import { mul, mul32, invert } from './math.js';
 import { sharedPipelines, pipelineMethods } from './pipelines.js';
@@ -151,13 +151,14 @@ export class X3DWebGPUView {
   }
 
   // §34.4: the feed lists left before right. Texture.hpp CubeFace and the shaders use right before left.
-  _cubeFaces(t, td, stage) {
-    const { b, M } = this.browser, n = t.width * t.height * 4;
+  // `stage(k)` reads face k of a cube given as six textures.
+  _cubeFaces(t, stage) {
+    const { M } = this.browser, n = t.width * t.height * 4;
     return [0, 1, 3, 2, 4, 5].map(k => {
       if (t.depth === 6 && t.rgba && n)
         return { width: t.width, height: t.height, mag: t.mag_filter, rgba: M.HEAPU8.slice(t.rgba + n * k, t.rgba + n * (k + 1)) };
-      if (k >= t.stage_count || stage(k) !== C.X3D_OK) return null;
-      const face = b.read('x3d_texture_data', td);
+      const face = k < t.stage_count ? stage(k) : null;
+      if (!face) return null;
       return face.rgba || face.source === C.X3D_TEXTURE_URL ? this._textureImage(face) : null;
     });
   }
@@ -169,20 +170,20 @@ export class X3DWebGPUView {
       br._check(b.fn.x3d_session_item_material(br.session, id, out));
       const mp = b.u32(out);
       try {
-        const md = a.struct('x3d_material_data'); br._check(b.fn.x3d_material_view(mp, md));
-        const m = b.read('x3d_material_data', md), td = a.struct('x3d_texture_data'), list = [];
+        const m = br._read('x3d_material_data', b.fn.x3d_material_view, mp), list = [];
         for (let i = 0; i < m.texture_count; i++) {
-          br._check(b.fn.x3d_material_texture(mp, i, td));
-          const t = b.read('x3d_texture_data', td), n = t.width * t.height * 4;
+          const t = br._read('x3d_texture_data', b.fn.x3d_material_texture_at, mp, i), n = t.width * t.height * 4;
+          const stage = k => b.fill('x3d_texture_data', b.fn.x3d_material_texture_stage_at, mp, i, k)[1];
           const faces = t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count)
-            ? this._cubeFaces(t, td, k => b.fn.x3d_material_texture_stage(mp, i, k, td)) : null;
+            ? this._cubeFaces(t, stage) : null;
           let volume = null;
           if (t.source === C.X3D_TEXTURE_3D) {
             if (t.rgba && n && t.depth >= 1) volume = { width: t.width, height: t.height, depth: t.depth, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * t.depth) };
             else {
-              const sd = a.struct('x3d_texture_data'), slices = [];
-              for (let k = 0; k < t.stage_count; k++)
-                slices.push(b.fn.x3d_material_texture_stage(mp, i, k, sd) === C.X3D_OK ? this._textureImage(b.read('x3d_texture_data', sd)) : null);
+              const slices = Array.from({ length: t.stage_count }, (_, k) => {
+                const slice = stage(k);
+                return slice && this._textureImage(slice);
+              });
               if (slices.length) volume = { slices };
             }
             if (volume) volume.repeat = [t.repeat_s, t.repeat_t, t.repeat_r];
@@ -196,15 +197,13 @@ export class X3DWebGPUView {
             aniso: t.anisotropic_degree || 1, mode: b.str(t.multi_mode), sourceArg: b.str(t.multi_source),
             func: b.str(t.multi_function), factor: [...t.multi_color, t.multi_alpha] });
         }
-        const box = a.bytes(4); b.fn.x3d_material_volume_box_default(mp, box);
         let backMaterial = null;
         if (includeBack && m.has_back_material && m.back_material_constraint_met) {
           // Compatible materials share the same effective texture inputs.
           br._check(b.fn.x3d_material_back(mp, out));
-          br._check(b.fn.x3d_material_view(b.u32(out), md));
-          backMaterial = b.read('x3d_material_data', md);
+          backMaterial = br._read('x3d_material_data', b.fn.x3d_material_view, b.u32(out));
         }
-        return { material: m, backMaterial, list, boxDefault: !!M.HEAPU8[box] };
+        return { material: m, backMaterial, list, boxDefault: !!m.volume_box_default };
       } finally { b.fn.x3d_material_free(mp); }
     });
   }
@@ -255,8 +254,8 @@ export class X3DWebGPUView {
         const g = (i, fb) => i < t.genParams.length ? t.genParams[i] : fb;
         if (t.genMode === 8 || t.genMode === 9) { f.set([g(0, 1), g(1, 1), g(2, 1), g(3, 0), g(4, 0), g(5, 0)], o + 24); }
         else if (t.genMode === 10 || t.genMode === 11) { f.set([g(0, 1), g(1, 0), g(2, 0), g(3, 0)], o + 24); }
-        for (let r = 0; r < 3; r++) f.set(t.genXform.slice(r * 3, r * 3 + 3), o + 32 + r * 4);
-        for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) f[o + 44 + c * 4 + r] = t.m3d[r * 4 + c];
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) f[o + 32 + r * 4 + c] = t.genXform[c * 3 + r];
+        f.set(t.m3d, o + 44);
         if (tex.faces) tex.faces.forEach((fc, i) => f.set(fc, o + 60 + i * 4));
         if (tex.volume) { f.set(tex.volume, o + 60); f.set([...t.volume.repeat.map(Number), t.mag === 3 || t.mag === 4 ? 1 : 0], o + 64); }
       });
@@ -319,7 +318,7 @@ export class X3DWebGPUView {
   setHostCamera(camera) {
     const br = this.browser, b = br.b;
     if (!camera) {
-      br._check(b.fn.x3d_session_set_view_volumes(br.session, 0, 0));
+      br._check(b.fn.x3d_session_set_views(br.session, 0, 0));
       this.hostCamera = null;
       return;
     }
@@ -329,18 +328,16 @@ export class X3DWebGPUView {
       throw new TypeError('expected two finite 4x4 matrices');
     const pose = invert(view);
     b.scoped(a => {
-      const clip = a.bytes(64), size = a.bytes(8), eye = a.bytes(24);
-      br.M.HEAPF32.set(mul32(projection, view), clip >> 2);
-      br.M.HEAP32.set([width, height], size >> 2);
-      br.M.HEAPF32.set([...pose.slice(12, 15), ...pose.slice(4, 7)], eye >> 2);
-      br._check(b.fn.x3d_session_set_view_volumes_ex(br.session, clip, eye, size, 1, 1));
+      br._check(b.fn.x3d_session_set_views(br.session, a.struct('x3d_view', { struct_size: STRUCTS.x3d_view.size,
+        clip_depth: C.X3D_CLIP_ZERO_TO_ONE, world_to_clip: mul32(projection, view), width, height,
+        has_eye: 1, eye: { position: pose.slice(12, 15), up: pose.slice(4, 7) } }), 1));
     });
     this.hostCamera = { view, hostProjection: projection, ortho: projection[15] !== 0 };
   }
 
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
-    const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : null);
+    const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE);
     if (d.lights || full) {
       this.lights = br.lights();
       this.fitShadows = this.lights.some(l => l.type === C.X3D_LIGHT_DIRECTIONAL && shadowEnabled(l));
@@ -361,13 +358,10 @@ export class X3DWebGPUView {
       if (it?.splats) { it.model = br.itemTransform(id); continue; }
       if (!it || it.volume || it.clipCount) { touched.add(id); continue; }
       it.model = br.itemTransform(id);
-      it.clip = br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); });
+      it.clip = br.itemInfo(id).clip;
     }
     for (const id of touched) {
-      const info = br.b.scoped(a => { const s = a.struct('x3d_item_info');
-        br._check(br.b.fn.x3d_session_item_info(br.session, id, s));
-        const t = a.out(); br._check(br.b.fn.x3d_session_item_render_target(br.session, id, t));
-        return { ...br.b.read('x3d_item_info', s), target: BigInt(br.b.u32(t)) }; });
+      const info = br.itemInfo(id);
       if (info.role !== C.X3D_ITEM_VISUAL) continue;
       if (info.kind === C.X3D_ITEM_SPLATS || info.kind === C.X3D_ITEM_VOLUME) {
         const old = this.items.get(id);
@@ -387,8 +381,7 @@ export class X3DWebGPUView {
       const pointSprite = !!m.point_sprite;
       this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
         tex: this._itemTextures(surface, pointSprite && !mesh.hasNormals ? C.X3D_MATERIAL_UNLIT : m.model),
-        lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.target, viewport: Array.from(info.viewport),
-        clip: br.b.scoped(a => { const c = a.bytes(16); br._check(br.b.fn.x3d_session_item_clip(br.session, id, c)); return Array.from(br.M.HEAPF32.subarray(c >> 2, (c >> 2) + 4)); }),
+        lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.render_target, viewport: info.viewport, clip: info.clip,
         clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
     }
     if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
@@ -415,9 +408,8 @@ export class X3DWebGPUView {
     if (d.background || d.fog || full) {
       this.localFogs = br.b.scoped(a => {
         const n = a.out(); br._check(br.b.fn.x3d_session_local_fog_count(br.session, n));
-        const s = a.struct('x3d_local_fog_data'), list = [];
-        for (let i = 0; i < br.b.u32(n); i++) { br._check(br.b.fn.x3d_session_local_fog(br.session, i, s)); list.push(br.b.read('x3d_local_fog_data', s)); }
-        return list;
+        return Array.from({ length: br.b.u32(n) }, (_, i) =>
+          br._read('x3d_local_fog_data', br.b.fn.x3d_session_local_fog_at, br.session, i));
       });
     }
   }

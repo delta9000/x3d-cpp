@@ -5,15 +5,24 @@ is compiled with the host C compiler, and the size, alignment and member offsets
 are compared with adapters/c_api/abi/x3d_c_layout.json, which records them for an
 LP64 target under the header's ABI major (ADR-0089).
 
-Within one ABI major a struct may only grow by appending members, and only when
-its first member is `struct_size` (the caller tells the library how much it
-passed). Any other change of size, alignment or an existing member's offset, a
-removed member, a removed struct or a removed function needs a new ABI major;
-then rewrite the record with --update.
+Every struct has one growth rule, recorded with it:
+
+  struct_size    the host fills it, or receives it zeroed: the first member says
+                 how much of it the filling side knows
+  size_argument  the library fills it: the call takes sizeof as an argument
+  callback       only host callbacks receive it, by pointer
+  frozen         it never changes within a major (FROZEN below)
+
+All but frozen structs may gain members at the end within a major. A new member
+starts at or past the recorded size, because either side copies whole structs
+and the old tail padding holds no value. Only a frozen struct may sit inside
+another struct or in an array the library owns. Any other change of a size,
+an alignment, an existing member's offset or the growth rule, and any removed
+struct or function, needs a new ABI major; then rewrite the record with --update.
 
 The record also keeps X3D_C_API_MINOR and the declared functions. An additive
-change (a new function, a new struct, or members appended to a struct_size
-struct) needs a higher minor than the record's before --update accepts it.
+change (a new function, a new struct or an appended member) needs a higher minor
+than the record's before --update accepts it.
 
   uv run python scripts/c_abi_layout.py           # check
   uv run python scripts/c_abi_layout.py --update  # rewrite the record
@@ -33,6 +42,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / "adapters/c_api/include/x3d/x3d_c.h"
 RECORD = ROOT / "adapters/c_api/abi/x3d_c_layout.json"
+
+FROZEN = {"x3d_string", "x3d_buffer", "x3d_value", "x3d_image", "x3d_item_ids", "x3d_bounds",
+          "x3d_view_eye", "x3d_ray", "x3d_pick_step", "x3d_packed_attribute"}
+CALLBACK = {"x3d_anchor_activation", "x3d_browser_request", "x3d_glyph_request",
+            "x3d_external_geometry_request"}
 
 
 def abi_major(text: str) -> int:
@@ -54,12 +68,42 @@ def functions(text: str) -> list[str]:
     return sorted(set(re.findall(r"^X3D_C_API\b[^;(]*?\b(x3d_\w+)\s*\(", text, re.M)))
 
 
-def structs(text: str) -> dict[str, list[str]]:
-    """Public struct name -> member names, in declaration order."""
+def struct_bodies(text: str) -> dict[str, str]:
+    """Public struct name -> member declarations, without comments."""
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     text = re.sub(r"//[^\n]*", "", text)
+    return dict(re.findall(r"typedef struct (x3d_\w+) \{(.*?)\} \1;", text, re.S))
+
+
+def growth(text: str) -> dict[str, str]:
+    """Public struct name -> growth rule. Exits on a struct without exactly one."""
+    bodies = struct_bodies(text)
+    plain = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    sized = set(re.findall(r"\b(x3d_\w+)\s*\*\s*\w+,\s*size_t\s+\w+_size\b", plain))
+    rules, faults = {}, []
+    for name, body in bodies.items():
+        found = [rule for rule, holds in (
+            ("struct_size", re.match(r"\s*uint32_t struct_size;", body)),
+            ("size_argument", name in sized),
+            ("callback", name in CALLBACK),
+            ("frozen", name in FROZEN)) if holds]
+        if len(found) != 1:
+            faults.append(f"{name}: needs exactly one growth rule, has {found or 'none'}")
+        rules[name] = found[0] if found else ""
+    for name, body in bodies.items():
+        for decl in body.split(";"):
+            nested = re.match(r"\s*(?:const\s+)?(x3d_\w+)\s+\w", decl)
+            if nested and rules.get(nested[1], "frozen") != "frozen":
+                faults.append(f"{name}: holds {nested[1]} by value, which may grow")
+    if faults:
+        raise SystemExit("\n".join(f"c_abi_layout: {fault}" for fault in faults))
+    return rules
+
+
+def structs(text: str) -> dict[str, list[str]]:
+    """Public struct name -> member names, in declaration order."""
     out: dict[str, list[str]] = {}
-    for name, body in re.findall(r"typedef struct (x3d_\w+) \{(.*?)\} \1;", text, re.S):
+    for name, body in struct_bodies(text).items():
         members: list[str] = []
         for decl in body.split(";"):
             decl = " ".join(decl.split())
@@ -79,7 +123,7 @@ def measure(text: str) -> dict[str, dict]:
     compiler = os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not compiler:
         raise FileNotFoundError("no C compiler")
-    found = structs(text)
+    found, rules = structs(text), growth(text)
     lines = ["#include <stddef.h>", "#include <stdio.h>", '#include "x3d/x3d_c.h"',
              "int main(void) {", '  printf("{\\"pointer\\": %zu", sizeof(void *));']
     for name, members in found.items():
@@ -99,7 +143,7 @@ def measure(text: str) -> dict[str, dict]:
         result = json.loads(subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout)
     pointer = result.pop("pointer")
     return {"pointer": pointer, "structs": {
-        name: {"size": v["size"], "align": v["align"], "members": [[m, v["members"][m]] for m in found[name]]}
+        name: {"growth": rules[name], "size": v["size"], "align": v["align"], "members": [[m, v["members"][m]] for m in found[name]]}
         for name, v in result.items()}}
 
 
@@ -122,19 +166,21 @@ def problems(record: dict, current: dict, major: int) -> list[str]:
             issues.append(f"{name} was removed")
             continue
         old_members, new_members = old["members"], new["members"]
+        if new["growth"] != old["growth"]:
+            issues.append(f"{name}: growth rule {old['growth']} -> {new['growth']}")
         if new_members[: len(old_members)] != old_members:
             issues.append(f"{name}: existing members moved, changed or were removed "
                           f"(was {old_members}, now {new_members[: len(old_members)]})")
         if new["align"] != old["align"]:
             issues.append(f"{name}: alignment {old['align']} -> {new['align']}")
-        if new["size"] != old["size"]:
-            versioned = old_members and old_members[0][0] == "struct_size"
-            if not versioned or new["size"] < old["size"]:
-                issues.append(f"{name}: size {old['size']} -> {new['size']}")
-        elif len(new_members) != len(old_members):
-            versioned = old_members and old_members[0][0] == "struct_size"
-            if not versioned:
-                issues.append(f"{name}: members appended to a struct without struct_size")
+        added = new_members[len(old_members):]
+        if added and old["growth"] == "frozen":
+            issues.append(f"{name}: members appended to a frozen struct")
+        elif added and added[0][1] < old["size"]:
+            issues.append(f"{name}: {added[0][0]} starts at {added[0][1]}, inside the recorded "
+                          f"{old['size']} bytes: pad the struct before it")
+        elif not added and new["size"] != old["size"]:
+            issues.append(f"{name}: size {old['size']} -> {new['size']}")
     return issues
 
 

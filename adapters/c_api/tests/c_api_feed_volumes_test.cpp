@@ -22,7 +22,7 @@ TEST_CASE("C feed: volume data, nested styles and textures") {
   x3d_volume *volume = nullptr;
   REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
   x3d_volume_data v{};
-  REQUIRE(x3d_volume_view(volume, &v) == X3D_OK);
+  REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
   CHECK(v.kind == X3D_VOLUME_SEGMENTED);
   CHECK(v.dimensions[1] == doctest::Approx(3));
   REQUIRE(v.voxels >= 0);
@@ -34,27 +34,27 @@ TEST_CASE("C feed: volume data, nested styles and textures") {
   REQUIRE(v.total_style_count == 4);
 
   x3d_texture_data voxels{};
-  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(v.voxels), &voxels) == X3D_OK);
+  REQUIRE(x3d_volume_texture_at(volume, static_cast<size_t>(v.voxels), &voxels, sizeof voxels) == X3D_OK);
   CHECK(voxels.source == X3D_TEXTURE_3D);
   CHECK(voxels.depth == 2);
 
   x3d_volume_style_data composed{}, shaded{}, child{};
-  REQUIRE(x3d_volume_style(volume, 0, &composed) == X3D_OK);
+  REQUIRE(x3d_volume_style_at(volume, 0, &composed, sizeof composed) == X3D_OK);
   CHECK(composed.kind == X3D_VOLUME_STYLE_COMPOSED);
   REQUIRE(composed.child_count == 2);
-  REQUIRE(x3d_volume_style(volume, composed.first_child, &child) == X3D_OK);
+  REQUIRE(x3d_volume_style_at(volume, composed.first_child, &child, sizeof child) == X3D_OK);
   CHECK(child.kind == X3D_VOLUME_STYLE_BOUNDARY_ENHANCEMENT);
   CHECK(child.opacity_factor == doctest::Approx(3));
-  REQUIRE(x3d_volume_style(volume, composed.first_child + 1, &child) == X3D_OK);
+  REQUIRE(x3d_volume_style_at(volume, composed.first_child + 1, &child, sizeof child) == X3D_OK);
   CHECK(child.kind == X3D_VOLUME_STYLE_EDGE_ENHANCEMENT);
   CHECK(child.edge_color[0] == 1);
-  REQUIRE(x3d_volume_style(volume, 1, &shaded) == X3D_OK);
+  REQUIRE(x3d_volume_style_at(volume, 1, &shaded, sizeof shaded) == X3D_OK);
   CHECK(shaded.kind == X3D_VOLUME_STYLE_SHADED);
   CHECK(shaded.lighting == 1);
   CHECK(shaded.has_material == 1);
   CHECK(shaded.diffuse[1] == 1);
   CHECK(shaded.child_count == 0);
-  CHECK(x3d_volume_style(volume, 4, &child) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_volume_style_at(volume, 4, &child, sizeof child) == X3D_ERR_NOT_FOUND);
   x3d_volume_free(volume);
 }
 
@@ -67,10 +67,10 @@ TEST_CASE("C feed: volume defaults and selected 2D fallback coordinates") {
     REQUIRE(s.items.size() == 1);
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
-    uint8_t flag = 2;
-    REQUIRE(x3d_material_volume_box_default(material, &flag) == X3D_OK);
+    x3d_material_data data{};
+    REQUIRE(x3d_material_view(material, &data, sizeof data) == X3D_OK);
     x3d_material_free(material);
-    return flag;
+    return data.volume_box_default;
   };
   CHECK(boxDefault(volume) == 1);
   CHECK(boxDefault("<MultiTexture>" + volume + pixel + "</MultiTexture>") == 1);
@@ -98,14 +98,14 @@ TEST_CASE("C feed: volume defaults and selected 2D fallback coordinates") {
   REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
   REQUIRE(x3d_session_item_mesh(s.session, s.items.front(), &mesh) == X3D_OK);
   x3d_material_data m{};
-  REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+  REQUIRE(x3d_material_view(material, &m, sizeof m) == X3D_OK);
   REQUIRE(m.texture_count == 2);
   for (size_t i = 0; i < m.texture_count; ++i) {
     x3d_texture_data t{};
-    REQUIRE(x3d_material_texture(material, i, &t) == X3D_OK);
+    REQUIRE(x3d_material_texture_at(material, i, &t, sizeof t) == X3D_OK);
     const float *coords = nullptr;
-    CHECK(x3d_mesh_texcoord_set3(mesh, t.texcoord_set, &coords) == X3D_ERR_NOT_FOUND);
-    REQUIRE(x3d_mesh_texcoord_set(mesh, t.texcoord_set, &coords) == X3D_OK);
+    CHECK(x3d_mesh_texcoord_set3_at(mesh, t.texcoord_set, &coords) == X3D_ERR_NOT_FOUND);
+    REQUIRE(x3d_mesh_texcoord_set_at(mesh, t.texcoord_set, &coords) == X3D_OK);
     CAPTURE(t.source);
     CHECK(coords[0] == (t.source == X3D_TEXTURE_3D ? 0.75f : 1.25f));
   }

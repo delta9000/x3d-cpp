@@ -123,6 +123,7 @@ ExternalGeometryResult askHost(x3d_session &state, x3d_external_geometry_handler
       state.runtime ? handleFor(state, node) : nullptr, typeName.c_str(),
       request.baseUrl.c_str(), urlViews.data(), urlViews.size(), contentType.c_str()};
   x3d_packed_mesh mesh{};
+  mesh.struct_size = sizeof mesh;
   const bool outer = std::exchange(state.inHook, true);
   const auto status = handler(user, &view, &mesh);
   state.inHook = outer;
@@ -142,12 +143,11 @@ ExternalGeometryResult askHost(x3d_session &state, x3d_external_geometry_handler
 } // namespace
 
 void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
-                               const x3d_session_options *opts) {
+                               const x3d_session_options &opts) {
   auto &mesh = options.meshOptions;
-  if (hasOption(opts, offsetof(x3d_session_options, external_geometry_user), sizeof(void *)) &&
-      opts->external_geometry) {
+  if (opts.external_geometry) {
     mesh.externalGeometryResolver =
-        [state = &session, handler = opts->external_geometry, user = opts->external_geometry_user,
+        [state = &session, handler = opts.external_geometry, user = opts.external_geometry_user,
          limit = mesh.maxMeshVertices](const ExternalGeometryRequest &request) {
           return askHost(*state, handler, user, limit, request);
         };

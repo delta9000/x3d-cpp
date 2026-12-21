@@ -37,7 +37,7 @@ tick.
 | Runtime | `InlineRuntimeSystem` asks again once per tick. Content splices in on the tick it arrives; a failure is reported once and not asked again. `select` limits each pass to the Inlines that are due. |
 | LoadSensor | A watched Inline with pending nested content stays loading. |
 | Top-level EXTERNPROTO | The proto loader throws `ProtoPendingError`. `expandInstance` leaves the instance unexpanded with no warning and adds the URL to `Scene::pendingExternProtos`; `loadDocument` reports `LoadResult::Status::Pending` with the partial document. |
-| C API | `x3d_resource_handler` returns READY, PENDING or FAILED. `x3d_doc_load_memory_with_resources` and `x3d_session_options.resource_handler` route document fetches through it. The loader returns `X3D_PENDING` for a pending top-level EXTERNPROTO. |
+| C API | `x3d_resource_handler` returns READY, PENDING or FAILED. `x3d_load_options.resource_handler` and `x3d_session_options.resource_handler` route document fetches through it. The loader returns `X3D_PENDING` for a pending top-level EXTERNPROTO. |
 
 The host keeps a URL's bytes after they arrive and answers the next request
 from them. The runtime has no completion callback: polling once per tick keeps

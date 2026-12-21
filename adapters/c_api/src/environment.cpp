@@ -46,13 +46,6 @@ struct x3d_environment_lights {
 
 namespace {
 
-void copyBounds(x3d_bounds &out, const runtime::Aabb &box) {
-  out.empty = box.empty ? 1 : 0;
-  if (box.empty) return;
-  copy3(out.min, box.min);
-  copy3(out.max, box.max);
-}
-
 std::vector<float> flattenColors(const std::vector<x3d::core::SFColor> &colors) {
   std::vector<float> out;
   out.reserve(colors.size() * 3);
@@ -115,13 +108,29 @@ bool authoredTexture(const runtime::extract::TextureRef &ref) {
   return ref.source != Source::Url || !ref.url.empty() || ref.resolvedPixels.ready();
 }
 
-const x3d::c_api::TextureCopy &environmentTextureAt(const x3d_environment_lights &lights,
-                                                   size_t index, int which) {
-  require(which == 0 || which == 1, X3D_ERR_ARGUMENT, "which must be 0 or 1");
+const x3d::c_api::TextureCopy &environmentTextureAt(const x3d_environment_lights &lights, size_t index,
+                                                   x3d_environment_texture which) {
+  require(which == X3D_ENVIRONMENT_DIFFUSE || which == X3D_ENVIRONMENT_SPECULAR, X3D_ERR_ARGUMENT,
+          "which must be X3D_ENVIRONMENT_DIFFUSE or X3D_ENVIRONMENT_SPECULAR");
   require(index < lights.list.size(), X3D_ERR_NOT_FOUND, "no such EnvironmentLight");
-  const auto &texture = which == 0 ? lights.diffuse[index] : lights.specular[index];
+  const auto &texture = which == X3D_ENVIRONMENT_DIFFUSE ? lights.diffuse[index] : lights.specular[index];
   require(texture.has_value(), X3D_ERR_NOT_FOUND, "texture is not authored");
   return *texture;
+}
+
+x3d_cube_map_update updateOf(const std::string &update) {
+  if (update == "ALWAYS") return X3D_CUBE_MAP_ALWAYS;
+  if (update == "NEXT_FRAME_ONLY") return X3D_CUBE_MAP_NEXT_FRAME_ONLY;
+  return X3D_CUBE_MAP_NONE;
+}
+
+// The caller's camera, whose size counts the members it knows.
+x3d_camera_data cameraFrom(const x3d_camera_data *camera, size_t size) {
+  require(camera && size >= offsetof(x3d_camera_data, far_limited) + sizeof(uint8_t), X3D_ERR_ARGUMENT,
+          "camera is null or its size is too small");
+  x3d_camera_data full{};
+  std::memcpy(&full, camera, std::min(size, sizeof full));
+  return full;
 }
 
 template <class Desc, class Applies>
@@ -157,54 +166,50 @@ runtime::extract::RenderedTextureDesc renderedTextureAt(const x3d_session &sessi
 
 extern "C" {
 
-x3d_status x3d_session_visible_items(const x3d_session *pointer, const float *matrices,
-    uint32_t views, uint32_t flags, uint32_t width, uint32_t height,
-    uint16_t *masks, size_t capacity, size_t *count) {
+x3d_status x3d_session_visible_items(const x3d_session *pointer, const x3d_view *views,
+                                      uint32_t view_count, uint16_t *masks, size_t capacity,
+                                      size_t *count) {
   return boundary([&] {
+    auto &total = output(count);
     const auto &ex = checkedSession(pointer).runtime->extractor();
-    require(matrices && views && views <= 16 && flags <= X3D_VISIBILITY_GL_DEPTH &&
-            (masks || !capacity), X3D_ERR_ARGUMENT, "invalid visibility arguments");
-    output(count) = ex.itemCount();
-    if (capacity < ex.itemCount()) return;
     std::array<runtime::ViewVolume, 16> batch;
-    const auto side = [](uint32_t n) {
-      return static_cast<int>(std::min<uint32_t>(n, std::numeric_limits<int>::max()));
-    };
-    for (uint32_t i = 0; i < views; ++i) {
-      std::copy_n(matrices + 16 * i, 16, batch[i].worldToClip.m.begin());
-      batch[i].depth = flags ? runtime::ClipDepth::MinusOneToOne : runtime::ClipDepth::ZeroToOne;
-      batch[i].pixels = {side(width), side(height)};
-    }
-    ex.visiblePlacements(std::span{batch}.first(views), {masks, ex.itemCount()});
+    require(views && view_count && view_count <= batch.size(), X3D_ERR_ARGUMENT,
+            "expected 1 to 16 views");
+    require(masks || !capacity, X3D_ERR_ARGUMENT, "mask buffer is null");
+    for (uint32_t i = 0; i < view_count; ++i) batch[i] = viewVolumeOf(givenAt(views, i));
+    total = ex.itemCount();
+    if (capacity < total) return;
+    ex.visiblePlacements(std::span{batch}.first(view_count), {masks, ex.itemCount()});
   });
 }
 
-x3d_status x3d_reverse_projection(const x3d_camera_data *c, float aspect, float *out) {
+x3d_status x3d_reverse_projection(const x3d_camera_data *pointer, size_t camera_size, float aspect,
+                                  float *out) {
   return boundary([&] {
-    require(c && out && aspect > 0 && std::isfinite(aspect) &&
-            (c->ortho || c->near_plane > 0) &&
-            (!(c->ortho || c->far_limited) || c->far_plane > c->near_plane),
+    const auto c = cameraFrom(pointer, camera_size);
+    require(out && aspect > 0 && std::isfinite(aspect) && (c.ortho || c.near_plane > 0) &&
+                (!(c.ortho || c.far_limited) || c.far_plane > c.near_plane),
             X3D_ERR_ARGUMENT, "invalid camera projection");
     sdk::CameraDesc camera;
-    camera.ortho = c->ortho;
-    camera.orthoFieldOfView.assign(c->ortho_extent, c->ortho_extent + 4);
-    camera.fieldOfView = c->field_of_view;
-    camera.nearPlane = c->near_plane;
-    camera.farPlane = c->far_plane;
-    camera.farLimited = c->far_limited;
+    camera.ortho = c.ortho;
+    camera.orthoFieldOfView.assign(c.ortho_extent, c.ortho_extent + 4);
+    camera.fieldOfView = c.field_of_view;
+    camera.nearPlane = c.near_plane;
+    camera.farPlane = c.far_plane;
+    camera.farLimited = c.far_limited;
     const auto p = runtime::extract::reverseProjection(camera, aspect);
     std::copy_n(p.m.data(), 16, out);
   });
 }
 
 x3d_status x3d_off_axis_projection(const float *eye, const float *ll, const float *lr,
-    const float *ul, float n, float f, uint32_t limited, uint32_t reverse, float *proj, float *view) {
+    const float *ul, float n, float f, uint8_t limited, uint8_t reverse, float *proj, float *view) {
   return boundary([&] {
-    require(eye && ll && lr && ul && proj && view && limited <= 1 && reverse <= 1,
+    require(eye && ll && lr && ul && proj && view,
             X3D_ERR_ARGUMENT, "invalid wall arguments");
     auto point = [](const float *v) { return x3d::core::SFVec3f{v[0], v[1], v[2]}; };
     const auto p = runtime::extract::offAxisProjection(point(eye), point(ll), point(lr), point(ul),
-                                                       n, f, limited, reverse);
+                                                       n, f, limited != 0, reverse != 0);
     const auto v = runtime::extract::offAxisView(point(eye), point(ll), point(lr), point(ul));
     require(p.m[11] == -1 && std::ranges::all_of(p.m, [](float x) { return std::isfinite(x); }),
             X3D_ERR_ARGUMENT, "invalid wall projection");
@@ -213,9 +218,8 @@ x3d_status x3d_off_axis_projection(const float *eye, const float *ll, const floa
   });
 }
 
-x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     cameraData(checkedSession(pointer).runtime->extractor().camera(), result);
   });
 }
@@ -237,9 +241,8 @@ x3d_status x3d_session_visible_bounds(const x3d_session *pointer, x3d_bounds *ou
 }
 
 x3d_status x3d_fit_camera(const x3d_bounds *bounds, float fov, const float *direction, float margin,
-                          x3d_camera_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+                          x3d_camera_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto box = boundsOf(required(bounds));
     x3d::core::SFVec3f dir{0, 0, 1};
     if (direction) dir = {direction[0], direction[1], direction[2]};
@@ -250,9 +253,9 @@ x3d_status x3d_fit_camera(const x3d_bounds *bounds, float fov, const float *dire
   });
 }
 
-x3d_status x3d_fit_clip_planes(x3d_camera_data *camera, const x3d_bounds *bounds) {
+x3d_status x3d_fit_clip_planes(x3d_camera_data *camera, size_t camera_size, const x3d_bounds *bounds) {
   return boundary([&] {
-    auto &c = required(camera);
+    const auto c = cameraFrom(camera, camera_size);
     const auto box = boundsOf(required(bounds));
     require(std::ranges::all_of(c.view, [](float x) { return std::isfinite(x); }), X3D_ERR_ARGUMENT,
             "camera view is not finite");
@@ -261,8 +264,8 @@ x3d_status x3d_fit_clip_planes(x3d_camera_data *camera, const x3d_bounds *bounds
     desc.nearPlane = c.near_plane;
     desc.farPlane = c.far_plane;
     runtime::extract::fitClipPlanes(desc, box);
-    c.near_plane = desc.nearPlane;
-    c.far_plane = desc.farPlane;
+    camera->near_plane = desc.nearPlane;
+    camera->far_plane = desc.farPlane;
   });
 }
 
@@ -282,9 +285,8 @@ x3d_status x3d_lights_count(const x3d_lights *lights, size_t *out) {
   });
 }
 
-x3d_status x3d_lights_get(const x3d_lights *pointer, size_t index, x3d_light_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_lights_at(const x3d_lights *pointer, size_t index, x3d_light_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &lights = required(pointer).lights;
     require(index < lights.size(), X3D_ERR_NOT_FOUND, "no such light");
     const auto &l = lights[index];
@@ -332,9 +334,8 @@ x3d_status x3d_session_environment(const x3d_session *pointer, x3d_environment *
   });
 }
 
-x3d_status x3d_environment_view(const x3d_environment *pointer, x3d_environment_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_environment_view(const x3d_environment *pointer, x3d_environment_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &env = required(pointer);
     const auto data = [](const std::vector<float> &v) { return v.empty() ? nullptr : v.data(); };
     result.has_background = env.hasBackground;
@@ -356,9 +357,8 @@ x3d_status x3d_environment_view(const x3d_environment *pointer, x3d_environment_
 }
 
 x3d_status x3d_environment_face(const x3d_environment *pointer, size_t face,
-                                x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+                                x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &env = required(pointer);
     require(face < 6, X3D_ERR_ARGUMENT, "face index must be 0-5");
     require(face < env.faces.size() && env.faces[face], X3D_ERR_NOT_FOUND,
@@ -376,10 +376,9 @@ x3d_status x3d_session_local_fog_count(const x3d_session *pointer, size_t *out) 
   });
 }
 
-x3d_status x3d_session_local_fog(const x3d_session *pointer, size_t index,
-                                 x3d_local_fog_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_local_fog_at(const x3d_session *pointer, size_t index,
+                                 x3d_local_fog_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &fogs = checkedSession(pointer).runtime->extractor().snapshotLocalFogs();
     require(index < fogs.size(), X3D_ERR_NOT_FOUND, "no such LocalFog");
     copy3(result.color, fogs[index].color);
@@ -412,17 +411,20 @@ x3d_status x3d_session_set_surface(x3d_session *pointer, uint32_t width, uint32_
   });
 }
 
-x3d_status x3d_session_layer(const x3d_session *pointer, size_t index, x3d_layer_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_layer_at(const x3d_session *pointer, size_t index, x3d_layer_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto layer = layerAt(pointer, index);
     result.ordinal = layer.ordinal;
     copyViewport(result.viewport, layer.viewport);
     result.pickable = layer.pickable;
     result.active = layer.active;
     result.headlight = layer.headlight;
-    cameraData(layer.camera, result.camera);
   });
+}
+
+x3d_status x3d_session_layer_camera(const x3d_session *pointer, size_t index, x3d_camera_data *out,
+                                    size_t size) {
+  return fill(out, size, [&](auto &result) { cameraData(layerAt(pointer, index).camera, result); });
 }
 
 x3d_status x3d_session_layer_environment(const x3d_session *pointer, size_t index,
@@ -450,14 +452,12 @@ x3d_status x3d_projectors_count(const x3d_projectors *projectors, size_t *out) {
   return boundary([&] { output(out) = required(projectors).list.size(); });
 }
 
-x3d_status x3d_projectors_get(const x3d_projectors *pointer, size_t index,
-                              x3d_projector_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_projectors_at(const x3d_projectors *pointer, size_t index,
+                              x3d_projector_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &list = required(pointer).list;
     require(index < list.size(), X3D_ERR_NOT_FOUND, "no such projector");
     const auto &p = list[index];
-    result = x3d_projector_data{};
     result.type = p.type == runtime::extract::ProjectorDesc::Type::Parallel
                       ? X3D_PROJECTOR_PARALLEL : X3D_PROJECTOR_PERSPECTIVE;
     copy3(result.color, p.color);
@@ -483,9 +483,8 @@ x3d_status x3d_projectors_get(const x3d_projectors *pointer, size_t index,
 }
 
 x3d_status x3d_projectors_texture(const x3d_projectors *pointer, size_t index,
-                                  x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+                                  x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &projectors = required(pointer);
     require(index < projectors.textures.size(), X3D_ERR_NOT_FOUND, "no such projector");
     result = textureView(projectors.textures[index]);
@@ -532,14 +531,12 @@ x3d_status x3d_environment_lights_count(const x3d_environment_lights *lights, si
   return boundary([&] { output(out) = required(lights).list.size(); });
 }
 
-x3d_status x3d_environment_lights_get(const x3d_environment_lights *pointer, size_t index,
-                                      x3d_environment_light_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_environment_lights_at(const x3d_environment_lights *pointer, size_t index,
+                                      x3d_environment_light_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &lights = required(pointer);
     require(index < lights.list.size(), X3D_ERR_NOT_FOUND, "no such EnvironmentLight");
     const auto &l = lights.list[index];
-    result = x3d_environment_light_data{};
     copy3(result.color, l.color);
     result.intensity = l.intensity;
     result.ambient_intensity = l.ambientIntensity;
@@ -557,17 +554,15 @@ x3d_status x3d_environment_lights_get(const x3d_environment_lights *pointer, siz
 }
 
 x3d_status x3d_environment_lights_texture(const x3d_environment_lights *pointer, size_t index,
-                                          int which, x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+                                          x3d_environment_texture which, x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     result = textureView(environmentTextureAt(required(pointer), index, which));
   });
 }
 
-x3d_status x3d_environment_lights_texture_stage(const x3d_environment_lights *pointer, size_t index,
-                                                int which, size_t stage, x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_environment_lights_texture_stage_at(const x3d_environment_lights *pointer, size_t index,
+                                                x3d_environment_texture which, size_t stage, x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &stages = environmentTextureAt(required(pointer), index, which).stages;
     require(stage < stages.size(), X3D_ERR_NOT_FOUND, "no such texture stage");
     result = textureView(stages[stage]);
@@ -600,18 +595,16 @@ x3d_status x3d_generated_cube_maps_count(const x3d_generated_cube_maps *maps, si
   return boundary([&] { output(out) = required(maps).list.size(); });
 }
 
-x3d_status x3d_generated_cube_maps_get(const x3d_generated_cube_maps *maps, size_t index,
-                                       x3d_generated_cube_map_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_generated_cube_maps_at(const x3d_generated_cube_maps *maps, size_t index,
+                                       x3d_generated_cube_map_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &list = required(maps).list;
     require(index < list.size(), X3D_ERR_NOT_FOUND, "generated cube map index out of range");
     const auto &d = list[index];
-    result = x3d_generated_cube_map_data{};
     result.target = reinterpret_cast<std::uintptr_t>(d.node);
     result.size = static_cast<uint32_t>(std::max(0, d.size));
     result.render = d.render;
-    result.update = d.update.c_str();
+    result.update = updateOf(d.update);
     result.origin[0] = d.worldOrigin.x;
     result.origin[1] = d.worldOrigin.y;
     result.origin[2] = d.worldOrigin.z;
@@ -640,16 +633,18 @@ x3d_status x3d_session_rendered_texture_count(const x3d_session *pointer, size_t
   });
 }
 
-x3d_status x3d_session_rendered_texture(const x3d_session *pointer, size_t index,
-                                        x3d_rendered_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_rendered_texture_at(const x3d_session *pointer, size_t index,
+                                        x3d_rendered_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
-    session.renderedTexture = renderedTextureAt(session, index);
-    const auto &t = session.renderedTexture;
-    session.renderedTextureUrls.clear();
-    for (const auto &url : t.output.urls) session.renderedTextureUrls.push_back({url.data(), url.size()});
-    result = x3d_rendered_texture_data{};
+    auto t = renderedTextureAt(session, index);
+    auto [cached, added] = session.renderedTextureUrls.try_emplace(index);
+    auto &urls = cached->second;
+    if (added) {
+      urls.text.assign(t.output.urls.begin(), t.output.urls.end());
+      for (const auto &url : urls.text) urls.views.push_back(viewOf(url));
+      urls.baseUrl = std::move(t.output.baseUrl);
+    }
     result.target = reinterpret_cast<std::uintptr_t>(t.node);
     result.width = static_cast<uint32_t>(t.width);
     result.height = static_cast<uint32_t>(t.height);
@@ -657,12 +652,18 @@ x3d_status x3d_session_rendered_texture(const x3d_session *pointer, size_t index
     result.depth_map = t.depthMap;
     result.render = t.render;
     result.headlight = t.headlight;
-    cameraData(t.camera, result.camera);
     result.write = t.output.write;
-    result.urls = session.renderedTextureUrls.empty() ? nullptr : session.renderedTextureUrls.data();
-    result.url_count = session.renderedTextureUrls.size();
-    result.base_url = t.output.baseUrl.c_str();
+    result.urls = urls.views.empty() ? nullptr : urls.views.data();
+    result.url_count = urls.views.size();
+    result.base_url = urls.baseUrl.c_str();
     result.frame = t.output.frame;
+  });
+}
+
+x3d_status x3d_session_rendered_texture_camera(const x3d_session *pointer, size_t index,
+                                               x3d_camera_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
+    cameraData(renderedTextureAt(checkedSession(pointer), index).camera, result);
   });
 }
 

@@ -15,78 +15,67 @@ related:
 
 ## Multiple views
 
-`x3d_session_set_view_volumes(session, matrices16, count)` takes up to 16
-consecutive column-major world-to-clip matrices of 16 floats each. Clip
-coordinates use `-w <= x,y,z <= w`. The call copies the data and replaces the
-stored volumes. A VisibilitySensor is visible when its world-space box may
-intersect any supplied frustum. Matrices containing NaN or infinity are
-ignored. A zero count clears the list and permits `NULL`. If the list has no
-usable matrices, the sensor uses its layer's bound-viewpoint frustum. A count
-above 16 or a positive count with `NULL` returns `X3D_ERR_ARGUMENT` and keeps
-the previous volumes.
+`x3d_session_set_views(session, views, count)` registers up to 16 views, one
+for each eye, wall or viewport the host draws. The call copies them and
+replaces the stored list. Count zero clears it and permits `NULL`.
 
-The runtime derives a position and up direction from each usable perspective
-matrix. For a parallel projection or an explicit eye, use
-`x3d_session_set_view_volumes_with_eyes(session, matrices16, eyes, count)`.
-Each copied `x3d_view_eye` has world-space `position[3]` and `up[3]` arrays.
-A missing array with positive count, a non-finite eye component or a zero up
-vector returns `X3D_ERR_ARGUMENT` and preserves the previous list.
+| `x3d_view` member | Meaning |
+|---|---|
+| `struct_size` | `sizeof(x3d_view)`, equal across the array, which the library steps by that size |
+| `world_to_clip` | Column-major matrix. Reversed depth and an infinite far plane work with either depth range |
+| `clip_depth` | `X3D_CLIP_GL` (depth -w to w) or `X3D_CLIP_ZERO_TO_ONE` (0 to w) |
+| `has_eye`, `eye` | The viewer's world `position` and `up`. Without one, the runtime derives them from a perspective matrix. A parallel projection has no centre, so give its eye |
+| `width`, `height` | The view's size in pixels for its layouts, pixel picks and visibility; 0 x 0 when unknown |
 
-`x3d_session_set_view_volumes_ex(session, matrices16, eyes, pixels2, count, depth)`
-accepts optional eyes and an optional array of `count` positive width-height
-pairs (`int32_t`) for indexed layout and picking. Both arrays are copied.
-Choose `X3D_CLIP_GL` or `X3D_CLIP_ZERO_TO_ONE` for signed or unsigned clip Z.
-Reversed depth and infinite far work with either convention. Invalid sizes
-or depth return `X3D_ERR_ARGUMENT` without changing the list.
+| Input | Result |
+|---|---|
+| More than 16 views, `NULL` with a positive count, an unknown `clip_depth`, a non-finite eye component, a zero `up`, or a size with one zero side | `X3D_ERR_ARGUMENT`; the previous list stays |
+| A matrix containing NaN or infinity | The view is ignored and keeps its index |
 
-Set the volumes before drawing multiple views. Requesting a second indexed
-view with an empty list warns once per session on stderr because VisibilitySensor
-falls back to the symmetric Viewpoint frustum. The runtime cannot detect a host
-drawing one unindexed feed several times. Pivot pans and scene framing use the
+A VisibilitySensor is visible when its world-space box may intersect any
+registered frustum. With no usable view, it uses its layer's bound-viewpoint
+frustum. Pivot pans and scene framing use the
 [combined view extents](../subsystems/system-navigation.md#gestures-viewall-and-reset).
 
-Pass a zero-based index to `x3d_session_snapshot_view(session, i, &delta)`,
-`x3d_session_delta_view(session, i, &delta)` or
-`x3d_session_pick_view(session, i, ray, hits, capacity, &count)`.
-An ignored matrix leaves a gap at its original index. A missing index or
-unavailable eye returns `X3D_ERR_ARGUMENT` and leaves the feed intact.
-Each indexed draw and pick uses that eye for LOD and Billboard on the
-navigation layer. The host projects the draw with its matrix. Unindexed
-draws, picks and LOD events use the tracked viewer. VisibilitySensor
-tests the union of frusta. See
+`x3d_session_snapshot`, `x3d_session_delta` and `x3d_session_pick` take the
+zero-based index of a registered view, or `X3D_VIEW_NONE` for the tracked
+viewer. With an index, LOD and Billboard on the navigation layer follow that
+view's eye. The host projects the draw with its own matrix. LOD events always
+follow the tracked viewer. An index that names no usable view, or a view without
+an eye, returns `X3D_ERR_ARGUMENT` and leaves the feed intact. See
 [multiple views](../subsystems/system-viewdependent.md#multiple-views).
 
-`x3d_session_pick_pixel(session, i, x, y, hits, capacity, &count)` uses
-finite pixel coordinates measured from the lower left of view `i`. Its centre
-is `(width / 2, height / 2)`. Without a per-view size the session surface
-supplies the dimensions. Hit distance starts at the host near plane and
-hits beyond a finite far plane are excluded. If an explicit eye has no
-usable inverse projection, the bound camera supplies the ray. The call
-uses the [usual hit buffer](sessions.md#selecting-placements) and leaves pointer state
-unchanged. An explicit world ray remains unbounded.
+Register the views before drawing several of them. The runtime cannot detect a
+host that draws one `X3D_VIEW_NONE` feed several times with its own cameras.
+
+A pixel pick (`X3D_PICK_PIXEL`) uses finite coordinates measured from the
+lower left of the view. The centre is `(width / 2, height / 2)`. For a view
+without a size the session surface supplies the dimensions. Hit distance
+starts at the host near plane and hits beyond a finite far plane are excluded.
+If an explicit eye has no usable inverse projection, the bound camera supplies
+the ray. A ray pick remains unbounded. Results use the
+[usual hit buffer](sessions.md#selecting-placements).
 
 There is one live feed. Read items before extracting the next view. A
-change of view in a delta, including a return to the unindexed viewer,
-removes the previous live set and adds the new one. An indexed pick leaves
+change of view in a delta, including a return to `X3D_VIEW_NONE`,
+removes the previous live set and adds the new one. A pick leaves
 the feed intact. Its item IDs refer to the last extraction.
 
 ## Placement visibility
 
-`x3d_session_visible_items(session, matrices16, views, flags, width, height,
-masks, capacity, count)` reads the last extraction. Pass 1 to 16 consecutive
-column-major world-to-clip matrices. Flags zero selects depth 0 through w
-for forward and reverse Z. `X3D_VISIBILITY_GL_DEPTH` selects −w through w
-for matrices supplied to `x3d_session_set_view_volumes`. The calls are independent.
-Pass viewport dimensions in pixels, or zero for unknown dimensions.
+`x3d_session_visible_items(session, views, view_count, masks, capacity, &count)`
+tests the last extraction against 1 to 16 `x3d_view` records. They need not be
+the registered ones, and their eyes are unused. A view without a size keeps
+every point, line and splat placement, whose extent depends on pixels.
 
 The required count includes dormant slots and can exceed the live count from
 `x3d_session_item_count`. Pass null and zero capacity to
 measure it. Short capacity returns `X3D_OK` with the required count and
 leaves the buffer untouched. Otherwise bit i of `uint16_t masks[id]` is set
 when view i may see that placement. Dormant slots are zero. Invalid pointers,
-flags or view counts return `X3D_ERR_ARGUMENT`.
+views or view counts return `X3D_ERR_ARGUMENT`.
 
-`x3d_reverse_projection` takes a camera and positive aspect. Perspective uses
+`x3d_reverse_projection` takes a camera with its size and a positive aspect. Perspective uses
 an infinite far plane when `far_limited` is zero. Orthographic projection
 preserves the extent centre and requires `far_plane > near_plane`.
 

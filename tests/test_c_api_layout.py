@@ -33,20 +33,44 @@ def test_record_lists_every_public_struct() -> None:
     assert names == set(_record()["structs"])
 
 
-def _one(members, size=16, align=8):
-    return {"abi": 2, "structs": {"s": {"size": size, "align": align, "members": members}}}
+def _one(members, size=16, align=8, growth="frozen"):
+    return {"abi": 2, "structs": {
+        "s": {"growth": growth, "size": size, "align": align, "members": members}}}
 
 
-def test_rules_reject_breaking_changes_and_allow_versioned_growth() -> None:
+def test_rules_reject_breaking_changes_to_a_frozen_struct() -> None:
     plain = [["a", 0], ["b", 8]]
-    versioned = [["struct_size", 0], ["b", 8]]
     assert layout.problems(_one(plain), _one(plain), 2) == []
     assert layout.problems(_one(plain), _one(plain), 3)                       # major changed
     assert layout.problems(_one(plain), _one([["b", 0], ["a", 8]]), 2)        # reordered
-    assert layout.problems(_one(plain), _one(plain + [["c", 16]], 24), 2)     # grew, unversioned
-    assert layout.problems(_one(versioned), _one(versioned + [["c", 16]], 24), 2) == []
-    assert layout.problems(_one(versioned), _one(versioned, 8), 2)            # shrank
-    assert layout.problems(_one(plain), {"abi": 2, "structs": {}}, 2)          # removed
+    assert layout.problems(_one(plain), _one(plain + [["c", 16]], 24), 2)     # grew
+    assert layout.problems(_one(plain), _one(plain, growth="callback"), 2)    # new rule
+    assert layout.problems(_one(plain), {"abi": 2, "structs": {}}, 2)         # removed
+
+
+@pytest.mark.parametrize("growth", ["struct_size", "size_argument", "callback"])
+def test_growable_structs_append_past_their_recorded_size(growth) -> None:
+    old = _one([["a", 0], ["b", 8]], growth=growth)
+    assert layout.problems(old, _one([["a", 0], ["b", 8], ["c", 16]], 24, growth=growth), 2) == []
+    assert layout.problems(old, _one([["a", 0], ["b", 8]], 8, growth=growth), 2)   # shrank
+    # `b` ends at 9; `c` in the old tail padding would read as garbage from an older side.
+    assert layout.problems(old, _one([["a", 0], ["b", 8], ["c", 12]], 16, growth=growth), 2)
+
+
+def _header(body: str) -> str:
+    return "typedef struct x3d_ray { float a; } x3d_ray;\n" + body
+
+
+def test_every_struct_needs_one_growth_rule() -> None:
+    filled = "typedef struct x3d_t { uint32_t a; } x3d_t;\n"
+    call = "X3D_C_API x3d_status x3d_f(x3d_t *out, size_t out_size);\n"
+    versioned = "typedef struct x3d_o { uint32_t struct_size; x3d_ray ray; } x3d_o;\n"
+    assert layout.growth(_header(filled + call + versioned)) == {
+        "x3d_ray": "frozen", "x3d_t": "size_argument", "x3d_o": "struct_size"}
+    with pytest.raises(SystemExit, match="x3d_t: needs exactly one growth rule"):
+        layout.growth(_header(filled))
+    with pytest.raises(SystemExit, match="x3d_h: holds x3d_t by value"):
+        layout.growth(_header(filled + call + "typedef struct x3d_h { uint32_t struct_size; x3d_t t; } x3d_h;\n"))
 
 
 def test_update_requires_major_bump_for_breaking_change(tmp_path, monkeypatch) -> None:
@@ -68,9 +92,9 @@ def test_update_requires_major_bump_for_breaking_change(tmp_path, monkeypatch) -
 
 def test_additions_need_a_minor_bump() -> None:
     versioned = [["struct_size", 0], ["b", 8]]
-    old = {"abi": 2, "minor": 1, "functions": ["x3d_a"], **_one(versioned)}
-    same = {"minor": 1, "functions": ["x3d_a"], **_one(versioned)}
-    grown = {"minor": 1, "functions": ["x3d_a", "x3d_b"], **_one(versioned + [["c", 16]], 24)}
+    old = {"abi": 2, "minor": 1, "functions": ["x3d_a"], **_one(versioned, growth="struct_size")}
+    same = {"minor": 1, "functions": ["x3d_a"], **_one(versioned, growth="struct_size")}
+    grown = {"minor": 1, "functions": ["x3d_a", "x3d_b"], **_one(versioned + [["c", 16]], 24, growth="struct_size")}
     assert layout.stale_minor(old, same, 2) == []
     assert len(layout.stale_minor(old, grown, 2)) == 2          # new function, appended member
     assert layout.stale_minor(old, {**grown, "minor": 2}, 2) == []

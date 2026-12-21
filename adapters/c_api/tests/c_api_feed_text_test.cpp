@@ -6,6 +6,7 @@ TEST_SUITE_BEGIN("c_api_feed_text");
 
 namespace {
 struct GlyphHost {
+  uint32_t metricsSize = 0;
   int calls = 0;
   bool pending = false;
   std::string family, style, language;
@@ -26,6 +27,7 @@ x3d_glyph_status hostGlyph(void *user, const x3d_glyph_request *request, x3d_gly
   if (host.pending) return X3D_GLYPH_PENDING;
   // Glyph cell n of a 16-wide atlas row.
   const float n = static_cast<float>(request->codepoint % 16);
+  host.metricsSize = out->struct_size;
   out->advance_em = 0.5f;
   out->has_atlas_uv = 1;
   out->u0 = n / 16;
@@ -50,6 +52,7 @@ TEST_CASE("C feed: a host glyph handler gives Text metrics and atlas texcoords")
   Session s(xml, &options);
   REQUIRE(s.items.size() == 1);
   CHECK(host.calls > 0);
+  CHECK(host.metricsSize == sizeof(x3d_glyph_metrics));
   CHECK(host.family == "SANS");
   CHECK(host.style == "BOLD");
   CHECK(host.language == "en");
@@ -57,7 +60,7 @@ TEST_CASE("C feed: a host glyph handler gives Text metrics and atlas texcoords")
   x3d_mesh *mesh = nullptr;
   REQUIRE(x3d_session_item_mesh(s.session, s.items[0], &mesh) == X3D_OK);
   x3d_mesh_data m{};
-  REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+  REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
   CHECK(m.glyph_mesh == 1);
   REQUIRE(m.vertex_count == 8); // two quads
   REQUIRE(m.texcoords != nullptr);
@@ -70,36 +73,35 @@ TEST_CASE("C feed: a host glyph handler gives Text metrics and atlas texcoords")
   CHECK(maxU == doctest::Approx(3.0f / 16)); // 'B' is U+0042, cell 2
   REQUIRE(m.texcoord_set_count == 1);
   const float *appearance = nullptr;
-  REQUIRE(x3d_mesh_texcoord_set(mesh, 0, &appearance) == X3D_OK);
+  REQUIRE(x3d_mesh_texcoord_set_at(mesh, 0, &appearance) == X3D_OK);
   REQUIRE(appearance != nullptr);
   for (size_t i = 0; i < m.vertex_count; ++i) {
     CHECK(appearance[2 * i] == doctest::Approx(m.positions[3 * i]));
     CHECK(appearance[2 * i + 1] == doctest::Approx(m.positions[3 * i + 1]));
   }
-  uint64_t atlas = 0, revision = 9;
-  REQUIRE(x3d_mesh_glyph_atlas(mesh, &atlas, &revision) == X3D_OK);
-  CHECK(atlas == 7);
-  CHECK(revision == 0);
+  CHECK(m.has_glyph_atlas == 1);
+  CHECK(m.glyph_atlas == 7);
+  CHECK(m.glyph_atlas_revision == 0);
   x3d_mesh_free(mesh);
 
   // New glyph data in atlas 7 refreshes the Text without a tick.
   REQUIRE(x3d_session_invalidate_glyphs(s.session, 7) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   REQUIRE(changes.updated_geometry.count == 1);
   CHECK(changes.updated_geometry.data[0] == s.items[0]);
   x3d_delta_free(delta);
   REQUIRE(x3d_session_item_mesh(s.session, s.items[0], &mesh) == X3D_OK);
-  REQUIRE(x3d_mesh_glyph_atlas(mesh, &atlas, &revision) == X3D_OK);
-  CHECK(revision == 1);
+  REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
+  CHECK(m.glyph_atlas_revision == 1);
   x3d_mesh_free(mesh);
 
   // Session calls from the handler are refused.
   host.session = s.session;
   REQUIRE(x3d_session_invalidate_glyphs(s.session, 7) == X3D_OK);
-  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
   CHECK(host.reentry == X3D_ERR_BUSY);
   host.session = nullptr;
@@ -124,10 +126,9 @@ TEST_CASE("C feed: pending glyphs have no quads, and no handler keeps the monosp
   x3d_mesh *mesh = nullptr;
   REQUIRE(x3d_session_item_mesh(plain.session, plain.items[0], &mesh) == X3D_OK);
   x3d_mesh_data m{};
-  REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+  REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
   CHECK(m.glyph_mesh == 1);
-  uint64_t atlas = 0, revision = 0;
-  CHECK(x3d_mesh_glyph_atlas(mesh, &atlas, &revision) == X3D_ERR_NOT_FOUND);
+  CHECK(m.has_glyph_atlas == 0);
   x3d_mesh_free(mesh);
 }
 

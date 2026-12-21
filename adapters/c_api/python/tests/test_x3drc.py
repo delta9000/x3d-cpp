@@ -74,7 +74,7 @@ class RemoteTests(unittest.TestCase):
                         self.assertLess(elapsed, 20)
                         a.tick(elapsed)
                         timings = (C.c_double * 4)()
-                        self.assertEqual(native.x3d_session_tick_timed(b.handle, elapsed, timings), 0)
+                        self.assertEqual(native.x3d_session_tick_timed(b.handle, elapsed, timings, C.sizeof(timings)), 0)
                         measured += sum(timings)
                         time.sleep(0.003)
                     clients.result()

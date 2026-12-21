@@ -128,6 +128,7 @@ checkout.
 - [ADR-0087 · Analyser snapshots and Convolver impulse responses](explanation/decisions/0087-audio-analysis-and-convolution.md)
 - [ADR-0129: Serve X3DRC on a live C session](explanation/decisions/0129-x3drc-c-sessions.md)
 - [ADR-0130: Adapt foreign geometry in the C host](explanation/decisions/0130-host-geometry-adaptation.md)
+- [ADR-0131: C ABI 7 keeps one form of each call and structs that grow](explanation/decisions/0131-c-abi-7.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).

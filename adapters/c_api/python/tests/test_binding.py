@@ -5,7 +5,6 @@ from dataclasses import asdict
 import gc
 import json
 import math
-import os
 from pathlib import Path
 import struct
 import subprocess
@@ -19,7 +18,7 @@ sys.path.insert(0, str(PYTHON))
 sys.path.insert(0, str(ROOT))
 from tests.spec_models.multiview import stereo_cases, wall_cases
 from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView,
-                   ViewEye, X3D_C_API_VERSION, X3DError)
+                   View, ViewEye, X3D_C_API_VERSION, X3DError)
 from x3d_c import _layout
 
 FIXTURES = PYTHON.parent / "tests/fixtures"
@@ -83,7 +82,7 @@ class BindingTests(unittest.TestCase):
                 # Off-axis perspective, translated along the camera's Z axis.
                 matrices = [(1,0,0,0, 0,1,0,0, .25,0,-1.25,-1, -.25*z,0,1.25*z-2.25,z)
                             for z in eyes]
-                scene.set_view_volumes(matrices)
+                scene.set_views([View(matrix) for matrix in matrices])
                 scene.tick(0)
                 for i in (1, 0, 1):
                     item, = scene.snapshot(view=i).added
@@ -91,38 +90,23 @@ class BindingTests(unittest.TestCase):
                     hit = scene.pick((expected[i], 0, 10), (0, 0, -1), view=i)
                     self.assertEqual(hit.item_id, item)
                     self.assertEqual(scene.get_field("L", "level_changed"), canonical)
-                scene.set_view_volumes([])
+                scene.set_views([])
                 with self.assertRaises(X3DError):
                     scene.delta(view=0)
                 item, = scene.delta().added
                 self.assertEqual(scene.item_transform(item)[12], canonical)
 
-    def test_missing_wall_volumes_warn_once(self):
+    def test_an_unregistered_view_names_the_missing_call(self):
         xml = """<X3D><Scene><Viewpoint position="0 0 10"/>
           <VisibilitySensor DEF="V" center="8 0 0" size="1 1 1"/></Scene></X3D>"""
         wall = (2,0,0,0, 0,2,0,0, 1,0,-1,-1, -10,0,8,10)
         with LIB.load_string(xml) as scene:
             scene.tick(0)
             self.assertFalse(scene.get_field("V", "isActive"))
-            # Capture native stderr, including calls through the C boundary.
-            read, write = os.pipe()
-            saved = os.dup(2)
-            try:
-                os.dup2(write, 2)
-                os.close(write)
-                for draw in (scene.snapshot, scene.delta):
-                    with self.assertRaises(X3DError):
-                        draw(view=1)
-            finally:
-                os.dup2(saved, 2)
-                os.close(saved)
-            with os.fdopen(read) as output:
-                warnings = output.read().count("VisibilitySensor")
-            # On Windows the library's C runtime keeps its own stderr, which
-            # os.dup2 in the interpreter's runtime does not redirect.
-            if os.name != "nt":
-                self.assertEqual(warnings, 1)
-            scene.set_view_volumes([wall, wall])
+            for draw in (scene.snapshot, scene.delta):
+                with self.assertRaisesRegex(X3DError, "x3d_session_set_views"):
+                    draw(view=1)
+            scene.set_views([View(wall)] * 2)
             scene.tick(1)
             scene.snapshot(view=1)
             self.assertTrue(scene.get_field("V", "isActive"))
@@ -131,7 +115,8 @@ class BindingTests(unittest.TestCase):
         clip = (2,0,0,0, 0,2,0,0, .5,0,0,-1, -4,0,1,8)
         xml = "<X3D><Scene><ScreenGroup><Shape><Box/></Shape></ScreenGroup></Scene></X3D>"
         with LIB.load_string(xml) as scene:
-            scene.set_view_volumes([clip, clip], zero_to_one=True, pixels=[(400, 400), (800, 800)])
+            scene.set_views([View(clip, pixels=(size, size), zero_to_one=True)
+                             for size in (400, 800)])
             scene.tick(0)
             for i, scale in enumerate((.02, .01)):
                 item, = scene.snapshot(view=i).added
@@ -141,14 +126,19 @@ class BindingTests(unittest.TestCase):
                 self.assertIsNone(scene.pick_pixel(i, 0, 0))
                 hit = scene.pick((.015, 0, 8), (0, 0, -1), view=i)
                 self.assertEqual(hit is not None, i == 0)
+            for size in ((0, 1), (2**32, 1)):
+                with self.assertRaises((X3DError, OverflowError)):
+                    scene.set_views([View(clip, pixels=size)])
             with self.assertRaises(ValueError):
-                scene.set_view_volumes([clip], pixels=[(0, 1)])
+                scene.set_views([View(clip[:15])])
+            with self.assertRaises(X3DError):
+                scene.set_views([View(clip)] * 17)
 
     def test_cave_wall_billboards(self):
         identity = (1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1)
         for xml, eyes, boxes in wall_cases():
             with self.subTest(eyes=eyes), LIB.load_string(xml) as scene:
-                scene.set_view_volumes([identity]*2, [ViewEye(eye) for eye in eyes])
+                scene.set_views([View(identity, ViewEye(eye)) for eye in eyes])
                 scene.tick(0)
                 for i, box in enumerate(boxes):
                     item, = scene.delta(view=i).added

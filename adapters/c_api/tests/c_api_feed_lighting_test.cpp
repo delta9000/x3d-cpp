@@ -30,7 +30,7 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   REQUIRE(x3d_projectors_count(projectors, &count) == X3D_OK);
   REQUIRE(count == 1);
   x3d_projector_data p{};
-  REQUIRE(x3d_projectors_get(projectors, 0, &p) == X3D_OK);
+  REQUIRE(x3d_projectors_at(projectors, 0, &p, sizeof p) == X3D_OK);
   CHECK(p.type == X3D_PROJECTOR_PERSPECTIVE);
   CHECK(p.intensity == doctest::Approx(0.75));
   CHECK(p.global == 0);
@@ -40,7 +40,7 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(p.aspect_ratio == doctest::Approx(2)); // the 2 x 1 image
   CHECK(p.view[14] == doctest::Approx(-5));
   x3d_texture_data texture{};
-  REQUIRE(x3d_projectors_texture(projectors, 0, &texture) == X3D_OK);
+  REQUIRE(x3d_projectors_texture(projectors, 0, &texture, sizeof texture) == X3D_OK);
   CHECK(texture.source == X3D_TEXTURE_PIXELS);
   CHECK(texture.width == 2);
   // Only the Box in the projector's Group is lit.
@@ -62,7 +62,7 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   REQUIRE(x3d_environment_lights_count(lights, &count) == X3D_OK);
   REQUIRE(count == 1);
   x3d_environment_light_data e{};
-  REQUIRE(x3d_environment_lights_get(lights, 0, &e) == X3D_OK);
+  REQUIRE(x3d_environment_lights_at(lights, 0, &e, sizeof e) == X3D_OK);
   CHECK(e.intensity == doctest::Approx(0.5));
   CHECK(e.global == 1);
   CHECK(e.layer == 0);
@@ -72,9 +72,9 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(e.has_diffuse_texture == 0);
   CHECK(e.has_specular_texture == 0);
   CHECK(e.environment_to_world[0] == doctest::Approx(1));
-  CHECK(x3d_environment_lights_texture(lights, 0, 0, &texture) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_environment_lights_texture(lights, 0, 2, &texture) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_environment_lights_texture_stage(lights, 0, 0, 0, &texture) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture(lights, 0, X3D_ENVIRONMENT_DIFFUSE, &texture, sizeof texture) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture(lights, 0, 0, &texture, sizeof texture) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage_at(lights, 0, X3D_ENVIRONMENT_DIFFUSE, 0, &texture, sizeof texture) == X3D_ERR_NOT_FOUND);
   for (uint32_t id : s.items) {
     size_t n = 0;
     REQUIRE(x3d_environment_lights_for_item(lights, s.session, id, nullptr, 0, &n) == X3D_OK);
@@ -113,11 +113,11 @@ TEST_CASE("C feed: EnvironmentLight cube faces belong to the light snapshot") {
   const std::unique_ptr<x3d_environment_lights, decltype(&x3d_environment_lights_free)> lights(
       raw, x3d_environment_lights_free);
   x3d_texture_data cube{}, face{};
-  REQUIRE(x3d_environment_lights_texture(lights.get(), 0, 0, &cube) == X3D_OK);
+  REQUIRE(x3d_environment_lights_texture(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, &cube, sizeof cube) == X3D_OK);
   CHECK(cube.source == X3D_TEXTURE_CUBE);
   REQUIRE(cube.stage_count == 6);
   for (size_t stage = 0; stage < cube.stage_count; ++stage) {
-    REQUIRE(x3d_environment_lights_texture_stage(lights.get(), 0, 0, stage, &face) == X3D_OK);
+    REQUIRE(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, stage, &face, sizeof face) == X3D_OK);
     CHECK(face.source == X3D_TEXTURE_PIXELS);
     CHECK(face.width == 1);
     CHECK(face.height == 1);
@@ -125,19 +125,19 @@ TEST_CASE("C feed: EnvironmentLight cube faces belong to the light snapshot") {
     CHECK(face.rgba[0] == 10 * (stage + 1));
     CHECK(face.rgba[3] == 255);
   }
-  REQUIRE(x3d_environment_lights_texture_stage(lights.get(), 0, 1, 2, &face) == X3D_OK);
+  REQUIRE(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_SPECULAR, 2, &face, sizeof face) == X3D_OK);
   CHECK(face.source == X3D_TEXTURE_URL);
   REQUIRE(face.url_count == 2);
   CHECK(std::string(face.urls[0].data, face.urls[0].size) == "left.png");
   CHECK(std::string(face.urls[1].data, face.urls[1].size) == "fallback.png");
-  REQUIRE(x3d_environment_lights_texture_stage(lights.get(), 0, 1, 3, &face) == X3D_OK);
+  REQUIRE(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_SPECULAR, 3, &face, sizeof face) == X3D_OK);
   CHECK(face.url_count == 0);
   CHECK(face.rgba == nullptr);
-  CHECK(x3d_environment_lights_texture_stage(lights.get(), 0, 0, 6, &face) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_environment_lights_texture_stage(lights.get(), 1, 0, 0, &face) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_environment_lights_texture_stage(lights.get(), 0, 2, 0, &face) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_environment_lights_texture_stage(nullptr, 0, 0, 0, &face) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_environment_lights_texture_stage(lights.get(), 0, 0, 0, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, 6, &face, sizeof face) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 1, X3D_ENVIRONMENT_DIFFUSE, 0, &face, sizeof face) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, 3, 0, &face, sizeof face) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage_at(nullptr, 0, 0, 0, &face, sizeof face) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, 0, nullptr, sizeof(x3d_texture_data)) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C feed: EnvironmentLight layers and render targets") {
@@ -160,13 +160,13 @@ TEST_CASE("C feed: EnvironmentLight layers and render targets") {
   </Scene></X3D>)");
 
   x3d_layer_data first{}, second{};
-  REQUIRE(x3d_session_layer(s.session, 1, &first) == X3D_OK);
-  REQUIRE(x3d_session_layer(s.session, 0, &second) == X3D_OK);
+  REQUIRE(x3d_session_layer_at(s.session, 1, &first, sizeof first) == X3D_OK);
+  REQUIRE(x3d_session_layer_at(s.session, 0, &second, sizeof second) == X3D_OK);
   REQUIRE(first.ordinal == 1);
   REQUIRE(second.ordinal == 2);
 
   x3d_rendered_texture_data rendered{};
-  REQUIRE(x3d_session_rendered_texture(s.session, 0, &rendered) == X3D_OK);
+  REQUIRE(x3d_session_rendered_texture_at(s.session, 0, &rendered, sizeof rendered) == X3D_OK);
   REQUIRE(rendered.target != 0);
 
   x3d_environment_lights *raw = nullptr;
@@ -179,7 +179,7 @@ TEST_CASE("C feed: EnvironmentLight layers and render targets") {
   std::map<float, x3d_environment_light_data> byIntensity;
   for (size_t i = 0; i < count; ++i) {
     x3d_environment_light_data light{};
-    REQUIRE(x3d_environment_lights_get(lights.get(), i, &light) == X3D_OK);
+    REQUIRE(x3d_environment_lights_at(lights.get(), i, &light, sizeof light) == X3D_OK);
     byIntensity.emplace(light.intensity, light);
   }
   REQUIRE(byIntensity.count(0.25f) == 1);
@@ -208,15 +208,18 @@ TEST_CASE("C feed: RenderedTexture targets, cameras and environments") {
   REQUIRE(x3d_session_rendered_texture_count(s.session, &count) == X3D_OK);
   REQUIRE(count == 1);
   x3d_rendered_texture_data t{};
-  REQUIRE(x3d_session_rendered_texture(s.session, 0, &t) == X3D_OK);
+  REQUIRE(x3d_session_rendered_texture_at(s.session, 0, &t, sizeof t) == X3D_OK);
   CHECK(t.width == 64);
   CHECK(t.height == 32);
   CHECK(t.color_depth == 3);
   CHECK(t.depth_map == 0);
   CHECK(t.render == 1);
-  CHECK(t.camera.view[14] == doctest::Approx(-7));
-  CHECK(t.camera.far_limited == 1);
-  CHECK(t.camera.far_plane == 25);
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_rendered_texture_camera(s.session, 0, &camera, sizeof camera) == X3D_OK);
+  CHECK(camera.view[14] == doctest::Approx(-7));
+  CHECK(camera.far_limited == 1);
+  CHECK(camera.far_plane == 25);
+  CHECK(x3d_session_rendered_texture_camera(s.session, 1, &camera, sizeof camera) == X3D_ERR_NOT_FOUND);
   REQUIRE(t.url_count == 1);
   CHECK(std::string(t.urls[0].data, t.urls[0].size) == "capture.png");
   CHECK(t.target != 0);
@@ -225,21 +228,19 @@ TEST_CASE("C feed: RenderedTexture targets, cameras and environments") {
   // sampling material texture names the same target.
   int inScene = 0;
   for (uint32_t id : s.items) {
-    uint64_t target = 0;
-    REQUIRE(x3d_session_item_render_target(s.session, id, &target) == X3D_OK);
-    if (target == t.target) ++inScene;
+    if (s.info(id).render_target == t.target) ++inScene;
   }
   CHECK(inScene == 1);
 
   x3d_environment *env = nullptr;
   REQUIRE(x3d_session_rendered_texture_environment(s.session, 0, &env) == X3D_OK);
   x3d_environment_data data{};
-  REQUIRE(x3d_environment_view(env, &data) == X3D_OK);
+  REQUIRE(x3d_environment_view(env, &data, sizeof data) == X3D_OK);
   CHECK(data.has_background == 1);
   REQUIRE(data.sky_color_count == 1);
   CHECK(data.sky_color[1] == 1);
   x3d_environment_free(env);
-  CHECK(x3d_session_rendered_texture(s.session, 1, &t) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_rendered_texture_at(s.session, 1, &t, sizeof t) == X3D_ERR_NOT_FOUND);
 }
 
 TEST_CASE("C feed: lights report their world-to-falloff transform") {
@@ -264,7 +265,7 @@ TEST_CASE("C feed: lights report their world-to-falloff transform") {
   int checked = 0;
   for (size_t i = 0; i < count; ++i) {
     x3d_light_data light{};
-    REQUIRE(x3d_lights_get(lights.get(), i, &light) == X3D_OK);
+    REQUIRE(x3d_lights_at(lights.get(), i, &light, sizeof light) == X3D_OK);
     if (light.type == X3D_LIGHT_DIRECTIONAL) {
       for (int k = 0; k < 16; ++k) CHECK(light.world_to_falloff[k] == (k % 5 == 0 ? 1.0f : 0.0f));
       ++checked;

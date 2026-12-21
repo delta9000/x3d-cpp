@@ -19,6 +19,7 @@ std::string nodeType(x3d_session *session, const x3d_node *node) {
 }
 } // namespace
 
+using namespace c_api_test;
 using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_pick");
@@ -26,7 +27,7 @@ TEST_SUITE_BEGIN("c_api_feed_pick");
 TEST_CASE("C pixel picks and pivot pans share the registered stereo views") {
   x3d_session_options options{};
   options.struct_size = sizeof options;
-  options.interactive = 1;
+  options.interaction = X3D_INTERACTION_ALL;
   Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
     <Viewpoint/><Shape DEF='Target'><Box/></Shape>
   </Scene></X3D>)", &options);
@@ -34,30 +35,31 @@ TEST_CASE("C pixel picks and pivot pans share the registered stereo views") {
   // Reversed infinite Z. At depth ten the walls span [-7,3] and [-3,7].
   const float walls[] = {2,0,0,0, 0,2,0,0, -.3f,0,0,-1, 4,0,1,10,
                          2,0,0,0, 0,2,0,0,  .3f,0,0,-1, -4,0,1,10};
-  const int32_t sizes[] = {400,300, 800,600};
-  REQUIRE(x3d_session_set_view_volumes_ex(s, walls, nullptr, sizes, 2, X3D_CLIP_ZERO_TO_ONE) == X3D_OK);
+  auto views = viewsOf(walls, 2, X3D_CLIP_ZERO_TO_ONE, nullptr, 400, 300);
+  views[1].width = 800;
+  views[1].height = 600;
+  REQUIRE(setViews(s, views) == X3D_OK);
   REQUIRE(x3d_session_tick(s, .01) == X3D_OK);
   size_t count = 0;
   x3d_pick_hit hit{};
   for (uint32_t i : {0u, 1u}) {
     const float x = i ? 240 : 280, y = i ? 300 : 150;
-    REQUIRE(x3d_session_pick_pixel(s, i, x, y, nullptr, 0, &count) == X3D_OK);
+    REQUIRE(pickPixel(s, i, x, y, nullptr, 0, &count) == X3D_OK);
     CHECK(count == 1);
-    REQUIRE(x3d_session_pick_pixel(s, i, x, y, &hit, 1, &count) == X3D_OK);
+    REQUIRE(pickPixel(s, i, x, y, &hit, 1, &count) == X3D_OK);
     REQUIRE(count == 1);
     CHECK(hit.shape == named(s, "Target"));
     CHECK(hit.point[2] == doctest::Approx(1));
-    REQUIRE(x3d_session_pick_pixel(s, i, x, 0, &hit, 1, &count) == X3D_OK);
+    REQUIRE(pickPixel(s, i, x, 0, &hit, 1, &count) == X3D_OK);
     CHECK(count == 0);
   }
-  CHECK(x3d_session_pick_pixel(s, 2, 0, 0, nullptr, 0, &count) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_pick_pixel(s, 0, std::numeric_limits<float>::infinity(), 0,
-                               nullptr, 0, &count) == X3D_ERR_ARGUMENT);
+  CHECK(pickPixel(s, 2, 0, 0, nullptr, 0, &count) == X3D_ERR_ARGUMENT);
+  CHECK(pickPixel(s, 0, std::numeric_limits<float>::infinity(), 0, nullptr, 0, &count) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_nav_pan(s, .1f, .1f) == X3D_OK);
   REQUIRE(x3d_session_tick(s, .02) == X3D_OK);
   scene.snapshot();
   x3d_camera_data camera{};
-  REQUIRE(x3d_session_camera(s, &camera) == X3D_OK);
+  REQUIRE(x3d_session_camera(s, &camera, sizeof camera) == X3D_OK);
   CHECK(camera.view[12] == doctest::Approx(1.4));
   CHECK(camera.view[13] == doctest::Approx(1));
 }
@@ -65,19 +67,19 @@ TEST_CASE("C pixel picks and pivot pans share the registered stereo views") {
 TEST_CASE("C viewAll frames the box against both outer wall edges") {
   x3d_session_options options{};
   options.struct_size = sizeof options;
-  options.interactive = 1;
+  options.interaction = X3D_INTERACTION_ALL;
   Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
     <Viewpoint/><Shape><Box/></Shape>
   </Scene></X3D>)", &options);
   auto *s = scene.session;
   const float walls[] = {4,0,0,0, 0,1,0,0, -1,0,-1,-1, 10,0,8,10,
                          4,0,0,0, 0,1,0,0,  1,0,-1,-1, -10,0,8,10};
-  REQUIRE(x3d_session_set_view_volumes(s, walls, 2) == X3D_OK);
+  REQUIRE(setViews(s, viewsOf(walls, 2)) == X3D_OK);
   REQUIRE(x3d_session_nav_view_all(s) == X3D_OK);
   REQUIRE(x3d_session_tick(s, .01) == X3D_OK);
   scene.snapshot();
   x3d_camera_data camera{};
-  REQUIRE(x3d_session_camera(s, &camera) == X3D_OK);
+  REQUIRE(x3d_session_camera(s, &camera, sizeof camera) == X3D_OK);
   // The outer slopes are +/-0.5 and the box's bounding radius is sqrt(3).
   CHECK(camera.view[14] == doctest::Approx(-std::sqrt(15.f)));
 }
@@ -87,12 +89,12 @@ TEST_CASE("C pixel picks stop at a finite GL far plane without clipping explicit
   auto *s = scene.session;
   const float wall[] = {1,0,0,0, 0,1,0,0, 0,0,-1,0, 0,0,8,1};
   const x3d_view_eye eye{{0,0,10}, {0,1,0}};
-  REQUIRE(x3d_session_set_view_volumes_with_eyes(s, wall, &eye, 1) == X3D_OK);
+  REQUIRE(setViews(s, viewsOf(wall, 1, X3D_CLIP_GL, &eye)) == X3D_OK);
   size_t count = 0;
-  REQUIRE(x3d_session_pick_pixel(s, 0, 400, 300, nullptr, 0, &count) == X3D_OK);
+  REQUIRE(pickPixel(s, 0, 400, 300, nullptr, 0, &count) == X3D_OK);
   CHECK(count == 0);
   const x3d_ray ray{{0,0,9}, {0,0,-1}};
-  REQUIRE(x3d_session_pick_view(s, 0, &ray, nullptr, 0, &count) == X3D_OK);
+  REQUIRE(pick(s, &ray, nullptr, 0, &count, 0) == X3D_OK);
   CHECK(count == 1);
 }
 
@@ -107,42 +109,41 @@ TEST_CASE("C API indexed view round trip shares one live feed with picks") {
                             1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
   x3d_view_eye eyes[] = {{{0,0,4}, {0,1,0}}, {{6,0,0}, {0,1,0}}};
   auto *session = s.session;
-  REQUIRE(x3d_session_set_view_volumes_with_eyes(session, matrices, eyes, 2) == X3D_OK);
+  REQUIRE(setViews(session, viewsOf(matrices, 2, X3D_CLIP_GL, eyes)) == X3D_OK);
   eyes[0].position[2] = std::numeric_limits<float>::infinity();
-  CHECK(x3d_session_set_view_volumes_with_eyes(session, matrices, eyes, 2) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_set_view_volumes_with_eyes(session, matrices, nullptr, 2) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_set_view_volumes_with_eyes(session, matrices, eyes, 17) == X3D_ERR_ARGUMENT);
+  CHECK(setViews(session, viewsOf(matrices, 2, X3D_CLIP_GL, eyes)) == X3D_ERR_ARGUMENT);
+  CHECK(setViews(session, std::vector<x3d_view>(17, viewsOf(matrices, 1)[0])) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
   x3d_delta *delta = nullptr;
   const x3d_ray ray{{0,0,10}, {0,0,-1}};
   x3d_pick_hit hit{};
   size_t count = 0;
   for (uint32_t i = 0; i < 2; ++i) {
-    REQUIRE((i ? x3d_session_delta_view(session, i, &delta)
-               : x3d_session_snapshot_view(session, i, &delta)) == X3D_OK);
+    REQUIRE((i ? x3d_session_delta(session, i, &delta)
+               : x3d_session_snapshot(session, i, &delta)) == X3D_OK);
     x3d_render_changes changes{};
-    REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+    REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
     REQUIRE(changes.added.count == 1);
     CHECK(changes.removed.count == i);
     const auto id = changes.added.data[0];
     x3d_delta_free(delta);
     delta = nullptr;
-    CHECK(x3d_session_snapshot_view(session, 2, &delta) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_snapshot(session, 2, &delta) == X3D_ERR_ARGUMENT);
     CHECK(delta == nullptr);
     float world[16];
     REQUIRE(x3d_session_item_transform(session, id, world) == X3D_OK);
     CHECK(world[i ? 8 : 10] == doctest::Approx(1));
-    REQUIRE(x3d_session_pick_view(session, i, &ray, &hit, 1, &count) == X3D_OK);
+    REQUIRE(pick(session, &ray, &hit, 1, &count, i) == X3D_OK);
     REQUIRE(count == 1);
     CHECK(hit.shape == named(session, i ? "Far" : "Near"));
     CHECK(hit.item_id == id);
   }
-  REQUIRE(x3d_session_set_view_volumes_with_eyes(session, nullptr, nullptr, 0) == X3D_OK);
-  CHECK(x3d_session_pick_view(session, 0, &ray, &hit, 1, &count) == X3D_ERR_ARGUMENT);
+  REQUIRE(setViews(session, {}) == X3D_OK);
+  CHECK(pick(session, &ray, &hit, 1, &count, 0) == X3D_ERR_ARGUMENT);
   CHECK(count == 0);
-  CHECK(x3d_session_delta_view(session, 0, &delta) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_delta(session, 0, &delta) == X3D_ERR_ARGUMENT);
   s.snapshot();
-  REQUIRE(x3d_session_pick(session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(pick(session, &ray, &hit, 1, &count) == X3D_OK);
   CHECK(hit.shape == named(session, "Far"));
 }
 
@@ -157,35 +158,36 @@ TEST_CASE("C pick: USE shares handles, preserves slots and returns the nearest p
   </Scene></X3D>)";
   x3d_session_options options{};
   options.struct_size = sizeof options;
-  options.interactive = 1;
+  options.interaction = X3D_INTERACTION_ALL;
   Session s(xml, &options);
   REQUIRE(s.items.size() == 2);
   const x3d_ray ray{{0.5f, 0.25f, 10}, {0, 0, -2}};
   size_t count = 99;
-  REQUIRE(x3d_session_pick(s.session, nullptr, nullptr, 0, &count) == X3D_OK);
+  REQUIRE(pick(s.session, nullptr, nullptr, 0, &count) == X3D_OK);
   CHECK(count == 0);
-  REQUIRE(x3d_session_pick(s.session, &ray, nullptr, 0, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &ray, nullptr, 0, &count) == X3D_OK);
   CHECK(count == 2);
   x3d_pick_hit hits[2]{};
   hits[1].distance = -1;
-  REQUIRE(x3d_session_pick(s.session, &ray, hits, 1, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &ray, hits, 1, &count) == X3D_OK);
   CHECK(count == 2);
   CHECK(hits[1].distance == -1);
   CHECK(hits[0].item_id == s.items[1]);
   CHECK(hits[0].distance == 8);
 
   x3d_pointer pointer{};
+    pointer.struct_size = sizeof pointer;
   pointer.present = 1;
   std::copy_n(ray.origin, 3, pointer.ray_origin);
   std::copy_n(ray.direction, 3, pointer.ray_direction);
   REQUIRE(x3d_session_set_pointer(s.session, &pointer) == X3D_OK);
   const x3d_ray miss{{8, 0, 10}, {0, 0, -1}};
-  REQUIRE(x3d_session_pick(s.session, &miss, hits, 2, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &miss, hits, 2, &count) == X3D_OK);
   CHECK(count == 0);
-  REQUIRE(x3d_session_pick(s.session, nullptr, hits, 2, &count) == X3D_OK);
+  REQUIRE(pick(s.session, nullptr, hits, 2, &count) == X3D_OK);
   REQUIRE(count == 2);
   x3d_pointer_target target{};
-  REQUIRE(x3d_session_pointer_target(s.session, &target) == X3D_OK);
+  REQUIRE(x3d_session_pointer_target(s.session, &target, sizeof target) == X3D_OK);
   CHECK(target.hit == 1);
   CHECK(target.point[2] == hits[0].point[2]);
   CHECK(hits[0].shape == hits[1].shape);
@@ -193,7 +195,7 @@ TEST_CASE("C pick: USE shares handles, preserves slots and returns the nearest p
 
   // Follow the exact same slots in an editor's copy of the document.
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_doc_node *face = nullptr;
   REQUIRE(x3d_doc_find_def(doc, "Face", &face) == X3D_OK);
   for (size_t i = 0; i < count; ++i) {
@@ -220,18 +222,18 @@ TEST_CASE("C pick: USE shares handles, preserves slots and returns the nearest p
       CHECK(step.index == 1 - i);
       CHECK(step.enters_inline == 0);
       CHECK(step.proto_name.size == 0);
-      REQUIRE(x3d_doc_child(doc, parent, step.field.data, step.index, &parent) == X3D_OK);
+      REQUIRE(x3d_doc_child_at(doc, parent, step.field.data, step.index, &parent) == X3D_OK);
     }
     CHECK(parent == face);
   }
   x3d_doc_free(doc);
-  CHECK(x3d_session_pick(s.session, &ray, nullptr, 1, &count) == X3D_ERR_ARGUMENT);
+  CHECK(pick(s.session, &ray, nullptr, 1, &count) == X3D_ERR_ARGUMENT);
   CHECK(count == 0);
-  CHECK(x3d_session_pick(s.session, &ray, hits, 1, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(pick(s.session, &ray, hits, 1, nullptr) == X3D_ERR_ARGUMENT);
   x3d_ray invalid{};
-  CHECK(x3d_session_pick(s.session, &invalid, hits, 1, &count) == X3D_ERR_ARGUMENT);
+  CHECK(pick(s.session, &invalid, hits, 1, &count) == X3D_ERR_ARGUMENT);
   invalid.direction[0] = std::numeric_limits<float>::infinity();
-  CHECK(x3d_session_pick(s.session, &invalid, hits, 1, &count) == X3D_ERR_ARGUMENT);
+  CHECK(pick(s.session, &invalid, hits, 1, &count) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C pick: a nearer bound can contain a farther surface") {
@@ -244,7 +246,7 @@ TEST_CASE("C pick: a nearer bound can contain a farther surface") {
   x3d_pick_hit hits[2]{};
   size_t count = 0;
   for (size_t capacity : {1u, 2u}) {
-    REQUIRE(x3d_session_pick(s.session, &ray, hits, capacity, &count) == X3D_OK);
+    REQUIRE(pick(s.session, &ray, hits, capacity, &count) == X3D_OK);
     REQUIRE(count == 2);
     CHECK(hits[0].shape == named(s.session, "Near"));
     CHECK(hits[0].distance == 5);
@@ -268,7 +270,7 @@ TEST_CASE("C pick: PROTO-local DEFs resolve to distinct nodes at equal distances
   const x3d_ray ray{{0, 0, 5}, {0, 0, -1}};
   x3d_pick_hit hits[2]{};
   size_t count = 0;
-  REQUIRE(x3d_session_pick(s.session, &ray, hits, 2, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &ray, hits, 2, &count) == X3D_OK);
   REQUIRE(count == 2);
   REQUIRE(s.items.size() == 2);
   CHECK(hits[0].shape != hits[1].shape);
@@ -304,7 +306,7 @@ TEST_CASE("C pick: the active LOD and view-facing Billboard match the feed") {
   const x3d_ray ray{{10, 0, 0}, {-1, 0, 0}};
   x3d_pick_hit hit{};
   size_t count = 0;
-  REQUIRE(x3d_session_pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
   REQUIRE(count == 1);
   CHECK(hit.item_id == s.items[0]);
   CHECK(hit.normal[0] == doctest::Approx(1));
@@ -318,16 +320,16 @@ TEST_CASE("C pick: the active LOD and view-facing Billboard match the feed") {
 
   REQUIRE(x3d_session_bind_viewpoint(s.session, 1) == X3D_OK);
   REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
-  REQUIRE(x3d_session_pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
   REQUIRE(count == 1);
   CHECK(hit.shape == named(s.session, "Detail"));
   CHECK(hit.item_id == UINT32_MAX);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   REQUIRE(changes.added.count == 1);
-  REQUIRE(x3d_session_pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
+  REQUIRE(pick(s.session, &ray, &hit, 1, &count) == X3D_OK);
   REQUIRE(count == 1);
   CHECK(hit.item_id == changes.added.data[0]);
   CHECK(hit.distance == 9);
@@ -358,21 +360,23 @@ TEST_CASE("C feed visibility: asymmetric stereo, capacity and arguments") {
   }
   uint16_t mask[4]{};
   size_t n = 0;
-  auto query = [&](const x3d_session *session, const float *m, unsigned views, unsigned flags,
-                   uint16_t *out, size_t cap, size_t *count) {
-    return x3d_session_visible_items(session, m, views, flags, 100, 100, out, cap, count);
-  };
-  CHECK(query(nullptr, matrices, 2, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
-  CHECK(query(s.session, nullptr, 2, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
-  CHECK(query(s.session, matrices, 2, 0, mask, 4, nullptr) == X3D_ERR_ARGUMENT);
-  CHECK(query(s.session, matrices, 2, 0, nullptr, 4, &n) == X3D_ERR_ARGUMENT);
-  CHECK(query(s.session, matrices, 0, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
-  CHECK(query(s.session, matrices, 17, 0, mask, 4, &n) == X3D_ERR_ARGUMENT);
-  CHECK(query(s.session, matrices, 2, 2, mask, 4, &n) == X3D_ERR_ARGUMENT);
-  REQUIRE(query(s.session, matrices, 2, 0, mask, 3, &n) == X3D_OK);
+  const auto views = viewsOf(matrices, 2, X3D_CLIP_ZERO_TO_ONE, nullptr, 100, 100);
+  CHECK(visibleItems(nullptr, views, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_visible_items(s.session, nullptr, 2, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(visibleItems(s.session, views, mask, 4, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(visibleItems(s.session, views, nullptr, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(visibleItems(s.session, {}, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  CHECK(visibleItems(s.session, std::vector<x3d_view>(17, views[0]), mask, 4, &n) == X3D_ERR_ARGUMENT);
+  auto invalid = views;
+  invalid[1].clip_depth = 2;
+  CHECK(visibleItems(s.session, invalid, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  invalid = views;
+  invalid[1].struct_size -= 4;
+  CHECK(visibleItems(s.session, invalid, mask, 4, &n) == X3D_ERR_ARGUMENT);
+  REQUIRE(visibleItems(s.session, views, mask, 3, &n) == X3D_OK);
   CHECK(n == 4);
   CHECK(mask[0] == 0);
-  REQUIRE(query(s.session, matrices, 2, 0, mask, 4, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, views, mask, 4, &n) == X3D_OK);
   CHECK(mask[0] == 1);
   CHECK(mask[1] == 0);
   CHECK(mask[2] == 2);
@@ -390,19 +394,19 @@ TEST_CASE("C feed visibility: reverse infinite, finite, orthographic and forward
   c.near_plane = 1;
   c.far_plane = 10;
   float m[64]{};
-  REQUIRE(x3d_reverse_projection(&c, 1, m) == X3D_OK);
+  REQUIRE(x3d_reverse_projection(&c, sizeof c, 1, m) == X3D_OK);
   c.far_limited = 1;
-  REQUIRE(x3d_reverse_projection(&c, 1, m + 16) == X3D_OK);
+  REQUIRE(x3d_reverse_projection(&c, sizeof c, 1, m + 16) == X3D_OK);
   c.ortho = 1;
   c.ortho_extent[0] = c.ortho_extent[1] = -1;
   c.ortho_extent[2] = c.ortho_extent[3] = 1;
-  REQUIRE(x3d_reverse_projection(&c, 1, m + 32) == X3D_OK);
+  REQUIRE(x3d_reverse_projection(&c, sizeof c, 1, m + 32) == X3D_OK);
   const float eye[]{0, 0, 0}, ll[]{-1, -1, -2}, lr[]{1, -1, -2}, ul[]{-1, 1, -2};
   float view[16];
   REQUIRE(x3d_off_axis_projection(eye, ll, lr, ul, 1, 10, 1, 0, m + 48, view) == X3D_OK);
   uint16_t mask[3]{};
   size_t n;
-  REQUIRE(x3d_session_visible_items(s.session, m, 4, 0, 0, 0, mask, 3, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(m, 4, X3D_CLIP_ZERO_TO_ONE), mask, 3, &n) == X3D_OK);
   REQUIRE(n == 3);
   CHECK(mask[0] == 1);
   CHECK(mask[1] == 15);
@@ -424,7 +428,7 @@ TEST_CASE("C feed visibility: wide footprints and displacing shaders") {
   m[0] = m[5] = m[10] = m[15] = 1;
   uint16_t mask[3]{};
   size_t n;
-  REQUIRE(x3d_session_visible_items(s.session, m, 1, 0, 100, 100, mask, 3, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(m, 1, X3D_CLIP_ZERO_TO_ONE, nullptr, 100, 100), mask, 3, &n) == X3D_OK);
   REQUIRE(n == 3);
   for (auto bits : mask) CHECK(bits == 1);
 }
@@ -439,12 +443,11 @@ TEST_CASE("C feed visibility: signed depth, 16 views and uncertain transforms") 
   m[15 * 16] = std::numeric_limits<float>::quiet_NaN();
   uint16_t mask{};
   size_t n;
-  REQUIRE(x3d_session_visible_items(s.session, m, 16, 0, 0, 0, nullptr, 0, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(m, 16, X3D_CLIP_ZERO_TO_ONE), nullptr, 0, &n) == X3D_OK);
   REQUIRE(n == 1);
-  REQUIRE(x3d_session_visible_items(s.session, m, 16, 0, 0, 0, &mask, 1, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(m, 16, X3D_CLIP_ZERO_TO_ONE), &mask, 1, &n) == X3D_OK);
   CHECK(mask == 0x8000);
-  REQUIRE(x3d_session_visible_items(s.session, m, 16, X3D_VISIBILITY_GL_DEPTH,
-                                    0, 0, &mask, 1, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(m, 16, X3D_CLIP_GL), &mask, 1, &n) == X3D_OK);
   CHECK(mask == 0xffff);
 }
 
@@ -464,7 +467,7 @@ TEST_CASE("C feed visibility: wide line, filtered splat and distant cloud") {
   m[0] = m[5] = m[10] = m[15] = 1;
   uint16_t mask[4]{};
   size_t n;
-  REQUIRE(x3d_session_visible_items(s.session, m, 1, 0, 100, 100, mask, 4, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(m, 1, X3D_CLIP_ZERO_TO_ONE, nullptr, 100, 100), mask, 4, &n) == X3D_OK);
   REQUIRE(n == 4);
   CHECK(mask[0] == 1);
   CHECK(mask[1] == 1);
@@ -487,7 +490,7 @@ TEST_CASE("C feed visibility: repeated queries follow shared mesh and splat delt
     clip[12] = offset;
     uint16_t mask[3]{};
     size_t n;
-    REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 100, 100, mask, 3, &n) == X3D_OK);
+    REQUIRE(visibleItems(s.session, viewsOf(clip, 1, X3D_CLIP_ZERO_TO_ONE, nullptr, 100, 100), mask, 3, &n) == X3D_OK);
     REQUIRE(n == 3);
     CHECK((mask[0] | mask[1] << 1 | mask[2] << 2) == expected);
   };
@@ -502,7 +505,7 @@ TEST_CASE("C feed visibility: repeated queries follow shared mesh and splat delt
   REQUIRE(x3d_session_set_field(s.session, named(s.session, "Cloud"), "scales", &spread) == X3D_OK);
   REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
   query(0, 6);
   query(-4, 1);
@@ -522,7 +525,7 @@ TEST_CASE("C feed visibility: tick refreshes particle bounds without a mesh delt
   auto mask = [&] {
     uint16_t bits{};
     size_t count;
-    REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 100, 100, &bits, 1, &count) == X3D_OK);
+    REQUIRE(visibleItems(s.session, viewsOf(clip, 1, X3D_CLIP_ZERO_TO_ONE, nullptr, 100, 100), &bits, 1, &count) == X3D_OK);
     REQUIRE(count == 1);
     return bits;
   };
@@ -546,7 +549,7 @@ TEST_CASE("C feed visibility: a skin pose changes bounds without replacing its m
   clip[0] = clip[5] = clip[10] = clip[15] = 1;
   uint16_t bits{};
   size_t n;
-  REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 0, 0, &bits, 1, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(clip, 1, X3D_CLIP_ZERO_TO_ONE), &bits, 1, &n) == X3D_OK);
   REQUIRE(n == 1);
   CHECK(bits == 1);
   const float shift[]{4, 0, 0};
@@ -554,9 +557,9 @@ TEST_CASE("C feed visibility: a skin pose changes bounds without replacing its m
   REQUIRE(x3d_session_set_field(s.session, named(s.session, "Joint"), "translation", &translation) == X3D_OK);
   REQUIRE(x3d_session_tick(s.session, 1) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
-  REQUIRE(x3d_session_visible_items(s.session, clip, 1, 0, 0, 0, &bits, 1, &n) == X3D_OK);
+  REQUIRE(visibleItems(s.session, viewsOf(clip, 1, X3D_CLIP_ZERO_TO_ONE), &bits, 1, &n) == X3D_OK);
   CHECK(bits == 0);
 }
 

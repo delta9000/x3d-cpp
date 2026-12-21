@@ -34,7 +34,7 @@ a Script.
 | `SessionOptions::scripts` | `ScriptOptions`: engines in preference order, Browser name and version, an optional resolver and scene factory. With an engine, `create` attaches one `ScriptSystem` after every other system and enrolls each Script node; `scripts()` returns it. Its prepareEvents still runs ahead of every other system (§29.2.5) |
 | Late Inlines | Scripts that an Inline brings in later are offered to the `ScriptSystem` like any other system's nodes |
 | Fetching | Url entries use `AssetKind::Script`. Without `scripts.resolver` the system uses the session's `assetResolverWithBase`, passing each Script's recorded source base so a Script in `sub/child.x3d` fetches relative to `sub/`. `Pending` retries on a later tick |
-| C ABI | The library embeds at most one engine, picked by `X3D_C_API_SCRIPT_ENGINE` (`AUTO`, `QUICKJS`, `DUKTAPE`, `NONE`). `x3d_session_options.scripts` turns it on; `x3d_script_engine()` names it; Script fetches reach the resource handler as `X3D_RESOURCE_SCRIPT`. Requesting scripts from a library with no engine returns `X3D_ERR_UNSUPPORTED` |
+| C ABI | The library embeds at most one engine, picked by `X3D_C_API_SCRIPT_ENGINE` (`AUTO`, `QUICKJS`, `DUKTAPE`, `NONE`). `x3d_session_options.scripts` turns it on; `x3d_build_info.script_engine` names it; Script fetches reach the resource handler as `X3D_RESOURCE_SCRIPT`. Requesting scripts from a library with no engine returns `X3D_ERR_UNSUPPORTED` |
 
 Scripts attach last so the order in which the other systems see the first
 tick is the same with and without Scripts.

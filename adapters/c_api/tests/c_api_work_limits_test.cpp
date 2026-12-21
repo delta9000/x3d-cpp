@@ -1,5 +1,5 @@
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test.h"
 
 #include <atomic>
 #include <chrono>
@@ -36,12 +36,12 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
     REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
     x3d_cancel_request(cancel);
     options.cancel = cancel;
-    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+    CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_CANCELLED);
     CHECK(doc == nullptr);
     x3d_cancel_reset(cancel);
     const char small[] = "<X3D><Scene><Group/></Scene></X3D>";
-    CHECK(x3d_doc_load_memory_with_options(small, sizeof small - 1, &options, &doc) == X3D_OK);
+    CHECK(x3d_test_load_with(small, sizeof small - 1, &options, &doc) == X3D_OK);
     x3d_doc_free(doc);
     x3d_cancel_free(cancel);
   }
@@ -54,15 +54,13 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
     bomb = R"(<X3D><Scene><Inline url='"payload.x3d"'/></Scene></X3D>)";
     options.resource_user = cancel;
     options.resource_handler = [](void *user, const char *, x3d_resource_kind,
-                                  const uint8_t **data, size_t *size) -> x3d_resource_status {
-      *data = reinterpret_cast<const uint8_t *>(payload.data());
-      *size = payload.size();
+                                  x3d_resource_reply *reply) -> x3d_resource_status {
       std::thread watchdog(x3d_cancel_request, static_cast<x3d_cancel *>(user));
       watchdog.join();
-      return X3D_RESOURCE_READY;
+      return x3d_test_reply(reply, payload.data(), payload.size());
     };
     const auto start = std::chrono::steady_clock::now();
-    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+    CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_CANCELLED);
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     x3d_cancel_free(cancel);
@@ -70,14 +68,14 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
   SUBCASE("a timeout stops the load") {
     options.timeout_seconds = 0.05;
     const auto start = std::chrono::steady_clock::now();
-    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+    CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_CANCELLED);
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
     CHECK(std::string(x3d_last_error()).find("deadline") != std::string::npos);
   }
   SUBCASE("a work limit stops the load") {
     options.max_proto_instances = 1000;
-    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+    CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_LIMIT);
     CHECK(std::string(x3d_last_error()).find("maxProtoInstances") != std::string::npos);
   }
@@ -86,19 +84,19 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
     { std::FILE *f = std::fopen(path.string().c_str(), "wb"); REQUIRE(f);
       std::fwrite(bomb.data(), 1, bomb.size(), f); std::fclose(f); }
     options.max_nodes = 500;
-    CHECK(x3d_doc_load_file_with_options(path.string().c_str(), &options, &doc) == X3D_ERR_LIMIT);
+    CHECK(x3d_doc_load_file(path.string().c_str(), &options, &doc) == X3D_ERR_LIMIT);
     CHECK(std::string(x3d_last_error()).find("maxNodes") != std::string::npos);
     std::filesystem::remove(path);
   }
-  SUBCASE("a struct_size short of encoding is rejected; a short one keeps defaults") {
-    options.struct_size = 2;
-    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+  SUBCASE("an unset struct_size is rejected; a short one keeps defaults") {
+    options.struct_size = 0;
+    CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_ARGUMENT);
     options.struct_size = offsetof(x3d_load_options, max_proto_instances);
     options.max_proto_instances = 1; // past struct_size: not read
     const char small[] = "<X3D><Scene><ProtoDeclare name='Q'><ProtoBody><Group/></ProtoBody>"
                          "</ProtoDeclare><ProtoInstance name='Q'/><ProtoInstance name='Q'/></Scene></X3D>";
-    CHECK(x3d_doc_load_memory_with_options(small, sizeof small - 1, &options, &doc) == X3D_OK);
+    CHECK(x3d_test_load_with(small, sizeof small - 1, &options, &doc) == X3D_OK);
     x3d_doc_free(doc);
   }
 }
@@ -108,16 +106,16 @@ TEST_CASE("C API session cancel stops ticks and extraction without retiring the 
   x3d_cancel *cancel = nullptr;
   REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.cancel = cancel;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   REQUIRE(changes.added.count == 1);
   const uint32_t box = changes.added.data[0];
   x3d_delta_free(delta);
@@ -133,8 +131,8 @@ TEST_CASE("C API session cancel stops ticks and extraction without retiring the 
 
   x3d_cancel_request(cancel);
   CHECK(x3d_session_tick(session, 0) == X3D_ERR_CANCELLED);
-  CHECK(x3d_session_snapshot(session, &delta) == X3D_ERR_CANCELLED);
-  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_CANCELLED);
+  CHECK(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_ERR_CANCELLED);
+  CHECK(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_ERR_CANCELLED);
   CHECK(std::string(x3d_last_error()).find("snapshot") != std::string::npos);
   // The cancelled snapshot left no live item to read.
   size_t live = 1;
@@ -152,10 +150,10 @@ TEST_CASE("C API session cancel stops ticks and extraction without retiring the 
   REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
   CHECK(static_cast<const float *>(view.data)[2] == 3.0f);
   x3d_field_value_free(read);
-  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_CANCELLED); // still needs a snapshot
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  CHECK(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_ERR_CANCELLED); // still needs a snapshot
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
-  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
   CHECK(x3d_session_destroy(session) == X3D_OK);
   x3d_cancel_free(cancel);
@@ -166,12 +164,12 @@ TEST_CASE("C API session cancel from another thread never retires the session") 
   x3d_cancel *cancel = nullptr;
   REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.cancel = cancel;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   const x3d_node *root = nullptr;
   REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
   std::atomic<bool> stop{false};
@@ -199,7 +197,7 @@ TEST_CASE("C API session cancel from another thread never retires the session") 
 }
 
 TEST_CASE("C API viewpoint calls survive a scene deeper than the nesting limit") {
-  if (!x3d_script_engine()) return;
+  if (!x3d_test_build().script_engine) return;
   // A Script nests 12000 Groups; the walk stops at the nesting limit.
   const char text[] =
       "#X3D V4.0 utf8\nPROFILE Immersive\nViewpoint {}\nDEF Root Group {}\n"
@@ -208,19 +206,19 @@ TEST_CASE("C API viewpoint calls survive a scene deeper than the nesting limit")
       " for (var i = 0; i < 12000; ++i) { var g = Browser.currentScene.createNode('Group');"
       " p.children = new MFNode(g); p = g; } root.children = new MFNode(top); }\" }\n";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(text, sizeof text - 1, X3D_ENCODING_CLASSIC, nullptr, &doc) ==
+  REQUIRE(x3d_test_load(text, sizeof text - 1, X3D_ENCODING_CLASSIC, nullptr, nullptr, nullptr, &doc) ==
           X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.scripts = 1;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   size_t count = 0;
   CHECK(x3d_session_viewpoint_count(session, &count) == X3D_OK);
   CHECK(count == 1);
   x3d_navigation_data nav{};
-  CHECK(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(x3d_session_navigation(session, &nav, sizeof nav) == X3D_OK);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

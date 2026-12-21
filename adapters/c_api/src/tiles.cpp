@@ -22,11 +22,9 @@ struct x3d_tile_selection {
 
 namespace {
 
-tiles::Limits tileLimits(const x3d_tileset_options *opts) {
+tiles::Limits tileLimits(const x3d_tileset_options &opts) {
   tiles::Limits limits;
-#define X3D_TILE_LIMIT(field, member) \
-  if (auto value = optionField(opts, offsetof(x3d_tileset_options, field), opts->field); \
-      value && *value) limits.member = *value
+#define X3D_TILE_LIMIT(field, member) if (opts.field) limits.member = opts.field
   X3D_TILE_LIMIT(json_bytes, jsonBytes);
   X3D_TILE_LIMIT(content_bytes, contentBytes);
   X3D_TILE_LIMIT(resident_bytes, residentBytes);
@@ -43,17 +41,15 @@ tiles::Limits tileLimits(const x3d_tileset_options *opts) {
   return limits;
 }
 
-runtime::geo::OriginFrame tileOrigin(const x3d_tileset_options *opts) {
+runtime::geo::OriginFrame tileOrigin(const x3d_tileset_options &opts) {
   runtime::geo::OriginFrame frame;
   const auto finiteVector = [](const double *v) {
     require(std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]),
             X3D_ERR_ARGUMENT, "non-finite tileset origin frame");
     return x3d::core::SFVec3d{v[0], v[1], v[2]};
   };
-  if (opts->struct_size >= offsetof(x3d_tileset_options, origin) + sizeof opts->origin)
-    frame.origin = finiteVector(opts->origin);
-  if (const auto *basis = optionField(opts, offsetof(x3d_tileset_options, basis),
-                                      opts->basis).value_or(nullptr)) {
+  frame.origin = finiteVector(opts.origin);
+  if (const auto *basis = opts.basis) {
     frame.rotateYUp = true;
     frame.basis = {finiteVector(basis), finiteVector(basis + 3), finiteVector(basis + 6)};
   }
@@ -95,30 +91,26 @@ std::shared_ptr<x3d::nodes::MetadataSet> metadataSet(const x3d_session &session,
 
 extern "C" {
 
-x3d_status x3d_tileset_create(const char *json, size_t size, const char *document_uri,
-                              const x3d_tileset_options *opts, x3d_tileset **out) {
+x3d_status x3d_tileset_create(const uint8_t *json, size_t size, const char *document_uri,
+                              const x3d_tileset_options *options, x3d_tileset **out) {
   return boundary([&] {
     auto &result = output(out);
     require(json && size && document_uri && *document_uri, X3D_ERR_ARGUMENT,
             "empty tileset JSON or document URI");
-    require(opts && opts->struct_size >= offsetof(x3d_tileset_options, asset_user) + sizeof(void *),
-            X3D_ERR_ARGUMENT, "x3d_tileset_options.struct_size is too small");
-    require(opts->asset_handler, X3D_ERR_ARGUMENT, "missing tileset asset handler");
+    const auto opts = given(options);
+    require(opts.asset_handler, X3D_ERR_ARGUMENT, "missing tileset asset handler");
     const auto limits = tileLimits(opts);
     require(size <= limits.jsonBytes && size <= PTRDIFF_MAX, X3D_ERR_LIMIT,
             "tileset exceeds the JSON byte limit");
-    auto assets = assetResolverFor(opts->asset_handler, opts->asset_user, limits.contentBytes);
+    auto assets = assetResolverFor(opts.asset_handler, opts.asset_user, limits.contentBytes);
     // Model urls go to the Inline handler, or to the asset handler without
     // one; glTF models, embedded GLBs included, are imported here.
     auto modelAssets = assets;
-    if (auto handler = optionField(opts, offsetof(x3d_tileset_options, inline_handler),
-                                   opts->inline_handler).value_or(nullptr)) {
-      auto user = optionField(opts, offsetof(x3d_tileset_options, inline_user),
-                              opts->inline_user).value_or(nullptr);
-      modelAssets = assetResolverFor(handler, user, x3d::codec::ParseLimits{}.maxInputBytes);
-    }
+    if (opts.inline_handler)
+      modelAssets = assetResolverFor(opts.inline_handler, opts.inline_user,
+                                     x3d::codec::ParseLimits{}.maxInputBytes);
     auto models = runtime::importer::assetResolversWithGltf(std::move(modelAssets)).inlineScene;
-    result = new x3d_tileset{tiles::Tileset({reinterpret_cast<const uint8_t *>(json), size},
+    result = new x3d_tileset{tiles::Tileset({json, size},
         document_uri, std::move(assets), std::move(models), limits, tileOrigin(opts)), {}, false};
   }, X3D_ERR_PARSE);
 }
@@ -140,23 +132,12 @@ x3d_status x3d_tileset_tick(x3d_tileset *pointer, const x3d_tile_view *views, si
     auto &set = idleTileset(pointer);
     std::array<tiles::View, 16> input;
     require(count <= input.size() && (!count || views), X3D_ERR_ARGUMENT, "invalid tile view array");
-    // Use the caller's stride even when the library knows more view fields.
-    const size_t stride = count ? views->struct_size : 0;
-    constexpr auto minimum = offsetof(x3d_tile_view, height_pixels) + sizeof(double);
-    require(!count || (stride >= minimum && stride <= PTRDIFF_MAX / count),
-            X3D_ERR_ARGUMENT, "invalid x3d_tile_view.struct_size");
     for (size_t i = 0; i < count; ++i) {
-      x3d_tile_view v{};
-      std::memcpy(&v, reinterpret_cast<const uint8_t *>(views) + i * stride,
-                  std::min(stride, sizeof v));
-      require(v.struct_size == stride, X3D_ERR_ARGUMENT, "tile view sizes differ");
+      const auto v = givenAt(views, i);
       input[i] = {{v.eye[0], v.eye[1], v.eye[2]}, v.vertical_fov, v.height_pixels, {}};
-      const auto depth = optionField(&v, offsetof(x3d_tile_view, clip_depth), v.clip_depth).value_or(0);
-      require(depth <= X3D_CLIP_ZERO_TO_ONE, X3D_ERR_ARGUMENT, "invalid tile clip depth");
-      if (depth) input[i].depth = x3d::runtime::ClipDepth::ZeroToOne;
-      if (const float *m = optionField(&v, offsetof(x3d_tile_view, world_to_clip),
-                                       v.world_to_clip).value_or(nullptr))
-        std::copy_n(m, 16, input[i].worldToClip.emplace().m.begin());
+      require(v.clip_depth <= X3D_CLIP_ZERO_TO_ONE, X3D_ERR_ARGUMENT, "invalid tile clip depth");
+      if (v.clip_depth == X3D_CLIP_ZERO_TO_ONE) input[i].depth = x3d::runtime::ClipDepth::ZeroToOne;
+      if (v.world_to_clip) std::copy_n(v.world_to_clip, 16, input[i].worldToClip.emplace().m.begin());
     }
     struct Reset {
       bool &busy;
@@ -183,7 +164,7 @@ x3d_status x3d_tile_selection_error_count(const x3d_tile_selection *selection, s
   });
 }
 
-x3d_status x3d_tile_selection_error(const x3d_tile_selection *selection, size_t index,
+x3d_status x3d_tile_selection_error_at(const x3d_tile_selection *selection, size_t index,
                                    x3d_string *out) {
   return boundary([&] {
     auto &result = output(out);
@@ -200,17 +181,16 @@ x3d_status x3d_tile_selection_count(const x3d_tile_selection *selection, size_t 
   });
 }
 
-x3d_status x3d_tile_selection_get(const x3d_tile_selection *selection, size_t index,
-                                 x3d_tile_content *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_tile_selection_at(const x3d_tile_selection *selection, size_t index,
+                                 x3d_tile_content *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &c = tileContent(selection, index);
     result = {{c.tilesetUri.data(), c.tilesetUri.size()}, {c.uri.data(), c.uri.size()},
               c.group.has_value(), c.group.value_or(0), c.placements.size()};
   });
 }
 
-x3d_status x3d_tile_selection_placement(const x3d_tile_selection *selection, size_t index,
+x3d_status x3d_tile_selection_placement_at(const x3d_tile_selection *selection, size_t index,
                                        size_t placement, double out[16]) {
   return boundary([&] {
     require(out, X3D_ERR_ARGUMENT, "placement buffer is null");
@@ -237,7 +217,7 @@ x3d_status x3d_session_item_metadata_count(const x3d_session *pointer, uint32_t 
   });
 }
 
-x3d_status x3d_session_item_metadata_get(const x3d_session *pointer, uint32_t item,
+x3d_status x3d_session_item_metadata_at(const x3d_session *pointer, uint32_t item,
                                         size_t index, const x3d_node **out) {
   return boundary([&] {
     auto &result = output(out);
@@ -255,7 +235,7 @@ x3d_status x3d_session_metadata_count(const x3d_session *pointer, const x3d_node
   });
 }
 
-x3d_status x3d_session_metadata_get(const x3d_session *pointer, const x3d_node *set,
+x3d_status x3d_session_metadata_at(const x3d_session *pointer, const x3d_node *set,
                                    size_t index, const x3d_node **out) {
   return boundary([&] {
     auto &result = output(out);

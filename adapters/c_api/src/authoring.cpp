@@ -19,39 +19,33 @@ struct x3d_shortfalls {
 
 namespace {
 
-#define X3D_IMPORT_OPTION(opts, field)                                                            \
-  optionField(opts, offsetof(x3d_import_options, field), (opts)->field)
-
-runtime::importer::ImportOptions importOptions(const x3d_import_options *opts) {
+runtime::importer::ImportOptions importOptions(const x3d_import_options *in) {
+  const auto opts = given(in);
   runtime::importer::ImportOptions options;
-  if (!opts) return options;
-  require(opts->struct_size >= offsetof(x3d_import_options, backend) + sizeof(const char *),
-          X3D_ERR_ARGUMENT, "x3d_import_options.struct_size is too small");
   const auto text = [](const char *value) { return value ? std::string(value) : std::string(); };
-  options.backend = text(X3D_IMPORT_OPTION(opts, backend).value_or(nullptr));
-  options.outputPath = text(X3D_IMPORT_OPTION(opts, output_path).value_or(nullptr));
-  options.assetsRoot = text(X3D_IMPORT_OPTION(opts, assets_root).value_or(nullptr));
-  options.textureRoot = text(X3D_IMPORT_OPTION(opts, texture_root).value_or(nullptr));
-  options.textures = X3D_IMPORT_OPTION(opts, no_textures).value_or(0) == 0;
-  options.hanim = X3D_IMPORT_OPTION(opts, hanim).value_or(0) != 0;
-  switch (X3D_IMPORT_OPTION(opts, autoplay).value_or(X3D_AUTOPLAY_FIRST)) {
+  options.backend = text(opts.backend);
+  options.outputPath = text(opts.output_path);
+  options.assetsRoot = text(opts.assets_root);
+  options.textureRoot = text(opts.texture_root);
+  options.textures = opts.no_textures == 0;
+  options.hanim = opts.hanim != 0;
+  switch (opts.autoplay) {
   case X3D_AUTOPLAY_FIRST: options.autoplay = runtime::importer::Autoplay::First; break;
   case X3D_AUTOPLAY_ALL: options.autoplay = runtime::importer::Autoplay::All; break;
   case X3D_AUTOPLAY_NONE: options.autoplay = runtime::importer::Autoplay::None; break;
   default: throw Error{X3D_ERR_ARGUMENT, "unknown autoplay value"};
   }
-  if (const auto samples = X3D_IMPORT_OPTION(opts, samples_per_interval).value_or(0)) {
+  if (const auto samples = opts.samples_per_interval) {
     require(samples > 0, X3D_ERR_ARGUMENT, "samples_per_interval must be positive");
     options.samplesPerInterval = samples;
   }
-  if (const double unit = X3D_IMPORT_OPTION(opts, bvh_metres_per_unit).value_or(0.0); unit != 0) {
+  if (const double unit = opts.bvh_metres_per_unit; unit != 0) {
     require(std::isfinite(unit) && unit > 0, X3D_ERR_ARGUMENT,
             "bvh_metres_per_unit must be positive and finite");
     options.bvhMetresPerUnit = unit;
   }
   return options;
 }
-#undef X3D_IMPORT_OPTION
 
 void finishImport(runtime::importer::ImportResult &&imported, std::string base, x3d_doc **out,
                   x3d_diagnostics **warnings) {
@@ -122,10 +116,9 @@ x3d_status x3d_shortfalls_count(const x3d_shortfalls *shortfalls, size_t *out) {
   });
 }
 
-x3d_status x3d_shortfalls_get(const x3d_shortfalls *shortfalls, size_t index,
-                              x3d_component_shortfall *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_shortfalls_at(const x3d_shortfalls *shortfalls, size_t index,
+                              x3d_component_shortfall *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &entries = required(shortfalls).entries;
     require(index < entries.size(), X3D_ERR_NOT_FOUND, "shortfall index is out of range");
     const auto &e = entries[index];

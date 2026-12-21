@@ -1,6 +1,6 @@
 // H-Anim through the C ABI: name tables, humanoid mass and joint-chain IK.
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test_calls.hpp"
 
 #include <cmath>
 #include <string>
@@ -38,12 +38,12 @@ TEST_CASE("C API reads the HAnim 2.0 name tables") {
     REQUIRE(x3d_hanim_name_count(t, &count) == X3D_OK);
     CHECK(count > 10);
     x3d_hanim_name name{};
-    REQUIRE(x3d_hanim_name_get(t, 0, &name) == X3D_OK);
+    REQUIRE(x3d_hanim_name_at(t, 0, &name, sizeof name) == X3D_OK);
     CHECK(name.name.size > 0);
-    CHECK(x3d_hanim_name_get(t, count, &name) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_hanim_name_at(t, count, &name, sizeof name) == X3D_ERR_NOT_FOUND);
   }
   x3d_hanim_name root{};
-  REQUIRE(x3d_hanim_name_get(X3D_HANIM_JOINTS, 0, &root) == X3D_OK);
+  REQUIRE(x3d_hanim_name_at(X3D_HANIM_JOINTS, 0, &root, sizeof root) == X3D_OK);
   CHECK(text(root.name) == "humanoid_root");
   CHECK(root.parent.size == 0);
   CHECK(root.loa == 0);
@@ -52,7 +52,7 @@ TEST_CASE("C API reads the HAnim 2.0 name tables") {
   bool elbow = false;
   for (size_t i = 0; i < count; ++i) {
     x3d_hanim_name n{};
-    REQUIRE(x3d_hanim_name_get(X3D_HANIM_JOINTS, i, &n) == X3D_OK);
+    REQUIRE(x3d_hanim_name_at(X3D_HANIM_JOINTS, i, &n, sizeof n) == X3D_OK);
     if (text(n.name) == "l_elbow") elbow = text(n.parent) == "l_shoulder";
   }
   CHECK(elbow);
@@ -62,14 +62,14 @@ TEST_CASE("C API reads the HAnim 2.0 name tables") {
 TEST_CASE("C API combines humanoid segment mass and solves a joint chain") {
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(kHumanoid, sizeof kHumanoid - 1, X3D_ENCODING_XML, nullptr, &doc) ==
+  REQUIRE(x3d_test_load(kHumanoid, sizeof kHumanoid - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) ==
           X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   x3d_tick_timings timings{};
-  REQUIRE(x3d_session_tick_timed(session, 0, &timings) == X3D_OK);
+  REQUIRE(x3d_session_tick_timed(session, 0, &timings, sizeof timings) == X3D_OK);
   CHECK(timings.systems_and_cascade_ms >= 0);
   CHECK(timings.transforms_ms >= 0);
-  CHECK(x3d_session_tick_timed(session, -1, &timings) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_tick_timed(session, -1, &timings, sizeof timings) == X3D_ERR_ARGUMENT);
   CHECK(timings.systems_and_cascade_ms == 0);
 
   const x3d_node *human = nullptr, *shoulder = nullptr, *elbow = nullptr, *pelvis = nullptr;
@@ -80,13 +80,13 @@ TEST_CASE("C API combines humanoid segment mass and solves a joint chain") {
 
   // Mass: 10 at (2, 1, 0) and 2 at (3.5, 1, 0) in world space.
   x3d_mass_properties mass{};
-  REQUIRE(x3d_session_hanim_mass(session, human, &mass) == X3D_OK);
+  REQUIRE(x3d_session_hanim_mass(session, human, &mass, sizeof mass) == X3D_OK);
   CHECK(mass.mass == doctest::Approx(12));
   CHECK(mass.segments == 2);
   CHECK(mass.center_of_mass[0] == doctest::Approx((10 * 2 + 2 * 3.5) / 12.0));
   CHECK(mass.center_of_mass[1] == doctest::Approx(1));
   CHECK(mass.inertia[0] > 0);
-  CHECK(x3d_session_hanim_mass(session, pelvis, &mass) == X3D_ERR_TYPE);
+  CHECK(x3d_session_hanim_mass(session, pelvis, &mass, sizeof mass) == X3D_ERR_TYPE);
 
   // IK: the forearm tip (humanoid 2 1 0, world 4 1 0) reaches a point above the shoulder.
   const x3d_node *chain[] = {shoulder, elbow};
@@ -147,13 +147,13 @@ void transform(const float *m, const float *v, float w, float *out) {
 TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(kSkin, sizeof kSkin - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(kSkin, sizeof kSkin - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   REQUIRE(changes.added.count == 2);
   int skins = 0;
   for (size_t k = 0; k < changes.added.count; ++k) {
@@ -170,8 +170,8 @@ TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
     REQUIRE(x3d_session_item_skin_pose(session, id, &pose) == X3D_OK);
     x3d_skin_data s{};
     x3d_skin_pose_data p{};
-    REQUIRE(x3d_skin_view(skin, &s) == X3D_OK);
-    REQUIRE(x3d_skin_pose_view(pose, &p) == X3D_OK);
+    REQUIRE(x3d_skin_view(skin, &s, sizeof s) == X3D_OK);
+    REQUIRE(x3d_skin_pose_view(pose, &p, sizeof p) == X3D_OK);
     CHECK(s.source_count == 5);
     CHECK(s.joint_count == 2);
     CHECK(p.joint_count == 2);
@@ -182,8 +182,8 @@ TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
     REQUIRE(x3d_session_item_mesh(session, id, &base) == X3D_OK);
     REQUIRE(x3d_session_item_deformed_mesh(session, id, &deformed) == X3D_OK);
     x3d_mesh_data b{}, d{};
-    REQUIRE(x3d_mesh_view(base, &b) == X3D_OK);
-    REQUIRE(x3d_mesh_view(deformed, &d) == X3D_OK);
+    REQUIRE(x3d_mesh_view(base, &b, sizeof b) == X3D_OK);
+    REQUIRE(x3d_mesh_view(deformed, &d, sizeof d) == X3D_OK);
     REQUIRE(s.vertex_count == d.vertex_count);
     REQUIRE(s.corner_normals != nullptr);
     for (size_t i = 0; i < s.vertex_count; ++i) {
@@ -224,7 +224,7 @@ TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
     x3d_skin_free(skin);
   }
   CHECK(skins == 1);
-  CHECK(x3d_skin_view(nullptr, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_skin_view(nullptr, nullptr, sizeof(x3d_skin_data)) == X3D_ERR_ARGUMENT);
   x3d_delta_free(delta);
   x3d_session_destroy(session);
 }

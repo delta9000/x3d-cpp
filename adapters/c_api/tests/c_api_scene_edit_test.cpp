@@ -1,6 +1,6 @@
 // Walking and editing a running session through the C ABI (ADR-0126).
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test_calls.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -13,16 +13,16 @@ namespace {
 
 x3d_session *start(const char *xml) {
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, std::strlen(xml), X3D_ENCODING_XML, "", &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, std::strlen(xml), X3D_ENCODING_XML, "", nullptr, nullptr, &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   return session;
 }
 
 x3d_render_changes changes(x3d_session *session, x3d_delta *&delta) {
-  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes frame{};
-  REQUIRE(x3d_delta_view(delta, &frame) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &frame, sizeof frame) == X3D_OK);
   return frame;
 }
 
@@ -42,24 +42,24 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   REQUIRE(x3d_session_child_count(session, nullptr, nullptr, &count) == X3D_OK);
   CHECK(count == 3);
   const x3d_node *first = nullptr;
-  REQUIRE(x3d_session_child(session, nullptr, nullptr, 0, &first) == X3D_OK);
+  REQUIRE(x3d_session_child_at(session, nullptr, nullptr, 0, &first) == X3D_OK);
   CHECK(first == root);
   REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
   CHECK(count == 1);
   const x3d_node *shape = nullptr;
-  REQUIRE(x3d_session_child(session, root, "children", 0, &shape) == X3D_OK);
+  REQUIRE(x3d_session_child_at(session, root, "children", 0, &shape) == X3D_OK);
   const x3d_node *box = nullptr;
-  REQUIRE(x3d_session_child(session, shape, "geometry", 0, &box) == X3D_OK);
+  REQUIRE(x3d_session_child_at(session, shape, "geometry", 0, &box) == X3D_OK);
   x3d_string type{};
   REQUIRE(x3d_session_node_type(session, box, &type) == X3D_OK);
   CHECK(std::string(type.data, type.size) == "Box");
-  CHECK(x3d_session_child(session, shape, "geometry", 1, &box) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_child_at(session, shape, "geometry", 1, &box) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_session_child_count(session, shape, "nope", &count) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_session_child_count(session, shape, "bboxSize", &count) == X3D_ERR_TYPE);
 
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
 
   const x3d_node *made[2] = {};
@@ -76,7 +76,7 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   REQUIRE(x3d_session_node_type(session, made[0], &type) == X3D_OK);
   CHECK(std::string(type.data, type.size) == "Transform");
   const x3d_node *placed = nullptr;
-  REQUIRE(x3d_session_child(session, root, "children", 1, &placed) == X3D_OK);
+  REQUIRE(x3d_session_child_at(session, root, "children", 1, &placed) == X3D_OK);
   CHECK(placed == made[0]);
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
   auto frame = changes(session, delta);
@@ -86,7 +86,7 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   // Move: insert at the new place (shared), then remove the old placement.
   REQUIRE(x3d_session_insert(session, nullptr, nullptr, 0, made[0]) == X3D_OK);
   REQUIRE(x3d_session_remove(session, root, "children", 1) == X3D_OK);
-  REQUIRE(x3d_session_child(session, nullptr, nullptr, 0, &placed) == X3D_OK);
+  REQUIRE(x3d_session_child_at(session, nullptr, nullptr, 0, &placed) == X3D_OK);
   CHECK(placed == made[0]);
   REQUIRE(x3d_session_remove(session, nullptr, nullptr, 0) == X3D_OK);
   CHECK(x3d_session_node_type(session, made[0], &type) == X3D_ERR_DETACHED);

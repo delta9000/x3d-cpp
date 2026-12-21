@@ -15,6 +15,7 @@ using x3d::core::FieldInfo;
 namespace {
 
 sdk::SceneBuilder &editorOf(x3d_doc &doc) {
+  doc.text.transients.clear();
   if (!doc.editor) doc.editor = std::make_unique<sdk::SceneBuilder>(std::move(doc.document));
   return *doc.editor;
 }
@@ -38,11 +39,6 @@ x3d_doc_node &checkedDocNode(x3d_doc &doc, const x3d_doc_node *pointer) {
   auto &handle = required(const_cast<x3d_doc_node *>(pointer));
   require(handle.doc == &doc, X3D_ERR_ARGUMENT, "node belongs to another document");
   return handle;
-}
-
-std::string_view keep(x3d_doc &doc, std::size_t slot, std::string text) {
-  doc.scratch[slot] = std::move(text);
-  return doc.scratch[slot];
 }
 
 runtime::ProtoInstance *instanceOf(x3d_doc &doc, const sdk::X3DNode &node) {
@@ -253,14 +249,14 @@ x3d_status x3d_doc_find_def(x3d_doc *pointer, const char *def_name, x3d_doc_node
   });
 }
 
-x3d_status x3d_doc_node_describe(x3d_doc *pointer, const x3d_doc_node *handle, x3d_doc_node_info *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_doc_node_describe(x3d_doc *pointer, const x3d_doc_node *handle,
+                                 x3d_doc_node_info *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &doc = required(pointer);
     const auto &node = *checkedDocNode(doc, handle).node;
     const auto *instance = instanceOf(doc, node);
-    result.type = viewOf(keep(doc, 0, instance ? instance->name : std::string(node.nodeTypeName())));
-    result.def = viewOf(keep(doc, 1, node.getDEF()));
+    result.type = viewOf(doc.text.name(instance ? std::string_view(instance->name) : node.nodeTypeName()));
+    result.def = viewOf(doc.text.transient(node.getDEF()));
     result.proto_instance = instance != nullptr;
     result.in_scene = reachable(doc, &node);
   });
@@ -286,23 +282,20 @@ x3d_status x3d_doc_field_count(x3d_doc *pointer, const x3d_doc_node *handle, siz
   });
 }
 
-x3d_status x3d_doc_field_desc(x3d_doc *pointer, const x3d_doc_node *handle, size_t index,
-                              x3d_field_desc *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_doc_field_at(x3d_doc *pointer, const x3d_doc_node *handle, size_t index,
+                              x3d_field_desc *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &doc = required(pointer);
     const auto &node = *checkedDocNode(doc, handle).node;
     if (const auto *instance = instanceOf(doc, node)) {
       const auto &fields = interfaceOf(*instance);
       require(index < fields.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
-      keep(doc, 2, fields[index].name);
-      result = {doc.scratch[2].c_str(), x3d::c_api::typeTag(fields[index].type), accessOf(fields[index].access)};
+      result = {doc.text.name(fields[index].name).c_str(), x3d::c_api::typeTag(fields[index].type), accessOf(fields[index].access)};
       return;
     }
     const auto fields = docFields(doc, node);
     require(index < fields.size(), X3D_ERR_NOT_FOUND, "field index is out of range");
-    keep(doc, 2, fields[index].x3dName);
-    result = {doc.scratch[2].c_str(), x3d::c_api::typeTag(fields[index]), accessOf(fields[index].access)};
+    result = {doc.text.name(fields[index].x3dName).c_str(), x3d::c_api::typeTag(fields[index]), accessOf(fields[index].access)};
   });
 }
 
@@ -322,7 +315,7 @@ x3d_status x3d_doc_get_field_text(x3d_doc *pointer, const x3d_doc_node *handle, 
       text = x3d::codec::formatValue(f.type, value);
     } else {
       const auto f = docField(doc, node, field);
-      require(!holdsNodes(f.info.type), X3D_ERR_TYPE, "the field holds nodes; use x3d_doc_child");
+      require(!holdsNodes(f.info.type), X3D_ERR_TYPE, "the field holds nodes; use x3d_doc_child_at");
       if (f.info.isEnum() && f.info.getEnumString) {
         text = f.info.getEnumString(node);
       } else {
@@ -383,7 +376,7 @@ x3d_status x3d_doc_child_count(x3d_doc *pointer, const x3d_doc_node *parent, con
   });
 }
 
-x3d_status x3d_doc_child(x3d_doc *pointer, const x3d_doc_node *parent, const char *field, size_t index,
+x3d_status x3d_doc_child_at(x3d_doc *pointer, const x3d_doc_node *parent, const char *field, size_t index,
                          x3d_doc_node **out) {
   return boundary([&] {
     auto &result = output(out);
@@ -469,17 +462,16 @@ x3d_status x3d_doc_route_count(x3d_doc *pointer, size_t *out) {
   });
 }
 
-x3d_status x3d_doc_route(x3d_doc *pointer, size_t index, x3d_route_info *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_doc_route_at(x3d_doc *pointer, size_t index, x3d_route_info *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &doc = required(pointer);
     const auto &routes = doc.doc().scene.routes;
     require(index < routes.size(), X3D_ERR_NOT_FOUND, "route index is out of range");
     const auto &r = routes[index];
-    result.from_node = viewOf(keep(doc, 0, r.fromNode));
-    result.from_field = viewOf(keep(doc, 1, r.fromField));
-    result.to_node = viewOf(keep(doc, 2, r.toNode));
-    result.to_field = viewOf(keep(doc, 3, r.toField));
+    result.from_node = viewOf(doc.text.transient(r.fromNode));
+    result.from_field = viewOf(doc.text.transient(r.fromField));
+    result.to_node = viewOf(doc.text.transient(r.toNode));
+    result.to_field = viewOf(doc.text.transient(r.toField));
   });
 }
 

@@ -1,10 +1,11 @@
-#include "c_api_test.h"
+#include "c_api_test_calls.hpp"
 
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
 
 #include <filesystem>
 #include <string>
+
+using namespace c_api_test;
 
 TEST_SUITE_BEGIN("c_api_feed_snapshot");
 
@@ -30,17 +31,17 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
     </HAnimHumanoid></Scene></X3D>)";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   auto set = [&](const char *def, const char *name, x3d_value value) {
     const x3d_node *node = nullptr;
     REQUIRE(x3d_session_find_def(session, def, &node) == X3D_OK);
     REQUIRE(x3d_session_set_field(session, node, name, &value) == X3D_OK);
   };
   x3d_delta *snapshot = nullptr;
-  REQUIRE(x3d_session_delta(session, &snapshot) == X3D_OK);
+  REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &snapshot) == X3D_OK);
   x3d_render_changes frame{};
-  REQUIRE(x3d_delta_view(snapshot, &frame) == X3D_OK);
+  REQUIRE(x3d_delta_view(snapshot, &frame, sizeof frame) == X3D_OK);
   REQUIRE(frame.added.count == 4);
   const auto *ids = frame.added.data;
   CHECK(frame.camera_changed == 1);
@@ -50,7 +51,7 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
   x3d_mesh *original = nullptr;
   REQUIRE(x3d_session_item_mesh(session, ids[0], &original) == X3D_OK);
   x3d_mesh_data before{};
-  REQUIRE(x3d_mesh_view(original, &before) == X3D_OK);
+  REQUIRE(x3d_mesh_view(original, &before, sizeof before) == X3D_OK);
   REQUIRE(before.vertex_count == 3);
   REQUIRE(before.index_count == 3);
   CHECK(before.topology == X3D_TRIANGLES);
@@ -65,7 +66,7 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
     x3d_mesh *mesh = nullptr;
     REQUIRE(x3d_session_item_mesh(session, ids[i], &mesh) == X3D_OK);
     x3d_mesh_data data{};
-    REQUIRE(x3d_mesh_view(mesh, &data) == X3D_OK);
+    REQUIRE(x3d_mesh_view(mesh, &data, sizeof data) == X3D_OK);
     CHECK(data.topology == (i == 1 ? X3D_LINES : X3D_POINTS));
     CHECK(data.normals == nullptr);
     x3d_mesh_free(mesh);
@@ -76,8 +77,8 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
   set("Joint", "rotation", {X3D_SFROTATION, 1, rotation});
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
-  REQUIRE(x3d_delta_view(delta, &frame) == X3D_OK);
+  REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &frame, sizeof frame) == X3D_OK);
   REQUIRE(frame.updated_geometry.count == 1);
   CHECK(frame.updated_geometry.data[0] == ids[0]);
   REQUIRE(frame.updated_skin_pose.count == 1);
@@ -88,23 +89,23 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
   x3d_mesh *updated = nullptr;
   REQUIRE(x3d_session_item_mesh(session, ids[0], &updated) == X3D_OK);
   x3d_mesh_data after{};
-  REQUIRE(x3d_mesh_view(updated, &after) == X3D_OK);
+  REQUIRE(x3d_mesh_view(updated, &after, sizeof after) == X3D_OK);
   CHECK(after.positions[0] == 7);
   x3d_mesh_free(updated);
 
   const float sky[] = {1,0,0};
   set("Sky", "skyColor", {X3D_MFCOLOR, 1, sky});
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
-  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
-  REQUIRE(x3d_delta_view(delta, &frame) == X3D_OK);
+  REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &frame, sizeof frame) == X3D_OK);
   CHECK(frame.background_changed == 1);
   CHECK(frame.lights_changed == 0);
   x3d_delta_free(delta);
   const float intensity = 0.25f;
   set("Sun", "intensity", {X3D_SFFLOAT, 1, &intensity});
   REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
-  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
-  REQUIRE(x3d_delta_view(delta, &frame) == X3D_OK);
+  REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &frame, sizeof frame) == X3D_OK);
   CHECK(frame.background_changed == 0);
   CHECK(frame.lights_changed == 1);
   x3d_delta_free(delta);
@@ -124,25 +125,24 @@ TEST_CASE("C API mesh keys are shared by USE placements") {
       "<Transform translation='6 0 0'><Shape><Sphere/></Shape></Transform></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   REQUIRE(changes.added.count == 3);
-  uint64_t source[3]{};
-  uint32_t version[3]{};
+  x3d_item_info info[3]{};
   for (size_t i = 0; i < 3; ++i)
-    REQUIRE(x3d_session_item_mesh_key(session, changes.added.data[i], &source[i], &version[i]) ==
-            X3D_OK);
+    REQUIRE(x3d_session_item_info(session, changes.added.data[i], &info[i], sizeof info[i]) == X3D_OK);
   int shared = 0;
   for (size_t i = 0; i < 3; ++i)
     for (size_t j = i + 1; j < 3; ++j)
-      if (source[i] == source[j] && version[i] == version[j]) ++shared;
+      if (info[i].mesh_source == info[j].mesh_source && info[i].mesh_version == info[j].mesh_version)
+        ++shared;
   CHECK(shared == 1);
-  CHECK(x3d_session_item_mesh_key(session, 9999, &source[0], &version[0]) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_item_info(session, 9999, &info[0], sizeof info[0]) == X3D_ERR_NOT_FOUND);
   x3d_delta_free(delta);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
@@ -156,8 +156,8 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
                      "</Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, "/models", &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, "/models", nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   x3d_bounds bounds{};
   REQUIRE(x3d_session_bounds(session, &bounds) == X3D_OK);
@@ -168,7 +168,7 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   x3d_buffer_free(&glb);
 
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
   REQUIRE(x3d_session_bounds(session, &bounds) == X3D_OK);
   CHECK(bounds.empty == 0);
@@ -178,25 +178,25 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
 
   // A camera on +Z framing the box, its clip planes around it.
   x3d_camera_data camera{};
-  REQUIRE(x3d_fit_camera(&bounds, 0.785398f, nullptr, 1, &camera) == X3D_OK);
+  REQUIRE(x3d_fit_camera(&bounds, 0.785398f, nullptr, 1, &camera, sizeof camera) == X3D_OK);
   CHECK(camera.view[12] == doctest::Approx(0).epsilon(1e-4));
   CHECK(camera.view[14] < -5);       // the eye is in front of the box
   CHECK(camera.near_plane > 0);
   CHECK(camera.far_plane > -camera.view[14] + 5);
   const float side[3] = {1, 0, 0};
-  REQUIRE(x3d_fit_camera(&bounds, 0.785398f, side, 2, &camera) == X3D_OK);
+  REQUIRE(x3d_fit_camera(&bounds, 0.785398f, side, 2, &camera, sizeof camera) == X3D_OK);
   CHECK(camera.view[14] < -10);      // twice as far, along +X
   camera.near_plane = 50;
   camera.far_plane = 60;
-  REQUIRE(x3d_fit_clip_planes(&camera, &bounds) == X3D_OK);
+  REQUIRE(x3d_fit_clip_planes(&camera, sizeof camera, &bounds) == X3D_OK);
   CHECK(camera.near_plane < 1);
   CHECK(camera.far_plane > 100);
   x3d_bounds bad = bounds;
   bad.min[0] = 9;
-  CHECK(x3d_fit_camera(&bad, 0.785398f, nullptr, 1, &camera) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_fit_camera(&bad, 0.785398f, nullptr, 1, &camera, sizeof camera) == X3D_ERR_ARGUMENT);
   x3d_bounds none{};
   none.empty = 1;
-  REQUIRE(x3d_fit_camera(&none, 0.785398f, nullptr, 1, &camera) == X3D_OK);
+  REQUIRE(x3d_fit_camera(&none, 0.785398f, nullptr, 1, &camera, sizeof camera) == X3D_OK);
 
   // GLB: header magic, version 2, and the host is asked for the texture.
   struct Images {
@@ -205,8 +205,8 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   x3d_glb_options options{};
   options.struct_size = sizeof options;
   options.image_user = &images;
-  options.image_handler = [](void *user, const char *url, x3d_resource_kind kind, const uint8_t **,
-                             size_t *) -> x3d_resource_status {
+  options.image_handler = [](void *user, const char *url, x3d_resource_kind kind,
+                             x3d_resource_reply *) -> x3d_resource_status {
     CHECK(kind == X3D_RESOURCE_TEXTURE);
     static_cast<Images *>(user)->asked = url;
     return X3D_RESOURCE_FAILED;
@@ -214,10 +214,10 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   options.generator = "c-test";
   REQUIRE(x3d_session_write_glb(session, &options, &glb) == X3D_OK);
   REQUIRE(glb.size > 20);
-  CHECK(std::string(glb.data, 4) == "glTF");
+  CHECK(textOf(glb).substr(0, 4) == "glTF");
   CHECK(glb.data[4] == 2);
-  CHECK(std::string(glb.data, glb.size).find("\"generator\":\"c-test\"") != std::string::npos);
-  CHECK(std::string(glb.data, glb.size).find("tex.png") != std::string::npos);
+  CHECK(textOf(glb).find("\"generator\":\"c-test\"") != std::string::npos);
+  CHECK(textOf(glb).find("tex.png") != std::string::npos);
   // x3d_doc_load_memory makes the base directory absolute: D:\models on Windows.
   CHECK(images.asked == std::filesystem::absolute("/models").string() + "/tex.png");
   x3d_buffer_free(&glb);
@@ -230,7 +230,7 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   options.cancel = cancel;
   CHECK(x3d_session_write_glb(session, &options, &glb) == X3D_ERR_CANCELLED);
   x3d_cancel_free(cancel);
-  options.struct_size = 2;
+  options.struct_size = 0;
   CHECK(x3d_session_write_glb(session, &options, &glb) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }

@@ -1,5 +1,5 @@
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test_calls.hpp"
 
 #include <array>
 #include <cmath>
@@ -16,12 +16,12 @@ TEST_CASE("C API pulls stereo audio at the current scene time") {
     </Sound>
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.enable_audio = 1;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.0) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.2) == X3D_OK);
 
@@ -70,28 +70,28 @@ TEST_CASE("C API pulls stereo audio at the current scene time") {
 TEST_CASE("C API audio opt-in and pull argument checks") {
   const char xml[] = "<X3D version='4.0' profile='Full'><Scene/></X3D>";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   x3d_session *session = nullptr;
   std::array<float, 2> out{1.0f, 1.0f};
   SUBCASE("default options") {
-    REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
     CHECK(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_ERR_UNSUPPORTED);
   }
   SUBCASE("zero-initialized options") {
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     CHECK(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_ERR_UNSUPPORTED);
   }
   SUBCASE("older options end before the audio flag") {
     options.struct_size = offsetof(x3d_session_options, enable_audio);
     options.enable_audio = 1;
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     CHECK(x3d_session_render_audio(session, out.data(), 1, 2, 48000) == X3D_ERR_UNSUPPORTED);
   }
   SUBCASE("enabled without a destination") {
     options.enable_audio = 1;
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     CHECK(x3d_session_render_audio(nullptr, out.data(), 1, 2, 48000) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_render_audio(session, nullptr, 1, 2, 48000) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_render_audio(session, out.data(), 0, 2, 48000) == X3D_ERR_ARGUMENT);

@@ -1,6 +1,6 @@
 {
- "abi": 6,
- "minor": 8,
+ "abi": 7,
+ "minor": 0,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -10,17 +10,16 @@
   "x3d_cancel_request",
   "x3d_cancel_reset",
   "x3d_delta_free",
-  "x3d_delta_truncated",
   "x3d_delta_view",
+  "x3d_diagnostics_at",
   "x3d_diagnostics_count",
   "x3d_diagnostics_free",
-  "x3d_diagnostics_get",
   "x3d_doc_add_route",
-  "x3d_doc_child",
+  "x3d_doc_child_at",
   "x3d_doc_child_count",
   "x3d_doc_create_node",
+  "x3d_doc_field_at",
   "x3d_doc_field_count",
-  "x3d_doc_field_desc",
   "x3d_doc_find_def",
   "x3d_doc_fitting_profile",
   "x3d_doc_free",
@@ -29,10 +28,7 @@
   "x3d_doc_import_gltf",
   "x3d_doc_insert",
   "x3d_doc_load_file",
-  "x3d_doc_load_file_with_options",
   "x3d_doc_load_memory",
-  "x3d_doc_load_memory_with_options",
-  "x3d_doc_load_memory_with_resources",
   "x3d_doc_meta_at",
   "x3d_doc_meta_count",
   "x3d_doc_node_describe",
@@ -40,7 +36,7 @@
   "x3d_doc_remove",
   "x3d_doc_remove_route",
   "x3d_doc_required_version",
-  "x3d_doc_route",
+  "x3d_doc_route_at",
   "x3d_doc_route_count",
   "x3d_doc_set_def",
   "x3d_doc_set_field_text",
@@ -48,82 +44,77 @@
   "x3d_doc_write",
   "x3d_environment_face",
   "x3d_environment_free",
+  "x3d_environment_lights_at",
   "x3d_environment_lights_count",
   "x3d_environment_lights_for_item",
   "x3d_environment_lights_free",
-  "x3d_environment_lights_get",
   "x3d_environment_lights_texture",
-  "x3d_environment_lights_texture_stage",
+  "x3d_environment_lights_texture_stage_at",
   "x3d_environment_view",
   "x3d_field_value_free",
   "x3d_field_value_view",
   "x3d_fit_camera",
   "x3d_fit_clip_planes",
+  "x3d_generated_cube_maps_at",
   "x3d_generated_cube_maps_count",
   "x3d_generated_cube_maps_free",
-  "x3d_generated_cube_maps_get",
   "x3d_generated_cube_maps_users",
   "x3d_get_build_info",
+  "x3d_hanim_name_at",
   "x3d_hanim_name_count",
-  "x3d_hanim_name_get",
   "x3d_last_error",
+  "x3d_lights_at",
   "x3d_lights_count",
   "x3d_lights_free",
-  "x3d_lights_get",
   "x3d_material_acoustic",
   "x3d_material_back",
   "x3d_material_free",
-  "x3d_material_texture",
+  "x3d_material_texture_at",
   "x3d_material_texture_node",
-  "x3d_material_texture_stage",
+  "x3d_material_texture_stage_at",
   "x3d_material_view",
-  "x3d_material_volume_box_default",
   "x3d_mesh_free",
-  "x3d_mesh_glyph_atlas",
-  "x3d_mesh_texcoord_set",
-  "x3d_mesh_texcoord_set3",
-  "x3d_mesh_texcoords3",
-  "x3d_mesh_vertex_attribute",
+  "x3d_mesh_texcoord_set3_at",
+  "x3d_mesh_texcoord_set_at",
+  "x3d_mesh_vertex_attribute_at",
   "x3d_mesh_view",
   "x3d_off_axis_projection",
   "x3d_particles_free",
   "x3d_particles_view",
-  "x3d_physics_backend",
+  "x3d_projectors_at",
   "x3d_projectors_count",
   "x3d_projectors_for_item",
   "x3d_projectors_free",
-  "x3d_projectors_get",
   "x3d_projectors_texture",
+  "x3d_resource_diagnostics_at",
   "x3d_resource_diagnostics_count",
   "x3d_resource_diagnostics_free",
-  "x3d_resource_diagnostics_get",
+  "x3d_resource_reply_data",
+  "x3d_resource_reply_url",
   "x3d_reverse_projection",
-  "x3d_script_engine",
   "x3d_session_action_key",
   "x3d_session_add_field_listener",
   "x3d_session_add_route",
   "x3d_session_anchor_diagnostics",
-  "x3d_session_bbox_display",
+  "x3d_session_bbox_display_at",
   "x3d_session_bbox_display_count",
   "x3d_session_bind_viewpoint",
   "x3d_session_body_state",
   "x3d_session_bounds",
   "x3d_session_camera",
   "x3d_session_check_anchor_world",
-  "x3d_session_child",
+  "x3d_session_child_at",
   "x3d_session_child_count",
   "x3d_session_create",
   "x3d_session_create_nodes",
-  "x3d_session_create_with_options",
   "x3d_session_delta",
-  "x3d_session_delta_view",
   "x3d_session_destroy",
   "x3d_session_environment",
   "x3d_session_environment_lights",
   "x3d_session_failure",
   "x3d_session_feature_properties",
+  "x3d_session_field_at",
   "x3d_session_field_count",
-  "x3d_session_field_desc",
   "x3d_session_find_def",
   "x3d_session_find_field",
   "x3d_session_find_path",
@@ -134,19 +125,16 @@
   "x3d_session_inline_diagnostics",
   "x3d_session_insert",
   "x3d_session_invalidate_glyphs",
-  "x3d_session_item_clip",
   "x3d_session_item_count",
   "x3d_session_item_deformed_mesh",
   "x3d_session_item_info",
   "x3d_session_item_lights",
   "x3d_session_item_material",
   "x3d_session_item_mesh",
-  "x3d_session_item_mesh_key",
+  "x3d_session_item_metadata_at",
   "x3d_session_item_metadata_count",
-  "x3d_session_item_metadata_get",
   "x3d_session_item_particle_mesh",
   "x3d_session_item_particles",
-  "x3d_session_item_render_target",
   "x3d_session_item_shader",
   "x3d_session_item_skin",
   "x3d_session_item_skin_pose",
@@ -154,14 +142,15 @@
   "x3d_session_item_transform",
   "x3d_session_item_volume",
   "x3d_session_key_character",
-  "x3d_session_layer",
+  "x3d_session_layer_at",
+  "x3d_session_layer_camera",
   "x3d_session_layer_count",
   "x3d_session_layer_environment",
   "x3d_session_lights",
-  "x3d_session_local_fog",
+  "x3d_session_local_fog_at",
   "x3d_session_local_fog_count",
+  "x3d_session_metadata_at",
   "x3d_session_metadata_count",
-  "x3d_session_metadata_get",
   "x3d_session_modifier_key",
   "x3d_session_nav_move",
   "x3d_session_nav_pan",
@@ -171,11 +160,9 @@
   "x3d_session_navigation",
   "x3d_session_node_path",
   "x3d_session_node_type",
-  "x3d_session_pdu_visual",
+  "x3d_session_pdu_visual_at",
   "x3d_session_pdu_visual_count",
   "x3d_session_pick",
-  "x3d_session_pick_pixel",
-  "x3d_session_pick_view",
   "x3d_session_pointer_target",
   "x3d_session_post_event",
   "x3d_session_projectors",
@@ -183,7 +170,8 @@
   "x3d_session_remove_field_listener",
   "x3d_session_remove_route",
   "x3d_session_render_audio",
-  "x3d_session_rendered_texture",
+  "x3d_session_rendered_texture_at",
+  "x3d_session_rendered_texture_camera",
   "x3d_session_rendered_texture_count",
   "x3d_session_rendered_texture_environment",
   "x3d_session_report_movie",
@@ -196,95 +184,90 @@
   "x3d_session_set_pointer",
   "x3d_session_set_surface",
   "x3d_session_set_view_offset",
-  "x3d_session_set_view_volumes",
-  "x3d_session_set_view_volumes_ex",
-  "x3d_session_set_view_volumes_with_eyes",
   "x3d_session_set_viewer_pose",
+  "x3d_session_set_views",
   "x3d_session_snapshot",
-  "x3d_session_snapshot_view",
   "x3d_session_string_key",
   "x3d_session_submit_room_frame",
   "x3d_session_tick",
   "x3d_session_tick_timed",
   "x3d_session_view_offset",
-  "x3d_session_viewpoint",
+  "x3d_session_viewpoint_at",
   "x3d_session_viewpoint_count",
-  "x3d_session_viewpoint_group",
+  "x3d_session_viewpoint_group_at",
   "x3d_session_viewpoint_group_count",
   "x3d_session_visible_bounds",
   "x3d_session_visible_items",
   "x3d_session_write_glb",
   "x3d_session_x3drc_disconnect",
   "x3d_session_x3drc_listen",
-  "x3d_shader_field",
-  "x3d_shader_field_texture",
-  "x3d_shader_field_texture_stage",
+  "x3d_shader_field_at",
+  "x3d_shader_field_texture_at",
+  "x3d_shader_field_texture_stage_at",
   "x3d_shader_free",
-  "x3d_shader_stage_get",
+  "x3d_shader_stage_at",
   "x3d_shader_view",
+  "x3d_shortfalls_at",
   "x3d_shortfalls_count",
   "x3d_shortfalls_free",
-  "x3d_shortfalls_get",
   "x3d_skin_free",
   "x3d_skin_pose_free",
   "x3d_skin_pose_view",
   "x3d_skin_view",
   "x3d_splats_free",
   "x3d_splats_view",
+  "x3d_tile_selection_at",
   "x3d_tile_selection_count",
   "x3d_tile_selection_document",
-  "x3d_tile_selection_error",
+  "x3d_tile_selection_error_at",
   "x3d_tile_selection_error_count",
   "x3d_tile_selection_free",
-  "x3d_tile_selection_get",
   "x3d_tile_selection_pending",
-  "x3d_tile_selection_placement",
+  "x3d_tile_selection_placement_at",
   "x3d_tileset_create",
   "x3d_tileset_destroy",
   "x3d_tileset_tick",
   "x3d_volume_free",
-  "x3d_volume_style",
-  "x3d_volume_texture",
+  "x3d_volume_style_at",
+  "x3d_volume_texture_at",
   "x3d_volume_view",
   "x3d_world_document"
  ],
  "pointer": 8,
  "structs": {
   "x3d_build_info": {
-   "size": 48,
+   "growth": "size_argument",
+   "size": 40,
    "align": 8,
    "members": [
     [
-     "struct_size",
+     "abi_major",
      0
     ],
     [
-     "abi_major",
+     "abi_minor",
      4
     ],
     [
-     "abi_minor",
+     "sdk_version",
      8
     ],
     [
-     "sdk_version",
+     "script_engine",
      16
     ],
     [
-     "script_engine",
+     "physics_backend",
      24
     ],
     [
-     "physics_backend",
-     32
-    ],
-    [
      "features",
-     40
+     32
     ]
    ]
   },
   "x3d_string": {
+   "growth": "frozen",
    "size": 16,
    "align": 8,
    "members": [
@@ -299,6 +282,7 @@
    ]
   },
   "x3d_buffer": {
+   "growth": "frozen",
    "size": 16,
    "align": 8,
    "members": [
@@ -313,6 +297,7 @@
    ]
   },
   "x3d_load_options": {
+   "growth": "struct_size",
    "size": 104,
    "align": 8,
    "members": [
@@ -379,6 +364,7 @@
    ]
   },
   "x3d_diagnostic": {
+   "growth": "size_argument",
    "size": 16,
    "align": 8,
    "members": [
@@ -397,6 +383,7 @@
    ]
   },
   "x3d_meta_data": {
+   "growth": "size_argument",
    "size": 96,
    "align": 8,
    "members": [
@@ -427,6 +414,7 @@
    ]
   },
   "x3d_component_shortfall": {
+   "growth": "size_argument",
    "size": 24,
    "align": 8,
    "members": [
@@ -445,6 +433,7 @@
    ]
   },
   "x3d_import_options": {
+   "growth": "struct_size",
    "size": 64,
    "align": 8,
    "members": [
@@ -491,6 +480,7 @@
    ]
   },
   "x3d_view_eye": {
+   "growth": "frozen",
    "size": 24,
    "align": 4,
    "members": [
@@ -504,7 +494,43 @@
     ]
    ]
   },
+  "x3d_view": {
+   "growth": "struct_size",
+   "size": 108,
+   "align": 4,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "clip_depth",
+     4
+    ],
+    [
+     "world_to_clip",
+     8
+    ],
+    [
+     "has_eye",
+     72
+    ],
+    [
+     "eye",
+     76
+    ],
+    [
+     "width",
+     100
+    ],
+    [
+     "height",
+     104
+    ]
+   ]
+  },
   "x3d_tick_timings": {
+   "growth": "size_argument",
    "size": 32,
    "align": 8,
    "members": [
@@ -527,6 +553,7 @@
    ]
   },
   "x3d_image": {
+   "growth": "frozen",
    "size": 24,
    "align": 8,
    "members": [
@@ -549,6 +576,7 @@
    ]
   },
   "x3d_value": {
+   "growth": "frozen",
    "size": 24,
    "align": 8,
    "members": [
@@ -567,6 +595,7 @@
    ]
   },
   "x3d_item_ids": {
+   "growth": "frozen",
    "size": 16,
    "align": 8,
    "members": [
@@ -581,6 +610,7 @@
    ]
   },
   "x3d_render_changes": {
+   "growth": "size_argument",
    "size": 104,
    "align": 8,
    "members": [
@@ -623,10 +653,15 @@
     [
      "lights_changed",
      99
+    ],
+    [
+     "truncated",
+     100
     ]
    ]
   },
   "x3d_glb_options": {
+   "growth": "struct_size",
    "size": 56,
    "align": 8,
    "members": [
@@ -661,7 +696,8 @@
    ]
   },
   "x3d_mesh_data": {
-   "size": 104,
+   "growth": "size_argument",
+   "size": 128,
    "align": 8,
    "members": [
     [
@@ -727,10 +763,23 @@
     [
      "fog_depths",
      96
+    ],
+    [
+     "has_glyph_atlas",
+     104
+    ],
+    [
+     "glyph_atlas",
+     112
+    ],
+    [
+     "glyph_atlas_revision",
+     120
     ]
    ]
   },
   "x3d_skin_data": {
+   "growth": "size_argument",
    "size": 88,
    "align": 8,
    "members": [
@@ -781,6 +830,7 @@
    ]
   },
   "x3d_skin_pose_data": {
+   "growth": "size_argument",
    "size": 56,
    "align": 8,
    "members": [
@@ -815,6 +865,7 @@
    ]
   },
   "x3d_vertex_attribute_data": {
+   "growth": "size_argument",
    "size": 24,
    "align": 8,
    "members": [
@@ -833,6 +884,7 @@
    ]
   },
   "x3d_material_data": {
+   "growth": "size_argument",
    "size": 168,
    "align": 8,
    "members": [
@@ -955,10 +1007,15 @@
     [
      "point_sprite",
      161
+    ],
+    [
+     "volume_box_default",
+     162
     ]
    ]
   },
   "x3d_texture_data": {
+   "growth": "size_argument",
    "size": 328,
    "align": 8,
    "members": [
@@ -1113,6 +1170,7 @@
    ]
   },
   "x3d_movie_report": {
+   "growth": "struct_size",
    "size": 32,
    "align": 8,
    "members": [
@@ -1143,6 +1201,7 @@
    ]
   },
   "x3d_acoustic_data": {
+   "growth": "size_argument",
    "size": 32,
    "align": 8,
    "members": [
@@ -1173,6 +1232,7 @@
    ]
   },
   "x3d_camera_data": {
+   "growth": "size_argument",
    "size": 100,
    "align": 4,
    "members": [
@@ -1207,6 +1267,7 @@
    ]
   },
   "x3d_bounds": {
+   "growth": "frozen",
    "size": 28,
    "align": 4,
    "members": [
@@ -1225,6 +1286,7 @@
    ]
   },
   "x3d_light_data": {
+   "growth": "size_argument",
    "size": 144,
    "align": 4,
    "members": [
@@ -1287,6 +1349,7 @@
    ]
   },
   "x3d_environment_data": {
+   "growth": "size_argument",
    "size": 168,
    "align": 8,
    "members": [
@@ -1353,8 +1416,9 @@
    ]
   },
   "x3d_item_info": {
-   "size": 136,
-   "align": 4,
+   "growth": "size_argument",
+   "size": 200,
+   "align": 8,
    "members": [
     [
      "kind",
@@ -1391,10 +1455,31 @@
     [
      "clip_planes",
      40
+    ],
+    [
+     "clip",
+     136
+    ],
+    [
+     "render_target",
+     152
+    ],
+    [
+     "mesh_source",
+     160
+    ],
+    [
+     "mesh_version",
+     168
+    ],
+    [
+     "bounds",
+     172
     ]
    ]
   },
   "x3d_local_fog_data": {
+   "growth": "size_argument",
    "size": 20,
    "align": 4,
    "members": [
@@ -1413,7 +1498,8 @@
    ]
   },
   "x3d_layer_data": {
-   "size": 124,
+   "growth": "size_argument",
+   "size": 24,
    "align": 4,
    "members": [
     [
@@ -1435,14 +1521,11 @@
     [
      "headlight",
      22
-    ],
-    [
-     "camera",
-     24
     ]
    ]
   },
   "x3d_projector_data": {
+   "growth": "size_argument",
    "size": 232,
    "align": 4,
    "members": [
@@ -1517,6 +1600,7 @@
    ]
   },
   "x3d_environment_light_data": {
+   "growth": "size_argument",
    "size": 136,
    "align": 8,
    "members": [
@@ -1575,7 +1659,8 @@
    ]
   },
   "x3d_rendered_texture_data": {
-   "size": 160,
+   "growth": "size_argument",
+   "size": 56,
    "align": 8,
    "members": [
     [
@@ -1607,33 +1692,30 @@
      22
     ],
     [
-     "camera",
-     24
-    ],
-    [
      "write",
-     124
+     23
     ],
     [
      "urls",
-     128
+     24
     ],
     [
      "url_count",
-     136
+     32
     ],
     [
      "base_url",
-     144
+     40
     ],
     [
      "frame",
-     152
+     48
     ]
    ]
   },
   "x3d_generated_cube_map_data": {
-   "size": 48,
+   "growth": "size_argument",
+   "size": 40,
    "align": 8,
    "members": [
     [
@@ -1654,15 +1736,16 @@
     ],
     [
      "origin",
-     24
+     20
     ],
     [
      "user_count",
-     40
+     32
     ]
    ]
   },
   "x3d_bbox_display_data": {
+   "growth": "size_argument",
    "size": 112,
    "align": 8,
    "members": [
@@ -1697,6 +1780,7 @@
    ]
   },
   "x3d_pdu_visual_data": {
+   "growth": "size_argument",
    "size": 104,
    "align": 8,
    "members": [
@@ -1723,6 +1807,7 @@
    ]
   },
   "x3d_particle_data": {
+   "growth": "size_argument",
    "size": 72,
    "align": 8,
    "members": [
@@ -1765,6 +1850,7 @@
    ]
   },
   "x3d_volume_data": {
+   "growth": "size_argument",
    "size": 96,
    "align": 8,
    "members": [
@@ -1827,6 +1913,7 @@
    ]
   },
   "x3d_volume_style_data": {
+   "growth": "size_argument",
    "size": 232,
    "align": 8,
    "members": [
@@ -1985,6 +2072,7 @@
    ]
   },
   "x3d_splat_data": {
+   "growth": "size_argument",
    "size": 56,
    "align": 8,
    "members": [
@@ -2019,6 +2107,7 @@
    ]
   },
   "x3d_field_desc": {
+   "growth": "size_argument",
    "size": 16,
    "align": 8,
    "members": [
@@ -2037,6 +2126,7 @@
    ]
   },
   "x3d_doc_node_info": {
+   "growth": "size_argument",
    "size": 40,
    "align": 8,
    "members": [
@@ -2059,6 +2149,7 @@
    ]
   },
   "x3d_route_info": {
+   "growth": "size_argument",
    "size": 64,
    "align": 8,
    "members": [
@@ -2081,6 +2172,7 @@
    ]
   },
   "x3d_shader_data": {
+   "growth": "size_argument",
    "size": 24,
    "align": 8,
    "members": [
@@ -2099,6 +2191,7 @@
    ]
   },
   "x3d_shader_stage_data": {
+   "growth": "size_argument",
    "size": 32,
    "align": 8,
    "members": [
@@ -2117,6 +2210,7 @@
    ]
   },
   "x3d_shader_field_data": {
+   "growth": "size_argument",
    "size": 48,
    "align": 8,
    "members": [
@@ -2143,6 +2237,7 @@
    ]
   },
   "x3d_anchor_activation": {
+   "growth": "callback",
    "size": 56,
    "align": 8,
    "members": [
@@ -2177,6 +2272,7 @@
    ]
   },
   "x3d_resource_diagnostic": {
+   "growth": "size_argument",
    "size": 104,
    "align": 8,
    "members": [
@@ -2211,6 +2307,7 @@
    ]
   },
   "x3d_browser_request": {
+   "growth": "callback",
    "size": 64,
    "align": 8,
    "members": [
@@ -2249,6 +2346,7 @@
    ]
   },
   "x3d_glyph_request": {
+   "growth": "callback",
    "size": 32,
    "align": 8,
    "members": [
@@ -2271,60 +2369,65 @@
    ]
   },
   "x3d_glyph_metrics": {
+   "growth": "struct_size",
    "size": 64,
    "align": 8,
    "members": [
     [
-     "advance_em",
+     "struct_size",
      0
     ],
     [
-     "has_glyph_box",
+     "advance_em",
      4
     ],
     [
-     "bearing_x",
+     "has_glyph_box",
      8
     ],
     [
-     "size_x",
+     "bearing_x",
      12
     ],
     [
-     "size_y",
+     "size_x",
      16
     ],
     [
-     "top",
+     "size_y",
      20
     ],
     [
-     "ascent",
+     "top",
      24
     ],
     [
-     "descent",
+     "ascent",
      28
     ],
     [
-     "has_atlas_uv",
+     "descent",
      32
     ],
     [
-     "u0",
+     "has_atlas_uv",
      36
     ],
     [
-     "v0",
+     "u0",
      40
     ],
     [
-     "u1",
+     "v0",
      44
     ],
     [
-     "v1",
+     "u1",
      48
+    ],
+    [
+     "v1",
+     52
     ],
     [
      "atlas",
@@ -2333,6 +2436,7 @@
    ]
   },
   "x3d_script_host": {
+   "growth": "struct_size",
    "size": 56,
    "align": 8,
    "members": [
@@ -2367,6 +2471,7 @@
    ]
   },
   "x3d_packed_attribute": {
+   "growth": "frozen",
    "size": 32,
    "align": 8,
    "members": [
@@ -2401,48 +2506,54 @@
    ]
   },
   "x3d_packed_mesh": {
-   "size": 296,
+   "growth": "struct_size",
+   "size": 304,
    "align": 8,
    "members": [
     [
-     "attributes",
+     "struct_size",
      0
     ],
     [
-     "indices",
-     256
+     "attributes",
+     8
     ],
     [
-     "index_size",
+     "indices",
      264
     ],
     [
-     "index_type",
+     "index_size",
      272
     ],
     [
-     "vertex_count",
-     276
-    ],
-    [
-     "index_count",
+     "index_type",
      280
     ],
     [
-     "topology",
+     "vertex_count",
      284
     ],
     [
-     "ccw",
+     "index_count",
      288
     ],
     [
+     "topology",
+     292
+    ],
+    [
+     "ccw",
+     296
+    ],
+    [
      "solid",
-     289
+     297
     ]
    ]
   },
   "x3d_external_geometry_request": {
+   "growth": "callback",
    "size": 48,
    "align": 8,
    "members": [
@@ -2473,6 +2584,7 @@
    ]
   },
   "x3d_texture_pixels": {
+   "growth": "struct_size",
    "size": 40,
    "align": 8,
    "members": [
@@ -2507,7 +2619,8 @@
    ]
   },
   "x3d_session_options": {
-   "size": 208,
+   "growth": "struct_size",
+   "size": 184,
    "align": 8,
    "members": [
     [
@@ -2515,7 +2628,7 @@
      0
     ],
     [
-     "interactive",
+     "interaction",
      4
     ],
     [
@@ -2583,44 +2696,37 @@
      128
     ],
     [
-     "anchor_candidate_handler",
+     "script_host",
      136
     ],
     [
-     "anchor_candidate_user",
+     "disable_physics",
      144
     ],
     [
-     "script_host",
-     152
-    ],
-    [
-     "disable_physics",
-     160
-    ],
-    [
      "enable_audio",
-     168
+     145
     ],
     [
      "external_geometry",
-     176
+     152
     ],
     [
      "external_geometry_user",
-     184
+     160
     ],
     [
      "texture_decoder",
-     192
+     168
     ],
     [
      "texture_decoder_user",
-     200
+     176
     ]
    ]
   },
   "x3d_hanim_name": {
+   "growth": "size_argument",
    "size": 40,
    "align": 8,
    "members": [
@@ -2639,6 +2745,7 @@
    ]
   },
   "x3d_mass_properties": {
+   "growth": "size_argument",
    "size": 56,
    "align": 4,
    "members": [
@@ -2661,6 +2768,7 @@
    ]
   },
   "x3d_body_state": {
+   "growth": "size_argument",
    "size": 56,
    "align": 4,
    "members": [
@@ -2687,40 +2795,46 @@
    ]
   },
   "x3d_pointer": {
-   "size": 40,
+   "growth": "struct_size",
+   "size": 44,
    "align": 4,
    "members": [
     [
-     "screen_x",
+     "struct_size",
      0
     ],
     [
-     "screen_y",
+     "screen_x",
      4
     ],
     [
-     "ray_origin",
+     "screen_y",
      8
     ],
     [
+     "ray_origin",
+     12
+    ],
+    [
      "ray_direction",
-     20
+     24
     ],
     [
      "present",
-     32
+     36
     ],
     [
      "button",
-     33
+     37
     ],
     [
      "modifiers",
-     36
+     40
     ]
    ]
   },
   "x3d_navigation_data": {
+   "growth": "size_argument",
    "size": 40,
    "align": 4,
    "members": [
@@ -2759,6 +2873,7 @@
    ]
   },
   "x3d_viewpoint_data": {
+   "growth": "size_argument",
    "size": 40,
    "align": 8,
    "members": [
@@ -2781,6 +2896,7 @@
    ]
   },
   "x3d_viewpoint_group_data": {
+   "growth": "size_argument",
    "size": 24,
    "align": 8,
    "members": [
@@ -2807,6 +2923,7 @@
    ]
   },
   "x3d_room_device": {
+   "growth": "struct_size",
    "size": 72,
    "align": 8,
    "members": [
@@ -2845,6 +2962,7 @@
    ]
   },
   "x3d_room_frame": {
+   "growth": "struct_size",
    "size": 88,
    "align": 8,
    "members": [
@@ -2871,6 +2989,7 @@
    ]
   },
   "x3d_pointer_target": {
+   "growth": "size_argument",
    "size": 32,
    "align": 8,
    "members": [
@@ -2897,6 +3016,7 @@
    ]
   },
   "x3d_ray": {
+   "growth": "frozen",
    "size": 24,
    "align": 4,
    "members": [
@@ -2911,6 +3031,7 @@
    ]
   },
   "x3d_pick_step": {
+   "growth": "frozen",
    "size": 72,
    "align": 8,
    "members": [
@@ -2941,6 +3062,7 @@
    ]
   },
   "x3d_pick_hit": {
+   "growth": "size_argument",
    "size": 80,
    "align": 8,
    "members": [
@@ -2986,7 +3108,35 @@
     ]
    ]
   },
+  "x3d_pick_query": {
+   "growth": "struct_size",
+   "size": 40,
+   "align": 4,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "source",
+     4
+    ],
+    [
+     "ray",
+     8
+    ],
+    [
+     "x",
+     32
+    ],
+    [
+     "y",
+     36
+    ]
+   ]
+  },
   "x3d_tileset_options": {
+   "growth": "struct_size",
    "size": 168,
    "align": 8,
    "members": [
@@ -3069,6 +3219,7 @@
    ]
   },
   "x3d_tile_view": {
+   "growth": "struct_size",
    "size": 64,
    "align": 8,
    "members": [
@@ -3099,6 +3250,7 @@
    ]
   },
   "x3d_tile_content": {
+   "growth": "size_argument",
    "size": 56,
    "align": 8,
    "members": [

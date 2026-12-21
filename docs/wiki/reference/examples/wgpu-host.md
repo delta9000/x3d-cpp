@@ -57,7 +57,7 @@ sets its own runtime search path. Loading checks the C ABI version.
 
 The host sets the surface dimensions, ticks at time zero and takes a full
 snapshot. With `--camera` it registers the combined matrix, eye, up vector
-and pixel size before ticking and calls `x3d_session_snapshot_view` for view zero.
+and pixel size before ticking and takes the snapshot for view zero.
 It uses the built-in 8×8 glyphs, disables interactive navigation
 and fits an unbound camera for scenes without a LayerSet. Each layer draws
 its background, opaque geometry and back-to-front transparency. Volumes read
@@ -262,7 +262,7 @@ Only reuse them after every consumer, including any frame replay, finishes.
   URL, during the load and later ticks. An error from it fails that document.
 - Borrow `doc.as_ptr()` for `x3d_session_check_anchor_world`, then drop the
   document or consume it with `unsafe doc.start(size, x3d_session_options { .. })`.
-  Set `interactive`, `scripts`, the Anchor candidate callback and user data
+  Set `interaction`, `scripts`, the Anchor callback and its user data
   there. Script execution and external Script resources are independent.
   `Session::load` permits external scripts and enables scripts when an engine
   is available. Keep the parse cancellation token and callback state alive

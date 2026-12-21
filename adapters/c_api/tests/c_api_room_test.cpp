@@ -2,7 +2,7 @@
 // ROUTE binding, visible bounds, the tracked viewer pose, and room and
 // device input for the extension sensors.
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test_calls.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -22,14 +22,14 @@ x3d_doc *load(const std::string &xml, bool extensions = false) {
   options.encoding = X3D_ENCODING_XML;
   options.extensions = extensions;
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &options, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load_with(xml.data(), xml.size(), &options, &doc) == X3D_OK);
   return doc;
 }
 
 x3d_session *start(const std::string &xml, bool extensions = false) {
   x3d_doc *doc = load(xml, extensions);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   return session;
 }
 
@@ -42,7 +42,7 @@ std::vector<x3d_diagnostic_category> categories(x3d_diagnostics *list, std::stri
   REQUIRE(x3d_diagnostics_count(list, &count) == X3D_OK);
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic d{};
-    REQUIRE(x3d_diagnostics_get(list, i, &d) == X3D_OK);
+    REQUIRE(x3d_diagnostics_at(list, i, &d, sizeof d) == X3D_OK);
     out.push_back(d.category);
     if (joined) *joined += std::string(d.message) + "\n";
   }
@@ -63,21 +63,21 @@ TEST_CASE("C API reads the head's meta statements") {
   REQUIRE(x3d_doc_meta_count(doc, &count) == X3D_OK);
   REQUIRE(count == 3);
   x3d_meta_data meta{};
-  REQUIRE(x3d_doc_meta_at(doc, 0, &meta) == X3D_OK);
+  REQUIRE(x3d_doc_meta_at(doc, 0, &meta, sizeof meta) == X3D_OK);
   CHECK(text(meta.name) == "title");
   CHECK(text(meta.content) == "First & last");
   CHECK(meta.scheme.size == 0);
-  REQUIRE(x3d_doc_meta_at(doc, 1, &meta) == X3D_OK);
+  REQUIRE(x3d_doc_meta_at(doc, 1, &meta, sizeof meta) == X3D_OK);
   CHECK(text(meta.name) == "room:scale");
   CHECK(text(meta.content) == "0.5");
   CHECK(text(meta.scheme) == "metres");
   CHECK(text(meta.lang) == "en");
   CHECK(text(meta.dir) == "ltr");
   CHECK(text(meta.http_equiv) == "x-scale");
-  REQUIRE(x3d_doc_meta_at(doc, 2, &meta) == X3D_OK);
+  REQUIRE(x3d_doc_meta_at(doc, 2, &meta, sizeof meta) == X3D_OK);
   CHECK(text(meta.content) == "Again");
-  CHECK(x3d_doc_meta_at(doc, 3, &meta) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_doc_meta_at(doc, 0, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_meta_at(doc, 3, &meta, sizeof meta) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_meta_at(doc, 0, nullptr, sizeof(x3d_meta_data)) == X3D_ERR_ARGUMENT);
   CHECK(x3d_doc_meta_count(nullptr, &count) == X3D_ERR_ARGUMENT);
   x3d_doc_free(doc);
 }
@@ -136,10 +136,10 @@ TEST_CASE("C API viewer pose replaces the bound viewpoint until cleared") {
   const auto cameraX = [&](double time) {
     REQUIRE(x3d_session_tick(session, time) == X3D_OK);
     x3d_delta *delta = nullptr;
-    REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+    REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
     x3d_delta_free(delta);
     x3d_camera_data camera{};
-    REQUIRE(x3d_session_camera(session, &camera) == X3D_OK);
+    REQUIRE(x3d_session_camera(session, &camera, sizeof camera) == X3D_OK);
     return -camera.view[12];
   };
   CHECK(cameraX(0) == doctest::Approx(0));
@@ -332,7 +332,7 @@ TEST_CASE("C API room frames check their structs and keep the last good one") {
     change(input);
     CHECK(x3d_session_submit_room_frame(session, &input.frame) == X3D_ERR_ARGUMENT);
   };
-  refused([](Input &in) { in.frame.struct_size = 8; });
+  refused([](Input &in) { in.frame.struct_size = 0; });
   refused([](Input &in) { in.frame.devices = nullptr; });
   refused([](Input &in) { in.devices[0].struct_size = 0; });
   refused([](Input &in) { in.devices[1].struct_size += 8; });

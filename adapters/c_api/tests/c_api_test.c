@@ -17,7 +17,7 @@
 
 static x3d_status load_xml(const char *scene, x3d_doc **doc)
 {
-    return x3d_doc_load_memory(scene, strlen(scene), X3D_ENCODING_XML, NULL, doc);
+    return x3d_test_load(scene, strlen(scene), X3D_ENCODING_XML, NULL, NULL, NULL, doc);
 }
 
 int x3d_c_test_document(void)
@@ -50,17 +50,17 @@ int x3d_c_test_document(void)
 
     CHECK_C(x3d_abi_version() == X3D_C_API_VERSION);
     CHECK_C(x3d_abi_minor() == X3D_C_API_MINOR);
-    CHECK_C(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/no-such-file.x3d", &doc) == X3D_ERR_IO);
+    CHECK_C(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/no-such-file.x3d", NULL, &doc) == X3D_ERR_IO);
     CHECK_C(doc == NULL && x3d_last_error()[0] != '\0');
-    CHECK_C(x3d_doc_load_memory("nonsense", 8, X3D_ENCODING_AUTO, NULL, &doc) == X3D_ERR_PARSE);
-    CHECK_C(x3d_doc_load_memory(source, SIZE_MAX, X3D_ENCODING_XML, NULL, &doc) == X3D_ERR_LIMIT);
-    CHECK_C(x3d_doc_load_memory(source, sizeof source - 1, UINT32_MAX, NULL, &doc) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_test_load("nonsense", 8, X3D_ENCODING_AUTO, NULL, NULL, NULL, &doc) == X3D_ERR_PARSE);
+    CHECK_C(x3d_test_load(source, SIZE_MAX, X3D_ENCODING_XML, NULL, NULL, NULL, &doc) == X3D_ERR_LIMIT);
+    CHECK_C(x3d_test_load(source, sizeof source - 1, UINT32_MAX, NULL, NULL, NULL, &doc) == X3D_ERR_ARGUMENT);
     CHECK_C(x3d_doc_validate(NULL, &diagnostics) == X3D_ERR_ARGUMENT);
     count = 123;
     CHECK_C(x3d_diagnostics_count(NULL, &count) == X3D_ERR_ARGUMENT && count == 0);
     OK(load_xml(source, &doc));
     CHECK_C(x3d_last_error()[0] == '\0');
-    CHECK_C(x3d_session_create(&doc, NULL) == X3D_ERR_ARGUMENT && doc != NULL);
+    CHECK_C(x3d_session_create(&doc, NULL, NULL) == X3D_ERR_ARGUMENT && doc != NULL);
     CHECK_C(x3d_doc_write(doc, X3D_ENCODING_AUTO, &buffer) == X3D_ERR_ARGUMENT);
     CHECK_C(buffer.data == NULL && buffer.size == 0);
     OK(x3d_doc_validate(doc, &diagnostics));
@@ -68,7 +68,7 @@ int x3d_c_test_document(void)
     OK(x3d_diagnostics_count(diagnostics, &count));
     for (index = 0; index < count; ++index) {
         x3d_diagnostic entry;
-        OK(x3d_diagnostics_get(diagnostics, index, &entry));
+        OK(x3d_diagnostics_at(diagnostics, index, &entry, sizeof entry));
         CHECK_C(entry.message != NULL && entry.message[0] != '\0');
         CHECK_C(entry.category >= X3D_DIAGNOSTIC_RANGE && entry.category <= X3D_DIAGNOSTIC_ROUTE);
         categories |= 1u << (entry.category - 1);
@@ -89,27 +89,29 @@ int x3d_c_test_document(void)
     CHECK_C(categories == 0x3fu && missing_def == 1 && mismatched_route == 1);
     {
         x3d_diagnostic entry;
-        CHECK_C(x3d_diagnostics_get(diagnostics, count, &entry) == X3D_ERR_NOT_FOUND);
+        CHECK_C(x3d_diagnostics_at(diagnostics, count, &entry, sizeof entry) == X3D_ERR_NOT_FOUND);
         CHECK_C(entry.message == NULL);
-        CHECK_C(x3d_diagnostics_get(diagnostics, 0, NULL) == X3D_ERR_ARGUMENT);
+        CHECK_C(x3d_diagnostics_at(diagnostics, 0, NULL, sizeof(x3d_diagnostic)) == X3D_ERR_ARGUMENT);
     }
     x3d_diagnostics_free(diagnostics);
 
-    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/child.x3d", &doc));
+    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/child.x3d", NULL, &doc));
     for (encoding = X3D_ENCODING_XML; encoding <= X3D_ENCODING_JSON; ++encoding) {
         x3d_doc *converted = NULL;
         x3d_session *session = NULL;
         const x3d_node *node = NULL;
+        const char *text;
         OK(x3d_doc_write(doc, encoding, &buffer));
-        CHECK_C(buffer.size == strlen(buffer.data));
+        text = (const char *)buffer.data;
+        CHECK_C(buffer.size == strlen(text));
         /* Check the requested wire encoding independently of the reader. */
-        CHECK_C(encoding == X3D_ENCODING_XML ? strchr(buffer.data, '<') == buffer.data :
-                encoding == X3D_ENCODING_CLASSIC ? strncmp(buffer.data, "#X3D", 4) == 0 :
-                strchr(buffer.data, '{') == buffer.data);
-        OK(x3d_doc_load_memory(buffer.data, buffer.size, encoding, NULL, &converted));
+        CHECK_C(encoding == X3D_ENCODING_XML ? text[0] == '<' :
+                encoding == X3D_ENCODING_CLASSIC ? strncmp(text, "#X3D", 4) == 0 :
+                text[0] == '{');
+        OK(x3d_test_load(text, buffer.size, encoding, NULL, NULL, NULL, &converted));
         x3d_buffer_free(&buffer);
         CHECK_C(buffer.data == NULL && buffer.size == 0);
-        OK(x3d_session_create(&converted, &session));
+        OK(x3d_session_create(&converted, NULL, &session));
         CHECK_C(converted == NULL);
         OK(x3d_session_find_def(session, "Target", &node));
         OK(x3d_session_destroy(session));
@@ -165,7 +167,7 @@ int x3d_c_test_values(void)
         doubles[i] = 1.0 + (double)i / 32.0;
     }
     OK(load_xml(source, &doc));
-    OK(x3d_session_create(&doc, &session));
+    OK(x3d_session_create(&doc, NULL, &session));
     OK(x3d_session_find_def(session, "Fields", &node));
     for (i = 0; i < sizeof cases / sizeof cases[0]; ++i)
         OK(x3d_session_set_field(session, node, cases[i].field, &cases[i].input));
@@ -249,8 +251,8 @@ static void on_translation(void *user, const x3d_node *node, const char *field,
     if (strcmp(field, "translation") != 0 || value->type != X3D_SFVEC3F || value->count != 1 ||
         x3d_session_destroy(state->session) != X3D_ERR_BUSY ||
         x3d_session_tick(state->session, 1) != X3D_ERR_BUSY ||
-        x3d_session_snapshot(state->session, &delta) != X3D_ERR_BUSY ||
-        x3d_session_delta(state->session, &delta) != X3D_ERR_BUSY ||
+        x3d_session_snapshot(state->session, X3D_VIEW_NONE, &delta) != X3D_ERR_BUSY ||
+        x3d_session_delta(state->session, X3D_VIEW_NONE, &delta) != X3D_ERR_BUSY ||
         x3d_session_get_field(state->session, node, "scale", &other) != X3D_OK ||
         x3d_field_value_view(other, &view) != X3D_OK ||
         ((const float *)view.data)[0] != 1 ||
@@ -306,7 +308,7 @@ int x3d_c_test_runtime(void)
     CHECK_C(x3d_session_find_def(NULL, "Root", &root) == X3D_ERR_ARGUMENT);
     OK(x3d_session_destroy(NULL));
     OK(load_xml(source, &doc));
-    OK(x3d_session_create(&doc, &session));
+    OK(x3d_session_create(&doc, NULL, &session));
     CHECK_C(doc == NULL);
     OK(x3d_session_find_def(session, "Root", &root));
     OK(x3d_session_find_def(session, "Root", &node));
@@ -357,15 +359,15 @@ int x3d_c_test_runtime(void)
             X3D_ERR_ARGUMENT);
     OK(x3d_session_item_count(session, &count));
     CHECK_C(count == 0);
-    OK(x3d_session_snapshot(session, &snapshot));
-    OK(x3d_delta_view(snapshot, &changes));
+    OK(x3d_session_snapshot(session, X3D_VIEW_NONE, &snapshot));
+    OK(x3d_delta_view(snapshot, &changes, sizeof changes));
     CHECK_C(changes.added.count == 1);
     item = changes.added.data[0];
     OK(x3d_session_item_count(session, &count));
     CHECK_C(count == 1);
     CHECK_C(x3d_session_item_mesh(session, UINT32_MAX, &mesh) == X3D_ERR_NOT_FOUND);
     OK(x3d_session_item_mesh(session, item, &mesh));
-    OK(x3d_mesh_view(mesh, &vertices));
+    OK(x3d_mesh_view(mesh, &vertices, sizeof vertices));
     CHECK_C(vertices.topology == X3D_TRIANGLES && vertices.ccw && vertices.solid &&
             vertices.vertex_count == 36 && vertices.index_count == 36 && vertices.positions && vertices.normals &&
             vertices.indices[0] < vertices.vertex_count);
@@ -396,8 +398,8 @@ int x3d_c_test_runtime(void)
     CHECK_C(x3d_last_error()[0] == '\0');
     CHECK_C(((const float *)view.data)[0] == 0);
     x3d_field_value_free(stored);
-    OK(x3d_session_delta(session, &delta));
-    OK(x3d_delta_view(delta, &changes));
+    OK(x3d_session_delta(session, X3D_VIEW_NONE, &delta));
+    OK(x3d_delta_view(delta, &changes, sizeof changes));
     OK(x3d_session_get_field(session, material, "diffuseColor", &stored));
     OK(x3d_field_value_view(stored, &view));
     CHECK_C(view.type == X3D_SFCOLOR && memcmp(view.data, red, sizeof red) == 0);
@@ -411,8 +413,8 @@ int x3d_c_test_runtime(void)
     OK(x3d_session_post_event(session, interpolator, "set_fraction", &input));
     CHECK_C(x3d_session_tick(session, 0) == X3D_ERR_ARGUMENT);
     OK(x3d_session_tick(session, 1));
-    OK(x3d_session_delta(session, &delta));
-    OK(x3d_delta_view(delta, &changes));
+    OK(x3d_session_delta(session, X3D_VIEW_NONE, &delta));
+    OK(x3d_delta_view(delta, &changes, sizeof changes));
     CHECK_C(changes.updated_transform.count == 1 && second_calls == 2 && output_calls == 1);
     CHECK_C(callback.late_calls == 1 && cancelled_calls == 0);
     OK(x3d_session_item_transform(session, item, world));
@@ -423,15 +425,15 @@ int x3d_c_test_runtime(void)
     OK(x3d_session_remove_field_listener(session, second));
     OK(x3d_session_remove_field_listener(session, callback.late));
     OK(x3d_session_remove_field_listener(session, output_id));
-    OK(x3d_session_delta(session, &delta));
-    OK(x3d_delta_view(delta, &changes));
+    OK(x3d_session_delta(session, X3D_VIEW_NONE, &delta));
+    OK(x3d_delta_view(delta, &changes, sizeof changes));
     CHECK_C(changes.added.count == 0 && changes.removed.count == 0 &&
             changes.updated_transform.count == 0 && changes.updated_geometry.count == 0 &&
             changes.updated_material.count == 0 && changes.updated_skin_pose.count == 0);
     CHECK_C(!changes.camera_changed && !changes.background_changed &&
             !changes.fog_changed && !changes.lights_changed);
     OK(x3d_session_destroy(session));
-    OK(x3d_delta_view(snapshot, &changes));
+    OK(x3d_delta_view(snapshot, &changes, sizeof changes));
     CHECK_C(changes.added.count == 1 && changes.added.data[0] == item);
     x3d_delta_free(snapshot);
     x3d_delta_free(delta);
@@ -457,17 +459,17 @@ int x3d_c_test_retirement(void)
     uint32_t id;
     size_t count;
 
-    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/parent.x3d", &doc));
-    OK(x3d_session_create(&doc, &session));
-    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/parent.x3d", &doc));
-    OK(x3d_session_create(&doc, &other));
+    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/parent.x3d", NULL, &doc));
+    OK(x3d_session_create(&doc, NULL, &session));
+    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/parent.x3d", NULL, &doc));
+    OK(x3d_session_create(&doc, NULL, &other));
     OK(x3d_session_find_def(session, "In", &inline_node));
     OK(x3d_session_find_def(session, "Imported", &imported));
     CHECK_C(x3d_session_get_field(other, imported, "translation", &value) == X3D_ERR_ARGUMENT);
     OK(x3d_session_destroy(other));
 
-    OK(x3d_session_delta(session, &delta));
-    OK(x3d_delta_view(delta, &changes));
+    OK(x3d_session_delta(session, X3D_VIEW_NONE, &delta));
+    OK(x3d_delta_view(delta, &changes, sizeof changes));
     CHECK_C(changes.added.count == 1);
     id = changes.added.data[0];
     x3d_delta_free(delta);
@@ -478,8 +480,8 @@ int x3d_c_test_retirement(void)
     OK(x3d_session_tick(session, 0));
     CHECK_C(x3d_session_get_field(session, imported, "translation", &value) == X3D_ERR_DETACHED);
     CHECK_C(x3d_session_find_def(session, "Imported", &replacement) == X3D_ERR_NOT_FOUND);
-    OK(x3d_session_delta(session, &delta));
-    OK(x3d_delta_view(delta, &changes));
+    OK(x3d_session_delta(session, X3D_VIEW_NONE, &delta));
+    OK(x3d_delta_view(delta, &changes, sizeof changes));
     CHECK_C(changes.removed.count == 1 && changes.removed.data[0] == id);
     OK(x3d_session_item_count(session, &count));
     CHECK_C(count == 0);
@@ -544,17 +546,17 @@ int x3d_c_test_render_feed(void)
     x3d_environment_data e;
     const float *uv = NULL;
     uint32_t face_item = UINT32_MAX, box_item = UINT32_MAX, lit[4];
-    uint64_t target = 1;
+    x3d_item_info face_info;
     size_t i, count, n;
 
     OK(load_xml(source, &doc));
-    OK(x3d_session_create(&doc, &session));
-    OK(x3d_session_snapshot(session, &snapshot));
-    OK(x3d_delta_view(snapshot, &changes));
+    OK(x3d_session_create(&doc, NULL, &session));
+    OK(x3d_session_snapshot(session, X3D_VIEW_NONE, &snapshot));
+    OK(x3d_delta_view(snapshot, &changes, sizeof changes));
     CHECK_C(changes.added.count == 2);
     for (i = 0; i < changes.added.count; ++i) {
         OK(x3d_session_item_mesh(session, changes.added.data[i], &mesh));
-        OK(x3d_mesh_view(mesh, &data));
+        OK(x3d_mesh_view(mesh, &data, sizeof data));
         if (data.vertex_count == 3) face_item = changes.added.data[i];
         else box_item = changes.added.data[i];
         x3d_mesh_free(mesh);
@@ -564,52 +566,52 @@ int x3d_c_test_render_feed(void)
 
     /* Mesh attributes. */
     OK(x3d_session_item_mesh(session, face_item, &mesh));
-    OK(x3d_mesh_view(mesh, &data));
+    OK(x3d_mesh_view(mesh, &data, sizeof data));
     CHECK_C(data.colors && data.texcoords && data.texcoord_set_count == 1 && !data.glyph_mesh);
     CHECK_C(data.colors[0] == 1 && data.colors[3] == 1 && data.colors[5] == 1 && data.colors[7] == 0.5f);
     CHECK_C(data.texcoords[2] == 1 && data.texcoords[3] == 0 && data.texcoords[5] == 1);
     CHECK_C(!data.solid && data.tangents == NULL);
-    OK(x3d_mesh_texcoord_set(mesh, 0, &uv));
+    OK(x3d_mesh_texcoord_set_at(mesh, 0, &uv));
     CHECK_C(uv == data.texcoords);
-    CHECK_C(x3d_mesh_texcoord_set(mesh, 1, &uv) == X3D_ERR_NOT_FOUND && uv == NULL);
+    CHECK_C(x3d_mesh_texcoord_set_at(mesh, 1, &uv) == X3D_ERR_NOT_FOUND && uv == NULL);
     OK(x3d_session_item_deformed_mesh(session, face_item, &deformed));
-    OK(x3d_mesh_view(deformed, &data));
+    OK(x3d_mesh_view(deformed, &data, sizeof data));
     CHECK_C(data.vertex_count == 3 && data.positions[3] == 1);
-    OK(x3d_session_item_render_target(session, face_item, &target));
-    CHECK_C(target == 0);
+    OK(x3d_session_item_info(session, face_item, &face_info, sizeof face_info));
+    CHECK_C(face_info.render_target == 0);
 
     /* Physical material, PixelTexture pixels and the back material. */
     OK(x3d_session_item_material(session, face_item, &material));
-    OK(x3d_material_view(material, &m));
+    OK(x3d_material_view(material, &m, sizeof m));
     CHECK_C(m.model == X3D_MATERIAL_PHYSICAL && m.base_color[0] == 1 && m.base_color[1] == 0);
     CHECK_C(m.metallic == 0.25f && m.roughness == 0.75f && m.has_back_material);
     CHECK_C(m.texture_count == 1);
-    OK(x3d_material_texture(material, 0, &t));
+    OK(x3d_material_texture_at(material, 0, &t, sizeof t));
     CHECK_C(t.slot == X3D_TEXTURE_BASE_COLOR && t.source == X3D_TEXTURE_PIXELS);
     CHECK_C(t.width == 2 && t.height == 1 && t.depth == 1 && t.rgba);
     CHECK_C(t.rgba[0] == 255 && t.rgba[1] == 0 && t.rgba[3] == 255 && t.rgba[5] == 255);
     CHECK_C(t.texcoord_set == 0 && t.stage_count == 0 && t.target == 0);
-    CHECK_C(x3d_material_texture(material, 1, &t) == X3D_ERR_NOT_FOUND);
-    CHECK_C(x3d_material_texture_stage(material, 0, 0, &t) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_material_texture_at(material, 1, &t, sizeof t) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_material_texture_stage_at(material, 0, 0, &t, sizeof t) == X3D_ERR_NOT_FOUND);
     OK(x3d_material_back(material, &back));
-    OK(x3d_material_view(back, &m));
+    OK(x3d_material_view(back, &m, sizeof m));
     CHECK_C(m.model == X3D_MATERIAL_PHONG && m.diffuse[2] == 1);
     CHECK_C(x3d_material_back(back, &back) == X3D_ERR_NOT_FOUND);
     x3d_material_free(material);
 
     /* Phong material with a url texture. */
     OK(x3d_session_item_material(session, box_item, &material));
-    OK(x3d_material_view(material, &m));
+    OK(x3d_material_view(material, &m, sizeof m));
     CHECK_C(m.model == X3D_MATERIAL_PHONG && m.diffuse[1] == 0.2f && m.transparency == 0.5f);
     CHECK_C(!m.has_back_material && m.texture_count == 1);
-    OK(x3d_material_texture(material, 0, &t));
+    OK(x3d_material_texture_at(material, 0, &t, sizeof t));
     CHECK_C(t.source == X3D_TEXTURE_URL && t.url_count == 2 && t.rgba == NULL);
     CHECK_C(t.urls[1].size == 9 && memcmp(t.urls[1].data, "brick.jpg", 9) == 0);
     CHECK_C(t.base_url != NULL && t.repeat_s && t.repeat_t);
     x3d_material_free(material);
 
     /* Camera. */
-    OK(x3d_session_camera(session, &camera));
+    OK(x3d_session_camera(session, &camera, sizeof camera));
     CHECK_C(camera.view[14] == -7 && camera.field_of_view == 0.6f && !camera.ortho);
     CHECK_C(camera.near_plane > 0 && camera.far_plane > camera.near_plane);
     CHECK_C(camera.far_limited == 0);
@@ -619,38 +621,38 @@ int x3d_c_test_render_feed(void)
     OK(x3d_lights_count(lights, &count));
     CHECK_C(count == 2);
     for (i = 0; i < count; ++i) {
-        OK(x3d_lights_get(lights, i, &light));
+        OK(x3d_lights_at(lights, i, &light, sizeof light));
         if (light.type == X3D_LIGHT_POINT)
             CHECK_C(light.location[2] == 3 && light.radius == 9 && !light.global);
         else
             CHECK_C(light.type == X3D_LIGHT_DIRECTIONAL && light.direction[1] == -1 &&
                     light.intensity == 0.5f);
     }
-    CHECK_C(x3d_lights_get(lights, count, &light) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_lights_at(lights, count, &light, sizeof light) == X3D_ERR_NOT_FOUND);
     OK(x3d_session_item_lights(session, face_item, NULL, 0, &n));
     CHECK_C(n == 2);
     OK(x3d_session_item_lights(session, face_item, lit, 4, &n));
     CHECK_C(n == 2 && lit[0] < count && lit[1] < count);
     OK(x3d_session_item_lights(session, box_item, lit, 4, &n));
     CHECK_C(n == 1);
-    OK(x3d_lights_get(lights, lit[0], &light));
+    OK(x3d_lights_at(lights, lit[0], &light, sizeof light));
     CHECK_C(light.type == X3D_LIGHT_DIRECTIONAL);
     x3d_lights_free(lights);
 
     /* Background, fog and headlight. */
     OK(x3d_session_environment(session, &env));
-    OK(x3d_environment_view(env, &e));
+    OK(x3d_environment_view(env, &e, sizeof e));
     CHECK_C(e.has_background && e.sky_color_count == 2 && e.sky_angle_count == 1);
     CHECK_C(e.sky_color[2] == 1 && e.sky_color[4] == 1 && e.ground_color_count == 1);
     CHECK_C(e.fog_type == X3D_FOG_EXPONENTIAL && e.fog_visibility_range == 50 && e.fog_color[1] == 0.3f);
     CHECK_C(!e.headlight && e.background_orientation[0] == 1);
-    CHECK_C(x3d_environment_face(env, 0, &t) == X3D_ERR_NOT_FOUND);
-    CHECK_C(x3d_environment_face(env, 6, &t) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_environment_face(env, 0, &t, sizeof t) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_environment_face(env, 6, &t, sizeof t) == X3D_ERR_ARGUMENT);
     x3d_environment_free(env);
 
     OK(x3d_session_destroy(session));
     /* Owned results outlive the session. */
-    OK(x3d_mesh_view(mesh, &data));
+    OK(x3d_mesh_view(mesh, &data, sizeof data));
     CHECK_C(data.colors[7] == 0.5f);
     x3d_mesh_free(mesh);
     x3d_mesh_free(deformed);
@@ -677,10 +679,11 @@ static size_t read_fixture(const char *path, uint8_t *bytes, size_t capacity)
 }
 
 static x3d_resource_status tile_asset(void *user, const char *url, x3d_resource_kind kind,
-                                      const uint8_t **data, size_t *size)
+                                      x3d_resource_reply *reply)
 {
     struct tile_host *host = user;
     const char *path;
+    size_t size;
     x3d_tile_selection *nested = NULL;
     if (kind != X3D_RESOURCE_INLINE || !host ||
         x3d_tileset_tick(host->set, NULL, 0, 0, &nested) != X3D_ERR_BUSY ||
@@ -697,21 +700,20 @@ static x3d_resource_status tile_asset(void *user, const char *url, x3d_resource_
         path = X3D_C_TEST_FIXTURES "/trees.pnts";
     else
         return X3D_RESOURCE_FAILED;
-    *data = host->bytes;
-    *size = read_fixture(path, host->bytes, sizeof host->bytes);
-    return *size ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED;
+    size = read_fixture(path, host->bytes, sizeof host->bytes);
+    return size ? x3d_test_reply(reply, host->bytes, size) : X3D_RESOURCE_FAILED;
 }
 
 static x3d_resource_status tile_model(void *user, const char *url, x3d_resource_kind kind,
-                                      const uint8_t **data, size_t *size)
+                                      x3d_resource_reply *reply)
 {
     struct tile_host *host = user;
+    size_t size;
     if (!host || kind != X3D_RESOURCE_INLINE ||
         (strcmp(url, "m/0.0.0") && strcmp(url, "m/1.0.1"))) return X3D_RESOURCE_FAILED;
     ++host->models;
-    *data = host->bytes;
-    *size = read_fixture(X3D_C_TEST_FIXTURES "/triangle.x3d", host->bytes, sizeof host->bytes);
-    return *size ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED;
+    size = read_fixture(X3D_C_TEST_FIXTURES "/triangle.x3d", host->bytes, sizeof host->bytes);
+    return size ? x3d_test_reply(reply, host->bytes, size) : X3D_RESOURCE_FAILED;
 }
 
 static int settle_tiles(x3d_tileset *set, const x3d_tile_view *views, size_t count,
@@ -745,7 +747,7 @@ static int metadata_child(x3d_session *session, const x3d_node *set, const char 
         x3d_field_value *field;
         x3d_value value;
         int found;
-        OK(x3d_session_metadata_get(session, set, i, out));
+        OK(x3d_session_metadata_at(session, set, i, out));
         OK(x3d_session_get_field(session, *out, "name", &field));
         OK(x3d_field_value_view(field, &value));
         CHECK_C(value.type == X3D_SFSTRING && value.count == 1);
@@ -765,13 +767,13 @@ static int check_picked_point(x3d_doc *doc)
     x3d_field_value *field;
     x3d_value value;
     size_t count;
-    OK(x3d_session_create(&doc, &session));
-    OK(x3d_session_snapshot(session, &snapshot));
-    OK(x3d_delta_view(snapshot, &changes));
+    OK(x3d_session_create(&doc, NULL, &session));
+    OK(x3d_session_snapshot(session, X3D_VIEW_NONE, &snapshot));
+    OK(x3d_delta_view(snapshot, &changes, sizeof changes));
     CHECK_C(changes.added.count == 1);
     OK(x3d_session_item_metadata_count(session, changes.added.data[0], &count));
     CHECK_C(count == 1);
-    OK(x3d_session_item_metadata_get(session, changes.added.data[0], 0, &metadata));
+    OK(x3d_session_item_metadata_at(session, changes.added.data[0], 0, &metadata));
     x3d_delta_free(snapshot);
     CHECK_C(!metadata_child(session, metadata, "batch", &batch));
     CHECK_C(!metadata_child(session, batch, "featureIds", &ids));
@@ -816,15 +818,15 @@ int x3d_c_test_tiles(void)
     opts.asset_user = &host;
     size = read_fixture(X3D_C_TEST_FIXTURES "/explicit.json", root, sizeof root);
     CHECK_C(size > 0);
-    CHECK_C(x3d_tileset_create((const char *)root, size, "city/root.json", &opts, &host.set)
+    CHECK_C(x3d_tileset_create(root, size, "city/root.json", &opts, &host.set)
             == X3D_ERR_ARGUMENT && !host.set);
     opts.struct_size = sizeof opts;
     opts.json_bytes = 10;
-    CHECK_C(x3d_tileset_create((const char *)root, size, "city/root.json", &opts, &host.set)
+    CHECK_C(x3d_tileset_create(root, size, "city/root.json", &opts, &host.set)
             == X3D_ERR_LIMIT && !host.set);
     opts.struct_size = offsetof(x3d_tileset_options, inline_handler);
-    CHECK_C(x3d_tileset_create("{}", 2, "set", &opts, &host.set) == X3D_ERR_PARSE);
-    OK(x3d_tileset_create((const char *)root, size, "city/root.json", &opts, &host.set));
+    CHECK_C(x3d_tileset_create((const uint8_t *)"{}", 2, "set", &opts, &host.set) == X3D_ERR_PARSE);
+    OK(x3d_tileset_create(root, size, "city/root.json", &opts, &host.set));
     CHECK_C(x3d_tileset_tick(host.set, NULL, 1, 20, &selected) == X3D_ERR_ARGUMENT && !selected);
     CHECK_C(x3d_tileset_tick(host.set, views, 17, 20, &selected) == X3D_ERR_ARGUMENT);
     CHECK_C(x3d_tileset_tick(host.set, views, 1, -1, &selected) == X3D_ERR_ARGUMENT);
@@ -833,14 +835,14 @@ int x3d_c_test_tiles(void)
     views[0].struct_size = sizeof views[0];
     CHECK_C(!settle_tiles(host.set, views, 1, 20, &coarse));
     OK(x3d_tile_selection_count(coarse, &count));
-    OK(x3d_tile_selection_get(coarse, 0, &info));
+    OK(x3d_tile_selection_at(coarse, 0, &info, sizeof info));
     CHECK_C(count == 1 && equal_text(info.tileset_uri, "city/root.json") &&
             equal_text(info.uri, "city/coarse") && info.has_group && info.group == 0);
     host.pending = 1;
     for (int i = 0; i < 3; ++i) {
         OK(x3d_tileset_tick(host.set, &views[1], 1, 20, &selected));
         OK(x3d_tile_selection_pending(selected, &pending));
-        OK(x3d_tile_selection_get(selected, 0, &info));
+        OK(x3d_tile_selection_at(selected, 0, &info, sizeof info));
         CHECK_C(pending && equal_text(info.uri, "city/coarse"));
         x3d_tile_selection_free(selected);
     }
@@ -852,22 +854,22 @@ int x3d_c_test_tiles(void)
         CHECK_C(!settle_tiles(host.set, &pair[0].view, 2, 20, &selected));
     }
     OK(x3d_tile_selection_count(selected, &count));
-    OK(x3d_tile_selection_get(selected, 0, &info));
+    OK(x3d_tile_selection_at(selected, 0, &info, sizeof info));
     CHECK_C(count == 2 && equal_text(info.uri, "city/a") && !info.has_group);
-    OK(x3d_tile_selection_get(selected, 1, &info));
+    OK(x3d_tile_selection_at(selected, 1, &info, sizeof info));
     CHECK_C(equal_text(info.uri, "city/b"));
-    CHECK_C(x3d_tile_selection_get(selected, 2, &info) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_tile_selection_at(selected, 2, &info, sizeof info) == X3D_ERR_NOT_FOUND);
     x3d_tile_selection_free(selected);
     OK(x3d_tileset_tick(host.set, NULL, 0, 20, &selected));
     OK(x3d_tile_selection_count(selected, &count));
     CHECK_C(!count);
     x3d_tile_selection_free(selected);
     OK(x3d_tileset_destroy(host.set));
-    OK(x3d_tile_selection_get(coarse, 0, &info));
+    OK(x3d_tile_selection_at(coarse, 0, &info, sizeof info));
     CHECK_C(info.placement_count == 1);
-    OK(x3d_tile_selection_placement(coarse, 0, 0, matrix));
+    OK(x3d_tile_selection_placement_at(coarse, 0, 0, matrix));
     CHECK_C(matrix[12] == 5 && matrix[13] == 6 && matrix[14] == 7);
-    CHECK_C(x3d_tile_selection_placement(coarse, 0, 1, matrix) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_tile_selection_placement_at(coarse, 0, 1, matrix) == X3D_ERR_NOT_FOUND);
     OK(x3d_tile_selection_document(coarse, 0, &doc));
     x3d_tile_selection_free(coarse);
     CHECK_C(!check_picked_point(doc));
@@ -878,26 +880,26 @@ int x3d_c_test_tiles(void)
     opts.requests_per_tick = 1;
     opts.inline_handler = tile_model;
     opts.inline_user = &host;
-    OK(x3d_tileset_create((const char *)root, size, "set", &opts, &host.set));
+    OK(x3d_tileset_create(root, size, "set", &opts, &host.set));
     CHECK_C(!settle_tiles(host.set, &far_view, 1, 16, &selected));
-    OK(x3d_tile_selection_get(selected, 0, &info));
+    OK(x3d_tile_selection_at(selected, 0, &info, sizeof info));
     CHECK_C(equal_text(info.uri, "m/0.0.0"));
     x3d_tile_selection_free(selected);
     host.pending = 1;
     OK(x3d_tileset_tick(host.set, &near_view, 1, 0, &selected));
     OK(x3d_tile_selection_pending(selected, &pending));
-    OK(x3d_tile_selection_get(selected, 0, &info));
+    OK(x3d_tile_selection_at(selected, 0, &info, sizeof info));
     CHECK_C(pending && equal_text(info.uri, "m/0.0.0"));
     x3d_tile_selection_free(selected);
     host.pending = 0;
     CHECK_C(!settle_tiles(host.set, &near_view, 1, 0, &selected));
     OK(x3d_tile_selection_count(selected, &count));
-    OK(x3d_tile_selection_get(selected, 0, &info));
+    OK(x3d_tile_selection_at(selected, 0, &info, sizeof info));
     CHECK_C(count == 1 && equal_text(info.uri, "m/1.0.1") && host.models == 2);
-    OK(x3d_tile_selection_placement(selected, 0, 0, matrix));
+    OK(x3d_tile_selection_placement_at(selected, 0, 0, matrix));
     CHECK_C(matrix[6] == 1 && matrix[9] == -1);
     OK(x3d_tile_selection_document(selected, 0, &doc));
-    OK(x3d_session_create(&doc, &scene));
+    OK(x3d_session_create(&doc, NULL, &scene));
     OK(x3d_session_find_def(scene, "Target", &target));
     {
         const x3d_node *table, *row, *reading;
@@ -916,12 +918,12 @@ int x3d_c_test_tiles(void)
     OK(x3d_tileset_destroy(host.set));
 
     opts.content_bytes = 1;
-    OK(x3d_tileset_create((const char *)root, size, "set", &opts, &host.set));
+    OK(x3d_tileset_create(root, size, "set", &opts, &host.set));
     OK(x3d_tileset_tick(host.set, &far_view, 1, 16, &selected));
     OK(x3d_tile_selection_error_count(selected, &count));
-    OK(x3d_tile_selection_error(selected, 0, &error));
+    OK(x3d_tile_selection_error_at(selected, 0, &error));
     CHECK_C(count == 1 && error.size > 7 && !memcmp(error.data, "s/0.0.0", 7));
-    CHECK_C(x3d_tile_selection_error(selected, 1, &error) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_tile_selection_error_at(selected, 1, &error) == X3D_ERR_NOT_FOUND);
     x3d_tile_selection_free(selected);
     OK(x3d_tileset_destroy(host.set));
     OK(x3d_tileset_destroy(NULL));
