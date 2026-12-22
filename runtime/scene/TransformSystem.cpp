@@ -5,6 +5,7 @@
 #include "GeoNodes.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneEdge.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
@@ -212,6 +213,7 @@ void TransformSystem::buildInitialIndex(const Scene &scene, const std::vector<Sc
   roots_.clear(); lifetime_.clear();
   initialEdges_.clear();
   mountedEdges_.clear();
+  namedOnly_.clear();
   ++structureRevision_;
   roots_.reserve(scene.rootNodes.size());
   if (tree) {
@@ -224,6 +226,7 @@ void TransformSystem::buildInitialIndex(const Scene &scene, const std::vector<Sc
         roots_.push_back(root.get());
         walk(root, /*parentNode=*/nullptr, /*parentTransform=*/nullptr, 0, rebuilt);
       }
+    walkNamed(rebuilt);
   }
   ++revision_;
 }
@@ -326,18 +329,16 @@ void TransformSystem::registerEdge(const SFNode &owner, const X3DNode *parentTra
   }
 }
 
-// Section 26.3.2 indexes these objects for lookup. Only their skeleton
-// placement supplies a spatial parent (including after field replacement).
-// reportsOnly fields (a pick sensor's pickedGeometry) name nodes placed
-// elsewhere; they never contain them.
+// A humanoid's lists (§26.3.2) and output fields never supply a spatial parent
+// (including after field replacement): the skeleton does. What a sensor names
+// gets the sensor's frame only when nothing else places it.
 template<class F>
 void TransformSystem::forEachSpatialChild(const X3DNode &node, F &&visit) const {
-  const bool humanoid = node.nodeTypeName() == "HAnimHumanoid";
+  const bool humanoid = hasNodeKind(&node, kKindHAnimHumanoid);
   forEachSceneChild(inlineScenes_, node, [&](const FieldInfo &field, const auto &child) {
-    if (reportsOnly(field)) return;
-    if (humanoid && (field.x3dName == "joints" || field.x3dName == "segments" ||
-                     field.x3dName == "sites" || field.x3dName == "viewpoints")) return;
-    visit(child);
+    const SceneEdge edge = sceneEdge(node, field);
+    const bool named = edge == SceneEdge::Named;
+    if (edge != SceneEdge::Reported && !(named && humanoid)) visit(child, named);
   });
 }
 
@@ -346,9 +347,14 @@ void TransformSystem::forEachSpatialChild(const X3DNode &node, F &&visit) const 
 // graph (Inline chains, embedder-built scenes) cannot exhaust the stack.
 void TransformSystem::walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
                            const X3DNode *parentTransform, std::size_t depth,
-                           DirtyTracker *rebuilt) {
+                           DirtyTracker *rebuilt, bool named) {
   const X3DNode *n = node.get();
   const bool first = lifetime_.insert_or_assign(n, node).second;
+  if (named) {
+    if (first) namedOnly_.insert(n);
+  } else if (namedOnly_.erase(n)) {
+    sharedEdgeRemoved_ = true; // the scene now places it: rebuild its frame
+  }
   const X3DNode *nextParent = parentTransform;
   if (isTransform(n)) {
     registerEdge(node, parentTransform);
@@ -369,9 +375,18 @@ void TransformSystem::walk(const std::shared_ptr<X3DNode> &node, const X3DNode *
   // documented per-node (first-path) approximation; the extractor re-accumulates
   // per-path itself, so the render path is unaffected.
   if (depth >= kMaxNestingDepth || !walked_.insert(n).second) return;
-  forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c) {
-    walk(c, n, nextParent, depth + 1, rebuilt);
+  forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c, bool names) {
+    if (names && !named) namedEdges_.push_back({c, n, nextParent, depth + 1});
+    else walk(c, n, nextParent, depth + 1, rebuilt, named);
   });
+}
+
+// Runs after the walks that place nodes, so a sensor earlier in the document
+// cannot supply the frame of a node placed later.
+void TransformSystem::walkNamed(DirtyTracker *rebuilt) {
+  const auto edges = std::exchange(namedEdges_, {});
+  for (const auto &edge : edges)
+    walk(edge.node, edge.parent, edge.transform, edge.depth, rebuilt, /*named=*/true);
 }
 
 // Recompute world = parentWorld * local for `n`, then recurse its canonical
@@ -455,7 +470,7 @@ void TransformSystem::eraseSubtree(const X3DNode *c, const X3DNode *parentServin
     }
   }
   world_.erase(c); children_.erase(c); lifetime_.erase(c);
-  nearestTransform_.erase(c); walked_.erase(c); refCount_.erase(c);
+  nearestTransform_.erase(c); walked_.erase(c); refCount_.erase(c); namedOnly_.erase(c);
 }
 
 // Re-walk only the direct children of grouping node `g` whose set changed: new
@@ -470,12 +485,12 @@ bool TransformSystem::reindexChildren(const X3DNode *g, DirtyTracker &dirty) {
   std::unordered_set<const X3DNode *> now;
   auto oldIt = directChildren_.find(g);
   std::vector<const X3DNode *> removed;
-  std::vector<SFNode> added;
-  forEachSpatialChild(*g, [&](const SFNode &c) {
+  std::vector<std::pair<SFNode, bool>> added;
+  forEachSpatialChild(*g, [&](const SFNode &c, bool names) {
     if (now.insert(c.get()).second &&
         (oldIt == directChildren_.end() || !oldIt->second.contains(c.get()) ||
          lifetime_.at(c.get()).expired()))
-      added.push_back(c);
+      added.emplace_back(c, names);
   });
   if (oldIt != directChildren_.end())
     for (const X3DNode *c : oldIt->second)
@@ -484,10 +499,12 @@ bool TransformSystem::reindexChildren(const X3DNode *g, DirtyTracker &dirty) {
 
   const X3DNode *serving = servingTransformOf(g);
   for (const X3DNode *c : removed) dropEdge(g, c);
-  for (const auto &c : added) {
-    walk(c, g, serving);
+  const bool named = namedOnly_.contains(g);
+  for (const auto &[c, names] : added) {
+    walk(c, g, serving, 0, nullptr, named || names);
     dirty.markDirty(c.get(), DirtyWorldTransform);
   }
+  walkNamed(nullptr);
   directChildren_[g] = std::move(now);
   return true;
 }

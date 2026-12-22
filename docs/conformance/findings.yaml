@@ -4870,9 +4870,32 @@
     The light and fog walks descended into fields that only name nodes placed
     elsewhere: LoadSensor.children, TransformSensor.targetObject, a pick
     sensor's pickTarget, and for lights HAnimHumanoid's joints, segments, sites
-    and viewpoints. namesPlacedNodes (X3DScene.hpp) now lists those fields for
-    the light, fog and view-dependent walks. Test:
-    scene_extractor_scoped_light_fog_test.cpp.
+    and viewpoints. sceneEdge (SceneEdge.hpp) lists those fields for every
+    scene walk. Test: scene_extractor_scoped_light_fog_test.cpp.
+
+- id: GEOLOD-TILE-WALKS
+  nodes: [GeoLOD]
+  component: Geospatial
+  clause: "25.3.4"
+  severity: major
+  status: fixed
+  summary: "Lights and LocalFog in a GeoLOD's loaded URL tiles had no effect, and picking and collision missed the tiles and hit the hidden authored rootNode instead."
+  note: >-
+    Each walk kept its own list of fields and the light, fog and pick walks
+    skipped GeoLOD.children as an output field. They now share sceneEdge
+    (SceneEdge.hpp). Test: scene_edge_test.cpp.
+
+- id: NAMED-NODE-PHANTOM-PLACEMENTS
+  nodes: [PointPickSensor, LinePickSensor, PrimitivePickSensor, VolumePickSensor, TransformSensor, LoadSensor, HAnimHumanoid, Collision]
+  component: Picking
+  clause: "9.4.3, 22.4.2, 23.4.2, 26.3.2, 38.3.2"
+  severity: major
+  status: fixed
+  summary: "Pointer picks, collision and view sensors also found a node at the frame of whatever named it: a pick target, a TransformSensor target, an Inline a LoadSensor watches or a humanoid's joints list. Pointer picks also hit Collision.proxy."
+  note: >-
+    A sensor earlier in the document also supplied its target's world
+    transform. The transform index now uses a sensor's frame only for a target
+    that nothing places. Test: scene_edge_test.cpp.
 
 - id: LOADSENSOR-INLINE-URL-RELOAD
   nodes: [LoadSensor, Inline]

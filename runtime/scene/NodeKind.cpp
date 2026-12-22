@@ -179,6 +179,10 @@ std::uint64_t classify(const X3DNode &n) {
   if (dynamic_cast<const x3d::nodes::HAnimHumanoid *>(&n)) k |= kKindHAnimHumanoid;
   if (dynamic_cast<const x3d::nodes::X3DBindableNode *>(&n)) k |= kKindBindable;
   if (dynamic_cast<const x3d::nodes::StaticGroup *>(&n)) k |= kKindStaticGroup;
+  if ((k & (kKindGeoLOD | kKindHAnimHumanoid | kKindRenderedTexture | kKindPickSensor | kKindLoadSensor)) ||
+      t == "TransformSensor" || t == "Collision" || t == "CollisionSensor" || t == "MetadataSet" ||
+      t == "GeoMetadata" || t == "RigidBodyCollection" || t == "CollisionCollection")
+    k |= kKindSpecialEdges;
   return k;
 }
 

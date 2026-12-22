@@ -8,6 +8,7 @@
 #include "NodeKind.hpp"
 #include "PackedMeshView.hpp"
 #include "ParticleSystemSim.hpp"
+#include "SceneEdge.hpp"
 #include "ShaderExtract.hpp"
 #include "ShaderSystem.hpp"
 #include "TextExtract.hpp"
@@ -1111,20 +1112,6 @@ void SceneExtractor::Impl::visitPlacementChildren(
     return;
   }
 
-  if (t == "GeoLOD") {
-    // children is the currently displayed tile set, populated by the view
-    // system or the URL tile loader. The authored rootNode is not a second path.
-    auto displayed = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
-        n, "children", {});
-    if (displayed.empty()) displayed = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
-        n, "rootNode", {});
-    std::unordered_set<const X3DNode *> walkedChildren;
-    for (const auto &c : displayed)
-      if (c && walkedChildren.insert(c.get()).second)
-        visit(c.get(), PlacementBranch::Ordered);
-    return;
-  }
-
   if (t == "LayerSet") {
     const auto layers = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
         n, "layers", {});
@@ -1186,36 +1173,10 @@ void SceneExtractor::Impl::visitPlacementChildren(
   forEachInlineChild(inlines, n, visitChild);
   for (const auto &f : n.fields()) {
     if (f.type != X3DFieldType::SFNode && f.type != X3DFieldType::MFNode) continue;
-    // §18.4.7: a RenderedTexture's scene is walked on its own (snapshot()).
-    if (rendered::isSceneField(n, f)) continue;
-    // Metadata references describe scene content; they are not placements.
-    if (f.x3dName == "metadata" ||
-        (t == "GeoMetadata" && f.x3dName == "data") ||
-        (t == "MetadataSet" && f.x3dName == "value")) continue;
-    // §23.4.2: Collision.proxy is collision-only geometry — never rendered.
-    if (t == "Collision" && f.x3dName == "proxy") continue;
-    // §37.4.11: a RigidBodyCollection and its children are not renderable,
-    // nor is a CollisionSensor's collision space; a collidable is drawn
-    // where the transformation hierarchy places it. With
-    // emitCollisionProxies the collision geometry is emitted as proxies.
-    if (t == "RigidBodyCollection" || t == "CollisionCollection" ||
-        (t == "CollisionSensor" && f.x3dName == "collider")) {
-      if (!emitCollisionProxies) continue;
-    }
-    // An outputOnly node field (a pick sensor's pickedGeometry) reports
-    // nodes placed elsewhere.
-    if (f.access == x3d::core::AccessType::OutputOnly) continue;
-    // §38.3.2: a pick sensor's pickTarget names what it tests, which is drawn
-    // where the scene places it, not under the sensor.
-    if (f.x3dName == "pickTarget" && t.ends_with("PickSensor")) continue;
-    // §22.4.2: a TransformSensor's targetObject is likewise tracked, not drawn.
-    if (f.x3dName == "targetObject" && t == "TransformSensor") continue;
-    // §9.4.3: a LoadSensor watches the url objects in its children; an Inline
-    // there is drawn where the scene places it.
-    if (f.x3dName == "children" && t == "LoadSensor") continue;
-    // §35.4.3/§36.4.2: an X3DLayerNode or LayoutGroup `viewport` is the region
-    // its content is drawn into, not content. emit() reads it from the path.
-    if (f.x3dName == "viewport" && f.type == X3DFieldType::SFNode) continue;
+    // emitCollisionProxies also emits the rigid body model's collidables, as
+    // proxies. A RenderedTexture's scene is walked on its own (snapshot()).
+    const SceneEdge edge = sceneEdge(n, f);
+    if (edge != SceneEdge::Placed && (edge != SceneEdge::Physics || !emitCollisionProxies)) continue;
     if (f.type == X3DFieldType::SFNode) {
       if (const FieldRef<SFNode> child(n, f); child) visitChild(f, *child);
     } else {

@@ -64,6 +64,8 @@ enum NodeKindBits : std::uint64_t {
   kKindHAnimHumanoid = 1ull << 42,
   kKindBindable = 1ull << 43,
   kKindStaticGroup = 1ull << 44,
+  /// Has a node field that sceneEdge() classifies by node type.
+  kKindSpecialEdges = 1ull << 45,
 };
 
 /// Classification bits of `n`'s dynamic type; 0 for null. Each distinct C++

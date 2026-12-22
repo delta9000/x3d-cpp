@@ -91,6 +91,7 @@ private:
     bool baseChildrenOnly;
     bool collision;
     const FieldInfo *bboxSize = nullptr;
+    bool names = false; // has fields that name nodes placed elsewhere
   };
 
   struct NodeTraits {

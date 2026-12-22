@@ -293,11 +293,6 @@ void forEachSceneChild(const Scene::InlineScenes &scenes, const X3DNode &node, V
   forEachInlineChild(scenes, node, visit);
 }
 
-// Whether a node field names nodes that the scene places elsewhere: what a
-// TransformSensor, pick sensor or LoadSensor watches (§22.4.2, §38.3.2, §9.4.3),
-// HAnimHumanoid's lists beside skeleton and skin (§26.3.2), and output fields.
-bool namesPlacedNodes(const X3DNode &node, const FieldInfo &field);
-
 // An Inline's child scene establishes a local light and fog scope.
 bool hasChildScope(const X3DNode &node);
 
