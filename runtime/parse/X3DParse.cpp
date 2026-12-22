@@ -166,6 +166,7 @@ struct SourceFeatures {
 // own parseDocument call.
 SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
                                         const std::string &baseUrl) {
+  const runtime::SharedUrl origin(baseUrl); // one string for the whole document
   SourceFeatures features{!doc.scene.protoDeclarations.empty() ||
                           !doc.scene.externProtoDeclarations.empty() ||
                           !doc.scene.protoInstances.empty()};
@@ -190,7 +191,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
                        auto &&visitDecl) -> void {
     // Reader-created nodes have one owner identity, shared by every USE.
     // The provenance map starts empty and doubles as the visitation guard.
-    if (!node || !doc.scene.nodeBaseUrls.try_emplace(node, baseUrl).second) return;
+    if (!node || !doc.scene.nodeBaseUrls.try_emplace(node, origin).second) return;
     if (auto *wrapper = dynamic_cast<runtime::ProtoInstanceTemplate *>(node.get())) {
       features.hasProtos = true;
       visitDecl(wrapper->instance.declaration);
@@ -754,35 +755,45 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     }
   } confineScope{outermostConfine};
 
-  std::string bytes;
+  // The session's copy is the only one: an uncompressed, BOM-free file is
+  // parsed in place, others are rewritten into `decoded`.
+  const std::string *source = nullptr;
   if (const auto cached = activeSession->files.find(path); cached != activeSession->files.end()) {
     activeSession->spend(cached->second.size()); // each use still counts as input
-    bytes = cached->second;
+    source = &cached->second;
   } else {
     std::ifstream in(path, std::ios::binary);
     if (!in)
       throw FileReadError("parseFile: cannot open file: " + path);
+    std::string read;
     char chunk[8192];
     while (in.read(chunk, sizeof(chunk)) || in.gcount()) {
       const auto count = static_cast<std::size_t>(in.gcount());
       activeSession->spend(count); // check before growing the input buffer
-      bytes.append(chunk, count);
+      read.append(chunk, count);
     }
     if (in.bad()) throw FileReadError("parseFile: read failed: " + path);
     ++activeSession->meter.counts.fileReads;
-    activeSession->files.emplace(path, bytes);
+    source = &activeSession->files.emplace(path, std::move(read)).first->second;
   }
+  std::string decoded;
   // Inflate first: sniffByExtension already strips .gz/.gzip and the inflated
   // bytes content-sniff correctly, so no further branching is needed below.
-  if (isGzip(bytes)) {
+  if (isGzip(*source)) {
     const auto remaining = activeSession->limits.maxInputBytes - activeSession->bytes;
-    bytes = inflateGzip(bytes, std::min(remaining, kMaxDecompressedBytes));
-    activeSession->spend(bytes.size());
+    decoded = inflateGzip(*source, std::min(remaining, kMaxDecompressedBytes));
+    activeSession->spend(decoded.size());
+    source = &decoded;
   }
   // Strip a leading UTF-8 BOM before sniffing/dispatch (see stripUtf8Bom). This
   // covers every encoding at the front door; parseDocument also strips, so this
   // is belt-and-suspenders and keeps sniff(path, bytes) BOM-insensitive.
-  stripUtf8Bom(bytes);
+  if (source->starts_with("\xEF\xBB\xBF")) {
+    if (source != &decoded) decoded = *source;
+    stripUtf8Bom(decoded);
+    source = &decoded;
+  }
+  const std::string &bytes = *source;
   Encoding enc = sniff(path, bytes);
   if (enc == Encoding::Unknown)
     throw std::runtime_error("parseFile: could not determine X3D encoding: " +

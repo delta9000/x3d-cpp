@@ -878,7 +878,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   decl->authoredScalarFields.copyClonesTo(cloneMap, scene.authoredScalarFields);
   for (const auto &[source, clone] : cloneMap) {
     if (!clone) continue;
-    scene.nodeBaseUrls.try_emplace(clone, bodyBaseUrl);
+    scene.nodeBaseUrls.try_emplace(clone, context->sharedUrl(bodyBaseUrl));
     for (const FieldInfo &field : clone->fields())
       if (scene.authoredScalarFields.contains(clone, field.x3dName))
         scene.unitFieldSources[clone].try_emplace(field.x3dName, decl->sourceUnits);

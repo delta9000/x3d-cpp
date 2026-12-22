@@ -647,7 +647,7 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
     auto system = std::make_shared<AnchorSystem>();
     system->setAnchorActivationHandler(std::move(anchorHandler));
     system->setBaseUrlResolver(
-        [&scene, baseUrl = std::move(baseUrl)](const X3DNode &node) {
+        [&scene, baseUrl = std::move(baseUrl)](const X3DNode &node) -> std::string {
           // The map is keyed by shared ownership; the picked node is borrowed.
           // Read the live map so deferred Inline loads supply their own source.
           for (const auto &[owner, base] : scene.nodeBaseUrls)

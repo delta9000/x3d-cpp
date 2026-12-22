@@ -1365,6 +1365,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   general multi-pass path: 160,000 instances create in 5.5 s instead of 15.7 s.
 - Loading a document below X3D 4.1 walks its nodes for version defaults only
   when it holds a TextureProjector.
+- Nodes of one document share one base URL string, and `parseFile` no longer
+  holds a second copy of the file while parsing it. C++ hosts:
+  `Scene::nodeBaseUrls` maps to `SharedUrl`, which converts to
+  `const std::string &`.
+
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.
