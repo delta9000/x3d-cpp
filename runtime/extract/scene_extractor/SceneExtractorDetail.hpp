@@ -9,6 +9,7 @@
 #include "PlacementTraversal.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
+#include "SkinBindings.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
@@ -205,15 +206,8 @@ struct SceneExtractor::Impl {
 
   // Drop skin bindings and per-node hand-out state whose key left the scene;
   // the next hand-out for that key reports changed. A null key (the root
-  // layer) is always kept. skinVersions_ stays: a counter carried over to a
-  // reused address only moves forward, which still reads as a change.
+  // layer) is always kept.
   void pruneDeadNodeKeys();
-
-  std::shared_ptr<const hanim::SkinBinding> skinBinding(const X3DNode *humanoid);
-
-  void registerSkinDeps(const X3DNode *humanoid);
-
-  std::unordered_set<const X3DNode *> syncSkinChanges();
 
   static const std::vector<RenderItemId> &depsOf(const DepMap &m,
                                                  const X3DNode *n);
@@ -833,13 +827,7 @@ struct SceneExtractor::Impl {
     ViewportFractions region, clip;
   };
   std::unordered_map<PathKey, LayoutClip, PathKeyHash, PathKeyEqual> layoutClips_;
-  std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> skinPoseDeps_;
-  std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> skinBindingDeps_;
-  std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFRotation>> skinBindFrames_;
-  std::unordered_map<const X3DNode *, std::pair<MFInt32, MFVec3f>> skinDisplacerInputs_;
-  std::unordered_map<const X3DNode *, std::shared_ptr<const hanim::SkinBinding>> skinBindings_;
-  std::unordered_map<const X3DNode *, std::uint64_t> skinVersions_;
-  std::uint64_t skinSyncGen_ = UINT64_MAX;
+  SkinBindings skins_;
   const X3DNode *activeSkinHumanoid_ = nullptr;
   // Content source -> all geometry owners (not a last-writer-wins owner).
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> geomOwners_;

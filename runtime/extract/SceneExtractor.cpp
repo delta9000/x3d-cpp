@@ -268,7 +268,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
 
 RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   const ViewScope view(*this);
-  syncSkinChanges();
+  skins_.takeChanges(ctx_);
   visibility_ = currentVisibilityInputs();
   if (!retainPaths) {
     visibilityCache_.reset();
@@ -288,10 +288,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   worldSourcesRevision_.reset();
   lightDeps_.clear();
   geomDeps_.clear();
-  skinPoseDeps_.clear();
-  skinBindingDeps_.clear();
-  skinBindFrames_.clear();
-  skinDisplacerInputs_.clear();
+  skins_.clearWatches();
   materialDeps_.clear();
   itemStateDeps_.clear();
   scopedStateDeps_.clear();
@@ -351,7 +348,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     // node allocated at a freed address would inherit it (ABA). zeroScaled_
     // is refilled by this walk; skin bindings (which hold raw joint pointers)
     // and hand-out state keep only entries for nodes still in the scene. A
-    // live humanoid's binding is dropped by syncSkinChanges when its joints
+    // live humanoid's binding is dropped by takeChanges() when its joints
     // change.
     zeroScaled_.clear();
     pruneDeadNodeKeys();
@@ -649,7 +646,7 @@ void SceneExtractor::Impl::pruneDeadNodeKeys() {
     for (auto it = map.begin(); it != map.end();)
       it = it->first && !live.count(it->first) ? map.erase(it) : std::next(it);
   };
-  prune(skinBindings_);
+  skins_.prune(live);
   prune(handedCameras_);
   prune(handedFogs_);
   prune(handedBackgrounds_);
@@ -1198,9 +1195,9 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   tagLights(items_[id], path);
   tagLocalFog(items_[id], path);
   if (activeSkinHumanoid_) {
-    rec.skin = RenderItem::SkinDesc{skinBinding(activeSkinHumanoid_),
-                                    skinVersions_[activeSkinHumanoid_]};
-    registerSkinDeps(activeSkinHumanoid_);
+    rec.skin = RenderItem::SkinDesc{skins_.binding(activeSkinHumanoid_, ctx_.geoProjection()),
+                                    skins_.version(activeSkinHumanoid_)};
+    skins_.watch(activeSkinHumanoid_);
   } else {
     items_[id].skin.reset();
   }

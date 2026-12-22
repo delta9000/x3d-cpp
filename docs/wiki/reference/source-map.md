@@ -31,7 +31,7 @@ The old dated specs and plans are at
 | [templates](subsystems/templates.md) | `src/x3d_cpp_gen/templates/` |
 | [generated-bindings](subsystems/generated-bindings.md) | `generated_cpp_bindings/` |
 | [scene-graph](subsystems/scene-graph.md) | `runtime/X3DScene.hpp`, `runtime/X3DScene.cpp`, `runtime/X3DDocument.hpp`, `runtime/X3DRuntime.hpp`, `runtime/scene/` |
-| [hanim](subsystems/hanim.md) | `runtime/hanim/`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
+| [hanim](subsystems/hanim.md) | `runtime/hanim/`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SkinBindings.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [reflection](subsystems/reflection.md) | `src/x3d_cpp_gen/emit/`, `runtime/X3DRangeValidate.hpp`, `runtime/X3DRangeValidate.cpp` |
 | [execution-context](subsystems/execution-context.md) | `runtime/events/X3DExecutionContext.hpp`, `runtime/events/X3DExecutionContext.cpp`, `runtime/events/X3DSceneBridge.hpp` |
 | [activation-ownership](subsystems/activation-ownership.md) | `runtime/events/X3DExecutionContext.hpp` |
