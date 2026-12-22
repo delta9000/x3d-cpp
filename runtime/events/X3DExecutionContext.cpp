@@ -201,7 +201,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
       initialViewpoint.get(), ordered.empty() || !tree.bindables ? nullptr : &*tree.bindables);
   state_->bindings_.bindDefaults();
   state_->pick_.build(scene);
-  state_->vpWorldValid_ = false;
+  state_->viewpointFrame_.invalidate();
   return ordered;
 }
 
@@ -237,7 +237,7 @@ void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
   state_->bounds_.buildBounds(scene, transforms_);
   state_->layersValid_ = false;
   state_->pick_.build(scene);
-  state_->vpWorldValid_ = false;
+  state_->viewpointFrame_.invalidate();
 }
 
 namespace {
@@ -553,18 +553,7 @@ Mat4 X3DExecutionContext::boundViewpointWorldPose() const {
   X3DNode *vp = boundViewpoint();
   if (!vp) return Mat4::identity();
   const Mat4 pose = viewpointLocalPose(*vp);
-  // worldOf walks the scene to find the viewpoint's first path; camera
-  // queries come many times per tick (every pick, every Switch/LOD/Billboard
-  // consumer). Hold the result until one of its transform ancestors is written,
-  // the binding changes, or the topology does.
-  const std::uint64_t topology = sceneTopologyRevision();
-  if (!state_->vpWorldValid_ || state_->vpWorldNode_ != vp || state_->vpWorldTopology_ != topology) {
-    state_->vpWorld_ = pick_.worldOf(vp, &state_->vpWorldAncestors_);
-    state_->vpWorldNode_ = vp;
-    state_->vpWorldTopology_ = topology;
-    state_->vpWorldValid_ = true;
-  }
-  return state_->vpWorld_ * pose;
+  return state_->viewpointFrame_.world(vp, sceneTopologyRevision_, pick_) * pose;
 }
 
 Mat4 X3DExecutionContext::viewpointLocalPose(const X3DNode &vp) const {

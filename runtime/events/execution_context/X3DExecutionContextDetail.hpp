@@ -5,6 +5,7 @@
 #include "HostViews.hpp"
 #include "ParentIndex.hpp"
 #include "ProtoInterfaces.hpp"
+#include "ViewpointFrame.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
 #include "BoundsSystem.hpp"
@@ -75,12 +76,7 @@ struct X3DExecutionContext::State {
 
   layering::LayerIndex layers_;
   bool layersValid_ = false;
-  // First-path cache for boundViewpointWorldPose().
-  const X3DNode *vpWorldNode_ = nullptr;
-  Mat4 vpWorld_ = Mat4::identity();
-  std::uint64_t vpWorldTopology_ = 0;
-  bool vpWorldValid_ = false;
-  std::vector<const X3DNode *> vpWorldAncestors_;
+  ViewpointFrame viewpointFrame_;
 
   FieldListeners fieldListeners_;
   NodeIdentity identity_;

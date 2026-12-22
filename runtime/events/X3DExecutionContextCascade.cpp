@@ -374,7 +374,7 @@ std::size_t EventCascade::processAnimation() {
     // Consecutive clock outputs (or transform writes) mark the same
     // dirty bit. Only reuse a mark across plain setters with no observers.
     if (n != lastMarked) {
-      if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->state_->vpWorldValid_)) {
+      if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->state_->viewpointFrame_.valid())) {
         context_->dirty_.markDirty(n, flags);
         lastMarked = n;
       } else {

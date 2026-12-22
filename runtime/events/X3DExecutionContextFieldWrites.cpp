@@ -800,10 +800,7 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
       if (a.field == "children" || a.field == "layers") state_->pick_.invalidateOrder();
     }
   }
-  if (state_->vpWorldValid_ && effect.transform &&
-      std::find(state_->vpWorldAncestors_.begin(), state_->vpWorldAncestors_.end(), a.node) !=
-          state_->vpWorldAncestors_.end())
-    state_->vpWorldValid_ = false;
+  if (effect.transform) state_->viewpointFrame_.transformWritten(a.node);
   if (effect.pickMesh) state_->pick_.invalidateMeshes(a.node);
 }
 
