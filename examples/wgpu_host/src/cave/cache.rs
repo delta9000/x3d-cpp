@@ -412,14 +412,16 @@ impl Cache {
         self.overlaid.remove(&id);
         self.drop_placement(id);
     }
-    fn drop_placement(&mut self, id: u32) {
-        if let Some(i) = self.indices.remove(&id) {
+    fn drop_placement(&mut self, id: u32) -> bool {
+        let found = self.indices.remove(&id);
+        if let Some(i) = found {
             self.dirty = true;
             self.updates.free.push(self.placements.swap_remove(i).slot);
             if let Some(moved) = self.placements.get(i) {
                 self.indices.insert(moved.id, i);
             }
         }
+        found.is_some()
     }
     // Restore scene order so transform deltas can use the scene's index.
     pub fn reindex(&mut self) {
@@ -488,8 +490,9 @@ impl Cache {
         let viewport = self.viewport(g, s, rect, triangles);
         // Particles face each eye, and captured images are redrawn each frame.
         if it.info.kind != X3D_ITEM_MESH || mat.captured() {
-            self.drop_placement(it.id);
-            self.reindex();
+            if self.drop_placement(it.id) {
+                self.reindex();
+            }
             self.overlaid.remove(&it.id);
             self.dynamic.insert(it.id);
             return true;
@@ -984,20 +987,30 @@ impl Cache {
         for &id in &self.dynamic {
             let i = find(s.items, id);
             let it = &s.items[i];
+            let rect = self.full.region(it.info.viewport, false);
+            let clip = rect.intersect(self.full.region(it.info.clip, true));
+            let shown = clip.valid() && {
+                let (masks, bit) = visibility.eye((rect.w, rect.h), index);
+                masks.get(id as usize).is_some_and(|v| v & bit != 0)
+            };
+            // A hidden surface still casts shadows.
+            if !shown && !shadowed {
+                continue;
+            }
             let particles = match scene {
                 Some(scene) if it.info.kind == X3D_ITEM_PARTICLES => {
                     Some(Mesh::read(g, &scene.session, id, Some(inv))?)
                 }
                 _ => None,
             };
-            ids.push((i, particles));
+            ids.push((i, particles, rect, shown.then_some((rect, clip))));
         }
         let mut draws = Vec::new();
         let mut extras = Vec::new();
-        for (i, particles) in &ids {
+        for &(i, ref particles, rect, viewport) in &ids {
             // needs_scene() held, so the scene is present.
             let Some(scene) = scene else { break };
-            let it = &s.items[*i];
+            let it = &s.items[i];
             let Content::Surface(surface) = &it.content else {
                 unreachable!()
             };
@@ -1007,15 +1020,6 @@ impl Cache {
             if mesh.count() == 0
                 || ((it.info.kind == X3D_ITEM_PARTICLES || !triangles) && mesh.ib.is_none())
             {
-                continue;
-            }
-            let rect = self.full.region(it.info.viewport, false);
-            let clip = rect.intersect(self.full.region(it.info.clip, true));
-            let shown = clip.valid() && {
-                let (masks, bit) = visibility.eye((rect.w, rect.h), index);
-                masks.get(it.id as usize).is_some_and(|v| v & bit != 0)
-            };
-            if !shown && !shadowed {
                 continue;
             }
             let blend = mat.blended(base);
@@ -1045,7 +1049,7 @@ impl Cache {
                 item: g.group(&g.item, &[g.uniform(&f).as_entire_binding()]),
                 textures: mat.group(g, &self.captured),
                 slot: None,
-                viewport: shown.then_some((rect, clip)),
+                viewport,
             });
         }
         if shadowed
