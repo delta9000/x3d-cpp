@@ -80,7 +80,7 @@ void NavigationSystem::update(double now, X3DExecutionContext &ctx) {
 }
 
 void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav) {
-  if (ctx.viewpointFramed(ctx.activeLayer())) return; // later passes at this timestamp
+  if (ctx.viewpointMarks().framed(ctx.activeLayer(), ctx.tickGeneration())) return; // later passes at this timestamp
   scaleGeoNavigation(vp, nav, ctx);
 
   const double dt = haveTime_ ? (now - lastNow_) : 0.0;
@@ -126,8 +126,8 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     viewAllRequested_ = false;
     lookat_.active = false;
     if (frameScene(ctx, vp)) {
-      lastLandingRevision_ = ctx.viewpointLandingRevision();
-      ctx.markViewpointFramed();
+      lastLandingRevision_ = ctx.viewpointMarks().landings();
+      ctx.viewpointMarks().markFramed(ctx.activeLayer(), ctx.tickGeneration());
       havePlaceRevision_ = false;
       fallSpeed_ = 0.0;
       dragActive_ = false;
@@ -137,7 +137,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   }
 
   const Mode mode = effectiveMode(nav);
-  const auto landing = ctx.viewpointLandingRevision();
+  const auto landing = ctx.viewpointMarks().landings();
   if (!previousEye_.viewpoint || landing != lastLandingRevision_) {
     lastLandingRevision_ = landing;
     if (mode == Mode::Walk || mode == Mode::Fly)

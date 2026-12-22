@@ -15,34 +15,7 @@
 
 namespace x3d::runtime {
 
-BindTransition X3DExecutionContext::lastViewpointBindTransition() const {
-  return state_->lastVpTransition_;
-}
-
-void X3DExecutionContext::setLastViewpointBindTransition(BindTransition k) {
-  state_->lastVpTransition_ = k;
-}
-
-void X3DExecutionContext::markViewpointJump() { state_->viewpointJumpTick_ = tickGeneration_; }
-
-bool X3DExecutionContext::viewpointJumped(const X3DNode *layer) const {
-  return layer == activeLayer() && state_->viewpointJumpTick_ == tickGeneration_;
-}
-
-void X3DExecutionContext::markViewpointLanding() { ++state_->viewpointLandingRevision_; }
-
-std::uint64_t X3DExecutionContext::viewpointLandingRevision() const {
-  return state_->viewpointLandingRevision_;
-}
-
-void X3DExecutionContext::markViewpointFramed() {
-  state_->framedLayer_ = activeLayer();
-  state_->viewpointFrameTick_ = tickGeneration_;
-}
-
-bool X3DExecutionContext::viewpointFramed(const X3DNode *layer) const {
-  return layer == state_->framedLayer_ && state_->viewpointFrameTick_ == tickGeneration_;
-}
+ViewpointMarks &X3DExecutionContext::viewpointMarks() { return state_->viewpointMarks_; }
 
 void X3DExecutionContext::setHeadPose(const SFVec3f &pos, const SFRotation &ori) {
   for (const float v : {pos.x, pos.y, pos.z, ori.x, ori.y, ori.z, ori.angle})

@@ -19,6 +19,7 @@
 #include "RenderItemRefs.hpp"
 #include "PlacementEdit.hpp"
 #include "RenderItemView.hpp"
+#include "ViewpointMarks.hpp"
 #include "ViewpointOffset.hpp"
 #include "X3DEventCascadeDecl.hpp"
 #include "X3DEventGraph.hpp"
@@ -508,6 +509,11 @@ public:
   Mat4 viewpointLocalPose(const X3DNode &vp) const;
   const ViewpointOffset &viewpointOffset(const X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
+  /// The viewpoint that navigation moves: the bound one, or else a default one
+  /// this layer keeps outside the scene, created by the first call.
+  X3DNode *navigationViewpoint();
+  /// Written and read by the bind, navigation and view-dependent systems.
+  ViewpointMarks &viewpointMarks();
 
   /// A rigid camera-to-world override persists across binds. Invalid poses leave it unchanged.
   static constexpr float kViewerPoseTolerance = 1e-3f;
@@ -562,17 +568,6 @@ private:
   void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
   template<class, class> friend class InterpolatorSystem;
   void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
-  friend class NavigationSystem;
-  friend class ViewpointBindSystem;
-  BindTransition lastViewpointBindTransition() const;
-  void setLastViewpointBindTransition(BindTransition k);
-  void markViewpointJump();
-  bool viewpointJumped(const X3DNode *layer) const;
-  void markViewpointLanding();
-  std::uint64_t viewpointLandingRevision() const;
-  void markViewpointFramed();
-  bool viewpointFramed(const X3DNode *layer) const;
-  X3DNode *navigationViewpoint();
   const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
   Mat4 defaultNavigationPose(const X3DNode *layer) const;
 

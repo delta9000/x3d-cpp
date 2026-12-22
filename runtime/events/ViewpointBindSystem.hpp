@@ -31,21 +31,21 @@ public:
   // timestamp.
   void start(X3DExecutionContext &ctx) {
     lastVp_ = ctx.boundViewpoint();
-    ctx.setLastViewpointBindTransition(BindTransition::None);
+    ctx.viewpointMarks().setPendingBind(BindTransition::None);
   }
 
   void onPostCascade(X3DExecutionContext &ctx) {
     X3DNode *cur = ctx.boundViewpoint();
-    const BindTransition kind = ctx.lastViewpointBindTransition();
+    const BindTransition kind = ctx.viewpointMarks().pendingBind();
     if (cur && cur == lastVp_ && kind == BindTransition::Reselect && ctx.viewpointRetainsOffsets(cur)) {
-      ctx.setLastViewpointBindTransition(BindTransition::None);
+      ctx.viewpointMarks().setPendingBind(BindTransition::None);
     } else if (cur != lastVp_ || kind == BindTransition::Reselect) {
       anim_.active = false; // a new bind supersedes any in-flight transition
       onBind(ctx, cur, kind);
       lastVp_ = cur;
-      ctx.setLastViewpointBindTransition(BindTransition::None); // consume
+      ctx.viewpointMarks().setPendingBind(BindTransition::None); // consume
     } else if (anim_.active && cur == anim_.vp) {
-      if (ctx.viewpointFramed(ctx.activeLayer())) anim_.active = false;
+      if (ctx.viewpointMarks().framed(ctx.activeLayer(), ctx.tickGeneration())) anim_.active = false;
       else advance(ctx);
     }
     lastBase_ = ctx.viewerBasePose();
@@ -123,8 +123,8 @@ private:
         auto *fallback = ctx.navigationViewpoint();
         preserveCamera(ctx, fallback, ctx.viewpointLocalPose(*fallback));
       } else if (kind == BindTransition::Pop) {
-        ctx.markViewpointLanding();
-        if (haveCam_ && camsDiffer(lastCam_, relativeCamera(ctx))) ctx.markViewpointJump();
+        ctx.viewpointMarks().markLanding();
+        if (haveCam_ && camsDiffer(lastCam_, relativeCamera(ctx))) ctx.viewpointMarks().markJump(ctx.tickGeneration());
       }
       return;
     }
@@ -155,9 +155,9 @@ private:
       anim_ = Anim{true, vp, nav, lastCam_, targetCam, ctx.now(), dur};
       driveCameraTo(ctx, vp, lastCam_); // start the animation at the old camera
     } else {
-      ctx.markViewpointLanding();
+      ctx.viewpointMarks().markLanding();
       if (haveCam_ && camsDiffer(lastCam_, targetCam)) {
-        ctx.markViewpointJump();
+        ctx.viewpointMarks().markJump(ctx.tickGeneration());
         // §23.4.4: instantaneous transitions also signal completion.
         if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
       }
@@ -170,7 +170,7 @@ private:
     if (t >= 1.0) {
       driveCameraTo(ctx, anim_.vp, anim_.to);
       anim_.active = false;
-      ctx.markViewpointLanding();
+      ctx.viewpointMarks().markLanding();
       if (anim_.nav) ctx.postPhysicalEvent(anim_.nav, "transitionComplete", std::any(SFBool{true}));
     } else {
       driveCameraTo(ctx, anim_.vp, rigidLerp(anim_.from, anim_.to, static_cast<float>(t)));

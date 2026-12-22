@@ -196,7 +196,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
               });
           transition = restricted ? BindTransition::UrlJump : BindTransition::UrlPush;
         }
-        state_->lastVpTransition_ = transition;
+        state_->viewpointMarks_.setPendingBind(transition);
       },
       [this](const X3DNode *n) { return isStaticDescendant(n); },
       initialViewpoint.get(), ordered.empty() || !tree.bindables ? nullptr : &*tree.bindables);

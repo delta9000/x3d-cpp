@@ -587,7 +587,7 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
   }
   // §35: a ProximitySensor tracks the viewer of its own layer.
   const X3DNode *layer = ctx.layerOf(node);
-  if (ctx.viewpointFramed(layer)) {
+  if (ctx.viewpointMarks().framed(layer, ctx.tickGeneration())) {
     // viewAll does not sense along its move. Resume from the new position
     // at the next sensing tick without interpolating across the jump.
     motion_.erase(node);
@@ -688,7 +688,8 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
   auto &ms = motion_[node];
   if (inside != last) {
     double edge = now;
-    if (ms.has && now > ms.t && !ctx.viewpointJumped(layer))
+    const bool jumped = layer == ctx.activeLayer() && ctx.viewpointMarks().jumped(ctx.tickGeneration());
+    if (ms.has && now > ms.t && !jumped)
       edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, inv, center, size, inside) *
                         (now - ms.t);
     last = inside;

@@ -77,11 +77,7 @@ struct X3DExecutionContext::State {
   // no scene identity and never occupy a binding stack.
   std::unordered_map<const X3DNode *, std::unique_ptr<X3DNode>> defaultViewpoints_;
   std::unordered_map<const X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
-  BindTransition lastVpTransition_ = BindTransition::None;
-  std::optional<std::uint64_t> viewpointJumpTick_;
-  std::uint64_t viewpointLandingRevision_ = 0;
-  std::optional<std::uint64_t> viewpointFrameTick_;
-  const X3DNode *framedLayer_ = nullptr;
+  ViewpointMarks viewpointMarks_;
   bool pointerConsumedBySensor_ = false; // per-tick nav/sensor arbitration flag
 
   layering::LayerIndex layers_;

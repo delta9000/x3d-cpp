@@ -2,7 +2,7 @@
 title: Viewpoint binding
 summary: Binding stacks for Viewpoint, NavigationInfo, Background, and Fog — ISO 19775-1 §23 bind semantics, bind-time offset rules, and animated viewpoint transitions.
 tags: [subsystem, viewpoint, binding-stack, navigation-info, background, fog]
-updated: 2026-12-13
+updated: 2026-12-22
 related:
   - ../../explanation/architecture.md
   - system-navigation.md
@@ -80,6 +80,7 @@ the viewer readers and from a post-cascade hook).
 | `runtime/scene/BindingStack.hpp` | `BindingStack` — one bindable category's LIFO stack; top = bound node; emits `(node, bool)` events through a caller-supplied `Emit` callback on every transition |
 | `runtime/scene/BindingSystem.hpp` | `BindingSystem` — owns one `BindingStack` per category; walks the scene on `enrollScene`, wires each bindable node's `set_bind` handler, default-binds the first of each category and the first viewpoint's dedicated NavigationInfo on `bindDefaults()`, and passes each viewpoint transition to its dedicated NavigationInfo |
 | `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — installs the post-cascade hook and returns a `ViewpointBindStage` system that the caller adds ahead of the viewer readers (`attachStandardRuntime` does); applies jump/retainUserOffsets offset rules, starts/advances animated transitions |
+| `runtime/events/ViewpointMarks.hpp` | `ViewpointMarks` — the bind transition not yet applied, and when the viewer last jumped, landed or was framed by viewAll. The bind, navigation and view-dependent systems share it through `X3DExecutionContext::viewpointMarks()` |
 | `runtime/events/ViewpointOffset.hpp` | `ViewpointOffset` — a single `Mat4 local` field: the per-viewpoint relative viewing transformation (§23.3.1); process-local, not part of the scene graph |
 | `runtime/events/X3DExecutionContext.hpp` | Owns `BindingSystem bindings_`, `HeadPose head_`, and `std::unordered_map<X3DNode*, ViewpointOffset> offsets_`; exposes the full view-matrix seam and the binding query API consumed by renderers and navigation |
 
