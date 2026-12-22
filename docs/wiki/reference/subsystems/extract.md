@@ -270,8 +270,8 @@ struct RenderDelta {
 - `lightsChanged` is false when the world-resolved `LightDesc` list is
   unchanged.
 - The light walk visits only nodes on a path to a light, which the scene census
-  finds once per topology change, so a moving light costs its own paths and a
-  re-tag of the live items.
+  finds once per topology change and a scoped edit updates. A moving light
+  costs its own paths and a re-tag of the live items.
 - `LightSystem::collect` records its own dependencies (`LightDependencies`):
   every node on a path to a light, including disabled lights, and to each
   Switch/LOD it selects through, plus the current choice of each LOD the
@@ -281,9 +281,10 @@ struct RenderDelta {
   component (§10.4.4), `Collision.proxy`), so a light change there notifies too.
 - The `lightsChanged` comparison runs only when one of those dependencies has
   a field, transform, child or selection change (a bounds-only change cannot
-  move a light), a selection changed, or the eye moved while a light sits
-  under a Billboard. Unrelated animation, and head motion with no light under
-  a Billboard, leave it false.
+  move a light), the scene's structure changed, a selection changed while a
+  light sits below a Switch or LOD, or the eye moved while a light sits under a
+  Billboard. Unrelated animation, and head motion with no light under a
+  Billboard, leave it false.
 - Full snapshots initialize the consumer with `lightsChanged=true`; structural
   replacement deltas compare with the previous published list.
 - `cameraChanged` and `fogChanged` are set when the navigation layer's
@@ -293,9 +294,9 @@ struct RenderDelta {
   selection walks and structural replacement deltas compare them like any
   other delta. A replacement also sets `fogChanged` when the
   `snapshotLocalFogs()` list changed.
-- `snapshotLights()` is refreshed by full snapshots, selection walks, and
-  every advancing `delta()` in a scene that has lights (or when a light node
-  changed), and live items are re-tagged against it.
+- `snapshotLights()` is refreshed by full snapshots, whole-scene selection
+  walks and every `delta()` that sets `lightsChanged`, and live items are
+  re-tagged against it.
 - `snapshotLocalFogs()` refreshes on full snapshots and selection walks.
 
 ### Geospatial metadata

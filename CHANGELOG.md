@@ -18,6 +18,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A light that arrives, leaves or is switched through a Switch, an LOD, an
+  Inline or a child list no longer removes and re-adds every placement. The
+  delta sets `lightsChanged` alone; read each placement's light indices again
+  then, as after a write to a light's `on` field.
 - Dragging or picking a small Sphere, Cone, Cylinder, CylinderSensor or
   SphereSensor far from the viewer uses the exact surface point: the
   intersection no longer loses the radius to single-precision rounding.

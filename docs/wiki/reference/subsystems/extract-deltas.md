@@ -69,10 +69,13 @@ Selection deltas are decided in
   selectors and view-dependent ancestors use the full path calculation, without
   costing the other LODs their cached matrices.
 - Switch and LOD selection changes re-walk only the switched placements'
-  subtrees, retaining path IDs and immutable mesh caches. A scene with lights,
-  LocalFogs, RenderedTextures, ClipPlanes, layout nodes, H-Anim nodes or DIS
-  PDU visuals uses a bounded active-scene walk instead, as does
+  subtrees, retaining path IDs and immutable mesh caches. A scene with
+  RenderedTextures, ClipPlanes, layout nodes, H-Anim nodes or DIS PDU visuals
+  uses a bounded active-scene walk instead, as does a choice that holds a
+  LocalFog or changes the LocalFog list, and
   `MeshBuildOptions::scopedSelectionRefresh = false`.
+- A choice that holds a light is re-walked alone. The
+  [light list](#lights-that-come-and-go) follows it.
 - The add/remove lists contain the active-set difference; unaffected
   placements retain their IDs and mesh references.
 - Dependencies are rebuilt for active paths, so nested selections and DEF/USE
@@ -87,7 +90,7 @@ Selection deltas are decided in
   viewer sitting on an LOD range boundary does not rebuild or re-upload on
   each crossing.
 - HAnimSegment-displaced variants are still evicted on deselection.
-- Scoped light/fog index changes republish only records whose indices change;
+- LocalFog index changes republish only records whose indices change;
   surviving external packed items receive geometry updates because the
   resolver is called again.
 - The active-scene walk also re-derives every surviving record's material, textures, shader
@@ -138,9 +141,17 @@ occupy consecutive revisions, retire at least one node each and retire at
 most `kMaxGraphWalkVisits` nodes in total. All arriving documents share
 one verification budget. The scoped walk uses the remaining snapshot visits.
 
-Lights can stay anywhere in the scene as long as the edit leaves them alone:
-no light, and no node above one, may arrive or leave, even in an inactive
-choice.
+#### Lights that come and go
+
+A light can arrive or leave with any scoped edit or selection, alone or beside
+geometry. Placements hold indices into the light list, so those can change for
+every item while no item is added, removed or updated:
+
+- `lightsChanged` is set. Read `snapshotLights()` and `lightsOf()` again for
+  every live placement, or take the new `lightFrame()`. A light's `on` field
+  and a moved light work the same way.
+- The cost is a walk of the paths to lights and a re-tag of the live items.
+  No mesh or material is read again.
 
 The extractor takes a replacement snapshot for an Inline or child edit
 under any of the following conditions.
@@ -150,7 +161,7 @@ under any of the following conditions.
 | Incomplete or mixed edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, mixed mounts and unloads except for one same-site URL replacement, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
 | Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, a reordered child list, a member that leaves and returns, an append or batch that reuses a node placed before, a node shared across arriving documents, an unloaded node still reachable elsewhere, or a removed branch that holds a node still placed elsewhere. Shapes on either side can share an appearance or a geometry with the rest of the scene. |
 | Additional document scopes | PROTO peers or expanded sources, dynamic fields, substituted InlineGeometry or a nested Inline in the arriving or departing branch. |
-| Scene-wide or ordered state | An arriving or departing light, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
+| Scene-wide or ordered state | A Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
 | Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
 | Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |
 

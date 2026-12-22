@@ -28,7 +28,8 @@ namespace structural_edit {
 namespace {
 
 using Node = std::shared_ptr<X3DNode>;
-using Feed = std::map<PathKey, std::tuple<const X3DNode *, std::array<float, 16>, std::size_t>>;
+// Geometry, world matrix, mesh size and the lights that reach the placement.
+using Feed = std::map<PathKey, std::tuple<const X3DNode *, std::array<float, 16>, std::size_t, std::vector<PathKey>>>;
 
 struct World {
   std::unique_ptr<RuntimeSession> session;
@@ -38,7 +39,8 @@ struct World {
   std::vector<Node> sites;  // Inlines
   std::mt19937 random;
   double time = 0;
-  int scopedRemovals = 0;
+  std::vector<LightDesc> lights;
+  int scopedRemovals = 0, scopedLights = 0;
 
   explicit World(unsigned seed, const std::string &extra) : random(seed) {
     std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
@@ -51,6 +53,8 @@ struct World {
       static const std::map<std::string, std::string> files{
           {"plain.x3d", "<Transform translation='0 5 0'><Shape><Box/></Shape></Transform>"},
           {"shared.x3d", "<Group><Shape DEF='S'><Sphere/></Shape><Transform translation='0 6 0'><Shape USE='S'/></Transform></Group>"},
+          {"lit.x3d", "<Group><DirectionalLight/><Shape><Box/></Shape></Group><PointLight/>"},
+          {"twice.x3d", "<Group DEF='G'><Group><PointLight/></Group></Group><Transform translation='5 0 0'><Group USE='G'/></Transform>"},
           {"nested.x3d", "<Transform translation='1 0 0'><Inline url='\"plain.x3d\"'/><Shape><Cone/></Shape></Transform>"}};
       const auto document = "<X3D profile='Full' version='4.0'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
       return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(document).scene));
@@ -81,7 +85,10 @@ struct World {
         "<Group><Shape DEF='S'><Cylinder/></Shape><Transform translation='0 0 %0'><Shape USE='S'/></Transform></Group>",
         "<Shape><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 %0'/></IndexedFaceSet></Shape>",
         "<Collision><Shape><Box/></Shape></Collision>",
-        "<Group bboxSize='9 9 9'><Shape><Box/></Shape></Group>"};
+        "<Group bboxSize='9 9 9'><Shape><Box/></Shape></Group>",
+        "<PointLight location='%0 0 0'/>",
+        "<Group><DirectionalLight/><Shape><Box/></Shape><Transform translation='%0 0 0'><SpotLight/></Transform></Group>",
+        "<Group><Switch whichChoice='%0'><PointLight/><Shape><Box/></Shape></Switch><PointLight on='false'/></Group>"};
     std::string text = kinds[below(std::size(kinds))];
     for (auto at = text.find("%0"); at != std::string::npos; at = text.find("%0")) text.replace(at, 2, offset);
     const auto node = session->createNodes(text)[0];
@@ -92,8 +99,8 @@ struct World {
   void edit() {
     if (!sites.empty() && below(4) == 0) {
       const auto &site = sites[below(sites.size())];
-      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d"};
-      if (below(3) == 0) send(site, "url", MFString{urls[below(3)]});
+      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d"};
+      if (below(3) == 0) send(site, "url", MFString{urls[below(5)]});
       else send(site, "load", bool(below(2)));
       return;
     }
@@ -137,8 +144,13 @@ struct World {
 
   void apply(const RenderDelta &delta) {
     if (!delta.replacement && !delta.removed.empty()) ++scopedRemovals;
+    if (!delta.replacement && delta.lightsChanged) ++scopedLights;
+    if (delta.lightsChanged) lights = session->extractor().snapshotLights();
     for (auto id : delta.removed) REQUIRE(live.erase(id) == 1);
     for (auto id : delta.added) REQUIRE(live.emplace(id, session->extractor().item(id)).second);
+    // The host contract: a new light list can move the indices of every item.
+    if (delta.lightsChanged)
+      for (auto &[id, item] : live) item.lights = session->extractor().lightsOf(id);
     for (const auto *updates : {&delta.updatedTransform, &delta.updatedGeometry, &delta.updatedMaterial})
       for (auto id : *updates) {
         REQUIRE(live.contains(id));
@@ -146,10 +158,16 @@ struct World {
       }
   }
 
-  static Feed feedOf(const std::map<RenderItemId, RenderItem> &items) {
+  static Feed feedOf(const std::map<RenderItemId, RenderItem> &items, const std::vector<LightDesc> &lights) {
     Feed feed;
-    for (const auto &[id, item] : items)
-      feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size()};
+    for (const auto &[id, item] : items) {
+      std::vector<PathKey> reached;
+      for (auto light : item.lights) {
+        reached.push_back(lights.at(light).path);
+        reached.back().push_back(lights.at(light).node);
+      }
+      feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size(), reached};
+    }
     return feed;
   }
 
@@ -169,7 +187,9 @@ struct World {
     std::map<RenderItemId, RenderItem> expected;
     SceneExtractor fresh(ctx, scene);
     for (auto id : fresh.fullSnapshot().added) expected.emplace(id, fresh.item(id));
-    CHECK(feedOf(live) == feedOf(expected));
+    CHECK(lights == fresh.snapshotLights());
+    CHECK(session->extractor().snapshotLights() == fresh.snapshotLights());
+    CHECK(feedOf(live, lights) == feedOf(expected, fresh.snapshotLights()));
 
     for (const auto *node : ctx.sceneNodes()) {
       CAPTURE(node->nodeTypeName());
@@ -196,7 +216,7 @@ struct World {
 TEST_SUITE_BEGIN("structural_edit");
 
 TEST_CASE("indexes and the feed after random edits equal fresh builds") {
-  int scopedRemovals = 0;
+  int scopedRemovals = 0, scopedLights = 0;
   for (const std::string &extra : {std::string{},
                                    std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
                                                "<Inline DEF='I1' url='\"shared.x3d\"' load='false'/></Transform><Inline DEF='I2' url='\"nested.x3d\"'/>"}, std::string{"<PointLight/>"},
@@ -215,8 +235,11 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
         world.check();
       }
       scopedRemovals += world.scopedRemovals;
+      scopedLights += world.scopedLights;
     }
   CHECK(scopedRemovals > 50);
+  CHECK(scopedLights > 50);
+  MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes");
 }
 
 TEST_CASE("removing children keeps every other placement live") {
@@ -272,6 +295,80 @@ TEST_CASE("removing children keeps every other placement live") {
   world.send(box, "size", SFVec3f{3, 3, 3});
   delta = step();
   CHECK(delta.updatedGeometry.size() == 1);
+}
+
+TEST_CASE("lights that come and go keep every other placement live") {
+  World world(1, "<PointLight/><Switch DEF='Choice' whichChoice='-1'><Group><PointLight/><Shape><Sphere/></Shape></Group></Switch>"
+                 "<Inline DEF='I0' url='\"lit.x3d\"' load='false'/>");
+  auto &session = *world.session;
+  const auto step = [&](std::size_t added, std::size_t removed, std::size_t lights) {
+    session.tick(world.time += 1);
+    const auto delta = session.delta();
+    world.apply(delta);
+    world.check();
+    CHECK_FALSE(delta.replacement);
+    CHECK(delta.added.size() == added);
+    CHECK(delta.removed.size() == removed);
+    CHECK(delta.lightsChanged);
+    CHECK(world.lights.size() == lights);
+  };
+  // The first group, so its lights take the front of the list's tail.
+  const auto &group = world.groups[0];
+  const auto light = session.createNodes("<SpotLight/>")[0];
+  world.send(group, "addChildren", MFNode{light});
+  step(0, 0, 2);
+  world.send(group, "removeChildren", MFNode{light});
+  step(0, 0, 1);
+  world.send(group, "addChildren", MFNode{light}); // the same node returns
+  step(0, 0, 2);
+  const auto lamp = session.createNodes("<Transform><DirectionalLight global='true'/><Shape><Box/></Shape></Transform>")[0];
+  world.send(group, "addChildren", MFNode{lamp});
+  step(1, 0, 3);
+  world.send(lamp, "translation", SFVec3f{0, 3, 0});
+  world.send(world.groups[1], "addChildren", session.createNodes("<PointLight/>"));
+  session.tick(world.time += 1);
+  auto delta = session.delta();
+  world.apply(delta);
+  world.check();
+  CHECK_FALSE(delta.replacement);
+  CHECK(world.lights.size() == 4);
+  world.send(group, "removeChildren", MFNode{lamp, light});
+  step(0, 1, 2);
+
+  const auto choice = session.scene().resolve("Choice");
+  world.send(choice, "whichChoice", SFInt32{0});
+  step(1, 0, 3);
+  world.send(choice, "whichChoice", SFInt32{-1});
+  step(0, 1, 2);
+
+  const auto site = session.scene().resolve("I0");
+  world.send(site, "load", true);
+  step(1, 0, 4);
+  world.send(site, "load", false);
+  step(0, 1, 2);
+  world.send(site, "url", MFString{"twice.x3d"});
+  world.send(site, "load", true);
+  step(0, 0, 4);
+}
+
+TEST_CASE("the last light can leave and a first one can arrive") {
+  World world(1, "");
+  auto &session = *world.session;
+  const auto lights = session.createNodes("<PointLight/><Group><PointLight/></Group>");
+  for (int round = 0; round < 2; ++round)
+    for (const char *field : {"addChildren", "removeChildren"})
+      for (const auto &light : lights) {
+        world.send(world.groups[0], field, MFNode{light});
+        session.tick(world.time += 1);
+        const auto delta = session.delta();
+        world.apply(delta);
+        world.check();
+        CHECK_FALSE(delta.replacement);
+        CHECK(delta.lightsChanged);
+        CHECK(delta.added.empty());
+        CHECK(delta.removed.empty());
+      }
+  CHECK(world.lights.empty());
 }
 
 TEST_CASE("a late arrival that reuses an earlier one keeps its bounds") {
