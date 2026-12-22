@@ -330,3 +330,13 @@ TEST_CASE("author owners: imported write diagnostics belong to the requesting ow
   CHECK(destination.typeMismatchDrops() == 2);
   CHECK(std::any_cast<float>(source.getValue(*script, "amount")) == 1.f);
 }
+
+TEST_CASE("author fields: only node-valued declarations add graph edges") {
+  auto doc = scriptOwnerDocument(1.f);
+  CHECK_FALSE(doc.scene.authorFields->hasNodeFields());
+  auto script = doc.scene.resolve("S");
+  doc.scene.authorFields->addAuthorField(
+      std::static_pointer_cast<const X3DNode>(script),
+      {"held", X3DFieldType::MFNode, AccessType::InitializeOnly, {}});
+  CHECK(doc.scene.authorFields->hasNodeFields());
+}

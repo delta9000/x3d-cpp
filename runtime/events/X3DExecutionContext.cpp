@@ -269,9 +269,17 @@ void visitUnitlessFields(Scene &scene, const SFNode &node, Visit &&visit) {
   }
 }
 
+// PROTO expansion records each body and IS field's source units, usually none.
+// Only an actual UNIT statement makes any conversion other than identity.
+bool identityFieldUnits(const Scene &scene) {
+  return std::ranges::all_of(scene.unitFieldSources, [](const auto &node) {
+    return std::ranges::all_of(node.second, [](const auto &field) { return field.second.empty(); });
+  });
+}
+
 bool hasImplicitUnits(const Scene &scene) {
-  return scene.sourceUnits.empty() && scene.unitFieldSources.empty() &&
-         scene.expandedInlineScenes.empty();
+  return scene.sourceUnits.empty() && scene.expandedInlineScenes.empty() &&
+         identityFieldUnits(scene);
 }
 
 // Custom fields, text measurement and geographic projections can call host
@@ -289,7 +297,7 @@ bool reusableType(const X3DNode &node) {
 // Nested indexes, substituted geometry and peers need the general source walk.
 bool execution_context_detail::canCaptureUnits(const Scene &scene) {
   if (scene.expandedInlineScenes.empty()) return hasImplicitUnits(scene);
-  if (!scene.sourceUnits.empty() || !scene.unitFieldSources.empty() ||
+  if (!scene.sourceUnits.empty() || !identityFieldUnits(scene) ||
       !scene.expandedInlines.empty() || !scene.protoPeerNodes.empty()) return false;
   for (const auto &[node, child] : scene.expandedInlineScenes)
     if (!node || node->nodeTypeName() != "Inline" || !child || !hasImplicitUnits(*child) ||
@@ -383,10 +391,11 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
   std::vector<X3DNode *> refreshed;
   auto &order = initialTree ? initialTree->order : refreshed;
   if (initialTree) {
-    // Inline and PROTO sources can use different units. Dynamic fields can
-    // contain live nodes outside the edges inspected by the cycle breaker.
+    // Inline and PROTO sources can use different units. Node-valued author
+    // fields hold live nodes outside the edges this capture follows; other
+    // author fields add no edges and cost the general walk nothing.
     if ((initialTree->mounting || (sceneNodes_.empty() && state_->nodeRefs_.empty())) &&
-        retainedNodes_.empty() && authorFields_->entryCount() == 0 && canCaptureUnits(scene)) {
+        retainedNodes_.empty() && !authorFields_->hasNodeFields() && canCaptureUnits(scene)) {
       sceneNodes_.clear();
       state_->nodeRefs_.clear();
       // URL provenance already has one entry per parsed node, including

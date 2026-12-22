@@ -1360,6 +1360,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and a 1.9 s first snapshot to 144 MB and 0.1 s.
 - PROTO expansion has a cumulative budget for the field data it copies,
   `ParseLimits::maxClonedFieldBytes` (512 MiB by default).
+- A PROTO instance with an interface field, or with fields connected by IS in a
+  scene without UNIT statements, no longer sends session creation down the
+  general multi-pass path: 160,000 instances create in 5.5 s instead of 15.7 s.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.

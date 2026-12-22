@@ -169,6 +169,10 @@ public:
   /// Counts rejected writes through setValue() and synthesized setters; clear() resets it.
   std::size_t typeMismatchDrops() const;
 
+  /** @brief True if any entry, stale ones included, declares an SFNode or
+   *         MFNode field, the only author fields that add graph edges. */
+  bool hasNodeFields() const;
+
   /** @brief Number of table entries, stale ones included (sweep diagnostics). */
   std::size_t entryCount() const;
 

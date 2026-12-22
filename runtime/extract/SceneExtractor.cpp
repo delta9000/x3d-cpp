@@ -222,7 +222,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
     if (shape.getIS() || geometry.getIS() || geometry.getMetadata() ||
         !SnapshotMemo::keyOf(geometry)) return false;
     const auto *app = shape.getAppearance().get();
-    if (!app) return true;
+    if (!app) return !authored(scene, {&shape, &geometry});
     if (typeid(*app) != typeid(nodes::Appearance)) return false;
     appearance = &x3d::core::nodeCast<const nodes::Appearance>(*app);
     if (appearance->getIS() || appearance->getMetadata() || appearance->getBackMaterial() ||
@@ -237,7 +237,15 @@ struct SceneExtractor::Impl::PrimitiveShape {
            !material->getDiffuseTexture() && !material->getEmissiveTexture() &&
            !material->getNormalTexture() && !material->getOcclusionTexture() &&
            !material->getShininessTexture() && !material->getSpecularTexture() &&
-           (!scene.authorFields || scene.authorFields->entryCount() == 0);
+           !authored(scene, {&shape, app, front, &geometry});
+  }
+
+  // Author fields elsewhere in the scene do not affect these nodes.
+  static bool authored(const Scene &scene, std::initializer_list<const X3DNode *> nodes) {
+    if (!scene.authorFields || scene.authorFields->entryCount() == 0) return false;
+    for (const X3DNode *node : nodes)
+      if (scene.authorFields->hasAuthorFields(*node)) return true;
+    return false;
   }
 
   MaterialDesc descriptor() const {
