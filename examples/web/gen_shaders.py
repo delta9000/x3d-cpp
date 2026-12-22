@@ -4,21 +4,29 @@
   gen_shaders.py MODULES.json OUT.js    ES module `export const SHADERS` for the site
   gen_shaders.py MODULES.json OUTDIR    one NAME.wgsl per module for the native host
 
-MODULES.json maps each module to the files it joins, relative to MODULES.json.
+MODULES.json maps each module to the files it joins, relative to MODULES.json, or to
+{"files": [...], "replace": {TEXT: TEXT}} for a variant of the joined source. Replacements
+apply in order at identifier boundaries; one that matches nothing is an error.
 Prints the module names.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
 
 def compose(manifest: Path) -> dict[str, str]:
     root, used, modules = manifest.parent, set(), {}
-    for name, files in json.loads(manifest.read_text()).items():
+    for name, entry in json.loads(manifest.read_text()).items():
+        files, replace = (entry["files"], entry["replace"]) if isinstance(entry, dict) else (entry, {})
         if len(set(files)) != len(files):
             sys.exit(f"{manifest}: {name} lists a file twice")
         used |= {root / f for f in files}
         modules[name] = "\n".join((root / f).read_text() for f in files)
+        for old, new in replace.items():
+            modules[name], count = re.subn(r"(?<!\w)" + re.escape(old), lambda _, new=new: new, modules[name])
+            if not count:
+                sys.exit(f"{manifest}: {name} has no {old!r}")
     if unused := set(root.rglob("*.wgsl")) - used:
         sys.exit(f"{manifest}: in no module: {sorted(map(str, unused))}")
     return modules

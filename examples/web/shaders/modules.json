@@ -13,6 +13,27 @@
     "surface/fragment.wgsl",
     "surface/capture.wgsl"
   ],
+  "surface-instanced": {
+    "files": [
+      "surface/instanced-head.wgsl",
+      "surface/layout.wgsl",
+      "surface/uniforms.wgsl",
+      "surface/textures.wgsl",
+      "surface/vertex.wgsl",
+      "shared/spot-angle.wgsl",
+      "surface/lighting.wgsl",
+      "shared/sh-basis.wgsl",
+      "surface/environment.wgsl",
+      "surface/shade.wgsl",
+      "surface/fragment.wgsl",
+      "surface/instanced.wgsl"
+    ],
+    "replace": {
+      "var<uniform> I : Item;": "var<storage, read> items : array<Item>;\nvar<private> placement : u32;",
+      "@location(9) tc3 : vec3f,": "@location(9) tc3 : vec3f,\n  @location(10) @interpolate(flat) slot : u32,",
+      "I.": "items[placement]."
+    }
+  },
   "background": ["background.wgsl"],
   "clear": ["shared/fullscreen.wgsl", "clear.wgsl"],
   "capture": ["shared/fullscreen.wgsl", "capture.wgsl"],

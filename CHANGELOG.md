@@ -22,6 +22,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- The browser WebGPU viewer draws opaque items with equal meshes and textures
+  as [instances](docs/wiki/reference/examples/webgpu.md#instanced-drawing), and
+  geometry nodes with equal data share one upload.
 - `RenderDelta::replacement` and `x3d_render_changes.replacement` (C ABI minor 1)
   say why a delta removed and re-added every placement, and `x3d_cave_bench`
   counts the [reasons](docs/wiki/reference/subsystems/extract-deltas.md#replacement-reasons).

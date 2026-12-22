@@ -2,7 +2,51 @@ import { C } from '../x3d_c.js';
 import { STRIDE } from './layout.js';
 import { mul } from './math.js';
 
+// Sharing equal meshes keeps a CPU copy of each distinct one to compare against.
+const SHARED_MESH_BYTES = 1 << 20, SHARED_TOTAL_BYTES = 64 << 20;
+const SHARED_CANDIDATES = 8;          // meshes compared per hash
+
+const words = a => a && new Uint32Array(a.buffer, a.byteOffset, a.length);
+function hashWords(a, h) {
+  for (let i = 0; i < a.length; i++) h = Math.imul(h ^ a[i], 16777619);
+  return h;
+}
+function sameWords(a, b) {
+  if (!a || !b) return a === b;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export const meshMethods = {
+  // Geometry nodes with equal data (every default Box) share one upload, so their
+  // items can be drawn as instances. Compares the feed's streams (null for an
+  // absent one) before they are packed: { equal } is the upload to use, otherwise
+  // the result identifies the new one. Poses rewrite their own buffers and never
+  // come here.
+  _meshIdentity(streams, flags) {
+    const data = streams.map(words), bytes = data.reduce((sum, a) => sum + (a ? a.byteLength : 0), 0);
+    if (bytes > SHARED_MESH_BYTES) return null;
+    const key = [...flags, ...data.map(a => a ? a.length : -1), data.reduce((h, a) => a ? hashWords(a, h) : h, 0x811c9dc5 | 0)].join();
+    const candidates = this.sharedMeshes.get(key) ?? [];
+    const equal = candidates.find(g => g.identity.data.every((a, i) => sameWords(a, data[i])));
+    if (equal) return { equal };
+    if (candidates.length >= SHARED_CANDIDATES || this.sharedMeshBytes + bytes > SHARED_TOTAL_BYTES) return null;
+    return { key, bytes, data: data.map(a => a && a.slice()) };
+  },
+
+  // Free the uploads no item draws.
+  _sweepMeshes() {
+    const live = new Set(Array.from(this.items.values(), it => it.mesh));
+    for (const [key, g] of this.meshes) if (!live.has(g)) {
+      g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); this.meshes.delete(key);
+      if (!g.identity) continue;
+      const { key: identity, bytes } = g.identity, rest = this.sharedMeshes.get(identity).filter(other => other !== g);
+      this.sharedMeshBytes -= bytes;
+      if (rest.length) this.sharedMeshes.set(identity, rest); else this.sharedMeshes.delete(identity);
+    }
+  },
+
   // ---- feed ----
   _readMesh(id, cameraToWorld, base, shared, rest = false) {
     const br = this.browser, b = br.b, M = br.M;
@@ -29,7 +73,6 @@ export const meshMethods = {
         };
         const atRest = base && matches(P, base.positions) && matches(N, base.normals);
         if (atRest && shared) return null;
-        const S = STRIDE, v = new Float32Array(n * S);
         const sets = [];
         for (let k = 0; k < Math.min(4, m.texcoord_set_count); k++) {
           const o = a.out();
@@ -40,6 +83,11 @@ export const meshMethods = {
         const o3 = a.out();
         const T3 = b.fn.x3d_mesh_texcoord_set3_at(mp, 0, o3) === C.X3D_OK ? b.u32(o3) : 0;
         const tc3 = T3 ? M.HEAPF32.subarray(T3 >> 2, (T3 >> 2) + n * 3) : null;
+        const indices = m.index_count ? M.HEAPU32.subarray(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
+        const identity = atRest ? this._meshIdentity([P, N, Cc, FD, atlasUv, tc3, indices, ...sets],
+          [m.topology, !!m.ccw, !!m.solid, !!m.glyph_mesh, !!m.color_alpha]) : null;
+        if (identity?.equal) return identity;
+        const S = STRIDE, v = new Float32Array(n * S);
         // §33.2.4 default over the bounding box (Texture3D.hpp texCoords3Of), used when a 3D texture asks for it.
         const blo = [Infinity, Infinity, Infinity], bhi = [-Infinity, -Infinity, -Infinity];
         for (let i = 0; i < n * 3; i++) { blo[i % 3] = Math.min(blo[i % 3], P[i]); bhi[i % 3] = Math.max(bhi[i % 3], P[i]); }
@@ -58,8 +106,8 @@ export const meshMethods = {
           if (tc3) v.set(tc3.subarray(i * 3, i * 3 + 3), i * S + 19);
           else { v[i * S + 19] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + 20] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + 21] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
         }
-        const idx = m.index_count ? M.HEAPU32.slice(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
-        return { vertices: v, atRest, poseBounds: atRest ? null : { lo: blo, hi: bhi },
+        const idx = indices && indices.slice();
+        return { vertices: v, identity, atRest, poseBounds: atRest ? null : { lo: blo, hi: bhi },
           positions: this.fitShadows ? P?.slice() : null,
           indices: idx, count: idx ? idx.length : n, topology: m.topology,
           ccw: !!m.ccw, solid: !!m.solid && !m.glyph_mesh, glyph: !!m.glyph_mesh, hasNormals: !!N, hasTc3: !!tc3, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
@@ -74,11 +122,18 @@ export const meshMethods = {
     const skin = !previousPose && this._readSkin(id);
     if (skin) return this._skinMesh(id, null, base, skin);
     const source = base && this.browser.itemMeshKey(id);
-    const shared = base && this.meshes.get(source);
+    const shared = base && (this.meshes.get(source) ?? this.meshAliases.get(source));
     const m = this._readMesh(id, null, base, shared);
     if (!m) return shared;
-    const key = m.atRest ? source : `pose:${id}`;
+    if (m.equal) { this.meshAliases.set(source, m.equal); return m.equal; }
+    // A shared upload outlives the node it was read from, whose identity can be reused.
+    const key = m.identity ? `shared:${this.meshSerial++}` : m.atRest ? source : `pose:${id}`;
     const g = this._uploadMesh(m, this.meshes.get(key));
+    if (m.identity) {
+      this.meshAliases.set(source, g);
+      this.sharedMeshes.set(m.identity.key, [...(this.sharedMeshes.get(m.identity.key) ?? []), g]);
+      this.sharedMeshBytes += m.identity.bytes;
+    }
     if (previousPose || shared) {
       const { lo, hi, centroid } = previousPose || shared;
       Object.assign(g, { lo, hi, centroid });

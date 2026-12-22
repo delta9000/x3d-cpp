@@ -321,9 +321,10 @@ must lie in [0, 1], be zero at the uncovered corner and cover more than
 
 ### Vulkan modules
 
-Naga 31.0.1 parses and validates all thirteen captured modules and the nine
-derived from them. Cargo embeds the original background, clear, irradiance,
-splat-sort, splat-project and both splat-composite modules. The other six use
+Naga 31.0.1 parses and validates every shared module and the nine derived from
+them. Cargo embeds the original background, clear, irradiance, splat-sort,
+splat-project and both splat-composite modules. It leaves out the splat LOD
+modules and `surface-instanced`, which only the browser draws with. The other six use
 the following adaptations in `OUT_DIR`. Both versions remain there for inspection.
 
 | Modules | Native behaviour |
