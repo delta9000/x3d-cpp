@@ -48,7 +48,7 @@ X3D v4 adds `xxxTextureMapping` fields per material texture slot (e.g. `Physical
 
 ### Decision 4: ORM channel packing documented in the slot enum
 
-`TextureRef::Slot::MetallicRoughness` maps to the ORM-packed image (`R=Occlusion, G=Roughness, B=Metallic`, per glTF §3.9.4 / X3D §17).  The channel assignment is normative: it is documented as a comment on the `Slot` enum in `runtime/extract/RenderItem.hpp` and enforced by the SDK emitting exactly one `MetallicRoughness` TextureRef per map.  Consumers must not split R/G/B into separate texture fetches from the same image.
+`TextureRef::Slot::MetallicRoughness` maps to the ORM-packed image (`R=Occlusion, G=Roughness, B=Metallic`, per glTF §3.9.4 / X3D §17).  The channel assignment is normative: it is documented as a comment on the `Slot` enum in `runtime/geometry/RenderItem.hpp` and enforced by the SDK emitting exactly one `MetallicRoughness` TextureRef per map.  Consumers must not split R/G/B into separate texture fetches from the same image.
 
 ### Decision 5: ShaderUniformVocabulary standalone constexpr table
 
@@ -114,5 +114,5 @@ Until that architecture is defined, IBL stays deferred.  The vocabulary entries 
 - [ADR-0005: Golden Files Committed to Git](0005-golden-files-in-git.md)
 - [ADR-0015: Extraction as Pull over an Incremental Dirty Set](0015-extraction-pull-per-path.md)
 - Design spec: [`docs/superpowers/specs/2026-06-21-material-shader-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-21-material-shader-design.md)
-- Key headers: `runtime/extract/RenderItem.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`
+- Key headers: `runtime/geometry/RenderItem.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`
 - [Architecture](../architecture.md)

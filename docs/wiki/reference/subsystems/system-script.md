@@ -177,7 +177,7 @@ a single native and an ES5 prelude; the script-side surface is in
 [Script ECMAScript API](../script-api.md). The DEF, IMPORT and EXPORT table services
 read and edit `Scene::defs`, `imports` and `exports` through `runtime/SceneNames.hpp`
 (`scene_names`), and the route list, supported profiles, encoding and document metadata
-through `runtime/SceneInfo.hpp` (`scene_info`); the [Java Script host](../../explanation/external-script-hosts.md)
+through `runtime/script/SceneInfo.hpp` (`scene_info`); the [Java Script host](../../explanation/external-script-hosts.md)
 uses both. An IMPORT update rewires through `wireInlineImports`. `ScriptSystem::setDocument`
 gives the scripts the document (`RuntimeSession`, `x3d sim` and `x3drc-serve` set it).
 

@@ -13,7 +13,7 @@ related:
 
 # Geometry extraction
 
-`runtime/extract/MeshBuilder.cpp` turns one geometry node into local-frame
+`runtime/geometry/MeshBuilder.cpp` turns one geometry node into local-frame
 `MeshData`. The extractor that calls it is in [Extraction pipeline](extract.md);
 topology rules are in [Topology classification](extract-topology.md).
 
@@ -129,7 +129,7 @@ counts. Unknown geometry without a resolver also counts as skipped.
 
 `PackedMesh` owns glTF-style attribute byte slabs, views selected by
 `attrib_mask`, and an optional index slab. Construct a
-`PackedMeshView` from `runtime/extract/PackedMeshView.hpp` with a mesh that
+`PackedMeshView` from `runtime/geometry/PackedMeshView.hpp` with a mesh that
 will stay alive and unmodified for the view's lifetime. Construction checks
 the active attribute layouts and any index stream. `valid()` reports success
 and `error()` returns the first typed `PackedMeshError` on failure.

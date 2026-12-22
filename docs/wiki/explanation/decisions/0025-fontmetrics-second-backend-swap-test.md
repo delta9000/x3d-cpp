@@ -29,7 +29,7 @@ the [seam matrix](../../reference/seam-matrix.md#fontmetrics).
 
 The product thesis is that x3d-cpp is **unopinionated and pluggable**: every place a
 renderer/engine plugs in is an abstract **seam**, and the runtime core stays spec-correct and
-backend-free. The `FontMetrics` seam (`runtime/extract/FontMetrics.hpp`) is the **font
+backend-free. The `FontMetrics` seam (`runtime/geometry/FontMetrics.hpp`) is the **font
 advance path**: how the layout engine obtains per-codepoint advance widths and optional atlas
 UV / outline data from a consumer-supplied callback. The layout engine calls
 `FontMetrics(FontKey{family, style, codepoint})` and reads `GlyphResult.metrics.advanceEm`

@@ -197,7 +197,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
 - Reflection / field population — all readers set fields through the `FieldInfo` thunks exposed by `node.fields()` (the reflection `FieldTable`). `build::applyField` routes enum fields through `setEnumString` (which accepts both the 4.0 and the 4.1 spelling of a respelled token, such as `SPHERE-LOCAL`/`SPHERE_LOCAL`; the read-back check compares with `canonicalEnumTokens`) and everything else through `FieldValueIO::parseValue + set`. The `outputOnly`/`inputOnly` access guards in `applyField` skip read-only fields during parse.
 
-- DynamicFieldStore (S1 seam) — `ClassicVrmlReader`, `JsonReader`, and `XmlReader` capture author `<field>` declarations into the current `Scene::authorFields` owner as `AuthorFieldDecl` entries (see `runtime/events/DynamicField.hpp`).
+- DynamicFieldStore (S1 seam) — `ClassicVrmlReader`, `JsonReader`, and `XmlReader` capture author `<field>` declarations into the current `Scene::authorFields` owner as `AuthorFieldDecl` entries (see `runtime/DynamicField.hpp`).
     - Script fields are captured across the supported readers; XML, Classic, and JSON also capture programmable-shader author declarations such as `ComposedShader` uniforms, including node-valued defaults.
     - Declaration-local Scenes transfer their owner to `ProtoDeclaration::authorFields`; callers do not depend on a process-global table.
     - This seam is the parse-reader touchpoint for the Script/SAI and author-shader runtimes; all other nodes are fully handled by the reflection layer.

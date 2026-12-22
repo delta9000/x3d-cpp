@@ -57,7 +57,7 @@ the consumer rasterizes; `AudioBackend`
 from a consumer-owned engine.
 
 MovieTexture is already half-modeled on this principle. The extractor surfaces it
-as `TextureRef::Source::Movie` (`runtime/extract/RenderItem.hpp` — *"descriptor-only,
+as `TextureRef::Source::Movie` (`runtime/geometry/RenderItem.hpp` — *"descriptor-only,
 not exercised by PoC"*), and `X3DTimeDependentSystem`
 (`runtime/events/X3DTimeDependentSystem.hpp`) already drives the time-dependent
 fields (`startTime`/`stopTime`/`loop`/`speed` → `isActive`/`elapsedTime`). What is

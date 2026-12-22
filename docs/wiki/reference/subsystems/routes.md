@@ -33,7 +33,7 @@ A critical feature of the bridge is that field lookup always consults the node's
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` struct: typed, hashable event endpoint `(node*, field)` |
 | `runtime/events/X3DEventGraph.hpp` | `EventGraph`: directed ROUTE table (source→sinks), including `resolveFieldAlias` for `set_xxx`/`xxx_changed` aliases |
 | `runtime/events/X3DSceneBridge.hpp` | Declares `buildRoutes`, `BridgeResult` and `RouteError`. The bridge validates and wires routes in `X3DSceneBridge.cpp`. |
-| `runtime/events/DynamicField.hpp`, `runtime/events/DynamicField.cpp` | `DynamicFieldStore` holds author fields. `findEffectiveField()` looks up a ROUTE endpoint among generated and authored fields. |
+| `runtime/DynamicField.hpp`, `runtime/DynamicField.cpp` | `DynamicFieldStore` holds author fields. `findEffectiveField()` looks up a ROUTE endpoint among generated and authored fields. |
 | `runtime/X3DScene.hpp` | `Scene::routes`, `Scene::resolvedProtoRoutes`, `Scene::resolvedInlineRoutes`, `Scene::protoRedirects` |
 | `runtime/X3DScene.cpp` | `Scene::resolveRoutes()` resolves named endpoints against the DEF table and leaves direct bindings intact. |
 
@@ -94,7 +94,7 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
 BridgeResult X3DExecutionContext::buildFrom(Scene &scene); // defined in X3DSceneBridge.cpp
 } // namespace x3d::runtime
 
-// runtime/events/DynamicField.hpp — effective field lookup
+// runtime/DynamicField.hpp — effective field lookup
 namespace x3d::runtime {
 FieldTable effectiveFields(const X3DNode &node, const DynamicFieldStore &store);
 // One field without copying the generated table; nullopt when absent:

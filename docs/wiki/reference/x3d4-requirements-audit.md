@@ -273,7 +273,7 @@ and inverse length squared, preserving falloff at the same physical distance;
 <a id="shader-selection-and-execution-2026-10-10"></a>
 ## Shader selection and execution
 
-`selectShader` in `runtime/extract/ShaderExtract.cpp` evaluates Appearance candidates in order and
+`selectShader` in `runtime/events/ShaderExtract.cpp` evaluates Appearance candidates in order and
 selects the first supported valid GLSL ComposedShader or ProgramShader.
 Sources use inline `sourceCode`, then resolving URLs; data URLs decode locally
 and external URLs use the shader resolver. A host validator determines actual

@@ -47,7 +47,8 @@ auto FieldListeners::addDetach(DetachListener fn) -> Id {
 bool FieldListeners::remove(Id id) {
   auto it = index_.find(id);
   if (it == index_.end()) return false;
-  const auto [kind, node] = it->second;
+  const auto kind = it->second.first;
+  const X3DNode *const node = it->second.second;
   index_.erase(it);
   ++removals_;
   const auto drop = [id](auto &list) { std::erase_if(list, [id](const auto &e) { return e.id == id; }); };

@@ -35,7 +35,7 @@ reads junk as 0, which a protocol must reject instead.
   value is viewable as one flat span without a copy.
 - `parseFieldValue` and `formatFieldValue` are the strict text codec. The readers keep the
   lenient `parseValue`.
-- `runtime/extract/X3DFieldValue.hpp` stays: it is the renderer-facing shader uniform value,
+- `runtime/geometry/X3DFieldValue.hpp` stays: it is the renderer-facing shader uniform value,
   already narrowed to float and GLSL shapes, not a field value.
 
 ## Consequences

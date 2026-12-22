@@ -95,7 +95,7 @@ its own layer or lower ones:
 |---|---|
 | base | `math` |
 | document | the `runtime/` root, `codecs`, `parse`, `dis` |
-| geometry | `detail`, and the mesh, text and item headers still filed under `extract` and `scene` |
+| geometry | `geometry`: mesh building, bounds, NURBS, text layout and the render item types |
 | scene | `scene` |
 | behavior | `events`, `hanim`, `physics`, `sound`, `script` |
 | extract | `extract` |

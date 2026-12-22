@@ -97,35 +97,35 @@ For eligibility and what a replacement delta resets, see
 | `runtime/extract/scene_extractor/PlacementVisibility.hpp`, `runtime/extract/PlacementVisibility.cpp` | World bounds and batched frustum tests behind `visiblePlacements()` |
 | `runtime/extract/scene_extractor/MeshCache.hpp`, `runtime/extract/MeshCache.cpp` | Raw, displaced and texture-baked meshes, and the glyph atlases that Text meshes use |
 | `runtime/extract/RenderPlacement.hpp` | The per-path `RenderItem` and scope queries for lights and projectors |
-| `runtime/extract/MeshBuilder.cpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
+| `runtime/geometry/MeshBuilder.cpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
-| `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
-| `runtime/extract/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |
-| `runtime/extract/RenderItem.hpp` | Full descriptor contract including textures, materials, shader field bindings, lighting, backgrounds, fog, layers, clip planes and `RenderDelta` |
-| `runtime/extract/RenderItemRefs.hpp` | Path keys, placement and geometry IDs, and shared mesh handles for traversal and picking |
-| `runtime/extract/RenderItemMesh.hpp` | `MeshData` vertex streams, indices, topology, glyph atlas and splat data |
-| `runtime/extract/RenderItemView.hpp` | `CameraDesc`, viewport fractions, pixel regions and camera rays for [layout and picking](layering.md) |
-| `runtime/extract/RenderItemShader.hpp` | Shader stages and the program descriptor used by stage validation |
-| `runtime/extract/RenderItem.cpp` | Path hashing, material copying, descriptor comparisons, lighting, projection and viewport calculations |
+| `runtime/geometry/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
+| `runtime/geometry/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |
+| `runtime/geometry/RenderItem.hpp` | Full descriptor contract including textures, materials, shader field bindings, lighting, backgrounds, fog, layers, clip planes and `RenderDelta` |
+| `runtime/geometry/RenderItemRefs.hpp` | Path keys, placement and geometry IDs, and shared mesh handles for traversal and picking |
+| `runtime/geometry/RenderItemMesh.hpp` | `MeshData` vertex streams, indices, topology, glyph atlas and splat data |
+| `runtime/geometry/RenderItemView.hpp` | `CameraDesc`, viewport fractions, pixel regions and camera rays for [layout and picking](layering.md) |
+| `runtime/geometry/RenderItemShader.hpp` | Shader stages and the program descriptor used by stage validation |
+| `runtime/geometry/RenderItem.cpp` | Path hashing, material copying, descriptor comparisons, lighting, projection and viewport calculations |
 | `runtime/extract/CameraFit.hpp` | Projection and framing over `CameraDesc`: `verticalFov`, `perspective`, `projection`, `lookAt`, `fitClipPlanes`, `fitCamera` (see [Camera data](#camera-data)) |
-| `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp` | Texture references, sampler state, coordinate transforms and pixel resolution (see [Texture extraction](extract-textures.md)) |
+| `runtime/events/TextureExtract.hpp`, `runtime/events/TextureExtract.cpp` | Texture references, sampler state, coordinate transforms and pixel resolution (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
-| `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp` | [Shader selection and program assembly](shaders.md) |
+| `runtime/events/ShaderExtract.hpp`, `runtime/events/ShaderExtract.cpp` | [Shader selection and program assembly](shaders.md) |
 | `runtime/extract/ShaderDataUrl.cpp` | Data URL decoding shared by shaders and mesh import |
 | `runtime/extract/LocalFogSystem.hpp` | Enabled `LocalFogDesc` collection, each scoped to its enclosing grouping placement path (§24.4.4) |
-| `runtime/extract/Topology.hpp` | `Topology` enum: `Triangles`, `Lines`, `Points` (see [Topology](extract-topology.md)) |
-| `runtime/extract/ConstrainedTriangulation.hpp` | 2D constrained mesh over a boundary, oriented contours, and a sampling grid (see [NURBS](extract-geometry.md#nurbs)) |
-| `runtime/extract/Splats.hpp`, `SplatProjection.hpp` | X3D 4.1 GaussianSplats: `SplatData` on a placement's point mesh, and `projectSplats` for renderers (see [Gaussian splats](extract-splats.md)) |
-| `runtime/extract/Particles.hpp`, `runtime/extract/Particles.cpp` | §40 particles: `ParticleDesc` on a ParticleSystem placement, `ParticleFrame`, and `particleMesh` (see [Particle systems](particles.md)) |
+| `runtime/geometry/Topology.hpp` | `Topology` enum: `Triangles`, `Lines`, `Points` (see [Topology](extract-topology.md)) |
+| `runtime/geometry/ConstrainedTriangulation.hpp` | 2D constrained mesh over a boundary, oriented contours, and a sampling grid (see [NURBS](extract-geometry.md#nurbs)) |
+| `runtime/geometry/Splats.hpp`, `SplatProjection.hpp` | X3D 4.1 GaussianSplats: `SplatData` on a placement's point mesh, and `projectSplats` for renderers (see [Gaussian splats](extract-splats.md)) |
+| `runtime/geometry/Particles.hpp`, `runtime/geometry/Particles.cpp` | §40 particles: `ParticleDesc` on a ParticleSystem placement, `ParticleFrame`, and `particleMesh` (see [Particle systems](particles.md)) |
 | `runtime/extract/Volume.hpp`, `runtime/extract/VolumeTrace.hpp`, `runtime/extract/VolumeTrace.cpp` | §41 volume placements carry a `VolumeDesc` that `traceVolume` evaluates (see [Volume rendering](extract-volume.md)) |
-| `runtime/extract/NurbsEval.hpp`, `runtime/extract/NurbsEval.cpp` | Node-free NURBS math unit (`x3d::runtime::extract::nurbs`): Cox–de Boor basis, rational (weighted) curve/surface eval, periodic/closed handling, analytic curve tangents and surface normals — plain arrays, no X3D-node dependency (see [NURBS](extract-geometry.md#nurbs)) |
+| `runtime/geometry/NurbsEval.hpp`, `runtime/geometry/NurbsEval.cpp` | Node-free NURBS math unit (`x3d::runtime::extract::nurbs`): Cox–de Boor basis, rational (weighted) curve/surface eval, periodic/closed handling, analytic curve tangents and surface normals — plain arrays, no X3D-node dependency (see [NURBS](extract-geometry.md#nurbs)) |
 
 ## Interfaces and seams
 
 ### Exposed interface
 
-`runtime/extract/RenderItem.hpp` exposes all the descriptors and `RenderDelta`.
+`runtime/geometry/RenderItem.hpp` exposes all the descriptors and `RenderDelta`.
 Include it to construct a `ShaderProgramDesc` or read its `ShaderFieldBinding` entries.
 `runtime/extract/RenderPlacement.hpp` defines the `RenderItem` that ties those
 descriptors to one scene path. `runtime/extract/SceneExtractor.hpp` exposes

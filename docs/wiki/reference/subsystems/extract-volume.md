@@ -30,8 +30,8 @@ fields) and provides a reference evaluator of the §41 style equations.
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per volume data placement and resolves its textures |
 | `runtime/extract/SceneExtractorDelta.cpp` | Refreshes the volume descriptor on field changes |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::volume` holds the placement's `VolumeDesc` |
-| `runtime/extract/MeshBuilderPrimitives.cpp` | `tessellateBox` builds the volume box from `dimensions` |
-| `runtime/scene/GeometryBounds.cpp`, `runtime/scene/PickSystem.cpp` | Bounds and pointer picking against the box |
+| `runtime/geometry/MeshBuilderPrimitives.cpp` | `tessellateBox` builds the volume box from `dimensions` |
+| `runtime/geometry/GeometryBounds.cpp`, `runtime/scene/PickSystem.cpp` | Bounds and pointer picking against the box |
 | `examples/cpu_raster/cpuraster/VolumeRender.hpp` | The CPU rasterizer reuses one `Tracer` per volume to cast a ray per pixel |
 | `examples/poc_renderer/shaders/volume.frag`, `examples/poc_renderer/volume_gl.hpp` | OpenGL drawing: the same ray march in a fragment shader, and the style tree flattened to its uniforms |
 

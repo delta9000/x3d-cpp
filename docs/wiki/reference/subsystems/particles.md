@@ -30,7 +30,7 @@ expanded into an ordinary mesh (`particleMesh`).
 |---|---|
 | `runtime/events/ParticleSystemSim.hpp`, `runtime/events/ParticleSystemSim.cpp` | The simulation (`ParticleSystemSim`) and `installParticleSystems` |
 | `runtime/events/TriangleSegmentIndex.hpp`, `runtime/events/TriangleSegmentIndex.cpp` | The bounding-volume tree that finds the boundary triangle a particle crosses |
-| `runtime/extract/Particles.hpp`, `runtime/extract/Particles.cpp` | `ParticleGeometry`, `ParticleDesc`, `ParticleFrame`, `ParticleView`, `particleMesh` |
+| `runtime/geometry/Particles.hpp`, `runtime/geometry/Particles.cpp` | `ParticleGeometry`, `ParticleDesc`, `ParticleFrame`, `ParticleView`, `particleMesh` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachParticleSystems`, called by `attachStandardRuntime` |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per ParticleSystem placement and implements `SceneExtractor::particleFrame` and `SceneExtractor::particleMesh` |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::particles` holds the placement's `ParticleDesc` |

@@ -20,11 +20,11 @@ Converts an X3D `Appearance` node (and its child `material`, `backMaterial`, and
 
 | File | Role |
 |---|---|
-| `runtime/extract/RenderItem.hpp` | Defines `MaterialDesc`, `PhongParams`, `PhysicalParams`, `TextureRef`, `MaterialModel`, `AlphaMode` and `ShaderFieldBinding` |
-| `runtime/extract/RenderItem.cpp` | Implements material copying, comparisons, alpha checks and colour conversion |
-| `runtime/extract/RenderItemShader.hpp` | Defines `ShaderProgramDesc` and `ShaderStageDesc` |
+| `runtime/geometry/RenderItem.hpp` | Defines `MaterialDesc`, `PhongParams`, `PhysicalParams`, `TextureRef`, `MaterialModel`, `AlphaMode` and `ShaderFieldBinding` |
+| `runtime/geometry/RenderItem.cpp` | Implements material copying, comparisons, alpha checks and colour conversion |
+| `runtime/geometry/RenderItemShader.hpp` | Defines `ShaderProgramDesc` and `ShaderStageDesc` |
 | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | `materialOf()` and `texturesOf()` read material properties and select texture slots for an `Appearance` |
-| `runtime/extract/X3DFieldValue.hpp` | `X3DFieldValue` discriminated union for typed author-shader field values |
+| `runtime/geometry/X3DFieldValue.hpp` | `X3DFieldValue` discriminated union for typed author-shader field values |
 
 ## MaterialDesc layout
 
@@ -152,7 +152,7 @@ for coordinate generators and MultiTexture operators.
 | G | Roughness |
 | B | Metallic |
 
-The SDK emits exactly one `MetallicRoughness` `TextureRef` per packed map.  Consumers must not request separate Metallic / Roughness / Occlusion textures from the same image.  The color-space convention for each slot is documented in the `TextureRef::Slot` enum comment in `runtime/extract/RenderItem.hpp`.
+The SDK emits exactly one `MetallicRoughness` `TextureRef` per packed map.  Consumers must not request separate Metallic / Roughness / Occlusion textures from the same image.  The color-space convention for each slot is documented in the `TextureRef::Slot` enum comment in `runtime/geometry/RenderItem.hpp`.
 
 Ambient-occlusion source (§12.4.6):  `PhysicalMaterial.occlusionTexture` (red channel), scaled by `occlusionStrength`, is the occlusion source — it is surfaced as a separate `Slot::Occlusion` ref.  A consumer must not derive AO from the metallic-roughness texture's R channel: the extractor emits no "ORM-packed" marker, so `Slot::MetallicRoughness` is treated as roughness (G) + metallic (B) only.  The CPU reference evaluator (`examples/cpu_raster/cpuraster/MaterialShader.hpp`) and the PoC GLSL (`examples/poc_renderer/shaders/pbr.frag`) apply AO from `Slot::Occlusion` alone.
 

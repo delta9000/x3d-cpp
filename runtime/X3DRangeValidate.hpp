@@ -21,7 +21,7 @@
 #include "FieldRead.hpp"
 #include "GeoProjection.hpp"
 #include "X3DAuthoredScalarFields.hpp"
-#include "validate/NodeTypeChecks.hpp"
+#include "NodeTypeChecks.hpp"
 
 #include <any>
 #include <algorithm>

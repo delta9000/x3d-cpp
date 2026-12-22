@@ -171,7 +171,7 @@ public:
 
 - `X3DInterfaceRegistry` — runtime subsystems that need to test node type membership without `dynamic_cast` (e.g. "is this node an `X3DGeometryNode`?") call `X3DInterfaceRegistry::nodeImplements(node, InterfaceId::X3DGeometryNode)`.
 
-- `runtime/events/DynamicField.hpp` declares the runtime extensions to the generated `FieldInfo` and `FieldTable` interfaces. `effectiveFields()` builds a table that includes Script author fields. The cascade, ROUTE resolution and `SaiContext` use `findEffectiveField()` to look up one field. The store and name lookup are implemented in `runtime/events/DynamicField.cpp`.
+- `runtime/DynamicField.hpp` declares the runtime extensions to the generated `FieldInfo` and `FieldTable` interfaces. `effectiveFields()` builds a table that includes Script author fields. The cascade, ROUTE resolution and `SaiContext` use `findEffectiveField()` to look up one field. The store and name lookup are implemented in `runtime/DynamicField.cpp`.
 
 ### CMake targets
 

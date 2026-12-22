@@ -17,7 +17,7 @@ related:
 
 `AssetResolver` maps `(url, AssetKind)` to `AssetResult`: bytes, an optional
 final URL and one of `Ready`, `Pending`, or `Failed`. Its definition is in
-`runtime/extract/AssetResolver.hpp`. The host owns loading policy.
+`runtime/AssetResolver.hpp`. The host owns loading policy.
 
 - `AssetResolverWithBase(url, kind, baseUrl)` is an optional contextual
   callback on `SessionOptions` (`assetResolverWithBase`), `attachLoadSensors`,

@@ -26,11 +26,11 @@ and writes the glTF extension, and picks splats.
 
 | File | Role |
 |---|---|
-| `runtime/extract/Splats.hpp` | `SplatData`, `splatColor` (spherical harmonics along a direction), `splatCovariance`, `raySplat` |
+| `runtime/geometry/Splats.hpp` | `SplatData`, `splatColor` (spherical harmonics along a direction), `splatCovariance`, `raySplat` |
 | `runtime/extract/SplatProjection.hpp` | `projectSplats`: sorted screen-space splats for a camera |
-| `runtime/extract/MeshBuilderLinesAndPoints.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
+| `runtime/geometry/MeshBuilderLinesAndPoints.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per GaussianSplats placement |
-| `runtime/scene/GeometryBounds.cpp` | Bounds: each splat's 3-sigma extent |
+| `runtime/geometry/GeometryBounds.cpp` | Bounds: each splat's 3-sigma extent |
 | `runtime/scene/PickSystem.cpp` | Pointer picking against splat ellipsoids |
 | `runtime/extract/GltfWriter.cpp` | `KHR_gaussian_splatting` primitives on export |
 | `runtime/import/gltf/CgltfSource.cpp`, `runtime/import/ImportEmit.cpp` | `KHR_gaussian_splatting` primitives on import, as GaussianSplats nodes |

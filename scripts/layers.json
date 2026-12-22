@@ -18,7 +18,7 @@
     {
       "name": "geometry",
       "dirs": [
-        "detail"
+        "geometry"
       ]
     },
     {
@@ -60,43 +60,7 @@
   ],
   "homes": {
     "CoreTypes.hpp": "base",
-    "events/Interpolation.hpp": "base",
-    "events/DynamicField.hpp": "document",
-    "extract/AssetResolver.hpp": "document",
-    "validate/NodeTypeChecks.hpp": "document",
-    "validate/ProfileFit.hpp": "document",
-    "extract/FontMetrics.hpp": "geometry",
-    "extract/MeshBuilder.hpp": "geometry",
-    "extract/NurbsEval.hpp": "geometry",
-    "extract/PackedMesh.hpp": "geometry",
-    "extract/PackedMeshView.hpp": "geometry",
-    "extract/Particles.hpp": "geometry",
-    "extract/RenderItem.hpp": "geometry",
-    "extract/RenderItemMesh.hpp": "geometry",
-    "extract/RenderItemRefs.hpp": "geometry",
-    "extract/RenderItemShader.hpp": "geometry",
-    "extract/RenderItemView.hpp": "geometry",
-    "extract/ShaderOptions.hpp": "geometry",
-    "extract/Splats.hpp": "geometry",
-    "extract/TextExtract.hpp": "geometry",
-    "extract/TextLayout.hpp": "geometry",
-    "extract/TextureResolver.hpp": "geometry",
-    "extract/TextureTransform2D.hpp": "geometry",
-    "extract/Topology.hpp": "geometry",
-    "extract/X3DFieldValue.hpp": "geometry",
-    "scene/GeoNodes.hpp": "geometry",
-    "scene/GeometryBounds.hpp": "geometry",
-    "scene/GeometryFields.hpp": "geometry",
-    "events/CallbackLifetime.hpp": "scene",
-    "SceneInfo.hpp": "behavior",
-    "extract/ShaderExtract.hpp": "behavior",
-    "extract/Texture3D.hpp": "behavior",
-    "extract/TextureExtract.hpp": "behavior",
-    "scene/ViewDependentSystem.hpp": "behavior"
+    "validate/ProfileFit.hpp": "document"
   },
-  "allow": {
-    "extract/MeshBuilder.cpp -> hanim/HAnimSkin.hpp": "displaceCoordOwnerPoints; move it beside MeshBuilder",
-    "extract/TextGlyphRequest.cpp -> include/x3d/extract.hpp": "defines an x3d::sdk function; the type is declared only in the umbrella",
-    "import/tiles/TileData.hpp -> include/x3d/tiles.hpp": "the tile structs are declared in the public header"
-  }
+  "allow": {}
 }

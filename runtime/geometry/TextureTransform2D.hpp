@@ -16,6 +16,8 @@
 #ifndef X3D_RUNTIME_EXTRACT_TEXTURETRANSFORM2D_HPP
 #define X3D_RUNTIME_EXTRACT_TEXTURETRANSFORM2D_HPP
 
+#include "CoreTypes.hpp"
+
 #include <array>
 #include <cmath>
 #include <vector>

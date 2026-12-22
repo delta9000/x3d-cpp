@@ -204,7 +204,7 @@ class EventCascade {
       tokens through `setEnumString`.
     - Any node with a reflection table (`X3DNode::fields()`) is automatically deliverable; no cascade-specific registration is needed.
     - When the static table has no match, `deliver` falls back to the node's author fields in its explicitly supplied `DynamicFieldStore` (`authorFields()`) and writes through their synthesized `set` thunk.
-    - `buildRoutes` resolves Script and ComposedShader `<field>` sinks through `findEffectiveField()` in `runtime/events/DynamicField.cpp`. Delivery consults the same store (see finding `SCRIPT-EVENTIN`).
+    - `buildRoutes` resolves Script and ComposedShader `<field>` sinks through `findEffectiveField()` in `runtime/DynamicField.cpp`. Delivery consults the same store (see finding `SCRIPT-EVENTIN`).
     - An outputOnly author field has no setter: the script engine stores the value before posting it, so `deliver` only calls the field observer, which is how `observe` listeners hear Script outputs.
 
 - Field observer — The cascade calls one observer after each successful

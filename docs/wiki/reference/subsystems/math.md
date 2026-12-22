@@ -29,7 +29,7 @@ The boundary this module owns: anything that takes two or more SF*/MF* values an
 | `runtime/math/Intersect.hpp` | Six free intersection functions returning `std::optional<float>` (entry parameter `t >= 0`): `rayAabb`, `raySphere`, `rayTriangle`, `rayTriangleBary` (with barycentric (u,v) out-params for texcoord interpolation), `rayCone` (X3D §13.3.2 geometry, `side`/`bottom` flags), `rayCylinder` (X3D §13.3.3 geometry, `side`/`top`/`bottom` flags). `rayTube` returns both crossings of an infinite cylinder. The sphere, cone and cylinder quadratics solve in `double`, so a shape much smaller than its distance keeps its radius. |
 | `runtime/math/tests/` | Unit test executables: `mat4_test.cpp`, `mat4_inverse_test.cpp`, `aabb_test.cpp`, `intersect_test.cpp`, `vec_math_audit_test.cpp`. |
 
-`Mat4.hpp` has one intra-runtime dependency: `runtime/events/Interpolation.hpp` for the `Quat` type and `quatFromRotation`/`rotationFromQuat` helpers it uses in `Mat4::rotation` and `rotationFromMatrix`. `Vec3.hpp` depends only on `X3Dtypes.hpp`. All other math headers depend only on `Mat4.hpp` (and transitively `X3Dtypes.hpp` and `Interpolation.hpp`).
+`Mat4.hpp` has one intra-runtime dependency: `runtime/math/Interpolation.hpp` for the `Quat` type and `quatFromRotation`/`rotationFromQuat` helpers it uses in `Mat4::rotation` and `rotationFromMatrix`. `Vec3.hpp` depends only on `X3Dtypes.hpp`. All other math headers depend only on `Mat4.hpp` (and transitively `X3Dtypes.hpp` and `Interpolation.hpp`).
 
 `rotationFromMatrix` normalizes its extracted quaternion before converting to
 axis-angle so float matrix rounding does not erase small rotations.
@@ -103,13 +103,13 @@ acceptance.
 ### Seam points
 
 - TransformSystem — `runtime/scene/TransformSystem.cpp` calls `transformMatrix` for every dirty `Transform` node and accumulates world-space `Mat4` down the scene graph.
-- BoundsSystem — `runtime/scene/BoundsSystem.cpp` and `runtime/scene/GeometryBounds.cpp` use `Aabb::expand`, `Aabb::unionWith`, and `Aabb::transformed` to propagate and merge bounding volumes up the hierarchy.
+- BoundsSystem — `runtime/scene/BoundsSystem.cpp` and `runtime/geometry/GeometryBounds.cpp` use `Aabb::expand`, `Aabb::unionWith`, and `Aabb::transformed` to propagate and merge bounding volumes up the hierarchy.
 - PickSystem — `runtime/scene/PickSystem.cpp` builds a `Ray` from the pointer state and calls `rayAabb` (broad phase) then `rayTriangle`/`rayTriangleBary`/`raySphere`/etc. (narrow phase) to resolve pick hits for pointing-device sensors.
 - Drag sensors — `runtime/events/drag/PlaneDrag.hpp`, `SphereDrag.hpp`, `CylinderDrag.hpp` each import the intersection primitives they need (`raySphere`, `rayTube`, `Mat4::inverse`) to compute drag deltas in sensor-local space.
 - In `runtime/extract/`, `RenderPlacement.hpp` defines `RenderItem::worldTransform` and `RenderItemView.hpp` defines `CameraDesc::viewMatrix`. Both are `Mat4` values. `PackedMesh.hpp` stores mesh bounds as an `Aabb`.
 - Navigation / viewpoint — `runtime/events/NavigationSystem.cpp`, `ViewpointBindSystem.hpp`, and `ViewpointOffset.hpp` use `Mat4` (including `rotationFromMatrix`) for head-pose composition and viewpoint-offset accumulation.
 - Billboard — `runtime/scene/Billboard.hpp` uses `Mat4` to align geometry to the viewer axis.
-- ViewDependentSystem — `runtime/scene/ViewDependentSystem.cpp` uses `Mat4` for LOD distance and Billboard view-coupling, and `rotationFromMatrix` for sensor orientation.
+- ViewDependentSystem — `runtime/events/ViewDependentSystem.cpp` uses `Mat4` for LOD distance and Billboard view-coupling, and `rotationFromMatrix` for sensor orientation.
 - LightSystem — `runtime/extract/LightSystem.cpp` uses `transformDirection` / `transformPoint` to bring light direction and position into world space.
 
 The math module has no upward dependencies. It sits at the bottom of the dependency graph.

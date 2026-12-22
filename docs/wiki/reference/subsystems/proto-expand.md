@@ -290,7 +290,7 @@ except inherited `metadata`, which currently uses the primary's storage.
   §4.4.2.2, §4.4.4.2).
 - Expansion registers each unconnected interface field (all four access types)
   on the primary as independent storage in the dynamic-field store — the same
-  side-table Script author fields use (`runtime/events/DynamicField.hpp`).
+  side-table Script author fields use (`runtime/DynamicField.hpp`).
 - The store seeds `initializeOnly`/`inputOutput` fields from the `fieldValue`
   override or the interface default, gives `inputOutput` fields a set (echoed
   as `_changed`) and a get, `inputOnly` fields a set (route sink),

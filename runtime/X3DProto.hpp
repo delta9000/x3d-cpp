@@ -19,7 +19,7 @@
 #include "X3DRoute.hpp"
 #include "X3DImportExport.hpp"
 #include "x3d/nodes/X3DNode.hpp"
-#include "extract/AssetResolver.hpp" // ResourceDiagnostic
+#include "AssetResolver.hpp" // ResourceDiagnostic
 
 #include <any>
 #include <functional>

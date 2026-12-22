@@ -1,6 +1,6 @@
 // Dispatch local mesh construction and apply the shared size and attribute checks.
-#include "detail/MeshBuilderDetail.hpp"
-#include "HAnimSkin.hpp"
+#include "geometry/mesh_builder/MeshBuilderDetail.hpp"
+#include "CoordDisplacers.hpp"
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"
 #include "TextExtract.hpp"
@@ -194,7 +194,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     localPoints = geombounds::getPointsLenient(*coord, "point", projection);
     // ISO/IEC 19774-1 §6.6: Segment displacers act in Segment coordinates.
     if (opt.hanimCoordOwner)
-      hanim::displaceCoordOwnerPoints(*opt.hanimCoordOwner, *coord, localPoints);
+      displaceCoordOwnerPoints(*opt.hanimCoordOwner, *coord, localPoints);
   }
   const auto &pts = stored ? *stored : localPoints;
   if (pts.empty())

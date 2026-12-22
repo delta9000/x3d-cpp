@@ -1,4 +1,4 @@
-#include "detail/MeshBuilderDetail.hpp"
+#include "geometry/mesh_builder/MeshBuilderDetail.hpp"
 #include "GeometryFields.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
 

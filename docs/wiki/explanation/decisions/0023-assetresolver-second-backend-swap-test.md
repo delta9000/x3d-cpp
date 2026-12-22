@@ -26,7 +26,7 @@ backend-free. The `AssetResolver` seam is the **bytes path**: how a CONSUMER tur
 verbatim in `TextureRef` into the raw bytes it then decodes. Today the only concrete backend is
 the PoC's `makeLocalFileResolver` (`examples/poc_renderer/textures.cpp`); the only embedder-callback
 seam in production code is the `std::function<AssetResult(url, AssetKind)>` type itself in
-`runtime/extract/AssetResolver.hpp`.
+`runtime/AssetResolver.hpp`.
 
 That is one implementation — and one is not a proof. The interface could be quietly shaped by the
 local-file path (e.g. assuming a scene-dir baseUrl) without the seam ever saying so. The way to

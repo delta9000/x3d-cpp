@@ -18,6 +18,7 @@
 #include "RenderItem.hpp"
 #include "SceneExtractor.hpp"
 #include "SplatProjection.hpp"
+#include "TextGlyphRequest.hpp"
 #include "TextureOutputs.hpp"
 #include "TextureResolver.hpp"
 #include "X3DExecutionContext.hpp"
@@ -25,7 +26,6 @@
 #include "X3DSystem.hpp"
 
 #include <any>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -175,25 +175,10 @@ using x3d::runtime::extract::GlyphResult;
 using x3d::runtime::extract::GlyphStatus;
 using x3d::runtime::extract::makeMonospaceStub; ///< default glyph advance is 0.6 em
 
-struct TextGlyphRequest {
-  const X3DNode *node = nullptr;         ///< Borrowed Text node identity.
-  std::vector<std::string> families;     ///< FontStyle.family fallback list.
-  std::string style;                     ///< Effective FontStyle.style.
-  std::string resolvedFamily;            ///< Family used in FontKey.
-  std::string language{};                ///< FontStyle.language, as FontKey::language.
-  std::vector<std::uint32_t> codepoints; ///< Unique, in first appearance order.
-};
-
-/// Read the current glyph request for one Text node. Returns nullopt for other
-/// node types. Pass the extraction FontMetrics for the same family support
-/// probes. With no backend, selection matches the default monospace stub.
-std::optional<TextGlyphRequest>
-textGlyphRequest(const X3DNode &node, const FontMetrics &fontMetrics = {});
-
-/// Collect one request per reachable Text in forEachNode order, including
-/// inactive branches. Keep the scene stable while collecting requests.
-std::vector<TextGlyphRequest>
-textGlyphRequests(const Scene &scene, const FontMetrics &fontMetrics = {});
+// The glyphs that each Text needs, for a host that builds its atlas ahead.
+using x3d::runtime::extract::TextGlyphRequest;
+using x3d::runtime::extract::textGlyphRequest;
+using x3d::runtime::extract::textGlyphRequests;
 
 } // namespace x3d::sdk
 

@@ -33,18 +33,18 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 | File | Role |
 |---|---|
 | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | `materialOf()` and `texturesOf()` select material properties and texture slots, including the Appearance fallback. |
-| `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp` | Materials, shaders, lights, backgrounds and volumes share `matsys::refOf()`. The same module handles samplers, UV generation, texture transforms and pixel resolution. |
-| `runtime/extract/TextureTransform2D.hpp` | Pure-math §18.4.10 UV transform: `TextureTransform2DParams`, `applyTextureTransform()`, `isIdentityTextureTransform()`, `makeTextureTransform3x3()`. Also hosts `BoundaryMode`, `MagFilter`, `MinFilter`, `ExtendedSamplerParams`, `TexCoordGenMode`, `TexCoordGenDesc`. No node or scene-graph includes. |
-| `runtime/extract/TextureResolver.hpp` | Seam type: `TextureResolver` (`std::function<TexturePixelResult(const std::string&)>`), `TexturePixelResult` / `TexturePixels` / `TextureResolveStatus`, `makeNullTextureResolver()`. |
+| `runtime/events/TextureExtract.hpp`, `runtime/events/TextureExtract.cpp` | Materials, shaders, lights, backgrounds and volumes share `matsys::refOf()`. The same module handles samplers, UV generation, texture transforms and pixel resolution. |
+| `runtime/geometry/TextureTransform2D.hpp` | Pure-math §18.4.10 UV transform: `TextureTransform2DParams`, `applyTextureTransform()`, `isIdentityTextureTransform()`, `makeTextureTransform3x3()`. Also hosts `BoundaryMode`, `MagFilter`, `MinFilter`, `ExtendedSamplerParams`, `TexCoordGenMode`, `TexCoordGenDesc`. No node or scene-graph includes. |
+| `runtime/geometry/TextureResolver.hpp` | Seam type: `TextureResolver` (`std::function<TexturePixelResult(const std::string&)>`), `TexturePixelResult` / `TexturePixels` / `TextureResolveStatus`, `makeNullTextureResolver()`. |
 | `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp` | `LightSystem::collect(scene)` — scene walk → `std::vector<LightDesc>`, world-resolved; per-path transform re-accumulation to handle USE'd lights under multiple transforms. |
 | `runtime/extract/EnvironmentLight.hpp` | X3D 4.1 EnvironmentLight: `EnvironmentLightDesc`, `environmentDirection()`, `irradianceDirection()`, `cubeFacesOf()`, `projectIrradiance()`, `irradianceCoefficients()`, `evalIrradiance()`. |
-| `runtime/extract/AssetResolver.hpp` | Generic IO seam: `AssetResolver` (`std::function<AssetResult(url, AssetKind)>`), `AssetResult`, `AssetStatus`, `AssetKind`. Two invocation contracts: render-time (Pending allowed) vs parse-time/SYNC (Pending is incoherent). |
+| `runtime/AssetResolver.hpp` | Generic IO seam: `AssetResolver` (`std::function<AssetResult(url, AssetKind)>`), `AssetResult`, `AssetStatus`, `AssetKind`. Two invocation contracts: render-time (Pending allowed) vs parse-time/SYNC (Pending is incoherent). |
 | `runtime/events/GeneratedCubeMapSystem.hpp` | §34.4.2 runtime half of GeneratedCubeMapTexture: resets `update` NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). Attached by `attachStandardRuntime`. |
 | `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
 | `runtime/scene/RenderedTextureScope.hpp` | `rendered::collect`, `isSceneField`, `sceneOfPath`: a RenderedTexture's `children` as a separate scene, skipped by the render, light, LocalFog, pick and binding walks. |
 | `runtime/events/TextureProjectorSystem.hpp` | §42 `aspectRatio` output: emits width/height for a PixelTexture projector texture, or the reported width/height of an ImageTexture or MovieTexture, on load and when the texture or its size changes ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)). Attached by `attachStandardRuntime`. |
-| `runtime/extract/RenderItem.hpp` | Defines `TextureRef`, `MaterialDesc`, `LightDesc` and `SamplerParams`. Includes `TextureTransform2D.hpp`. |
-| `runtime/extract/RenderItemMesh.hpp` | `MeshData` holds the texture coordinate sets used for UV transforms. |
+| `runtime/geometry/RenderItem.hpp` | Defines `TextureRef`, `MaterialDesc`, `LightDesc` and `SamplerParams`. Includes `TextureTransform2D.hpp`. |
+| `runtime/geometry/RenderItemMesh.hpp` | `MeshData` holds the texture coordinate sets used for UV transforms. |
 
 ## Interfaces and seams
 
@@ -100,7 +100,7 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
   `texCoordIndex` like 2D coordinates, for the indexed and non-indexed face
   sets and ElevationGrid/GeoElevationGrid; `texcoords` keeps their (s, t).
 
-`runtime/extract/Texture3D.hpp` is what a renderer needs to draw one:
+`runtime/events/Texture3D.hpp` is what a renderer needs to draw one:
 
 | Function | Result |
 |---|---|
@@ -227,7 +227,7 @@ Every cube map is fixed to the world axes
 
 | Part | Behaviour |
 |---|---|
-| Lookup direction | `cubeLookupDirection(ref, authored, generated, eyeToWorld)` (`runtime/extract/Texture3D.hpp`): the generator's (s, t, r) vector (eye-space modes carried to world by the inverse view rotation), else the authored TextureCoordinate3D/4D (`MeshData::texcoords3`) as it is, else the camera-space reflection vector carried to world; then `texture3DMatrix`. |
+| Lookup direction | `cubeLookupDirection(ref, authored, generated, eyeToWorld)` (`runtime/events/Texture3D.hpp`): the generator's (s, t, r) vector (eye-space modes carried to world by the inverse view rotation), else the authored TextureCoordinate3D/4D (`MeshData::texcoords3`) as it is, else the camera-space reflection vector carried to world; then `texture3DMatrix`. |
 | `texture3DMatrix` | TextureTransform3D / TextureTransformMatrix3D, set for `Source::Tex3D` and `Source::Cube` refs and stages. |
 | Faces | Figure 34.1 with the Background panorama convention (cpu_raster `cubeFaceUv`; GL `sampleCubeFaces` over a six-layer texture array). |
 | ComposedCubeMapTexture | `Source::Cube` ref with six `cubeFaces`. |

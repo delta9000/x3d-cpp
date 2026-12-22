@@ -13,7 +13,7 @@ related:
 
 # Font metrics
 
-The host callback in `runtime/extract/FontMetrics.hpp` is available through
+The host callback in `runtime/geometry/FontMetrics.hpp` is available through
 `x3d/sdk.hpp`. C hosts supply it as `x3d_session_options.glyph_handler`
 ([C API](../c-api/render-feed.md#text-glyphs)).
 

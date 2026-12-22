@@ -166,4 +166,4 @@ uv run python scripts/spec_oracle.py selfcheck --renderer build-cpuraster/exampl
 A difference prints the rules whose falsified colour the image shows, which
 names the rule the renderer departs from. Settle it with the verdict table
 above; a renderer fix goes in `examples/cpu_raster/`, an extraction fix in
-`runtime/extract/`.
+`runtime/extract/` and `runtime/geometry/`.

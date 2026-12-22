@@ -1,4 +1,4 @@
-#include "detail/MeshBuilderDetail.hpp"
+#include "geometry/mesh_builder/MeshBuilderDetail.hpp"
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"
 #include "GeometryBounds.hpp"

@@ -1,3 +1,4 @@
+#include "CoordDisplacers.hpp"
 #include "GeoFrame.hpp"
 #include "HAnimSkin.hpp"
 #include "SceneExtractor.hpp"
@@ -22,6 +23,7 @@
 using namespace x3d::core;
 using namespace x3d::nodes;
 using namespace x3d::runtime::hanim;
+using x3d::runtime::extract::displaceCoordOwnerPoints;
 static bool near(float a,float b) { return std::fabs(a-b)<1e-4f; }
 static void xy(SFVec3f p,float x,float y) { CHECK(near(p.x,x)); CHECK(near(p.y,y)); }
 static std::shared_ptr<HAnimHumanoid> humanoid(const std::shared_ptr<Coordinate> &c,

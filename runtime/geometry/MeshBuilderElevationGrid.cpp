@@ -1,4 +1,4 @@
-#include "detail/MeshBuilderDetail.hpp"
+#include "geometry/mesh_builder/MeshBuilderDetail.hpp"
 #include "GeoNodes.hpp"
 #include "GeometryFields.hpp"
 
