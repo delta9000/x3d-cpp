@@ -152,8 +152,8 @@ fn host_driven_frame() -> Result<()> {
             }
         }
         let visibility = Visibility::query(&batches[0].0, &eyes, batches.iter().map(|b| &b.1))?;
-        let retained = t < 0.5;
-        if retained {
+        let volume = t >= 0.5;
+        if !volume {
             assert_eq!(
                 visibility.casters.len(),
                 1,
@@ -169,17 +169,24 @@ fn host_driven_frame() -> Result<()> {
             {
                 let i = target.eyes.start;
                 let eye = &eyes[i];
-                assert_eq!(target.cache.is_some(), retained, "t={t} device={i}");
-                if let Some(cache) = &mut target.cache {
+                let cache = target.cache.as_mut().expect("expected retained surfaces");
+                assert_eq!(cache.needs_scene(), volume, "t={t} device={i}");
+                if !volume {
                     let data = Retained::from(&*scene);
                     jobs.push(scope.spawn(move || {
                         cache.draw_into(g, data, i, eye, masks, &mut Times::default(), color, depth)
                     }));
-                } else {
-                    let mut times = Times::default();
-                    scene.draw_into(g, eye, images, &mut times, color, depth)?;
-                    assert!(times.calls >= 3 && times.drawn >= 3, "volume not drawn");
+                    continue;
                 }
+                // One device keeps its surfaces under the volume, the other
+                // uses the full renderer. Both must show the same pixels.
+                let mut times = Times::default();
+                if i == 0 {
+                    cache.draw_into(g, &*scene, i, eye, masks, &mut times, color, depth)?;
+                } else {
+                    scene.draw_into(g, eye, images, &mut times, color, depth)?;
+                }
+                assert!(times.calls >= 3 && times.drawn >= 3, "volume not drawn");
             }
             for job in jobs {
                 job.join().unwrap()?;
@@ -206,7 +213,7 @@ fn host_driven_frame() -> Result<()> {
             };
             let pixels = render(&expected)?;
             let different = actual.iter().zip(&pixels).filter(|(x, y)| x != y).count();
-            println!("host t={t} device={i} retained={retained} differing_bytes={different}");
+            println!("host t={t} device={i} volume={volume} differing_bytes={different}");
             assert_eq!(different, 0);
             if i == 0 {
                 assert!(actual != previous);

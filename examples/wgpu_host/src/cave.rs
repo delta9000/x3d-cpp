@@ -261,6 +261,22 @@ impl<'a> From<&'a Scene> for Retained<'a> {
     }
 }
 
+/// What [`Cache::draw_into`] draws from. A `Scene` draws everything. The
+/// parts of a `Retained` draw only kept surfaces (see `Cache::needs_scene`).
+pub trait Source<'a> {
+    fn parts(self) -> (Retained<'a>, Option<&'a Scene>);
+}
+impl<'a> Source<'a> for &'a Scene {
+    fn parts(self) -> (Retained<'a>, Option<&'a Scene>) {
+        (self.into(), Some(self))
+    }
+}
+impl<'a> Source<'a> for Retained<'a> {
+    fn parts(self) -> (Retained<'a>, Option<&'a Scene>) {
+        (self, None)
+    }
+}
+
 // A drawing target: a retained cache for a subset of the room's eyes.
 // Without a cache, every eye uses the full renderer.
 pub struct Target {
@@ -320,7 +336,12 @@ fn rebuild(
     mode: Mode,
 ) -> Result<()> {
     for target in targets {
+        // A target with update NONE keeps its last captured image.
+        let captured = target.cache.take().map(Cache::take_captured);
         target.cache = Cache::new(g, scene, images, mode, target.size, target.format)?;
+        if let (Some(cache), Some(captured)) = (&mut target.cache, captured) {
+            cache.keep_captured(captured);
+        }
     }
     Ok(())
 }
@@ -498,6 +519,7 @@ pub fn apply_delta(
         // The cube query walks every material. Skip it on ordinary motion
         // unless the scene already has capture nodes (even when dormant).
         let had_captures = scene.has_captures;
+        let targets_before = cache::capture_targets(scene);
         if had_captures || !discard.is_empty() || d.updated_material.count != 0 {
             (scene.rendered, scene.cubes, scene.has_captures) = scene.session.captures(g)?;
         }
@@ -520,7 +542,9 @@ pub fn apply_delta(
                 layer.env = crate::lighting::Environment::read(g, &scene.session, env, false)?;
             }
         }
-        if retry || relight || background || scene.has_captures != had_captures {
+        let recapture =
+            scene.has_captures != had_captures || cache::capture_targets(scene) != targets_before;
+        if retry || relight || background || recapture {
             rebuild(g, scene, targets, images, mode)?;
         }
         for &id in ids(d.updated_transform) {

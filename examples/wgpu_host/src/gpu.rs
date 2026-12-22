@@ -393,7 +393,7 @@ impl Gpu {
                     format,
                     TextureFormat::Rgba8Unorm | TextureFormat::Bgra8Unorm
                 );
-                if alpha && retained && bytes {
+                if alpha && bytes {
                     blend = Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING);
                     constants.push(("premultiply", 1.));
                 } else if alpha {

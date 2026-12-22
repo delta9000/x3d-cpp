@@ -28,6 +28,8 @@ pub struct View<'a> {
     bounds_items: Option<&'a [&'a Item]>,
     capture: bool,
     width: u32,
+    // Draw over what is there: no depth clear and no background.
+    overlay: bool,
 }
 pub struct Draw<'a> {
     pub it: &'a Item,
@@ -340,9 +342,9 @@ impl View<'_> {
             ..Default::default()
         });
         self.region.set(self.region, &mut pass, self.height);
-        pass.set_pipeline(&g.pipeline(Kind::Clear, n));
-        pass.draw(0..3, 0..1);
-        {
+        if !self.overlay {
+            pass.set_pipeline(&g.pipeline(Kind::Clear, n));
+            pass.draw(0..3, 0..1);
             let pipe = g.pipeline(Kind::Background, n);
             if let Some(data) =
                 self.layer
@@ -489,6 +491,190 @@ impl Scene {
         Ok(())
     }
 
+    // One layer as the surface shows it. The host camera replaces the
+    // viewpoint of the active layer. None for an empty viewport.
+    fn layer_view<'a>(
+        &'a self,
+        g: &Gpu,
+        layer: &'a Layer,
+        [w, h]: [u32; 2],
+        samples: u32,
+        host: Option<(Mat4, Mat4)>,
+    ) -> Result<Option<View<'a>>> {
+        let region = Rect::full(w, h).region(layer.data.viewport, false);
+        if !region.valid() {
+            return Ok(None);
+        }
+        let mut camera = Camera::from(layer.camera);
+        let items = self
+            .items
+            .iter()
+            .filter(|it| it.info.render_target == 0 && it.info.layer == layer.data.ordinal)
+            .collect::<Vec<_>>();
+        if let Some((view, projection)) = host.filter(|_| layer.data.active != 0) {
+            camera.view = view;
+            camera.host_projection = Some(projection);
+            camera.ortho = projection.w_axis.w != 0.;
+        } else if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
+            camera.fit(&items);
+        }
+        self.fit_depth(g, &mut camera, &items, false)?;
+        Ok(Some(View {
+            scene: self,
+            layer,
+            region,
+            width: w,
+            height: h,
+            camera,
+            samples,
+            items,
+            bounds_items: None,
+            capture: false,
+            overlay: false,
+        }))
+    }
+
+    // Draw the RenderedTexture and generated cube targets into `images`.
+    // True when cube maps were drawn, which EnvironmentLights may sample.
+    fn captures_into(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        images: &mut Captures,
+        illum: &Illumination,
+        layers: &[View],
+    ) -> Result<bool> {
+        // RenderedTexture descriptors already arrive in dependency order.
+        for t in &self.rendered {
+            let [width, height] = t.size;
+            let mut camera = Camera::from(t.layer.camera);
+            let items = self
+                .items
+                .iter()
+                .filter(|it| it.info.render_target == t.target)
+                .collect::<Vec<_>>();
+            self.fit_depth(g, &mut camera, &items, t.channels == 0)?;
+            let view = View {
+                scene: self,
+                layer: &t.layer,
+                region: Rect::full(width, height),
+                width,
+                height,
+                camera,
+                samples: 1,
+                items,
+                bounds_items: None,
+                capture: true,
+                overlay: false,
+            };
+            let mip = self
+                .items
+                .iter()
+                .any(|it| matches!(&it.content, Content::Surface(s) if s.1.uses_mips(t.target)));
+            let levels = if mip {
+                width.max(height).ilog2() + 1
+            } else {
+                1
+            };
+            let target = texture(&g.device, [width, height, 1], COLOR, 1, levels);
+            view.capture(g, enc, images, illum, &level(&target, 0, 0), t.channels)?;
+            mipmaps(g, enc, &target);
+            images.insert(t.target, target);
+        }
+        // All generated cubes see the previous set of cube images.
+        let mut cubes = Vec::new();
+        for c in &self.cubes {
+            let Some(base) = layers
+                .iter()
+                .find(|l| self.lights.uses(c.target, l.layer.data.ordinal))
+                .or_else(|| {
+                    layers
+                        .iter()
+                        .find(|l| l.items.iter().any(|it| Some(&it.id) == c.users.first()))
+                })
+                .or_else(|| layers.first())
+            else {
+                continue;
+            };
+            let side = c.side;
+            let target = texture(&g.device, [side, side, 6], COLOR, 1, 1);
+            let mut view = View {
+                scene: self,
+                layer: base.layer,
+                region: Rect::full(side, side),
+                width: side,
+                height: side,
+                camera: base.camera,
+                samples: 1,
+                bounds_items: Some(&base.items),
+                items: base
+                    .items
+                    .iter()
+                    .copied()
+                    .filter(|it| !c.users.contains(&it.id))
+                    .collect(),
+                capture: true,
+                overlay: false,
+            };
+            for (i, m) in cube_views(c.origin).into_iter().enumerate() {
+                view.camera = base.camera.cube(m);
+                view.capture(g, enc, images, illum, &level(&target, i as _, 0), 3)?;
+            }
+            cubes.push((c.target, target));
+        }
+        let drawn = !cubes.is_empty();
+        images.extend(cubes);
+        Ok(drawn)
+    }
+
+    /// RenderedTexture and cube passes of one host eye, for retained drawing.
+    pub(crate) fn draw_captures(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        images: &mut Captures,
+        illum: &Illumination,
+        host: (Mat4, Mat4),
+        size: [u32; 2],
+    ) -> Result<()> {
+        let mut layers = Vec::new();
+        for layer in &self.layers {
+            layers.extend(self.layer_view(g, layer, size, 1, Some(host))?);
+        }
+        self.captures_into(g, enc, images, illum, &layers)?;
+        Ok(())
+    }
+
+    /// Finish a retained eye: the first layer's volumes and splats over its
+    /// surfaces, then the later layers. `color` holds TARGET values.
+    pub(crate) fn draw_over(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        images: &Captures,
+        illum: &Illumination,
+        host: (Mat4, Mat4),
+        targets: (&TextureView, &TextureView),
+        times: &mut Times,
+    ) -> Result<()> {
+        let size = [targets.0.texture().width(), targets.0.texture().height()];
+        for (i, layer) in self.layers.iter().enumerate() {
+            let Some(mut view) = self.layer_view(g, layer, size, 1, Some(host))? else {
+                continue;
+            };
+            if i == 0 {
+                view.items
+                    .retain(|it| !matches!(it.content, Content::Surface(_)));
+                if view.items.is_empty() {
+                    continue;
+                }
+                view.overlay = true;
+            }
+            view.draw(g, enc, images, illum, targets, None, Some(times))?;
+        }
+        Ok(())
+    }
+
     pub fn pixels(
         &self,
         g: &Gpu,
@@ -556,127 +742,13 @@ impl Scene {
         depth_view: &TextureView,
     ) -> Result<CommandEncoder> {
         let (w, h) = (output.texture().width(), output.texture().height());
-        let full = Rect::full(w, h);
         let mut enc = g.device.create_command_encoder(&Default::default());
         let mut layers = Vec::new();
         for layer in &self.layers {
-            let region = full.region(layer.data.viewport, false);
-            if !region.valid() {
-                continue;
-            }
-            let mut camera = Camera::from(layer.camera);
-            let items = self
-                .items
-                .iter()
-                .filter(|it| it.info.render_target == 0 && it.info.layer == layer.data.ordinal)
-                .collect::<Vec<_>>();
-            if let Some((view, projection)) = host.filter(|_| layer.data.active != 0) {
-                camera.view = view;
-                camera.host_projection = Some(projection);
-                camera.ortho = projection.w_axis.w != 0.;
-            } else if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
-                camera.fit(&items);
-            }
-            self.fit_depth(g, &mut camera, &items, false)?;
-            layers.push(View {
-                scene: self,
-                layer,
-                region,
-                width: w,
-                height: h,
-                camera,
-                samples: n,
-                items,
-                bounds_items: None,
-                capture: false,
-            });
+            layers.extend(self.layer_view(g, layer, [w, h], n, host)?);
         }
         let mut illum = self.lights.prepare(g, &mut enc, images)?;
-        // RenderedTexture descriptors already arrive in dependency order.
-        for t in &self.rendered {
-            let [width, height] = t.size;
-            let mut camera = Camera::from(t.layer.camera);
-            let items = self
-                .items
-                .iter()
-                .filter(|it| it.info.render_target == t.target)
-                .collect::<Vec<_>>();
-            self.fit_depth(g, &mut camera, &items, t.channels == 0)?;
-            let view = View {
-                scene: self,
-                layer: &t.layer,
-                region: Rect::full(width, height),
-                width,
-                height,
-                camera,
-                samples: 1,
-                items,
-                bounds_items: None,
-                capture: true,
-            };
-            let mip = self
-                .items
-                .iter()
-                .any(|it| matches!(&it.content, Content::Surface(s) if s.1.uses_mips(t.target)));
-            let levels = if mip {
-                width.max(height).ilog2() + 1
-            } else {
-                1
-            };
-            let target = texture(&g.device, [width, height, 1], COLOR, 1, levels);
-            view.capture(
-                g,
-                &mut enc,
-                images,
-                &illum,
-                &level(&target, 0, 0),
-                t.channels,
-            )?;
-            mipmaps(g, &mut enc, &target);
-            images.insert(t.target, target);
-        }
-        // All generated cubes see the previous set of cube images.
-        let mut cubes = Vec::new();
-        for c in &self.cubes {
-            let Some(base) = layers
-                .iter()
-                .find(|l| self.lights.uses(c.target, l.layer.data.ordinal))
-                .or_else(|| {
-                    layers
-                        .iter()
-                        .find(|l| l.items.iter().any(|it| Some(&it.id) == c.users.first()))
-                })
-                .or_else(|| layers.first())
-            else {
-                continue;
-            };
-            let side = c.side;
-            let target = texture(&g.device, [side, side, 6], COLOR, 1, 1);
-            let mut view = View {
-                scene: self,
-                layer: base.layer,
-                region: Rect::full(side, side),
-                width: side,
-                height: side,
-                camera: base.camera,
-                samples: 1,
-                bounds_items: Some(&base.items),
-                items: base
-                    .items
-                    .iter()
-                    .copied()
-                    .filter(|it| !c.users.contains(&it.id))
-                    .collect(),
-                capture: true,
-            };
-            for (i, m) in cube_views(c.origin).into_iter().enumerate() {
-                view.camera = base.camera.cube(m);
-                view.capture(g, &mut enc, images, &illum, &level(&target, i as _, 0), 3)?;
-            }
-            cubes.push((c.target, target));
-        }
-        if !cubes.is_empty() {
-            images.extend(cubes);
+        if self.captures_into(g, &mut enc, images, &illum, &layers)? {
             illum = self.lights.prepare(g, &mut enc, images)?;
         }
         let color_tex = texture(&g.device, [w, h, 1], TARGET, n, 1);

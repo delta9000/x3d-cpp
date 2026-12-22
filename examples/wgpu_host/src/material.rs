@@ -250,6 +250,10 @@ impl Material {
                     .is_some_and(|t| t.depth_or_array_layers() == 6)
             })
     }
+    /// Samples a RenderedTexture or generated cube map.
+    pub fn captured(&self) -> bool {
+        self.slots.iter().flatten().any(|s| s.target != 0)
+    }
     pub fn textured(&self) -> bool {
         self.slots.iter().any(Option::is_some)
     }

@@ -108,6 +108,16 @@ fn main() {
             );
         }
         if name == "surface" {
+            // An 8-bit target clamps the blend source. Premultiplying in the
+            // shader keeps the float target's unclamped source-over, since any
+            // product above one also stores as one.
+            native = replace_once(
+                &native,
+                "fn primColor(c : vec4f) -> vec4f {",
+                "override premultiply : bool = false;
+fn primColor(c : vec4f) -> vec4f {
+  if (premultiply && I.primitiveBlend != 0u) { return vec4f(c.rgb * c.a, c.a); }",
+            );
             // Retained draws share a table across eyes and shadow passes.
             // Snapshot pipelines keep the ordinary uniform-only layout.
             let retained = replace_once(
@@ -117,16 +127,6 @@ fn main() {
             )
             .replace("I.model", "placements[I.slot].model")
             .replace("I.normalModel", "placements[I.slot].normalModel");
-            // An 8-bit target clamps the blend source. Premultiplying in the
-            // shader keeps the float target's unclamped source-over, since any
-            // product above one also stores as one.
-            let retained = replace_once(
-                &retained,
-                "fn primColor(c : vec4f) -> vec4f {",
-                "override premultiply : bool = false;
-fn primColor(c : vec4f) -> vec4f {
-  if (premultiply && I.primitiveBlend != 0u) { return vec4f(c.rgb * c.a, c.a); }",
-            );
             let retained = format!(
                 "{MATRICES}\n@group(1) @binding(1) var<storage, read> placements : array<Matrices>;\n{retained}"
             );
