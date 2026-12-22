@@ -12,6 +12,7 @@
 #include "doctest/doctest.h"
 #include "x3d/sdk.hpp"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <stdexcept>
@@ -253,6 +254,55 @@ TEST_CASE("multiview: forced LOD steps once per tick independently of view read 
   check(1, "Near");
   check(0, "Far");
   CHECK(levels == std::vector<int>{2});
+}
+
+// The walk that steps forced LODs enters only cached paths to them, so a path
+// that appears later has to reach the cache.
+TEST_CASE("forced LOD paths added or revealed after load still step one level") {
+  auto session = RuntimeSession::create(x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Viewpoint DEF='V' position='0 0 20'/>
+      <Group DEF='Empty'/>
+      <Switch DEF='S' whichChoice='-1'>
+        <LOD DEF='L' range='5 10' forceTransitions='true'>
+          <Shape DEF='Near'><Box/></Shape>
+          <Shape DEF='Mid'><Sphere/></Shape>
+          <Shape DEF='Far'><Cone/></Shape>
+        </LOD>
+      </Switch>
+    </Scene></X3D>)"));
+  auto &ctx = session->context();
+  const auto node = [&](const char *def) { return session->scene().resolve(def); };
+  const auto drawn = [&] {
+    std::vector<std::string> names;
+    const auto frame = session->fullSnapshot();
+    for (const auto id : frame.added)
+      names.push_back(session->extractor().item(id).path.back()->getDEF());
+    std::sort(names.begin(), names.end());
+    return names;
+  };
+  session->tick(0);
+  CHECK(drawn().empty());
+  // Revealed by a selection change, which keeps the cache.
+  REQUIRE(ctx.writeField(node("S").get(), "whichChoice", std::any(SFInt32{0})) ==
+          FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(drawn() == std::vector<std::string>{"Far"});
+  // A second placement of the same LOD, added by a children write.
+  auto placement = createX3DNode("Transform");
+  setF(placement, "children", std::any(std::vector<std::shared_ptr<X3DNode>>{node("L")}));
+  REQUIRE(ctx.writeField(node("Empty").get(), "children",
+                         std::any(std::vector<std::shared_ptr<X3DNode>>{placement})) ==
+          FieldWriteResult::Ok);
+  session->tick(2);
+  CHECK(drawn() == std::vector<std::string>{"Far", "Far"});
+  REQUIRE(ctx.writeField(node("V").get(), "position", std::any(SFVec3f{0, 0, 1})) ==
+          FieldWriteResult::Ok);
+  session->tick(3);
+  // Unforced selection would jump straight to Near.
+  CHECK(drawn() == std::vector<std::string>{"Mid", "Mid"});
+  session->tick(4);
+  CHECK(drawn() == std::vector<std::string>{"Near", "Near"});
 }
 
 TEST_CASE("multiview: a new eye joins an independent layer mid-transition") {

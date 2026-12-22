@@ -126,7 +126,13 @@ private:
   using Frustum = std::array<std::array<double, 4>, 6>;
   std::array<Frustum, kMaxViewVolumes> frusta_{};
   std::size_t frustumCount_ = 0;
-  OrderedNodeMap<X3DNode, int> lodLevel_;      // last announced level
+  struct LodState {
+    int level = -1; // last announced level
+    // The inverse of the last world frame the level was selected in.
+    bool framed = false;
+    Mat4 world, inverse;
+  };
+  OrderedNodeMap<X3DNode, LodState> lodLevel_;
   std::size_t forcedLodCount_ = 0;
   // Deliver simultaneous updates in attachment order so unrelated nodes
   // cannot change the trace by changing a sensor's allocation address.
