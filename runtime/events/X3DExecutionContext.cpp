@@ -136,7 +136,10 @@ bool X3DExecutionContext::callbacksIdle() const {
   return callbacks_.canRetire() && !callbacks_.retired();
 }
 
-void X3DExecutionContext::markSceneTopologyChanged() { ++sceneTopologyRevision_; }
+void X3DExecutionContext::markSceneTopologyChanged() {
+  ++sceneTopologyRevision_;
+  state_->discardParents();
+}
 
 std::uint64_t X3DExecutionContext::sceneTopologyRevision() const {
   return sceneTopologyRevision_;
@@ -388,6 +391,7 @@ void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
 
 void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTree) {
   inlineScenes_ = scene.expandedInlineScenes;
+  state_->discardParents();
   bool captured = false;
   std::vector<X3DNode *> refreshed;
   auto &order = initialTree ? initialTree->order : refreshed;

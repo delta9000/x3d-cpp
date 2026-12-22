@@ -19,6 +19,7 @@
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/AudioClip.hpp"
 #include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -578,38 +579,82 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
                                          const FieldWriteEffects *effects) {
   // The nodes the write replaced: when all are still children of the node,
   // the write only added nodes (see classifyDirty).
-  std::vector<const X3DNode *> replaced;
+  ChildEdit edit;
+  MFNode previous;
   const auto before = sceneTopologyRevision_;
-  std::optional<std::size_t> firstChild;
-  bool echo = false;
+  edit.parent = a.node;
   bool known = false;
   if (retained.has_value()) {
     if (const auto *one = std::any_cast<SFNode>(&retained)) {
       known = true;
-      if (*one) replaced.push_back(one->get());
+      if (*one) edit.replaced.push_back(one->get());
     } else if (const auto *list = std::any_cast<MFNode>(&retained)) {
       known = true;
-      if (a.field == "addChildren") firstChild = list->size();
-      // A routed addChildren queues a second write of the final children
-      // list. Only fold that publication into an unchanged append.
-      if (a.field == "children" && placementEdit_.firstChild &&
-          placementEdit_.parents.front() == a.node && placementEdit_.after == before)
-        if (const auto *current = std::any_cast<MFNode>(&value)) echo = *current == *list;
+      // A routed addChildren or removeChildren queues a second write of the
+      // final children list. Only fold that publication into an unchanged edit.
+      if (a.field == "children" &&
+          (draining_ ? draining_->parent == a.node
+                     : placementEdit_.firstChild && placementEdit_.parents.front() == a.node &&
+                           placementEdit_.after == before))
+        if (const auto *current = std::any_cast<MFNode>(&value)) edit.echo = *current == *list;
       for (const auto &n : *list)
-        if (n) replaced.push_back(n.get());
+        if (n) edit.replaced.push_back(n.get());
+      if (!edit.echo && (a.field == "children" || a.field == "addChildren" || a.field == "removeChildren"))
+        previous = *list;
     }
     // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
     if (ticking_ || cascade_.processDepth_ != 0)
       retainedNodeValues_.push_back(std::move(retained));
   }
-  classifyDirty(a, known ? &replaced : nullptr, effects);
-  if (sceneTopologyRevision_ == before + 1) {
-    if (echo)
+  classifyDirty(a, known ? &edit : nullptr, effects);
+  if (sceneTopologyRevision_ == before + 1 + edit.steps) {
+    if (draining_ && draining_->parent == a.node)
+      ++draining_->steps;
+    else if (edit.echo)
       placementEdit_.after = sceneTopologyRevision_;
-    else if (firstChild)
-      placementEdit_ = {before, sceneTopologyRevision_, {a.node}, firstChild, {}, tickGeneration_};
+    else if (edit.scoped)
+      recordChildEdit(a.node, previous, before, std::move(edit));
   }
   if (hasFieldListeners()) notifyFieldListeners(a, value);
+}
+
+// Record a child list that lost members, gained them at its end, or both. A
+// reordered list is not recorded: its placements must be replaced.
+void X3DExecutionContext::recordChildEdit(const X3DNode *parent, const MFNode &before,
+                                          std::uint64_t revision, ChildEdit &&edit) {
+  if (typeid(*parent) != typeid(nodes::Group) && typeid(*parent) != typeid(nodes::Transform)) return;
+  const auto &now = core::nodeCast<const nodes::X3DGroupingNode>(*parent).getChildren();
+  auto &last = placementEdit_;
+  // Edits of one list between two ticks, or within one, act as a single edit.
+  const bool joins = last.after == revision && last.firstChild && last.parents.front() == parent &&
+                     last.generation == tickGeneration_ && last.ticking == ticking_;
+  const std::size_t oldFirst = joins ? *last.firstChild : before.size();
+  std::size_t at = 0, first = 0;
+  for (std::size_t i = 0; i < before.size() && at < now.size(); ++i)
+    if (before[i] == now[at]) {
+      ++at;
+      if (i < oldFirst) ++first;
+    }
+  // Everything left over must be new.
+  std::unordered_set<const X3DNode *> old;
+  for (const auto &child : before) old.insert(child.get());
+  for (std::size_t i = at; i < now.size(); ++i)
+    if (old.contains(now[i].get())) return;
+  // A member can leave and come back while the removals drain.
+  const auto returned = [&](const auto &dropped) {
+    return !dropped.empty() && std::any_of(now.begin(), now.end(), [&](const auto &child) {
+      return std::find(dropped.begin(), dropped.end(), child.get()) != dropped.end();
+    });
+  };
+  if (returned(edit.dropped) || (joins && returned(last.dropped))) return;
+  if (!joins) last = {revision, 0, {parent}, {}, {}, tickGeneration_};
+  last.after = sceneTopologyRevision_;
+  last.firstChild = first;
+  last.ticking = ticking_;
+  const auto append = [](auto &to, const auto &from) { to.insert(to.end(), from.begin(), from.end()); };
+  append(last.dropped, edit.dropped);
+  append(last.retired, edit.retired);
+  append(last.kept, edit.kept);
 }
 
 namespace {
@@ -728,7 +773,7 @@ FieldWriteEffects fieldDirtyEffect(const FieldAddress &a, const DynamicFieldStor
 } // namespace
 
 void X3DExecutionContext::classifyDirty(const FieldAddress &a,
-                                        const std::vector<const X3DNode *> *replaced,
+                                        ChildEdit *edit,
                                         const FieldWriteEffects *prepared) {
   if (!a.node) return;
   // An unattached node can be edited immediately without its lifetime
@@ -745,10 +790,14 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
     effect.pickMesh = kind & kKindPickMeshSource;
   }
   if (track && effect.flags != DirtyNone) {
-    if (effect.nodeField) markSceneTopologyChanged();
+    if (effect.nodeField) ++sceneTopologyRevision_; // updateChildReferences follows the edges
     dirty_.markDirty(a.node, effect.flags);
     if (!ticking_) pendingDirty_.markDirty(a.node, effect.flags);
-    if (effect.referencesChanged) updateChildReferences(a, replaced);
+    if (edit && edit->echo) {
+      if (layersTopology_ + 1 == sceneTopologyRevision_) ++layersTopology_;
+    } else if (effect.referencesChanged) {
+      updateChildReferences(a, edit);
+    }
   }
   if (state_->vpWorldValid_ && effect.transform &&
       std::find(state_->vpWorldAncestors_.begin(), state_->vpWorldAncestors_.end(), a.node) !=

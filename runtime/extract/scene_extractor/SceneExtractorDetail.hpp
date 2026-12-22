@@ -166,7 +166,7 @@ struct SceneExtractor::Impl {
                               std::span<const ChildRange> children = {});
   std::optional<ChildRange> structuralChildren(const PathKey &path) const;
   bool refreshStructureScoped(RenderDelta &delta);
-  void forgetInlineNodes();
+  void forgetRetiredNodes();
 
   // The base URL recorded for `n` (Scene::nodeBaseUrls), else the configured
   // base. nodeBaseUrls is keyed by ownership, so a raw pointer needs a scan;
@@ -538,7 +538,7 @@ struct SceneExtractor::Impl {
   // or FontLibraries skips those walks on every snapshot and selection refresh.
   struct Census {
     void include(const X3DNode *node);
-    bool canEditStructure(ChildRange lightRoots = {}) const;
+    bool canEditStructure() const;
     bool valid = false;
     std::uint64_t revision = 0;
     std::size_t geometries = 0;

@@ -650,22 +650,30 @@ TEST_CASE("delta flags: a structural replacement reports camera, fog and backgro
 
 TEST_CASE("delta identity: a node listed twice under one parent is one placement") {
   for (const char *body : {
-           "<Group DEF='P'><Transform DEF='H'><Shape><Box/></Shape></Transform><Transform USE='H'/></Group>",
-           "<Transform DEF='H'><Shape><Box/></Shape></Transform><Transform USE='H'/>",
-           "<Shape DEF='H'><Box/></Shape><Shape USE='H'/>"}) {
+           "<Group DEF='P'><Transform DEF='H'><Shape DEF='S'><Box/></Shape></Transform><Transform USE='H'/></Group>",
+           "<Transform DEF='H'><Shape DEF='S'><Box/></Shape></Transform><Transform USE='H'/>",
+           "<Shape DEF='S'><Box/></Shape><Shape USE='S'/>"}) {
     CAPTURE(body);
     auto s = sessionOf(std::string(body) + "<Group DEF='Other'/>");
     RenderDelta d = s->fullSnapshot();
     CHECK(d.added.size() == 1);
     CHECK(s->extractor().itemCount() == 1);
-    // A replacement removes and re-adds it once.
+    // An edit elsewhere leaves its one placement alone.
     writeChildren(*s, "Other", "<Shape><Sphere/></Shape>");
     s->tick(0.1);
     d = s->delta();
     CHECK(unique(d.added));
     CHECK(unique(d.removed));
+    CHECK(d.added.size() == 1);
+    CHECK(d.removed.empty());
+    // A replacement removes and re-adds it once.
+    write(*s, "S", "appearance", SFNode(createX3DNode("Appearance")));
+    s->tick(0.2);
+    d = s->delta();
+    CHECK(unique(d.added));
+    CHECK(unique(d.removed));
     CHECK(d.added.size() == 2);
-    CHECK(d.removed.size() == 1);
+    CHECK(d.removed.size() == 2);
   }
 }
 
@@ -685,7 +693,7 @@ TEST_CASE("delta identity: nested repeated USE does not multiply the walk") {
 }
 
 TEST_CASE("delta identity: GeomId versions never repeat across full baselines") {
-  auto s = sessionOf("<Shape><Box DEF='B' size='1 1 1'/></Shape><Group DEF='G'/>");
+  auto s = sessionOf("<Shape DEF='S'><Box DEF='B' size='1 1 1'/></Shape>");
   std::map<std::uint32_t, std::size_t> meshOf; // contentVersion -> MeshData seen
   auto check = [&](RenderItemId id) {
     const RenderItem &it = s->extractor().item(id);
@@ -699,7 +707,7 @@ TEST_CASE("delta identity: GeomId versions never repeat across full baselines") 
   check(0);
   write(*s, "B", "size", SFVec3f{4, 4, 4});
   s->tick(0.1); s->delta(); check(0);
-  writeChildren(*s, "G", "<Shape><Sphere/></Shape>");
+  write(*s, "S", "appearance", SFNode(createX3DNode("Appearance")));
   s->tick(0.2); s->delta(); check(0);
   write(*s, "B", "size", SFVec3f{1, 1, 1});
   s->tick(0.3); s->delta(); check(0);
@@ -745,7 +753,7 @@ TEST_CASE("snapshot: a TransformSensor's targetObject is not drawn again") {
 }
 
 TEST_CASE("delta contract: a replacement names its reason") {
-  auto s = sessionOf("<Transform DEF='T'><Shape><Box/></Shape></Transform><Group DEF='G'/>");
+  auto s = sessionOf("<Transform DEF='T'><Shape DEF='S'><Box/></Shape></Transform><Group DEF='G'/>");
   CHECK_FALSE(s->delta().replacement); // the first delta is a baseline
   int now = 0;
   const auto after = [&](auto &&edit) {
@@ -756,7 +764,10 @@ TEST_CASE("delta contract: a replacement names its reason") {
   CHECK_FALSE(after([&] { write(*s, "T", "translation", SFVec3f{1, 0, 0}); }));
   CHECK(after([&] { write(*s, "T", "scale", SFVec3f{0, 1, 1}); }) == ReplacementReason::ZeroScale);
   CHECK(after([&] { write(*s, "T", "scale", SFVec3f{1, 1, 1}); }) == ReplacementReason::ZeroScale);
-  CHECK(after([&] { writeChildren(*s, "G", "<Shape><Sphere/></Shape>"); }) == ReplacementReason::NodeEdit);
+  CHECK_FALSE(after([&] { writeChildren(*s, "G", "<Shape><Sphere/></Shape>"); }));
+  CHECK_FALSE(after([&] { writeChildren(*s, "G", ""); }));
+  CHECK(after([&] { write(*s, "S", "appearance", SFNode(createX3DNode("Appearance"))); }) ==
+        ReplacementReason::NodeEdit);
   CHECK(after([&] {
     write(*s, "T", "translation", SFVec3f{2, 0, 0});
     s->tick(++now); // never read
