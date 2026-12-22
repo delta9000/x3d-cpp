@@ -69,7 +69,7 @@ The old dated specs and plans are at
 | [particles](subsystems/particles.md) | `runtime/events/ParticleSystemSim.hpp`, `runtime/extract/Particles.hpp`, `runtime/extract/Particles.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [dis](subsystems/dis.md) | `runtime/dis/`, `runtime/events/DisSystem.hpp`, `runtime/io/dis/` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
-| [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/RenderPlacement.hpp` |
+| [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureExtract.cpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneTextures.cpp`, `runtime/extract/RenderPlacement.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextGlyphRequest.cpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp`, `runtime/extract/RenderItemMesh.hpp` |
 | [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |

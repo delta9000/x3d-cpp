@@ -7,7 +7,6 @@
 #include "LocalFogSystem.hpp"
 #include "PackedMeshView.hpp"
 #include "RenderedTextureSystem.hpp"
-#include "Texture3D.hpp"
 #include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
 #include "UrlRefreshSystem.hpp"
@@ -576,37 +575,19 @@ bool SceneExtractor::budgetExceeded() const { return impl_->budgetExceeded(); }
 std::size_t SceneExtractor::droppedForSize() const { return impl_->sizeDropped_.size(); }
 
 std::vector<TextureLoad> SceneExtractor::takeTextureLoads() {
-  std::vector<TextureLoad> out;
-  out.swap(impl_->textureLoads_);
-  return out;
+  return impl_->textures_.takeLoads();
 }
 
 std::optional<TextureResolveStatus> SceneExtractor::probeTextureDecode(
     const std::shared_ptr<X3DNode> &texture, const std::string &url) {
   auto &impl = *impl_;
-  const bool withBase = static_cast<bool>(impl.textureResolverWithBase_);
-  if (!texture || (!withBase && (!impl.textureResolver_ ||
-                                 impl.textureResolver_.target<NullTextureDecoder>())))
-    return std::nullopt;
+  if (!texture || !impl.textures_.canDecode()) return std::nullopt;
   TextureRef ref;
   ref.sourceNode = texture;
-  const bool volume = dynamic_cast<const x3d::nodes::ImageTexture3D *>(texture.get()) != nullptr;
-  if (volume) ref.source = TextureRef::Source::Tex3D;
+  if (dynamic_cast<const nodes::ImageTexture3D *>(texture.get()))
+    ref.source = TextureRef::Source::Tex3D;
   impl.baseUrls_.assign(ref, impl.scene_);
-  const auto usable = [&](const TexturePixelResult &r) {
-    return r.ready() && (!volume || (r.pixels && detail_texture3d::isDecodedVolume(*r.pixels)));
-  };
-  const auto key = textureMemoKey(url, ref, withBase);
-  if (const auto hit = impl.textureMemo_.find(key);
-      hit != impl.textureMemo_.end() && usable(hit->second))
-    return TextureResolveStatus::Ready;
-  const TexturePixelResult result =
-      withBase ? impl.textureResolverWithBase_(url, ref.baseUrl) : impl.textureResolver_(url);
-  if (usable(result)) {
-    impl.textureMemo_.emplace(key, result);
-    return TextureResolveStatus::Ready;
-  }
-  return result.pending() ? TextureResolveStatus::Pending : TextureResolveStatus::Failed;
+  return impl.textures_.probe(ref, url);
 }
 
 // A smooth mesh can use the same source-order pass as authored skin normals.
@@ -821,7 +802,7 @@ std::vector<ProjectorDesc> SceneExtractor::Impl::projectors() {
   for (ProjectorDesc &p : out) {
     std::vector<TextureRef> refs{std::move(p.texture)};
     resolveTextures(refs);
-    recordTextureLoads(refs); // ImageTexture width/height -> aspectRatio output
+    textures_.recordLoads(refs, ctx_); // ImageTexture width/height -> aspectRatio output
     p.texture = std::move(refs.front());
     if (p.texture.resolvedPixels.ready()) {
       const TexturePixels &px = *p.texture.resolvedPixels.pixels;
@@ -907,11 +888,7 @@ BackgroundDesc SceneExtractor::Impl::backgroundOf(const X3DNode *b, Mat4 world) 
     // Faces already carry their base: a Background's own provenance, or a
     // TextureBackground child's. Skip resolveTextures(), which would
     // overwrite the Background base with its face nodes' (none).
-    configureTextureRefresh();
-    applyTextureRefresh(refs);
-    resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
-                       &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());
-    recordTextureLoads(refs);
+    textures_.resolve(refs, ctx_);
     for (int i = 0; i < 6; ++i) *faces[i] = std::move(refs[i]);
   }
   return bg;

@@ -12,6 +12,7 @@
 #include "PublishedViewState.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
+#include "SceneTextures.hpp"
 #include "SkinBindings.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
@@ -129,7 +130,6 @@ struct SceneExtractor::Impl {
 
   FogDesc currentFog(const X3DNode *layer) const;
 
-  void configureTextureRefresh() const;
   void updateLiveGeometry(const RenderDelta &delta);
 
   // The scene's LayerSet (§35.4.2: a root node), or null.
@@ -495,24 +495,6 @@ struct SceneExtractor::Impl {
     MaterialDesc baseMaterial(const X3DNode *appearance, const X3DNode *geometry);
   };
 
-  // Ready-only texture resolves, keyed by URL (plus base for contextual
-  // callbacks). Pending/Failed are deliberately not memoized so a
-  // not-yet-decoded texture keeps retrying (see
-  // resolveTextureRefs). Cleared by fullSnapshot() alongside the mesh caches.
-  // mutable: a decode cache, filled by the const background() as well.
-  mutable std::unordered_map<std::string, TexturePixelResult> textureMemo_;
-  // Surfaces an autoRefresh retired from textureMemo_, shown until the
-  // refreshed url answers Ready; and the refresh generation each refreshed
-  // texture node's memo entries were last retired at.
-  mutable std::unordered_map<std::string, TexturePixelResult> staleTextures_;
-  mutable std::unordered_map<const X3DNode *, std::uint64_t> textureRefreshSeen_;
-  // ImageTexture surfaces resolved since the last takeTextureLoads(), and the
-  // surface last queued per node (so a re-resolve of the same surface is not
-  // queued again). Raw node pointers are identity keys only; TextureLoad holds
-  // the node weakly and the surface strongly. ReportedLoad holds the surface
-  // weakly, so a new surface allocated at a freed one's address is not
-  // mistaken for it.
-  mutable std::vector<TextureLoad> textureLoads_;
   // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
   std::vector<const X3DNode *> renderedTextureNodes_;
   std::vector<const X3DNode *> fontLibraryNodes_;
@@ -555,11 +537,6 @@ struct SceneExtractor::Impl {
   std::vector<PathKey> disPduPaths_;
   std::unordered_set<PathKey, PathKeyHash, PathKeyEqual> disPduPathSet_;
   bool textInvalidated_ = false;
-  struct ReportedLoad {
-    std::weak_ptr<X3DNode> node;
-    std::weak_ptr<const TexturePixels> pixels;
-  };
-  mutable std::unordered_map<const X3DNode *, ReportedLoad> reportedLoads_;
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
 
@@ -607,25 +584,12 @@ struct SceneExtractor::Impl {
   // seam), set once at construction and forwarded to every buildLocalMesh call.
   MeshBuildOptions meshOptions_;
 
-  // Embedder-supplied texture decode seam, set once at construction.
-  // Default = makeNullTextureResolver() (always Failed => PoC white-fallback).
   void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                const X3DNode *appearance);
+  // Set each reference's base URL and resolve it.
   void resolveTextures(std::vector<TextureRef> &refs);
 
-  // §9.3.2 autoRefresh: stamp each ref's refreshGeneration from the
-  // UrlRefreshSystem and, for a node refreshed since its surface was
-  // memoized, move that surface from textureMemo_ to staleTextures_ so the
-  // url is resolved again (baseUrl must already be set).
-  void applyTextureRefresh(std::vector<TextureRef> &refs) const;
-
-  // Queue each Ready ImageTexture or ImageTexture3D surface not yet handed out
-  // for this node (X3D 4.1 width/height/depth/colorDepth outputs; see
-  // takeTextureLoads()).
-  void recordTextureLoads(const std::vector<TextureRef> &refs) const;
-
-  TextureResolver textureResolver_;
-  TextureResolverWithBase textureResolverWithBase_;
+  mutable SceneTextures textures_; // the const background() decodes as well
   mutable BaseUrls baseUrls_; // a const lookup keeps its last answer
   std::shared_ptr<ResourceResolver> resourceResolver_;
 

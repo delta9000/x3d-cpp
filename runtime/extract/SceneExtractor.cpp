@@ -15,7 +15,6 @@
 #include "TextSystem.hpp"
 #include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
-#include "UrlRefreshSystem.hpp"
 #include "Volume.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Billboard.hpp"
@@ -24,8 +23,6 @@
 #include "x3d/nodes/Cone.hpp"
 #include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
-#include "x3d/nodes/ImageTexture.hpp"
-#include "x3d/nodes/ImageTexture3D.hpp"
 #include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
@@ -40,7 +37,6 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <iterator>
 #include <stdexcept>
 
 namespace x3d::runtime::extract {
@@ -88,13 +84,12 @@ SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
                            TextureResolverWithBase &&textureResolverWithBase,
                            std::string &&baseUrl, ResourceResolver &&resourceResolver)
   : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
-      textureResolver_(std::move(textureResolver)),
-      textureResolverWithBase_(std::move(textureResolverWithBase)),
+      textures_(std::move(textureResolver), std::move(textureResolverWithBase)),
       baseUrls_(std::move(baseUrl)),
       resourceResolver_(resourceResolver
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
-  configureTextureRefresh();
+  textures_.enableRefreshFeedback(ctx_);
   // §15.4.2 outputs come from the layout this extractor draws.
   if (auto *text = ctx_.findSystem<TextSystem>())
     text->setFontMetrics(meshOptions_.fontMetrics, meshOptions_.fontShaper);
@@ -131,7 +126,9 @@ std::optional<RenderItemId> SceneExtractor::placement(const PathKey &path) const
   return item->second;
 }
 
-void SceneExtractor::configureTextureRefresh() const { impl_->configureTextureRefresh(); }
+void SceneExtractor::configureTextureRefresh() const {
+  impl_->textures_.enableRefreshFeedback(impl_->ctx_);
+}
 
 RenderDelta SceneExtractor::Impl::fullSnapshot() { return finished(snapshot(false)); }
 
@@ -322,8 +319,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     invalidatedGlyphAtlases_.clear();
     dormantGeometry_.clear();
     dormantOwners_.clear();
-    textureMemo_.clear();
-    staleTextures_.clear();
+    textures_.clearSurfaces();
     // Node-keyed state that outlives a walk must not survive its node: a new
     // node allocated at a freed address would inherit it (ABA). zeroScaled_
     // is refilled by this walk; skin bindings (which hold raw joint pointers)
@@ -616,13 +612,9 @@ void SceneExtractor::Impl::dropCoveredLightSelections() {
 
 void SceneExtractor::Impl::pruneDeadNodeKeys() {
   const auto &live = ctx_.sceneNodes();
-  auto prune = [&](auto &map) {
-    for (auto it = map.begin(); it != map.end();)
-      it = it->first && !live.count(it->first) ? map.erase(it) : std::next(it);
-  };
   skins_.prune(live);
   published_.prune(live);
-  prune(textureRefreshSeen_);
+  textures_.prune(live);
 }
 
 const std::pair<SFVec3f, SFVec3f> & SceneExtractor::Impl::passView(const X3DNode *layer) const {
@@ -1579,71 +1571,8 @@ void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const
 
 void SceneExtractor::Impl::resolveTextures(std::vector<TextureRef> &refs) {
   if (refs.empty()) return;
-  configureTextureRefresh();
   for (auto &ref : refs) baseUrls_.assign(ref, scene_);
-  applyTextureRefresh(refs);
-  resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
-                     &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());
-  recordTextureLoads(refs);
-}
-
-void SceneExtractor::Impl::configureTextureRefresh() const {
-  if (textureResolverWithBase_ ||
-      (textureResolver_ && !textureResolver_.target<NullTextureDecoder>()))
-    if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
-      refresh->enableTextureDecodeFeedback();
-}
-
-void SceneExtractor::Impl::applyTextureRefresh(std::vector<TextureRef> &refs) const {
-  const auto *refresh = ctx_.findSystem<UrlRefreshSystem>();
-  if (!refresh || refresh->revision() == 0) return;
-  for (TextureRef &ref : refs) {
-    applyTextureRefresh(ref.multiStages);
-    applyTextureRefresh(ref.cubeFaces);
-    applyTextureRefresh(ref.tex3dSlices);
-    const auto node = ref.sourceNode.lock();
-    if (!node) continue;
-    ref.refreshGeneration = refresh->generation(node.get());
-    if (ref.refreshGeneration == 0) {
-      textureRefreshSeen_.erase(node.get());
-      continue;
-    }
-    auto &seen = textureRefreshSeen_[node.get()];
-    if (seen == ref.refreshGeneration) continue;
-    seen = ref.refreshGeneration;
-    for (const std::string &url : ref.url) {
-      const auto key = textureMemoKey(url, ref, static_cast<bool>(textureResolverWithBase_));
-      const auto hit = textureMemo_.find(key);
-      if (hit == textureMemo_.end()) continue;
-      staleTextures_[key] = std::move(hit->second);
-      textureMemo_.erase(hit);
-    }
-  }
-}
-
-void SceneExtractor::Impl::recordTextureLoads(const std::vector<TextureRef> &refs) const {
-  for (const TextureRef &ref : refs) {
-    recordTextureLoads(ref.multiStages);
-    recordTextureLoads(ref.cubeFaces);
-    recordTextureLoads(ref.tex3dSlices);
-    auto node = ref.sourceNode.lock();
-    if (node)
-      if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
-        refresh->reportTextureDecode(node.get(), ref.resolvedUrl,
-                                     ref.resolvedPixels.pending() || ref.refreshPending,
-                                     ctx_.now());
-    if (!ref.resolvedPixels.ready() || !node ||
-        (!dynamic_cast<const x3d::nodes::ImageTexture *>(node.get()) &&
-                  !dynamic_cast<const x3d::nodes::ImageTexture3D *>(node.get())))
-      continue;
-    ReportedLoad &last = reportedLoads_[node.get()];
-    // An expired owner means the address now names a different node.
-    if (!last.node.expired() && last.node.lock() == node &&
-        last.pixels.lock() == ref.resolvedPixels.pixels)
-      continue;
-    last = {node, ref.resolvedPixels.pixels};
-    textureLoads_.push_back({node, ref.resolvedPixels.pixels});
-  }
+  textures_.resolve(refs, ctx_);
 }
 
 } // namespace x3d::runtime::extract

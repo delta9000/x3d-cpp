@@ -267,8 +267,7 @@ void SceneExtractor::Impl::forgetRetiredNodes() {
     dormantGeometry_.erase(node);
     dormantOwners_.erase(node);
     shaderMemo_.erase(node);
-    textureRefreshSeen_.erase(node);
-    reportedLoads_.erase(node);
+    textures_.forget(node);
     evictMeshCache(node);
     versions_.forget(node);
   }

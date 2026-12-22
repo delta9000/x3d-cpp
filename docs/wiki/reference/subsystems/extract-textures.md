@@ -450,7 +450,7 @@ everywhere, alpha when any A is below 255).
 - `AssetResolver` seam — one callback for both render-time URL bytes and parse-time Inline/EXTERNPROTO bytes. `AssetKind` lets one resolver branch by intent and pick the appropriate async/sync policy.
 - The extractors read fields by name with `geombounds::getField`, `geombounds::getNode` and `geombounds::hasField`. They use generated types to identify `MultiTexture` and `MultiTextureCoordinate` nodes.
 - `runtime/extract/SceneExtractor.cpp` builds materials with `materialOf()`, enriches and resolves their texture references, and bakes texture coordinates for each distinct mesh variant. It calls `LightSystem::collect()` on snapshots with lights. `runtime/extract/SceneExtractorDelta.cpp` and `runtime/extract/SceneExtractorScopedUpdates.cpp` call it when a delta requires a light refresh.
-- `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` defines the extractor's texture and mesh caches. `runtime/extract/RenderPlacement.hpp` declares `lightApplies()`, `environmentLightApplies()` and `projectorApplies()` for testing placement scope.
+- `runtime/extract/scene_extractor/SceneTextures.hpp` owns the extractor's resolvers and decoded surfaces, and `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` its mesh caches. `runtime/extract/RenderPlacement.hpp` declares `lightApplies()`, `environmentLightApplies()` and `projectorApplies()` for testing placement scope.
 
 ## Related
 
