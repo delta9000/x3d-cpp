@@ -462,9 +462,9 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     // camera / background / fog against the previous delta's baseline after
     // the walk; only a full baseline replaces those values here.
     publishedLights_ = lights_;
-    deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0));
-    deltaBackgroundRevision_ = refreshBackground();
-    deltaFog_ = currentFog(ctx_.activeLayer());
+    published_.advanceCamera(ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0)));
+    published_.advanceBackground(computeBackground(ctx_.activeLayer()));
+    published_.advanceFog(currentFog(ctx_.activeLayer()));
   }
   delta.cameraChanged = true;
   delta.backgroundChanged = true;
@@ -627,9 +627,7 @@ void SceneExtractor::Impl::pruneDeadNodeKeys() {
       it = it->first && !live.count(it->first) ? map.erase(it) : std::next(it);
   };
   skins_.prune(live);
-  prune(handedCameras_);
-  prune(handedFogs_);
-  prune(handedBackgrounds_);
+  published_.prune(live);
   prune(textureRefreshSeen_);
 }
 

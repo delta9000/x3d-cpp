@@ -8,6 +8,7 @@
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "PlacementTraversal.hpp"
+#include "PublishedViewState.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
 #include "SkinBindings.hpp"
@@ -84,11 +85,6 @@ struct SceneExtractor::Impl {
   std::optional<std::uint64_t> worldSourcesRevision_;
   void indexWorldSources();
 
-  // Recompute the navigation layer's Background value and advance
-  // backgroundRevision_ when it differs from the last published one. Returns the
-  // current revision.
-  std::uint64_t refreshBackground() const;
-
   BackgroundDesc computeBackground(const X3DNode *layer) const;
 
   // The value of Background/TextureBackground `b` (null: none) whose world
@@ -131,12 +127,6 @@ struct SceneExtractor::Impl {
   FogDesc fogOf(const X3DNode *n, const Mat4 &world) const;
 
   FogDesc currentFog(const X3DNode *layer) const;
-
-  // Flag `value` changed against the last value handed out from `last`
-  // (CameraDesc / FogDesc), and remember it.
-  static CameraDesc handOut(CameraDesc value, std::optional<CameraDesc> &last);
-  static FogDesc handOut(FogDesc value, std::optional<FogDesc> &last);
-  static BackgroundDesc handOut(BackgroundDesc value, std::optional<BackgroundDesc> &last);
 
   void configureTextureRefresh() const;
   void updateLiveGeometry(const RenderDelta &delta);
@@ -205,9 +195,7 @@ struct SceneExtractor::Impl {
   // invalidateText(): every placed Text, and every Text that drew no glyph.
   void appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes);
 
-  // Drop skin bindings and per-node hand-out state whose key left the scene;
-  // the next hand-out for that key reports changed. A null key (the root
-  // layer) is always kept.
+  // Drop skin bindings and per-node hand-out state whose node left the scene.
   void pruneDeadNodeKeys();
 
   static const std::vector<RenderItemId> &depsOf(const DepMap &m,
@@ -772,22 +760,8 @@ struct SceneExtractor::Impl {
     std::string base;
   };
   mutable BaseLookup baseLookup_;
-  // background(): the last published value, its revision, and the revisions
-  // last handed to background() callers and to delta().
-  mutable BackgroundDesc publishedBackground_;
-  mutable std::uint64_t backgroundRevision_ = 0;
-  mutable std::uint64_t handedBackgroundRevision_ = 0;
-  std::uint64_t deltaBackgroundRevision_ = 0;
-  // The last camera / fog handed out per layer (or RenderedTexture), for the
-  // cameraChanged / fogChanged flags of camera(layer) / fog(layer).
-  mutable std::unordered_map<const X3DNode *, std::optional<CameraDesc>> handedCameras_;
-  mutable std::unordered_map<const X3DNode *, std::optional<FogDesc>> handedFogs_;
-  // Backgrounds of layers other than the navigation layer, and of
-  // RenderedTexture scenes (the navigation layer's uses the revision).
-  mutable std::unordered_map<const X3DNode *, std::optional<BackgroundDesc>> handedBackgrounds_;
-  // The navigation layer's camera / fog as of the last delta() or fullSnapshot().
-  std::optional<CameraDesc> deltaCamera_;
-  std::optional<FogDesc> deltaFog_;
+  // mutable: background(), camera() and fog() are const and record what they return.
+  mutable PublishedViewState published_;
   std::vector<LightDesc> publishedLights_;
   // lightFrame(): the last published frame, its revision counter, and whether
   // lights_ or any live placement's tagging may have changed since.

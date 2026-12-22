@@ -522,7 +522,8 @@ bool SceneExtractor::headlight() const { return headlightOf(context().boundNavig
 
 CameraDesc SceneExtractor::camera() const { return camera(context().activeLayer()); }
 CameraDesc SceneExtractor::camera(const X3DNode *layer) const {
-  return Impl::handOut(context().cameraOf(layer, impl_->viewIndex_.value_or(0)), impl_->handedCameras_[layer]);
+  return impl_->published_.handOut(
+      layer, context().cameraOf(layer, impl_->viewIndex_.value_or(0)));
 }
 
 std::vector<LightDesc> SceneExtractor::lights() const { return lights(nullptr); }
@@ -538,7 +539,7 @@ std::vector<EnvironmentLightDesc> SceneExtractor::environmentLights() {
 
 FogDesc SceneExtractor::fog() const { return fog(context().activeLayer()); }
 FogDesc SceneExtractor::fog(const X3DNode *layer) const {
-  return Impl::handOut(impl_->currentFog(layer), impl_->handedFogs_[layer]);
+  return impl_->published_.handOut(layer, impl_->currentFog(layer));
 }
 
 std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
@@ -848,31 +849,18 @@ std::vector<EnvironmentLightDesc> SceneExtractor::Impl::environmentLights() {
 }
 
 BackgroundDesc SceneExtractor::background() const {
-  BackgroundDesc out = currentBackground();
-  impl_->handedBackgroundRevision_ = out.revision;
-  return out;
+  impl_->published_.publishBackground(impl_->computeBackground(context().activeLayer()));
+  return impl_->published_.takeBackground();
 }
 
 BackgroundDesc SceneExtractor::currentBackground() const {
-  const std::uint64_t revision = impl_->refreshBackground();
-  BackgroundDesc out = impl_->publishedBackground_;
-  out.revision = revision;
-  out.backgroundChanged = revision != impl_->handedBackgroundRevision_;
-  return out;
+  impl_->published_.publishBackground(impl_->computeBackground(context().activeLayer()));
+  return impl_->published_.peekBackground();
 }
 
 BackgroundDesc SceneExtractor::background(const X3DNode *layer) const {
   if (layer == context().activeLayer()) return background();
-  return Impl::handOut(impl_->computeBackground(layer), impl_->handedBackgrounds_[layer]);
-}
-
-std::uint64_t SceneExtractor::Impl::refreshBackground() const {
-  BackgroundDesc bg = computeBackground(ctx_.activeLayer());
-  if (backgroundRevision_ == 0 || !bg.sameValue(publishedBackground_)) {
-    publishedBackground_ = std::move(bg);
-    ++backgroundRevision_;
-  }
-  return backgroundRevision_;
+  return impl_->published_.handOut(layer, impl_->computeBackground(layer));
 }
 
 BackgroundDesc SceneExtractor::Impl::computeBackground(const X3DNode *layer) const {
@@ -954,10 +942,10 @@ std::vector<RenderedTextureDesc> SceneExtractor::Impl::renderedTextures() const 
               &n, x3d::nodes::InterfaceId::X3DBackgroundNode);
         }))
       d.background = backgroundOf(bg->back(), frameAlong(*bg));
-    d.background = handOut(std::move(d.background), handedBackgrounds_[t]);
+    d.background = published_.handOut(t, std::move(d.background));
     if (auto f = findInRenderedScene(t, [](const X3DNode &n) { return n.nodeTypeName() == "Fog"; }))
       d.fog = fogOf(f->back(), frameAlong(*f));
-    d.fog = handOut(d.fog, handedFogs_[t]);
+    d.fog = published_.handOut(t, d.fog);
     if (auto nav = findInRenderedScene(
             t, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; }))
       d.headlight = headlightOf(nav->back());
@@ -1089,14 +1077,14 @@ CameraDesc SceneExtractor::Impl::renderedCamera(const X3DNode *texture) const {
     return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
         &n, x3d::nodes::InterfaceId::X3DViewpointNode);
   });
-  if (!found) return handOut(ctx_.cameraOf(ctx_.activeLayer()), handedCameras_[texture]);
+  if (!found) return published_.handOut(texture, ctx_.cameraOf(ctx_.activeLayer()));
   const X3DNode *vp = found->back();
   const auto nav = findInRenderedScene(
       texture, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; });
   CameraDesc cam;
   cam.viewMatrix = (frameAlong(*found) * ctx_.viewpointLocalPose(*vp)).inverse();
   X3DExecutionContext::applyViewpointProjection(cam, vp, nav ? nav->back() : nullptr);
-  return handOut(cam, handedCameras_[texture]);
+  return published_.handOut(texture, cam);
 }
 
 Mat4 SceneExtractor::Impl::frameAlong(const PathKey &path) const {
@@ -1150,24 +1138,6 @@ FogDesc SceneExtractor::Impl::fogOf(const X3DNode *n, const Mat4 &world) const {
 FogDesc SceneExtractor::Impl::currentFog(const X3DNode *layer) const {
   const X3DNode *n = ctx_.boundFog(layer);
   return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
-}
-
-CameraDesc SceneExtractor::Impl::handOut(CameraDesc value, std::optional<CameraDesc> &last) {
-  value.cameraChanged = !last || !value.sameValue(*last);
-  last = value;
-  return value;
-}
-
-FogDesc SceneExtractor::Impl::handOut(FogDesc value, std::optional<FogDesc> &last) {
-  value.fogChanged = !last || !value.sameValue(*last);
-  last = value;
-  return value;
-}
-
-BackgroundDesc SceneExtractor::Impl::handOut(BackgroundDesc value, std::optional<BackgroundDesc> &last) {
-  value.backgroundChanged = !last || !value.sameValue(*last);
-  last = value;
-  return value;
 }
 
 template <class Mesh>

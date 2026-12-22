@@ -494,19 +494,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   }
   // Exact: each flag says the navigation layer's value differs from the one
   // the previous delta() or fullSnapshot() saw.
-  {
-    const CameraDesc cam = ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0));
-    delta.cameraChanged = !deltaCamera_ || !cam.sameValue(*deltaCamera_);
-    deltaCamera_ = cam;
-  }
-  const std::uint64_t bgRevision = refreshBackground();
-  delta.backgroundChanged = bgRevision != deltaBackgroundRevision_;
-  deltaBackgroundRevision_ = bgRevision;
-  {
-    const FogDesc fog = currentFog(ctx_.activeLayer());
-    delta.fogChanged = !deltaFog_ || !fog.sameValue(*deltaFog_);
-    deltaFog_ = fog;
-  }
+  delta.cameraChanged =
+      published_.advanceCamera(ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0)));
+  delta.backgroundChanged = published_.advanceBackground(computeBackground(ctx_.activeLayer()));
+  delta.fogChanged = published_.advanceFog(currentFog(ctx_.activeLayer()));
   updateLiveGeometry(delta);
   topologyRevision_ = revision;
   // Re-tag scopes only when the published light state changed (lightDirty
@@ -555,19 +546,17 @@ void SceneExtractor::Impl::updateLiveGeometry(const RenderDelta &delta) {
 RenderDelta SceneExtractor::Impl::replacementSnapshot(ReplacementReason reason) {
   const auto oldIds = liveIds_;
   const auto oldLights = publishedLights_;
-  const auto oldCamera = deltaCamera_;
-  const auto oldFog = deltaFog_;
+  const auto old = published_.baseline();
   const auto oldLocalFogs = localFogs_;
-  const auto oldBackgroundRevision = deltaBackgroundRevision_;
   RenderDelta changed = fullSnapshot();
   // Inside delta() every flag compares against the previous delta's values.
   // fogChanged also covers the LocalFog list (snapshotLocalFogs()), which only
   // a replacement can change.
   changed.lightsChanged = oldLights != publishedLights_;
-  changed.cameraChanged = !oldCamera || !deltaCamera_->sameValue(*oldCamera);
-  changed.fogChanged = !oldFog || !deltaFog_->sameValue(*oldFog) ||
-      oldLocalFogs != localFogs_;
-  changed.backgroundChanged = oldBackgroundRevision != deltaBackgroundRevision_;
+  const auto &now = published_.baseline();
+  changed.cameraChanged = old.cameraDiffers(*now.camera);
+  changed.fogChanged = old.fogDiffers(*now.fog) || oldLocalFogs != localFogs_;
+  changed.backgroundChanged = old.backgroundRevision != now.backgroundRevision;
   changed.removed.assign(oldIds.begin(), oldIds.end());
   std::sort(changed.removed.begin(), changed.removed.end());
   changed.replacement = reason;
