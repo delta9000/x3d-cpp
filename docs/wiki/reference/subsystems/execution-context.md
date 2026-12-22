@@ -364,6 +364,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 - `addPostCascadeHook` — `ScriptSystem` installs `runEventsProcessed` here so `Script::eventsProcessed()` fires after the batch cascade drains (ISO 19775-1 §29.2.4). Hooks may post further events, which are drained before `tick()` returns.
 
 - `addChildren` / `removeChildren` edit the MFNode `children` field in delivery order (§10.2.1). Adding skips existing children. Removing skips absent children. A change publishes the final list through `children_changed` in the same cascade.
+- A child edit walks only the subtrees that enter or leave the scene. A dropped node stays when a parent outside the dropped subtrees still names it. The first drop indexes every node's parents in one walk, and later child edits keep that index. In a scene with StaticGroup content or [PROTO peer nodes](scene-graph.md) a drop walks the whole scene.
 - `classifyDirty` (private) — the cascade's field-delivery observer; maps any delivered `FieldAddress` to dirty flags (`DirtyField`, `DirtyLocalTransform`, `DirtyChildren`, `DirtyBounds`, `DirtyActiveChild`) on the owning node.
     - `writeField` mirrors this classification for direct writes.
     - `DirtyChildren` (a `children`/`addChildren`/`removeChildren` write) is what drives `TransformSystem`'s structural re-walk each tick.

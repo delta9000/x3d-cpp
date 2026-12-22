@@ -595,13 +595,32 @@ private:
   // Valid only across the exact revision interval. Never dereference retired identities.
   struct PlacementEdit {
     std::uint64_t before = 0, after = 0;
-    // One append parent, one URL replacement, or a complete batch of
+    // One edited child list, one URL replacement, or a complete batch of
     // plain Inline mounts or removals in discovery order.
     std::vector<const X3DNode *> parents;
-    std::optional<std::size_t> firstChild; // addChildren, otherwise Inline
+    // For a child list: the new children start here, and the ones before kept
+    // their order. Unset for an Inline.
+    std::optional<std::size_t> firstChild;
     std::vector<const X3DNode *> retired;
     std::uint64_t generation = 0;
+    std::vector<const X3DNode *> dropped{}; // former members of a child list
+    std::vector<const X3DNode *> kept{};    // below `dropped`, still in the scene
+    bool ticking = false;
   };
+  // What one write changed. The scene graph fills all but `replaced`.
+  struct ChildEdit {
+    std::vector<const X3DNode *> replaced;
+    std::vector<const X3DNode *> dropped, retired, kept;
+    const X3DNode *parent = nullptr;
+    std::size_t steps = 0;  // further writes of this list while its removals drained
+    std::vector<ChildEdit> deferred{}; // edits made while the removals drained
+    bool joined = false;    // one of those, applied after the first
+    bool scoped = false;    // the whole scene was not walked
+    bool echo = false;      // this write repeats the list of the edit before it
+  };
+  ChildEdit *draining_ = nullptr; // the edit whose removals are draining
+  void recordChildEdit(const X3DNode *parent, const MFNode &before, std::uint64_t revision,
+                       ChildEdit &&edit);
   PlacementEdit placementEdit_;
   std::vector<const X3DNode *> placementEditPath(const X3DNode *parent) const;
   struct InlineMount {
@@ -639,10 +658,17 @@ private:
   void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
-  void classifyDirty(const FieldAddress &a, const std::vector<const X3DNode *> *replaced,
+  void classifyDirty(const FieldAddress &a, ChildEdit *edit,
                      const FieldWriteEffects *prepared);
-  void updateChildReferences(const FieldAddress &a, const std::vector<const X3DNode *> *replaced);
-  bool attachAddedChildren(const X3DNode *node, const std::vector<const X3DNode *> &replaced);
+  void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
+  bool editChildren(const X3DNode *node, ChildEdit &edit);
+  bool applyDeferredEdits(ChildEdit &edit);
+  template <class F> void forEachReferencedNode(const X3DNode &node, F &&visit) const;
+  bool indexParents(const std::vector<const X3DNode *> &dropped);
+  void forgetParents(const NodeSet &removed);
+  NodeSet unreachableBelow(ChildEdit &edit) const;
+  void endSceneNodes(const NodeSet &removed, const NodeRefs &refs);
+  void releaseSceneNodes(const NodeSet &removed, const NodeRefs &refs);
 
   // Declare before every dependent system so the owner also survives their teardown.
   const std::shared_ptr<const geo::GeoProjection> geoProjection_;

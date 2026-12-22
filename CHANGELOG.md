@@ -1120,6 +1120,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   bounds index drops the nodes that left and indexes only the subtrees that
   arrived, and the layer index grows in place, so five shapes added to a scene
   of 10,000 take about 2 ms instead of about 100 ms.
+- Removing children walks only what leaves, and the next delta removes just
+  those placements instead of replacing all of them: five shapes removed from
+  10,000 take about 1 ms instead of about 350 ms. Both also hold in a scene
+  with lights. See [scoped structural
+  deltas](docs/wiki/reference/subsystems/extract-deltas.md#scoped-structural-deltas).
 
 - **C ABI 7** (breaking, ADR-0131). Every C host rebuilds and changes its
   calls; the ADR has a

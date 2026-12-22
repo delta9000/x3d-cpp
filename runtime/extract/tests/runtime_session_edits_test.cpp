@@ -62,8 +62,9 @@ TEST_CASE("created nodes join the scene when inserted and leave it when removed"
   CHECK(session->removeNode(root, "children", 1) == made[0]);
   CHECK_FALSE(ctx.sceneNodes().contains(made[0].get()));
   session->tick(2);
-  CHECK(session->delta().removed.size() >= 1);
-  CHECK(session->extractor().itemCount() == 1);
+  const auto gone = session->delta();
+  CHECK(gone.removed.size() == 1);
+  CHECK(gone.added.empty());
 
   // Root nodes take an index, and a node already in the scene is shared.
   const auto existing = session->scene().resolve("Existing");

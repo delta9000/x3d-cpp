@@ -129,7 +129,7 @@ updates still appear in their usual buckets.
 | Inline mounts | Add the visible placements of each arriving document in mount order, using each site's current transform and light membership. |
 | Inline unloads | Remove each site's live placements and forget its inactive choices and transform dependencies before reusing IDs. |
 | Inline URL change | Remove the old placements and add the replacement. A pending load can deliver the additions on a later tick. |
-| `Group.addChildren` or `Transform.addChildren` | Add placements from the appended children. Existing siblings stay live. |
+| A Group's or Transform's children, through `addChildren`, `removeChildren` or `children` | Remove the placements of the members that left and add those of the new members at the end of the list. The other members stay live. Several writes to one list between two ticks count as one edit. |
 | Switch or LOD selection | Remove the outgoing choice and add the incoming choice per placement. Unedited dormant meshes keep their content identities. |
 
 A batch can cover up to 128 distinct, non-overlapping Inline sites in one
@@ -138,10 +138,9 @@ occupy consecutive revisions, retire at least one node each and retire at
 most `kMaxGraphWalkVisits` nodes in total. All arriving documents share
 one verification budget. The scoped walk uses the remaining snapshot visits.
 
-Unchanged lights directly at the scene root can stay in scope for Inline
-edits. Every light and every ancestor in the previous light census must
-still be a root light. The arriving documents must contain no lights,
-even in inactive choices.
+Lights can stay anywhere in the scene as long as the edit leaves them alone:
+no light, and no node above one, may arrive or leave, even in an inactive
+choice.
 
 The extractor takes a replacement snapshot for an Inline or child edit
 under any of the following conditions.
@@ -149,9 +148,9 @@ under any of the following conditions.
 | Condition | Cases |
 |---|---|
 | Incomplete or mixed edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, mixed mounts and unloads except for one same-site URL replacement, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
-| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, an append or batch that reuses a previously walked node, a node shared across arriving documents, or an unloaded node still reachable elsewhere. |
+| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, a reordered child list, a member that leaves and returns, an append or batch that reuses a node placed before, a node shared across arriving documents, an unloaded node still reachable elsewhere, or a removed branch that holds a node still placed elsewhere. Shapes on either side can share an appearance or a geometry with the rest of the scene. |
 | Additional document scopes | PROTO peers or expanded sources, dynamic fields, substituted InlineGeometry or a nested Inline in the arriving or departing branch. |
-| Scene-wide or ordered state | Lights outside the root-light exception, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
+| Scene-wide or ordered state | An arriving or departing light, Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
 | Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
 | Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |
 
@@ -198,8 +197,8 @@ and is empty otherwise, including for the first delta. C hosts read
 |---|---|
 | `ViewChange` | `delta()` was asked for another view than the last one. |
 | `MissedTick` | A tick that changed the scene was cleared before any delta read it. |
-| `NodeEdit` | An SFNode or MFNode write, a `visible` change or a `LayerSet.order` edit. |
-| `StructureEdit` | An Inline, append or other topology change that fails a [scoped check](#scoped-structural-deltas). |
+| `NodeEdit` | An SFNode write, an MFNode write that is not a scoped child edit, a `visible` change or a `LayerSet.order` edit. |
+| `StructureEdit` | An Inline edit, child edit or other topology change that fails a [scoped check](#scoped-structural-deltas). |
 | `DescriptorSource` | A source of a clip plane, LocalFog, shadow flag or humanoid configuration changed. |
 | `ZeroScale` | A Transform's scale became zero or stopped being zero. |
 | `SelectionWithEdit` | A Switch or LOD choice changed in the same tick as a structural edit. |

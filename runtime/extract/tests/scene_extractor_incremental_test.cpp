@@ -203,11 +203,9 @@ TEST_CASE("scene extractor incremental: DirtyChildren yields added and removed")
     ctx.postEvent(group.get(), "children", std::any(kids));
     ctx.tick(1.0);
     auto d = ex.delta();
-    CHECK((d.added.size() == 2));   // both current placements.
-    CHECK((d.removed == std::vector<extract::RenderItemId>{id0}));
-    // Dense IDs may be reused after removing the old baseline.
-    CHECK((ex.item(d.added[0]).path.back() == shape0.get()));
-    CHECK((ex.item(d.added[1]).path.back() == shape1.get()));
+    CHECK(d.removed.empty()); // shape0 keeps its placement.
+    REQUIRE(d.added.size() == 1);
+    CHECK((ex.item(d.added[0]).path.back() == shape1.get()));
   }
 
   // 4b) REMOVE a child: children back to {shape1}
@@ -216,12 +214,8 @@ TEST_CASE("scene extractor incremental: DirtyChildren yields added and removed")
     ctx.postEvent(group.get(), "children", std::any(kids));
     ctx.tick(2.0);
     auto d = ex.delta();
-    // shape0's placement (id0) is no longer re-emitted => removed.
-    CHECK((!d.removed.empty()));
-    bool removedId0 = false;
-    for (extract::RenderItemId id : d.removed)
-      if (id == id0) removedId0 = true;
-    CHECK((removedId0));
+    CHECK(d.added.empty());
+    CHECK((d.removed == std::vector<extract::RenderItemId>{id0}));
   }
 }
 

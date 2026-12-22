@@ -5,7 +5,9 @@
 #include "RuntimeSession.hpp"
 #include "TransformSystem.hpp"
 #include "X3DParse.hpp"
+#include "X3DSceneBridge.hpp"
 #include "doctest/doctest.h"
+#include "x3d/nodes/Shape.hpp"
 
 #include <algorithm>
 #include <any>
@@ -13,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -34,6 +37,7 @@ struct World {
   std::vector<Node> loose;  // nodes with no parent now
   std::mt19937 random;
   double time = 0;
+  int scopedRemovals = 0;
 
   explicit World(unsigned seed, const std::string &extra) : random(seed) {
     std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
@@ -112,6 +116,7 @@ struct World {
   }
 
   void apply(const RenderDelta &delta) {
+    if (!delta.replacement && !delta.removed.empty()) ++scopedRemovals;
     for (auto id : delta.removed) REQUIRE(live.erase(id) == 1);
     for (auto id : delta.added) REQUIRE(live.emplace(id, session->extractor().item(id)).second);
     for (const auto *updates : {&delta.updatedTransform, &delta.updatedGeometry, &delta.updatedMaterial})
@@ -131,6 +136,9 @@ struct World {
   void check() {
     auto &ctx = session->context();
     const auto &scene = session->scene();
+    std::set<const X3DNode *> reachable, known(ctx.sceneNodes().begin(), ctx.sceneNodes().end());
+    x3d::runtime::detail::forEachNode(scene, [&](X3DNode *node) { reachable.insert(node); });
+    CHECK(known == reachable);
     TransformSystem transforms;
     transforms.buildIndex(scene);
     BoundsSystem bounds;
@@ -168,6 +176,7 @@ struct World {
 TEST_SUITE_BEGIN("structural_edit");
 
 TEST_CASE("indexes and the feed after random edits equal fresh builds") {
+  int scopedRemovals = 0;
   for (const std::string &extra : {std::string{}, std::string{"<PointLight/>"},
                                    std::string{"<Group DEF='Shared'><Shape><Box/></Shape></Group><Group><Group USE='Shared'/></Group>"}})
     for (unsigned seed = 1; seed <= 25; ++seed) {
@@ -183,7 +192,64 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
         world.apply(world.session->delta());
         world.check();
       }
+      scopedRemovals += world.scopedRemovals;
     }
+  CHECK(scopedRemovals > 50);
+}
+
+TEST_CASE("removing children keeps every other placement live") {
+  World world(1, "<DirectionalLight/><Group><PointLight/></Group><Shape><Appearance DEF='A'><Material/></Appearance><Box DEF='B'/></Shape>");
+  auto &session = *world.session;
+  const auto before = world.live.size();
+  const auto step = [&] {
+    session.tick(world.time += 1);
+    const auto delta = session.delta();
+    world.apply(delta);
+    world.check();
+    if (delta.replacement) MESSAGE(std::string(replacementReasonName(*delta.replacement)));
+    return delta;
+  };
+  const auto target = world.groups[1];
+  const auto added = session.createNodes("<Shape><Box/></Shape><Transform><Shape><Sphere/></Shape></Transform><Shape><Cone/></Shape>");
+  world.send(target, "addChildren", MFNode(added));
+  auto delta = step();
+  CHECK_FALSE(delta.replacement);
+  CHECK(delta.added.size() == 3);
+
+  // Two writes before one tick act as one edit.
+  world.send(target, "removeChildren", MFNode{added[1]});
+  world.send(target, "removeChildren", MFNode{added[0]});
+  delta = step();
+  CHECK_FALSE(delta.replacement);
+  CHECK(delta.removed.size() == 2);
+  CHECK(delta.added.empty());
+
+  // So do a removal and an append.
+  world.send(target, "removeChildren", MFNode{added[2]});
+  world.send(target, "addChildren", MFNode{session.createNodes("<Shape><Cylinder/></Shape>")[0]});
+  delta = step();
+  CHECK_FALSE(delta.replacement);
+  CHECK(delta.removed.size() == 1);
+  CHECK(delta.added.size() == 1);
+  CHECK(world.live.size() == before + 1);
+
+  // Content that stays in use elsewhere keeps following its fields.
+  auto shape = session.createNodes("<Shape/>")[0];
+  const auto shared = session.scene().resolve("A");
+  const auto box = session.scene().resolve("B");
+  auto &fields = *std::dynamic_pointer_cast<x3d::nodes::Shape>(shape);
+  fields.setAppearance(shared);
+  fields.setGeometry(box);
+  world.send(target, "addChildren", MFNode{shape});
+  CHECK_FALSE(step().replacement);
+  world.send(target, "removeChildren", MFNode{shape});
+  shape.reset();
+  delta = step();
+  CHECK_FALSE(delta.replacement);
+  CHECK(delta.removed.size() == 1);
+  world.send(box, "size", SFVec3f{3, 3, 3});
+  delta = step();
+  CHECK(delta.updatedGeometry.size() == 1);
 }
 
 TEST_CASE("a late arrival that reuses an earlier one keeps its bounds") {
