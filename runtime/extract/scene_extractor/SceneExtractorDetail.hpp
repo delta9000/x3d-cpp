@@ -180,6 +180,11 @@ struct SceneExtractor::Impl {
   std::vector<LightDesc> collectTrackedLights(std::size_t &visits);
   // Retake census_ when forced or when the scene topology revision moved.
   void refreshCensus(bool force);
+  // Follow the lights of a verified structural edit. `arrived` holds the new
+  // lights and `parents` every node above each new node.
+  using ParentsOf = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
+  void moveCensusLights(std::vector<const X3DNode *> arrived, const ParentsOf &parents,
+                        const std::vector<PathKey> &sites);
 
   // An LOD the geometry walk also selects is compared by selectionPlacements_.
   void dropCoveredLightSelections();
@@ -548,9 +553,15 @@ struct SceneExtractor::Impl {
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
     bool scopedSelectionBlocked = false;
     bool structuralScope = false;
-    // Includes inactive choices and all USE placements' ancestors.
-    std::unordered_set<const X3DNode *> lightOrFogSubtrees;
-    bool selectionCanChangeLightOrFog = false;
+    // The lights (and the LocalFogs) with every node above one, including
+    // inactive choices and all USE placements' ancestors.
+    struct Subtrees {
+      std::unordered_set<const X3DNode *> nodes;
+      bool belowSelection = false; // a Switch or LOD is above one
+      // Returns false for a node it already holds.
+      bool insert(const X3DNode *node);
+    };
+    Subtrees lightPaths, fogPaths;
     std::vector<const X3DNode *> nurbsSets; // forEachNode order
   };
   Census census_;

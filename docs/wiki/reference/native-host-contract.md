@@ -135,7 +135,9 @@ delta too.
 
 `snapshotLights()` owns the indices that items reference. An advancing
 `delta()` re-collects it and re-tags live items when the published list
-changed or a light node was written. `lightFrame()` packages the list and every
+changed or a light node was written. An arriving or leaving light can shift the
+indices of every placement and lists none of them in the other channels, so
+read `lightsOf()` again for each live ID when `lightsChanged` is set. `lightFrame()` packages the list and every
 placement's set as one immutable, revisioned value; see
 [light frames](subsystems/extract.md#light-frames).
 

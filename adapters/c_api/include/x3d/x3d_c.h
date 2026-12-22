@@ -1012,6 +1012,8 @@ X3D_C_API x3d_status x3d_lights_at(const x3d_lights *lights, size_t index, x3d_l
                                    size_t out_size);
 X3D_C_API void x3d_lights_free(x3d_lights *lights);
 /* Indices into x3d_session_lights for the lights reaching the placement.
+ * Read them again for every placement when a delta sets lights_changed: a
+ * light that arrives or leaves can shift the indices of all of them.
  * Writes up to `capacity` indices and sets *count to the total, so a call
  * with capacity 0 sizes the buffer. */
 X3D_C_API x3d_status x3d_session_item_lights(const x3d_session *session, uint32_t id,

@@ -2,8 +2,8 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.1, "changes": [["LeftRoom.children", "Group#0"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.2, "changes": [["RightRoom.children", "RightPanel Portable"]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["LeftRoom.children", "Group#0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["RightRoom.children", "RightPanel Portable"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [], "delta": [2, 2, 0, 0, 0, 0]},
     {"t": 0.4, "changes": [], "delta": [2, 2, 0, 0, 0, 0]}
   ],

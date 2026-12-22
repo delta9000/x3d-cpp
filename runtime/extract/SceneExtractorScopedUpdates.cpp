@@ -23,7 +23,6 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
   const auto oldLive = liveIds_;
   struct ItemScopes {
     int localFog;
-    std::vector<std::size_t> lights;
     ClipPlaneList clipPlanes;
     GeomId geometry;
     // The walk re-emits every live record's appearance-derived payload. A
@@ -38,7 +37,7 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
     auto &item = items_[id];
     // Moved, not copied: a surviving record is overwritten by the walk below,
     // and a record leaving the selection gets its payload moved back.
-    before.emplace(id, ItemScopes{item.localFog, item.lights, item.clipPlanes, item.geometry,
+    before.emplace(id, ItemScopes{item.localFog, item.clipPlanes, item.geometry,
                                   std::move(item.material), std::move(item.shaderProgram),
                                   std::move(item.skin)});
   }
@@ -73,8 +72,9 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
       publish(delta.updatedMaterial, materialPublished, id);
     if (old.skin != now.skin) publish(delta.updatedSkinPose, skinPublished, id);
     // These descriptors have no narrow update channel. Only records whose
-    // descriptors changed need remove-before-add publication.
-    bool stateChanged = old.localFog != now.localFog || old.lights != now.lights ||
+    // descriptors changed need remove-before-add publication. Light indices
+    // change only with the light list, which lightsChanged announces.
+    bool stateChanged = old.localFog != now.localFog ||
                         old.clipPlanes.size != now.clipPlanes.size;
     for (std::size_t i = 0; !stateChanged && i < old.clipPlanes.size; ++i) {
       const auto &a = old.clipPlanes.items[i]; const auto &b = now.clipPlanes.items[i];
@@ -169,14 +169,6 @@ SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
 
 bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   const auto &edit = ctx_.placementEdit();
-  // The lights and their scopes stay as they are when no light arrives or
-  // leaves. The keys can be retired nodes: compare them, never read them.
-  const auto movesLight = [&](const std::vector<const X3DNode *> &nodes) {
-    return !census_.lightOrFogSubtrees.empty() &&
-           std::any_of(nodes.begin(), nodes.end(), [&](const auto *node) {
-             return census_.lightOrFogSubtrees.contains(node);
-           });
-  };
   const auto placedBefore = [&](const X3DNode *node) {
     return entryMatrix_.contains(node) && dynamic_cast<const nodes::X3DChildNode *>(node);
   };
@@ -190,7 +182,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   };
   if (edit.before != topologyRevision_ || edit.after != ctx_.sceneTopologyRevision() ||
       !ctx_.isSceneOf(scene_) || edit.parents.empty() || !meshOptions_.scopedSelectionRefresh ||
-      !census_.canEditStructure() || movesLight(edit.retired) || movesLight(edit.kept) ||
+      !census_.canEditStructure() ||
       !scene_.protoPeerNodes.empty() || !scene_.expandedInlines.empty() ||
       !scene_.expandedSources.empty() || (scene_.authorFields && scene_.authorFields->entryCount()) ||
       budgetExceeded() || !sizeDropped_.empty() || !geometryDiagnostics_.empty() ||
@@ -204,11 +196,14 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   Census incoming;
   WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
   std::unordered_map<const X3DNode *, const X3DNode *> owners;
-  const auto check = [&](auto &self, const X3DNode *parent, const SFNode &node,
+  std::vector<const X3DNode *> arrivedLights;
+  ParentsOf above; // the arriving edges, one per USE
+  const auto check = [&](auto &self, const X3DNode *parent, const X3DNode *holder, const SFNode &node,
                          std::size_t depth) -> bool {
     if (!node) return true;
     if (!budget.spend() || depth >= kMaxNestingDepth || !ctx_.sceneNodes().contains(node.get()))
       return false;
+    above[node.get()].push_back(holder);
     const auto [it, inserted] = owners.emplace(node.get(), parent);
     if (!inserted) return it->second == parent;
     // Reattaching an existing placement can change which USE is first
@@ -217,12 +212,13 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     if ((edit.firstChild || batch) && placedBefore(node.get())) return false;
     incoming.include(node.get());
     if (!incoming.canEditStructure() || hasNodeKind(node.get(), kKindInline)) return false;
+    if (hasNodeKind(node.get(), kKindLight)) arrivedLights.push_back(node.get());
     // Rebuilding geometry in the scalar pass can independently add or
     // remove the same placement. Let the full walk settle overlapping edits.
     if (ctx_.dirtyTracker().flags(node.get()) & DirtyField) return false;
     bool ok = true;
     forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
-      if (ok) ok = self(self, parent, child, depth + 1);
+      if (ok) ok = self(self, parent, node.get(), child, depth + 1);
     });
     return ok;
   };
@@ -241,12 +237,13 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     const auto members = structuralChildren(path);
     if (!members) return false;
     for (const auto &child : *members)
-      if (!check(check, parent, child, path.size())) return false;
+      if (!check(check, parent, parent, child, path.size())) return false;
     paths.push_back(std::move(path));
     children.push_back(*members);
   }
 
   census_.revision = edit.after;
+  moveCensusLights(std::move(arrivedLights), above, paths);
   worldSources_.clear();
   worldSourcesRevision_.reset();
   deltaLocalXf_.clear();
@@ -289,7 +286,8 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   const bool structural = !children.empty();
   deltaSources_.clear();
   // A subtree walk leaves records outside the switched placements alone.
-  // Their scopes and the published light and fog lists must still be current.
+  // Their scopes and the published fog list must still be current. delta()
+  // collects the lights and tags every record again when they change.
   refreshCensus(false);
   if (!meshOptions_.scopedSelectionRefresh || census_.scopedSelectionBlocked ||
       census_.renderedTextures ||
@@ -325,7 +323,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   std::vector<Choice> choices;
   choices.reserve(roots.size());
   LocalXfCache localXf;
-  const auto &stateSubtrees = census_.lightOrFogSubtrees;
+  const auto &fogPaths = census_.fogPaths;
   for (const PathKey &root : roots) {
     const Mat4 here = worldAlongPath(root, localXf);
     if (structural) {
@@ -334,35 +332,25 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     }
     auto child = traversedChild(*root.back(), here, eyeWorld(root),
                                 &ctx_.forcedLodLevels(viewIndex_), root);
-    if (stateSubtrees.contains(selectionPlacements_.at(root).child) ||
-        stateSubtrees.contains(child.get()))
+    if (fogPaths.nodes.contains(selectionPlacements_.at(root).child) ||
+        fogPaths.nodes.contains(child.get()))
       return false;
     choices.push_back({here, std::move(child)});
   }
 
-  std::optional<LightDependencies> currentLightDeps;
   std::optional<std::unordered_set<const X3DNode *>> currentFogDeps;
-  if (!stateSubtrees.empty()) {
+  if (!fogPaths.nodes.empty()) {
     // A collector can see choices the geometry walk skips. Concurrent edits
-    // or a viewer-facing light can also change state outside the switched paths.
+    // can also change state outside the switched paths.
     const auto &dirty = ctx_.dirtyTracker();
-    const bool stateMayHaveChanged = census_.selectionCanChangeLightOrFog ||
+    const bool stateMayHaveChanged = fogPaths.belowSelection ||
         meshOptions_.maxWalkVisits != kMaxGraphWalkVisits ||
-        (lightDeps_.viewDependent &&
-         (lightDeps_.eye != eyeWorld() || lightDeps_.up != upWorld())) ||
         std::any_of(dirty.changedNodes().begin(), dirty.changedNodes().end(),
                     [&](const X3DNode *node) {
           return (dirty.flags(node) & ~unsigned(DirtyBounds)) &&
-              (stateSubtrees.contains(node) || hasNodeKind(node, kKindGeoOrigin));
+              (fogPaths.nodes.contains(node) || hasNodeKind(node, kKindGeoOrigin));
         });
-    if (stateMayHaveChanged && census_.lights) {
-      WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
-      currentLightDeps.emplace();
-      if (lightSystem().collect(scene_, ctx_.geoProjection(), budget, eyeWorld(),
-                                &*currentLightDeps, upWorld()) != lights_ || budget.tripped)
-        return false;
-    }
-    if (stateMayHaveChanged && census_.localFogs) {
+    if (stateMayHaveChanged) {
       WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
       auto fog = localFogSystem();
       currentFogDeps.emplace();
@@ -528,7 +516,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     if (!child) continue;
     // Every applicable scope is already on this path. Extending a selection
     // path also preserves its layer, which is decided at the root LayerSet.
-    if (!stateSubtrees.empty()) {
+    if (!lights_.empty() || !localFogs_.empty()) {
       lightsAlong(root, tags.lights);
       tags.localFog = localFogAlong(root, false);
       selectionTags_ = &tags;
@@ -545,10 +533,6 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     if (added.insert(id).second) delta.added.push_back(id);
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
     it = geomOwners_.count(*it) ? dormantGeometry_.erase(it) : std::next(it);
-  if (currentLightDeps) {
-    lightDeps_ = std::move(*currentLightDeps);
-    dropCoveredLightSelections();
-  }
   if (currentFogDeps) {
     scopedStateDeps_ = *currentFogDeps;
     for (const X3DNode *node : *currentFogDeps)
@@ -582,36 +566,82 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
 
 bool SceneExtractor::Impl::Census::canEditStructure() const {
   return !structuralScope && !scopedSelectionBlocked && !localFogs && !renderedTextures &&
-         !fontLibraries && nurbsSets.empty() && !(lights && lightOrFogSubtrees.empty());
+         !fontLibraries && nurbsSets.empty();
+}
+
+bool SceneExtractor::Impl::Census::Subtrees::insert(const X3DNode *node) {
+  if (!nodes.insert(node).second) return false;
+  belowSelection = belowSelection || hasNodeKind(node, kKindLOD | kKindSwitch);
+  return true;
+}
+
+void SceneExtractor::Impl::moveCensusLights(
+    std::vector<const X3DNode *> arrived, const ParentsOf &parents,
+    const std::vector<PathKey> &sites) {
+  auto &paths = census_.lightPaths;
+  const auto &edit = ctx_.placementEdit();
+  // Retired keys go first: an arriving node can have taken an address.
+  bool left = false;
+  for (const auto *node : edit.retired) left |= paths.nodes.erase(node) != 0;
+  for (const auto *node : edit.kept) left |= paths.nodes.contains(node);
+  // An arriving node can already hold a light below an inactive choice, so
+  // only the nodes climbed here end a climb.
+  std::unordered_set<const X3DNode *> climbed;
+  for (std::size_t i = 0; i < arrived.size(); ++i) {
+    const auto *node = arrived[i];
+    if (!climbed.insert(node).second) continue;
+    paths.insert(node);
+    if (const auto at = parents.find(node); at != parents.end())
+      arrived.insert(arrived.end(), at->second.begin(), at->second.end());
+  }
+  for (const auto &site : sites)
+    if (climbed.contains(site.back()))
+      for (const auto *ancestor : site) paths.insert(ancestor);
+  // Each site has one placement, so the nodes above it lose their place here
+  // once no other child leads to a light.
+  if (left)
+    for (const auto &site : sites)
+      for (auto node = site.rbegin(); node != site.rend(); ++node) {
+        bool leads = false;
+        forEachSceneChild(scene_.expandedInlineScenes, **node, [&](const FieldInfo &, const SFNode &child) {
+          leads = leads || paths.nodes.contains(child.get());
+        });
+        if (leads) break;
+        paths.nodes.erase(*node);
+      }
+  census_.lights = !paths.nodes.empty();
 }
 
 void SceneExtractor::Impl::refreshCensus(bool force) {
   const auto revision = ctx_.sceneTopologyRevision();
   if (!force && census_.valid && census_.revision == revision) return;
   census_ = {};
-  std::vector<const X3DNode *> lightOrFog;
+  std::vector<const X3DNode *> lights, fogs;
   x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
     census_.include(n);
-    if (hasNodeKind(n, kKindLight | kKindLocalFog)) lightOrFog.push_back(n);
+    if (hasNodeKind(n, kKindLight)) lights.push_back(n);
+    if (hasNodeKind(n, kKindLocalFog)) fogs.push_back(n);
   });
-  if (!lightOrFog.empty()) {
+  if (!lights.empty() || !fogs.empty()) {
     // Follow reverse containment from lights and fogs through every parent,
     // including from an Inline's loaded scene to the Inline.
     // A visited set handles shared choices and cycles without expanding paths.
-    std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents;
+    ParentsOf parents;
     x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
       forEachSceneChild(scene_.expandedInlineScenes, *n, [&](const FieldInfo &, const SFNode &child) {
         parents[child.get()].push_back(n);
       });
     });
-    for (std::size_t i = 0; i < lightOrFog.size(); ++i) {
-      const X3DNode *node = lightOrFog[i];
-      if (!census_.lightOrFogSubtrees.insert(node).second) continue;
-      census_.selectionCanChangeLightOrFog = census_.selectionCanChangeLightOrFog ||
-          hasNodeKind(node, kKindLOD | kKindSwitch);
-      if (const auto it = parents.find(node); it != parents.end())
-        lightOrFog.insert(lightOrFog.end(), it->second.begin(), it->second.end());
-    }
+    const auto climb = [&](std::vector<const X3DNode *> &pending, Census::Subtrees &paths) {
+      for (std::size_t i = 0; i < pending.size(); ++i) {
+        const X3DNode *node = pending[i];
+        if (!paths.insert(node)) continue;
+        if (const auto it = parents.find(node); it != parents.end())
+          pending.insert(pending.end(), it->second.begin(), it->second.end());
+      }
+    };
+    climb(lights, census_.lightPaths);
+    climb(fogs, census_.fogPaths);
   }
   census_.valid = true;
   census_.revision = revision;

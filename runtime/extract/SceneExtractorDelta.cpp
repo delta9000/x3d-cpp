@@ -460,21 +460,23 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     }
   }
 
-  if (selectionChanged && !refreshSelectionScoped(delta, std::move(changedSelections)))
-    refreshSelection(delta);
+  // The walk of the whole scene collects the lights and tags every record.
+  const bool rewalked = selectionChanged && !refreshSelectionScoped(delta, std::move(changedSelections));
+  if (rewalked) refreshSelection(delta);
 
   // Compare the complete rendered light state, including disabled-to-enabled
   // transitions and world-space fields. Unrelated animation needs no light walk.
   // Dependencies come from the light collection itself, so lights in subtrees
   // the geometry walk skips (visible=FALSE, Collision.proxy)
   // and viewer-driven LOD choices there are covered too.
-  bool lightDirty = selectionChanged || (lightDeps_.viewDependent &&
+  // A structural edit can add or drop lights, and lightDeps_ can name retired nodes.
+  bool lightDirty = rewalked || structural || (selectionChanged && census_.lightPaths.belowSelection) || (lightDeps_.viewDependent &&
       (lightDeps_.eye != eyeWorld() ||
        lightDeps_.up != upWorld()));
   // Bounds-only dirtiness (BoundsSystem flags every ancestor of anything
   // that moves) cannot move, enable or reselect a light; only field,
   // transform, child and selection changes on a dependency can.
-  if (!lightDeps_.nodes.empty())
+  if (!lightDirty && !lightDeps_.nodes.empty())
     for (const auto [n, flags] : dirty.changes())
       if ((flags & ~unsigned(DirtyBounds)) && lightDeps_.nodes.count(n)) {
         lightDirty = true;
@@ -487,7 +489,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   }
   std::optional<std::size_t> lightVisits;
   if (lightDirty) {
-    auto current = selectionChanged ? lights_ : collectTrackedLights(lightVisits.emplace());
+    auto current = rewalked ? lights_ : collectTrackedLights(lightVisits.emplace());
     delta.lightsChanged = publishedLights_ != current;
     publishedLights_ = std::move(current);
   }
@@ -512,8 +514,8 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // above compared it against the light dependencies) or a light was
   // written. Re-collecting every tick re-tagged every live item, which
   // dominated idle ticks of any lit scene.
-  bool refreshLights = delta.lightsChanged;
-  if (census_.lights && !refreshLights)
+  bool refreshLights = delta.lightsChanged && !rewalked;
+  if (census_.lights && !refreshLights && !rewalked)
     refreshLights = std::any_of(dirty.changedNodes().begin(), dirty.changedNodes().end(),
                                 [](const X3DNode *n) { return hasNodeKind(n, kKindLight); });
   if (refreshLights) {

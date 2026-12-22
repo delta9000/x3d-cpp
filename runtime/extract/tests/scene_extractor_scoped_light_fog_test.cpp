@@ -48,6 +48,8 @@ void apply(Feed &feed, const SceneExtractor &extractor, const RenderDelta &delta
       REQUIRE(feed.count(id) == 1);
       feed.at(id) = extractor.item(id);
     }
+  if (delta.lightsChanged)
+    for (auto &[id, item] : feed) item.lights = extractor.lightsOf(id);
 }
 
 // Content versions count the edits an extractor has seen, so they only match an
@@ -80,7 +82,7 @@ TEST_CASE("scoped selection inherits light and fog tags and falls back for chang
   setF(point, "global", false);
   const auto inside = shape("Cylinder");
   const auto statefulGroup = group("Group", {inside});
-  bool hasSwitchedState = true;
+  bool hasSwitchedFog = false;
   bool hasSpotLight = false;
   SUBCASE("selected subtree has a light") {
     hasSpotLight = true;
@@ -89,11 +91,10 @@ TEST_CASE("scoped selection inherits light and fog tags and falls back for chang
     x3d::test::addChild(statefulGroup, light);
   }
   SUBCASE("selected subtree has a LocalFog") {
+    hasSwitchedFog = true;
     x3d::test::addChild(statefulGroup, localFog(4.0f));
   }
-  SUBCASE("only ancestors supply lights and LocalFog") {
-    hasSwitchedState = false;
-  }
+  SUBCASE("only ancestors supply lights and LocalFog") {}
   const auto lod = group("LOD", {shape("Box"), shape("Sphere"), statefulGroup});
   setF(lod, "range", MFFloat{10.0f, 30.0f});
   const auto sw = group("Switch", {shape("Cone"), shape("Box")});
@@ -164,10 +165,10 @@ TEST_CASE("scoped selection inherits light and fog tags and falls back for chang
   }
   ctx.postEvent(sw.get(), "whichChoice", SFInt32{1});
   step(16.0f, false, false);
-  step(40.0f, hasSwitchedState, hasSpotLight);
-  step(16.0f, hasSwitchedState, hasSpotLight);
+  step(40.0f, hasSwitchedFog, hasSpotLight);
+  step(16.0f, hasSwitchedFog, hasSpotLight);
   ctx.postEvent(point.get(), "location", SFVec3f{1, 2, 3});
-  step(0.0f, true, true);
+  step(0.0f, false, true);
 }
 
 TEST_CASE("switching a light or LocalFog that is loaded through an Inline updates the feed") {
