@@ -30,25 +30,6 @@ static void setChildren(const std::shared_ptr<X3DNode> &parent,
     }
 }
 
-// Some HAnim/CADPart types use "skeleton" or specific slots for children.
-// We add a Transform child via the "children" slot where available; if the
-// node doesn't carry "children" we use any MFNode field it does have. For
-// world-transform purposes it doesn't matter which slot — the walk descends
-// all node-typed fields.
-static bool addToFirstMFNodeField(const std::shared_ptr<X3DNode> &parent,
-                                  const std::shared_ptr<X3DNode> &child) {
-  for (auto &f : parent->fields()) {
-    if (f.type != X3DFieldType::MFNode) continue;
-    if (!f.get || !f.set) continue;
-    auto kids =
-        std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(f.get(*parent));
-    kids.push_back(child);
-    f.set(*parent, std::any(std::move(kids)));
-    return true;
-  }
-  return false;
-}
-
 static bool addToNamedMFNodeField(const std::shared_ptr<X3DNode> &parent,
                                   const char *name,
                                   const std::shared_ptr<X3DNode> &child) {
@@ -66,13 +47,9 @@ static bool addToNamedMFNodeField(const std::shared_ptr<X3DNode> &parent,
 
 static void addChild(const std::shared_ptr<X3DNode> &parent,
                      const std::shared_ptr<X3DNode> &child) {
-  // Prefer the real geometry-hierarchy container: "children" (Transform/Group),
-  // then "skeleton" (HAnimHumanoid's child-hierarchy slot — not "joints", which
-  // is a list of USE references). Fall back to any MFNode for other types.
-  for (auto &f : parent->fields())
-    if (f.x3dName == "children" && f.set) { setChildren(parent, child); return; }
+  // HAnimHumanoid.children holds HAnimPose definitions; skeleton places content.
   if (addToNamedMFNodeField(parent, "skeleton", child)) return;
-  addToFirstMFNodeField(parent, child);
+  setChildren(parent, child);
 }
 
 // Run one test scenario: parentType node with translation (tx,ty,tz), child

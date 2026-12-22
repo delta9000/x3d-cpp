@@ -27,6 +27,7 @@
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
 #include "RenderedTextureScope.hpp"
+#include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/LocalFog.hpp"
@@ -173,12 +174,8 @@ private:
       // A child listed twice under this node has one path: walk it once.
       std::unordered_set<const X3DNode *> walkedChildren;
       forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
-        if (rendered::isSceneField(*n, field)) return; // walked as its own scene
         // Only visual placements establish fog scopes.
-        if (namesPlacedNodes(*n, field) || field.x3dName == "metadata" ||
-            (typeName == "MetadataSet" && field.x3dName == "value") ||
-            (typeName == "GeoMetadata" && field.x3dName == "data") ||
-            (typeName == "Collision" && field.x3dName == "proxy")) return;
+        if (sceneEdge(*n, field) != SceneEdge::Placed) return;
         if (!walkedChildren.insert(c.get()).second) return;
         walk(scene, c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);

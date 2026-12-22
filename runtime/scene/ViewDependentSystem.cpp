@@ -9,7 +9,7 @@
 #include "LODSelection.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
-#include "RenderedTextureScope.hpp"
+#include "SceneEdge.hpp"
 #include "TransformSensorTarget.hpp"
 #include "TransformSystem.hpp"
 #include "Vec3.hpp"
@@ -274,19 +274,11 @@ void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<
       for (const auto &child : layering::read<MFNode>(*node, "layers", {}))
         if (child && layering::listed(layerSet, child.get()))
           self(self, child.get(), world, child.get(), layoutHere);
-    } else if (dynamic_cast<const x3d::nodes::GeoLOD *>(node)) {
-      auto children = childrenOf(*node);
-      if (children.empty()) children = geombounds::getField<MFNode>(*node, "rootNode", {});
-      for (const auto &child : children) descend(child.get());
     } else {
-      const std::string type = node->nodeTypeName();
       std::unordered_set<const X3DNode *> children;
       forEachSceneChild(ctx.inlineScenes(), *node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
-        if (namesPlacedNodes(*node, field) || field.x3dName == "metadata" ||
-            rendered::isSceneField(*node, field) ||
-            (type == "Collision" && field.x3dName == "proxy"))
-          return;
-        if (children.insert(child.get()).second) descend(child.get());
+        if (sceneEdge(*node, field) == SceneEdge::Placed && children.insert(child.get()).second)
+          descend(child.get());
       });
     }
     path.pop_back();
@@ -443,14 +435,12 @@ void ViewDependentSystem::collectActiveFrom(const X3DNode *n, X3DExecutionContex
     if (level >= 0)
       collectActiveFrom(lod->getChildren()[static_cast<std::size_t>(level)].get(),
                         ctx, world, seen, budget);
-  } else if (t == "GeoLOD") {
-    auto kids = childrenOf(*n);
-    if (kids.empty()) kids = geombounds::getField<MFNode>(*n, "rootNode", {});
-    for (const auto &kid : kids)
-      if (kid) collectActiveFrom(kid.get(), ctx, world, seen, budget);
   } else {
-    forEachSceneChild(ctx.inlineScenes(), *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      collectActiveFrom(c.get(), ctx, world, seen, budget);
+    forEachSceneChild(ctx.inlineScenes(), *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+      // Sensors also work inside a proxy and a RenderedTexture's scene.
+      const SceneEdge edge = sceneEdge(*n, field);
+      if (edge == SceneEdge::Placed || edge == SceneEdge::Proxy || edge == SceneEdge::OwnScene)
+        collectActiveFrom(c.get(), ctx, world, seen, budget);
     });
   }
   if (layoutHere) --layoutDepth_;

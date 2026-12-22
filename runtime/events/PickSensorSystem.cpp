@@ -9,7 +9,7 @@
 #include "NodeKind.hpp"
 #include "PickSystem.hpp"
 #include "Ray.hpp"
-#include "RenderedTextureScope.hpp"
+#include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 #include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
@@ -133,8 +133,8 @@ void PickSensorSystem::forEachPickChild(const X3DNode *n, const extract::PathKey
     return;
   }
   forEachSceneChild(scene_ ? scene_->expandedInlineScenes : ctx.inlineScenes(), *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
-    if (rendered::isSceneField(*n, field)) return;
-    f(c);
+    const SceneEdge edge = sceneEdge(*n, field);
+    if (edge == SceneEdge::Placed || edge == SceneEdge::Proxy) f(c);
   });
 }
 

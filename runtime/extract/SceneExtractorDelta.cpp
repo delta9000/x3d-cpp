@@ -464,7 +464,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // Compare the complete rendered light state, including disabled-to-enabled
   // transitions and world-space fields. Unrelated animation needs no light walk.
   // Dependencies come from the light collection itself, so lights in subtrees
-  // the geometry walk skips (visible=FALSE, Collision.proxy, GeoLOD rootNode)
+  // the geometry walk skips (visible=FALSE, Collision.proxy)
   // and viewer-driven LOD choices there are covered too.
   bool lightDirty = selectionChanged || (lightDeps_.viewDependent &&
       (lightDeps_.eye != eyeWorld() ||

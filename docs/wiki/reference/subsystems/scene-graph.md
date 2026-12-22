@@ -45,6 +45,7 @@ peer.
 | `runtime/X3DRuntime.hpp` | Umbrella include: pulls in `X3DDocument`, `X3DHeader`, `X3DImportExport`, `X3DProto`, `X3DRangeValidate`, `X3DRoute`, `X3DScene` in one include. |
 | `runtime/scene/DirtyTracker.hpp` | `DirtyTracker` — per-node dirty-category bitset + changed-node list. Categories: `DirtyLocalTransform`, `DirtyWorldTransform`, `DirtyChildren`, `DirtyField`, `DirtyBounds`. Side table; nothing stored on the node. |
 | `runtime/scene/TransformSystem.hpp`, `runtime/scene/TransformSystem.cpp` | `buildIndex` uses `isTransform` and `localMatrix` to index transform-bearing nodes, including `Transform`, `HAnimHumanoid`, `HAnimJoint` and `CADPart`. `worldTransform` returns the cached first-path matrix. `worldTransformAny` reads the live path and `worldTransformUnder` resolves one parent edge. `propagate` updates dirty subtrees and reindexes changed children. `revision` provides a monotonic cache key. |
+| `runtime/scene/SceneEdge.hpp`, `runtime/scene/SceneEdge.cpp` | `sceneEdge(node, field)` says what a node field does with the nodes it holds. See [Scene edges](#scene-edges). |
 | `runtime/scene/BoundsSystem.hpp`, `runtime/scene/BoundsSystem.cpp` | `buildBounds` and `propagate` maintain local AABBs from the leaves up. The bounds and transform indexes both limit descent to `kMaxNestingDepth`. `localBounds` reads the cached box and `worldBounds` applies the world transform. |
 | `runtime/scene/GeometryBounds.hpp`, `runtime/scene/GeometryBounds.cpp` | `localGeometryBounds` computes a geometry node's local AABB with the scene's projection. The mesh and bounds paths share arc and text layout calculations. |
 | `runtime/scene/GeometryFields.hpp` | `geombounds::readField` and `getField` read reflected fields. `GeometryBounds.cpp` implements the shared node and numeric readers. |
@@ -55,6 +56,31 @@ peer.
 | `runtime/scene/Billboard.hpp` | `billboardLocalMatrix()` — pure math helper for §23.4.1 view-facing rotation; standalone to avoid include cycles between `ViewDependentSystem` and `PickSystem`. |
 | `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/ViewDependentSystem.cpp` | `ViewDependentSystem` — per-tick LOD `level_changed` tracking, `ProximitySensor`/`VisibilitySensor`/`TransformSensor` enter/exit (the latter resolves the target's world frame via `worldTransformAny` so the target reachable through both `targetObject` and a Transform ancestor picks the Transform path). Render-time LOD child selection and Billboard rotation live in the per-path walkers (`SceneExtractor`, `PickSystem`) not here. |
 | `runtime/scene/` | Directory for all scene-layer headers; corresponding tests in `runtime/scene/tests/`. |
+
+## Scene edges
+
+`sceneEdge(node, field)` is the one table of what a node field does with the
+nodes it holds. Rendering, lights, fog, picking, collision, sensors, bounds and
+transforms read it instead of keeping their own field lists.
+
+| Edge | Fields | Followed by |
+|---|---|---|
+| `Placed` | Every field not listed below | Every walk |
+| `Replaced` | `GeoLOD.rootNode` while tiles from `rootUrl` or the child URLs are displayed | No scene walk |
+| `Proxy` | `Collision.proxy` | Collision, lights, view and pick sensors |
+| `OwnScene` | `RenderedTexture.children` | View sensors; the texture's own render |
+| `Named` | A pick sensor's `pickTarget`, `TransformSensor.targetObject`, `LoadSensor.children`, and HAnimHumanoid fields other than `skeleton` and `skin` | The sensor that names it |
+| `Reported` | OutputOnly node fields other than `GeoLOD.children` | None |
+| `Physics` | `CollisionSensor.collider`, RigidBodyCollection and CollisionCollection fields | Rendering with `emitCollisionProxies` |
+| `Region` | `viewport` | None |
+| `Metadata` | `metadata`, `MetadataSet.value`, `GeoMetadata.data` | None |
+
+The transform index also gives a frame to nodes that no walk draws: it follows
+every edge except `Reported` and a humanoid's `Named` fields, and takes a
+sensor's frame for a `Named` node only when nothing places that node.
+
+`runtime/extract/tests/scene_edge_test.cpp` puts the same content behind these
+fields and checks where each walk finds it.
 
 ## Interfaces and seams
 

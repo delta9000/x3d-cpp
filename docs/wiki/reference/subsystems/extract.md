@@ -238,12 +238,9 @@ std::size_t tooLarge = ex.droppedForSize();
   ([placement identity](extract-deltas.md#placement-identity)).
 - See
   [ADR-0037](../../explanation/decisions/0037-graph-walk-traversal-budget.md).
-- The walk enters node fields that place content. It skips metadata,
-  `Collision.proxy`, layer and LayoutGroup `viewport`s, a RenderedTexture's
-  scene, outputOnly node fields (a pick sensor's `pickedGeometry`), a pick
-  sensor's `pickTarget`, a TransformSensor's `targetObject` and a LoadSensor's
-  `children`; a ParticleSystem is one item and its emitter,
-  physics and template are not walked.
+- The walk enters the node fields that place content
+  ([Scene edges](scene-graph.md#scene-edges)). A ParticleSystem is one item and
+  its emitter, physics and template are not walked.
 - §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
   `collider` is not walked (§37.4.11). With
   `MeshBuildOptions::emitCollisionProxies` it is, and those items carry
@@ -278,8 +275,7 @@ struct RenderDelta {
   geometry walk does not already track.
 - These cover the graph the light walk reads, which includes subtrees the
   geometry walk skips (`visible=FALSE`, a Transform scale with a zero
-  component (§10.4.4), `Collision.proxy`, a GeoLOD `rootNode`
-  beside loaded children), so a light change there notifies too.
+  component (§10.4.4), `Collision.proxy`), so a light change there notifies too.
 - The `lightsChanged` comparison runs only when one of those dependencies has
   a field, transform, child or selection change (a bounds-only change cannot
   move a light), a selection changed, or the eye moved while a light sits

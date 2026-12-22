@@ -7,6 +7,7 @@
 #include "GeometryFields.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneEdge.hpp"
 #include "UnitConversion.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
@@ -348,9 +349,9 @@ bool X3DExecutionContext::captureUnitlessSubtree(Scene &scene, const SFNode &nod
   if (tree.spatialForest) tree.placements.push_back({node, parent, mount});
   bool acyclic = true;
   visitUnitlessFields(scene, node, [&](const FieldInfo &field, const SFNode &child) {
-    // Humanoid placement aliases and reported nodes require the spatial walk's filters.
-    if (reportsOnly(field) || field.x3dName == "joints" || field.x3dName == "segments" ||
-        field.x3dName == "sites" || field.x3dName == "viewpoints") tree.spatialForest = false;
+    // Named and reported nodes require the spatial walk's order and filters.
+    const SceneEdge edge = sceneEdge(*node, field);
+    if (edge == SceneEdge::Named || edge == SceneEdge::Reported) tree.spatialForest = false;
     if (acyclic) acyclic = captureUnitlessSubtree(scene, child, node.get(), depth + 1, tree, mount);
   });
   // Match forEachSceneChild order but record unit marks in the source Scene.

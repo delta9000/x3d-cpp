@@ -6,6 +6,7 @@
 #include "GeometryFields.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/Collision.hpp"
@@ -418,6 +419,9 @@ BoundsSystem::BoundsKind BoundsSystem::classifyBounds(const X3DNode &n) {
     return slot == &n.getIS() || slot == &n.getMetadata();
   };
   const auto *bboxSize = findField(n, "bboxSize");
+  const bool namesNodes = std::any_of(n.fields().begin(), n.fields().end(), [&](const FieldInfo &f) {
+    return f.isNode() && sceneEdge(n, f) == SceneEdge::Named;
+  });
   return {bboxSize != nullptr,
           dynamic_cast<const x3d::nodes::X3DGeometryNode *>(&n) ||
               dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n) ||
@@ -425,7 +429,7 @@ BoundsSystem::BoundsKind BoundsSystem::classifyBounds(const X3DNode &n) {
               findField(n, "coord") ||
               (controlPoint && controlPoint->type == X3DFieldType::SFNode),
           particles, std::all_of(n.fields().begin(), n.fields().end(), baseField),
-          collision, bboxSize};
+          collision, bboxSize, namesNodes};
 }
 
 void BoundsSystem::classify(const X3DNode &n, Entry &entry) {
@@ -504,6 +508,13 @@ void BoundsSystem::refresh(const X3DNode *n, Entry &entry, const TransformSystem
     return;
   }
   Aabb childUnion;
+  // A sensor names what it watches; it has no extent of its own. A humanoid's
+  // lists repeat parts of its skeleton in the wrong frame (§26.3.2).
+  std::vector<const X3DNode *> placed;
+  if (entry.kind.names)
+    forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const SFNode &c) {
+      if (sceneEdge(*n, f) == SceneEdge::Placed) placed.push_back(c.get());
+    });
   const X3DNode *proxyOnly = nullptr;
   if (entry.kind.collision) {
     const auto *collision = dynamic_cast<const x3d::nodes::Collision *>(n);
@@ -518,6 +529,7 @@ void BoundsSystem::refresh(const X3DNode *n, Entry &entry, const TransformSystem
     const Entry &child = local_.at(c);
     // A DFS back edge contributed an empty box during the initial build.
     if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
+    if (entry.kind.names && std::find(placed.begin(), placed.end(), c) == placed.end()) continue;
     Aabb cb = child.box;
     if (child.transform) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
     childUnion.unionWith(cb);

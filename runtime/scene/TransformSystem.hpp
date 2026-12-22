@@ -134,7 +134,8 @@ private:
   void forEachSpatialChild(const X3DNode &node, F &&visit) const;
   void walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
             const X3DNode *parentTransform, std::size_t depth = 0,
-            DirtyTracker *rebuilt = nullptr);
+            DirtyTracker *rebuilt = nullptr, bool named = false);
+  void walkNamed(DirtyTracker *rebuilt);
   void recompute(const X3DNode *n, Placement &placement,
                  const Mat4 &parentWorld, DirtyTracker &dirty, bool localDirty = false);
   void removeEdgeChild(const X3DNode *serving, const X3DNode *c);
@@ -167,6 +168,15 @@ private:
   // distinct edges reaching it, including roots. A single reference is implicit.
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> directChildren_;
   std::unordered_map<const X3DNode *, std::size_t> refCount_;
+  // Edges a walk met that only name their node, walked last; and the nodes no
+  // other edge has reached.
+  struct NamedEdge {
+    std::shared_ptr<X3DNode> node;
+    const X3DNode *parent, *transform;
+    std::size_t depth;
+  };
+  std::vector<NamedEdge> namedEdges_;
+  std::unordered_set<const X3DNode *> namedOnly_;
   Scene::InlineScenes inlineScenes_;
   // Scene roots in authored order — anchors a deterministic shared-edge rebuild.
   std::vector<const X3DNode *> roots_;

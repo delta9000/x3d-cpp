@@ -241,7 +241,7 @@ private:
   bool refitChanged(const BoundsSystem &bounds, const TransformSystem &ts) const;
   void refitAabbs(const BoundsSystem &bounds) const;
   static Mat4 transposeLinear(const Mat4 &inv);
-  bool worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode *target,
+  bool worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode *target, bool named,
                   Mat4 &out, std::unordered_set<const X3DNode *> &visited,
                   bool &incomplete, std::size_t depth = 0,
                   std::vector<const X3DNode *> *ancestors = nullptr) const;

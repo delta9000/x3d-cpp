@@ -10,7 +10,7 @@
 #include "LayoutFrames.hpp"
 #include "MeshBuilder.hpp"
 #include "Ray.hpp"
-#include "RenderedTextureScope.hpp"
+#include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 #include "Vec3.hpp"
 
@@ -197,10 +197,15 @@ Mat4 PickSystem::worldOf(const X3DNode *target,
   // Memoize fully-explored subtrees so a wide (acyclic "doubling") DAG is
   // searched in O(nodes), not O(paths). worldOf returns the first-found
   // placement, so pruning already-explored subtrees never changes the result.
-  std::unordered_set<const X3DNode *> visited;
-  bool incomplete = false;
-  for (X3DNode *r : roots_)
-    if (worldOfRec(r, Mat4::identity(), target, out, visited, incomplete, 0, ancestors)) break;
+  // A placement in the scene wins over a sensor that only names the node. A
+  // node placed nowhere takes the frame of what names it.
+  for (const bool named : {false, true}) {
+    std::unordered_set<const X3DNode *> visited;
+    bool incomplete = false;
+    for (X3DNode *r : roots_)
+      if (worldOfRec(r, Mat4::identity(), target, named, out, visited, incomplete, 0, ancestors))
+        return out;
+  }
   return out;
 }
 
@@ -618,8 +623,8 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardS
     }
   }
   const std::size_t under = statics_.size();
-  forEachChild(n, [&](const X3DNode *c) {
-    enumerate(c, childM, childBillboard, bounds, path, budget);
+  forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
+    if (edge == SceneEdge::Placed) enumerate(c, childM, childBillboard, bounds, path, budget);
   });
   if (statics_.size() > under && TransformSystem::isTransform(n))
     movedBy_[n].emplace_back(under, statics_.size());
@@ -876,7 +881,7 @@ Mat4 PickSystem::transposeLinear(const Mat4 &inv) {
 // hit the depth cap). Such a subtree is not memoized — `target` could still lie
 // within it via a shallower path that stays under the cap.
 bool PickSystem::worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode *target,
-                            Mat4 &out, std::unordered_set<const X3DNode *> &visited,
+                            bool named, Mat4 &out, std::unordered_set<const X3DNode *> &visited,
                             bool &incomplete, std::size_t depth,
                             std::vector<const X3DNode *> *ancestors) const {
   // a hard depth cap stops a USE-cyclic / pathologically deep graph from
@@ -893,9 +898,11 @@ bool PickSystem::worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode 
   if (n == target) { out = here; return true; }
   bool found = false;
   bool childIncomplete = false;
-  forEachChild(n, [&](const X3DNode *c) {
-    if (!found && worldOfRec(c, here, target, out, visited, childIncomplete, depth + 1, ancestors))
-      found = true;
+  forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
+    if (found || edge == SceneEdge::OwnScene || edge == SceneEdge::Reported ||
+        (!named && edge != SceneEdge::Placed && edge != SceneEdge::Proxy))
+      return;
+    found = worldOfRec(c, here, target, named, out, visited, childIncomplete, depth + 1, ancestors);
   });
   if (found) {
     if (ancestors) ancestors->push_back(n); // the found path, target's parent first
@@ -1001,7 +1008,9 @@ void PickSystem::collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &wo
         *n, "children", {});
     if (!kids.empty() && kids[0]) visit(kids[0].get());
   } else {
-    forEachChild(n, visit);
+    forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
+      if (edge == SceneEdge::Placed) visit(c);
+    });
   }
   if (isCollision) enclosing.pop_back();
   path.pop_back();
@@ -1012,13 +1021,8 @@ void PickSystem::forEachChild(const X3DNode *n, F &&f) const {
   // §40: a ParticleSystem's emitter, physics and template geometry are
   // parameters, not placements.
   if (isParticles(n)) return;
-  // §18.4.7: a RenderedTexture's scene is drawn into the texture, not placed.
   forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
-    if (rendered::isSceneField(*n, field)) return;
-    // An outputOnly node field (a pick sensor's pickedGeometry) reports
-    // nodes placed elsewhere; it places nothing.
-    if (field.access == x3d::core::AccessType::OutputOnly) return;
-    f(c.get());
+    f(c.get(), sceneEdge(*n, field));
   });
 }
 

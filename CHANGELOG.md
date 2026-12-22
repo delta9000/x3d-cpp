@@ -1345,6 +1345,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- Lights, LocalFog and picking work in a GeoLOD's URL tiles, and the authored
+  `rootNode` those tiles replace can no longer be picked or collided with.
+- Picks, collision and view sensors no longer find a node a second time at the
+  frame of a sensor or HAnimHumanoid list that names it, and pointer picks no
+  longer hit `Collision.proxy`. Every scene walk now reads one table of
+  [scene edges](docs/wiki/reference/subsystems/scene-graph.md#scene-edges).
 - A view sensor no longer rebuilds its whole-scene reachability index on ticks
   where only an LOD level or Switch choice changed.
 - A pick no longer re-tessellates meshes because an unrelated object moved, and

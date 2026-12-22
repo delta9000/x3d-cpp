@@ -12,6 +12,7 @@
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
 #include "RenderedTextureScope.hpp"
+#include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -32,8 +33,7 @@ struct EnvironmentLightDesc;
 // every node on a path to a light node (enabled or not) or to a Switch/LOD
 // selection point, plus each LOD's current choice (LOD selection follows the
 // viewer, which dirties no node). Covers exactly the graph collect() walks,
-// including subtrees the geometry walk skips (visible=FALSE, Collision.proxy,
-// GeoLOD rootNode beside loaded children).
+// including subtrees the geometry walk skips (visible=FALSE, Collision.proxy).
 struct LightDependencies {
   std::unordered_set<const X3DNode *> nodes;
   struct Selection {
@@ -194,8 +194,9 @@ private:
       // A child listed twice under this node has one path: walk it once.
       std::unordered_set<const X3DNode *> walkedChildren;
       forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
-        if (rendered::isSceneField(*n, f)) return; // walked as its own scene
-        if (namesPlacedNodes(*n, f)) return;
+        // A light in a proxy still lights the scene.
+        const SceneEdge edge = sceneEdge(*n, f);
+        if (edge != SceneEdge::Placed && edge != SceneEdge::Proxy) return;
         if (!walkedChildren.insert(c.get()).second) return;
         descend(c);
       });

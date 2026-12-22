@@ -112,16 +112,16 @@ TEST_CASE("scene edges: an authored GeoLOD root is placed") {
   expect(at(5, "<GeoLOD geoSystem='GC' range='1'><Group containerField='rootNode'>" + kContent + "</Group></GeoLOD>"), {5});
 }
 
-TEST_CASE("scene edges: a loaded GeoLOD root tile is placed" * doctest::should_fail()) {
+TEST_CASE("scene edges: a loaded GeoLOD root tile is placed") {
   expect(at(5, "<GeoLOD geoSystem='GC' range='1' rootUrl='\"tile.x3d\"'/>"), {5});
 }
 
-TEST_CASE("scene edges: loaded GeoLOD child tiles replace the authored root" * doctest::should_fail()) {
+TEST_CASE("scene edges: loaded GeoLOD child tiles replace the authored root") {
   expect("<GeoLOD geoSystem='GC' range='1000000' child1Url='\"tile.x3d\"'><Transform translation='10 0 0' containerField='rootNode'>" +
          kContent + "</Transform></GeoLOD>", {0});
 }
 
-TEST_CASE("scene edges: a pick target is placed where the scene puts it" * doctest::should_fail()) {
+TEST_CASE("scene edges: a pick target is placed where the scene puts it") {
   const std::string named = "<Group DEF='N'>" + kContent + "</Group>";
   const std::string sensor = "<PointPickSensor><Group USE='N' containerField='pickTarget'/></PointPickSensor>";
   expect(at(5, named) + at(-5, sensor), {5});
@@ -129,23 +129,65 @@ TEST_CASE("scene edges: a pick target is placed where the scene puts it" * docte
                 "</Group></PointPickSensor>") + at(5, "<Group USE='N'/>"), {5});
 }
 
-TEST_CASE("scene edges: a TransformSensor target is placed where the scene puts it" * doctest::should_fail()) {
+TEST_CASE("scene edges: a TransformSensor target is placed where the scene puts it") {
   expect(at(5, "<Group DEF='N'>" + kContent + "</Group>") +
          at(-5, "<TransformSensor><Group USE='N' containerField='targetObject'/></TransformSensor>"), {5});
 }
 
-TEST_CASE("scene edges: an Inline watched by a LoadSensor is placed where the scene puts it" * doctest::should_fail()) {
+TEST_CASE("scene edges: an Inline watched by a LoadSensor is placed where the scene puts it") {
   expect(at(5, kInline) + at(-5, "<LoadSensor><Inline USE='N' containerField='children'/></LoadSensor>"), {5});
   expect(at(-5, "<LoadSensor><Inline DEF='N' url='\"content.x3d\"' containerField='children'/></LoadSensor>") +
          at(5, "<Inline USE='N'/>"), {5});
 }
 
-TEST_CASE("scene edges: HAnimHumanoid lists name parts of the skeleton" * doctest::should_fail()) {
+TEST_CASE("scene edges: HAnimHumanoid lists name parts of the skeleton") {
   expect("<HAnimHumanoid name='h' loa='1'><HAnimJoint name='humanoid_root' containerField='skeleton'>"
          "<Transform translation='5 0 0'><HAnimJoint DEF='N' name='sacroiliac'><HAnimSegment DEF='S' name='sacrum'>" +
          kContent + "</HAnimSegment></HAnimJoint></Transform></HAnimJoint>"
          "<HAnimJoint USE='N' containerField='joints'/><HAnimSegment USE='S' containerField='segments'/>"
          "</HAnimHumanoid>", {5});
+}
+
+TEST_CASE("scene edges: a Collision proxy is collided with but not drawn, picked or fogged") {
+  const auto session = load(at(5, "<Collision>" + at(-10, kShape) + "<Group containerField='proxy'>" +
+                                      kContent + "</Group></Collision>"));
+  const Seen seen = look(*session);
+  CHECK(text(seen.items) == "-5 ");
+  CHECK(text(seen.picks) == "-5 ");
+  CHECK(text(seen.collisions) == "5 ");
+  CHECK(seen.fogged == 0);
+  CHECK(seen.lights == 1);
+  CHECK(text(seen.sensors) == "5 ");
+}
+
+TEST_CASE("scene edges: a node only a sensor names has the sensor's frame until the scene places it") {
+  const auto session = load("<Transform DEF='A' translation='-5 0 0'><PointPickSensor><Shape DEF='N' "
+                            "containerField='pickTarget'><Box/></Shape></PointPickSensor></Transform>"
+                            "<Transform DEF='B' translation='5 0 0'/>");
+  auto &ctx = session->context();
+  const auto named = session->scene().resolve("N"), a = session->scene().resolve("A");
+  const auto frame = [&] { return static_cast<int>(ctx.worldTransform(named.get()).m[12]); };
+  CHECK(frame() == -5);
+  CHECK(ctx.localBounds(a.get()).empty);
+  const auto edit = [&](const char *field, double now) {
+    ctx.postEvent(session->scene().resolve("B").get(), field, std::any(MFNode{named}));
+    session->tick(now);
+  };
+  edit("addChildren", 3);
+  CHECK(frame() == 5);
+  edit("removeChildren", 4);
+  CHECK(frame() == -5);
+}
+
+TEST_CASE("scene edges: content under a watched Inline is one pick sensor target") {
+  const auto session = load("<Transform DEF='A' translation='-5 0 0'><LoadSensor><Inline DEF='N' url='\"content.x3d\"' "
+                            "containerField='children'/></LoadSensor></Transform>" + at(5, "<Inline USE='N'/>") +
+                            "<Transform translation='-5 0 0'><PointPickSensor DEF='P'><PointSet containerField='pickingGeometry'>"
+                            "<Coordinate point='0 0 0'/></PointSet><Inline USE='N' containerField='pickTarget'/>"
+                            "</PointPickSensor></Transform>");
+  const auto sensor = session->scene().resolve("P");
+  for (const auto &field : sensor->fields())
+    if (field.x3dName == "isActive") CHECK_FALSE(std::any_cast<bool>(field.get(*sensor)));
 }
 
 TEST_SUITE_END();
