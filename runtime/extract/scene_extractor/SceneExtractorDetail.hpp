@@ -4,6 +4,7 @@
 
 #include "SceneExtractor.hpp"
 #include "GeometryFields.hpp"
+#include "GeometryVersions.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "PlacementTraversal.hpp"
@@ -613,17 +614,6 @@ struct SceneExtractor::Impl {
   // variants) so the next lookup rebuilds from current field state.
   void evictMeshCache(const X3DNode *geom);
 
-  // contentVersion is an opaque content identity, not a count of field writes.
-  // Same-node baked/deformed variants must not alias in a GeomId-keyed host
-  // cache. Caches retain the payloads for these pointer keys; owner eviction
-  // drops the pointer index and never reuses a version for the extractor's
-  // lifetime (full walks advance it; see geomVersions_).
-  std::uint32_t advanceGeometryVersion(const X3DNode *geom);
-  // The current version, creating the entry at geomVersionFloor_.
-  std::uint32_t geometryVersion(const X3DNode *geom);
-
-  std::uint32_t meshContentVersion(const X3DNode *geom, const MeshRef &mesh);
-
   const X3DExecutionContext &ctx_;
   const Scene &scene_;
 
@@ -836,13 +826,7 @@ struct SceneExtractor::Impl {
   // by a full snapshot, which also clears the mesh caches.
   std::unordered_set<const X3DNode *> dormantGeometry_;
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> dormantOwners_;
-  // Current GeomId::contentVersion per geometry node. Never reset: a full walk
-  // advances live entries; geomVersionFloor_ is the first version a new entry
-  // may take (above every version a pruned node held).
-  std::unordered_map<const X3DNode *, std::uint32_t> geomVersions_;
-  std::uint32_t geomVersionFloor_ = 0;
-  std::unordered_map<const X3DNode *,
-                     std::unordered_map<const MeshData *, std::uint32_t>> meshContentVersions_;
+  GeometryVersions versions_;
   struct UnplacedGeometry {
     std::uint64_t order;
     PathKey path;

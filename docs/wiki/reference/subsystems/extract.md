@@ -89,6 +89,7 @@ For eligibility and what a replacement delta resets, see
 | `runtime/extract/SceneExtractorQueries.cpp` | Scene queries for cameras, lights, fog, backgrounds and rendered textures |
 | `runtime/extract/scene_extractor/SceneExtractorDetail.hpp` | Private walk state, dependency tables and mesh caches |
 | `runtime/extract/scene_extractor/SkinBindings.hpp`, `runtime/extract/SkinBindings.cpp` | Compiled HAnim skin bindings, their pose versions and the nodes that change them |
+| `runtime/extract/scene_extractor/GeometryVersions.hpp`, `runtime/extract/GeometryVersions.cpp` | Content versions that keep each `GeomId` unique for the extractor's lifetime |
 | `runtime/extract/RenderPlacement.hpp` | The per-path `RenderItem` and scope queries for lights and projectors |
 | `runtime/extract/MeshBuilder.cpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |

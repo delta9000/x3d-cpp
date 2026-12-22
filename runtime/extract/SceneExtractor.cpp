@@ -41,7 +41,6 @@
 #include <bit>
 #include <cmath>
 #include <iterator>
-#include <limits>
 #include <stdexcept>
 
 namespace x3d::runtime::extract {
@@ -305,26 +304,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   for (const X3DNode *n : census_.nurbsSets)
     for (const auto &member : geombounds::getField<MFNode>(*n, "geometry", {}))
       if (member) nurbsSetOf_.try_emplace(member.get(), n);
-  if (!retainPaths) {
-    // GeomIds stay unique for the extractor's lifetime: a full walk rebuilds
-    // every mesh, so each live geometry moves to a version no host has seen.
-    // A dead node's entry is dropped, and new entries start above its last
-    // version, so a node allocated at a freed address cannot repeat a GeomId.
-    // (A version at the type's limit saturates; advancing it throws first.)
-    const auto &live = ctx_.sceneNodes();
-    for (auto it = geomVersions_.begin(); it != geomVersions_.end();) {
-      if (!live.count(it->first)) {
-        const std::uint32_t next = it->second == std::numeric_limits<std::uint32_t>::max()
-            ? it->second : it->second + 1;
-        geomVersionFloor_ = std::max(geomVersionFloor_, next);
-        it = geomVersions_.erase(it);
-      } else {
-        advanceGeometryVersion(it->first);
-        ++it;
-      }
-    }
-    meshContentVersions_.clear();
-  }
+  if (!retainPaths) versions_.startSnapshot(ctx_.sceneNodes());
   unplacedGeometry_.clear();
   unplacedPaths_.clear();
   entryMatrix_.clear();
@@ -361,7 +341,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
         texts.push_back(cached.first.first);
     for (const X3DNode *text : texts) {
       evictMeshCache(text);
-      advanceGeometryVersion(text);
+      versions_.advance(text);
     }
   }
   textInvalidated_ = false; // every Text is laid out on this walk
@@ -1243,7 +1223,7 @@ RenderItemId SceneExtractor::Impl::emitPacked(const X3DNode &shape, const PathKe
   const RenderItemId id = internPath(path);
   RenderItem &rec = items_[id];
   rec.worldTransform = worldM;
-  rec.geometry = GeomId{geom, geometryVersion(geom)};
+  rec.geometry = GeomId{geom, versions_.current(geom)};
   rec.material = std::move(material);
   rec.shaderProgram = shaderFor(appearance.get());
   rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
@@ -1538,7 +1518,7 @@ bool SceneExtractor::Impl::setItemMesh(RenderItemId id, const X3DNode *geom, Mes
   auto &rec = items_[id];
   // Version and bake keys always refer to the internal mesh. Reading an
   // item must never cause a later refresh to advertise a geometry change.
-  const GeomId geometry{geom, meshContentVersion(geom, mesh)};
+  const GeomId geometry{geom, versions_.of(geom, mesh.get())};
   const bool changed = rec.geometry != geometry;
   rec.geometry = geometry;
   rec.publication.reset();
@@ -1593,28 +1573,7 @@ void SceneExtractor::Impl::evictMeshCache(const X3DNode *geom) {
     displacedMeshCache_.erase(lo, hi);
   }
   bakedMeshCache_.erase(geom);
-  meshContentVersions_.erase(geom);
-}
-
-std::uint32_t SceneExtractor::Impl::geometryVersion(const X3DNode *geom) {
-  return geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
-}
-
-std::uint32_t SceneExtractor::Impl::advanceGeometryVersion(const X3DNode *geom) {
-  auto &version = geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
-  if (version == std::numeric_limits<std::uint32_t>::max())
-    throw std::overflow_error("geometry content identity exhausted; take a full snapshot");
-  return ++version;
-}
-
-std::uint32_t SceneExtractor::Impl::meshContentVersion(const X3DNode *geom, const MeshRef &mesh) {
-  auto &versions = meshContentVersions_[geom];
-  auto found = versions.find(mesh.get());
-  if (found != versions.end()) return found->second;
-  const auto version = versions.empty() ? geometryVersion(geom)
-                                        : advanceGeometryVersion(geom);
-  versions.emplace(mesh.get(), version);
-  return version;
+  versions_.dropMeshes(geom);
 }
 
 void SceneExtractor::Impl::setTextureBase(TextureRef &ref) const {

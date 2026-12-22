@@ -302,7 +302,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
       for (const X3DNode *geom : owners->second)
         if (dormantGeometry_.erase(geom)) {
           evictMeshCache(geom);
-          advanceGeometryVersion(geom);
+          versions_.advance(geom);
         }
     }
 
@@ -604,7 +604,7 @@ void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNo
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
     if (dynamic_cast<const x3d::nodes::Text *>(*it) && !texts.count(*it)) {
       evictMeshCache(*it);
-      advanceGeometryVersion(*it);
+      versions_.advance(*it);
       it = dormantGeometry_.erase(it);
     } else {
       ++it;
@@ -786,7 +786,7 @@ void SceneExtractor::Impl::refreshGeometries(
 void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryChange &change,
                                      RenderDelta &delta, LocalXfCache &localXf) {
   evictMeshCache(geom);
-  const auto version = advanceGeometryVersion(geom);
+  const auto version = versions_.advance(geom);
   // Resolved once per refresh and shared by every placement; null when the
   // resolver answered with no usable mesh.
   std::optional<ExternalGeometryResult> external;

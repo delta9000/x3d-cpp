@@ -9,10 +9,8 @@
 
 #include <algorithm>
 #include <iterator>
-#include <limits>
 #include <set>
 #include <span>
-#include <stdexcept>
 
 namespace x3d::runtime::extract {
 
@@ -120,7 +118,7 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
     if (!activeOwners.count(key)) inactive.insert(key.first);
   for (const auto *geom : inactive) {
     evictMeshCache(geom);
-    advanceGeometryVersion(geom);
+    versions_.advance(geom);
     dormantGeometry_.erase(geom);
   }
   for (auto *ids : {&delta.added, &delta.removed}) std::sort(ids->begin(), ids->end());
@@ -272,12 +270,7 @@ void SceneExtractor::Impl::forgetRetiredNodes() {
     textureRefreshSeen_.erase(node);
     reportedLoads_.erase(node);
     evictMeshCache(node);
-    if (auto it = geomVersions_.find(node); it != geomVersions_.end()) {
-      if (it->second == std::numeric_limits<std::uint32_t>::max())
-        throw std::overflow_error("geometry content identity exhausted; take a full snapshot");
-      geomVersionFloor_ = std::max(geomVersionFloor_, it->second + 1);
-      geomVersions_.erase(it);
-    }
+    versions_.forget(node);
   }
 }
 
