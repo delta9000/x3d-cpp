@@ -31,6 +31,8 @@ struct AvatarSurfaceHit {
   float distance; ///< Travel at impact, surface separation at rest, or landing correction length.
 };
 
+/// The world box the avatar covers on its way.
+Aabb avatarReach(const AvatarSweep &sweep);
 bool avatarMayReach(const AvatarSweep &sweep, const Aabb &worldBounds);
 std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep,
                                             const extract::MeshData &mesh, const Mat4 &world);

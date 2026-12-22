@@ -32,6 +32,9 @@ public:
   /// boxes at rest and O(1), amortized, for each that keeps moving.
   void update();
 
+  /// The numbers, ascending, of the boxes that touch `region`.
+  std::vector<std::uint32_t> touching(const Aabb &region) const;
+
   /**
    * @brief The boxes a ray meets, nearest entry first.
    * @details Finds what a rayAabb() test of every box finds, sorted by entry

@@ -18,6 +18,7 @@
 #include "x3d/nodes/NurbsTextureCoordinate.hpp"
 #include "x3d/nodes/RenderedTexture.hpp"
 #include "x3d/nodes/Switch.hpp"
+#include "x3d/nodes/X3DFontStyleNode.hpp"
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
 #include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DNurbsControlCurveNode.hpp"
@@ -105,6 +106,7 @@ std::uint64_t classify(const X3DNode &n) {
       dynamic_cast<const x3d::nodes::Contour2D *>(&n) ||
       dynamic_cast<const x3d::nodes::GaussianSplats *>(&n) ||
       dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n) ||
+      dynamic_cast<const x3d::nodes::X3DFontStyleNode *>(&n) || // sizes Text
       dynamic_cast<const x3d::nodes::GeoOrigin *>(&n)) // places GeoCoordinate points
     k |= kKindPickMeshSource;
   if (dynamic_cast<const x3d::nodes::Billboard *>(&n)) k |= kKindBillboard;

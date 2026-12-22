@@ -797,13 +797,14 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
       if (layersTopology_ + 1 == sceneTopologyRevision_) ++layersTopology_;
     } else if (effect.referencesChanged) {
       updateChildReferences(a, edit);
+      if (a.field == "children" || a.field == "layers") state_->pick_.invalidateOrder();
     }
   }
   if (state_->vpWorldValid_ && effect.transform &&
       std::find(state_->vpWorldAncestors_.begin(), state_->vpWorldAncestors_.end(), a.node) !=
           state_->vpWorldAncestors_.end())
     state_->vpWorldValid_ = false;
-  if (effect.pickMesh) state_->pick_.invalidateMeshes();
+  if (effect.pickMesh) state_->pick_.invalidateMeshes(a.node);
 }
 
 } // namespace x3d::runtime

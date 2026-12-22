@@ -11,6 +11,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.
+- Avatar collision in WALK and FLY searches an index of the collidable
+  geometry in place of walking the scene. In that scene a check takes under
+  5 µs, down from 14 ms; the first check after the hierarchy changes takes
+  about 20 ms.
 
 ### Fixed
 

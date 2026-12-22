@@ -9,6 +9,7 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <chrono>
+#include <exception>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -113,9 +114,15 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   if (ticking_) return;
   struct Guard {
     bool &ref;
-    Guard(bool &r) : ref(r) { ref = true; }
-    ~Guard() { ref = false; }
-  } guard{ticking_};
+    const PickSystem &pick;
+    int exceptions = std::uncaught_exceptions();
+    Guard(bool &r, const PickSystem &p) : ref(r), pick(p) { ref = true; }
+    ~Guard() {
+      ref = false;
+      // A tick that throws never propagates its writes.
+      if (std::uncaught_exceptions() > exceptions) pick.invalidateOrder();
+    }
+  } guard{ticking_, state_->pick_};
 
   // Count completed advances independently of simulation time, which may repeat.
   // Increment after the re-entrancy guard so a nested no-op creates no advance.

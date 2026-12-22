@@ -20,7 +20,7 @@ enum NodeKindBits : std::uint64_t {
   kKindEspduTransform = 1ull << 3,
   kKindCollidable = 1ull << 4, // CollidableShape / CollidableOffset: no scale
   /// A write to it can change a tessellated pick mesh (geometry, geometric
-  /// property, NURBS control curve, NurbsTextureCoordinate, Contour2D,
+  /// property, NURBS control curve, NurbsTextureCoordinate, Contour2D, font style,
   /// GaussianSplats, volume data).
   kKindPickMeshSource = 1ull << 5,
   kKindBillboard = 1ull << 6,
