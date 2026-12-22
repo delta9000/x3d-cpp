@@ -94,6 +94,18 @@ TEST_CASE("intersect: ray against cone and cylinder") {
   }
 }
 
+// A bearing from 100 m away at a 5 cm shape: x = 0.03 meets radius 0.05 at
+// z = 0.04.
+TEST_CASE("intersect: a small shape far from the origin keeps its surface") {
+  const Ray far{{0.03f, 0, 100}, {0, 0, -1}};
+  const auto near = [](std::optional<float> t, float z) {
+    return t && std::fabs(100 - *t - z) < 2e-5f;
+  };
+  CHECK(near(raySphere(far, 0.05f), 0.04f));
+  CHECK(near(rayCylinder(far, 0.05f, 1.0f), 0.04f));
+  CHECK(near(rayCone(far, 0.1f, 1.0f), 0.04f)); // radius 0.05 halfway up
+}
+
 TEST_CASE("intersect: NaN in the ray or the box is a miss") {
   const float nan = std::nanf("");
   Aabb box = Aabb::fromCenterSize({0, 0, 0}, {2, 2, 2});

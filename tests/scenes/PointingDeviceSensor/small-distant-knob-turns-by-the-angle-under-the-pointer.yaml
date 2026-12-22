@@ -1,0 +1,27 @@
+title: A small CylinderSensor knob far from the viewer turns by the angle under the pointer
+component: PointingDeviceSensor
+spec: ["§20.4.1 CylinderSensor", "§20.2.2 Drag sensors"]
+covers: [CylinderSensor]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 100], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.03, 0, 100], direction: [0, 0, -1]}}
+  - {at: 0.4, button: up}
+expect:
+  - field: Knob.trackPoint_changed
+    at: 0.3
+    equals: "0.03 0 0.04"
+    tol: 1e-4
+    why: "§20.4.1: the press at (0, 0, 0.05) puts the virtual cylinder at radius 0.05, and the moved bearing at x = 0.03 meets it at z = 0.04 (3-4-5 triangle); the press point itself is a single-precision distance of 100, good to about 1e-5"
+  - field: Knob.rotation_changed
+    at: 0.3
+    equals: "0 1 0 0.6435011"
+    tol: 1e-4
+    as: rotation
+    why: "§20.4.1: the turn about +Y from the press point to the track point is atan2(0.03, 0.04) = 0.6435 rad"
+  - field: Knob.offset
+    at: 0.4
+    equals: 0.6435011
+    tol: 1e-4
+    why: "§20.2.2: autoOffset TRUE stores the last angle as offset on release"

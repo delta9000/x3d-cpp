@@ -12,6 +12,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Inline or a child list no longer removes and re-adds every placement. The
   delta sets `lightsChanged` alone; read each placement's light indices again
   then, as after a write to a light's `on` field.
+- Dragging or picking a small Sphere, Cone, Cylinder, CylinderSensor or
+  SphereSensor far from the viewer uses the exact surface point: the
+  intersection no longer loses the radius to single-precision rounding.
 - Native wgpu host: a fog edit and a scene with more than one layer no longer
   reload the whole scene on every frame. `cave::apply_delta` updates fog and
   each layer in place; `Apply::SnapshotRequired` now means a truncated delta

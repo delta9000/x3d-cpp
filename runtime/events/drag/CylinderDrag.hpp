@@ -22,7 +22,8 @@
 #ifndef X3D_RUNTIME_DRAG_CYLINDER_DRAG_HPP
 #define X3D_RUNTIME_DRAG_CYLINDER_DRAG_HPP
 
-#include "Mat4.hpp" // Mat4, SFVec3f, SFRotation
+#include "Intersect.hpp" // rayTube, firstAhead
+#include "Mat4.hpp"      // Mat4, SFVec3f, SFRotation
 #include "Ray.hpp"
 
 #include <algorithm>
@@ -109,24 +110,10 @@ cylinderDrag(const Mat4 &localFrame, const SFRotation &axisRotation,
     }
   } else {
     // Infinite cylinder x^2 + z^2 = r^2, r = refLen.
-    const float r = refLen;
-    const float a = D.x * D.x + D.z * D.z;
-    if (a > 1e-12f && r > 1e-9f) {
-      const float b = 2.0f * (O.x * D.x + O.z * D.z);
-      const float c = O.x * O.x + O.z * O.z - r * r;
-      const float disc = b * b - 4.0f * a * c;
-      if (disc >= 0.0f) {
-        const float sq = std::sqrt(disc);
-        const float t1 = (-b - sq) / (2.0f * a);
-        const float t2 = (-b + sq) / (2.0f * a);
-        // Smallest non-negative t.
-        float t = -1.0f;
-        if (t1 >= 0.0f) t = t1;
-        else if (t2 >= 0.0f) t = t2;
-        if (t >= 0.0f) {
-          Q = SFVec3f{O.x + t * D.x, O.y + t * D.y, O.z + t * D.z};
-          hit = true;
-        }
+    if (refLen > 1e-9f) {
+      if (const auto t = firstAhead(rayTube(Ray{O, D}, refLen))) {
+        Q = SFVec3f{float(O.x + *t * D.x), float(O.y + *t * D.y), float(O.z + *t * D.z)};
+        hit = true;
       }
     }
   }
