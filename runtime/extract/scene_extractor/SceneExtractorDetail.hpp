@@ -680,6 +680,17 @@ struct SceneExtractor::Impl {
     double radius = 0;
     std::size_t users = 0;
   };
+  // Bind-pose boxes of one skinned mesh, so visibility can bound a pose
+  // without skinning every vertex.
+  struct SkinBounds {
+    std::weak_ptr<const hanim::SkinBinding> binding;
+    std::weak_ptr<const MeshData> mesh;
+    std::vector<Aabb> joints; // the source vertices each joint influences
+    Aabb unweighted;          // source vertices no joint moves
+    Aabb unskinned;           // corners that keep the mesh position
+    std::vector<Aabb> displacements; // per binding displacer, over its offsets
+    bool usable = false;
+  };
   struct VisibilityPlacement {
     Aabb world;
     double pixels = 0;
@@ -704,6 +715,7 @@ struct SceneExtractor::Impl {
     std::vector<VisibilityBlock> blocks;
     std::unordered_map<RenderItemId, VisibilityPlacement> special;
     std::unordered_set<RenderItemId> particles, skins;
+    std::unordered_map<RenderItemId, SkinBounds> skinBounds;
     std::vector<std::size_t> dirtyBlocks;
     void invalidate(RenderItemId id);
     std::uint64_t generation = 0;
@@ -711,6 +723,9 @@ struct SceneExtractor::Impl {
   std::optional<VisibilityCache> visibilityCache_;
   VisibilityPlacement visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
                                           const RenderItem &item);
+  // A local box holding every position deformedMesh() can produce for the
+  // current pose; nullopt when only skinning the mesh can bound it.
+  std::optional<Aabb> posedBounds(RenderItemId id, const RenderItem &item);
   void prepareVisibility(const SceneExtractor &extractor);
 
   struct StoredItem : RenderItem {

@@ -62,7 +62,7 @@ the block. Later queries refresh added, transformed, remeshed
 and pose-changed placements, retire removed IDs and refit affected blocks.
 Material changes refresh shader and screen-size exceptions. Particle bounds
 refresh on the first query each tick, as do skin bounds if the query precedes
-the delta. A full snapshot clears the cache. All calls on one extractor, including const queries, belong to
+the delta. A skinned placement is bounded without skinning it: each joint's bind-pose box goes through its palette matrix (a blended vertex lies inside their union), grown by the Humanoid and Joint displacer offsets. The box can be looser than the deformed mesh, never tighter; a non-finite pose or bind value falls back to skinning. A full snapshot clears the cache. All calls on one extractor, including const queries, belong to
 the same thread. The query leaves
 the delta baseline intact. [ADR-0123](../../explanation/decisions/0123-placement-visibility.md)
 defines conservative expansion and the CAVE path.
