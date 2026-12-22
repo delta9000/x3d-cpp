@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- A perspective and a parallel projector, both casting shadows. The moving
+       box shadows the wall, and the last box does so from outside the view. -->
+  <Scene>
+    <Viewpoint position="0 0 6"/>
+    <NavigationInfo headlight="false"/>
+    <TextureProjector global="true" location="-2.5 0 5" direction="0.5 0 -1"
+                      fieldOfView="1.5" shadows="true">
+      <PixelTexture containerField="texture" image="2 2 3 0xff6000 0xffc000 0xffc000 0xff6000"/>
+    </TextureProjector>
+    <TextureProjectorParallel global="true" location="2.5 0 5" direction="-0.5 0 -1"
+                              fieldOfView="-4 -4 4 4" shadows="true" shadowIntensity="0.5">
+      <PixelTexture containerField="texture" image="1 1 3 0x0080ff"/>
+    </TextureProjectorParallel>
+    <Transform translation="0 0 -1">
+      <Shape><Appearance DEF="White"><Material/></Appearance><Box size="12 8 0.2"/></Shape>
+    </Transform>
+    <Transform DEF="Moving">
+      <Shape><Appearance USE="White"/><Box size="0.8 1.2 0.5"/></Shape>
+    </Transform>
+    <Transform translation="1.2 -1 1">
+      <Shape><Appearance><Material transparency="0.4"/></Appearance><Sphere radius="0.5"/></Shape>
+    </Transform>
+    <Transform translation="-2 0.5 5.5">
+      <Shape><Appearance USE="White"/><Box size="0.2 0.2 0.1"/></Shape>
+    </Transform>
+    <TimeSensor DEF="Clock" loop="true" cycleInterval="4"/>
+    <PositionInterpolator DEF="Path" key="0 1" keyValue="-1 0 1, 1 1 1"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+  </Scene>
+</X3D>

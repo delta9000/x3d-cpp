@@ -184,9 +184,18 @@ target, copies them to a float one for these passes and encodes the result,
 so it needs the float targets of exact mode. Live blended particles and
 capture consumers premultiply in the shader like kept surfaces.
 
-The whole scene still uses the full renderer for every eye when a texture
-projector casts shadows, when an EnvironmentLight samples a generated cube
-map, or when the first layer is not the active one.
+Kept surfaces also follow three things that change under them:
+
+| Case | What the target redoes | How often |
+|---|---|---|
+| A TextureProjector or TextureProjectorParallel with `shadows` | Transforms the first layer's `castShadow` triangles on the CPU and uploads them. The shader tests every one of them per fragment | Per eye |
+| An EnvironmentLight sampling a generated cube map | Projects the new images to irradiance and copies them into the specular atlas. The cube passes themselves see the light of the previous frame, as in the full renderer | When cube maps are drawn |
+| A first layer that is not the active one | Queries visibility for that layer's own camera, which every eye shares. The host cameras go to the active layer, which the full renderer draws | Once per room frame |
+
+The full renderer draws the whole scene when the first layer has an empty
+viewport, when the item table outgrows one storage buffer binding, or when the
+device lacks `Gpu::FEATURES` and the scene has more than one layer, a volume or
+splats.
 
 Both modes draw [shadow maps](../../explanation/decisions/0113-reference-shadow-maps.md)
 from the retained placements after applying transform updates. A caster
@@ -373,7 +382,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs eleven CAVE tests, including `draw_into_host_targets`
+The task also runs twelve CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
@@ -383,6 +392,13 @@ device draws over its kept surfaces and the other with the full renderer.
 splats, a RenderedTexture, a generated cube map, two layers and a shadowed
 SpotLight, and compares retained eyes with the full renderer: equal bytes in
 exact mode, the live bound in live mode.
+`dependent_cave_views` draws `tests/projectors.x3d` (two shadowed projectors),
+`tests/environment.x3d` (generated cube maps lighting the scene) and
+`tests/backdrop.x3d` (an orthographic first layer behind the active one). It
+compares four eyes over three frames with independent snapshots in both modes,
+checks that motion keeps the cache and that a new background rebuilds it
+without losing the cube images, and checks that the shadows and the light
+change the picture.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
 `retained_cave_views` requires exact

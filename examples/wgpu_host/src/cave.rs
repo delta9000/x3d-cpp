@@ -205,17 +205,19 @@ impl Visibility {
     }
 
     /// Query once after all devices have applied the same extraction. Supply
-    /// one replica and the union of the targets from every device.
+    /// one replica and the union of the targets from every device. A cache
+    /// whose first layer is not active finds what that layer shows itself.
     pub fn query<'a>(
         scene: &Scene,
         eyes: &[Eye],
         targets: impl IntoIterator<Item = &'a Target>,
     ) -> Result<Self> {
         let s = &scene.session;
-        let sizes = targets
+        let caches: Vec<_> = targets
             .into_iter()
             .filter_map(|t| t.cache.as_ref())
-            .flat_map(Cache::sizes);
+            .collect();
+        let sizes = caches.iter().flat_map(|c| c.sizes());
         let clips: Vec<_> = eyes.iter().map(|e| e.projection * e.view).collect();
         let mut masks = HashMap::new();
         for size in sizes {
@@ -227,7 +229,7 @@ impl Visibility {
                 entry.insert(chunks);
             }
         }
-        let casters = if masks.is_empty() {
+        let casters = if caches.is_empty() {
             HashMap::new()
         } else {
             scene.lights.positional_masks(s)?
@@ -336,12 +338,13 @@ fn rebuild(
     mode: Mode,
 ) -> Result<()> {
     for target in targets {
-        // A target with update NONE keeps its last captured image.
-        let captured = target.cache.take().map(Cache::take_captured);
-        target.cache = Cache::new(g, scene, images, mode, target.size, target.format)?;
-        if let (Some(cache), Some(captured)) = (&mut target.cache, captured) {
-            cache.keep_captured(captured);
+        // A target with update NONE keeps its last captured image, which an
+        // EnvironmentLight may sample.
+        let mut images = images.clone();
+        if let Some(cache) = target.cache.take() {
+            images.extend(cache.take_captured());
         }
+        target.cache = Cache::new(g, scene, &images, mode, target.size, target.format)?;
     }
     Ok(())
 }
@@ -413,18 +416,20 @@ pub fn apply_delta(
             if changed.contains(&id) || removed.contains(&id) {
                 continue;
             }
-            let item = scene
-                .items
-                .binary_search_by_key(&id, |it| it.id)
-                .ok()
-                .map(|i| &mut scene.items[i]);
-            match item.map(|it| &mut it.content) {
-                Some(Content::Surface(surface)) if surface.0.skin.is_some() => {
-                    surface.0.pose(g, &scene.session, id)?;
-                }
-                _ => {
-                    changed.insert(id);
-                }
+            if let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id)
+                && let Item {
+                    content: Content::Surface(surface),
+                    lo,
+                    hi,
+                    ..
+                } = &mut scene.items[i]
+                && surface.0.skin.is_some()
+            {
+                surface.0.pose(g, &scene.session, id)?;
+                let info = sized(|p, n| x3d_session_item_info(s, id, p, n))?;
+                (*lo, *hi) = (info.bounds.min.into(), info.bounds.max.into());
+            } else {
+                changed.insert(id);
             }
         }
         // Removals first: an addition in the same delta may reuse the ID.
@@ -601,15 +606,15 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     let session = Session::load_with_input(path, SIDE, SIDE, X3D_INTERACTION_ALL)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
     session.fit.set(false);
-    let view = Mat4::from_cols_array(&session.layer_camera(0)?.view);
+    let view = Mat4::from_cols_array(&session.layer_camera(session.active_layer()?)?.view);
     let room = bench_room(path, inverse(view));
     let head = tracked(room, 0.);
     track(&session, view, head)?;
     set_views(&session, &walls(room, head, &[SIDE; 12])?)?;
     let mut scene = session.tick(g, 0., false)?;
     ensure!(
-        scene.layers[0].data.active != 0 && scene.items.windows(2).all(|w| w[0].id < w[1].id),
-        "expected an active first layer and ordered items"
+        scene.items.windows(2).all(|w| w[0].id < w[1].id),
+        "expected ordered items"
     );
     let mut images = Captures::new();
     let mut targets = [Target {

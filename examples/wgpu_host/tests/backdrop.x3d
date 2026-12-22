@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- The second layer is active. The first keeps its own orthographic camera
+       in every eye, with shadows, a projector, a volume and particles. -->
+  <Scene>
+    <LayerSet activeLayer="2" order="1 2">
+      <Layer>
+        <OrthoViewpoint position="0 0 12" fieldOfView="-4 -4 4 4"/>
+        <NavigationInfo headlight="true"/>
+        <Background skyColor="0.1 0.2 0.3"/>
+        <DirectionalLight direction="-0.5 -0.5 -1" intensity="0.6" global="true" shadows="true"/>
+        <TextureProjector global="true" location="-3 0 6" direction="0.5 0 -1"
+                          fieldOfView="1.5" shadows="true">
+          <PixelTexture containerField="texture" image="1 1 3 0xff6000"/>
+        </TextureProjector>
+        <Transform translation="0 0 -3">
+          <Shape><Appearance><Material/></Appearance><Box size="7 7 0.1"/></Shape>
+        </Transform>
+        <Transform DEF="Moving">
+          <Shape><Appearance><Material diffuseColor="1 0.4 0.2"/></Appearance><Box/></Shape>
+        </Transform>
+        <Transform translation="1.5 1.5 0">
+          <Shape><Appearance><Material diffuseColor="0.2 0.9 0.4" transparency="0.5"/></Appearance>
+            <Sphere radius="0.7"/></Shape>
+        </Transform>
+        <Transform translation="1.5 -1.5 1">
+          <VolumeData>
+            <PixelTexture3D containerField="voxels" image="1 2 2 2 0 255 0 255 0 255 0 255"/>
+          </VolumeData>
+        </Transform>
+        <Transform translation="-1.5 1.5 0.5">
+          <ParticleSystem geometryType="QUAD" maxParticles="12" particleLifetime="2"
+                          particleSize="0.5 0.5">
+            <Appearance><Material diffuseColor="1 1 0.2" transparency="0.4"/></Appearance>
+            <PointEmitter direction="0.3 1 0.2" speed="0.6" mass="0"/>
+          </ParticleSystem>
+        </Transform>
+      </Layer>
+      <Layer>
+        <Viewpoint position="0 0 6"/>
+        <Transform translation="-1 -1 0" rotation="0 1 0 0.5">
+          <Shape><Appearance><Material diffuseColor="0.3 0.5 0.9"/></Appearance><Box/></Shape>
+        </Transform>
+      </Layer>
+    </LayerSet>
+    <TimeSensor DEF="Clock" loop="true" cycleInterval="4"/>
+    <PositionInterpolator DEF="Path" key="0 1" keyValue="-1.8 0 0, 1.2 0 0"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+  </Scene>
+</X3D>

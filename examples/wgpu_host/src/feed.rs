@@ -471,6 +471,15 @@ impl Session {
     pub fn layer_camera(&self, index: usize) -> Result<x3d_camera_data> {
         sized(|p, n| unsafe { x3d_session_layer_camera(self.raw, index, p, n) })
     }
+    /// Index of the layer that takes the host cameras.
+    pub fn active_layer(&self) -> Result<usize> {
+        for i in 0..unsafe { out(|p| x3d_session_layer_count(self.raw, p))? } {
+            if sized(|p, n| unsafe { x3d_session_layer_at(self.raw, i, p, n) })?.active != 0 {
+                return Ok(i);
+            }
+        }
+        anyhow::bail!("the scene has no active layer")
+    }
     pub fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
         let s = self.raw;
         unsafe {

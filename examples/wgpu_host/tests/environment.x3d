@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- An EnvironmentLight whose cube maps are drawn from the scene. The lit
+       shapes are in the cubes too, so each frame sees the previous light. -->
+  <Scene>
+    <Viewpoint position="0 0 6"/>
+    <NavigationInfo headlight="false"/>
+    <Background DEF="Sky" skyColor="0.1 0.3 0.6 0.4 0.5 0.7" skyAngle="1.57" groundColor="0.3 0.2 0.1"/>
+    <EnvironmentLight global="true">
+      <GeneratedCubeMapTexture containerField="diffuseTexture" update="ALWAYS" size="16"/>
+      <GeneratedCubeMapTexture containerField="specularTexture" update="ALWAYS" size="64"/>
+    </EnvironmentLight>
+    <Transform translation="-1.2 0 0">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.9 0.9 0.9" metallic="0.8" roughness="0.2"/></Appearance>
+        <Sphere/></Shape>
+    </Transform>
+    <Transform translation="1.2 0 0">
+      <Shape><Appearance><Material diffuseColor="0.6 0.6 0.6" specularColor="0.4 0.4 0.4"/></Appearance>
+        <Box/></Shape>
+    </Transform>
+    <Transform DEF="Moving">
+      <Shape><Appearance><Material diffuseColor="0 0 0" emissiveColor="1 0.3 0.1"/></Appearance>
+        <Box size="2 2 0.4"/></Shape>
+    </Transform>
+    <TimeSensor DEF="Clock" loop="true" cycleInterval="4"/>
+    <PositionInterpolator DEF="Path" key="0 1" keyValue="0 2 1, 0 -2 3"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
+  </Scene>
+</X3D>

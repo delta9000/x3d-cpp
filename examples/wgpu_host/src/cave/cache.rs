@@ -8,6 +8,9 @@
 // What cannot be kept is drawn by the full renderer over the kept surfaces,
 // sharing their depth: particles and consumers of captured images join the
 // back-to-front list, volumes and splats follow it, then the later layers.
+//
+// A first layer that is not active keeps its own camera in every eye. The host
+// cameras then belong to the full renderer's pass over a later layer.
 #[cfg(test)]
 use super::SIDE;
 use super::{Eye, Retained, Source, Times, Visibility, cpu};
@@ -232,6 +235,11 @@ pub struct Cache {
     illumination: Illumination,
     lights: Buffer,
     shadows: ShadowMaps,
+    // Casters of the shadowed projectors in the space of the current eye.
+    triangles: Buffer,
+    // An inactive first layer: its camera and masks for one room frame.
+    inactive: bool,
+    own: Option<(Visibility, Camera, Visibility)>,
     background: Option<Background>,
     quantize: Option<Quantize>,
     placements: Vec<Placement>,
@@ -284,18 +292,9 @@ impl Cache {
             r.valid() && width.max(height) <= g.device.limits().max_texture_dimension_2d,
             "invalid cache extent"
         );
-        // The full passes need float targets, and an EnvironmentLight would
-        // need its captured cube before this cache packs it.
+        // The full passes need float targets.
         let later_layers = s.layers.len() > 1;
-        let captured_light = capture_targets(s).iter().any(|&target| {
-            s.layers
-                .iter()
-                .any(|l| s.lights.uses(target, l.data.ordinal))
-        });
-        if layer.data.active == 0
-            || !s.lights.retainable()
-            || captured_light
-            || (later_layers && !g.device.features().contains(Gpu::FEATURES))
+        if (later_layers && !g.device.features().contains(Gpu::FEATURES))
             || !r.region(layer.data.viewport, false).valid()
         {
             return Ok(None);
@@ -375,6 +374,9 @@ impl Cache {
             illumination,
             lights,
             shadows: ShadowMaps::new(g),
+            triangles: g.empty.clone(),
+            inactive: layer.data.active == 0,
+            own: None,
             background,
             quantize: None,
             placements: Vec::with_capacity(s.items.len()),
@@ -447,7 +449,7 @@ impl Cache {
                 &uniform,
                 &self.lights,
                 &self.shadows.depth,
-                &g.empty,
+                &self.triangles,
             );
             self.frames.push(Viewport {
                 rect,
@@ -461,15 +463,30 @@ impl Cache {
             self.frames.len() - 1
         })
     }
-    /// Draws part of the scene with the full renderer, which takes `&Scene`.
+    // Bind the current illumination, shadow maps and casters to every frame.
+    fn bind_frames(&mut self, g: &Gpu, lights: &crate::lighting::Lights) {
+        for frame in &mut self.frames {
+            frame.camera.group = lights.frame(
+                g,
+                &self.illumination,
+                &frame.camera.uniform,
+                &self.lights,
+                &self.shadows.depth,
+                &self.triangles,
+            );
+        }
+    }
+    /// Draws part of the scene with the full renderer, which takes `&Scene`,
+    /// or needs the session for the camera of an inactive first layer.
     pub fn needs_scene(&self) -> bool {
-        self.later_layers || self.captures || !self.dynamic.is_empty() || !self.overlaid.is_empty()
+        self.later_layers
+            || self.captures
+            || self.inactive
+            || !self.dynamic.is_empty()
+            || !self.overlaid.is_empty()
     }
     pub(super) fn take_captured(self) -> Captures {
         self.captured
-    }
-    pub(super) fn keep_captured(&mut self, captured: Captures) {
-        self.captured.extend(captured);
     }
     pub fn insert(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
         // Capture targets and later layers belong to the full passes.
@@ -828,10 +845,71 @@ impl Cache {
 
     // Viewport sizes whose visibility the room must query for this cache.
     pub fn sizes(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.viewports().filter(|_| !self.inactive)
+    }
+    fn viewports(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
         self.frames
             .iter()
             .filter(|f| f.rect.valid())
             .map(|f| (f.rect.w, f.rect.h))
+    }
+
+    // The camera and visibility of an inactive first layer. Every eye of a
+    // room frame shares them.
+    fn own_view(&mut self, g: &Gpu, s: &Scene, room: &Visibility) -> Result<(Camera, Visibility)> {
+        if let Some((previous, camera, own)) = &self.own
+            && previous.same_frame(room)
+        {
+            return Ok((*camera, own.clone()));
+        }
+        let camera = s.own_camera(g, &s.layers[0], [self.full.w, self.full.h])?;
+        let mut masks = HashMap::new();
+        for (w, h) in self.viewports() {
+            if let std::collections::hash_map::Entry::Vacant(entry) = masks.entry((w, h)) {
+                let clip = camera.projection(Rect::full(w, h)) * camera.view;
+                entry.insert(vec![s.session.visibility(&[clip], w, h)?]);
+            }
+        }
+        let own = Visibility {
+            masks: masks.into(),
+            casters: room.casters.clone(),
+        };
+        self.own = Some((room.clone(), camera, own.clone()));
+        Ok((camera, own))
+    }
+
+    // Move the casters of the shadowed projectors into the space of this eye.
+    // The shader tests every triangle per fragment, so their number is small.
+    fn cast_projectors(
+        &mut self,
+        g: &Gpu,
+        s: Retained<'_>,
+        session: Option<&Session>,
+        view: Mat4,
+    ) -> Result<Option<f32>> {
+        if !s.lights.projector_shadows() {
+            return Ok(None);
+        }
+        let ordinal = s.layer.data.ordinal;
+        let items: Vec<_> = s
+            .items
+            .iter()
+            .filter(|it| it.info.render_target == 0 && it.info.layer == ordinal)
+            .collect();
+        let casters = s
+            .lights
+            .projector_triangles(g, session, &items, &items, view)?;
+        let Some((vertices, scale)) = casters else {
+            return Ok(None);
+        };
+        // The shader reads the whole binding, so its size is the count.
+        let bytes = bytemuck::cast_slice(&vertices);
+        if self.triangles.size() != bytes.len() as u64 {
+            self.triangles = g.writable(bytes.len() as u64, Usage::STORAGE);
+            self.bind_frames(g, s.lights);
+        }
+        write_buffer(g, &self.triangles, 0, bytes);
+        Ok(Some(scale))
     }
 
     // Use the complete placement set, before camera culling and grouping.
@@ -841,7 +919,7 @@ impl Cache {
         g: &Gpu,
         s: Retained<'_>,
         enc: &mut wgpu::CommandEncoder,
-        clip: Mat4,
+        clip: Option<Mat4>,
         visibility: &Visibility,
         extras: &[Draw],
     ) -> Result<()> {
@@ -876,21 +954,12 @@ impl Cache {
             enc,
             &self.illumination,
             &draws,
-            Some(clip),
+            clip,
             ShadowVisibility::Room(&visibility.casters),
             &mut self.shadows,
         )?;
         if depth != self.shadows.depth {
-            for frame in &mut self.frames {
-                frame.camera.group = s.lights.frame(
-                    g,
-                    &self.illumination,
-                    &frame.camera.uniform,
-                    &self.lights,
-                    &self.shadows.depth,
-                    &g.empty,
-                );
-            }
+            self.bind_frames(g, s.lights);
         }
         Ok(())
     }
@@ -954,8 +1023,21 @@ impl Cache {
             scene.is_some() || !mixed,
             "this cache draws part of the scene in full: pass &Scene"
         );
-        let (view, projection) = eye.camera();
+        let host = eye.camera();
         let layer = s.layer;
+        let mut camera = Camera::from(layer.camera);
+        camera.view = host.0;
+        camera.host_projection = Some(host.1);
+        camera.ortho = host.1.w_axis.w != 0.;
+        let own;
+        let (index, visibility) = match scene {
+            Some(scene) if self.inactive => {
+                (camera, own) = self.own_view(g, scene, visibility)?;
+                (0, &own)
+            }
+            _ => (index, visibility),
+        };
+        let view = camera.view;
         let region = self.full.region(layer.data.viewport, false);
         let mut enc = g.device.create_command_encoder(&Default::default());
         let shadowed = s.lights.casts_shadows();
@@ -972,14 +1054,19 @@ impl Cache {
             && new_frame
             && self.captures
         {
-            scene.draw_captures(
+            // Cube passes see the illumination of the previous images.
+            let cubes = scene.draw_captures(
                 g,
                 &mut enc,
                 &mut self.captured,
                 &self.illumination,
-                (view, projection),
+                host,
                 [w, h],
             )?;
+            if cubes && s.lights.samples_captures() {
+                self.illumination = s.lights.prepare(g, &mut enc, &self.captured)?;
+                self.bind_frames(g, s.lights);
+            }
         }
         // Particle meshes face this eye.
         let inv = inverse(view);
@@ -1056,12 +1143,15 @@ impl Cache {
             && (new_frame
                 || self.dirty
                 || !draws.is_empty()
-                || s.lights
-                    .shadow_lights()
-                    .any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL))
+                || (!self.inactive
+                    && s.lights
+                        .shadow_lights()
+                        .any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL)))
         {
-            self.draw_shadows(g, s, &mut enc, projection * view, visibility, &draws)?;
+            let clip = camera.host_projection.map(|p| p * view);
+            self.draw_shadows(g, s, &mut enc, clip, visibility, &draws)?;
         }
+        let inverse_scale = self.cast_projectors(g, s, scene.map(|s| &*s.session), view)?;
         let start = cpu();
         self.select(g, s, visibility, index / 16);
         // Volumes, splats and later layers are drawn into a float target.
@@ -1103,10 +1193,6 @@ impl Cache {
         }
         self.transparent
             .sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let mut camera = Camera::from(layer.camera);
-        camera.view = view;
-        camera.host_projection = Some(projection);
-        camera.ortho = projection.w_axis.w != 0.;
         let head = layer.headlight(camera, s.lights.head, false);
         let mut matrices = Vec::new();
         if !s.lights.list.is_empty() || head.is_some() {
@@ -1131,7 +1217,7 @@ impl Cache {
                 head.is_some(),
                 // Exact mode reproduces the CPU's column order in vs.
                 frame.triangles && self.mode == Mode::Exact,
-                None,
+                inverse_scale,
             );
             put(&mut data, SHADOW_OFF / 4, matrices.as_flattened());
             if bytemuck::cast_slice::<_, u8>(&eye.previous) != bytemuck::cast_slice(&data) {
@@ -1277,7 +1363,7 @@ impl Cache {
                 &mut enc,
                 &self.captured,
                 &self.illumination,
-                (view, projection),
+                host,
                 (float, depth_view),
                 times,
             )?;
@@ -2239,6 +2325,142 @@ fn mixed_cave_views() -> Result<()> {
         0,
         "Vulkan validation errors"
     );
+    Ok(())
+}
+
+// Shadowed projectors, an EnvironmentLight lit by drawn cube maps and a first
+// layer with its own camera keep their surfaces from frame to frame.
+#[test]
+#[ignore = "requires Vulkan"]
+fn dependent_cave_views() -> Result<()> {
+    let g = Gpu::new()?;
+    let side = 256;
+    for name in ["projectors", "environment", "backdrop"] {
+        let path = std::path::PathBuf::from(format!("tests/{name}.x3d"));
+        for mode in [Mode::Exact, Mode::Live] {
+            let open = || -> Result<std::rc::Rc<Session>> {
+                let session = Session::load(&path, side, side)?;
+                session.fit.set(false);
+                Ok(session)
+            };
+            let (session, reference) = (open()?, open()?);
+            let active = session.active_layer()?;
+            let room = inverse(Mat4::from_cols_array(&session.layer_camera(active)?.view));
+            let eyes = super::walls(room, super::tracked(room, 0.), &[side; 12])?;
+            super::set_views(&session, &eyes)?;
+            super::set_views(&reference, &eyes)?;
+            let mut scene = session.tick(&g, 0., false)?;
+            reference.tick(&g, 0., false)?;
+            let images = Captures::new();
+            let cache = Cache::new(&g, &scene, &images, mode, [side; 2], COLOR)?
+                .expect("expected retained surfaces");
+            assert_eq!(cache.needs_scene(), name != "projectors");
+            let items = cache.items.clone();
+            let mut targets = [super::Target {
+                size: [side; 2],
+                eyes: 0..12,
+                format: COLOR,
+                cache: Some(cache),
+            }];
+            // The full renderer redraws cube maps for every eye. Start each
+            // eye of a frame from the images of the previous frame.
+            let mut before = Captures::new();
+            let mut previous = Vec::new();
+            for t in [0.5, 1., 1.5] {
+                // A new background rebuilds the cache, which must keep the
+                // cube images its light samples.
+                let edit = name == "environment" && t == 1.5;
+                for s in [&session, &reference].into_iter().filter(|_| edit) {
+                    let color = [0.7f32, 0.2, 0.2];
+                    unsafe {
+                        let sky = out(|p| x3d_session_find_def(s.raw, c"Sky".as_ptr(), p))?;
+                        check(x3d_session_set_field(
+                            s.raw,
+                            sky,
+                            c"skyColor".as_ptr(),
+                            &x3d_value {
+                                type_: X3D_MFCOLOR,
+                                count: 1,
+                                data: color.as_ptr().cast(),
+                            },
+                        ))?;
+                    }
+                }
+                let head = super::tracked(room, t);
+                let eyes = super::walls(room, head, &[side; 12])?;
+                let visibility = super::frame(
+                    &g,
+                    &mut scene,
+                    &mut targets,
+                    &images,
+                    &eyes,
+                    head,
+                    t,
+                    mode,
+                    &mut Times::default(),
+                )?;
+                let c = targets[0].cache.as_mut().expect("lost the cache");
+                assert_eq!(c.items != items, edit, "{name} t={t}: rebuilt the cache");
+                super::set_views(&reference, &eyes)?;
+                let mut snapshot = reference.tick(&g, t, false)?;
+                snapshot.lights.head = scene.lights.head;
+                let mut after = Captures::new();
+                for e in [0, 1, 4, 6] {
+                    c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                    let actual = Scene::readback(
+                        &g,
+                        g.device.create_command_encoder(&Default::default()),
+                        c.outputs.as_ref().unwrap().0.texture(),
+                    )?;
+                    let camera = Some(eyes[e].camera());
+                    after = before.clone();
+                    let expected = snapshot.pixels(&g, side, side, 1, camera, &mut after, None)?;
+                    let differ = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
+                    let error = live_error(&actual, &expected, side as usize, 2);
+                    let label = format!("{name} {mode:?} t={t} eye={e}");
+                    println!(
+                        "{label} differing_bytes={differ} over={} foreground={}",
+                        error.over, error.foreground
+                    );
+                    if mode == Mode::Exact {
+                        assert_eq!(differ, 0, "{label}");
+                    } else {
+                        assert!(error.over * 500 <= error.foreground, "{label}");
+                    }
+                    if e != 0 {
+                        continue;
+                    }
+                    assert!(expected != previous, "{label}: nothing moved");
+                    // A shared failure to shadow or light would pass equality.
+                    let kept: Vec<_> = snapshot
+                        .items
+                        .iter_mut()
+                        .map(|it| (std::mem::take(&mut it.info.cast_shadow), it.env_range))
+                        .collect();
+                    if name == "environment" {
+                        snapshot
+                            .items
+                            .iter_mut()
+                            .for_each(|it| it.env_range = [0; 2]);
+                    }
+                    let plain =
+                        snapshot.pixels(&g, side, side, 1, camera, &mut before.clone(), None)?;
+                    for (it, (cast, env)) in snapshot.items.iter_mut().zip(kept) {
+                        (it.info.cast_shadow, it.env_range) = (cast, env);
+                    }
+                    let changed = expected
+                        .chunks_exact(3)
+                        .zip(plain.chunks_exact(3))
+                        .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 20))
+                        .count();
+                    assert!(changed > 100, "{label}: only {changed} pixels depend on it");
+                    previous = expected;
+                }
+                before = after;
+            }
+        }
+    }
+    assert_eq!(validation_errors(), 0, "Vulkan validation errors");
     Ok(())
 }
 
