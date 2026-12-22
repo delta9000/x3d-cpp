@@ -8,6 +8,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- `RenderDelta::replacement` and `x3d_render_changes.replacement` (C ABI minor 1)
+  say why a delta removed and re-added every placement, and `x3d_cave_bench`
+  counts the [reasons](docs/wiki/reference/subsystems/extract-deltas.md#replacement-reasons).
 - C ABI minor 8 covers what a tracked-room host had to take from the C++
   runtime: `x3d_session_submit_room_frame` and `x3d_session_room_diagnostics`
   feed and check the [room and device

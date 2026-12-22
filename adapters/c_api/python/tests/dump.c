@@ -38,9 +38,10 @@ static void dump(x3d_delta *delta)
     ids("updated_skin_pose", changes.updated_skin_pose);
     ids("updated_material", changes.updated_material);
     printf("\"camera_changed\":%s,\"background_changed\":%s,\"fog_changed\":%s,"
-           "\"lights_changed\":%s,\"truncated\":%s}\n", boolean(changes.camera_changed),
+           "\"lights_changed\":%s,\"truncated\":%s,\"replacement\":%u}\n", boolean(changes.camera_changed),
            boolean(changes.background_changed), boolean(changes.fog_changed),
-           boolean(changes.lights_changed), boolean(changes.truncated));
+           boolean(changes.lights_changed), boolean(changes.truncated),
+           (unsigned)changes.replacement);
     x3d_delta_free(delta);
 }
 

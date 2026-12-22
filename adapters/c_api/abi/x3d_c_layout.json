@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 0,
+ "minor": 1,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -611,7 +611,7 @@
   },
   "x3d_render_changes": {
    "growth": "size_argument",
-   "size": 104,
+   "size": 112,
    "align": 8,
    "members": [
     [
@@ -657,6 +657,10 @@
     [
      "truncated",
      100
+    ],
+    [
+     "replacement",
+     104
     ]
    ]
   },

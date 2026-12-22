@@ -743,3 +743,25 @@ TEST_CASE("snapshot: a TransformSensor's targetObject is not drawn again") {
   REQUIRE(d.added.size() == 1);
   CHECK(s->extractor().item(d.added.front()).path.front() == defOf(*s, "M"));
 }
+
+TEST_CASE("delta contract: a replacement names its reason") {
+  auto s = sessionOf("<Transform DEF='T'><Shape><Box/></Shape></Transform><Group DEF='G'/>");
+  CHECK_FALSE(s->delta().replacement); // the first delta is a baseline
+  int now = 0;
+  const auto after = [&](auto &&edit) {
+    edit();
+    s->tick(++now);
+    return s->delta().replacement;
+  };
+  CHECK_FALSE(after([&] { write(*s, "T", "translation", SFVec3f{1, 0, 0}); }));
+  CHECK(after([&] { write(*s, "T", "scale", SFVec3f{0, 1, 1}); }) == ReplacementReason::ZeroScale);
+  CHECK(after([&] { write(*s, "T", "scale", SFVec3f{1, 1, 1}); }) == ReplacementReason::ZeroScale);
+  CHECK(after([&] { writeChildren(*s, "G", "<Shape><Sphere/></Shape>"); }) == ReplacementReason::NodeEdit);
+  CHECK(after([&] {
+    write(*s, "T", "translation", SFVec3f{2, 0, 0});
+    s->tick(++now); // never read
+  }) == ReplacementReason::MissedTick);
+  CHECK_FALSE(after([] {}));
+  for (std::size_t i = 0; i < kReplacementReasonCount; ++i)
+    CHECK(std::string(replacementReasonName(static_cast<ReplacementReason>(i))) != "unknown");
+}

@@ -432,6 +432,7 @@ int x3d_c_test_runtime(void)
             changes.updated_material.count == 0 && changes.updated_skin_pose.count == 0);
     CHECK_C(!changes.camera_changed && !changes.background_changed &&
             !changes.fog_changed && !changes.lights_changed);
+    CHECK_C(changes.replacement == X3D_REPLACEMENT_NONE);
     OK(x3d_session_destroy(session));
     OK(x3d_delta_view(snapshot, &changes, sizeof changes));
     CHECK_C(changes.added.count == 1 && changes.added.data[0] == item);

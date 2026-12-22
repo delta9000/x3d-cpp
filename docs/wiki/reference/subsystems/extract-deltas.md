@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-16
+updated: 2026-12-22
 related:
   - extract.md
   - ../native-host-contract.md
@@ -177,6 +177,26 @@ walk under [View-dependent placements](#view-dependent-placements). Design:
   reattachment of a removed path, last-writer-only USE-group placement
   rebuilding, and walking raw path pointers after a removed subtree has
   already been destroyed.
+
+#### Replacement reasons
+
+`RenderDelta::replacement` holds the `ReplacementReason` of a replacement delta
+and is empty otherwise, including for the first delta. C hosts read
+`x3d_render_changes.replacement`. `x3d_cave_bench` counts the
+[reasons](../../how-to/measure-tick-phases.md#with-the-cave-benchmark) over a run.
+
+| Reason | Cause |
+|---|---|
+| `ViewChange` | `delta()` was asked for another view than the last one. |
+| `MissedTick` | A tick that changed the scene was cleared before any delta read it. |
+| `NodeEdit` | An SFNode or MFNode write, a `visible` change or a `LayerSet.order` edit. |
+| `StructureEdit` | An Inline, append or other topology change that fails a [scoped check](#scoped-structural-deltas). |
+| `DescriptorSource` | A source of a clip plane, LocalFog, shadow flag or humanoid configuration changed. |
+| `ZeroScale` | A Transform's scale became zero or stopped being zero. |
+| `SelectionWithEdit` | A Switch or LOD choice changed in the same tick as a structural edit. |
+| `ViewScopedFrame` | A clip plane or LocalFog below a Billboard moved with the viewer. |
+| `LayoutClip` | A `LayoutLayer`'s rectangle changed. |
+| `VisibilityHint` | A placement's `visibilityLimit` hint changed. |
 
 `fullSnapshot()` called directly is also authoritative replacement, but returns
 only `added`. The caller clears its previous state. For repeated pulls within a tick, see

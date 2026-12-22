@@ -227,6 +227,7 @@ int main(int argc, char **argv) {
     Stats volumes, visibility, caveFrame;
     Stats poseUs, tick, deltaMs, frame, pickMs, phaseCascade, phaseXform, phaseBounds, phasePost;
     std::size_t added = 0, removed = 0, xformUpd = 0, geomUpd = 0, matUpd = 0, picks = 0, hits = 0;
+    std::array<std::size_t, rt::extract::kReplacementReasonCount> replacements{};
     const int pushesPerFrame = std::max(1, int(std::lround(o.trackerHz / o.frameHz)));
     const int total = o.frames + o.warmup;
     for (int f = 1; f <= total; ++f) {
@@ -314,6 +315,7 @@ int main(int argc, char **argv) {
       added += d.added.size(); removed += d.removed.size();
       xformUpd += d.updatedTransform.size(); geomUpd += d.updatedGeometry.size();
       matUpd += d.updatedMaterial.size();
+      if (d.replacement) ++replacements[static_cast<std::size_t>(*d.replacement)];
     }
     const double budget = 1000.0 / o.frameHz;
     std::printf("{\"file\":\"%s\",\"frames\":%d,\"hz\":%.1f,\"tracker_hz\":%.1f,\"walk_m\":%.2f,\n"
@@ -331,9 +333,16 @@ int main(int argc, char **argv) {
     std::printf(" \"phases_ms\":{\"systems_cascade\":%s,\"post_cascade\":%s,\"transforms\":%s,\"bounds\":%s},\n",
                 phaseCascade.json().c_str(), phasePost.json().c_str(), phaseXform.json().c_str(),
                 phaseBounds.json().c_str());
+    std::string replacementCounts;
+    for (std::size_t i = 0; i < replacements.size(); ++i) {
+      if (!replacements[i]) continue;
+      const auto reason = static_cast<rt::extract::ReplacementReason>(i);
+      replacementCounts += (replacementCounts.empty() ? "\"" : ",\"") +
+          std::string(rt::extract::replacementReasonName(reason)) + "\":" + std::to_string(replacements[i]);
+    }
     std::printf(" \"delta_totals\":{\"added\":%zu,\"removed\":%zu,\"transform\":%zu,\"geometry\":%zu,"
-                "\"material\":%zu},\"pick_hits\":%zu,\"picks\":%zu,\"rss_end_mb\":%.1f}\n",
-                added, removed, xformUpd, geomUpd, matUpd, hits, picks, peakRssKb() / 1024.0);
+                "\"material\":%zu},\n \"replacements\":{%s},\"pick_hits\":%zu,\"picks\":%zu,\"rss_end_mb\":%.1f}\n",
+                added, removed, xformUpd, geomUpd, matUpd, replacementCounts.c_str(), hits, picks, peakRssKb() / 1024.0);
   } catch (const std::exception &e) {
     std::cerr << "error: " << e.what() << '\n';
     return 1;

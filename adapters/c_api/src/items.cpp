@@ -146,6 +146,15 @@ x3d_topology topology(sdk::Topology value) {
   throw Error{X3D_ERR_INTERNAL, "unknown mesh topology"};
 }
 
+using ReplacementReason = x3d::runtime::extract::ReplacementReason;
+static_assert(X3D_REPLACEMENT_VIEW_CHANGE == static_cast<int>(ReplacementReason::ViewChange) + 1);
+static_assert(X3D_REPLACEMENT_VISIBILITY_HINT == static_cast<int>(ReplacementReason::VisibilityHint) + 1);
+static_assert(X3D_REPLACEMENT_VISIBILITY_HINT == x3d::runtime::extract::kReplacementReasonCount);
+
+std::uint32_t replacementOf(std::optional<ReplacementReason> reason) {
+  return reason ? static_cast<std::uint32_t>(*reason) + 1 : 0;
+}
+
 } // namespace
 
 extern "C" {
@@ -164,7 +173,8 @@ x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *out, size_
     auto ids = [](const auto &v) -> x3d_item_ids { return {v.data(), v.size()}; };
     result = {ids(d.added), ids(d.removed), ids(d.updatedTransform), ids(d.updatedGeometry),
               ids(d.updatedSkinPose), ids(d.updatedMaterial),
-              d.cameraChanged, d.backgroundChanged, d.fogChanged, d.lightsChanged, d.truncated};
+              d.cameraChanged, d.backgroundChanged, d.fogChanged, d.lightsChanged, d.truncated,
+              replacementOf(d.replacement)};
   });
 }
 

@@ -19,6 +19,22 @@
 
 namespace x3d::runtime::extract {
 
+const char *replacementReasonName(ReplacementReason reason) {
+  switch (reason) {
+  case ReplacementReason::ViewChange: return "view_change";
+  case ReplacementReason::MissedTick: return "missed_tick";
+  case ReplacementReason::NodeEdit: return "node_edit";
+  case ReplacementReason::StructureEdit: return "structure_edit";
+  case ReplacementReason::DescriptorSource: return "descriptor_source";
+  case ReplacementReason::ZeroScale: return "zero_scale";
+  case ReplacementReason::SelectionWithEdit: return "selection_with_edit";
+  case ReplacementReason::ViewScopedFrame: return "view_scoped_frame";
+  case ReplacementReason::LayoutClip: return "layout_clip";
+  case ReplacementReason::VisibilityHint: return "visibility_hint";
+  }
+  return "unknown";
+}
+
 void SceneExtractor::invalidateGlyphs(GlyphAtlasId atlas) {
   ++impl_->glyphAtlasRevisions_[atlas];
   impl_->invalidatedGlyphAtlases_.insert(atlas);
@@ -158,13 +174,13 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   const ViewScope view(*this);
   // No baseline yet — a full snapshot is the baseline (see contract above).
   if (!snapped_) return fullSnapshot();
-  if (replaceView) return replacementSnapshot();
+  if (replaceView) return replacementSnapshot(ReplacementReason::ViewChange);
 
   const auto revision = ctx_.sceneTopologyRevision();
   const bool structural = topologyRevision_ != revision;
   const std::uint64_t gen = ctx_.tickGeneration();
   if (gen == lastDeltaGen_) {
-    if (structural) return replacementSnapshot();
+    if (structural) return replacementSnapshot(ReplacementReason::StructureEdit);
     RenderDelta delta;
     if (invalidatedGlyphAtlases_.empty() && !textInvalidated_) return delta;
     std::unordered_map<const X3DNode *, GeometryChange> changes;
@@ -179,7 +195,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // The dirty set covers only the latest tick. When a tick this extractor
   // never read had changes, they are gone: replace the baseline so the
   // published state and the extractor's own records are current again.
-  if (ctx_.droppedDirtyGeneration() > lastDeltaGen_) return replacementSnapshot();
+  if (ctx_.droppedDirtyGeneration() > lastDeltaGen_) return replacementSnapshot(ReplacementReason::MissedTick);
 
   // A node-reference change can invalidate stored paths and
   // reverse dependencies, including pointers to already-destroyed nodes.
@@ -192,11 +208,11 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     if ((f & DirtyChildren) &&
         (!structural || !ctx_.placementEdit_.firstChild ||
          n != ctx_.placementEdit_.parents.front() || (f & DirtyField)))
-      return replacementSnapshot();
+      return replacementSnapshot(ReplacementReason::NodeEdit);
     dirtyFlags_.push_back(f);
   }
   RenderDelta delta;
-  if (structural && !refreshStructureScoped(delta)) return replacementSnapshot();
+  if (structural && !refreshStructureScoped(delta)) return replacementSnapshot(ReplacementReason::StructureEdit);
   // Check descriptor changes and zero-scale transitions (§10.4.4) before
   // consuming the baseline. These require a replacement snapshot.
   LocalXfCache &localXf = deltaLocalXf_;
@@ -205,10 +221,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     const auto &source = deltaSources_[i];
     const auto *n = nodes[i];
     const unsigned f = dirtyFlags_[i];
-    if (f & source.replacementFlags) return replacementSnapshot();
+    if (f & source.replacementFlags) return replacementSnapshot(ReplacementReason::DescriptorSource);
     if (f & DirtyLocalTransform) {
       const bool zero = source.plain ? hasZeroScale(*source.plain) : zeroScale(n);
-      if (zero != zeroScaled_.contains(n)) return replacementSnapshot();
+      if (zero != zeroScaled_.contains(n)) return replacementSnapshot(ReplacementReason::ZeroScale);
     }
     if ((f & (DirtyLocalTransform | DirtyField)) && source.localFrame) lodFrames_.clear();
     if (!localXf.empty() && (f & (DirtyLocalTransform | DirtyField))) {
@@ -241,20 +257,20 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     if (selected != previous.child) changedSelections.push_back(path);
   }
   const bool selectionChanged = !changedSelections.empty();
-  if (selectionChanged && structural) return replacementSnapshot();
+  if (selectionChanged && structural) return replacementSnapshot(ReplacementReason::SelectionWithEdit);
 
   // Clip planes and local fog below a Billboard depend on the eye/up, which
   // need not dirty any scene node. Per-item transform updates cannot publish
   // changes to a world-plane equation or a fog distance frame.
   for (const auto &[path, previous] : viewScopedFrames_)
     if (worldAlongPath(path, localXf).m != previous.m)
-      return replacementSnapshot();
+      return replacementSnapshot(ReplacementReason::ViewScopedFrame);
 
   // A LayoutLayer's clip rectangle follows its Layout fields and, for PIXEL
   // units, the surface size; RenderItem.clip has no narrow update channel.
   for (const auto &[path, recorded] : layoutClips_)
     if (!(layoutLayerClip(*path.back(), recorded.region) == recorded.clip))
-      return replacementSnapshot();
+      return replacementSnapshot(ReplacementReason::LayoutClip);
 
   // This optional item descriptor has no narrow RenderDelta update channel.
   // Check current values before consuming the baseline: only an actual hint
@@ -263,7 +279,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   LocalXfCache visibilityFrames;
   if (structural) visibilityWatch_.valid = false;
   if (visibilityHintsChanged(visibility, visibilityFrames))
-    return replacementSnapshot();
+    return replacementSnapshot(ReplacementReason::VisibilityHint);
   visibility_ = visibility;
 
   lastDeltaGen_ = gen;
@@ -526,7 +542,7 @@ void SceneExtractor::Impl::updateLiveGeometry(const RenderDelta &delta) {
   }
 }
 
-RenderDelta SceneExtractor::Impl::replacementSnapshot() {
+RenderDelta SceneExtractor::Impl::replacementSnapshot(ReplacementReason reason) {
   const auto oldIds = liveIds_;
   const auto oldLights = publishedLights_;
   const auto oldCamera = deltaCamera_;
@@ -544,6 +560,7 @@ RenderDelta SceneExtractor::Impl::replacementSnapshot() {
   changed.backgroundChanged = oldBackgroundRevision != deltaBackgroundRevision_;
   changed.removed.assign(oldIds.begin(), oldIds.end());
   std::sort(changed.removed.begin(), changed.removed.end());
+  changed.replacement = reason;
   return changed;
 }
 

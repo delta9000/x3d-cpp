@@ -182,7 +182,7 @@ struct SceneExtractor::Impl {
   // An LOD the geometry walk also selects is compared by selectionPlacements_.
   void dropCoveredLightSelections();
 
-  RenderDelta replacementSnapshot();
+  RenderDelta replacementSnapshot(ReplacementReason reason);
 
   using DepMap = std::unordered_map<const X3DNode *, std::vector<RenderItemId>>;
   struct GeometryChange {
