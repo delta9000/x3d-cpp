@@ -2,7 +2,7 @@
 title: Browser viewer
 summary: The C ABI compiled to WebAssembly, its page-script API, the playground and lesson format, 3D Tiles in the page, and Scripts on QuickJS or the page's engine.
 tags: [reference, examples, wasm, c-api]
-updated: 2026-12-16
+updated: 2026-12-22
 related:
   - index.md
   - webgpu.md
@@ -28,7 +28,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tiles_frame.test.mjs` checks `tilesetFrame`; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tiles_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |

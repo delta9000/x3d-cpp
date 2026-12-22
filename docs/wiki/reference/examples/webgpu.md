@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: The browser renderer of the render feed, its view options, what it draws as the CPU rasterizer does, and the pixel-model and scene-suite gates that compare it with that reference.
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - web.md
   - cpu-raster.md
