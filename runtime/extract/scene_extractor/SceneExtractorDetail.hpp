@@ -10,6 +10,7 @@
 #include "LODSelection.hpp"
 #include "MeshBoxes.hpp"
 #include "PlacementTraversal.hpp"
+#include "PlacementVisibility.hpp"
 #include "PublishedViewState.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
@@ -34,8 +35,6 @@ namespace x3d::runtime::extract {
 
 struct TextureCoordinateBake;
 class LocalFogSystem;
-
-struct Frustum;
 
 struct SceneExtractor::Impl {
   Impl(const X3DExecutionContext &ctx, const Scene &scene, MeshBuildOptions &&meshOptions,
@@ -596,61 +595,7 @@ struct SceneExtractor::Impl {
 
   MeshBoxes meshBoxes_;
 
-  // Populated only by visibility queries. Weak owners distinguish address
-  // reuse without retaining retired vertex buffers across extractions.
-  struct VisibilityMesh {
-    std::weak_ptr<const MeshData> owner;
-    Aabb local;
-    double radius = 0;
-    std::size_t users = 0;
-  };
-  // Bind-pose boxes of one skinned mesh, so visibility can bound a pose
-  // without skinning every vertex.
-  struct SkinBounds {
-    std::weak_ptr<const hanim::SkinBinding> binding;
-    std::weak_ptr<const MeshData> mesh;
-    std::vector<Aabb> joints; // the source vertices each joint influences
-    Aabb unweighted;          // source vertices no joint moves
-    Aabb unskinned;           // corners that keep the mesh position
-    std::vector<Aabb> displacements; // per binding displacer, over its offsets
-    bool usable = false;
-  };
-  struct VisibilityPlacement {
-    Aabb world;
-    double pixels = 0;
-    std::optional<double> splatRadius;
-  };
-  struct VisibilityBlock {
-    static constexpr unsigned size = 16;
-    using Axis = std::array<double, size>;
-    std::array<Axis, 3> low{}, high{}, extent{};
-    std::array<const MeshData *, size> meshes{};
-    // Keep ordinary bounds contiguous for animated placements. Compare
-    // ownership as well as address in case a retired mesh was replaced.
-    std::array<std::weak_ptr<const MeshData>, size> owners{};
-    std::array<Aabb, size> local{};
-    unsigned active = 0, dirty = 0;
-    Aabb bounds;
-    void refit();
-    void query(const Frustum &frustum, unsigned bit, std::uint16_t *masks) const;
-  };
-  struct VisibilityCache {
-    std::unordered_map<const MeshData *, VisibilityMesh> meshes;
-    std::vector<VisibilityBlock> blocks;
-    std::unordered_map<RenderItemId, VisibilityPlacement> special;
-    std::unordered_set<RenderItemId> particles, skins;
-    std::unordered_map<RenderItemId, SkinBounds> skinBounds;
-    std::vector<std::size_t> dirtyBlocks;
-    void invalidate(RenderItemId id);
-    std::uint64_t generation = 0;
-  };
-  std::optional<VisibilityCache> visibilityCache_;
-  VisibilityPlacement visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
-                                          const RenderItem &item);
-  // A local box holding every position deformedMesh() can produce for the
-  // current pose; nullopt when only skinning the mesh can bound it.
-  std::optional<Aabb> posedBounds(RenderItemId id, const RenderItem &item);
-  void prepareVisibility(const SceneExtractor &extractor);
+  PlacementVisibility placementVisibility_;
 
   struct StoredItem : RenderItem {
     std::shared_ptr<MeshPublication> publication;

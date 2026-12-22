@@ -94,6 +94,7 @@ For eligibility and what a replacement delta resets, see
 | `runtime/extract/scene_extractor/BaseUrls.hpp`, `runtime/extract/BaseUrls.cpp` | The base URL each node's relative asset references resolve against |
 | `runtime/extract/scene_extractor/SceneTextures.hpp`, `runtime/extract/SceneTextures.cpp` | The host's texture resolvers, decoded surfaces, `autoRefresh` retirement and pending load reports |
 | `runtime/extract/scene_extractor/MeshBoxes.hpp`, `runtime/extract/MeshBoxes.cpp` | Local boxes of shared meshes for `localBounds()` and `sceneWorldBounds()` |
+| `runtime/extract/scene_extractor/PlacementVisibility.hpp`, `runtime/extract/PlacementVisibility.cpp` | World bounds and batched frustum tests behind `visiblePlacements()` |
 | `runtime/extract/RenderPlacement.hpp` | The per-path `RenderItem` and scope queries for lights and projectors |
 | `runtime/extract/MeshBuilder.cpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types, and the point mesh of a GaussianSplats node |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
