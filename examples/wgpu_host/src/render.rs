@@ -318,13 +318,17 @@ impl View<'_> {
 
         let splat_items = splats.len();
         let splats = Batch::new(g, enc, &splats, view)?;
-        let (triangles, scale) = lights.projector_triangles(
+        let casters = lights.projector_triangles(
             g,
-            &self.scene.session,
+            Some(&self.scene.session),
             &self.items,
             self.bounds_items.unwrap_or(&self.items),
             view,
         )?;
+        let (triangles, scale) = match &casters {
+            Some((vertices, scale)) => (g.storage(vertices), Some(*scale)),
+            None => (g.empty.clone(), None),
+        };
         let shadows = lights.shadows(
             g,
             enc,
@@ -534,6 +538,12 @@ impl Scene {
         }))
     }
 
+    /// The camera of a layer that is not active, which no host eye replaces.
+    pub(crate) fn own_camera(&self, g: &Gpu, layer: &Layer, size: [u32; 2]) -> Result<Camera> {
+        let view = self.layer_view(g, layer, size, 1, None)?;
+        Ok(view.context("the layer has an empty viewport")?.camera)
+    }
+
     // Draw the RenderedTexture and generated cube targets into `images`.
     // True when cube maps were drawn, which EnvironmentLights may sample.
     fn captures_into(
@@ -628,6 +638,7 @@ impl Scene {
     }
 
     /// RenderedTexture and cube passes of one host eye, for retained drawing.
+    /// True when cube maps were drawn.
     pub(crate) fn draw_captures(
         &self,
         g: &Gpu,
@@ -636,13 +647,12 @@ impl Scene {
         illum: &Illumination,
         host: (Mat4, Mat4),
         size: [u32; 2],
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut layers = Vec::new();
         for layer in &self.layers {
             layers.extend(self.layer_view(g, layer, size, 1, Some(host))?);
         }
-        self.captures_into(g, enc, images, illum, &layers)?;
-        Ok(())
+        self.captures_into(g, enc, images, illum, &layers)
     }
 
     /// Finish a retained eye: the first layer's volumes and splats over its

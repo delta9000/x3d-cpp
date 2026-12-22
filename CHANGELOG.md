@@ -19,6 +19,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   testing each one. Over a 1000 by 1000 ElevationGrid a downward pick takes
   about 4 µs and a WALK step about 10 µs, down from 360 ms for the step. The
   first pick after the grid changes tessellates it, in about 240 ms.
+- Native wgpu host: the CAVE path keeps its surfaces when a texture projector
+  casts shadows, when an EnvironmentLight samples a generated cube map and when
+  the first layer is not the active one. It drew the whole scene again for every
+  eye. For an inactive first layer of 1,600 shapes, twelve eyes take 8.5 ms of
+  CPU time per frame, down from 1.3 s.
 
 ### Fixed
 

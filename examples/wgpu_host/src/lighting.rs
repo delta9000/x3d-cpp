@@ -6,7 +6,7 @@ use crate::{
     images::*,
     material::{Captures, wrap},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
 use wgpu::{
     BindGroup, BindingResource::TextureView as Tex, Buffer, BufferUsages as Usage, CommandEncoder,
@@ -158,6 +158,11 @@ struct Projector {
     rect: [f32; 4],
     sampler: [u32; 3],
     border: [f32; 4],
+}
+impl Projector {
+    fn casts_shadows(&self) -> bool {
+        self.data.shadows != 0 && self.data.shadow_intensity > 0.
+    }
 }
 #[derive(Default)]
 struct CubeRef {
@@ -495,21 +500,21 @@ impl Lights {
         }
         Ok(Illumination { env, specular })
     }
+    /// Eye-space casters of the shadowed projectors and their scale. None when
+    /// no projector shadow can reach an item. Volumes need the session.
     pub fn projector_triangles(
         &self,
         g: &Gpu,
-        session: &Session,
+        session: Option<&Session>,
         items: &[&Item],
         bounds: &[&Item],
         view: Mat4,
-    ) -> Result<(Buffer, Option<f32>)> {
+    ) -> Result<Option<(Vec<[f32; 4]>, f32)>> {
         let active = self.projectors.iter().enumerate().any(|(i, p)| {
-            p.data.shadows != 0
-                && p.data.shadow_intensity > 0.
-                && items.iter().any(|it| it.projectors & (1 << i) != 0)
+            p.casts_shadows() && items.iter().any(|it| it.projectors & (1 << i) != 0)
         });
         if !active {
-            return Ok((g.empty.clone(), None));
+            return Ok(None);
         }
 
         // Bounds include cube users excluded from a capture face.
@@ -548,6 +553,7 @@ impl Lights {
             let mesh = match &it.content {
                 Content::Surface(surface) => &surface.0,
                 Content::Volume(_) => {
+                    let session = session.context("a volume caster needs the session")?;
                     volume = crate::mesh::Mesh::read(g, session, it.id, None)?;
                     &volume
                 }
@@ -567,10 +573,7 @@ impl Lights {
                 vertices.push((mv.transform_point3(p) * scale).extend(0.).to_array());
             }
         }
-        if vertices.is_empty() {
-            return Ok((g.empty.clone(), None));
-        }
-        Ok((g.storage(&vertices), Some(scale)))
+        Ok((!vertices.is_empty()).then_some((vertices, scale)))
     }
     // An item's packed light offset stays valid while its scoped light list,
     // layer and target are unchanged. Projector masks and EnvironmentLight
@@ -581,10 +584,14 @@ impl Lights {
     pub fn scoped(&self) -> bool {
         !self.list.is_empty() || !self.projectors.is_empty() || !self.env.is_empty()
     }
-    pub fn retainable(&self) -> bool {
-        self.projectors
+    pub(crate) fn projector_shadows(&self) -> bool {
+        self.projectors.iter().any(Projector::casts_shadows)
+    }
+    /// An EnvironmentLight samples a cube map the scene draws.
+    pub(crate) fn samples_captures(&self) -> bool {
+        self.env
             .iter()
-            .all(|p| p.data.shadows == 0 || p.data.shadow_intensity <= 0.)
+            .any(|l| l.diffuse.target != 0 || l.specular.target != 0)
     }
     pub(crate) fn shadow_lights(&self) -> impl Iterator<Item = (usize, &x3d_light_data)> {
         self.list
@@ -654,8 +661,7 @@ impl Lights {
             uint(&mut f, o + 39, &[parallel as _]);
             put(&mut f, o + 40, &p.border);
             put(&mut f, o + 44, &[t.near_distance, t.far_distance]);
-            if let Some(scale) = inverse_scale.filter(|_| t.shadows != 0 && t.shadow_intensity > 0.)
-            {
+            if let Some(scale) = inverse_scale.filter(|_| p.casts_shadows()) {
                 put(&mut f, o + 46, &[t.shadow_intensity.min(1.), scale]);
             }
             put(
