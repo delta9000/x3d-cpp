@@ -35,8 +35,8 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | File | Role |
 |---|---|
 | `web/x3d-webgpu.js` | Entry point exporting `requestDevice`, `X3DWebGPUView` and `renderToPixels` |
-| `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes and frame drawing |
-| `shaders/*.wgsl`, `shaders/modules.json` | The WGSL. `modules.json` maps each shader module to the files it joins, so a variant (MSAA, splat LOD) swaps one small file |
+| `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, instanced batches (`batches.js`) and frame drawing |
+| `shaders/*.wgsl`, `shaders/modules.json` | The WGSL. `modules.json` maps each shader module to the files it joins, so a variant (MSAA, splat LOD) swaps one small file. An entry with `replace` also substitutes text in the joined source: `surface-instanced` is `surface` reading its item from a storage array |
 | `gen_shaders.py` | Joins the files into `webgpu/shaders.js` for the site, or one `.wgsl` per module for the native host. A `.wgsl` file in no module is an error |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
@@ -80,8 +80,44 @@ steps up.
 | Volume voxel atlas | The voxels and tables are unchanged, so a style change uploads only the style tables |
 | Background panorama and projector atlases | Their images are unchanged. Once URL images are decoded a rebuild (an animated Fog or Background) has them at once |
 | EnvironmentLight index buffer, light records, specular atlas and irradiance | The lights and their images are unchanged. A generated cube map redraws them in every frame it is drawn |
-| Item uniforms | Each item keeps its slot (and one per generated cube), so culling and draw order rewrite nothing else |
+| Meshes | Placements of one geometry node, and nodes whose vertex and index data are equal, draw from one upload. Skinned, morphed-pose and particle meshes have their own. Equal data is found by hash and compared in full against a CPU copy: at most 1 MiB per mesh and 64 MiB per view, beyond which only placements of one node share |
+| Item records | Each item keeps its slot (and one per generated cube), so culling and draw order rewrite nothing else. A moved item rewrites its two matrices |
+| Instance slot lists | The visible items and their batches are unchanged |
 | Item meshes, materials, volumes | A light change re-reads only each item's light list; a transform only its placement, clip rectangle and world clip planes |
+
+### Instanced drawing
+
+Opaque triangle items that share a mesh upload, a texture bind group, a
+viewport and a scissor rectangle draw with one instanced call. Items whose
+images, sampling properties and combine modes are equal share a texture bind
+group. Material, model matrix, fog, clip planes and light list are per-item data, so they can differ
+within a call. Items are records of 512 bytes in one buffer, which
+`surface-instanced` reads as a storage array. A per-instance vertex attribute
+holds each instance's slot.
+
+| Drawn one call each | Reason |
+|---|---|
+| Blended items | Drawn back to front |
+| Lines, points, dashed lines | The instance index selects the segment or point |
+| Particle systems | Each has its own mesh every frame |
+| Items on the capture path | The instance index selects the sample at 4×, and the vertex and index arrays leave no room for the item array within 8 storage buffers. The path serves every triangle in RenderedTexture and generated cube passes, in a layer with Gaussian splats and in a layer with a shadow map; items in scope of a shadowed projector or an EnvironmentLight; items with an image cube or captured texture; and items with a back material or hatching that are physical or in fog |
+| Shadow map casters | One call per caster and face |
+| Every item, on a device with fewer than 6 storage buffers per fragment stage, none in the vertex stage, or a `maxStorageBufferBindingSize` below the item buffer | No room for the item array. The buffer holds 512 bytes per item and grows by doubling |
+
+An equal depth keeps the first writer, so drawing order decides coplanar faces.
+A batch takes an item ahead of earlier ones only when it cannot tie with them:
+their world boxes must be apart after growing each by 1/8 pixel at its eye
+distance plus a rounding allowance. Items that touch, lines, points, particles
+and a change of viewport keep their scene order. Coplanar faces of different
+items therefore resolve as they do with one call per item, and touching items
+with different meshes split batches.
+
+A layer's plan covers culled items and lasts while the eye stays within a
+quarter of the typical item distance. A moved item is checked against its
+neighbours and changes batch if it must. An added item, a new material texture
+or a move that fits no batch makes a new plan. When plans fail within a few
+frames of each other, only neighbours in scene order share a call for up to 64
+frames.
 
 ### Depth
 
@@ -230,12 +266,27 @@ scene's relative urls resolve. It needs Node and the `playwright` package.
 `mise run web-wgsl` joins the WGSL modules and validates each with `naga-cli`
 31.0.1. Sizes that both a shader and an upload use are constants in
 `shaders/surface/layout.wgsl` and `webgpu/layout.js`;
-`examples/web/tests/shaders.test.mjs` compares them.
+`examples/web/tests/shaders.test.mjs` compares them. `instancing.test.mjs` checks the calls and
+instances a frame records, and the planned order against every touching pair in
+random scenes.
 
-On a 2026-12-12 run in headless Chromium on SwiftShader (256 × 256, 1 sample,
-200 frames per scene), `render()` spent 5.72 ms median and 6.81 ms p95 of CPU
-time before submission on `city100`, and 0.145 ms and 0.190 ms on the animated
-`orrery`.
+CPU time of `render()` before submission and draw calls per frame, on a
+2026-12-22 run in headless Chromium on a 4-core machine (256 × 256, 1 sample,
+200 frames per scene). Timings vary by about 20 % between runs. "One call per
+item" is commit `857c4c8`.
+
+| [Benchmark scene](../../how-to/measure-tick-phases.md) | Items | Calls, one per item | Calls, instanced | Median ms, one per item | Median ms, instanced |
+|---|---|---|---|---|---|
+| `city100`, nothing moves | 10,000 | 9,991 | 5 | 12.0 | 6.8 |
+| `city100`, moving camera | 10,000 | 9,926 | 5 | 13.0 | 6.5 |
+| `city100`, 500 shapes moving | 10,000 | 9,991 | 5 | 15.1 | 8.2 |
+| `city100` with one image in each `Appearance` | 10,000 | 9,991 | 5 | 18.8 | 6.7 |
+| Same, 500 shapes moving | 10,000 | 9,991 | 5 | 20.2 | 12.0 |
+| `animated50`, time stopped | 2,500 | 2,501 | 2 | 5.4 | 3.7 |
+| `animated50`, playing | 2,500 | 2,501 | 2 | 5.6 | 3.6 |
+
+10,000 mixed primitives heaped in a 6 m cube, where almost every pair touches,
+still take 6,297 calls (15.0 ms before, 8.5 ms after).
 
 ## Pixel models
 

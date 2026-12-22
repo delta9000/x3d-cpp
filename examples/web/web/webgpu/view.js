@@ -30,10 +30,11 @@ export class X3DWebGPUView {
     // Capture targets whose one-shot draw a sync has seen but no render() has drawn yet.
     this.pendingCaptures = new Set();
     this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = new Map(); this.dashPool = [];
+    this.slotPool = []; this.batchPlans = new Map();
     this.frameGroups = new WeakMap(); this.bgGroups = new WeakMap(); this.staging = new WeakMap();
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
-    this.texCache = new Map();
+    this.texCache = new Map(); this.texGroups = new Map();
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
     this.solidDash = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.solidDash, 0, new Float32Array([1, 1, 0, 0]));
@@ -46,9 +47,11 @@ export class X3DWebGPUView {
     this.projectors = []; this.projectorAtlas = this.white;
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
-    this.meshes = new Map(); this.items = new Map(); this.particleMeshes = [];
+    this.meshes = new Map(); this.meshAliases = new Map(); this.sharedMeshes = new Map(); this.sharedMeshBytes = 0; this.meshSerial = 0;
+    this.items = new Map(); this.particleMeshes = [];
     this.attached = new Map();
     this.slotsByPass = new Map(); this.freeSlots = []; this.slotCount = 0;
+    this.itemsChanged = true;
     this.inverseModel = new Float32Array(16);
     this.itemCap = 0; this._ensureItemBuffer(64);
   }
@@ -124,14 +127,15 @@ export class X3DWebGPUView {
     for (const { sh } of this.irradiance.values()) sh.destroy();
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
-    for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
+    for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams, ...this.slotPool]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
-    this.untextured?.texBuffer.destroy();
+    this._releaseTexGroup(this.untextured?.texRecord);
     for (const rec of this.texCache.values()) rec.texture.destroy();
     this.texCache.clear();
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); }
-    this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
+    this.meshes.clear(); this.meshAliases.clear(); this.sharedMeshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
+    this.batchPlans.clear();
     this.staging = this.frameGroups = this.bgGroups = null;
     for (const b of this.dashPool) b.destroy();
   }
@@ -229,8 +233,7 @@ export class X3DWebGPUView {
       [phys ? C.X3D_TEXTURE_METALLIC_ROUGHNESS : C.X3D_TEXTURE_SPECULAR]: 6,
       [C.X3D_TEXTURE_OCCLUSION]: 7, [C.X3D_TEXTURE_AMBIENT]: 8, [C.X3D_TEXTURE_SHININESS]: 9 };
     for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_EMISSIVE)) slots[k] = t; }
-    const buf = this.device.createBuffer({ size: TEXS_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const entry = { texBuffer: buf, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault, alpha: false };
+    const entry = { texRecord: null, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault, alpha: false };
     // MaterialDesc::alphaTexture(): a colour stage with an alpha channel and a pixel alpha below 255. The
     // channel is enough for a MultiTexture stage and for CLAMP_TO_BOUNDARY with a translucent border.
     for (const t of stages) {
@@ -240,7 +243,7 @@ export class X3DWebGPUView {
       for (let i = 3; i < t.rgba.length && !entry.alpha; i += 4) entry.alpha = t.rgba[i] !== 255;
     }
     const isStage = k => k < stages.length;
-    const bind = (buffer, views) => {
+    const pack = views => {
       const data = new ArrayBuffer(TEXS_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
       slots.forEach((t, k) => {
         const o = k * TEX_BYTES / 4, tex = views[k];
@@ -266,13 +269,18 @@ export class X3DWebGPUView {
         if (tex.volume) { f.set(tex.volume, o + 60); f.set([...t.volume.repeat.map(Number), t.mag === 3 || t.mag === 4 ? 1 : 0], o + 64); }
       });
       u[SLOTS * TEX_BYTES / 4] = stages.length;
-      this.device.queue.writeBuffer(buffer, 0, data);
-      return this.device.createBindGroup({ layout: this.texLayout, entries: [{ binding: 0, resource: { buffer } },
-        ...views.map((t, k) => ({ binding: k + 1, resource: t.createView({ dimension: '2d-array' }) }))] });
+      return u;
     };
-    const write = () => { entry.texGroup = bind(buf, entry.texViews); };
-    if (slots.some(t => t?.target)) entry.bindCaptures = buffer =>
-      bind(buffer, slots.map((t, k) => this.images.get(t?.target) || entry.texViews[k]));
+    const write = () => {
+      const previous = entry.texRecord;
+      entry.texRecord = this._sharedTexGroup(pack(entry.texViews), entry.texViews);
+      entry.texGroup = entry.texRecord.group;
+      this._releaseTexGroup(previous);
+    };
+    if (slots.some(t => t?.target)) entry.bindCaptures = buffer => {
+      const views = slots.map((t, k) => this.images.get(t?.target) || entry.texViews[k]);
+      return this._texGroup(buffer, pack(views), views);
+    };
     slots.forEach((t, k) => {
       if (!t) return;
       const mip = t.mipmaps && [3, 4, 6, 7].includes(t.min);
@@ -315,8 +323,8 @@ export class X3DWebGPUView {
     this._releaseTexture(entry.atlas);
     entry.atlas = null;
     entry.released = true;
-    if (!entry.texBuffer) return;                 // splat and volume items own no material textures
-    entry.texBuffer.destroy();
+    if (!entry.texRecord) return;                 // splat and volume items own no material textures
+    this._releaseTexGroup(entry.texRecord);
     for (const t of entry.texViews) this._releaseTexture(t);
   }
   /** Resolves when every texture image started so far has been decoded. */
@@ -350,6 +358,7 @@ export class X3DWebGPUView {
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
     this._sweepTextures();   // what an earlier sync released and no frame has taken back
+    this.meshAliases.clear();  // node identities hold for one sync
     const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE);
     if (d.lights || full) {
       this.lights = br.lights();
@@ -404,14 +413,10 @@ export class X3DWebGPUView {
         lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.render_target, viewport: info.viewport, clip: info.clip,
         ...this._clipPlanes(info) });
     }
+    if (full || d.removed.length || touched.size) this.itemsChanged = true;
     if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
     // A morph can publish a new geometry version every tick.
-    if (full || d.removed.length || d.geometry.length || d.skin.length) {
-      const live = new Set(Array.from(this.items.values(), it => it.mesh));
-      for (const [key, g] of this.meshes) if (!live.has(g)) {
-        g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); this.meshes.delete(key);
-      }
-    }
+    if (full || d.removed.length || d.geometry.length || d.skin.length) this._sweepMeshes();
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
     // §35 layers: re-read each sync (cameras follow navigation); environments when they change.
     const layers = br.layers(), envChanged = d.background || d.fog || full || layers.length !== this.layers.length;

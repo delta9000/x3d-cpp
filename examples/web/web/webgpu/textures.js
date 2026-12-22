@@ -169,6 +169,30 @@ export const textureMethods = {
       this.texCache.delete(key);
     }
   },
+  // The texture uniforms and bind group of a material. Items whose words and
+  // textures are equal share one, so they can be drawn as instances.
+  _texGroup(buffer, words, textures) {
+    this.device.queue.writeBuffer(buffer, 0, words);
+    return this.device.createBindGroup({ layout: this.texLayout, entries: [{ binding: 0, resource: { buffer } },
+      ...textures.map((t, k) => ({ binding: k + 1, resource: t.createView({ dimension: '2d-array' }) }))] });
+  },
+  _sharedTexGroup(words, textures) {
+    const key = contentKey(words), records = this.texGroups.get(key) ?? [];
+    let record = records.find(r => r.textures.every((t, k) => t === textures[k]) && r.words.every((w, i) => w === words[i]));
+    if (!record) {
+      const buffer = this.device.createBuffer({ size: words.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      record = { key, words, textures: textures.slice(), buffer, group: this._texGroup(buffer, words, textures), refs: 0 };
+      this.texGroups.set(key, [...records, record]);
+    }
+    record.refs++;
+    return record;
+  },
+  _releaseTexGroup(record) {
+    if (!record || --record.refs) return;
+    record.buffer.destroy();
+    const rest = this.texGroups.get(record.key).filter(r => r !== record);
+    if (rest.length) this.texGroups.set(record.key, rest); else this.texGroups.delete(record.key);
+  },
   _shared2D(img, mipmaps) {
     return this._cachedTexture(`2d:${+mipmaps}:${imageKey(img)}`, () => this._uploadTexture(img, mipmaps));
   },

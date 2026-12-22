@@ -3,6 +3,7 @@ import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_B
 import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection } from './math.js';
 import { BG_BYTES } from './background.js';
 import { shadowEnabled } from './lighting.js';
+import { BatchPlan, tieMargin } from './batches.js';
 
 // ExtractTypes viewportRegion (truncating edges) and clipRegion (rounded edges), lower-left origin.
 function viewportRegion(f, W, H, round = false) {
@@ -10,6 +11,17 @@ function viewportRegion(f, W, H, round = false) {
   const l = e(f[0], W), r = e(f[1], W), b = e(f[2], H), t = e(f[3], H);
   return { x: l, y: b, width: Math.max(0, r - l), height: Math.max(0, t - b) };
 }
+
+// Most items of a layer have one viewport and one clip rectangle.
+function lastRegion(round) {
+  let last = null, a, b, c, d, w, h;
+  return (f, W, H) => {
+    if (last && f[0] === a && f[1] === b && f[2] === c && f[3] === d && W === w && H === h) return last;
+    [a, b, c, d] = f; w = W; h = H;
+    return last = viewportRegion(f, W, H, round);
+  };
+}
+const itemRegion = lastRegion(false), clipRegion = lastRegion(true);
 
 export const frameMethods = {
   // Copy out of wasm before the next allocation can grow its memory. IDs can
@@ -149,6 +161,9 @@ export const frameMethods = {
   // Return the slots of removed items and cubes, then size the buffer for every
   // item in every set before any pass binds it.
   _reserveItemSlots(items) {
+    const sets = this.cubes.map(c => c.target).join();
+    if (!this.itemsChanged && !this.attached.size && sets === this.slotSets) return;
+    this.itemsChanged = this.attached.size > 0; this.slotSets = sets;
     const live = new Set(items.map(it => it.slotKey ?? it.id));
     const passes = new Set([0, ...this.cubes.map(c => c.target)]);
     for (const [pass, slots] of this.slotsByPass) {
@@ -167,14 +182,20 @@ export const frameMethods = {
       f: new Float32Array(this.itemData, slot * ITEM_BYTES, ITEM_BYTES / 4),
       u: new Uint32Array(this.itemData, slot * ITEM_BYTES, ITEM_BYTES / 4)
     };
-    const { f, u } = cached, m = it.material;
+    const m = it.material;
     const fogSource = it.localFog >= 0 ? this.localFogs[it.localFog] : this.env;
-    if (cached.material === m && cached.model === it.model && cached.mesh === it.mesh && cached.fog === fogSource &&
-        u[66] === it.lightStart && u[77] === it.projectorMask && u[115] === height && u[124] === +blend &&
-        u[125] === it.envStart && u[126] === it.envCount) return false;
-    cached.material = m; cached.model = it.model; cached.mesh = it.mesh; cached.fog = fogSource;
-    u.fill(0);
-    f.set(it.model, 0); transpose(invert(it.model, this.inverseModel), f, 16);
+    const { f, u } = cached, moved = cached.model !== it.model;
+    if (moved) {
+      cached.model = it.model;
+      f.set(it.model, 0); transpose(invert(it.model, this.inverseModel), f, 16);
+    }
+    if (cached.material === m && cached.mesh === it.mesh && cached.fog === fogSource &&
+        cached.lightStart === it.lightStart && cached.projectorMask === it.projectorMask && cached.height === height &&
+        cached.blend === blend && cached.envStart === it.envStart && cached.envCount === it.envCount) return moved;
+    cached.material = m; cached.mesh = it.mesh; cached.fog = fogSource;
+    cached.lightStart = it.lightStart; cached.projectorMask = it.projectorMask; cached.height = height;
+    cached.blend = blend; cached.envStart = it.envStart; cached.envCount = it.envCount;
+    u.fill(0, 32);
     const unlit = m.model === C.X3D_MATERIAL_UNLIT, phys = m.model === C.X3D_MATERIAL_PHYSICAL;
     const putMaterial = (o, mat) => {
       f.set(phys ? mat.base_color : mat.diffuse, o); f[o + 3] = 1 - mat.transparency;
@@ -223,7 +244,7 @@ export const frameMethods = {
     this.retiredCaptures.length = 0;
     for (const r of this.frameResources) r.destroy();
     this.frameResources.length = 0;
-    const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, textures: 0, params: 0 };
+    const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, slots: 0, textures: 0, params: 0 };
     const items = [...this.items.values(), ...this._attachedItems()], main = items.filter(it => !it.target);
     this._writeLightIndices(items);
     const layers = [];
@@ -301,6 +322,37 @@ export const frameMethods = {
     this._sweepTextures();   // every user of a texture has taken it by now
   },
 
+  // Turn a step's draws into calls: batches of the first `n`, which are opaque and in
+  // scene order, then each blended draw alone. `culled(i)` describes opaque item i for
+  // the plan, so an item entering the view already has its place.
+  _batch(step, key, n, regions, opaque, culled, eye, used) {
+    const { draws } = step;
+    step.calls = [];
+    let single = 0;
+    if (n && draws.some(d => d.instanced)) {
+      const margin = { scale: 0, constant: 0 };
+      for (const { region } of regions) {
+        const m = tieMargin(this._projection(region.width / region.height), eye, region.width, region.height);
+        margin.scale = Math.max(margin.scale, m.scale); margin.constant = Math.max(margin.constant, m.constant);
+      }
+      let plan = this.batchPlans.get(key);
+      if (!plan) this.batchPlans.set(key, plan = new BatchPlan());
+      const all = () => {
+        const list = [];
+        for (let i = 0, next = 0; i < opaque.length; i++) {
+          const draw = next < n && draws[next].index === i ? draws[next++] : culled(i);
+          if (draw) list.push(draw);
+        }
+        return list;
+      };
+      const buffer = step.slots = this._pooled(this.slotPool, used.slots++, 4 * 2 ** Math.ceil(Math.log2(n)), GPUBufferUsage.VERTEX);
+      step.calls = plan.calls(draws, n, all, eye, margin, this._stage(buffer).u);
+      this._uploadChanged(buffer);
+      single = n;
+    }
+    for (let i = single; i < draws.length; i++) step.calls.push({ draw: draws[i], first: 0, count: 0 });
+  },
+
   _drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, capture, sky) {
     const n = capture ? 1 : this.samples, format = capture ? 'rgba8unorm' : this.format;
     const flip = r => [r.x, h - r.y - r.height, r.width, r.height];   // lower-left regions to WebGPU's top-left
@@ -374,6 +426,11 @@ export const frameMethods = {
       // Prepare both passes before camera viewport and Layout clipping.
       // Expand sprites with the colour camera's right and up axes.
       const draws = [];
+      const samplesCapture = it => !!it.tex.bindCaptures && it.tex.texSlots.some(t => this.images.has(t?.target));
+      // Interpolate image cube directions, specular highlights and fog
+      // from unsnapped vertices, as Rasterizer::rasterTriangle does.
+      const preciseCoordinates = it => samplesCapture(it) || !!it.tex.imageCube || !!((it.backMaterial || it.material.hatched) &&
+        (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0));
       const fitShadows = this.lights.some(shadowEnabled);
       const changed = [];
       for (let i = 0; i < opaque.length + blended.length; i++) {
@@ -381,7 +438,7 @@ export const frameMethods = {
         let it = blend ? blended[i - opaque.length] : opaque[i];
         // Sorting is complete. Only shadow fitting and casting still need
         // camera-invisible draws. Projector rays use the original layer list.
-        const r = capture ? region : viewportRegion(it.viewport, w, h);
+        const r = capture ? region : itemRegion(it.viewport, w, h);
         const inView = r.width && r.height && visible(it, r);
         if (!inView && !fitShadows) continue;
         if (it.particles) {
@@ -391,15 +448,11 @@ export const frameMethods = {
           used.particles++;
           it = { ...it, mesh };
         }
-        const samplesCapture = !!it.tex.bindCaptures && it.tex.texSlots.some(t => this.images.has(t?.target));
-        const texGroup = samplesCapture ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
+        const texGroup = samplesCapture(it) ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
         const slot = this._itemSlot(L.slotPass ?? 0, it);
         if (this._writeItem(slot, it, h, blend)) changed.push(slot);
-        // Interpolate image cube directions, specular highlights and fog
-        // from unsnapped vertices, as Rasterizer::rasterTriangle does.
-        const preciseSurface = (it.backMaterial || it.material.hatched) &&
-          (it.material.model === C.X3D_MATERIAL_PHYSICAL || it.localFog >= 0 || L.env.fogVisibilityRange > 0);
-        draws.push({ it, blend, slot, texGroup, region: inView ? r : null, preciseCoordinates: samplesCapture || it.tex.imageCube || !!preciseSurface });
+        draws.push({ index: i, it, blend, slot, texGroup, region: inView ? r : null, frame: null, scissor: null,
+          captureCoordinates: false, instanced: false, prim: null });
       }
       // Upload each contiguous run of changed slots in one queue operation.
       changed.sort((a, b) => a - b);
@@ -409,27 +462,52 @@ export const frameMethods = {
         first = i + 1;
       }
       step.lighting = this._lighting(draws, L, view, cameraToWorld, used);
+      // The part of the item's viewport inside its Layout clip, or null.
+      let lastScissor = null, scissorRegion, scissorClip;
+      const scissorOf = (it, r) => {
+        const c = capture ? region : clipRegion(it.clip, w, h);
+        if (r === scissorRegion && c === scissorClip) return lastScissor;
+        const x = Math.max(r.x, c.x), y = Math.max(r.y, c.y);
+        const width = Math.min(r.x + r.width, c.x + c.width) - x, height = Math.min(r.y + r.height, c.y + c.height) - y;
+        scissorRegion = r; scissorClip = c;
+        return lastScissor = width > 0 && height > 0 ? { x, y, width, height } : null;
+      };
+      const captures = it => preciseCoordinates(it) || it.envCount > 0 || step.lighting.faces.length > 0 ||
+        !!(step.lighting.occluders?.mask & it.projectorMask);
+      // Only the vertex-buffer pipeline draws instances: capture draws use the instance index for the sample.
+      const instanced = (it, captureCoordinates) => it.mesh.topology === C.X3D_TRIANGLES && !captureCoordinates && !!this.itemArrayGroup;
       const groups = new Map();
+      let lastGroup = null, opaqueCount = 0;
       for (const draw of draws) {
         const { it, region: r } = draw;
         if (!r) continue;
         // A coplanar splat must tie the opaque face at either sample count.
         const splatDepth = !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
-        const key = `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;
-        let g = groups.get(key);
+        const same = lastGroup?.region === r && lastGroup.splatDepth === splatDepth;
+        const key = same ? '' : `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;
+        let g = same ? lastGroup : groups.get(key);
         if (!g) {
           const buf = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
           this._writeFrame(view, cameraToWorld, r, buf, L.headlight, step.lighting, splatDepth);
           groups.set(key, g = { region: r, group: this._frameGroup(buf, step.lighting), splatDepth });
         }
-        const c = capture ? region : viewportRegion(it.clip, w, h, true);
-        const x0 = Math.max(r.x, c.x), y0 = Math.max(r.y, c.y), x1 = Math.min(r.x + r.width, c.x + c.width), y1 = Math.min(r.y + r.height, c.y + c.height);
-        if (x1 <= x0 || y1 <= y0) continue;
+        lastGroup = g;
+        const scissor = scissorOf(it, r);
+        if (!scissor) continue;
+        draw.scissor = scissor;
         draw.frame = g;
+        draw.captureCoordinates = splatDepth || capture || captures(it);
+        draw.instanced = !draw.blend && instanced(it, draw.captureCoordinates);
+        if (!draw.blend) opaqueCount++;
         draw.prim = this._dashGroup(it, view, r, used.dashes++);
-        draw.scissor = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
         step.draws.push(draw);
       }
+      const culled = i => {
+        const it = opaque[i], r = itemRegion(it.viewport, w, h), scissor = !it.particles && r.width && r.height && scissorOf(it, r);
+        return scissor && { it, slot: this._itemSlot(L.slotPass ?? 0, it), texGroup: it.tex.texGroup, region: r, scissor,
+          instanced: instanced(it, captures(it)) };
+      };
+      this._batch(step, L.ordinal, opaqueCount, groups.values(), opaque, culled, cameraToWorld.subarray(12, 15), used);
       plan.push(step);
     }
     // A splat pass reads the preceding colour samples. Alternate scratch
@@ -463,8 +541,10 @@ export const frameMethods = {
       pass.setPipeline(this.shared.clearPipeline(format, n)); pass.draw(3);
       if (step.bg) { pass.setPipeline(this.shared.bgPipeline(format, n)); pass.setBindGroup(0, step.bg); pass.draw(3); }
       // All surface pipelines share the first three bind group layouts.
-      let lastFrame, lastPipeline, lastTexture, clip = step.region;
-      for (const { it, blend, slot: i, texGroup, preciseCoordinates, frame, scissor, prim } of step.draws) {
+      let lastFrame, lastPipeline, lastTexture, lastMesh, itemsBound = false, clip = step.region;
+      if (step.slots) pass.setVertexBuffer(1, step.slots);
+      for (const { draw, first, count } of step.calls) {
+        const { it, blend, slot: i, texGroup, captureCoordinates, frame, scissor, prim } = draw;
         const g = it.mesh, r = frame.region;
         if (frame !== lastFrame) {
           pass.setViewport(...flip(r), 0, 1);
@@ -476,11 +556,10 @@ export const frameMethods = {
           clip = scissor;
         }
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const captureCoordinates = frame.splatDepth || capture || preciseCoordinates || it.envCount > 0 ||
-          step.lighting.faces.length > 0 || !!(step.lighting.occluders?.mask & it.projectorMask);
-        const pipeline = this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0);
+        const pipeline = this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0);
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
-        pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1);
+        if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }
+        else if (!itemsBound) { pass.setBindGroup(1, this.itemArrayGroup); itemsBound = true; }
         if (texGroup !== lastTexture) { pass.setBindGroup(2, texGroup); lastTexture = texGroup; }
         if (g.topology !== C.X3D_TRIANGLES) {
           if (!g.primGroup) continue;                 // cpu_raster draws only indexed lines and points
@@ -498,8 +577,12 @@ export const frameMethods = {
           pass.draw(g.count, n);
           continue;
         }
-        pass.setVertexBuffer(0, g.vb);
-        if (g.ib) { pass.setIndexBuffer(g.ib, 'uint32'); pass.drawIndexed(g.count); } else pass.draw(g.count);
+        if (g !== lastMesh) {
+          pass.setVertexBuffer(0, g.vb);
+          if (g.ib) pass.setIndexBuffer(g.ib, 'uint32');
+          lastMesh = g;
+        }
+        if (g.ib) pass.drawIndexed(g.count, count || 1, 0, 0, first); else pass.draw(g.count, count || 1, 0, first);
       }
       if (step.volumes.length) {
         pass.end(); pass = begin(false, true);
