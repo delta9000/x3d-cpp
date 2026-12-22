@@ -220,14 +220,20 @@ std::optional<AvatarSurfaceHit> testSurfaces(const AvatarSweep &sweep, const Vis
 
 } // namespace
 
-bool avatarMayReach(const AvatarSweep &sweep, const Aabb &bounds) {
-  if (bounds.empty) return false;
+Aabb avatarReach(const AvatarSweep &sweep) {
   const auto &a = sweep.centerPath.origin;
   const auto b = sweep.centerPath.pointAt(sweep.travel);
   const float r = sweep.radius;
-  return std::min(a.x, b.x) - r <= bounds.max.x && std::max(a.x, b.x) + r >= bounds.min.x &&
-         std::min(a.y, b.y) - r <= bounds.max.y && std::max(a.y, b.y) + r >= bounds.min.y &&
-         std::min(a.z, b.z) - r <= bounds.max.z && std::max(a.z, b.z) + r >= bounds.min.z;
+  return {{std::min(a.x, b.x) - r, std::min(a.y, b.y) - r, std::min(a.z, b.z) - r},
+          {std::max(a.x, b.x) + r, std::max(a.y, b.y) + r, std::max(a.z, b.z) + r},
+          false};
+}
+
+bool avatarMayReach(const AvatarSweep &sweep, const Aabb &bounds) {
+  const Aabb reach = avatarReach(sweep);
+  return !bounds.empty && reach.min.x <= bounds.max.x && reach.max.x >= bounds.min.x &&
+         reach.min.y <= bounds.max.y && reach.max.y >= bounds.min.y &&
+         reach.min.z <= bounds.max.z && reach.max.z >= bounds.min.z;
 }
 
 std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep,

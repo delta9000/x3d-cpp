@@ -52,6 +52,7 @@ void PickSystem::build(const Scene &scene) {
 void PickSystem::refreshInlineScenes(const Scene &scene) {
   inlineScenes_ = scene.expandedInlineScenes;
   meshCache_.clear();
+  collidables_.clear();
   indexValid_ = false;
 }
 
@@ -168,7 +169,16 @@ Mat4 PickSystem::liveWorld(const extract::PathKey &path, const SFVec3f &cameraPo
   return liveWorldM(path, cameraPos, cameraUp, frames);
 }
 
-void PickSystem::invalidateMeshes() const { meshCache_.clear(); }
+void PickSystem::invalidateMeshes(const X3DNode *written) const {
+  meshCache_.clear();
+  if (written) collidables_.geometryWritten(written);
+  else collidables_.clear();
+}
+
+void PickSystem::invalidateOrder() const {
+  indexValid_ = false;
+  collidables_.clear();
+}
 
 void PickSystem::setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
 
@@ -199,9 +209,16 @@ PickResult PickSystem::castCollidable(const Ray &worldRay, float maxDist,
                                       std::vector<X3DNode *> *groups,
                                       std::size_t maxVisits,
                                       std::optional<const X3DNode *> layer,
-                                      const AvatarSweep *sweep) const {
+                                      const AvatarSweep *sweep,
+                                      const TransformSystem *ts,
+                                      std::span<const DirtyTracker *const> unsettled) const {
   PickResult best;
   std::vector<X3DNode *> enclosing, bestGroups;
+  if (ts && collidables_.refresh(roots_, inlineScenes_, geoProjection(), *ts, unsettled, maxVisits)) {
+    best = castIndexed(worldRay, maxDist, bestGroups, layer, sweep);
+    if (groups) *groups = std::move(bestGroups);
+    return best;
+  }
   std::vector<const X3DNode *> path;
   WalkBudget budget(maxVisits);
   const auto visit = [&](const X3DNode *root) {
@@ -217,6 +234,54 @@ PickResult PickSystem::castCollidable(const Ray &worldRay, float maxDist,
   best.budgetExceeded = budget.tripped;
   if (best.hit && layer) best.layer = *layer;
   if (groups) *groups = best.hit ? bestGroups : std::vector<X3DNode *>{};
+  return best;
+}
+
+// collideWalk's answer from the boxes the query can reach. An equal distance
+// goes to the earlier placement, as in the walk.
+PickResult PickSystem::castIndexed(const Ray &worldRay, float maxDist,
+                                   std::vector<X3DNode *> &groups,
+                                   std::optional<const X3DNode *> layer,
+                                   const AvatarSweep *sweep) const {
+  PickResult best;
+  std::size_t bestIndex = 0;
+  std::vector<X3DNode *> enclosing;
+  const auto test = [&](std::size_t index) {
+    const auto &[path, world] = collidables_.entry(index);
+    if (!(layer && *layer) && path.size() > kMaxNestingDepth) return; // as the walk
+    if (layer && (*layer ? layering::layerOfPath(path) != *layer : layering::isLayerSet(path[0]))) return;
+    if (!CollisionIndex::onCollisionPath(path, enclosing)) return;
+    const auto hit = measureAvatarSurface(*path.back(), world, worldRay, sweep);
+    if (!hit || !(sweep || hit->distance <= maxDist)) return;
+    if (best.hit && !(hit->distance < best.distance ||
+                      (hit->distance == best.distance && index < bestIndex))) return;
+    bestIndex = index;
+    best.hit = true;
+    best.node = const_cast<X3DNode *>(path.back());
+    best.point = hit->point;
+    best.distance = hit->distance;
+    best.normal = hit->normal;
+    best.texCoord = hit->texCoord;
+    groups = enclosing;
+  };
+  if (sweep) {
+    for (const auto index : collidables_.tree().touching(avatarReach(*sweep))) test(index);
+  } else {
+    // A hit's distance is measured in world space and rounds differently.
+    const SFVec3f &o = worldRay.origin;
+    const float slack = 1e-5f * std::max({std::fabs(o.x), std::fabs(o.y), std::fabs(o.z)});
+    BoxTree::RayQuery query(collidables_.tree(), worldRay);
+    while (const auto found = query.next()) {
+      const float nearest = found->entry - 1e-5f * found->entry - slack;
+      if (nearest > maxDist || (best.hit && nearest > best.distance)) break;
+      test(found->box);
+    }
+  }
+  if (best.hit) {
+    const auto &path = collidables_.entry(bestIndex).path;
+    best.path.assign(path.begin() + (layer && *layer ? 1 : 0), path.end()); // from the layer down
+    if (layer) best.layer = *layer;
+  }
   return best;
 }
 
@@ -805,20 +870,22 @@ void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
       stack.push_back({n, m});
     }
     if (!boundsChanged && m.m == p.worldM.m) continue;
-    p.worldM = m;
     tree_.set(index, refitBox(bounds.localBounds(p.node), m));
+    p.worldM = m;
   }
 }
 
 // Refit only the placements under a moved transform or with a changed local
 // box. False when a log no longer covers the span since the last pick.
 bool PickSystem::refitChanged(const BoundsSystem &bounds, const TransformSystem &ts) const {
-  std::vector<std::pair<std::size_t, std::size_t>> moved;
-  if (!ts.movedNodes().since(cachedTransformRev_, [&](const X3DNode *n) {
-        if (const auto it = movedBy_.find(n); it != movedBy_.end())
-          moved.insert(moved.end(), it->second.begin(), it->second.end());
-      }))
+  // One node can be in the log many times and at many placements.
+  std::unordered_set<const X3DNode *> nodes;
+  if (!ts.movedNodes().since(cachedTransformRev_, [&](const X3DNode *n) { nodes.insert(n); }))
     return false;
+  std::vector<std::pair<std::size_t, std::size_t>> moved;
+  for (const X3DNode *n : nodes)
+    if (const auto it = movedBy_.find(n); it != movedBy_.end())
+      moved.insert(moved.end(), it->second.begin(), it->second.end());
   std::vector<std::size_t> resized;
   if (!bounds.changedBounds().since(cachedBoundsRev_, [&](const X3DNode *n) {
         if (const auto it = placementsOf_.find(n); it != placementsOf_.end())
@@ -895,11 +962,6 @@ bool PickSystem::worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode 
   return false;
 }
 
-bool PickSystem::isLineOrPointGeometry(const std::string &t) {
-  return t == "IndexedLineSet" || t == "LineSet" || t == "PointSet" || t == "Polyline2D" ||
-         t == "Polypoint2D" || t == "Arc2D" || t == "Circle2D" || t == "NurbsCurve";
-}
-
 std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
     const X3DNode &node, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const {
   const auto measureRay = [&](const NarrowHit &hit, const Ray &local, const Mat4 &inverse) {
@@ -929,12 +991,12 @@ std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
   const auto *geom = geometry.get();
   // A volume is placed directly and exposes its box for avatar collision.
   if (!geom && dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&node)) geom = &node;
-  if (!geom || isLineOrPointGeometry(geom->nodeTypeName())) return std::nullopt;
+  if (!geom || CollisionIndex::isLineOrPointGeometry(geom->nodeTypeName())) return std::nullopt;
   if (sweep) return measureSweep(sweepGeometry(*sweep, *geom, world));
   const auto inverse = world.tryInverse();
   if (!inverse) return std::nullopt;
   const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
-  const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_);
+  const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_, &meshCache_);
   return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
 }
 

@@ -6,6 +6,7 @@
 #include "Aabb.hpp"
 #include "AvatarSweep.hpp"
 #include "BoxTree.hpp"
+#include "CollisionIndex.hpp"
 #include "CoreTypes.hpp"
 #include "LODSelection.hpp"
 #include "Mat4.hpp"
@@ -19,6 +20,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -28,6 +30,7 @@
 namespace x3d::runtime {
 
 class BoundsSystem;
+class DirtyTracker;
 class TransformSystem;
 namespace geo { class GeoProjection; }
 namespace layout { struct FrameSource; }
@@ -140,8 +143,9 @@ public:
   /// Forget tessellated pick meshes (a geometry, its Coordinate/Normal/... or a
   /// GeoOrigin was written). The context calls this from its field-write path,
   /// from markBoundsChanged and on node removal. A bounds change alone keeps
-  /// them: moving one object must not re-tessellate the others.
-  void invalidateMeshes() const;
+  /// them: moving one object must not re-tessellate the others. Name the
+  /// `written` node to keep the collision index too.
+  void invalidateMeshes(const X3DNode *written = nullptr) const;
 
   /**
    * @brief Source of the current particle surface of a §40 ParticleSystem in
@@ -152,6 +156,10 @@ public:
   void setParticleSource(ParticleSource source);
   /// The current pickable particle surface of `system` (null when none).
   std::shared_ptr<const extract::MeshData> particleMesh(const X3DNode *system) const;
+
+  /// The order of a node's children was written. Placement order breaks
+  /// distance ties, and TransformSystem reports only which children there are.
+  void invalidateOrder() const;
 
   // Accumulated world transform at `target` (product of ancestor Transform local
   // matrices). Identity if not found. Used for camera pose in viewMatrix.
@@ -168,11 +176,16 @@ public:
   /// given it receives the enabled Collision nodes enclosing the hit, outermost
   /// first, so the caller can fire their isActive/collideTime. A supplied
   /// layer restricts traversal, with nullptr selecting the implicit layer.
+  /// With `ts` the query searches an index of the collidable geometry;
+  /// `unsettled` lists the field writes `ts` has not propagated. Without it, or
+  /// while the hierarchy is being edited, the query walks the scene.
   PickResult castCollidable(const Ray &worldRay, float maxDist,
                             std::vector<X3DNode *> *groups = nullptr,
                             std::size_t maxVisits = kMaxGraphWalkVisits,
                             std::optional<const X3DNode *> layer = std::nullopt,
-                            const AvatarSweep *sweep = nullptr) const;
+                            const AvatarSweep *sweep = nullptr,
+                            const TransformSystem *ts = nullptr,
+                            std::span<const DirtyTracker *const> unsettled = {}) const;
 
   /// Local-frame narrow phase for one geometry node, as picking uses it: the
   /// entry parameter along `local` (which keeps the world ray's parameter when
@@ -247,7 +260,6 @@ private:
                   Mat4 &out, std::unordered_set<const X3DNode *> &visited,
                   bool &incomplete, std::size_t depth = 0,
                   std::vector<const X3DNode *> *ancestors = nullptr) const;
-  static bool isLineOrPointGeometry(const std::string &t);
 
   struct CollisionSurfaceHit {
     SFVec3f point;
@@ -261,6 +273,8 @@ private:
   std::optional<AvatarSurfaceHit> sweepGeometry(const AvatarSweep &sweep,
                                                 const X3DNode &geometry,
                                                 const Mat4 &world) const;
+  PickResult castIndexed(const Ray &worldRay, float maxDist, std::vector<X3DNode *> &groups,
+                         std::optional<const X3DNode *> layer, const AvatarSweep *sweep) const;
   void collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &worldRay,
                    float maxDist, std::vector<const X3DNode *> &path,
                    std::vector<X3DNode *> &enclosing, WalkBudget &budget,
@@ -296,6 +310,7 @@ private:
   mutable std::uint64_t cachedBoundsRev_ = 0;
   mutable std::size_t cachedMaxVisits_ = 0;
   mutable bool budgetTripped_ = false;
+  mutable CollisionIndex collidables_;
   mutable std::uint64_t lastIndexVisits_ = 0;
   mutable std::uint64_t lastCandidateTests_ = 0;
 };

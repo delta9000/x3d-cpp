@@ -9,6 +9,7 @@
 #include "x3d/nodes/NavigationInfo.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <stdexcept>
 
@@ -120,7 +121,7 @@ void X3DExecutionContext::setParticleBoundsSource(BoundsSystem::ParticleSource s
 void X3DExecutionContext::markBoundsChanged(X3DNode *n) {
   if (!n) return;
   dirty_.markDirty(n, DirtyBounds);
-  state_->pick_.invalidateMeshes(); // the geometry changed without a field write
+  state_->pick_.invalidateMeshes(n); // the geometry changed without a field write
 }
 
 Mat4 X3DExecutionContext::frameOf(const X3DNode *node) const {
@@ -225,13 +226,17 @@ PickResult X3DExecutionContext::pickPointerLayer(const PointerState::LayerRay &b
 
 PickResult X3DExecutionContext::collide(const Ray &worldRay, float maxDist,
                                         std::vector<X3DNode *> *groups) const {
-  return pick_.castCollidable(worldRay, maxDist, groups, kMaxGraphWalkVisits, activeLayer());
+  // A tick collides against writes that no propagation has seen yet.
+  const std::array<const DirtyTracker *, 2> unsettled{&dirty_, &pendingDirty_};
+  return pick_.castCollidable(worldRay, maxDist, groups, kMaxGraphWalkVisits, activeLayer(),
+                              nullptr, &transforms_, unsettled);
 }
 
 PickResult X3DExecutionContext::collideAvatar(const AvatarSweep &sweep,
                                               std::vector<X3DNode *> *groups) const {
+  const std::array<const DirtyTracker *, 2> unsettled{&dirty_, &pendingDirty_};
   return pick_.castCollidable(sweep.centerPath, sweep.travel, groups, kMaxGraphWalkVisits,
-                              activeLayer(), &sweep);
+                              activeLayer(), &sweep, &transforms_, unsettled);
 }
 
 } // namespace x3d::runtime

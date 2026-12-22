@@ -120,6 +120,34 @@ void BoxTree::build(std::uint32_t first, std::uint32_t last) {
   build(middle, last);
 }
 
+std::vector<std::uint32_t> BoxTree::touching(const Aabb &region) const {
+  const auto touches = [&](const auto &b) {
+    return region.min.x <= b.max.x && region.max.x >= b.min.x && region.min.y <= b.max.y &&
+           region.max.y >= b.min.y && region.min.z <= b.max.z && region.max.z >= b.min.z;
+  };
+  std::vector<std::uint32_t> found, pending;
+  const auto test = [&](std::uint32_t i) {
+    if (!boxes_[i].empty && touches(boxes_[i])) found.push_back(i);
+  };
+  for (const auto i : loose_) test(i);
+  if (!nodes_.empty()) pending.push_back(0);
+  while (!pending.empty()) {
+    const auto index = pending.back();
+    pending.pop_back();
+    const Node &node = nodes_[index];
+    if (!touches(node)) continue;
+    if (node.count) {
+      for (auto i = node.next; i < node.next + node.count; ++i)
+        if (!isLoose_[items_[i]]) test(items_[i]);
+    } else {
+      pending.push_back(index + 1);
+      pending.push_back(node.next);
+    }
+  }
+  std::sort(found.begin(), found.end());
+  return found;
+}
+
 BoxTree::RayQuery::RayQuery(const BoxTree &tree, const Ray &ray)
     : tree_(tree), ray_(ray),
       length_(std::sqrt(ray.direction.x * ray.direction.x + ray.direction.y * ray.direction.y +
