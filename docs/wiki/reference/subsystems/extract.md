@@ -269,6 +269,9 @@ struct RenderDelta {
 
 - `lightsChanged` is false when the world-resolved `LightDesc` list is
   unchanged.
+- The light walk visits only nodes on a path to a light, which the scene census
+  finds once per topology change, so a moving light costs its own paths and a
+  re-tag of the live items.
 - `LightSystem::collect` records its own dependencies (`LightDependencies`):
   every node on a path to a light, including disabled lights, and to each
   Switch/LOD it selects through, plus the current choice of each LOD the

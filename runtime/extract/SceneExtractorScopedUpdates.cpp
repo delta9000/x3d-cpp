@@ -547,8 +547,7 @@ void SceneExtractor::Impl::refreshCensus(bool force) {
     census_.include(n);
     if (hasNodeKind(n, kKindLight | kKindLocalFog)) lightOrFog.push_back(n);
   });
-  if (!lightOrFog.empty() && meshOptions_.scopedSelectionRefresh &&
-      !census_.scopedSelectionBlocked && !census_.renderedTextures) {
+  if (!lightOrFog.empty()) {
     // Follow reverse containment from lights and fogs through every parent,
     // including from an Inline's loaded scene to the Inline.
     // A visited set handles shared choices and cycles without expanding paths.

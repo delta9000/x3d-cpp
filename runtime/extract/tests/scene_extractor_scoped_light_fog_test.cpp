@@ -1,3 +1,5 @@
+#include "GeoFrame.hpp"
+#include "LightSystem.hpp"
 #include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "ViewDependentSystem.hpp"
@@ -252,4 +254,50 @@ TEST_CASE("HAnimHumanoid reference lists add no light") {
   session->tick(0);
   (void)session->fullSnapshot();
   CHECK(session->extractor().lightFrame()->lights.size() == 1);
+}
+
+TEST_CASE("a moved light's delta matches a walk of the whole scene") {
+  std::string shapes;
+  for (int i = 0; i < 50; ++i) shapes += "<Transform translation='" + std::to_string(i) + " 0 0'><Shape><Box/></Shape></Transform>";
+  const std::string moving = "<Transform DEF='Mover'><PointLight DEF='Lamp'/></Transform>";
+  for (const std::string &placed : {
+           moving,
+           "<Transform translation='3 0 0'>" + moving + "</Transform><Group><Transform USE='Mover'/></Group>",
+           "<Billboard>" + moving + "</Billboard>",
+           "<Collision><Shape><Box/></Shape><Group containerField='proxy'>" + moving + "</Group></Collision>",
+           "<LOD range='1000'>" + moving + "<Group/></LOD>",
+           "<ClipPlane/>" + moving,
+           "<Shape><Appearance><RenderedTexture>" + moving +
+               "<Shape><Box/></Shape></RenderedTexture></Appearance><Box/></Shape><PointLight/>"}) {
+    CAPTURE(placed);
+    const auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene>" + shapes + placed + "</Scene></X3D>"));
+    session->tick(0);
+    (void)session->fullSnapshot();
+    const auto &extractor = session->extractor();
+    for (int step = 1; step < 4; ++step) {
+      auto &ctx = session->context();
+      REQUIRE(ctx.postEvent(session->scene().resolve("Mover").get(), "translation",
+                            std::any(SFVec3f{float(step), 2, -float(step)})) == FieldWriteResult::Ok);
+      session->tick(step);
+      CHECK(session->delta().lightsChanged);
+      LightSystem plain;
+      CHECK(extractor.snapshotLights() == plain.collect(session->scene(), ctx.geoProjection(),
+                                                        ctx.cameraWorldPosition()));
+    }
+  }
+}
+
+TEST_CASE("light collection visits only the paths it is given") {
+  std::string shapes;
+  for (int i = 0; i < 50; ++i) shapes += "<Group><Shape><Box/></Shape></Group>";
+  const auto document = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + shapes +
+                                                  "<Group DEF='G'><PointLight DEF='L'/></Group></Scene></X3D>");
+  const std::unordered_set<const X3DNode *> paths{document.scene.resolve("G").get(),
+                                                  document.scene.resolve("L").get()};
+  LightSystem lights;
+  lights.lightPaths = &paths;
+  x3d::WalkBudget budget(2);
+  CHECK(lights.collect(document.scene, geo::builtinProjection(), budget).size() == 1);
+  CHECK_FALSE(budget.tripped);
 }

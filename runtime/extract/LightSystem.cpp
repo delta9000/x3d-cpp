@@ -260,9 +260,9 @@ std::vector<LightDesc> LightSystem::collect(const Scene &scene,
     // A root light has no enclosing grouping node => scopeRoot null.
     std::vector<const X3DNode *> path;
     walk(scene, root.get(), Mat4::identity(), /*scopeRoot=*/nullptr, leaf, budget,
-         eyeWorld, projection, 0, deps, &path, upWorld);
+         eyeWorld, projection, 0, deps, &path, upWorld, lightPaths);
   }
-  walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, deps);
+  walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, deps, lightPaths);
   return out;
 }
 

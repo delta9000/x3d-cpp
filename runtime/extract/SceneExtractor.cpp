@@ -619,7 +619,8 @@ const std::string & SceneExtractor::Impl::baseUrlOf(const X3DNode *n) const {
   return baseLookup_.base;
 }
 
-std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights() {
+std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights(std::size_t &visits) {
+  visits = 0;
   lightDeps_.clear();
   if (!census_.lights) {
     lightDeps_.eye = eyeWorld();
@@ -627,10 +628,11 @@ std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights() {
     return {};
   }
   LightSystem ls = lightSystem();
-  WalkBudget budget(kMaxGraphWalkVisits);
+  WalkBudget budget(kMaxGraphWalkVisits, &meshOptions_.budget);
   auto out = ls.collect(scene_, ctx_.geoProjection(), budget,
                         eyeWorld(), &lightDeps_,
                        upWorld());
+  visits = kMaxGraphWalkVisits - budget.remaining + (budget.tripped ? 1 : 0);
   dropCoveredLightSelections();
   return out;
 }

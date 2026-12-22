@@ -483,8 +483,9 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     lightDirty = traversedChild(*sel.path.back(), worldAlongPath(sel.path, localXf),
                                 eyeWorld(sel.path), &ctx_.forcedLodLevels(viewIndex_), sel.path).get() != sel.selected;
   }
+  std::optional<std::size_t> lightVisits;
   if (lightDirty) {
-    auto current = selectionChanged ? lights_ : collectTrackedLights();
+    auto current = selectionChanged ? lights_ : collectTrackedLights(lightVisits.emplace());
     delta.lightsChanged = publishedLights_ != current;
     publishedLights_ = std::move(current);
   }
@@ -514,11 +515,17 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     refreshLights = std::any_of(dirty.changedNodes().begin(), dirty.changedNodes().end(),
                                 [](const X3DNode *n) { return hasNodeKind(n, kKindLight); });
   if (refreshLights) {
-    WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
-    lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
-                                  eyeWorld(), nullptr,
-                                  upWorld());
-    collectTruncated_ = lightBudget.tripped;
+    if (lightVisits && *lightVisits <= std::min(meshOptions_.maxWalkVisits, kMaxGraphWalkVisits)) {
+      // The comparison above walked the same graph within this budget.
+      lights_ = publishedLights_;
+      collectTruncated_ = false;
+    } else {
+      WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
+                                    eyeWorld(), nullptr,
+                                    upWorld());
+      collectTruncated_ = lightBudget.tripped;
+    }
     for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
   }
   if (refreshLights || selectionChanged)

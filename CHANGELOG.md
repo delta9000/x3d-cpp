@@ -1345,6 +1345,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- Moving a light no longer walks the whole scene, twice, to collect the lights.
 - Lights, LocalFog and picking work in a GeoLOD's URL tiles, and the authored
   `rootNode` those tiles replace can no longer be picked or collided with.
 - Picks, collision and view sensors no longer find a node a second time at the
