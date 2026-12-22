@@ -59,6 +59,26 @@ fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
         ],
     );
 }
+/// First item word of the fog colour, mode and range.
+pub(crate) const FOG_WORD: usize = 68;
+/// The item words that hold the fog of the layer or of a LocalFog.
+pub(crate) fn fog_words(scene: &Scene, layer: &Layer, it: &Item) -> [f32; 5] {
+    let fog = scene
+        .fogs
+        .get(it.info.local_fog as usize)
+        .unwrap_or(&layer.env.fog);
+    let mut f = [0.; 5];
+    if fog.visibility_range > 0. {
+        f[..3].copy_from_slice(&fog.color);
+        f[3] = if fog.fog_type == X3D_FOG_EXPONENTIAL {
+            2.
+        } else {
+            1.
+        };
+        f[4] = fog.visibility_range;
+    }
+    f
+}
 pub fn item_data(
     scene: &Scene,
     layer: &Layer,
@@ -91,19 +111,7 @@ pub fn item_data(
         64,
         &[model, mesh.colors, it.light_start, mesh.normals as _],
     );
-    let fog = scene
-        .fogs
-        .get(it.info.local_fog as usize)
-        .unwrap_or(&layer.env.fog);
-    if fog.visibility_range > 0. {
-        put(&mut f, 68, &fog.color);
-        f[71] = if fog.fog_type == X3D_FOG_EXPONENTIAL {
-            2.
-        } else {
-            1.
-        };
-        f[72] = fog.visibility_range;
-    }
+    put(&mut f, FOG_WORD, &fog_words(scene, layer, it));
     uint(
         &mut f,
         73,

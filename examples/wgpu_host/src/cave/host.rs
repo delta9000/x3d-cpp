@@ -132,7 +132,6 @@ fn host_driven_frame() -> Result<()> {
             unsafe { out(|p| x3d_session_delta(session.raw, X3D_VIEW_NONE, p))? },
             x3d_delta_free,
         );
-        let mut resnapshot = false;
         for (g, (scene, target, images)) in devices.iter().zip(&mut batches) {
             let hashed = crate::mesh::hashed();
             let status = apply_delta(
@@ -143,10 +142,7 @@ fn host_driven_frame() -> Result<()> {
                 &delta,
                 Mode::Exact,
             )?;
-            if t == 0.4 {
-                assert_eq!(status, Apply::SnapshotRequired);
-                resnapshot = true;
-            } else if t == 0.3 {
+            if t == 0.3 {
                 assert_eq!(status, Apply::BackgroundRefreshed);
             } else {
                 assert_eq!(status, Apply::Applied);
@@ -154,9 +150,6 @@ fn host_driven_frame() -> Result<()> {
             if t != 0.6 {
                 assert_eq!(crate::mesh::hashed(), hashed, "re-imported static meshes");
             }
-        }
-        if resnapshot {
-            batches = snapshot(&devices)?;
         }
         let visibility = Visibility::query(&batches[0].0, &eyes, batches.iter().map(|b| &b.1))?;
         let retained = t < 0.5;

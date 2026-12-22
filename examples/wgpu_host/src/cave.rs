@@ -329,7 +329,7 @@ fn rebuild(
 #[must_use]
 pub enum Apply {
     Applied,
-    /// The layer environment and its bindings were replaced in place.
+    /// The layer environments and their bindings were replaced in place.
     BackgroundRefreshed,
     /// Take one new snapshot without ticking and replace every replica.
     SnapshotRequired,
@@ -349,24 +349,37 @@ pub fn apply_delta(
     let s = scene.session.raw;
     unsafe {
         let d = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
-        if d.truncated != 0
-            || d.fog_changed != 0
-            || scene.layers.len() != 1
-            || out(|p| x3d_session_layer_count(s, p))? != 1
-        {
+        if d.truncated != 0 || out(|p| x3d_session_layer_count(s, p))? != scene.layers.len() {
             return Ok(Apply::SnapshotRequired);
         }
-        // A ROUTE can toggle NavigationInfo.headlight without a lighting change.
-        let layer = sized(|p, n| x3d_session_layer_at(s, 0, p, n))?;
-        let previous = &scene.layers[0].data;
-        if layer.active == 0
-            || layer.ordinal != previous.ordinal
-            || layer.viewport != previous.viewport
-        {
-            return Ok(Apply::SnapshotRequired);
+        // Cameras move and a ROUTE can toggle NavigationInfo.headlight without
+        // a lighting change. A change of the layer set itself replaces it.
+        let mut layers = Vec::with_capacity(scene.layers.len());
+        for (i, previous) in scene.layers.iter().enumerate() {
+            let layer = sized(|p, n| x3d_session_layer_at(s, i, p, n))?;
+            if layer.active != previous.data.active
+                || layer.ordinal != previous.data.ordinal
+                || layer.viewport != previous.data.viewport
+            {
+                return Ok(Apply::SnapshotRequired);
+            }
+            layers.push((layer, scene.session.layer_camera(i)?));
         }
-        scene.layers[0].data = layer;
-        scene.layers[0].camera = scene.session.layer_camera(0)?;
+        for (layer, (data, camera)) in scene.layers.iter_mut().zip(layers) {
+            layer.data = data;
+            layer.camera = camera;
+        }
+        // Items read below take their fog from here.
+        let fog = d.fog_changed != 0;
+        if fog {
+            scene.fogs = scene.session.local_fogs()?;
+            if d.background_changed == 0 {
+                for (i, layer) in scene.layers.iter_mut().enumerate() {
+                    let env = out(|p| x3d_session_layer_environment(s, i, p))?;
+                    layer.env.refresh_fog(Owned(env, x3d_environment_free))?;
+                }
+            }
+        }
         let ids = |list: x3d_item_ids| slice(delta, list.data, list.count);
         let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
         let mut changed = BTreeSet::new();
@@ -499,12 +512,13 @@ pub fn apply_delta(
         }
         let background = d.background_changed != 0;
         if background {
-            let env = Owned(
-                out(|p| x3d_session_layer_environment(s, 0, p))?,
-                x3d_environment_free,
-            );
-            scene.layers[0].env =
-                crate::lighting::Environment::read(g, &scene.session, env, false)?;
+            for (i, layer) in scene.layers.iter_mut().enumerate() {
+                let env = Owned(
+                    out(|p| x3d_session_layer_environment(s, i, p))?,
+                    x3d_environment_free,
+                );
+                layer.env = crate::lighting::Environment::read(g, &scene.session, env, false)?;
+            }
         }
         if retry || relight || background || scene.has_captures != had_captures {
             rebuild(g, scene, targets, images, mode)?;
@@ -530,6 +544,11 @@ pub fn apply_delta(
                 c.transform_at(i, it);
             }
         }
+        if fog {
+            for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
+                c.fog(g, scene);
+            }
+        }
         Ok(if background {
             Apply::BackgroundRefreshed
         } else {
@@ -553,10 +572,8 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
     set_views(&session, &walls(room, head, &[SIDE; 12])?)?;
     let mut scene = session.tick(g, 0., false)?;
     ensure!(
-        scene.layers.len() == 1
-            && scene.layers[0].data.active != 0
-            && scene.items.windows(2).all(|w| w[0].id < w[1].id),
-        "expected one active layer and ordered items"
+        scene.layers[0].data.active != 0 && scene.items.windows(2).all(|w| w[0].id < w[1].id),
+        "expected an active first layer and ordered items"
     );
     let mut images = Captures::new();
     let mut targets = [Target {

@@ -188,9 +188,12 @@ For a `lights_changed` delta, `cave::apply_delta` calls `Lights::refresh`.
 It updates light descriptors and checks each placement's scoped indices.
 A ROUTE to `PointLight.intensity` keeps the cache. Changes to light count
 or membership repack the lights and rebuild the caches. A background edit
-refreshes the layer environment and rebuilds bindings. These changes reuse
-the imported geometry. The [embedding contract](#drawing-into-host-targets)
-describes when `cave::frame` takes a replacement snapshot.
+refreshes each layer environment and rebuilds bindings. A fog edit rereads
+the global and LocalFog values and rewrites the fog words of each placement
+in place, keeping every binding. Instanced placements share one item buffer,
+so their fog change is one write. These changes reuse the imported geometry.
+The [embedding contract](#drawing-into-host-targets) describes when
+`cave::frame` takes a replacement snapshot.
 
 Live drawing keeps the capture entry points for triangles with
 EnvironmentLight, image cube textures, back materials or hatching. Lines and
@@ -223,8 +226,8 @@ multiple devices, use the same operations separately.
 | Draw other eyes | For `None`, call `scene.draw_into(g, &eyes[index], &mut images, &mut times, color, depth)`. This runs the full renderer with the host camera on the active layer. |
 
 `Apply::Applied` and `Apply::BackgroundRefreshed` are ready to draw. On
-`Apply::SnapshotRequired` (truncation, fog change, multiple or inactive
-layers, layer selection or viewport change), take one full snapshot at the
+`Apply::SnapshotRequired` (truncation, or a change to the layer count,
+order, active layer or viewports), take one full snapshot at the
 current time and replace all scenes and targets **without another tick**.
 On an error discard all replicas together. A missing cache alone needs no
 new snapshot. Continue to apply deltas even while drawing in full.
@@ -341,7 +344,7 @@ The task also runs nine CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
-a sky edit, a fog edit and a switch to full rendering with a volume.
+a sky edit, a fog edit that must keep the cache and a switch to full rendering with a volume.
 `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `shadowed_cave_views` compares all twelve eyes of `tests/shadows.x3d`

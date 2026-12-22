@@ -6,6 +6,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ## [Unreleased]
 
+### Fixed
+
+- Native wgpu host: a fog edit and a scene with more than one layer no longer
+  reload the whole scene on every frame. `cave::apply_delta` updates fog and
+  each layer in place; `Apply::SnapshotRequired` now means a truncated delta
+  or a changed layer set.
+
 ### Added
 
 - `RenderDelta::replacement` and `x3d_render_changes.replacement` (C ABI minor 1)

@@ -563,10 +563,7 @@ impl Session {
                 }
             }
             let lights = Lights::read(g, self, &mut items)?;
-            let mut fogs = Vec::new();
-            for i in 0..out(|p| x3d_session_local_fog_count(s, p))? {
-                fogs.push(sized(|p, n| x3d_session_local_fog_at(s, i, p, n))?);
-            }
+            let fogs = self.local_fogs()?;
             let mut fit = self.fit.get();
             if fit {
                 for i in 0..out(|p| x3d_session_viewpoint_count(s, p))? {
@@ -599,6 +596,15 @@ impl Session {
                 cubes,
                 has_captures,
             })
+        }
+    }
+
+    pub(crate) fn local_fogs(&self) -> Result<Vec<x3d_local_fog_data>> {
+        let s = self.raw;
+        unsafe {
+            (0..out(|p| x3d_session_local_fog_count(s, p))?)
+                .map(|i| sized(|p, n| x3d_session_local_fog_at(s, i, p, n)))
+                .collect()
         }
     }
 

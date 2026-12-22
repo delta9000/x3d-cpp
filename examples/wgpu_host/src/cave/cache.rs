@@ -14,7 +14,7 @@ use crate::{
     gpu::*,
     lighting::Illumination,
     material::Captures,
-    render::{Draw, SKY, item_data},
+    render::{Draw, FOG_WORD, SKY, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
 };
 use anyhow::{Context, Result};
@@ -117,6 +117,14 @@ impl Updates {
     }
 }
 
+// Items are ordered by ID.
+fn find(items: &[Item], id: u32) -> usize {
+    match items.get(id as usize) {
+        Some(it) if it.id == id => id as usize,
+        _ => items.binary_search_by_key(&id, |it| it.id).unwrap(),
+    }
+}
+
 thread_local! { static WRITES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 pub(super) fn writes() -> u64 {
     WRITES.get()
@@ -190,6 +198,8 @@ pub struct Cache {
     format: TextureFormat,
     updates: Updates,
     items: Buffer,
+    // What `items` holds, so a change to every item is one buffer write.
+    mirror: Vec<u8>,
     slots: Buffer,
     instances: BindGroup,
     runs: Vec<Run>,
@@ -312,6 +322,7 @@ impl Cache {
             format,
             updates,
             items,
+            mirror: vec![0; (capacity * STRIDE_BYTES) as usize],
             slots,
             instances,
             runs: Vec::new(),
@@ -438,9 +449,8 @@ impl Cache {
         f[28] = f32::from_bits(slot);
         self.dirty = true;
         let (uniform, item) = if triangles && !blend {
-            write_buffer(
+            self.write_item(
                 g,
-                &self.items,
                 slot as u64 * STRIDE_BYTES,
                 bytemuck::cast_slice(&f[28..]),
             );
@@ -541,13 +551,49 @@ impl Cache {
             self.plain.clone()
         };
         let data = item_data(s, &s.layers[0], self.full.h, it, mesh, mat, false);
-        let (buffer, offset) = match &p.uniform {
-            Some(buf) => (buf, 0),
-            None => (&self.items, p.slot as u64 * STRIDE_BYTES),
-        };
-        write_buffer(g, buffer, offset + 16, bytemuck::cast_slice(&data[32..]));
+        let data = bytemuck::cast_slice(&data[32..]);
+        match &p.uniform {
+            Some(buffer) => write_buffer(g, buffer, 16, data),
+            None => {
+                let offset = p.slot as u64 * STRIDE_BYTES + 16;
+                self.write_item(g, offset, data);
+            }
+        }
         true
     }
+    fn write_item(&mut self, g: &Gpu, offset: u64, bytes: &[u8]) {
+        self.mirror[offset as usize..][..bytes.len()].copy_from_slice(bytes);
+        write_buffer(g, &self.items, offset, bytes);
+    }
+
+    /// Rewrite the fog words of every placement, keeping its bindings.
+    pub(super) fn fog(&mut self, g: &Gpu, s: &Scene) {
+        // Byte offset in an item record, which starts at item word 28.
+        const OFFSET: usize = (FOG_WORD - 28) * 4;
+        let mut changed: Option<Range<usize>> = None;
+        for p in &self.placements {
+            let it = &s.items[find(&s.items, p.id)];
+            let words = fog_words(s, &s.layers[0], it);
+            let bytes: &[u8] = bytemuck::cast_slice(&words);
+            match &p.uniform {
+                Some(buffer) => write_buffer(g, buffer, OFFSET as u64, bytes),
+                None => {
+                    let at = p.slot as usize * STRIDE_BYTES as usize + OFFSET;
+                    let old = &mut self.mirror[at..][..bytes.len()];
+                    if old != bytes {
+                        old.copy_from_slice(bytes);
+                        let r = changed.get_or_insert(at..at + bytes.len());
+                        r.start = r.start.min(at);
+                        r.end = r.end.max(at + bytes.len());
+                    }
+                }
+            }
+        }
+        if let Some(r) = changed {
+            write_buffer(g, &self.items, r.start as u64, &self.mirror[r]);
+        }
+    }
+
     pub fn transform(&mut self, it: &Item) {
         self.transform_at(self.indices[&it.id], it);
     }
