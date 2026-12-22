@@ -8,6 +8,7 @@
 #include "GeometryVersions.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
+#include "MeshBoxes.hpp"
 #include "PlacementTraversal.hpp"
 #include "PublishedViewState.hpp"
 #include "RecursionLimits.hpp"
@@ -593,16 +594,7 @@ struct SceneExtractor::Impl {
   mutable BaseUrls baseUrls_; // a const lookup keeps its last answer
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
-  // Local boxes of immutable shared meshes, for localBounds. A weak owner
-  // tells a reused address from the mesh it was computed for.
-  struct MeshBox {
-    std::weak_ptr<const void> owner;
-    Aabb box;
-  };
-  std::unordered_map<const void *, MeshBox> meshBoxes_;
-  std::size_t meshBoxSweep_ = 256; // drop expired boxes at this size
-  template <class Mesh>
-  const Aabb &boxOf(const std::shared_ptr<const Mesh> &mesh);
+  MeshBoxes meshBoxes_;
 
   // Populated only by visibility queries. Weak owners distinguish address
   // reuse without retaining retired vertex buffers across extractions.

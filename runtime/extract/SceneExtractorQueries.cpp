@@ -1117,33 +1117,15 @@ FogDesc SceneExtractor::Impl::currentFog(const X3DNode *layer) const {
   return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
 }
 
-template <class Mesh>
-const Aabb &SceneExtractor::Impl::boxOf(const std::shared_ptr<const Mesh> &mesh) {
-  if (meshBoxes_.size() >= meshBoxSweep_) {
-    std::erase_if(meshBoxes_, [](const auto &entry) { return entry.second.owner.expired(); });
-    meshBoxSweep_ = std::max<std::size_t>(256, 2 * meshBoxes_.size());
-  }
-  auto [entry, inserted] = meshBoxes_.try_emplace(mesh.get());
-  auto &[owner, box] = entry->second;
-  if (inserted || owner.expired()) {
-    if constexpr (std::is_same_v<Mesh, PackedMesh>)
-      box = PackedMeshView(*mesh).computeBounds();
-    else
-      box = MeshBounds::compute(*mesh);
-    owner = mesh;
-  }
-  return box;
-}
-
 Aabb SceneExtractor::localBounds(RenderItemId id) const {
   const RenderItem &it = item(id);
   if (it.particles) return context().localBounds(it.path.back());
   if (it.geometry_ext.is_packed()) {
     // A resolver may fill PackedMesh::bounds; otherwise read the slab.
     const PackedMeshRef &packed = it.geometry_ext.packed;
-    return packed->bounds.empty ? impl_->boxOf(packed) : packed->bounds;
+    return packed->bounds.empty ? impl_->meshBoxes_.of(packed) : packed->bounds;
   }
-  return impl_->boxOf(it.mesh);
+  return impl_->meshBoxes_.of(it.mesh);
 }
 
 Aabb SceneExtractor::sceneWorldBounds() const {
@@ -1152,7 +1134,7 @@ Aabb SceneExtractor::sceneWorldBounds() const {
     const RenderItem &it = impl_->items_[id];
     if (it.renderedTexture) continue; // drawn into a texture, not the world
     // Not the live particles: they move every tick, and so would a fitted camera.
-    const Aabb local = it.particles ? impl_->boxOf(it.mesh) : localBounds(id);
+    const Aabb local = it.particles ? impl_->meshBoxes_.of(it.mesh) : localBounds(id);
     if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
   }
   return out;
