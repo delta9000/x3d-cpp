@@ -15,6 +15,7 @@
 #include "X3DVersionFit.hpp"
 #include "XmlReaderAdapter.hpp"
 #include "XmlWriter.hpp"
+#include "x3d/nodes/TextureProjector.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
@@ -154,6 +155,8 @@ void validateUnits(const runtime::X3DDocument &doc) {
 struct SourceFeatures {
   bool hasProtos = false;
   bool hasInlines = false;
+  // Only a TextureProjector takes a version-dependent default (before 4.1).
+  bool hasTextureProjector = false;
 };
 
 // Reader-created declarations can also be reached through instances inside a
@@ -180,6 +183,8 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     decl->sourceComponents = doc.scene.sourceComponents;
   };
   std::unordered_set<runtime::ProtoDeclaration *> visited;
+  const bool oldDefaults = doc.scene.sourceVersion &&
+                           *doc.scene.sourceVersion < core::X3DVersion{4, 1};
   auto visitNode = [&](auto &&self,
                        const std::shared_ptr<x3d::nodes::X3DNode> &node,
                        auto &&visitDecl) -> void {
@@ -197,6 +202,9 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
           self(self, child, visitDecl);
       }
     }
+    if (oldDefaults && !features.hasTextureProjector)
+      features.hasTextureProjector =
+          dynamic_cast<nodes::TextureProjector *>(node.get()) != nullptr;
     if (!features.hasProtos && !features.hasInlines)
       features.hasInlines = runtime::inline_detail::isInlineLike(node.get());
     runtime::forEachChildNode(*node, [&](const core::FieldInfo &, const auto &child) {
@@ -504,7 +512,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   runtime::collectVersionWarnings(doc);
   // Defaults that changed between versions take the declared version's value
   // (TextureProjector.upVector before 4.1).
-  runtime::applyVersionDefaults(doc);
+  if (sourceFeatures.hasTextureProjector) runtime::applyVersionDefaults(doc);
   // Surface out-of-range values the lenient readers kept (structured channel;
   // parseFile flows through here, so this is the single collection site).
   const auto angleUnit = std::ranges::find_if(doc.head.units, [](const auto &unit) {

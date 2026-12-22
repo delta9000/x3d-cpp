@@ -265,6 +265,12 @@ TEST_CASE("a TextureProjector without upVector keeps the default of its version"
                             "direction='1 0 0' upVector='0 1 0'/></Scene></X3D>",
                             Encoding::XML));
   CHECK((authored.x == 0 && authored.y == 1 && authored.z == 0));
+  // A projector that only a PROTO body holds gets the default too.
+  auto viaProto = upOf(read("<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='P'>"
+                            "<ProtoBody><TextureProjector direction='1 0 0'/></ProtoBody>"
+                            "</ProtoDeclare><ProtoInstance name='P'/></Scene></X3D>",
+                            Encoding::XML));
+  CHECK((viaProto.x == 0 && viaProto.y == 0 && viaProto.z == 1));
   // The 4.0 default survives a 4.0 -> XML write: it differs from the 4.1 one.
   auto doc = read("<X3D profile='Full' version='4.0'>" + body, Encoding::XML);
   CHECK(x3d::codec::XmlWriter().writeDocument(doc).find("upVector=\"0 0 1\"") !=

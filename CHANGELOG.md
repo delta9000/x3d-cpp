@@ -1363,6 +1363,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - A PROTO instance with an interface field, or with fields connected by IS in a
   scene without UNIT statements, no longer sends session creation down the
   general multi-pass path: 160,000 instances create in 5.5 s instead of 15.7 s.
+- Loading a document below X3D 4.1 walks its nodes for version defaults only
+  when it holds a TextureProjector.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.
