@@ -181,7 +181,10 @@ private:
   // Scene roots in authored order — anchors a deterministic shared-edge rebuild.
   std::vector<const X3DNode *> roots_;
   // A shared subtree lost an edge; its descendants may need new ancestor frames.
+  // The second list holds nodes that did so while a subtree was erased: they
+  // matter only if one is still indexed when all removals are done.
   bool sharedEdgeRemoved_ = false;
+  std::vector<const X3DNode *> keptBySharing_;
   std::uint64_t propagation_ = 0;
   std::uint64_t revision_ = 0;
   std::uint64_t structureRevision_ = 0;

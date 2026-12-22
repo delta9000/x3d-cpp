@@ -186,7 +186,7 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
     expansions.push_back({parent, node});
   };
   const auto single = due.size() == 1 ? ctx.sceneNodeRef(*due.begin()) : nullptr;
-  if (single && ctx.canEditInlineTree(scene_) && ctx.inlineDepth(single.get()) &&
+  if (single && ctx.canEditInlineGraph(scene_) && ctx.inlineDepth(single.get()) &&
       !scene_.expandedInlineScenes.contains(single))
     expandSite(single, expanded);
   else

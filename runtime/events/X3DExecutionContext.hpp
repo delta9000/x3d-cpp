@@ -629,9 +629,15 @@ private:
     std::size_t end = 0;
   };
   bool canEditInlineTree(const Scene &scene) const;
+  bool canEditInlineGraph(const Scene &scene) const;
   std::optional<std::size_t> inlineDepth(const X3DNode *mount) const;
   std::vector<X3DNode *> refreshInlineMounts(Scene &scene, std::vector<InlineMount> &mounts);
   bool appendInlineTrees(Scene &scene, std::vector<InlineMount> &mounts, InitialTree &tree);
+  bool appendInlineGraphs(Scene &scene, std::vector<InlineMount> &mounts, InitialTree &tree);
+  bool removeInlineGraph(Scene &scene, const SFNode &mount, const NodeSet &nodes);
+  void syncInlineSites(const std::vector<const X3DNode *> &sites);
+  bool ancestorsCurrent(std::vector<const X3DNode *> nodes) const;
+  bool layersFollowEdits() const;
   void removeInlineTree(Scene &scene, const SFNode &mount, const NodeSet &nodes);
   void finishInlineEdit(const Scene &scene);
   std::vector<X3DNode *> indexSceneTree(Scene &scene, InitialTree &tree);

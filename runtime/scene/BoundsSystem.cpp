@@ -551,7 +551,9 @@ BoundsSystem::BoundsKind BoundsSystem::classifyBounds(const X3DNode &n) {
               dynamic_cast<const x3d::nodes::GaussianSplats *>(&n) ||
               findField(n, "coord") ||
               (controlPoint && controlPoint->type == X3DFieldType::SFNode),
-          particles, std::all_of(n.fields().begin(), n.fields().end(), baseField),
+          particles,
+          // An Inline's mounted roots are not in any field.
+          n.nodeTypeName() != "Inline" && std::all_of(n.fields().begin(), n.fields().end(), baseField),
           collision, bboxSize, namesNodes};
 }
 
