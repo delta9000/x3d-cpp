@@ -453,3 +453,38 @@ TEST_CASE("localBounds is the mesh's own box, shared by placements and refreshed
   f.event(coord, "point", MFVec3f{{0, 0, 0}, {4, 2, 3}});
   for (const auto &[id, item] : f.mirror) CHECK(f.ex.localBounds(id).max == SFVec3f{4, 2, 3});
 }
+
+// Head motion retests only the items the eye could have carried across the
+// limit. The oracle in Fixture::apply checks every hint after every step.
+TEST_CASE("visibility hint delta: small head motion, moving items and new items agree with a full test") {
+  auto vp = viewpoint(-1);
+  set(vp, "position", SFVec3f{0, 0, 0});
+  auto nav = createX3DNode("NavigationInfo");
+  set(nav, "visibilityLimit", 20.0f);
+  std::vector<Node> roots{vp, nav};
+  for (int i = 0; i < 40; ++i) // one every 0.73 m, on both sides of the limit
+    roots.push_back(frame({shape()}, {static_cast<float>(i % 3), 0, -5.0f - 0.73f * i}));
+  auto mover = frame({shape()}, {0, 0, -3});
+  auto late = createX3DNode("Switch");
+  set(late, "children", std::vector<Node>{frame({shape()}, {0, 0, -40})});
+  roots.push_back(mover);
+  roots.push_back(late);
+  Fixture f(roots);
+  float z = 0;
+  const auto move = [&](float to) { f.event(vp, "position", SFVec3f{0, 0, z = to}); };
+  for (int i = 0; i < 60; ++i) move(-0.037f * i);
+  for (int i = 0; i < 60; ++i) move(z + 0.051f);
+  move(-9);
+  move(-9.01f);
+  // An object that moves while the eye is still, then carries on moving.
+  for (int i = 0; i < 12; ++i)
+    f.event(mover, "translation", SFVec3f{0, 0, -3.0f - 3.0f * i});
+  for (int i = 0; i < 30; ++i) {
+    f.ctx.postEvent(mover.get(), "translation", std::any(SFVec3f{0, 0, -28.9f - 0.02f * i}));
+    move(z - 0.013f);
+  }
+  f.event(late, "whichChoice", SFInt32{0});
+  for (int i = 0; i < 150; ++i) move(z - 0.11f);
+  f.event(nav, "visibilityLimit", 8.0f);
+  for (int i = 0; i < 80; ++i) move(z + 0.17f);
+}

@@ -279,6 +279,27 @@ struct SceneExtractor::Impl {
 
   bool visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache);
 
+  // A hint flips only when the eye has travelled at least the item's distance
+  // from the limit sphere, so head motion retests only the items it could
+  // have carried across. One min-heap of (travel at which to retest, item)
+  // per layer; view-dependent placements are retested on every eye change.
+  struct VisibilityWatch {
+    struct Layer {
+      const X3DNode *node = nullptr;
+      float limit = 0;
+      SFVec3f eye{};
+      double travel = 0;
+      std::vector<std::pair<double, RenderItemId>> due;
+    };
+    bool valid = false;
+    std::uint64_t liveEpoch = 0;
+    std::vector<Layer> layers;
+
+    bool covers(const VisibilityInputs &inputs, std::uint64_t epoch) const;
+    void restart(const VisibilityInputs &inputs, std::uint64_t epoch);
+    void watch(const PathKey &path, const Mat4 &world, RenderItemId id);
+  };
+
   const LocalXf &localXfOf(const X3DNode *n, LocalXfCache &cache) const;
 
   Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache) const;
@@ -844,6 +865,8 @@ struct SceneExtractor::Impl {
   std::unordered_set<const X3DNode *> sizeDropped_; // see droppedForSize()
 
   VisibilityInputs visibility_; // inputs consumed by the last snapshot/delta
+  VisibilityWatch visibilityWatch_;
+  std::uint64_t liveEpoch_ = 0; // moves whenever liveIds_ does
 
   // One-delta-per-tick contract state. snapped_ says a baseline exists (an
   // un-snapshotted delta() promotes itself to fullSnapshot()); lastDeltaGen_ is

@@ -270,6 +270,10 @@ branch that has no emitted item or reverse item dependency yet.
   and packed placements: distance from the placement’s world-space origin to the selected
   eye is strictly greater than positive `Viewpoint.farDistance`, or, if that
   is not positive, positive `NavigationInfo.visibilityLimit`.
+- A head-motion delta retests only the placements the eye has travelled far
+  enough to carry across the limit (each is queued by its distance from it),
+  plus moved and view-dependent ones. A changed limit or placement set retests
+  all of them.
 - Nonpositive effective limits leave the hint false; equality is false.
 - This is neither a bounds test nor a frustum/occlusion guarantee.
 - Geometry is still emitted and hosts may ignore it.

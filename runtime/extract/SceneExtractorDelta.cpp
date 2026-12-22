@@ -258,6 +258,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // change requires remove-before-add replacement (not every camera tick).
   const auto visibility = currentVisibilityInputs();
   LocalXfCache visibilityFrames;
+  if (structural) visibilityWatch_.valid = false;
   if (visibilityHintsChanged(visibility, visibilityFrames))
     return replacementSnapshot();
   visibility_ = visibility;
@@ -516,7 +517,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
 void SceneExtractor::Impl::updateLiveGeometry(const RenderDelta &delta) {
   for (RenderItemId id : delta.removed) liveIds_.erase(id);
   liveIds_.insert(delta.added.begin(), delta.added.end());
-  if (!delta.added.empty() || !delta.removed.empty()) lightFrameDirty_ = true;
+  if (!delta.added.empty() || !delta.removed.empty()) {
+    lightFrameDirty_ = true;
+    ++liveEpoch_;
+  }
 }
 
 RenderDelta SceneExtractor::Impl::replacementSnapshot() {
@@ -689,10 +693,55 @@ const std::vector<RenderItemId> & SceneExtractor::Impl::depsOf(const DepMap &m,
   return it == m.end() ? kEmpty : it->second;
 }
 
+bool SceneExtractor::Impl::VisibilityWatch::covers(const VisibilityInputs &inputs,
+                                                   std::uint64_t epoch) const {
+  if (!valid || liveEpoch != epoch || layers.size() != inputs.layers.size()) return false;
+  for (std::size_t i = 0; i < layers.size(); ++i)
+    if (layers[i].node != inputs.layers[i].first ||
+        layers[i].limit != inputs.layers[i].second.limit)
+      return false;
+  return true;
+}
+
+void SceneExtractor::Impl::VisibilityWatch::restart(const VisibilityInputs &inputs,
+                                                    std::uint64_t epoch) {
+  valid = true;
+  liveEpoch = epoch;
+  layers.clear();
+  for (const auto &[node, view] : inputs.layers)
+    layers.push_back({node, view.limit, view.eye, 0, {}});
+}
+
+void SceneExtractor::Impl::VisibilityWatch::watch(const PathKey &path, const Mat4 &world,
+                                                  RenderItemId id) {
+  if (rendered::sceneOfPath(path)) return; // never beyond a limit
+  const X3DNode *node = layering::layerOfPath(path);
+  for (Layer &layer : layers) {
+    if (layer.node != node) continue;
+    if (!(layer.limit > 0)) return;
+    const SFVec3f origin = world.transformPoint(SFVec3f{0, 0, 0});
+    const auto offset = vec3::sub(origin, layer.eye);
+    const double distance = std::hypot(offset.x, offset.y, offset.z);
+    const auto largest = [](const SFVec3f &v) {
+      return std::max({std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)});
+    };
+    // Leave room for the float rounding of the distance itself.
+    double slack = std::fabs(distance - layer.limit) - 1e-6 -
+                   4e-6 * (double(layer.limit) + largest(origin) + largest(layer.eye));
+    if (!(slack > 0)) slack = 0; // also NaN: retest on any motion
+    layer.due.emplace_back(layer.travel + slack, id);
+    std::push_heap(layer.due.begin(), layer.due.end(), std::greater<>{});
+    return;
+  }
+}
+
 bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache) {
   // No per-item work for the common unlimited case, even during head motion.
   // A finite -> unlimited transition clears out-of-range hints.
-  if (!inputs.anyLimit() && !visibility_.anyLimit()) return false;
+  if (!inputs.anyLimit() && !visibility_.anyLimit()) {
+    visibilityWatch_.valid = false; // moves are not tracked while unlimited
+    return false;
+  }
   std::unordered_set<RenderItemId> moved;
   bool billboardEdited = false;
   for (const auto [node, flags] : ctx_.dirtyTracker().changes()) {
@@ -715,12 +764,65 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
         ? worldAlongPath(rec.path, cache) : rec.worldTransform;
     return isBeyondVisibilityLimit(world, inputs, rec.path) != rec.beyondVisibilityLimit;
   };
-  if (!(inputs == visibility_)) {
-    for (RenderItemId id : liveIds_)
-      if (changed(id)) return true;
-  } else {
-    for (RenderItemId id : moved)
-      if (changed(id)) return true;
+  const bool inputsChanged = !(inputs == visibility_);
+  auto &watch = visibilityWatch_;
+  const auto worldOfLive = [&](RenderItemId id) {
+    return moved.count(id) ? worldAlongPath(items_[id].path, cache) : items_[id].worldTransform;
+  };
+  // Stale entries accumulate under animation; start over before they dominate.
+  std::size_t watched = 0;
+  for (const auto &layer : watch.layers) watched += layer.due.size();
+  if (watched > 2 * liveIds_.size() + 64) watch.valid = false;
+
+  if (!watch.covers(inputs, liveEpoch_)) {
+    watch.valid = false;
+    if (inputsChanged) {
+      watch.restart(inputs, liveEpoch_);
+      for (RenderItemId id : liveIds_) {
+        if (changed(id)) {
+          watch.valid = false;
+          return true;
+        }
+        if (!viewDependentItems_.count(id))
+          watch.watch(items_[id].path, worldOfLive(id), id);
+      }
+    } else {
+      for (RenderItemId id : moved)
+        if (changed(id)) return true;
+    }
+    return false;
+  }
+
+  for (std::size_t i = 0; i < watch.layers.size(); ++i) {
+    auto &layer = watch.layers[i];
+    const SFVec3f eye = inputs.layers[i].second.eye;
+    const auto step = vec3::sub(eye, layer.eye);
+    layer.travel += std::hypot(double(step.x), double(step.y), double(step.z));
+    if (!std::isfinite(layer.travel)) watch.valid = false;
+    layer.eye = eye;
+  }
+  const auto stale = [&] {
+    watch.valid = false;
+    return true;
+  };
+  for (RenderItemId id : moved) {
+    if (changed(id)) return stale();
+    if (liveIds_.count(id) && !viewDependentItems_.count(id))
+      watch.watch(items_[id].path, worldOfLive(id), id);
+  }
+  if (!inputsChanged) return false;
+  for (RenderItemId id : viewDependentItems_)
+    if (changed(id)) return stale();
+  std::vector<RenderItemId> expired;
+  for (auto &layer : watch.layers)
+    while (!layer.due.empty() && layer.due.front().first < layer.travel) {
+      std::pop_heap(layer.due.begin(), layer.due.end(), std::greater<>{});
+      expired.push_back(layer.due.back().second);
+      layer.due.pop_back();
+    }
+  for (RenderItemId id : expired) {
+    if (changed(id)) return stale();
+    if (liveIds_.count(id)) watch.watch(items_[id].path, worldOfLive(id), id);
   }
   return false;
 }
