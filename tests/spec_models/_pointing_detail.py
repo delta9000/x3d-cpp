@@ -160,7 +160,7 @@ def pick(sensed: Box, others: list[Box], origin, dirn) -> Pick:
     for box in [sensed, *others]:
         h = box.hit(origin, dirn)
         lo, hi = box.hit(origin, dirn, -MARGIN), box.hit(origin, dirn, MARGIN)
-        if (lo is None) != (hi is None) or (h and lo and h[1] != lo[1]):
+        if (lo is None) != (hi is None) or len({x[1] for x in (h, lo, hi) if x}) > 1:
             robust = False
         hits.append(h)
     near = [(h[0], i) for i, h in enumerate(hits) if h is not None]
@@ -464,7 +464,9 @@ class PointingModel(Model):
         for k in range(self.clock.ticks):
             group = by_tick.get(k, [])
             moves = [s for s in group if s.field in ("pointer", "pointer-away")]
-            edges = [s for s in group if s.field == "button"]
+            # A shrunk case can repeat a button state, which is no change.
+            edges = [s for s in group if s.field == "button"
+                     and s.value.endswith("1") != st["held"]]
             events = [s for s in group if s.type != "act"]
             if st["mode"] == "murky":
                 if edges and edges[0].value.endswith("0"):

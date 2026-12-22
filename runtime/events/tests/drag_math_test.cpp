@@ -278,6 +278,16 @@ TEST_CASE("drag math: cylinder") {
 } // namespace
 
 
+TEST_CASE("drag math: a small knob far away turns by the angle under the pointer") {
+  const SFVec3f p0{0, 0, 0.05f}, bearing{0, 0, -1};
+  const CylinderDragResult r =
+      cylinderDrag(Mat4::identity(), kNoAxis, p0, bearing, Ray{{0.03f, 0, 100}, bearing},
+                   0.26f, 0, 0, -1);
+  REQUIRE(r.valid);
+  CHECK(veq(r.trackPoint, SFVec3f{0.03f, 0, 0.04f}));
+  CHECK(feq(r.rotation.angle, 0.6435011f)); // atan2(3, 4)
+}
+
 TEST_CASE("drag math: a singular frame or a plane behind the pointer is a miss") {
   const Mat4 flat = Mat4::scale(SFVec3f{1, 1, 0});
   Ray down;
