@@ -45,6 +45,11 @@ struct ExpandContext {
            std::owner_less<std::shared_ptr<X3DNode>>> activeCallerTemplates;
   std::set<std::shared_ptr<X3DNode>,
            std::owner_less<std::shared_ptr<X3DNode>>> visitedCallerNodes;
+  // One allocation per distinct body base URL (Scene::nodeBaseUrls).
+  std::map<std::string, SharedUrl> bodyUrls;
+  const SharedUrl &sharedUrl(const std::string &url) {
+    return bodyUrls.try_emplace(url, url).first->second;
+  }
 };
 } // namespace proto_detail
 

@@ -1358,6 +1358,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and LOD level selection reuses unchanged inverse matrices.
 - `visiblePlacements` bounds an animated skin from per-joint boxes instead of
   skinning it on the CPU.
+- Equal geometry in distinct nodes (PROTO instances, Inline copies) shares one
+  mesh. 400 instances of a 10,000-vertex IndexedFaceSet went from 1449 MB peak
+  and a 1.9 s first snapshot to 144 MB and 0.1 s.
+- PROTO expansion has a cumulative budget for the field data it copies,
+  `ParseLimits::maxClonedFieldBytes` (512 MiB by default).
+- A PROTO instance with an interface field, or with fields connected by IS in a
+  scene without UNIT statements, no longer sends session creation down the
+  general multi-pass path: 160,000 instances create in 5.5 s instead of 15.7 s.
+- Loading a document below X3D 4.1 walks its nodes for version defaults only
+  when it holds a TextureProjector.
+- Nodes of one document share one base URL string, and `parseFile` no longer
+  holds a second copy of the file while parsing it. C++ hosts:
+  `Scene::nodeBaseUrls` maps to `SharedUrl`, which converts to
+  `const std::string &`.
+
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.

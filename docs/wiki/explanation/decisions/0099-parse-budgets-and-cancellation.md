@@ -31,8 +31,10 @@ delta indistinguishable from an empty scene.
 
 - `ParseLimits` also bounds work: `maxNodes` (built-in nodes created by readers,
   PROTO clones and Inline groups), `maxProtoInstances` (expansions, nested ones
-  per outer expansion), `maxInlineLoads` (load attempts) and `maxFieldElements`
-  (tokens of one field value, or characters of a string). Defaults are far above
+  per outer expansion), `maxInlineLoads` (load attempts), `maxFieldElements`
+  (tokens of one field value, or characters of a string) and
+  `maxClonedFieldBytes` (field data PROTO expansion copies, in total: the node
+  count alone does not bound large arrays times many instances). Defaults are far above
   any legitimate document in the corpus. Exceeding one throws
   `ParseResourceLimitError` naming it.
 - `x3d::Budget` (`runtime/ResourceBudget.hpp`) is a caller-owned deadline and

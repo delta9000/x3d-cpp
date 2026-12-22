@@ -238,6 +238,16 @@ std::size_t DynamicFieldStore::entryCount() const {
   return table_.size();
 }
 
+bool DynamicFieldStore::hasNodeFields() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto &[node, entry] : table_) {
+    std::lock_guard<std::mutex> entryLock(entry->mutex);
+    for (const auto &info : entry->infos)
+      if (info.isNode()) return true;
+  }
+  return false;
+}
+
 bool DynamicFieldStore::staleLocked(const NodeEntry &entry) {
   return entry.tracked && entry.owner.expired();
 }

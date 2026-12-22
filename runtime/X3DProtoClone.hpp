@@ -3,6 +3,7 @@
 #define X3D_RUNTIME_PROTO_CLONE_HPP
 
 #include "FieldRead.hpp"
+#include "FieldValueVisit.hpp"
 #include "HAnimMotionFieldPresence.hpp"
 #include "ResourceBudget.hpp"
 #include "X3DProto.hpp"
@@ -64,6 +65,12 @@ public:
   void bind(const X3DNode &src, const SFNode &dst) override {
     parse_meter::chargeNode();
     ++chargedNodes_;
+    // The copy follows: charge its field data first.
+    if (parse_meter::active())
+      for (const FieldInfo &f : src.fields())
+        visitDataField(src, f, [](const auto &value) {
+          parse_meter::chargeClonedFieldBytes(fieldDataBytes(value));
+        });
     clones_.emplace(&src, dst);
     dst->setDEF(src.getDEF());
   }
@@ -82,6 +89,11 @@ private:
     const auto &source = *src;
     if (typeid(source) == typeid(UnknownNode)) {
       const auto &unknown = static_cast<const UnknownNode &>(source);
+      if (parse_meter::active()) {
+        std::size_t bytes = unknown.text.size();
+        for (const auto &[name, value] : unknown.attributes) bytes += name.size() + value.size();
+        parse_meter::chargeClonedFieldBytes(bytes);
+      }
       auto copy = std::make_shared<UnknownNode>(unknown.typeName);
       copy->containerField = unknown.containerField;
       copy->attributes = unknown.attributes;
@@ -105,6 +117,7 @@ private:
   void copyAuthorFields(const X3DNode &src, const SFNode &dst) {
     for (const FieldInfo &field : context_.sourceFields->authorFields(src)) {
       std::any value = context_.sourceFields->getValue(src, field.x3dName);
+      parse_meter::chargeClonedFieldBytes(boxedFieldDataBytes(value));
       if (value.has_value() && field.type == X3DFieldType::SFNode)
         value = (*this)(std::any_cast<const SFNode &>(value));
       else if (value.has_value() && field.type == X3DFieldType::MFNode)

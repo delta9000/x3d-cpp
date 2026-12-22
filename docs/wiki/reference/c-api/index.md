@@ -100,6 +100,7 @@ or return C++ types and stay in the C++ SDK
 |---|---|
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
+| `ParseLimits::maxClonedFieldBytes` | The 512 MiB default applies; exceeding it returns `X3D_ERR_LIMIT`. The other load limits are in [`x3d_load_options`](documents.md#load-options-and-cancel) |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
 ## Field representations

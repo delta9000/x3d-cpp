@@ -74,6 +74,12 @@ Scene makeInstancedScene(const std::shared_ptr<X3DNode> &shape, int n) {
   return scene;
 }
 
+const FieldInfo &field(const std::shared_ptr<X3DNode> &node, const std::string &name) {
+  for (const auto &f : node->fields())
+    if (f.x3dName == name) return f;
+  throw std::logic_error("no field " + name);
+}
+
 } // namespace
 
 TEST_CASE("instancing: N USEs of one DEF'd geometry tessellate ONCE") {
@@ -126,30 +132,63 @@ TEST_CASE("instancing: every placement shares ONE MeshData allocation") {
   CHECK(ex.item(0).worldTransform.m[12] != ex.item(1).worldTransform.m[12]);
 }
 
-TEST_CASE("instancing: DISTINCT geometry nodes do NOT share a mesh") {
-  // Negative control. A cache keyed too coarsely (or a global singleton) would
-  // hand both shapes the same allocation and silently render one geometry twice.
-  Scene scene;
+TEST_CASE("instancing: geometry nodes share a mesh only when their content is equal") {
+  auto build = [](SFVec3f corner, bool solid) {
+    auto a = makeQuadShape();
+    auto b = makeQuadShape();
+    auto ifs = std::any_cast<std::shared_ptr<X3DNode>>(field(b, "geometry").get(*b));
+    auto coord = std::any_cast<std::shared_ptr<X3DNode>>(field(ifs, "coord").get(*ifs));
+    setF(coord, "point",
+         std::any(std::vector<SFVec3f>{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, corner}));
+    setF(ifs, "solid", std::any(solid));
+    Scene scene;
+    scene.rootNodes = {a, b};
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    SceneExtractor ex(ctx, scene);
+    const std::uint64_t before = buildLocalMeshCallCount();
+    ex.fullSnapshot();
+    REQUIRE(ex.itemCount() == 2);
+    // Each node keeps its own identity whether or not the mesh is shared.
+    CHECK(ex.item(0).geometry.node != ex.item(1).geometry.node);
+    return std::pair{buildLocalMeshCallCount() - before,
+                     ex.item(0).mesh.get() == ex.item(1).mesh.get()};
+  };
+  CHECK(build({0, 1, 0}, true) == std::pair{std::uint64_t{1}, true});
+  // One coordinate, a signed zero, or one scalar field apart: no sharing.
+  CHECK(build({0, 2, 0}, true) == std::pair{std::uint64_t{2}, false});
+  CHECK(build({-0.0f, 1, 0}, true) == std::pair{std::uint64_t{2}, false});
+  CHECK(build({0, 1, 0}, false) == std::pair{std::uint64_t{2}, false});
+}
+
+TEST_CASE("instancing: a write through one copy of equal geometry leaves the others") {
   auto a = makeQuadShape();
   auto b = makeQuadShape();
-  auto ta = createX3DNode("Transform");
-  addChild(ta, a);
-  auto tb = createX3DNode("Transform");
-  addChild(tb, b);
-  scene.rootNodes.push_back(ta);
-  scene.rootNodes.push_back(tb);
-
+  auto ifs = std::any_cast<std::shared_ptr<X3DNode>>(field(b, "geometry").get(*b));
+  auto coord = std::any_cast<std::shared_ptr<X3DNode>>(field(ifs, "coord").get(*ifs));
+  Scene scene;
+  scene.rootNodes = {a, b};
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
   SceneExtractor ex(ctx, scene);
-
-  const std::uint64_t before = buildLocalMeshCallCount();
   ex.fullSnapshot();
-  const std::uint64_t built = buildLocalMeshCallCount() - before;
+  const auto shared = ex.item(1).mesh;
+  REQUIRE(ex.item(0).mesh == shared);
 
+  REQUIRE(ctx.writeField(coord.get(), "point",
+                         std::any(std::vector<SFVec3f>{
+                             {0, 0, 0}, {3, 0, 0}, {3, 3, 0}, {0, 3, 0}})) ==
+          FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  const RenderDelta delta = ex.delta();
+  CHECK(delta.updatedGeometry.size() == 1);
+  CHECK(ex.item(0).mesh == shared);
+  CHECK(ex.item(1).mesh != shared);
+  CHECK(shared->positions[1].x == 1);
+  // A later full walk reads current content again.
+  ex.fullSnapshot();
   REQUIRE(ex.itemCount() == 2);
-  CHECK(built == 2);
-  CHECK(ex.item(0).mesh.get() != ex.item(1).mesh.get());
+  CHECK(ex.item(0).mesh != ex.item(1).mesh);
 }
 
 TEST_CASE("instancing: one texture URL decodes ONCE across N placements") {

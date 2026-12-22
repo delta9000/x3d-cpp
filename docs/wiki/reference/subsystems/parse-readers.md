@@ -92,6 +92,7 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   | `maxProtoInstances` | 1,000,000 | PROTO instances expanded, nested ones per outer expansion |
   | `maxInlineLoads` | 10,000 | Inline and InlineGeometry loads attempted |
   | `maxFieldElements` | 64 Mi | tokens of one field value, or characters of a string value |
+  | `maxClonedFieldBytes` | 512 MiB | MF element and string bytes PROTO expansion copies, summed over every instance |
   | `budget` | none | caller cancel flag and deadline (`x3d::Budget`, `runtime/ResourceBudget.hpp`) |
 
 - A set cancel flag or a passed deadline throws `x3d::OperationCancelled` (a
@@ -101,7 +102,7 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   EXTERNPROTO resolvers reuse its bytes for every later use and parse each
   use afresh, so every load gets its own nodes.
 - `X3DDocument::parseStats` holds the counts (`nodes`, `protoInstances`,
-  `inlineLoads`, `fileReads`).
+  `inlineLoads`, `fileReads`, `clonedFieldBytes`).
 - File reads are checked before growing the buffer; gzip consumes both
   compressed and decoded bytes.
 - Failed URL candidates still consume their input allowance.

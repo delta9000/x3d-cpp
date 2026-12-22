@@ -525,6 +525,13 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
   return std::nullopt;
 }
 
+// A body's nested instance is copied, values included, per outer expansion.
+static void chargeInstanceValues(const ProtoInstance &instance) {
+  if (!parse_meter::active()) return;
+  for (const auto &value : instance.fieldValues)
+    parse_meter::chargeClonedFieldBytes(boxedFieldDataBytes(value.value));
+}
+
 // An enclosing PROTO can reuse its first nested instance's concrete primary.
 // Their private interface fields still need separate storage on that node.
 struct SharedPrimaryScope {
@@ -715,6 +722,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
             cloneMap[source.get()] = nullptr;
             return;
           }
+          chargeInstanceValues(wrapper->instance);
           ProtoInstance nested = wrapper->instance;
           nested.DEF = wrapper->getDEF();
           proto_detail::bindProgrammaticProto(nested, scene);
@@ -870,7 +878,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   decl->authoredScalarFields.copyClonesTo(cloneMap, scene.authoredScalarFields);
   for (const auto &[source, clone] : cloneMap) {
     if (!clone) continue;
-    scene.nodeBaseUrls.try_emplace(clone, bodyBaseUrl);
+    scene.nodeBaseUrls.try_emplace(clone, context->sharedUrl(bodyBaseUrl));
     for (const FieldInfo &field : clone->fields())
       if (scene.authoredScalarFields.contains(clone, field.x3dName))
         scene.unitFieldSources[clone].try_emplace(field.x3dName, decl->sourceUnits);
@@ -880,6 +888,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   // Use the reflected token setter for those values, as the readers do.
   auto setScalar = [&scene](const FieldInfo *fi, X3DNode &cloned,
                             const std::any &val) -> bool {
+    parse_meter::chargeClonedFieldBytes(boxedFieldDataBytes(val));
     const auto *token = std::any_cast<std::string>(&val);
     const bool tokenList = fi->type == X3DFieldType::MFEnum && val.type() == typeid(MFString);
     if (fi->isEnum() && fi->setEnumString && (token || tokenList)) {
@@ -1015,8 +1024,9 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   std::vector<std::optional<InterfaceSnapshot>> nestedInterfaces(
       nestedInstances.size());
   for (std::size_t index = 0; index < nestedInstances.size(); ++index) {
-    x3d::runtime::ProtoInstance nested = nestedInstances[index];
     if (!clonedNestedValues[index]) continue;
+    chargeInstanceValues(nestedInstances[index]);
+    x3d::runtime::ProtoInstance nested = nestedInstances[index];
     proto_detail::bindProgrammaticProto(nested, scene);
     // Forward outer overrides/defaults across the proto boundary: each
     // `nodeField IS protoField` on the nested instance wires the nested
@@ -1364,6 +1374,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           else
             d.initialValue = std::move(eff.nodeValue);
         } else {
+          parse_meter::chargeClonedFieldBytes(boxedFieldDataBytes(eff.value));
           d.initialValue = eff.value;
         }
       }

@@ -76,6 +76,39 @@ TEST_CASE("parse budget: a PROTO bomb stops at maxNodes and maxProtoInstances") 
   CHECK(small.parseStats.nodes >= 1 + 4 + 16);
 }
 
+TEST_CASE("parse budget: maxClonedFieldBytes bounds the data PROTO instances copy") {
+  // 100 points are 1200 bytes; ten instances copy them ten times.
+  std::string points;
+  for (int i = 0; i < 100; ++i) points += "0 0 0 ";
+  const auto scene = [&](const std::string &interface, const std::string &body,
+                         const std::string &instance) {
+    std::string text = "<X3D version='4.0'><Scene><ProtoDeclare name='P'>" + interface +
+                       "<ProtoBody>" + body + "</ProtoBody></ProtoDeclare>";
+    for (int i = 0; i < 10; ++i) text += instance;
+    return text + "</Scene></X3D>";
+  };
+  const auto copies = [&](const std::string &text) {
+    const auto doc = parseDocument(text, Encoding::XML);
+    CHECK(doc.parseStats.clonedFieldBytes >= 10 * 1200);
+    ParseLimits limits;
+    limits.maxClonedFieldBytes = 5 * 1200;
+    CHECK(limitError([&] {
+            parseDocument(text, Encoding::XML, "", localFileProtoResolver, {}, "", limits);
+          }).find("maxClonedFieldBytes") != std::string::npos);
+  };
+  // Body data, a value forwarded through IS, and an unconnected interface field.
+  copies(scene("", "<PointSet><Coordinate point='" + points + "'/></PointSet>",
+               "<ProtoInstance name='P'/>"));
+  const std::string field =
+      "<ProtoInterface><field name='p' type='MFVec3f' accessType='inputOutput' value='" + points +
+      "'/></ProtoInterface>";
+  copies(scene(field,
+               "<PointSet><Coordinate><IS><connect nodeField='point' protoField='p'/></IS>"
+               "</Coordinate></PointSet>",
+               "<ProtoInstance name='P'/>"));
+  copies(scene(field, "<Group/>", "<ProtoInstance name='P'/>"));
+}
+
 TEST_CASE("parse budget: an Inline fan-out reads its file once and counts each load") {
   Files files;
   files.put("leaf.x3d", "<X3D version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>");

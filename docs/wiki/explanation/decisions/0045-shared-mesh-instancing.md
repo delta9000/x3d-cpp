@@ -77,6 +77,11 @@ Three properties matter:
    `RenderItem` both point at a shared empty mesh (`emptyMeshRef()`), so
    `item.mesh->positions` is always safe without a null check.
 
+PROTO instances and Inline copies are distinct geometry nodes with equal
+content, so within one walk the cache also matches geometry by content
+([geometry content identity](../../reference/subsystems/extract-deltas.md#geometry-content-identity)).
+Invalidation stays per node: a write never edits a shared mesh.
+
 ### The cache key is (geometry, TextureTransform params) — not GeomId alone
 
 The obvious key is the geometry node. That is wrong, and the subtlety is why this

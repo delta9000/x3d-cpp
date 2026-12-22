@@ -1,6 +1,7 @@
 // Snapshot traversal, placement emission and mesh publication.
 #include "SceneExtractor.hpp"
 #include "extract/scene_extractor/SceneExtractorDetail.hpp"
+#include "extract/scene_extractor/GeometryContent.hpp"
 #include "Billboard.hpp"
 #include "FieldRead.hpp"
 #include "LocalFogSystem.hpp"
@@ -221,7 +222,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
     if (shape.getIS() || geometry.getIS() || geometry.getMetadata() ||
         !SnapshotMemo::keyOf(geometry)) return false;
     const auto *app = shape.getAppearance().get();
-    if (!app) return true;
+    if (!app) return !authored(scene, {&shape, &geometry});
     if (typeid(*app) != typeid(nodes::Appearance)) return false;
     appearance = &x3d::core::nodeCast<const nodes::Appearance>(*app);
     if (appearance->getIS() || appearance->getMetadata() || appearance->getBackMaterial() ||
@@ -236,7 +237,15 @@ struct SceneExtractor::Impl::PrimitiveShape {
            !material->getDiffuseTexture() && !material->getEmissiveTexture() &&
            !material->getNormalTexture() && !material->getOcclusionTexture() &&
            !material->getShininessTexture() && !material->getSpecularTexture() &&
-           (!scene.authorFields || scene.authorFields->entryCount() == 0);
+           !authored(scene, {&shape, app, front, &geometry});
+  }
+
+  // Author fields elsewhere in the scene do not affect these nodes.
+  static bool authored(const Scene &scene, std::initializer_list<const X3DNode *> nodes) {
+    if (!scene.authorFields || scene.authorFields->entryCount() == 0) return false;
+    for (const X3DNode *node : nodes)
+      if (scene.authorFields->hasAuthorFields(*node)) return true;
+    return false;
   }
 
   MaterialDesc descriptor() const {
@@ -1640,6 +1649,20 @@ MeshRef SceneExtractor::Impl::cachedRawMesh(const X3DNode *geom, bool *recognize
       } else {
         entry = build(nullptr);
         if (entries.size() < SnapshotMemo::maxEntries) entries.emplace(*key, entry);
+      }
+    } else if (const auto hash = memo && !nurbsSetOf_.count(geom)
+                                     ? geometry_content::hash(*geom)
+                                     : std::nullopt) {
+      // Equal geometry (PROTO instances, Inline copies) shares one mesh. A
+      // later write evicts only the written node's entry and rebuilds it.
+      auto &contents = memo->contents;
+      auto [hit, end] = contents.equal_range(*hash);
+      while (hit != end && !geometry_content::equal(*hit->second.node, *geom)) ++hit;
+      if (hit != end) {
+        entry = hit->second.entry;
+      } else {
+        entry = build(nullptr);
+        contents.emplace(*hash, SnapshotMemo::Built{geom, entry});
       }
     } else {
       entry = build(nullptr);

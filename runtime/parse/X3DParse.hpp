@@ -41,6 +41,9 @@ struct ParseLimits {
   std::size_t maxInlineLoads = 10'000;
   /// Largest field value: MF value tokens, or SF/MFString characters.
   std::size_t maxFieldElements = 64u * 1024u * 1024u;
+  /// MF element and string bytes copied by PROTO expansion, summed over every
+  /// instance: body fields, author fields and values forwarded through IS.
+  std::size_t maxClonedFieldBytes = 512u * 1024u * 1024u;
   Budget budget;
 };
 

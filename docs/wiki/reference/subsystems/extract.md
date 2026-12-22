@@ -387,7 +387,9 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - `geometry_ext` (`Geometry`) selects the mesh representation. Test
   `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`
   (`PackedMeshRef` = `shared_ptr<const PackedMesh>`, non-null; every placement
-  of one external geometry node shares it). Otherwise, use `item.mesh`.
+  of one external geometry node shares it). Otherwise, use `item.mesh`. Distinct
+  geometry nodes with equal content may hand out the same `item.mesh`
+  ([geometry content identity](extract-deltas.md#geometry-content-identity)).
 - `material` (`MaterialDesc`) — full Phong/Physical/Unlit descriptor with textures,
   the Appearance's line, point and fill properties, and `acoustic`: the §12.4.1
   AcousticProperties (`enabled`, `absorption`, `diffuse`, `refraction`,
