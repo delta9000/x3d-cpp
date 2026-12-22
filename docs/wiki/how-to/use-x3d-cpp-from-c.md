@@ -90,6 +90,10 @@ A project that builds x3d-cpp from source with `add_subdirectory` can link the
 static archive `x3d_cpp::c_api_static` instead; enable the C++ linker with
 `project(c_host LANGUAGES C CXX)`.
 
+The package has a version file, so `find_package(x3d_cpp 0.1 CONFIG
+REQUIRED)` asks for a release of that minor; while the major version is 0,
+another minor does not satisfy the request.
+
 Configure with the absolute path to the installation prefix. On Linux,
 build and run the program with the following commands.
 
