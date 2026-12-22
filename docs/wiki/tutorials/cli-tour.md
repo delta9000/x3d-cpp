@@ -2,7 +2,7 @@
 title: Tour the x3d command line
 summary: Convert, validate, simulate, drive, export, canonicalize and import one small scene with the x3d tool, without writing code.
 tags: [tutorial, cli]
-updated: 2026-12-11
+updated: 2026-12-21
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md
@@ -15,9 +15,15 @@ subcommand: convert it to another encoding, validate it, watch its behavior
 run, drive it with input, export its geometry, write its canonical form, and
 import the exported model back. You write no code.
 
-You need a built checkout. If you don't have one, run step 1 of
-[Load, run and extract your first scene](first-scene.md); the build leaves the
-tool at `build/x3d` and the install at `install/bin/x3d`.
+You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja, `git`, and
+an x3d-cpp checkout. Build the tool and put it on your `PATH` by running this in
+the checkout:
+
+```sh
+cmake --preset dev
+cmake --build --preset dev --target x3d_cli
+export PATH="$PWD/build:$PATH"
+```
 
 ## 1. Write the scene
 
@@ -42,8 +48,7 @@ Make a working directory and save this as `spin.x3d`:
 </X3D>
 ```
 
-In the commands below, `x3d` stands for the path to your built tool, for
-example `/path/to/x3d-cpp/build/x3d`.
+Keep using the shell from the build, so that `x3d` finds the tool.
 
 ## 2. Convert it to ClassicVRML
 
