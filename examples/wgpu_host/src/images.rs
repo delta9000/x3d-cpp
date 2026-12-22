@@ -2,7 +2,15 @@
 // reads to the content root, including after symlink resolution.
 use crate::{feed::*, ffi::*, gpu::*};
 use anyhow::{Result, ensure};
-use std::{ffi::CStr, io::Cursor, path::Path};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    ffi::CStr,
+    hash::{BuildHasher, RandomState},
+    io::Cursor,
+    path::Path,
+    sync::{Arc, LazyLock, Weak},
+};
 use wgpu::{BindingResource::TextureView, CommandEncoder, Texture};
 pub const FACES: [usize; 6] = [0, 1, 3, 2, 4, 5];
 pub struct Image {
@@ -155,6 +163,79 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
     }
     None
 }
+/// A decoded material image on one device. Every material that names the
+/// same image shares it, and it is freed with the last of them.
+pub struct Shared {
+    pub texture: Texture,
+    /// Some pixel is not opaque.
+    pub alpha: bool,
+    /// The source image has an alpha channel.
+    pub channel: bool,
+    /// Width, height and depth of the decoded image, before volume stacking.
+    pub size: [u32; 3],
+    /// Face rectangles of a cube map composed from stages.
+    pub rects: Vec<[f32; 4]>,
+}
+
+#[derive(Default)]
+pub struct Images(RefCell<HashMap<Vec<u8>, Weak<Shared>>>);
+impl Images {
+    /// The live image under `key`, or a new one from `load`.
+    pub fn get(
+        &self,
+        key: Vec<u8>,
+        load: impl FnOnce() -> Result<Option<Shared>>,
+    ) -> Result<Option<Arc<Shared>>> {
+        if let Some(found) = self.0.borrow().get(&key).and_then(Weak::upgrade) {
+            return Ok(Some(found));
+        }
+        let Some(loaded) = load()? else {
+            return Ok(None);
+        };
+        let loaded = Arc::new(loaded);
+        let mut entries = self.0.borrow_mut();
+        entries.retain(|_, entry| entry.strong_count() > 0);
+        entries.insert(key, Arc::downgrade(&loaded));
+        Ok(Some(loaded))
+    }
+    #[cfg(test)]
+    pub fn live(&self) -> usize {
+        let entries = self.0.borrow();
+        entries.values().filter(|e| e.strong_count() > 0).count()
+    }
+}
+
+fn field(key: &mut Vec<u8>, bytes: &[u8]) {
+    key.extend_from_slice(&bytes.len().to_le_bytes());
+    key.extend_from_slice(bytes);
+}
+
+/// Append what identifies the pixels of `t`: inline pixels by content,
+/// files by URL and the node's reload count (§9.3.2), without reading them.
+// SAFETY: as `image`.
+pub unsafe fn identify(key: &mut Vec<u8>, t: &x3d_texture_data) {
+    field(key, &t.source.to_le_bytes());
+    if !t.rgba.is_null() && t.width != 0 && t.height != 0 {
+        let size = [t.width, t.height, t.depth.max(1), t.components];
+        for n in size {
+            key.extend_from_slice(&n.to_le_bytes());
+        }
+        let len = size[0] as usize * size[1] as usize * size[2] as usize * 4;
+        let pixels = unsafe { slice(t, t.rgba, len) };
+        // Two independently keyed hashes stand in for a copy of the pixels.
+        static KEYS: LazyLock<[RandomState; 2]> = LazyLock::new(Default::default);
+        for state in KEYS.iter() {
+            key.extend_from_slice(&state.hash_one(pixels).to_le_bytes());
+        }
+    } else {
+        field(key, unsafe { string(t.base_url) }.as_bytes());
+        key.extend_from_slice(&t.refresh_generation.to_le_bytes());
+        for url in unsafe { slice(t, t.urls, t.url_count) } {
+            field(key, unsafe { slice(t, url.data.cast::<u8>(), url.size) });
+        }
+    }
+}
+
 pub fn mipmaps(g: &Gpu, enc: &mut CommandEncoder, tex: &Texture) {
     for i in 1..tex.mip_level_count() {
         g.fullscreen(

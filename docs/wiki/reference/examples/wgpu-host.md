@@ -95,6 +95,14 @@ accessors for composed faces. EnvironmentLight preserves each face’s size
 and specular magnification filter. Diffuse projection requires all six faces.
 A missing specular face samples white.
 
+Each device decodes and uploads a material image once. Materials that name
+the same file URLs with the same mip, volume and cube use share the texture,
+as do equal inline pixels. A file is read again only after the node's
+[`refresh_generation`](../c-api/render-feed.md) changes (§9.3.2) or after
+every material holding it is gone, which frees the texture. Entries belong to
+one session. Backgrounds, projectors, EnvironmentLights and volume items
+decode their own images.
+
 For a layer with a shadow-enabled projector and a receiver, frame binding 9
 holds indexed caster triangles in eye space, scaled by the inverse layer
 diagonal. Blended shapes and casters outside the projector’s scope contribute
@@ -364,7 +372,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs ten CAVE tests, including `draw_into_host_targets`
+The task also runs eleven CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
@@ -374,6 +382,8 @@ device draws over its kept surfaces and the other with the full renderer.
 splats, a RenderedTexture, a generated cube map, two layers and a shadowed
 SpotLight, and compares retained eyes with the full renderer: equal bytes in
 exact mode, the live bound in live mode.
+`shared_images` checks that three shapes with one image hold one texture
+through material edits and that dropping the scene frees it.
 `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `shadowed_cave_views` compares all twelve eyes of `tests/shadows.x3d`

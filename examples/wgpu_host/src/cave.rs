@@ -435,6 +435,17 @@ pub fn apply_delta(
         // indices are per placement and need a fresh pack.
         let mut stale = !scene.lights.reusable_offsets() && !changed.is_empty();
         let mut offsets = HashMap::new();
+        // Keep the images of replaced items until their successors are read.
+        let held: Vec<_> = scene
+            .items
+            .iter()
+            .filter(|it| changed.contains(&it.id))
+            .filter_map(|it| match &it.content {
+                Content::Surface(surface) => Some(surface.1.images()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
         if !discard.is_empty() {
             scene.items.retain_mut(|it| {
                 if !discard.contains(&it.id) {
@@ -483,6 +494,7 @@ pub fn apply_delta(
                 scene.items.push(item);
             }
         }
+        drop(held);
         if !discard.is_empty() {
             scene.items.sort_unstable_by_key(|it| it.id);
             for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {

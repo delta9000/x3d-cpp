@@ -17,6 +17,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   drawing off for the whole scene. The full renderer draws those parts over
   the kept surfaces. `Cache::draw_into` takes `impl cave::Source` (`&Scene` or
   `Retained`); a `Retained` cannot draw a cache that `needs_scene()`.
+- Native wgpu host: materials that name one image share one GPU texture, and
+  a material edit no longer decodes its image files again.
 
 ### Added
 

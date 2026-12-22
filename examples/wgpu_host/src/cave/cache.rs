@@ -2238,6 +2238,57 @@ fn mixed_cave_views() -> Result<()> {
     Ok(())
 }
 
+// Materials that name one image share one texture, which a material edit
+// reuses and the last scene frees.
+#[test]
+#[ignore = "requires Vulkan"]
+fn shared_images() -> Result<()> {
+    let g = Gpu::new()?;
+    let session = Session::load(std::path::Path::new("tests/shared-images.x3d"), SIDE, SIDE)?;
+    let mut scene = session.tick(&g, 0., false)?;
+    let images = |scene: &Scene| -> Vec<_> {
+        scene
+            .items
+            .iter()
+            .flat_map(|it| match &it.content {
+                Content::Surface(surface) => surface.1.images().collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    };
+    let first = images(&scene);
+    assert_eq!((first.len(), g.images.live()), (3, 1));
+    assert!(first.iter().all(|i| std::sync::Arc::ptr_eq(i, &first[0])));
+    let shared = std::sync::Arc::downgrade(&first[0]);
+    drop(first);
+    let mut targets = [];
+    for t in [0.2, 0.4] {
+        unsafe { check(x3d_session_tick(session.raw, t))? };
+        let delta = unsafe {
+            Owned(
+                out(|p| x3d_session_delta(session.raw, X3D_VIEW_NONE, p))?,
+                x3d_delta_free,
+            )
+        };
+        let applied = super::apply_delta(
+            &g,
+            &mut scene,
+            &mut targets,
+            &Captures::new(),
+            &delta,
+            Mode::Exact,
+        )?;
+        assert_eq!(applied, super::Apply::Applied);
+        let next = images(&scene);
+        let kept = shared.upgrade().expect("image decoded again");
+        assert!(next.iter().all(|i| std::sync::Arc::ptr_eq(i, &kept)));
+    }
+    drop(scene);
+    assert_eq!(g.images.live(), 0);
+    assert!(shared.upgrade().is_none());
+    Ok(())
+}
+
 // A host supplies its own device, queue and targets: a Bgra8Unorm colour
 // view and a reverse-Z Depth32Float view. Live output must equal the same
 // eye drawn by an Rgba8Unorm cache with channels swapped, and exact output

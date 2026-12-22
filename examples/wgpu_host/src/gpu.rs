@@ -74,6 +74,8 @@ pub struct Gpu {
     pub glyphs: Texture,
     pub empty_depth: Texture,
     pub empty: Buffer,
+    /// Material images by source, shared while any material holds one.
+    pub(crate) images: crate::images::Images,
 }
 
 fn layout(device: &Device, name: &str, entries: &[(ShaderStages, BindingType)]) -> BindGroupLayout {
@@ -280,6 +282,7 @@ impl Gpu {
             glyphs,
             empty_depth,
             empty,
+            images: Default::default(),
         })
     }
 
