@@ -1,6 +1,7 @@
 #ifndef X3D_RUNTIME_EXECUTION_CONTEXT_DETAIL_HPP
 #define X3D_RUNTIME_EXECUTION_CONTEXT_DETAIL_HPP
 
+#include "FieldListeners.hpp"
 #include "HostViews.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
@@ -89,43 +90,8 @@ struct X3DExecutionContext::State {
   bool vpWorldValid_ = false;
   std::vector<const X3DNode *> vpWorldAncestors_;
 
-  struct GlobalListener {
-    ListenerId id;
-    const X3DNode *owner; // nullptr = context-lifetime listener
-    FieldListener fn;
-  };
-  struct NodeListener {
-    ListenerId id;
-    FieldListener fn;
-  };
-  struct FieldObserver {
-    ListenerId id;
-    std::string field; // canonical
-    FieldListener fn;
-    bool protoOutput = false;
-  };
-  struct DetachListener {
-    ListenerId id;
-    NodeDetachListener fn;
-  };
-  enum class ListenerKind : std::uint8_t { Global, Node, Field, Detach };
-  using FieldWriteListenerList = std::vector<GlobalListener>;
-  using NodeFieldWriteListeners =
-      std::unordered_map<const X3DNode *, std::vector<NodeListener>>;
-  using FieldObserverMap = std::unordered_map<const X3DNode *, std::vector<FieldObserver>>;
-  using DetachListenerList = std::vector<DetachListener>;
-  // Shared so a dispatch snapshots them by reference, not by deep-copying
-  // thousands of std::functions per field write (see writable()).
-  std::shared_ptr<FieldWriteListenerList> fieldWriteListeners_ =
-      std::make_shared<FieldWriteListenerList>();
-  std::shared_ptr<FieldObserverMap> fieldObservers_ = std::make_shared<FieldObserverMap>();
-  std::shared_ptr<DetachListenerList> detachListeners_ = std::make_shared<DetachListenerList>();
-  std::unordered_map<ListenerId, std::pair<ListenerKind, const X3DNode *>> listenerIndex_;
-  ListenerId nextListenerId_ = 1;
-  std::uint64_t listenerRemovals_ = 0; // bumped by every removal; see onFieldWritten
+  FieldListeners fieldListeners_;
   NodeIdentity identity_;
-  std::shared_ptr<NodeFieldWriteListeners> nodeFieldWriteListeners_ =
-      std::make_shared<NodeFieldWriteListeners>();
 };
 
 namespace execution_context_detail {

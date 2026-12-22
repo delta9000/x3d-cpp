@@ -13,18 +13,6 @@
 
 namespace x3d::runtime {
 
-namespace {
-
-// Copy-on-write: a dispatch in progress holds a snapshot (a second
-// reference), and only then does a registration copy the list. Otherwise
-// it is changed in place, so registering n listeners costs O(n), not O(n^2).
-template <class T> T &writable(std::shared_ptr<T> &p) {
-  if (p.use_count() > 1) p = std::make_shared<T>(*p);
-  return *p;
-}
-
-} // namespace
-
 const EventGraph &X3DExecutionContext::graph() const { return graph_; }
 
 void X3DExecutionContext::removeRoute(const FieldAddress &from, const FieldAddress &to) {
@@ -211,30 +199,21 @@ void X3DExecutionContext::attachResolvedExterns(
       }
     }
   }
-  auto &observers = writable(state_->fieldObservers_);
-  for (const auto &splice : splices) {
-    auto previous = observers.extract(splice.placeholder.get());
-    if (previous.empty()) continue;
-    for (auto &observer : previous.mapped()) {
-      if (const auto iface = protoInterfaceField(splice.primary.get(), observer.field, true);
-          iface && iface->access == AccessType::OutputOnly) {
-        state_->listenerIndex_.at(observer.id).second = splice.primary.get();
-        observer.field = iface->name;
-        observer.protoOutput = true;
-        observers[splice.primary.get()].push_back(std::move(observer));
-        continue;
-      }
-      const auto targets = endpoints({splice.placeholder.get(), observer.field}, true);
-      if (targets.empty()) {
-        state_->listenerIndex_.erase(observer.id);
-        continue;
-      }
-      const auto target = canonical(targets.front());
-      state_->listenerIndex_.at(observer.id).second = target.node;
-      observer.field = target.field;
-      observers[target.node].push_back(std::move(observer));
-    }
-  }
+  for (const auto &splice : splices)
+    state_->fieldListeners_.retargetFields(splice.placeholder.get(),
+        [&](std::string &field, bool &protoOutput) -> const X3DNode * {
+          if (const auto iface = protoInterfaceField(splice.primary.get(), field, true);
+              iface && iface->access == AccessType::OutputOnly) {
+            field = iface->name;
+            protoOutput = true;
+            return splice.primary.get();
+          }
+          const auto targets = endpoints({splice.placeholder.get(), field}, true);
+          if (targets.empty()) return nullptr;
+          const auto target = canonical(targets.front());
+          field = target.field;
+          return target.node;
+        });
   const auto previousNodes = sceneNodes_;
   detachNodes(retired);
   refreshSceneTopology(scene);
@@ -463,28 +442,18 @@ void X3DExecutionContext::FieldEvent::resolve() const {
 }
 
 auto X3DExecutionContext::addFieldWriteListener(const X3DNode *owner, FieldListener l) -> ListenerId {
-  const ListenerId id = state_->nextListenerId_++;
-  writable(state_->fieldWriteListeners_).push_back({id, owner, std::move(l)});
-  state_->listenerIndex_[id] = {State::ListenerKind::Global, owner};
-  return id;
+  return state_->fieldListeners_.add(owner, std::move(l));
 }
 
 auto X3DExecutionContext::addNodeFieldWriteListener(const X3DNode *node, FieldListener l) -> ListenerId {
-  const ListenerId id = state_->nextListenerId_++;
-  writable(state_->nodeFieldWriteListeners_)[node].push_back({id, std::move(l)});
-  state_->listenerIndex_[id] = {State::ListenerKind::Node, node};
-  return id;
+  return state_->fieldListeners_.addNode(node, std::move(l));
 }
 
 auto X3DExecutionContext::observe(const X3DNode *node, std::string_view field, FieldListener l) -> ListenerId {
   if (!node || !l) throw std::invalid_argument("observe needs a node and a callback");
   std::string canonical = resolveFieldAlias(node, *authorFields_, std::string(field));
-  if (auto output = protoOutputField(*node, canonical)) {
-    const ListenerId id = state_->nextListenerId_++;
-    writable(state_->fieldObservers_)[node].push_back({id, canonical, std::move(l), true});
-    state_->listenerIndex_[id] = {State::ListenerKind::Field, node};
-    return id;
-  }
+  if (protoOutputField(*node, canonical))
+    return state_->fieldListeners_.addField(node, std::move(canonical), std::move(l), true);
   // An inputOutput interface observes the first connected body field.
   if (const auto iface = protoInterfaceField(node, std::string(field), true)) {
     if (iface->access != AccessType::InputOutput && iface->access != AccessType::OutputOnly)
@@ -502,77 +471,22 @@ auto X3DExecutionContext::observe(const X3DNode *node, std::string_view field, F
     break;
   }
   if (!found) throw std::invalid_argument("observe: unknown field " + canonical);
-  const ListenerId id = state_->nextListenerId_++;
-  writable(state_->fieldObservers_)[node].push_back({id, canonical, std::move(l)});
-  state_->listenerIndex_[id] = {State::ListenerKind::Field, node};
-  return id;
+  return state_->fieldListeners_.addField(node, std::move(canonical), std::move(l), false);
 }
 
-bool X3DExecutionContext::removeListener(ListenerId id) {
-  auto it = state_->listenerIndex_.find(id);
-  if (it == state_->listenerIndex_.end()) return false;
-  const auto [kind, node] = it->second;
-  state_->listenerIndex_.erase(it);
-  ++state_->listenerRemovals_;
-  auto drop = [id](auto &v) {
-    v.erase(std::remove_if(v.begin(), v.end(), [id](const auto &e) { return e.id == id; }), v.end());
-  };
-  switch (kind) {
-  case State::ListenerKind::Global: drop(writable(state_->fieldWriteListeners_)); break;
-  case State::ListenerKind::Node: {
-    auto &map = writable(state_->nodeFieldWriteListeners_);
-    if (auto f = map.find(node); f != map.end()) { drop(f->second); if (f->second.empty()) map.erase(f); }
-    break;
-  }
-  case State::ListenerKind::Field: {
-    auto &map = writable(state_->fieldObservers_);
-    if (auto f = map.find(node); f != map.end()) { drop(f->second); if (f->second.empty()) map.erase(f); }
-    break;
-  }
-  case State::ListenerKind::Detach: drop(writable(state_->detachListeners_)); break;
-  }
-  return true;
-}
+bool X3DExecutionContext::removeListener(ListenerId id) { return state_->fieldListeners_.remove(id); }
 
 void X3DExecutionContext::removeFieldWriteListeners(const X3DNode *owner) {
-  ++state_->listenerRemovals_;
-  auto owned = [owner](const State::GlobalListener &e) { return e.owner == owner; };
-  if (owner && std::any_of(state_->fieldWriteListeners_->begin(), state_->fieldWriteListeners_->end(), owned)) {
-    auto &list = writable(state_->fieldWriteListeners_);
-    for (const auto &e : list) if (e.owner == owner) state_->listenerIndex_.erase(e.id);
-    list.erase(std::remove_if(list.begin(), list.end(), owned), list.end());
-  }
-  if (auto f = state_->nodeFieldWriteListeners_->find(owner); f != state_->nodeFieldWriteListeners_->end()) {
-    for (const auto &e : f->second) state_->listenerIndex_.erase(e.id);
-    writable(state_->nodeFieldWriteListeners_).erase(owner);
-  }
-  if (auto f = state_->fieldObservers_->find(owner); f != state_->fieldObservers_->end()) {
-    for (const auto &e : f->second) state_->listenerIndex_.erase(e.id);
-    writable(state_->fieldObservers_).erase(owner);
-  }
+  state_->fieldListeners_.removeOwned(owner);
 }
 
 auto X3DExecutionContext::addNodeDetachListener(NodeDetachListener fn) -> ListenerId {
-  const ListenerId id = state_->nextListenerId_++;
-  writable(state_->detachListeners_).push_back({id, std::move(fn)});
-  state_->listenerIndex_[id] = {State::ListenerKind::Detach, nullptr};
-  return id;
+  return state_->fieldListeners_.addDetach(std::move(fn));
 }
 
 void X3DExecutionContext::notifyFieldListeners(const FieldAddress &a, const std::any &value) {
-  // Snapshots: a listener may add or remove listeners while it runs. The
-  // write is offered to the set registered before it, less any removed
-  // since (checked only once a removal has happened during this dispatch).
-  const auto listeners = state_->fieldWriteListeners_;
-  const std::uint64_t removals = state_->listenerRemovals_;
-  auto live = [&](ListenerId id) {
-    return state_->listenerRemovals_ == removals || state_->listenerIndex_.count(id) != 0;
-  };
   const bool nodeLive = a.node && !cascade_.removed_.count(a.node);
-  std::shared_ptr<State::NodeFieldWriteListeners> nodes;
-  std::shared_ptr<State::FieldObserverMap> observers;
-  if (nodeLive && !state_->nodeFieldWriteListeners_->empty()) nodes = state_->nodeFieldWriteListeners_;
-  if (nodeLive && !state_->fieldObservers_->empty()) observers = state_->fieldObservers_;
+  const FieldListeners::Dispatch dispatch(state_->fieldListeners_, nodeLive);
   struct ProtoDelivery { FieldAddress address; X3DFieldType type; std::any value; };
   std::vector<ProtoDelivery> outputs;
   if (nodeLive && !protoOutputsBySource_.empty())
@@ -580,7 +494,7 @@ void X3DExecutionContext::notifyFieldListeners(const FieldAddress &a, const std:
       for (const auto &address : mapped->second) {
         auto &output = protoOutputs_.at(address);
         const bool tracksTimestamp = output.sources.size() > 1 || output.time.has_value();
-        const bool observed = observers && observers->contains(address.node);
+        const bool observed = dispatch.observes(address.node);
         if (!tracksTimestamp && !observed) continue;
         // For several IS sources, retain the newest event value even if an
         // older timestamp is processed later. Equal timestamps are undefined.
@@ -594,24 +508,10 @@ void X3DExecutionContext::notifyFieldListeners(const FieldAddress &a, const std:
         if (observed)
           outputs.push_back({address, output.type, std::move(delivered)});
       }
-  if (listeners->empty() && !nodes && !observers) return;
-  const FieldEvent event(a, value, now_, tickGeneration_, authorFields_.get());
-  for (const auto &l : *listeners)
-    if ((!l.owner || !cascade_.removed_.count(l.owner)) && live(l.id)) l.fn(event);
-  if (nodes)
-    if (auto found = nodes->find(a.node); found != nodes->end())
-      for (const auto &l : found->second)
-        if (live(l.id)) l.fn(event);
-  if (observers)
-    if (auto found = observers->find(a.node); found != observers->end())
-      for (const auto &o : found->second)
-        if (!o.protoOutput && o.field == a.field && live(o.id)) o.fn(event);
-  for (const auto &output : outputs) {
-    const FieldEvent interfaceEvent(output.address, output.value, now_, tickGeneration_, output.type);
-    for (const auto &observer : observers->at(output.address.node))
-      if (observer.protoOutput && observer.field == output.address.field && live(observer.id))
-        observer.fn(interfaceEvent);
-  }
+  if (dispatch.empty()) return;
+  dispatch.deliver(FieldEvent(a, value, now_, tickGeneration_, authorFields_.get()), cascade_.removed_);
+  for (const auto &output : outputs)
+    dispatch.deliverOutput(FieldEvent(output.address, output.value, now_, tickGeneration_, output.type));
 }
 
 } // namespace x3d::runtime

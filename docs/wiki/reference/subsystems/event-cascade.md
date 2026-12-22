@@ -119,12 +119,13 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DEventGraph.hpp` | `EventGraph` — the ROUTE table (source `FieldAddress` → ordered sink list); `resolveFieldAlias` free function |
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` — `(X3DNode*, std::string field)` pair with equality and `std::hash` |
 | `runtime/events/X3DExecutionContext.hpp` | Declares `X3DExecutionContext`, which owns the graph and cascade, and defines the templates for guarding callbacks, finding systems and registering scripts. |
-| `runtime/events/execution_context/X3DExecutionContextDetail.hpp` | Defines the context's private `State`, including the scene systems, layer index and listener tables, and the `InitialTree` shared by scene capture and Inline mounting. |
+| `runtime/events/execution_context/X3DExecutionContextDetail.hpp` | Defines the context's private `State`, including the scene systems and layer index, and the `InitialTree` shared by scene capture and Inline mounting. |
 | `runtime/events/execution_context/HostViews.hpp`, `.cpp` | `HostViews` owns the indexed views from `setViews`, with their eyes and projections, and the forced LOD levels of the tracked viewer and of each view. |
+| `runtime/events/execution_context/FieldListeners.hpp`, `.cpp` | `FieldListeners` owns the field-write, node, field and detach listeners, and the snapshot that lets a callback add or remove them during a dispatch. |
 | `runtime/events/X3DExecutionContext.cpp` | Builds the scene indexes and connects bindable nodes to the cascade. |
 | `runtime/events/X3DExecutionContextCascade.cpp` | Drives `tick()`, drains the cascade and delivers typed animation events. |
 | `runtime/events/X3DExecutionContextFieldWrites.cpp` | Checks and posts field values, installs the write observer and tracks dirty nodes. Defines `EventCascade::normalizeEnumList` and `EventCascade::normalizedEnumInput` so the cascade header can omit the field codec. |
-| `runtime/events/X3DExecutionContextRoutes.cpp` | Resolves ROUTE endpoints and PROTO fields, registers listeners and dispatches notifications. |
+| `runtime/events/X3DExecutionContextRoutes.cpp` | Resolves ROUTE endpoints, PROTO fields and observed fields, and reports each write to the listeners. |
 | `runtime/events/X3DExecutionContextNodes.cpp` | Attaches and detaches nodes as scene membership changes. |
 | `runtime/events/X3DExecutionContextInline.cpp` | Updates the scene indexes when Inline subtrees load or unload and follows the bounds index to recover each edited site’s unique placement path. |
 | `runtime/events/X3DExecutionContextSpatial.cpp` | Supplies pointer and keyboard state, transforms, bounds and picking to scene systems. |

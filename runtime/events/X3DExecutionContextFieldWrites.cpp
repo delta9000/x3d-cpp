@@ -615,7 +615,7 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
     else if (edit.scoped)
       recordChildEdit(a.node, previous, before, std::move(edit));
   }
-  if (hasFieldListeners()) notifyFieldListeners(a, value);
+  if (!state_->fieldListeners_.empty() || !protoOutputsBySource_.empty()) notifyFieldListeners(a, value);
 }
 
 // Record a child list that lost members, gained them at its end, or both. A

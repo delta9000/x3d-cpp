@@ -396,10 +396,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
       attachedOwners_.erase(n);
     }
     for (const auto &s : systems_) s->detach(node, *this);
-    if (!state_->detachListeners_->empty()) {
-      const auto listeners = state_->detachListeners_;
-      for (const auto &l : *listeners) l.fn(n);
-    }
+    state_->fieldListeners_.notifyDetached(n);
     // Per-node listeners capture `node` by raw pointer; they must not outlive
     // it. detachNodes is the last gate before the caller drops the node's
     // shared_ptr (e.g. InlineRuntimeSystem tile retirement).

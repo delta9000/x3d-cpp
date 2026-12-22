@@ -644,7 +644,6 @@ private:
 
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
                       const FieldWriteEffects *effects = nullptr);
-  bool hasFieldListeners() const;
   void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
   std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
