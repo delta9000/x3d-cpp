@@ -1,0 +1,30 @@
+{
+  "surface": [
+    "surface/layout.wgsl",
+    "surface/uniforms.wgsl",
+    "surface/textures.wgsl",
+    "surface/vertex.wgsl",
+    "shared/spot-angle.wgsl",
+    "surface/lighting.wgsl",
+    "shared/sh-basis.wgsl",
+    "surface/environment.wgsl",
+    "surface/lines.wgsl",
+    "surface/shade.wgsl",
+    "surface/fragment.wgsl",
+    "surface/capture.wgsl"
+  ],
+  "background": ["background.wgsl"],
+  "clear": ["shared/fullscreen.wgsl", "clear.wgsl"],
+  "capture": ["shared/fullscreen.wgsl", "capture.wgsl"],
+  "irradiance": ["shared/sh-basis.wgsl", "irradiance.wgsl"],
+  "skin": ["skin.wgsl"],
+  "resolve": ["resolve.wgsl"],
+  "volume": ["volume/types.wgsl", "volume/depth.wgsl", "volume/textures.wgsl", "shared/spot-angle.wgsl", "volume/styles.wgsl", "volume/fragment.wgsl"],
+  "volume-msaa": ["volume/types.wgsl", "volume/depth-msaa.wgsl", "volume/textures.wgsl", "shared/spot-angle.wgsl", "volume/styles.wgsl", "volume/fragment.wgsl"],
+  "splat-sort": ["splats/sort.wgsl"],
+  "splat-project": ["splats/frame.wgsl", "splats/project.wgsl"],
+  "splat-composite": ["splats/frame.wgsl", "splats/transfer.wgsl", "splats/composite.wgsl", "splats/target.wgsl"],
+  "splat-composite-msaa": ["splats/frame.wgsl", "splats/transfer.wgsl", "splats/composite.wgsl", "splats/target-msaa.wgsl"],
+  "splat-composite-lod": ["splats/frame.wgsl", "splats/transfer-lod.wgsl", "splats/composite.wgsl", "splats/target.wgsl"],
+  "splat-composite-lod-msaa": ["splats/frame.wgsl", "splats/transfer-lod.wgsl", "splats/composite.wgsl", "splats/target-msaa.wgsl"]
+}

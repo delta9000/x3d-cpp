@@ -103,7 +103,7 @@ SEAM_PATTERNS = {
     "wgpu": (
         r"^examples/wgpu_host/",
         r"^examples/web/web/(?:webgpu/|x3d-webgpu\.js$|builtin-font\.js$)",
-        r"^examples/web/(?:gen_bindings|gen_font8x8)\.py$",
+        r"^examples/web/(?:shaders/|(?:gen_bindings|gen_font8x8|gen_shaders)\.py$)",
         r"^examples/web/webgpu/off_axis\.py$",
         r"^examples/cpu_raster/",
         r"^scripts/(?:spec_oracle|gen_bench_scenes)\.py$",
@@ -116,7 +116,7 @@ SEAM_PATTERNS = {
         r"^runtime/import/",
         r"^include/x3d/(?:x3d_c|tiles)\.h(?:pp)?$",
         r"^examples/web/(?:CMakeLists\.txt|gen_bindings\.py)$",
-        r"^examples/web/(?:web/[^/]+\.js|tests/)",
+        r"^examples/web/(?:web/[^/]+\.js|shaders/|gen_shaders\.py$|tests/)",
         r"^docs/wiki/tutorials/learn-x3d/scenes/",
     ),
     "physics": (
