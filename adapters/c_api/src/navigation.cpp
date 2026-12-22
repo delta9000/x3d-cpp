@@ -89,7 +89,7 @@ x3d_status x3d_session_set_nav_key(x3d_session *pointer, x3d_nav_key key, uint8_
     (void)navigationOf(session);
     require(key >= X3D_NAV_KEY_FORWARD && key <= X3D_NAV_KEY_RIGHT, X3D_ERR_ARGUMENT,
             "unknown navigation key");
-    session.runtime->context().setKey(key, down != 0);
+    session.runtime->context().keys().setKey(key, down != 0);
   });
 }
 
@@ -99,7 +99,7 @@ x3d_status x3d_session_key_character(x3d_session *pointer, const char *utf8, uin
     requireKeys(session);
     require(utf8 && oneCodePoint(utf8), X3D_ERR_ARGUMENT,
             "key character must be one well-formed UTF-8 character");
-    session.runtime->context().pushKeyCharacter(utf8, down != 0);
+    session.runtime->context().keys().pushCharacter(utf8, down != 0);
   });
 }
 
@@ -108,7 +108,7 @@ x3d_status x3d_session_action_key(x3d_session *pointer, int32_t code, uint8_t do
     auto &session = checkedSession(pointer);
     requireKeys(session);
     require(code >= 1 && code <= 20, X3D_ERR_ARGUMENT, "action key codes are 1-20 (Table 21.2)");
-    session.runtime->context().pushActionKey(code, down != 0);
+    session.runtime->context().keys().pushActionKey(code, down != 0);
   });
 }
 
@@ -117,8 +117,8 @@ x3d_status x3d_session_string_key(x3d_session *pointer, x3d_string_key key) {
     auto &session = checkedSession(pointer);
     requireKeys(session);
     switch (key) {
-    case X3D_STRING_KEY_TERMINATE: session.runtime->context().pushStringTerminator(); break;
-    case X3D_STRING_KEY_DELETE: session.runtime->context().pushStringDeletion(); break;
+    case X3D_STRING_KEY_TERMINATE: session.runtime->context().keys().pushTerminator(); break;
+    case X3D_STRING_KEY_DELETE: session.runtime->context().keys().pushDeletion(); break;
     default: throw Error{X3D_ERR_ARGUMENT, "unknown string key"};
     }
   });
@@ -129,7 +129,7 @@ x3d_status x3d_session_modifier_key(x3d_session *pointer, int32_t which, uint8_t
     auto &session = checkedSession(pointer);
     requireKeys(session);
     require(which >= 1 && which <= 3, X3D_ERR_ARGUMENT, "modifier is 1 shift, 2 control or 3 alt");
-    session.runtime->context().pushModifierKey(which, down != 0);
+    session.runtime->context().keys().pushModifierKey(which, down != 0);
   });
 }
 

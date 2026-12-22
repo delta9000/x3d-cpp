@@ -54,8 +54,6 @@ bool X3DExecutionContext::isUnboundLayoutLayer(const X3DNode *layer) const {
   return layer && layer->nodeTypeName() == "LayoutLayer" && !boundViewpoint(layer);
 }
 
-Mat4 X3DExecutionContext::layoutLayerView() { return Mat4::translation(SFVec3f{0, 0, -10}); }
-
 std::vector<ViewpointDesc> X3DExecutionContext::viewpoints() {
   return viewpoints(activeLayer());
 }

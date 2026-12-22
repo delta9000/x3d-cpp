@@ -64,7 +64,7 @@ environmental sensors), so a move is seen in the tick it happens. Hosts
 that own navigation can omit this system and still select either pointer
 system. See [SessionOptions](../runtime-session.md#behavior-and-input).
 
-The host maps native keys to these navigation codes via `ctx.setKey`:
+The host maps native keys to these navigation codes via `ctx.keys().setKey`:
 
 ```cpp
 static constexpr int NavigationSystem::kKeyForward = 1; // UP arrow / W
@@ -109,7 +109,7 @@ struct HeadPose {
 
 - `X3DExecutionContext::pointerState()` — `PointerState` struct: `present`, `buttonDown`, `ray` (world-space `Ray`, used for picking/LOOKAT), `screenX`/`screenY` (normalized cursor, x right / y up), and `revision`. Navigation forms its drag deltas from `screenX`/`screenY` — the camera-independent screen cursor the consumer feeds via `ctx.setPointerScreen(x, y)` — not from the ray. The ray is recomputed from the camera each frame, so using it would feed orbit back on itself (a single click spins the view) and scale rotation by the scene's near-plane size. See [Pointing System](system-pointing.md) for how the consumer populates this.
 
-- `X3DExecutionContext::keyState()` — `KeyState` holding set via `ctx.setKey(kKey*, bool)`. FLY mode polls `ks.isHeld(kKeyForward)` etc. each tick. See [Key-device sensors](system-keydevice.md).
+- `X3DExecutionContext::keys()` — `KeyState` holding set via `ctx.keys().setKey(kKey*, bool)`. FLY mode polls `ks.isHeld(kKeyForward)` etc. each tick. See [Key-device sensors](system-keydevice.md).
 
 - `X3DExecutionContext::viewpointOffset(vp)` / `setViewpointOffset(vp, off)` — reads and writes the `ViewpointOffset` (a `Mat4 local`) for a given viewpoint node. Navigation accumulates the orbit / fly / lookat delta here; it is composited as `worldOf(vp) · authoredPose · navOffset · headPose` by the execution context to form the final camera matrix.
 

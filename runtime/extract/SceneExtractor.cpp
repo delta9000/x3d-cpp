@@ -75,7 +75,7 @@ SceneExtractor::SceneExtractor(const X3DExecutionContext &ctx, const Scene &scen
                                           std::move(baseUrl), std::move(resourceResolver))) {}
 
 SceneExtractor::SceneExtractor(std::unique_ptr<Impl> impl)
-  : impl_(std::move(impl)), index_(impl_->index_), liveIds_(impl_->liveIds_) {}
+  : impl_(std::move(impl)) {}
 
 SceneExtractor::SceneExtractor(const SceneExtractor &other)
   : SceneExtractor(std::make_unique<Impl>(*other.impl_)) {}
@@ -126,9 +126,10 @@ bool SceneExtractor::Impl::selectView(std::optional<std::size_t> index) {
   return replace;
 }
 
-SceneExtractor::PathIndex::const_iterator
-SceneExtractor::findPath(const PathKey &path, std::size_t hash) const {
-  return impl_->findPath(path, hash);
+std::optional<RenderItemId> SceneExtractor::placement(const PathKey &path) const {
+  const auto item = impl_->findPath(path, PathKeyHash{}(path));
+  if (item == impl_->index_.end() || !impl_->liveIds_.contains(item->second)) return std::nullopt;
+  return item->second;
 }
 
 void SceneExtractor::configureTextureRefresh() const { impl_->configureTextureRefresh(); }
@@ -1104,7 +1105,7 @@ void SceneExtractor::Impl::visitPlacementChildren(
 }
 
 
-SceneExtractor::PathIndex::const_iterator
+SceneExtractor::Impl::PathIndex::const_iterator
 SceneExtractor::Impl::findPath(const PathKey &path, std::size_t hash) const {
   const auto [first, last] = index_.equal_range(hash);
   for (auto it = first; it != last; ++it)

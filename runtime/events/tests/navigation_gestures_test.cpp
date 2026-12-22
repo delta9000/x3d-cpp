@@ -288,11 +288,11 @@ TEST_CASE("navigation gestures: Shift-click uses the selected mode for TouchSens
 TEST_CASE("navigation gestures: EXAMINE arrow keys zoom and orbit") {
   auto w = makeWorld({"EXAMINE"});
   w->ctx.tick(0.0);
-  w->ctx.setKey(NavigationSystem::kKeyForward, true);
+  w->ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   w->ctx.tick(std::log(2.0)); // one e-fold per second at full deflection
   CHECK(feq(camPos(w->ctx).z, 5.0f, 1e-2f));
-  w->ctx.setKey(NavigationSystem::kKeyForward, false);
-  w->ctx.setKey(NavigationSystem::kKeyRight, true);
+  w->ctx.keys().setKey(NavigationSystem::kKeyForward, false);
+  w->ctx.keys().setKey(NavigationSystem::kKeyRight, true);
   w->ctx.tick(std::log(2.0) + 0.5);
   CHECK(feq(dist(camPos(w->ctx), SFVec3f{0, 0, 0}), 5.0f, 1e-2f));
   CHECK(camPos(w->ctx).x > 1.0f); // orbited toward +x

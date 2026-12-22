@@ -175,6 +175,8 @@ void buildSceneGraph(Scene &scene);
 // parsed Scene's DEF-named ROUTEs. Already normalized fields are skipped.
 // Thin wrapper over buildRoutes() from X3DSceneBridge.hpp.
 BridgeResult buildFrom(Scene &scene);
+// Both in one walk, with budget checks; RuntimeSession::create builds this way:
+SessionBuild buildForSession(Scene &scene, std::string_view worldUrl, const Budget &budget);
 ```
 
 Per-frame driver:
@@ -287,14 +289,8 @@ void setPointerPresent(bool present);
 const PointerState &pointerState() const;
 
 // Keyboard input:
-void setKey(int code, bool down);
-void pushKeyCharacter(const std::string &c, bool down);
-void pushActionKey(int code, bool down);
-void pushModifierKey(int which, bool down);
-void pushStringTerminator();
-void pushStringDeletion();
-void clearKeyEvents();
-const KeyState &keyState() const;
+KeyState &keys();             // setKey, pushCharacter, pushActionKey, pushModifierKey,
+const KeyState &keys() const; // pushTerminator, pushDeletion
 
 // Absolute camera override (rigid camera-to-world; see ADR-0065):
 bool setViewerWorldPose(const Mat4 &cameraToWorld); // false: rejected, pose unchanged
@@ -325,7 +321,6 @@ X3DNode *boundViewpoint() const;
 X3DNode *boundNavigationInfo() const;
 X3DNode *boundBackground() const;
 X3DNode *boundFog() const;
-X3DNode *boundBindable(const std::string &category) const;
 void removeBoundNode(X3DNode *node);
 Mat4 boundViewpointWorldPose() const;      // authored world pose; identity if none bound
 Mat4 viewMatrix() const;                   // effective world-to-camera; origin base if unbound
@@ -384,7 +379,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
     - The context records the sites and exact topology revision interval for [scoped Inline deltas](extract-deltas.md#scoped-structural-deltas). A mount batch advances the revision once. Consecutive unloads in one tick each advance it once and contribute the detached node identities.
     - Unconnected PROTO interface fields use Scene-owned entries.
 
-- Consumer input seams — the context owns `PointerState`, `KeyState`, and `HeadPose` structs that the consumer writes between ticks via the `setPointer*`, `setKey*`, `push*Key*`, and `setHeadPose` methods. Systems read these via `ctx.pointerState()`, `ctx.keyState()`, and `ctx.headPose()` inside `update`.
+- Consumer input seams — the context owns `PointerState`, `KeyState`, and `HeadPose` structs that the consumer writes between ticks via `setPointer*`, `keys()` and `setHeadPose`. Systems read these via `ctx.pointerState()`, `ctx.keys()`, and `ctx.headPose()` inside `update`.
 
 ### Tick loop invariants
 

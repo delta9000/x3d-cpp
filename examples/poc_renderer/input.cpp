@@ -36,7 +36,7 @@ void InputBridge::onKey(GLFWwindow *win, int key, int, int action, int) {
     self->nav_->setForcedMode(order[self->modeIndex_]);
     return;
   }
-  if (int navCode = glfwToX3DNavKey(key)) self->ctx_.setKey(navCode, down);
+  if (int navCode = glfwToX3DNavKey(key)) self->ctx_.keys().setKey(navCode, down);
 }
 
 void InputBridge::onMouseButton(GLFWwindow *win, int button, int action, int) {

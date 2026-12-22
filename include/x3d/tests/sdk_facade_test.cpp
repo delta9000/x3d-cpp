@@ -98,7 +98,7 @@ int main() {
   ray.direction = {0, 0, -1};
   ctx.setPointer(ray);
   ctx.setPointerButton(false);
-  ctx.setKey(65, true);
+  ctx.keys().setKey(65, true);
   sdk::PickResult pr = ctx.pick(ray);
   (void)pr;
 

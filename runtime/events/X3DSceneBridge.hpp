@@ -66,6 +66,14 @@ struct BridgeResult {
   bool ok() const { return rejected.empty(); }
 };
 
+/// What X3DExecutionContext::buildForSession made.
+struct SessionBuild {
+  BridgeResult bridge;
+  /// The live nodes in attachment order. Empty when the scene needs the
+  /// general walk (shared nodes, PROTO peers, nested Inlines).
+  std::vector<X3DNode *> order;
+};
+
 /**
  * @brief Resolve a Scene's DEF-named ROUTEs to endpoints and populate `ctx`.
  * @details Calls `scene.resolveRoutes()` to refresh each Route's from/to

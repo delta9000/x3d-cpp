@@ -222,7 +222,7 @@ void exerciseLifecycle() {
     require(host.placements.begin()->second.mesh == retainedMesh,
             "TRS-only ticks reuse immutable mesh payloads");
     session->context().setHeadPose({0, 0, 5}, {0, 1, 0, 0});
-    session->context().pushKeyCharacter("k", true);
+    session->context().keys().pushCharacter("k", true);
     session->context().setPointer({{0, 0, 5}, {0, 0, -1}});
     session->context().setPointerPresent(true);
     session->context().setPointerButton(false);

@@ -5,8 +5,7 @@
 //   3. setKey(code, false) removes the code and bumps revision.
 //   4. A double-press bumps revision a second time (unconditional bump).
 //   5. Multiple different keys accumulate independently.
-//   6. X3DExecutionContext::setKey delegates to keyState() and bumps revision.
-//   7. keyState() const accessor reflects updates made via ctx.setKey.
+//   6. X3DExecutionContext::keys() is one KeyState for writes and reads.
 
 #include "KeyState.hpp"
 #include "X3DExecutionContext.hpp"
@@ -68,38 +67,38 @@ TEST_CASE("key state: multiple keys") {
   CHECK_MESSAGE((ks.revision == 4), ("KeyState: release of middle key bumps revision to 4"));
   CHECK_MESSAGE((ks.isHeld(1) && !ks.isHeld(2) && ks.isHeld(3)), ("KeyState: only middle key released"));
 }
-// Part 2: X3DExecutionContext setKey + keyState() accessor
+// Part 2: X3DExecutionContext::keys()
 TEST_CASE("key state: context initial key state") {
   X3DExecutionContext ctx;
-  const KeyState &ks = ctx.keyState();
+  const KeyState &ks = ctx.keys();
   CHECK_MESSAGE((ks.revision == 0), ("context: initial key revision is 0"));
   CHECK_MESSAGE((ks.held.empty()), ("context: initial key held-set is empty"));
 }
 
 TEST_CASE("key state: context set key press") {
   X3DExecutionContext ctx;
-  const KeyState &ks = ctx.keyState();
+  const KeyState &ks = ctx.keys();
 
-  ctx.setKey(87, true); // 'W'
+  ctx.keys().setKey(87, true); // 'W'
   CHECK_MESSAGE((ks.revision == 1), ("context: setKey(press) bumps revision to 1"));
   CHECK_MESSAGE((ks.isHeld(87)), ("context: setKey(press) marks key held"));
 }
 
 TEST_CASE("key state: context set key release") {
   X3DExecutionContext ctx;
-  ctx.setKey(87, true);
-  ctx.setKey(87, false);
-  const KeyState &ks = ctx.keyState();
+  ctx.keys().setKey(87, true);
+  ctx.keys().setKey(87, false);
+  const KeyState &ks = ctx.keys();
   CHECK_MESSAGE((ks.revision == 2), ("context: setKey(release) bumps revision to 2"));
   CHECK_MESSAGE((!ks.isHeld(87)), ("context: setKey(release) clears held flag"));
 }
 
 TEST_CASE("key state: context multiple keys") {
   X3DExecutionContext ctx;
-  ctx.setKey(87, true);  // W
-  ctx.setKey(65, true);  // A
-  ctx.setKey(83, true);  // S
-  const KeyState &ks = ctx.keyState();
+  ctx.keys().setKey(87, true);  // W
+  ctx.keys().setKey(65, true);  // A
+  ctx.keys().setKey(83, true);  // S
+  const KeyState &ks = ctx.keys();
   CHECK_MESSAGE((ks.revision == 3), ("context: three presses accumulate revision to 3"));
   CHECK_MESSAGE((ks.isHeld(87) && ks.isHeld(65) && ks.isHeld(83)), ("context: all three keys held"));
 }
@@ -108,10 +107,10 @@ TEST_CASE("key state: pointer and key revisions are independent") {
   // PointerState and KeyState each have their own revision counters.
   X3DExecutionContext ctx;
   ctx.setPointerButton(true);
-  ctx.setKey(87, true);
+  ctx.keys().setKey(87, true);
   // pointer revision == 1, key revision == 1 — they don't share state.
   CHECK_MESSAGE((ctx.pointerState().revision == 1), ("context: pointer revision independent of key revision"));
-  CHECK_MESSAGE((ctx.keyState().revision == 1),
+  CHECK_MESSAGE((ctx.keys().revision == 1),
         "context: key revision independent of pointer revision");
 }
 

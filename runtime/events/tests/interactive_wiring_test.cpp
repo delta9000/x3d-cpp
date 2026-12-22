@@ -64,7 +64,7 @@ TEST_CASE("interactive wiring: click, fly navigation and sensor grab arbitration
   ctx.setPointerPresent(false);
   ctx.tick(3.0);
   Mat4 beforeNav = ctx.viewMatrix();
-  ctx.setKey(NavigationSystem::kKeyForward, true);
+  ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   ctx.tick(3.5);
   CHECK_MESSAGE((!sameMatrix(beforeNav, ctx.viewMatrix())), ("(b) WASD drives FLY navigation"));
 
@@ -78,7 +78,7 @@ TEST_CASE("interactive wiring: click, fly navigation and sensor grab arbitration
   // adds pointing first as defense for any single-iteration tick. What this gate
   // protects is the invariant itself, not the registration order.
   nav->setForcedMode(NavigationSystem::Mode::Examine);
-  ctx.setKey(NavigationSystem::kKeyForward, false); // EXAMINE zooms on a held forward key
+  ctx.keys().setKey(NavigationSystem::kKeyForward, false); // EXAMINE zooms on a held forward key
   ctx.setPointerPresent(true);
   ctx.setPointerButton(false);
   ctx.setPointer(Ray{{0, 0, 10}, {0, 0, -1}}); // over the box

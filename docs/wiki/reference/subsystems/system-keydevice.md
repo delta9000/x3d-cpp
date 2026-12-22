@@ -60,17 +60,17 @@ public:
 - Consumer keyboard seam (`X3DExecutionContext`) — the embedding consumer calls these between ticks to feed input; each call also bumps `KeyState::revision`:
 
   ```cpp
-  ctx.setKey(int code, bool down);            // held set + revision (for NavigationSystem)
-  ctx.pushKeyCharacter(string c, bool down);  // KeySensor keyPress/keyRelease
-  ctx.pushActionKey(int code, bool down);     // KeySensor actionKeyPress/actionKeyRelease (§21 Table 21.2)
-  ctx.pushModifierKey(int which, bool down);  // KeySensor shiftKey/controlKey/altKey (1=shift, 2=control, 3=alt)
-  ctx.pushStringTerminator();               // StringSensor finalText + isActive=FALSE + reset
-  ctx.pushStringDeletion();                 // StringSensor delete-preceding (Backspace)
+  ctx.keys().setKey(int code, bool down);            // held set + revision (for NavigationSystem)
+  ctx.keys().pushCharacter(string c, bool down);  // KeySensor keyPress/keyRelease
+  ctx.keys().pushActionKey(int code, bool down);     // KeySensor actionKeyPress/actionKeyRelease (§21 Table 21.2)
+  ctx.keys().pushModifierKey(int which, bool down);  // KeySensor shiftKey/controlKey/altKey (1=shift, 2=control, 3=alt)
+  ctx.keys().pushTerminator();               // StringSensor finalText + isActive=FALSE + reset
+  ctx.keys().pushDeletion();                 // StringSensor delete-preceding (Backspace)
   ```
 
 - `KeyState` struct — owned by `X3DExecutionContext`; two parallel structures within it serve two consumers:
     - `held` (unordered set of int) + `revision` (unsigned long) — read by `NavigationSystem` for continuous key-held detection; this system does not touch it.
-    - `events` (vector of `KeyState::KeyEvent`) — discrete press/release events pushed by the consumer and drained each tick by `KeyDeviceSensorSystem::update` via `ctx.clearKeyEvents()`.
+    - `events` (vector of `KeyState::KeyEvent`) — discrete press/release events pushed by the consumer and drained each tick by `KeyDeviceSensorSystem::update` via `ctx.keys().clearEvents()`.
 
 - `KeyState::KeyEvent` — one of these tagged fields is set per event: `character` (non-empty UTF-8 string), `actionKey` (non-zero §21 Table 21.2 value), `modifier` (1/2/3), `terminator` (bool), or `deletion` (bool). Key codes in `held` are opaque ints; the consumer maps its native constants.
 
