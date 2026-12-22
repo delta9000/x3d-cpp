@@ -28,6 +28,10 @@ INLINE = """<X3D profile="Full" version="4.0"><Scene>
 
 
 class BindingTests(unittest.TestCase):
+    def test_an_unloadable_library_names_the_environment_variable(self):
+        with self.assertRaisesRegex(OSError, "X3D_C_LIBRARY"):
+            Library("/nonexistent/libx3d_c.so")
+
     def test_every_header_function_is_declared(self):
         native = LIB.native
         self.assertEqual(len(_layout.FUNCTIONS), len(json.loads(

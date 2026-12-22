@@ -12,7 +12,13 @@ def open_library(path):
         path = os.environ.get("X3D_C_LIBRARY") or find_library("x3d_c")
     if not path:
         path = {"win32": "x3d_c.dll", "darwin": "libx3d_c.dylib"}.get(sys.platform, "libx3d_c.so")
-    lib = C.CDLL(os.fspath(path))
+    try:
+        lib = C.CDLL(os.fspath(path))
+    except OSError as error:
+        raise OSError(
+            f"cannot load the x3d C library {os.fspath(path)!r} ({error}); set the "
+            "X3D_C_LIBRARY environment variable to the full path of the installed library"
+        ) from error
     lib.x3d_abi_version.argtypes = []
     lib.x3d_abi_version.restype = C.c_uint32
     actual = lib.x3d_abi_version()
