@@ -678,3 +678,23 @@ TEST_CASE("handlers can detach and attach scripts during a flush") {
   CHECK(sys->handleFor(&c) != kInvalidScriptHandle);
   CHECK(sys->saiFor(&a) == nullptr);
 }
+
+TEST_CASE("a Script whose url entries all fail says so once") {
+  X3DExecutionContext ctx;
+  Script script;
+  script.setUrl(MFString{"gone.js", "also-gone.js"});
+  script.setLoad(true);
+  MappingResolver r;
+  r.fn = [](const std::string &) { return extract::AssetResult::makeFailed(); };
+  auto engine = std::make_shared<MockScriptEngine>();
+  auto sys = std::make_shared<ScriptSystem>(engine, "b", "v", r.seam());
+  sys->attach(&script, ctx);
+  for (int tick = 1; tick <= 3; ++tick) ctx.tick(tick);
+  REQUIRE(sys->saiFor(&script));
+  CHECK(sys->saiFor(&script)->log() ==
+        "Script.url: no entry could be loaded: gone.js, also-gone.js\n");
+
+  // A new url starts over.
+  sys->setUrl(&script, MFString{"third.js"}, ctx);
+  CHECK(sys->saiFor(&script)->log().find("loaded: third.js\n") != std::string::npos);
+}

@@ -98,7 +98,8 @@ int cmdValidate(const std::vector<std::string> &args) {
         "usage: x3d validate <input> [--json] [--assets]\n"
         "\n"
         "  Validate an X3D file, including its header, and report diagnostics.\n"
-        "  --assets checks local AudioClip files for the Immersive and Full profiles.\n"
+        "  --assets checks local files: texture, movie and Script urls that resolve\n"
+        "  to nothing, and AudioClip files for the Immersive and Full profiles.\n"
         "\n"
         "  Diagnostic categories:\n"
         "    value     a malformed value the reader coerced (bad number, wrong\n"
@@ -127,6 +128,8 @@ int cmdValidate(const std::vector<std::string> &args) {
         "              broken skeleton: duplicate joint, invalid LOA, missing\n"
         "              required joint, unexpected parent (error)\n"
         "    def       an invalid DEF name or a collision among DEF and alias names\n"
+        "    asset     with --assets, a texture, movie or Script url list naming only\n"
+        "              local files, none of them readable inside the input's directory\n"
         "\n"
         "  The report also gives the profile fit (the smallest profile that covers\n"
         "  the scene) and the version fit (the lowest X3D version that does).\n"
@@ -184,6 +187,7 @@ int cmdValidate(const std::vector<std::string> &args) {
 
     sdk::ValidateOptions options;
     options.fileHeader = true;
+    options.assetFiles = checkAssets;
     if (checkAssets)
         options.resourceResolver = x3d::runtime::io::file::makeFileResourceResolver(
             fs::absolute(inPath).parent_path().string());

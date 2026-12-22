@@ -1501,7 +1501,7 @@ check "validate output carries no raw ESC or BEL byte" "$(LC_ALL=C grep -c $'[\0
 check "validate output shows the escape as \\x1b" "$(grep -q 'x1b\]0;pwned\\x07' "$TD/esc.out" && echo shown)" "shown"
 
 # validate --help lists every diagnostic category.
-for cat in value route range proto inline node use version profile dup-meta unused-proto ifs-coord-index ils-coord-index hanim def; do
+for cat in value route range proto inline node use version profile dup-meta unused-proto ifs-coord-index ils-coord-index hanim def asset; do
     if grep -qE "^    $cat " <<< "$validate_help"; then
         echo "ok:   validate --help lists $cat"
     else
@@ -1509,6 +1509,57 @@ for cat in value route range proto inline node use version profile dup-meta unus
         failures=$(( failures + 1 ))
     fi
 done
+
+# extract refuses an output name it cannot take a format from, unless -f names one.
+ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/model.obj" >/dev/null 2>"$TD/obj.err"; echo $?)
+check "extract -o .obj exits 1" "$ec" "1"
+check "extract -o .obj writes nothing" "$(test -e "$TD/model.obj" && echo written)" ""
+check "extract -o .obj says to pass -f" "$(grep -q -- '-f stl|glb' "$TD/obj.err" && echo said)" "said"
+ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/model.obj" -f stl >/dev/null 2>&1; echo $?)
+check "extract -o .obj -f stl exits 0" "$ec" "0"
+
+# STL has no line facets: the note says so rather than blaming MeshBuilder.
+printf '<X3D profile="Full" version="4.0"><Scene><Shape><Polyline2D lineSegments="0 0 1 1"/></Shape><Shape><Rectangle2D/></Shape></Scene></X3D>' > "$TD/flat.x3d"
+"$CLI" extract "$TD/flat.x3d" -o "$TD/flat.stl" 2>"$TD/flat.err"
+check "extract Polyline2D note names STL" "$(grep -q 'line set.*STL holds triangles only' "$TD/flat.err" && echo said)" "said"
+check "extract exports Rectangle2D" "$(grep -q ' 2 triangle(s) written' "$TD/flat.err" && echo yes)" "yes"
+
+# A missing local texture or Script is reported by --assets only.
+cat > "$TD/missing.x3d" <<'X3D'
+<X3D profile="Full" version="4.0"><Scene><Shape><Appearance><ImageTexture DEF="Skin" url='"gone.png"'/></Appearance><Box/></Shape><Script url='"gone.js"'/></Scene></X3D>
+X3D
+ec=$("$CLI" validate "$TD/missing.x3d" >/dev/null 2>&1; echo $?)
+check "validate without --assets ignores missing files" "$ec" "0"
+out=$("$CLI" validate "$TD/missing.x3d" --assets 2>&1); ec=$?
+check "validate --assets missing files exits 3" "$ec" "3"
+check "validate --assets names the texture" "$(grep -q "ImageTexture.url (DEF 'Skin') could not be resolved: gone.png" <<< "$out" && echo said)" "said"
+check "validate --assets names the Script" "$(grep -q 'Script.url could not be resolved: gone.js' <<< "$out" && echo said)" "said"
+: > "$TD/gone.png"
+: > "$TD/gone.js"
+ec=$("$CLI" validate "$TD/missing.x3d" --assets >/dev/null 2>&1; echo $?)
+check "validate --assets accepts files that exist" "$ec" "0"
+
+# A Script whose url entries all fail says so once.
+rm "$TD/gone.js"
+"$CLI" sim "$TD/missing.x3d" --ticks 5 >/dev/null 2>"$TD/script.err"
+# (A build without QuickJS has no Script log, and says scripts are inert instead.)
+if ! grep -qi 'inert\|no script engine' "$TD/script.err"; then
+    check "sim reports an unloadable Script once" "$(grep -c 'Script.url: no entry could be loaded: gone.js' "$TD/script.err")" "1"
+fi
+
+# extract names an Inline that did not load.
+cat > "$TD/noinline.x3d" <<'X3D'
+<X3D profile="Full" version="4.0"><Scene><Inline url='"nowhere.x3d"'/></Scene></X3D>
+X3D
+"$CLI" extract "$TD/noinline.x3d" -o "$TD/noinline.stl" 2>"$TD/inline.err"
+check "extract names the unresolved Inline" "$(grep -q 'warning: inline:.*nowhere.x3d' "$TD/inline.err" && echo said)" "said"
+
+# import of a format an optional backend reads names its build option.
+printf 'v 0 0 0\n' > "$TD/a.obj"
+if ! "$CLI" import --list-backends | grep -q '^assimp:'; then
+    out=$("$CLI" import "$TD/a.obj" -o "$TD/a.x3d" 2>&1)
+    check "import .obj names the Assimp option" "$(grep -q -- '-DX3D_CPP_BUILD_ASSIMP=ON' <<< "$out" && echo said)" "said"
+fi
 
 echo ""
 if [[ "$failures" -gt 0 ]]; then

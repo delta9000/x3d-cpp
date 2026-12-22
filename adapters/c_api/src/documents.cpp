@@ -332,6 +332,7 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
       case Category::CyclicUse:
       case Category::UnknownField:
       case Category::Syntax:
+      case Category::Asset: // the C ABI does not set assetFiles
       case Category::ProfileToken: category = X3D_DIAGNOSTIC_READER; break;
       case Category::Version: category = X3D_DIAGNOSTIC_VERSION; break;
       case Category::Route: category = X3D_DIAGNOSTIC_ROUTE; break;

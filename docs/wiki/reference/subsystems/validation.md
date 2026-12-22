@@ -2,7 +2,7 @@
 title: Validation
 summary: Look up sdk::validate, its diagnostic categories, the profile and version fit, and non-throwing document loads.
 tags: [subsystem, validate, diagnostics, profile, version, load]
-updated: 2026-12-12
+updated: 2026-12-21
 related:
   - cli-suite.md
   - parse-readers.md
@@ -93,6 +93,11 @@ It follows URL order, falls back past unavailable or unsupported formats,
 and reports a pending result for an earlier unresolved request. Inline
 documents and PROTO values keep their authoring base. The CLI enables
 local asset checks with `x3d validate --assets input.x3d`.
+
+With `ValidateOptions.assetFiles` set as well (C++ only; off by default, and on
+for `--assets`), the resolver is also asked for texture, movie and Script url
+lists, in any profile. A list of local candidates that resolves none of them is
+an `asset` warning (`DiagnosticCategory::Asset`).
 
 A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`
