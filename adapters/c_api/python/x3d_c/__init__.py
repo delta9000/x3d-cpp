@@ -40,6 +40,7 @@ class RenderChanges:
     fog_changed: bool
     lights_changed: bool
     truncated: bool
+    replacement: int            # x3d_replacement_reason, 0 for an ordinary delta
 
 
 @dataclass(frozen=True)
@@ -443,7 +444,7 @@ class Session(_Handle):
                 if kind is abi.x3d_item_ids:
                     changes[name] = tuple(value.data[:value.count]) if value.count else ()
                 else:
-                    changes[name] = bool(value)
+                    changes[name] = value if name == "replacement" else bool(value)
             return RenderChanges(**changes)
         finally:
             self._lib.x3d_delta_free(delta)

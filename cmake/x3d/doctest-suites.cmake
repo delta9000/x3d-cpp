@@ -277,7 +277,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_geom2d_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scheme_router_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/extract_untrusted_input_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_edits_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_session_edits_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_edge_test.cpp")
     set(_x3d_gltf_writer_suites
         gltf_writer_animation
         gltf_writer_container

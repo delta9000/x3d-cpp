@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 0u
+#define X3D_C_API_MINOR 1u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -507,6 +507,21 @@ typedef struct x3d_item_ids {
   size_t count;
 } x3d_item_ids;
 
+/* Why a delta replaced the whole live set. Added in minor 1. */
+typedef enum x3d_replacement_reason {
+  X3D_REPLACEMENT_NONE = 0,                /* the delta lists only what changed */
+  X3D_REPLACEMENT_VIEW_CHANGE = 1,         /* another view was asked for */
+  X3D_REPLACEMENT_MISSED_TICK = 2,         /* a tick with changes was never read */
+  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write */
+  X3D_REPLACEMENT_STRUCTURE_EDIT = 4,      /* an arriving or leaving subtree failed a scoped check */
+  X3D_REPLACEMENT_DESCRIPTOR_SOURCE = 5,   /* a source of a clip plane, LocalFog or other item state */
+  X3D_REPLACEMENT_ZERO_SCALE = 6,          /* a scale became zero or stopped being zero */
+  X3D_REPLACEMENT_SELECTION_WITH_EDIT = 7, /* a Switch or LOD choice changed with the structure */
+  X3D_REPLACEMENT_VIEW_SCOPED_FRAME = 8,   /* a clip plane or LocalFog frame followed the viewer */
+  X3D_REPLACEMENT_LAYOUT_CLIP = 9,         /* a LayoutLayer's rectangle changed */
+  X3D_REPLACEMENT_VISIBILITY_HINT = 10     /* a placement's visibility limit changed */
+} x3d_replacement_reason;
+
 typedef struct x3d_render_changes {
   x3d_item_ids added, removed;
   x3d_item_ids updated_transform, updated_geometry, updated_skin_pose, updated_material;
@@ -514,6 +529,7 @@ typedef struct x3d_render_changes {
   /* 1 when the walk stopped at a budget (graph walk visits or mesh vertices),
    * so the changes describe part of the scene. They still apply. */
   uint8_t truncated;
+  uint32_t replacement; /* x3d_replacement_reason; added in minor 1 */
 } x3d_render_changes;
 
 /* A full snapshot starts a new ID baseline. The first delta also starts one.

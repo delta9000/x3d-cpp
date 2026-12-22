@@ -265,6 +265,8 @@ struct RenderDelta {
   bool backgroundChanged = false;
   bool lightsChanged    = false;
   bool fogChanged       = false;
+  bool truncated        = false;
+  std::optional<ReplacementReason> replacement; // why every ID was replaced
 };
 ```
 

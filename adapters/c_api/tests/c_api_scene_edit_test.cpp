@@ -94,6 +94,7 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
   frame = changes(session, delta);
   CHECK(frame.removed.count >= 1);
+  CHECK(frame.replacement == X3D_REPLACEMENT_NODE_EDIT);
   x3d_delta_free(delta);
 
   // Refusals change nothing and leave the session usable.

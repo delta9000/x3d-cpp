@@ -67,9 +67,10 @@ class x3d_render_changes(C.Structure):
         ("fog_changed", C.c_uint8),
         ("lights_changed", C.c_uint8),
         ("truncated", C.c_uint8),
+        ("replacement", C.c_uint32),
     ]
 
-_verify(x3d_render_changes, 104, 8, (0, 16, 32, 48, 64, 80, 96, 97, 98, 99, 100))
+_verify(x3d_render_changes, 112, 8, (0, 16, 32, 48, 64, 80, 96, 97, 98, 99, 100, 104))
 
 
 class x3d_load_options(C.Structure):

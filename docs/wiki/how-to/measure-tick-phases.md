@@ -69,6 +69,7 @@ It prints one JSON object.
 | `host_pick_ms` | Wand pick plus pointing-sensor dispatch |
 | `phases_ms` | `TickTimings` phases per frame |
 | `delta_totals` | Added, removed and updated placements over the run |
+| `replacements` | Frames whose delta was a [replacement](../reference/subsystems/extract-deltas.md#replacement-deltas), counted by reason; empty when there were none |
 | `rss_end_mb` | Peak resident set at the end of the run |
 
 Each timing has mean, p50, p95, p99 and max. Compare `tracker_to_feed_ms` p99

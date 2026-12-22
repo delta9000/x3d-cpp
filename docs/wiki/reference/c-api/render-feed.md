@@ -89,6 +89,7 @@ A delta's change flags:
 |---|---|
 | `updated_material`, `updated_skin_pose` | The listed placements have material or skin changes. Read them again with `x3d_session_item_material`, and `x3d_session_item_skin_pose` or `x3d_session_item_deformed_mesh`. |
 | `truncated` | The walk stopped at the graph-walk or mesh-vertex budget, so the delta describes part of the scene ([ADR-0099](../../explanation/decisions/0099-parse-budgets-and-cancellation.md)). It still applies. |
+| `replacement` | 0, or the `X3D_REPLACEMENT_*` [reason](../subsystems/extract-deltas.md#replacement-reasons) this delta removed and re-added every placement. |
 | `background_changed`, `lights_changed` | A snapshot initializes the state, or the extractor reports a changed background or light list. |
 | `camera_changed`, `fog_changed` | A snapshot or advancing delta requests a refresh, including when the values stay the same. |
 

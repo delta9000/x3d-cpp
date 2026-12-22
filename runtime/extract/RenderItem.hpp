@@ -821,6 +821,22 @@ struct ClipPlaneList {
 // destruction according to host fences) or kept for reselection under the same
 // GeomId. A rebuild moves every geometry to a new content version; a GeomId
 // never names two different payloads during one extractor's lifetime.
+// Why delta() replaced the whole live set instead of publishing the change.
+enum class ReplacementReason : std::uint8_t {
+  ViewChange,          // delta() was asked for another view
+  MissedTick,          // a tick with changes was never read
+  NodeEdit,            // an SFNode/MFNode, visible or layer order write
+  StructureEdit,       // an arriving or leaving subtree failed a scoped check
+  DescriptorSource,    // a source of a clip plane, LocalFog or other item state
+  ZeroScale,           // a scale became zero or stopped being zero
+  SelectionWithEdit,   // a Switch or LOD choice changed with the structure
+  ViewScopedFrame,     // a clip plane or LocalFog frame followed the viewer
+  LayoutClip,          // a LayoutLayer's rectangle changed
+  VisibilityHint,      // a placement's visibility limit changed
+};
+inline constexpr std::size_t kReplacementReasonCount = 10;
+const char *replacementReasonName(ReplacementReason reason);
+
 struct RenderDelta {
   std::vector<RenderItemId> added;
   std::vector<RenderItemId> removed;
@@ -836,6 +852,9 @@ struct RenderDelta {
   // The walk stopped at MeshBuildOptions::maxWalkVisits or dropped geometry
   // over maxMeshVertices: this delta is a partial view (ADR-0099).
   bool truncated = false;
+  // Set when this delta() is a replacement: `removed` is the whole previous
+  // live set and `added` the whole current one.
+  std::optional<ReplacementReason> replacement;
 };
 
 } // namespace x3d::runtime::extract
