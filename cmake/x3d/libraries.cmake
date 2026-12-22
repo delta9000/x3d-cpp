@@ -145,6 +145,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextSpatial.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/VisiblePlacements.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/HostViews.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoundsSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoxTree.cpp"

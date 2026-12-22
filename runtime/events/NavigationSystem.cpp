@@ -391,16 +391,17 @@ void NavigationSystem::examineZoom(X3DExecutionContext &ctx, X3DNode *vp, float 
 // find the first depth where the opposing sides leave room for the centre.
 std::optional<SFVec3f> NavigationSystem::hostFrame(X3DExecutionContext &ctx, X3DNode *vp,
                                                   float depth, float radius) {
-  if (ctx.views_.empty()) return {};
+  if (ctx.viewCount() == 0) return {};
   const auto inverse = (navigationParentFrame(ctx, vp) * Mat4::translation(effPos(ctx, vp)) *
                         Mat4::rotation(effOri(ctx, vp))).tryInverse();
   if (!inverse) return {};
   struct Line { float slope, intercept, inset; };
   std::vector<Line> axes[2];
-  for (const auto &view : ctx.views_) {
-    if (!view.projection) continue;
+  for (std::size_t i = 0; i < ctx.viewCount(); ++i) {
+    const auto *projection = ctx.viewProjection(i);
+    if (!projection) continue;
     for (float x : {-1.f, 1.f}) for (float y : {-1.f, 1.f}) {
-      const auto ray = view.projection->ray(x, y);
+      const auto ray = projection->ray(x, y);
       if (!ray) continue;
       const auto p = inverse->transformPoint(ray->origin);
       const auto d = inverse->transformDirection(ray->direction);
@@ -443,7 +444,7 @@ std::optional<SFVec3f> NavigationSystem::hostFrame(X3DExecutionContext &ctx, X3D
 
 SFVec2f NavigationSystem::viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const {
   const auto toEye = vec3::sub(effPos(ctx, vp), pivot(ctx, vp));
-  if (!ctx.views_.empty()) {
+  if (ctx.viewCount() != 0) {
     const auto back = rotateByQuat(quatFromRotation(effOri(ctx, vp)), {0, 0, 1});
     if (auto span = hostFrame(ctx, vp, vec3::dot(toEye, back), 0)) return {span->x, span->y};
   }
@@ -977,7 +978,7 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
   SFVec3f upLocal = vec3::normalize(parentInv.transformDirection(SFVec3f{0,1,0}));
   SFRotation targetOri = lookRotation(dirLocal, upLocal);
 
-  if (!ctx.views_.empty()) {
+  if (ctx.viewCount() != 0) {
     const auto size = wb.transformed(parentInv).size();
     float localRadius = 0.5f * std::hypot(size.x, size.y, size.z);
     if (localRadius < 1e-4f) localRadius = 1.0f;

@@ -327,7 +327,8 @@ public:
   const Scene::InlineScenes &inlineScenes() const;
   const std::unordered_map<extract::PathKey, int, extract::PathKeyHash> &forcedLodLevels(
       std::optional<std::size_t> view = std::nullopt) const;
-  void publishForcedLodLevels(std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels);
+  void publishForcedLodLevels(std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels,
+                              std::optional<std::size_t> view = std::nullopt);
   void markContentRefreshed(const X3DNode *n);
 
   /// First-path transforms. The tracked variant reads context writes since propagation.
@@ -530,6 +531,9 @@ public:
                       std::span<const ViewPixels> pixels = {});
   /// Null for an absent index or a matrix without a usable eye.
   const ViewEye *viewEye(std::size_t index) const;
+  std::size_t viewCount() const; ///< views in the last accepted setViews
+  /// Null for an absent index or a matrix without an inverse.
+  const extract::HostProjection *viewProjection(std::size_t index) const;
   /// Pick the navigation layer with an indexed eye. Throws if the index has no eye.
   PickResult pickForView(const Ray &worldRay, std::size_t index) const;
   /// Every hit of a ray in one layer, for the bound camera or an indexed view.
@@ -587,17 +591,6 @@ private:
   void attachOwnedNode(X3DNode *node, AttachmentLists *lists = nullptr);
 
   struct InitialTree;
-  friend class ViewDependentSystem;
-  struct IndexedView {
-    std::optional<ViewEye> eye;
-    Mat4 clip;
-    ViewPixels pixels{};
-    std::optional<extract::HostProjection> projection;
-    std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels;
-  };
-  friend class NavigationSystem;
-  std::vector<IndexedView> views_;
-  mutable bool warnedMissingVolumes_ = false;
   friend class InlineRuntimeSystem;
   // What one write changed. The scene graph fills all but `replaced`.
   struct ChildEdit {

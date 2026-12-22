@@ -188,7 +188,8 @@ void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
 void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
   if (forcedLodCount_ == 0) {
     if (!ctx.forcedLodLevels().empty()) ctx.publishForcedLodLevels({});
-    for (auto &view : ctx.views_) view.levels.clear();
+    for (std::size_t i = 0; i < ctx.viewCount(); ++i)
+      if (!ctx.forcedLodLevels(i).empty()) ctx.publishForcedLodLevels({}, i);
     return;
   }
   // One step per SDK tick. The event cascade can call update() several
@@ -199,7 +200,7 @@ void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
     return lod && lod->getForceTransitions();
   });
   advanceLevels(ctx, std::nullopt);
-  for (std::size_t i = 0; i < ctx.views_.size(); ++i)
+  for (std::size_t i = 0; i < ctx.viewCount(); ++i)
     if (ctx.viewEye(i)) advanceLevels(ctx, i);
 }
 
@@ -287,7 +288,7 @@ void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<
     if (root == layerSet || layering::listed(layerSet, nullptr))
       visit(visit, root, Mat4::identity(), nullptr, false);
   if (view) {
-    ctx.views_[*view].levels = std::move(next);
+    ctx.publishForcedLodLevels(std::move(next), view);
     return;
   }
   for (auto &[node, state] : lodLevel_)

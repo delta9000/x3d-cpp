@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD and environmental sensor events, multiple view volumes, and per-eye LOD selection and Billboard rotation.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-12-13
+updated: 2026-12-22
 related:
   - ../../explanation/decisions/0118-multiview.md
   - ../../explanation/architecture.md
@@ -94,7 +94,8 @@ direction after removing its homogeneous point component. Supply explicit
 eyes for parallel projections or matrices without a usable inverse.
 A non-finite matrix leaves its slot unusable. Other indices stay unchanged.
 `context().viewEye(i)` returns a borrowed pointer until the next setter,
-or null for an absent or unusable eye. Finite matrices still participate
+or null for an absent or unusable eye. `viewCount()` and `viewProjection(i)`
+give the number of slots and the inverse projection of a slot. Finite matrices still participate
 in VisibilitySensor tests even when no eye can be derived.
 
 | Operation | Viewer and lifetime |

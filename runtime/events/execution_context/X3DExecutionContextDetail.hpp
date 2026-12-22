@@ -1,10 +1,10 @@
 #ifndef X3D_RUNTIME_EXECUTION_CONTEXT_DETAIL_HPP
 #define X3D_RUNTIME_EXECUTION_CONTEXT_DETAIL_HPP
 
+#include "HostViews.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
 #include "BoundsSystem.hpp"
-#include "LODSelection.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "PickSystem.hpp"
@@ -33,7 +33,7 @@ struct X3DExecutionContext::InitialTree {
   std::vector<X3DNode *> order;
 };
 
-// The systems share the context's projection and the picker borrows its forced LOD table.
+// The systems share the context's projection and the picker borrows the views' forced LOD table.
 struct X3DExecutionContext::State {
   State(const std::shared_ptr<const geo::GeoProjection> &projection,
         extract::nurbs::NurbsWeightMode weightMode);
@@ -65,7 +65,7 @@ struct X3DExecutionContext::State {
   TransformSystem transforms_;
   BoundsSystem bounds_;
   BindingSystem bindings_;
-  ForcedLodLevels forcedLodLevels_;
+  HostViews hostViews_;
   PickSystem pick_;
   PointerState pointer_;      // latest state, written by the host
   PointerState pointerTick_;  // the state this tick's systems see

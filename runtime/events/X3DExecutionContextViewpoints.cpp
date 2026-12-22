@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
@@ -36,17 +35,7 @@ void X3DExecutionContext::setSurface(const layout::Surface &surface) { state_->s
 const layout::Surface &X3DExecutionContext::surface() const { return state_->surface_; }
 
 layout::Surface X3DExecutionContext::viewSurface(std::optional<std::size_t> index) const {
-  auto result = surface();
-  if (index && viewEye(*index)) {
-    const auto &v = views_[*index];
-    if (v.pixels.width) {
-      result.width = v.pixels.width;
-      result.height = v.pixels.height;
-      result.clip = v.clip;
-      result.eye = v.eye->position;
-    }
-  }
-  return result;
+  return index ? state_->hostViews_.surface(*index, surface()) : surface();
 }
 
 layout::FrameSource X3DExecutionContext::frameSource(std::optional<std::size_t> index) const {
@@ -88,7 +77,8 @@ SFVec3f X3DExecutionContext::cameraWorldUp() const {
 extract::CameraDesc X3DExecutionContext::cameraOf(const X3DNode *layer, std::size_t index) const {
   extract::CameraDesc cam;
   cam.viewMatrix = viewMatrix(layer);
-  if (index < views_.size() && layer == activeLayer()) cam.projection = views_[index].projection;
+  if (const auto *projection = viewProjection(index); projection && layer == activeLayer())
+    cam.projection = *projection;
   const auto *vp = boundViewpoint(layer);
   if (!vp) vp = defaultNavigationViewpoint(layer);
   applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
@@ -384,26 +374,6 @@ bool X3DExecutionContext::setViewerWorldPose(const Mat4 &pose) {
   return true;
 }
 
-namespace {
-
-bool finiteVector(const SFVec3f &v) {
-  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
-}
-
-std::optional<ViewEye> perspectiveEye(const Mat4 &inverse) {
-  // At the projection centre clip x, y and w vanish. Unproject (0,0,1,0),
-  // not the centre of the near plane. Parallel projections have no finite eye.
-  const auto &m = inverse.m;
-  if (m[11] == 0) return std::nullopt;
-  const SFVec3f eye{m[8] / m[11], m[9] / m[11], m[10] / m[11]};
-  // Remove any homogeneous point component from the clip +Y direction.
-  const SFVec3f up{m[4] - m[7]*eye.x, m[5] - m[7]*eye.y, m[6] - m[7]*eye.z};
-  if (!finiteVector(eye) || !finiteVector(up) || up == SFVec3f{}) return std::nullopt;
-  return ViewEye{eye, up};
-}
-
-} // namespace
-
 bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
                                          std::span<const ViewEye> eyes, ClipDepth depth,
                                          std::span<const ViewPixels> pixels) {
@@ -424,48 +394,24 @@ bool X3DExecutionContext::setViewVolumes(std::span<const Mat4> worldToClip,
 
 bool X3DExecutionContext::setViews(std::span<const ViewVolume> views) {
   auto *system = findSystem<ViewDependentSystem>();
-  if (!system || views.size() > ViewDependentSystem::kMaxViewVolumes) return false;
-  for (const auto &view : views) {
-    const auto &[width, height] = view.pixels;
-    if ((width || height) && (width <= 0 || height <= 0)) return false;
-    if (view.eye && (!finiteVector(view.eye->position) || !finiteVector(view.eye->up) ||
-                     view.eye->up == SFVec3f{}))
-      return false;
-  }
-  // Keep the caller's indices even when a non-finite matrix is skipped by
-  // visibility. A continuing slot retains its forceTransitions history.
-  views_.resize(views.size());
-  for (std::size_t i = 0; i < views_.size(); ++i) {
-    auto &view = views_[i];
-    const auto &from = views[i];
-    view.clip = from.worldToClip;
-    view.pixels = from.pixels;
-    view.eye.reset();
-    view.projection.reset();
-    if (std::ranges::all_of(view.clip.m, [](float v) { return std::isfinite(v); })) {
-      if (auto inverse = view.clip.tryInverse()) {
-        view.projection =
-            extract::HostProjection{*inverse, from.depth, view.pixels.width, view.pixels.height};
-        view.eye = perspectiveEye(*inverse);
-      }
-      if (from.eye) view.eye = from.eye;
-    }
-    if (!view.eye) view.levels.clear();
-  }
+  if (!system || views.size() > ViewDependentSystem::kMaxViewVolumes || !state_->hostViews_.set(views))
+    return false;
   system->setViews(views);
   return true;
 }
 
 const ViewEye *X3DExecutionContext::drawViewEye(std::size_t index) const {
-  if (index > 0 && views_.empty() && !warnedMissingVolumes_) {
-    warnedMissingVolumes_ = true;
-    std::fputs("Multiple views without setViews: VisibilitySensor uses the symmetric Viewpoint frustum.\n", stderr);
-  }
-  return viewEye(index);
+  return state_->hostViews_.drawEye(index);
 }
 
 const ViewEye *X3DExecutionContext::viewEye(std::size_t index) const {
-  return index < views_.size() && views_[index].eye ? &*views_[index].eye : nullptr;
+  return state_->hostViews_.eye(index);
+}
+
+std::size_t X3DExecutionContext::viewCount() const { return state_->hostViews_.size(); }
+
+const extract::HostProjection *X3DExecutionContext::viewProjection(std::size_t index) const {
+  return state_->hostViews_.projection(index);
 }
 
 std::optional<Mat4> X3DExecutionContext::rigidViewerPose(const Mat4 &pose) {

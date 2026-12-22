@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-12-16
+updated: 2026-12-22
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -120,6 +120,7 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` — `(X3DNode*, std::string field)` pair with equality and `std::hash` |
 | `runtime/events/X3DExecutionContext.hpp` | Declares `X3DExecutionContext`, which owns the graph and cascade, and defines the templates for guarding callbacks, finding systems and registering scripts. |
 | `runtime/events/execution_context/X3DExecutionContextDetail.hpp` | Defines the context's private `State`, including the scene systems, layer index and listener tables, and the `InitialTree` shared by scene capture and Inline mounting. |
+| `runtime/events/execution_context/HostViews.hpp`, `.cpp` | `HostViews` owns the indexed views from `setViews`, with their eyes and projections, and the forced LOD levels of the tracked viewer and of each view. |
 | `runtime/events/X3DExecutionContext.cpp` | Builds the scene indexes and connects bindable nodes to the cascade. |
 | `runtime/events/X3DExecutionContextCascade.cpp` | Drives `tick()`, drains the cascade and delivers typed animation events. |
 | `runtime/events/X3DExecutionContextFieldWrites.cpp` | Checks and posts field values, installs the write observer and tracks dirty nodes. Defines `EventCascade::normalizeEnumList` and `EventCascade::normalizedEnumInput` so the cascade header can omit the field codec. |

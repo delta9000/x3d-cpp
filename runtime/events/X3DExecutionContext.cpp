@@ -71,7 +71,7 @@ X3DExecutionContext::X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fiel
       authorFields_(std::move(fields)), authorOwnerFixed_(true),
       state_(std::make_unique<State>(geoProjection_, weightMode)),
       transforms_(state_->transforms_), bounds_(state_->bounds_), pick_(state_->pick_) {
-  state_->pick_.setForcedLodLevels(&state_->forcedLodLevels_);
+  state_->pick_.setForcedLodLevels(&state_->hostViews_.levels());
   installFieldWriteObserver();
 }
 
@@ -155,8 +155,7 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
 
 std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
     Scene &scene, std::string_view worldUrl, bool forSession) {
-  state_->forcedLodLevels_.clear();
-  for (auto &view : views_) view.levels.clear();
+  state_->hostViews_.clearLevels();
   protoOutputs_.clear();
   bindSceneAuthorFields(scene);
   scene_ = &scene;

@@ -373,12 +373,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     else
       ++it;
   }
-  const auto detachedPath = [&](const auto &entry) {
-    return std::any_of(entry.first.begin(), entry.first.end(),
-                       [&](const X3DNode *node) { return nodes.contains(node); });
-  };
-  std::erase_if(state_->forcedLodLevels_, detachedPath);
-  for (auto &view : views_) std::erase_if(view.levels, detachedPath);
+  state_->hostViews_.removeNodes(nodes);
   std::unordered_set<const X3DNode *> unrouted;
   for (const X3DNode *n : nodes)
     if (eraseAuthorFields || !state_->parkedRoutes_.count(n)) {
