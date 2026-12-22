@@ -38,6 +38,15 @@ Selection deltas are decided in
   texture transforms do not collapse different Segment positions.
 - Geometry invalidation evicts that owner's current payload lookup, then
   assigns fresh content identities.
+- A snapshot walk also shares one mesh between geometry nodes whose content is
+  equal (PROTO instances, Inline copies). `GeometryContent.hpp` hashes the
+  fields of the node and its attribute nodes and compares them bit for bit on a
+  hash hit. Eligible are the polygonal, `ElevationGrid`, `Extrusion`, line and
+  point geometries with no metadata and only standard attribute nodes; `Text`,
+  NURBS, geospatial, HAnim-displaced and extension geometry are built per node.
+  `GeomId` stays per node, and a write rebuilds only the written node's mesh,
+  so the copies diverge. A geometry rebuilt by `delta()` is not re-shared until
+  the next full snapshot.
 - Versions are never reused for the extractor's lifetime, even when only one
   Segment's placement changes.
 - A full baseline (`fullSnapshot()` or a replacement delta) rebuilds every mesh

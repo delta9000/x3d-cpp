@@ -76,7 +76,8 @@ void Writer::add(const RenderItem &item) {
   const X3DNode *appearance = nullptr;
   if (morph && !item.path.empty() && item.path.back())
     appearance = sfNode(*item.path.back(), "appearance").get();
-  const auto key = std::make_tuple(item.mesh.get(), material, appearance);
+  // Equal geometry nodes share one mesh, so their morph targets tell them apart.
+  const auto key = std::make_tuple(item.mesh.get(), material, appearance, morph);
   auto found = meshIndex_.find(key);
   if (found == meshIndex_.end()) {
     std::vector<std::string> attrs{"\"POSITION\":" +

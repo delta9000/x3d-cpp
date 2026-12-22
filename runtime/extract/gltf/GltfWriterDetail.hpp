@@ -206,7 +206,8 @@ private:
   std::unordered_map<std::string, int> embedded_, fileImages_;
   std::unordered_map<const TexturePixels *, int> decodedImages_;
   std::unordered_map<const MeshData *, MeshAccessors> meshAccessors_;
-  std::map<std::tuple<const MeshData *, int, const X3DNode *>, int> meshIndex_;
+  std::map<std::tuple<const MeshData *, int, const X3DNode *, const GltfMorph *>, int>
+      meshIndex_;
   std::map<std::pair<std::string, const X3DNode *>, int> materialIndex_;
   // Animation targets: every field driven on a node, over all animations.
   std::unordered_map<const X3DNode *, std::set<std::string>> animatedFields_;
@@ -239,7 +240,8 @@ private:
   std::unordered_map<const X3DNode *, std::pair<const hanim::SkinBinding *, std::size_t>>
       skinDisplacers_;
   std::unordered_map<const X3DNode *, std::vector<int>> morphNodes_;
-  std::map<std::pair<const MeshData *, const X3DNode *>, std::vector<std::string>>
+  std::map<std::tuple<const MeshData *, const X3DNode *, const GltfMorph *>,
+           std::vector<std::string>>
       morphTargets_;
   std::unordered_map<const MeshData *, std::vector<std::string>> splatAttributes_;
   bool usesPointer_ = false;

@@ -510,6 +510,13 @@ struct SceneExtractor::Impl {
     using Key = std::array<std::uint32_t, 5>;
     static constexpr std::size_t maxEntries = 256;
     std::map<Key, RawMeshEntry> primitives;
+    // Meshes by geometry content (GeometryContent.hpp). `node` is the first
+    // geometry built with that content, compared field by field on a hash hit.
+    struct Built {
+      const X3DNode *node;
+      RawMeshEntry entry;
+    };
+    std::unordered_multimap<std::size_t, Built> contents;
     std::map<std::pair<const X3DNode *, const X3DNode *>, MaterialDesc> materials;
 
     static std::optional<Key> keyOf(const X3DNode &node);

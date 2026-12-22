@@ -48,7 +48,7 @@ const std::vector<std::string> &Writer::targetsFor(const RenderItem &item,
   std::shared_ptr<X3DNode> appearance;
   if (!item.path.empty() && item.path.back())
     appearance = sfNode(*item.path.back(), "appearance");
-  const auto cacheKey = std::make_pair(item.mesh.get(), appearance.get());
+  const auto cacheKey = std::make_tuple(item.mesh.get(), appearance.get(), &morph);
   auto found = morphTargets_.find(cacheKey);
   if (found != morphTargets_.end()) return found->second;
   const MeshData &base = *item.mesh;

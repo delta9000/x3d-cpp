@@ -1355,6 +1355,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and LOD level selection reuses unchanged inverse matrices.
 - `visiblePlacements` bounds an animated skin from per-joint boxes instead of
   skinning it on the CPU.
+- Equal geometry in distinct nodes (PROTO instances, Inline copies) shares one
+  mesh. 400 instances of a 10,000-vertex IndexedFaceSet went from 1449 MB peak
+  and a 1.9 s first snapshot to 144 MB and 0.1 s.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.
