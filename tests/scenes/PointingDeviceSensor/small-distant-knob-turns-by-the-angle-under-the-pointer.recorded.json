@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Knob.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Knob.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Knob.rotation_changed", "0 1 0 0.6434554"], ["Knob.trackPoint_changed", "0.03 0 0.040003814"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Knob.isActive", "false"], ["Knob.offset", "0.6434554"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

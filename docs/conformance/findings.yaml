@@ -2959,6 +2959,20 @@
     72 degrees. The plane through the press point starts the drag where the pointer is, as the
     PlaneSensor tracking plane does. Reverses DS-1. Spec model rule disk-plane; scene
     PointingDeviceSensor/disk-drag-starts-at-the-press-point.
+- id: CS-FAR-KNOB
+  nodes: [CylinderSensor, SphereSensor]
+  component: PointingDeviceSensor
+  clause: "20.4.1; 20.4.3"
+  severity: minor
+  status: fixed
+  fields: [CylinderSensor.trackPoint_changed, CylinderSensor.rotation_changed, CylinderSensor.offset, SphereSensor.trackPoint_changed, SphereSensor.rotation_changed]
+  summary: "A drag on a CylinderSensor or SphereSensor much smaller than its distance from the viewer sent a track point off the surface and an inexact angle."
+  note: >-
+    The intersection solved its quadratic in single precision, where the squared distance to the
+    viewer hides a small squared radius: at radius 0.05 seen from 100 units the bearing met the wrong
+    point. The quadratics now solve in double precision, as do the analytic picks of Sphere, Cone
+    and Cylinder. Found by the CylinderSensor spec model (rule auto-offset, 2 of 1,500 cases, about
+    0.0006 rad). Scene: PointingDeviceSensor/small-distant-knob-turns-by-the-angle-under-the-pointer.
 - id: PROX-ENTRY-WITHOUT-MOTION
   nodes: [ProximitySensor]
   component: EnvironmentalSensor
