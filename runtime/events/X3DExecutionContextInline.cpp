@@ -13,8 +13,18 @@ using execution_context_detail::canCaptureUnits;
 const Scene::InlineScenes &X3DExecutionContext::inlineScenes() const { return inlineScenes_; }
 
 bool X3DExecutionContext::canEditInlineTree(const Scene &scene) const {
-  if (scene_ != &scene || !state_->layersValid_ || layersTopology_ != sceneTopologyRevision_ ||
-      !state_->layers_.hasLayerZeroTree() || transforms_.initialEdges_.empty() || !retainedNodes_.empty() ||
+  if (!canEditInlineGraph(scene) || !state_->layersValid_ || layersTopology_ != sceneTopologyRevision_ ||
+      !state_->layers_.hasLayerZeroTree() || transforms_.initialEdges_.empty()) return false;
+  for (const auto *n : dirty_.changedNodes())
+    if (dirty_.flags(n) & (DirtyActiveChild | DirtyBounds | DirtyLocalTransform))
+      return false;
+  return true;
+}
+
+// Whether one mount can change without a new walk of the scene. An index that
+// is behind on another child list would be read through replaced nodes.
+bool X3DExecutionContext::canEditInlineGraph(const Scene &scene) const {
+  if (scene_ != &scene || !sceneGraphBuilt_ || state_->synchronizingScene_ || !retainedNodes_.empty() ||
       authorFields_->entryCount() || !scene.expandedSources.empty() ||
       !scene.protoPeerPlacements.empty() || !scene.protoPeerNodes.empty() ||
       !canCaptureUnits(scene) || scene.rootNodes.size() != sceneRoots_.size()) return false;
@@ -23,8 +33,7 @@ bool X3DExecutionContext::canEditInlineTree(const Scene &scene) const {
                     return root.get() == old;
                   })) return false;
   for (const auto *n : dirty_.changedNodes())
-    if (dirty_.flags(n) & (DirtyChildren | DirtyActiveChild | DirtyBounds | DirtyLocalTransform))
-      return false;
+    if (dirty_.flags(n) & DirtyChildren) return false;
   return true;
 }
 
@@ -133,6 +142,82 @@ void X3DExecutionContext::finishInlineEdit(const Scene &scene) {
   layersTopology_ = sceneTopologyRevision_;
 }
 
+// A resolver may have edited a node above these Inlines directly, without the
+// cascade. Its indexed frame or child list is then out of date.
+bool X3DExecutionContext::ancestorsCurrent(std::vector<const X3DNode *> nodes) const {
+  std::unordered_set<const X3DNode *> seen(nodes.begin(), nodes.end());
+  while (!nodes.empty()) {
+    const auto *node = nodes.back();
+    nodes.pop_back();
+    const auto it = bounds_.local_.find(node);
+    if (it == bounds_.local_.end() || it->second.lifetime.expired()) return false;
+    if (it->second.transform) {
+      const auto world = transforms_.world_.find(node);
+      if (world == transforms_.world_.end() ||
+          world->second.local != TransformSystem::localMatrix(node, geoProjection())) return false;
+    }
+    for (const auto *parent : it->second.parents) {
+      if (!seen.insert(parent).second) continue;
+      if (bounds_.childrenChanged(bounds_.local_.at(parent))) return false;
+      nodes.push_back(parent);
+    }
+  }
+  return true;
+}
+
+// Bring the indexes of a scene with shared nodes or earlier child edits up to
+// date with inlineScenes_, below these Inlines only.
+void X3DExecutionContext::syncInlineSites(const std::vector<const X3DNode *> &sites) {
+  state_->transforms_.inlineScenes_ = inlineScenes_;
+  state_->bounds_.inlineScenes_ = inlineScenes_;
+  DirtyTracker edits;
+  for (const auto *site : sites) edits.markDirty(site, DirtyChildren | DirtyBounds);
+  state_->transforms_.propagate(edits);
+  state_->bounds_.propagate(edits, transforms_);
+}
+
+// Without a LayerSet every node is on layer zero, so a current index can follow.
+bool X3DExecutionContext::layersFollowEdits() const {
+  return state_->layersValid_ && layersTopology_ == sceneTopologyRevision_ && !state_->layers_.layerSet();
+}
+
+bool X3DExecutionContext::appendInlineGraphs(Scene &scene, std::vector<InlineMount> &mounts,
+                                             InitialTree &tree) {
+  if (!canEditInlineGraph(scene) ||
+      scene.expandedInlineScenes.size() != inlineScenes_.size() + mounts.size()) return false;
+  std::vector<const X3DNode *> sites;
+  std::unordered_set<const X3DNode *> arriving;
+  for (const auto &mount : mounts) {
+    const auto *node = mount.node.get();
+    const auto site = scene.expandedInlineScenes.find(node);
+    if (mount.geometryParent || !node || site == scene.expandedInlineScenes.end() ||
+        inlineScenes_.contains(node) || isStaticDescendant(node)) return false;
+    // An Inline inside this batch arrives with the content that holds it.
+    if (sceneNodes_.contains(node)) sites.push_back(node);
+    else arriving.insert(node);
+  }
+  if (!ancestorsCurrent(sites)) return false;
+  tree.spatialForest = false;
+  for (auto &mount : mounts) {
+    auto &child = *scene.expandedInlineScenes.at(mount.node);
+    for (const auto &root : child.rootNodes)
+      if (!captureUnitlessSubtree(child, root, mount.node.get(), 1, tree, mount.node.get())) return false;
+    mount.end = tree.order.size();
+  }
+  if (std::any_of(arriving.begin(), arriving.end(),
+                  [&](const auto *node) { return !sceneNodes_.contains(node); })) return false;
+
+  for (auto *node : tree.order)
+    if (auto owner = sceneNodeRef(node)) attachedOwners_.try_emplace(node, std::move(owner));
+  for (const auto *node : tree.order) freezeStaticChildren(node, cascade_.frozen_);
+  inlineScenes_ = scene.expandedInlineScenes;
+  syncInlineSites(sites);
+  if (layersFollowEdits())
+    for (const auto *node : tree.order) state_->layers_.addLayerZero(node);
+  else state_->layersValid_ = false;
+  return true;
+}
+
 std::vector<const X3DNode *> X3DExecutionContext::placementEditPath(const X3DNode *node) const {
   std::vector<const X3DNode *> path;
   while (node) {
@@ -155,6 +240,16 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
     finishInlineEdit(scene);
     return std::move(tree.order);
   }
+  // Take back what a rejected tree enrolled: a graph allows shared nodes.
+  for (const auto *node : tree.order) {
+    sceneNodes_.erase(node);
+    state_->nodeRefs_.erase(node);
+  }
+  tree = {};
+  if (appendInlineGraphs(scene, mounts, tree)) {
+    finishInlineEdit(scene);
+    return std::move(tree.order);
+  }
   // A rejected prefix may have inserted membership and identity unit marks.
   // Recapture from the live roots, retaining the existing stacks and routes.
   tree = {};
@@ -168,6 +263,27 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   return {};
 }
 
+bool X3DExecutionContext::removeInlineGraph(
+    Scene &scene, const SFNode &mount, const std::unordered_set<const X3DNode *> &nodes) {
+  if (!canEditInlineGraph(scene) || !sceneNodes_.contains(mount.get()) || isStaticDescendant(mount.get()) ||
+      !ancestorsCurrent({mount.get()})) return false;
+  inlineScenes_.erase(mount);
+  syncInlineSites({mount.get()});
+  // An exported node can still be placed outside its Inline.
+  if (std::any_of(nodes.begin(), nodes.end(), [&](const auto *node) {
+        return bounds_.local_.contains(node) || transforms_.lifetime_.contains(node);
+      })) return false;
+  const bool layers = layersFollowEdits();
+  for (const auto *node : nodes) {
+    if (layers) state_->layers_.removeLayerZero(node);
+    sceneNodes_.erase(node);
+    state_->nodeRefs_.erase(node);
+  }
+  state_->layersValid_ = layers;
+  finishInlineEdit(scene);
+  return true;
+}
+
 void X3DExecutionContext::removeInlineTree(
     Scene &scene, const SFNode &mount, const std::unordered_set<const X3DNode *> &nodes) {
   // A direct edit to a child document can change what unload collected.
@@ -176,9 +292,10 @@ void X3DExecutionContext::removeInlineTree(
   const bool sameNodes = edges == transforms_.mountedEdges_.end() ? nodes.empty() :
       edges->second.size() == nodes.size() && std::ranges::all_of(edges->second,
           [&](const auto &edge) { return nodes.contains(edge.node); });
-  if (!canEditInlineTree(scene) || !inlineDepth(mount.get()) ||
-      !sameNodes || !inlineScenes_.contains(mount) ||
-      scene.expandedInlineScenes.size() + 1 != inlineScenes_.size()) {
+  const bool oneSite = inlineScenes_.contains(mount) &&
+      scene.expandedInlineScenes.size() + 1 == inlineScenes_.size();
+  if (!oneSite || !canEditInlineTree(scene) || !inlineDepth(mount.get()) || !sameNodes) {
+    if (oneSite && removeInlineGraph(scene, mount, nodes)) return;
     refreshSceneTopology(scene);
     markSceneTopologyChanged();
     return;

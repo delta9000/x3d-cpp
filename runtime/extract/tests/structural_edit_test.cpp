@@ -35,6 +35,7 @@ struct World {
   std::map<RenderItemId, RenderItem> live;
   std::vector<Node> groups; // every group made so far, in the scene or not
   std::vector<Node> loose;  // nodes with no parent now
+  std::vector<Node> sites;  // Inlines
   std::mt19937 random;
   double time = 0;
   int scopedRemovals = 0;
@@ -45,7 +46,19 @@ struct World {
       scene += "<Transform DEF='G" + std::to_string(i) + "' translation='" + std::to_string(4 * i) +
                " 0 0'><Shape><Box/></Shape><Group><Transform translation='0 2 0'><Shape><Sphere/></Shape>"
                "</Transform></Group></Transform>";
-    session = RuntimeSession::create(x3d::codec::parseDocument(scene + "</Scene></X3D>"));
+    SessionOptions options;
+    options.inlineResolver = [](const MFString &urls, const std::string &) -> std::shared_ptr<Scene> {
+      static const std::map<std::string, std::string> files{
+          {"plain.x3d", "<Transform translation='0 5 0'><Shape><Box/></Shape></Transform>"},
+          {"shared.x3d", "<Group><Shape DEF='S'><Sphere/></Shape><Transform translation='0 6 0'><Shape USE='S'/></Transform></Group>"},
+          {"nested.x3d", "<Transform translation='1 0 0'><Inline url='\"plain.x3d\"'/><Shape><Cone/></Shape></Transform>"}};
+      const auto document = "<X3D profile='Full' version='4.0'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
+      return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(document).scene));
+    };
+    session = RuntimeSession::create(x3d::codec::parseDocument(scene + "</Scene></X3D>"), std::move(options));
+    for (int i = 0; i < 3; ++i)
+      if (auto site = session->scene().resolve("I" + std::to_string(i))) sites.push_back(site);
+    if (auto holder = session->scene().resolve("H")) groups.push_back(holder);
     for (int i = 0; i < 4; ++i) groups.push_back(session->scene().resolve("G" + std::to_string(i)));
     session->tick(time);
     apply(session->fullSnapshot());
@@ -77,6 +90,13 @@ struct World {
   }
 
   void edit() {
+    if (!sites.empty() && below(4) == 0) {
+      const auto &site = sites[below(sites.size())];
+      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d"};
+      if (below(3) == 0) send(site, "url", MFString{urls[below(3)]});
+      else send(site, "load", bool(below(2)));
+      return;
+    }
     const auto target = groups[below(groups.size())];
     switch (below(6)) {
     case 0:
@@ -177,7 +197,9 @@ TEST_SUITE_BEGIN("structural_edit");
 
 TEST_CASE("indexes and the feed after random edits equal fresh builds") {
   int scopedRemovals = 0;
-  for (const std::string &extra : {std::string{}, std::string{"<PointLight/>"},
+  for (const std::string &extra : {std::string{},
+                                   std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
+                                               "<Inline DEF='I1' url='\"shared.x3d\"' load='false'/></Transform><Inline DEF='I2' url='\"nested.x3d\"'/>"}, std::string{"<PointLight/>"},
                                    std::string{"<Group DEF='Shared'><Shape><Box/></Shape></Group><Group><Group USE='Shared'/></Group>"}})
     for (unsigned seed = 1; seed <= 25; ++seed) {
       CAPTURE(extra);

@@ -1125,6 +1125,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   10,000 take about 1 ms instead of about 350 ms. Both also hold in a scene
   with lights. See [scoped structural
   deltas](docs/wiki/reference/subsystems/extract-deltas.md#scoped-structural-deltas).
+- Loading or unloading an Inline updates only its own subtree when nodes in the
+  scene are shared with USE or children were edited before; that used to walk
+  the whole scene again. With 10,000 shapes and one shared node, a load goes
+  from about 340 ms to 1 ms and an unload from about 225 ms to 4 ms.
 
 - **C ABI 7** (breaking, ADR-0131). Every C host rebuilds and changes its
   calls; the ADR has a

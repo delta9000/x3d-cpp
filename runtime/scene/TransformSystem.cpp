@@ -103,6 +103,7 @@ void TransformSystem::propagate(DirtyTracker &dirty) {
 
   bool changed = !roots.empty();
   sharedEdgeRemoved_ = false;
+  keptBySharing_.clear();
   for (const X3DNode *g : structural)
     if (reindexChildren(g, dirty)) {
       changed = true;
@@ -112,7 +113,8 @@ void TransformSystem::propagate(DirtyTracker &dirty) {
   // its non-Transform nodes as well as the canonical parent of descendants.
   // Rebuild once from live roots in that case; patching just the direct child's
   // parent leaves stale flattened edges/ancestor pointers below a shared Group.
-  if (sharedEdgeRemoved_) {
+  if (sharedEdgeRemoved_ || std::any_of(keptBySharing_.begin(), keptBySharing_.end(),
+                                        [&](const auto *n) { return lifetime_.contains(n); })) {
     Scene scene;
     for (const X3DNode *r : roots_) {
       auto it = lifetime_.find(r);
@@ -439,7 +441,7 @@ void TransformSystem::dropEdge(const X3DNode *g, const X3DNode *c) {
   auto rc = refCount_.find(c);
   if (rc != refCount_.end() && rc->second > 1) {
     --rc->second;
-    sharedEdgeRemoved_ = true;
+    keptBySharing_.push_back(c);
     return;
   }
   if (rc != refCount_.end()) refCount_.erase(rc);
@@ -461,7 +463,7 @@ void TransformSystem::eraseSubtree(const X3DNode *c, const X3DNode *parentServin
       auto rc = refCount_.find(k);
       if (rc != refCount_.end() && rc->second > 1) {
         --rc->second;
-        sharedEdgeRemoved_ = true;
+        keptBySharing_.push_back(k);
         continue;
       }
       if (rc != refCount_.end()) refCount_.erase(rc);
