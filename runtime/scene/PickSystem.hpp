@@ -5,6 +5,7 @@
 
 #include "Aabb.hpp"
 #include "AvatarSweep.hpp"
+#include "BoxTree.hpp"
 #include "CoreTypes.hpp"
 #include "LODSelection.hpp"
 #include "Mat4.hpp"
@@ -90,7 +91,8 @@ public:
   // (re)enumeration. On an unchanged scene with a live TransformSystem this is
   // zero — the whole-graph walk has amortized away. Test hook.
   std::uint64_t lastIndexVisits() const;
-  // Placements broadphase-tested during the last pick. O(candidate leaves).
+  // Placements narrow-phase tested during the last pick: those whose box the
+  // ray met no farther away than the closest hit.
   std::uint64_t lastCandidateTests() const;
 
   // The bound viewer pose threaded in by the caller (X3DExecutionContext::
@@ -104,9 +106,10 @@ public:
   // geometry-bearing placements (one per path — DEF/USE instances each keep their
   // own entry + world AABB). It is rebuilt only when `ts`'s revision changes (a
   // structural re-index or a transform re-accumulation) or `maxVisits` changes;
-  // its world AABBs are refit only when the BoundsSystem revision changes.
-  // Billboard-affected placements are view-dependent, so they live in a separate
-  // list recomputed from the path on every pick. Pass `ts` to enable the cache;
+  // world AABBs are refit only where the TransformSystem or BoundsSystem logs a
+  // change. A BoxTree over them finds the ones the ray meets. Billboard-affected
+  // placements are view-dependent, so they stay out of the tree and are
+  // recomputed from the path on every pick. Pass `ts` to enable the cache;
   // with `ts == nullptr` the index is rebuilt every call, with no lifetime coupling.
   PickResult pickClosest(const Ray &worldRay, const BoundsSystem &bounds,
                          const SFVec3f &cameraPos = {0, 0, 0},
@@ -216,26 +219,25 @@ private:
   struct Placement {
     extract::PathKey path; // root→geometry-bearing node chain
     X3DNode *node = nullptr;
-    Mat4 worldM;           // valid for a non-billboard entry (cached)
-    Aabb aabb;             // valid for a non-billboard entry (cached)
-    std::size_t order = 0; // global DFS order (tie-break parity with the walk)
+    Mat4 worldM;           // cached; its world box is tree_.box(i)
+    bool viewDependent = false; // Billboard, layout or particles: neither is cached
   };
 
   void enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardSeen,
                  const BoundsSystem &bounds, extract::PathKey &path,
-                 WalkBudget &budget) const;
+                 WalkBudget &budget, std::vector<Aabb> &boxes) const;
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const;
   bool pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const ForcedLodLevels *levels,
                   const layout::FrameSource *frames) const;
   void evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
-                const Aabb &worldAabb, const extract::PathKey &path,
+                const extract::PathKey &path,
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                 PickResult &hit, const ForcedLodLevels *levels,
                 const layout::FrameSource *frames) const;
   void rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const;
-  // Refit statics_[first, last): all of them, or what the change logs name.
+  // Refit placements_[first, last): all of them, or what the change logs name.
   void refitWorld(const BoundsSystem &bounds, bool boundsChanged,
                   const TransformSystem &ts, std::size_t first, std::size_t last) const;
   bool refitChanged(const BoundsSystem &bounds, const TransformSystem &ts) const;
@@ -275,13 +277,14 @@ private:
   std::vector<X3DNode *> roots_;
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can
-  // refresh it on demand. statics_ keeps non-billboard placements in DFS order
-  // with cached world frames/AABBs; billboards_ holds the view-dependent entries,
-  // re-resolved per pick. Keyed on the TransformSystem + BoundsSystem revisions.
-  mutable std::vector<Placement> statics_;
-  mutable std::vector<Placement> billboards_;
-  // statics_ is in DFS order, so the placements under one placement of a
-  // transform node are a contiguous range; a DEF/USE node has several.
+  // refresh it on demand. placements_ is in DFS order, which breaks distance
+  // ties, and box i of tree_ is placement i's. Keyed on the TransformSystem +
+  // BoundsSystem revisions.
+  mutable std::vector<Placement> placements_;
+  mutable BoxTree tree_;
+  mutable std::vector<std::size_t> viewDependent_;
+  // The placements under one placement of a transform node are a contiguous
+  // range; a DEF/USE node has several.
   mutable std::unordered_map<const X3DNode *, std::vector<std::pair<std::size_t, std::size_t>>>
       movedBy_;
   mutable std::unordered_map<const X3DNode *, std::vector<std::size_t>> placementsOf_;
@@ -293,7 +296,6 @@ private:
   mutable std::uint64_t cachedBoundsRev_ = 0;
   mutable std::size_t cachedMaxVisits_ = 0;
   mutable bool budgetTripped_ = false;
-  mutable std::size_t orderCounter_ = 0;
   mutable std::uint64_t lastIndexVisits_ = 0;
   mutable std::uint64_t lastCandidateTests_ = 0;
 };

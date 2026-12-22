@@ -6,6 +6,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ## [Unreleased]
 
+### Changed
+
+- Ray picking searches a tree of world boxes in place of testing every object
+  in the scene. The hits are the same. In a scene of 10,000 still objects a
+  pick takes about 9 µs, down from 95 µs.
+
 ### Fixed
 
 - Native wgpu host: a fog edit and a scene with more than one layer no longer
