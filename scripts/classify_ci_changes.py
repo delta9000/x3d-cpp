@@ -89,6 +89,7 @@ SEAM_PATTERNS = {
     "webgpu": (
         r"^examples/(?:web|cpu_raster)/",
         r"^runtime/extract/",
+        r"^runtime/scene/(?:PlacementTraversal|SceneEdge)\.(?:hpp|cpp)$",
         r"^include/x3d/",
         r"^tests/scenes/",
         r"^tests/spec_models/(?:pixels|lighting|texturing|layout|shadows|splats|curved_shading|volume_pixels|pbr"

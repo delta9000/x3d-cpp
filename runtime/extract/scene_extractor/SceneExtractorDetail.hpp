@@ -6,6 +6,7 @@
 #include "GeometryFields.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
+#include "PlacementTraversal.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
 #include "X3DScene.hpp"
@@ -351,28 +352,12 @@ struct SceneExtractor::Impl {
   // Transforms whose subtree the last walk skipped for a zero scale.
   std::unordered_set<const X3DNode *> zeroScaled_;
 
-  // §10.4.4 Transform (and the nodes sharing its scale field): "A value of zero
-  // indicates that any child geometry shall not be displayed."
-  static bool zeroScale(const X3DNode *n);
-
   Mat4 placementFrame(const X3DNode *n, const Mat4 &world, const PathKey &path,
                       Mat4 &local) const;
 
-  static bool visitVisiblePlacements(const X3DExecutionContext &ctx,
-                                     const VisiblePlacementVisitor &visit,
-                                     const Scene *scene = nullptr,
-                                     WalkBudget budget = WalkBudget(kMaxGraphWalkVisits),
-                                     const Impl *feed = nullptr);
-
-  enum class PlacementBranch { Child, Ordered, Selection, Skin };
-  using PlacementVisitor = std::function<void(const X3DNode *, PlacementBranch)>;
   void visitPlacementChildren(
       const X3DNode &n, const Mat4 &world, const PathKey &path,
       const PlacementVisitor &visit) const;
-  static void visitPlacementChildren(const X3DNode &n, const Mat4 &world, const PathKey &path,
-                                     const SFVec3f &eye, const ForcedLodLevels &levels,
-                                     bool emitCollisionProxies, const Scene::InlineScenes &inlines,
-                                     const PlacementVisitor &visit);
 
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
@@ -596,9 +581,6 @@ struct SceneExtractor::Impl {
   std::unordered_map<const X3DNode *, RawMeshEntry> rawMeshCache_;
   // Displaced Segment and Site meshes, keyed by (geometry, Segment or Site).
   std::map<std::pair<const X3DNode *, const X3DNode *>, RawMeshEntry> displacedMeshCache_;
-  // The nearest HAnimSegment or HAnimSite on `path` when `geom`'s coord is
-  // that node's coord (the only case its displacers apply, §26.3.1), else null.
-  static const X3DNode *displacingCoordOwner(const X3DNode *geom, const PathKey &path);
   // TextureTransform baking depends on the raw payload as well as parameters:
   // one geometry can have different HAnimSegment/HAnimSite displacement variants. Keep
   // each raw variant's bake namespace distinct and evict them together by owner.

@@ -332,13 +332,11 @@ public:
     Mat4 world;
     const X3DNode *layer;
   };
-  using SoundPlacements = std::unordered_map<const X3DNode *, SoundPlacement>;
-  /// First visible placement per Sound, or nullopt without a scene graph.
-  std::optional<SoundPlacements> visibleSoundPlacements() const;
   struct SoundInstance {
     extract::PathKey path;
     SoundPlacement placement;
   };
+  /// Visible Sound and SpatialSound placements, or nullopt without a scene graph.
   std::optional<std::vector<SoundInstance>> visibleSoundInstances() const;
 
   /// Layer zero is null. Unqualified binding queries use the active navigation layer.

@@ -4,7 +4,7 @@
 #include "NavigationMode.hpp"
 #include "NavigationSystem.hpp"
 #include "RecursionLimits.hpp"
-#include "SceneExtractor.hpp"
+#include "VisiblePlacements.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 
@@ -154,18 +154,13 @@ Mat4 X3DExecutionContext::frameOf(const X3DNode *node) const {
 }
 
 Aabb X3DExecutionContext::visibleSceneBounds() const {
-  return extract::SceneExtractor::visibleGeometryBounds(*this);
-}
-
-std::optional<X3DExecutionContext::SoundPlacements> X3DExecutionContext::visibleSoundPlacements() const {
-  if (!scene_) return std::nullopt;
-  return extract::SceneExtractor::visibleSoundPlacements(*this);
+  return visibleGeometryBounds(*this);
 }
 
 std::optional<std::vector<X3DExecutionContext::SoundInstance>>
 X3DExecutionContext::visibleSoundInstances() const {
   if (!scene_) return std::nullopt;
-  return extract::SceneExtractor::visibleSoundInstances(*this);
+  return runtime::visibleSoundInstances(*this);
 }
 
 Mat4 X3DExecutionContext::layoutPathFrame(const extract::PathKey &path, const X3DNode *node,
