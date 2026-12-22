@@ -3,12 +3,16 @@
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_DETAIL_HPP
 
 #include "SceneExtractor.hpp"
+#include "BaseUrls.hpp"
 #include "GeometryFields.hpp"
+#include "GeometryVersions.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "PlacementTraversal.hpp"
+#include "PublishedViewState.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
+#include "SkinBindings.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
@@ -82,11 +86,6 @@ struct SceneExtractor::Impl {
   std::optional<std::uint64_t> worldSourcesRevision_;
   void indexWorldSources();
 
-  // Recompute the navigation layer's Background value and advance
-  // backgroundRevision_ when it differs from the last published one. Returns the
-  // current revision.
-  std::uint64_t refreshBackground() const;
-
   BackgroundDesc computeBackground(const X3DNode *layer) const;
 
   // The value of Background/TextureBackground `b` (null: none) whose world
@@ -130,12 +129,6 @@ struct SceneExtractor::Impl {
 
   FogDesc currentFog(const X3DNode *layer) const;
 
-  // Flag `value` changed against the last value handed out from `last`
-  // (CameraDesc / FogDesc), and remember it.
-  static CameraDesc handOut(CameraDesc value, std::optional<CameraDesc> &last);
-  static FogDesc handOut(FogDesc value, std::optional<FogDesc> &last);
-  static BackgroundDesc handOut(BackgroundDesc value, std::optional<BackgroundDesc> &last);
-
   void configureTextureRefresh() const;
   void updateLiveGeometry(const RenderDelta &delta);
 
@@ -168,10 +161,7 @@ struct SceneExtractor::Impl {
   bool refreshStructureScoped(RenderDelta &delta);
   void forgetRetiredNodes();
 
-  // The base URL recorded for `n` (Scene::nodeBaseUrls), else the configured
-  // base. nodeBaseUrls is keyed by ownership, so a raw pointer needs a scan;
-  // memoize the last answer until the scene topology changes (which is how
-  // nodes and their base entries come and go) so background() stays O(1).
+  // The base URL recorded for `n`, else the configured one.
   const std::string &baseUrlOf(const X3DNode *n) const;
 
   // Re-collect the rendered light list and the dependencies that decide when
@@ -203,17 +193,8 @@ struct SceneExtractor::Impl {
   // invalidateText(): every placed Text, and every Text that drew no glyph.
   void appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes);
 
-  // Drop skin bindings and per-node hand-out state whose key left the scene;
-  // the next hand-out for that key reports changed. A null key (the root
-  // layer) is always kept. skinVersions_ stays: a counter carried over to a
-  // reused address only moves forward, which still reads as a change.
+  // Drop skin bindings and per-node hand-out state whose node left the scene.
   void pruneDeadNodeKeys();
-
-  std::shared_ptr<const hanim::SkinBinding> skinBinding(const X3DNode *humanoid);
-
-  void registerSkinDeps(const X3DNode *humanoid);
-
-  std::unordered_set<const X3DNode *> syncSkinChanges();
 
   static const std::vector<RenderItemId> &depsOf(const DepMap &m,
                                                  const X3DNode *n);
@@ -619,17 +600,6 @@ struct SceneExtractor::Impl {
   // variants) so the next lookup rebuilds from current field state.
   void evictMeshCache(const X3DNode *geom);
 
-  // contentVersion is an opaque content identity, not a count of field writes.
-  // Same-node baked/deformed variants must not alias in a GeomId-keyed host
-  // cache. Caches retain the payloads for these pointer keys; owner eviction
-  // drops the pointer index and never reuses a version for the extractor's
-  // lifetime (full walks advance it; see geomVersions_).
-  std::uint32_t advanceGeometryVersion(const X3DNode *geom);
-  // The current version, creating the entry at geomVersionFloor_.
-  std::uint32_t geometryVersion(const X3DNode *geom);
-
-  std::uint32_t meshContentVersion(const X3DNode *geom, const MeshRef &mesh);
-
   const X3DExecutionContext &ctx_;
   const Scene &scene_;
 
@@ -639,9 +609,6 @@ struct SceneExtractor::Impl {
 
   // Embedder-supplied texture decode seam, set once at construction.
   // Default = makeNullTextureResolver() (always Failed => PoC white-fallback).
-  // Read provenance live: runtime Inline expansion can add entries after build.
-  void setTextureBase(TextureRef &ref) const;
-
   void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                const X3DNode *appearance);
   void resolveTextures(std::vector<TextureRef> &refs);
@@ -659,7 +626,7 @@ struct SceneExtractor::Impl {
 
   TextureResolver textureResolver_;
   TextureResolverWithBase textureResolverWithBase_;
-  std::string baseUrl_;
+  mutable BaseUrls baseUrls_; // a const lookup keeps its last answer
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
   // Local boxes of immutable shared meshes, for localBounds. A weak owner
@@ -782,28 +749,8 @@ struct SceneExtractor::Impl {
   bool lodFramesPlain_ = false; // every entry has a cached frame
   void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
-  struct BaseLookup {
-    const X3DNode *node = nullptr;
-    std::uint64_t revision = 0;
-    std::string base;
-  };
-  mutable BaseLookup baseLookup_;
-  // background(): the last published value, its revision, and the revisions
-  // last handed to background() callers and to delta().
-  mutable BackgroundDesc publishedBackground_;
-  mutable std::uint64_t backgroundRevision_ = 0;
-  mutable std::uint64_t handedBackgroundRevision_ = 0;
-  std::uint64_t deltaBackgroundRevision_ = 0;
-  // The last camera / fog handed out per layer (or RenderedTexture), for the
-  // cameraChanged / fogChanged flags of camera(layer) / fog(layer).
-  mutable std::unordered_map<const X3DNode *, std::optional<CameraDesc>> handedCameras_;
-  mutable std::unordered_map<const X3DNode *, std::optional<FogDesc>> handedFogs_;
-  // Backgrounds of layers other than the navigation layer, and of
-  // RenderedTexture scenes (the navigation layer's uses the revision).
-  mutable std::unordered_map<const X3DNode *, std::optional<BackgroundDesc>> handedBackgrounds_;
-  // The navigation layer's camera / fog as of the last delta() or fullSnapshot().
-  std::optional<CameraDesc> deltaCamera_;
-  std::optional<FogDesc> deltaFog_;
+  // mutable: background(), camera() and fog() are const and record what they return.
+  mutable PublishedViewState published_;
   std::vector<LightDesc> publishedLights_;
   // lightFrame(): the last published frame, its revision counter, and whether
   // lights_ or any live placement's tagging may have changed since.
@@ -833,13 +780,7 @@ struct SceneExtractor::Impl {
     ViewportFractions region, clip;
   };
   std::unordered_map<PathKey, LayoutClip, PathKeyHash, PathKeyEqual> layoutClips_;
-  std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> skinPoseDeps_;
-  std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> skinBindingDeps_;
-  std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFRotation>> skinBindFrames_;
-  std::unordered_map<const X3DNode *, std::pair<MFInt32, MFVec3f>> skinDisplacerInputs_;
-  std::unordered_map<const X3DNode *, std::shared_ptr<const hanim::SkinBinding>> skinBindings_;
-  std::unordered_map<const X3DNode *, std::uint64_t> skinVersions_;
-  std::uint64_t skinSyncGen_ = UINT64_MAX;
+  SkinBindings skins_;
   const X3DNode *activeSkinHumanoid_ = nullptr;
   // Content source -> all geometry owners (not a last-writer-wins owner).
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> geomOwners_;
@@ -848,13 +789,7 @@ struct SceneExtractor::Impl {
   // by a full snapshot, which also clears the mesh caches.
   std::unordered_set<const X3DNode *> dormantGeometry_;
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> dormantOwners_;
-  // Current GeomId::contentVersion per geometry node. Never reset: a full walk
-  // advances live entries; geomVersionFloor_ is the first version a new entry
-  // may take (above every version a pruned node held).
-  std::unordered_map<const X3DNode *, std::uint32_t> geomVersions_;
-  std::uint32_t geomVersionFloor_ = 0;
-  std::unordered_map<const X3DNode *,
-                     std::unordered_map<const MeshData *, std::uint32_t>> meshContentVersions_;
+  GeometryVersions versions_;
   struct UnplacedGeometry {
     std::uint64_t order;
     PathKey path;

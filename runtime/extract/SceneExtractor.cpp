@@ -41,7 +41,6 @@
 #include <bit>
 #include <cmath>
 #include <iterator>
-#include <limits>
 #include <stdexcept>
 
 namespace x3d::runtime::extract {
@@ -91,7 +90,7 @@ SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
   : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
       textureResolver_(std::move(textureResolver)),
       textureResolverWithBase_(std::move(textureResolverWithBase)),
-      baseUrl_(std::move(baseUrl)),
+      baseUrls_(std::move(baseUrl)),
       resourceResolver_(resourceResolver
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
@@ -268,7 +267,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
 
 RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   const ViewScope view(*this);
-  syncSkinChanges();
+  skins_.takeChanges(ctx_);
   visibility_ = currentVisibilityInputs();
   if (!retainPaths) {
     visibilityCache_.reset();
@@ -288,10 +287,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   worldSourcesRevision_.reset();
   lightDeps_.clear();
   geomDeps_.clear();
-  skinPoseDeps_.clear();
-  skinBindingDeps_.clear();
-  skinBindFrames_.clear();
-  skinDisplacerInputs_.clear();
+  skins_.clearWatches();
   materialDeps_.clear();
   itemStateDeps_.clear();
   scopedStateDeps_.clear();
@@ -308,26 +304,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   for (const X3DNode *n : census_.nurbsSets)
     for (const auto &member : geombounds::getField<MFNode>(*n, "geometry", {}))
       if (member) nurbsSetOf_.try_emplace(member.get(), n);
-  if (!retainPaths) {
-    // GeomIds stay unique for the extractor's lifetime: a full walk rebuilds
-    // every mesh, so each live geometry moves to a version no host has seen.
-    // A dead node's entry is dropped, and new entries start above its last
-    // version, so a node allocated at a freed address cannot repeat a GeomId.
-    // (A version at the type's limit saturates; advancing it throws first.)
-    const auto &live = ctx_.sceneNodes();
-    for (auto it = geomVersions_.begin(); it != geomVersions_.end();) {
-      if (!live.count(it->first)) {
-        const std::uint32_t next = it->second == std::numeric_limits<std::uint32_t>::max()
-            ? it->second : it->second + 1;
-        geomVersionFloor_ = std::max(geomVersionFloor_, next);
-        it = geomVersions_.erase(it);
-      } else {
-        advanceGeometryVersion(it->first);
-        ++it;
-      }
-    }
-    meshContentVersions_.clear();
-  }
+  if (!retainPaths) versions_.startSnapshot(ctx_.sceneNodes());
   unplacedGeometry_.clear();
   unplacedPaths_.clear();
   entryMatrix_.clear();
@@ -351,7 +328,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     // node allocated at a freed address would inherit it (ABA). zeroScaled_
     // is refilled by this walk; skin bindings (which hold raw joint pointers)
     // and hand-out state keep only entries for nodes still in the scene. A
-    // live humanoid's binding is dropped by syncSkinChanges when its joints
+    // live humanoid's binding is dropped by takeChanges() when its joints
     // change.
     zeroScaled_.clear();
     pruneDeadNodeKeys();
@@ -364,7 +341,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
         texts.push_back(cached.first.first);
     for (const X3DNode *text : texts) {
       evictMeshCache(text);
-      advanceGeometryVersion(text);
+      versions_.advance(text);
     }
   }
   textInvalidated_ = false; // every Text is laid out on this walk
@@ -485,9 +462,9 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     // camera / background / fog against the previous delta's baseline after
     // the walk; only a full baseline replaces those values here.
     publishedLights_ = lights_;
-    deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0));
-    deltaBackgroundRevision_ = refreshBackground();
-    deltaFog_ = currentFog(ctx_.activeLayer());
+    published_.advanceCamera(ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0)));
+    published_.advanceBackground(computeBackground(ctx_.activeLayer()));
+    published_.advanceFog(currentFog(ctx_.activeLayer()));
   }
   delta.cameraChanged = true;
   delta.backgroundChanged = true;
@@ -609,13 +586,7 @@ ViewportFractions SceneExtractor::Impl::layoutLayerClip(const X3DNode &layer,
 }
 
 const std::string & SceneExtractor::Impl::baseUrlOf(const X3DNode *n) const {
-  const auto revision = ctx_.sceneTopologyRevision();
-  if (baseLookup_.node != n || baseLookup_.revision != revision) {
-    baseLookup_ = {n, revision, baseUrl_};
-    for (const auto &[weak, base] : scene_.nodeBaseUrls)
-      if (weak.lock().get() == n) { baseLookup_.base = base; break; }
-  }
-  return baseLookup_.base;
+  return baseUrls_.of(n, scene_, ctx_.sceneTopologyRevision());
 }
 
 std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights(std::size_t &visits) {
@@ -649,10 +620,8 @@ void SceneExtractor::Impl::pruneDeadNodeKeys() {
     for (auto it = map.begin(); it != map.end();)
       it = it->first && !live.count(it->first) ? map.erase(it) : std::next(it);
   };
-  prune(skinBindings_);
-  prune(handedCameras_);
-  prune(handedFogs_);
-  prune(handedBackgrounds_);
+  skins_.prune(live);
+  published_.prune(live);
   prune(textureRefreshSeen_);
 }
 
@@ -1198,9 +1167,9 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   tagLights(items_[id], path);
   tagLocalFog(items_[id], path);
   if (activeSkinHumanoid_) {
-    rec.skin = RenderItem::SkinDesc{skinBinding(activeSkinHumanoid_),
-                                    skinVersions_[activeSkinHumanoid_]};
-    registerSkinDeps(activeSkinHumanoid_);
+    rec.skin = RenderItem::SkinDesc{skins_.binding(activeSkinHumanoid_, ctx_.geoProjection()),
+                                    skins_.version(activeSkinHumanoid_)};
+    skins_.watch(activeSkinHumanoid_);
   } else {
     items_[id].skin.reset();
   }
@@ -1246,7 +1215,7 @@ RenderItemId SceneExtractor::Impl::emitPacked(const X3DNode &shape, const PathKe
   const RenderItemId id = internPath(path);
   RenderItem &rec = items_[id];
   rec.worldTransform = worldM;
-  rec.geometry = GeomId{geom, geometryVersion(geom)};
+  rec.geometry = GeomId{geom, versions_.current(geom)};
   rec.material = std::move(material);
   rec.shaderProgram = shaderFor(appearance.get());
   rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
@@ -1541,7 +1510,7 @@ bool SceneExtractor::Impl::setItemMesh(RenderItemId id, const X3DNode *geom, Mes
   auto &rec = items_[id];
   // Version and bake keys always refer to the internal mesh. Reading an
   // item must never cause a later refresh to advertise a geometry change.
-  const GeomId geometry{geom, meshContentVersion(geom, mesh)};
+  const GeomId geometry{geom, versions_.of(geom, mesh.get())};
   const bool changed = rec.geometry != geometry;
   rec.geometry = geometry;
   rec.publication.reset();
@@ -1596,36 +1565,7 @@ void SceneExtractor::Impl::evictMeshCache(const X3DNode *geom) {
     displacedMeshCache_.erase(lo, hi);
   }
   bakedMeshCache_.erase(geom);
-  meshContentVersions_.erase(geom);
-}
-
-std::uint32_t SceneExtractor::Impl::geometryVersion(const X3DNode *geom) {
-  return geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
-}
-
-std::uint32_t SceneExtractor::Impl::advanceGeometryVersion(const X3DNode *geom) {
-  auto &version = geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
-  if (version == std::numeric_limits<std::uint32_t>::max())
-    throw std::overflow_error("geometry content identity exhausted; take a full snapshot");
-  return ++version;
-}
-
-std::uint32_t SceneExtractor::Impl::meshContentVersion(const X3DNode *geom, const MeshRef &mesh) {
-  auto &versions = meshContentVersions_[geom];
-  auto found = versions.find(mesh.get());
-  if (found != versions.end()) return found->second;
-  const auto version = versions.empty() ? geometryVersion(geom)
-                                        : advanceGeometryVersion(geom);
-  versions.emplace(mesh.get(), version);
-  return version;
-}
-
-void SceneExtractor::Impl::setTextureBase(TextureRef &ref) const {
-  const auto origin = scene_.nodeBaseUrls.find(ref.sourceNode);
-  ref.baseUrl = origin == scene_.nodeBaseUrls.end() ? baseUrl_ : origin->second;
-  for (auto &stage : ref.multiStages) setTextureBase(stage);
-  for (auto &face : ref.cubeFaces) setTextureBase(face);
-  for (auto &slice : ref.tex3dSlices) setTextureBase(slice);
+  versions_.dropMeshes(geom);
 }
 
 void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
@@ -1640,7 +1580,7 @@ void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const
 void SceneExtractor::Impl::resolveTextures(std::vector<TextureRef> &refs) {
   if (refs.empty()) return;
   configureTextureRefresh();
-  for (auto &ref : refs) setTextureBase(ref);
+  for (auto &ref : refs) baseUrls_.assign(ref, scene_);
   applyTextureRefresh(refs);
   resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
                      &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());

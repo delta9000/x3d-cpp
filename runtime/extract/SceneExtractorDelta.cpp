@@ -7,7 +7,6 @@
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/Group.hpp"
-#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Text.hpp"
@@ -284,7 +283,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
 
   lastDeltaGen_ = gen;
   ++shaderEpoch_; // a refreshed Appearance re-selects once per delta.
-  const auto changedSkins = syncSkinChanges();
+  const auto changedSkins = skins_.takeChanges(ctx_);
 
   // fresh node-visit budget for this tick's incremental re-walks (a dirty
   // subtree can also be a wide acyclic fan-out).
@@ -303,7 +302,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
       for (const X3DNode *geom : owners->second)
         if (dormantGeometry_.erase(geom)) {
           evictMeshCache(geom);
-          advanceGeometryVersion(geom);
+          versions_.advance(geom);
         }
     }
 
@@ -453,8 +452,8 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
       if (!rec.skin || !rec.skin->binding) continue;
       const X3DNode *humanoid = rec.skin->binding->humanoid;
       if (changedSkins.count(humanoid)) {
-        rec.skin->binding = skinBinding(humanoid);
-        rec.skin->poseVersion = skinVersions_[humanoid];
+        rec.skin->binding = skins_.binding(humanoid, ctx_.geoProjection());
+        rec.skin->poseVersion = skins_.version(humanoid);
         delta.updatedSkinPose.push_back(id);
       }
     }
@@ -495,19 +494,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   }
   // Exact: each flag says the navigation layer's value differs from the one
   // the previous delta() or fullSnapshot() saw.
-  {
-    const CameraDesc cam = ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0));
-    delta.cameraChanged = !deltaCamera_ || !cam.sameValue(*deltaCamera_);
-    deltaCamera_ = cam;
-  }
-  const std::uint64_t bgRevision = refreshBackground();
-  delta.backgroundChanged = bgRevision != deltaBackgroundRevision_;
-  deltaBackgroundRevision_ = bgRevision;
-  {
-    const FogDesc fog = currentFog(ctx_.activeLayer());
-    delta.fogChanged = !deltaFog_ || !fog.sameValue(*deltaFog_);
-    deltaFog_ = fog;
-  }
+  delta.cameraChanged =
+      published_.advanceCamera(ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0)));
+  delta.backgroundChanged = published_.advanceBackground(computeBackground(ctx_.activeLayer()));
+  delta.fogChanged = published_.advanceFog(currentFog(ctx_.activeLayer()));
   updateLiveGeometry(delta);
   topologyRevision_ = revision;
   // Re-tag scopes only when the published light state changed (lightDirty
@@ -556,19 +546,17 @@ void SceneExtractor::Impl::updateLiveGeometry(const RenderDelta &delta) {
 RenderDelta SceneExtractor::Impl::replacementSnapshot(ReplacementReason reason) {
   const auto oldIds = liveIds_;
   const auto oldLights = publishedLights_;
-  const auto oldCamera = deltaCamera_;
-  const auto oldFog = deltaFog_;
+  const auto old = published_.baseline();
   const auto oldLocalFogs = localFogs_;
-  const auto oldBackgroundRevision = deltaBackgroundRevision_;
   RenderDelta changed = fullSnapshot();
   // Inside delta() every flag compares against the previous delta's values.
   // fogChanged also covers the LocalFog list (snapshotLocalFogs()), which only
   // a replacement can change.
   changed.lightsChanged = oldLights != publishedLights_;
-  changed.cameraChanged = !oldCamera || !deltaCamera_->sameValue(*oldCamera);
-  changed.fogChanged = !oldFog || !deltaFog_->sameValue(*oldFog) ||
-      oldLocalFogs != localFogs_;
-  changed.backgroundChanged = oldBackgroundRevision != deltaBackgroundRevision_;
+  const auto &now = published_.baseline();
+  changed.cameraChanged = old.cameraDiffers(*now.camera);
+  changed.fogChanged = old.fogDiffers(*now.fog) || oldLocalFogs != localFogs_;
+  changed.backgroundChanged = old.backgroundRevision != now.backgroundRevision;
   changed.removed.assign(oldIds.begin(), oldIds.end());
   std::sort(changed.removed.begin(), changed.removed.end());
   changed.replacement = reason;
@@ -605,7 +593,7 @@ void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNo
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
     if (dynamic_cast<const x3d::nodes::Text *>(*it) && !texts.count(*it)) {
       evictMeshCache(*it);
-      advanceGeometryVersion(*it);
+      versions_.advance(*it);
       it = dormantGeometry_.erase(it);
     } else {
       ++it;
@@ -616,105 +604,6 @@ void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNo
     const auto &ids = depsOf(geomDeps_, geom);
     change.items.insert(ids.begin(), ids.end());
   }
-}
-
-std::shared_ptr<const hanim::SkinBinding> SceneExtractor::Impl::skinBinding(const X3DNode *humanoid) {
-  auto &binding = skinBindings_[humanoid];
-  if (!binding) binding = std::make_shared<const hanim::SkinBinding>(
-      hanim::compileBinding(*humanoid, ctx_.geoProjection()));
-  return binding;
-}
-
-// Every animated joint reports DirtyLocalTransform. Only these two transform
-// fields affect its bind frame, and generated joints expose them directly.
-static std::pair<SFVec3f, SFRotation> skinBindFrame(const X3DNode &node) {
-  if (typeid(node) == typeid(nodes::HAnimJoint)) {
-    const auto &joint = x3d::core::nodeCast<const nodes::HAnimJoint>(node);
-    return {joint.getCenter(), joint.getScaleOrientation()};
-  }
-  return {geombounds::getField<SFVec3f>(node, "center", {}),
-          geombounds::getField<SFRotation>(node, "scaleOrientation", {0,0,1,0})};
-}
-
-void SceneExtractor::Impl::registerSkinDeps(const X3DNode *humanoid) {
-  auto add = [&](auto &deps, const X3DNode *node) {
-    if (!node) return;
-    auto &owners = deps[node];
-    if (std::find(owners.begin(), owners.end(), humanoid) == owners.end())
-      owners.push_back(humanoid);
-  };
-  // ISO/IEC 19775-1 §26.3.1: displacer payload edits change the binding;
-  // weight is evaluated as live pose state.
-  auto addSkinDisplacer = [&](const X3DNode *d) {
-    add(skinPoseDeps_, d);
-    add(skinBindingDeps_, d);
-    skinDisplacerInputs_[d] = {geombounds::getField<MFInt32>(*d, "coordIndex", {}),
-                               geombounds::getField<MFVec3f>(*d, "displacements", {})};
-  };
-  add(skinBindingDeps_, humanoid);
-  for (const char *field : {"skinCoord", "skinNormal", "skinBindingCoords", "skinBindingNormals"})
-    add(skinBindingDeps_, geombounds::getNode(*humanoid, field).get());
-  std::unordered_set<const X3DNode *> visited;
-  auto visit = [&](auto &&self, const X3DNode *node) -> void {
-    if (!node || !visited.insert(node).second) return;
-    if (TransformSystem::isTransform(node)) add(skinPoseDeps_, node);
-    if (dynamic_cast<const x3d::nodes::HAnimJoint *>(node) != nullptr) {
-      add(skinBindingDeps_, node);
-      skinBindFrames_[node] = skinBindFrame(*node);
-    }
-    forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
-      if (field.x3dName == "displacers" && dynamic_cast<const x3d::nodes::HAnimJoint *>(node) != nullptr)
-        addSkinDisplacer(child.get());
-      if (field.x3dName == "children" || field.x3dName == "displacers" ||
-          field.x3dName == "skeleton") self(self, child.get());
-    });
-  };
-  for (const char *field : {"skeleton", "joints"}) {
-    auto nodes = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*humanoid, field, {});
-    for (const auto &node : nodes) visit(visit, node.get());
-  }
-  // X3D 4.1 HAnimHumanoid.displacers deform skinCoord like Joint displacers.
-  for (const auto &d : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
-           *humanoid, "displacers", {}))
-    if (d) addSkinDisplacer(d.get());
-}
-
-std::unordered_set<const X3DNode *> SceneExtractor::Impl::syncSkinChanges() {
-  std::unordered_set<const X3DNode *> changed;
-  const auto gen = ctx_.tickGeneration();
-  if (skinSyncGen_ == gen) return changed;
-  skinSyncGen_ = gen;
-  if (skinBindingDeps_.empty()) return changed; // registerSkinDeps indexes every humanoid.
-  const auto &dirty = ctx_.dirtyTracker();
-  for (const X3DNode *node : dirty.changedNodes()) {
-    const unsigned flags = dirty.flags(node);
-    if (flags & (DirtyLocalTransform | DirtyField | DirtyChildren))
-      if (auto it = skinPoseDeps_.find(node); it != skinPoseDeps_.end())
-        changed.insert(it->second.begin(), it->second.end());
-    bool bindingChanged = flags & (DirtyField | DirtyChildren);
-    if (auto frame = skinBindFrames_.find(node);
-        frame != skinBindFrames_.end() && (flags & DirtyLocalTransform)) {
-      const auto current = skinBindFrame(*node);
-      bindingChanged = bindingChanged || current != frame->second;
-      frame->second = current;
-    }
-    if (auto payload = skinDisplacerInputs_.find(node);
-        payload != skinDisplacerInputs_.end() && bindingChanged) {
-      auto current = std::pair{
-          geombounds::getField<MFInt32>(*node, "coordIndex", {}),
-          geombounds::getField<MFVec3f>(*node, "displacements", {})};
-      bindingChanged = current != payload->second;
-      payload->second = std::move(current);
-    }
-    if (bindingChanged)
-      if (auto it = skinBindingDeps_.find(node); it != skinBindingDeps_.end())
-        for (const X3DNode *humanoid : it->second) {
-          skinBindings_.erase(humanoid);
-          changed.insert(humanoid);
-        }
-  }
-  for (const X3DNode *humanoid : changed) ++skinVersions_[humanoid];
-  return changed;
 }
 
 const std::vector<RenderItemId> & SceneExtractor::Impl::depsOf(const DepMap &m,
@@ -886,7 +775,7 @@ void SceneExtractor::Impl::refreshGeometries(
 void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryChange &change,
                                      RenderDelta &delta, LocalXfCache &localXf) {
   evictMeshCache(geom);
-  const auto version = advanceGeometryVersion(geom);
+  const auto version = versions_.advance(geom);
   // Resolved once per refresh and shared by every placement; null when the
   // resolver answered with no usable mesh.
   std::optional<ExternalGeometryResult> external;
@@ -932,8 +821,8 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
     setItemMesh(id, geom, std::move(mesh));
     if (rec.skin) {
       const auto *humanoid = rec.skin->binding->humanoid;
-      rec.skin->binding = skinBinding(humanoid);
-      rec.skin->poseVersion = skinVersions_[humanoid];
+      rec.skin->binding = skins_.binding(humanoid, ctx_.geoProjection());
+      rec.skin->poseVersion = skins_.version(humanoid);
     }
     // §40: a ParticleSystem placement draws its particle frame; its own mesh
     // is empty unless it is the GEOMETRY template, and that never removes it.
