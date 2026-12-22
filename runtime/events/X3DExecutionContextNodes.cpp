@@ -104,7 +104,7 @@ void X3DExecutionContext::collectSubtreeNodes(const X3DNode *root,
 }
 
 void X3DExecutionContext::retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes) {
-  state_->discardParents();
+  state_->parents_.discard();
   std::unordered_set<const X3DNode *> retained;
   std::vector<X3DNode *> order;
   for (const auto &node : nodes) {
@@ -391,7 +391,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     removeFieldWriteListeners(n);
     state_->identity_.release(n);
     if (eraseAuthorFields) authorFields_->erase(*node);
-    if (sceneNodes_.erase(n)) state_->discardParents();
+    if (sceneNodes_.erase(n)) state_->parents_.discard();
     cascade_.frozen_.erase(n);
     state_->pendingDetach_.erase(n);
     state_->offsets_.erase(node);
@@ -439,7 +439,7 @@ void X3DExecutionContext::synchronizeSceneNodes() {
 void X3DExecutionContext::synchronizeSceneNodesOnce() {
   // A destroyed node's ROUTEs go before any new node can reuse its address.
   purgeParkedRoutes();
-  state_->discardParents();
+  state_->parents_.discard();
   std::unordered_set<const X3DNode *> reachable;
   NodeRefs refs;
   std::vector<X3DNode *> order;
@@ -508,31 +508,15 @@ void X3DExecutionContext::flushDetachedNodes() {
 // Which nodes of the scene name each node, from one walk of the scene. False
 // when a field setter dropped a node that is still attached.
 bool X3DExecutionContext::indexParents(const std::vector<const X3DNode *> &dropped) {
-  state_->parents_.reserve(sceneNodes_.size());
-  for (const auto *node : sceneNodes_)
-    forEachReferencedNode(*node, [&](const std::shared_ptr<X3DNode> &child) {
-      state_->addParent(child.get(), node);
-    });
-  state_->parentsValid_ = true;
+  state_->parents_.build(sceneNodes_, [this](const X3DNode &node, auto &&visit) {
+    forEachReferencedNode(node, visit);
+  });
   std::unordered_set<const X3DNode *> placed(dropped.begin(), dropped.end());
   for (const auto &root : sceneRoots_) placed.insert(root.lock().get());
   for (const auto &node : retainedNodes_) placed.insert(node.get());
   return std::all_of(sceneNodes_.begin(), sceneNodes_.end(), [&](const auto *node) {
     return state_->parents_.contains(node) || placed.contains(node);
   });
-}
-
-void X3DExecutionContext::forgetParents(const std::unordered_set<const X3DNode *> &removed) {
-  std::unordered_set<const X3DNode *> kept;
-  for (const auto *node : removed) {
-    state_->parents_.erase(node);
-    forEachReferencedNode(*node, [&](const std::shared_ptr<X3DNode> &child) {
-      if (!removed.contains(child.get())) kept.insert(child.get());
-    });
-  }
-  for (const auto *child : kept)
-    if (const auto known = state_->parents_.find(child); known != state_->parents_.end())
-      std::erase_if(known->second, [&](const auto *parent) { return removed.contains(parent); });
 }
 
 // The nodes below `edit.dropped` that nothing in the scene names any more. A node
@@ -555,13 +539,8 @@ std::unordered_set<const X3DNode *> X3DExecutionContext::unreachableBelow(
   };
   for (const auto &root : sceneRoots_) keep(root.lock().get());
   for (const auto &node : retainedNodes_) keep(node.get());
-  for (const auto *node : below) {
-    const auto known = state_->parents_.find(node);
-    if (known != state_->parents_.end() &&
-        std::any_of(known->second.begin(), known->second.end(),
-                    [&](const auto *parent) { return !below.contains(parent); }))
-      keep(node);
-  }
+  for (const auto *node : below)
+    if (state_->parents_.namedOutside(node, below)) keep(node);
   while (!pending.empty()) {
     const auto *node = pending.back();
     pending.pop_back();
@@ -589,16 +568,16 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
   }
   if (!dropped.empty()) purgeParkedRoutes();
   // A Script host stores an author field before the write that reports it.
-  if (!authorFields_->authorFields(*node).empty()) state_->discardParents();
-  if (state_->parentsValid_) {
+  if (!authorFields_->authorFields(*node).empty()) state_->parents_.discard();
+  if (state_->parents_.valid()) {
     std::unordered_set<const X3DNode *> known(replaced.begin(), replaced.end());
     for (const auto &child : children)
-      if (known.insert(child.get()).second) state_->addParent(child.get(), node);
-    for (const auto *old : dropped) state_->removeParent(old, node);
+      if (known.insert(child.get()).second) state_->parents_.add(child.get(), node);
+    for (const auto *old : dropped) state_->parents_.remove(old, node);
   } else if (!dropped.empty() && !indexParents(dropped)) {
     return false;
   }
-  const bool parents = state_->parentsValid_;
+  const bool parents = state_->parents_.valid();
 
   std::unordered_set<const X3DNode *> seen;
   std::vector<std::shared_ptr<X3DNode>> added;
@@ -607,7 +586,7 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
         if (depth >= kMaxNestingDepth || sceneNodes_.contains(n.get()) || !seen.insert(n.get()).second) return;
         added.push_back(n);
         forEachReferencedNode(*n, [&](const std::shared_ptr<X3DNode> &child) {
-          if (parents) state_->addParent(child.get(), n.get());
+          if (parents) state_->parents_.add(child.get(), n.get());
           walk(child, depth + 1);
         });
       };
@@ -629,7 +608,8 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
     draining_ = &edit;
     endSceneNodes(removed, refs);
     draining_ = nullptr;
-    if (state_->parentsValid_) forgetParents(removed);
+    if (state_->parents_.valid())
+      state_->parents_.forget(removed, [this](const X3DNode &n, auto &&visit) { forEachReferencedNode(n, visit); });
     for (const auto *n : removed) sceneNodes_.erase(n);
     releaseSceneNodes(removed, refs);
   }
@@ -661,7 +641,7 @@ bool X3DExecutionContext::applyDeferredEdits(ChildEdit &edit) {
     if (i == kMaxDeferredEdits) return false;
     ChildEdit next = std::move(edit.deferred[i]);
     if (!sceneNodes_.contains(next.parent)) {
-      state_->discardParents(); // the edges below it changed unseen
+      state_->parents_.discard(); // the edges below it changed unseen
       continue;
     }
     next.joined = true;

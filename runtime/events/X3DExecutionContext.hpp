@@ -653,7 +653,6 @@ private:
   bool applyDeferredEdits(ChildEdit &edit);
   template <class F> void forEachReferencedNode(const X3DNode &node, F &&visit) const;
   bool indexParents(const std::vector<const X3DNode *> &dropped);
-  void forgetParents(const NodeSet &removed);
   NodeSet unreachableBelow(ChildEdit &edit) const;
   void endSceneNodes(const NodeSet &removed, const NodeRefs &refs);
   void releaseSceneNodes(const NodeSet &removed, const NodeRefs &refs);

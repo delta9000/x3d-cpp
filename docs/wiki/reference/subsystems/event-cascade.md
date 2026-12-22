@@ -123,6 +123,7 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/execution_context/HostViews.hpp`, `.cpp` | `HostViews` owns the indexed views from `setViews`, with their eyes and projections, and the forced LOD levels of the tracked viewer and of each view. |
 | `runtime/events/execution_context/FieldListeners.hpp`, `.cpp` | `FieldListeners` owns the field-write, node, field and detach listeners, and the snapshot that lets a callback add or remove them during a dispatch. |
 | `runtime/events/execution_context/ProtoInterfaces.hpp`, `.cpp` | `ProtoInterfaces` owns the index of IS-connected interface fields and the newest event of each output that a PROTO body supplies. |
+| `runtime/events/execution_context/ParentIndex.hpp` | `ParentIndex` owns the scene nodes that name each node, which child edits use to find what a removal leaves unreachable. |
 | `runtime/events/X3DExecutionContext.cpp` | Builds the scene indexes and connects bindable nodes to the cascade. |
 | `runtime/events/X3DExecutionContextCascade.cpp` | Drives `tick()`, drains the cascade and delivers typed animation events. |
 | `runtime/events/X3DExecutionContextFieldWrites.cpp` | Checks and posts field values, installs the write observer and tracks dirty nodes. Defines `EventCascade::normalizeEnumList` and `EventCascade::normalizedEnumInput` so the cascade header can omit the field codec. |

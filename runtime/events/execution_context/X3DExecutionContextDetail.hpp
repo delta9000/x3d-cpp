@@ -3,6 +3,7 @@
 
 #include "FieldListeners.hpp"
 #include "HostViews.hpp"
+#include "ParentIndex.hpp"
 #include "ProtoInterfaces.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
@@ -48,20 +49,7 @@ struct X3DExecutionContext::State {
   std::vector<Scene::ProtoPeerPlacement> protoPeerPlacements_;
   bool synchronizingScene_ = false;
   bool resyncScene_ = false;
-  // The scene nodes that name each node, possibly repeated. Built by the first edit that
-  // drops a node, kept by child edits, and discarded by any other change.
-  std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents_;
-  bool parentsValid_ = false;
-  void addParent(const X3DNode *child, const X3DNode *parent) {
-    auto &parents = parents_[child];
-    if (parents.empty() || parents.back() != parent) parents.push_back(parent);
-  }
-  void removeParent(const X3DNode *child, const X3DNode *parent) {
-    if (const auto known = parents_.find(child); known != parents_.end()) std::erase(known->second, parent);
-  }
-  void discardParents() {
-    if (std::exchange(parentsValid_, false)) parents_.clear();
-  }
+  ParentIndex parents_;
   NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
   std::size_t parkedPurgeAt_ = 0; // parkedRoutes_ size that triggers the next scan
   std::size_t loosePurgeAt_ = 0;  // cascade_.loose_ size that triggers the next scan
