@@ -573,9 +573,9 @@ TEST_CASE("a key device sensor attached twice is driven once") {
   ctx.addSystem(sys);
   sys->attach(s1.get(), ctx);
   sys->attach(s1.get(), ctx);
-  ctx.pushKeyCharacter("a", true);
+  ctx.keys().pushCharacter("a", true);
   ctx.tick(0.1);
-  ctx.pushKeyCharacter("a", false);
+  ctx.keys().pushCharacter("a", false);
   ctx.tick(0.2);
   CHECK(s1->getEnteredText() == "a");
 }

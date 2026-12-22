@@ -488,7 +488,7 @@ void NavigationSystem::examineGestures(X3DExecutionContext &ctx, X3DNode *vp, fl
     examinePan(ctx, vp, panX, panY);
   }
   if (dt <= 0.0) return;
-  const KeyState &ks = ctx.keyState();
+  const KeyState &ks = ctx.keys();
   const float fwd = std::clamp((ks.isHeld(kKeyForward) ? 1.0f : 0.0f) -
                                    (ks.isHeld(kKeyBack) ? 1.0f : 0.0f) + moveF_, -1.0f, 1.0f);
   const float right = std::clamp((ks.isHeld(kKeyRight) ? 1.0f : 0.0f) -
@@ -634,7 +634,7 @@ void NavigationSystem::flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, Navigati
   }
   // Held keys plus the host's analog move, in [-1, 1] per axis; WALK has no
   // vertical travel.
-  const KeyState &ks = ctx.keyState();
+  const KeyState &ks = ctx.keys();
   const float fwdIn = std::clamp((ks.isHeld(kKeyForward) ? 1.0f : 0.0f) -
                                      (ks.isHeld(kKeyBack) ? 1.0f : 0.0f) + moveF_, -1.0f, 1.0f);
   const float strIn = std::clamp((ks.isHeld(kKeyRight) ? 1.0f : 0.0f) -

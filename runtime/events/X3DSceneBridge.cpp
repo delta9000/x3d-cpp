@@ -678,6 +678,18 @@ BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
   return buildRoutes(scene, *this);
 }
 
+SessionBuild X3DExecutionContext::buildForSession(Scene &scene, std::string_view worldUrl,
+                                                 const Budget &budget) {
+  static constexpr auto where = "RuntimeSession::create";
+  SessionBuild built;
+  budget.check(where);
+  built.order = initializeSceneGraph(scene, worldUrl, true);
+  budget.check(where);
+  built.bridge = built.order.empty() ? buildFrom(scene) : bridgeInitialTree(scene);
+  budget.check(where);
+  return built;
+}
+
 BridgeResult X3DExecutionContext::bridgeInitialTree(Scene &scene) {
   // Membership already recorded the authored unit marks. Only ROUTEs
   // change here, so the layer index still describes the new revision.

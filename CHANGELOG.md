@@ -1116,6 +1116,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- C++ hosts write key input through `X3DExecutionContext::keys()`, a `KeyState`:
+  `setKey`, `pushCharacter` (was `pushKeyCharacter`), `pushActionKey`,
+  `pushModifierKey`, `pushTerminator` and `pushDeletion` (were
+  `pushStringTerminator` and `pushStringDeletion`). `keyState()` is `keys()`,
+  `boundBindable` is gone (use `boundFog` and the like), and the internal
+  viewpoint marks are private. The C ABI is unchanged.
 - Adding nodes to a running scene costs in proportion to what is added. The
   bounds index drops the nodes that left and indexes only the subtrees that
   arrived, and the layer index grows in place, so five shapes added to a scene

@@ -81,7 +81,7 @@ TEST_CASE("Session: pointing sensors without navigation and pre-press resolution
     CHECK(session->pointingSensors(pick) == outer);
     if (!interactive) {
       const auto eye = ctx.cameraWorldPosition();
-      ctx.setKey(x3d::runtime::NavigationSystem::kKeyForward, true);
+      ctx.keys().setKey(x3d::runtime::NavigationSystem::kKeyForward, true);
       session->tick(1.3);
       const auto after = ctx.cameraWorldPosition();
       CHECK(after.x == eye.x);

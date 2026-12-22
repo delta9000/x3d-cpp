@@ -15,7 +15,6 @@
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
-namespace extract { class SceneExtractor; }
 using x3d::nodes::X3DNode;
 
 enum DirtyFlags : unsigned {
@@ -94,18 +93,15 @@ public:
     changed_.clear();
   }
 
-private:
-  friend class TransformSystem;
-  friend class BoundsSystem;
-  friend class extract::SceneExtractor;
-
   struct Entry {
     const X3DNode *node;
     unsigned flags;
   };
-  static constexpr std::size_t vacant = static_cast<std::size_t>(-1);
-
+  /// changedNodes() with their flags. Invalidated by the next write.
   std::span<const Entry> changes() const { return {entries_.data(), changed_.size()}; }
+
+private:
+  static constexpr std::size_t vacant = static_cast<std::size_t>(-1);
 
   void reindex() {
     std::fill(slots_.begin(), slots_.end(), vacant);

@@ -15,8 +15,8 @@ namespace x3d::runtime {
 
 /**
  * @brief Holds the current keyboard input snapshot.
- * @details Owned by X3DExecutionContext. The consumer calls the context's
- *          setKey between ticks; each call bumps `revision` so NavigationSystem
+ * @details Owned by X3DExecutionContext. The consumer calls
+ *          keys().setKey between ticks; each call bumps `revision` so NavigationSystem
  *          and other keyboard consumers can skip ticks where nothing changed.
  *
  *          Key codes are opaque integers — the consumer maps its native key

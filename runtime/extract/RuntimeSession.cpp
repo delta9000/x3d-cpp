@@ -273,18 +273,13 @@ PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capaci
     return a.hit.distance != b.hit.distance ? a.hit.distance < b.hit.distance : a.order < b.order;
   };
   std::vector<Match> matches;
-  const auto frames = ctx_.frameSource(view);
   const auto collect = [&](const Ray &bearing, PickLayer layer, float limit) {
     if (!(limit > 0)) return;
     if (selected) {
       if (layer.restrict && layer.layer != ctx_.activeLayer()) return;
       layer = {true, ctx_.activeLayer(), &ctx_.forcedLodLevels(view)};
     }
-    const auto *scope = layer.restrict ? layer.layer : ctx_.activeLayer();
-    const auto eye = selected ? selected->position : ctx_.cameraWorldPosition(scope);
-    const auto up = selected ? selected->up : ctx_.cameraWorldUp(scope);
-    result.budgetExceeded |= ctx_.pick_.visitHits(bearing, ctx_.bounds_, eye, up,
-        kMaxGraphWalkVisits, &ctx_.transforms_, layer, &frames,
+    result.budgetExceeded |= ctx_.visitPicks(bearing, layer, view,
         [&](PickResult hit, const extract::PathKey &path, std::size_t order) {
           if (!std::isfinite(hit.distance) || hit.distance > limit) return limit;
           ++result.total;
@@ -327,9 +322,7 @@ PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capaci
     static_cast<PickResult &>(hit) = std::move(match.hit);
     hit.path = *match.path;
     hit.budgetExceeded = result.budgetExceeded;
-    const auto item = extractor_.findPath(hit.path, extract::PathKeyHash{}(hit.path));
-    if (item != extractor_.index_.end() && extractor_.liveIds_.contains(item->second))
-      hit.itemId = item->second;
+    if (const auto item = extractor_.placement(hit.path)) hit.itemId = *item;
 
     const Scene *scope = &scene();
     const X3DNode *parent = nullptr;
@@ -386,14 +379,11 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   const std::string scriptBase = options.baseUrl;
   if (options.meshOptions.fontShaper)
     ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
-  budget_.check("RuntimeSession::create");
-  auto ordered = ctx_.initializeSceneGraph(doc_.scene, options.scripts.worldUrl, true);
-  budget_.check("RuntimeSession::create");
-  bridge_ = ordered.empty() ? ctx_.buildFrom(doc_.scene) : ctx_.bridgeInitialTree(doc_.scene);
-  budget_.check("RuntimeSession::create");
+  auto build = ctx_.buildForSession(doc_.scene, options.scripts.worldUrl, budget_);
+  bridge_ = std::move(build.bridge);
   // Keep the captured order only through attachment. A later full snapshot
   // must see even direct edits to the document made after create returns.
-  const detail::SceneNodeListScope nodeList(doc_.scene, ctx_, std::move(ordered));
+  const detail::SceneNodeListScope nodeList(doc_.scene, ctx_, std::move(build.order));
   if (options.standardRuntime) {
     auto resolver = std::move(options.protoResolver);
     if (!resolver && options.assetResolver)

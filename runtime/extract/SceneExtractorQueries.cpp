@@ -1201,7 +1201,7 @@ Aabb SceneExtractor::localBounds(RenderItemId id) const {
 
 Aabb SceneExtractor::sceneWorldBounds() const {
   Aabb out; // empty == union identity.
-  for (RenderItemId id : liveIds_) {
+  for (RenderItemId id : impl_->liveIds_) {
     const RenderItem &it = impl_->items_[id];
     if (it.renderedTexture) continue; // drawn into a texture, not the world
     // Not the live particles: they move every tick, and so would a fitted camera.

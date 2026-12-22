@@ -97,10 +97,8 @@ X3DNode *boundViewpoint()       const; // top of the "Viewpoint" stack
 X3DNode *boundNavigationInfo()  const; // top of the "NavigationInfo" stack
 X3DNode *boundBackground()      const; // top of the "Background" stack
 X3DNode *boundFog()             const; // top of the "Fog" stack
-X3DNode *boundBindable(const std::string &category) const; // generic lookup
 // Per-layer overloads (layer = LayerSet.layers entry, nullptr = layer 0):
 X3DNode *boundViewpoint(const X3DNode *layer) const; // also NavigationInfo, Background, Fog
-X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
 const X3DNode *activeLayer() const;              // LayerSet.activeLayer, nullptr = layer 0
 const X3DNode *layerOf(const X3DNode *n) const;  // a node's layer
 ```

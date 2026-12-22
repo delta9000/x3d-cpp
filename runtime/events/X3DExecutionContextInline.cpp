@@ -218,7 +218,7 @@ bool X3DExecutionContext::appendInlineGraphs(Scene &scene, std::vector<InlineMou
   return true;
 }
 
-std::vector<const X3DNode *> X3DExecutionContext::placementEditPath(const X3DNode *node) const {
+std::vector<const X3DNode *> X3DExecutionContext::uniquePlacementPath(const X3DNode *node) const {
   std::vector<const X3DNode *> path;
   while (node) {
     const auto it = bounds_.local_.find(node);

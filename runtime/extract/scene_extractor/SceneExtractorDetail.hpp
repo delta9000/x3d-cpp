@@ -728,6 +728,7 @@ struct SceneExtractor::Impl {
   std::vector<RenderItemId> freeIds_; // detached Inline paths only
   bool setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh);
   std::unordered_set<RenderItemId> liveIds_;
+  using PathIndex = std::unordered_multimap<std::size_t, RenderItemId>;
   // Hash buckets only. A candidate's full path lives in items_[id] and
   // must compare equal, including for different USEs of the same node.
   PathIndex index_;

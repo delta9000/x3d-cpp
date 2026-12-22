@@ -291,21 +291,21 @@ TEST_CASE("Interactive: SphereSensor rotates the hit point on its virtual sphere
 TEST_CASE("Interactive: KeySensor and StringSensor follow keyboard input") {
   Host host(R"(<KeySensor DEF='K'/><StringSensor DEF='S'/>)");
   auto &ctx = host.ctx();
-  ctx.pushKeyCharacter("a", true);
+  ctx.keys().pushCharacter("a", true);
   host.tick();
   CHECK(host.get<SFBool>("K", "isActive"));
   CHECK(host.get<SFString>("K", "keyPress") == "a");
   CHECK_FALSE(host.get<SFBool>("S", "enabled"));
   CHECK_FALSE(host.get<SFBool>("S", "isActive"));
   CHECK(host.get<SFString>("S", "enteredText").empty());
-  ctx.pushModifierKey(1, true);
-  ctx.pushActionKey(13, true); // HOME
+  ctx.keys().pushModifierKey(1, true);
+  ctx.keys().pushActionKey(13, true); // HOME
   host.tick();
   CHECK(host.get<SFBool>("K", "shiftKey"));
   CHECK(host.get<SFInt32>("K", "actionKeyPress") == 13);
-  ctx.pushActionKey(13, false);
-  ctx.pushModifierKey(1, false);
-  ctx.pushKeyCharacter("a", false);
+  ctx.keys().pushActionKey(13, false);
+  ctx.keys().pushModifierKey(1, false);
+  ctx.keys().pushCharacter("a", false);
   host.tick();
   CHECK(host.get<SFInt32>("K", "actionKeyRelease") == 13);
   CHECK_FALSE(host.get<SFBool>("K", "shiftKey"));
@@ -314,16 +314,16 @@ TEST_CASE("Interactive: KeySensor and StringSensor follow keyboard input") {
 
   host.post("S", "set_enabled", SFBool{true});
   for (const char *c : {"b", "c"}) {
-    ctx.pushKeyCharacter(c, true);
-    ctx.pushKeyCharacter(c, false);
+    ctx.keys().pushCharacter(c, true);
+    ctx.keys().pushCharacter(c, false);
   }
   host.tick();
   CHECK_FALSE(host.get<SFBool>("K", "enabled"));
   CHECK(host.get<SFString>("S", "enteredText") == "bc");
-  ctx.pushStringDeletion();
+  ctx.keys().pushDeletion();
   host.tick();
   CHECK(host.get<SFString>("S", "enteredText") == "b");
-  ctx.pushStringTerminator();
+  ctx.keys().pushTerminator();
   host.tick();
   CHECK(host.get<SFString>("S", "finalText") == "b");
   CHECK_FALSE(host.get<SFBool>("S", "isActive"));
@@ -332,8 +332,8 @@ TEST_CASE("Interactive: KeySensor and StringSensor follow keyboard input") {
   // A disabled KeySensor ignores input.
   host.post("K", "set_enabled", SFBool{false});
   const auto presses = host.count("K.keyPress");
-  ctx.pushKeyCharacter("z", true);
-  ctx.pushKeyCharacter("z", false);
+  ctx.keys().pushCharacter("z", true);
+  ctx.keys().pushCharacter("z", false);
   host.tick();
   CHECK(host.count("K.keyPress") == presses);
 }
@@ -345,14 +345,14 @@ TEST_CASE("Interactive: keyboard ownership follows attachment order and the last
   CHECK_FALSE(host.get<SFBool>("Keys", "enabled"));
   CHECK(host.count("Keys.enabled") == 1);
   CHECK_FALSE(host.last<SFBool>("Keys.enabled"));
-  ctx.pushKeyCharacter("a", true);
+  ctx.keys().pushCharacter("a", true);
   host.tick();
   CHECK(host.get<SFString>("Words", "enteredText") == "a");
   CHECK(host.get<SFString>("Keys", "keyPress").empty());
 
   REQUIRE(ctx.postEvent(&host.node("Words"), "set_enabled", true) == FieldWriteResult::Ok);
   REQUIRE(ctx.postEvent(&host.node("Keys"), "set_enabled", true) == FieldWriteResult::Ok);
-  ctx.pushKeyCharacter("b", true);
+  ctx.keys().pushCharacter("b", true);
   host.tick();
   CHECK_FALSE(host.get<SFBool>("Words", "enabled"));
   CHECK_FALSE(host.get<SFBool>("Words", "isActive"));
@@ -365,7 +365,7 @@ TEST_CASE("Interactive: keyboard ownership follows attachment order and the last
   host.post("Holder", "addChildren", MFNode{added});
   CHECK_FALSE(std::any_cast<SFBool>(findField(*added, "enabled")->get(*added)));
   host.post("Holder", "removeChildren", MFNode{host.session->scene().resolve("Keys")});
-  ctx.pushKeyCharacter("c", true);
+  ctx.keys().pushCharacter("c", true);
   host.tick();
   CHECK(host.get<SFString>("Words", "enteredText") == "a");
   CHECK(std::any_cast<SFString>(findField(*added, "enteredText")->get(*added)).empty());
@@ -439,12 +439,12 @@ TEST_CASE("StringSensor completes 100 consecutive strings at the annex character
     const auto *entered = findField(*sensor, "enteredText");
     REQUIRE(entered);
     for (int line = 0; line < 100; ++line) {
-      for (int i = 0; i < 99; ++i) ctx.pushKeyCharacter("\xc3\xa9", true);
+      for (int i = 0; i < 99; ++i) ctx.keys().pushCharacter("\xc3\xa9", true);
       const std::string last(1, static_cast<char>('0' + line % 10));
-      ctx.pushKeyCharacter(last, true);
+      ctx.keys().pushCharacter(last, true);
       session->tick(2 * line);
       CHECK(std::any_cast<SFString>(entered->get(*sensor)) == prefix + last);
-      ctx.pushStringTerminator();
+      ctx.keys().pushTerminator();
       session->tick(2 * line + 1);
       REQUIRE(finals.size() == static_cast<std::size_t>(line + 1));
       CHECK(finals.back() == prefix + last);
@@ -549,9 +549,9 @@ TEST_CASE("Interactive: EXAMINE orbits about centerOfRotation") {
 TEST_CASE("Interactive: FLY moves along the view at NavigationInfo speed") {
   Host host(R"(<NavigationInfo type='"FLY" "ANY"' speed='2'/>
 <Viewpoint position='0 0 10'/>)");
-  host.ctx().setKey(NavigationSystem::kKeyForward, true);
+  host.ctx().keys().setKey(NavigationSystem::kKeyForward, true);
   host.tick(1.0);
-  host.ctx().setKey(NavigationSystem::kKeyForward, false);
+  host.ctx().keys().setKey(NavigationSystem::kKeyForward, false);
   host.tick();
   CHECK(near(host.eye(), {0, 0, 8}, 1e-2f));
 }

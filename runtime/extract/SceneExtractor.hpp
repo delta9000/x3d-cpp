@@ -414,18 +414,18 @@ public:
   // RenderItem baseline through delta(). Without a LayerSet: one entry, layer 0.
   std::vector<LayerDesc> layers() const;
 
+  // The live item drawn for a placement path, such as a pick's.
+  std::optional<RenderItemId> placement(const PathKey &path) const;
+
+  // Hand this extractor's texture resolver to the context's autoRefresh. The
+  // constructor and each texture load do so. Call it after adding the system.
+  void configureTextureRefresh() const;
+
 private:
   struct Impl;
   explicit SceneExtractor(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;
 
-  // RuntimeSession matches picks against the extractor's live placement index.
-  friend class x3d::runtime::RuntimeSession;
-  using PathIndex = std::unordered_multimap<std::size_t, RenderItemId>;
-  const PathIndex &index_;
-  const std::unordered_set<RenderItemId> &liveIds_;
-  PathIndex::const_iterator findPath(const PathKey &path, std::size_t hash) const;
-  void configureTextureRefresh() const;
   struct SkinNormals;
   SkinNormals skinNormalsOf(const RenderItem &rec) const;
 };

@@ -77,7 +77,7 @@ TEST_CASE("nav arbitration: forced mode fly moves on key") {
   ctx.addSystem(nav);
   ctx.tick(0.0); // seed time
   Mat4 before = ctx.viewMatrix();
-  ctx.setKey(NavigationSystem::kKeyForward, true);
+  ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   ctx.tick(0.5); // dt = 0.5 ⇒ fly translates forward
   CHECK_MESSAGE((!sameMatrix(before, ctx.viewMatrix())), ("forced FLY + forward key moves camera"));
 }

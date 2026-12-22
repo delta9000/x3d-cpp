@@ -81,11 +81,11 @@ public:
       if (!owner_->getIsActive()) ctx.postPhysicalEvent(owner_, "isActive", std::any(SFBool{true}));
       if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) strings_[text].active = true;
     }
-    const auto &events = ctx.keyState().events;
+    const auto &events = ctx.keys().events;
     if (events.empty()) return;
     if (auto *key = dynamic_cast<x3d::nodes::KeySensor *>(owner_)) driveKeySensor(key, events, ctx);
     else if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) driveStringSensor(text, events, ctx);
-    ctx.clearKeyEvents();
+    ctx.keys().clearEvents();
   }
 
 private:

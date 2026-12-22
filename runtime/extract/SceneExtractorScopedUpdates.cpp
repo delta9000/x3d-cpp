@@ -131,7 +131,7 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
 std::optional<SceneExtractor::Impl::ChildRange>
 SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
   if (path.empty() || !entryMatrix_.contains(path.back())) return std::nullopt;
-  const auto &edit = ctx_.placementEdit_;
+  const auto &edit = ctx_.placementEdit();
   bool rooted = false;
   for (const auto &root : scene_.rootNodes) {
     if (root.get() == path.front()) {
@@ -168,7 +168,7 @@ SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
 }
 
 bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
-  const auto &edit = ctx_.placementEdit_;
+  const auto &edit = ctx_.placementEdit();
   // The lights and their scopes stay as they are when no light arrives or
   // leaves. The keys can be retired nodes: compare them, never read them.
   const auto movesLight = [&](const std::vector<const X3DNode *> &nodes) {
@@ -189,7 +189,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     });
   };
   if (edit.before != topologyRevision_ || edit.after != ctx_.sceneTopologyRevision() ||
-      ctx_.scene_ != &scene_ || edit.parents.empty() || !meshOptions_.scopedSelectionRefresh ||
+      !ctx_.isSceneOf(scene_) || edit.parents.empty() || !meshOptions_.scopedSelectionRefresh ||
       !census_.canEditStructure() || movesLight(edit.retired) || movesLight(edit.kept) ||
       !scene_.protoPeerNodes.empty() || !scene_.expandedInlines.empty() ||
       !scene_.expandedSources.empty() || (scene_.authorFields && scene_.authorFields->entryCount()) ||
@@ -237,7 +237,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     if (batch && (!sites.insert(parent).second ||
                   scene_.expandedInlineScenes.contains(parent) != edit.retired.empty()))
       return false;
-    auto path = ctx_.placementEditPath(parent);
+    auto path = ctx_.uniquePlacementPath(parent);
     const auto members = structuralChildren(path);
     if (!members) return false;
     for (const auto &child : *members)
@@ -258,9 +258,9 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
 // Drop their keys before an arriving node can reuse an address, including
 // geometry from inactive choices which has no live placement to retire.
 void SceneExtractor::Impl::forgetRetiredNodes() {
-  if (!ctx_.placementEdit_.firstChild)
-    for (const auto *parent : ctx_.placementEdit_.parents) scopedPaths_.erase(parent);
-  for (const auto *node : ctx_.placementEdit_.retired) {
+  if (!ctx_.placementEdit().firstChild)
+    for (const auto *parent : ctx_.placementEdit().parents) scopedPaths_.erase(parent);
+  for (const auto *node : ctx_.placementEdit().retired) {
     scopedPaths_.erase(node);
     entryMatrix_.erase(node);
     zeroScaled_.erase(node);
@@ -372,7 +372,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     }
   }
 
-  const auto &edit = ctx_.placementEdit_;
+  const auto &edit = ctx_.placementEdit();
   // An edited child list retires only the placements below its former members.
   const bool listEdit = structural && edit.firstChild;
   const std::unordered_set<const X3DNode *> dropped(

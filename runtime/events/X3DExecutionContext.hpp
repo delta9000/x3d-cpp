@@ -17,6 +17,7 @@
 #include "OrderedNodeMap.hpp"
 #include "PointerState.hpp"
 #include "RenderItemRefs.hpp"
+#include "PlacementEdit.hpp"
 #include "RenderItemView.hpp"
 #include "ViewpointOffset.hpp"
 #include "X3DEventCascadeDecl.hpp"
@@ -41,6 +42,8 @@
 #include <utility>
 #include <vector>
 
+namespace x3d { struct Budget; }
+
 namespace x3d::runtime {
 
 namespace extract { class SceneExtractor; }
@@ -54,9 +57,11 @@ class TransformSystem;
 class BoundsSystem;
 class PickSystem;
 struct AvatarSweep;
+struct PickLayer;
 struct PickResult;
 struct ExternProtoSplice;
 struct BridgeResult;
+struct SessionBuild;
 struct AnchorActivation;
 struct InteractionOptions;
 class NavigationSystem;
@@ -170,6 +175,8 @@ public:
 
   /// Resolve and validate DEF-named ROUTEs. X3DSceneBridge.hpp defines BridgeResult.
   BridgeResult buildFrom(Scene &scene);
+  /// buildSceneGraph and buildFrom in one walk. RuntimeSession builds this way.
+  SessionBuild buildForSession(Scene &scene, std::string_view worldUrl, const Budget &budget);
   void buildSceneGraph(Scene &scene);
   void buildSceneGraph(Scene &scene, std::string_view worldUrl);
   void refreshSceneTopology(Scene &scene);
@@ -200,6 +207,14 @@ public:
   /// Call after direct topology edits that bypass field writes and the cascade.
   void markSceneTopologyChanged();
   std::uint64_t sceneTopologyRevision() const;
+  /// The last structural edit. It covers sceneTopologyRevision() only while
+  /// its `after` equals that revision.
+  const PlacementEdit &placementEdit() const { return placementEdit_; }
+  /// The nodes from a root down to this one. Empty if a parent is shared, the
+  /// node is not in the scene, or its fields are part of a geometry.
+  std::vector<const X3DNode *> uniquePlacementPath(const X3DNode *node) const;
+  /// Whether this context was built from this very Scene object.
+  bool isSceneOf(const Scene &scene) const { return scene_ == &scene; }
 
   void clearRoutes();
 
@@ -253,7 +268,6 @@ public:
   std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
                                                          const std::string &field,
                                                          bool asSource = false) const;
-  std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
   std::optional<FieldInfo> protoFieldInfo(const X3DNode &node, const std::string &field) const;
 
   /// Queue before mutating storage. Only the first output per timestamp is admitted.
@@ -343,8 +357,6 @@ public:
   const layering::LayerIndex &layerIndex() const;
   const X3DNode *layerOf(const X3DNode *n) const;
   const X3DNode *activeLayer() const;
-  X3DNode *boundBindable(const std::string &category) const;
-  X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
   X3DNode *boundViewpoint() const;
   X3DNode *boundViewpoint(const X3DNode *layer) const;
   void removeBoundNode(X3DNode *node);
@@ -355,16 +367,8 @@ public:
   X3DNode *boundFog() const;
   X3DNode *boundFog(const X3DNode *layer) const;
 
-  BindTransition lastViewpointBindTransition() const;
-  void setLastViewpointBindTransition(BindTransition k);
   bool bindViewpointFragment(const X3DNode *source, const std::string &fragment);
   bool postViewpointSelection(X3DNode *node);
-  void markViewpointJump();
-  bool viewpointJumped(const X3DNode *layer) const;
-  void markViewpointLanding();
-  std::uint64_t viewpointLandingRevision() const;
-  void markViewpointFramed();
-  bool viewpointFramed(const X3DNode *layer) const;
 
   /// Feed host pointer state between ticks. Layer rays are in bottom-to-top order.
   void setPointer(const Ray &worldRay);
@@ -378,16 +382,10 @@ public:
   /// During a tick, report the oldest pending button edge, otherwise the latest state.
   const PointerState &pointerState() const;
 
-  /// Held keys for navigation and discrete events for KeySensor and StringSensor.
-  void setKey(int code, bool down);
-  void pushKeyCharacter(const std::string &c, bool down);
-  void pushActionKey(int code, bool down);
-  /// Modifier codes are 1 for Shift, 2 for Control and 3 for Alt.
-  void pushModifierKey(int which, bool down);
-  void pushStringTerminator();
-  void pushStringDeletion();
-  void clearKeyEvents();
-  const KeyState &keyState() const;
+  /// Held keys for navigation and discrete events for KeySensor and
+  /// StringSensor. The host writes them between ticks.
+  KeyState &keys();
+  const KeyState &keys() const;
   bool pointerConsumedBySensor() const;
   void setPointerConsumedBySensor(bool v);
 
@@ -474,8 +472,6 @@ public:
   /// Zero travel tests existing contact.
   PickResult collideAvatar(const AvatarSweep &sweep,
                            std::vector<X3DNode *> *groups = nullptr) const;
-  bool isUnboundLayoutLayer(const X3DNode *layer) const;
-  static Mat4 layoutLayerView();
 
   extract::CameraDesc cameraOf(const X3DNode *layer, std::size_t view = 0) const;
   /// Validate an indexed draw and warn once when a second view lacks volumes.
@@ -530,6 +526,12 @@ public:
   const ViewEye *viewEye(std::size_t index) const;
   /// Pick the navigation layer with an indexed eye. Throws if the index has no eye.
   PickResult pickForView(const Ray &worldRay, std::size_t index) const;
+  /// Every hit of a ray in one layer, for the bound camera or an indexed view.
+  /// The visitor gets the hit, its placement path and the path's draw order,
+  /// and returns the distance beyond which it needs no more hits. Returns true
+  /// if the walk ran out of visits. Throws if the index has no eye.
+  bool visitPicks(const Ray &worldRay, PickLayer layer, std::optional<std::size_t> view,
+                  const std::function<float(PickResult &&, const extract::PathKey &, std::size_t)> &visit) const;
   /// Head tracking applies after navigation when no world override is active.
   void setHeadPose(const SFVec3f &pos, const SFRotation &ori);
   const HeadPose &headPose() const;
@@ -544,6 +546,10 @@ private:
   using NodeSet = std::unordered_set<const X3DNode *>;
   FieldAddress canonical(const FieldAddress &a) const;
   void installFieldWriteObserver();
+  std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
+  X3DNode *boundBindable(const std::string &category) const;
+  X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
+  bool isUnboundLayoutLayer(const X3DNode *layer) const;
   bool wouldContain(const X3DNode &node, const std::any &value) const;
   bool wouldCrossStaticGroup(const std::any &value, const NodeSet *stagedNodes = nullptr,
                              const NodeSet *stagedFrozen = nullptr) const;
@@ -558,6 +564,14 @@ private:
   void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
   friend class NavigationSystem;
   friend class ViewpointBindSystem;
+  BindTransition lastViewpointBindTransition() const;
+  void setLastViewpointBindTransition(BindTransition k);
+  void markViewpointJump();
+  bool viewpointJumped(const X3DNode *layer) const;
+  void markViewpointLanding();
+  std::uint64_t viewpointLandingRevision() const;
+  void markViewpointFramed();
+  bool viewpointFramed(const X3DNode *layer) const;
   X3DNode *navigationViewpoint();
   const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
   Mat4 defaultNavigationPose(const X3DNode *layer) const;
@@ -578,7 +592,6 @@ private:
   void attachOwnedNode(X3DNode *node, AttachmentLists *lists = nullptr);
 
   struct InitialTree;
-  friend class RuntimeSession;
   friend class ViewDependentSystem;
   struct IndexedView {
     std::optional<ViewEye> eye;
@@ -591,22 +604,6 @@ private:
   std::vector<IndexedView> views_;
   mutable bool warnedMissingVolumes_ = false;
   friend class InlineRuntimeSystem;
-  friend class extract::SceneExtractor;
-  // Valid only across the exact revision interval. Never dereference retired identities.
-  struct PlacementEdit {
-    std::uint64_t before = 0, after = 0;
-    // One edited child list, one URL replacement, or a complete batch of
-    // plain Inline mounts or removals in discovery order.
-    std::vector<const X3DNode *> parents;
-    // For a child list: the new children start here, and the ones before kept
-    // their order. Unset for an Inline.
-    std::optional<std::size_t> firstChild;
-    std::vector<const X3DNode *> retired;
-    std::uint64_t generation = 0;
-    std::vector<const X3DNode *> dropped{}; // former members of a child list
-    std::vector<const X3DNode *> kept{};    // below `dropped`, still in the scene
-    bool ticking = false;
-  };
   // What one write changed. The scene graph fills all but `replaced`.
   struct ChildEdit {
     std::vector<const X3DNode *> replaced;
@@ -622,7 +619,6 @@ private:
   void recordChildEdit(const X3DNode *parent, const MFNode &before, std::uint64_t revision,
                        ChildEdit &&edit);
   PlacementEdit placementEdit_;
-  std::vector<const X3DNode *> placementEditPath(const X3DNode *parent) const;
   struct InlineMount {
     X3DNode *geometryParent;
     SFNode node;

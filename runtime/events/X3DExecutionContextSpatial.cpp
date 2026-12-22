@@ -40,27 +40,9 @@ const PointerState &X3DExecutionContext::pointerState() const {
   return ticking_ ? state_->pointerTick_ : state_->pointer_;
 }
 
-void X3DExecutionContext::setKey(int code, bool down) { state_->keys_.setKey(code, down); }
+KeyState &X3DExecutionContext::keys() { return state_->keys_; }
 
-void X3DExecutionContext::pushKeyCharacter(const std::string &c, bool down) {
-  state_->keys_.pushCharacter(c, down);
-}
-
-void X3DExecutionContext::pushActionKey(int code, bool down) {
-  state_->keys_.pushActionKey(code, down);
-}
-
-void X3DExecutionContext::pushModifierKey(int which, bool down) {
-  state_->keys_.pushModifierKey(which, down);
-}
-
-void X3DExecutionContext::pushStringTerminator() { state_->keys_.pushTerminator(); }
-
-void X3DExecutionContext::pushStringDeletion() { state_->keys_.pushDeletion(); }
-
-void X3DExecutionContext::clearKeyEvents() { state_->keys_.clearEvents(); }
-
-const KeyState &X3DExecutionContext::keyState() const { return state_->keys_; }
+const KeyState &X3DExecutionContext::keys() const { return state_->keys_; }
 
 bool X3DExecutionContext::pointerConsumedBySensor() const { return state_->pointerConsumedBySensor_; }
 
@@ -211,6 +193,18 @@ PickResult X3DExecutionContext::pickForView(const Ray &worldRay, std::size_t ind
   return pick_.pickClosest(worldRay, bounds_, eye->position, eye->up,
                            kMaxGraphWalkVisits, &transforms_,
                            PickLayer{true, activeLayer(), &forcedLodLevels(index)}, &frames);
+}
+
+bool X3DExecutionContext::visitPicks(
+    const Ray &worldRay, PickLayer layer, std::optional<std::size_t> view,
+    const std::function<float(PickResult &&, const extract::PathKey &, std::size_t)> &visit) const {
+  const auto *eye = view ? viewEye(*view) : nullptr;
+  if (view && !eye) throw std::out_of_range("view has no eye");
+  const auto *scope = layer.restrict ? layer.layer : activeLayer();
+  const auto frames = frameSource(view);
+  return pick_.visitHits(worldRay, bounds_, eye ? eye->position : cameraWorldPosition(scope),
+                         eye ? eye->up : cameraWorldUp(scope), kMaxGraphWalkVisits, &transforms_,
+                         layer, &frames, visit);
 }
 
 PickResult X3DExecutionContext::pickPointer() const {

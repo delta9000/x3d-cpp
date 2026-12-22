@@ -298,22 +298,22 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       ctx.setPointerButton(onOff(a, 1));
     } else if (verb == "key-char") {
       if (a.words.size() != 3) scenarioError(a.line, "key-char needs C down|up");
-      ctx.pushKeyCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
+      ctx.keys().pushCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
     } else if (verb == "key-action") {
       if (a.words.size() != 3) scenarioError(a.line, "key-action needs N down|up");
-      ctx.pushActionKey(std::stoi(a.words[1]), onOff(a, 2));
+      ctx.keys().pushActionKey(std::stoi(a.words[1]), onOff(a, 2));
     } else if (verb == "key-modifier") {
       if (a.words.size() != 3) scenarioError(a.line, "key-modifier needs N down|up");
-      ctx.pushModifierKey(std::stoi(a.words[1]), onOff(a, 2));
+      ctx.keys().pushModifierKey(std::stoi(a.words[1]), onOff(a, 2));
     } else if (verb == "key-enter") {
-      ctx.pushStringTerminator();
+      ctx.keys().pushTerminator();
     } else if (verb == "key-delete") {
-      ctx.pushStringDeletion();
+      ctx.keys().pushDeletion();
     } else if (verb == "nav-key" || verb == "nav-move") {
       if (!session->navigation()) scenarioError(a.line, verb + " needs the navigation directive");
       if (verb == "nav-key") {
         if (a.words.size() != 3) scenarioError(a.line, "nav-key needs N down|up");
-        ctx.setKey(std::stoi(a.words[1]), onOff(a, 2));
+        ctx.keys().setKey(std::stoi(a.words[1]), onOff(a, 2));
       } else {
         const auto v = numbers(a, 3);
         session->navigation()->setMove(static_cast<float>(v[0]), static_cast<float>(v[1]),

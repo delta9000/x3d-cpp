@@ -137,7 +137,7 @@ TEST_CASE("navigation: FLY forward key and drag, speed-scaled") {
   SFVec3f p0 = camPos(w->ctx);
 
   // Hold the forward key (NavigationSystem maps a fixed forward code).
-  w->ctx.setKey(NavigationSystem::kKeyForward, true);
+  w->ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   w->ctx.tick(0.0);    // establish dt baseline
   w->ctx.tick(1.0);    // 1 second elapsed -> move speed*dt = 2 units forward
   SFVec3f p1 = camPos(w->ctx);
@@ -163,7 +163,7 @@ TEST_CASE("navigation: FLY forward key and drag, speed-scaled") {
   auto w2 = makeWorld({"FLY"}, {0,0,10});
   navOf(w2->ctx)->setSpeed(0.0f);
   SFVec3f q0 = camPos(w2->ctx);
-  w2->ctx.setKey(NavigationSystem::kKeyForward, true);
+  w2->ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   w2->ctx.tick(0.0);
   w2->ctx.tick(1.0);
   SFVec3f q1 = camPos(w2->ctx);
@@ -232,7 +232,7 @@ TEST_CASE("navigation: NONE is inert") {
   w->ctx.setPointer(Ray{{0.5f,0.5f,10},{0,0,-1}});
   w->ctx.setPointerScreen(0.5f, 0.5f); // mirror nav drag onto the screen pointer
   w->ctx.tick(0.016);
-  w->ctx.setKey(NavigationSystem::kKeyForward, true);
+  w->ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   w->ctx.tick(1.0);
   CHECK_MESSAGE((dist(p0, camPos(w->ctx)) < 1e-5f), ("none: effective camera unchanged"));
   CHECK_MESSAGE((dist(f0, camFwd(w->ctx)) < 1e-5f), ("none: view direction unchanged"));
@@ -498,11 +498,11 @@ TEST_CASE("GeoViewpoint navigation speed follows elevation and speedFactor") {
   ctx.addSystem(navigation);
   ctx.tick(0.0);
   SFVec3f before = ctx.cameraWorldPosition();
-  ctx.setKey(NavigationSystem::kKeyForward, true);
+  ctx.keys().setKey(NavigationSystem::kKeyForward, true);
   ctx.tick(1.0);
   SFVec3f after = ctx.cameraWorldPosition();
   CHECK(dist(before, after) == doctest::Approx(20.0f).epsilon(0.02));
-  ctx.setKey(NavigationSystem::kKeyForward, false);
+  ctx.keys().setKey(NavigationSystem::kKeyForward, false);
 
   navigation->setMove(0, 0, 1);
   ctx.tick(2.0);

@@ -42,7 +42,7 @@ responsibilities:
 | `runtime/events/X3DTimeDependentSystem.hpp`, `runtime/events/X3DTimeDependentSystem.cpp` | Reusable base for time-dependent nodes: the full ISO clock state machine (activation/pause/deactivation/elapsed-time/cycle-index). `TimeSensorSystem` extends it. |
 | `runtime/events/TimeSensorSystem.hpp` | `TimeSensor` driver: guards `attach` to `TimeSensor*`, reads `enabled`/`loop`/`cycleInterval`, and implements `emitCycleOutputs` (→ `fraction_changed`, `time`) and `emitCycleTime` (→ `cycleTime`). |
 | `runtime/events/PointingSensorSystem.cpp` | Resolves enabled touch and drag sensors from the pick path, manages the grab and emits sensor events. |
-| `runtime/events/KeyDeviceSensorSystem.hpp` | Key-device sensor driver: `KeySensor` (§21.4.1) + `StringSensor` (§21.4.2). Drains `ctx.keyState().events` on each tick and emits spec-mandated outputs to every enrolled enabled sensor. |
+| `runtime/events/KeyDeviceSensorSystem.hpp` | Key-device sensor driver: `KeySensor` (§21.4.1) + `StringSensor` (§21.4.2). Drains `ctx.keys().events` on each tick and emits spec-mandated outputs to every enrolled enabled sensor. |
 | `runtime/events/PickSensorSystem.cpp` | §38 pick sensors: Line, Point, Primitive and Volume pick sensors tested against their `pickTarget` shapes each tick, with PickableGroup and layer filtering. See [Pick sensors](system-picksensor.md). |
 | `runtime/scene/ViewDependentSystem.cpp` | View-dependent sensor driver: `ProximitySensor` (viewer-in-box) + `VisibilitySensor` (sensor box vs. [viewing volumes](system-viewdependent.md#multiple-views)) + `TransformSensor` (targetObject-AABB-in-sensor-box) enter/exit. Also drives LOD level selection and gates all three sensor types to the active transformation hierarchy (ADR-0034: a non-selected `Switch` child / inactive `LOD` level counts as removed). Runs in `update(now, ctx)` using the camera pose and per-path transforms from `ctx.sceneRoots()`; TransformSensor also uses `ctx.worldTransformAny(...)`. |
 
@@ -109,9 +109,9 @@ go through the cascade seam.
   ticks via `ctx.setPointer*`. The `revision` counter lets the system skip ticks
   where the pointer state has not changed (§20.4.4).
 
-- `ctx.keyState().events` — `KeyDeviceSensorSystem` drains the discrete
-  `KeyEvent` queue (filled via `ctx.pushKeyCharacter`, `ctx.pushActionKey`, etc.)
-  and calls `ctx.clearKeyEvents()` after processing. `NavigationSystem` reads the
+- `ctx.keys().events` — `KeyDeviceSensorSystem` drains the discrete
+  `KeyEvent` queue (filled via `ctx.keys().pushCharacter`, `ctx.keys().pushActionKey`, etc.)
+  and calls `ctx.keys().clearEvents()` after processing. `NavigationSystem` reads the
   separate `held` set from the same `KeyState`; the two consumers do not conflict.
 
 - `ctx.cameraWorldPosition(layer)` / `ctx.viewMatrix(layer)` — `ViewDependentSystem`

@@ -318,8 +318,8 @@ TEST_CASE("geo ownership: navigation obtains elevation from its own inverse proj
     w->session->tick(0);
   }
   const auto beforeA=a.ctx().cameraWorldPosition(), beforeB=b.ctx().cameraWorldPosition();
-  a.ctx().setKey(NavigationSystem::kKeyForward,true);
-  b.ctx().setKey(NavigationSystem::kKeyForward,true);
+  a.ctx().keys().setKey(NavigationSystem::kKeyForward,true);
+  b.ctx().keys().setKey(NavigationSystem::kKeyForward,true);
   b.session->tick(1); a.session->tick(1);
   // Both author height 30, so both travel 30/10 metres per second, despite
   // incompatible projected camera heights. This exercises inverse conversion.
