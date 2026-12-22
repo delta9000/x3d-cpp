@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-16
+updated: 2026-12-22
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -303,6 +303,9 @@ const HeadPose &headPose() const;
 // Per-viewpoint user navigation offset (§23.3.1):
 const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
 void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
+
+// The bound viewpoint, or the layer's default one outside the scene:
+X3DNode *navigationViewpoint();
 ```
 
 Pull surfaces (read after tick):

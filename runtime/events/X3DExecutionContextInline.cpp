@@ -137,7 +137,7 @@ bool X3DExecutionContext::appendInlineTrees(Scene &scene, std::vector<InlineMoun
 
 void X3DExecutionContext::finishInlineEdit(const Scene &scene) {
   state_->pick_.refreshInlineScenes(scene);
-  state_->vpWorldValid_ = false;
+  state_->viewpointFrame_.invalidate();
   markSceneTopologyChanged();
   layersTopology_ = sceneTopologyRevision_;
 }
@@ -257,7 +257,7 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   tree.reusable = true;
   indexSceneTree(scene, tree);
   state_->pick_.build(scene);
-  state_->vpWorldValid_ = false;
+  state_->viewpointFrame_.invalidate();
   markSceneTopologyChanged();
   layersTopology_ = sceneTopologyRevision_;
   return {};

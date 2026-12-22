@@ -54,7 +54,9 @@ std::string viewpointFragment(std::string_view url) {
 
 X3DExecutionContext::State::State(const std::shared_ptr<const geo::GeoProjection> &projection,
                                   extract::nurbs::NurbsWeightMode weightMode)
-    : transforms_(projection), pick_(projection, weightMode) {}
+    : transforms_(projection), pick_(projection, weightMode) {
+  pick_.setForcedLodLevels(&hostViews_.levels());
+}
 
 X3DExecutionContext::X3DExecutionContext()
     : geoProjection_(geo::builtinProjectionOwner()),
@@ -71,7 +73,6 @@ X3DExecutionContext::X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fiel
       authorFields_(std::move(fields)), authorOwnerFixed_(true),
       state_(std::make_unique<State>(geoProjection_, weightMode)),
       transforms_(state_->transforms_), bounds_(state_->bounds_), pick_(state_->pick_) {
-  state_->pick_.setForcedLodLevels(&state_->forcedLodLevels_);
   installFieldWriteObserver();
 }
 
@@ -138,7 +139,7 @@ bool X3DExecutionContext::callbacksIdle() const {
 
 void X3DExecutionContext::markSceneTopologyChanged() {
   ++sceneTopologyRevision_;
-  state_->discardParents();
+  state_->parents_.discard();
 }
 
 std::uint64_t X3DExecutionContext::sceneTopologyRevision() const {
@@ -155,9 +156,8 @@ void X3DExecutionContext::buildSceneGraph(Scene &scene, std::string_view worldUr
 
 std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
     Scene &scene, std::string_view worldUrl, bool forSession) {
-  state_->forcedLodLevels_.clear();
-  for (auto &view : views_) view.levels.clear();
-  protoOutputs_.clear();
+  state_->hostViews_.clearLevels();
+  state_->protoInterfaces_.clearOutputs();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   cascade_.removed_.clear();
@@ -196,13 +196,13 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
               });
           transition = restricted ? BindTransition::UrlJump : BindTransition::UrlPush;
         }
-        state_->lastVpTransition_ = transition;
+        state_->viewpointMarks_.setPendingBind(transition);
       },
       [this](const X3DNode *n) { return isStaticDescendant(n); },
       initialViewpoint.get(), ordered.empty() || !tree.bindables ? nullptr : &*tree.bindables);
   state_->bindings_.bindDefaults();
   state_->pick_.build(scene);
-  state_->vpWorldValid_ = false;
+  state_->viewpointFrame_.invalidate();
   return ordered;
 }
 
@@ -238,7 +238,7 @@ void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
   state_->bounds_.buildBounds(scene, transforms_);
   state_->layersValid_ = false;
   state_->pick_.build(scene);
-  state_->vpWorldValid_ = false;
+  state_->viewpointFrame_.invalidate();
 }
 
 namespace {
@@ -391,7 +391,7 @@ void X3DExecutionContext::attachTreeOwners(InitialTree &tree) {
 
 void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTree) {
   inlineScenes_ = scene.expandedInlineScenes;
-  state_->discardParents();
+  state_->parents_.discard();
   bool captured = false;
   std::vector<X3DNode *> refreshed;
   auto &order = initialTree ? initialTree->order : refreshed;
@@ -554,18 +554,7 @@ Mat4 X3DExecutionContext::boundViewpointWorldPose() const {
   X3DNode *vp = boundViewpoint();
   if (!vp) return Mat4::identity();
   const Mat4 pose = viewpointLocalPose(*vp);
-  // worldOf walks the scene to find the viewpoint's first path; camera
-  // queries come many times per tick (every pick, every Switch/LOD/Billboard
-  // consumer). Hold the result until one of its transform ancestors is written,
-  // the binding changes, or the topology does.
-  const std::uint64_t topology = sceneTopologyRevision();
-  if (!state_->vpWorldValid_ || state_->vpWorldNode_ != vp || state_->vpWorldTopology_ != topology) {
-    state_->vpWorld_ = pick_.worldOf(vp, &state_->vpWorldAncestors_);
-    state_->vpWorldNode_ = vp;
-    state_->vpWorldTopology_ = topology;
-    state_->vpWorldValid_ = true;
-  }
-  return state_->vpWorld_ * pose;
+  return state_->viewpointFrame_.world(vp, sceneTopologyRevision_, pick_) * pose;
 }
 
 Mat4 X3DExecutionContext::viewpointLocalPose(const X3DNode &vp) const {

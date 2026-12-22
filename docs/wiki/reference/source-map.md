@@ -50,7 +50,7 @@ The old dated specs and plans are at
 | [Geospatial](subsystems/geospatial.md) | `runtime/math/GeoProjection.hpp`, `runtime/math/GeoFrame.hpp`, `runtime/scene/GeoNodes.hpp`, `runtime/io/proj/` |
 | [system-eventutility](subsystems/system-eventutility.md) | `runtime/events/EventUtilitySystem.hpp` |
 | [system-viewdependent](subsystems/system-viewdependent.md) | `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/ViewDependentSystem.cpp`, `runtime/scene/Billboard.hpp`, `runtime/scene/LODSelection.hpp`, `runtime/extract/SceneExtractor.cpp` |
-| [system-viewpointbind](subsystems/system-viewpointbind.md) | `runtime/events/ViewpointBindSystem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/BindingStack.hpp`, `runtime/events/ViewpointOffset.hpp` |
+| [system-viewpointbind](subsystems/system-viewpointbind.md) | `runtime/events/ViewpointBindSystem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/BindingStack.hpp`, `runtime/events/ViewpointMarks.hpp`, `runtime/events/ViewpointOffset.hpp` |
 | [system-navigation](subsystems/system-navigation.md) | `runtime/events/NavigationSystem.hpp`, `runtime/events/HeadPose.hpp` |
 | [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/PointingSensorSystem.cpp`, `runtime/events/AnchorSystem.hpp`, `runtime/events/X3DSceneBridge.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
 | [system-keydevice](subsystems/system-keydevice.md) | `runtime/events/KeyDeviceSensorSystem.hpp`, `runtime/events/KeyState.hpp` |

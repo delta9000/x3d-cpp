@@ -92,12 +92,11 @@ Aabb X3DExecutionContext::worldBounds(const X3DNode *n) const {
 }
 
 const ForcedLodLevels &X3DExecutionContext::forcedLodLevels(std::optional<std::size_t> view) const {
-  if (view && *view < views_.size()) return views_[*view].levels;
-  return state_->forcedLodLevels_;
+  return state_->hostViews_.levels(view);
 }
 
-void X3DExecutionContext::publishForcedLodLevels(ForcedLodLevels levels) {
-  state_->forcedLodLevels_ = std::move(levels);
+void X3DExecutionContext::publishForcedLodLevels(ForcedLodLevels levels, std::optional<std::size_t> view) {
+  state_->hostViews_.setLevels(std::move(levels), view);
 }
 
 Mat4 X3DExecutionContext::worldOf(const X3DNode *node) const { return pick_.worldOf(node); }

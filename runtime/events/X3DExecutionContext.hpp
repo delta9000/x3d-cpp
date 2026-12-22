@@ -19,6 +19,7 @@
 #include "RenderItemRefs.hpp"
 #include "PlacementEdit.hpp"
 #include "RenderItemView.hpp"
+#include "ViewpointMarks.hpp"
 #include "ViewpointOffset.hpp"
 #include "X3DEventCascadeDecl.hpp"
 #include "X3DEventGraph.hpp"
@@ -326,7 +327,8 @@ public:
   const Scene::InlineScenes &inlineScenes() const;
   const std::unordered_map<extract::PathKey, int, extract::PathKeyHash> &forcedLodLevels(
       std::optional<std::size_t> view = std::nullopt) const;
-  void publishForcedLodLevels(std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels);
+  void publishForcedLodLevels(std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels,
+                              std::optional<std::size_t> view = std::nullopt);
   void markContentRefreshed(const X3DNode *n);
 
   /// First-path transforms. The tracked variant reads context writes since propagation.
@@ -508,6 +510,11 @@ public:
   Mat4 viewpointLocalPose(const X3DNode &vp) const;
   const ViewpointOffset &viewpointOffset(const X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
+  /// The viewpoint that navigation moves: the bound one, or else a default one
+  /// this layer keeps outside the scene, created by the first call.
+  X3DNode *navigationViewpoint();
+  /// Written and read by the bind, navigation and view-dependent systems.
+  ViewpointMarks &viewpointMarks();
 
   /// A rigid camera-to-world override persists across binds. Invalid poses leave it unchanged.
   static constexpr float kViewerPoseTolerance = 1e-3f;
@@ -524,6 +531,9 @@ public:
                       std::span<const ViewPixels> pixels = {});
   /// Null for an absent index or a matrix without a usable eye.
   const ViewEye *viewEye(std::size_t index) const;
+  std::size_t viewCount() const; ///< views in the last accepted setViews
+  /// Null for an absent index or a matrix without an inverse.
+  const extract::HostProjection *viewProjection(std::size_t index) const;
   /// Pick the navigation layer with an indexed eye. Throws if the index has no eye.
   PickResult pickForView(const Ray &worldRay, std::size_t index) const;
   /// Every hit of a ray in one layer, for the bound camera or an indexed view.
@@ -562,17 +572,6 @@ private:
   void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
   template<class, class> friend class InterpolatorSystem;
   void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
-  friend class NavigationSystem;
-  friend class ViewpointBindSystem;
-  BindTransition lastViewpointBindTransition() const;
-  void setLastViewpointBindTransition(BindTransition k);
-  void markViewpointJump();
-  bool viewpointJumped(const X3DNode *layer) const;
-  void markViewpointLanding();
-  std::uint64_t viewpointLandingRevision() const;
-  void markViewpointFramed();
-  bool viewpointFramed(const X3DNode *layer) const;
-  X3DNode *navigationViewpoint();
   const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
   Mat4 defaultNavigationPose(const X3DNode *layer) const;
 
@@ -592,17 +591,6 @@ private:
   void attachOwnedNode(X3DNode *node, AttachmentLists *lists = nullptr);
 
   struct InitialTree;
-  friend class ViewDependentSystem;
-  struct IndexedView {
-    std::optional<ViewEye> eye;
-    Mat4 clip;
-    ViewPixels pixels{};
-    std::optional<extract::HostProjection> projection;
-    std::unordered_map<extract::PathKey, int, extract::PathKeyHash> levels;
-  };
-  friend class NavigationSystem;
-  std::vector<IndexedView> views_;
-  mutable bool warnedMissingVolumes_ = false;
   friend class InlineRuntimeSystem;
   // What one write changed. The scene graph fills all but `replaced`.
   struct ChildEdit {
@@ -656,10 +644,8 @@ private:
 
   void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
                       const FieldWriteEffects *effects = nullptr);
-  bool hasFieldListeners() const;
   void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
-  std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
   void classifyDirty(const FieldAddress &a, ChildEdit *edit,
                      const FieldWriteEffects *prepared);
   void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
@@ -667,7 +653,6 @@ private:
   bool applyDeferredEdits(ChildEdit &edit);
   template <class F> void forEachReferencedNode(const X3DNode &node, F &&visit) const;
   bool indexParents(const std::vector<const X3DNode *> &dropped);
-  void forgetParents(const NodeSet &removed);
   NodeSet unreachableBelow(ChildEdit &edit) const;
   void endSceneNodes(const NodeSet &removed, const NodeRefs &refs);
   void releaseSceneNodes(const NodeSet &removed, const NodeRefs &refs);
@@ -705,16 +690,6 @@ private:
   std::uint64_t previousDirtyGeneration_ = 0;
   bool ticking_ = false; // reentrancy guard for tick()
 
-  // Shared with buildFrom in X3DSceneBridge.cpp.
-  struct ProtoOutput {
-    X3DFieldType type;
-    std::vector<FieldAddress> sources;
-    std::optional<double> time;
-    std::any value;
-  };
-  std::unordered_map<FieldAddress, ProtoInterfaceField> protoInterfaces_;
-  std::unordered_map<FieldAddress, ProtoOutput> protoOutputs_;
-  std::unordered_map<FieldAddress, std::vector<FieldAddress>> protoOutputsBySource_;
   mutable std::uint64_t layersTopology_ = 0;
 
   struct State;

@@ -292,25 +292,18 @@ void X3DExecutionContext::postInterpolatorOutput(X3DNode *node, const EventCasca
                                  EventCascade::Origin::Output, value);
 }
 
-bool X3DExecutionContext::hasFieldListeners() const {
-  return !state_->fieldWriteListeners_->empty() || !state_->nodeFieldWriteListeners_->empty() ||
-         !state_->fieldObservers_->empty() || !protoOutputsBySource_.empty();
-}
-
 // Only the first arrival at a known generated slot is eligible. A filter
 // or tap gets the ordinary boxed delivery, including its pre-admission
 // side effects. Recheck on every pop: callbacks can install either one.
 std::size_t EventCascade::processAnimation() {
   std::size_t produced = 0;
   X3DNode *lastMarked = nullptr;
-  const auto &state = *context_->state_;
+  const auto &listeners = context_->state_->fieldListeners_;
   // A scene can have thousands of Appearance listeners and no subscribers
   // to animation writes. Check after the handler, which may register one.
   const auto observed = [&](std::size_t index, X3DNode *node) {
-    return !state.fieldWriteListeners_->empty() || !state.fieldObservers_->empty() ||
-           !context_->protoOutputsBySource_.empty() ||
-           (!state.nodeFieldWriteListeners_->empty() &&
-            endpoints_.listens(index, state.nextListenerId_, *state.nodeFieldWriteListeners_, node));
+    return listeners.hasSceneWide() || context_->state_->protoInterfaces_.hasSources() ||
+           (listeners.hasNodes() && endpoints_.listens(index, listeners.generation(), listeners, node));
   };
   while (!pending_.empty()) {
     const auto &d = pending_.front();
@@ -381,7 +374,7 @@ std::size_t EventCascade::processAnimation() {
     // Consecutive clock outputs (or transform writes) mark the same
     // dirty bit. Only reuse a mark across plain setters with no observers.
     if (n != lastMarked) {
-      if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->state_->vpWorldValid_)) {
+      if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->state_->viewpointFrame_.valid())) {
         context_->dirty_.markDirty(n, flags);
         lastMarked = n;
       } else {
