@@ -230,7 +230,7 @@ TEST_CASE("collision index matches a walk of the scene through edits") {
     }
     hits += world.hits;
   }
-  CHECK(hits > 3000);
+  CHECK(hits > 2000);
 }
 
 TEST_CASE("collision index keeps to one layer") {

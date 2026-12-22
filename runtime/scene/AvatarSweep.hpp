@@ -8,6 +8,7 @@
 namespace x3d::runtime {
 struct Aabb;
 struct Mat4;
+class PickMesh;
 namespace extract { struct MeshData; }
 
 /// The lower body in WALK ignores surfaces at or below its climbable step.
@@ -36,6 +37,9 @@ Aabb avatarReach(const AvatarSweep &sweep);
 bool avatarMayReach(const AvatarSweep &sweep, const Aabb &worldBounds);
 std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep,
                                             const extract::MeshData &mesh, const Mat4 &world);
+/// The same, testing only the triangles near the avatar's way.
+std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep, const PickMesh &mesh,
+                                            const Mat4 &world);
 std::optional<AvatarSurfaceHit> sweepAvatarBounds(const AvatarSweep &sweep,
                                                   const Aabb &bounds, const Mat4 &world);
 

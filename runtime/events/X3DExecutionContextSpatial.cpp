@@ -111,6 +111,7 @@ std::shared_ptr<const extract::MeshData> X3DExecutionContext::particlePickMesh(c
 }
 
 void X3DExecutionContext::setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper) {
+  state_->pick_.setFontMetrics(metrics, shaper);
   state_->bounds_.setFontMetrics(std::move(metrics), std::move(shaper));
 }
 

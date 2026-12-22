@@ -15,9 +15,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   geometry in place of walking the scene. In that scene a check takes under
   5 µs, down from 14 ms; the first check after the hierarchy changes takes
   about 20 ms.
+- Picking and avatar collision search boxes over a mesh's triangles in place of
+  testing each one. Over a 1000 by 1000 ElevationGrid a downward pick takes
+  about 4 µs and a WALK step about 10 µs, down from 360 ms for the step. The
+  first pick after the grid changes tessellates it, in about 240 ms.
 
 ### Fixed
 
+- A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
+  GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
+  Text and filled 2D geometry. They met its bounding box, so a pointer above a
+  slope hit the air at the height of the summit, and the avatar sank into the
+  slope. These hits now carry a surface normal, texture coordinate and triangle.
+- Text bounds in a session follow `meshOptions.fontMetrics` when no
+  `fontShaper` is set.
+- Writing one geometry node no longer drops the cached pick mesh of the others.
 - Dragging or picking a small Sphere, Cone, Cylinder, CylinderSensor or
   SphereSensor far from the viewer uses the exact surface point: the
   intersection no longer loses the radius to single-precision rounding.

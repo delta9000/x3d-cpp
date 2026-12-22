@@ -5,6 +5,7 @@
 #define X3D_RUNTIME_COLLISION_INDEX_HPP
 
 #include "BoxTree.hpp"
+#include "FontMetrics.hpp"
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItemRefs.hpp"
@@ -65,6 +66,18 @@ public:
 
   static bool isLineOrPointGeometry(const std::string &type);
 
+  /// Everything a geometry node reads its shape from: itself, its coordinates,
+  /// contours, control curves, font style. `complete` is false when there are
+  /// too many to list.
+  static std::vector<const x3d::nodes::X3DNode *> geometrySources(
+      const x3d::nodes::X3DNode &geometry, const Scene::InlineScenes &inlines, bool &complete);
+
+  /// Does a write to this node change only the geometry that has it as a source?
+  static bool changesOnlyReaders(const x3d::nodes::X3DNode *written);
+
+  /// The glyphs that size Text.
+  void setFontMetrics(extract::FontMetrics metrics, extract::FontShaper shaper);
+
 private:
   struct Build;
   void drop();
@@ -73,6 +86,8 @@ private:
   void indexSources(const x3d::nodes::X3DNode *geometry, const Scene::InlineScenes &inlines);
   Aabb worldBox(const X3DNode &placed, const Mat4 &world, const geo::GeoProjection &projection) const;
 
+  extract::FontMetrics fontMetrics_;
+  extract::FontShaper fontShaper_;
   std::vector<Entry> entries_;
   BoxTree tree_;
   using Range = std::pair<std::size_t, std::size_t>;

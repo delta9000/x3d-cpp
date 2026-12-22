@@ -143,6 +143,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/CollisionIndex.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/GeometryBounds.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickMesh.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/SceneEdge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PlacementTraversal.cpp"

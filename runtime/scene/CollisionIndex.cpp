@@ -64,12 +64,22 @@ bool CollisionIndex::isLineOrPointGeometry(const std::string &t) {
          t == "Polypoint2D" || t == "Arc2D" || t == "Circle2D" || t == "NurbsCurve";
 }
 
+// A GeoOrigin moves frames as well as points. Any other node that is not a
+// geometry source was named by a host, for changes only it knows.
+bool CollisionIndex::changesOnlyReaders(const X3DNode *node) {
+  const auto kind = nodeKind(node);
+  return !(kind & kKindGeoOrigin) && (kind & (kKindPickMeshSource | kKindParticleSystem));
+}
+
+void CollisionIndex::setFontMetrics(extract::FontMetrics metrics, extract::FontShaper shaper) {
+  fontMetrics_ = std::move(metrics);
+  fontShaper_ = std::move(shaper);
+  clear();
+}
+
 void CollisionIndex::geometryWritten(const X3DNode *node) {
   if (!built_ || !complete_) return;
-  // A GeoOrigin moves frames as well as points. Any other node that is not a
-  // geometry source was named by a host, for changes only it knows.
-  const auto kind = nodeKind(node);
-  if (kind & kKindGeoOrigin || !(kind & (kKindPickMeshSource | kKindParticleSystem))) return clear();
+  if (!changesOnlyReaders(node)) return clear();
   const auto readers = readers_.find(node);
   if (readers == readers_.end()) return;
   if (written_.size() + readers->second.size() > kMaxWritten) return clear();
@@ -176,7 +186,7 @@ Aabb CollisionIndex::worldBox(const X3DNode &placed, const Mat4 &world,
                               const geo::GeoProjection &projection) const {
   const X3DNode *geometry = collidingGeometry(placed);
   if (!geometry || geometry == &placed || untracked_.contains(geometry)) return everywhere();
-  const Aabb local = localGeometryBounds(geometry, projection);
+  const Aabb local = localGeometryBounds(geometry, projection, fontMetrics_, fontShaper_);
   if (local.empty) return everywhere();
   const Aabb box = padded(padded(local).transformed(world));
   for (const float v : {box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z})
@@ -224,10 +234,10 @@ void CollisionIndex::enumerate(const X3DNode *node, const Mat4 &world, Build &bu
   path.pop_back();
 }
 
-// Everything a geometry node reads its shape from: itself, its coordinates,
-// contours, control curves, font style.
-void CollisionIndex::indexSources(const X3DNode *geometry, const Scene::InlineScenes &inlines) {
-  std::vector<const X3DNode *> sources{geometry};
+std::vector<const X3DNode *> CollisionIndex::geometrySources(const X3DNode &geometry,
+                                                             const Scene::InlineScenes &inlines,
+                                                             bool &complete) {
+  std::vector<const X3DNode *> sources{&geometry};
   for (std::size_t i = 0; i < sources.size() && sources.size() < kMaxSources; ++i)
     forEachSceneChild(inlines, *sources[i],
                       [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
@@ -235,8 +245,15 @@ void CollisionIndex::indexSources(const X3DNode *geometry, const Scene::InlineSc
           std::find(sources.begin(), sources.end(), child.get()) == sources.end())
         sources.push_back(child.get());
     });
-  if (sources.size() == kMaxSources) untracked_.insert(geometry);
-  for (const X3DNode *source : sources) readers_[source].push_back(geometry);
+  complete = sources.size() < kMaxSources;
+  return sources;
+}
+
+void CollisionIndex::indexSources(const X3DNode *geometry, const Scene::InlineScenes &inlines) {
+  bool complete = true;
+  for (const X3DNode *source : geometrySources(*geometry, inlines, complete))
+    readers_[source].push_back(geometry);
+  if (!complete) untracked_.insert(geometry);
 }
 
 bool CollisionIndex::onCollisionPath(const extract::PathKey &path, std::vector<X3DNode *> &groups) {

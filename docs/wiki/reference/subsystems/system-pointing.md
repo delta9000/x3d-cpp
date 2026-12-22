@@ -248,8 +248,14 @@ leave `triangleIndex` at `UINT32_MAX` and the weights at zero.
 `ctx.worldOf(node)` (delegating to `PickSystem::worldOf`) retrieves the accumulated world matrix of a node's first placement. `ctx.worldOf(node, path)` gives the frame of the placement the path runs through; the system uses it to transform hit point and normal into the sensor's local frame for `hitPoint_changed` / `hitNormal_changed` emission.
 
 The private narrow phase returns an optional hit with distance, normal, and
-texture coordinates. A miss returns an empty optional. The AABB fallback reuses
-the geometry bound for both intersection and the proxy normal.
+texture coordinates. A miss returns an empty optional.
+
+| Geometry | What the ray meets |
+|---|---|
+| Sphere, Cone, Cylinder, Box | The analytic surface |
+| Every other surface | Its triangles, as `buildLocalMesh` tessellates them. A session's Text uses the host's `fontMetrics` and `fontShaper`: one quad per glyph |
+| Volume data nodes | The box of `dimensions` |
+| Line and point geometry, and geometry with no mesh (an external type, a grid over `maxMeshVertices`) | The local bounding box, with a normal from the box face and texture coordinate (0, 0) |
 
 An X3D 4.1 GaussianSplats node is a placement of its own (no Shape). It is hit
 at the nearest entry into a splat's one-sigma ellipsoid, with no texture
@@ -271,7 +277,8 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 - refit from `TransformSystem::cachedLocal()` when the transform revision changes. Within one refit, consecutive placements reuse accumulated world matrices up to their last common ancestor. A shared node below different parents still gets a separate world matrix for each path. Only the placements under a transform in `TransformSystem::movedNodes()` or with a box in `BoundsSystem::changedBounds()` are refit; if either log no longer reaches back to the last pick, every placement is. The refit selects the two extreme corners for each output axis by coefficient sign and falls back to checking all eight corners for non-finite results.
 - When only `BoundsSystem::revision()` changes, the changed boxes are refreshed using the existing world matrices.
 - For an uncached convex IndexedFaceSet with Coordinate triples, triangle faces and no texCoord, `pickTriangleList` tests source faces in blocks of 64. A ray missing a block’s box skips its triangles. Ineligible meshes use the general tessellator.
-- Tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry, geometric-property, trim contour, control curve, rational texture coordinate, font style or GaussianSplats or GeoOrigin node, on `markBoundsChanged` and node removal (`PickSystem::invalidateMeshes()`, called by the context), or on a re-enumeration. A bounds change alone keeps them, so moving one object does not re-tessellate the others;
+- Tessellated meshes for the narrow phase are cached per geometry node as a `PickMesh`. A write to a geometry node, or to a node it reads (coordinates, contours, control curves, font style), drops that geometry's mesh and no other. A GeoOrigin write, node removal, a re-enumeration and `markBoundsChanged` on a node that is no geometry source drop them all (`PickSystem::invalidateMeshes()`, called by the context). A bounds change alone keeps them, so moving one object does not re-tessellate the others;
+- A `PickMesh` holds a box for every 8 consecutive triangles and a hierarchy of boxes over those, 4 to 1. A ray, or the avatar sweep, tests the triangles whose boxes it reaches. The boxes take one pass to build, in index order, so they suit the output of a tessellator; triangles in random order are nearly all tested;
 - A placement whose box changes leaves the tree and is tested on its own. The tree is built again, over every placement, once those tests have cost about as much as a build. A scene pays per pick for the objects that move, and what they do never slows the search through the ones at rest;
 - Billboard-affected placements are view-dependent and therefore never cached: they stay out of the tree, and their world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
