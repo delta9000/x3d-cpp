@@ -91,10 +91,10 @@ function of *(geometry content, TextureTransform params)*, not of geometry alone
 one geometry `USE`'d under two different `TextureTransform`s legitimately yields
 two different meshes.
 
-So there are two caches:
+So there are two caches, both in `MeshCache` (`runtime/extract/scene_extractor/MeshCache.hpp`):
 
-* `rawMeshCache_` — keyed by geometry node; the pre-bake build.
-* `bakedMeshCache_` — keyed by *(geometry node, serialized params)*; only ever
+* `raw_` — keyed by geometry node; the pre-bake build.
+* `baked_` — keyed by *(geometry node, serialized params)*; only ever
   populated when a `TextureTransform` is actually authored. The common
   untransformed case returns the raw mesh directly and allocates nothing extra,
   because `applyTextureTransformsToMesh()` is a documented no-op on an empty

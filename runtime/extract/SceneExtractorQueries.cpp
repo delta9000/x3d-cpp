@@ -23,7 +23,6 @@
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
 #include <algorithm>
-#include <cstring>
 
 namespace x3d::runtime::extract {
 
@@ -177,22 +176,6 @@ std::optional<TextureResolveStatus> SceneExtractor::probeTextureDecode(
   return impl.textures_.probe(ref, url);
 }
 
-// A smooth mesh can use the same source-order pass as authored skin normals.
-// Reject splits (including signed zeros) and coordinates outside the binding.
-static std::vector<SFVec3f> gatherSkinNormals(const MeshData &mesh, std::size_t count) {
-  std::vector<SFVec3f> normals(count);
-  std::vector<bool> seen(count);
-  for (std::size_t i = 0; i < mesh.normals.size(); ++i) {
-    const auto coord = mesh.sourceCoordIndex[i];
-    if (coord >= count) return {};
-    if (seen[coord] && std::memcmp(&normals[coord], &mesh.normals[i], sizeof(SFVec3f)) != 0)
-      return {};
-    normals[coord] = mesh.normals[i];
-    seen[coord] = true;
-  }
-  return normals;
-}
-
 // Which normals a skin item deforms (ADR-0055). `sourceNormals` names one
 // normal per binding source when every corner of a source shares it, so the
 // CPU path skins sources and gathers; otherwise each corner is skinned.
@@ -216,13 +199,8 @@ SceneExtractor::SkinNormals SceneExtractor::skinNormalsOf(const RenderItem &rec)
     if (result.authored) {
       if (binding.bindNormals.size() == count && mesh.sourceNormalIndex == mesh.sourceCoordIndex)
         result.sourceNormals = &binding.bindNormals;
-    } else if (auto raw = impl_->rawMeshCache_.find(rec.geometry.node);
-               raw != impl_->rawMeshCache_.end() && raw->second.mesh == rec.mesh) {
-      // Derived only from this immutable mesh. Eviction drops both together.
-      auto &cached = raw->second.skinNormals;
-      if (!cached)
-        cached = std::make_shared<const std::vector<SFVec3f>>(gatherSkinNormals(mesh, count));
-      if (cached->size() == count) result.sourceNormals = cached.get();
+    } else {
+      result.sourceNormals = impl_->meshes_.skinNormals(rec.geometry.node, rec.mesh, count);
     }
   }
   return result;

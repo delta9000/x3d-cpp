@@ -1,0 +1,151 @@
+// Meshes built from geometry nodes, shared by every placement that agrees on
+// the geometry and its texture transform (ADR-0045).
+#ifndef X3D_RUNTIME_EXTRACT_MESH_CACHE_HPP
+#define X3D_RUNTIME_EXTRACT_MESH_CACHE_HPP
+
+#include "MeshBuilder.hpp"
+#include "RenderItemRefs.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace x3d::runtime::extract {
+
+struct TextureCoordinateBake;
+
+/// The finished copy of a raw mesh that every USE shares. The raw mesh keeps
+/// its identity for versions and texture bakes. An unfinished one is private
+/// to the extractor until its first publication.
+class MeshPublication {
+public:
+  MeshPublication() = default;
+  /// `pending` still needs default UVs and normals smoothed at `crease`.
+  MeshPublication(std::shared_ptr<MeshData> pending, float crease)
+    : pending_(std::move(pending)), crease_(crease) {}
+
+  const MeshRef &published() const { return published_; }
+  bool pending() const { return pending_ != nullptr; }
+  /// Publish on the first call: finish the pending mesh, else copy `raw`.
+  const MeshRef &finish(const MeshRef &raw);
+
+private:
+  MeshRef published_;
+  std::shared_ptr<MeshData> pending_;
+  float crease_ = 0.0f;
+};
+
+/// Entries stay until clear() or evict(), so a full walk rebuilds every mesh and
+/// a delta rebuilds only the geometry that changed.
+class MeshCache {
+public:
+  struct Entry {
+    MeshRef mesh = emptyMeshRef();
+    bool recognized = false;
+    bool pendingGlyphs = false;
+    std::shared_ptr<MeshPublication> publication{};
+    // Generated bind normals by source coordinate, or empty for a split mesh.
+    std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
+  };
+
+  struct BuildInputs {
+    const MeshBuildOptions &options;
+    const geo::GeoProjection &projection;
+    /// Each NURBS surface held by a NurbsSet, and that set.
+    const std::unordered_map<const X3DNode *, const X3DNode *> &nurbsSets;
+  };
+
+  /// Meshes that equal geometry shares within one snapshot walk.
+  class SnapshotMemo {
+  public:
+    // Only these exact generated types have all their mesh inputs in the key.
+    // The snapshot uses the same tessellation options and vertex cap throughout.
+    // Use float bits so signed zeros keep their original mesh representation.
+    using Key = std::array<std::uint32_t, 5>;
+    static std::optional<Key> keyOf(const X3DNode &node);
+
+  private:
+    friend class MeshCache;
+    static constexpr std::size_t maxPrimitives = 256;
+    std::map<Key, Entry> primitives_;
+    // Meshes by geometry content (GeometryContent.hpp). `node` is the first
+    // geometry built with that content, compared field by field on a hash hit.
+    struct Built {
+      const X3DNode *node;
+      Entry entry;
+    };
+    std::unordered_multimap<std::size_t, Built> contents_;
+  };
+
+  /// The mesh of `geom` before texture transforms, built on first use. `owner`
+  /// is the HAnimSegment or HAnimSite whose displacers deform it, or null; each
+  /// owner gets its own mesh. The reference is valid until evict() or clear().
+  const Entry &raw(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
+                   SnapshotMemo *memo);
+  /// `raw` with `plan` baked into its texture coordinates; `raw` for no plan.
+  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan);
+
+  /// Swap a raw mesh of `geom` for its published copy. Before the first
+  /// publication, leave it and return the slot that will finish it.
+  std::shared_ptr<MeshPublication> publish(const X3DNode *geom, MeshRef &mesh) const;
+  /// One generated bind normal per source coordinate of the raw mesh of `geom`.
+  /// Null when `mesh` is another mesh or its normals split a source.
+  const std::vector<SFVec3f> *skinNormals(const X3DNode *geom, const MeshRef &mesh,
+                                          std::size_t sources);
+
+  void evict(const X3DNode *geom);
+  void clear();
+
+  bool contains(const X3DNode *geom) const { return raw_.count(geom) != 0; }
+  template <class Visit> void forEachGeometry(Visit visit) const {
+    for (const auto &entry : raw_) visit(entry.first);
+  }
+  template <class Visit> void forEachDisplaced(Visit visit) const {
+    for (const auto &entry : displaced_) visit(entry.first.first, entry.first.second);
+  }
+
+  /// The atlas was repacked: later Text builds carry its new revision.
+  void invalidateGlyphs(GlyphAtlasId atlas);
+  bool hasInvalidatedGlyphs() const { return !invalidatedAtlases_.empty(); }
+  /// Visit each cached Text that uses an invalidated atlas, then forget the
+  /// invalidations. `visit` must not evict.
+  template <class Visit> void takeInvalidatedText(Visit visit) {
+    if (invalidatedAtlases_.empty()) return;
+    for (const auto &[geom, atlases] : glyphAtlases_)
+      for (const GlyphAtlasId atlas : atlases)
+        if (invalidatedAtlases_.count(atlas)) {
+          visit(geom);
+          break;
+        }
+    invalidatedAtlases_.clear();
+  }
+
+private:
+  Entry build(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
+              bool deferNormals);
+
+  std::unordered_map<const X3DNode *, Entry> raw_;
+  std::map<std::pair<const X3DNode *, const X3DNode *>, Entry> displaced_; // (geometry, owner)
+  // A bake depends on the raw mesh as well as the plan, since displaced
+  // variants of one geometry differ. Raw entries keep the pointer keys alive.
+  using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, MeshRef>>;
+  std::unordered_map<const X3DNode *, BakedVariants> baked_;
+
+  // Each Text's Ready atlases, including empty meshes suppressed by
+  // conflicting atlas IDs.
+  std::unordered_map<const X3DNode *, std::unordered_set<GlyphAtlasId>> glyphAtlases_;
+  std::unordered_map<GlyphAtlasId, std::uint64_t> atlasRevisions_;
+  std::unordered_set<GlyphAtlasId> invalidatedAtlases_;
+};
+
+} // namespace x3d::runtime::extract
+
+#endif

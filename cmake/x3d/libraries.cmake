@@ -80,6 +80,7 @@ set(_x3d_scene_extractor_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GeometryContent.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBoxes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementVisibility.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshCache.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PublishedViewState.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneTextures.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SkinBindings.cpp"

@@ -9,6 +9,7 @@
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "MeshBoxes.hpp"
+#include "MeshCache.hpp"
 #include "PlacementTraversal.hpp"
 #include "PlacementVisibility.hpp"
 #include "PublishedViewState.hpp"
@@ -22,7 +23,6 @@
 #include "x3d/nodes/NurbsCurve.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -33,7 +33,6 @@ namespace x3d::nodes { class Transform; }
 
 namespace x3d::runtime::extract {
 
-struct TextureCoordinateBake;
 class LocalFogSystem;
 
 struct SceneExtractor::Impl {
@@ -451,47 +450,12 @@ struct SceneExtractor::Impl {
   void collectMaterialSubtree(const X3DNode *n, RenderItemId id,
                               std::unordered_set<const X3DNode *> &seen);
 
-  // ADR-0045: content-keyed mesh cache — the SDK side of
-  // upload-once/instance-N.
-  //
-  // GeomId already told the consumer which placements share content; the walk
-  // ignored its own key and re-tessellated per placement, retaining N copies.
-  // These two caches make the identity structural: one build and one allocation
-  // per distinct (geometry content [, TextureTransform params]).
-  //
-  // LIFETIME: both are cleared by fullSnapshot() — a fresh full walk must
-  // re-read current field state, which is what makes a rebuild authoritative.
-  // Within one snapshot, and across the delta()s that follow it, an entry is
-  // only evicted when that geometry's content actually changes
-  // (evictMeshCache).
-  struct MeshPublication;
-  struct RawMeshEntry {
-    MeshRef mesh = emptyMeshRef();
-    bool recognized = false; // Cached alongside the mesh.
-    bool pendingGlyphs = false;
-    // All USEs share the first copy or generation of normals and default UVs.
-    std::shared_ptr<MeshPublication> publication{};
-    // Generated bind normals by source coordinate, or empty for a split mesh.
-    mutable std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
-  };
-
+  // Work that repeats within one snapshot walk.
   struct SnapshotMemo {
-    // Only these exact generated types have all their mesh inputs in the key.
-    // The snapshot uses the same tessellation options and vertex cap throughout.
-    // Use float bits so signed zeros keep their original mesh representation.
-    using Key = std::array<std::uint32_t, 5>;
-    static constexpr std::size_t maxEntries = 256;
-    std::map<Key, RawMeshEntry> primitives;
-    // Meshes by geometry content (GeometryContent.hpp). `node` is the first
-    // geometry built with that content, compared field by field on a hash hit.
-    struct Built {
-      const X3DNode *node;
-      RawMeshEntry entry;
-    };
-    std::unordered_multimap<std::size_t, Built> contents;
+    static constexpr std::size_t maxMaterials = 256;
+    MeshCache::SnapshotMemo meshes;
     std::map<std::pair<const X3DNode *, const X3DNode *>, MaterialDesc> materials;
 
-    static std::optional<Key> keyOf(const X3DNode &node);
     MaterialDesc baseMaterial(const X3DNode *appearance, const X3DNode *geometry);
   };
 
@@ -540,41 +504,15 @@ struct SceneExtractor::Impl {
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
 
-  // Record each Text's Ready atlas dependencies, including empty meshes
-  // suppressed by conflicting atlas IDs.
-  std::unordered_map<const X3DNode *, std::unordered_set<GlyphAtlasId>> glyphAtlasDeps_;
-  std::unordered_map<GlyphAtlasId, std::uint64_t> glyphAtlasRevisions_;
-  std::unordered_set<GlyphAtlasId> invalidatedGlyphAtlases_;
+  MeshCache meshes_;
 
-  // Raw (pre-TextureTransform) build, keyed by geometry node.
-  std::unordered_map<const X3DNode *, RawMeshEntry> rawMeshCache_;
-  // Displaced Segment and Site meshes, keyed by (geometry, Segment or Site).
-  std::map<std::pair<const X3DNode *, const X3DNode *>, RawMeshEntry> displacedMeshCache_;
-  // TextureTransform baking depends on the raw payload as well as parameters:
-  // one geometry can have different HAnimSegment/HAnimSite displacement variants. Keep
-  // each raw variant's bake namespace distinct and evict them together by owner.
-  using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, MeshRef>>;
-  std::unordered_map<const X3DNode *, BakedVariants> bakedMeshCache_;
-
-  // Serialize a params list into a cache key. Field-by-field (not a memcpy of the
-  // struct) — TextureTransform2DParams has padding after `hasMatrix`, and hashing
-  // indeterminate padding bytes would make cache hits nondeterministic.
-  static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan);
-
-  // The one place buildLocalMesh() is called. `recognized` may be null.
-  // `segment` is the HAnimSegment or HAnimSite whose displacers deform this
-  // geometry (see displacingCoordOwner), or null. Displaced builds are cached
-  // per (geometry, owner), so one geometry under two owners gets each one's result;
-  // every other build stays shared per geometry (ADR-0045).
+  // MeshCache::raw(), noting geometry that is dropped for its size or still
+  // waits for glyphs. `recognized` may be null.
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr, SnapshotMemo *memo = nullptr);
 
-  // Share baked streams for placements with the same raw mesh and bake plan.
-  MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
-                    const std::vector<TextureCoordinateBake> &plan);
-
-  // Drop every cached mesh derived from `geom` (the raw build + all its baked
-  // variants) so the next lookup rebuilds from current field state.
+  // Drop every cached mesh derived from `geom` so that the next lookup
+  // rebuilds from current field state.
   void evictMeshCache(const X3DNode *geom);
 
   const X3DExecutionContext &ctx_;
