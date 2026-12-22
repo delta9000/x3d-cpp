@@ -592,7 +592,7 @@ std::optional<TextureResolveStatus> SceneExtractor::probeTextureDecode(
   ref.sourceNode = texture;
   const bool volume = dynamic_cast<const x3d::nodes::ImageTexture3D *>(texture.get()) != nullptr;
   if (volume) ref.source = TextureRef::Source::Tex3D;
-  impl.setTextureBase(ref);
+  impl.baseUrls_.assign(ref, impl.scene_);
   const auto usable = [&](const TexturePixelResult &r) {
     return r.ready() && (!volume || (r.pixels && detail_texture3d::isDecodedVolume(*r.pixels)));
   };
@@ -889,7 +889,7 @@ BackgroundDesc SceneExtractor::Impl::backgroundOf(const X3DNode *b, Mat4 world) 
     const bool textured = dynamic_cast<const x3d::nodes::TextureBackground *>(b) != nullptr;
     TextureRef *faces[] = {&bg.front, &bg.back, &bg.left, &bg.right, &bg.top, &bg.bottom};
     const char *names[] = {"front", "back", "left", "right", "top", "bottom"};
-    const std::string backgroundBase = textured ? baseUrl_ : baseUrlOf(b);
+    const std::string backgroundBase = textured ? baseUrls_.configured() : baseUrlOf(b);
     for (int i = 0; i < 6; ++i) {
       if (textured) {
         *faces[i] = matsys::refOf(geombounds::getNode(*b, (std::string(names[i]) + "Texture").c_str()),
@@ -898,7 +898,7 @@ BackgroundDesc SceneExtractor::Impl::backgroundOf(const X3DNode *b, Mat4 world) 
         faces[i]->source = TextureRef::Source::Url;
         faces[i]->url = geombounds::getField<MFString>(*b, (std::string(names[i]) + "Url").c_str(), {});
       }
-      setTextureBase(*faces[i]);
+      baseUrls_.assign(*faces[i], scene_);
       if (!textured) faces[i]->baseUrl = backgroundBase;
     }
     std::vector<TextureRef> refs;

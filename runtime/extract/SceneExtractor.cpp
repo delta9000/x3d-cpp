@@ -90,7 +90,7 @@ SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
   : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
       textureResolver_(std::move(textureResolver)),
       textureResolverWithBase_(std::move(textureResolverWithBase)),
-      baseUrl_(std::move(baseUrl)),
+      baseUrls_(std::move(baseUrl)),
       resourceResolver_(resourceResolver
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
@@ -586,13 +586,7 @@ ViewportFractions SceneExtractor::Impl::layoutLayerClip(const X3DNode &layer,
 }
 
 const std::string & SceneExtractor::Impl::baseUrlOf(const X3DNode *n) const {
-  const auto revision = ctx_.sceneTopologyRevision();
-  if (baseLookup_.node != n || baseLookup_.revision != revision) {
-    baseLookup_ = {n, revision, baseUrl_};
-    for (const auto &[weak, base] : scene_.nodeBaseUrls)
-      if (weak.lock().get() == n) { baseLookup_.base = base; break; }
-  }
-  return baseLookup_.base;
+  return baseUrls_.of(n, scene_, ctx_.sceneTopologyRevision());
 }
 
 std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights(std::size_t &visits) {
@@ -1574,14 +1568,6 @@ void SceneExtractor::Impl::evictMeshCache(const X3DNode *geom) {
   versions_.dropMeshes(geom);
 }
 
-void SceneExtractor::Impl::setTextureBase(TextureRef &ref) const {
-  const auto origin = scene_.nodeBaseUrls.find(ref.sourceNode);
-  ref.baseUrl = origin == scene_.nodeBaseUrls.end() ? baseUrl_ : origin->second;
-  for (auto &stage : ref.multiStages) setTextureBase(stage);
-  for (auto &face : ref.cubeFaces) setTextureBase(face);
-  for (auto &slice : ref.tex3dSlices) setTextureBase(slice);
-}
-
 void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                              const X3DNode *appearance) {
   for (auto *side = &material; side; side = side->backMaterial.get()) {
@@ -1594,7 +1580,7 @@ void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const
 void SceneExtractor::Impl::resolveTextures(std::vector<TextureRef> &refs) {
   if (refs.empty()) return;
   configureTextureRefresh();
-  for (auto &ref : refs) setTextureBase(ref);
+  for (auto &ref : refs) baseUrls_.assign(ref, scene_);
   applyTextureRefresh(refs);
   resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
                      &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());

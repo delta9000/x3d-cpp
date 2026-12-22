@@ -3,6 +3,7 @@
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_DETAIL_HPP
 
 #include "SceneExtractor.hpp"
+#include "BaseUrls.hpp"
 #include "GeometryFields.hpp"
 #include "GeometryVersions.hpp"
 #include "LightSystem.hpp"
@@ -160,10 +161,7 @@ struct SceneExtractor::Impl {
   bool refreshStructureScoped(RenderDelta &delta);
   void forgetRetiredNodes();
 
-  // The base URL recorded for `n` (Scene::nodeBaseUrls), else the configured
-  // base. nodeBaseUrls is keyed by ownership, so a raw pointer needs a scan;
-  // memoize the last answer until the scene topology changes (which is how
-  // nodes and their base entries come and go) so background() stays O(1).
+  // The base URL recorded for `n`, else the configured one.
   const std::string &baseUrlOf(const X3DNode *n) const;
 
   // Re-collect the rendered light list and the dependencies that decide when
@@ -611,9 +609,6 @@ struct SceneExtractor::Impl {
 
   // Embedder-supplied texture decode seam, set once at construction.
   // Default = makeNullTextureResolver() (always Failed => PoC white-fallback).
-  // Read provenance live: runtime Inline expansion can add entries after build.
-  void setTextureBase(TextureRef &ref) const;
-
   void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                const X3DNode *appearance);
   void resolveTextures(std::vector<TextureRef> &refs);
@@ -631,7 +626,7 @@ struct SceneExtractor::Impl {
 
   TextureResolver textureResolver_;
   TextureResolverWithBase textureResolverWithBase_;
-  std::string baseUrl_;
+  mutable BaseUrls baseUrls_; // a const lookup keeps its last answer
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
   // Local boxes of immutable shared meshes, for localBounds. A weak owner
@@ -754,12 +749,6 @@ struct SceneExtractor::Impl {
   bool lodFramesPlain_ = false; // every entry has a cached frame
   void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
-  struct BaseLookup {
-    const X3DNode *node = nullptr;
-    std::uint64_t revision = 0;
-    std::string base;
-  };
-  mutable BaseLookup baseLookup_;
   // mutable: background(), camera() and fog() are const and record what they return.
   mutable PublishedViewState published_;
   std::vector<LightDesc> publishedLights_;
