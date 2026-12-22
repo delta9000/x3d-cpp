@@ -646,7 +646,6 @@ private:
                       const FieldWriteEffects *effects = nullptr);
   void notifyFieldListeners(const FieldAddress &a, const std::any &value);
   void indexProtoInterfaces(const Scene &scene);
-  std::any readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const;
   void classifyDirty(const FieldAddress &a, ChildEdit *edit,
                      const FieldWriteEffects *prepared);
   void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
@@ -692,16 +691,6 @@ private:
   std::uint64_t previousDirtyGeneration_ = 0;
   bool ticking_ = false; // reentrancy guard for tick()
 
-  // Shared with buildFrom in X3DSceneBridge.cpp.
-  struct ProtoOutput {
-    X3DFieldType type;
-    std::vector<FieldAddress> sources;
-    std::optional<double> time;
-    std::any value;
-  };
-  std::unordered_map<FieldAddress, ProtoInterfaceField> protoInterfaces_;
-  std::unordered_map<FieldAddress, ProtoOutput> protoOutputs_;
-  std::unordered_map<FieldAddress, std::vector<FieldAddress>> protoOutputsBySource_;
   mutable std::uint64_t layersTopology_ = 0;
 
   struct State;

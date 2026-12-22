@@ -3,6 +3,7 @@
 
 #include "FieldListeners.hpp"
 #include "HostViews.hpp"
+#include "ProtoInterfaces.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
 #include "BoundsSystem.hpp"
@@ -38,6 +39,9 @@ struct X3DExecutionContext::InitialTree {
 struct X3DExecutionContext::State {
   State(const std::shared_ptr<const geo::GeoProjection> &projection,
         extract::nurbs::NurbsWeightMode weightMode);
+
+  // Its values can own nodes, so it outlives the systems below.
+  ProtoInterfaces protoInterfaces_;
 
   NodeRefs nodeRefs_;      // weak references from the last membership walk
   std::unordered_multimap<const X3DNode *, const X3DNode *> staticInstancePeers_;

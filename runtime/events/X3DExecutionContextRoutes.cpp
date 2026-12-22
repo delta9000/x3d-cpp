@@ -243,119 +243,25 @@ auto X3DExecutionContext::routeEndpoint(X3DNode &node, const std::string &field,
 auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::string &field,
                                               bool asSource) const
     -> std::optional<ProtoInterfaceField> {
-  if (protoInterfaces_.empty() || !node) return std::nullopt;
-  auto *key = const_cast<X3DNode *>(node);
-  if (const auto exact = protoInterfaces_.find({key, field}); exact != protoInterfaces_.end())
-    return exact->second.targets.empty() ? std::nullopt : std::optional{exact->second};
-
-  std::string_view base = field;
-  if (asSource && base.ends_with("_changed")) base.remove_suffix(8);
-  else if (!asSource && base.starts_with("set_")) base.remove_prefix(4);
-  else return std::nullopt;
-  const auto alias = protoInterfaces_.find({key, std::string(base)});
-  if (alias != protoInterfaces_.end() && alias->second.access == AccessType::InputOutput &&
-      !alias->second.targets.empty())
-    return alias->second;
-  return std::nullopt;
+  return state_->protoInterfaces_.find(node, field, asSource);
 }
 
 void X3DExecutionContext::indexProtoInterfaces(const Scene &scene) {
-  protoInterfaces_.clear();
-  auto previous = std::exchange(protoOutputs_, {});
-  protoOutputsBySource_.clear();
-  const auto index = [&](const Scene &scope) {
-    for (const auto &[node, instance] : scope.expandedSources) {
-      const auto *fields = instance.externDeclaration ? &instance.externDeclaration->interface
-          : instance.declaration ? &instance.declaration->interface : nullptr;
-      if (!fields || removedNode(node)) continue;
-      const auto redirects = scope.protoRedirects.find(node);
-      const auto owned = authorFields_->authorFields(*node);
-      for (const auto &field : *fields) {
-        const FieldAddress endpoint{node, field.name};
-        ProtoInterfaceField iface{field.name, field.type, field.access, {}};
-        bool mapped = false;
-        if (redirects != scope.protoRedirects.end()) {
-          if (auto found = redirects->second.find(field.name); found != redirects->second.end()) {
-            mapped = true;
-            for (const auto &target : found->second)
-              if (target.targetNode && !removedNode(target.targetNode.get())) {
-                const auto address = canonical({target.targetNode.get(), target.targetField});
-                if (std::ranges::find(iface.targets, address) == iface.targets.end())
-                  iface.targets.push_back(address);
-              }
-          }
-        }
-        if (!mapped && std::ranges::any_of(owned, [&](const auto &info) {
-              return info.x3dName == field.name && info.access == field.access &&
-                     sameWireType(info.type, field.type);
-            }))
-          iface.targets.push_back(endpoint);
-        const auto [definition, inserted] = protoInterfaces_.try_emplace(endpoint, std::move(iface));
-        if (!inserted || !mapped || field.access != AccessType::OutputOnly ||
-            definition->second.targets.empty())
-          continue;
-
-        ProtoOutput output{field.type, definition->second.targets, {}, {}};
-        for (const auto &source : output.sources)
-          protoOutputsBySource_[source].push_back(endpoint);
-        if (auto old = previous.find(endpoint); old != previous.end() && old->second.type == field.type) {
-          output.time = old->second.time;
-          output.value = std::move(old->second.value);
-        }
-        protoOutputs_.emplace(endpoint, std::move(output));
-      }
-    }
-  };
-  index(scene);
-  for (const auto &[_, child] : scene.expandedInlineScenes)
-    if (child) index(*child);
-
-  // Different PROTO instances can observe one physical output. Keep the
-  // declaration order within an instance and order the instances by attachment.
-  std::unordered_map<const X3DNode *, std::size_t> positions;
-  for (auto &[source, outputs] : protoOutputsBySource_) {
-    if (outputs.size() < 2) continue;
-    if (positions.empty())
-      for (const auto &[node, owner] : attachedOwners_) positions.emplace(node, positions.size());
-    const auto position = [&](const FieldAddress &address) {
-      auto it = positions.find(address.node);
-      return it == positions.end() ? positions.size() : it->second;
-    };
-    std::stable_sort(outputs.begin(), outputs.end(), [&](const auto &a, const auto &b) {
-      return position(a) < position(b);
-    });
-  }
-}
-
-std::any X3DExecutionContext::readProtoOutputSource(const FieldAddress &source, X3DFieldType type) const {
-  const auto field = findEffectiveField(*source.node, *authorFields_, source.field);
-  if (!field || !field->get) return {};
-  if (field->getEnumString) {
-    if (type == X3DFieldType::SFString && field->type == X3DFieldType::SFEnum)
-      return field->getEnumString(*source.node);
-    if (type == X3DFieldType::MFString && field->type == X3DFieldType::MFEnum)
-      return parseEnumTokens(field->getEnumString(*source.node));
-  }
-  return field->get(*source.node);
+  state_->protoInterfaces_.index(scene, *authorFields_, attachedOwners_,
+                                 [this](const X3DNode *node) { return removedNode(node); });
 }
 
 std::optional<FieldInfo> X3DExecutionContext::protoOutputField(
     const X3DNode &node, const std::string &field) const {
   const FieldAddress address{const_cast<X3DNode *>(&node), field};
-  const auto state = protoOutputs_.find(address);
-  if (state == protoOutputs_.end()) return std::nullopt;
+  const auto type = state_->protoInterfaces_.outputType(address);
+  if (!type) return std::nullopt;
   FieldInfo info{};
   info.x3dName = field;
-  info.type = state->second.type;
+  info.type = *type;
   info.access = AccessType::OutputOnly;
-  info.get = [this, address](const X3DNode &) -> std::any {
-    const auto found = protoOutputs_.find(address);
-    if (found == protoOutputs_.end()) return {};
-    const auto &output = found->second;
-    if (output.value.has_value()) return output.value;
-    if (output.sources.empty()) return fieldTypeDefault(output.type);
-    auto value = readProtoOutputSource(output.sources.front(), output.type);
-    return value.has_value() ? std::move(value) : fieldTypeDefault(output.type);
+  info.get = [this, address](const X3DNode &) {
+    return state_->protoInterfaces_.outputValue(address, *authorFields_);
   };
   return info;
 }
@@ -487,27 +393,10 @@ auto X3DExecutionContext::addNodeDetachListener(NodeDetachListener fn) -> Listen
 void X3DExecutionContext::notifyFieldListeners(const FieldAddress &a, const std::any &value) {
   const bool nodeLive = a.node && !cascade_.removed_.count(a.node);
   const FieldListeners::Dispatch dispatch(state_->fieldListeners_, nodeLive);
-  struct ProtoDelivery { FieldAddress address; X3DFieldType type; std::any value; };
-  std::vector<ProtoDelivery> outputs;
-  if (nodeLive && !protoOutputsBySource_.empty())
-    if (const auto mapped = protoOutputsBySource_.find(a); mapped != protoOutputsBySource_.end())
-      for (const auto &address : mapped->second) {
-        auto &output = protoOutputs_.at(address);
-        const bool tracksTimestamp = output.sources.size() > 1 || output.time.has_value();
-        const bool observed = dispatch.observes(address.node);
-        if (!tracksTimestamp && !observed) continue;
-        // For several IS sources, retain the newest event value even if an
-        // older timestamp is processed later. Equal timestamps are undefined.
-        if (output.time && now_ <= *output.time) continue;
-        auto delivered = anyMatchesFieldType(value, output.type)
-            ? value : readProtoOutputSource(a, output.type);
-        if (tracksTimestamp) {
-          output.time = now_;
-          output.value = delivered;
-        }
-        if (observed)
-          outputs.push_back({address, output.type, std::move(delivered)});
-      }
+  std::vector<ProtoInterfaces::Delivery> outputs;
+  if (nodeLive && state_->protoInterfaces_.hasSources())
+    outputs = state_->protoInterfaces_.record(a, value, now_, *authorFields_,
+        [&](const X3DNode *node) { return dispatch.observes(node); });
   if (dispatch.empty()) return;
   dispatch.deliver(FieldEvent(a, value, now_, tickGeneration_, authorFields_.get()), cascade_.removed_);
   for (const auto &output : outputs)

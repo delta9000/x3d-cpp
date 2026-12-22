@@ -360,19 +360,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
 
 void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                                       bool eraseAuthorFields, const X3DNode *mount) {
-  std::erase_if(protoInterfaces_, [&](const auto &entry) { return nodes.contains(entry.first.node); });
-  for (auto &[_, iface] : protoInterfaces_)
-    std::erase_if(iface.targets, [&](const auto &target) { return nodes.contains(target.node); });
-  std::erase_if(protoOutputs_, [&](const auto &entry) { return nodes.contains(entry.first.node); });
-  for (auto &[_, output] : protoOutputs_)
-    std::erase_if(output.sources, [&](const auto &source) { return nodes.contains(source.node); });
-  for (auto it = protoOutputsBySource_.begin(); it != protoOutputsBySource_.end();) {
-    std::erase_if(it->second, [&](const auto &output) { return nodes.contains(output.node); });
-    if (nodes.contains(it->first.node) || it->second.empty())
-      it = protoOutputsBySource_.erase(it);
-    else
-      ++it;
-  }
+  state_->protoInterfaces_.removeNodes(nodes);
   state_->hostViews_.removeNodes(nodes);
   std::unordered_set<const X3DNode *> unrouted;
   for (const X3DNode *n : nodes)

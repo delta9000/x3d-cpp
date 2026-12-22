@@ -302,7 +302,7 @@ std::size_t EventCascade::processAnimation() {
   // A scene can have thousands of Appearance listeners and no subscribers
   // to animation writes. Check after the handler, which may register one.
   const auto observed = [&](std::size_t index, X3DNode *node) {
-    return listeners.hasSceneWide() || !context_->protoOutputsBySource_.empty() ||
+    return listeners.hasSceneWide() || context_->state_->protoInterfaces_.hasSources() ||
            (listeners.hasNodes() && endpoints_.listens(index, listeners.generation(), listeners, node));
   };
   while (!pending_.empty()) {

@@ -2,6 +2,7 @@
 // X3DSceneBridge.hpp. Compiled once into x3d_cpp_runtime so that including the
 // bridge does not pull every system header into the consumer's TU.
 #include "X3DSceneBridge.hpp"
+#include "execution_context/X3DExecutionContextDetail.hpp"
 #include "NodeKind.hpp"
 
 #include "AnchorSystem.hpp"
@@ -670,7 +671,7 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
 }
 
 BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
-  if (scene_ != &scene) protoOutputs_.clear();
+  if (scene_ != &scene) state_->protoInterfaces_.clearOutputs();
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   normalizeBridgeUnits(scene);
