@@ -20,6 +20,8 @@ fn main() {
         "src/clip.wgsl",
         "../web/gen_bindings.py",
         "../web/gen_font8x8.py",
+        "../web/gen_shaders.py",
+        "../web/shaders",
         "../web/web/builtin-font.js",
         "../web/web/x3d-webgpu.js",
         "../web/web/webgpu",
@@ -58,6 +60,7 @@ fn main() {
         .unwrap();
 
     let site = out.join("web");
+    let modules = "../web/shaders/modules.json";
     fs::create_dir_all(&site).unwrap();
     for (script, input, output) in [
         ("../web/gen_bindings.py", header, site.clone()),
@@ -65,6 +68,11 @@ fn main() {
             "../web/gen_font8x8.py",
             "../cpu_raster/cpuraster/font8x8.hpp",
             site.join("font8x8.js"),
+        ),
+        (
+            "../web/gen_shaders.py",
+            modules,
+            site.join("webgpu/shaders.js"),
         ),
     ] {
         let status = Command::new("python3")
@@ -74,17 +82,27 @@ fn main() {
             .unwrap();
         assert!(status.success(), "{script} failed");
     }
-    let capture = Command::new("node")
+    let extract = Command::new("node")
         .arg("extract.mjs")
         .arg(&out)
         .output()
         .unwrap();
     assert!(
-        capture.status.success(),
+        extract.status.success(),
         "{}",
-        String::from_utf8_lossy(&capture.stderr)
+        String::from_utf8_lossy(&extract.stderr)
     );
-    let names = String::from_utf8(capture.stdout).unwrap();
+    let compose = Command::new("python3")
+        .args(["../web/gen_shaders.py", modules])
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        compose.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compose.stderr)
+    );
+    let names = String::from_utf8(compose.stdout).unwrap();
     let mut shaders = String::from("pub const SHADERS: &[(&str, &str)] = &[\n");
     let mut validated = Vec::new();
     for name in names.split_whitespace() {
@@ -92,6 +110,9 @@ fn main() {
         let path = out.join(format!("{name}.wgsl"));
         let code = fs::read_to_string(&path).unwrap();
         validate(name, &code);
+        if name.starts_with("splat-composite-lod") {
+            continue; // the native host has no splat LOD
+        }
         let mut native = vulkan_source(name, &code);
         if matches!(name, "volume" | "volume-msaa") {
             native = volume_blend(&native, name == "volume-msaa");
@@ -161,7 +182,7 @@ fn primColor(c : vec4f) -> vec4f {
     );
 }
 
-// Specialize the captured modules for the Vulkan render attachments. Preserve
+// Specialize the shared modules for the Vulkan render attachments. Preserve
 // the raw WGSL beside each variant, and validate both before embedding.
 fn vulkan_source(name: &str, code: &str) -> String {
     match name {
@@ -223,7 +244,7 @@ fn specialize(mut src: String) -> String {
     ] {
         src = replace_once(&src, test, &format!("!fullCoverage && {test}"));
     }
-    for test in ["k < 10u; k++", "I.shading == 2u", "p < F.numProjectors"] {
+    for test in ["k < SLOTS; k++", "I.shading == 2u", "p < F.numProjectors"] {
         src = replace_once(&src, test, &format!("!classicSurface && {test}"));
     }
     src = replace_once(
@@ -307,8 +328,8 @@ fn surface(code: &str) -> String {
     );
     edge = replace_once(
         &edge,
-        "let o = i * 22u;",
-        "let o = i * 22u; let q = j * 22u;",
+        "let o = i * STRIDE;",
+        "let o = i * STRIDE; let q = j * STRIDE;",
     );
     for k in 0..22 {
         let offset = if k == 0 {

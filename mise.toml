@@ -206,6 +206,7 @@ cp build-web/gen/x3d_c.js build-web/wasm/x3d_viewer.js build-web/wasm/x3d_viewer
 cp build-web/wasm/x3d_viewer_pagejs.js build-web/wasm/x3d_viewer_pagejs.wasm build-web/site/
 cat adapters/x3drc/ecmascript/ecmascript_host.js examples/web/web/x3d-script-worker.js > build-web/site/x3d-script-worker.js
 python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/site/webgpu/shaders.js
 """
 
 [tasks.web-compile]
@@ -222,11 +223,16 @@ rm -rf build-web/compile/site && mkdir -p build-web/compile/site
 cp examples/web/web/*.js build-web/compile/gen/x3d_c.js build-web/compile/wasm/x3d_viewer.js \
   build-web/compile/wasm/x3d_viewer.wasm build-web/compile/site/
 cp -r examples/web/web/webgpu build-web/compile/site/
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/compile/site/webgpu/shaders.js
 """
 
 [tasks.web-wgsl]
-description = "Validate the WebGPU renderer's WGSL with naga. Needs `mise run web`, Node with playwright and naga-cli 31.0.1."
-run = "node scripts/check_wgsl.mjs"
+description = "Compose the WebGPU renderer's WGSL modules in build-web/wgsl/ and validate them with naga. Needs naga-cli 31.0.1."
+run = """
+rm -rf build-web/wgsl
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/wgsl
+naga --bulk-validate build-web/wgsl/*.wgsl
+"""
 
 [tasks.web-test]
 description = "Run the page-module tests (examples/web/tests, Node's test runner) against the real wasm runtime with a no-op WebGPU device. Needs `mise run web-compile` (or X3D_WEB_SITE naming a staged site)."

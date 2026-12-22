@@ -1136,6 +1136,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the whole scene again. With 10,000 shapes and one shared node, a load goes
   from about 340 ms to 1 ms and an unload from about 225 ms to 4 ms.
 
+- The WebGPU renderer's shaders are `.wgsl` files in `examples/web/shaders/`.
+  `gen_shaders.py` joins them for the browser site and the native wgpu host,
+  which no longer runs the page modules to capture shader text. A page site
+  staged by hand needs the generated `webgpu/shaders.js`.
 - **C ABI 7** (breaking, ADR-0131). Every C host rebuilds and changes its
   calls; the ADR has a
   [table of each old call and its replacement](docs/wiki/explanation/decisions/0131-c-abi-7.md#from-abi-6-to-abi-7).

@@ -13,22 +13,22 @@ related:
 
 ## Status
 
-Accepted
+Accepted. Amended 2026-12-22: the shared WGSL is files that both builds join. It
+was assembled in the browser modules and captured from them.
 
 ## Context
 
-The WebGPU renderer builds WGSL from ES modules. Some sources include
-interpolated layout constants, generated texture switches or shared functions.
-Others are constructed only when a frame needs a particular pass. Copying the
-result into a second renderer would give the two hosts independent versions of
-the shading equations.
+The browser and the native host draw with the same WebGPU shading language.
+Copying the browser's WGSL into a second renderer would give the two hosts
+independent versions of the shading equations.
 
 ## Decision
 
-Keep the browser modules as the source of the rendering equations. At build time the
-[native example](../../reference/examples/wgpu-host.md) runs their constructors
-under Node, captures the source passed to `createShaderModule`, validates it
-with naga and writes it to Cargo’s output directory.
+Keep one set of WGSL files, `examples/web/shaders/`, as the source of the
+rendering equations. A module is a list of files in `modules.json`, and
+`gen_shaders.py` joins them for both hosts, so no JavaScript assembles shader
+text. The build of the [native example](../../reference/examples/wgpu-host.md)
+validates every module with naga and writes it to Cargo’s output directory.
 
 The native host also builds Vulkan variants of five modules. Two volume
 variants lower a dynamically indexed pointer argument to a local copy and
@@ -39,7 +39,7 @@ arithmetic order for texture filtering and volume blending.
 The surface, capture and resolve variants account for blending into a
 floating-point attachment and converting individual samples to bytes.
 Naga validates the variants before the build embeds them alongside the
-seven unmodified modules. Both the original and adapted sources remain
+unmodified modules. Both the original and adapted sources remain
 available in the build directory.
 
 The native host links `x3d_c`. Bindgen reads the same public header as the
@@ -58,9 +58,7 @@ target keys stay opaque 64-bit values.
 
 The native binary runs without
 Node, a browser or a WebAssembly runtime. Building it requires the browser
-sources, Node, Python and libclang. The capture checks the number of distinct
-shader sources against the construction sites. A new lazy path needs a build
-invocation that reaches it. The build checks each source substitution so
+sources, Node, Python and libclang. The build checks each source substitution so
 that an incompatible change to a shared function fails at build time.
 
 Pipeline state, resource bindings and field offsets must agree with the shader

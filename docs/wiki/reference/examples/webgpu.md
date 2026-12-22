@@ -17,9 +17,9 @@ related:
 
 # WebGPU renderer
 
-Source: `examples/web/web/webgpu/` and `examples/web/webgpu/`. A WebGPU
-renderer of the [browser viewer](web.md)'s render feed that writes WGSL for the
-X3D lighting model. Every viewer page draws with it; where the browser has no
+Source: `examples/web/shaders/`, `examples/web/web/webgpu/` and `examples/web/webgpu/`. A WebGPU
+renderer of the [browser viewer](web.md)'s render feed with WGSL for the X3D
+lighting model. Every viewer page draws with it; where the browser has no
 WebGPU, WebGPU fails to start or its device is lost, the page shows a "WebGPU
 required" message with the reason in place of the world. The shaders evaluate
 the clauses as [`x3d_cpu_raster`](cpu-raster.md) does, which stays the
@@ -34,8 +34,10 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 
 | File | Role |
 |---|---|
-| `web/x3d-webgpu.js` | Entry point exporting `requestDevice`, `X3DWebGPUView`, `renderToPixels`, `WGSL` and `BG_WGSL` |
-| `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, WGSL and frame drawing |
+| `web/x3d-webgpu.js` | Entry point exporting `requestDevice`, `X3DWebGPUView` and `renderToPixels` |
+| `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes and frame drawing |
+| `shaders/*.wgsl`, `shaders/modules.json` | The WGSL. `modules.json` maps each shader module to the files it joins, so a variant (MSAA, splat LOD) swaps one small file |
+| `gen_shaders.py` | Joins the files into `webgpu/shaders.js` for the site, or one `.wgsl` per module for the native host. A `.wgsl` file in no module is an error |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
@@ -225,7 +227,10 @@ server keeps them for later scenes. `server.mjs` serves
 `X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
-After `mise run web`, `mise run web-wgsl` captures the WGSL modules submitted to `createShaderModule` in headless Chromium at 1 and 4 samples and validates each distinct source with `naga-cli` 31.0.1.
+`mise run web-wgsl` joins the WGSL modules and validates each with `naga-cli`
+31.0.1. Sizes that both a shader and an upload use are constants in
+`shaders/surface/layout.wgsl` and `webgpu/layout.js`;
+`examples/web/tests/shaders.test.mjs` compares them.
 
 On a 2026-12-12 run in headless Chromium on SwiftShader (256 × 256, 1 sample,
 200 frames per scene), `render()` spent 5.72 ms median and 6.81 ms p95 of CPU
