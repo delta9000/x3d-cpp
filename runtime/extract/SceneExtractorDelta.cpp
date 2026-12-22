@@ -116,24 +116,30 @@ void SceneExtractor::Impl::indexWorldSources() {
   }
 }
 
-// Plain grouping paths have no per-view transforms or layer overrides.
-// Cache their inverse frames across head motion. Mixed selections use the
-// general walk, including nested selectors and Billboard/Layout frames.
+// An LOD under plain grouping nodes has no per-view transform or layer
+// override, so its inverse frame is cached across head motion. Switches,
+// nested selectors and Billboard/Layout frames use the general walk.
 void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
   if (lodFrames_.size() == selectionPlacements_.size()) return;
   lodFrames_.clear();
-  for (const auto &[path, child] : selectionPlacements_) {
-    const auto *leaf = path.back();
-    if (typeid(*leaf) != typeid(nodes::LOD)) return;
-    for (const auto *ancestor : std::span(path).first(path.size() - 1))
-      if (typeid(*ancestor) != typeid(nodes::Transform) && typeid(*ancestor) != typeid(nodes::Group))
-        return;
-  }
+  lodFramesPlain_ = true;
   lodFrames_.reserve(selectionPlacements_.size());
   for (const auto &entry : selectionPlacements_) {
     const auto &path = entry.first;
-    const auto &lod = core::nodeCast<const nodes::LOD>(*path.back());
-    lodFrames_.push_back({&entry, &lod, worldAlongPath(path, cache).inverse()});
+    const auto plain = [&] {
+      if (typeid(*path.back()) != typeid(nodes::LOD)) return false;
+      for (const auto *ancestor : std::span(path).first(path.size() - 1))
+        if (typeid(*ancestor) != typeid(nodes::Transform) && typeid(*ancestor) != typeid(nodes::Group))
+          return false;
+      return true;
+    };
+    if (plain()) {
+      lodFrames_.push_back({&entry, &core::nodeCast<const nodes::LOD>(*path.back()),
+                            worldAlongPath(path, cache).inverse()});
+    } else {
+      lodFrames_.push_back({&entry, nullptr, Mat4::identity()});
+      lodFramesPlain_ = false;
+    }
   }
 }
 
@@ -216,26 +222,20 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   std::vector<PathKey> changedSelections;
   prepareLodFrames(localXf);
   const auto &levels = ctx_.forcedLodLevels(viewIndex_);
-  if (lodFrames_.empty()) {
-    for (const auto &[path, previous] : selectionPlacements_) {
-      auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
-                                     eyeWorld(path), &levels, path);
-      if (selected.get() != previous.child) changedSelections.push_back(path);
+  const auto eye = eyeWorld(nullptr);
+  for (const auto &frame : lodFrames_) {
+    const auto &[path, previous] = *frame.placement;
+    const X3DNode *selected = nullptr;
+    if (!frame.lod) {
+      selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
+                                eyeWorld(path), &levels, path).get();
+    } else if (frame.lod->getForceTransitions()) {
+      selected = traversedChild(*path.back(), worldAlongPath(path, localXf), eye, &levels, path).get();
+    } else {
+      const int choice = lodChildAtLocalEye(*frame.lod, frame.inverse.transformPoint(eye));
+      if (choice >= 0) selected = frame.lod->getChildren()[choice].get();
     }
-  } else {
-    const auto eye = eyeWorld(nullptr);
-    for (const auto &frame : lodFrames_) {
-      const auto &lod = *frame.lod;
-      const auto &[path, previous] = *frame.placement;
-      const X3DNode *selected = nullptr;
-      if (lod.getForceTransitions()) {
-        selected = traversedChild(*path.back(), worldAlongPath(path, localXf), eye, &levels, path).get();
-      } else {
-        const int choice = lodChildAtLocalEye(lod, frame.inverse.transformPoint(eye));
-        if (choice >= 0) selected = lod.getChildren()[choice].get();
-      }
-      if (selected != previous.child) changedSelections.push_back(path);
-    }
+    if (selected != previous.child) changedSelections.push_back(path);
   }
   const bool selectionChanged = !changedSelections.empty();
   if (selectionChanged && structural) return replacementSnapshot();

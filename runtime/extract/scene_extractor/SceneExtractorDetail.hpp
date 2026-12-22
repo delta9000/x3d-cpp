@@ -755,12 +755,14 @@ struct SceneExtractor::Impl {
   std::unordered_map<PathKey, SelectionPlacement, PathKeyHash, PathKeyEqual> selectionPlacements_;
   // Same order as selectionPlacements_. Entries borrow the map's stable
   // records so scoped updates to the selected child are immediately visible.
+  // A null lod marks a placement that needs the general walk.
   struct LodFrame {
     const decltype(selectionPlacements_)::value_type *placement;
     const nodes::LOD *lod;
     Mat4 inverse;
   };
   std::vector<LodFrame> lodFrames_;
+  bool lodFramesPlain_ = false; // every entry has a cached frame
   void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
   struct BaseLookup {

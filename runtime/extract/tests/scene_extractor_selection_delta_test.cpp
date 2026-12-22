@@ -142,6 +142,47 @@ TEST_CASE("selection delta: inactive geometry edits are read on reactivation") {
   std::map<RenderItemId, RenderItem> live; apply(live, delta, ex); compare(live, ctx, scene);
 }
 
+// Plain LODs keep their cached frames beside a Switch and a nested LOD.
+TEST_CASE("selection delta: cached LOD frames coexist with other selections") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Transform DEF='A' translation='0 0 -2'>
+        <LOD range='6'><Shape><Box/></Shape><Shape><Sphere/></Shape></LOD>
+      </Transform>
+      <Switch DEF='S' whichChoice='0'>
+        <Group><LOD range='4'>
+          <Shape><Cone/></Shape>
+          <LOD range='9'><Shape><Box/></Shape><Shape><Cylinder/></Shape></LOD>
+        </LOD></Group>
+        <Shape><Box size='3 3 3'/></Shape>
+      </Switch>
+      <Transform translation='4 0 -3'>
+        <LOD range='8'><Shape><Cylinder/></Shape><Shape><Cone/></Shape></LOD>
+      </Transform>
+      <Viewpoint DEF='V' position='0 0 0'/>
+    </Scene></X3D>)"));
+  auto &ctx = session->context();
+  auto &scene = session->scene();
+  auto &ex = session->extractor();
+  std::map<RenderItemId, RenderItem> live;
+  apply(live, ex.fullSnapshot(), ex);
+  const auto step = [&](const char *def, const char *field, std::any value) {
+    ctx.postEvent(scene.resolve(def).get(), field, std::move(value));
+    ctx.tick(1);
+    apply(live, ex.delta(), ex);
+    compare(live, ctx, scene);
+  };
+  for (float z : {1.f, 5.f, 12.f, 3.f, 7.f, 0.f}) step("V", "position", SFVec3f{0, 0, z});
+  step("S", "whichChoice", SFInt32{1});
+  step("V", "position", SFVec3f{0, 0, 12});
+  step("S", "whichChoice", SFInt32{-1});
+  step("V", "position", SFVec3f{0, 0, 0});
+  step("S", "whichChoice", SFInt32{0});
+  step("A", "translation", SFVec3f{0, 0, -20});
+  step("V", "position", SFVec3f{0, 0, -15});
+  step("V", "position", SFVec3f{0, 0, 2});
+}
+
 TEST_CASE("selection delta: LOD announces the level selected after simultaneous frame edits") {
   auto s = RuntimeSession::create(x3d::codec::parseDocument(R"(
     <X3D profile='Full' version='4.0'><Scene>
