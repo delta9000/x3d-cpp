@@ -2,6 +2,7 @@
 // end-to-end textured rendering (incl. a no-V-flip UV-orientation check).
 #include "RenderPlacement.hpp"
 #include "SceneExtractor.hpp"
+#include "SchemeRouter.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
@@ -62,6 +63,14 @@ int main() {
     CHECK(r("proc:checker").ready() && !r("proc:checker").pixels->rgba.empty());
     CHECK(r("proc:uvgrid").ready());
     CHECK(r("missing.png").failed());
+  }
+
+  // An image a glTF Inline embeds arrives as a data: url (one red PNG pixel).
+  {
+    const auto r = cr::makeTextureResolver(".", ex::makeSchemeRouter({{"data", ex::makeDataUrlResolver()}}));
+    const auto red = r("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC");
+    const std::vector<std::uint8_t> pixel{255, 0, 0, 255};
+    CHECK(red.ready() && red.pixels->rgba == pixel);
   }
 
   // PPM round-trip preserves orientation (bottom-left corner pixel).

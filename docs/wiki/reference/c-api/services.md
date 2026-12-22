@@ -54,7 +54,7 @@ Audio samples are computed only when the host calls
 |---|---|
 | `out` | Caller-owned storage for at least `frames * channels` floats, interleaved by frame. Stereo is left then right. |
 | `frames`, `channels`, `sample_rate` | 1 to 16,384 frames, 1 to 32 channels, and a finite rate greater than zero and at most 384,000 Hz. |
-| `X3D_OK` | Renders the first enrolled destination, as in the SDK's default `SoundSystem::renderChannels` call. With no destination, fills the buffer with zeros. |
+| `X3D_OK` | Renders every Sound, SpatialSound and AudioDestination and adds them, as `SoundSystem::renderMix` does. The sum is not limited and can pass 1. With no destination, fills the buffer with zeros. |
 | `X3D_ERR_ARGUMENT` | A required pointer is NULL, or a frame count, channel count or rate is out of range. |
 | `X3D_ERR_UNSUPPORTED` | Audio was disabled at session creation. |
 
@@ -68,7 +68,8 @@ beyond the destination's channel capacity are silent. See
 
 The adapter resolves audio URLs against the session's document directory. It
 fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
-the local file system when no handler is set.
+the local file system when no handler is set. A library built with
+`X3D_CPP_BUILD_MPG123` also decodes MP3.
 Movie audio and live audio input and output require additional host hooks in
 the C++ SDK.
 

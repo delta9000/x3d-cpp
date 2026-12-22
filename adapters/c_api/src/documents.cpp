@@ -86,12 +86,7 @@ x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler,
                                                    size_t limit) {
   // The loaders hand over urls already resolved against the requesting
   // document. Local reads stay under the top document's directory.
-  auto local = [root = base](const std::string &url, runtime::extract::AssetKind) {
-    const auto relative = std::filesystem::path(url).lexically_relative(root);
-    if (relative.empty()) return runtime::extract::AssetResult::makeFailed();
-    return runtime::io::file::detail::readLocalAsset(relative.generic_string(), root, root);
-  };
-  runtime::extract::AssetResolver assets = local;
+  runtime::extract::AssetResolver assets = runtime::io::file::makeFileDocumentResolver(base);
   if (handler) {
     // A document over the load's byte limit stops the load, like any other work limit.
     assets = [fetch = assetResolverFor(handler, user, limit)](const std::string &url,

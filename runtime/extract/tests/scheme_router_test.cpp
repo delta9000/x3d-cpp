@@ -125,3 +125,16 @@ TEST_CASE("scheme router: dispatches each url to the backend for its scheme") {
     CHECK(seen == AssetKind::ExternProto);
   }
 }
+
+TEST_CASE("scheme router: a data: url yields its own bytes") {
+  const AssetResolver router = makeSchemeRouter({{"data", makeDataUrlResolver()}});
+  const auto png = router("data:image/png;base64,iVBORw==", AssetKind::Texture);
+  REQUIRE(png.ready());
+  CHECK(png.bytes == std::vector<std::uint8_t>{0x89, 'P', 'N', 'G'});
+  const auto text = makeDataUrlResolver()("DATA:,a%20b", AssetKind::Shader);
+  REQUIRE(text.ready());
+  CHECK(std::string(text.bytes.begin(), text.bytes.end()) == "a b");
+  CHECK(router("data:image/png;base64", AssetKind::Texture).failed());
+  CHECK(router("data:image/png;base64,!!", AssetKind::Texture).failed());
+  CHECK(makeDataUrlResolver()("texture.png", AssetKind::Texture).failed());
+}

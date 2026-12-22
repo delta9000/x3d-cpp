@@ -401,6 +401,29 @@ if(TARGET x3d_stbtt AND X3D_CPP_BUILD_TESTS)
 endif()
 
 # Optional pl_mpeg MPEG-1 decoder (ADR-0041).
+option(X3D_CPP_BUILD_MPG123 "Build libmpg123 MP3 AudioDecoder backend (OFF default)" OFF)
+if(X3D_CPP_BUILD_MPG123)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(MPG123 REQUIRED IMPORTED_TARGET libmpg123)
+    add_library(x3d_mpg123 STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/mpg123/Mpg123AudioDecoder.cpp")
+    set_target_properties(x3d_mpg123 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(x3d_mpg123 PUBLIC x3d_cpp::x3d_cpp PRIVATE PkgConfig::MPG123)
+    target_include_directories(x3d_mpg123 PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/mpg123")
+    if(X3D_CPP_BUILD_TESTS)
+        enable_testing()
+        add_executable(x3d_mpg123_tests
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/mpg123/tests/mpg123_decoder_test.cpp")
+        target_link_libraries(x3d_mpg123_tests PRIVATE x3d_mpg123 x3d_doctest_main)
+        target_include_directories(x3d_mpg123_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav")
+        target_compile_definitions(x3d_mpg123_tests PRIVATE
+            X3D_MPG123_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/mpg123/tests/fixtures")
+        add_test(NAME x3d_mpg123_tests COMMAND x3d_mpg123_tests)
+    endif()
+endif()
+
 option(X3D_CPP_BUILD_PLMPEG "Build pl_mpeg MovieDecoder backend (OFF default)" OFF)
 
 # The PoC renderer consumes the pl_mpeg decoder to play MovieTextures, so build

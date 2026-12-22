@@ -189,22 +189,12 @@ bool ParticleSystemSim::Boundary::inside(const SFVec3f &p) const {
 }
 
 ParticleSystemSim::Boundary ParticleSystemSim::ParticleMesh::boundary(const X3DNode *geometry) {
-  if (!triangles) {
-    std::vector<CollisionTriangle> built;
-    built.reserve(mesh.indices.size() / 3);
-    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-      const SFVec3f &a = mesh.positions[mesh.indices[i]];
-      const SFVec3f &b = mesh.positions[mesh.indices[i + 1]];
-      const SFVec3f &c = mesh.positions[mesh.indices[i + 2]];
-      built.push_back({a, vec3::sub(b, a), vec3::sub(c, a)});
-    }
-    triangles.emplace(std::move(built));
-  }
+  if (!triangles) triangles.emplace(mesh);
   Boundary result{*triangles};
   if (dynamic_cast<const x3d::nodes::Box *>(geometry)) {
     // Every corner of the cached Box gives its half extents. Leave a
     // margin for rounding in the plane test and fall back for scales
-    // where the triple products in segmentHit could overflow.
+    // where the triple products in firstHit could overflow.
     const auto &c = mesh.positions.front();
     const SFVec3f half{std::fabs(c.x), std::fabs(c.y), std::fabs(c.z)};
     if (half.x < 1e12f && half.y < 1e12f && half.z < 1e12f)
@@ -223,7 +213,7 @@ ParticleSystemSim::ParticleMesh *ParticleSystemSim::cachedMesh(const SFNode &geo
   }
   if (it == meshes_.end())
     it = meshes_.emplace(key, CachedMesh{geometry,
-                                        {extract::buildLocalMesh(key, *projection_), {}}}).first;
+                                        {extract::buildLocalMesh(key, *projection_), {}, {}}}).first;
   return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
 }
 
@@ -251,16 +241,21 @@ extract::MeshData ParticleSystemSim::buildEmitterMesh(const SFNode &coord, const
   return mesh;
 }
 
-std::optional<ParticleSystemSim::Sample> ParticleSystemSim::onSurface(std::mt19937 &rng, const extract::MeshData &m) {
+std::optional<ParticleSystemSim::Sample> ParticleSystemSim::onSurface(std::mt19937 &rng, ParticleMesh &surface) {
+  const extract::MeshData &m = surface.mesh;
   if (m.topology != extract::Topology::Triangles) return std::nullopt;
-  std::vector<double> areas;
-  double total = 0.0;
-  for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) {
-    const auto &a = m.positions[m.indices[i]], &b = m.positions[m.indices[i + 1]],
-               &c = m.positions[m.indices[i + 2]];
-    total += 0.5 * vec3::length(vec3::cross(vec3::sub(b, a), vec3::sub(c, a)));
-    areas.push_back(total);
+  std::vector<double> &areas = surface.areas;
+  if (areas.empty()) {
+    double sum = 0.0;
+    areas.reserve(m.indices.size() / 3);
+    for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) {
+      const auto &a = m.positions[m.indices[i]], &b = m.positions[m.indices[i + 1]],
+                 &c = m.positions[m.indices[i + 2]];
+      sum += 0.5 * vec3::length(vec3::cross(vec3::sub(b, a), vec3::sub(c, a)));
+      areas.push_back(sum);
+    }
   }
+  const double total = areas.empty() ? 0.0 : areas.back();
   if (!(total > 0.0)) return std::nullopt;
   const double pick = uniform(rng, 0.0f, 1.0f) * total;
   const auto tri = static_cast<std::size_t>(
@@ -317,8 +312,8 @@ ParticleSystemSim::Sample ParticleSystemSim::sampleEmitter(const x3d::nodes::X3D
     s.direction = directionOr(rng, l->getDirection());
   } else if (auto *sf = dynamic_cast<const x3d::nodes::SurfaceEmitter *>(&e)) {
     // The surface normal; a non-solid surface emits from a random side.
-    if (const auto *mesh = cachedMesh(sf->getSurface())) {
-      if (auto at = onSurface(rng, mesh->mesh)) {
+    if (auto *mesh = cachedMesh(sf->getSurface())) {
+      if (auto at = onSurface(rng, *mesh)) {
         s = *at;
         if (!mesh->mesh.solid && uniform(rng, 0.0f, 1.0f) < 0.5f) s.direction = vec3::scale(s.direction, -1.0f);
       }
@@ -328,8 +323,8 @@ ParticleSystemSim::Sample ParticleSystemSim::sampleEmitter(const x3d::nodes::X3D
   } else if (auto *v = dynamic_cast<const x3d::nodes::VolumeEmitter *>(&e)) {
     // A point on the volume's surface, heading to the internal or external side.
     s.direction = directionOr(rng, v->getDirection());
-    if (const auto *mesh = emitterMesh(*v, true)) {
-      if (auto at = onSurface(rng, mesh->mesh)) {
+    if (auto *mesh = emitterMesh(*v, true)) {
+      if (auto at = onSurface(rng, *mesh)) {
         s.position = at->position;
         const float side = vec3::dot(s.direction, at->direction);
         if ((v->getInternal() && side > 0.0f) || (!v->getInternal() && side < 0.0f))
@@ -356,36 +351,10 @@ void ParticleSystemSim::spawn(const x3d::nodes::ParticleSystem &ps, const x3d::n
   s.particles.push_back(p);
 }
 
-std::optional<ParticleSystemSim::Hit> ParticleSystemSim::segmentHit(const std::vector<CollisionTriangle> &triangles,
-                                                                    const SFVec3f &p0, const SFVec3f &p1) {
-  const SFVec3f d = vec3::sub(p1, p0);
-  std::optional<Hit> best;
-  for (const auto &[a, e1, e2] : triangles) {
-    const SFVec3f pv = vec3::cross(d, e2);
-    const float det = vec3::dot(e1, pv);
-    if (std::fabs(det) < 1e-12f) continue;
-    const SFVec3f tv = vec3::sub(p0, a);
-    const SFVec3f qv = vec3::cross(tv, e1);
-    const float distance = vec3::dot(e2, qv);
-    // A plane more than twice a segment length away cannot hit. Keep the
-    // original division and interval test for distances near either end.
-    if (std::fabs(distance) > 2.0f * std::fabs(det)) continue;
-    const float inv = 1.0f / det;
-    const float t = distance * inv;
-    if (t <= 1e-5f || t > 1.0f) continue;
-    const float u = vec3::dot(tv, pv) * inv;
-    if (u < 0.0f || u > 1.0f) continue;
-    const float v = vec3::dot(d, qv) * inv;
-    if (v < 0.0f || u + v > 1.0f) continue;
-    if (!best || t < best->t) best = Hit{t, vec3::normalize(vec3::cross(e1, e2))};
-  }
-  return best;
-}
-
 void ParticleSystemSim::bounce(const Boundary &boundary, Particle &p, SFVec3f start) {
   if (boundary.inside(start) && boundary.inside(p.position)) return;
   for (int k = 0; k < 4; ++k) {
-    const auto hit = segmentHit(boundary.triangles, start, p.position);
+    const auto hit = boundary.triangles.firstHit(start, p.position);
     if (!hit) return;
     const SFVec3f travel = vec3::sub(p.position, start);
     const SFVec3f impact = vec3::add(start, vec3::scale(travel, hit->t));

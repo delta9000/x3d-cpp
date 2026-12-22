@@ -129,6 +129,10 @@ function(_x3d_configure_scene_runner target)
     if(TARGET x3d_physics_jolt)
         target_link_libraries(${target} PRIVATE x3d_physics_jolt)
     endif()
+    if(TARGET x3d_mpg123)
+        target_link_libraries(${target} PRIVATE x3d_mpg123)
+        target_compile_definitions(${target} PRIVATE X3D_HAVE_MPG123=1)
+    endif()
     if(TARGET x3drc_script_host)
         target_link_libraries(${target} PRIVATE x3drc_script_host)
         target_compile_definitions(${target} PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
@@ -140,6 +144,11 @@ if(_x3d_ci_batches)
 endif()
 
 if(X3D_CPP_BUILD_TESTS)
+    set(_x3d_import_fixtures "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures")
+    add_test(NAME x3d_scene_run_inline_glb COMMAND x3d_scene_run
+        "${_x3d_import_fixtures}/inline_glb.x3d" "${_x3d_import_fixtures}/inline_glb.scenario")
+    set_tests_properties(x3d_scene_run_inline_glb PROPERTIES
+        PASS_REGULAR_EXPRESSION "\"model\": \"PHYSICAL\"")
     # Assertions and recorded baselines of every scene under tests/scenes/.
     # The script needs PyYAML: the project environment through uv, else python3.
     find_program(X3D_UV_EXECUTABLE uv)

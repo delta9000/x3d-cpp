@@ -13,7 +13,7 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/cpuraster/ImageWrite.cp
 add_executable(x3d_cpu_raster
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/cpuraster/ImageWrite.cpp")
-target_link_libraries(x3d_cpu_raster PRIVATE x3d_cpp::x3d_cpp x3d_stb)
+target_link_libraries(x3d_cpu_raster PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import x3d_stb)
 if(TARGET x3d_curl)
     target_link_libraries(x3d_cpu_raster PRIVATE x3d_curl)
     target_compile_definitions(x3d_cpu_raster PRIVATE X3D_CPURASTER_CURL=1)
@@ -74,6 +74,15 @@ foreach(t IN LISTS CPURASTER_TESTS)
     add_dependencies(x3d_cpuraster_tests x3d_cpuraster_${t})
     add_test(NAME x3d_cpuraster_${t} COMMAND x3d_cpuraster_${t})
 endforeach()
+
+# A glTF Inline draws, and one that does not load is named.
+set(_x3d_inline_glb "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/import/tests/fixtures/inline_glb.x3d")
+add_test(NAME x3d_cpuraster_inline_glb COMMAND x3d_cpu_raster --headless "${_x3d_inline_glb}")
+set_tests_properties(x3d_cpuraster_inline_glb PROPERTIES
+    PASS_REGULAR_EXPRESSION "render_items=1 .*textured=1")
+add_test(NAME x3d_cpuraster_inline_missing COMMAND x3d_cpu_raster --headless "${_x3d_inline_glb}")
+set_tests_properties(x3d_cpuraster_inline_missing PROPERTIES
+    PASS_REGULAR_EXPRESSION "Inline 'Missing' not loaded: missing.glb")
 
 # Pixel models (tests/spec_models/, ADR-0027): the lighting clause's equations
 # as predicted pixels, compared with the image this renderer writes, then each

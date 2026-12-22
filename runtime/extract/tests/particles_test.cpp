@@ -3,6 +3,8 @@
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 #include "Particles.hpp"
+#include "TriangleSegmentIndex.hpp"
+#include "Vec3.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "doctest/doctest.h"
 #include "x3d/nodes/LinePickSensor.hpp"
@@ -10,7 +12,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
+#include <optional>
+#include <random>
 #include <string>
 
 using namespace x3d::runtime;
@@ -316,6 +322,70 @@ TEST_CASE("Particles: BoundedPhysicsModel and an internal VolumeEmitter keep par
     CHECK(std::fabs(p.y) <= 1.0f + 1e-3f);
     CHECK(std::fabs(p.z) <= 1.0f + 1e-3f);
   }
+}
+
+TEST_CASE("Particles: the segment index finds the same first hit as testing every triangle") {
+  std::mt19937 rng(7);
+  const auto random = [&](float lo, float hi) {
+    const auto one = [&] { return std::uniform_real_distribution<float>(lo, hi)(rng); };
+    const float x = one(), y = one();
+    return SFVec3f{x, y, one()};
+  };
+  extract::MeshData mesh;
+  const auto add = [&](const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
+    for (const SFVec3f &p : {a, b, c}) {
+      mesh.indices.push_back(static_cast<std::uint32_t>(mesh.positions.size()));
+      mesh.positions.push_back(p);
+    }
+  };
+  for (int i = 0; i < 600; ++i) {
+    const SFVec3f at = random(-10, 10);
+    add(at, vec3::add(at, random(-2, 2)), vec3::add(at, random(-2, 2)));
+  }
+  // Two copies of one triangle with opposite windings: the earlier one wins.
+  add({-1, 20, -1}, {1, 20, -1}, {0, 20, 1});
+  add({1, 20, -1}, {-1, 20, -1}, {0, 20, 1});
+  // Malformed corners must neither hit nor disturb the others.
+  const float inf = std::numeric_limits<float>::infinity();
+  add({std::nanf(""), 0, 0}, {1, 0, 0}, {0, 1, 0});
+  add({-inf, -1, 0}, {inf, -1, 0}, {0, 1, 0});
+
+  // Every triangle in mesh order, with no bounds involved.
+  const auto everyTriangle = [&](const SFVec3f &p0, const SFVec3f &p1) {
+    std::optional<TriangleSegmentIndex::Hit> best;
+    const SFVec3f d = vec3::sub(p1, p0);
+    for (std::size_t i = 0; i < mesh.indices.size(); i += 3) {
+      const SFVec3f &a = mesh.positions[i];
+      const SFVec3f e1 = vec3::sub(mesh.positions[i + 1], a), e2 = vec3::sub(mesh.positions[i + 2], a);
+      const SFVec3f pv = vec3::cross(d, e2), tv = vec3::sub(p0, a), qv = vec3::cross(tv, e1);
+      const float det = vec3::dot(e1, pv), inv = 1.0f / det;
+      const float t = vec3::dot(e2, qv) * inv, u = vec3::dot(tv, pv) * inv, v = vec3::dot(d, qv) * inv;
+      if (std::fabs(det) >= 1e-12f && t > 1e-5f && t <= 1.0f && u >= 0.0f && v >= 0.0f &&
+          u + v <= 1.0f && (!best || t < best->t))
+        best = TriangleSegmentIndex::Hit{t, vec3::normalize(vec3::cross(e1, e2))};
+    }
+    return best;
+  };
+  const TriangleSegmentIndex index(mesh);
+  int hits = 0;
+  for (int i = 0; i < 4000; ++i) {
+    const SFVec3f p0 = random(-10, 10);
+    const SFVec3f p1 = i % 2 ? random(-10, 10) : vec3::add(p0, random(-0.5f, 0.5f));
+    const auto expected = everyTriangle(p0, p1);
+    const auto found = index.firstHit(p0, p1);
+    REQUIRE(found.has_value() == expected.has_value());
+    if (!found) continue;
+    ++hits;
+    CHECK(found->t == expected->t);
+    CHECK(vec3::dot(found->normal, expected->normal) == doctest::Approx(1.0f));
+  }
+  CHECK(hits > 1000);
+
+  const auto tie = index.firstHit({0, 21, 0}, {0, 19, 0});
+  REQUIRE(tie);
+  CHECK(tie->t == doctest::Approx(0.5f));
+  CHECK(tie->normal.y == doctest::Approx(-1.0f));
+  CHECK_FALSE(TriangleSegmentIndex(extract::MeshData{}).firstHit({0, 1, 0}, {0, -1, 0}));
 }
 
 TEST_CASE("Particles: colour and texture coordinate ramps") {

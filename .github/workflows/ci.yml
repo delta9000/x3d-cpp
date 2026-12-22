@@ -186,7 +186,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache + Assimp + PROJ
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev libproj-dev
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev libproj-dev libmpg123-dev
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -212,6 +212,12 @@ jobs:
           cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_PROJ=ON
           cmake --build build-proj --target x3d_proj_geo_swap
           ctest --test-dir build-proj --output-on-failure -R x3d_proj_geo_swap -V
+      - name: MP3 AudioDecoder (system libmpg123)
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_MPG123=ON -DX3D_CPP_BUILD_C_API=ON
+          cmake --build build-proj --target x3d_mpg123_tests x3d_c
+          ctest --test-dir build-proj --output-on-failure -R x3d_mpg123_tests -V
       - name: Installed C library and C99 host
         if: ${{ !cancelled() }}
         run: |

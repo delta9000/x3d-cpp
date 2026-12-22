@@ -148,6 +148,8 @@ binaries you distribute that link it.
                     (header-only UDP sockets for the DIS UDP backend; fetched
                      asio-1-36-0.)
   libcurl           curl.se (via vcpkg)                      curl/MIT-X   (-DX3D_CPP_BUILD_CURL=ON)
+  libmpg123         mpg123.de (system package)               LGPL-2.1    (-DX3D_CPP_BUILD_MPG123=ON)
+                    (MP3 AudioDecoder, runtime/io/mpg123/; linked, not vendored)
   PROJ              proj.org (system package)                MIT         (-DX3D_CPP_BUILD_PROJ=ON)
                     (see PROJ COPYING; GeoProjection backend and optional geoid grids)
   Assimp            github.com/assimp/assimp (system package) BSD-3-Clause (-DX3D_CPP_BUILD_ASSIMP=ON)

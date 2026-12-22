@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_EXTRACT_SCHEME_ROUTER_HPP
 
 #include "AssetResolver.hpp"
+#include "ShaderExtract.hpp" // decodeDataUrl
 
 #include <cctype>
 #include <map>
@@ -88,6 +89,16 @@ inline AssetResolver makeSchemeRouter(std::map<std::string, AssetResolver> backe
     if (it == routes.end() || !it->second)
       return AssetResult::makeFailed();
     return it->second(url, kind);
+  };
+}
+
+/// The bytes a `data:` url carries itself; Failed for any other or malformed
+/// url. glTF Inlines hand over their embedded images this way.
+inline AssetResolver makeDataUrlResolver() {
+  return [](const std::string &url, AssetKind) {
+    if (scheme_router_detail::urlScheme(url) != "data") return AssetResult::makeFailed();
+    const auto bytes = shader_detail::decodeDataUrl(url);
+    return bytes ? AssetResult::makeReady({bytes->begin(), bytes->end()}) : AssetResult::makeFailed();
   };
 }
 

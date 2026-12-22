@@ -387,8 +387,9 @@ X3D_C_API x3d_status x3d_session_x3drc_listen(x3d_session *session, const char *
  * submission that faults fails the session like a failed local tick, and
  * x3d_session_failure names the submission and tick. */
 X3D_C_API x3d_status x3d_session_x3drc_disconnect(x3d_session *session);
-/* Pull from the first audio destination into caller-owned storage for
- * frames * channels interleaved floats. Frames: 1 to 16384. Channels: 1 to 32.
+/* Pull the mix of every Sound, SpatialSound and AudioDestination into
+ * caller-owned storage for frames * channels interleaved floats. The sum is
+ * not limited and can pass 1. Frames: 1 to 16384. Channels: 1 to 32.
  * Sample rate: finite, positive and at most 384000 Hz. Requires enable_audio
  * (otherwise X3D_ERR_UNSUPPORTED). No destination yields silence. Each pull
  * advances DSP state using the current scene state, without ticking the scene. */

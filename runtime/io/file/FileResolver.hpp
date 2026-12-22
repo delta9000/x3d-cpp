@@ -38,6 +38,16 @@ inline extract::AssetResolver makeFileResolver(std::string baseDir = "") {
   };
 }
 
+/// The same for urls already resolved against documents under `root`, as the
+/// parse-time loaders (assetResolversFrom, assetResolversWithGltf) pass them.
+inline extract::AssetResolver makeFileDocumentResolver(std::string root) {
+  return [root = std::move(root)](const std::string &url, extract::AssetKind) {
+    const auto relative = std::filesystem::path(url).lexically_relative(root);
+    if (relative.empty()) return extract::AssetResult::makeFailed();
+    return detail::readLocalAsset(relative.generic_string(), root, root);
+  };
+}
+
 /// Resolve each asset relative to its authoring document within a shared root.
 inline extract::ResourceResolver makeFileResourceResolver(std::string confineRoot) {
   return [root = std::move(confineRoot)](const extract::ResourceRequest &request) {
