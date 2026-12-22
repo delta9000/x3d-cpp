@@ -216,9 +216,10 @@ struct World {
 
 } // namespace
 
-TEST_CASE("collision index matches a walk of the scene through edits") {
+// Returns how many rays hit something, so a caller can tell the worlds were not empty.
+static int compareThroughEdits(unsigned firstSeed, unsigned lastSeed) {
   int hits = 0;
-  for (unsigned seed = 1; seed <= 25; ++seed) {
+  for (unsigned seed = firstSeed; seed <= lastSeed; ++seed) {
     CAPTURE(seed);
     World world(seed);
     for (int round = 0; round < 40; ++round) {
@@ -230,7 +231,16 @@ TEST_CASE("collision index matches a walk of the scene through edits") {
     }
     hits += world.hits;
   }
-  CHECK(hits > 2000);
+  return hits;
+}
+
+// Two cases, so that each stays well inside the test time limit under the sanitizers.
+TEST_CASE("collision index matches a walk of the scene through edits, first worlds") {
+  CHECK(compareThroughEdits(1, 12) > 1000);
+}
+
+TEST_CASE("collision index matches a walk of the scene through edits, other worlds") {
+  CHECK(compareThroughEdits(13, 25) > 1000);
 }
 
 TEST_CASE("collision index keeps to one layer") {

@@ -6,17 +6,15 @@
 # on both sides. New cases still run in the parent unless they match a shard.
 function(_x3d_doctest_shards out binary timeout)
     cmake_parse_arguments(PARSE_ARGV 3 group "" "" "FILTERS;SHARDS")
-    if(NOT X3D_CPP_SAN)
-        set(_taken)
-        while(group_SHARDS)
-            list(POP_FRONT group_SHARDS _test _cost _cases)
-            add_test(NAME ${_test} COMMAND ${binary} ${group_FILTERS} "--test-case=${_cases}")
-            set_tests_properties(${_test} PROPERTIES LABELS behavior TIMEOUT ${timeout} COST ${_cost})
-            list(APPEND _taken "${_cases}")
-        endwhile()
-        string(JOIN "," _excluded ${_taken})
-        list(APPEND group_FILTERS "--test-case-exclude=${_excluded}")
-    endif()
+    set(_taken)
+    while(group_SHARDS)
+        list(POP_FRONT group_SHARDS _test _cost _cases)
+        add_test(NAME ${_test} COMMAND ${binary} ${group_FILTERS} "--test-case=${_cases}")
+        set_tests_properties(${_test} PROPERTIES LABELS behavior TIMEOUT ${timeout} COST ${_cost})
+        list(APPEND _taken "${_cases}")
+    endwhile()
+    string(JOIN "," _excluded ${_taken})
+    list(APPEND group_FILTERS "--test-case-exclude=${_excluded}")
     set(${out} "${group_FILTERS}" PARENT_SCOPE)
 endfunction()
 
@@ -81,7 +79,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     _x3d_doctest_shards(_scene_filters x3d_geometry_scene_tests 120
         FILTERS "--test-suite-exclude=${_x3d_view_dependent_theme_suites}"
         SHARDS
-            x3d_geometry_scene_deep_session 5 "deep chain: a running session*")
+            x3d_geometry_scene_deep_session 5 "deep chain: a running session*"
+            x3d_geometry_scene_collision_index_a 7 "collision index matches a walk*first worlds"
+            x3d_geometry_scene_collision_index_b 7 "collision index matches a walk*other worlds")
     add_test(NAME x3d_geometry_scene COMMAND x3d_geometry_scene_tests ${_scene_filters})
     set_tests_properties(x3d_geometry_scene PROPERTIES TIMEOUT 120)
     set(X3D_VIEW_DEPENDENT_THEME_TESTS)
@@ -365,7 +365,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         FILTERS "--test-suite-exclude=${_x3d_extract_theme_suites}"
         SHARDS
             x3d_extract_tests_spine 2 "untrusted input: a long coincident spine is checked in one pass"
-            x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*")
+            x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*"
+            x3d_extract_tests_structural_edits 23 "indexes and the feed after random edits*")
     add_executable(x3d_placement_ids runtime/extract/tests/placement_ids.cpp)
     target_link_libraries(x3d_placement_ids PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_placement_ids COMMAND "${CMAKE_COMMAND}"
