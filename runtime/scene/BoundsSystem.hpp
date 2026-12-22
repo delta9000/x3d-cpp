@@ -5,6 +5,7 @@
 #define X3D_RUNTIME_BOUNDS_SYSTEM_HPP
 
 #include "Aabb.hpp"
+#include "ChangeLog.hpp"
 #include "CoreTypes.hpp"
 #include "FontMetrics.hpp"
 #include "X3DScene.hpp"
@@ -50,6 +51,9 @@ public:
   /// bound). A no-op tick leaves it unchanged. Cheap cache key for bound-derived
   /// consumer state (e.g. a pick index's world AABBs).
   std::uint64_t revision() const { return revision_; }
+
+  /// The nodes whose local bound propagate() changed, by revision.
+  const ChangeLog &changedBounds() const { return changedBounds_; }
 
   const Aabb &localBounds(const X3DNode *n) const;
 
@@ -172,6 +176,7 @@ private:
   extract::FontShaper fontShaper_{};
   ParticleSource particleSource_;
   std::uint64_t revision_ = 0;
+  ChangeLog changedBounds_;
 };
 
 } // namespace x3d::runtime

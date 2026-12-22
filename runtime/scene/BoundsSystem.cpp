@@ -141,6 +141,7 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
     const bool boxChanged = !identical(before, entry.box);
     if (boxChanged) {
       dirty.markDirty(n, DirtyBounds);
+      changedBounds_.add(revision_ + 1, n);
       changed |= !equalish(before, entry.box);
     }
     const bool forwardFields = fieldsChanged && entry.fieldsReadAbove;
@@ -212,7 +213,7 @@ void BoundsSystem::buildInitialBounds(const Scene &scene, const TransformSystem 
     rebuild(ts);
   }
   postorder_.clear();
-  ++revision_;
+  changedBounds_.reset(++revision_);
 }
 
 // The membership walk already verified a depth-bounded forest. Each
@@ -286,7 +287,7 @@ void BoundsSystem::finishMounts(const Scene::InlineScenes &scenes, const Transfo
   }
   inlineScenes_ = scenes;
   for (const auto &[_, node] : ancestors) refresh(node, local_.at(node), ts, false);
-  ++revision_;
+  changedBounds_.reset(++revision_);
 }
 
 void BoundsSystem::removeMount(const X3DNode *mount, const std::unordered_set<const X3DNode *> &nodes,
@@ -296,7 +297,7 @@ void BoundsSystem::removeMount(const X3DNode *mount, const std::unordered_set<co
   for (const auto *node : nodes) local_.erase(node);
   inlineScenes_.erase(inlineScenes_.find(mount));
   refreshAncestors(mount, ts);
-  ++revision_;
+  changedBounds_.reset(++revision_);
 }
 
 void BoundsSystem::rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts) {
@@ -312,7 +313,7 @@ void BoundsSystem::rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts) 
     }
   }
   postorder_.clear();
-  if (changed) ++revision_;
+  if (changed) changedBounds_.reset(++revision_);
 }
 
 bool BoundsSystem::childrenChanged(const Entry &entry) const {

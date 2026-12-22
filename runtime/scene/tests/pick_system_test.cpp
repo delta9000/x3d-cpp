@@ -3,6 +3,8 @@
 #include "BoundsSystem.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
+#include "X3DExecutionContext.hpp"
+#include "x3d/sdk.hpp"
 #include "X3DDocument.hpp"
 #include <any>
 #include "doctest/doctest.h"
@@ -13,6 +15,7 @@
 using namespace x3d::runtime;
 using namespace x3d::core;
 using namespace x3d::nodes;
+namespace sdk = x3d::sdk;
 using x3d::test::setF;
 using x3d::test::addChild;
 static bool feq(float a, float b) { return std::fabs(a - b) < 1e-2f; }
@@ -76,6 +79,46 @@ TEST_CASE("pick index follows live LOD level") {
   CHECK(ps.lastIndexVisits() == 0);
   CHECK(ps.pickClosest(ray, bs, {0,0,0}, {0,1,0}, x3d::kMaxGraphWalkVisits, &ts).hit);
   CHECK(ps.lastIndexVisits() == 0);
+}
+
+// Pick meshes outlive bounds changes, so every way a mesh can change has to
+// drop them, and unrelated motion must not leave a stale surface behind.
+TEST_CASE("cached pick meshes follow every write that changes the mesh") {
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Transform DEF='Other' translation='50 0 0'><Shape><Box/></Shape></Transform>
+      <Shape DEF='S'><IndexedFaceSet DEF='F' convex='false' coordIndex='0 1 2 -1'>
+        <GeoCoordinate DEF='C' geoSystem='"GC"' point='0 0 0, 0 0 0, 0 0 0'>
+          <GeoOrigin DEF='O' containerField='geoOrigin' geoSystem='"GC"' geoCoords='0 0 0'/>
+        </GeoCoordinate>
+      </IndexedFaceSet></Shape>
+    </Scene></X3D>)"));
+  auto &ctx = session->context();
+  const auto node = [&](const char *def) { return session->scene().resolve(def); };
+  const auto write = [&](const char *def, const char *field, std::any value) {
+    REQUIRE(ctx.writeField(node(def).get(), field, std::move(value)) == FieldWriteResult::Ok);
+  };
+  double now = 0;
+  float otherX = 50;
+  // Every step also moves an unrelated object, which changes the scene bounds.
+  const auto hits = [&](float x) {
+    write("Other", "translation", std::any(SFVec3f{otherX += 1, 0, 0}));
+    session->tick(now += 1);
+    return ctx.pick(Ray{{x, 0, 10}, {0, 0, -1}}).node == node("S").get();
+  };
+  const auto triangle = [](double x) {
+    return std::any(std::vector<SFVec3d>{{x - 1, -1, 0}, {x + 1, -1, 0}, {x, 1, 0}});
+  };
+  write("C", "point", triangle(0));
+  CHECK(hits(0));
+  CHECK(hits(0)); // the second pick reads the cached mesh
+  write("C", "point", triangle(5));
+  CHECK_FALSE(hits(0));
+  CHECK(hits(5));
+  // The origin offsets every GeoCoordinate point but is not geometry itself.
+  write("O", "geoCoords", std::any(SFVec3d{3, 0, 0}));
+  CHECK_FALSE(hits(5));
+  CHECK(hits(2));
 }
 
 TEST_CASE("pick system") {

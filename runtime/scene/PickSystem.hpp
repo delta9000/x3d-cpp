@@ -21,6 +21,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -133,8 +134,10 @@ public:
   Mat4 liveWorld(const extract::PathKey &path, const SFVec3f &cameraPos,
                  const SFVec3f &cameraUp, const layout::FrameSource *frames) const;
 
-  /// Forget tessellated pick meshes (a geometry or its Coordinate/Normal/...
-  /// was written). The context calls this from its field-write path.
+  /// Forget tessellated pick meshes (a geometry, its Coordinate/Normal/... or a
+  /// GeoOrigin was written). The context calls this from its field-write path,
+  /// from markBoundsChanged and on node removal. A bounds change alone keeps
+  /// them: moving one object must not re-tessellate the others.
   void invalidateMeshes() const;
 
   /**
@@ -232,8 +235,10 @@ private:
                 PickResult &hit, const ForcedLodLevels *levels,
                 const layout::FrameSource *frames) const;
   void rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const;
+  // Refit statics_[first, last): all of them, or what the change logs name.
   void refitWorld(const BoundsSystem &bounds, bool boundsChanged,
-                  const TransformSystem &ts) const;
+                  const TransformSystem &ts, std::size_t first, std::size_t last) const;
+  bool refitChanged(const BoundsSystem &bounds, const TransformSystem &ts) const;
   void refitAabbs(const BoundsSystem &bounds) const;
   static Mat4 transposeLinear(const Mat4 &inv);
   bool worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode *target,
@@ -275,6 +280,11 @@ private:
   // re-resolved per pick. Keyed on the TransformSystem + BoundsSystem revisions.
   mutable std::vector<Placement> statics_;
   mutable std::vector<Placement> billboards_;
+  // statics_ is in DFS order, so the placements under one placement of a
+  // transform node are a contiguous range; a DEF/USE node has several.
+  mutable std::unordered_map<const X3DNode *, std::vector<std::pair<std::size_t, std::size_t>>>
+      movedBy_;
+  mutable std::unordered_map<const X3DNode *, std::vector<std::size_t>> placementsOf_;
   mutable bool indexValid_ = false;
   mutable std::uint64_t cachedTransformRev_ = 0;
   mutable std::uint64_t cachedStructureRev_ = 0;

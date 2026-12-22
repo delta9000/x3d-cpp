@@ -104,7 +104,8 @@ std::uint64_t classify(const X3DNode &n) {
       dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(&n) ||
       dynamic_cast<const x3d::nodes::Contour2D *>(&n) ||
       dynamic_cast<const x3d::nodes::GaussianSplats *>(&n) ||
-      dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n))
+      dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&n) ||
+      dynamic_cast<const x3d::nodes::GeoOrigin *>(&n)) // places GeoCoordinate points
     k |= kKindPickMeshSource;
   if (dynamic_cast<const x3d::nodes::Billboard *>(&n)) k |= kKindBillboard;
   if (dynamic_cast<const x3d::nodes::Switch *>(&n)) k |= kKindSwitch;
