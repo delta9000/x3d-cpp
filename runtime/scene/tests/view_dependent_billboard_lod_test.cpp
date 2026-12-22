@@ -256,6 +256,30 @@ TEST_CASE("multiview: forced LOD steps once per tick independently of view read 
   CHECK(levels == std::vector<int>{2});
 }
 
+TEST_CASE("a default-constructed context picks the level a forced LOD has reached") {
+  auto doc = x3d::sdk::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LOD range='5 10' forceTransitions='true'>
+        <Shape DEF='Near'><Box/></Shape>
+        <Shape DEF='Mid'><Sphere/></Shape>
+        <Shape DEF='Far'><Cone/></Shape>
+      </LOD>
+    </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.bindSceneAuthorFields(doc.scene);
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  attachStandardRuntime(doc.scene, ctx);
+  const auto pickedFrom = [&](float z, double now) {
+    REQUIRE(ctx.setViewerWorldPose(Mat4::translation({0, 0, z})));
+    ctx.tick(now);
+    return ctx.pick({{0, 0, 20}, {0, 0, -1}}).node;
+  };
+  CHECK(pickedFrom(3, 0) == doc.scene.resolve("Near").get());
+  CHECK(pickedFrom(12, 1) == doc.scene.resolve("Mid").get());
+  CHECK(pickedFrom(12, 2) == doc.scene.resolve("Far").get());
+}
+
 // The walk that steps forced LODs enters only cached paths to them, so a path
 // that appears later has to reach the cache.
 TEST_CASE("forced LOD paths added or revealed after load still step one level") {

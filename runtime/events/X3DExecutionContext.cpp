@@ -54,7 +54,9 @@ std::string viewpointFragment(std::string_view url) {
 
 X3DExecutionContext::State::State(const std::shared_ptr<const geo::GeoProjection> &projection,
                                   extract::nurbs::NurbsWeightMode weightMode)
-    : transforms_(projection), pick_(projection, weightMode) {}
+    : transforms_(projection), pick_(projection, weightMode) {
+  pick_.setForcedLodLevels(&hostViews_.levels());
+}
 
 X3DExecutionContext::X3DExecutionContext()
     : geoProjection_(geo::builtinProjectionOwner()),
@@ -71,7 +73,6 @@ X3DExecutionContext::X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fiel
       authorFields_(std::move(fields)), authorOwnerFixed_(true),
       state_(std::make_unique<State>(geoProjection_, weightMode)),
       transforms_(state_->transforms_), bounds_(state_->bounds_), pick_(state_->pick_) {
-  state_->pick_.setForcedLodLevels(&state_->hostViews_.levels());
   installFieldWriteObserver();
 }
 
