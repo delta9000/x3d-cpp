@@ -169,20 +169,23 @@ pub fn walls(room: Mat4, head: Mat4, sides: &[u32; 12]) -> Result<Vec<Eye>> {
 // Register every current eye and its pixel size before the tick.
 pub fn set_views(s: &Session, eyes: &[Eye]) -> Result<()> {
     ensure!(eyes.len() <= 16, "the session accepts at most 16 eyes");
-    let clips: Vec<_> = eyes
+    let views: Vec<_> = eyes
         .iter()
-        .map(|e| (e.projection * e.view).to_cols_array())
+        .map(|e| x3d_view {
+            struct_size: size_of::<x3d_view>() as _,
+            clip_depth: X3D_CLIP_ZERO_TO_ONE,
+            world_to_clip: (e.projection * e.view).to_cols_array(),
+            has_eye: 1,
+            eye: e.eye,
+            width: e.size[0],
+            height: e.size[1],
+        })
         .collect();
-    let views: Vec<_> = eyes.iter().map(|e| e.eye).collect();
-    let pixels: Vec<_> = eyes.iter().map(|e| e.size.map(|n| n as i32)).collect();
     unsafe {
-        check(x3d_session_set_view_volumes_ex(
+        check(x3d_session_set_views(
             s.raw,
-            clips.as_ptr().cast(),
             views.as_ptr(),
-            pixels.as_ptr().cast(),
-            eyes.len() as _,
-            X3D_CLIP_ZERO_TO_ONE,
+            views.len() as _,
         ))
     }
 }
@@ -287,10 +290,18 @@ pub fn frame(
     let s = scene.session.raw;
     let delta = unsafe {
         check(x3d_session_tick(s, t))?;
-        Owned(out(|p| x3d_session_delta(s, p))?, x3d_delta_free)
+        Owned(
+            out(|p| x3d_session_delta(s, X3D_VIEW_NONE, p))?,
+            x3d_delta_free,
+        )
     };
     if apply_delta(g, scene, targets, images, &delta, mode)? == Apply::SnapshotRequired {
-        let full = unsafe { Owned(out(|p| x3d_session_snapshot(s, p))?, x3d_delta_free) };
+        let full = unsafe {
+            Owned(
+                out(|p| x3d_session_snapshot(s, X3D_VIEW_NONE, p))?,
+                x3d_delta_free,
+            )
+        };
         *scene = scene.session.snapshot(g, &full)?;
         rebuild(g, scene, targets, images, mode)?;
     }
@@ -337,8 +348,8 @@ pub fn apply_delta(
 ) -> Result<Apply> {
     let s = scene.session.raw;
     unsafe {
-        let d = out(|p| x3d_delta_view(delta.0, p))?;
-        if out(|p| x3d_delta_truncated(delta.0, p))? != 0
+        let d = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
+        if d.truncated != 0
             || d.fog_changed != 0
             || scene.layers.len() != 1
             || out(|p| x3d_session_layer_count(s, p))? != 1
@@ -346,7 +357,7 @@ pub fn apply_delta(
             return Ok(Apply::SnapshotRequired);
         }
         // A ROUTE can toggle NavigationInfo.headlight without a lighting change.
-        let layer = out(|p| x3d_session_layer(s, 0, p))?;
+        let layer = sized(|p, n| x3d_session_layer_at(s, 0, p, n))?;
         let previous = &scene.layers[0].data;
         if layer.active == 0
             || layer.ordinal != previous.ordinal
@@ -355,6 +366,7 @@ pub fn apply_delta(
             return Ok(Apply::SnapshotRequired);
         }
         scene.layers[0].data = layer;
+        scene.layers[0].camera = scene.session.layer_camera(0)?;
         let ids = |list: x3d_item_ids| slice(delta, list.data, list.count);
         let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
         let mut changed = BTreeSet::new();
@@ -395,7 +407,11 @@ pub fn apply_delta(
                     return true;
                 }
                 if !stale && scene.lights.scoped() && !changed.is_empty() {
-                    let key = (std::mem::take(&mut it.lights), it.info.layer, it.target);
+                    let key = (
+                        std::mem::take(&mut it.lights),
+                        it.info.layer,
+                        it.info.render_target,
+                    );
                     offsets.insert(key, it.light_start);
                 }
                 for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
@@ -407,11 +423,13 @@ pub fn apply_delta(
         for &id in &changed {
             if let Some(mut item) = scene.session.read_item(g, id)? {
                 if !stale && scene.lights.scoped() {
-                    let key = (item.lights, item.info.layer, item.target);
+                    let key = (item.lights, item.info.layer, item.info.render_target);
                     if let Some(&start) = offsets.get(&key) {
                         item.light_start = start;
                     } else if let Some(peer) = scene.items.iter().find(|it| {
-                        it.info.layer == key.1 && it.target == key.2 && it.lights == key.0
+                        it.info.layer == key.1
+                            && it.info.render_target == key.2
+                            && it.lights == key.0
                     }) {
                         item.light_start = peer.light_start;
                     } else {
@@ -525,11 +543,10 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let session = Session::load_with_input(path, SIDE, SIDE, true)?;
+    let session = Session::load_with_input(path, SIDE, SIDE, X3D_INTERACTION_ALL)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
     session.fit.set(false);
-    let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-    let view = Mat4::from_cols_array(&layer.camera.view);
+    let view = Mat4::from_cols_array(&session.layer_camera(0)?.view);
     let room = bench_room(path, inverse(view));
     let head = tracked(room, 0.);
     track(&session, view, head)?;

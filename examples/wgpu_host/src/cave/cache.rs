@@ -259,7 +259,7 @@ impl Cache {
         );
         let background = if layer
             .env
-            .background_data(Camera::from(layer.data.camera), r, false)
+            .background_data(Camera::from(layer.camera), r, false)
             .is_some()
         {
             let pipeline = g.pipeline_for(Kind::Background, 1, format);
@@ -369,13 +369,13 @@ impl Cache {
         let (mesh, mat) = surface.as_ref();
         let r = self.full;
         if it.info.kind != X3D_ITEM_MESH
-            || it.target != 0
+            || it.info.render_target != 0
             || it.info.layer != s.layers[0].data.ordinal
         {
             return false;
         }
         let rect = r.region(it.info.viewport, false);
-        let clip = rect.intersect(r.region(it.clip, true));
+        let clip = rect.intersect(r.region(it.info.clip, true));
         let triangles = mesh.topology == X3D_TRIANGLES;
         let viewport = self
             .frames
@@ -833,7 +833,7 @@ impl Cache {
         }
         self.transparent
             .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        let mut camera = Camera::from(layer.data.camera);
+        let mut camera = Camera::from(layer.camera);
         camera.view = view;
         camera.host_projection = Some(projection);
         camera.ortho = projection.w_axis.w != 0.;
@@ -995,8 +995,7 @@ fn retained_multi_mesh() -> Result<()> {
 fn compare_retained(g: &Gpu, path: &std::path::Path) -> Result<()> {
     let session = Session::load(path, SIDE, SIDE)?;
     session.fit.set(false);
-    let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-    let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+    let room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
     let head = super::tracked(room, 0.);
     let eyes = super::walls(room, head, &[SIDE; 12])?;
     super::set_views(&session, &eyes)?;
@@ -1092,8 +1091,7 @@ fn retained_cave_views() -> Result<()> {
     {
         let session = Session::load(&dir.join(format!("{name}.x3d")), SIDE, SIDE)?;
         session.fit.set(false);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-        let mut room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let mut room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
         super::set_views(
             &session,
             &super::walls(room, super::tracked(room, 0.), &[SIDE; 12])?,
@@ -1265,10 +1263,9 @@ fn live_cave_views() -> Result<()> {
     ] {
         let session = Session::load(&path, SIDE, SIDE)?;
         session.fit.set(false);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = match inside {
             Some(at) => Mat4::from_translation(at),
-            None => inverse(Mat4::from_cols_array(&layer.camera.view)),
+            None => inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view)),
         };
         super::set_views(
             &session,
@@ -1492,10 +1489,9 @@ fn compare_room(
     let open = || -> Result<(std::rc::Rc<Session>, Mat4)> {
         let session = Session::load(path, SIDE, SIDE)?;
         session.fit.set(false);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
         let room = match inside {
             Some(at) => Mat4::from_translation(at),
-            None => inverse(Mat4::from_cols_array(&layer.camera.view)),
+            None => inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view)),
         };
         Ok((session, room))
     };
@@ -1614,8 +1610,7 @@ fn headlight_follows_head() -> Result<()> {
     for mode in [Mode::Exact, Mode::Live] {
         let session = Session::load(std::path::Path::new("tests/headlight.x3d"), SIDE, SIDE)?;
         session.fit.set(false);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
         let sides = [SIDE; 12];
         super::set_views(&session, &super::walls(room, room, &sides)?)?;
         let mut scene = session.tick(&g, 0., false)?;
@@ -1722,8 +1717,7 @@ fn small_edits() -> Result<()> {
             Ok(session)
         };
         let (session, reference) = (open()?, open()?);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
         let head = super::tracked(room, 0.);
         let eyes = super::walls(room, head, &[SIDE; 12])?;
         super::set_views(&session, &eyes)?;
@@ -1844,8 +1838,7 @@ fn draw_into_host_targets() -> Result<()> {
     for mode in [Mode::Live, Mode::Exact] {
         let session = Session::load(path, SIDE, SIDE)?;
         session.fit.set(false);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
         let head = super::tracked(room, 0.);
         let eyes = super::walls(room, head, &[SIDE; 12])?;
         super::set_views(&session, &eyes)?;
@@ -1960,8 +1953,7 @@ fn skinned_poses() -> Result<()> {
             Ok(session)
         };
         let (session, reference) = (open()?, open()?);
-        let layer = unsafe { out(|p| x3d_session_layer(session.raw, 0, p))? };
-        let room = inverse(Mat4::from_cols_array(&layer.camera.view));
+        let room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
         let head = super::tracked(room, 0.);
         let eyes = super::walls(room, head, &[SIDE; 12])?;
         super::set_views(&session, &eyes)?;
@@ -2017,7 +2009,7 @@ fn skinned_poses() -> Result<()> {
                         x3d_mesh_free,
                     )
                 };
-                let m = unsafe { out(|p| x3d_mesh_view(cpu.0, p))? };
+                let m = unsafe { sized(|p, n| x3d_mesh_view(cpu.0, p, n))? };
                 let n = m.vertex_count;
                 assert_eq!(n, mesh.vertices.len());
                 let positions = unsafe { slice(&cpu, m.positions, 3 * n) };

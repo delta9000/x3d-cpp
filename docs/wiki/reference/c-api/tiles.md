@@ -13,7 +13,9 @@ related:
 `x3d_tileset_create(json, size, document_uri, &options, &tileset)` takes the
 exact root JSON byte count and a nonempty URI for resolving relative paths.
 Zero-initialize `x3d_tileset_options` and set `struct_size` to its size in
-bytes. It must include `asset_user`. Malformed root JSON returns
+bytes. It must include `asset_user`. A redirected tileset, subtree, buffer or
+content file reports where it came from with
+[`x3d_resource_reply_url`](documents.md#resource-handler). Malformed root JSON returns
 `X3D_ERR_PARSE`. A root larger than `json_bytes` returns `X3D_ERR_LIMIT`.
 
 | Option | Meaning |
@@ -36,15 +38,15 @@ governs refinement. Zero views releases resident content and permits NULL.
 | Function | Result |
 |---|---|
 | `x3d_tile_selection_pending` | A nonzero flag means more work is outstanding. A pending request leaves the tick successful and can coexist with drawable content. Tick again to retry. |
-| `x3d_tile_selection_error_count`, `x3d_tile_selection_error` | Content errors as borrowed strings, one per index. |
-| `x3d_tile_selection_count`, `x3d_tile_selection_get` | Each `x3d_tile_content` gives the declaring `tileset_uri`, resolved `uri`, `group` when `has_group` is set, and `placement_count`. |
-| `x3d_tile_selection_placement` | Copies the indexed placement into 16 column-major doubles mapping model coordinates to X3D world coordinates. |
+| `x3d_tile_selection_error_count`, `x3d_tile_selection_error_at` | Content errors as borrowed strings, one per index. |
+| `x3d_tile_selection_count`, `x3d_tile_selection_at` | Each `x3d_tile_content` gives the declaring `tileset_uri`, resolved `uri`, `group` when `has_group` is set, and `placement_count`. |
+| `x3d_tile_selection_placement_at` | Copies the indexed placement into 16 column-major doubles mapping model coordinates to X3D world coordinates. |
 | `x3d_tile_selection_document` | Copies the displayed graph, DEF bindings and scene-level ROUTEs into an independent `x3d_doc`. The copy omits PROTO declarations, Inline loader state and the controller callbacks. Pass a resource handler when creating a session that needs further resources. The host applies each placement separately. |
 | `x3d_tile_selection_free`, `x3d_tileset_destroy` | Release one selection or the controller. |
 
 For a picked render item, `x3d_session_item_metadata_count` and
-`x3d_session_item_metadata_get` enumerate metadata along its path, outermost
-first. Use `x3d_session_metadata_count` and `x3d_session_metadata_get` to
+`x3d_session_item_metadata_at` enumerate metadata along its path, outermost
+first. Use `x3d_session_metadata_count` and `x3d_session_metadata_at` to
 enumerate a MetadataSet's children. Read `name`, `reference` and leaf
 `value` with `x3d_session_get_field`. Given a property table node and a
 [resolved feature ID](../subsystems/3d-tiles.md#metadata-and-feature-picking),

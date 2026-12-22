@@ -148,22 +148,21 @@ x3d_status x3d_session_item_volume(const x3d_session *pointer, uint32_t id, x3d_
   });
 }
 
-x3d_status x3d_volume_view(const x3d_volume *volume, x3d_volume_data *out) {
-  return boundary([&] { output(out) = required(volume).data; });
+x3d_status x3d_volume_view(const x3d_volume *volume, x3d_volume_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) { result = required(volume).data; });
 }
 
-x3d_status x3d_volume_texture(const x3d_volume *pointer, size_t index, x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_volume_texture_at(const x3d_volume *pointer, size_t index, x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &volume = required(pointer);
     require(index < volume.textures.size(), X3D_ERR_NOT_FOUND, "no such volume texture");
     result = textureView(volume.textures[index]);
   });
 }
 
-x3d_status x3d_volume_style(const x3d_volume *pointer, size_t index, x3d_volume_style_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_volume_style_at(const x3d_volume *pointer, size_t index, x3d_volume_style_data *out,
+                               size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &volume = required(pointer);
     require(index < volume.styles.size(), X3D_ERR_NOT_FOUND, "no such volume style");
     result = volume.styles[index];

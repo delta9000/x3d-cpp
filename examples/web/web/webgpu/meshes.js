@@ -14,10 +14,9 @@ export const meshMethods = {
         M.HEAPF32.set(cameraToWorld.subarray(4, 7), up >> 2);
         br._check(b.fn.x3d_session_item_particle_mesh(br.session, id, right, up, out));
       } else br._check((rest ? b.fn.x3d_session_item_mesh : b.fn.x3d_session_item_deformed_mesh)(br.session, id, out));
-      const mp = b.u32(out), view = a.struct('x3d_mesh_data');
+      const mp = b.u32(out);
       try {
-        br._check(b.fn.x3d_mesh_view(mp, view));
-        const m = b.read('x3d_mesh_data', view), n = m.vertex_count;
+        const m = br._read('x3d_mesh_data', b.fn.x3d_mesh_view, mp), n = m.vertex_count;
         const f32 = (p, k) => p ? M.HEAPF32.subarray(p >> 2, (p >> 2) + n * k) : null;
         const P = f32(m.positions, 3), N = f32(m.normals, 3), Cc = f32(m.colors, 4), FD = f32(m.fog_depths, 1);
         // The feed has no skin flag on additions. Only share a USE's upload
@@ -34,13 +33,12 @@ export const meshMethods = {
         const sets = [];
         for (let k = 0; k < Math.min(4, m.texcoord_set_count); k++) {
           const o = a.out();
-          sets.push(b.fn.x3d_mesh_texcoord_set(mp, k, o) === C.X3D_OK && b.u32(o) ? M.HEAPF32.subarray(b.u32(o) >> 2, (b.u32(o) >> 2) + n * 2) : null);
+          sets.push(b.fn.x3d_mesh_texcoord_set_at(mp, k, o) === C.X3D_OK && b.u32(o) ? M.HEAPF32.subarray(b.u32(o) >> 2, (b.u32(o) >> 2) + n * 2) : null);
         }
         const atlasUv = m.glyph_mesh && m.texcoords ? f32(m.texcoords, 2) : null;
         if (!sets.length && m.texcoords) sets.push(f32(m.texcoords, 2));
         const o3 = a.out();
-        let T3 = b.fn.x3d_mesh_texcoord_set3(mp, 0, o3) === C.X3D_OK && b.u32(o3) ? b.u32(o3) : 0;
-        if (!T3 && b.fn.x3d_mesh_texcoords3(mp, o3) === C.X3D_OK) T3 = b.u32(o3);
+        const T3 = b.fn.x3d_mesh_texcoord_set3_at(mp, 0, o3) === C.X3D_OK ? b.u32(o3) : 0;
         const tc3 = T3 ? M.HEAPF32.subarray(T3 >> 2, (T3 >> 2) + n * 3) : null;
         // §33.2.4 default over the bounding box (Texture3D.hpp texCoords3Of), used when a 3D texture asks for it.
         const blo = [Infinity, Infinity, Infinity], bhi = [-Infinity, -Infinity, -Infinity];

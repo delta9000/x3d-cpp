@@ -104,19 +104,15 @@ export class X3DNode {
     return b.scoped(a => {
       const out = a.out();
       br._check(b.fn.x3d_session_field_count(br.session, this.handle, out));
-      const n = b.u32(out), d = a.struct('x3d_field_desc'), list = [];
-      for (let i = 0; i < n; i++) {
-        br._check(b.fn.x3d_session_field_desc(br.session, this.handle, i, d));
-        list.push(describe(b, d));
-      }
-      return list;
+      return Array.from({ length: b.u32(out) }, (_, i) =>
+        describe(b, br._read('x3d_field_desc', b.fn.x3d_session_field_at, br.session, this.handle, i)));
     });
   }
   field(name) {
     let f = this._types.get(name);
     if (!f) {
       const br = this.browser, b = br.b;
-      f = b.scoped(a => { const d = a.struct('x3d_field_desc'); br._check(b.fn.x3d_session_find_field(br.session, this.handle, a.str(name), d)); return describe(b, d); });
+      f = b.scoped(a => describe(b, br._read('x3d_field_desc', b.fn.x3d_session_find_field, br.session, this.handle, a.str(name))));
       this._types.set(name, f);
     }
     return f;
@@ -150,8 +146,8 @@ export class X3DNode {
   on(name, callback) { return this.browser._listen(this, name, callback); }
 }
 
-function describe(b, d) {
-  const o = b.read('x3d_field_desc', d), t = FIELD_TYPES[o.type];
+function describe(b, o) {
+  const t = FIELD_TYPES[o.type];
   const access = { [C.X3D_ACCESS_INITIALIZE_ONLY]: 'initializeOnly', [C.X3D_ACCESS_INPUT_ONLY]: 'inputOnly',
     [C.X3D_ACCESS_OUTPUT_ONLY]: 'outputOnly', [C.X3D_ACCESS_INPUT_OUTPUT]: 'inputOutput' }[o.access];
   return { name: b.str(o.name), type: t ? t.name : 'unsupported', typeTag: o.type, access };
@@ -166,13 +162,13 @@ export class X3DBrowser extends EventTarget {
     // An X3DScriptHosts (x3d-script-host.js): Scripts run in Workers on the page engine.
     this.scriptHost = null;
     this._listeners = new Map(); this._nodes = new Map();
-    this._anchorFn = this.M.addFunction((user, act) => this._onAnchor(act), 'vii');
+    this._anchorFn = this.M.addFunction((user, act, candidate) => this._onAnchor(act), 'iiii');
     this._browserFn = this.M.addFunction((user, req) => this._onBrowserRequest(req), 'vii');
     this._listenFn = this.M.addFunction((user, node, field, value) => this._onField(user, value), 'viiii');
     this._nextListener = 1;
     // Inline, EXTERNPROTO and Script bytes, fetched on first request and kept.
     this._resources = new Map();
-    this._resourceFn = this.M.addFunction((user, url, kind, data, size) => this._onResource(url, kind, data, size), 'iiiiii');
+    this._resourceFn = this.M.addFunction((user, url, kind, reply) => this._onResource(url, kind, reply), 'iiiii');
     // Text fonts: set `glyphs` before loading to a function of {family, style, codepoint, language}
     // that returns x3d_glyph_metrics fields, 'pending', or null when the font lacks the glyph.
     this.glyphs = null;
@@ -190,7 +186,7 @@ export class X3DBrowser extends EventTarget {
    *  is set, or null. */
   get scriptEngine() {
     if (this.scriptHost) return 'page';
-    const p = this.M._x3d_script_engine(); return p ? this.M.UTF8ToString(p) : null;
+    return this.b.str(this._read('x3d_build_info', this.b.fn.x3d_get_build_info).script_engine) || null;
   }
 
   /** What the world's Scripts printed (Browser.print) or raised since the previous call,
@@ -207,13 +203,14 @@ export class X3DBrowser extends EventTarget {
     });
   }
 
-  _onResource(urlPtr, kind, dataOut, sizeOut) {
+  _onResource(urlPtr, kind, reply) {
     const url = this.M.UTF8ToString(urlPtr);
     let r = this._resources.get(url);
     if (!r) {
       r = { state: 'pending', ptr: 0, size: 0, kind };
       r.done = fetch(url).then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (res.redirected) r.finalURL = res.url.replace(/#.*/, '');
         return res.arrayBuffer();
       }).then(buf => {
         if (this._resources.get(url) !== r) return; // a newer load replaced the cache
@@ -227,7 +224,10 @@ export class X3DBrowser extends EventTarget {
     }
     if (r.state === 'pending') return C.X3D_RESOURCE_PENDING;
     if (r.state === 'failed') return C.X3D_RESOURCE_FAILED;
-    this.M.HEAPU32[dataOut >> 2] = r.ptr; this.M.HEAPU32[sizeOut >> 2] = r.size;
+    const { b } = this;
+    if (b.fn.x3d_resource_reply_data(reply, r.ptr, r.size) !== C.X3D_OK) return C.X3D_RESOURCE_FAILED;
+    // A document's relative urls resolve against the address that answered.
+    if (r.finalURL && b.scoped(a => b.fn.x3d_resource_reply_url(reply, a.str(r.finalURL))) !== C.X3D_OK) return C.X3D_RESOURCE_FAILED;
     return C.X3D_RESOURCE_READY;
   }
   /** Resolves once every fetch started so far has settled. */
@@ -251,6 +251,33 @@ export class X3DBrowser extends EventTarget {
     if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()));
   }
 
+  /** The struct a sized C call fills; throws on a failed call. */
+  _read(name, f, ...args) {
+    const [status, value] = this.b.fill(name, f, ...args);
+    this._check(status);
+    return value;
+  }
+  /** Parse `text` through the browser's resource cache: an x3d_doc*, once the
+   *  document's EXTERNPROTO declarations have arrived. */
+  async _loadDocument(text, baseURL) {
+    const b = this.b;
+    for (let attempt = 0; ; attempt++) {
+      const doc = b.scoped(a => {
+        const bytes = this.M.lengthBytesUTF8(text), src = a.bytes(bytes + 1), out = a.out();
+        this.M.stringToUTF8(text, src, bytes + 1);
+        const options = a.struct('x3d_load_options', { struct_size: STRUCTS.x3d_load_options.size,
+          encoding: C.X3D_ENCODING_AUTO, base_dir: a.str(baseURL), resource_handler: this._resourceFn });
+        const status = b.fn.x3d_doc_load_memory(src, bytes, options, out);
+        if (status === C.X3D_PENDING) return 0;
+        this._check(status);
+        return b.u32(out);
+      });
+      if (doc) return doc;
+      if (attempt > 32) throw new X3DError(C.X3D_PENDING, 'EXTERNPROTO declarations never arrived');
+      await this.resourcesSettled();
+    }
+  }
+
   /** Fetch and load a world. Resolves when the session is running. */
   async loadURL(url, init) {
     const res = await fetch(url, init);
@@ -265,25 +292,9 @@ export class X3DBrowser extends EventTarget {
    *  on the tick their bytes arrive. `worldURL` is what Scripts see as
    *  Browser.getWorldURL(). */
   async loadString(text, baseURL = '', worldURL = '') {
-    const b = this.b;
     this.unload();
     this._freeResources();
-    for (let attempt = 0; ; attempt++) {
-      const pending = b.scoped(a => {
-        const bytes = this.M.lengthBytesUTF8(text), src = a.bytes(bytes + 1);
-        this.M.stringToUTF8(text, src, bytes + 1);
-        const docOut = a.out(), sessOut = a.out();
-        const st = b.fn.x3d_doc_load_memory_with_resources(src, bytes, C.X3D_ENCODING_AUTO, a.str(baseURL),
-          this._resourceFn, 0, docOut);
-        if (st === C.X3D_PENDING) return true;
-        this._check(st);
-        this._startSession(a, docOut, worldURL);
-        return false;
-      });
-      if (!pending) break;
-      if (attempt > 32) throw new X3DError(C.X3D_PENDING, 'EXTERNPROTO declarations never arrived');
-      await this.resourcesSettled();
-    }
+    this._startSession(await this._loadDocument(text, baseURL), worldURL);
     this._loaded(baseURL, worldURL);
     return this;
   }
@@ -293,11 +304,7 @@ export class X3DBrowser extends EventTarget {
   loadDocument(doc, baseURL = '') {
     this.unload();
     this._freeResources();
-    this.b.scoped(a => {
-      const docOut = a.out();
-      this.M.HEAPU32[docOut >> 2] = doc;
-      this._startSession(a, docOut, '');
-    });
+    this._startSession(doc, '');
     this._loaded(baseURL, '');
     return this;
   }
@@ -309,17 +316,24 @@ export class X3DBrowser extends EventTarget {
     for (const f of [this._anchorFn, this._browserFn, this._listenFn, this._resourceFn, this._glyphFn]) this.M.removeFunction(f);
   }
 
-  // Make the session from the document `docOut` holds (consumed, even on failure).
-  _startSession(a, docOut, worldURL) {
-    const b = this.b, sessOut = a.out();
-    const opts = a.struct('x3d_session_options', { struct_size: STRUCTS.x3d_session_options.size,
-      interactive: this.interactive === false ? 0 : 1, anchor_handler: this._anchorFn, anchor_user: 0,
-      resource_handler: this._resourceFn, resource_user: 0, scripts: this.scriptEngine ? 1 : 0,
-      script_host: this.scriptHost ? this.scriptHost.ptr : 0,
-      browser_handler: this._browserFn, browser_user: 0, world_url: a.str(worldURL),
-      glyph_handler: this.glyphs ? this._glyphFn : 0, glyph_user: 0 });
-    this._check(b.fn.x3d_session_create_with_options(docOut, opts, sessOut));
-    this.session = b.u32(sessOut);
+  // Make the session from `doc` (consumed, even on failure).
+  _startSession(doc, worldURL) {
+    const b = this.b;
+    this.session = b.scoped(a => {
+      const docOut = a.out(), sessOut = a.out();
+      this.M.HEAPU32[docOut >> 2] = doc;
+      const opts = a.struct('x3d_session_options', { struct_size: STRUCTS.x3d_session_options.size,
+        interaction: this.interactive === false ? 0 : C.X3D_INTERACTION_ALL, anchor_handler: this._anchorFn,
+        resource_handler: this._resourceFn, scripts: this.scriptEngine ? 1 : 0,
+        script_host: this.scriptHost ? this.scriptHost.ptr : 0,
+        browser_handler: this._browserFn, world_url: a.str(worldURL), glyph_handler: this.glyphs ? this._glyphFn : 0 });
+      try {
+        this._check(b.fn.x3d_session_create(docOut, opts, sessOut));
+        return b.u32(sessOut);
+      } finally {
+        b.fn.x3d_doc_free(b.u32(docOut)); // still set when a refused argument left the document usable
+      }
+    });
   }
   _loaded(baseURL, worldURL) {
     this.baseURL = baseURL; this.worldURL = worldURL; this.time = 0;
@@ -375,6 +389,7 @@ export class X3DBrowser extends EventTarget {
     const detail = { urls, parameters, baseURL: b.str(a.base_url), description: b.str(a.description) };
     // Dispatch after the tick: the session is busy while this callback runs.
     queueMicrotask(() => this.dispatchEvent(new CustomEvent('anchor', { detail, cancelable: true })));
+    return C.X3D_RESOURCE_READY; // the page follows the list, so no later candidate is asked for
   }
 
   // A Script's Browser.loadURL or replaceWorld. replaceWorld's copy is taken
@@ -404,11 +419,7 @@ export class X3DBrowser extends EventTarget {
   _replaceWorld(doc, baseURL) {
     const worldURL = this.worldURL;
     this.unload();
-    this.b.scoped(a => {
-      const docOut = a.out();
-      this.M.HEAPU32[docOut >> 2] = doc;
-      this._startSession(a, docOut, worldURL);
-    });
+    this._startSession(doc, worldURL);
     this._loaded(baseURL, worldURL);
   }
 
@@ -420,10 +431,9 @@ export class X3DBrowser extends EventTarget {
     return b.scoped(a => {
       const out = a.out();
       this._check(b.fn.x3d_session_viewpoint_count(this.session, out));
-      const n = b.u32(out), d = a.struct('x3d_viewpoint_data'), list = [];
+      const n = b.u32(out), list = [];
       for (let i = 0; i < n; i++) {
-        this._check(b.fn.x3d_session_viewpoint(this.session, i, d));
-        const v = b.read('x3d_viewpoint_data', d);
+        const v = this._read('x3d_viewpoint_data', b.fn.x3d_session_viewpoint_at, this.session, i);
         list.push({ index: i, description: b.str(v.description), type: b.xstr(v.type), bound: !!v.bound, node: this._nodeFor(v.node) });
       }
       return list;
@@ -434,15 +444,10 @@ export class X3DBrowser extends EventTarget {
   // ---- navigation (all of it runs in the runtime) ----
   /** {mode, offered: [names], speed, avatarSize, visibilityLimit, nearDistance, farDistance, boundViewpoint} */
   navigation() {
-    const b = this.b;
-    return b.scoped(a => {
-      const d = a.struct('x3d_navigation_data');
-      this._check(b.fn.x3d_session_navigation(this.session, d));
-      const n = b.read('x3d_navigation_data', d);
-      return { mode: NAV_NAMES[n.mode], offered: Object.keys(NAV_MODES).filter(k => n.offered_modes & (1 << NAV_MODES[k])),
-        speed: n.speed, avatarSize: n.avatar_size, visibilityLimit: n.visibility_limit,
-        nearDistance: n.near_distance, farDistance: n.far_distance, boundViewpoint: n.bound_viewpoint };
-    });
+    const n = this._read('x3d_navigation_data', this.b.fn.x3d_session_navigation, this.session);
+    return { mode: NAV_NAMES[n.mode], offered: Object.keys(NAV_MODES).filter(k => n.offered_modes & (1 << NAV_MODES[k])),
+      speed: n.speed, avatarSize: n.avatar_size, visibilityLimit: n.visibility_limit,
+      nearDistance: n.near_distance, farDistance: n.far_distance, boundViewpoint: n.bound_viewpoint };
   }
   /** Force a mode by name, or null to follow NavigationInfo.type. */
   setNavigationMode(name) { this._check(this.b.fn.x3d_session_set_nav_mode(this.session, name ? NAV_MODES[name] : C.X3D_NAV_SCENE)); }
@@ -475,34 +480,26 @@ export class X3DBrowser extends EventTarget {
   /** Pointer for the next tick: {x, y} normalized (y up), world ray, button, modifiers. */
   setPointer(p) {
     this.b.scoped(a => this._check(this.b.fn.x3d_session_set_pointer(this.session, a.struct('x3d_pointer', {
-      screen_x: p.x, screen_y: p.y, ray_origin: p.origin, ray_direction: p.direction,
+      struct_size: STRUCTS.x3d_pointer.size, screen_x: p.x, screen_y: p.y, ray_origin: p.origin, ray_direction: p.direction,
       present: p.present === false ? 0 : 1, button: p.button ? 1 : 0, modifiers: p.modifiers || 0 }))));
   }
   /** What a press would hit: {hit, point, sensor, anchor, description}. */
   pointerTarget() {
-    const b = this.b;
-    return b.scoped(a => {
-      const d = a.struct('x3d_pointer_target');
-      this._check(b.fn.x3d_session_pointer_target(this.session, d));
-      const t = b.read('x3d_pointer_target', d);
-      return { hit: !!t.hit, point: t.point, sensor: !!t.sensor, anchor: !!t.anchor, description: b.str(t.description) };
-    });
+    const t = this._read('x3d_pointer_target', this.b.fn.x3d_session_pointer_target, this.session);
+    return { hit: !!t.hit, point: t.point, sensor: !!t.sensor, anchor: !!t.anchor, description: this.b.str(t.description) };
   }
 
   // ---- render feed (for renderers) ----
-  /** The changes since the last call (a full snapshot when `full`). Lists are copied. */
-  delta(full = false, index = null) {
+  /** The changes since the last call (a full snapshot when `full`), for registered view `index`
+   *  or the tracked viewer. Lists are copied. */
+  delta(full = false, index = C.X3D_VIEW_NONE) {
     const b = this.b;
     return b.scoped(a => {
       const out = a.out();
-      if (index === null)
-        this._check((full ? b.fn.x3d_session_snapshot : b.fn.x3d_session_delta)(this.session, out));
-      else
-        this._check((full ? b.fn.x3d_session_snapshot_view : b.fn.x3d_session_delta_view)(this.session, index, out));
-      const dp = b.u32(out), view = a.struct('x3d_render_changes');
+      this._check((full ? b.fn.x3d_session_snapshot : b.fn.x3d_session_delta)(this.session, index, out));
+      const dp = b.u32(out);
       try {
-        this._check(b.fn.x3d_delta_view(dp, view));
-        const r = b.read('x3d_render_changes', view);
+        const r = this._read('x3d_render_changes', b.fn.x3d_delta_view, dp);
         const ids = l => l.count ? Array.from(this.M.HEAPU32.subarray(l.data >> 2, (l.data >> 2) + l.count)) : [];
         return { added: ids(r.added), removed: ids(r.removed), transform: ids(r.updated_transform),
           geometry: ids(r.updated_geometry), skin: ids(r.updated_skin_pose), material: ids(r.updated_material),
@@ -517,25 +514,19 @@ export class X3DBrowser extends EventTarget {
     target.set(this.M.HEAPF32.subarray(this._mat >> 2, (this._mat >> 2) + 16));
     return target;
   }
+  /** The placement's x3d_item_info: kind, layer, clipping, render target, mesh identity and box. */
+  itemInfo(id) { return this._read('x3d_item_info', this.b.fn.x3d_session_item_info, this.session, id); }
   /** Identity of a placement's shared mesh: equal keys carry equal data. */
-  itemMeshKey(id) {
-    const b = this.b;
-    return b.scoped(a => {
-      const src = a.out(), ver = a.out();
-      this._check(b.fn.x3d_session_item_mesh_key(this.session, id, src, ver));
-      return `${this.M.HEAPU32[(src >> 2) + 1]}:${this.M.HEAPU32[src >> 2]}:${this.M.HEAPU32[ver >> 2]}`;
-    });
-  }
+  itemMeshKey(id) { const { mesh_source, mesh_version } = this.itemInfo(id); return `${mesh_source}:${mesh_version}`; }
   /** Mesh of a placement as copied typed arrays (deformed for skinned meshes). */
   itemMesh(id, deformed = false) {
     const b = this.b, M = this.M;
     return b.scoped(a => {
       const out = a.out();
       this._check((deformed ? b.fn.x3d_session_item_deformed_mesh : b.fn.x3d_session_item_mesh)(this.session, id, out));
-      const mp = b.u32(out), view = a.struct('x3d_mesh_data');
+      const mp = b.u32(out);
       try {
-        this._check(b.fn.x3d_mesh_view(mp, view));
-        const m = b.read('x3d_mesh_data', view), n = m.vertex_count;
+        const m = this._read('x3d_mesh_data', b.fn.x3d_mesh_view, mp), n = m.vertex_count;
         const f32 = (p, k) => p ? M.HEAPF32.slice(p >> 2, (p >> 2) + n * k) : null;
         return { positions: f32(m.positions, 3), normals: f32(m.normals, 3), texcoords: f32(m.texcoords, 2),
           colors: f32(m.colors, 4), tangents: f32(m.tangents, 4),
@@ -544,10 +535,7 @@ export class X3DBrowser extends EventTarget {
       } finally { b.fn.x3d_mesh_free(mp); }
     });
   }
-  camera() {
-    const b = this.b;
-    return b.scoped(a => { const d = a.struct('x3d_camera_data'); this._check(b.fn.x3d_session_camera(this.session, d)); return b.read('x3d_camera_data', d); });
-  }
+  camera() { return this._read('x3d_camera_data', this.b.fn.x3d_session_camera, this.session); }
   /** The drawing surface in pixels (§36 PIXEL units, ScreenGroup, ScreenFontStyle); applies on the next tick. */
   setSurface(width, height, pixelsPerPoint = 0) {
     this._check(this.b.fn.x3d_session_set_surface(this.session, Math.max(1, width | 0), Math.max(1, height | 0), pixelsPerPoint));
@@ -557,9 +545,9 @@ export class X3DBrowser extends EventTarget {
     const b = this.b;
     return b.scoped(a => {
       const n = a.out(); this._check(b.fn.x3d_session_layer_count(this.session, n));
-      const d = a.struct('x3d_layer_data'), list = [];
-      for (let i = 0; i < b.u32(n); i++) { this._check(b.fn.x3d_session_layer(this.session, i, d)); list.push(b.read('x3d_layer_data', d)); }
-      return list;
+      return Array.from({ length: b.u32(n) }, (_, i) => ({
+        ...this._read('x3d_layer_data', b.fn.x3d_session_layer_at, this.session, i),
+        camera: this._read('x3d_camera_data', b.fn.x3d_session_layer_camera, this.session, i) }));
     });
   }
   lights() {
@@ -569,13 +557,11 @@ export class X3DBrowser extends EventTarget {
       const lp = b.u32(out);
       try {
         const cnt = a.out(); this._check(b.fn.x3d_lights_count(lp, cnt));
-        const d = a.struct('x3d_light_data'), list = [];
-        for (let i = 0; i < b.u32(cnt); i++) { this._check(b.fn.x3d_lights_get(lp, i, d)); list.push(b.read('x3d_light_data', d)); }
-        return list;
+        return Array.from({ length: b.u32(cnt) }, (_, i) => this._read('x3d_light_data', b.fn.x3d_lights_at, lp, i));
       } finally { b.fn.x3d_lights_free(lp); }
     });
   }
-  /** The bound Background, Fog and headlight; of layer `layer` (x3d_session_layer order) when given. */
+  /** The bound Background, Fog and headlight; of layer `layer` (x3d_session_layer_at order) when given. */
   environment(layer) {
     const b = this.b, M = this.M;
     return b.scoped(a => {
@@ -584,12 +570,12 @@ export class X3DBrowser extends EventTarget {
         : b.fn.x3d_session_layer_environment(this.session, layer, out));
       const ep = b.u32(out);
       try {
-        const d = a.struct('x3d_environment_data'); this._check(b.fn.x3d_environment_view(ep, d));
-        const e = b.read('x3d_environment_data', d);
+        const e = this._read('x3d_environment_data', b.fn.x3d_environment_view, ep);
         const f32 = (p, n) => p && n ? Array.from(M.HEAPF32.subarray(p >> 2, (p >> 2) + n)) : [];
-        const faces = [];
-        const fd = a.struct('x3d_texture_data');
-        for (let i = 0; i < 6; i++) faces.push(b.fn.x3d_environment_face(ep, i, fd) === C.X3D_OK ? readTexture(this, a, fd) : null);
+        const faces = Array.from({ length: 6 }, (_, i) => {
+          const [, face] = b.fill('x3d_texture_data', b.fn.x3d_environment_face, ep, i);
+          return face && readTexture(this, face);
+        });
         return { hasBackground: !!e.has_background, skyColor: f32(e.sky_color, e.sky_color_count * 3),
           skyAngle: f32(e.sky_angle, e.sky_angle_count), groundColor: f32(e.ground_color, e.ground_color_count * 3),
           groundAngle: f32(e.ground_angle, e.ground_angle_count), transparency: e.background_transparency,
@@ -600,8 +586,8 @@ export class X3DBrowser extends EventTarget {
   }
 }
 
-function readTexture(br, a, ptr) {
-  const b = br.b, t = b.read('x3d_texture_data', ptr);
+function readTexture(br, t) {
+  const b = br.b;
   const urls = Array.from({ length: t.url_count }, (_, i) => b.xstr(b.read('x3d_string', t.urls + i * 8)));
   const n = t.width * t.height * Math.max(1, t.depth) * 4;
   return { slot: t.slot, source: t.source, urls, baseURL: b.str(t.base_url), texcoordSet: t.texcoord_set,

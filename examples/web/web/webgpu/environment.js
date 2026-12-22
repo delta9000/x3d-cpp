@@ -60,21 +60,20 @@ export const environmentMethods = {
       const lights = b.u32(out);
       try {
         br._check(b.fn.x3d_environment_lights_count(lights, out));
-        const n = b.u32(out), ld = a.struct('x3d_environment_light_data'), td = a.struct('x3d_texture_data');
+        const n = b.u32(out);
         const nearest = mag => mag === C.X3D_MAG_NEAREST_PIXEL || mag === C.X3D_MAG_FASTEST;
         const texture = (i, which) => {
-          br._check(b.fn.x3d_environment_lights_texture(lights, i, which, td));
-          const t = b.read('x3d_texture_data', td);
+          const t = br._read('x3d_texture_data', b.fn.x3d_environment_lights_texture, lights, i, which);
           const ref = { nearestMask: nearest(t.mag_filter) ? 0x3f : 0 };
           if (t.source === C.X3D_TEXTURE_GENERATED_CUBE) return { ...ref, target: t.target };
           if (t.source !== C.X3D_TEXTURE_CUBE) return null;
           if (t.stage_count || (t.rgba && t.depth === 6)) {
-            const faces = this._cubeFaces(t, td, k => b.fn.x3d_environment_lights_texture_stage(lights, i, which, k, td));
+            const faces = this._cubeFaces(t, k => b.fill('x3d_texture_data', b.fn.x3d_environment_lights_texture_stage_at, lights, i, which, k)[1]);
             ref.nearestMask = faces.reduce((mask, f, k) => nearest(f?.mag) ? mask | (1 << k) : mask, 0);
             this._whenCubeFaces(faces, decoded => {
               if (this.destroyed || images !== this.envImages) return;
               // cubeFacesOf needs all six faces. Texture::sampleCube returns white for a missing specular face.
-              if (which === 0 && !decoded.every(Boolean)) return;
+              if (which === C.X3D_ENVIRONMENT_DIFFUSE && !decoded.every(Boolean)) return;
               // URL faces are stable until a refresh. Inline pixels belong to this snapshot only.
               const key = faces.some(f => f?.rgba) ? t
                 : JSON.stringify(faces.map(f => f && [f.base, f.urls, String(f.refresh)]));
@@ -95,10 +94,11 @@ export const environmentMethods = {
           return null;
         };
         for (let i = 0; i < n; i++) {
-          br._check(b.fn.x3d_environment_lights_get(lights, i, ld));
-          const light = b.read('x3d_environment_light_data', ld), p = light.diffuse_coefficients >> 2;
+          const light = br._read('x3d_environment_light_data', b.fn.x3d_environment_lights_at, lights, i);
+          const p = light.diffuse_coefficients >> 2;
           this.environmentLights.push({ ...light, sh: p ? br.M.HEAPF32.slice(p, p + 27) : null,
-            diffuse: light.has_diffuse_texture ? texture(i, 0) : null, specular: light.has_specular_texture ? texture(i, 1) : null });
+            diffuse: light.has_diffuse_texture ? texture(i, C.X3D_ENVIRONMENT_DIFFUSE) : null,
+            specular: light.has_specular_texture ? texture(i, C.X3D_ENVIRONMENT_SPECULAR) : null });
         }
         const ids = a.bytes(n * 4), indices = [];
         for (const [id, it] of this.items) {

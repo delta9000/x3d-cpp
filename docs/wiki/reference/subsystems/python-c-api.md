@@ -35,7 +35,7 @@ released by its finalizer on whichever thread collects it.
 | `load_file(path, resolver=None)` | Loads the document and initial Inline and EXTERNPROTO files from disk, relative to the document. The resolver handles subsequent session requests. |
 | `load_string(source, base_dir=None, resolver=None)` | Accepts UTF-8 text or exact bytes and detects XML, Classic or JSON. Relative URLs resolve from `base_dir`, which defaults to the current directory. The resolver handles load-time and session requests. |
 | `scene.tick(now_seconds)` | Advances the session to the supplied absolute time and delivers queued writes. |
-| `scene.set_view_volumes(matrices, eyes=None, *, zero_to_one=False, pixels=None)` | Register [host views](../c-api/views.md#multiple-views) before ticking. An empty list clears them. |
+| `scene.set_views(views)` | Register [host views](../c-api/views.md#multiple-views) before ticking, as `View` records: a column-major `world_to_clip` tuple, an optional `ViewEye`, the pixel size and `zero_to_one` for a 0 to w clip depth. An empty list clears them. |
 | `scene.pick_pixel(view, x, y)` | Return the nearest hit through a registered view in lower-left pixels, or `None`. |
 | `scene.pick(origin, direction, view=None)` | Return the nearest hit along a world ray, or `None`. |
 | `scene.snapshot(view=None)` | Starts a new placement ID baseline. Its `added` tuple lists the current placements. |
@@ -45,6 +45,8 @@ released by its finalizer on whichever thread collects it.
 | `scene.item_material(item)` | Copies the placement's front material into a `Material` with every `x3d_material_data` member; fixed arrays become tuples. |
 | `scene.get_field(def_name, field)` | Reads the named node's field into a Python value. |
 | `scene.set_field(def_name, field, value)` | Looks up the field's C type and queues a write to an inputOutput field. |
+
+`view` is the index of a registered view; `None` is the tracked viewer.
 
 Snapshot and delta return `RenderChanges`. ID tuples cover `added`, `removed`,
 `updated_transform`, `updated_geometry`, `updated_skin_pose` and

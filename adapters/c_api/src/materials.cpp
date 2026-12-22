@@ -56,9 +56,11 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
     t.texCoordGenParameter = ref.texCoordGen.parameter;
   }
-  t.generatedTransform = runtime::extract::makeTextureTransform3x3(ref.generatedTransform);
+  const auto generated = runtime::extract::makeTextureTransform3x3(ref.generatedTransform);
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c) t.generatedTransform[c * 3 + r] = generated[r * 3 + c];
   for (int r = 0; r < 4; ++r)
-    for (int c = 0; c < 4; ++c) t.texture3DMatrix[r * 4 + c] = ref.texture3DMatrix.matrix[r][c];
+    for (int c = 0; c < 4; ++c) t.texture3DMatrix[c * 4 + r] = ref.texture3DMatrix.matrix[r][c];
   const auto copyStages = [&](const std::vector<Ref> &stages) {
     for (const auto &stage : stages) t.stages.push_back(copyTexture(stage));
   };
@@ -103,7 +105,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     t.source = X3D_TEXTURE_3D;
     if (!ref.tex3dSlices.empty()) copyStages(ref.tex3dSlices);
     // A ComposedTexture3D also carries its composed volume once every slice is
-    // decoded: x3d_volume_texture has no stage accessor.
+    // decoded: x3d_volume_texture_at has no stage accessor.
     if (auto volume = runtime::extract::volumeOf(ref)) {
       t.width = volume->width;
       t.height = volume->height;
@@ -229,9 +231,8 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
   });
 }
 
-x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &material = required(pointer);
     const auto &d = material.desc;
     using Model = runtime::extract::MaterialModel;
@@ -270,29 +271,22 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     result.hatch_style = d.fill.hatchStyle;
     result.back_material_constraint_met = d.backMaterialConstraintMet;
     result.point_sprite = d.point.sprite;
+    result.volume_box_default = material.volumeBoxDefault;
   });
 }
 
-x3d_status x3d_material_volume_box_default(const x3d_material *pointer, uint8_t *out) {
-  return boundary([&] {
-    auto &result = output(out);
-    result = required(pointer).volumeBoxDefault;
-  });
-}
-
-x3d_status x3d_material_texture(const x3d_material *pointer, size_t index, x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_material_texture_at(const x3d_material *pointer, size_t index, x3d_texture_data *out,
+                                   size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &material = required(pointer);
     require(index < material.textures.size(), X3D_ERR_NOT_FOUND, "no such texture");
     result = textureView(material.textures[index]);
   });
 }
 
-x3d_status x3d_material_texture_stage(const x3d_material *pointer, size_t index, size_t stage,
-                                      x3d_texture_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_material_texture_stage_at(const x3d_material *pointer, size_t index, size_t stage,
+                                      x3d_texture_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &material = required(pointer);
     require(index < material.textures.size(), X3D_ERR_NOT_FOUND, "no such texture");
     const auto &stages = material.textures[index].stages;
@@ -324,9 +318,7 @@ x3d_status x3d_session_report_movie(x3d_session *pointer, const x3d_node *handle
   return boundary([&] {
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
-    const auto &r = required(report);
-    require(r.struct_size >= offsetof(x3d_movie_report, has_sound) + sizeof r.has_sound,
-            X3D_ERR_ARGUMENT, "x3d_movie_report.struct_size is too small");
+    const auto r = given(&required(report));
     auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node.get());
     require(movie, X3D_ERR_TYPE, "the node is not a MovieTexture");
     require(r.components <= 4, X3D_ERR_ARGUMENT, "components must be 0 to 4");
@@ -354,9 +346,8 @@ x3d_status x3d_material_back(const x3d_material *pointer, const x3d_material **o
   });
 }
 
-x3d_status x3d_material_acoustic(const x3d_material *pointer, x3d_acoustic_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_material_acoustic(const x3d_material *pointer, x3d_acoustic_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &material = required(pointer);
     const auto &acoustic = material.desc.acoustic;
     require(acoustic.has_value(), X3D_ERR_NOT_FOUND, "material has no acoustic properties");

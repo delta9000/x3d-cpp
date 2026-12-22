@@ -10,11 +10,14 @@ namespace {
 
 runtime::NavigationSystem &navigationOf(const x3d_session &session) {
   const auto &nav = session.runtime->navigation();
-  require(bool(nav), X3D_ERR_UNSUPPORTED, "session was created without interactive input");
+  require(bool(nav), X3D_ERR_UNSUPPORTED, "session was created without X3D_INTERACTION_NAVIGATION");
   return *nav;
 }
 
-void requireInteractive(const x3d_session &session) { (void)navigationOf(session); }
+void requireKeys(const x3d_session &session) {
+  require(session.interaction & X3D_INTERACTION_SENSORS, X3D_ERR_UNSUPPORTED,
+          "session was created without X3D_INTERACTION_SENSORS");
+}
 
 sdk::ViewpointDesc viewpointAt(const x3d_session &session, size_t index) {
   auto views = session.runtime->context().sceneViewpoints();
@@ -61,8 +64,8 @@ extern "C" {
 x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *input) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    const auto &in = required(input);
-    requireInteractive(session);
+    const auto in = given(&required(input));
+    require(session.interaction != 0, X3D_ERR_UNSUPPORTED, "session was created without interaction");
     const auto finite = [](const float *v, std::size_t n) {
       return std::all_of(v, v + n, [](float x) { return std::isfinite(x); });
     };
@@ -83,7 +86,7 @@ x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *inpu
 x3d_status x3d_session_set_nav_key(x3d_session *pointer, x3d_nav_key key, uint8_t down) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    requireInteractive(session);
+    (void)navigationOf(session);
     require(key >= X3D_NAV_KEY_FORWARD && key <= X3D_NAV_KEY_RIGHT, X3D_ERR_ARGUMENT,
             "unknown navigation key");
     session.runtime->context().setKey(key, down != 0);
@@ -93,7 +96,7 @@ x3d_status x3d_session_set_nav_key(x3d_session *pointer, x3d_nav_key key, uint8_
 x3d_status x3d_session_key_character(x3d_session *pointer, const char *utf8, uint8_t down) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    requireInteractive(session);
+    requireKeys(session);
     require(utf8 && oneCodePoint(utf8), X3D_ERR_ARGUMENT,
             "key character must be one well-formed UTF-8 character");
     session.runtime->context().pushKeyCharacter(utf8, down != 0);
@@ -103,7 +106,7 @@ x3d_status x3d_session_key_character(x3d_session *pointer, const char *utf8, uin
 x3d_status x3d_session_action_key(x3d_session *pointer, int32_t code, uint8_t down) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    requireInteractive(session);
+    requireKeys(session);
     require(code >= 1 && code <= 20, X3D_ERR_ARGUMENT, "action key codes are 1-20 (Table 21.2)");
     session.runtime->context().pushActionKey(code, down != 0);
   });
@@ -112,7 +115,7 @@ x3d_status x3d_session_action_key(x3d_session *pointer, int32_t code, uint8_t do
 x3d_status x3d_session_string_key(x3d_session *pointer, x3d_string_key key) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    requireInteractive(session);
+    requireKeys(session);
     switch (key) {
     case X3D_STRING_KEY_TERMINATE: session.runtime->context().pushStringTerminator(); break;
     case X3D_STRING_KEY_DELETE: session.runtime->context().pushStringDeletion(); break;
@@ -124,7 +127,7 @@ x3d_status x3d_session_string_key(x3d_session *pointer, x3d_string_key key) {
 x3d_status x3d_session_modifier_key(x3d_session *pointer, int32_t which, uint8_t down) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    requireInteractive(session);
+    requireKeys(session);
     require(which >= 1 && which <= 3, X3D_ERR_ARGUMENT, "modifier is 1 shift, 2 control or 3 alt");
     session.runtime->context().pushModifierKey(which, down != 0);
   });
@@ -207,12 +210,10 @@ x3d_status x3d_session_set_nav_mode(x3d_session *pointer, x3d_nav_mode mode) {
   });
 }
 
-x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &session = checkedSession(pointer);
     const auto state = session.runtime->navigationState();
-    result = {};
     const auto &nav = session.runtime->navigation();
     result.mode = nav ? navModeOf(nav->activeMode()) : x3d_nav_mode{X3D_NAV_NONE};
     result.speed = state.speed;
@@ -234,17 +235,15 @@ x3d_status x3d_session_viewpoint_count(const x3d_session *pointer, size_t *out) 
   });
 }
 
-x3d_status x3d_session_viewpoint(const x3d_session *pointer, size_t index, x3d_viewpoint_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_viewpoint_at(const x3d_session *pointer, size_t index,
+                                    x3d_viewpoint_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
     const auto view = viewpointAt(session, index);
     const auto node = session.runtime->context().sceneNodeRef(view.node);
     require(node != nullptr, X3D_ERR_INTERNAL, "viewpoint is not in the scene");
-    session.viewpointDescription = view.description;
-    session.viewpointType = std::string(node->nodeTypeName());
-    result = {handleFor(session, node), session.viewpointDescription.c_str(),
-              {session.viewpointType.data(), session.viewpointType.size()},
+    result = {handleFor(session, node), session.text.transient(view.description).c_str(),
+              viewOf(session.text.name(node->nodeTypeName())),
               static_cast<uint8_t>(session.runtime->context().boundViewpoint() == node.get())};
   });
 }
@@ -259,10 +258,9 @@ x3d_status x3d_session_viewpoint_group_count(const x3d_session *pointer, size_t 
   });
 }
 
-x3d_status x3d_session_viewpoint_group(const x3d_session *pointer, size_t index, size_t depth,
-                                       x3d_viewpoint_group_data *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_session_viewpoint_group_at(const x3d_session *pointer, size_t index, size_t depth,
+                                       x3d_viewpoint_group_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
     const auto view = viewpointAt(session, index);
     auto &ctx = session.runtime->context();
@@ -271,8 +269,7 @@ x3d_status x3d_session_viewpoint_group(const x3d_session *pointer, size_t index,
     const auto &group = groups[depth];
     const auto node = ctx.sceneNodeRef(group.node);
     require(node != nullptr, X3D_ERR_INTERNAL, "viewpoint group is not in the scene");
-    session.viewpointDescription = group.description;
-    result = {handleFor(session, node), session.viewpointDescription.c_str(),
+    result = {handleFor(session, node), session.text.transient(group.description).c_str(),
               static_cast<uint8_t>(group.displayed), static_cast<uint8_t>(group.inRange),
               static_cast<uint8_t>(group.retainUserOffsets)};
   });

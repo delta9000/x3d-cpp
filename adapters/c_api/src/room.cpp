@@ -52,22 +52,14 @@ x3d_status x3d_session_submit_room_frame(x3d_session *pointer, const x3d_room_fr
     auto &session = checkedSession(pointer);
     requireIdle(session);
     [[maybe_unused]] auto &room = roomOf(session);
-    const auto &in = required(input);
-    require(in.struct_size >= sizeof in, X3D_ERR_ARGUMENT, "x3d_room_frame.struct_size is too small");
+    const auto in = given(&required(input));
     require(in.devices || !in.device_count, X3D_ERR_ARGUMENT, "room devices are null");
 #if defined(X3D_HAVE_EXT)
     runtime::ext::RoomFrame frame;
     frame.valid = in.valid != 0;
     std::copy_n(in.room_from_world, 16, frame.roomFromWorld.m.begin());
-    // A newer host's devices are longer: step by the size it declares.
-    const auto *at = reinterpret_cast<const unsigned char *>(in.devices);
-    const std::size_t stride = in.device_count ? in.devices->struct_size : 0;
-    for (std::size_t i = 0; i < in.device_count; ++i, at += stride) {
-      const auto &device = *reinterpret_cast<const x3d_room_device *>(at);
-      require(device.struct_size >= sizeof device && device.struct_size == stride, X3D_ERR_ARGUMENT,
-              "x3d_room_device.struct_size must be set, and equal across the array");
-      frame.devices.push_back(sampleOf(device));
-    }
+    for (std::size_t i = 0; i < in.device_count; ++i)
+      frame.devices.push_back(sampleOf(givenAt(in.devices, i)));
     room.submit(std::move(frame));
 #endif
   });

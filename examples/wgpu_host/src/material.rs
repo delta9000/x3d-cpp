@@ -8,7 +8,6 @@ pub type Captures = HashMap<u64, Texture>;
 pub struct Material {
     pub front: x3d_material_data,
     pub back: Option<x3d_material_data>,
-    pub box_default: bool,
     pub alpha: bool,
     pub(crate) classic: bool,
     slots: [Option<Slot>; SLOTS],
@@ -59,13 +58,13 @@ impl Material {
                 x3d_material_free,
             );
             let m = handle.0;
-            let front = out(|p| x3d_material_view(m, p))?;
+            let front = sized(|p, n| x3d_material_view(m, p, n))?;
             let back = if (particles || (!mesh.solid && mesh.topology == X3D_TRIANGLES))
                 && front.has_back_material != 0
                 && front.back_material_constraint_met != 0
             {
                 let b = out(|p| x3d_material_back(m, p))?;
-                Some(out(|p| x3d_material_view(b, p))?)
+                Some(sized(|p, n| x3d_material_view(b, p, n))?)
             } else {
                 None
             };
@@ -79,11 +78,10 @@ impl Material {
                 stages: 0,
                 alpha: false,
                 classic: matches!(front.model, X3D_MATERIAL_PHONG | X3D_MATERIAL_UNLIT),
-                box_default: out(|p| x3d_material_volume_box_default(m, p))? != 0,
             };
             let limit = g.device.limits().max_texture_dimension_2d;
             for i in 0..front.texture_count {
-                let t = out(|p| x3d_material_texture(m, i, p))?;
+                let t = sized(|p, n| x3d_material_texture_at(m, i, p, n))?;
                 let base = matches!(t.slot, X3D_TEXTURE_DIFFUSE | X3D_TEXTURE_BASE_COLOR)
                     || (unlit && t.slot == X3D_TEXTURE_EMISSIVE);
                 let k = if base {
@@ -183,18 +181,13 @@ impl Material {
                 };
                 put(f, 24, &params[..params.len().min(count)]);
                 for r in 0..3 {
-                    put(f, 32 + r * 4, &t.generated_transform[r * 3..r * 3 + 3]);
+                    let row = [0, 3, 6].map(|c| t.generated_transform[c + r]);
+                    put(f, 32 + r * 4, &row);
                 }
-                put(
-                    f,
-                    44,
-                    &glam::Mat4::from_cols_array(&t.texture3d_matrix)
-                        .transpose()
-                        .to_cols_array(),
-                );
+                put(f, 44, &t.texture3d_matrix);
                 uint(f, 84, &[(physical && (k < 4 || k == 5)) as u32]);
                 let stage = |j| {
-                    out(|p| x3d_material_texture_stage(m, i, j, p))
+                    sized(|p, n| x3d_material_texture_stage_at(m, i, j, p, n))
                         .ok()
                         .and_then(|x| image(s, &x, limit))
                 };

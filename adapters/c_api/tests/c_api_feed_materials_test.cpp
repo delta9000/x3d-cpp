@@ -32,7 +32,7 @@ TEST_CASE("C feed: alpha mode and the alpha of per-vertex colours") {
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_material_data d{};
-    REQUIRE(x3d_material_view(material, &d) == X3D_OK);
+    REQUIRE(x3d_material_view(material, &d, sizeof d) == X3D_OK);
     CHECK(d.alpha_mode == modes[which]);
     CHECK(d.transparency == doctest::Approx(0.5));
     if (which == 3) CHECK(d.alpha_cutoff == doctest::Approx(0.25));
@@ -41,7 +41,7 @@ TEST_CASE("C feed: alpha mode and the alpha of per-vertex colours") {
     x3d_mesh *mesh = nullptr;
     REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
     x3d_mesh_data m{};
-    REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+    REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
     // A Color node's fourth float is a filler; a ColorRGBA node's is the alpha.
     CHECK((m.colors != nullptr) == (which == 1 || which == 2));
     CHECK(m.color_alpha == (which == 2 ? 1 : 0));
@@ -66,7 +66,7 @@ TEST_CASE("C feed: LineProperties, PointProperties and FillProperties") {
   x3d_material *material = nullptr;
   REQUIRE(x3d_session_item_material(s.session, s.items[0], &material) == X3D_OK);
   x3d_material_data m{};
-  REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+  REQUIRE(x3d_material_view(material, &m, sizeof m) == X3D_OK);
   CHECK(m.line_applied == 1);
   CHECK(m.line_type == 2);
   CHECK(m.linewidth_scale == doctest::Approx(3));
@@ -95,7 +95,7 @@ TEST_CASE("C feed: AcousticProperties on the material") {
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_acoustic_data a{};
-    const x3d_status status = x3d_material_acoustic(material, &a);
+    const x3d_status status = x3d_material_acoustic(material, &a, sizeof a);
     if (status == X3D_OK) {
       ++found;
       CHECK(a.enabled == 1);
@@ -113,7 +113,7 @@ TEST_CASE("C feed: AcousticProperties on the material") {
   CHECK(found == 1);
   CHECK(absent == 1);
   x3d_acoustic_data a{};
-  CHECK(x3d_material_acoustic(nullptr, &a) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_material_acoustic(nullptr, &a, sizeof a) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C feed: back_material_constraint_met compares the back material's model") {
@@ -128,7 +128,7 @@ TEST_CASE("C feed: back_material_constraint_met compares the back material's mod
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_material_data m{};
-    REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+    REQUIRE(x3d_material_view(material, &m, sizeof m) == X3D_OK);
     (m.back_material_constraint_met ? met : unmet) += 1;
     CHECK(m.back_material_constraint_met == (m.has_back_material ? 0 : 1));
     x3d_material_free(material);

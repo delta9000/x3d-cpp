@@ -123,7 +123,7 @@ pub fn item_data(
         &[
             if mesh.tc3 {
                 1
-            } else if mat.box_default {
+            } else if mat.front.volume_box_default != 0 {
                 2
             } else {
                 0
@@ -249,7 +249,7 @@ impl View<'_> {
                         (self.region, self.region)
                     } else {
                         let r = full.region(it.info.viewport, false);
-                        (r, r.intersect(full.region(it.clip, true)))
+                        (r, r.intersect(full.region(it.info.clip, true)))
                     };
                     let viewport = (clip.valid() && visible(r, it.id)?).then_some((r, clip));
                     if viewport.is_none() && !shadows_enabled {
@@ -556,11 +556,11 @@ impl Scene {
             if !region.valid() {
                 continue;
             }
-            let mut camera = Camera::from(layer.data.camera);
+            let mut camera = Camera::from(layer.camera);
             let items = self
                 .items
                 .iter()
-                .filter(|it| it.target == 0 && it.info.layer == layer.data.ordinal)
+                .filter(|it| it.info.render_target == 0 && it.info.layer == layer.data.ordinal)
                 .collect::<Vec<_>>();
             if let Some((view, projection)) = host.filter(|_| layer.data.active != 0) {
                 camera.view = view;
@@ -587,11 +587,11 @@ impl Scene {
         // RenderedTexture descriptors already arrive in dependency order.
         for t in &self.rendered {
             let [width, height] = t.size;
-            let mut camera = Camera::from(t.layer.data.camera);
+            let mut camera = Camera::from(t.layer.camera);
             let items = self
                 .items
                 .iter()
-                .filter(|it| it.target == t.target)
+                .filter(|it| it.info.render_target == t.target)
                 .collect::<Vec<_>>();
             self.fit_depth(g, &mut camera, &items, t.channels == 0)?;
             let view = View {

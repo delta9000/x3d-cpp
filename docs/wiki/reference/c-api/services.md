@@ -22,7 +22,7 @@ the SDK's default fixed-step clock. Set `x3d_session_options.disable_physics`
 to a nonzero value to disable physics for that session. Zero, an older
 `struct_size` that ends before the field, or omitted options keep the default.
 
-`x3d_physics_backend()` returns `"jolt"` when the library includes Jolt and
+`x3d_build_info.physics_backend` is `"jolt"` when the library includes Jolt and
 NULL otherwise. `x3d_session_body_state` reads a RigidBody's engine state in
 world coordinates: position, axis-angle orientation, linear and angular
 velocity, and `awake` (0 while the engine has put it to sleep). A node that is
@@ -35,8 +35,8 @@ browser WebAssembly build omits Jolt. See [Physics](../subsystems/physics.md).
 
 | Function | Behavior |
 |---|---|
-| `x3d_hanim_name_count`, `x3d_hanim_name_get` | The HAnim 2.0 standard names (`X3D_HANIM_JOINTS`, `_SEGMENTS`, `_SITES`): name, parent in the full hierarchy and first level of articulation, in static storage. A Site name appends `_pt`, `_tip` or `_view`. |
-| `x3d_session_hanim_mass` | §26.3.4 combined mass, centre of mass and inertia tensor (row-major, about the centre, world axes) of an HAnimHumanoid's `segments`, each placed by its first-path world transform as of the last tick (`humanoidMassProperties`). `X3D_ERR_TYPE` for another node. |
+| `x3d_hanim_name_count`, `x3d_hanim_name_at` | The HAnim 2.0 standard names (`X3D_HANIM_JOINTS`, `_SEGMENTS`, `_SITES`): name, parent in the full hierarchy and first level of articulation, in static storage. A Site name appends `_pt`, `_tip` or `_view`. |
+| `x3d_session_hanim_mass` | §26.3.4 combined mass, centre of mass and inertia tensor (symmetric 3×3, about the centre, world axes) of an HAnimHumanoid's `segments`, each placed by its first-path world transform as of the last tick (`humanoidMassProperties`). `X3D_ERR_TYPE` for another node. |
 | `x3d_session_hanim_ik` | §26.3.3 stiffness-weighted CCD (`solveJointChainIK` with the scene's frame above the first joint): rotations that move an effector in the tip joint's frame toward a world target, root first, 4 floats each. The host writes them to the joints' `rotation`. `iterations` <= 0 uses 16 (at most 256); a negative `tolerance` uses 1e-4. Chains are limited to 4096 joints. |
 
 `X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` reports names and hierarchy
@@ -85,13 +85,13 @@ CMake cache variable `X3D_C_API_SCRIPT_ENGINE`:
 | `DUKTAPE` | Duktape (ES5); requires `X3D_CPP_BUILD_DUKTAPE` |
 | `NONE` | No engine |
 
-`x3d_script_engine()` returns `"quickjs"`, `"duktape"` or NULL. With
+`x3d_build_info.script_engine` is `"quickjs"`, `"duktape"` or NULL. With
 `x3d_session_options.scripts` nonzero the session runs every Script node,
 including those in Inlines loaded later, and `Browser.createX3DFromString`
 parses with the SDK's string scene factory. External Script urls go to the
 `resource_handler` as `X3D_RESOURCE_SCRIPT`, or are read from the document's
 directory without a handler. Without an engine, `scripts` makes
-`x3d_session_create_with_options` return `X3D_ERR_UNSUPPORTED`. Engine and
+`x3d_session_create` return `X3D_ERR_UNSUPPORTED`. Engine and
 limits are in [Script execution](../subsystems/system-script.md).
 
 `x3d_session_script_log(session, &buffer)` returns what the session's Scripts
@@ -108,7 +108,7 @@ ECMAScript host the embedder reaches instead of the linked engine: the
 `ecmascript`, one host per Script) travels through the callbacks. The browser
 build uses it to run Scripts in Workers ([ADR-0111](../../explanation/decisions/0111-page-engine-scripts.md)).
 It needs a library built with X3DRC (`X3D_CPP_BUILD_X3DRC`) or the web build's
-`x3d_viewer_pagejs`; otherwise `x3d_session_create_with_options` returns
+`x3d_viewer_pagejs`; otherwise `x3d_session_create` returns
 `X3D_ERR_UNSUPPORTED`. The struct is copied; `user` must outlive the session.
 
 | `x3d_script_host` member | Meaning |
@@ -122,7 +122,7 @@ It needs a library built with X3DRC (`X3D_CPP_BUILD_X3DRC`) or the web build's
 | `call_budget_ms` | A call that runs longer ends its host; the Script loads and initializes again at the next timestamp, state lost, at most 3 times a minute. 0: 2000 |
 
 A negative timeout waits without limit. The callbacks run inside
-`x3d_session_create_with_options`, `x3d_session_tick` and
+`x3d_session_create`, `x3d_session_tick` and
 `x3d_session_destroy` on the calling thread; a session call from one returns
 `X3D_ERR_BUSY`.
 

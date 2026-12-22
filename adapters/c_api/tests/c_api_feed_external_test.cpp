@@ -1,7 +1,7 @@
 // External geometry through the C ABI: host-decoded packed layouts, the
 // built-in STL reader, nested Inline base URLs and pending reads.
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test.h"
 
 #if defined(X3D_HAVE_EXT)
 #include "XmlLite.hpp" // stands in for the host's XML parser, outside the C adapter
@@ -51,20 +51,21 @@ struct Files {
   void put(const std::string &url, const std::string &text) {
     bytes[url] = std::vector<uint8_t>(text.begin(), text.end());
   }
+  // Logs the request. True while it still answers PENDING.
+  bool take(const std::string &url) {
+    asked.push_back(url);
+    const auto pending = pendingAnswers.find(url);
+    if (pending == pendingAnswers.end() || pending->second <= 0) return false;
+    --pending->second;
+    return true;
+  }
   static x3d_resource_status serve(void *user, const char *url, x3d_resource_kind,
-                                   const uint8_t **data, size_t *size) {
+                                   x3d_resource_reply *reply) {
     auto &files = *static_cast<Files *>(user);
-    files.asked.emplace_back(url);
-    if (auto pending = files.pendingAnswers.find(url);
-        pending != files.pendingAnswers.end() && pending->second > 0) {
-      --pending->second;
-      return X3D_RESOURCE_PENDING;
-    }
+    if (files.take(url)) return X3D_RESOURCE_PENDING;
     const auto found = files.bytes.find(url);
     if (found == files.bytes.end()) return X3D_RESOURCE_FAILED;
-    *data = found->second.data();
-    *size = found->second.size();
-    return X3D_RESOURCE_READY;
+    return x3d_test_reply(reply, found->second.data(), found->second.size());
   }
 };
 
@@ -77,16 +78,16 @@ x3d_doc *load(const std::string &xml, Files *files, x3d_status expect = X3D_OK) 
   options.resource_user = files;
   options.extensions = 1;
   x3d_doc *doc = nullptr;
-  CHECK(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &options, &doc) == expect);
+  CHECK(x3d_test_load_with(xml.data(), xml.size(), &options, &doc) == expect);
   return doc;
 }
 
 std::vector<uint32_t> added(x3d_session *session, bool snapshot = false) {
   x3d_delta *delta = nullptr;
-  REQUIRE((snapshot ? x3d_session_snapshot(session, &delta) : x3d_session_delta(session, &delta)) ==
+  REQUIRE((snapshot ? x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) : x3d_session_delta(session, X3D_VIEW_NONE, &delta)) ==
           X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   std::vector<uint32_t> ids(changes.added.data, changes.added.data + changes.added.count);
   x3d_delta_free(delta);
   return ids;
@@ -180,7 +181,7 @@ struct Host {
     options.resource_user = files;
     options.external_geometry = decode;
     options.external_geometry_user = this;
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     return session;
   }
 };
@@ -190,7 +191,7 @@ struct Mesh {
   x3d_mesh_data data{};
   Mesh(x3d_session *session, uint32_t id) {
     REQUIRE(x3d_session_item_mesh(session, id, &mesh) == X3D_OK);
-    REQUIRE(x3d_mesh_view(mesh, &data) == X3D_OK);
+    REQUIRE(x3d_mesh_view(mesh, &data, sizeof data) == X3D_OK);
   }
   ~Mesh() { x3d_mesh_free(mesh); }
 };
@@ -239,10 +240,10 @@ struct BinaryHost {
   }
 
   static x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
-                                  const uint8_t **data, size_t *size) {
+                                  x3d_resource_reply *reply) {
     auto &host = *static_cast<BinaryHost *>(user);
     if (kind != X3D_RESOURCE_INLINE && kind != X3D_RESOURCE_EXTERNPROTO)
-      return Files::serve(&host.files, url, kind, data, size);
+      return Files::serve(&host.files, url, kind, reply);
     const auto source = host.documents.find(url);
     if (source == host.documents.end()) return X3D_RESOURCE_FAILED;
     if (host.files.pendingAnswers[url] > 0) {
@@ -251,9 +252,7 @@ struct BinaryHost {
     }
     auto [entry, added] = host.adapted.try_emplace(url);
     if (added) entry->second = host.adapt(source->second);
-    *data = reinterpret_cast<const uint8_t *>(entry->second.data());
-    *size = entry->second.size();
-    return X3D_RESOURCE_READY;
+    return x3d_test_reply(reply, entry->second.data(), entry->second.size());
   }
 
   static x3d_resource_status decode(void *user, const x3d_external_geometry_request *request,
@@ -270,12 +269,11 @@ struct BinaryHost {
       return X3D_RESOURCE_FAILED;
     const auto path = std::string(request->base_url) + "/" + desc.at("coord");
     if (path.find('\0') != std::string::npos) return X3D_RESOURCE_FAILED;
-    const uint8_t *data = nullptr;
-    size_t size = 0;
-    const auto status = fetch(user, path.c_str(), X3D_RESOURCE_EXTERNAL_GEOMETRY, &data, &size);
-    if (status != X3D_RESOURCE_READY) return status;
-    if (size != 9 * sizeof(float)) return X3D_RESOURCE_FAILED;
-    mesh->attributes[X3D_PACKED_POSITION] = {data, size, 0, 0, X3D_COMPONENT_FLOAT, 3, 0};
+    if (host.files.take(path)) return X3D_RESOURCE_PENDING;
+    const auto positions = host.files.bytes.find(path);
+    if (positions == host.files.bytes.end() || positions->second.size() != 9 * sizeof(float))
+      return X3D_RESOURCE_FAILED;
+    mesh->attributes[X3D_PACKED_POSITION] = {positions->second.data(), positions->second.size(), 0, 0, X3D_COMPONENT_FLOAT, 3, 0};
     mesh->vertex_count = 3;
     mesh->topology = X3D_TRIANGLES;
     mesh->ccw = 1;
@@ -312,14 +310,14 @@ TEST_CASE("C external geometry: host adapts BinaryGeometry in main, EXTERNPROTO 
   loadOptions.resource_handler = BinaryHost::fetch;
   loadOptions.resource_user = &host;
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory_with_options(xml.data(), xml.size(), &loadOptions, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load_with(xml.data(), xml.size(), &loadOptions, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.resource_handler = BinaryHost::fetch;
   options.external_geometry = BinaryHost::decode;
   options.resource_user = options.external_geometry_user = &host;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   CHECK(added(session, true).size() == 3);
   CHECK(host.descriptors.size() == 2);
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
@@ -371,7 +369,7 @@ TEST_CASE("C external geometry: a host-decoded packed layout reads as a mesh") {
     CHECK(m.data.texcoords[2] == doctest::Approx(1)); // vertex 1 s
     CHECK(m.data.texcoords[5] == doctest::Approx(1)); // vertex 2 t
     const float *set1 = nullptr;
-    REQUIRE(x3d_mesh_texcoord_set(m.mesh, 1, &set1) == X3D_OK);
+    REQUIRE(x3d_mesh_texcoord_set_at(m.mesh, 1, &set1) == X3D_OK);
     CHECK(set1[2] == doctest::Approx(0.25));
     CHECK(set1[3] == doctest::Approx(0.5));
     // Vertex alpha only when the colour view has four components.
@@ -384,7 +382,7 @@ TEST_CASE("C external geometry: a host-decoded packed layout reads as a mesh") {
     x3d_mesh *deformed = nullptr;
     REQUIRE(x3d_session_item_deformed_mesh(session, ids[0], &deformed) == X3D_OK);
     x3d_mesh_data d{};
-    REQUIRE(x3d_mesh_view(deformed, &d) == X3D_OK);
+    REQUIRE(x3d_mesh_view(deformed, &d, sizeof d) == X3D_OK);
     CHECK(d.vertex_count == 3);
     x3d_mesh_free(deformed);
     x3d_session_destroy(session);
@@ -468,7 +466,7 @@ TEST_CASE("C external geometry: the built-in STL reader fetches through the hand
   options.resource_handler = Files::serve;
   options.resource_user = &files;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   CHECK(added(session, true).empty());
   REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
   const auto ids = added(session);
@@ -499,11 +497,11 @@ TEST_CASE("C external geometry: local files load STL beside each document") {
   options.extensions = 1;
   x3d_doc *doc = nullptr;
   const x3d_status loaded =
-      x3d_doc_load_file_with_options((root / "world.x3d").string().c_str(), &options, &doc);
+      x3d_doc_load_file((root / "world.x3d").string().c_str(), &options, &doc);
   INFO(std::string(x3d_last_error()));
   REQUIRE(loaded == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, nullptr, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const auto ids = added(session, true);
   REQUIRE(ids.size() == 1);
   CHECK(Mesh(session, ids[0]).data.vertex_count == 3);
@@ -522,7 +520,7 @@ TEST_CASE("C external geometry: extensions need the ext layer") {
 TEST_CASE("C external geometry: an unresolved EXTERNPROTO instance reaches the handler") {
   const std::string xml = world(shape("tri.bin", "model/x-binary"));
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   Host host;
   x3d_session *session = host.open(doc);
   CHECK(added(session, true).size() == 1);

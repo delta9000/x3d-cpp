@@ -1090,6 +1090,26 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **C ABI 7** (breaking, ADR-0131). Every C host rebuilds and changes its
+  calls; the ADR has a
+  [table of each old call and its replacement](docs/wiki/explanation/decisions/0131-c-abi-7.md#from-abi-6-to-abi-7).
+  - A call that fills a struct takes the host's `sizeof` last, so
+    [those structs can grow](docs/wiki/reference/c-api/index.md#struct-growth)
+    without a new major.
+  - One form each of load, create, snapshot, delta, pick and visibility, with
+    an options pointer and a view index. `x3d_session_set_views` takes
+    `x3d_view` records, each with its own depth range, eye and size.
+  - `x3d_item_info` carries the clip rectangle, render target, mesh identity
+    and local bounds, so culling needs no mesh copy.
+  - Resource handlers answer through `x3d_resource_reply` and can report the
+    URL a redirect ended at. Bytes over the load's limit stop it with
+    `X3D_ERR_LIMIT`.
+  - `x3d_session_options.interaction` turns sensors, Anchors and navigation on
+    separately, and one `anchor_handler` decides each external url.
+  - Matrices are column-major everywhere but inside an `x3d_value`, and
+    indexed calls end in `_at`.
+  - The Python binding has `Session.set_views` with `View` records in place of
+    `set_view_volumes`.
 - A tick that loads or unloads several independent Inlines can keep the
   render IDs and meshes outside those paths, including under unchanged root
   lights. Mixed loads and unloads, shared sites and changes to light scope

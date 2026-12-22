@@ -38,6 +38,7 @@ x3d_status statusOf(Kind kind) {
 // the scene, so it fails the session as a failed tick does.
 template <class F> void edit(x3d_session &session, F &&apply) {
   SessionOperation operation(session);
+  dropBorrowedText(session);
   try {
     apply();
   } catch (const x3d::runtime::SceneEditError &e) {
@@ -79,7 +80,7 @@ x3d_status x3d_session_child_count(const x3d_session *pointer, const x3d_node *p
   });
 }
 
-x3d_status x3d_session_child(const x3d_session *pointer, const x3d_node *parent, const char *field,
+x3d_status x3d_session_child_at(const x3d_session *pointer, const x3d_node *parent, const char *field,
                              size_t index, const x3d_node **out) {
   return boundary([&] {
     auto &result = output(out);

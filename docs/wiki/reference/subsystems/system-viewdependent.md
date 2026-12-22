@@ -111,9 +111,7 @@ separate histories for the tracked viewer and each indexed path. Keep the
 same slot order across ticks. Clearing a slot discards its history.
 
 The [C API](../c-api/views.md#multiple-views) uses the same indices. In Python,
-call `session.set_view_volumes(matrices, eyes)` with an optional sequence
-of `ViewEye` values. Use keyword arguments `zero_to_one=True` and
-`pixels=[(width, height), ...]` for zero-to-one depth and per-view sizing. Pass `view=i` to `snapshot`, `delta` or
+call `session.set_views(views)` with one `View` per view. Pass `view=i` to `snapshot`, `delta` or
 `pick(origin, direction)`. Use `session.pick_pixel(i, x, y)` for a lower-left
 pixel in view `i`. Read each placement's column-major world matrix
 with [`session.item_transform(item_id)`](python-c-api.md#sessions) while that feed is live.

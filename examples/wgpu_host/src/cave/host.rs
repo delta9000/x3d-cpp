@@ -21,7 +21,7 @@ fn host_driven_frame() -> Result<()> {
         let s = doc.start(
             size,
             x3d_session_options {
-                interactive: 1,
+                interaction: X3D_INTERACTION_ALL,
                 ..Default::default()
             },
         )?;
@@ -80,7 +80,7 @@ fn host_driven_frame() -> Result<()> {
     };
     let snapshot = |devices: &[Gpu]| -> Result<Vec<_>> {
         let full = Owned(
-            unsafe { out(|p| x3d_session_snapshot(session.raw, p))? },
+            unsafe { out(|p| x3d_session_snapshot(session.raw, X3D_VIEW_NONE, p))? },
             x3d_delta_free,
         );
         devices
@@ -129,7 +129,7 @@ fn host_driven_frame() -> Result<()> {
         }
         tick(t)?;
         let delta = Owned(
-            unsafe { out(|p| x3d_session_delta(session.raw, p))? },
+            unsafe { out(|p| x3d_session_delta(session.raw, X3D_VIEW_NONE, p))? },
             x3d_delta_free,
         );
         let mut resnapshot = false;

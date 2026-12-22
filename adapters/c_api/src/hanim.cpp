@@ -37,9 +37,8 @@ x3d_status x3d_hanim_name_count(x3d_hanim_table which, size_t *out) {
   });
 }
 
-x3d_status x3d_hanim_name_get(x3d_hanim_table which, size_t index, x3d_hanim_name *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_hanim_name_at(x3d_hanim_table which, size_t index, x3d_hanim_name *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto names = table(which);
     require(index < names.size(), X3D_ERR_NOT_FOUND, "name index is out of range");
     const auto &n = names[index];
@@ -48,9 +47,8 @@ x3d_status x3d_hanim_name_get(x3d_hanim_table which, size_t index, x3d_hanim_nam
 }
 
 x3d_status x3d_session_hanim_mass(const x3d_session *pointer, const x3d_node *handle,
-                                  x3d_mass_properties *out) {
-  return boundary([&] {
-    auto &result = output(out);
+                                  x3d_mass_properties *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
     require(dynamic_cast<const x3d::nodes::HAnimHumanoid *>(node.get()) != nullptr, X3D_ERR_TYPE,

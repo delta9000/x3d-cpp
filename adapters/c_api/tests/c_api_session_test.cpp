@@ -1,7 +1,6 @@
-#include "c_api_test.h"
+#include "c_api_test_calls.hpp"
 
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
 
 #include <chrono>
 #include <cstddef>
@@ -21,6 +20,8 @@
 #include <unistd.h>
 #endif
 
+using namespace c_api_test;
+
 TEST_SUITE_BEGIN("c_api_session");
 
 TEST_CASE("C API reads and queues each SF and MF value representation") {
@@ -35,37 +36,49 @@ TEST_CASE("C API rejects foreign and detached node bindings") {
 }
 TEST_CASE("C API reports its version and build features") {
   x3d_build_info info{};
-  CHECK(x3d_get_build_info(nullptr) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_get_build_info(&info) == X3D_ERR_ARGUMENT); // struct_size 0
-  info.struct_size = sizeof info;
-  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
-  CHECK(info.struct_size == sizeof info);
+  CHECK(x3d_get_build_info(nullptr, sizeof info) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_get_build_info(&info, 0) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_get_build_info(&info, sizeof info) == X3D_OK);
   CHECK(info.abi_major == X3D_C_API_VERSION);
   CHECK(info.abi_minor == x3d_abi_minor());
   REQUIRE(info.sdk_version != nullptr);
   CHECK(std::strlen(info.sdk_version) > 0);
-  CHECK(info.script_engine == x3d_script_engine());
-  CHECK(info.physics_backend == x3d_physics_backend());
-  CHECK(((info.features & X3D_FEATURE_SCRIPT_ENGINE) != 0) == (x3d_script_engine() != nullptr));
-  CHECK(((info.features & X3D_FEATURE_PHYSICS) != 0) == (x3d_physics_backend() != nullptr));
-  // A caller built against an older, shorter struct gets only what fits.
-  x3d_build_info shortInfo{};
-  shortInfo.struct_size = offsetof(x3d_build_info, sdk_version);
-  shortInfo.sdk_version = "untouched";
-  REQUIRE(x3d_get_build_info(&shortInfo) == X3D_OK);
-  CHECK(shortInfo.abi_minor == X3D_C_API_MINOR);
-  CHECK(std::string(shortInfo.sdk_version) == "untouched");
+  CHECK(((info.features & X3D_FEATURE_SCRIPT_ENGINE) != 0) == (info.script_engine != nullptr));
+  CHECK(((info.features & X3D_FEATURE_PHYSICS) != 0) == (info.physics_backend != nullptr));
+}
+
+TEST_CASE("C API output structs: the caller's size bounds what is written") {
+  // A host built against a shorter struct gets only what fits.
+  x3d_build_info older{};
+  older.sdk_version = "untouched";
+  REQUIRE(x3d_get_build_info(&older, offsetof(x3d_build_info, sdk_version)) == X3D_OK);
+  CHECK(older.abi_minor == X3D_C_API_MINOR);
+  CHECK(std::string(older.sdk_version) == "untouched");
+  // A host built against a longer one reads zero in the members this library lacks.
+  struct {
+    x3d_build_info known;
+    uint64_t added[2];
+  } newer{{}, {1, 2}};
+  REQUIRE(x3d_get_build_info(&newer.known, sizeof newer) == X3D_OK);
+  CHECK(newer.known.abi_major == X3D_C_API_VERSION);
+  CHECK(newer.added[0] == 0);
+  CHECK(newer.added[1] == 0);
+  // A failure zeroes the whole size.
+  newer.added[0] = 1;
+  CHECK(x3d_diagnostics_at(nullptr, 0, reinterpret_cast<x3d_diagnostic *>(&newer), sizeof newer) ==
+        X3D_ERR_ARGUMENT);
+  CHECK(newer.known.abi_major == 0);
+  CHECK(newer.added[0] == 0);
 }
 
 TEST_CASE("C API: X3DRC availability and listener arguments") {
   x3d_build_info info{};
-  info.struct_size = sizeof info;
-  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  REQUIRE(x3d_get_build_info(&info, sizeof info) == X3D_OK);
   const char xml[] = "<X3D><Scene/></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   uint16_t port = 42;
   CHECK(x3d_session_x3drc_listen(session, "policy.json", nullptr) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_x3drc_listen(session, nullptr, &port) == X3D_ERR_ARGUMENT);
@@ -123,8 +136,7 @@ void remoteSend(int fd, const std::string &payload) {
 
 TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself and can be released") {
   x3d_build_info info{};
-  info.struct_size = sizeof info;
-  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  REQUIRE(x3d_get_build_info(&info, sizeof info) == X3D_OK);
   if (!(info.features & X3D_FEATURE_X3DRC)) return;
   const auto policy = std::filesystem::temp_directory_path() /
                       ("x3d_c_fault_policy_" + std::to_string(::getpid()) + ".json");
@@ -132,8 +144,8 @@ TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself an
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *node = nullptr;
   REQUIRE(x3d_session_find_def(session, "Root", &node) == X3D_OK);
   // The remote write reaches this listener after the tick has advanced.
@@ -164,7 +176,7 @@ TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself an
   x3d_buffer message{};
   REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
   CHECK(cause == X3D_ERR_INTERNAL);
-  CHECK(std::string(message.data, message.size) == error);
+  CHECK(textOf(message) == error);
   x3d_buffer_free(&message);
   // Release the client at once, as a host replacing the world would. The
   // fault notice queued during the failed tick must still reach it.
@@ -192,8 +204,8 @@ TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
                      "<Transform DEF='Live'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *node = nullptr;
   CHECK(x3d_session_find_def(session, "Hidden", &node) == X3D_ERR_NOT_FOUND);
   CHECK(node == nullptr);
@@ -209,12 +221,12 @@ TEST_CASE("C API names nodes by path and finds them again") {
                      "</Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const auto pathOf = [&](const x3d_node *node) {
     x3d_buffer text{};
     REQUIRE(x3d_session_node_path(session, node, &text) == X3D_OK);
-    std::string result(text.data, text.size);
+    std::string result = textOf(text);
     x3d_buffer_free(&text);
     return result;
   };
@@ -260,11 +272,11 @@ TEST_CASE("C API sessions move between threads and isolate last-error strings") 
     </Script></Scene></X3D>)";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
-  options.scripts = x3d_script_engine() != nullptr;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  options.scripts = x3d_test_build().script_engine != nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   const x3d_node *node = nullptr;
   REQUIRE(x3d_session_find_def(session, "Missing", &node) == X3D_ERR_NOT_FOUND);
   const std::string mainError = x3d_last_error();
@@ -284,7 +296,7 @@ TEST_CASE("C API sessions move between threads and isolate last-error strings") 
     }
     tickStatus = x3d_session_tick(session, 0);
     x3d_delta *delta = nullptr;
-    extractStatus = x3d_session_snapshot(session, &delta);
+    extractStatus = x3d_session_snapshot(session, X3D_VIEW_NONE, &delta);
     x3d_delta_free(delta);
     if (script) {
       x3d_field_value *value = nullptr;
@@ -315,8 +327,8 @@ TEST_CASE("C API reports a call that meets another thread's call as busy") {
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *root = nullptr;
   REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
   struct Probe {
@@ -364,8 +376,8 @@ TEST_CASE("C API contains native exceptions and retires a partially advanced ses
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *node = nullptr;
   REQUIRE(x3d_session_find_def(session, "Root", &node) == X3D_OK);
   x3d_listener_id id = 0;
@@ -389,17 +401,16 @@ TEST_CASE("C API contains native exceptions and retires a partially advanced ses
   CHECK(std::string(x3d_last_error()) ==
         "session failed and must be destroyed: test callback failure");
   x3d_delta *delta = nullptr;
-  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_SESSION_FAILED);
+  CHECK(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_ERR_SESSION_FAILED);
   // Releasing remote clients is still allowed.
   x3d_build_info info{};
-  info.struct_size = sizeof info;
-  REQUIRE(x3d_get_build_info(&info) == X3D_OK);
+  REQUIRE(x3d_get_build_info(&info, sizeof info) == X3D_OK);
   CHECK(x3d_session_x3drc_disconnect(session) ==
         ((info.features & X3D_FEATURE_X3DRC) ? X3D_OK : X3D_ERR_UNSUPPORTED));
   // The first failure is kept; later refusals do not replace it.
   REQUIRE(x3d_session_failure(session, &cause, &message) == X3D_OK);
   CHECK(cause == X3D_ERR_INTERNAL);
-  CHECK(std::string(message.data, message.size) == "test callback failure");
+  CHECK(textOf(message) == "test callback failure");
   x3d_buffer_free(&message);
   CHECK(x3d_session_failure(nullptr, &cause, &message) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_failure(session, nullptr, &message) == X3D_ERR_ARGUMENT);
@@ -413,8 +424,8 @@ TEST_CASE("An unset author field has no stored value and its session remains usa
     </Script></Scene></X3D>)";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *node = nullptr;
   REQUIRE(x3d_session_find_def(session, "S", &node) == X3D_OK);
   x3d_field_value *field = nullptr;
@@ -433,9 +444,9 @@ TEST_CASE("An active TimeSensor can reject queued C host input without notifying
   const char xml[] = "<X3D><Scene><TimeSensor DEF='T' loop='true'/></Scene></X3D>trailing";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - sizeof "trailing", X3D_ENCODING_AUTO,
-                              nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - sizeof "trailing", X3D_ENCODING_AUTO,
+                              nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *timer = nullptr;
   REQUIRE(x3d_session_find_def(session, "T", &timer) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
@@ -467,8 +478,8 @@ TEST_CASE("C API describes node types and fields") {
       "</Script></Scene></X3D>";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *t = nullptr, *v = nullptr, *script = nullptr;
   REQUIRE(x3d_session_find_def(session, "T", &t) == X3D_OK);
   REQUIRE(x3d_session_find_def(session, "V", &v) == X3D_OK);
@@ -477,22 +488,22 @@ TEST_CASE("C API describes node types and fields") {
   REQUIRE(x3d_session_node_type(session, t, &type) == X3D_OK);
   CHECK(std::string(type.data, type.size) == "Transform");
   x3d_field_desc desc{};
-  REQUIRE(x3d_session_find_field(session, t, "translation", &desc) == X3D_OK);
+  REQUIRE(x3d_session_find_field(session, t, "translation", &desc, sizeof desc) == X3D_OK);
   CHECK(std::string(desc.name) == "translation");
   CHECK(desc.type == X3D_SFVEC3F);
   CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
-  REQUIRE(x3d_session_find_field(session, t, "children", &desc) == X3D_OK);
+  REQUIRE(x3d_session_find_field(session, t, "children", &desc, sizeof desc) == X3D_OK);
   CHECK(desc.type == X3D_MFNODE);
-  REQUIRE(x3d_session_find_field(session, v, "set_bind", &desc) == X3D_OK);
+  REQUIRE(x3d_session_find_field(session, v, "set_bind", &desc, sizeof desc) == X3D_OK);
   CHECK(desc.type == X3D_SFBOOL);
   CHECK(desc.access == X3D_ACCESS_INPUT_ONLY);
-  CHECK(x3d_session_find_field(session, t, "nope", &desc) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_find_field(session, t, "nope", &desc, sizeof desc) == X3D_ERR_NOT_FOUND);
   size_t count = 0;
   REQUIRE(x3d_session_field_count(session, script, &count) == X3D_OK);
-  REQUIRE(x3d_session_field_desc(session, script, count - 1, &desc) == X3D_OK);
+  REQUIRE(x3d_session_field_at(session, script, count - 1, &desc, sizeof desc) == X3D_OK);
   CHECK(std::string(desc.name) == "level");
   CHECK(desc.type == X3D_SFINT32);
-  CHECK(x3d_session_field_desc(session, script, count, &desc) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_field_at(session, script, count, &desc, sizeof desc) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
@@ -502,8 +513,8 @@ TEST_CASE("C API keeps valid font extents when queued inputs are outside their r
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *font = nullptr, *label = nullptr;
   REQUIRE(x3d_session_find_def(session, "Font", &font) == X3D_OK);
   REQUIRE(x3d_session_find_def(session, "Label", &label) == X3D_OK);
@@ -544,20 +555,20 @@ TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session_options options{};
   options.struct_size = sizeof options;
-  options.interactive = 1;
-  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  options.interaction = X3D_INTERACTION_ALL;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
 
   // The bound viewpoint's index needs no earlier viewpoint enumeration.
   x3d_navigation_data nav{};
-  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  REQUIRE(x3d_session_navigation(session, &nav, sizeof nav) == X3D_OK);
   CHECK(nav.bound_viewpoint == 0);
   REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
-  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  REQUIRE(x3d_session_navigation(session, &nav, sizeof nav) == X3D_OK);
   CHECK(nav.bound_viewpoint == 1);
 
   // SFEnum and MFEnum writes; unknown tokens and type mismatches are rejected.
@@ -595,15 +606,15 @@ TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-
 
   // A TextureBackground face authored as a ComposedCubeMapTexture.
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
   x3d_environment *env = nullptr;
   REQUIRE(x3d_session_environment(session, &env) == X3D_OK);
   x3d_texture_data face{};
-  REQUIRE(x3d_environment_face(env, 0, &face) == X3D_OK);
+  REQUIRE(x3d_environment_face(env, 0, &face, sizeof face) == X3D_OK);
   CHECK(face.source == X3D_TEXTURE_CUBE);
   CHECK(face.stage_count == 6);
-  CHECK(x3d_environment_face(env, 1, &face) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_environment_face(env, 1, &face, sizeof face) == X3D_ERR_NOT_FOUND);
   x3d_environment_free(env);
   REQUIRE(x3d_session_destroy(session) == X3D_OK);
 }
@@ -617,16 +628,16 @@ TEST_CASE("C API reaches an IS-connected PROTO interface field") {
     <ProtoInstance DEF='P' name='Ball'><fieldValue name='col' value='0 1 0'/></ProtoInstance></Scene></X3D>)";
   x3d_doc *doc = nullptr;
   x3d_session *session = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *p = nullptr;
   REQUIRE(x3d_session_find_def(session, "P", &p) == X3D_OK);
   x3d_field_desc desc{};
-  REQUIRE(x3d_session_find_field(session, p, "col", &desc) == X3D_OK);
+  REQUIRE(x3d_session_find_field(session, p, "col", &desc, sizeof desc) == X3D_OK);
   CHECK(std::string(desc.name) == "col");
   CHECK(desc.type == X3D_SFCOLOR);
   CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
-  REQUIRE(x3d_session_find_field(session, p, "extra", &desc) == X3D_OK);
+  REQUIRE(x3d_session_find_field(session, p, "extra", &desc, sizeof desc) == X3D_OK);
   CHECK(desc.type == X3D_SFFLOAT);
 
   struct Heard { int calls = 0; std::string field; float green = -1; } heard;

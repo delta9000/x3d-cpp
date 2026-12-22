@@ -25,7 +25,7 @@ impl Environment {
         target: bool,
     ) -> Result<Self> {
         unsafe {
-            let e = out(|p| x3d_environment_view(handle.0, p))?;
+            let e = sized(|p, n| x3d_environment_view(handle.0, p, n))?;
             let fog = x3d_local_fog_data {
                 color: e.fog_color,
                 fog_type: e.fog_type,
@@ -79,7 +79,7 @@ impl Environment {
             }
             let mut images = Vec::new();
             for (k, i) in FACES.into_iter().enumerate() {
-                let t = out(|p| x3d_environment_face(handle.0, i, p)).ok();
+                let t = sized(|p, n| x3d_environment_face(handle.0, i, p, n)).ok();
                 images.push(t.and_then(|t| {
                     uint(
                         &mut f,
@@ -195,7 +195,7 @@ impl Lights {
             let h = Owned(out(|p| x3d_session_lights(s.raw, p))?, x3d_lights_free);
             let mut list = Vec::new();
             for i in 0..out(|p| x3d_lights_count(h.0, p))? {
-                list.push(out(|p| x3d_lights_get(h.0, i, p))?);
+                list.push(sized(|p, n| x3d_lights_at(h.0, i, p, n))?);
             }
             Ok(list)
         }
@@ -227,8 +227,8 @@ impl Lights {
             let mut projectors = Vec::new();
             let mut imgs = Vec::new();
             for i in 0..out(|p| x3d_projectors_count(pp.0, p))?.min(MAX_PROJECTORS) {
-                let data = out(|p| x3d_projectors_get(pp.0, i, p))?;
-                let t = out(|p| x3d_projectors_texture(pp.0, i, p)).unwrap_or_default();
+                let data = sized(|p, n| x3d_projectors_at(pp.0, i, p, n))?;
+                let t = sized(|p, n| x3d_projectors_texture(pp.0, i, p, n)).unwrap_or_default();
                 let [u, v] = wrap(&t);
                 projectors.push(Projector {
                     data,
@@ -248,12 +248,12 @@ impl Lights {
             );
             let mut env = Vec::new();
             for i in 0..out(|p| x3d_environment_lights_count(ep.0, p))? {
-                let e = out(|p| x3d_environment_lights_get(ep.0, i, p))?;
-                let cube = |which, has: u8| -> Result<CubeRef> {
+                let e = sized(|p, n| x3d_environment_lights_at(ep.0, i, p, n))?;
+                let cube = |which: x3d_environment_texture, has: u8| -> Result<CubeRef> {
                     if has == 0 {
                         return Ok(CubeRef::default());
                     }
-                    let t = out(|p| x3d_environment_lights_texture(ep.0, i, which, p))?;
+                    let t = sized(|p, n| x3d_environment_lights_texture(ep.0, i, which, p, n))?;
                     let nearest = |mag| matches!(mag, X3D_MAG_NEAREST_PIXEL | X3D_MAG_FASTEST);
                     let mut cube = CubeRef {
                         target: t.target,
@@ -278,9 +278,9 @@ impl Lights {
                         if stage >= t.stage_count {
                             continue;
                         }
-                        let Ok(face) =
-                            out(|p| x3d_environment_lights_texture_stage(ep.0, i, which, stage, p))
-                        else {
+                        let Ok(face) = sized(|p, n| {
+                            x3d_environment_lights_texture_stage_at(ep.0, i, which, stage, p, n)
+                        }) else {
                             continue;
                         };
                         if nearest(face.mag_filter) {
@@ -294,7 +294,9 @@ impl Lights {
                         }
                     }
                     // Diffuse projection needs every face. Missing specular faces sample white.
-                    if (which == 0 && faces.len() != 6) || w as u64 * h as u64 * 6 > 1 << 28 {
+                    if (which == X3D_ENVIRONMENT_DIFFUSE && faces.len() != 6)
+                        || w as u64 * h as u64 * 6 > 1 << 28
+                    {
                         return Ok(cube);
                     }
                     let tex = texture(&g.device, [w, h, 6], COLOR, 1, 1);
@@ -305,8 +307,8 @@ impl Lights {
                     cube.texture = Some(tex);
                     Ok(cube)
                 };
-                let diffuse = cube(0, e.has_diffuse_texture)?;
-                let specular = cube(1, e.has_specular_texture)?;
+                let diffuse = cube(X3D_ENVIRONMENT_DIFFUSE, e.has_diffuse_texture)?;
+                let specular = cube(X3D_ENVIRONMENT_SPECULAR, e.has_specular_texture)?;
                 let mut f = [0.; ENV_BYTES / 4];
                 put(&mut f, 0, &e.environment_to_world[..12]);
                 put(&mut f, 12, &e.color.map(|x| x * e.intensity));
@@ -352,7 +354,9 @@ impl Lights {
                         x3d_environment_lights_for_item(ep.0, s.raw, it.id, p, n, c)
                     })? {
                         let e = &env[k as usize];
-                        if e.target == it.target && (it.target != 0 || e.layer == it.info.layer) {
+                        if e.target == it.info.render_target
+                            && (it.info.render_target != 0 || e.layer == it.info.layer)
+                        {
                             env_ids.push(k);
                         }
                     }

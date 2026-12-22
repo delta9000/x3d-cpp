@@ -31,13 +31,13 @@ TEST_CASE("C feed: texture views carry the source channel count (41.2.2.2.2)") {
   x3d_volume *volume = nullptr;
   REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
   x3d_volume_data v{};
-  REQUIRE(x3d_volume_view(volume, &v) == X3D_OK);
+  REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
   x3d_volume_style_data style{};
-  REQUIRE(x3d_volume_style(volume, 0, &style) == X3D_OK);
+  REQUIRE(x3d_volume_style_at(volume, 0, &style, sizeof style) == X3D_OK);
   REQUIRE(style.surface_normals >= 0);
   x3d_texture_data voxels{}, normals{};
-  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(v.voxels), &voxels) == X3D_OK);
-  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(style.surface_normals), &normals) == X3D_OK);
+  REQUIRE(x3d_volume_texture_at(volume, static_cast<size_t>(v.voxels), &voxels, sizeof voxels) == X3D_OK);
+  REQUIRE(x3d_volume_texture_at(volume, static_cast<size_t>(style.surface_normals), &normals, sizeof normals) == X3D_OK);
   CHECK(voxels.components == 1);
   CHECK(normals.components == 4);
   x3d_volume_free(volume);
@@ -49,8 +49,8 @@ TEST_CASE("C feed: texture views carry the source channel count (41.2.2.2.2)") {
     if (item != id && s.info(item).kind == X3D_ITEM_VOLUME) composedId = item;
   REQUIRE(composedId != Session::kNone);
   REQUIRE(x3d_session_item_volume(s.session, composedId, &volume) == X3D_OK);
-  REQUIRE(x3d_volume_view(volume, &v) == X3D_OK);
-  REQUIRE(x3d_volume_texture(volume, static_cast<size_t>(v.voxels), &voxels) == X3D_OK);
+  REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
+  REQUIRE(x3d_volume_texture_at(volume, static_cast<size_t>(v.voxels), &voxels, sizeof voxels) == X3D_OK);
   CHECK(voxels.stage_count == 2);
   REQUIRE(voxels.rgba != nullptr);
   CHECK(voxels.width == 1);
@@ -67,7 +67,7 @@ TEST_CASE("C feed: texture views carry the source channel count (41.2.2.2.2)") {
   x3d_material *material = nullptr;
   REQUIRE(x3d_session_item_material(s.session, shape, &material) == X3D_OK);
   x3d_texture_data image{};
-  REQUIRE(x3d_material_texture(material, 0, &image) == X3D_OK);
+  REQUIRE(x3d_material_texture_at(material, 0, &image, sizeof image) == X3D_OK);
   CHECK(image.source == X3D_TEXTURE_PIXELS);
   CHECK(image.components == 2);
   x3d_material_free(material);
@@ -103,7 +103,7 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_texture_data t{};
-    REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+    REQUIRE(x3d_material_texture_at(material, 0, &t, sizeof t) == X3D_OK);
     if (t.source == X3D_TEXTURE_PIXELS) {
       CHECK(t.boundary_mode[0] == X3D_BOUNDARY_MIRRORED_REPEAT);
       CHECK(t.boundary_mode[1] == X3D_BOUNDARY_CLAMP_TO_BOUNDARY);
@@ -118,7 +118,7 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
       CHECK(t.has_tex_coord_gen == 1);
       CHECK(t.tex_coord_gen_mode == X3D_TEXGEN_COORD_EYE);
       CHECK(t.generated_transform[0] == doctest::Approx(2));
-      CHECK(t.texture3d_matrix[3] == 0);
+      CHECK(t.texture3d_matrix[12] == 0);
       ++checked;
     } else if (t.source == X3D_TEXTURE_3D) {
       CHECK(t.has_tex_coord_gen == 0);
@@ -126,10 +126,10 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
       CHECK(t.boundary_mode[0] == X3D_BOUNDARY_CLAMP_TO_EDGE);
       CHECK(t.mag_filter == X3D_MAG_DEFAULT);
       CHECK(t.repeat_r == 0);
-      // Translation, then rotation, then non-uniform scale. These rows map
+      // Translation, then rotation, then non-uniform scale. The columns map
       // (1, 4, 2, 1) to (6, -13, 2.5, 1).
       constexpr std::array<float, 16> matrix{
-          2, 0, 0, 4,  0, 0, -3, -7,  0, 0.5f, 0, 0.5f,  0, 0, 0, 1};
+          2, 0, 0, 0,  0, 0, 0.5f, 0,  0, -3, 0, 0,  4, -7, 0.5f, 1};
       for (std::size_t i = 0; i < matrix.size(); ++i)
         CHECK(t.texture3d_matrix[i] == doctest::Approx(matrix[i]));
       ++checked;
@@ -155,14 +155,14 @@ TEST_CASE("C feed: PointSet sprite flag and texture transform") {
     const std::unique_ptr<x3d_material, decltype(&x3d_material_free)>
         material{raw, x3d_material_free};
     x3d_material_data m{};
-    REQUIRE(x3d_material_view(material.get(), &m) == X3D_OK);
+    REQUIRE(x3d_material_view(material.get(), &m, sizeof m) == X3D_OK);
     CHECK(m.point_sprite == sprite);
 
     x3d_texture_data t{};
-    REQUIRE(x3d_material_texture(material.get(), 0, &t) == X3D_OK);
+    REQUIRE(x3d_material_texture_at(material.get(), 0, &t, sizeof t) == X3D_OK);
     CHECK(t.source == X3D_TEXTURE_PIXELS);
     CHECK(t.has_tex_coord_gen == 0);
-    constexpr std::array<float, 9> transform{2, 0, 0.5f, 0, 3, -1.5f, 0, 0, 1};
+    constexpr std::array<float, 9> transform{2, 0, 0, 0, 3, 0, 0.5f, -1.5f, 1};
     constexpr std::array<float, 9> identity{1, 0, 0, 0, 1, 0, 0, 0, 1};
     const auto &expected = sprite ? transform : identity;
     CHECK(std::equal(expected.begin(), expected.end(), t.generated_transform));
@@ -194,7 +194,7 @@ TEST_CASE("C feed: 3D textures expose every texel format and the resolved sample
     const std::unique_ptr<x3d_material, decltype(&x3d_material_free)>
         material{raw, x3d_material_free};
     x3d_texture_data t{};
-    REQUIRE(x3d_material_texture(material.get(), 0, &t) == X3D_OK);
+    REQUIRE(x3d_material_texture_at(material.get(), 0, &t, sizeof t) == X3D_OK);
     CHECK(t.source == X3D_TEXTURE_3D);
     REQUIRE(t.width == 1);
     REQUIRE(t.height == 1);
@@ -228,10 +228,10 @@ TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinat
   REQUIRE(x3d_generated_cube_maps_count(maps, &count) == X3D_OK);
   REQUIRE(count == 1);
   x3d_generated_cube_map_data cube{};
-  REQUIRE(x3d_generated_cube_maps_get(maps, 0, &cube) == X3D_OK);
+  REQUIRE(x3d_generated_cube_maps_at(maps, 0, &cube, sizeof cube) == X3D_OK);
   CHECK(cube.size == 16);
   CHECK(cube.render == 1);
-  CHECK(std::string(cube.update) == "ALWAYS");
+  CHECK(cube.update == X3D_CUBE_MAP_ALWAYS);
   CHECK(cube.user_count == 2);
   uint32_t users[2] = {};
   size_t userCount = 0;
@@ -243,7 +243,7 @@ TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinat
   REQUIRE(x3d_session_item_transform(s.session, users[0], world) == X3D_OK);
   CHECK(cube.origin[0] == doctest::Approx(world[12]));
   x3d_generated_cube_map_data past{};
-  CHECK(x3d_generated_cube_maps_get(maps, 1, &past) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_generated_cube_maps_at(maps, 1, &past, sizeof past) == X3D_ERR_NOT_FOUND);
   x3d_generated_cube_maps_free(maps);
 
   int checked = 0;
@@ -251,7 +251,7 @@ TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinat
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_texture_data t{};
-    REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+    REQUIRE(x3d_material_texture_at(material, 0, &t, sizeof t) == X3D_OK);
     CHECK(t.source == X3D_TEXTURE_GENERATED_CUBE);
     CHECK(t.target == cube.target);
     x3d_material_free(material);
@@ -260,12 +260,12 @@ TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinat
     const float *coords = nullptr;
     if (x3d_session_item_transform(s.session, id, world) == X3D_OK && world[12] > 0) {
       // The cube's TextureTransform3D reaches texture3d_matrix: +Z -> +X.
-      CHECK(t.texture3d_matrix[2] == doctest::Approx(1).epsilon(1e-4));
-      REQUIRE(x3d_mesh_texcoords3(mesh, &coords) == X3D_OK);
+      CHECK(t.texture3d_matrix[8] == doctest::Approx(1).epsilon(1e-4));
+      REQUIRE(x3d_mesh_texcoord_set3_at(mesh, 0, &coords) == X3D_OK);
       CHECK(coords[1] == 1);
       ++checked;
     } else {
-      CHECK(x3d_mesh_texcoords3(mesh, &coords) == X3D_ERR_NOT_FOUND);
+      CHECK(x3d_mesh_texcoord_set3_at(mesh, 0, &coords) == X3D_ERR_NOT_FOUND);
       ++checked;
     }
     x3d_mesh_free(mesh);
@@ -291,7 +291,7 @@ TEST_CASE("C feed: material mapping selects indexed 3D texture coordinates") {
   x3d_material *material = nullptr;
   REQUIRE(x3d_session_item_material(s.session, s.items.front(), &material) == X3D_OK);
   x3d_texture_data t{};
-  REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+  REQUIRE(x3d_material_texture_at(material, 0, &t, sizeof t) == X3D_OK);
   CHECK(t.source == X3D_TEXTURE_3D);
   CHECK(t.texcoord_set == 1);
   x3d_material_free(material);
@@ -299,15 +299,14 @@ TEST_CASE("C feed: material mapping selects indexed 3D texture coordinates") {
   x3d_mesh *mesh = nullptr;
   REQUIRE(x3d_session_item_mesh(s.session, s.items.front(), &mesh) == X3D_OK);
   const float *coords = nullptr;
-  CHECK(x3d_mesh_texcoords3(mesh, &coords) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_mesh_texcoord_set3(mesh, 0, &coords) == X3D_ERR_NOT_FOUND);
-  REQUIRE(x3d_mesh_texcoord_set3(mesh, t.texcoord_set, &coords) == X3D_OK);
+  CHECK(x3d_mesh_texcoord_set3_at(mesh, 0, &coords) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_mesh_texcoord_set3_at(mesh, t.texcoord_set, &coords) == X3D_OK);
   CHECK(coords[2] == 1.0f);
   CHECK(coords[5] == 0.0f);
   CHECK(coords[8] == 0.5f);
-  REQUIRE(x3d_mesh_texcoord_set3(mesh, 2, &coords) == X3D_OK);
+  REQUIRE(x3d_mesh_texcoord_set3_at(mesh, 2, &coords) == X3D_OK);
   CHECK(coords[2] == 0.25f);
-  CHECK(x3d_mesh_texcoord_set3(mesh, 3, &coords) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_mesh_texcoord_set3_at(mesh, 3, &coords) == X3D_ERR_NOT_FOUND);
   x3d_mesh_free(mesh);
 }
 
@@ -327,19 +326,19 @@ TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_se
     x3d_mesh *mesh = nullptr;
     REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
     x3d_mesh_data md{};
-    REQUIRE(x3d_mesh_view(mesh, &md) == X3D_OK);
+    REQUIRE(x3d_mesh_view(mesh, &md, sizeof md) == X3D_OK);
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     x3d_material_data m{};
-    REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+    REQUIRE(x3d_material_view(material, &m, sizeof m) == X3D_OK);
     for (size_t k = 0; k < m.texture_count; ++k) {
       x3d_texture_data t{};
-      REQUIRE(x3d_material_texture(material, k, &t) == X3D_OK);
+      REQUIRE(x3d_material_texture_at(material, k, &t, sizeof t) == X3D_OK);
       CHECK(t.source != X3D_TEXTURE_MULTI); // a material's MultiTexture arrives as its stages
       REQUIRE(t.url_count == 1);
       // Every texture names a set the mesh has.
       const float *set = nullptr;
-      CHECK(x3d_mesh_texcoord_set(mesh, t.texcoord_set, &set) == X3D_OK);
+      CHECK(x3d_mesh_texcoord_set_at(mesh, t.texcoord_set, &set) == X3D_OK);
       seen[std::string(t.urls[0].data, t.urls[0].size)] = {t.multi_mode, t.texcoord_set};
     }
     x3d_material_free(material);
@@ -361,7 +360,7 @@ TEST_CASE("C feed: a MovieTexture autoRefresh changes refresh_generation") {
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, s.items[0], &material) == X3D_OK);
     x3d_texture_data t{};
-    REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+    REQUIRE(x3d_material_texture_at(material, 0, &t, sizeof t) == X3D_OK);
     const uint64_t out = t.refresh_generation;
     x3d_material_free(material);
     return out;
@@ -369,7 +368,7 @@ TEST_CASE("C feed: a MovieTexture autoRefresh changes refresh_generation") {
   CHECK(generation() == 0);
   REQUIRE(x3d_session_tick(s.session, 1.0) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
   CHECK(generation() == 1);
 }
@@ -391,10 +390,10 @@ TEST_CASE("C feed: MultiTexture source, function, color and alpha per stage") {
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     keep.push_back(material);
     x3d_material_data m{};
-    REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+    REQUIRE(x3d_material_view(material, &m, sizeof m) == X3D_OK);
     for (size_t k = 0; k < m.texture_count; ++k) {
       x3d_texture_data t{};
-      REQUIRE(x3d_material_texture(material, k, &t) == X3D_OK);
+      REQUIRE(x3d_material_texture_at(material, k, &t, sizeof t) == X3D_OK);
       seen[std::string(t.urls[0].data, t.urls[0].size)] = t;
     }
   }
@@ -423,12 +422,9 @@ struct DecodeHost {
   std::array<uint8_t, 4 * 2 * 3> pixels{};
 };
 
-x3d_resource_status anyBytes(void *, const char *, x3d_resource_kind, const uint8_t **data,
-                             size_t *size) {
+x3d_resource_status anyBytes(void *, const char *, x3d_resource_kind, x3d_resource_reply *reply) {
   static const char junk[] = "this is not a png";
-  *data = reinterpret_cast<const uint8_t *>(junk);
-  *size = sizeof junk - 1;
-  return X3D_RESOURCE_READY;
+  return x3d_test_reply(reply, junk, sizeof junk - 1);
 }
 
 x3d_resource_status decodeOnlyGood(void *user, const char *url, const char *,
@@ -486,7 +482,7 @@ TEST_CASE("C feed: a host texture decoder decides LoadSensor.isLoaded and the 4.
     CAPTURE(withDecoder);
     DecodeHost host;
     x3d_doc *doc = nullptr;
-    REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+    REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
     x3d_session_options options{};
     options.struct_size = sizeof options;
     options.resource_handler = anyBytes;
@@ -495,11 +491,11 @@ TEST_CASE("C feed: a host texture decoder decides LoadSensor.isLoaded and the 4.
       options.texture_decoder_user = &host;
     }
     x3d_session *session = nullptr;
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     for (int i = 0; i < 5; ++i) {
       REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
       x3d_delta *delta = nullptr;
-      REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+      REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
       x3d_delta_free(delta);
     }
     CHECK(boolField(session, "WatchGood", "isLoaded"));
@@ -516,7 +512,7 @@ TEST_CASE("C feed: a host texture decoder decides LoadSensor.isLoaded and the 4.
       for (int i = 5; i < 8; ++i) {
         REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
         x3d_delta *later = nullptr;
-        REQUIRE(x3d_session_delta(session, &later) == X3D_OK);
+        REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &later) == X3D_OK);
         x3d_delta_free(later);
       }
       CHECK(host.asked["good.png"] == decodes);
@@ -525,16 +521,16 @@ TEST_CASE("C feed: a host texture decoder decides LoadSensor.isLoaded and the 4.
       CHECK(intField(session, "Good", "colorDepth") == 3);
       // The draw carries the decoded pixels.
       x3d_delta *delta = nullptr;
-      REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+      REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
       x3d_render_changes changes{};
-      REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+      REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
       REQUIRE(changes.added.count == 1);
       const uint32_t id = changes.added.data[0];
       x3d_delta_free(delta);
       x3d_material *material = nullptr;
       REQUIRE(x3d_session_item_material(session, id, &material) == X3D_OK);
       x3d_texture_data texture{};
-      REQUIRE(x3d_material_texture(material, 0, &texture) == X3D_OK);
+      REQUIRE(x3d_material_texture_at(material, 0, &texture, sizeof texture) == X3D_OK);
       CHECK(texture.width == 2);
       CHECK(texture.height == 3);
       CHECK(texture.components == 3);
@@ -575,13 +571,13 @@ TEST_CASE("C feed: malformed decoder answers count as failed decodes") {
        {static_cast<x3d_texture_decoder>(noPixels), static_cast<x3d_texture_decoder>(badLayers),
         static_cast<x3d_texture_decoder>(huge)}) {
     x3d_doc *doc = nullptr;
-    REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+    REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
     x3d_session_options options{};
     options.struct_size = sizeof options;
     options.resource_handler = anyBytes;
     options.texture_decoder = decoder;
     x3d_session *session = nullptr;
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     for (int i = 0; i < 3; ++i) REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
     CHECK_FALSE(boolField(session, "Watch", "isLoaded"));
     CHECK(x3d_session_destroy(session) == X3D_OK);
@@ -594,14 +590,14 @@ TEST_CASE("C feed: a host reports what it decoded from a MovieTexture") {
     <Transform DEF='Other'/>
   </Scene></X3D>)";
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   x3d_session *session = nullptr;
-  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   x3d_delta *delta = nullptr;
-  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_render_changes changes{};
-  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
   REQUIRE(changes.added.count == 1);
   const uint32_t id = changes.added.data[0];
   x3d_delta_free(delta);

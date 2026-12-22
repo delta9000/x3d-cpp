@@ -9,20 +9,12 @@
 #include "x3drc/transport.hpp"
 #endif
 
+#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <iterator>
 #include <span>
-
-// ABI 6: these unversioned outputs embed the reverse-Z camera layout.
-static_assert(sizeof(x3d_camera_data) == 100);
-static_assert(offsetof(x3d_camera_data, far_limited) == 96);
-static_assert(sizeof(x3d_layer_data) == 124);
-static_assert(offsetof(x3d_layer_data, camera) == 24);
-static_assert(sizeof(x3d_rendered_texture_data) == (sizeof(void *) == 8 ? 160 : 144));
-static_assert(offsetof(x3d_rendered_texture_data, camera) == 24);
-static_assert(offsetof(x3d_rendered_texture_data, write) == 124);
 
 using namespace x3d::c_api;
 
@@ -71,6 +63,29 @@ void leaveGate(CallGate &gate) noexcept {
   if (it == gates.rend()) return;
   gates.erase(std::next(it).base());
   gate.owner.store(std::thread::id{}, std::memory_order_release);
+}
+
+runtime::ViewVolume viewVolumeOf(const x3d_view &view) {
+  require(view.clip_depth <= X3D_CLIP_ZERO_TO_ONE, X3D_ERR_ARGUMENT, "invalid clip depth");
+  require(view.width <= INT_MAX && view.height <= INT_MAX, X3D_ERR_ARGUMENT,
+          "view size is too large");
+  runtime::ViewVolume out;
+  std::copy_n(view.world_to_clip, 16, out.worldToClip.m.begin());
+  out.depth = view.clip_depth == X3D_CLIP_ZERO_TO_ONE ? runtime::ClipDepth::ZeroToOne
+                                                      : runtime::ClipDepth::MinusOneToOne;
+  if (view.has_eye) {
+    const auto &p = view.eye.position, &up = view.eye.up;
+    out.eye = sdk::ViewEye{{p[0], p[1], p[2]}, {up[0], up[1], up[2]}};
+  }
+  out.pixels = {static_cast<int>(view.width), static_cast<int>(view.height)};
+  return out;
+}
+
+std::optional<std::size_t> drawView(const x3d_session &session, uint32_t view) {
+  if (view == X3D_VIEW_NONE) return std::nullopt;
+  require(session.runtime->context().viewEye(view), X3D_ERR_ARGUMENT,
+          "no registered view with this index has an eye (x3d_session_set_views)");
+  return view;
 }
 
 } // namespace x3d::c_api
@@ -145,6 +160,7 @@ runtime::extract::FontMetrics glyphMetricsFor(x3d_glyph_handler handler, void *u
     using runtime::extract::GlyphResult;
     const runtime::extract::GlyphMetrics defaults;
     x3d_glyph_metrics m{};
+    m.struct_size = sizeof m;
     m.advance_em = defaults.advanceEm;
     m.has_glyph_box = defaults.hasGlyphBox;
     m.bearing_x = defaults.bearingX;
@@ -195,36 +211,27 @@ uint32_t x3d_abi_version(void) { return X3D_C_API_VERSION; }
 
 uint32_t x3d_abi_minor(void) { return X3D_C_API_MINOR; }
 
-x3d_status x3d_get_build_info(x3d_build_info *out) {
-  return boundary([&] {
-    auto &info = required(out);
-    const uint32_t size = info.struct_size;
-    require(size >= offsetof(x3d_build_info, abi_minor) + sizeof(info.abi_minor), X3D_ERR_ARGUMENT,
-            "x3d_build_info.struct_size does not cover abi_minor");
-    x3d_feature features = 0;
-    if (x3d_script_engine()) features |= X3D_FEATURE_SCRIPT_ENGINE;
+x3d_status x3d_get_build_info(x3d_build_info *out, size_t size) {
+  return fill(out, size, [&](auto &info) {
+    info.abi_major = X3D_C_API_VERSION;
+    info.abi_minor = X3D_C_API_MINOR;
+    info.sdk_version = X3D_C_SDK_VERSION;
+    info.script_engine = scriptEngineName();
+    info.physics_backend = physicsBackendName();
+    if (info.script_engine) info.features |= X3D_FEATURE_SCRIPT_ENGINE;
 #if defined(X3D_C_SCRIPT_HOST)
-    features |= X3D_FEATURE_SCRIPT_HOST;
+    info.features |= X3D_FEATURE_SCRIPT_HOST;
 #endif
-    if (x3d_physics_backend()) features |= X3D_FEATURE_PHYSICS;
+    if (info.physics_backend) info.features |= X3D_FEATURE_PHYSICS;
 #if defined(X3D_HAVE_EXT)
-    features |= X3D_FEATURE_EXTENSIONS;
+    info.features |= X3D_FEATURE_EXTENSIONS;
 #endif
 #if defined(X3D_C_HAVE_DRACO)
-    features |= X3D_FEATURE_DRACO;
+    info.features |= X3D_FEATURE_DRACO;
 #endif
 #if defined(X3D_C_X3DRC)
-    features |= X3D_FEATURE_X3DRC;
+    info.features |= X3D_FEATURE_X3DRC;
 #endif
-    x3d_build_info full{};
-    full.struct_size = static_cast<uint32_t>(std::min<std::size_t>(size, sizeof(x3d_build_info)));
-    full.abi_major = X3D_C_API_VERSION;
-    full.abi_minor = X3D_C_API_MINOR;
-    full.sdk_version = X3D_C_SDK_VERSION;
-    full.script_engine = x3d_script_engine();
-    full.physics_backend = x3d_physics_backend();
-    full.features = features;
-    std::memcpy(out, &full, full.struct_size);
   });
 }
 
@@ -244,53 +251,36 @@ void x3d_cancel_reset(x3d_cancel *cancel) {
 
 void x3d_cancel_free(x3d_cancel *cancel) { delete cancel; }
 
-x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out) {
-  return x3d_session_create_with_options(doc, nullptr, out);
-}
-
-x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_options *opts,
-                                           x3d_session **out) {
+x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_in,
+                              x3d_session **out) {
   return boundary([&] {
     auto &result = output(out);
     auto &source = required(doc);
-    required(source);
-    // Callers built against an older header pass a shorter struct.
-    constexpr std::size_t minimumSize =
-        offsetof(x3d_session_options, anchor_user) + sizeof(void *);
-    if (opts)
-      require(opts->struct_size >= minimumSize, X3D_ERR_ARGUMENT,
-              "x3d_session_options.struct_size is too small");
-    std::unique_ptr<x3d_doc> consumed(std::exchange(source, nullptr));
+    // The document stays the caller's until every argument is accepted.
+    const auto &world = required(source);
+    const auto opts = given(options_in);
+    require(opts.interaction <= X3D_INTERACTION_ALL, X3D_ERR_ARGUMENT, "unknown interaction bits");
     auto session = std::make_unique<x3d_session>();
+    session->interaction = opts.interaction;
     sdk::SessionOptions options;
 #if defined(X3D_HAVE_PHYSICS)
     configurePhysics(options, opts);
 #endif
-    options.baseUrl = std::move(consumed->baseDir);
-    options.protoResolver = std::move(consumed->pendingProtoResolver);
-    const bool deferInlineExterns = bool(consumed->deferredInlineResolver);
-    const bool extensions = consumed->extensions;
-    options.inlineResolver = deferInlineExterns ? std::move(consumed->deferredInlineResolver)
+    options.baseUrl = world.baseDir;
+    options.protoResolver = world.pendingProtoResolver;
+    const bool deferInlineExterns = bool(world.deferredInlineResolver);
+    const bool extensions = world.extensions;
+    options.inlineResolver = deferInlineExterns ? world.deferredInlineResolver
         : extensions ? documentLoaders(nullptr, nullptr, options.baseUrl, true,
                                        x3d::codec::InlineExternProtos::Wait).inlineScene
                      : x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
-    if (opts) {
-      if (opts->interactive) options.interaction = {true, true, true};
-      session->anchorHandler = opts->anchor_handler;
-      session->anchorUser = opts->anchor_user;
-      if (opts->anchor_handler)
-        options.anchorActivationHandler = [state = session.get()](const sdk::AnchorActivation &a) {
-          withAnchorActivation(*state, a, [&](const auto *view) {
-            state->anchorHandler(state->anchorUser, view);
-          });
-        };
-    }
-    if (hasOption(opts, offsetof(x3d_session_options, anchor_candidate_user), sizeof(void *)) &&
-        opts->anchor_candidate_handler)
+    options.interaction = {(opts.interaction & X3D_INTERACTION_SENSORS) != 0,
+                           (opts.interaction & X3D_INTERACTION_ANCHORS) != 0,
+                           (opts.interaction & X3D_INTERACTION_NAVIGATION) != 0};
+    if (opts.anchor_handler)
       options.anchorCandidateHandler =
-          [state = session.get(), handler = opts->anchor_candidate_handler,
-           user = opts->anchor_candidate_user](const sdk::AnchorActivation &activation,
-                                               const auto &request) {
+          [state = session.get(), handler = opts.anchor_handler,
+           user = opts.anchor_user](const sdk::AnchorActivation &activation, const auto &request) {
             const auto status = withAnchorActivation(*state, activation, [&](const auto *view) {
               return handler(user, view, request.candidate);
             });
@@ -300,15 +290,13 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
             default: return sdk::AssetStatus::Failed;
             }
           };
-    if (hasOption(opts, offsetof(x3d_session_options, cancel), sizeof(const x3d_cancel *)) && opts->cancel) {
-      session->cancel = opts->cancel;
-      options.budget.cancel = &opts->cancel->requested;
+    if (opts.cancel) {
+      session->cancel = opts.cancel;
+      options.budget.cancel = &opts.cancel->requested;
     }
-    if (hasOption(opts, offsetof(x3d_session_options, emit_collision_proxies), sizeof(uint8_t)))
-      options.meshOptions.emitCollisionProxies = opts->emit_collision_proxies != 0;
-    if (hasOption(opts, offsetof(x3d_session_options, resource_user), sizeof(void *)) &&
-        opts->resource_handler) {
-      options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
+    options.meshOptions.emitCollisionProxies = opts.emit_collision_proxies != 0;
+    if (opts.resource_handler) {
+      options.assetResolver = assetResolverFor(opts.resource_handler, opts.resource_user);
       const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
                                           : x3d::codec::InlineExternProtos::Wait;
       options.inlineResolver = runtime::importer::assetResolversWithGltf(
@@ -331,13 +319,12 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     else
       resolveAsset = runtime::io::file::makeFileResolver(options.baseUrl);
     options.meshOptions.shaders.resolver = resolveAsset;
-    if (hasOption(opts, offsetof(x3d_session_options, enable_audio), sizeof(uint64_t)) && opts->enable_audio) {
+    if (opts.enable_audio) {
       enableAudio(*session, options, std::move(resolveAsset));
     }
-    if (hasOption(opts, offsetof(x3d_session_options, shader_user), sizeof(void *)) &&
-        opts->shader_validator)
+    if (opts.shader_validator)
       options.meshOptions.shaders.validator =
-          [validator = opts->shader_validator, user = opts->shader_user,
+          [validator = opts.shader_validator, user = opts.shader_user,
            state = session.get()](const runtime::extract::ShaderProgramDesc &program) {
             const auto shader = copyShader(program);
             const char *error = nullptr;
@@ -347,12 +334,11 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
             return runtime::extract::ShaderValidation{
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
-    if (hasOption(opts, offsetof(x3d_session_options, glyph_user), sizeof(void *)) && opts->glyph_handler)
-      options.meshOptions.fontMetrics = glyphMetricsFor(opts->glyph_handler, opts->glyph_user, session.get());
-    if (hasOption(opts, offsetof(x3d_session_options, shader_stage_user), sizeof(void *)) &&
-        opts->shader_stage_compiler) {
+    if (opts.glyph_handler)
+      options.meshOptions.fontMetrics = glyphMetricsFor(opts.glyph_handler, opts.glyph_user, session.get());
+    if (opts.shader_stage_compiler) {
       options.meshOptions.shaders.compiler =
-          [compiler = opts->shader_stage_compiler, user = opts->shader_stage_user,
+          [compiler = opts.shader_stage_compiler, user = opts.shader_stage_user,
            state = session.get()](const runtime::extract::ShaderStageDesc &stage) {
             const auto view = shaderStageView(stage);
             const char *error = nullptr;
@@ -363,12 +349,12 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
     }
-    if (hasOption(opts, offsetof(x3d_session_options, texture_decoder_user), sizeof(void *)) &&
-        opts->texture_decoder)
+    if (opts.texture_decoder)
       options.textureResolverWithBase =
-          textureDecoderFor(opts->texture_decoder, opts->texture_decoder_user, session.get());
+          textureDecoderFor(opts.texture_decoder, opts.texture_decoder_user, session.get());
     configureScripts(*session, options, opts);
     configureExternalGeometry(*session, options, opts);
+    const std::unique_ptr<x3d_doc> consumed(std::exchange(source, nullptr));
     session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));
     if (extensions) installRoomInput(*session);
     result = session.release();
@@ -393,56 +379,16 @@ x3d_status x3d_session_check_anchor_world(const x3d_session *pointer, const x3d_
   });
 }
 
-static x3d_status setViewVolumes(x3d_session *pointer, const float *matrices16,
-                                 const x3d_view_eye *eyes, uint32_t count, bool explicitEyes,
-                                 const int32_t *pixels = nullptr, uint32_t depth = X3D_CLIP_GL) {
+x3d_status x3d_session_set_views(x3d_session *pointer, const x3d_view *views, uint32_t count) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    require(count <= runtime::ViewDependentSystem::kMaxViewVolumes, X3D_ERR_ARGUMENT,
-            "view volume count must be at most 16");
-    require(count == 0 || matrices16, X3D_ERR_ARGUMENT, "view volume matrices are required");
-    require(!explicitEyes || !count || eyes, X3D_ERR_ARGUMENT, "view eyes are required");
-    std::array<sdk::Mat4, runtime::ViewDependentSystem::kMaxViewVolumes> matrices;
-    require(depth <= X3D_CLIP_ZERO_TO_ONE, X3D_ERR_ARGUMENT, "invalid clip depth");
-    const auto convention = depth ? runtime::ClipDepth::ZeroToOne : runtime::ClipDepth::MinusOneToOne;
-    std::array<runtime::ViewPixels, runtime::ViewDependentSystem::kMaxViewVolumes> sizes;
-    if (pixels) for (uint32_t i = 0; i < count; ++i) {
-      require(pixels[2*i] > 0 && pixels[2*i+1] > 0, X3D_ERR_ARGUMENT, "invalid view size");
-      sizes[i] = {pixels[2*i], pixels[2*i+1]};
-    }
-    const auto dimensions = std::span{sizes}.first(pixels ? count : 0);
-    std::array<sdk::ViewEye, runtime::ViewDependentSystem::kMaxViewVolumes> poses;
-    for (uint32_t i = 0; i < count; ++i) {
-      std::copy_n(matrices16 + i * matrices[i].m.size(), matrices[i].m.size(), matrices[i].m.begin());
-      if (eyes) {
-        const auto &p = eyes[i].position;
-        const auto &up = eyes[i].up;
-        poses[i] = {{p[0], p[1], p[2]}, {up[0], up[1], up[2]}};
-      }
-    }
-    const auto volumes = std::span{matrices}.first(count);
-    if (explicitEyes)
-      require(session.runtime->setViewVolumes(volumes, std::span{poses}.first(count), convention, dimensions),
-              X3D_ERR_ARGUMENT, "view eyes must be finite with nonzero up");
-    else
-      require(session.runtime->setViewVolumes(volumes, {}, convention, dimensions),
-              X3D_ERR_UNSUPPORTED, "the session has no view-dependent system");
+    std::array<runtime::ViewVolume, runtime::ViewDependentSystem::kMaxViewVolumes> volumes;
+    require(count <= volumes.size(), X3D_ERR_ARGUMENT, "view count must be at most 16");
+    require(!count || views, X3D_ERR_ARGUMENT, "views are null");
+    for (uint32_t i = 0; i < count; ++i) volumes[i] = viewVolumeOf(givenAt(views, i));
+    require(session.runtime->setViews(std::span{volumes}.first(count)), X3D_ERR_ARGUMENT,
+            "a view needs a finite eye, a nonzero up and a size without a zero side");
   });
-}
-
-x3d_status x3d_session_set_view_volumes_ex(x3d_session *session, const float *matrices16,
-    const x3d_view_eye *eyes, const int32_t *pixels2, uint32_t count, uint32_t depth) {
-  return setViewVolumes(session, matrices16, eyes, count, eyes != nullptr, pixels2, depth);
-}
-
-x3d_status x3d_session_set_view_volumes(x3d_session *session, const float *matrices16,
-                                        uint32_t count) {
-  return setViewVolumes(session, matrices16, nullptr, count, false);
-}
-
-x3d_status x3d_session_set_view_volumes_with_eyes(x3d_session *session, const float *matrices16,
-                                                  const x3d_view_eye *eyes, uint32_t count) {
-  return setViewVolumes(session, matrices16, eyes, count, true);
 }
 
 x3d_status x3d_session_x3drc_listen(x3d_session *pointer, const char *policy_file, uint16_t *port) {
@@ -491,12 +437,7 @@ x3d_status x3d_session_x3drc_disconnect(x3d_session *pointer) {
   });
 }
 
-x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
-  return x3d_session_tick_timed(pointer, now_seconds, nullptr);
-}
-
-x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_tick_timings *out) {
-  if (out) *out = {};
+static x3d_status tick(x3d_session *pointer, double now_seconds, x3d_tick_timings *out) {
   return sessionBoundary(pointer, [&] {
     auto &session = checkedSession(pointer);
     requireIdle(session);
@@ -509,6 +450,7 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
     std::vector<std::shared_ptr<sdk::X3DNode>> keepAlive;
     keepAlive.reserve(session.pending.size());
     SessionOperation operation(session);
+    dropBorrowedText(session);
     auto pending = std::exchange(session.pending, {});
     for (auto &entry : pending) {
       if (auto node = resolve(session, *entry.node)) {
@@ -544,6 +486,18 @@ x3d_status x3d_session_tick_timed(x3d_session *pointer, double now_seconds, x3d_
       *out = {timings.systemsAndCascadeMs, timings.postCascadeMs, timings.transformsMs,
               timings.boundsMs};
     operation.complete();
+  });
+}
+
+x3d_status x3d_session_tick(x3d_session *session, double now_seconds) {
+  return tick(session, now_seconds, nullptr);
+}
+
+x3d_status x3d_session_tick_timed(x3d_session *session, double now_seconds, x3d_tick_timings *out,
+                                  size_t size) {
+  return fill(out, size, [&](auto &result) {
+    const x3d_status status = tick(session, now_seconds, &result);
+    if (status != X3D_OK) throw OwnedError{status, lastError};
   });
 }
 

@@ -88,10 +88,9 @@ x3d_status x3d_resource_diagnostics_count(const x3d_resource_diagnostics *diagno
   });
 }
 
-x3d_status x3d_resource_diagnostics_get(const x3d_resource_diagnostics *diagnostics, size_t index,
-                                        x3d_resource_diagnostic *out) {
-  return boundary([&] {
-    auto &result = output(out);
+x3d_status x3d_resource_diagnostics_at(const x3d_resource_diagnostics *diagnostics, size_t index,
+                                        x3d_resource_diagnostic *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
     const auto &entries = required(diagnostics).entries;
     require(index < entries.size(), X3D_ERR_NOT_FOUND, "diagnostic index is out of range");
     const auto &entry = entries[index];

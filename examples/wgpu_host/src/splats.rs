@@ -21,7 +21,7 @@ impl Splats {
                 out(|p| x3d_session_item_splats(s.raw, id, p))?,
                 x3d_splats_free,
             );
-            let d = out(|p| x3d_splats_view(h.0, p))?;
+            let d = sized(|p, n| x3d_splats_view(h.0, p, n))?;
             let n = d.count;
             ensure!(
                 n == positions.len() && n <= 1 << 24 && (0..=3).contains(&d.sh_degree),

@@ -66,7 +66,7 @@ and so showed the wrong faces to the second.
   faces, and the faces drawn for an EnvironmentLight and for a Shape agree.
 - Authored 3D coordinates and 3D texture transforms index cube maps.
 - The C feed carries all of it: `x3d_session_generated_cube_maps` and
-  `x3d_mesh_texcoords3`.
+  `x3d_mesh_texcoord_set3_at`.
 
 **Trade-offs / costs:**
 

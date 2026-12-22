@@ -1,7 +1,7 @@
 // Apply deltas as a retaining host would. A second session takes a fresh
 // snapshot at every tick, so it shares neither the baseline nor the IDs.
 #include "doctest/doctest.h"
-#include "x3d/x3d_c.h"
+#include "c_api_test.h"
 
 #include <array>
 #include <cstdint>
@@ -22,8 +22,7 @@ std::string world(const std::string &body) {
   return "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
 }
 
-x3d_resource_status load(void *, const char *url, x3d_resource_kind, const uint8_t **data,
-                         size_t *size) {
+x3d_resource_status load(void *, const char *url, x3d_resource_kind, x3d_resource_reply *reply) {
   static const std::map<std::string, std::string> files{
       {"one.x3d", world(box)},
       {"two.x3d", world(box + "<Transform translation='0 2 0'><Shape><Appearance>"
@@ -34,9 +33,7 @@ x3d_resource_status load(void *, const char *url, x3d_resource_kind, const uint8
                            "<Group/></LOD></Group>")}};
   for (const auto &[name, file] : files) {
     if (!std::string_view(url).ends_with(name)) continue;
-    *data = reinterpret_cast<const uint8_t *>(file.data());
-    *size = file.size();
-    return X3D_RESOURCE_READY;
+    return x3d_test_reply(reply, file.data(), file.size());
   }
   return X3D_RESOURCE_FAILED;
 }
@@ -79,14 +76,14 @@ struct Session {
     const auto xml = world(body + "<Transform translation='15 0 0'><Inline USE='Model4'/>"
                                   "</Transform></Group>");
     x3d_doc *doc = nullptr;
-    REQUIRE(x3d_doc_load_memory_with_resources(xml.data(), xml.size(), X3D_ENCODING_XML,
+    REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
                                                ".", load, nullptr, &doc) == X3D_OK);
     x3d_session_options options{};
     options.struct_size = sizeof options;
-    options.interactive = 1;
+    options.interaction = X3D_INTERACTION_ALL;
     options.resource_handler = load;
     options.world_url = "world.x3d";
-    REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     REQUIRE(x3d_session_set_surface(session, 640, 400, 1) == X3D_OK);
     REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
   }
@@ -132,7 +129,7 @@ struct Session {
     x3d_mesh *mesh = nullptr;
     REQUIRE(x3d_session_item_mesh(session, id, &mesh) == X3D_OK);
     x3d_mesh_data m{};
-    REQUIRE(x3d_mesh_view(mesh, &m) == X3D_OK);
+    REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
     item.positions.assign(m.positions, m.positions + 3 * m.vertex_count);
     item.indices.assign(m.indices, m.indices + m.index_count);
     x3d_mesh_free(mesh);
@@ -140,7 +137,7 @@ struct Session {
     x3d_material *mat = nullptr;
     REQUIRE(x3d_session_item_material(session, id, &mat) == X3D_OK);
     x3d_material_data material{};
-    REQUIRE(x3d_material_view(mat, &material) == X3D_OK);
+    REQUIRE(x3d_material_view(mat, &material, sizeof material) == X3D_OK);
     item.diffuse = std::to_array(material.diffuse);
     x3d_material_free(mat);
     return item;
@@ -156,17 +153,15 @@ struct Session {
     REQUIRE(x3d_session_tick(session, tick++ / 60.) == X3D_OK);
     x3d_delta *delta = nullptr;
     if (fresh || tick == 1) {
-      REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+      REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
       retained.clear();
     } else {
-      REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+      REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
     }
     std::unique_ptr<x3d_delta, decltype(&x3d_delta_free)> owner(delta, x3d_delta_free);
     x3d_render_changes d{};
-    REQUIRE(x3d_delta_view(delta, &d) == X3D_OK);
-    uint8_t truncated = 0;
-    REQUIRE(x3d_delta_truncated(delta, &truncated) == X3D_OK);
-    REQUIRE_FALSE(truncated);
+    REQUIRE(x3d_delta_view(delta, &d, sizeof d) == X3D_OK);
+    REQUIRE_FALSE(d.truncated);
 
     // An unload can release an ID for an addition in this very delta.
     for (size_t i = 0; i < d.removed.count; ++i)
@@ -190,7 +185,7 @@ struct Session {
       illumination.clear();
       for (size_t i = 0; i < count; ++i) {
         x3d_light_data light{};
-        REQUIRE(x3d_lights_get(lights, i, &light) == X3D_OK);
+        REQUIRE(x3d_lights_at(lights, i, &light, sizeof light) == X3D_OK);
         illumination.push_back({light.type, light.intensity, light.ambient_intensity});
       }
       x3d_lights_free(lights);

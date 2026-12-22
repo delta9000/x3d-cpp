@@ -488,7 +488,7 @@ bool X3DExecutionContext::setViews(std::span<const ViewVolume> views) {
 const ViewEye *X3DExecutionContext::drawViewEye(std::size_t index) const {
   if (index > 0 && views_.empty() && !warnedMissingVolumes_) {
     warnedMissingVolumes_ = true;
-    std::fputs("Multiple views without set_view_volumes: VisibilitySensor uses the symmetric Viewpoint frustum.\n", stderr);
+    std::fputs("Multiple views without setViews: VisibilitySensor uses the symmetric Viewpoint frustum.\n", stderr);
   }
   return viewEye(index);
 }

@@ -13,6 +13,7 @@ related:
   - ../../how-to/use-x3d-cpp-from-c.md
   - ../../explanation/decisions/0089-c-api-abi.md
   - ../../explanation/decisions/0122-api-roles.md
+  - ../../explanation/decisions/0131-c-abi-7.md
 ---
 
 # C API
@@ -55,38 +56,39 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf` | `x3d_doc_import_file`, `x3d_doc_import_gltf` | [Documents](documents.md) |
 | Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
-| Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create_with_options`, `x3d_session_tick` | [Sessions](sessions.md) |
+| Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create`, `x3d_session_tick` | [Sessions](sessions.md) |
 | Loopback X3DRC | `x3drc::Server`, `WebSocketListener` | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect` | [Sessions](sessions.md#x3drc) |
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
-| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
 | ROUTE binding report | `RuntimeSession::routes` | `x3d_session_route_report` | [Sessions](sessions.md) |
 | Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |
 | Room and device input | `ext::installCaveInput`, `CaveInputSystem::submit`, `warnings` | `x3d_load_options.extensions`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics` | [Sessions](sessions.md#room-and-device-input) |
-| Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
+| Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint_at`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
-| Host view volumes and eyes | `RuntimeSession::setViews`, `setViewVolumes`, `ViewVolume`, `ViewEye`, `ViewPixels`, `ClipDepth` | `x3d_session_set_view_volumes`, `_with_eyes`, `_ex` | [Views](views.md#multiple-views) |
-| Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | `x3d_session_snapshot_view`, `x3d_session_delta_view`, `x3d_session_pick_view` | [Views](views.md#multiple-views) |
-| Pixel picking through host views | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick_pixel` | [Views](views.md#multiple-views) |
-| VisibilitySensor fallback diagnostic | `X3DExecutionContext::drawViewEye` | Warning from `x3d_session_snapshot_view` and `x3d_session_delta_view` | [Views](views.md#multiple-views) |
+| Host view volumes and eyes | `RuntimeSession::setViews`, `ViewVolume`, `ViewEye`, `ClipDepth` | `x3d_session_set_views`, `x3d_view` | [Views](views.md#multiple-views) |
+| Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | The `view` argument of `x3d_session_snapshot`, `x3d_session_delta` and `x3d_session_pick` | [Views](views.md#multiple-views) |
+| Pixel picking through host views | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick` with `X3D_PICK_PIXEL` | [Views](views.md#multiple-views) |
 | Placement visibility | `SceneExtractor::visiblePlacements` | `x3d_session_visible_items` | [Views](views.md#placement-visibility) |
 | Reverse-Z and off-axis projections | `reverseProjection`, `offAxisProjection`, `reverseOffAxisProjection`, `offAxisView` | `x3d_reverse_projection`, `x3d_off_axis_projection` | [Views](views.md#placement-visibility) |
+| Placement bounds without a mesh copy | `SceneExtractor::localBounds` | `x3d_item_info.bounds` | [Render feed](render-feed.md#placement-facts) |
+| Final URL of a redirected resource | `AssetResult::finalUrl` | `x3d_resource_reply_url` | [Documents](documents.md#resource-handler) |
 | Camera fit | `sceneWorldBounds`, `fitCamera`, `fitClipPlanes` | `x3d_session_bounds`, `x3d_fit_camera`, `x3d_fit_clip_planes` | [Views](views.md#placement-visibility) |
 | Visible scene bounds | `X3DExecutionContext::visibleSceneBounds` | `x3d_session_visible_bounds` | [Views](views.md#placement-visibility) |
 | Extraction | `x3d/extract.hpp`: `SceneExtractor::delta` | `x3d_session_delta`, `x3d_delta_view` and the item queries | [Render feed](render-feed.md) |
 | [Placement identity](../subsystems/extract-deltas.md#placement-identity) | `RenderItemId` | `x3d_delta_view` IDs, `x3d_pick_hit.item_id` | [Render feed](render-feed.md) |
 | Reverse-Z camera limits | `CameraDesc::nearPlane`, `farPlane`, `farLimited` | `x3d_camera_data.near_plane`, `far_plane`, `far_limited` | [Render feed](render-feed.md) |
 | Material texture channels | `clampTextureChannels` | `x3d_session_item_material` | [Render feed](render-feed.md) |
-| Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage` | [Render feed](render-feed.md) |
-| Shader uniform types | `uniformFieldType` | `x3d_shader_field` | [Render feed](render-feed.md#shader-programs) |
+| Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage_at` | [Render feed](render-feed.md) |
+| Shader uniform types | `uniformFieldType` | `x3d_shader_field_at` | [Render feed](render-feed.md#shader-programs) |
 | Splat attributes | `drawSplats` input in the CPU renderer | `x3d_session_item_splats`, `x3d_splats_view`; [linear blending](../../explanation/decisions/0120-linear-splat-blending.md) and [LOD](../../explanation/decisions/0121-splat-lod.md) are renderer policy | [Render feed](render-feed.md) |
-| Host document adaptation | Asset document resolvers, `ext::install`, `MeshBuildOptions::externalGeometryResolver` | `x3d_doc_load_memory_with_options`, `resource_handler`, `extensions`, `external_geometry` | [Host document adaptation](render-feed.md#host-document-adaptation) |
+| Host document adaptation | Asset document resolvers, `ext::install`, `MeshBuildOptions::externalGeometryResolver` | `x3d_doc_load_memory`, `resource_handler`, `extensions`, `external_geometry` | [Host document adaptation](render-feed.md#host-document-adaptation) |
 | External geometry | `ext::install`, `MeshBuildOptions::externalGeometryResolver`, `PackedMesh` | `x3d_load_options.extensions`, `x3d_session_options.external_geometry`, `x3d_session_item_mesh` | [Render feed](render-feed.md#external-geometry) |
 | glTF export | `writeGlb` | `x3d_session_write_glb` | [Render feed](render-feed.md) |
 | 3D Tiles projections and documents | `x3d::tiles::Tileset::tick`, `View::worldToClip`, `depth`, `tiles::documentOf` | `x3d_tileset_tick`, `x3d_tile_view.world_to_clip`, `clip_depth`, `x3d_tile_selection_document` | [3D Tiles](tiles.md) |
 | Rigid-body state | `PhysicsSystem::bodyState` | `x3d_session_body_state` | [Services](services.md#rigid-body-physics) |
-| H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_get`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` | [Services](services.md#h-anim) |
+| H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_at`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` | [Services](services.md#h-anim) |
 
 ## C++ SDK features without a C entry point
 
@@ -96,7 +98,7 @@ or return C++ types and stay in the C++ SDK
 
 | C++ SDK feature | What a C host has |
 |---|---|
-| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_script_engine`, `x3d_physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
+| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
@@ -123,6 +125,9 @@ the element type and required alignment of the array at `x3d_value.data`.
 | SF/MFEnum | `x3d_string` | 1 per token; a write with a token the field does not define fails with `X3D_ERR_ARGUMENT` |
 | SF/MFImage | `x3d_image` | 1: `width`, `height`, `components` (1 to 4, or 0 for an empty image) and `width * height * components` pixel bytes, rows from the bottom up; a size that overflows is `X3D_ERR_LIMIT` |
 
+Every other float or double matrix in the header, inside a struct or as an
+argument, is column-major.
+
 SFNode and MFNode values do not cross the field calls: walk and edit node
 fields with [the session edit calls](sessions.md#editing-a-running-scene).
 
@@ -130,17 +135,18 @@ fields with [the session edit calls](sessions.md#editing-a-running-scene).
 
 | Object or view | Lifetime and threading |
 |---|---|
-| Document | Free with `x3d_doc_free` or transfer via `x3d_session_create`. After argument checks, creation clears `*doc` even if construction fails. Serialize access to each document. |
+| Document | Free with `x3d_doc_free` or transfer via `x3d_session_create`. A rejected argument or missing feature leaves it usable; once construction starts, creation clears `*doc` even on failure. Serialize access to each document. |
 | Tileset | Tick and destroy from any thread, one call at a time; a call that meets another thread's call gets `X3D_ERR_BUSY`. The controller copies the inputs. Keep both handlers and their user data alive until destruction. A handler that ticks or destroys its own tileset gets `X3D_ERR_BUSY`. |
 | Tile selection | Owned by the caller across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
 | Session | Any thread may call, one at a time: the host synchronizes hand-overs ([ADR-0125](../../explanation/decisions/0125-caller-synchronized-sessions.md)). A call that meets another thread's call in progress gets `X3D_ERR_BUSY`; a callback re-enters on its own thread. `x3d_session_destroy` works from any thread while no call is in progress, and returns `X3D_ERR_BUSY` from inside one. Audio rendering follows the same rule, so a host that pulls audio on a device thread serializes it with its ticks. |
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
+| Names and strings | Type and field names last until their session or document is freed. DEF names, descriptions and ROUTE names last until the next tick or edit. Strings of an owned result last until that result is freed. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks run and return normally on the ticking thread. |
 | Diagnostics, buffers, field values, meshes, deltas, materials, shader programs, lights, environments, projector, EnvironmentLight and generated cube map lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
 | Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
-| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the thread inside the call that needs the bytes. |
+| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory` and for the life of a session given the handler. The handler runs on the thread inside the call that needs the bytes. |
 | Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
-| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function or `x3d_session_rendered_texture_environment`. |
+| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture_at` belong to the session and last until its next call of that function, `x3d_session_rendered_texture_camera` or `x3d_session_rendered_texture_environment`. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 
 Release functions accept NULL. Outputs that receive an owned result must
@@ -178,30 +184,17 @@ the adapter.
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
-(`libx3d_c.so.6`) and ELF symbol version (`X3D_C_6`) are the same number. The
+(`libx3d_c.so.7`) and ELF symbol version (`X3D_C_7`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
 `adapters/c_api/x3d_c.map`. Functions that only read a session take
 `const x3d_session *`.
 
 `X3D_C_API_MINOR` counts the additive changes within a major and restarts at 0
 with each major. `x3d_abi_minor()` reports the linked library's minor. A host
-that calls a function added in minor N checks `x3d_abi_minor() >= N` first; a
-library without `x3d_abi_minor` is minor 0. The header comment of each added
-function names its minor.
+that calls a function added in minor N checks `x3d_abi_minor() >= N` first. The
+header comment of each added function names its minor.
 
-| Minor | Added |
-|---|---|
-| 1 | `x3d_abi_minor`, `x3d_get_build_info` |
-| 2 | `x3d_session_failure` |
-| 3 | Any thread may call a session or tileset, one at a time; `X3D_ERR_THREAD` retired |
-| 4 | `x3d_session_options.texture_decoder`, `x3d_texture_pixels` |
-| 5 | `x3d_material_texture_node`, `x3d_session_report_movie`, `x3d_movie_report` |
-| 6 | `x3d_session_child_count`, `x3d_session_child`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route`; `x3d_image` values for SF/MFImage |
-| 7 | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect`, `X3D_FEATURE_X3DRC` |
-| 8 | `x3d_doc_meta_count`, `x3d_doc_meta_at`, `x3d_session_route_report`, `x3d_session_visible_bounds`, `x3d_session_set_viewer_pose`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics`, `X3D_DIAGNOSTIC_ROOM` |
-
-`x3d_get_build_info` fills an `x3d_build_info` up to the `struct_size` the
-caller sets: ABI major and minor, the SDK release, the Script engine and
+`x3d_get_build_info` fills an `x3d_build_info`: ABI major and minor, the SDK release, the Script engine and
 physics backend names, and `X3D_FEATURE_*` bits for a linked Script engine,
 external Script hosts, physics, SDK extensions, Draco glTF decoding and X3DRC.
 
@@ -212,8 +205,24 @@ compares the header with that record.
 
 | Change | Needs |
 |---|---|
-| New function, new struct, or members appended to a struct that starts with `struct_size` | A higher `X3D_C_API_MINOR`, then `--update` |
+| New function, enumerator or struct, or members appended to a struct that can [grow](#struct-growth) | A higher `X3D_C_API_MINOR`, then `--update` |
 | Any other change to a recorded struct, or a removed struct or function | A new major, then `--update` |
+
+## Struct growth
+
+Structs grow within a major by members appended at the end
+([ADR-0131](../../explanation/decisions/0131-c-abi-7.md)). How the two sides
+agree on the size depends on who fills the struct:
+
+| Struct | Rule |
+|---|---|
+| Filled by the library (`x3d_item_info`, `x3d_mesh_data`, ...) | The call takes the host's size last: `x3d_session_item_info(session, id, &info, sizeof info)`. The library writes the members that fit and zeroes the rest, so a member it does not know reads 0. On failure the whole size is zeroed. |
+| `x3d_pick_hit` arrays | `hit_size` is the array stride, under the same rule |
+| Filled by the host (`x3d_load_options`, `x3d_view`, ...) | `struct_size` is the first member. A size that stops before a member keeps that member's default |
+| Passed to a host callback to read (`x3d_anchor_activation`, `x3d_browser_request`, `x3d_glyph_request`, `x3d_external_geometry_request`) | May grow at the end |
+| `x3d_string`, `x3d_buffer`, `x3d_value`, `x3d_image`, `x3d_item_ids`, `x3d_bounds`, `x3d_view_eye`, `x3d_ray`, `x3d_pick_step`, `x3d_packed_attribute` | Never change |
+
+## Majors
 
 | Major | Change |
 |---|---|
@@ -222,6 +231,7 @@ compares the header with that record.
 | 4 | `layer` and `target` appended to `x3d_environment_light_data` |
 | 5 | [3D Tiles](tiles.md), item metadata and feature property lookup; `x3d_camera_data.far_limited` and `x3d_tile_view.clip_depth`; `point_sprite` appended to `x3d_material_data` and `world_to_falloff` to `x3d_light_data`; the point-sprite texture matrix in `x3d_texture_data.generated_transform` |
 | 6 | `far_limited` at byte offset 96 for reverse-Z projection: `x3d_camera_data` grew from 96 to 100 bytes and `x3d_layer_data` from 120 to 124, and `write` in `x3d_rendered_texture_data` moved from offset 120 to 124. None of these structs has a leading `struct_size`, so native clients rebuild and bindings regenerate |
+| 7 | One form of each load, create, view, visibility, snapshot, delta and pick call; [struct growth](#struct-growth); placement facts in `x3d_item_info`; `x3d_resource_reply`; column-major matrices; `_at` names. [ADR-0131](../../explanation/decisions/0131-c-abi-7.md) maps each old call to its replacement |
 
 ## Related
 
