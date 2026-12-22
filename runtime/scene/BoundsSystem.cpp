@@ -88,6 +88,7 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
       schedule(p, local_.at(p), fieldsChanged);
   };
   std::unordered_set<const X3DNode *> checkedParents;
+  std::vector<const X3DNode *> edited; // child lists differ from the index
   const auto changes = dirty.changes();
   const auto count = std::min(changes.size(), local_.size());
   if (independent_.size() < count) independent_.resize(count);
@@ -104,8 +105,9 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
       // Unclassified field writes can replace node references too. Validate
       // all such seeds before recomputing through any cached child pointer.
       if (childrenChanged(entry)) {
-        rebuildDirty(dirty, ts);
-        return;
+        edited.push_back(n);
+        if (entry.transform) scheduleParents(entry, false);
+        continue;
       }
       if (entry.kind.author || entry.kind.geometry || entry.kind.particles)
         schedule(n, entry, true);
@@ -119,10 +121,8 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
       // Validate each containing node once: a field setter may have
       // detached another child before the transform write.
       for (const auto *p : entry.parents) {
-        if (checkedParents.insert(p).second && childrenChanged(local_.at(p))) {
-          rebuildDirty(dirty, ts);
-          return;
-        }
+        if (checkedParents.insert(p).second && childrenChanged(local_.at(p)))
+          edited.push_back(p);
       }
     }
     // A matrix write moves a nonempty contribution in every parent's frame.
@@ -131,10 +131,39 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
   }
 
   bool changed = false;
+  if (!edited.empty()) {
+    independent_.clear();
+    std::vector<const X3DNode *> built, departed;
+    for (const auto *n : edited) {
+      const auto it = local_.find(n);
+      if (it == local_.end()) continue; // an earlier edit dropped it
+      if (it->second.lifetime.expired()) {
+        departed.push_back(n); // its parent's edit drops it
+      } else if (!syncChildren(n, ts, built)) {
+        rebuildDirty(dirty, ts);
+        return;
+      }
+    }
+    if (hasCycle_ || std::any_of(departed.begin(), departed.end(),
+                                 [&](const auto *n) { return local_.contains(n); })) {
+      rebuildDirty(dirty, ts);
+      return;
+    }
+    for (const auto *n : built)
+      if (local_.contains(n)) {
+        dirty.markDirty(n, DirtyBounds);
+        changedBounds_.add(revision_ + 1, n);
+      }
+    for (const auto *n : edited)
+      if (const auto it = local_.find(n); it != local_.end()) schedule(n, it->second, true);
+    changed = true;
+  }
   while (!pending.empty()) {
     const auto [n, fieldsChanged] = pending.begin()->second;
     pending.erase(pending.begin());
-    Entry &entry = local_.at(n);
+    const auto found = local_.find(n);
+    if (found == local_.end()) continue; // an edit dropped it
+    Entry &entry = found->second;
     const Aabb before = entry.box;
     refresh(n, entry, ts, fieldsChanged);
     // A sub-epsilon change can grow under an ancestor's scale. Only the
@@ -187,6 +216,16 @@ void BoundsSystem::Edges::remove(const std::unordered_set<const X3DNode *> &node
   }
 }
 
+void BoundsSystem::Edges::remove(Node node) {
+  if (auto *many = std::get_if<std::vector<Node>>(&nodes_)) {
+    std::erase(*many, node);
+  } else {
+    auto &first = std::get<Small>(nodes_);
+    if (first[1] == node) first[1] = nullptr;
+    if (first[0] == node) first[0] = std::exchange(first[1], nullptr);
+  }
+}
+
 BoundsSystem::Edges::View::iterator BoundsSystem::Edges::begin() const { return view().begin(); }
 
 BoundsSystem::Edges::View::iterator BoundsSystem::Edges::end() const { return view().end(); }
@@ -210,6 +249,8 @@ void BoundsSystem::buildInitialBounds(const Scene &scene, const TransformSystem 
     std::size_t nextOrder = 0;
     std::span<const SceneTreeEntry> remaining(*tree);
     while (!remaining.empty()) buildSubtree(remaining, ts, false, nextOrder);
+    for (const auto &root : scene.rootNodes)
+      if (root) local_.at(root.get()).root = true;
   } else {
     rebuild(ts);
   }
@@ -268,6 +309,7 @@ void BoundsSystem::addMount(const X3DNode *mount, std::span<const SceneTreeEntry
                             const TransformSystem &ts) {
   indexTree(tree);
   const auto position = local_.at(mount).order.first;
+  reserveLateOrders(tree.size());
   for (const auto &entry : tree)
     if (entry.parent == mount) buildLocal(entry.node.get(), ts, position);
   markFieldDependencies();
@@ -317,6 +359,83 @@ void BoundsSystem::rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts) 
   if (changed) changedBounds_.reset(++revision_);
 }
 
+bool BoundsSystem::syncChildren(const X3DNode *n, const TransformSystem &ts,
+                                std::vector<const X3DNode *> &built) {
+  Entry &entry = local_.at(n);
+  // Fields several references below such a node affect its extent.
+  if (entry.fieldsReadAbove || entry.kind.geometry || entry.geoFrame) return false;
+
+  std::vector<std::shared_ptr<X3DNode>> now;
+  std::unordered_set<const X3DNode *> current;
+  forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+    if (!reportsOnly(f) && current.insert(c.get()).second) now.push_back(c);
+  });
+  const std::vector<const X3DNode *> before(entry.children.begin(), entry.children.end());
+  std::unordered_set<const X3DNode *> kept;
+  for (const auto *c : before) {
+    // A new node can reuse a destroyed child's address.
+    if (current.contains(c) && !local_.at(c).lifetime.expired()) kept.insert(c);
+    else dropEdge(n, c);
+  }
+
+  entry.children = {};
+  for (const auto &c : now) entry.children.append(c.get());
+  entry.baseLeaf = entry.kind.baseChildrenOnly && now.empty();
+  const auto size = local_.size();
+  std::vector<const X3DNode *> arrivals;
+  for (const auto &c : now) {
+    if (kept.contains(c.get())) continue;
+    if (const auto it = local_.find(c.get()); it != local_.end()) {
+      // A USE of a node that now sorts after this parent needs a new order.
+      if (it->second.lifetime.expired() || it->second.order >= entry.order) return false;
+    } else {
+      arrivals.push_back(c.get());
+    }
+    local_[c.get()].parents.append(n);
+    index(c);
+  }
+  if (arrivals.empty()) return true;
+
+  reserveLateOrders(local_.size() - size);
+  const Order first{entry.order.first, lateOrder_};
+  postorder_.clear();
+  for (const auto *c : arrivals) buildLocal(c, ts, entry.order.first);
+  const Order end{entry.order.first, lateOrder_ + postorder_.size()};
+  bool ordered = true;
+  for (const auto *c : postorder_) {
+    const Entry &arrival = local_.at(c);
+    const bool reads = arrival.kind.geometry || arrival.geoFrame;
+    for (const auto *child : arrival.children) {
+      const Entry &used = local_.at(child);
+      if (used.order >= first && used.order < end) continue; // arrived too
+      ordered = ordered && !used.lifetime.expired() && used.order < first &&
+                (!reads || used.children.size() == 0);
+    }
+  }
+  if (ordered) {
+    markFieldDependencies();
+    built.insert(built.end(), postorder_.begin(), postorder_.end());
+  }
+  postorder_.clear();
+  return ordered;
+}
+
+// Removes one edge, and the child with everything only it held once no parent
+// or root is left. The nodes may already be destroyed: only keys are read.
+void BoundsSystem::dropEdge(const X3DNode *parent, const X3DNode *child) {
+  std::vector<std::pair<const X3DNode *, const X3DNode *>> edges{{parent, child}};
+  while (!edges.empty()) {
+    const auto [from, to] = edges.back();
+    edges.pop_back();
+    const auto it = local_.find(to);
+    if (it == local_.end()) continue;
+    it->second.parents.remove(from);
+    if (it->second.root || it->second.parents.size() != 0) continue;
+    for (const auto *c : it->second.children) edges.emplace_back(to, c);
+    local_.erase(it);
+  }
+}
+
 bool BoundsSystem::childrenChanged(const Entry &entry) const {
   auto live = entry.lifetime.lock();
   if (!live) return true;
@@ -350,13 +469,17 @@ bool BoundsSystem::childrenChanged(const Entry &entry) const {
 void BoundsSystem::clearIndex() {
   independent_.clear();
   hasCycle_ = false;
+  lateOrder_ = kLast;
   local_.clear(); postorder_.clear();
 }
 
 void BoundsSystem::rebuild(const TransformSystem &ts) {
   clearIndex();
   for (const auto &root : roots_)
-    if (auto live = root.lock()) index(live);
+    if (auto live = root.lock()) {
+      index(live);
+      local_.at(live.get()).root = true;
+    }
   computeRoots(ts);
 }
 
@@ -463,7 +586,7 @@ void BoundsSystem::buildLocal(const X3DNode *n, const TransformSystem &ts, std::
   entry.order = kInProgress;
   for (const X3DNode *c : entry.children) buildLocal(c, ts, mountOrder);
   entry.order = mountOrder == kLast ? Order{postorder_.size(), kLast}
-                                    : Order{mountOrder, postorder_.size()};
+                                    : Order{mountOrder, lateOrder_ + postorder_.size()};
   postorder_.push_back(n);
   classify(*n, entry);
   entry.baseLeaf = entry.kind.baseChildrenOnly && entry.children.size() == 0;

@@ -78,6 +78,7 @@ private:
     Edges() = default;
     explicit Edges(Node first);
     void append(Node next);
+    void remove(Node node);
     void remove(const std::unordered_set<const X3DNode *> &nodes);
     View::iterator begin() const;
     View::iterator end() const;
@@ -99,8 +100,9 @@ private:
     std::uint64_t flags;
   };
 
-  // A late forest sorts just before its Inline, after the Inline's reflected
-  // children. No existing postorder positions move on a mount or unload.
+  // Late nodes (an Inline's content, added children) sort just before the node
+  // they arrived under, and before any earlier arrival there. No existing
+  // postorder position moves on an edit.
   using Order = std::pair<std::size_t, std::size_t>;
   static constexpr auto kLast = std::numeric_limits<std::size_t>::max();
   static constexpr Order kUnvisited{kLast, kLast};
@@ -113,6 +115,7 @@ private:
     Order order = kUnvisited;
     BoundsKind kind{};
     bool indexed = false;
+    bool root = false;
     bool baseLeaf = false;
     bool transform = false;
     bool geoFrame = false;
@@ -152,6 +155,13 @@ private:
   void removeMount(const X3DNode *mount, const std::unordered_set<const X3DNode *> &nodes,
                    const TransformSystem &ts);
   void rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts);
+  // Bring one node's child list up to date: drop what left, index what is new.
+  // `built` receives the new nodes. False when only a rebuild can order the
+  // result; the index is then incomplete.
+  bool syncChildren(const X3DNode *n, const TransformSystem &ts,
+                    std::vector<const X3DNode *> &built);
+  void dropEdge(const X3DNode *parent, const X3DNode *child);
+  std::size_t reserveLateOrders(std::size_t count) { return lateOrder_ -= count; }
   bool childrenChanged(const Entry &entry) const;
   void clearIndex();
   void rebuild(const TransformSystem &ts);
@@ -171,6 +181,7 @@ private:
   std::pmr::unsynchronized_pool_resource entries_;
   std::pmr::unordered_map<const X3DNode *, Entry> local_{&entries_};
   std::vector<const X3DNode *> postorder_;
+  std::size_t lateOrder_ = kLast;
   bool hasCycle_ = false;
   std::unordered_map<const std::type_info *, NodeTraits> boundsKinds_;
   extract::FontMetrics fontMetrics_{};
