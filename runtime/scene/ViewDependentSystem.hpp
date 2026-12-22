@@ -60,7 +60,19 @@ private:
 
   void announceLevel(X3DNode *node, int level, int &last, X3DExecutionContext &ctx);
   void advanceLevels(X3DExecutionContext &ctx, std::optional<std::size_t> view);
-  void rebuildSensorBelow(X3DExecutionContext &ctx);
+  // Nodes on a path from the scene roots to a target, unselected Switch and
+  // LOD children included, so a selection change leaves it valid. A node
+  // reference change does not.
+  struct AncestorCache {
+    std::unordered_set<const X3DNode *> nodes;
+    const X3DExecutionContext *ctx = nullptr;
+    std::uint64_t topology = 0, structure = 0;
+    bool valid = false;
+
+    void invalidate() { valid = false; }
+  };
+  template <class IsTarget>
+  static void refresh(AncestorCache &cache, X3DExecutionContext &ctx, IsTarget &&isTarget);
   void deactivateIfActive(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx);
   void leaveHierarchy(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx);
   static const std::vector<std::shared_ptr<X3DNode>> &childrenOf(const X3DNode &n);
@@ -124,13 +136,11 @@ private:
   std::unordered_map<X3DNode *, TransformSensorState> trSensorState_;
   std::unordered_map<X3DNode *, MotionState> motion_;
   std::unordered_map<const X3DNode *, std::vector<SensorPath>> sensorPaths_;
-  std::unordered_set<const X3DNode *> sensorBelow_;
+  AncestorCache sensorBelow_;
+  AncestorCache forcedBelow_;
   // The collectActive walk's current path and how many §36 layout frames it is under.
   extract::PathKey walkPath_;
   int layoutDepth_ = 0;
-  const X3DExecutionContext *cachedCtx_ = nullptr;
-  std::uint64_t cachedStructureRevision_ = 0;
-  bool sensorBelowValid_ = false;
   bool budgetExceeded_ = false;
 };
 

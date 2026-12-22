@@ -51,7 +51,7 @@ void ViewDependentSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
         sensorIndex_.erase(entry);
         throw;
       }
-      sensorBelowValid_ = false;
+      sensorBelow_.invalidate();
     }
   }
 }
@@ -72,8 +72,8 @@ void ViewDependentSystem::detach(X3DNode *node, X3DExecutionContext &) {
   trSensorState_.erase(node);
   motion_.erase(node);
   sensorPaths_.erase(node);
-  sensorBelow_.erase(node);
-  sensorBelowValid_ = false;
+  sensorBelow_.nodes.erase(node);
+  sensorBelow_.invalidate();
 }
 
 bool ViewDependentSystem::budgetExceeded() const { return budgetExceeded_; }
@@ -151,12 +151,8 @@ void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
   const bool gate = !ctx.sceneRoots().empty();
   budgetExceeded_ = false;
   if (gate) {
-    bool structureDirty = false;
-    for (const X3DNode *changed : ctx.dirtyTracker().changedNodes())
-      if (ctx.dirtyTracker().flags(changed) & (DirtyChildren | DirtyActiveChild)) { structureDirty = true; break; }
-    if (!sensorBelowValid_ || cachedCtx_ != &ctx ||
-        cachedStructureRevision_ != ctx.transformStructureRevision() || structureDirty)
-      rebuildSensorBelow(ctx);
+    refresh(sensorBelow_, ctx,
+            [&](const X3DNode *n) { return sensorIndex_.contains(n); });
     collectActive(ctx);
   }
   else for (const auto &[node, active] : sensors_)
@@ -295,10 +291,21 @@ void ViewDependentSystem::announceLevel(X3DNode *node, int level, int &last, X3D
   if (levelHook_) levelHook_(node, level);
 }
 
-// Cache potential sensor descendants across ticks. Include unselected children:
-// Switch/LOD selection is applied only by the active per-path walk.
-void ViewDependentSystem::rebuildSensorBelow(X3DExecutionContext &ctx) {
-  sensorBelow_.clear();
+template <class IsTarget>
+void ViewDependentSystem::refresh(AncestorCache &cache, X3DExecutionContext &ctx,
+                                  IsTarget &&isTarget) {
+  // Node-valued writes, attach/detach and GeoLOD swaps move the topology
+  // revision. DirtyChildren also covers `visible` and LayerSet.order. An
+  // animated transform or a Switch/LOD selection keeps the cache.
+  bool stale = !cache.valid || cache.ctx != &ctx ||
+               cache.topology != ctx.sceneTopologyRevision() ||
+               cache.structure != ctx.transformStructureRevision();
+  if (!stale)
+    for (const X3DNode *changed : ctx.dirtyTracker().changedNodes())
+      if (ctx.dirtyTracker().flags(changed) & DirtyChildren) { stale = true; break; }
+  if (!stale) return;
+  cache.valid = false;
+  cache.nodes.clear();
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents;
   std::unordered_set<const X3DNode *> seen;
   std::vector<const X3DNode *> pending(ctx.sceneRoots().begin(), ctx.sceneRoots().end());
@@ -312,17 +319,17 @@ void ViewDependentSystem::rebuildSensorBelow(X3DExecutionContext &ctx) {
   }
   pending.clear();
   for (const X3DNode *n : seen)
-    if (sensorIndex_.contains(n) && sensorBelow_.insert(n).second)
+    if (isTarget(n) && cache.nodes.insert(n).second)
       pending.push_back(n);
   while (!pending.empty()) {
     const X3DNode *n = pending.back(); pending.pop_back();
     for (const X3DNode *parent : parents[n])
-      if (sensorBelow_.insert(parent).second) pending.push_back(parent);
+      if (cache.nodes.insert(parent).second) pending.push_back(parent);
   }
-  cachedCtx_ = &ctx;
-  // Only the hierarchy matters here: an animated transform keeps the cache.
-  cachedStructureRevision_ = ctx.transformStructureRevision();
-  sensorBelowValid_ = true;
+  cache.ctx = &ctx;
+  cache.topology = ctx.sceneTopologyRevision();
+  cache.structure = ctx.transformStructureRevision();
+  cache.valid = true;
 }
 
 // §22.4.1: "exitTime events are generated whenever an isActive FALSE event
@@ -383,7 +390,7 @@ void ViewDependentSystem::collectActive(X3DExecutionContext &ctx) {
 void ViewDependentSystem::collectActiveFrom(const X3DNode *n, X3DExecutionContext &ctx,
                                             Mat4 world, std::unordered_set<const X3DNode *> &seen,
                                             WalkBudget &budget) {
-  if (!n || !sensorBelow_.count(n) || !budget.spend()) return;
+  if (!n || !sensorBelow_.nodes.count(n) || !budget.spend()) return;
   if (seen.size() >= kMaxNestingDepth || !seen.insert(n).second) return;
   if (TransformSystem::isTransform(n)) world = world * TransformSystem::localMatrix(n, ctx.geoProjection());
   walkPath_.push_back(n);
