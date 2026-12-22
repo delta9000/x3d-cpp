@@ -127,10 +127,13 @@ void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
   for (const auto &entry : selectionPlacements_) {
     const auto &path = entry.first;
     const auto plain = [&] {
-      if (typeid(*path.back()) != typeid(nodes::LOD)) return false;
-      for (const auto *ancestor : std::span(path).first(path.size() - 1))
-        if (typeid(*ancestor) != typeid(nodes::Transform) && typeid(*ancestor) != typeid(nodes::Group))
+      const auto &leaf = *path.back();
+      if (typeid(leaf) != typeid(nodes::LOD)) return false;
+      for (const auto &step : std::span(path).first(path.size() - 1)) {
+        const auto &ancestor = *step;
+        if (typeid(ancestor) != typeid(nodes::Transform) && typeid(ancestor) != typeid(nodes::Group))
           return false;
+      }
       return true;
     };
     if (plain()) {
