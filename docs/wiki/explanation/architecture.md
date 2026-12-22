@@ -86,6 +86,26 @@ Foreign-format and binary-geometry extensions live under `runtime/ext/` behind
 `X3D_CPP_BUILD_EXT`. Core code does not include that layer. The dependency rule
 is recorded in [ADR-0001](decisions/0001-ext-firewall.md).
 
+## Runtime layers
+
+Each directory under `runtime/` belongs to one layer, and a file includes only
+its own layer or lower ones:
+
+| Layer, low to high | Directories |
+|---|---|
+| base | `math` |
+| document | the `runtime/` root, `codecs`, `parse`, `dis` |
+| geometry | `detail`, and the mesh, text and item headers still filed under `extract` and `scene` |
+| scene | `scene` |
+| behavior | `events`, `hanim`, `physics`, `sound`, `script` |
+| extract | `extract` |
+| backends | `io`, `import` |
+| tools | `validate`, `ext`, and the public umbrella `include/x3d` |
+
+`scripts/layers.json` holds this order, the files that belong to another layer
+than their directory, and the includes still to remove.
+[Quality gates](../reference/gates.md#runtime-layers) describes the check.
+
 ## Floating-point reproducibility
 
 Do not assume bit-identical runtime results across compilers, architectures,

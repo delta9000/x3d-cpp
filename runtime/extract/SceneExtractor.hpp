@@ -13,7 +13,7 @@
 #include "RenderPlacement.hpp"
 #include "TextureOutputs.hpp"
 #include "TextureResolver.hpp"
-#include "X3DExecutionContext.hpp" // SoundPlacements and SoundInstance
+#include "VisiblePlacements.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -245,8 +245,6 @@ public:
 
   /// Visit current presentation placements without building meshes or advancing
   /// extraction. Return false if the configured traversal budget was exhausted.
-  using VisiblePlacementVisitor =
-      std::function<bool(const PathKey &, const Mat4 &, const X3DNode *, bool)>;
   bool visitVisiblePlacements(const VisiblePlacementVisitor &visit) const;
 
   // lightFrame — the lights and per-placement light sets as one immutable,
@@ -380,12 +378,6 @@ public:
   // A particle system counts its GEOMETRY template, not its live particles, so
   // a camera fitted to the box does not follow them; localBounds has their box.
   Aabb sceneWorldBounds() const;
-
-  // Bounds of live visual placements for viewAll, before clipping to the
-  // current camera. Works before the first extraction and after same-tick edits.
-  static Aabb visibleGeometryBounds(const X3DExecutionContext &ctx);
-  static X3DExecutionContext::SoundPlacements visibleSoundPlacements(const X3DExecutionContext &ctx);
-  static std::vector<X3DExecutionContext::SoundInstance> visibleSoundInstances(const X3DExecutionContext &ctx);
 
   // §10.3.1: authored or computed boxes for selected placements with
   // bboxDisplay TRUE, in scene walk order, including hidden content.

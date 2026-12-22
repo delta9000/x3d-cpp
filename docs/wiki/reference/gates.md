@@ -30,7 +30,8 @@ changes, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
 adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`, the
-public headers, the suite scenes and the pixel models, and `wgpu` for the
+placement traversal and scene edges in `runtime/scene/`, the public headers, the
+suite scenes and the pixel models, and `wgpu` for the
 native wgpu host, the WGSL and page modules it embeds, `x3d_cpu_raster` and the
 C ABI. Pushes, schedules and dispatch select every class.
 
@@ -144,6 +145,17 @@ The formatter must match the full version pinned in `mise.toml`. CI, `test`,
 and `golden` fail on a missing or mismatched formatter. Ordinary local pytest
 can skip the golden test in that case. See
 [Golden regeneration](../how-to/regenerate-goldens.md) for intentional changes.
+
+## Runtime layers
+
+`tests/test_layers.py` runs `scripts/check_layers.py`, which resolves every
+`#include` under `runtime/` and fails when a file includes a
+[higher layer](../explanation/architecture.md#runtime-layers). `homes` in
+`scripts/layers.json` gives a file another layer than its directory, and `allow`
+excuses one include. An entry that nothing needs any more also fails, so both
+lists only shrink. `--fix-config` drops such entries and `--graph` prints the
+include counts per layer pair. The check reads includes, not forward
+declarations or friends.
 
 ## Conformance records
 

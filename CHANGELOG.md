@@ -1041,6 +1041,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- `X3DExecutionContext::visibleSoundPlacements`, which nothing used (use
+  `visibleSoundInstances`), and the static `SceneExtractor::visibleGeometryBounds`,
+  `visibleSoundPlacements` and `visibleSoundInstances`. The context no longer
+  depends on the extractor; the queries are free functions in
+  `runtime/events/VisiblePlacements.hpp`.
+
 - **C++ compatibility shims.** `SessionOptions::interactive`,
   `SessionOptions::pointingSensors` and `SessionOptions::anchorHandler` are
   gone: select systems with `SessionOptions::interaction` and handle Anchors

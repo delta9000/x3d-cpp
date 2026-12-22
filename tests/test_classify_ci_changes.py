@@ -20,6 +20,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["tests/spec_models/layout.py"], {"examples", "webgpu"}),
         (["tests/spec_models/volume_pixels.py"], {"webgpu"}),
         (["runtime/extract/SceneExtractor.cpp"], {"cpp", "webgpu"}),
+        (["runtime/scene/SceneEdge.cpp"], {"cpp", "webgpu"}),
         (["runtime/physics/PhysicsSystem.hpp"], {"cpp", "physics"}),
         (["tests/scenes/RigidBodyPhysics/ball-joint.yaml"], {"cpp", "physics", "webgpu"}),
         (["src/x3d_cpp_gen/generator.py"], {"generator"}),
