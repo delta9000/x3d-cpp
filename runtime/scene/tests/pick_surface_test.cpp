@@ -63,7 +63,9 @@ TEST_CASE("a pick hits the surface of every geometry that has one") {
       {"NurbsPatchSurface", "<NurbsPatchSurface uDimension='2' vDimension='2' uOrder='2' vOrder='2'>"
                             "<Coordinate containerField='controlPoint' point='0 0 0 10 10 0 0 0 10 10 10 10'/></NurbsPatchSurface>"},
   };
-  for (const auto &[name, xml] : slopes) {
+  for (const auto &slope : slopes) {
+    const char *const name = slope.first;
+    const char *const xml = slope.second;
     CAPTURE(name);
     auto session = load("<Shape DEF='S'>" + std::string(xml) + "</Shape>");
     for (const float x : {1.0f, 4.0f, 9.0f}) {
