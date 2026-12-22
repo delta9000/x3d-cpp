@@ -403,9 +403,10 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   applyDepRetire();
 
   if (retirePaths) {
-    // Plain LOD paths cannot contain another selection. Structural
-    // edits have already released all borrowed placement records.
-    if (lodFrames_.empty()) {
+    // Plain LOD paths cannot contain another selection. Otherwise release the
+    // placements below the retired paths, and the frames that borrow them.
+    if (lodFrames_.empty() || !lodFramesPlain_) {
+      lodFrames_.clear();
       for (auto it = selectionPlacements_.begin(); it != selectionPlacements_.end();)
         it = belowAny(it->first) ? selectionPlacements_.erase(it) : std::next(it);
     }

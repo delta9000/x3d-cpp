@@ -136,7 +136,9 @@ void X3DExecutionContext::setParticleBoundsSource(BoundsSystem::ParticleSource s
 }
 
 void X3DExecutionContext::markBoundsChanged(X3DNode *n) {
-  if (n) dirty_.markDirty(n, DirtyBounds);
+  if (!n) return;
+  dirty_.markDirty(n, DirtyBounds);
+  state_->pick_.invalidateMeshes(); // the geometry changed without a field write
 }
 
 Mat4 X3DExecutionContext::frameOf(const X3DNode *node) const {

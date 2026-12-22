@@ -4,6 +4,7 @@
 #ifndef X3D_RUNTIME_TRANSFORM_SYSTEM_HPP
 #define X3D_RUNTIME_TRANSFORM_SYSTEM_HPP
 
+#include "ChangeLog.hpp"
 #include "CoreTypes.hpp"
 #include "Mat4.hpp"
 #include "X3DScene.hpp"
@@ -88,6 +89,10 @@ public:
   /// paths (a pick index) stay valid across transform-only revisions.
   std::uint64_t structureRevision() const { return structureRevision_; }
 
+  /// The nodes propagate() saw a local transform written on, by the revision
+  /// that write is part of.
+  const ChangeLog &movedNodes() const { return moved_; }
+
   /// The local matrix propagate() last computed for an indexed transform-
   /// bearing node, or nullptr. Cheaper than localMatrix(): no field reflection.
   const Mat4 *cachedLocal(const X3DNode *n) const;
@@ -170,6 +175,7 @@ private:
   std::uint64_t propagation_ = 0;
   std::uint64_t revision_ = 0;
   std::uint64_t structureRevision_ = 0;
+  ChangeLog moved_;
 };
 
 } // namespace x3d::runtime

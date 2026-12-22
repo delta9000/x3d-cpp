@@ -230,6 +230,7 @@ void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
         cache.special.erase(id);
         cache.particles.erase(id);
         cache.skins.erase(id);
+        if (!item || !item->skin) cache.skinBounds.erase(id);
         if (previous != mesh) {
           if (previous) {
             auto entry = cache.meshes.find(previous);
@@ -270,6 +271,129 @@ void SceneExtractor::Impl::prepareVisibility(const SceneExtractor &extractor) {
   cache.generation = generation;
 }
 
+namespace {
+
+bool finite(const SFVec3f &p) {
+  return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+}
+
+// Grow `box` by every weighted offset in `offsets`, including no offset.
+void addOffsets(SFVec3f &low, SFVec3f &high, const Aabb &offsets, float weight) {
+  if (offsets.empty) return;
+  const auto axis = [weight](float &lo, float &hi, float a, float b) {
+    lo += std::min({0.f, a * weight, b * weight});
+    hi += std::max({0.f, a * weight, b * weight});
+  };
+  axis(low.x, high.x, offsets.min.x, offsets.max.x);
+  axis(low.y, high.y, offsets.min.y, offsets.max.y);
+  axis(low.z, high.z, offsets.min.z, offsets.max.z);
+}
+
+// Aabb::expand drops non-finite points, which would shrink a bound silently.
+bool unionTransformed(Aabb &out, const Aabb &box, const Mat4 &matrix) {
+  for (int i = 0; i < 8; ++i) {
+    const SFVec3f p = matrix.transformPoint({(i & 1) ? box.max.x : box.min.x,
+                                             (i & 2) ? box.max.y : box.min.y,
+                                             (i & 4) ? box.max.z : box.min.z});
+    if (!finite(p)) return false;
+    out.expand(p);
+  }
+  return true;
+}
+
+} // namespace
+
+// A skinned position is a convex combination (weights sum to 1) of its bind
+// position under each influencing joint's palette matrix, so the union of the
+// transformed per-joint boxes holds it. Humanoid displacers move the bind
+// positions first and Joint displacers move the result (ADR-0055).
+std::optional<Aabb> SceneExtractor::Impl::posedBounds(RenderItemId id, const RenderItem &it) {
+  if (!it.skin->binding || it.skin->binding->empty()) return std::nullopt;
+  const auto &binding = *it.skin->binding;
+  const auto &mesh = *it.mesh;
+  auto &cached = visibilityCache_->skinBounds[id];
+  if (cached.binding.lock() != it.skin->binding || cached.mesh.lock() != it.mesh) {
+    cached = {};
+    cached.binding = it.skin->binding;
+    cached.mesh = it.mesh;
+    cached.usable = true;
+    cached.joints.resize(binding.joints.size());
+    const auto sources = binding.bindPositions.size();
+    for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+      const bool skinned = i < mesh.sourceCoordIndex.size() && mesh.sourceCoordIndex[i] < sources;
+      const std::size_t source = skinned ? mesh.sourceCoordIndex[i] : 0;
+      const SFVec3f p = skinned ? binding.bindPositions[source] : mesh.positions[i];
+      if (!finite(p)) cached.usable = false;
+      if (!skinned) {
+        cached.unskinned.expand(p);
+        continue;
+      }
+      std::size_t first = 0, last = 0;
+      if (source + 1 < binding.influenceOffset.size()) {
+        first = binding.influenceOffset[source];
+        last = binding.influenceOffset[source + 1];
+      }
+      if (first >= last || last > binding.influences.size()) {
+        cached.unweighted.expand(p);
+        continue;
+      }
+      for (std::size_t k = first; k < last; ++k) {
+        const auto joint = binding.influences[k].joint;
+        if (joint < cached.joints.size()) cached.joints[joint].expand(p);
+        else cached.usable = false;
+      }
+    }
+    for (const auto &displacer : binding.displacers) {
+      Aabb offsets;
+      for (const auto &v : displacer.displacement) {
+        if (!finite(v)) cached.usable = false;
+        offsets.expand(v);
+      }
+      cached.displacements.push_back(offsets);
+    }
+  }
+  if (!cached.usable) return std::nullopt;
+
+  const auto pose = hanim::evaluatePose(binding, ctx_.geoProjection());
+  if (pose.palette.size() != cached.joints.size() ||
+      pose.displacerWeight.size() != cached.displacements.size())
+    return std::nullopt;
+  SFVec3f bindLow{}, bindHigh{}, posedLow{}, posedHigh{};
+  for (std::size_t d = 0; d < cached.displacements.size(); ++d) {
+    const float weight = pose.displacerWeight[d];
+    if (!std::isfinite(weight)) return std::nullopt;
+    const auto joint = binding.displacers[d].joint;
+    if (joint == hanim::JointDisplacer::kHumanoid) {
+      addOffsets(bindLow, bindHigh, cached.displacements[d], weight);
+    } else if (joint < pose.jointMatrix.size() && !cached.displacements[d].empty) {
+      Mat4 linear = pose.jointMatrix[joint];
+      linear.m[12] = linear.m[13] = linear.m[14] = 0;
+      Aabb turned;
+      if (!unionTransformed(turned, cached.displacements[d], linear)) return std::nullopt;
+      addOffsets(posedLow, posedHigh, turned, weight);
+    }
+  }
+  const auto grown = [](const Aabb &box, const SFVec3f &low, const SFVec3f &high) {
+    return Aabb{vec3::add(box.min, low), vec3::add(box.max, high), false};
+  };
+  Aabb posed;
+  for (std::size_t j = 0; j < cached.joints.size(); ++j)
+    if (!cached.joints[j].empty &&
+        !unionTransformed(posed, grown(cached.joints[j], bindLow, bindHigh), pose.palette[j]))
+      return std::nullopt;
+  if (!cached.unweighted.empty) posed.unionWith(grown(cached.unweighted, bindLow, bindHigh));
+  if (!posed.empty) {
+    // Leave room for the rounding of the blend itself.
+    const float pad = 1e-5f * std::max({1.f, std::abs(posed.min.x), std::abs(posed.min.y),
+                                        std::abs(posed.min.z), std::abs(posed.max.x),
+                                        std::abs(posed.max.y), std::abs(posed.max.z)});
+    posed = grown(grown(posed, posedLow, posedHigh), {-pad, -pad, -pad}, {pad, pad, pad});
+    if (!finite(posed.min) || !finite(posed.max)) return std::nullopt;
+  }
+  posed.unionWith(cached.unskinned);
+  return posed;
+}
+
 auto SceneExtractor::Impl::visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
                                                const RenderItem &it) -> VisibilityPlacement {
   VisibilityPlacement placement;
@@ -294,6 +418,8 @@ auto SceneExtractor::Impl::visibilityPlacement(const SceneExtractor &extractor, 
       box.expand({c.x + r, c.y + r, c.z + r});
     }
     topology = Topology::Triangles;
+  } else if (const auto posed = it.skin && !it.particles ? posedBounds(id, it) : std::nullopt) {
+    box = *posed;
   } else if (it.skin || it.particles) {
     const auto mesh = it.skin ? extractor.deformedMesh(id) : extractor.particleMesh(id);
     box = MeshBounds::compute(mesh);

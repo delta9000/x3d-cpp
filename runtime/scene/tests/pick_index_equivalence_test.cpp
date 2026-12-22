@@ -1,5 +1,6 @@
 // Picking preserves closest-hit ordering and per-path placement for shared nodes,
 // animated transforms and view-dependent billboards.
+#include "DirtyTracker.hpp"
 #include "PickSystem.hpp"
 #include "TransformSystem.hpp"
 #include "BoundsSystem.hpp"
@@ -129,6 +130,77 @@ TEST_CASE("pick_index_animated_transform") {
   CHECK((moved.hit && feq(moved.point.x, 10) && feq(moved.point.z, 1)));
   auto stale = ps.pickClosest(Ray{{5, 0, 10}, {0, 0, -1}}, bs);
   CHECK_FALSE(stale.hit); // the shape is at its updated position
+}
+
+// A cached index refits only what moved or changed size. Compare it with a
+// fresh index after nested, shared and geometry edits, including a gap longer
+// than the change logs hold.
+TEST_CASE("pick_index_partial_refit_matches_a_fresh_index") {
+  const auto transform = [](SFVec3f t, std::initializer_list<std::shared_ptr<X3DNode>> kids) {
+    auto node = createX3DNode("Transform");
+    setF(node, "translation", std::any(t));
+    for (const auto &kid : kids) addChild(node, kid);
+    return node;
+  };
+  auto box = createX3DNode("Box");
+  auto boxShape = shapeWith(box);
+  auto mesh = quadMesh();
+  auto inner = transform({0, 4, 0}, {boxShape});
+  auto outer = transform({0, 0, 0}, {inner, shapeWith(mesh)});
+  auto shared = transform({0, -4, 0}, {boxShape});
+  auto left = transform({-8, 0, 0}, {shared});
+  auto right = transform({8, 0, 0}, {shared});
+  auto still = transform({0, 8, 0}, {shapeWith(createX3DNode("Sphere"))});
+  Scene sc;
+  for (const auto &n : {outer, left, right, still}) sc.addRootNode(n);
+  TransformSystem ts; ts.buildIndex(sc);
+  BoundsSystem bs; bs.buildBounds(sc, ts);
+  PickSystem cached; cached.build(sc);
+  DirtyTracker dirty;
+  const auto apply = [&](const std::shared_ptr<X3DNode> &n, const char *field, std::any value,
+                         unsigned flags) {
+    setF(n, field, std::move(value));
+    dirty.markDirty(n.get(), flags);
+    ts.propagate(dirty);
+    bs.propagate(dirty, ts);
+    dirty.clear();
+    if (flags != DirtyLocalTransform) cached.invalidateMeshes();
+  };
+  const auto same = [&] {
+    PickSystem fresh; fresh.build(sc);
+    for (int x = -14; x <= 14; ++x)
+      for (int y = -10; y <= 14; ++y) {
+        const Ray ray{{float(x) + 0.1f, float(y) + 0.1f, 20}, {0, 0, -1}};
+        const auto a = cached.pickClosest(ray, bs, {0, 0, 0}, {0, 1, 0},
+                                          x3d::kMaxGraphWalkVisits, &ts);
+        const auto b = fresh.pickClosest(ray, bs);
+        if (a.hit != b.hit || a.node != b.node || a.distance != b.distance || a.path != b.path)
+          return false;
+      }
+    return true;
+  };
+  const auto move = [&](const std::shared_ptr<X3DNode> &n, SFVec3f t) {
+    apply(n, "translation", std::any(t), DirtyLocalTransform);
+  };
+  REQUIRE(same());
+  move(inner, {3, 4, 0});
+  CHECK(same());
+  move(outer, {0, 2, 0});
+  move(inner, {-3, 4, 0});
+  CHECK(same());
+  move(shared, {2, -5, 0});
+  CHECK(same());
+  move(right, {9, 3, 0});
+  CHECK(same());
+  apply(box, "size", std::any(SFVec3f{6, 1, 2}), DirtyField | DirtyBounds);
+  CHECK(same());
+  apply(box, "size", std::any(SFVec3f{1, 5, 2}), DirtyField | DirtyBounds);
+  move(left, {-10, 1, 0});
+  CHECK(same());
+  move(still, {4, 8, 0});
+  for (std::size_t i = 0; i <= ChangeLog::kCapacity; ++i)
+    move(outer, {float(i % 5), 2, 0});
+  CHECK(same());
 }
 
 TEST_CASE("pick_index_billboard_view_dependent") {

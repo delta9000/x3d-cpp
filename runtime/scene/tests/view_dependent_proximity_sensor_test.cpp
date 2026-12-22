@@ -9,6 +9,7 @@
 #include "doctest/doctest.h"
 
 #include <cmath>
+#include <vector>
 
 using namespace x3d::runtime;
 using namespace x3d::core;
@@ -306,6 +307,43 @@ TEST_CASE("proximity_sensor_uses_union_of_active_instances") {
   setF(sw, "whichChoice", std::any(SFInt32{-1}));
   ctx.tick(1.0);
   CHECK_FALSE(active);
+}
+
+// The sensor-ancestor cache outlives selection changes and is rebuilt for new
+// paths (ADR-0034: unselected removes the sensor, reselecting re-fires).
+TEST_CASE("proximity_sensor_follows_selection_and_new_paths_across_ticks") {
+  auto ps = createX3DNode("ProximitySensor");
+  setF(ps, "size", std::any(SFVec3f{4, 4, 4}));
+  auto sw = createX3DNode("Switch");
+  setF(sw, "whichChoice", std::any(SFInt32{-1}));
+  setF(sw, "children", std::any(std::vector<std::shared_ptr<X3DNode>>{ps}));
+  auto group = createX3DNode("Group");
+  auto vp = createX3DNode("Viewpoint");
+  setF(vp, "position", std::any(SFVec3f{0, 0, 0}));
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(sw); scene.addRootNode(group);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  auto vds = std::make_shared<ViewDependentSystem>();
+  vds->attach(ps.get(), ctx); ctx.addSystem(vds);
+  std::vector<bool> edges;
+  vds->setSensorHook([&](X3DNode *, bool a, double) { edges.push_back(a); });
+  const auto write = [&](const std::shared_ptr<X3DNode> &n, const char *field, std::any v) {
+    REQUIRE(ctx.writeField(n.get(), field, std::move(v)) == FieldWriteResult::Ok);
+  };
+  ctx.tick(0.0);
+  CHECK(edges.empty());
+  write(sw, "whichChoice", std::any(SFInt32{0}));
+  ctx.tick(1.0);
+  CHECK(edges == std::vector<bool>{true});
+  write(sw, "whichChoice", std::any(SFInt32{-1}));
+  ctx.tick(2.0);
+  CHECK(edges == std::vector<bool>{true, false});
+  // A new path to the sensor, through a node that had no sensor below it.
+  write(group, "children", std::any(std::vector<std::shared_ptr<X3DNode>>{ps}));
+  ctx.tick(3.0);
+  CHECK(edges == std::vector<bool>{true, false, true});
+  write(group, "children", std::any(std::vector<std::shared_ptr<X3DNode>>{}));
+  ctx.tick(4.0);
+  CHECK(edges == std::vector<bool>{true, false, true, false});
 }
 
 TEST_CASE("proximity_sensor_reports_position_on_exit") {

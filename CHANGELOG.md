@@ -1342,6 +1342,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A view sensor no longer rebuilds its whole-scene reachability index on ticks
+  where only an LOD level or Switch choice changed.
+- A pick no longer re-tessellates meshes because an unrelated object moved, and
+  refits only the placements under moved transforms or with changed bounds. A
+  `GeoOrigin` write and `markBoundsChanged` now drop the cached pick meshes.
+- A `forceTransitions` LOD steps through a cached set of paths instead of
+  walking the whole scene each tick and per view.
+- With `farDistance` or `visibilityLimit`, a head-motion delta retests only
+  the placements near enough to the limit to cross it.
+- One Switch in a scene no longer turns off the cached LOD frames in `delta()`,
+  and LOD level selection reuses unchanged inverse matrices.
+- `visiblePlacements` bounds an animated skin from per-joint boxes instead of
+  skinning it on the CPU.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.

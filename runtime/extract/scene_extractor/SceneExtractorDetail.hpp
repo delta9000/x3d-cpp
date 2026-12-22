@@ -279,6 +279,27 @@ struct SceneExtractor::Impl {
 
   bool visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache);
 
+  // A hint flips only when the eye has travelled at least the item's distance
+  // from the limit sphere, so head motion retests only the items it could
+  // have carried across. One min-heap of (travel at which to retest, item)
+  // per layer; view-dependent placements are retested on every eye change.
+  struct VisibilityWatch {
+    struct Layer {
+      const X3DNode *node = nullptr;
+      float limit = 0;
+      SFVec3f eye{};
+      double travel = 0;
+      std::vector<std::pair<double, RenderItemId>> due;
+    };
+    bool valid = false;
+    std::uint64_t liveEpoch = 0;
+    std::vector<Layer> layers;
+
+    bool covers(const VisibilityInputs &inputs, std::uint64_t epoch) const;
+    void restart(const VisibilityInputs &inputs, std::uint64_t epoch);
+    void watch(const PathKey &path, const Mat4 &world, RenderItemId id);
+  };
+
   const LocalXf &localXfOf(const X3DNode *n, LocalXfCache &cache) const;
 
   Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache) const;
@@ -659,6 +680,17 @@ struct SceneExtractor::Impl {
     double radius = 0;
     std::size_t users = 0;
   };
+  // Bind-pose boxes of one skinned mesh, so visibility can bound a pose
+  // without skinning every vertex.
+  struct SkinBounds {
+    std::weak_ptr<const hanim::SkinBinding> binding;
+    std::weak_ptr<const MeshData> mesh;
+    std::vector<Aabb> joints; // the source vertices each joint influences
+    Aabb unweighted;          // source vertices no joint moves
+    Aabb unskinned;           // corners that keep the mesh position
+    std::vector<Aabb> displacements; // per binding displacer, over its offsets
+    bool usable = false;
+  };
   struct VisibilityPlacement {
     Aabb world;
     double pixels = 0;
@@ -683,6 +715,7 @@ struct SceneExtractor::Impl {
     std::vector<VisibilityBlock> blocks;
     std::unordered_map<RenderItemId, VisibilityPlacement> special;
     std::unordered_set<RenderItemId> particles, skins;
+    std::unordered_map<RenderItemId, SkinBounds> skinBounds;
     std::vector<std::size_t> dirtyBlocks;
     void invalidate(RenderItemId id);
     std::uint64_t generation = 0;
@@ -690,6 +723,9 @@ struct SceneExtractor::Impl {
   std::optional<VisibilityCache> visibilityCache_;
   VisibilityPlacement visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
                                           const RenderItem &item);
+  // A local box holding every position deformedMesh() can produce for the
+  // current pose; nullopt when only skinning the mesh can bound it.
+  std::optional<Aabb> posedBounds(RenderItemId id, const RenderItem &item);
   void prepareVisibility(const SceneExtractor &extractor);
 
   struct StoredItem : RenderItem {
@@ -734,12 +770,14 @@ struct SceneExtractor::Impl {
   std::unordered_map<PathKey, SelectionPlacement, PathKeyHash, PathKeyEqual> selectionPlacements_;
   // Same order as selectionPlacements_. Entries borrow the map's stable
   // records so scoped updates to the selected child are immediately visible.
+  // A null lod marks a placement that needs the general walk.
   struct LodFrame {
     const decltype(selectionPlacements_)::value_type *placement;
     const nodes::LOD *lod;
     Mat4 inverse;
   };
   std::vector<LodFrame> lodFrames_;
+  bool lodFramesPlain_ = false; // every entry has a cached frame
   void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
   struct BaseLookup {
@@ -844,6 +882,8 @@ struct SceneExtractor::Impl {
   std::unordered_set<const X3DNode *> sizeDropped_; // see droppedForSize()
 
   VisibilityInputs visibility_; // inputs consumed by the last snapshot/delta
+  VisibilityWatch visibilityWatch_;
+  std::uint64_t liveEpoch_ = 0; // moves whenever liveIds_ does
 
   // One-delta-per-tick contract state. snapped_ says a baseline exists (an
   // un-snapshotted delta() promotes itself to fullSnapshot()); lastDeltaGen_ is

@@ -38,8 +38,10 @@ void ViewDependentSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
   const std::string t = node ? node->nodeTypeName() : "";
   if (t == "LOD" || t == "GeoLOD") {
     const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
-    if (lodLevel_.try_emplace(node, -1).second && lod && lod->getForceTransitions())
+    if (lodLevel_.try_emplace(node).second && lod && lod->getForceTransitions()) {
       ++forcedLodCount_;
+      forcedBelow_.invalidate();
+    }
   }
   else if (t == "ProximitySensor" || t == "GeoProximitySensor" ||
            t == "VisibilitySensor" || t == "TransformSensor") {
@@ -51,7 +53,7 @@ void ViewDependentSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
         sensorIndex_.erase(entry);
         throw;
       }
-      sensorBelowValid_ = false;
+      sensorBelow_.invalidate();
     }
   }
 }
@@ -63,7 +65,10 @@ void ViewDependentSystem::beforeDetach(X3DNode *node, X3DExecutionContext &ctx) 
 
 void ViewDependentSystem::detach(X3DNode *node, X3DExecutionContext &) {
   const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
-  if (lodLevel_.erase(node) && lod && lod->getForceTransitions()) --forcedLodCount_;
+  if (lodLevel_.erase(node) && lod && lod->getForceTransitions()) {
+    --forcedLodCount_;
+    forcedBelow_.invalidate();
+  }
   if (auto it = sensorIndex_.find(node); it != sensorIndex_.end()) {
     sensors_.erase(it->second);
     sensorIndex_.erase(it);
@@ -72,8 +77,8 @@ void ViewDependentSystem::detach(X3DNode *node, X3DExecutionContext &) {
   trSensorState_.erase(node);
   motion_.erase(node);
   sensorPaths_.erase(node);
-  sensorBelow_.erase(node);
-  sensorBelowValid_ = false;
+  sensorBelow_.nodes.erase(node);
+  sensorBelow_.invalidate();
 }
 
 bool ViewDependentSystem::budgetExceeded() const { return budgetExceeded_; }
@@ -104,7 +109,11 @@ void ViewDependentSystem::setViews(std::span<const ViewVolume> views) {
 
 void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
   (void)now;
-  for (auto &[node, last] : lodLevel_) {
+  // Nodes of one layer share a viewer; nothing writes it during this loop.
+  const bool screenNodes = !lodLevel_.empty() && ctx.layerIndex().hasScreenNodes();
+  std::optional<std::pair<const X3DNode *, SFVec3f>> viewer;
+  for (auto &[node, state] : lodLevel_) {
+    int &last = state.level;
     const std::uint32_t kind = nodeKind(node);
     if (kind & kKindGeoLOD) {
       // URL-backed GeoLODs are driven by InlineRuntimeSystem, which waits for
@@ -132,9 +141,16 @@ void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
     if (lod->getForceTransitions()) continue;
     // The node announces its primary placement. Read the current ancestor
     // fields during the cascade, before the cached world matrices propagate.
-    const Mat4 world = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node)
-                                                       : ctx.worldTransformTracked(node);
-    const int lvl = lodChildIndex(*lod, world, ctx.cameraWorldPosition(ctx.layerOf(node)));
+    const Mat4 world = screenNodes ? ctx.frameOf(node) : ctx.worldTransformTracked(node);
+    const X3DNode *layer = ctx.layerOf(node);
+    if (!viewer || viewer->first != layer) viewer.emplace(layer, ctx.cameraWorldPosition(layer));
+    if (!state.framed || state.world.m != world.m) {
+      state.world = world;
+      state.inverse = world.inverse();
+      state.framed = true;
+    }
+    const int lvl = lod->getChildren().empty()
+        ? -1 : lodChildAtLocalEye(*lod, state.inverse.transformPoint(viewer->second));
     if (lvl < 0) {
       last = -1; // No child is activated.
       continue;
@@ -151,12 +167,8 @@ void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
   const bool gate = !ctx.sceneRoots().empty();
   budgetExceeded_ = false;
   if (gate) {
-    bool structureDirty = false;
-    for (const X3DNode *changed : ctx.dirtyTracker().changedNodes())
-      if (ctx.dirtyTracker().flags(changed) & (DirtyChildren | DirtyActiveChild)) { structureDirty = true; break; }
-    if (!sensorBelowValid_ || cachedCtx_ != &ctx ||
-        cachedStructureRevision_ != ctx.transformStructureRevision() || structureDirty)
-      rebuildSensorBelow(ctx);
+    refresh(sensorBelow_, ctx,
+            [&](const X3DNode *n) { return sensorIndex_.contains(n); });
     collectActive(ctx);
   }
   else for (const auto &[node, active] : sensors_)
@@ -181,6 +193,11 @@ void ViewDependentSystem::endTick(double, X3DExecutionContext &ctx) {
   }
   // One step per SDK tick. The event cascade can call update() several
   // times at one timestamp, and consumers can read a frame repeatedly.
+  // The walk below enters only the paths that lead to a forced LOD.
+  refresh(forcedBelow_, ctx, [](const X3DNode *n) {
+    const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n);
+    return lod && lod->getForceTransitions();
+  });
   advanceLevels(ctx, std::nullopt);
   for (std::size_t i = 0; i < ctx.views_.size(); ++i)
     if (ctx.viewEye(i)) advanceLevels(ctx, i);
@@ -208,7 +225,8 @@ void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<
   const X3DNode *layerSet = ctx.layerIndex().layerSet();
   const auto visit = [&](auto &self, const X3DNode *node, Mat4 world,
                          const X3DNode *layer, bool layoutAbove) -> void {
-    if (!node || !budget.spend() || path.size() >= kMaxNestingDepth ||
+    if (!node || !forcedBelow_.nodes.contains(node) || !budget.spend() ||
+        path.size() >= kMaxNestingDepth ||
         std::find(path.begin(), path.end(), node) != path.end())
       return;
     path.push_back(node);
@@ -244,7 +262,7 @@ void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<
             ctx.markActiveChildChanged(live);
           if (const auto state = lodLevel_.find(live);
               state != lodLevel_.end() && announced.insert(node).second)
-            announceLevel(live, level, state->second, ctx);
+            announceLevel(live, level, state->second.level, ctx);
         }
       }
       if (level >= 0) descend(lod->getChildren()[static_cast<std::size_t>(level)].get());
@@ -280,10 +298,10 @@ void ViewDependentSystem::advanceLevels(X3DExecutionContext &ctx, std::optional<
     ctx.views_[*view].levels = std::move(next);
     return;
   }
-  for (auto &[node, level] : lodLevel_)
+  for (auto &[node, state] : lodLevel_)
     if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node);
         lod && lod->getForceTransitions() && !announced.contains(node))
-      level = -1;
+      state.level = -1;
   ctx.publishForcedLodLevels(std::move(next));
 }
 
@@ -295,10 +313,21 @@ void ViewDependentSystem::announceLevel(X3DNode *node, int level, int &last, X3D
   if (levelHook_) levelHook_(node, level);
 }
 
-// Cache potential sensor descendants across ticks. Include unselected children:
-// Switch/LOD selection is applied only by the active per-path walk.
-void ViewDependentSystem::rebuildSensorBelow(X3DExecutionContext &ctx) {
-  sensorBelow_.clear();
+template <class IsTarget>
+void ViewDependentSystem::refresh(AncestorCache &cache, X3DExecutionContext &ctx,
+                                  IsTarget &&isTarget) {
+  // Node-valued writes, attach/detach and GeoLOD swaps move the topology
+  // revision. DirtyChildren also covers `visible` and LayerSet.order. An
+  // animated transform or a Switch/LOD selection keeps the cache.
+  bool stale = !cache.valid || cache.ctx != &ctx ||
+               cache.topology != ctx.sceneTopologyRevision() ||
+               cache.structure != ctx.transformStructureRevision();
+  if (!stale)
+    for (const X3DNode *changed : ctx.dirtyTracker().changedNodes())
+      if (ctx.dirtyTracker().flags(changed) & DirtyChildren) { stale = true; break; }
+  if (!stale) return;
+  cache.valid = false;
+  cache.nodes.clear();
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents;
   std::unordered_set<const X3DNode *> seen;
   std::vector<const X3DNode *> pending(ctx.sceneRoots().begin(), ctx.sceneRoots().end());
@@ -312,17 +341,17 @@ void ViewDependentSystem::rebuildSensorBelow(X3DExecutionContext &ctx) {
   }
   pending.clear();
   for (const X3DNode *n : seen)
-    if (sensorIndex_.contains(n) && sensorBelow_.insert(n).second)
+    if (isTarget(n) && cache.nodes.insert(n).second)
       pending.push_back(n);
   while (!pending.empty()) {
     const X3DNode *n = pending.back(); pending.pop_back();
     for (const X3DNode *parent : parents[n])
-      if (sensorBelow_.insert(parent).second) pending.push_back(parent);
+      if (cache.nodes.insert(parent).second) pending.push_back(parent);
   }
-  cachedCtx_ = &ctx;
-  // Only the hierarchy matters here: an animated transform keeps the cache.
-  cachedStructureRevision_ = ctx.transformStructureRevision();
-  sensorBelowValid_ = true;
+  cache.ctx = &ctx;
+  cache.topology = ctx.sceneTopologyRevision();
+  cache.structure = ctx.transformStructureRevision();
+  cache.valid = true;
 }
 
 // §22.4.1: "exitTime events are generated whenever an isActive FALSE event
@@ -383,7 +412,7 @@ void ViewDependentSystem::collectActive(X3DExecutionContext &ctx) {
 void ViewDependentSystem::collectActiveFrom(const X3DNode *n, X3DExecutionContext &ctx,
                                             Mat4 world, std::unordered_set<const X3DNode *> &seen,
                                             WalkBudget &budget) {
-  if (!n || !sensorBelow_.count(n) || !budget.spend()) return;
+  if (!n || !sensorBelow_.nodes.count(n) || !budget.spend()) return;
   if (seen.size() >= kMaxNestingDepth || !seen.insert(n).second) return;
   if (TransformSystem::isTransform(n)) world = world * TransformSystem::localMatrix(n, ctx.geoProjection());
   walkPath_.push_back(n);

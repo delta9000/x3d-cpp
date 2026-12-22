@@ -86,6 +86,7 @@ void TransformSystem::propagate(DirtyTracker &dirty) {
   for (const auto [n, f] : dirty.changes()) {
     if (f & DirtyChildren) structural.push_back(n);
     if (!(f & DirtyLocalTransform)) continue;
+    moved_.add(revision_ + 1, n);
     auto placement = world_.find(n);
     if (placement == world_.end()) continue;
     bool ancestorDirty = false;
@@ -387,8 +388,12 @@ void TransformSystem::recompute(const X3DNode *n, Placement &placement,
   if (!live) return; // a dirty ancestor may precede the removing parent's diff
   // DirtyField too: a non-TRS field can still feed the local matrix (a geo
   // node's geoSystem) when the writer's classification did not say so.
-  if (localDirty || (dirty.flags(n) & (DirtyLocalTransform | DirtyField)))
+  if (localDirty || (dirty.flags(n) & (DirtyLocalTransform | DirtyField))) {
     placement.local = localMatrix(n, geoProjection());
+    // Flagged transforms are already logged; this covers the DirtyField case
+    // for a node also placed outside this subtree.
+    if (!(dirty.flags(n) & DirtyLocalTransform)) moved_.add(revision_ + 1, n);
+  }
   placement.world = parentWorld * placement.local;
   dirty.markDirty(n, DirtyWorldTransform);
   auto it = children_.find(n);

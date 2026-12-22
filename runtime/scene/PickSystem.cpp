@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <utility>
 
 namespace x3d::runtime {
@@ -102,15 +103,14 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     cachedBoundsRev_ = bounds.revision();
     cachedMaxVisits_ = maxVisits;
     indexValid_ = true;
-  } else if (trev != cachedTransformRev_) {
-    const bool boundsChanged = bounds.revision() != cachedBoundsRev_;
-    if (boundsChanged) meshCache_.clear();
-    refitWorld(bounds, boundsChanged, *ts);
+  } else if (trev != cachedTransformRev_ || bounds.revision() != cachedBoundsRev_) {
+    if (!refitChanged(bounds, *ts)) {
+      if (trev != cachedTransformRev_)
+        refitWorld(bounds, bounds.revision() != cachedBoundsRev_, *ts, 0, statics_.size());
+      else
+        refitAabbs(bounds);
+    }
     cachedTransformRev_ = trev;
-    cachedBoundsRev_ = bounds.revision();
-  } else if (bounds.revision() != cachedBoundsRev_) {
-    meshCache_.clear();
-    refitAabbs(bounds);
     cachedBoundsRev_ = bounds.revision();
   }
 
@@ -612,13 +612,17 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardS
         // accumulated world (not its own TRS) — mirror that exactly.
         p.worldM = worldM;
         p.aabb = bounds.localBounds(n).transformed(worldM);
+        placementsOf_[n].push_back(statics_.size());
         statics_.push_back(std::move(p));
       }
     }
   }
+  const std::size_t under = statics_.size();
   forEachChild(n, [&](const X3DNode *c) {
     enumerate(c, childM, childBillboard, bounds, path, budget);
   });
+  if (statics_.size() > under && TransformSystem::isTransform(n))
+    movedBy_[n].emplace_back(under, statics_.size());
   path.pop_back();
 }
 
@@ -760,6 +764,8 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
 void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const {
   statics_.clear();
   billboards_.clear();
+  movedBy_.clear();
+  placementsOf_.clear();
   orderCounter_ = 0;
   lastIndexVisits_ = 0;
   WalkBudget budget(maxVisits);
@@ -794,10 +800,11 @@ static Aabb refitBox(const Aabb &box, const Mat4 &world) {
 // the accumulated frames of the previous path only for this refit. A USE
 // under a different parent must recompute even if its own node is shared.
 void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
-                            const TransformSystem &ts) const {
+                            const TransformSystem &ts, std::size_t first,
+                            std::size_t last) const {
   struct Frame { const X3DNode *node; Mat4 world; };
   std::vector<Frame> stack;
-  for (Placement &p : statics_) {
+  for (Placement &p : std::span(statics_).subspan(first, last - first)) {
     const auto ancestors = p.path.size() - 1; // exclude the geometry node's own TRS
     std::size_t common = 0;
     while (common < ancestors && common < stack.size() && stack[common].node == p.path[common])
@@ -815,6 +822,33 @@ void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
     p.worldM = m;
     p.aabb = refitBox(bounds.localBounds(p.node), m);
   }
+}
+
+// Refit only the placements under a moved transform or with a changed local
+// box. False when a log no longer covers the span since the last pick.
+bool PickSystem::refitChanged(const BoundsSystem &bounds, const TransformSystem &ts) const {
+  std::vector<std::pair<std::size_t, std::size_t>> moved;
+  if (!ts.movedNodes().since(cachedTransformRev_, [&](const X3DNode *n) {
+        if (const auto it = movedBy_.find(n); it != movedBy_.end())
+          moved.insert(moved.end(), it->second.begin(), it->second.end());
+      }))
+    return false;
+  std::vector<std::size_t> resized;
+  if (!bounds.changedBounds().since(cachedBoundsRev_, [&](const X3DNode *n) {
+        if (const auto it = placementsOf_.find(n); it != placementsOf_.end())
+          resized.insert(resized.end(), it->second.begin(), it->second.end());
+      }))
+    return false;
+  std::sort(moved.begin(), moved.end());
+  std::size_t done = 0;
+  for (const auto &[first, last] : moved) {
+    if (last <= done) continue; // nested in, or repeating, an earlier range
+    refitWorld(bounds, true, ts, std::max(first, done), last);
+    done = last;
+  }
+  for (const std::size_t i : resized)
+    statics_[i].aabb = refitBox(bounds.localBounds(statics_[i].node), statics_[i].worldM);
+  return true;
 }
 
 void PickSystem::refitAabbs(const BoundsSystem &bounds) const {

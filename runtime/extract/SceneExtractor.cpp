@@ -466,6 +466,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     }
   }
   liveIds_.clear();
+  ++liveEpoch_;
   if (!snapped_) liveIds_.reserve(delta.added.size());
   // Each placement is announced once even if two walk branches reach its path.
   std::erase_if(delta.added, [&](RenderItemId id) { return !liveIds_.insert(id).second; });

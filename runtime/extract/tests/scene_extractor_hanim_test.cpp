@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -721,4 +722,91 @@ TEST_CASE("delta oracle: skeletal Site motion publishes the dependent skin pose"
   REQUIRE(oracle.fullSnapshot().added.size() == 1);
   CHECK(mirror.positions == oracle.deformedMesh(0).positions);
   CHECK(mirror.positions.front().y == doctest::Approx(3));
+}
+
+// visiblePlacements bounds a skin from per-joint bind boxes instead of skinning
+// it. Every deformed vertex has to stay inside, whatever the pose, weights and
+// bindings are.
+TEST_CASE("HAnim visibility never culls a deformed vertex") {
+  auto coord = createX3DNode("Coordinate");
+  set(coord, "point", std::vector<SFVec3f>{{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {5,0,0}});
+  auto geom = createX3DNode("IndexedFaceSet");
+  set(geom, "coord", std::shared_ptr<X3DNode>(coord));
+  set(geom, "coordIndex", std::vector<int>{0,1,2,-1, 0,2,3,-1, 1,4,2,-1});
+  auto skin = createX3DNode("Shape");
+  set(skin, "geometry", std::shared_ptr<X3DNode>(geom));
+  const auto displacer = [](int index, SFVec3f offset) {
+    auto node = createX3DNode("HAnimDisplacer");
+    set(node, "coordIndex", std::vector<int>{index});
+    set(node, "displacements", std::vector<SFVec3f>{offset});
+    return node;
+  };
+  auto morph = displacer(0, {-2, 0, 1});
+  auto unweightedMorph = displacer(4, {3, 1, 0});
+  auto bulge = displacer(2, {0, 2, -1});
+  auto child = createX3DNode("HAnimJoint");
+  set(child, "center", SFVec3f{1, 0, 0});
+  set(child, "skinCoordIndex", std::vector<int>{1, 2});
+  set(child, "skinCoordWeight", std::vector<float>{1.0f, 0.5f});
+  set(child, "displacers", std::vector<std::shared_ptr<X3DNode>>{bulge});
+  auto root = createX3DNode("HAnimJoint");
+  set(root, "skinCoordIndex", std::vector<int>{0, 2, 3}); // point 4 follows no joint
+  set(root, "skinCoordWeight", std::vector<float>{1.0f, 0.5f, 1.0f});
+  set(root, "children", std::vector<std::shared_ptr<X3DNode>>{child});
+  auto humanoid = createX3DNode("HAnimHumanoid");
+  set(humanoid, "skinCoord", std::shared_ptr<X3DNode>(coord));
+  set(humanoid, "skin", std::vector<std::shared_ptr<X3DNode>>{skin});
+  set(humanoid, "skeleton", std::vector<std::shared_ptr<X3DNode>>{root});
+  set(humanoid, "joints", std::vector<std::shared_ptr<X3DNode>>{root, child});
+  set(humanoid, "displacers", std::vector<std::shared_ptr<X3DNode>>{morph, unweightedMorph});
+  Scene scene;
+  scene.addRootNode(humanoid);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.buildFrom(scene);
+  SceneExtractor extractor(ctx, scene);
+  const auto first = extractor.fullSnapshot();
+  REQUIRE(first.added.size() == 1);
+  const auto id = first.added[0];
+
+  // An orthographic cube of half-size `half` around `p`.
+  const auto around = [](const SFVec3f &p, float half) {
+    ViewVolume view;
+    view.depth = ClipDepth::MinusOneToOne;
+    view.worldToClip = Mat4::identity();
+    view.worldToClip.m[0] = view.worldToClip.m[5] = view.worldToClip.m[10] = 1.0f / half;
+    view.worldToClip.m[12] = -p.x / half;
+    view.worldToClip.m[13] = -p.y / half;
+    view.worldToClip.m[14] = -p.z / half;
+    return view;
+  };
+  const auto seen = [&](const ViewVolume &view) {
+    std::vector<std::uint16_t> masks(extractor.itemCount());
+    extractor.visiblePlacements(std::span(&view, 1), masks);
+    return masks[id] == 1;
+  };
+  const auto write = [&](const std::shared_ptr<X3DNode> &node, const char *field, std::any value) {
+    REQUIRE(ctx.writeField(node.get(), field, std::move(value)) == FieldWriteResult::Ok);
+  };
+  double now = 0;
+  for (int step = 0; step < 24; ++step) {
+    const float t = static_cast<float>(step);
+    write(root, "rotation", SFRotation{0, 0, 1, 0.7f * t});
+    write(child, "rotation", SFRotation{1, 0, 0, 0.4f * t});
+    write(child, "translation", SFVec3f{0.3f * t, -0.2f * t, 0});
+    write(morph, "weight", std::sin(t) * 2);
+    write(unweightedMorph, "weight", std::cos(t) * 2);
+    write(bulge, "weight", std::sin(2 * t) * 3);
+    if (step == 8) write(child, "skinCoordWeight", std::vector<float>{0.25f, 1.0f});
+    if (step == 16)
+      write(coord, "point", std::vector<SFVec3f>{{-4,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {9,0,0}});
+    ctx.tick(now += 1);
+    // Both before and after the delta publishes the new pose.
+    for (int published = 0; published < 2; ++published) {
+      if (published) extractor.delta();
+      for (const auto &p : extractor.deformedMesh(id).positions)
+        CHECK(seen(around(p, 0.001f)));
+    }
+    CHECK_FALSE(seen(around({500, 500, 500}, 1)));
+  }
 }

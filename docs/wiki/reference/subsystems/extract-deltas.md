@@ -53,11 +53,12 @@ Selection deltas are decided in
 ## View-dependent placements
 
 - `delta()` checks recorded LOD selections in each placement's current world
-  frame, including selections whose branch emits no mesh. When every selector
-  is an LOD under ordinary Groups or Transforms, the extractor reuses inverse
-  placement matrices across viewer motion. It still reads the current eye,
-  ranges, centers and children. Transform edits invalidate the matrices.
-  Nested selectors and view-dependent ancestors use the full path calculation.
+  frame, including selections whose branch emits no mesh. For each LOD under
+  ordinary Groups or Transforms, the extractor reuses its inverse placement
+  matrix across viewer motion. It still reads the current eye, ranges, centers
+  and children. Transform edits invalidate the matrices. Switches, nested
+  selectors and view-dependent ancestors use the full path calculation, without
+  costing the other LODs their cached matrices.
 - Switch and LOD selection changes re-walk only the switched placements'
   subtrees, retaining path IDs and immutable mesh caches. A scene with lights,
   LocalFogs, RenderedTextures, ClipPlanes, layout nodes, H-Anim nodes or DIS
@@ -270,6 +271,10 @@ branch that has no emitted item or reverse item dependency yet.
   and packed placements: distance from the placement’s world-space origin to the selected
   eye is strictly greater than positive `Viewpoint.farDistance`, or, if that
   is not positive, positive `NavigationInfo.visibilityLimit`.
+- A head-motion delta retests only the placements the eye has travelled far
+  enough to carry across the limit (each is queued by its distance from it),
+  plus moved and view-dependent ones. A changed limit or placement set retests
+  all of them.
 - Nonpositive effective limits leave the hint false; equality is false.
 - This is neither a bounds test nor a frustum/occlusion guarantee.
 - Geometry is still emitted and hosts may ignore it.
