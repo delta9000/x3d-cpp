@@ -33,6 +33,7 @@ export class X3DWebGPUView {
     this.frameGroups = new WeakMap(); this.bgGroups = new WeakMap(); this.staging = new WeakMap();
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
       texLayout: shared.texLayout, layout: shared.layout, pipelines: shared.pipelines });
+    this.texCache = new Map();
     this.white = this._uploadTexture({ width: 1, height: 1, rgba: new Uint8Array([255, 255, 255, 255]) }, false);
     this.solidDash = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(this.solidDash, 0, new Float32Array([1, 1, 0, 0]));
@@ -40,12 +41,14 @@ export class X3DWebGPUView {
     this.emptyDepth = device.createTexture({ size: [1, 1], format: 'depth32float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.lightPool = [];
     this.environmentLights = []; this.envImages = new Map(); this.frameResources = [];
+    this.irradiance = new Map();
     this.pending = new Set(); this.decoded = new Map();
     this.projectors = []; this.projectorAtlas = this.white;
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
     this.meshes = new Map(); this.items = new Map(); this.particleMeshes = [];
     this.attached = new Map();
+    this.slotsByPass = new Map(); this.freeSlots = []; this.slotCount = 0;
     this.inverseModel = new Float32Array(16);
     this.itemCap = 0; this._ensureItemBuffer(64);
   }
@@ -67,9 +70,9 @@ export class X3DWebGPUView {
         placements.forEach((p, k) => {
           const key = `${it.id}:${k}`;
           let c = placed.get(key);
-          if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model) });
+          if (!c || c.model !== it.model) placed.set(key, c = { model: it.model, matrix: mul(p, it.model), slotKey: c?.slotKey ?? {} });
           if (this.fitShadows && !it.splats) it.mesh.positions ??= view.browser.itemMesh(it.id, true).positions;
-          out.push({ ...it, model: c.matrix, sourceBrowser: view.browser, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
+          out.push({ ...it, slotKey: c.slotKey, model: c.matrix, sourceBrowser: view.browser, lights, localFog: -1, projectorMask: 0, layer, envStart: 0, envCount: 0 });
         });
       }
     }
@@ -116,13 +119,16 @@ export class X3DWebGPUView {
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
     for (const b of this.lightPool) b.destroy();
     for (const r of [...this.envImages.values(), ...this.frameResources]) r.destroy();
-    if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
+    this.envCache?.buffer.destroy();
+    if (this.specularCache?.owned) this.specularCache.atlas.destroy();
+    for (const { sh } of this.irradiance.values()) sh.destroy();
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
-    for (const L of [...this.layers, ...this.rendered]) if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy();
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams]) b.destroy();
     for (const it of this.items.values()) this._releaseTextures(it.tex);
     this.untextured?.texBuffer.destroy();
+    for (const rec of this.texCache.values()) rec.texture.destroy();
+    this.texCache.clear();
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); }
     this.meshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
@@ -272,9 +278,9 @@ export class X3DWebGPUView {
       const mip = t.mipmaps && [3, 4, 6, 7].includes(t.min);
       if (t.volume) {
         const sl = t.volume.slices;
-        if (!sl || !sl.some(x => x && !x.rgba && x.urls.length)) { entry.texViews[k] = this._uploadVolume(t.volume); return; }
+        if (!sl || !sl.some(x => x && !x.rgba && x.urls.length)) { entry.texViews[k] = this._sharedVolume(t.volume); return; }
         const p = Promise.all(sl.map(x => x && !x.rgba && x.urls.length ? this._decodeURL(x.urls, x.base) : x)).then(imgs => {
-          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._uploadVolume({ ...t.volume, slices: imgs }); write(); }
+          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._sharedVolume({ ...t.volume, slices: imgs }); write(); }
         }).finally(() => this.pending.delete(p));
         this.pending.add(p);
         return;
@@ -282,17 +288,17 @@ export class X3DWebGPUView {
       if (t.faces) {
         this._whenCubeFaces(t.faces, faces => {
           if (this.destroyed || entry.released) return;
-          entry.texViews[k] = this._uploadCube(faces);
+          entry.texViews[k] = this._sharedCube(faces);
           if (entry.texGroup) write();
         });
         return;
       }
-      if (t.rgba && t.width && t.height) entry.texViews[k] = this._uploadTexture(t, mip);
+      if (t.rgba && t.width && t.height) entry.texViews[k] = this._shared2D(t, mip);
       else if ((t.source === C.X3D_TEXTURE_URL || t.source === C.X3D_TEXTURE_CUBE) && t.urls.length) {
         const cube = t.source === C.X3D_TEXTURE_CUBE;
         this._whenDecoded(this._decodeURL(t.urls, t.base, cube ? { cube, generation: t.refresh } : undefined), img => {
           if (!img || this.destroyed || entry.released) return;
-          entry.texViews[k] = cube ? this._uploadImageCube(img) : this._uploadTexture(img, mip);
+          entry.texViews[k] = cube ? this._sharedImageCube(img) : this._shared2D(img, mip);
           if (cube) entry.imageCube = true;
           if (isStage(k) && img.alpha) entry.alpha = true;
           if (entry.texGroup) write();
@@ -306,10 +312,12 @@ export class X3DWebGPUView {
   _releaseTextures(entry) {
     if (entry === this.untextured) return;        // owned by the view
     if (entry.gpu) for (const g of entry.gpu) g.destroy();
+    this._releaseTexture(entry.atlas);
+    entry.atlas = null;
     entry.released = true;
     if (!entry.texBuffer) return;                 // splat and volume items own no material textures
     entry.texBuffer.destroy();
-    for (const t of entry.texViews) if (t !== this.white) t.destroy();
+    for (const t of entry.texViews) this._releaseTexture(t);
   }
   /** Resolves when every texture image started so far has been decoded. */
   async texturesReady() { while (this.pending.size) await Promise.all([...this.pending]); }
@@ -335,8 +343,13 @@ export class X3DWebGPUView {
     this.hostCamera = { view, hostProjection: projection, ortho: projection[15] !== 0 };
   }
 
+  _clipPlanes(info) {
+    return { clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) };
+  }
+
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
+    this._sweepTextures();   // what an earlier sync released and no frame has taken back
     const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE);
     if (d.lights || full) {
       this.lights = br.lights();
@@ -350,15 +363,22 @@ export class X3DWebGPUView {
       const it = this.items.get(id);
       if (it && !changedMeshes.has(id)) it.mesh = this._mesh(id, it.mesh);
     }
-    if (d.lights) for (const [id, it] of this.items) if (!it.splats) touched.add(id);
-    // A moved mesh keeps its mesh, material and textures: re-read only its placement.
+    // A light change moves no mesh, material or texture: re-read which lights reach each item.
+    if (d.lights) for (const [id, it] of this.items) {
+      if (it.splats || touched.has(id)) continue;
+      it.lights = this._itemLights(id);
+      if (this.fitShadows && !it.particles && !it.volume) it.mesh.positions ??= br.itemMesh(id, true).positions;
+    }
+    // A moved item keeps them too: re-read its placement, and its world clip planes.
     for (const id of d.transform) {
       const it = this.items.get(id);
       if (touched.has(id)) continue;
-      if (it?.splats) { it.model = br.itemTransform(id); continue; }
-      if (!it || it.volume || it.clipCount) { touched.add(id); continue; }
+      if (!it) { touched.add(id); continue; }
       it.model = br.itemTransform(id);
-      it.clip = br.itemInfo(id).clip;
+      if (it.splats || it.volume) continue;
+      const info = br.itemInfo(id);
+      it.clip = info.clip;
+      if (it.clipCount) Object.assign(it, this._clipPlanes(info));
     }
     for (const id of touched) {
       const info = br.itemInfo(id);
@@ -382,7 +402,7 @@ export class X3DWebGPUView {
       this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
         tex: this._itemTextures(surface, pointSprite && !mesh.hasNormals ? C.X3D_MATERIAL_UNLIT : m.model),
         lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.render_target, viewport: info.viewport, clip: info.clip,
-        clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) });
+        ...this._clipPlanes(info) });
     }
     if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
     // A morph can publish a new geometry version every tick.
@@ -395,7 +415,7 @@ export class X3DWebGPUView {
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
     // §35 layers: re-read each sync (cameras follow navigation); environments when they change.
     const layers = br.layers(), envChanged = d.background || d.fog || full || layers.length !== this.layers.length;
-    if (envChanged) for (const L of this.layers) { L.dropped = true; if (L.bgAtlas && L.bgAtlas !== this.white) L.bgAtlas.destroy(); }
+    if (envChanged) for (const L of this.layers) { L.dropped = true; this._releaseTexture(L.bgAtlas); }
     this.layers = layers.map((ld, i) => {
       const L = envChanged ? { env: br.environment(i) } : this.layers[i];
       Object.assign(L, { ordinal: ld.ordinal, active: !!ld.active, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });

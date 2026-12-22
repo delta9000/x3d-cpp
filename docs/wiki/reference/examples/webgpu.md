@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: The browser renderer of the render feed, its view options, what it draws as the CPU rasterizer does, and the pixel-model and scene-suite gates that compare it with that reference.
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-16
+updated: 2026-12-22
 related:
   - web.md
   - cpu-raster.md
@@ -67,6 +67,19 @@ opaque triangles round half steps up after shading and any hatch overlay.
 Blended triangles keep their unrounded source colour. For 4× readback,
 `renderToPixels` averages the four stored bytes per channel and rounds half
 steps up.
+
+### Uploads and reuse
+
+`sync()` and `render()` keep GPU resources whose inputs have not changed.
+
+| Resource | Shared or kept while |
+|---|---|
+| Material, cube and 3D textures | Every item with the same pixels and mipmap need samples one reference-counted texture. A rebuild keeps it |
+| Volume voxel atlas | The voxels and tables are unchanged, so a style change uploads only the style tables |
+| Background panorama and projector atlases | Their images are unchanged. Once URL images are decoded a rebuild (an animated Fog or Background) has them at once |
+| EnvironmentLight index buffer, light records, specular atlas and irradiance | The lights and their images are unchanged. A generated cube map redraws them in every frame it is drawn |
+| Item uniforms | Each item keeps its slot (and one per generated cube), so culling and draw order rewrite nothing else |
+| Item meshes, materials, volumes | A light change re-reads only each item's light list; a transform only its placement, clip rectangle and world clip planes |
 
 ### Depth
 

@@ -121,7 +121,100 @@ function ddsCube(bytes, limit) {
   return { width: w, height: h, rgba };
 }
 
+// Two 32-bit lanes over the pixels, computed once per array. Textures with equal
+// keys share one upload; a PixelTexture read again after a sync keeps its texture.
+const contentKeys = new WeakMap();
+export function contentKey(bytes) {
+  let key = contentKeys.get(bytes);
+  if (key !== undefined) return key;
+  const n = bytes.byteLength;
+  const words = bytes.byteOffset % 4 ? new Uint32Array(bytes.slice(0, n & ~3).buffer)
+    : new Uint32Array(bytes.buffer, bytes.byteOffset, n >>> 2);
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    a = Math.imul(a ^ w, 0x01000193);
+    b = Math.imul(b ^ w, 0x85ebca6b);
+    b = b << 13 | b >>> 19;
+  }
+  for (let i = n & ~3; i < n; i++) a = Math.imul(a ^ bytes[i], 0x01000193);
+  contentKeys.set(bytes, key = `${n}:${a >>> 0}:${b >>> 0}`);
+  return key;
+}
+const imageKey = im => im && im.rgba && im.width && im.height ? `${im.width}x${im.height}:${contentKey(im.rgba)}` : '-';
+
 export const textureMethods = {
+  // Reference-counted uploads shared by everything that samples the same source.
+  // A texture whose last user let go lives until _sweepTextures() (end of a frame,
+  // start of a sync), so a rebuild reuses it.
+  _cachedTexture(key, upload) {
+    let rec = this.texCache.get(key);
+    if (!rec) {
+      const texture = upload();
+      if (!texture || texture === this.white) return this.white;
+      texture.cacheKey = key;
+      this.texCache.set(key, rec = { texture, refs: 0 });
+    }
+    rec.refs++;
+    return rec.texture;
+  },
+  _releaseTexture(texture) {
+    if (!texture || texture === this.white) return;
+    const rec = this.texCache.get(texture.cacheKey);
+    if (rec) rec.refs--;
+  },
+  _sweepTextures() {
+    for (const [key, rec] of this.texCache) if (rec.refs <= 0) {
+      rec.texture.destroy();
+      this.texCache.delete(key);
+    }
+  },
+  _shared2D(img, mipmaps) {
+    return this._cachedTexture(`2d:${+mipmaps}:${imageKey(img)}`, () => this._uploadTexture(img, mipmaps));
+  },
+  _sharedCube(faces) {
+    return this._cachedTexture(`cube:${faces.map(imageKey)}`, () => this._uploadCube(faces));
+  },
+  _sharedImageCube(img) {
+    const { width, height } = img;
+    return this._cachedTexture(`layers:${img.rgba.map(rgba => imageKey({ width, height, rgba }))}`, () => this._uploadImageCube(img));
+  },
+  _sharedVolume(vol) {
+    const key = vol.slices ? vol.slices.map(imageKey)
+      : vol.rgba ? `${vol.width}x${vol.height}x${vol.depth}:${contentKey(vol.rgba)}` : '-';
+    return this._cachedTexture(`volume:${key}`, () => this._uploadVolume(vol));
+  },
+
+
+  // Images stacked bottom to top into one shared atlas; rows[i] is [row, width, height, 1],
+  // or null for a missing image.
+  _sharedAtlas(images) {
+    const ok = images.map(im => im && im.rgba && im.width && im.height ? im : null);
+    let height = 0;
+    const rows = ok.map(im => {
+      if (!im) return null;
+      height += im.height;
+      return [height - im.height, im.width, im.height, 1];
+    });
+    if (!height) return { texture: this.white, rows };
+    const texture = this._cachedTexture(`atlas:${ok.map(imageKey)}`, () => {
+      const width = Math.max(...ok.map(im => im ? im.width : 1));
+      const t = this.device.createTexture({ size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      ok.forEach((im, i) => {
+        if (im) this.device.queue.writeTexture({ texture: t, origin: [0, rows[i][0]] }, im.rgba.subarray(0, im.width * im.height * 4), { bytesPerRow: im.width * 4 }, [im.width, im.height]);
+      });
+      return t;
+    });
+    return { texture, rows };
+  },
+  // Install the images synchronously once every URL is decoded, so a rebuild
+  // never draws without them. Until then, install what is already there.
+  _whenImages(images, install) {
+    let done = false;
+    this._whenCubeFaces(images, ready => { done = true; install(ready); });
+    if (!done) install(images);
+  },
+
   // RGBA8 rows from the bottom; levels 1.. are the 2 x 2 box averages Texture.hpp builds.
   _uploadTexture(img, mipmaps) {
     const levels = [img.rgba];

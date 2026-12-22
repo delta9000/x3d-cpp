@@ -133,31 +133,13 @@ export const lightingMethods = {
     });
     this.projectors = read.list;
     for (const [id, mask] of read.masks) this.items.get(id).projectorMask = mask;
-    const build = imgs => {
+    this._whenImages(this.projectors.map(P => P.img), imgs => {
       if (gen !== this.projectorGen || this.destroyed) return;
-      const ok = imgs.map(im => im && im.rgba && im.width && im.height ? im : null);
-      if (this.projectorAtlas !== this.white) this.projectorAtlas.destroy();
-      this.projectorAtlas = this.white;
-      this.projectors.forEach(P => { P.region = [0, 1, 1, 0]; });
-      if (ok.some(Boolean)) {
-        const W = Math.max(...ok.map(im => im ? im.width : 1)), H = ok.reduce((h, im) => h + (im ? im.height : 0), 0);
-        const t = this.device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-        let y = 0;
-        ok.forEach((im, i) => {
-          if (!im) return;
-          this.device.queue.writeTexture({ texture: t, origin: [0, y] }, im.rgba, { bytesPerRow: im.width * 4 }, [im.width, im.height]);
-          this.projectors[i].region = [y, im.width, im.height, 1]; y += im.height;
-        });
-        this.projectorAtlas = t;
-      }
-    };
-    const imgs = this.projectors.map(P => P.img);
-    build(imgs);
-    if (imgs.some(im => im && !im.rgba && im.urls.length)) {
-      const p = Promise.all(imgs.map(im => im && !im.rgba && im.urls.length ? this._decodeURL(im.urls, im.base) : im))
-        .then(dec => build(dec)).finally(() => this.pending.delete(p));
-      this.pending.add(p);
-    }
+      const { texture, rows } = this._sharedAtlas(imgs);
+      this._releaseTexture(this.projectorAtlas);
+      this.projectorAtlas = texture;
+      this.projectors.forEach((P, i) => { P.region = rows[i] || [0, 1, 1, 0]; });
+    });
   },
 
   // Store each placement's full list: a light that cannot fit in the

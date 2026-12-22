@@ -1,6 +1,7 @@
 import { C } from '../x3d_c.js';
 import { ENV_BYTES, SH_BYTES } from './layout.js';
 import { SH_BASIS } from './shading.js';
+import { contentKey } from './textures.js';
 
 // Project a bottom-up cube into irradiance / pi, as projectIrradiance does.
 // Each invocation integrates one face column. The second pass sums columns and
@@ -44,6 +45,12 @@ const IRRADIANCE_WGSL = SH_BASIS + /* wgsl */`
 }
 `;
 
+const sameWords = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+// Cube textures with the captures drawn into them: a generated cube keeps its
+// texture objects and rewrites their pixels, which `version` counts.
+const imageState = images => images.flatMap(image => [image, image.version || 0]);
+const sameState = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+
 export const environmentMethods = {
   // The light list and per-placement indices belong to one C feed snapshot.
   // EnvironmentLight field edits can leave the ordinary light delta unchanged.
@@ -53,7 +60,6 @@ export const environmentMethods = {
     // same decoded image supplies any diffuse or specular cube.
     const previous = this.envImages, images = new Map();
     this.envImages = images;
-    this.envIndices?.destroy(); this.envIndices = null;
     this.environmentLights = [];
     b.scoped(a => {
       const out = a.out(); br._check(b.fn.x3d_session_environment_lights(br.session, out));
@@ -74,9 +80,9 @@ export const environmentMethods = {
               if (this.destroyed || images !== this.envImages) return;
               // cubeFacesOf needs all six faces. Texture::sampleCube returns white for a missing specular face.
               if (which === C.X3D_ENVIRONMENT_DIFFUSE && !decoded.every(Boolean)) return;
-              // URL faces are stable until a refresh. Inline pixels belong to this snapshot only.
-              const key = faces.some(f => f?.rgba) ? t
-                : JSON.stringify(faces.map(f => f && [f.base, f.urls, String(f.refresh)]));
+              // URL faces are stable until a refresh, inline pixels while their bytes are.
+              const key = JSON.stringify(faces.map(f => f && (f.rgba ? [f.width, f.height, contentKey(f.rgba)]
+                : [f.base, f.urls, String(f.refresh)])));
               ref.image = images.get(key) || previous.get(key) || this._uploadCubeLayers(decoded);
               if (ref.image) images.set(key, ref.image);
             });
@@ -113,9 +119,16 @@ export const environmentMethods = {
           }
           it.envCount = indices.length - it.envStart;
         }
-        if (indices.length) {
-          this.envIndices = d.createBuffer({ size: indices.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-          d.queue.writeBuffer(this.envIndices, 0, new Uint32Array(indices));
+        // Same list, same buffer: the frame bind groups stay valid.
+        const data = new Uint32Array(indices);
+        if (!sameWords(data, this.envIndexData)) {
+          this.envIndices?.destroy();
+          this.envIndices = null;
+          this.envIndexData = data;
+          if (data.length) {
+            this.envIndices = d.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+            d.queue.writeBuffer(this.envIndices, 0, data);
+          }
         }
       } finally { b.fn.x3d_environment_lights_free(lights); }
     });
@@ -138,7 +151,7 @@ export const environmentMethods = {
     }
     const { project, convolve } = this.shared.irradiance;
     const columns = this._envBuffer(6 * image.width * SH_BYTES, GPUBufferUsage.STORAGE);
-    const sh = this._envBuffer(SH_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
+    const sh = d.createBuffer({ size: SH_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const faces = this._envBuffer(6 * 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     d.queue.writeBuffer(faces, 0, new Uint32Array(image.faces.flat()));
     const dispatch = (pipeline, entries, x, y) => {
@@ -156,40 +169,56 @@ export const environmentMethods = {
 
   // Every scoped light can have a different specular map. Pack their six-layer
   // images in strips so the shader uses one texture binding for the whole list.
+  // The atlas is kept until one of its images changes.
   _specularRegions(encoder, images) {
+    const state = imageState(images);
+    if (this.specularCache && sameState(state, this.specularCache.state)) return this.specularCache;
     const d = this.device, regions = new Map();
-    this.specularAtlas = null;
-    if (!images.size) return regions;
-    if (images.size === 1) {
-      const [image] = images;
-      this.specularAtlas = image;
-      return regions.set(image, [0, 0]);
+    let atlas = null, owned = false;
+    if (images.length === 1) {
+      atlas = images[0];
+      regions.set(atlas, [0, 0]);
+    } else if (images.length) {
+      let y = 0, layer = 0, width = 0, height = 0;
+      for (const image of images) {
+        if (y + image.height > d.limits.maxTextureDimension2D) { y = 0; layer += 6; }
+        regions.set(image, [y, layer]);
+        y += image.height;
+        width = Math.max(width, image.width); height = Math.max(height, y);
+      }
+      atlas = d.createTexture({ size: [width, height, layer + 6], format: 'rgba8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      owned = true;
+      for (const [image, [row, firstLayer]] of regions)
+        encoder.copyTextureToTexture({ texture: image }, { texture: atlas, origin: [0, row, firstLayer] },
+          [image.width, image.height, 6]);
     }
-    let y = 0, layer = 0, width = 0, height = 0;
-    for (const image of images) {
-      if (y + image.height > d.limits.maxTextureDimension2D) { y = 0; layer += 6; }
-      regions.set(image, [y, layer]);
-      y += image.height;
-      width = Math.max(width, image.width); height = Math.max(height, y);
-    }
-    this.specularAtlas = d.createTexture({ size: [width, height, layer + 6], format: 'rgba8unorm',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.frameResources.push(this.specularAtlas);
-    for (const [image, [row, firstLayer]] of regions)
-      encoder.copyTextureToTexture({ texture: image }, { texture: this.specularAtlas, origin: [0, row, firstLayer] },
-        [image.width, image.height, 6]);
-    return regions;
+    // Passes encoded earlier in this frame may still sample the previous atlas.
+    if (this.specularCache?.owned) this.frameResources.push(this.specularCache.atlas);
+    return this.specularCache = { state, regions, atlas, owned };
   },
 
+  // The projection of one diffuse cube, redone only when its pixels change.
+  _irradiance(encoder, image) {
+    let cached = this.irradiance.get(image);
+    if (cached?.version !== (image.version || 0)) {
+      if (cached) this.frameResources.push(cached.sh);
+      this.irradiance.set(image, cached = { version: image.version || 0, sh: this._projectIrradiance(encoder, image) });
+    }
+    return cached.sh;
+  },
+
+  // The light records, specular atlas and irradiance depend on the lights and
+  // their images, not on the camera: a static scene builds them once.
   _prepareEnvironment(encoder) {
     this.envData = null; this.specularAtlas = null;
     if (!this.envIndices) return;
     const lights = this.environmentLights;
     const imageOf = t => t?.image || this.images.get(t?.target);
-    const regions = this._specularRegions(encoder, new Set(lights.map(e => imageOf(e.specular)).filter(Boolean)));
+    const { regions, atlas } = this._specularRegions(encoder, [...new Set(lights.map(e => imageOf(e.specular)).filter(Boolean))]);
+    this.specularAtlas = atlas;
     const data = new ArrayBuffer(lights.length * ENV_BYTES), f = new Float32Array(data), u = new Uint32Array(data);
-    this.envData = this._envBuffer(data.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    const projected = new Map();
+    const diffuse = [];
     lights.forEach((e, i) => {
       const o = i * ENV_BYTES / 4;
       for (let k = 0; k < 3; k++) f.set(e.environment_to_world.slice(k * 4, k * 4 + 3), o + k * 4);
@@ -203,17 +232,32 @@ export const environmentMethods = {
         u[o + 22] = 1; u[o + 23] = e.specular.nearestMask;
         specular.faces.forEach(([, w, h], k) => u.set([w, h], o + 24 + k * 2));
       }
-      const sh = o + 36;
       if (e.sh) {
-        for (let k = 0; k < 9; k++) f.set(e.sh.subarray(k * 3, k * 3 + 3), sh + k * 4);
+        for (let k = 0; k < 9; k++) f.set(e.sh.subarray(k * 3, k * 3 + 3), o + 36 + k * 4);
       } else {
         const img = imageOf(e.diffuse);
-        if (img) {
-          if (!projected.has(img)) projected.set(img, this._projectIrradiance(encoder, img));
-          encoder.copyBufferToBuffer(projected.get(img), 0, this.envData, sh * 4, SH_BYTES);
-        }
+        if (img) diffuse.push({ img, offset: (o + 36) * 4 });
       }
     });
-    this.device.queue.writeBuffer(this.envData, 0, data);
+    const state = [...imageState(diffuse.map(d => d.img)), ...diffuse.map(d => d.offset)];
+    const cached = this.envCache;
+    if (cached && sameWords(u, cached.words) && sameState(state, cached.state)) {
+      this.envData = cached.buffer;
+      return;
+    }
+    // A new buffer: queue writes land before this frame's commands, which may
+    // already read the old one.
+    if (cached) this.frameResources.push(cached.buffer);
+    const buffer = this.device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    this.device.queue.writeBuffer(buffer, 0, data);
+    for (const { img, offset } of diffuse)
+      encoder.copyBufferToBuffer(this._irradiance(encoder, img), 0, buffer, offset, SH_BYTES);
+    const live = new Set(diffuse.map(d => d.img));
+    for (const [image, { sh }] of this.irradiance) if (!live.has(image)) {
+      this.frameResources.push(sh);
+      this.irradiance.delete(image);
+    }
+    this.envData = buffer;
+    this.envCache = { buffer, words: u, state };
   }
 };

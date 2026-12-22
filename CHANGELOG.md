@@ -1426,6 +1426,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `x3d import` of an OBJ, FBX, Collada, PLY, STL, 3DS or USD file without that
   backend names the CMake option that adds it.
 - The Python binding's library load error names `X3D_C_LIBRARY`.
+- The browser WebGPU viewer uploads one texture for all items that draw the
+  same image, and a material change or full sync no longer uploads it again.
+- In the same viewer a Background panorama from URLs draws while a Fog or
+  Background animates; it used to be replaced by white before every frame.
+- In the same viewer a static EnvironmentLight is prepared once, not every
+  frame.
+- In the same viewer an item entering or leaving the view no longer uploads the
+  uniforms of the items drawn after it.
+- In the same viewer a light change no longer re-reads every item's mesh,
+  material and textures, a moved volume or clipped item re-reads only its
+  placement, and volume voxels upload again only when they change.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.
