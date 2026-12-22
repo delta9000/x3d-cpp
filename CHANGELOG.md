@@ -1358,6 +1358,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - Equal geometry in distinct nodes (PROTO instances, Inline copies) shares one
   mesh. 400 instances of a 10,000-vertex IndexedFaceSet went from 1449 MB peak
   and a 1.9 s first snapshot to 144 MB and 0.1 s.
+- PROTO expansion has a cumulative budget for the field data it copies,
+  `ParseLimits::maxClonedFieldBytes` (512 MiB by default).
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.

@@ -41,7 +41,8 @@ struct ParseSession {
   std::size_t depth = 0;
   std::size_t bytes = 0;
   parse_meter::Meter meter{{limits.maxNodes, limits.maxProtoInstances, limits.maxInlineLoads,
-                            limits.maxFieldElements, limits.budget}, {}};
+                            limits.maxFieldElements, limits.maxClonedFieldBytes,
+                            limits.budget}, {}};
   // Raw bytes of every file read in this parse, by path: an Inline or
   // EXTERNPROTO fan-out of one file reads it once and parses each use afresh.
   std::unordered_map<std::string, std::string> files;

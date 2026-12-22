@@ -20,6 +20,7 @@ struct Limits {
   std::size_t maxProtoInstances = 0;
   std::size_t maxInlineLoads = 0;
   std::size_t maxFieldElements = 0;
+  std::size_t maxClonedFieldBytes = 0;
   Budget budget;
 };
 
@@ -30,6 +31,7 @@ struct Counts {
   std::size_t protoInstances = 0; ///< PROTO instances expanded
   std::size_t inlineLoads = 0;    ///< Inline/InlineGeometry loads attempted
   std::size_t fileReads = 0;      ///< distinct files read from disk
+  std::size_t clonedFieldBytes = 0; ///< field data copied by PROTO expansion
 };
 
 struct Meter {
@@ -64,6 +66,16 @@ inline void chargeProtoInstance() {
 /// One Inline or InlineGeometry load attempted.
 inline void chargeInlineLoad() {
   if (auto *m = active()) charge(m->counts.inlineLoads, m->limits.maxInlineLoads, "maxInlineLoads");
+}
+/// PROTO expansion is about to copy `bytes` of MF element or string data.
+inline void chargeClonedFieldBytes(std::size_t bytes) {
+  auto *m = active();
+  if (!m || bytes == 0) return;
+  m->limits.budget.check("parse");
+  if (bytes > m->limits.maxClonedFieldBytes - m->counts.clonedFieldBytes)
+    throw ParseResourceLimitError("parse: maxClonedFieldBytes limit exceeded (" +
+                                  std::to_string(m->limits.maxClonedFieldBytes) + ")");
+  m->counts.clonedFieldBytes += bytes;
 }
 /// A field value of `elements` MF elements or string characters.
 inline void checkFieldElements(std::size_t elements) {
