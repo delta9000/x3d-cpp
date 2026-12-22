@@ -95,6 +95,14 @@ accessors for composed faces. EnvironmentLight preserves each face’s size
 and specular magnification filter. Diffuse projection requires all six faces.
 A missing specular face samples white.
 
+Each device decodes and uploads a material image once. Materials that name
+the same file URLs with the same mip, volume and cube use share the texture,
+as do equal inline pixels. A file is read again only after the node's
+[`refresh_generation`](../c-api/render-feed.md) changes (§9.3.2) or after
+every material holding it is gone, which frees the texture. Entries belong to
+one session. Backgrounds, projectors, EnvironmentLights and volume items
+decode their own images.
+
 For a layer with a shadow-enabled projector and a receiver, frame binding 9
 holds indexed caster triangles in eye space, scaled by the inverse layer
 diagonal. Blended shapes and casters outside the projector’s scope contribute
@@ -141,21 +149,44 @@ pipelines, bindings and draw calls.
    target uses room-wide eye indices. Query a separate set of caster masks
    for each shadowed PointLight and SpotLight.
 
-Retained drawing then makes no session calls. Each target groups a range of
+Drawing kept surfaces then makes no session calls (see
+[mixed drawing](#mixed-drawing) for the rest). Each target groups a range of
 room eyes at one size. Targets can differ in size. `cave::frame` points the
 headlight along the tracked head's forward vector, transformed into each
 eye's view space. This keeps the light level when looking at the floor
 with the head upright.
 
-`src/cave/cache.rs` keeps the layer's surfaces across frames. Placements have
+`src/cave/cache.rs` keeps the first layer's surfaces across frames. Placements have
 slots in a shared matrix table and transform updates scatter into it with one
 compute dispatch. The cache groups opaque meshes by pipeline, material,
 viewport and clip. For each batch of up to 16 eyes it walks the instance
 runs once, appends each placement's slot to the eyes in its mask and uploads
 the packed lists together. Each eye issues one draw per visible mesh in a
-group. Shadow-enabled texture projectors, generated cube maps,
-RenderedTexture, volumes, splats, particles, more than one layer or any
-other render target still use the full renderer for every eye.
+group.
+
+### Mixed drawing
+
+What the cache cannot keep, the full renderer draws in the same eye, over the
+kept surfaces and against their depth, in the order it would use alone:
+
+| Content | Drawn | Cost per eye |
+|---|---|---|
+| Particle systems | Merged with the first layer's surfaces, opaque ones after the kept opaque groups and blended ones at their distance | Mesh read, item and texture bindings |
+| Surfaces sampling a RenderedTexture or GeneratedCubeMapTexture | As above | Item and texture bindings |
+| Volumes, Gaussian splats | After the surfaces | Snapshot renderer |
+| Later layers of a LayerSet | After the first layer, each with its own depth clear and background | Snapshot renderer |
+| RenderedTexture and generated cube passes | Once per room frame and target, before the first eye | Snapshot renderer |
+
+Particles and capture consumers cast the same shadows as in the full
+renderer; with any present, a shadowed target redraws its maps for each eye.
+Live drawing of volumes, splats or later layers keeps its surfaces in a byte
+target, copies them to a float one for these passes and encodes the result,
+so it needs the float targets of exact mode. Live blended particles and
+capture consumers premultiply in the shader like kept surfaces.
+
+The whole scene still uses the full renderer for every eye when a texture
+projector casts shadows, when an EnvironmentLight samples a generated cube
+map, or when the first layer is not the active one.
 
 Both modes draw [shadow maps](../../explanation/decisions/0113-reference-shadow-maps.md)
 from the retained placements after applying transform updates. A caster
@@ -188,9 +219,12 @@ For a `lights_changed` delta, `cave::apply_delta` calls `Lights::refresh`.
 It updates light descriptors and checks each placement's scoped indices.
 A ROUTE to `PointLight.intensity` keeps the cache. Changes to light count
 or membership repack the lights and rebuild the caches. A background edit
-refreshes the layer environment and rebuilds bindings. These changes reuse
-the imported geometry. The [embedding contract](#drawing-into-host-targets)
-describes when `cave::frame` takes a replacement snapshot.
+refreshes each layer environment and rebuilds bindings. A fog edit rereads
+the global and LocalFog values and rewrites the fog words of each placement
+in place, keeping every binding. Instanced placements share one item buffer,
+so their fog change is one write. These changes reuse the imported geometry.
+The [embedding contract](#drawing-into-host-targets) describes when
+`cave::frame` takes a replacement snapshot.
 
 Live drawing keeps the capture entry points for triangles with
 EnvironmentLight, image cube textures, back materials or hatching. Lines and
@@ -219,12 +253,12 @@ multiple devices, use the same operations separately.
 | Group eyes | Keep a `material::Captures` per scene and one `cave::Target { size, format, eyes, cache }` per range of room eyes of the same size. Use `Cache::new(g, &scene, &images, mode, size, format)`. |
 | Advance | After each new tick take one `x3d_session_delta` and wrap it as above. Call `cave::apply_delta(g, &mut scene, &mut targets, &images, &delta, mode)` once per device, before the next tick. |
 | Query visibility | Call `cave::Visibility::query(&scene, &eyes, targets)` once with any current replica and an iterator over references to **all** devices' targets. Share this frame's result across the room. It includes positional shadow casters. |
-| Draw retained eyes | For `Some(cache)`, call `cache.draw_into(g, &scene, index, &eyes[index], &visibility, &mut times, color, depth)`. Use the room index, starting at zero. |
+| Draw retained eyes | For `Some(cache)`, call `cache.draw_into(g, &scene, index, &eyes[index], &visibility, &mut times, color, depth)`. Use the room index, starting at zero. With [mixed drawing](#mixed-drawing) (`cache.needs_scene()`) this may query the session. |
 | Draw other eyes | For `None`, call `scene.draw_into(g, &eyes[index], &mut images, &mut times, color, depth)`. This runs the full renderer with the host camera on the active layer. |
 
 `Apply::Applied` and `Apply::BackgroundRefreshed` are ready to draw. On
-`Apply::SnapshotRequired` (truncation, fog change, multiple or inactive
-layers, layer selection or viewport change), take one full snapshot at the
+`Apply::SnapshotRequired` (truncation, or a change to the layer count,
+order, active layer or viewports), take one full snapshot at the
 current time and replace all scenes and targets **without another tick**.
 On an error discard all replicas together. A missing cache alone needs no
 new snapshot. Continue to apply deltas even while drawing in full.
@@ -232,7 +266,8 @@ new snapshot. Continue to apply deltas even while drawing in full.
 The session, snapshots, deltas, visibility queries and full draws stay on
 the feed thread. For scoped recording on separate devices, pass
 `cave::Retained::from(&scene)` to `Cache::draw_into` in place of `&scene`.
-This borrows only the items, layer and lights. Join all workers before
+This borrows only the items, layer and lights, so it cannot draw a cache that
+`needs_scene()`: draw those on the feed thread. Join all workers before
 advancing again. A fresh visibility query each frame also tells the cache
 when to redraw shared shadow maps.
 
@@ -337,11 +372,18 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs nine CAVE tests, including `draw_into_host_targets`
+The task also runs eleven CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
-a sky edit, a fog edit and a switch to full rendering with a volume.
+a sky edit, a fog edit that must keep the cache and a volume, which one
+device draws over its kept surfaces and the other with the full renderer.
+`mixed_cave_views` draws `tests/overlay.x3d`, with particles, a volume,
+splats, a RenderedTexture, a generated cube map, two layers and a shadowed
+SpotLight, and compares retained eyes with the full renderer: equal bytes in
+exact mode, the live bound in live mode.
+`shared_images` checks that three shapes with one image hold one texture
+through material edits and that dropping the scene frees it.
 `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `shadowed_cave_views` compares all twelve eyes of `tests/shadows.x3d`

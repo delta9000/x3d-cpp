@@ -6,6 +6,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ## [Unreleased]
 
+### Fixed
+
+- Native wgpu host: a fog edit and a scene with more than one layer no longer
+  reload the whole scene on every frame. `cave::apply_delta` updates fog and
+  each layer in place; `Apply::SnapshotRequired` now means a truncated delta
+  or a changed layer set.
+- Native wgpu host: a particle system, volume, Gaussian splat,
+  RenderedTexture, generated cube map or second layer no longer turns retained
+  drawing off for the whole scene. The full renderer draws those parts over
+  the kept surfaces. `Cache::draw_into` takes `impl cave::Source` (`&Scene` or
+  `Retained`); a `Retained` cannot draw a cache that `needs_scene()`.
+- Native wgpu host: materials that name one image share one GPU texture, and
+  a material edit no longer decodes its image files again.
+
 ### Added
 
 - `RenderDelta::replacement` and `x3d_render_changes.replacement` (C ABI minor 1)

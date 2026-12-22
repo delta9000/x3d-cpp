@@ -1,0 +1,17 @@
+<X3D profile="Full" version="4.0"><Scene>
+  <!-- Three shapes USE one image while a material animates. -->
+  <Viewpoint position="0 0 6"/>
+  <Transform translation="-2 0 0"><Shape>
+    <Appearance><Material DEF="Glow"/><ImageTexture DEF="Image" url='"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAIUlEQVR4nGOQizrxH4SfndAAY3Q+A0EFuCRgfMIKBoEbAKQlooHMMJXIAAAAAElFTkSuQmCC"'/></Appearance>
+    <Box/>
+  </Shape></Transform>
+  <Shape><Appearance><Material/><ImageTexture USE="Image"/></Appearance><Box/></Shape>
+  <Transform translation="2 0 0"><Shape>
+    <Appearance><Material/><ImageTexture USE="Image"/></Appearance>
+    <Box/>
+  </Shape></Transform>
+  <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+  <ColorInterpolator DEF="Colors" key="0 1" keyValue="1 0 0, 0 0 1"/>
+  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Colors" toField="set_fraction"/>
+  <ROUTE fromNode="Colors" fromField="value_changed" toNode="Glow" toField="emissiveColor"/>
+</Scene></X3D>

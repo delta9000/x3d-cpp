@@ -1,12 +1,16 @@
-// Persistent single-layer surface pass for the twelve CAVE views.
+// Persistent surface pass of the first layer for the twelve CAVE views.
 //
 // Exact mode reproduces the snapshot renderer pixel for pixel: capture entry
 // points, float intermediates and rounding before every blend. Live mode draws
 // eligible triangles with the browser's vs and fs from vertex buffers and
 // blends straight into an 8-bit target.
+//
+// What cannot be kept is drawn by the full renderer over the kept surfaces,
+// sharing their depth: particles and consumers of captured images join the
+// back-to-front list, volumes and splats follow it, then the later layers.
 #[cfg(test)]
 use super::SIDE;
-use super::{Eye, Retained, Times, Visibility, cpu};
+use super::{Eye, Retained, Source, Times, Visibility, cpu};
 use crate::{
     camera::*,
     feed::*,
@@ -14,12 +18,16 @@ use crate::{
     gpu::*,
     lighting::Illumination,
     material::Captures,
-    render::{Draw, SKY, item_data},
+    mesh::Mesh,
+    render::{Draw, FOG_WORD, SKY, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use glam::Mat4;
-use std::{collections::HashMap, ops::Range};
+use std::{
+    collections::{BTreeSet, HashMap},
+    ops::Range,
+};
 use wgpu::{
     BindGroup, BindingResource, Buffer, BufferUsages as Usage, IndexFormat, RenderPass,
     RenderPassDescriptor, RenderPipeline, TextureFormat, TextureView,
@@ -80,13 +88,8 @@ struct Updates {
     data: Vec<Update>,
 }
 impl Updates {
-    fn new(g: &Gpu, items: &[Item]) -> Self {
-        let n = items.len().next_power_of_two();
-        let mut initial = vec![[[0.; 16]; 2]; n];
-        for (dst, it) in initial.iter_mut().zip(items) {
-            *dst = matrices(it);
-        }
-        let table = g.storage(&initial);
+    fn new(g: &Gpu, n: usize) -> Self {
+        let table = g.writable((n * size_of::<Matrices>()) as u64, Usage::STORAGE);
         let upload = g.writable((n * size_of::<Update>()) as u64, Usage::STORAGE);
         let pipeline = g.compute("scatter", "scatter");
         let group = g.group(
@@ -117,6 +120,19 @@ impl Updates {
     }
 }
 
+// Items are ordered by ID.
+fn find(items: &[Item], id: u32) -> usize {
+    match items.get(id as usize) {
+        Some(it) if it.id == id => id as usize,
+        _ => items.binary_search_by_key(&id, |it| it.id).unwrap(),
+    }
+}
+
+pub(super) fn capture_targets(s: &Scene) -> Vec<u64> {
+    let rendered = s.rendered.iter().map(|t| t.target);
+    rendered.chain(s.cubes.iter().map(|c| c.target)).collect()
+}
+
 thread_local! { static WRITES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 pub(super) fn writes() -> u64 {
     WRITES.get()
@@ -128,6 +144,18 @@ fn write_buffer(g: &Gpu, buffer: &Buffer, offset: u64, bytes: &[u8]) {
 
 // Item without its two matrices, plus the aligned slot header.
 const STRIDE_BYTES: u64 = ITEM_BYTES as u64 - 112;
+
+// A surface of the first layer that is rebuilt for every eye.
+struct Extra {
+    frame: usize,
+    pipeline: RenderPipeline,
+    primitive: BindGroup,
+}
+#[derive(Clone, Copy)]
+enum Blended {
+    Kept(usize),
+    Extra(usize),
+}
 
 // One mesh within a group sharing pipeline, material, viewport and clip.
 // Keep the ID and slot together so selection never walks the GPU handles.
@@ -190,6 +218,8 @@ pub struct Cache {
     format: TextureFormat,
     updates: Updates,
     items: Buffer,
+    // What `items` holds, so a change to every item is one buffer write.
+    mirror: Vec<u8>,
     slots: Buffer,
     instances: BindGroup,
     runs: Vec<Run>,
@@ -206,7 +236,18 @@ pub struct Cache {
     quantize: Option<Quantize>,
     placements: Vec<Placement>,
     indices: HashMap<u32, usize>,
-    transparent: Vec<(usize, f32)>,
+    // Eye distance and scene index order the transparent surfaces.
+    transparent: Vec<(f32, usize, Blended)>,
+    // Items the full renderer draws: surfaces merged by distance, and volumes
+    // and splats drawn after all surfaces.
+    dynamic: BTreeSet<u32>,
+    overlaid: BTreeSet<u32>,
+    later_layers: bool,
+    captures: bool,
+    captured: Captures,
+    // Live drawing needs a float target under the full renderer's passes.
+    live_color: Option<TextureView>,
+    float_color: Option<TextureView>,
     plain: BindGroup,
     output: TextureFormat,
     color: Option<TextureView>,
@@ -235,7 +276,7 @@ impl Cache {
             "exact mode needs blendable float targets"
         );
         let format = if mode == Mode::Live { output } else { TARGET };
-        let [layer] = s.layers.as_slice() else {
+        let Some(layer) = s.layers.first() else {
             return Ok(None);
         };
         let r = Rect::full(width, height);
@@ -243,9 +284,18 @@ impl Cache {
             r.valid() && width.max(height) <= g.device.limits().max_texture_dimension_2d,
             "invalid cache extent"
         );
+        // The full passes need float targets, and an EnvironmentLight would
+        // need its captured cube before this cache packs it.
+        let later_layers = s.layers.len() > 1;
+        let captured_light = capture_targets(s).iter().any(|&target| {
+            s.layers
+                .iter()
+                .any(|l| s.lights.uses(target, l.data.ordinal))
+        });
         if layer.data.active == 0
             || !s.lights.retainable()
-            || s.has_captures
+            || captured_light
+            || (later_layers && !g.device.features().contains(Gpu::FEATURES))
             || !r.region(layer.data.viewport, false).valid()
         {
             return Ok(None);
@@ -293,7 +343,7 @@ impl Cache {
         if capacity * STRIDE_BYTES > g.device.limits().max_storage_buffer_binding_size as u64 {
             return Ok(None);
         }
-        let updates = Updates::new(g, &s.items);
+        let updates = Updates::new(g, capacity as usize);
         let items = g.writable(capacity * STRIDE_BYTES, Usage::STORAGE);
         // One u32 per visible instance, at most one per eye in a mask.
         let slots = g.writable(capacity * 16 * 4, Usage::STORAGE);
@@ -312,6 +362,7 @@ impl Cache {
             format,
             updates,
             items,
+            mirror: vec![0; (capacity * STRIDE_BYTES) as usize],
             slots,
             instances,
             runs: Vec::new(),
@@ -329,6 +380,13 @@ impl Cache {
             placements: Vec::with_capacity(s.items.len()),
             indices: HashMap::with_capacity(s.items.len()),
             transparent: Vec::with_capacity(s.items.len()),
+            dynamic: BTreeSet::new(),
+            overlaid: BTreeSet::new(),
+            later_layers,
+            captures: !capture_targets(s).is_empty(),
+            captured: images.clone(),
+            live_color: None,
+            float_color: None,
             plain: crate::material::Material::default().group(g, images),
             color,
             outputs: None,
@@ -340,17 +398,30 @@ impl Cache {
                 return Ok(None);
             }
         }
+        // One write for the whole table. Later moves go through the scatter.
+        let mut table = vec![[[0.; 16]; 2]; capacity as usize];
+        for p in &cache.placements {
+            table[p.slot as usize] = matrices(&s.items[find(&s.items, p.id)]);
+        }
+        write_buffer(g, &cache.updates.table, 0, bytemuck::cast_slice(&table));
         Ok(Some(cache))
     }
 
     pub fn remove(&mut self, id: u32) {
-        if let Some(i) = self.indices.remove(&id) {
+        self.dynamic.remove(&id);
+        self.overlaid.remove(&id);
+        self.drop_placement(id);
+    }
+    fn drop_placement(&mut self, id: u32) -> bool {
+        let found = self.indices.remove(&id);
+        if let Some(i) = found {
             self.dirty = true;
             self.updates.free.push(self.placements.swap_remove(i).slot);
             if let Some(moved) = self.placements.get(i) {
                 self.indices.insert(moved.id, i);
             }
         }
+        found.is_some()
     }
     // Restore scene order so transform deltas can use the scene's index.
     pub fn reindex(&mut self) {
@@ -362,65 +433,75 @@ impl Cache {
     pub fn index(&self, id: u32) -> Option<usize> {
         self.indices.get(&id).copied()
     }
+    // The camera uniform of a viewport, shared by its surfaces.
+    fn viewport(&mut self, g: &Gpu, s: &Scene, rect: Rect, triangles: bool) -> usize {
+        let found = self
+            .frames
+            .iter()
+            .position(|f| f.rect == rect && f.triangles == triangles);
+        found.unwrap_or_else(|| {
+            let uniform = g.writable(FRAME_BYTES as _, Usage::UNIFORM);
+            let group = s.lights.frame(
+                g,
+                &self.illumination,
+                &uniform,
+                &self.lights,
+                &self.shadows.depth,
+                &g.empty,
+            );
+            self.frames.push(Viewport {
+                rect,
+                triangles,
+                camera: Frame {
+                    uniform,
+                    group,
+                    previous: [0.; FRAME_BYTES / 4],
+                },
+            });
+            self.frames.len() - 1
+        })
+    }
+    /// Draws part of the scene with the full renderer, which takes `&Scene`.
+    pub fn needs_scene(&self) -> bool {
+        self.later_layers || self.captures || !self.dynamic.is_empty() || !self.overlaid.is_empty()
+    }
+    pub(super) fn take_captured(self) -> Captures {
+        self.captured
+    }
+    pub(super) fn keep_captured(&mut self, captured: Captures) {
+        self.captured.extend(captured);
+    }
     pub fn insert(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
+        // Capture targets and later layers belong to the full passes.
+        if it.info.render_target != 0 || it.info.layer != s.layers[0].data.ordinal {
+            self.remove(it.id);
+            return true;
+        }
         let Content::Surface(surface) = &it.content else {
-            return false;
+            self.remove(it.id);
+            self.overlaid.insert(it.id);
+            return g.device.features().contains(Gpu::FEATURES);
         };
         let (mesh, mat) = surface.as_ref();
         let r = self.full;
-        if it.info.kind != X3D_ITEM_MESH
-            || it.info.render_target != 0
-            || it.info.layer != s.layers[0].data.ordinal
-        {
-            return false;
-        }
         let rect = r.region(it.info.viewport, false);
         let clip = rect.intersect(r.region(it.info.clip, true));
         let triangles = mesh.topology == X3D_TRIANGLES;
-        let viewport = self
-            .frames
-            .iter()
-            .position(|f| f.rect == rect && f.triangles == triangles)
-            .unwrap_or_else(|| {
-                let camera = {
-                    let uniform = g.writable(FRAME_BYTES as _, Usage::UNIFORM);
-                    let group = s.lights.frame(
-                        g,
-                        &self.illumination,
-                        &uniform,
-                        &self.lights,
-                        &self.shadows.depth,
-                        &g.empty,
-                    );
-                    Frame {
-                        uniform,
-                        group,
-                        previous: [0.; FRAME_BYTES / 4],
-                    }
-                };
-                self.frames.push(Viewport {
-                    rect,
-                    triangles,
-                    camera,
-                });
-                self.frames.len() - 1
-            });
+        let viewport = self.viewport(g, s, rect, triangles);
+        // Particles face each eye, and captured images are redrawn each frame.
+        if it.info.kind != X3D_ITEM_MESH || mat.captured() {
+            if self.drop_placement(it.id) {
+                self.reindex();
+            }
+            self.overlaid.remove(&it.id);
+            self.dynamic.insert(it.id);
+            return true;
+        }
+        self.dynamic.remove(&it.id);
+        self.overlaid.remove(&it.id);
         let blend = mat.blended(mesh);
-        if blend && self.mode == Mode::Exact && self.quantize.is_none() {
-            let temp = level(
-                &texture(&g.device, [self.full.w, self.full.h, 1], TARGET, 1, 1),
-                0,
-                0,
-            );
-            let pipeline = g.pipeline(Kind::Quantize, 1);
-            let layout = pipeline.get_bind_group_layout(0);
-            let groups = [self.color.as_ref().unwrap(), &temp]
-                .map(|v| g.group(&layout, &[BindingResource::TextureView(v)]));
-            self.quantize = Some(Quantize {
-                temp,
-                groups,
-                pipeline,
-            });
+        if blend && self.mode == Mode::Exact {
+            self.ensure_quantize(g);
         }
         let shape = self.shape(it, mesh, mat);
         let primitive = mesh.primitive(g, &mat.front);
@@ -438,9 +519,8 @@ impl Cache {
         f[28] = f32::from_bits(slot);
         self.dirty = true;
         let (uniform, item) = if triangles && !blend {
-            write_buffer(
+            self.write_item(
                 g,
-                &self.items,
                 slot as u64 * STRIDE_BYTES,
                 bytemuck::cast_slice(&f[28..]),
             );
@@ -504,6 +584,25 @@ impl Cache {
         }
         true
     }
+    fn ensure_quantize(&mut self, g: &Gpu) {
+        if self.quantize.is_some() {
+            return;
+        }
+        let temp = level(
+            &texture(&g.device, [self.full.w, self.full.h, 1], TARGET, 1, 1),
+            0,
+            0,
+        );
+        let pipeline = g.pipeline(Kind::Quantize, 1);
+        let layout = pipeline.get_bind_group_layout(0);
+        let groups = [self.color.as_ref().unwrap(), &temp]
+            .map(|v| g.group(&layout, &[BindingResource::TextureView(v)]));
+        self.quantize = Some(Quantize {
+            temp,
+            groups,
+            pipeline,
+        });
+    }
     fn shape(&self, it: &Item, mesh: &crate::mesh::Mesh, mat: &crate::material::Material) -> Shape {
         let shape = mesh.shape(&mat.front);
         if self.mode == Mode::Live && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
@@ -525,8 +624,12 @@ impl Cache {
             return false;
         };
         let (mesh, mat) = surface.as_ref();
-        let p = &self.placements[self.indices[&it.id]];
+        let Some(&i) = self.indices.get(&it.id) else {
+            return self.insert(g, s, it, images);
+        };
+        let p = &self.placements[i];
         if mat.blended(mesh)
+            || mat.captured()
             || p.blend
             || mesh.topology == X3D_LINES
             || self.shape(it, mesh, mat) != p.shape
@@ -541,19 +644,63 @@ impl Cache {
             self.plain.clone()
         };
         let data = item_data(s, &s.layers[0], self.full.h, it, mesh, mat, false);
-        let (buffer, offset) = match &p.uniform {
-            Some(buf) => (buf, 0),
-            None => (&self.items, p.slot as u64 * STRIDE_BYTES),
-        };
-        write_buffer(g, buffer, offset + 16, bytemuck::cast_slice(&data[32..]));
+        let data = bytemuck::cast_slice(&data[32..]);
+        match &p.uniform {
+            Some(buffer) => write_buffer(g, buffer, 16, data),
+            None => {
+                let offset = p.slot as u64 * STRIDE_BYTES + 16;
+                self.write_item(g, offset, data);
+            }
+        }
         true
     }
-    pub fn transform(&mut self, it: &Item) {
-        self.transform_at(self.indices[&it.id], it);
+    fn write_item(&mut self, g: &Gpu, offset: u64, bytes: &[u8]) {
+        self.mirror[offset as usize..][..bytes.len()].copy_from_slice(bytes);
+        write_buffer(g, &self.items, offset, bytes);
     }
-    pub(super) fn transform_at(&mut self, index: usize, it: &Item) {
+
+    /// Rewrite the fog words of every placement, keeping its bindings.
+    pub(super) fn fog(&mut self, g: &Gpu, s: &Scene) {
+        // Byte offset in an item record, which starts at item word 28.
+        const OFFSET: usize = (FOG_WORD - 28) * 4;
+        let mut changed: Option<Range<usize>> = None;
+        for p in &self.placements {
+            let it = &s.items[find(&s.items, p.id)];
+            let words = fog_words(s, &s.layers[0], it);
+            let bytes: &[u8] = bytemuck::cast_slice(&words);
+            match &p.uniform {
+                Some(buffer) => write_buffer(g, buffer, OFFSET as u64, bytes),
+                None => {
+                    let at = p.slot as usize * STRIDE_BYTES as usize + OFFSET;
+                    let old = &mut self.mirror[at..][..bytes.len()];
+                    if old != bytes {
+                        old.copy_from_slice(bytes);
+                        let r = changed.get_or_insert(at..at + bytes.len());
+                        r.start = r.start.min(at);
+                        r.end = r.end.max(at + bytes.len());
+                    }
+                }
+            }
+        }
+        if let Some(r) = changed {
+            write_buffer(g, &self.items, r.start as u64, &self.mirror[r]);
+        }
+    }
+
+    pub fn transform(&mut self, it: &Item) {
+        self.transform_at(it.id as usize, it);
+    }
+    // `hint` is the item's scene index, its placement index unless items are
+    // drawn by the full renderer. Those read their matrix when drawn.
+    pub(super) fn transform_at(&mut self, hint: usize, it: &Item) {
+        let index = match self.placements.get(hint) {
+            Some(p) if p.id == it.id => hint,
+            _ => match self.indices.get(&it.id) {
+                Some(&i) => i,
+                None => return,
+            },
+        };
         let p = &mut self.placements[index];
-        debug_assert_eq!(p.id, it.id);
         let flip = it.model.determinant() < 0.;
         self.dirty |= !p.blend && flip != p.flipped && p.pipelines[0] != p.pipelines[1];
         p.flipped = flip;
@@ -594,7 +741,7 @@ impl Cache {
             // Group by the upload's fingerprint and confirm a hit with full
             // packed vertex and index data. Keep first occurrence order and
             // scene order within each instance run.
-            let mesh = |i: usize| match &s.items[i].content {
+            let mesh = |i: usize| match &s.items[find(s.items, self.placements[i].id)].content {
                 Content::Surface(surface) => &surface.0,
                 _ => unreachable!(),
             };
@@ -696,12 +843,13 @@ impl Cache {
         enc: &mut wgpu::CommandEncoder,
         clip: Mat4,
         visibility: &Visibility,
+        extras: &[Draw],
     ) -> Result<()> {
-        let draws: Vec<_> = s
-            .items
+        let mut draws: Vec<_> = self
+            .placements
             .iter()
-            .zip(&self.placements)
-            .map(|(it, p)| {
+            .map(|p| {
+                let it = &s.items[find(s.items, p.id)];
                 let Content::Surface(surface) = &it.content else {
                     unreachable!()
                 };
@@ -717,6 +865,11 @@ impl Cache {
                 }
             })
             .collect();
+        draws.extend(extras.iter().map(|d| Draw {
+            item: d.item.clone(),
+            textures: d.textures.clone(),
+            ..*d
+        }));
         let depth = self.shadows.depth.clone();
         s.lights.draw_shadows(
             g,
@@ -782,7 +935,7 @@ impl Cache {
     pub fn draw_into<'a>(
         &mut self,
         g: &Gpu,
-        s: impl Into<Retained<'a>>,
+        s: impl Source<'a>,
         index: usize,
         eye: &Eye,
         visibility: &Visibility,
@@ -795,7 +948,12 @@ impl Cache {
             "eye and cache size differ"
         );
         validate_targets(eye.size, self.output, output, depth_view)?;
-        let s = s.into();
+        let (s, scene) = s.parts();
+        let mixed = self.needs_scene();
+        ensure!(
+            scene.is_some() || !mixed,
+            "this cache draws part of the scene in full: pass &Scene"
+        );
         let (view, projection) = eye.camera();
         let layer = s.layer;
         let region = self.full.region(layer.data.viewport, false);
@@ -808,31 +966,143 @@ impl Cache {
             .as_ref()
             .is_none_or(|(previous, _)| !previous.same_frame(visibility));
         self.updates.apply(g, &mut enc);
+        let [w, h] = eye.size;
+        // RenderedTexture and cube passes do not depend on the eye.
+        if let Some(scene) = scene
+            && new_frame
+            && self.captures
+        {
+            scene.draw_captures(
+                g,
+                &mut enc,
+                &mut self.captured,
+                &self.illumination,
+                (view, projection),
+                [w, h],
+            )?;
+        }
+        // Particle meshes face this eye.
+        let inv = inverse(view);
+        let mut ids = Vec::with_capacity(self.dynamic.len());
+        for &id in &self.dynamic {
+            let i = find(s.items, id);
+            let it = &s.items[i];
+            let rect = self.full.region(it.info.viewport, false);
+            let clip = rect.intersect(self.full.region(it.info.clip, true));
+            let shown = clip.valid() && {
+                let (masks, bit) = visibility.eye((rect.w, rect.h), index);
+                masks.get(id as usize).is_some_and(|v| v & bit != 0)
+            };
+            // A hidden surface still casts shadows.
+            if !shown && !shadowed {
+                continue;
+            }
+            let particles = match scene {
+                Some(scene) if it.info.kind == X3D_ITEM_PARTICLES => {
+                    Some(Mesh::read(g, &scene.session, id, Some(inv))?)
+                }
+                _ => None,
+            };
+            ids.push((i, particles, rect, shown.then_some((rect, clip))));
+        }
+        let mut draws = Vec::new();
+        let mut extras = Vec::new();
+        for &(i, ref particles, rect, viewport) in &ids {
+            // needs_scene() held, so the scene is present.
+            let Some(scene) = scene else { break };
+            let it = &s.items[i];
+            let Content::Surface(surface) = &it.content else {
+                unreachable!()
+            };
+            let (base, mat) = surface.as_ref();
+            let mesh = particles.as_ref().unwrap_or(base);
+            let triangles = mesh.topology == X3D_TRIANGLES;
+            if mesh.count() == 0
+                || ((it.info.kind == X3D_ITEM_PARTICLES || !triangles) && mesh.ib.is_none())
+            {
+                continue;
+            }
+            let blend = mat.blended(base);
+            let f = item_data(scene, &scene.layers[0], h, it, mesh, mat, blend);
+            let frame = self.viewport(g, scene, rect, triangles);
+            extras.push(Extra {
+                frame,
+                pipeline: g.pipeline_for(
+                    Kind::Surface {
+                        retained: false,
+                        shape: mesh.shape(&mat.front),
+                        solid: triangles && mesh.solid,
+                        ccw: !triangles || (mesh.ccw != (it.model.determinant() < 0.)),
+                        blend,
+                        env: it.env_range[1] > 0,
+                    },
+                    1,
+                    self.format,
+                ),
+                primitive: mesh.primitive(g, &mat.front),
+            });
+            draws.push(Draw {
+                it,
+                mesh,
+                mat,
+                blend,
+                item: g.group(&g.item, &[g.uniform(&f).as_entire_binding()]),
+                textures: mat.group(g, &self.captured),
+                slot: None,
+                viewport,
+            });
+        }
         if shadowed
             && (new_frame
                 || self.dirty
+                || !draws.is_empty()
                 || s.lights
                     .shadow_lights()
                     .any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL))
         {
-            self.draw_shadows(g, s, &mut enc, projection * view, visibility)?;
+            self.draw_shadows(g, s, &mut enc, projection * view, visibility, &draws)?;
         }
         let start = cpu();
         self.select(g, s, visibility, index / 16);
-        let color_view = self.color.as_ref().unwrap_or(output);
+        // Volumes, splats and later layers are drawn into a float target.
+        let over = self.later_layers || !self.overlaid.is_empty();
+        if over && self.mode == Mode::Live {
+            ensure!(
+                g.device.features().contains(Gpu::FEATURES),
+                "volumes, splats and layers need blendable float targets"
+            );
+            let target = |format| level(&texture(&g.device, [w, h, 1], format, 1, 1), 0, 0);
+            if self.live_color.is_none() {
+                self.live_color = Some(target(self.output));
+                self.float_color = Some(target(TARGET));
+            }
+        }
         self.transparent.clear();
         for &i in &self.blended {
             let p = &self.placements[i];
             let r = self.frames[p.viewport].rect;
             let (masks, bit) = visibility.eye((r.w, r.h), index);
             if masks.get(p.id as usize).is_some_and(|v| v & bit != 0) {
-                let it = &s.items[i];
+                let at = find(s.items, p.id);
+                let it = &s.items[at];
+                let z = point(view, point(it.model, it.center)).z;
+                self.transparent.push((z, at, Blended::Kept(i)));
+            }
+        }
+        for (k, d) in draws.iter().enumerate() {
+            if d.blend && d.viewport.is_some() {
+                let center = if d.it.info.kind == X3D_ITEM_PARTICLES {
+                    glam::Vec3::ZERO
+                } else {
+                    d.it.center
+                };
+                let z = point(view, point(d.it.model, center)).z;
                 self.transparent
-                    .push((i, point(view, point(it.model, it.center)).z));
+                    .push((z, find(s.items, d.it.id), Blended::Extra(k)));
             }
         }
         self.transparent
-            .sort_unstable_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+            .sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut camera = Camera::from(layer.camera);
         camera.view = view;
         camera.host_projection = Some(projection);
@@ -869,9 +1139,18 @@ impl Cache {
                 eye.previous = data;
             }
         }
+        if self.mode == Mode::Exact && self.transparent.len() > 1 {
+            self.ensure_quantize(g);
+        }
+        let color_view = match &self.live_color {
+            Some(view) if over => view,
+            _ => self.color.as_ref().unwrap_or(output),
+        };
         times.groups += cpu() - start;
-        times.prepared += self.transparent.len();
-        times.drawn += self.transparent.len();
+        let kept = |t: &&(f32, usize, Blended)| matches!(t.2, Blended::Kept(_));
+        let kept = self.transparent.iter().filter(kept).count();
+        times.prepared += kept;
+        times.drawn += kept;
 
         {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
@@ -911,9 +1190,31 @@ impl Cache {
                 times.bindings += 1;
                 times.calls += 1;
             }
+            let extra = |pass: &mut RenderPass, times: &mut Times, k: usize| {
+                let (d, e) = (&draws[k], &extras[k]);
+                let Some((r, clip)) = d.viewport else {
+                    return;
+                };
+                r.set(clip, pass, self.full.h);
+                pass.set_pipeline(&e.pipeline);
+                pass.set_bind_group(0, &self.frames[e.frame].camera.group, &[]);
+                pass.set_bind_group(1, &d.item, &[]);
+                pass.set_bind_group(2, &d.textures, &[]);
+                pass.set_bind_group(3, &e.primitive, &[]);
+                d.mesh.shape(&d.mat.front).draw(pass, d.mesh.count(), r, 1);
+                times.prepared += 1;
+                times.drawn += 1;
+                times.pipelines += 1;
+                times.bindings += 4;
+                times.calls += 1;
+            };
+            for (k, d) in draws.iter().enumerate() {
+                if !d.blend {
+                    extra(&mut pass, times, k);
+                }
+            }
             // Quantization between transparent draws starts a fresh pass.
-            for (order, &(i, _)) in self.transparent.iter().enumerate() {
-                let p = &self.placements[i];
+            for (order, &(_, _, blended)) in self.transparent.iter().enumerate() {
                 if order != 0 && self.mode == Mode::Exact {
                     drop(pass);
                     let q = self.quantize.as_ref().unwrap();
@@ -935,6 +1236,13 @@ impl Cache {
                         ..Default::default()
                     });
                 }
+                let p = match blended {
+                    Blended::Kept(i) => &self.placements[i],
+                    Blended::Extra(k) => {
+                        extra(&mut pass, times, k);
+                        continue;
+                    }
+                };
                 let frame = &self.frames[p.viewport];
                 frame.rect.set(p.clip, &mut pass, self.full.h);
                 times.pipelines += 1;
@@ -948,6 +1256,38 @@ impl Cache {
                     pass.set_bind_group(3, &p.primitive, &[]);
                 }
                 p.issue(&mut pass, frame.rect, 0..1);
+            }
+        }
+        if over && let Some(scene) = scene {
+            // Live surfaces move to float for the full renderer's passes.
+            let float = match (&self.live_color, &self.float_color) {
+                (Some(bytes), Some(float)) => {
+                    g.fullscreen(
+                        &mut enc,
+                        Kind::Quantize,
+                        float,
+                        &[BindingResource::TextureView(bytes)],
+                    );
+                    float
+                }
+                _ => self.color.as_ref().unwrap(),
+            };
+            scene.draw_over(
+                g,
+                &mut enc,
+                &self.captured,
+                &self.illumination,
+                (view, projection),
+                (float, depth_view),
+                times,
+            )?;
+            if self.mode == Mode::Live {
+                g.fullscreen(
+                    &mut enc,
+                    Kind::Encode,
+                    output,
+                    &[BindingResource::TextureView(float)],
+                );
             }
         }
         if let Some((pipeline, group)) = &self.encode {
@@ -1800,6 +2140,156 @@ fn small_edits() -> Result<()> {
         0,
         "Vulkan validation errors"
     );
+    Ok(())
+}
+
+// Kept surfaces under everything the full renderer adds, against the full
+// renderer alone: exact output is equal, live output within the live bound.
+#[test]
+#[ignore = "requires Vulkan"]
+fn mixed_cave_views() -> Result<()> {
+    let g = Gpu::new()?;
+    let path = std::path::Path::new("tests/overlay.x3d");
+    for mode in [Mode::Exact, Mode::Live] {
+        let session = Session::load(path, SIDE, SIDE)?;
+        session.fit.set(false);
+        let room = inverse(Mat4::from_cols_array(&session.layer_camera(0)?.view));
+        let head = super::tracked(room, 0.);
+        let eyes = super::walls(room, head, &[SIDE; 12])?;
+        super::set_views(&session, &eyes)?;
+        let mut scene = session.tick(&g, 0., false)?;
+        let mut images = Captures::new();
+        let mut targets = [super::Target {
+            size: [SIDE; 2],
+            eyes: 0..12,
+            format: COLOR,
+            cache: Cache::new(&g, &scene, &images, mode, [SIDE; 2], COLOR)?,
+        }];
+        let c = targets[0]
+            .cache
+            .as_ref()
+            .expect("expected retained surfaces");
+        assert!(c.needs_scene() && c.captures && c.later_layers);
+        assert!(!c.dynamic.is_empty() && c.overlaid.len() == 2);
+        assert!(c.placements.len() >= 3);
+        for t in [0.5, 1., 1.5] {
+            let visibility = super::frame(
+                &g,
+                &mut scene,
+                &mut targets,
+                &images,
+                &eyes,
+                head,
+                t,
+                mode,
+                &mut Times::default(),
+            )?;
+            let c = targets[0]
+                .cache
+                .as_mut()
+                .expect("expected retained surfaces");
+            let live = c.dynamic.iter().any(|&id| {
+                Mesh::read(&g, &scene.session, id, Some(Mat4::IDENTITY))
+                    .is_ok_and(|mesh| mesh.count() > 0)
+                    && scene.items[find(&scene.items, id)].info.kind == X3D_ITEM_PARTICLES
+            });
+            assert!(live, "t={t}: no live particles");
+            // Both eyes of the front wall share one capture pass.
+            for e in [0, 1, 2] {
+                c.draw(&g, &scene, e, &eyes[e], &visibility, &mut Times::default())?;
+                let actual = Scene::readback(
+                    &g,
+                    g.device.create_command_encoder(&Default::default()),
+                    c.outputs.as_ref().unwrap().0.texture(),
+                )?;
+                let camera = Some(eyes[e].camera());
+                let expected = scene.pixels(&g, SIDE, SIDE, 1, camera, &mut images, None)?;
+                let different = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
+                let error = live_error(&actual, &expected, SIDE as usize, 2);
+                println!(
+                    "{mode:?} t={t} view={e} differing_bytes={different} over={} foreground={}",
+                    error.over, error.foreground
+                );
+                if mode == Mode::Exact {
+                    assert_eq!(different, 0, "{mode:?} t={t} view={e}");
+                } else {
+                    assert!(error.over * 500 <= error.foreground, "t={t} view={e}");
+                }
+            }
+            let color = level(&texture(&g.device, [SIDE, SIDE, 1], COLOR, 1, 1), 0, 0);
+            let depth = level(&texture(&g.device, [SIDE, SIDE, 1], DEPTH, 1, 1), 0, 0);
+            let kept = Retained::from(&scene);
+            assert!(
+                c.draw_into(
+                    &g,
+                    kept,
+                    0,
+                    &eyes[0],
+                    &visibility,
+                    &mut Times::default(),
+                    &color,
+                    &depth
+                )
+                .is_err()
+            );
+        }
+    }
+    assert_eq!(
+        crate::gpu::validation_errors(),
+        0,
+        "Vulkan validation errors"
+    );
+    Ok(())
+}
+
+// Materials that name one image share one texture, which a material edit
+// reuses and the last scene frees.
+#[test]
+#[ignore = "requires Vulkan"]
+fn shared_images() -> Result<()> {
+    let g = Gpu::new()?;
+    let session = Session::load(std::path::Path::new("tests/shared-images.x3d"), SIDE, SIDE)?;
+    let mut scene = session.tick(&g, 0., false)?;
+    let images = |scene: &Scene| -> Vec<_> {
+        scene
+            .items
+            .iter()
+            .flat_map(|it| match &it.content {
+                Content::Surface(surface) => surface.1.images().collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    };
+    let first = images(&scene);
+    assert_eq!((first.len(), g.images.live()), (3, 1));
+    assert!(first.iter().all(|i| std::sync::Arc::ptr_eq(i, &first[0])));
+    let shared = std::sync::Arc::downgrade(&first[0]);
+    drop(first);
+    let mut targets = [];
+    for t in [0.2, 0.4] {
+        unsafe { check(x3d_session_tick(session.raw, t))? };
+        let delta = unsafe {
+            Owned(
+                out(|p| x3d_session_delta(session.raw, X3D_VIEW_NONE, p))?,
+                x3d_delta_free,
+            )
+        };
+        let applied = super::apply_delta(
+            &g,
+            &mut scene,
+            &mut targets,
+            &Captures::new(),
+            &delta,
+            Mode::Exact,
+        )?;
+        assert_eq!(applied, super::Apply::Applied);
+        let next = images(&scene);
+        let kept = shared.upgrade().expect("image decoded again");
+        assert!(next.iter().all(|i| std::sync::Arc::ptr_eq(i, &kept)));
+    }
+    drop(scene);
+    assert_eq!(g.images.live(), 0);
+    assert!(shared.upgrade().is_none());
     Ok(())
 }
 

@@ -17,7 +17,19 @@ pub struct Environment {
     pub fog: x3d_local_fog_data,
     background: Option<(Texture, Mat4, [f32; BG_BYTES / 4])>,
 }
+fn fog(e: &x3d_environment_data) -> x3d_local_fog_data {
+    x3d_local_fog_data {
+        color: e.fog_color,
+        fog_type: e.fog_type,
+        visibility_range: e.fog_visibility_range,
+    }
+}
 impl Environment {
+    /// Take a new global fog without reading the background images again.
+    pub fn refresh_fog(&mut self, handle: Owned<x3d_environment>) -> Result<()> {
+        self.fog = fog(&unsafe { sized(|p, n| x3d_environment_view(handle.0, p, n))? });
+        Ok(())
+    }
     pub fn read(
         g: &Gpu,
         s: &Session,
@@ -26,11 +38,7 @@ impl Environment {
     ) -> Result<Self> {
         unsafe {
             let e = sized(|p, n| x3d_environment_view(handle.0, p, n))?;
-            let fog = x3d_local_fog_data {
-                color: e.fog_color,
-                fog_type: e.fog_type,
-                visibility_range: e.fog_visibility_range,
-            };
+            let fog = fog(&e);
             if e.has_background == 0 {
                 return Ok(Self {
                     fog,

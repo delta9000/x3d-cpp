@@ -132,7 +132,6 @@ fn host_driven_frame() -> Result<()> {
             unsafe { out(|p| x3d_session_delta(session.raw, X3D_VIEW_NONE, p))? },
             x3d_delta_free,
         );
-        let mut resnapshot = false;
         for (g, (scene, target, images)) in devices.iter().zip(&mut batches) {
             let hashed = crate::mesh::hashed();
             let status = apply_delta(
@@ -143,10 +142,7 @@ fn host_driven_frame() -> Result<()> {
                 &delta,
                 Mode::Exact,
             )?;
-            if t == 0.4 {
-                assert_eq!(status, Apply::SnapshotRequired);
-                resnapshot = true;
-            } else if t == 0.3 {
+            if t == 0.3 {
                 assert_eq!(status, Apply::BackgroundRefreshed);
             } else {
                 assert_eq!(status, Apply::Applied);
@@ -155,12 +151,9 @@ fn host_driven_frame() -> Result<()> {
                 assert_eq!(crate::mesh::hashed(), hashed, "re-imported static meshes");
             }
         }
-        if resnapshot {
-            batches = snapshot(&devices)?;
-        }
         let visibility = Visibility::query(&batches[0].0, &eyes, batches.iter().map(|b| &b.1))?;
-        let retained = t < 0.5;
-        if retained {
+        let volume = t >= 0.5;
+        if !volume {
             assert_eq!(
                 visibility.casters.len(),
                 1,
@@ -176,17 +169,24 @@ fn host_driven_frame() -> Result<()> {
             {
                 let i = target.eyes.start;
                 let eye = &eyes[i];
-                assert_eq!(target.cache.is_some(), retained, "t={t} device={i}");
-                if let Some(cache) = &mut target.cache {
+                let cache = target.cache.as_mut().expect("expected retained surfaces");
+                assert_eq!(cache.needs_scene(), volume, "t={t} device={i}");
+                if !volume {
                     let data = Retained::from(&*scene);
                     jobs.push(scope.spawn(move || {
                         cache.draw_into(g, data, i, eye, masks, &mut Times::default(), color, depth)
                     }));
-                } else {
-                    let mut times = Times::default();
-                    scene.draw_into(g, eye, images, &mut times, color, depth)?;
-                    assert!(times.calls >= 3 && times.drawn >= 3, "volume not drawn");
+                    continue;
                 }
+                // One device keeps its surfaces under the volume, the other
+                // uses the full renderer. Both must show the same pixels.
+                let mut times = Times::default();
+                if i == 0 {
+                    cache.draw_into(g, &*scene, i, eye, masks, &mut times, color, depth)?;
+                } else {
+                    scene.draw_into(g, eye, images, &mut times, color, depth)?;
+                }
+                assert!(times.calls >= 3 && times.drawn >= 3, "volume not drawn");
             }
             for job in jobs {
                 job.join().unwrap()?;
@@ -213,7 +213,7 @@ fn host_driven_frame() -> Result<()> {
             };
             let pixels = render(&expected)?;
             let different = actual.iter().zip(&pixels).filter(|(x, y)| x != y).count();
-            println!("host t={t} device={i} retained={retained} differing_bytes={different}");
+            println!("host t={t} device={i} volume={volume} differing_bytes={different}");
             assert_eq!(different, 0);
             if i == 0 {
                 assert!(actual != previous);

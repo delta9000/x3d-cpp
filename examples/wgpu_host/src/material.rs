@@ -1,6 +1,6 @@
 use crate::{feed::*, ffi::*, gpu::*, images::*, mesh::Mesh};
 use anyhow::Result;
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 use wgpu::{BindGroup, BindingResource, Texture};
 include!(concat!(env!("OUT_DIR"), "/modes.rs"));
 pub type Captures = HashMap<u64, Texture>;
@@ -14,7 +14,7 @@ pub struct Material {
     stages: u32,
 }
 struct Slot {
-    texture: Option<Texture>,
+    texture: Option<Arc<Shared>>,
     target: u64,
     mip: bool,
     words: [f32; TEX_BYTES / 4],
@@ -191,46 +191,79 @@ impl Material {
                         .ok()
                         .and_then(|x| image(s, &x, limit))
                 };
-                if cube && t.stage_count > 0 && t.rgba.is_null() {
-                    let faces = FACES.map(stage);
-                    if faces.iter().any(Option::is_some) {
-                        let (tex, rects) = atlas(g, &faces)?;
-                        put(f, 60, rects.as_flattened());
-                        slot.texture = Some(tex);
+                let composed_cube = cube && t.stage_count > 0 && t.rgba.is_null();
+                let composed_volume = volume && t.rgba.is_null() && t.stage_count > 0;
+                // The session scopes URLs to its content root.
+                let mut key = (s.raw as usize).to_le_bytes().to_vec();
+                key.extend([mip, volume, cube].map(u8::from));
+                identify(&mut key, &t);
+                if composed_cube || composed_volume {
+                    for j in 0..t.stage_count {
+                        if let Ok(x) = sized(|p, n| x3d_material_texture_stage_at(m, i, j, p, n)) {
+                            identify(&mut key, &x);
+                        } else {
+                            key.push(0);
+                        }
                     }
-                } else {
-                    let im = if volume && t.rgba.is_null() && t.stage_count > 0 {
+                }
+                slot.texture = g.images.get(key, || {
+                    if composed_cube {
+                        let faces = FACES.map(stage);
+                        if faces.iter().all(Option::is_none) {
+                            return Ok(None);
+                        }
+                        let (texture, rects) = atlas(g, &faces)?;
+                        return Ok(Some(Shared {
+                            texture,
+                            alpha: false,
+                            channel: false,
+                            size: [0; 3],
+                            rects,
+                        }));
+                    }
+                    let im = if composed_volume {
                         stacked(&(0..t.stage_count).map(stage).collect::<Vec<_>>(), limit)
                     } else {
                         image(s, &t, limit)
                     };
-                    if let Some(im) = im.filter(|im| !cube || im.d == 6) {
-                        if base && !cube && !volume {
-                            // The alpha channel is enough for a MultiTexture stage,
-                            // whose mode can lower it, and for a translucent border.
-                            let channel = im.channel
-                                && (!modes.is_empty()
-                                    || (t.border_color[3] < 1.
-                                        && [u, v].contains(&X3D_BOUNDARY_CLAMP_TO_BOUNDARY)));
-                            mat.alpha |= im.alpha || channel;
-                        }
-                        if volume {
-                            put(
-                                f,
-                                60,
-                                &[
-                                    im.w as _,
-                                    im.h as _,
-                                    im.d as _,
-                                    1.,
-                                    t.repeat_s as _,
-                                    t.repeat_t as _,
-                                    t.repeat_r as _,
-                                    matches!(t.mag_filter, 3 | 4) as u8 as f32,
-                                ],
-                            );
-                        }
-                        slot.texture = Some(upload(g, &im, mip, volume)?);
+                    let Some(im) = im.filter(|im| !cube || im.d == 6) else {
+                        return Ok(None);
+                    };
+                    Ok(Some(Shared {
+                        texture: upload(g, &im, mip, volume)?,
+                        alpha: im.alpha,
+                        channel: im.channel,
+                        size: [im.w, im.h, im.d],
+                        rects: Vec::new(),
+                    }))
+                })?;
+                if let Some(im) = &slot.texture {
+                    put(f, 60, im.rects.as_flattened());
+                    if base && !cube && !volume {
+                        // The alpha channel is enough for a MultiTexture stage,
+                        // whose mode can lower it, and for a translucent border.
+                        let channel = im.channel
+                            && (!modes.is_empty()
+                                || (t.border_color[3] < 1.
+                                    && [u, v].contains(&X3D_BOUNDARY_CLAMP_TO_BOUNDARY)));
+                        mat.alpha |= im.alpha || channel;
+                    }
+                    if volume {
+                        let [w, h, d] = im.size;
+                        put(
+                            f,
+                            60,
+                            &[
+                                w as _,
+                                h as _,
+                                d as _,
+                                1.,
+                                t.repeat_s as _,
+                                t.repeat_t as _,
+                                t.repeat_r as _,
+                                matches!(t.mag_filter, 3 | 4) as u8 as f32,
+                            ],
+                        );
                     }
                 }
                 mat.classic &= k == 0 && slot.texture.is_some() && classic_texture(&t, combine);
@@ -247,8 +280,19 @@ impl Material {
             && !self.slots.iter().flatten().any(|s| {
                 s.texture
                     .as_ref()
-                    .is_some_and(|t| t.depth_or_array_layers() == 6)
+                    .is_some_and(|t| t.texture.depth_or_array_layers() == 6)
             })
+    }
+    /// Samples a RenderedTexture or generated cube map.
+    pub fn captured(&self) -> bool {
+        self.slots.iter().flatten().any(|s| s.target != 0)
+    }
+    /// The shared images, held while a material is replaced.
+    pub(crate) fn images(&self) -> impl Iterator<Item = Arc<Shared>> + '_ {
+        self.slots
+            .iter()
+            .flatten()
+            .filter_map(|s| s.texture.clone())
     }
     pub fn textured(&self) -> bool {
         self.slots.iter().any(Option::is_some)
@@ -273,7 +317,7 @@ impl Material {
                 let o = k * TEX_BYTES / 4;
                 put(&mut data, o, &s.words);
                 let target = images.get(&s.target);
-                let bound = target.or(s.texture.as_ref());
+                let bound = target.or(s.texture.as_ref().map(|t| &t.texture));
                 texture = bound.unwrap_or(&g.white);
                 put(&mut data, o, &[texture.width() as _, texture.height() as _]);
                 uint(
