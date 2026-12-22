@@ -265,14 +265,15 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 
 ### Lazy pick index
 
-`pickClosest` no longer walks the whole scene graph per pick. `PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and tests them with the same `rayAabb` broad phase and existing `narrowPhase`. The index is built lazily on the first pick and thereafter:
+`pickClosest` no longer walks the whole scene graph per pick. `PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and runs `narrowPhase` on those whose box the ray meets. A `BoxTree` over the boxes finds them, so a pick's cost follows what is near the ray and not the number of objects in the scene. The index is built lazily on the first pick and thereafter:
 
 - re-enumerated only when `TransformSystem::structureRevision()` changes (a hierarchy re-index) or the caller passes a different `maxVisits` budget;
 - refit from `TransformSystem::cachedLocal()` when the transform revision changes. Within one refit, consecutive placements reuse accumulated world matrices up to their last common ancestor. A shared node below different parents still gets a separate world matrix for each path. Only the placements under a transform in `TransformSystem::movedNodes()` or with a box in `BoundsSystem::changedBounds()` are refit; if either log no longer reaches back to the last pick, every placement is. The refit selects the two extreme corners for each output axis by coefficient sign and falls back to checking all eight corners for non-finite results.
 - When only `BoundsSystem::revision()` changes, the changed boxes are refreshed using the existing world matrices.
 - For an uncached convex IndexedFaceSet with Coordinate triples, triangle faces and no texCoord, `pickTriangleList` tests source faces in blocks of 64. A ray missing a block’s box skips its triangles. Ineligible meshes use the general tessellator.
 - Tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry, geometric-property, trim contour, control curve, rational texture coordinate or GaussianSplats or GeoOrigin node, on `markBoundsChanged` and node removal (`PickSystem::invalidateMeshes()`, called by the context), or on a re-enumeration. A bounds change alone keeps them, so moving one object does not re-tessellate the others;
-- Billboard-affected placements are view-dependent and therefore never cached: they live in a separate list whose world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
+- A placement whose box changes leaves the tree and is tested on its own. The tree is built again, over every placement, once those tests have cost about as much as a build. A scene pays per pick for the objects that move, and what they do never slows the search through the ones at rest;
+- Billboard-affected placements are view-dependent and therefore never cached: they stay out of the tree, and their world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
 
 - Passing the live `TransformSystem*` (as `X3DExecutionContext::pick` does)
@@ -282,8 +283,8 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 - The `WalkBudget`/`budgetExceeded` semantics and the depth/cycle guards are
   preserved: the enumeration spends one visit per node and stops on the same
   doubling-DAG fan-out, returning the same partial best-so-far.
-- Candidates whose world AABB the ray enters are tested nearest entry first,
-  and the scan stops once the next box starts beyond the best hit. An
+- Placements whose world AABB the ray enters are tested nearest entry first,
+  and the search stops once the next box starts beyond the best hit. An
   exact-distance tie still goes to the earliest placement in DFS order, so the
   result equals a full scan's.
 

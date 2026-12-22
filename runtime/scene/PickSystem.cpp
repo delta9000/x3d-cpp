@@ -28,7 +28,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <span>
 #include <utility>
 
 namespace x3d::runtime {
@@ -106,7 +105,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
   } else if (trev != cachedTransformRev_ || bounds.revision() != cachedBoundsRev_) {
     if (!refitChanged(bounds, *ts)) {
       if (trev != cachedTransformRev_)
-        refitWorld(bounds, bounds.revision() != cachedBoundsRev_, *ts, 0, statics_.size());
+        refitWorld(bounds, bounds.revision() != cachedBoundsRev_, *ts, 0, placements_.size());
       else
         refitAabbs(bounds);
     }
@@ -114,24 +113,14 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     cachedBoundsRev_ = bounds.revision();
   }
 
-  // An entry distance is a lower bound. Keep equal-distance candidates
-  // so the closest query can break ties by DFS order.
-  const float dirLen = std::sqrt(worldRay.direction.x * worldRay.direction.x +
-                                 worldRay.direction.y * worldRay.direction.y +
-                                 worldRay.direction.z * worldRay.direction.z);
-  struct Candidate { float entry; std::size_t order; const Placement *p; Mat4 wm; Aabb wb; };
-  std::vector<Candidate> candidates;
-  auto entryOf = [&](const Aabb &box) -> std::optional<float> {
-    auto t = rayAabb(worldRay, box);
-    if (!t) return std::nullopt;
-    const SFVec3f &o = worldRay.origin;
-    const bool inside = o.x >= box.min.x && o.x <= box.max.x && o.y >= box.min.y &&
-                        o.y <= box.max.y && o.z >= box.min.z && o.z <= box.max.z;
-    return inside ? 0.0f : *t * dirLen;
-  };
-  for (const Placement &p : statics_)
-    if (auto e = entryOf(p.aabb)) candidates.push_back({*e, p.order, &p, p.worldM, p.aabb});
-  for (const Placement &p : billboards_) {
+  tree_.update();
+
+  // The query yields boxes by entry distance, a lower bound of the hit's, and
+  // then in DFS order, so the closest query can break ties by order.
+  BoxTree::RayQuery query(tree_, worldRay);
+  std::unordered_map<std::size_t, Mat4> live; // frames of the view-dependent boxes met
+  for (const std::size_t i : viewDependent_) {
+    const Placement &p = placements_[i];
     const Mat4 wm = liveWorldM(p.path, cameraPos, cameraUp, frames);
     Aabb local;
     if (isParticles(p.node)) {
@@ -141,12 +130,8 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     } else {
       local = bounds.localBounds(p.node);
     }
-    const Aabb wb = local.transformed(wm);
-    if (auto e = entryOf(wb)) candidates.push_back({*e, p.order, &p, wm, wb});
+    if (query.add(local.transformed(wm), static_cast<std::uint32_t>(i))) live.emplace(i, wm);
   }
-  std::sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
-    return a.entry != b.entry ? a.entry < b.entry : a.order < b.order;
-  });
   // §35.4.2: listed, pickable layers take part, also while not visible
   // (Layer.pickable stays live).
   const X3DNode *layerSet = layering::rootLayerSet(roots_);
@@ -162,16 +147,17 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     return it->second;
   };
   float limit = std::numeric_limits<float>::infinity();
-  for (const Candidate &c : candidates) {
-    if (c.entry > limit) break;
-    if (!allowed(c.p->path)) continue;
+  while (const auto found = query.next()) {
+    if (found->entry > limit) break;
+    const Placement &p = placements_[found->box];
+    if (!allowed(p.path)) continue;
     ++lastCandidateTests_;
     PickResult hit;
-    evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, hit,
+    evaluate(worldRay, p.node, p.viewDependent ? live.at(found->box) : p.worldM, p.path, cameraPos, cameraUp, hit,
              layerSelect.levels ? layerSelect.levels : forcedLodLevels_, frames);
     if (hit.hit) {
-      hit.layer = layering::layerOfPath(c.p->path);
-      limit = visit(std::move(hit), c.p->path, c.order);
+      hit.layer = layering::layerOfPath(p.path);
+      limit = visit(std::move(hit), p.path, found->box);
     }
   }
   return budgetTripped_;
@@ -576,12 +562,12 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   return std::nullopt;
 }
 
-// Record geometry placements in DFS order. Billboard descendants are kept
-// separately and recomputed from the live camera pose for each pick.
+// Record geometry placements in DFS order, with a world box for each. Billboard
+// descendants get an empty box and are placed by the live camera on each pick.
 // Bound traversal by node visits and nesting depth; reject cycles.
 void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardSeen,
                            const BoundsSystem &bounds, extract::PathKey &path,
-                           WalkBudget &budget) const {
+                           WalkBudget &budget, std::vector<Aabb> &boxes) const {
   if (!budget.spend()) return;
   ++lastIndexVisits_;
   if (path.size() >= kMaxNestingDepth) return;
@@ -596,38 +582,34 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardS
       dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr || layout::isLayoutFrame(n);
   // X3D 4.1 GaussianSplats (pointerEvents is read per pick, in evaluate())
   // and §41 volume data nodes are their own placements.
-  if (isParticles(n)) {
-    // §40: particles move every tick, so a particle system is re-resolved
-    // on every pick against its current surface.
+  const bool particles = isParticles(n);
+  if (particles || isSelfPlaced(n) ||
+      (geombounds::hasField(*n, "geometry") && geombounds::sfGeometry(*n))) {
     Placement p;
     p.path = path;
     p.node = const_cast<X3DNode *>(n);
-    p.order = orderCounter_++;
-    billboards_.push_back(std::move(p));
-  } else if (isSelfPlaced(n) || geombounds::hasField(*n, "geometry")) {
-    if (isSelfPlaced(n) || geombounds::sfGeometry(*n)) {
-      Placement p;
-      p.path = path;
-      p.node = const_cast<X3DNode *>(n);
-      p.order = orderCounter_++;
-      if (childBillboard) {
-        billboards_.push_back(std::move(p));
-      } else {
-        // The walk resolves a geometry-bearing node's own world frame with the
-        // accumulated world (not its own TRS) — mirror that exactly.
-        p.worldM = worldM;
-        p.aabb = bounds.localBounds(n).transformed(worldM);
-        placementsOf_[n].push_back(statics_.size());
-        statics_.push_back(std::move(p));
-      }
+    // §40: particles move every tick, so a particle system is re-resolved
+    // on every pick against its current surface.
+    p.viewDependent = particles || childBillboard;
+    Aabb box;
+    if (p.viewDependent) {
+      viewDependent_.push_back(placements_.size());
+    } else {
+      // The walk resolves a geometry-bearing node's own world frame with the
+      // accumulated world (not its own TRS) — mirror that exactly.
+      p.worldM = worldM;
+      box = bounds.localBounds(n).transformed(worldM);
+      placementsOf_[n].push_back(placements_.size());
     }
+    boxes.push_back(box);
+    placements_.push_back(std::move(p));
   }
-  const std::size_t under = statics_.size();
+  const std::size_t under = placements_.size();
   forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
-    if (edge == SceneEdge::Placed) enumerate(c, childM, childBillboard, bounds, path, budget);
+    if (edge == SceneEdge::Placed) enumerate(c, childM, childBillboard, bounds, path, budget, boxes);
   });
-  if (statics_.size() > under && TransformSystem::isTransform(n))
-    movedBy_[n].emplace_back(under, statics_.size());
+  if (placements_.size() > under && TransformSystem::isTransform(n))
+    movedBy_[n].emplace_back(under, placements_.size());
   path.pop_back();
 }
 
@@ -714,16 +696,12 @@ bool PickSystem::pathActive(const extract::PathKey &path, const SFVec3f &cameraP
   return true;
 }
 
-// Broad-phase (cached/live world AABB) + narrow-phase one placement.
+// Narrow-phase one placement whose world box the ray meets.
 void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
-                          const Aabb &worldAabb, const extract::PathKey &path,
+                          const extract::PathKey &path,
                           const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                           PickResult &hit, const ForcedLodLevels *levels,
                           const layout::FrameSource *frames) const {
-  // The ray/AABB test is the cheap reject; the path checks walk the whole
-  // ancestor chain. Every test must pass, so their order changes nothing but
-  // cost (a CAVE pointer picks thousands of placements every frame).
-  if (!rayAabb(worldRay, worldAabb)) return;
   if (!pathActive(path, cameraPos, cameraUp, levels, frames)) return;
   // Layer.pickable is inputOutput: inspect the retained path on every pick so
   // toggling it takes effect without invalidating the geometry placement cache.
@@ -767,16 +745,17 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
 }
 
 void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const {
-  statics_.clear();
-  billboards_.clear();
+  placements_.clear();
+  viewDependent_.clear();
   movedBy_.clear();
   placementsOf_.clear();
-  orderCounter_ = 0;
   lastIndexVisits_ = 0;
   WalkBudget budget(maxVisits);
   extract::PathKey path;
+  std::vector<Aabb> boxes;
   for (X3DNode *r : roots_)
-    enumerate(r, Mat4::identity(), false, bounds, path, budget);
+    enumerate(r, Mat4::identity(), false, bounds, path, budget, boxes);
+  tree_.reset(std::move(boxes));
   budgetTripped_ = budget.tripped;
 }
 
@@ -809,7 +788,9 @@ void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
                             std::size_t last) const {
   struct Frame { const X3DNode *node; Mat4 world; };
   std::vector<Frame> stack;
-  for (Placement &p : std::span(statics_).subspan(first, last - first)) {
+  for (std::size_t index = first; index < last; ++index) {
+    Placement &p = placements_[index];
+    if (p.viewDependent) continue;
     const auto ancestors = p.path.size() - 1; // exclude the geometry node's own TRS
     std::size_t common = 0;
     while (common < ancestors && common < stack.size() && stack[common].node == p.path[common])
@@ -825,7 +806,7 @@ void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
     }
     if (!boundsChanged && m.m == p.worldM.m) continue;
     p.worldM = m;
-    p.aabb = refitBox(bounds.localBounds(p.node), m);
+    tree_.set(index, refitBox(bounds.localBounds(p.node), m));
   }
 }
 
@@ -852,13 +833,14 @@ bool PickSystem::refitChanged(const BoundsSystem &bounds, const TransformSystem 
     done = last;
   }
   for (const std::size_t i : resized)
-    statics_[i].aabb = refitBox(bounds.localBounds(statics_[i].node), statics_[i].worldM);
+    tree_.set(i, refitBox(bounds.localBounds(placements_[i].node), placements_[i].worldM));
   return true;
 }
 
 void PickSystem::refitAabbs(const BoundsSystem &bounds) const {
-  for (Placement &p : statics_)
-    p.aabb = bounds.localBounds(p.node).transformed(p.worldM);
+  for (std::size_t i = 0; i < placements_.size(); ++i)
+    if (const Placement &p = placements_[i]; !p.viewDependent)
+      tree_.set(i, bounds.localBounds(p.node).transformed(p.worldM));
 }
 
 // Transpose the world-to-local linear transform for world-space normals.
