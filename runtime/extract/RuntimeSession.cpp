@@ -377,7 +377,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   extract::AssetResolverWithBase scriptResolverWithBase =
       options.scripts.resolver ? nullptr : options.assetResolverWithBase;
   const std::string scriptBase = options.baseUrl;
-  if (options.meshOptions.fontShaper)
+  if (options.meshOptions.fontMetrics || options.meshOptions.fontShaper)
     ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
   auto build = ctx_.buildForSession(doc_.scene, options.scripts.worldUrl, budget_);
   bridge_ = std::move(build.bridge);

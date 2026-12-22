@@ -51,7 +51,7 @@ void PickSystem::build(const Scene &scene) {
 
 void PickSystem::refreshInlineScenes(const Scene &scene) {
   inlineScenes_ = scene.expandedInlineScenes;
-  meshCache_.clear();
+  clearMeshes();
   collidables_.clear();
   indexValid_ = false;
 }
@@ -96,7 +96,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
   const bool needRebuild = !indexValid_ || !ts || srev != cachedStructureRev_ ||
                            maxVisits != cachedMaxVisits_;
   if (needRebuild) {
-    meshCache_.clear();
+    clearMeshes();
     rebuildIndex(bounds, maxVisits);
     cachedTransformRev_ = trev;
     cachedStructureRev_ = srev;
@@ -170,14 +170,34 @@ Mat4 PickSystem::liveWorld(const extract::PathKey &path, const SFVec3f &cameraPo
 }
 
 void PickSystem::invalidateMeshes(const X3DNode *written) const {
+  if (!written) {
+    clearMeshes();
+    collidables_.clear();
+    return;
+  }
+  collidables_.geometryWritten(written);
+  if (!CollisionIndex::changesOnlyReaders(written)) return clearMeshes();
+  if (const auto readers = meshReaders_.find(written); readers != meshReaders_.end())
+    for (const X3DNode *geometry : readers->second) meshCache_.erase(geometry);
+  for (const X3DNode *geometry : untrackedMeshes_) meshCache_.erase(geometry);
+}
+
+void PickSystem::clearMeshes() const {
   meshCache_.clear();
-  if (written) collidables_.geometryWritten(written);
-  else collidables_.clear();
+  meshReaders_.clear();
+  untrackedMeshes_.clear();
 }
 
 void PickSystem::invalidateOrder() const {
   indexValid_ = false;
   collidables_.clear();
+}
+
+void PickSystem::setFontMetrics(extract::FontMetrics metrics, extract::FontShaper shaper) {
+  fontMetrics_ = std::move(metrics);
+  fontShaper_ = std::move(shaper);
+  collidables_.setFontMetrics(fontMetrics_, fontShaper_);
+  clearMeshes();
 }
 
 void PickSystem::setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
@@ -315,14 +335,6 @@ bool PickSystem::isSelfPlaced(const X3DNode *n) {
   return isSplats(n) || dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(n) != nullptr;
 }
 
-// Triangle-bearing types supported by extract::buildLocalMesh.
-bool PickSystem::isMeshType(const std::string &t) {
-  return t == "IndexedFaceSet" || t == "IndexedTriangleSet" || t == "TriangleSet"
-      || t == "TriangleStripSet" || t == "TriangleFanSet"
-      || t == "IndexedTriangleStripSet" || t == "IndexedTriangleFanSet"
-      || t == "NurbsTrimmedSurface";
-}
-
 // Longitude → s for the body-of-revolution surfaces (Sphere/Cone/Cylinder
 // sides). Seam at X=0, Z<0 (the back) → s=0/1; front (+Z) → s=0.5; +X → 0.75;
 // -X → 0.25 (the canonical VRML/X3D convention annotated in §13).
@@ -353,26 +365,6 @@ SFVec2f PickSystem::boxTexCoord(const SFVec3f &p, const SFVec3f &half, SFVec3f &
     if (p.y >= 0) { n = {0,1,0};  return SFVec2f{( p.x/hx + 1)/2, (-p.z/hz + 1)/2}; }
     else          { n = {0,-1,0}; return SFVec2f{( p.x/hx + 1)/2, ( p.z/hz + 1)/2}; }
   }
-}
-
-// A rejection here skips exact triangle tests. Use double slabs like the
-// triangle test, including tiny nonzero directions, and allow roundoff at
-// shared edges and zero-thickness boxes.
-static bool mayHitBlock(const Ray &ray, const Aabb &box) {
-  double nearT = 0, farT = std::numeric_limits<double>::infinity();
-  for (auto axis : {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z}) {
-    const double origin = ray.origin.*axis, direction = ray.direction.*axis;
-    const double lo = box.min.*axis, hi = box.max.*axis;
-    if (direction == 0) {
-      if (origin < lo || origin > hi) return false;
-      continue;
-    }
-    double a = (lo - origin) / direction, b = (hi - origin) / direction;
-    if (a > b) std::swap(a, b);
-    nearT = std::max(nearT, a);
-    farT = std::min(farT, b);
-  }
-  return nearT <= farT + std::abs(farT) * 8 * std::numeric_limits<double>::epsilon();
 }
 
 // Already triangulated IndexedFaceSets need no expanded render attributes or
@@ -407,7 +399,7 @@ static bool pickTriangleList(const X3DNode *geom, const Ray &ray,
       }
     }
     bounds.unionWith(box);
-    if (!mayHitBlock(ray, box)) continue;
+    if (!mayHitBox(ray, box, std::numeric_limits<double>::infinity())) continue;
     for (auto i = first; i < end; ++i) {
       const auto *face = &idx[4 * i];
       auto t = rayTriangle(ray, points[face[0]], points[face[1]], points[face[2]]);
@@ -428,46 +420,37 @@ static bool pickTriangleList(const X3DNode *geom, const Ray &ray,
   return true;
 }
 
-// The nearest triangle of a mesh: face normal and interpolated texcoord.
-std::optional<NarrowHit> PickSystem::rayMesh(const extract::MeshData &mesh, const Ray &local) {
-  if (mesh.topology != extract::Topology::Triangles) return std::nullopt;
-  NarrowHit hit;
-  bool found = false;
-  for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-    const std::uint32_t ia = mesh.indices[i], ib = mesh.indices[i+1], ic = mesh.indices[i+2];
-    const auto &a = mesh.positions[ia];
-    const auto &b = mesh.positions[ib];
-    const auto &c = mesh.positions[ic];
-    float u, v;
-    auto h = rayTriangleBary(local, a, b, c, u, v);
-    if (h && (!found || *h < hit.t)) {
-      found = true;
-      hit.t = *h;
-      const float w = 1.0f - u - v; // weight of a
-      hit.triangleIndex = static_cast<std::uint32_t>(i / 3);
-      hit.barycentric = {w, u, v};
-      hit.normal = extract::mesh_detail::faceNormal(a, b, c);
-      // Barycentric-interpolate vertex texcoords; (0,0) if none authored.
-      if (mesh.texcoords.size() > ia && mesh.texcoords.size() > ib && mesh.texcoords.size() > ic) {
-        const auto &ta = mesh.texcoords[ia];
-        const auto &tb = mesh.texcoords[ib];
-        const auto &tc = mesh.texcoords[ic];
-        hit.texCoord = SFVec2f{w*ta.x + u*tb.x + v*tc.x, w*ta.y + u*tb.y + v*tc.y};
-      } else {
-        hit.texCoord = SFVec2f{0,0};
-      }
-    }
-  }
-  if (found) return hit;
-  return std::nullopt;
+extract::MeshBuildOptions PickSystem::meshOptions() const {
+  extract::MeshBuildOptions options;
+  options.nurbsWeightMode = nurbsWeightMode_;
+  options.fontMetrics = fontMetrics_;
+  options.fontShaper = fontShaper_;
+  return options;
+}
+
+const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
+  if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) return it->second;
+  PickMesh mesh(extract::buildLocalMesh(&geom, geoProjection(), meshOptions()));
+  bool complete = true;
+  for (const X3DNode *source : CollisionIndex::geometrySources(geom, inlineScenes_, complete))
+    meshReaders_[source].insert(&geom);
+  if (!complete) untrackedMeshes_.insert(&geom);
+  return meshCache_.emplace(&geom, std::move(mesh)).first->second;
 }
 
 std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
                                                  const geo::GeoProjection &projection,
                                                  const Ray &local, NurbsWeightMode mode,
-                                                 MeshCache *cache) {
+                                                 const PickSystem *cache) {
   NarrowHit hit;
   const std::string t = geom->nodeTypeName();
+  std::optional<PickMesh> own;
+  const auto meshOf = [&]() -> const PickMesh & {
+    if (cache) return cache->meshOf(*geom);
+    extract::MeshBuildOptions options;
+    options.nurbsWeightMode = mode;
+    return own.emplace(extract::buildLocalMesh(geom, projection, options));
+  };
   if (t == "Sphere") {
     const float r = geombounds::getField<float>(*geom, "radius", 1.0f);
     if (auto h = raySphere(local, r)) {
@@ -547,18 +530,11 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   }
   if (t == "GaussianSplats") {
     // The nearest one-sigma splat ellipsoid (extract::raySplat).
-    std::shared_ptr<const extract::MeshData> held;
-    if (cache) {
-      auto &slot = (*cache)[geom];
-      if (!slot) slot = std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection));
-      held = slot;
-    } else {
-      held = std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection));
-    }
-    if (!held->splats) return std::nullopt;
+    const extract::MeshData &mesh = meshOf().data();
+    if (!mesh.splats) return std::nullopt;
     bool found = false;
-    for (std::size_t i = 0; i < held->splats->count(); ++i)
-      if (auto h = extract::raySplat(*held->splats, i, held->positions[i], local.origin,
+    for (std::size_t i = 0; i < mesh.splats->count(); ++i)
+      if (auto h = extract::raySplat(*mesh.splats, i, mesh.positions[i], local.origin,
                                      local.direction);
           h && (!found || h->first < hit.t)) {
         found = true;
@@ -568,38 +544,27 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
     if (!found) return std::nullopt;
     return hit;
   }
-  if (isMeshType(t)) {
-    if (t == "IndexedFaceSet" && (!cache || !cache->contains(geom))) {
+  // Every other surface is its triangles. A Box and a volume are their bounds,
+  // and lines and points are picked by theirs.
+  if (t != "Box" && !isSelfPlaced(geom) && !CollisionIndex::isLineOrPointGeometry(t)) {
+    if (t == "IndexedFaceSet" && !(cache && cache->meshCache_.contains(geom))) {
       extract::MeshData winner;
       std::uint32_t triangle = 0;
       if (pickTriangleList(geom, local, winner, triangle)) {
-        auto result = rayMesh(winner, local);
+        auto result = closestTriangle(winner, local);
         if (result) result->triangleIndex = triangle;
         return result;
       }
     }
-    auto build = [&] {
-      extract::MeshBuildOptions options;
-      options.nurbsWeightMode = mode;
-      return std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection, options));
-    };
-    std::shared_ptr<const extract::MeshData> held;
-    if (cache) {
-      auto &slot = (*cache)[geom];
-      if (!slot) slot = build();
-      held = slot;
-    } else {
-      held = build();
-    }
-    const extract::MeshData &mesh = *held;
-    // Use triangles when available; otherwise fall back to the geometry AABB.
-    if (!mesh.indices.empty()) return rayMesh(mesh, local);
-    if (t == "NurbsTrimmedSurface") return std::nullopt;
+    const PickMesh &mesh = meshOf();
+    if (!mesh.data().indices.empty()) return mesh.closest(local);
+    if (t == "NurbsTrimmedSurface") return std::nullopt; // trimmed away
   }
-  // Long-tail / AABB-proxy fallback (exact for Box). Best-effort normal from
+  // The bounds of what has no triangles (exact for Box). Best-effort normal from
   // the AABB face the local hit lands on; texcoord (0,0). For Box this yields
   // the spec §13.3.1 per-face parameterization (size = full extents).
-  const Aabb bb = localGeometryBounds(geom, projection);
+  const Aabb bb = cache ? localGeometryBounds(geom, projection, cache->fontMetrics_, cache->fontShaper_)
+                        : localGeometryBounds(geom, projection);
   if (auto h = rayAabb(local, bb)) {
     hit.t = *h;
     const SFVec3f p = local.pointAt(*h);
@@ -780,7 +745,7 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
     const auto mesh = particleSource_ ? particleSource_(shape) : nullptr;
     if (!mesh) return;
     const Mat4 toLocal = worldM.inverse();
-    particleHit = rayMesh(*mesh, Ray{toLocal.transformPoint(worldRay.origin),
+    particleHit = closestTriangle(*mesh, Ray{toLocal.transformPoint(worldRay.origin),
                                     toLocal.transformDirection(worldRay.direction)});
     if (!particleHit) return;
   } else if (isSelfPlaced(shape)) {
@@ -792,7 +757,7 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
   if (!geom && !particleHit) return;
   Mat4 inv = worldM.inverse();
   Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
-  auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, &meshCache_);
+  auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, this);
   if (!h) return;
   SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
   float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
@@ -983,7 +948,7 @@ std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
     const auto inverse = world.tryInverse();
     if (!inverse) return std::nullopt;
     const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
-    const auto hit = rayMesh(*mesh, local);
+    const auto hit = closestTriangle(*mesh, local);
     return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
   }
 
@@ -996,7 +961,7 @@ std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
   const auto inverse = world.tryInverse();
   if (!inverse) return std::nullopt;
   const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
-  const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_, &meshCache_);
+  const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_, this);
   return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
 }
 

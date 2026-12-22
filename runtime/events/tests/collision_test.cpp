@@ -424,6 +424,29 @@ TEST_CASE("collision: WALK gravity, terrain following and step height") {
   CHECK_MESSAGE((feq(cam(w2->ctx).y, 1.6f)), ("walk: the eye stays at avatarSize[1] in front of it"));
 }
 
+TEST_CASE("collision: WALK follows the surface of an ElevationGrid") {
+  // Rises 0.5 m per metre of -z from y = 0 at z = 0; its box is 10 m high.
+  auto grid = createX3DNode("ElevationGrid");
+  setF(grid, "xDimension", std::any(2));
+  setF(grid, "zDimension", std::any(2));
+  setF(grid, "xSpacing", std::any(20.0f));
+  setF(grid, "zSpacing", std::any(20.0f));
+  setF(grid, "height", std::any(std::vector<float>{10, 10, 0, 0}));
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", std::any(NodeP(grid)));
+  auto place = createX3DNode("Transform");
+  setF(place, "translation", std::any(SFVec3f{-10, 0, -20}));
+  addChild(place, shape);
+  auto w = makeWorld("WALK", {0, 6, -4}, {place}, 2.0f);
+  auto &ctx = w->ctx;
+  run(ctx, 0.0, 2.0);
+  CHECK(cam(ctx).y == doctest::Approx(2 + 1.6f).epsilon(0.01));
+  ctx.keys().setKey(NavigationSystem::kKeyForward, true);
+  run(ctx, 2.05, 5.0);
+  CHECK(cam(ctx).z < -8.0f);
+  CHECK(cam(ctx).y == doctest::Approx(-0.5f * cam(ctx).z + 1.6f).epsilon(0.01));
+}
+
 TEST_CASE("collision: line geometry does not collide") {
   auto coord = createX3DNode("Coordinate");
   setF(coord, "point", std::any(MFVec3f{{-5, 0, 0}, {5, 0, 0}, {0, -5, 0}, {0, 5, 0}}));

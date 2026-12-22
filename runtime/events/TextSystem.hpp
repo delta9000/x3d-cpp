@@ -94,7 +94,10 @@ public:
       next.lineBounds.reserve(layout.lineBounds.size());
       for (const auto &b : layout.lineBounds) next.lineBounds.push_back(SFVec2f{b.width, b.height});
       next.origin = SFVec3f{layout.originX, layout.originY, layout.originZ};
-      if (!redraw && state.sent && next == state.last) continue;
+      if (!redraw && state.sent && next == state.last) {
+        ctx.markBoundsChanged(node); // the glyphs drawn can differ all the same
+        continue;
+      }
       state.last = next;
       state.sent = true;
       ctx.postOutputEvent(node, "origin", std::any(next.origin));

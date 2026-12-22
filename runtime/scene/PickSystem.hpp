@@ -9,8 +9,10 @@
 #include "CollisionIndex.hpp"
 #include "CoreTypes.hpp"
 #include "LODSelection.hpp"
+#include "FontMetrics.hpp"
 #include "Mat4.hpp"
 #include "NurbsEval.hpp"
+#include "PickMesh.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItemRefs.hpp"
 #include "X3DScene.hpp"
@@ -34,6 +36,7 @@ class DirtyTracker;
 class TransformSystem;
 namespace geo { class GeoProjection; }
 namespace layout { struct FrameSource; }
+namespace extract { struct MeshBuildOptions; }
 
 // §35 layer selection for one pick. By default a pick tests every layer that is
 // listed in LayerSet.order and pickable, visible or not (§35.4.2). `restrict` limits
@@ -63,18 +66,6 @@ struct PickResult {
   X3DNode *geometry = nullptr;
   // Triangle ordinal and weights in index-buffer order. Analytic and proxy
   // surfaces have no triangle.
-  std::uint32_t triangleIndex = UINT32_MAX;
-  SFVec3f barycentric{0,0,0};
-};
-
-// Narrow-phase result: entry parameter t plus the local-frame surface normal
-// and the surface texture coordinate at the hit. The caller transforms the
-// normal to world (inverse-transpose of the node's world matrix); texCoord is a
-// surface attribute and is not spatially transformed.
-struct NarrowHit {
-  float t = 0.0f;
-  SFVec3f normal{0,0,0}; // local frame
-  SFVec2f texCoord{0,0};
   std::uint32_t triangleIndex = UINT32_MAX;
   SFVec3f barycentric{0,0,0};
 };
@@ -140,11 +131,12 @@ public:
   Mat4 liveWorld(const extract::PathKey &path, const SFVec3f &cameraPos,
                  const SFVec3f &cameraUp, const layout::FrameSource *frames) const;
 
-  /// Forget tessellated pick meshes (a geometry, its Coordinate/Normal/... or a
-  /// GeoOrigin was written). The context calls this from its field-write path,
-  /// from markBoundsChanged and on node removal. A bounds change alone keeps
-  /// them: moving one object must not re-tessellate the others. Name the
-  /// `written` node to keep the collision index too.
+  /// Forget the tessellated pick meshes that read the `written` node (a
+  /// geometry, its Coordinate/Normal/...), or all of them without one. A
+  /// GeoOrigin, and a node that is no geometry source, also forget all. The
+  /// context calls this from its field-write path, from markBoundsChanged and
+  /// on node removal. A bounds change alone keeps them: moving one object must
+  /// not re-tessellate the others.
   void invalidateMeshes(const X3DNode *written = nullptr) const;
 
   /**
@@ -154,6 +146,8 @@ public:
    */
   using ParticleSource = std::function<std::shared_ptr<const extract::MeshData>(const X3DNode *)>;
   void setParticleSource(ParticleSource source);
+  /// Lay out Text with these glyphs, as the renderer and BoundsSystem do.
+  void setFontMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {});
   /// The current pickable particle surface of `system` (null when none).
   std::shared_ptr<const extract::MeshData> particleMesh(const X3DNode *system) const;
 
@@ -212,7 +206,6 @@ private:
   static bool isSplats(const X3DNode *n);
   static bool isParticles(const X3DNode *n);
   static bool isSelfPlaced(const X3DNode *n);
-  static bool isMeshType(const std::string &t);
 
   // ISO/IEC 19775-1 §13 texture coordinates at the analytic primitive's local hit point.
   static constexpr float kPi = 3.14159265358979323846f;
@@ -221,12 +214,14 @@ private:
   static SFVec2f sphereTexCoord(const SFVec3f &p, float r);
   static SFVec2f boxTexCoord(const SFVec3f &p, const SFVec3f &half, SFVec3f &n);
 
-  using MeshCache = std::unordered_map<const X3DNode *, std::shared_ptr<const extract::MeshData>>;
-  static std::optional<NarrowHit> rayMesh(const extract::MeshData &mesh, const Ray &local);
+  extract::MeshBuildOptions meshOptions() const;
+  // The cached mesh of a geometry node, tessellated on first use.
+  const PickMesh &meshOf(const X3DNode &geom) const;
+  // With `cache`, through its meshes and Text glyphs.
   static std::optional<NarrowHit> narrowPhase(const X3DNode *geom,
                                              const geo::GeoProjection &projection,
                                              const Ray &local, NurbsWeightMode mode,
-                                             MeshCache *cache = nullptr);
+                                             const PickSystem *cache = nullptr);
 
   // Lazily-maintained index entry: one per geometry-bearing placement (per path).
   struct Placement {
@@ -305,7 +300,14 @@ private:
   mutable bool indexValid_ = false;
   mutable std::uint64_t cachedTransformRev_ = 0;
   mutable std::uint64_t cachedStructureRev_ = 0;
-  mutable MeshCache meshCache_;   // see narrowPhase; cleared by invalidateMeshes()
+  void clearMeshes() const;
+  // See meshOf() and invalidateMeshes(). meshReaders_ names the geometry nodes
+  // by what they read, those of dropped meshes included.
+  mutable std::unordered_map<const X3DNode *, PickMesh> meshCache_;
+  mutable std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> meshReaders_;
+  mutable std::unordered_set<const X3DNode *> untrackedMeshes_; // they read too many nodes
+  extract::FontMetrics fontMetrics_;
+  extract::FontShaper fontShaper_;
   ParticleSource particleSource_;
   mutable std::uint64_t cachedBoundsRev_ = 0;
   mutable std::size_t cachedMaxVisits_ = 0;

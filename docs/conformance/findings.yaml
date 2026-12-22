@@ -5031,6 +5031,18 @@
     PickSensorSystem evaluates in System::beginTick, which runs before the tick's input events. Tests:
     tests/scenes/Picking/next-frame-notification-enables-peer.
 
+- id: PICK-SURFACE-BOX
+  nodes: [ElevationGrid, GeoElevationGrid, Extrusion, NurbsPatchSurface, NurbsSweptSurface, NurbsSwungSurface, IndexedQuadSet, QuadSet, Text, ArcClose2D, Disk2D, Rectangle2D, TriangleSet2D, TouchSensor, NavigationInfo]
+  component: PointingDeviceSensor
+  clause: "20.2.1, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "A pointer ray and WALK terrain following met the bounding box of an ElevationGrid, Extrusion, NURBS surface, quad set, Text or filled 2D geometry, not its surface: on a slope the avatar sank into the ground."
+  note: >-
+    PickSystem now tests the triangles of every geometry that has some. Line and point geometry is still
+    picked by its bounding box. Tests: runtime/scene/tests/pick_surface_test.cpp and "WALK follows the
+    surface of an ElevationGrid" in runtime/events/tests/collision_test.cpp.
+
 - id: PICK-LINE-COPLANAR
   nodes: [LinePickSensor]
   component: Picking

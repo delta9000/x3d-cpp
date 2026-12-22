@@ -3,6 +3,7 @@
 #include "Aabb.hpp"
 #include "GeometryBounds.hpp"
 #include "MeshBuilder.hpp"
+#include "PickMesh.hpp"
 #include "PickSystem.hpp"
 #include "RenderItemMesh.hpp"
 #include "Vec3.hpp"
@@ -218,6 +219,18 @@ std::optional<AvatarSurfaceHit> testSurfaces(const AvatarSweep &sweep, const Vis
   return AvatarSurfaceHit{add(point, scale(away, sweep.radius)), clearance};
 }
 
+// Pass on the world triangles of indices [first, last).
+template <class Test>
+void testMesh(const extract::MeshData &mesh, std::size_t first, std::size_t last, const Mat4 &world,
+              const Test &test) {
+  for (std::size_t i = first; i + 2 < last; i += 3) {
+    const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
+    if (a >= mesh.positions.size() || b >= mesh.positions.size() || c >= mesh.positions.size()) continue;
+    test({world.transformPoint(mesh.positions[a]), world.transformPoint(mesh.positions[b]),
+          world.transformPoint(mesh.positions[c])});
+  }
+}
+
 } // namespace
 
 Aabb avatarReach(const AvatarSweep &sweep) {
@@ -240,12 +253,30 @@ std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep,
                                             const extract::MeshData &mesh, const Mat4 &world) {
   if (mesh.topology != extract::Topology::Triangles) return std::nullopt;
   return testSurfaces(sweep, [&](const auto &test) {
-    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-      const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
-      if (a >= mesh.positions.size() || b >= mesh.positions.size() || c >= mesh.positions.size()) continue;
-      test({world.transformPoint(mesh.positions[a]), world.transformPoint(mesh.positions[b]),
-            world.transformPoint(mesh.positions[c])});
-    }
+    testMesh(mesh, 0, mesh.indices.size(), world, test);
+  });
+}
+
+std::optional<AvatarSurfaceHit> sweepAvatar(const AvatarSweep &sweep, const PickMesh &mesh,
+                                            const Mat4 &world) {
+  // A landing needs every triangle: whether the point is inside depends on all.
+  const auto inverse = world.tryInverse();
+  if (sweep.landing || !inverse || mesh.data().topology != extract::Topology::Triangles)
+    return sweepAvatar(sweep, mesh.data(), world);
+  Aabb reach = avatarReach(sweep).transformed(*inverse);
+  // The transforms round, relative to the coordinates on either side.
+  float size = 0.0f;
+  for (const auto axis : {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z})
+    size = std::max({size, std::fabs(reach.min.*axis), std::fabs(reach.max.*axis)});
+  for (const auto axis : {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z}) {
+    reach.min.*axis -= 1e-4f * size;
+    reach.max.*axis += 1e-4f * size;
+  }
+  if (reach.empty || !std::isfinite(size)) return sweepAvatar(sweep, mesh.data(), world);
+  return testSurfaces(sweep, [&](const auto &test) {
+    mesh.visitTouching(reach, [&](std::size_t first, std::size_t last) {
+      testMesh(mesh.data(), first, last, world, test);
+    });
   });
 }
 
@@ -271,25 +302,24 @@ std::optional<AvatarSurfaceHit> sweepAvatarBounds(const AvatarSweep &sweep,
 std::optional<AvatarSurfaceHit> PickSystem::sweepGeometry(const AvatarSweep &sweep,
                                                           const X3DNode &geometry,
                                                           const Mat4 &world) const {
-  const auto bounds = localGeometryBounds(&geometry, geoProjection());
+  // Measuring a large geometry costs far more than searching its boxes.
+  if (const auto it = meshCache_.find(&geometry);
+      it != meshCache_.end() && !it->second.data().indices.empty())
+    return sweepAvatar(sweep, it->second, world);
+
+  const auto bounds = localGeometryBounds(&geometry, geoProjection(), fontMetrics_, fontShaper_);
   if (!bounds.empty && !avatarMayReach(sweep, bounds.transformed(world))) return std::nullopt;
 
   const auto type = geometry.nodeTypeName();
   if (type == "Box" || dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&geometry))
     return sweepAvatarBounds(sweep, bounds, world);
 
-  auto &mesh = meshCache_[&geometry];
-  if (!mesh) {
-    extract::MeshBuildOptions options;
-    options.nurbsWeightMode = nurbsWeightMode_;
-    mesh = std::make_shared<const extract::MeshData>(
-        extract::buildLocalMesh(&geometry, geoProjection(), options));
-  }
+  const PickMesh &mesh = meshOf(geometry);
   // Use the same bounds fallback as the old ray query for geometry that has
   // no SDK surface representation. An empty trimmed surface has no contact.
-  if (mesh->indices.empty() && type != "NurbsTrimmedSurface")
+  if (mesh.data().indices.empty() && type != "NurbsTrimmedSurface")
     return sweepAvatarBounds(sweep, bounds, world);
-  return sweepAvatar(sweep, *mesh, world);
+  return sweepAvatar(sweep, mesh, world);
 }
 
 } // namespace x3d::runtime
