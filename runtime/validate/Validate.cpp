@@ -6,6 +6,10 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 
 #include <algorithm>
+#include <any>
+#include <map>
+#include <string>
+#include <unordered_set>
 #include <set>
 #include <utility>
 #include <vector>
@@ -34,6 +38,7 @@ std::string_view categoryName(DiagnosticCategory category) {
   case Category::DefName: return "def";
   case Category::UnknownField: return "field";
   case Category::Syntax: return "syntax";
+  case Category::Asset: return "asset";
   }
   return "unknown";
 }
@@ -205,6 +210,96 @@ void defNames(const X3DDocument &doc, Diagnostics &out) {
         "digits, '_', '.', '-')");
 }
 
+// A relative path or a file: url. Other schemes (http:, data:, ecmascript:,
+// java:) are not files on disk; a one-letter prefix is a drive letter.
+bool isLocalFileUrl(const std::string &url) {
+  const auto colon = url.find_first_of(":/?#");
+  if (colon == std::string::npos || url[colon] != ':' || colon < 2) return true;
+  return url.compare(0, colon, "file") == 0;
+}
+
+// ValidateOptions.assetFiles: texture, movie and Script url lists whose local
+// candidates all fail to resolve. Walks each loaded document once.
+void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resolver,
+                       Diagnostics &out) {
+  using Reason = extract::ResourceDiagnostic::Reason;
+  std::map<std::pair<std::string, std::string>, bool> found; // (base, url) -> not failed
+  std::vector<const Scene *> scopes{&root};
+  std::unordered_set<const Scene *> checkedScopes;
+  std::unordered_set<const X3DNode *> visited;
+  for (std::size_t s = 0; s < scopes.size(); ++s) {
+    const Scene &scene = *scopes[s];
+    if (!checkedScopes.insert(&scene).second) continue;
+    for (const auto &[_, child] : scene.expandedInlineScenes)
+      if (child) scopes.push_back(child.get());
+    std::vector<core::SFNode> nodes(scene.rootNodes.rbegin(), scene.rootNodes.rend());
+    while (!nodes.empty()) {
+      auto node = std::move(nodes.back());
+      nodes.pop_back();
+      // Loaded Inline content is checked in its own scope, with its own base.
+      if (const auto inlined = scene.expandedInlines.find(node.get());
+          inlined != scene.expandedInlines.end())
+        node = inlined->second;
+      if (!node || !visited.insert(node.get()).second) continue;
+      forEachChild(*node, [&](const auto &child) { nodes.push_back(child); });
+
+      const std::string type = node->nodeTypeName();
+      const bool script = type == "Script";
+      const bool movie = type == "MovieTexture";
+      if (!script && !movie && type != "ImageTexture" && type != "ImageTexture3D" &&
+          type != "ImageCubeMapTexture" && type != "Background")
+        continue;
+      bool load = true, inlineSource = false;
+      for (const auto &field : node->fields()) {
+        if (!field.get || !field.isReadable()) continue;
+        if (field.x3dName == "load" && field.type == core::X3DFieldType::SFBool)
+          load = std::any_cast<bool>(field.get(*node));
+        if (script && field.x3dName == "sourceCode")
+          inlineSource = !std::any_cast<std::string>(field.get(*node)).empty();
+      }
+      if (!load || inlineSource) continue;
+      const auto origin = scene.nodeBaseUrls.find(node);
+      const std::string base = origin == scene.nodeBaseUrls.end() ? std::string{} : origin->second;
+      for (const auto &field : node->fields()) {
+        if (field.type != core::X3DFieldType::MFString || !field.get || !field.isReadable() ||
+            (field.x3dName != "url" && !field.x3dName.ends_with("Url")))
+          continue;
+        const auto urls = std::any_cast<core::MFString>(field.get(*node));
+        std::string first;
+        std::size_t candidates = 0;
+        bool satisfied = false;
+        for (std::size_t i = 0; i < urls.size() && !satisfied; ++i) {
+          const auto &url = urls[i];
+          if (url.empty()) continue;
+          if (!isLocalFileUrl(url)) {
+            satisfied = true;
+            break;
+          }
+          if (candidates++ == 0) first = url;
+          auto [entry, fresh] = found.try_emplace({base, url}, false);
+          if (fresh) {
+            const auto kind = script  ? extract::AssetKind::Script
+                              : movie ? extract::AssetKind::Movie
+                                      : extract::AssetKind::Texture;
+            extract::ResourceRequest request{url, base, kind, node.get(), field.x3dName, i,
+                                             urls.size()};
+            entry->second = !resolver(request).failed();
+          }
+          satisfied = entry->second;
+        }
+        if (satisfied || candidates == 0) continue;
+        std::string message = type + "." + field.x3dName +
+            (node->getDEF().empty() ? "" : " (DEF '" + node->getDEF() + "')") +
+            " could not be resolved: " + first;
+        if (candidates > 1) message += " (or " + std::to_string(candidates - 1) + " more)";
+        const extract::ResourceDiagnostic resource{Reason::Unresolved, base, first, type,
+                                                   node->getDEF(), field.x3dName};
+        add(out, Category::Asset, Severity::Warning, std::move(message), &resource);
+      }
+    }
+  }
+}
+
 } // namespace
 
 ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options) {
@@ -223,6 +318,8 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   if (options.hanim) humanoids(doc, out);
   if (options.profile) profileExceedances(doc, options.resourceResolver, apiProfile, out);
   if (options.defNames) defNames(doc, out);
+  if (options.assetFiles && options.resourceResolver)
+    missingAssetFiles(doc.scene, options.resourceResolver, out);
   report.profileFit = fittingProfile(doc.scene);
   report.versionFit = requiredVersion(doc.scene);
   return report;

@@ -93,6 +93,20 @@ bool isX3DFile(const std::string &path) {
     if (e == x) return true;
   return false;
 }
+// The optional backend that reads `path` (or is named `backend`) and is not in
+// this build's registry, as a hint naming its CMake option.
+std::string missingBackendHint(const std::string &path, const std::string &backend,
+                               const BackendRegistry &registry) {
+  const auto wants = [&](const char *name, std::initializer_list<const char *> extensions) {
+    if (registry.byName(name)) return false;
+    return backend.empty() ? hasExtension(path, extensions) : backend == name;
+  };
+  if (wants("assimp", {".obj", ".fbx", ".dae", ".ply", ".stl", ".3ds"}))
+    return "; the Assimp backend reads it, built with -DX3D_CPP_BUILD_ASSIMP=ON";
+  if (wants("usd", {".usd", ".usda", ".usdc", ".usdz"}))
+    return "; the USD backend reads it, built with -DX3D_CPP_BUILD_USD=ON";
+  return "";
+}
 } // namespace
 
 ImportResult importFile(const std::string &path, const ImportOptions &opts,
@@ -105,6 +119,7 @@ ImportResult importFile(const std::string &path, const ImportOptions &opts,
         (opts.backend.empty() ? "no import backend reads '" + path + "'"
                               : "unknown import backend '" + opts.backend + "'") +
         " (available: " + (names.empty() ? "none" : names) + ")" +
+        missingBackendHint(path, opts.backend, registry) +
         (isX3DFile(path) ? "; X3D and VRML files are read by the parser (x3d convert), not imported"
                          : ""));
   }

@@ -274,3 +274,30 @@ TEST_CASE("Profile validation uses Inline and PROTO AudioClip asset origins") {
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("assetFiles reports local url lists that resolve nothing") {
+  const auto doc = parse(
+      R"(<X3D profile='Full' version='3.3'><Scene>)"
+      R"(<Shape><Appearance><ImageTexture DEF='Skin' url='"a.png" "b.png"'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><ImageTexture url='"c.png" "http://example.org/c.png"'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><ImageTexture url='"ok.png"'/></Appearance></Shape>)"
+      R"(<Shape><Appearance><ImageTexture load='false' url='"off.png"'/></Appearance></Shape>)"
+      R"(<Script url='"ecmascript:function f(){}"'/>)"
+      R"(<Script url='"file:gone.js"'/>)"
+      R"(</Scene></X3D>)");
+  sdk::ValidateOptions options;
+  options.resourceResolver = [](const ResourceRequest &request) {
+    return request.url == "ok.png" ? AssetResult::makeReady({}) : AssetResult::makeFailed();
+  };
+  const auto assets = [&] {
+    std::vector<std::string> messages;
+    for (const auto &d : sdk::validate(doc, options).diagnostics)
+      if (sdk::categoryName(d.category) == "asset") messages.push_back(d.message);
+    return messages;
+  };
+  CHECK(assets().empty()); // off unless asked for
+  options.assetFiles = true;
+  CHECK(assets() == std::vector<std::string>{
+                        "ImageTexture.url (DEF 'Skin') could not be resolved: a.png (or 1 more)",
+                        "Script.url could not be resolved: file:gone.js"});
+}

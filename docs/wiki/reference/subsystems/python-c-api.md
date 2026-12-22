@@ -2,7 +2,7 @@
 title: Python C API binding
 summary: Load a scene in Python, drive its clock, read render changes and supply resource bytes.
 tags: [reference, subsystem, python, c-api]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - ../c-api/index.md
 ---
@@ -17,7 +17,10 @@ the package into an active virtual environment with
 
 `Library()` loads the library named by `X3D_C_LIBRARY` or searches for the
 installed `x3d_c` library. Pass a path to `Library(path)` to select a particular
-build. The system loader must also be able to locate its shared dependencies.
+build. A library installed under a custom prefix is not on the loader's
+search path, so set `X3D_C_LIBRARY` to its full path (for example
+`<prefix>/lib/libx3d_c.so`); a load failure raises `OSError` naming that
+variable. The system loader must also be able to locate its shared dependencies.
 The binding checks `x3d_abi_version()` against `X3D_C_API_VERSION` before
 binding session functions. A mismatch raises `ImportError`.
 

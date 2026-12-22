@@ -82,7 +82,7 @@ int cmdExtract(const std::vector<std::string> &args) {
         "usage: x3d extract <input> [-o <output.stl|output.glb>] [-f stl|glb]\n"
         "\n"
         "  Export the tessellated geometry of an X3D scene. The format is -f, else\n"
-        "  the -o extension (.glb), else STL.\n"
+        "  the -o extension (.stl or .glb; any other needs -f), else STL on stdout.\n"
         "\n"
         "  glb: binary glTF 2.0. One node per placed shape with its world\n"
         "  matrix, shared meshes for DEF/USE, normals, texture coordinates,\n"
@@ -106,9 +106,10 @@ int cmdExtract(const std::vector<std::string> &args) {
         "  (parse → buildSceneGraph → fullSnapshot) and baking every RenderItem's\n"
         "  local-frame triangles to world space using its per-path world transform.\n"
         "  All geometry types supported by MeshBuilder are included, including\n"
-        "  NurbsCurve and NurbsPatchSurface; unsupported types (2D primitives\n"
-        "  such as Rectangle2D/Circle2D/Disk2D, trimmed/swept/swung NURBS\n"
-        "  surfaces, etc.) are counted and reported to stderr.\n"
+        "  NurbsCurve and NurbsPatchSurface. STL holds triangles only, so line and\n"
+        "  point geometry (IndexedLineSet, Circle2D, Polyline2D, PointSet, ...) is\n"
+        "  left out and reported to stderr, as are geometry types with no mesh\n"
+        "  (e.g. trimmed NURBS surfaces).\n"
         "\n"
         "  STL output: 80-byte header + N × 50-byte facet records.\n"
         "    -o <output>  write to file; stdout if omitted (then the format is\n"
@@ -172,6 +173,11 @@ int cmdExtract(const std::vector<std::string> &args) {
         const auto dot = outPath.rfind('.');
         std::string ext = dot == std::string::npos ? "" : outPath.substr(dot);
         for (char &c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (!outPath.empty() && ext != ".glb" && ext != ".stl") {
+            std::cerr << "error: cannot tell the output format from '" << outPath
+                      << "': use a .stl or .glb name, or pass -f stl|glb\n";
+            return 1;
+        }
         format = ext == ".glb" ? "glb" : "stl";
     }
     const bool glb = format == "glb";
@@ -185,6 +191,8 @@ int cmdExtract(const std::vector<std::string> &args) {
         return 2;
     }
     surfaceWarnings(doc);
+    for (const auto &w : doc.inlineWarnings)
+        std::cerr << "warning: inline: " << detail::printable(w.detail) << "\n";
 
     // Build scene graph + extract.
     std::string glbBytes;
@@ -192,6 +200,7 @@ int cmdExtract(const std::vector<std::string> &args) {
     std::vector<SFVec3f> positions; // world-space, 3 per tri.
     std::vector<SFVec3f> normals;   // world-space per-vertex normals (3 per tri).
     std::map<std::string, int> skipped;
+    std::map<std::string, int> notInStl; // meshed, but STL has no line or point facets
 
     try {
         sdk::X3DExecutionContext ctx;
@@ -228,7 +237,7 @@ int cmdExtract(const std::vector<std::string> &args) {
             // Walk triangles via the index buffer (3 indices per triangle).
             // STL holds triangles only; line and point meshes have no facets.
             if (mesh.topology != sdk::Topology::Triangles) {
-                ++skipped[mesh.topology == sdk::Topology::Lines ? "line set" : "point set"];
+                ++notInStl[mesh.topology == sdk::Topology::Lines ? "line set" : "point set"];
                 continue;
             }
             const sdk::Mat4 N = normalMatrix(W);
@@ -261,6 +270,10 @@ int cmdExtract(const std::vector<std::string> &args) {
     for (const auto &kv : skipped) {
         std::cerr << "note: skipped geometry type '" << kv.first
                   << "' (" << kv.second << " instance(s)) — not supported by MeshBuilder\n";
+    }
+    for (const auto &kv : notInStl) {
+        std::cerr << "note: skipped geometry type '" << kv.first << "' (" << kv.second
+                  << " instance(s)) — STL holds triangles only; use -f glb to keep it\n";
     }
 
     const std::size_t triCount = glb ? glbReport.triangles : positions.size() / 3;

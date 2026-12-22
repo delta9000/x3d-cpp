@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-16
+updated: 2026-12-21
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -25,7 +25,7 @@ its data files through `tools/install_layout.hpp`.
 |---|---|
 | `x3d convert input -o output` | Parse a document and serialize it in the selected encoding |
 | `x3d validate input --json` | Report value, ROUTE, range, expansion, reader, HAnim, version-fit and profile-fit diagnostics |
-| `x3d extract input -o output.stl` | Export extracted triangle geometry as binary STL |
+| `x3d extract input -o output.stl` | Export extracted triangle geometry as binary STL (also the default with no `-o`) |
 | `x3d extract input -o output.glb` (or `-f glb`) | Export the extracted scene as [binary glTF 2.0](gltf-export.md) |
 | `x3d import model.glb -o output.x3d` | Import glTF, BVH or a model from an optional backend as X3D. Model textures go to `assets/`. See [Mesh import](asset-import.md#cli) |
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
@@ -41,6 +41,11 @@ Rules shared by every command:
 | Output path | A second `-o` (or a second output path) is a usage error, exit 1 |
 | Write failure | A failed write to stdout or to the output file exits 2 with an error |
 | Terminal text | Human-readable `validate` and `sim` output print scene control bytes (C0, DEL) as `\xNN` |
+
+`extract` takes its format from `-f`, else from a `.stl` or `.glb` output name.
+Any other output name without `-f` is a usage error, exit 1, and nothing is
+written. An Inline that did not load is named in a `warning: inline:` line on
+stderr.
 
 Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
 point items do not become STL triangles; `extract` counts them in its skipped
@@ -99,11 +104,13 @@ remain visible.
 | `dup-meta`, `unused-proto` | warning | Checks shared with the X3DJSAIL differential gate. |
 | `ifs-coord-index`, `ils-coord-index` | error | An IndexedFaceSet or IndexedLineSet with a Coordinate node but an empty `coordIndex`; shared with the X3DJSAIL differential gate. |
 | `def` | warning | A DEF name that is not an XML Name (`isValidDefName`). |
+| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked. |
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile that covers the scene, and `version fit` (JSON `versionFit`): the lowest X3D version whose
 nodes and fields cover the scene (`requiredVersion`).
 
-Use `x3d validate --assets input.x3d` to check local AudioClip WAV format
+Use `x3d validate --assets input.x3d` to report missing local files (the
+`asset` category above) and to check local AudioClip WAV format
 and duration for X3D 4.0 Immersive and Full. Relative URLs use the authoring
 document's directory, with resolution confined to the input file's directory
 and its descendants.

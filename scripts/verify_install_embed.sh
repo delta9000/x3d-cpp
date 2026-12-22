@@ -60,7 +60,7 @@ done
 [ -n "$libdir" ] || fail "no lib directory under $prefix"
 others="$(cd "$prefix/$libdir" && find . \( -type f -o -type l \) \
   ! -name 'libx3d_c.so*' ! -name 'libx3d_c.*dylib' ! -name 'x3d_c.lib' \
-  ! -path './cmake/x3d_cpp/x3d_cppConfig.cmake' ! -path './cmake/x3d_cpp/x3d_cppTargets*.cmake' | sort)"
+  ! -path './cmake/x3d_cpp/x3d_cppConfig.cmake' ! -path './cmake/x3d_cpp/x3d_cppConfigVersion.cmake' ! -path './cmake/x3d_cpp/x3d_cppTargets*.cmake' | sort)"
 [ -z "$others" ] || fail "unexpected files under $libdir:
 $others"
 
@@ -159,6 +159,23 @@ PY
 }
 
 run_host "$prefix" "$work_dir/original/host-build"
+
+# A versioned find_package succeeds for this release's minor and no other.
+[ -f "$prefix/$libdir/cmake/x3d_cpp/x3d_cppConfigVersion.cmake" ] ||
+  fail "missing x3d_cppConfigVersion.cmake"
+version="$(cache_value CMAKE_PROJECT_VERSION)"
+minor="${version%.*}"
+find_version() {
+  rm -rf "$work_dir/version"
+  mkdir -p "$work_dir/version/src"
+  printf 'cmake_minimum_required(VERSION 3.21)\nproject(v C)\nfind_package(x3d_cpp %s CONFIG REQUIRED)\n' "$1" \
+    >"$work_dir/version/src/CMakeLists.txt"
+  cmake -S "$work_dir/version/src" -B "$work_dir/version/build" "${configure_args[@]}" \
+    -DCMAKE_PREFIX_PATH="$prefix" >/dev/null 2>&1
+}
+find_version "$minor" || fail "find_package(x3d_cpp $minor) rejects the installed $version"
+! find_version "${minor%.*}.$((${minor#*.} + 1))" ||
+  fail "find_package(x3d_cpp) accepts a newer minor than the installed $version"
 
 # Move the prefix and build again from a fresh directory with the original
 # hidden: no configure, link or run step may reach the old location.

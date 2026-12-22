@@ -11,6 +11,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `RenderDelta::replacement` and `x3d_render_changes.replacement` (C ABI minor 1)
   say why a delta removed and re-added every placement, and `x3d_cave_bench`
   counts the [reasons](docs/wiki/reference/subsystems/extract-deltas.md#replacement-reasons).
+- `x3d validate --assets` also warns (`asset` category) about texture, movie
+  and Script url lists naming only local files that cannot be read; C++ hosts
+  set `ValidateOptions.assetFiles`.
 - C ABI minor 8 covers what a tracked-room host had to take from the C++
   runtime: `x3d_session_submit_room_frame` and `x3d_session_room_diagnostics`
   feed and check the [room and device
@@ -1380,6 +1383,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `Scene::nodeBaseUrls` maps to `SharedUrl`, which converts to
   `const std::string &`.
 
+- `x3d extract` exits 1 for an output name other than `.stl` or `.glb` unless
+  `-f` is given, instead of writing STL into it; it names an Inline that did not
+  load, and its help and skip notes describe what STL leaves out.
+- A Script whose url entries all fail to load says so once in its log.
+- The installed CMake package has a version file, so
+  `find_package(x3d_cpp 0.1 CONFIG)` works.
+- `x3d import` of an OBJ, FBX, Collada, PLY, STL, 3DS or USD file without that
+  backend names the CMake option that adds it.
+- The Python binding's library load error names `X3D_C_LIBRARY`.
 - A light or LocalFog loaded through an Inline under a Switch or LOD is added
   to and removed from the render feed's deltas when the selection changes.
   Only full snapshots showed it before.

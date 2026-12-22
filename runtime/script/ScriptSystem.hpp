@@ -535,6 +535,7 @@ private:
     // External-url fetch state
     std::size_t urlCandidate = 0;  ///< next url entry to try (preference order)
     bool pendingFetch = false;     ///< last resolver call was Pending -> retry
+    bool urlFailureLogged = false; ///< "no url entry loaded" printed for this url
     /// autoRefresh clock: the window opens at the first load after attach or a
     /// url change, and `autoRefreshTimeLimit` is measured from there.
     UrlRefreshTimer refresh;
@@ -600,6 +601,7 @@ private:
       // autoRefresh window restarts from the new load.
       e.urlCandidate = 0;
       e.pendingFetch = false;
+      e.urlFailureLogged = false;
       e.refresh.close();
       if (e.script->getLoad()) loadAndInitialize(e, ctx);
     }
@@ -703,7 +705,26 @@ private:
       }
     }
     e.pendingFetch = false;
+    logUrlFailure(e, url);
     return false;
+  }
+
+  /// Say once, on the Script's log, that no url entry could be loaded.
+  void logUrlFailure(Entry &e, const MFString &url) {
+    if (e.detached || e.urlFailureLogged) return;
+    std::string tried;
+    for (const auto &u : url) {
+      if (u.empty()) continue;
+      // Inline programs can be long; name the scheme only.
+      tried += (tried.empty() ? "" : ", ") + (isInlineScheme(u) ? u.substr(0, u.find(':') + 1) + "..." : u);
+      if (tried.size() > 200) {
+        tried += ", ...";
+        break;
+      }
+    }
+    if (tried.empty()) return;
+    e.urlFailureLogged = true;
+    e.sai.print("Script.url: no entry could be loaded: " + tried + "\n");
   }
 
   /**

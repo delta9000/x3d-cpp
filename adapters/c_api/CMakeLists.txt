@@ -144,7 +144,12 @@ if(NOT X3D_CPP_SHARED_NODES)
         "${PROJECT_SOURCE_DIR}/cmake/x3d_cppConfig.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfig.cmake"
         INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/x3d_cpp")
+    # 0.x minors may break the ABI, so a request matches its own minor only.
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}" COMPATIBILITY SameMinorVersion)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/x3d_cppConfigVersion.cmake"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/x3d_cpp")
 endif()
 

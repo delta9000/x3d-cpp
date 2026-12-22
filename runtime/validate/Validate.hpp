@@ -41,6 +41,7 @@ enum class DiagnosticCategory : std::uint8_t {
   DefName,        ///< "def": invalid DEF name or an authored name collision
   UnknownField,   ///< "field": a field name the node type does not have
   Syntax,         ///< "syntax": malformed syntax or invalid scene structure
+  Asset,          ///< "asset": a local file a url list names does not resolve
 };
 
 enum class DiagnosticSeverity : std::uint8_t { Warning, Error };
@@ -67,6 +68,10 @@ struct ValidateOptions {
   /// Optional asset bytes for profile file limits that depend on resolved URLs.
   /// Validation never opens files or fetches URLs on its own.
   extract::ResourceResolver resourceResolver{};
+  /// Also ask `resourceResolver` for the texture, movie and Script url lists,
+  /// and warn when a list of local candidates (relative paths or `file:`)
+  /// resolves none of them. A list with any other scheme is not checked.
+  bool assetFiles = false;
 };
 
 struct ValidationReport {
