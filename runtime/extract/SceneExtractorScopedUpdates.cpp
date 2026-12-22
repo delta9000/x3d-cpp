@@ -93,13 +93,13 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
   dormantGeometry_.clear();
   dormantOwners_.clear();
   std::unordered_set<const X3DNode *> inactive;
-  for (const auto &cached : rawMeshCache_) // not bound: clang 14 lambda capture
-    if (const X3DNode *geom = cached.first; !geomOwners_.count(geom)) {
-      dormantGeometry_.insert(geom);
-      forEachGeometrySource(geom, PathKey{}, [&](const X3DNode *source) {
-        dormantOwners_[source].insert(geom);
-      });
-    }
+  meshes_.forEachGeometry([&](const X3DNode *geom) {
+    if (geomOwners_.count(geom)) return;
+    dormantGeometry_.insert(geom);
+    forEachGeometrySource(geom, PathKey{}, [&](const X3DNode *source) {
+      dormantOwners_[source].insert(geom);
+    });
+  });
   // A geometry can remain active under one Segment or Site while another
   // variant loses its displacer dependencies. Evict the owner's variants together.
   std::set<std::pair<const X3DNode *, const X3DNode *>> activeOwners;
@@ -114,8 +114,9 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
         activeOwners.emplace(geom, segment);
   // Displaced (HAnimSegment/HAnimSite) variants depend on path-scoped displacers that
   // the dormant index does not cover: evict them, and their owner, as before.
-  for (const auto &[key, entry] : displacedMeshCache_)
-    if (!activeOwners.count(key)) inactive.insert(key.first);
+  meshes_.forEachDisplaced([&](const X3DNode *geom, const X3DNode *segment) {
+    if (!activeOwners.count({geom, segment})) inactive.insert(geom);
+  });
   for (const auto *geom : inactive) {
     evictMeshCache(geom);
     versions_.advance(geom);
@@ -267,8 +268,7 @@ void SceneExtractor::Impl::forgetRetiredNodes() {
     dormantGeometry_.erase(node);
     dormantOwners_.erase(node);
     shaderMemo_.erase(node);
-    textureRefreshSeen_.erase(node);
-    reportedLoads_.erase(node);
+    textures_.forget(node);
     evictMeshCache(node);
     versions_.forget(node);
   }
@@ -469,7 +469,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   //    it, so crossing back over an LOD range reuses mesh and GeomId.
   for (const X3DNode *geom : retiredGeometry) {
     if (geomDeps_.count(geom) || unplacedGeometry_.count(geom)) continue;
-    const bool cached = rawMeshCache_.count(geom) != 0;
+    const bool cached = meshes_.contains(geom);
     forEachGeometrySource(geom, PathKey{}, [&](const X3DNode *source) {
       if (auto owners = geomOwners_.find(source); owners != geomOwners_.end()) {
         owners->second.erase(geom);

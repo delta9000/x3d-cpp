@@ -8,10 +8,14 @@
 #include "GeometryVersions.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
+#include "MeshBoxes.hpp"
+#include "MeshCache.hpp"
 #include "PlacementTraversal.hpp"
+#include "PlacementVisibility.hpp"
 #include "PublishedViewState.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderedTextureScope.hpp"
+#include "SceneTextures.hpp"
 #include "SkinBindings.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
@@ -19,7 +23,6 @@
 #include "x3d/nodes/NurbsCurve.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -30,10 +33,7 @@ namespace x3d::nodes { class Transform; }
 
 namespace x3d::runtime::extract {
 
-struct TextureCoordinateBake;
 class LocalFogSystem;
-
-struct Frustum;
 
 struct SceneExtractor::Impl {
   Impl(const X3DExecutionContext &ctx, const Scene &scene, MeshBuildOptions &&meshOptions,
@@ -129,7 +129,6 @@ struct SceneExtractor::Impl {
 
   FogDesc currentFog(const X3DNode *layer) const;
 
-  void configureTextureRefresh() const;
   void updateLiveGeometry(const RenderDelta &delta);
 
   // The scene's LayerSet (§35.4.2: a root node), or null.
@@ -451,68 +450,15 @@ struct SceneExtractor::Impl {
   void collectMaterialSubtree(const X3DNode *n, RenderItemId id,
                               std::unordered_set<const X3DNode *> &seen);
 
-  // ADR-0045: content-keyed mesh cache — the SDK side of
-  // upload-once/instance-N.
-  //
-  // GeomId already told the consumer which placements share content; the walk
-  // ignored its own key and re-tessellated per placement, retaining N copies.
-  // These two caches make the identity structural: one build and one allocation
-  // per distinct (geometry content [, TextureTransform params]).
-  //
-  // LIFETIME: both are cleared by fullSnapshot() — a fresh full walk must
-  // re-read current field state, which is what makes a rebuild authoritative.
-  // Within one snapshot, and across the delta()s that follow it, an entry is
-  // only evicted when that geometry's content actually changes
-  // (evictMeshCache).
-  struct MeshPublication;
-  struct RawMeshEntry {
-    MeshRef mesh = emptyMeshRef();
-    bool recognized = false; // Cached alongside the mesh.
-    bool pendingGlyphs = false;
-    // All USEs share the first copy or generation of normals and default UVs.
-    std::shared_ptr<MeshPublication> publication{};
-    // Generated bind normals by source coordinate, or empty for a split mesh.
-    mutable std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
-  };
-
+  // Work that repeats within one snapshot walk.
   struct SnapshotMemo {
-    // Only these exact generated types have all their mesh inputs in the key.
-    // The snapshot uses the same tessellation options and vertex cap throughout.
-    // Use float bits so signed zeros keep their original mesh representation.
-    using Key = std::array<std::uint32_t, 5>;
-    static constexpr std::size_t maxEntries = 256;
-    std::map<Key, RawMeshEntry> primitives;
-    // Meshes by geometry content (GeometryContent.hpp). `node` is the first
-    // geometry built with that content, compared field by field on a hash hit.
-    struct Built {
-      const X3DNode *node;
-      RawMeshEntry entry;
-    };
-    std::unordered_multimap<std::size_t, Built> contents;
+    static constexpr std::size_t maxMaterials = 256;
+    MeshCache::SnapshotMemo meshes;
     std::map<std::pair<const X3DNode *, const X3DNode *>, MaterialDesc> materials;
 
-    static std::optional<Key> keyOf(const X3DNode &node);
     MaterialDesc baseMaterial(const X3DNode *appearance, const X3DNode *geometry);
   };
 
-  // Ready-only texture resolves, keyed by URL (plus base for contextual
-  // callbacks). Pending/Failed are deliberately not memoized so a
-  // not-yet-decoded texture keeps retrying (see
-  // resolveTextureRefs). Cleared by fullSnapshot() alongside the mesh caches.
-  // mutable: a decode cache, filled by the const background() as well.
-  mutable std::unordered_map<std::string, TexturePixelResult> textureMemo_;
-  // Surfaces an autoRefresh retired from textureMemo_, shown until the
-  // refreshed url answers Ready; and the refresh generation each refreshed
-  // texture node's memo entries were last retired at.
-  mutable std::unordered_map<std::string, TexturePixelResult> staleTextures_;
-  mutable std::unordered_map<const X3DNode *, std::uint64_t> textureRefreshSeen_;
-  // ImageTexture surfaces resolved since the last takeTextureLoads(), and the
-  // surface last queued per node (so a re-resolve of the same surface is not
-  // queued again). Raw node pointers are identity keys only; TextureLoad holds
-  // the node weakly and the surface strongly. ReportedLoad holds the surface
-  // weakly, so a new surface allocated at a freed one's address is not
-  // mistaken for it.
-  mutable std::vector<TextureLoad> textureLoads_;
   // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
   std::vector<const X3DNode *> renderedTextureNodes_;
   std::vector<const X3DNode *> fontLibraryNodes_;
@@ -555,49 +501,18 @@ struct SceneExtractor::Impl {
   std::vector<PathKey> disPduPaths_;
   std::unordered_set<PathKey, PathKeyHash, PathKeyEqual> disPduPathSet_;
   bool textInvalidated_ = false;
-  struct ReportedLoad {
-    std::weak_ptr<X3DNode> node;
-    std::weak_ptr<const TexturePixels> pixels;
-  };
-  mutable std::unordered_map<const X3DNode *, ReportedLoad> reportedLoads_;
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
 
-  // Record each Text's Ready atlas dependencies, including empty meshes
-  // suppressed by conflicting atlas IDs.
-  std::unordered_map<const X3DNode *, std::unordered_set<GlyphAtlasId>> glyphAtlasDeps_;
-  std::unordered_map<GlyphAtlasId, std::uint64_t> glyphAtlasRevisions_;
-  std::unordered_set<GlyphAtlasId> invalidatedGlyphAtlases_;
+  MeshCache meshes_;
 
-  // Raw (pre-TextureTransform) build, keyed by geometry node.
-  std::unordered_map<const X3DNode *, RawMeshEntry> rawMeshCache_;
-  // Displaced Segment and Site meshes, keyed by (geometry, Segment or Site).
-  std::map<std::pair<const X3DNode *, const X3DNode *>, RawMeshEntry> displacedMeshCache_;
-  // TextureTransform baking depends on the raw payload as well as parameters:
-  // one geometry can have different HAnimSegment/HAnimSite displacement variants. Keep
-  // each raw variant's bake namespace distinct and evict them together by owner.
-  using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, MeshRef>>;
-  std::unordered_map<const X3DNode *, BakedVariants> bakedMeshCache_;
-
-  // Serialize a params list into a cache key. Field-by-field (not a memcpy of the
-  // struct) — TextureTransform2DParams has padding after `hasMatrix`, and hashing
-  // indeterminate padding bytes would make cache hits nondeterministic.
-  static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan);
-
-  // The one place buildLocalMesh() is called. `recognized` may be null.
-  // `segment` is the HAnimSegment or HAnimSite whose displacers deform this
-  // geometry (see displacingCoordOwner), or null. Displaced builds are cached
-  // per (geometry, owner), so one geometry under two owners gets each one's result;
-  // every other build stays shared per geometry (ADR-0045).
+  // MeshCache::raw(), noting geometry that is dropped for its size or still
+  // waits for glyphs. `recognized` may be null.
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr, SnapshotMemo *memo = nullptr);
 
-  // Share baked streams for placements with the same raw mesh and bake plan.
-  MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
-                    const std::vector<TextureCoordinateBake> &plan);
-
-  // Drop every cached mesh derived from `geom` (the raw build + all its baked
-  // variants) so the next lookup rebuilds from current field state.
+  // Drop every cached mesh derived from `geom` so that the next lookup
+  // rebuilds from current field state.
   void evictMeshCache(const X3DNode *geom);
 
   const X3DExecutionContext &ctx_;
@@ -607,94 +522,18 @@ struct SceneExtractor::Impl {
   // seam), set once at construction and forwarded to every buildLocalMesh call.
   MeshBuildOptions meshOptions_;
 
-  // Embedder-supplied texture decode seam, set once at construction.
-  // Default = makeNullTextureResolver() (always Failed => PoC white-fallback).
   void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                const X3DNode *appearance);
+  // Set each reference's base URL and resolve it.
   void resolveTextures(std::vector<TextureRef> &refs);
 
-  // §9.3.2 autoRefresh: stamp each ref's refreshGeneration from the
-  // UrlRefreshSystem and, for a node refreshed since its surface was
-  // memoized, move that surface from textureMemo_ to staleTextures_ so the
-  // url is resolved again (baseUrl must already be set).
-  void applyTextureRefresh(std::vector<TextureRef> &refs) const;
-
-  // Queue each Ready ImageTexture or ImageTexture3D surface not yet handed out
-  // for this node (X3D 4.1 width/height/depth/colorDepth outputs; see
-  // takeTextureLoads()).
-  void recordTextureLoads(const std::vector<TextureRef> &refs) const;
-
-  TextureResolver textureResolver_;
-  TextureResolverWithBase textureResolverWithBase_;
+  mutable SceneTextures textures_; // the const background() decodes as well
   mutable BaseUrls baseUrls_; // a const lookup keeps its last answer
   std::shared_ptr<ResourceResolver> resourceResolver_;
 
-  // Local boxes of immutable shared meshes, for localBounds. A weak owner
-  // tells a reused address from the mesh it was computed for.
-  struct MeshBox {
-    std::weak_ptr<const void> owner;
-    Aabb box;
-  };
-  std::unordered_map<const void *, MeshBox> meshBoxes_;
-  std::size_t meshBoxSweep_ = 256; // drop expired boxes at this size
-  template <class Mesh>
-  const Aabb &boxOf(const std::shared_ptr<const Mesh> &mesh);
+  MeshBoxes meshBoxes_;
 
-  // Populated only by visibility queries. Weak owners distinguish address
-  // reuse without retaining retired vertex buffers across extractions.
-  struct VisibilityMesh {
-    std::weak_ptr<const MeshData> owner;
-    Aabb local;
-    double radius = 0;
-    std::size_t users = 0;
-  };
-  // Bind-pose boxes of one skinned mesh, so visibility can bound a pose
-  // without skinning every vertex.
-  struct SkinBounds {
-    std::weak_ptr<const hanim::SkinBinding> binding;
-    std::weak_ptr<const MeshData> mesh;
-    std::vector<Aabb> joints; // the source vertices each joint influences
-    Aabb unweighted;          // source vertices no joint moves
-    Aabb unskinned;           // corners that keep the mesh position
-    std::vector<Aabb> displacements; // per binding displacer, over its offsets
-    bool usable = false;
-  };
-  struct VisibilityPlacement {
-    Aabb world;
-    double pixels = 0;
-    std::optional<double> splatRadius;
-  };
-  struct VisibilityBlock {
-    static constexpr unsigned size = 16;
-    using Axis = std::array<double, size>;
-    std::array<Axis, 3> low{}, high{}, extent{};
-    std::array<const MeshData *, size> meshes{};
-    // Keep ordinary bounds contiguous for animated placements. Compare
-    // ownership as well as address in case a retired mesh was replaced.
-    std::array<std::weak_ptr<const MeshData>, size> owners{};
-    std::array<Aabb, size> local{};
-    unsigned active = 0, dirty = 0;
-    Aabb bounds;
-    void refit();
-    void query(const Frustum &frustum, unsigned bit, std::uint16_t *masks) const;
-  };
-  struct VisibilityCache {
-    std::unordered_map<const MeshData *, VisibilityMesh> meshes;
-    std::vector<VisibilityBlock> blocks;
-    std::unordered_map<RenderItemId, VisibilityPlacement> special;
-    std::unordered_set<RenderItemId> particles, skins;
-    std::unordered_map<RenderItemId, SkinBounds> skinBounds;
-    std::vector<std::size_t> dirtyBlocks;
-    void invalidate(RenderItemId id);
-    std::uint64_t generation = 0;
-  };
-  std::optional<VisibilityCache> visibilityCache_;
-  VisibilityPlacement visibilityPlacement(const SceneExtractor &extractor, RenderItemId id,
-                                          const RenderItem &item);
-  // A local box holding every position deformedMesh() can produce for the
-  // current pose; nullopt when only skinning the mesh can bound it.
-  std::optional<Aabb> posedBounds(RenderItemId id, const RenderItem &item);
-  void prepareVisibility(const SceneExtractor &extractor);
+  PlacementVisibility placementVisibility_;
 
   struct StoredItem : RenderItem {
     std::shared_ptr<MeshPublication> publication;

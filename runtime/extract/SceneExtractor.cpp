@@ -1,7 +1,6 @@
 // Snapshot traversal, placement emission and mesh publication.
 #include "SceneExtractor.hpp"
 #include "extract/scene_extractor/SceneExtractorDetail.hpp"
-#include "extract/scene_extractor/GeometryContent.hpp"
 #include "Billboard.hpp"
 #include "FieldRead.hpp"
 #include "LocalFogSystem.hpp"
@@ -11,26 +10,18 @@
 #include "ParticleSystemSim.hpp"
 #include "ShaderExtract.hpp"
 #include "ShaderSystem.hpp"
-#include "TextExtract.hpp"
 #include "TextSystem.hpp"
 #include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
-#include "UrlRefreshSystem.hpp"
 #include "Volume.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Billboard.hpp"
-#include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/CollisionCollection.hpp"
-#include "x3d/nodes/Cone.hpp"
-#include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
-#include "x3d/nodes/ImageTexture.hpp"
-#include "x3d/nodes/ImageTexture3D.hpp"
 #include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/Shape.hpp"
-#include "x3d/nodes/Sphere.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
@@ -38,9 +29,7 @@
 #include <algorithm>
 #include <any>
 #include <array>
-#include <bit>
 #include <cmath>
-#include <iterator>
 #include <stdexcept>
 
 namespace x3d::runtime::extract {
@@ -88,13 +77,12 @@ SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
                            TextureResolverWithBase &&textureResolverWithBase,
                            std::string &&baseUrl, ResourceResolver &&resourceResolver)
   : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
-      textureResolver_(std::move(textureResolver)),
-      textureResolverWithBase_(std::move(textureResolverWithBase)),
+      textures_(std::move(textureResolver), std::move(textureResolverWithBase)),
       baseUrls_(std::move(baseUrl)),
       resourceResolver_(resourceResolver
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
-  configureTextureRefresh();
+  textures_.enableRefreshFeedback(ctx_);
   // §15.4.2 outputs come from the layout this extractor draws.
   if (auto *text = ctx_.findSystem<TextSystem>())
     text->setFontMetrics(meshOptions_.fontMetrics, meshOptions_.fontShaper);
@@ -131,7 +119,9 @@ std::optional<RenderItemId> SceneExtractor::placement(const PathKey &path) const
   return item->second;
 }
 
-void SceneExtractor::configureTextureRefresh() const { impl_->configureTextureRefresh(); }
+void SceneExtractor::configureTextureRefresh() const {
+  impl_->textures_.enableRefreshFeedback(impl_->ctx_);
+}
 
 RenderDelta SceneExtractor::Impl::fullSnapshot() { return finished(snapshot(false)); }
 
@@ -166,34 +156,6 @@ SFVec3f SceneExtractor::Impl::upWorld(const PathKey &path) const {
   return upWorld(viewScopeOf(path));
 }
 
-auto SceneExtractor::Impl::SnapshotMemo::keyOf(const X3DNode &node) -> std::optional<Key> {
-  enum Kind : std::uint32_t { Box, Sphere, Cone, Cylinder };
-  const auto bits = [](float value) { return std::bit_cast<std::uint32_t>(value); };
-  const auto &type = typeid(node);
-  if (type == typeid(x3d::nodes::Box)) {
-    const auto &box = x3d::core::nodeCast<const x3d::nodes::Box>(node);
-    const auto &size = box.getSize();
-    return Key{Box, bits(size.x), bits(size.y), bits(size.z), box.getSolid()};
-  }
-  if (type == typeid(x3d::nodes::Sphere)) {
-    const auto &sphere = x3d::core::nodeCast<const x3d::nodes::Sphere>(node);
-    return Key{Sphere, bits(sphere.getRadius()), 0, 0, sphere.getSolid()};
-  }
-  if (type == typeid(x3d::nodes::Cone)) {
-    const auto &cone = x3d::core::nodeCast<const x3d::nodes::Cone>(node);
-    const std::uint32_t flags = cone.getSolid() | (cone.getSide() << 1) |
-                                (cone.getBottom() << 2);
-    return Key{Cone, bits(cone.getBottomRadius()), bits(cone.getHeight()), 0, flags};
-  }
-  if (type == typeid(x3d::nodes::Cylinder)) {
-    const auto &cylinder = x3d::core::nodeCast<const x3d::nodes::Cylinder>(node);
-    const std::uint32_t flags = cylinder.getSolid() | (cylinder.getSide() << 1) |
-                                (cylinder.getBottom() << 2) | (cylinder.getTop() << 3);
-    return Key{Cylinder, bits(cylinder.getRadius()), bits(cylinder.getHeight()), 0, flags};
-  }
-  return std::nullopt;
-}
-
 MaterialDesc SceneExtractor::Impl::SnapshotMemo::baseMaterial(const X3DNode *appearance,
                                                               const X3DNode *geometry) {
   if (!appearance) return materialOf(nullptr, geometry);
@@ -202,7 +164,7 @@ MaterialDesc SceneExtractor::Impl::SnapshotMemo::baseMaterial(const X3DNode *app
   auto material = materialOf(appearance, geometry);
   // Keep only descriptors that can be copied without allocating. Texture
   // enrichment and resolution still run against each emitted placement.
-  if (materials.size() < maxEntries && material.textures.empty() &&
+  if (materials.size() < maxMaterials && material.textures.empty() &&
       !material.backMaterial && !material.acoustic)
     materials.emplace(key, material);
   return material;
@@ -219,7 +181,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
     // Only an Inline has implicit child-scene edges. The exact types checked
     // here have the same children inside and outside a mounted scene.
     if (shape.getIS() || geometry.getIS() || geometry.getMetadata() ||
-        !SnapshotMemo::keyOf(geometry)) return false;
+        !MeshCache::SnapshotMemo::keyOf(geometry)) return false;
     const auto *app = shape.getAppearance().get();
     if (!app) return !authored(scene, {&shape, &geometry});
     if (typeid(*app) != typeid(nodes::Appearance)) return false;
@@ -270,7 +232,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   skins_.takeChanges(ctx_);
   visibility_ = currentVisibilityInputs();
   if (!retainPaths) {
-    visibilityCache_.reset();
+    placementVisibility_.reset();
     items_.clear();
     index_.clear();
     scopedPaths_.clear();
@@ -315,15 +277,10 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   // state, so no mesh survives from a previous snapshot. Within this walk the
   // caches then collapse N placements onto one build/one allocation.
   if (!retainPaths) {
-    rawMeshCache_.clear();
-    displacedMeshCache_.clear();
-    bakedMeshCache_.clear();
-    glyphAtlasDeps_.clear();
-    invalidatedGlyphAtlases_.clear();
+    meshes_.clear();
     dormantGeometry_.clear();
     dormantOwners_.clear();
-    textureMemo_.clear();
-    staleTextures_.clear();
+    textures_.clearSurfaces();
     // Node-keyed state that outlives a walk must not survive its node: a new
     // node allocated at a freed address would inherit it (ABA). zeroScaled_
     // is refilled by this walk; skin bindings (which hold raw joint pointers)
@@ -334,11 +291,11 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     pruneDeadNodeKeys();
   } else if (textInvalidated_) {
     std::vector<const X3DNode *> texts;
-    for (const auto &cached : rawMeshCache_)
-      if (dynamic_cast<const x3d::nodes::Text *>(cached.first)) texts.push_back(cached.first);
-    for (const auto &cached : displacedMeshCache_)
-      if (dynamic_cast<const x3d::nodes::Text *>(cached.first.first))
-        texts.push_back(cached.first.first);
+    const auto addText = [&](const X3DNode *geom, const X3DNode * = nullptr) {
+      if (dynamic_cast<const x3d::nodes::Text *>(geom)) texts.push_back(geom);
+    };
+    meshes_.forEachGeometry(addText);
+    meshes_.forEachDisplaced(addText);
     for (const X3DNode *text : texts) {
       evictMeshCache(text);
       versions_.advance(text);
@@ -479,16 +436,8 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
 }
 
 RenderDelta SceneExtractor::Impl::finished(RenderDelta d) {
-  // Queries can skip any number of deltas, including remove/add of the same ID.
-  if (visibilityCache_) {
-    auto &cache = *visibilityCache_;
-    for (const auto *ids : {&d.removed, &d.added, &d.updatedTransform, &d.updatedGeometry,
-                            &d.updatedSkinPose})
-      for (auto id : *ids) cache.invalidate(id);
-    // Ordinary triangle bounds are independent of material colours and textures.
-    for (auto id : d.updatedMaterial)
-      if (cache.special.contains(id) || items_[id].shaderProgram) cache.invalidate(id);
-  }
+  placementVisibility_.invalidate(
+      d, [&](RenderItemId id) { return items_[id].shaderProgram.has_value(); });
   d.truncated = budgetExceeded() || !sizeDropped_.empty();
   return d;
 }
@@ -616,13 +565,9 @@ void SceneExtractor::Impl::dropCoveredLightSelections() {
 
 void SceneExtractor::Impl::pruneDeadNodeKeys() {
   const auto &live = ctx_.sceneNodes();
-  auto prune = [&](auto &map) {
-    for (auto it = map.begin(); it != map.end();)
-      it = it->first && !live.count(it->first) ? map.erase(it) : std::next(it);
-  };
   skins_.prune(live);
   published_.prune(live);
-  prune(textureRefreshSeen_);
+  textures_.prune(live);
 }
 
 const std::pair<SFVec3f, SFVec3f> & SceneExtractor::Impl::passView(const X3DNode *layer) const {
@@ -1129,7 +1074,7 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   if (!primitive) {
     prepareMaterialTextures(material, geom, appearance.get());
     auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
-    mesh = bakedMesh(geom, std::move(mesh), textureBake);
+    mesh = meshes_.baked(geom, std::move(mesh), textureBake);
   }
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
@@ -1384,126 +1329,14 @@ void SceneExtractor::Impl::collectMaterialSubtree(const X3DNode *n, RenderItemId
     }
 }
 
-std::string SceneExtractor::Impl::textureBakeKey(const std::vector<TextureCoordinateBake> &plan) {
-  std::string k;
-  k.reserve(plan.size() * (sizeof(std::size_t) + 7 * sizeof(float) + 1));
-  const auto put = [&k](const auto &value) {
-    k.append(reinterpret_cast<const char *>(&value), sizeof(value));
-  };
-  for (const auto &[source, p] : plan) {
-    put(source);
-    for (float v : {p.centerS, p.centerT, p.rotation, p.scaleS, p.scaleT,
-                    p.translationS, p.translationT})
-      put(v);
-    k.push_back(p.hasMatrix ? '\1' : '\0');
-    if (p.hasMatrix)
-      for (float v : p.matrix) put(v);
-  }
-  return k;
-}
-
-// The raw mesh identity stays fixed for versioning and texture bakes. An
-// unfinished mesh is private to the extractor until its first publication.
-struct SceneExtractor::Impl::MeshPublication {
-  MeshRef published;
-  std::shared_ptr<MeshData> pendingNormals;
-  float crease = 0.0f;
-
-  MeshRef finish(const MeshRef &raw) {
-    if (!published) {
-      if (pendingNormals) {
-        if (pendingNormals->texcoords.empty())
-          mesh_detail::generateDefaultTexCoords(*pendingNormals);
-        mesh_detail::creaseSmoothNormals(*pendingNormals, pendingNormals->sourceCoordIndex, crease);
-        published = std::move(pendingNormals);
-      } else {
-        published = std::make_shared<const MeshData>(*raw);
-      }
-    }
-    return published;
-  }
-};
-
 MeshRef SceneExtractor::Impl::cachedRawMesh(const X3DNode *geom, bool *recognized,
                                       const X3DNode *segment, SnapshotMemo *memo) {
-  auto build = [&](const X3DNode *owner) -> RawMeshEntry {
-    if (dynamic_cast<const x3d::nodes::Text *>(geom)) {
-      TextLayoutResult layout;
-      text_detail::GlyphDependencies glyphs;
-      // TextSystem sends the §15.4.2 layout outputs from the same layout.
-      MeshData built = buildTextMesh(*geom, meshOptions_.fontMetrics, &layout, &glyphs,
-                                    meshOptions_.fontShaper);
-      if (!glyphs.atlases.empty())
-        glyphAtlasDeps_.emplace(geom, std::move(glyphs.atlases));
-      if (built.atlas) {
-        auto revision = glyphAtlasRevisions_.find(*built.atlas);
-        if (revision != glyphAtlasRevisions_.end()) built.atlasRevision = revision->second;
-      }
-      return {std::make_shared<const MeshData>(std::move(built)), true, glyphs.pending};
-    }
-
-    MeshBuildOptions options = meshOptions_;
-    options.hanimCoordOwner = owner;
-    if (auto set = nurbsSetOf_.find(geom); set != nurbsSetOf_.end())
-      options.nurbsSet = set->second;
-    bool recognized = false;
-    float crease = 0.0f;
-    MeshData built = mesh_detail::buildMesh(geom, ctx_.geoProjection(), options, &recognized,
-                                            memo && !owner ? &crease : nullptr);
-    if (crease > 0.0f) {
-      auto slot = std::make_shared<MeshPublication>();
-      slot->pendingNormals = std::make_shared<MeshData>(std::move(built));
-      slot->crease = crease;
-      return {slot->pendingNormals, recognized, false, slot};
-    }
-    return {std::make_shared<const MeshData>(std::move(built)), recognized};
-  };
-  if (segment) {
-    auto key = std::make_pair(geom, segment);
-    auto sit = displacedMeshCache_.find(key);
-    if (sit == displacedMeshCache_.end())
-      sit = displacedMeshCache_.emplace(key, build(segment)).first;
-    if (sit->second.mesh && sit->second.mesh->droppedForSize) sizeDropped_.insert(geom);
-    if (recognized) *recognized = sit->second.recognized;
-    return sit->second.mesh;
-  }
-  auto it = rawMeshCache_.find(geom);
-  if (it == rawMeshCache_.end()) {
-    const auto key = memo ? SnapshotMemo::keyOf(*geom) : std::nullopt;
-    RawMeshEntry entry;
-    if (key) {
-      auto &entries = memo->primitives;
-      if (const auto cached = entries.find(*key); cached != entries.end()) {
-        entry = cached->second;
-        entry.publication = std::make_shared<MeshPublication>();
-      } else {
-        entry = build(nullptr);
-        if (entries.size() < SnapshotMemo::maxEntries) entries.emplace(*key, entry);
-      }
-    } else if (const auto hash = memo && !nurbsSetOf_.count(geom)
-                                     ? geometry_content::hash(*geom)
-                                     : std::nullopt) {
-      // Equal geometry (PROTO instances, Inline copies) shares one mesh. A
-      // later write evicts only the written node's entry and rebuilds it.
-      auto &contents = memo->contents;
-      auto [hit, end] = contents.equal_range(*hash);
-      while (hit != end && !geometry_content::equal(*hit->second.node, *geom)) ++hit;
-      if (hit != end) {
-        entry = hit->second.entry;
-      } else {
-        entry = build(nullptr);
-        contents.emplace(*hash, SnapshotMemo::Built{geom, entry});
-      }
-    } else {
-      entry = build(nullptr);
-    }
-    // Every geometry keeps its own version, dependencies and eviction key.
-    it = rawMeshCache_.emplace(geom, std::move(entry)).first;
-  }
-  if (it->second.pendingGlyphs) pendingGeometry_.insert(geom);
-  if (it->second.mesh && it->second.mesh->droppedForSize) sizeDropped_.insert(geom);
-  if (recognized) *recognized = it->second.recognized;
-  return it->second.mesh;
+  const auto &entry = meshes_.raw(geom, segment, {meshOptions_, ctx_.geoProjection(), nurbsSetOf_},
+                                  memo ? &memo->meshes : nullptr);
+  if (!segment && entry.pendingGlyphs) pendingGeometry_.insert(geom);
+  if (entry.mesh && entry.mesh->droppedForSize) sizeDropped_.insert(geom);
+  if (recognized) *recognized = entry.recognized;
+  return entry.mesh;
 }
 
 bool SceneExtractor::Impl::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh) {
@@ -1513,13 +1346,7 @@ bool SceneExtractor::Impl::setItemMesh(RenderItemId id, const X3DNode *geom, Mes
   const GeomId geometry{geom, versions_.of(geom, mesh.get())};
   const bool changed = rec.geometry != geometry;
   rec.geometry = geometry;
-  rec.publication.reset();
-  auto raw = rawMeshCache_.find(geom);
-  if (raw != rawMeshCache_.end() && raw->second.mesh == mesh && raw->second.publication) {
-    const auto &slot = raw->second.publication;
-    if (slot->published) mesh = slot->published;
-    else rec.publication = slot;
-  }
+  rec.publication = meshes_.publish(geom, mesh);
   rec.mesh = std::move(mesh);
   return changed;
 }
@@ -1534,37 +1361,9 @@ const RenderItem &SceneExtractor::item(RenderItemId id) const {
   return rec;
 }
 
-MeshRef SceneExtractor::Impl::bakedMesh(const X3DNode *geom, MeshRef raw,
-                                  const std::vector<TextureCoordinateBake> &plan) {
-  if (plan.empty()) return raw;
-  auto &variants = bakedMeshCache_[geom][raw.get()];
-  auto key = textureBakeKey(plan);
-  auto it = variants.find(key);
-  if (it == variants.end()) {
-    // A baked variant needs the final normals and UVs before any raw item read.
-    const auto entry = rawMeshCache_.find(geom);
-    if (entry != rawMeshCache_.end() && entry->second.mesh == raw &&
-        entry->second.publication && entry->second.publication->pendingNormals)
-      entry->second.publication->finish(raw);
-    MeshData baked = *raw; // the one deliberate copy: one per distinct bake.
-    bakeTextureCoordinates(baked, plan);
-    it = variants.emplace(std::move(key),
-                          std::make_shared<const MeshData>(std::move(baked))).first;
-  }
-  return it->second;
-}
-
 void SceneExtractor::Impl::evictMeshCache(const X3DNode *geom) {
-  rawMeshCache_.erase(geom);
-  glyphAtlasDeps_.erase(geom);
+  meshes_.evict(geom);
   pendingGeometry_.erase(geom);
-  {
-    auto lo = displacedMeshCache_.lower_bound({geom, nullptr});
-    auto hi = lo;
-    while (hi != displacedMeshCache_.end() && hi->first.first == geom) ++hi;
-    displacedMeshCache_.erase(lo, hi);
-  }
-  bakedMeshCache_.erase(geom);
   versions_.dropMeshes(geom);
 }
 
@@ -1579,71 +1378,8 @@ void SceneExtractor::Impl::prepareMaterialTextures(MaterialDesc &material, const
 
 void SceneExtractor::Impl::resolveTextures(std::vector<TextureRef> &refs) {
   if (refs.empty()) return;
-  configureTextureRefresh();
   for (auto &ref : refs) baseUrls_.assign(ref, scene_);
-  applyTextureRefresh(refs);
-  resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
-                     &staleTextures_, ctx_.findSystem<UrlRefreshSystem>());
-  recordTextureLoads(refs);
-}
-
-void SceneExtractor::Impl::configureTextureRefresh() const {
-  if (textureResolverWithBase_ ||
-      (textureResolver_ && !textureResolver_.target<NullTextureDecoder>()))
-    if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
-      refresh->enableTextureDecodeFeedback();
-}
-
-void SceneExtractor::Impl::applyTextureRefresh(std::vector<TextureRef> &refs) const {
-  const auto *refresh = ctx_.findSystem<UrlRefreshSystem>();
-  if (!refresh || refresh->revision() == 0) return;
-  for (TextureRef &ref : refs) {
-    applyTextureRefresh(ref.multiStages);
-    applyTextureRefresh(ref.cubeFaces);
-    applyTextureRefresh(ref.tex3dSlices);
-    const auto node = ref.sourceNode.lock();
-    if (!node) continue;
-    ref.refreshGeneration = refresh->generation(node.get());
-    if (ref.refreshGeneration == 0) {
-      textureRefreshSeen_.erase(node.get());
-      continue;
-    }
-    auto &seen = textureRefreshSeen_[node.get()];
-    if (seen == ref.refreshGeneration) continue;
-    seen = ref.refreshGeneration;
-    for (const std::string &url : ref.url) {
-      const auto key = textureMemoKey(url, ref, static_cast<bool>(textureResolverWithBase_));
-      const auto hit = textureMemo_.find(key);
-      if (hit == textureMemo_.end()) continue;
-      staleTextures_[key] = std::move(hit->second);
-      textureMemo_.erase(hit);
-    }
-  }
-}
-
-void SceneExtractor::Impl::recordTextureLoads(const std::vector<TextureRef> &refs) const {
-  for (const TextureRef &ref : refs) {
-    recordTextureLoads(ref.multiStages);
-    recordTextureLoads(ref.cubeFaces);
-    recordTextureLoads(ref.tex3dSlices);
-    auto node = ref.sourceNode.lock();
-    if (node)
-      if (auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
-        refresh->reportTextureDecode(node.get(), ref.resolvedUrl,
-                                     ref.resolvedPixels.pending() || ref.refreshPending,
-                                     ctx_.now());
-    if (!ref.resolvedPixels.ready() || !node ||
-        (!dynamic_cast<const x3d::nodes::ImageTexture *>(node.get()) &&
-                  !dynamic_cast<const x3d::nodes::ImageTexture3D *>(node.get())))
-      continue;
-    ReportedLoad &last = reportedLoads_[node.get()];
-    // An expired owner means the address now names a different node.
-    if (!last.node.expired() && last.node.lock() == node &&
-        last.pixels.lock() == ref.resolvedPixels.pixels)
-      continue;
-    last = {node, ref.resolvedPixels.pixels};
-    textureLoads_.push_back({node, ref.resolvedPixels.pixels});
-  }
+  textures_.resolve(refs, ctx_);
 }
 
 } // namespace x3d::runtime::extract

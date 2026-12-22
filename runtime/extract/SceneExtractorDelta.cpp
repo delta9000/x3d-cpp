@@ -35,8 +35,7 @@ const char *replacementReasonName(ReplacementReason reason) {
 }
 
 void SceneExtractor::invalidateGlyphs(GlyphAtlasId atlas) {
-  ++impl_->glyphAtlasRevisions_[atlas];
-  impl_->invalidatedGlyphAtlases_.insert(atlas);
+  impl_->meshes_.invalidateGlyphs(atlas);
   if (auto *text = context().findSystem<TextSystem>()) text->invalidate();
 }
 
@@ -181,7 +180,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   if (gen == lastDeltaGen_) {
     if (structural) return replacementSnapshot(ReplacementReason::StructureEdit);
     RenderDelta delta;
-    if (invalidatedGlyphAtlases_.empty() && !textInvalidated_) return delta;
+    if (!meshes_.hasInvalidatedGlyphs() && !textInvalidated_) return delta;
     std::unordered_map<const X3DNode *, GeometryChange> changes;
     appendAtlasInvalidations(changes);
     appendTextInvalidation(changes);
@@ -565,19 +564,13 @@ RenderDelta SceneExtractor::Impl::replacementSnapshot(ReplacementReason reason) 
 
 void SceneExtractor::Impl::appendAtlasInvalidations(
     std::unordered_map<const X3DNode *, GeometryChange> &changes) {
-  if (invalidatedGlyphAtlases_.empty()) return;
-  for (const auto &[geom, atlases] : glyphAtlasDeps_) {
-    if (std::none_of(atlases.begin(), atlases.end(), [&](GlyphAtlasId id) {
-          return invalidatedGlyphAtlases_.count(id) != 0;
-        }))
-      continue;
+  meshes_.takeInvalidatedText([&](const X3DNode *geom) {
     auto &change = changes[geom];
-    if (dormantGeometry_.erase(geom)) continue; // Only evict deselected meshes.
+    if (dormantGeometry_.erase(geom)) return; // Only evict deselected meshes.
     change.sources.insert(geom);
     const auto &ids = depsOf(geomDeps_, geom);
     change.items.insert(ids.begin(), ids.end());
-  }
-  invalidatedGlyphAtlases_.clear();
+  });
 }
 
 void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
@@ -816,7 +809,7 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
       auto material = materialOf(appearance.get(), geom);
       for (auto *side = &material; side; side = side->backMaterial.get())
         enrichTextureRefs(side->textures, geom, appearance.get(), material.point.sprite);
-      mesh = bakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
+      mesh = meshes_.baked(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
     }
     setItemMesh(id, geom, std::move(mesh));
     if (rec.skin) {
@@ -899,7 +892,7 @@ void SceneExtractor::Impl::refreshMaterial(RenderItemId id, RenderDelta &delta,
   if (geom && !rec.geometry_ext.is_packed() && appearance &&
       geombounds::getNode(*appearance, "textureTransform")) {
     auto raw = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
-    auto mesh = bakedMesh(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
+    auto mesh = meshes_.baked(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
     if (setItemMesh(id, geom, std::move(mesh))) {
       if (geometrySeen.insert(id).second) delta.updatedGeometry.push_back(id);
     }
