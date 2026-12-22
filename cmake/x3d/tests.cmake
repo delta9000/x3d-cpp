@@ -155,6 +155,10 @@ if(X3D_CPP_BUILD_TESTS)
     list(LENGTH X3D_CPP_EVENT_HEADERS X3D_CPP_EVENT_HEADER_COUNT)
     message(STATUS "x3d_cpp: found ${X3D_CPP_EVENT_HEADER_COUNT} event-system headers to compile-test")
 
+    # Mesh building, bounds, text layout and the render item types.
+    set(X3D_CPP_GEOMETRY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry")
+    file(GLOB X3D_CPP_GEOMETRY_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_GEOMETRY_DIR}/*.hpp")
+
     # Hand-written unified parsing front-end (X3DReader interface, encoding
     # sniffing, shared NodeBuilder + VrmlTokenizer, XmlReaderAdapter, X3DParse
     # front door). Compiled in isolation like the codecs/events headers.
@@ -275,6 +279,10 @@ if(X3D_CPP_BUILD_TESTS)
         _x3d_add_header_isolation_source(
             events "${X3D_CPP_EVENT_DIR}"
             "${X3D_CPP_EVENT_DIR}/execution_context/X3DExecutionContextDetail.hpp")
+        foreach(_hdr IN LISTS X3D_CPP_GEOMETRY_HEADERS)
+            _x3d_add_header_isolation_source(
+                geometry "${X3D_CPP_GEOMETRY_DIR}" "${_hdr}")
+        endforeach()
         foreach(_hdr IN LISTS X3D_CPP_PARSE_HEADERS)
             _x3d_add_header_isolation_source(
                 parse "${X3D_CPP_PARSE_DIR}" "${_hdr}")

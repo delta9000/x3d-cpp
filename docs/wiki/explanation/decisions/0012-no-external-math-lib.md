@@ -38,7 +38,7 @@ The core runtime (`runtime/math/`, `runtime/scene/`, `runtime/events/`, `runtime
 - `runtime/math/Aabb.hpp` — axis-aligned bounding box; `expand`, `unionWith`, `transformed` (all-8-corners), `center`, `size`, `fromCenterSize`.
 - `runtime/math/Ray.hpp` — ray (origin + direction); `pointAt`.
 - `runtime/math/Intersect.hpp` — `rayAabb`, `raySphere`, `rayTriangle`, `rayTriangleBary`, `rayCone`, `rayCylinder` — the exact set required by the X3D §13.3 primitive picking surface.
-- `Quat` and `quatFromRotation`/`rotationFromQuat` live in `runtime/events/Interpolation.hpp` (shared with the interpolator system); `Mat4::rotation` calls this path.
+- `Quat` and `quatFromRotation`/`rotationFromQuat` live in `runtime/math/Interpolation.hpp` (shared with the interpolator system); `Mat4::rotation` calls this path.
 
 All types operate directly on the generated spec types (`SFVec3f`, `SFRotation`) with no conversion. External libraries (GLM, Eigen, or any other) are **not** linked into `x3d_cpp` or `x3d_cpp_nodes`; they do not appear anywhere in the CMake build (`CMakeLists.txt` or `cmake/`) for the core targets.
 
@@ -71,6 +71,6 @@ Eigen is permitted, scoped to numerics-heavy subsystem targets only (HAnim IK, R
 - `runtime/math/Aabb.hpp` — bounding-box type; used by `BoundsSystem`
 - `runtime/math/Ray.hpp` — ray type; used by `PickSystem` and navigation
 - `runtime/math/Intersect.hpp` — ray-vs-primitive tests for the X3D §13.3 primitive set
-- `runtime/events/Interpolation.hpp` — `Quat`, `quatFromRotation`, `rotationFromQuat`; shared with interpolator system
+- `runtime/math/Interpolation.hpp` — `Quat`, `quatFromRotation`, `rotationFromQuat`; shared with interpolator system
 - [`docs/superpowers/specs/2026-06-13-m2b-bounding-volumes-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-13-m2b-bounding-volumes-design.md) — M2b design where `Aabb` and `Mat4` were first introduced; first context where the no-external-math policy was articulated
 - [`docs/superpowers/specs/2026-06-13-m2d-picking-navigation-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-13-m2d-picking-navigation-design.md) — M2d design; `Intersect.hpp` primitives; seam-boundary conventions first stated

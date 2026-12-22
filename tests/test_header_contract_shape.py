@@ -29,6 +29,11 @@ def contract_headers() -> list[tuple[str, Path, Path]]:
             REPO_ROOT / "runtime" / "events",
         ),
         (
+            "geometry",
+            REPO_ROOT / "runtime" / "geometry",
+            REPO_ROOT / "runtime" / "geometry",
+        ),
+        (
             "parse",
             REPO_ROOT / "runtime" / "parse",
             REPO_ROOT / "runtime" / "parse",

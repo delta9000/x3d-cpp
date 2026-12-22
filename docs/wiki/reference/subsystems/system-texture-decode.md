@@ -14,7 +14,7 @@ related:
 
 # Texture decoding
 
-`runtime/extract/TextureResolver.hpp` defines `TextureResolver`, a host callback
+`runtime/geometry/TextureResolver.hpp` defines `TextureResolver`, a host callback
 from URL to `TexturePixelResult`. The result is `Ready`, `Pending`, or `Failed`.
 Ready pixels are tightly packed straight-alpha RGBA8 with a bottom-left origin.
 The default null resolver always fails.

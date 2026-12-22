@@ -31,7 +31,7 @@ child-document warning) has to parse that prose.
 
 ## Decision
 
-`runtime/extract/AssetResolver.hpp` defines:
+`runtime/AssetResolver.hpp` defines:
 
 | Type | Role |
 |---|---|

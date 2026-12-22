@@ -23,7 +23,7 @@ This subsystem records which nodes changed during a tick, propagates world-space
 | `runtime/scene/DirtyTracker.hpp` | Per-node dirty-category bit flags + ordered changed-node list; the central tap the event cascade and field-write seam write into each tick |
 | `runtime/scene/TransformSystem.hpp`, `runtime/scene/TransformSystem.cpp` | Transform-hierarchy index, world-matrix side table, and incremental `propagate()` pass driven by `DirtyLocalTransform` flags |
 | `runtime/scene/BoundsSystem.hpp`, `runtime/scene/BoundsSystem.cpp` | Local-frame AABB side table, post-order build, and incremental bottom-up `propagate()` pass driven by any dirty flag |
-| `runtime/scene/GeometryBounds.hpp`, `runtime/scene/GeometryBounds.cpp` | Type-dispatched local AABB computation for geometry leaves (Box, Sphere, Cone, Cylinder, IFS-via-coord, ElevationGrid, Extrusion, Text, …) |
+| `runtime/geometry/GeometryBounds.hpp`, `runtime/geometry/GeometryBounds.cpp` | Type-dispatched local AABB computation for geometry leaves (Box, Sphere, Cone, Cylinder, IFS-via-coord, ElevationGrid, Extrusion, Text, …) |
 | `runtime/scene/CycleBreaker.hpp` | One-shot DFS that severs containment back-edges so the graph is a DAG before any walker runs |
 
 ## Interfaces and seams

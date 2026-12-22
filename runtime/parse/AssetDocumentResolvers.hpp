@@ -3,7 +3,7 @@
 #define X3D_PARSE_ASSET_DOCUMENT_RESOLVERS_HPP
 
 #include "X3DParse.hpp"
-#include "../extract/AssetResolver.hpp"
+#include "../AssetResolver.hpp"
 #include "Inflate.hpp"
 #include "InlineExpand.hpp" // inline_detail::isInlineLike
 #include "x3d/nodes/Inline.hpp"

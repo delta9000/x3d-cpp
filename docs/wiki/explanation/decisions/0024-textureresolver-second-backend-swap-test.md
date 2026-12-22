@@ -27,7 +27,7 @@ PNM was dropped from the byte-equal matrix — wuffs v0.3.x has no Netpbm decode
 
 The product thesis is that x3d-cpp is **unopinionated and pluggable**: every place a
 renderer/engine plugs in is an abstract **seam**, and the runtime core stays spec-correct and
-backend-free. The `TextureResolver` seam (`runtime/extract/TextureResolver.hpp`) is the
+backend-free. The `TextureResolver` seam (`runtime/geometry/TextureResolver.hpp`) is the
 **decode path**: how a CONSUMER turns image bytes into decoded RGBA8 pixels
 (`TexturePixels{width, height, rgba}`, tight stride, bottom-left origin). It is the structural
 twin of, and natural successor to, the `AssetResolver` seam ([ADR-0023](0023-assetresolver-second-backend-swap-test.md)):

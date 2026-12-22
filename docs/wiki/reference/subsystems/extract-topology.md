@@ -22,11 +22,11 @@ related:
 
 | File | Role |
 |---|---|
-| `runtime/extract/Topology.hpp` | Defines `enum class Topology { Triangles, Lines, Points }` in `x3d::runtime::extract`. The entire subsystem is this one 8-line header. |
-| `runtime/extract/RenderItemMesh.hpp` | `MeshData::topology` carries the classification for AoS geometry. |
-| `runtime/extract/PackedMesh.hpp` | Includes `Topology.hpp`; `PackedMesh::topology` carries the classification for binary-slab geometry. |
-| `runtime/extract/MeshBuilderLinesAndPoints.cpp` | Sets `topology` to `Lines` or `Points` in the B4 line/point branches (`IndexedLineSet`, `LineSet`, `PointSet`). |
-| `runtime/extract/TextExtract.hpp` | Explicitly sets `mesh.topology = Topology::Triangles` to make the glyph-quad path unambiguous. |
+| `runtime/geometry/Topology.hpp` | Defines `enum class Topology { Triangles, Lines, Points }` in `x3d::runtime::extract`. The entire subsystem is this one 8-line header. |
+| `runtime/geometry/RenderItemMesh.hpp` | `MeshData::topology` carries the classification for AoS geometry. |
+| `runtime/geometry/PackedMesh.hpp` | Includes `Topology.hpp`; `PackedMesh::topology` carries the classification for binary-slab geometry. |
+| `runtime/geometry/MeshBuilderLinesAndPoints.cpp` | Sets `topology` to `Lines` or `Points` in the B4 line/point branches (`IndexedLineSet`, `LineSet`, `PointSet`). |
+| `runtime/geometry/TextExtract.hpp` | Explicitly sets `mesh.topology = Topology::Triangles` to make the glyph-quad path unambiguous. |
 | `runtime/extract/tests/mesh_builder_topology_test.cpp` | Primary acceptance suite for the B4 topology extension. |
 | `runtime/extract/tests/mesh_builder_default_texcoords_test.cpp` | Confirms lines/points carry no implicit UV and that topology propagates through the texcoord path. |
 | `runtime/extract/tests/text_extract_test.cpp` | Asserts `Topology::Triangles` on glyph-quad output. |
@@ -36,7 +36,7 @@ related:
 ### Exposed interface
 
 ```cpp
-// runtime/extract/Topology.hpp
+// runtime/geometry/Topology.hpp
 namespace x3d::runtime::extract {
 enum class Topology { Triangles, Lines, Points };
 } // namespace x3d::runtime::extract
@@ -46,13 +46,13 @@ That is the complete public surface of this subsystem. There are no functions, n
 
 ### Where the value lives on descriptors
 
-`MeshData` in `runtime/extract/RenderItemMesh.hpp` carries the draw mode for AoS geometry.
+`MeshData` in `runtime/geometry/RenderItemMesh.hpp` carries the draw mode for AoS geometry.
 
 ```cpp
 Topology topology = Topology::Triangles; // B4: Triangles (default) / Lines / Points.
 ```
 
-`PackedMesh` (the binary-slab geometry descriptor, defined in `runtime/extract/PackedMesh.hpp`):
+`PackedMesh` (the binary-slab geometry descriptor, defined in `runtime/geometry/PackedMesh.hpp`):
 
 ```cpp
 Topology topology = Topology::Triangles;
@@ -62,7 +62,7 @@ Both fields default to `Triangles`, so code written before B4 is unaffected.
 
 ### Seam points
 
-- MeshBuilder → MeshData — `mesh_detail::buildMesh()` in `runtime/extract/MeshBuilder.cpp` builds the AoS mesh. Its line and point builder in `runtime/extract/MeshBuilderLinesAndPoints.cpp` sets `mesh.topology = Topology::Lines` in the `IndexedLineSet` and `LineSet` branches, and `mesh.topology = Topology::Points` in the `PointSet` branch. All other branches (T1/T2 composed sets, T4 analytic primitives, Text glyph quads) leave the default `Triangles`.
+- MeshBuilder → MeshData — `mesh_detail::buildMesh()` in `runtime/geometry/MeshBuilder.cpp` builds the AoS mesh. Its line and point builder in `runtime/geometry/MeshBuilderLinesAndPoints.cpp` sets `mesh.topology = Topology::Lines` in the `IndexedLineSet` and `LineSet` branches, and `mesh.topology = Topology::Points` in the `PointSet` branch. All other branches (T1/T2 composed sets, T4 analytic primitives, Text glyph quads) leave the default `Triangles`.
 - An embedder supplying a `PackedMesh` fills `PackedMesh::topology`.
   `PackedMeshView::triangleCount()` uses this value, and consumers read it at
   draw time. [External geometry contract](extract-geometry.md#external-geometry)

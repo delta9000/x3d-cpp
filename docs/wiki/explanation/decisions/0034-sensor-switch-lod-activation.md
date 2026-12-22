@@ -39,7 +39,7 @@ least one active path reaches it (union over DEF/USE, consistent with the existi
 
 - **ProximitySensor / VisibilitySensor / TransformSensor** tick only while in the active hierarchy.
     - active→inactive edge (branch deselected / LOD level changes away): treated as *removed* — if
-    active, `deactivateIfActive()` in `runtime/scene/ViewDependentSystem.cpp` sets
+    active, `deactivateIfActive()` in `runtime/events/ViewDependentSystem.cpp` sets
     `isActive=FALSE` and emits `exitTime` once. Further events are suppressed.
     - inactive→active edge (branch reselected): treated as *inserted* — re-evaluate this tick; emit
     `isActive=TRUE` + `enterTime` if the condition holds; reset the change-gate state.

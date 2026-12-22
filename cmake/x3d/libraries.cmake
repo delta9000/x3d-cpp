@@ -62,7 +62,7 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/VrmlWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Vrml97Writer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DynamicField.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/DynamicField.cpp"
     # Shader sources and imported buffers share the data URL decoder.
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderDataUrl.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/FieldValue.cpp"
@@ -92,15 +92,15 @@ set(_x3d_scene_extractor_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorScopedUpdates.cpp")
 
 set(_x3d_mesh_builder_sources
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderAttributes.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderComposed.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderElevationGrid.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderExtrusion.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderGeometry2D.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderLinesAndPoints.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderNurbs.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilderPrimitives.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilder.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderAttributes.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderComposed.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderElevationGrid.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderExtrusion.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderGeometry2D.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderLinesAndPoints.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderNurbs.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderPrimitives.cpp")
 
 # Built-in DSP backend sources, shared with the C ABI and web targets.
 set(_x3d_builtin_dsp_nodes
@@ -122,14 +122,14 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/Vrml97Reader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/ConstrainedTriangulation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MaterialSystem.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/NurbsEval.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/Particles.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RenderItem.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ShaderExtract.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/TextureExtract.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/NurbsEval.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/Particles.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/RenderItem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/ShaderExtract.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/TextureExtract.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/VolumeTrace.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/TextGlyphRequest.cpp"
     ${_x3d_scene_extractor_sources}
@@ -152,14 +152,14 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoundsSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoxTree.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/CollisionIndex.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/GeometryBounds.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/GeometryBounds.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickMesh.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/SceneEdge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PlacementTraversal.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/TransformSystem.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/ViewDependentSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/ViewDependentSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/DisSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/InlineRuntimeSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/FollowerSystem.cpp"
@@ -188,7 +188,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DProtoExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneNames.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneInfo.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/SceneInfo.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/GeoMetadataSummary.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimJointLimits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimIK.cpp"

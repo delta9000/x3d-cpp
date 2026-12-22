@@ -29,7 +29,7 @@ RUNTIME_SOURCES = {
         "XmlReaderAdapter.cpp",
     )
 }
-MESH_RUNTIME_SOURCE = (REPO_ROOT / "runtime" / "extract" / "MeshBuilder.cpp").resolve()
+MESH_RUNTIME_SOURCE = (REPO_ROOT / "runtime" / "geometry" / "MeshBuilder.cpp").resolve()
 
 
 def ninja_targets(build_dir: Path) -> set[str]:

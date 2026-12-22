@@ -14,7 +14,7 @@ related:
 
 ## Purpose
 
-This subsystem carries §31 programmable shaders from the scene graph to a renderer. `selectShader()` (`runtime/extract/ShaderExtract.cpp`) chooses each Appearance's program, `SceneExtractor` puts it on `RenderItem::shaderProgram`, and `ShaderSystem` (`runtime/events/ShaderSystem.hpp`) reports the choice to the scene as `isSelected`/`isValid` events. A consumer binds the program and calls `buildBindingPlan()` to classify each uniform name into three buckets: vocab match (a known semantic from the vocabulary header), author field (a `<field>` declared on the shader), or unrecognized (a diagnostic with a nearest-vocab suggestion).
+This subsystem carries §31 programmable shaders from the scene graph to a renderer. `selectShader()` (`runtime/events/ShaderExtract.cpp`) chooses each Appearance's program, `SceneExtractor` puts it on `RenderItem::shaderProgram`, and `ShaderSystem` (`runtime/events/ShaderSystem.hpp`) reports the choice to the scene as `isSelected`/`isValid` events. A consumer binds the program and calls `buildBindingPlan()` to classify each uniform name into three buckets: vocab match (a known semantic from the vocabulary header), author field (a `<field>` declared on the shader), or unrecognized (a diagnostic with a nearest-vocab suggestion).
 
 ## Selection and sources (§31.2.2.3, §31.2.4)
 
@@ -86,20 +86,20 @@ Pending. It emits:
 
 | File | Role |
 |---|---|
-| `runtime/extract/ShaderExtract.hpp`, `runtime/extract/ShaderExtract.cpp` | `selectShader()` — §31.2.2.3 selection, part source resolution, field values and `structuralShaderValidation()` |
+| `runtime/events/ShaderExtract.hpp`, `runtime/events/ShaderExtract.cpp` | `selectShader()` — §31.2.2.3 selection, part source resolution, field values and `structuralShaderValidation()` |
 | `runtime/extract/ShaderDataUrl.cpp` | Base64 and percent decoding for `data:` URLs |
-| `runtime/extract/ShaderOptions.hpp` | `ShaderOptions` (resolver, compiler and validator), `ShaderValidation` and the default validator declaration |
+| `runtime/geometry/ShaderOptions.hpp` | `ShaderOptions` (resolver, compiler and validator), `ShaderValidation` and the default validator declaration |
 | `runtime/events/ShaderSystem.hpp` | `isSelected` / `isValid` events and `activate`; attached by `attachShaders()` / `attachStandardRuntime()` |
-| `runtime/extract/RenderItemShader.hpp` | Defines `ShaderStageDesc` and `ShaderProgramDesc` for stage validation and forward-declares `ShaderFieldBinding` |
-| `runtime/extract/RenderItem.hpp` | Defines `ShaderFieldBinding` and `TextureRef`. Include it to construct a program or access its field bindings. |
-| `runtime/extract/X3DFieldValue.hpp` | `X3DFieldValue` variant covering all non-node SF types — `float`, `int`, `bool`, `SFColor`, `SFColorRGBA`, `SFVec2f/3f/4f`, `SFMatrix3f/4f`, `SFString` |
+| `runtime/geometry/RenderItemShader.hpp` | Defines `ShaderStageDesc` and `ShaderProgramDesc` for stage validation and forward-declares `ShaderFieldBinding` |
+| `runtime/geometry/RenderItem.hpp` | Defines `ShaderFieldBinding` and `TextureRef`. Include it to construct a program or access its field bindings. |
+| `runtime/geometry/X3DFieldValue.hpp` | `X3DFieldValue` variant covering all non-node SF types — `float`, `int`, `bool`, `SFColor`, `SFColorRGBA`, `SFVec2f/3f/4f`, `SFMatrix3f/4f`, `SFString` |
 | `runtime/extract/ShaderUniformVocabulary.hpp` | `kVocabulary[]` constexpr table + `UniformSource` enum — the typed portability surface |
 | `runtime/extract/ShaderBindingPlan.hpp` | `buildBindingPlan()` — classifies uniforms; `BindingEntry`, `ShaderBindingPlan`, `nearestVocabSuggestion()` |
 
 ## Extraction descriptors
 
 ```cpp
-// runtime/extract/RenderItemShader.hpp
+// runtime/geometry/RenderItemShader.hpp
 struct ShaderStageDesc {
   enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval };
   Stage stage;
@@ -114,7 +114,7 @@ struct ShaderProgramDesc {
   std::string language;                        // "GLSL"
 };
 
-// runtime/extract/RenderItem.hpp
+// runtime/geometry/RenderItem.hpp
 struct ShaderFieldBinding {
   std::string name;        // uniform name matching the <field> name attribute
   X3DFieldType type;       // the declared X3D field type

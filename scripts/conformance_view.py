@@ -479,11 +479,13 @@ def build_model(repo: pathlib.Path) -> dict:
     for hpp in sources:
         path = hpp.as_posix()
         # The "behaves" axis is about behavioral event Systems (events/scene/script).
-        # runtime/extract/ is the "extracts" axis — its *System files (MaterialSystem,
-        # SceneExtractor) wire rendering, not behavior, so they don't count here.
+        # runtime/extract/, runtime/geometry/ and the *Extract files in runtime/events/
+        # are the "extracts" axis. Files such as MaterialSystem and SceneExtractor wire
+        # rendering, not behavior, so they don't count here.
         # runtime/import/ builds documents from foreign models; its casts are
         # authoring, not wiring.
-        if "/tests/" in path or "/extract/" in path or "/import/" in path:
+        if any(part in path for part in ("/tests/", "/extract/", "/geometry/", "/import/")) \
+                or hpp.stem.endswith("Extract"):
             continue
         is_sys = "system" in hpp.name.lower()
         targets |= detect_system_targets(_read(hpp), is_system_file=is_sys)
@@ -496,7 +498,7 @@ def build_model(repo: pathlib.Path) -> dict:
         wired |= {n for n, ifs in registry.items() if abstract in ifs}
 
     # 4. extraction
-    mesh_builder_stem = repo / "runtime" / "extract" / "MeshBuilder"
+    mesh_builder_stem = repo / "runtime" / "geometry" / "MeshBuilder"
     mesh_builder_text = "\n".join(
         _read(path)
         for suffix in (".hpp", ".cpp")

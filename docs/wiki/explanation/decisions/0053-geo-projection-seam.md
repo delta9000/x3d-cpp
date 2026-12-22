@@ -59,7 +59,7 @@ Option 3.
 mathematics: geodetic ↔ geocentric, geodetic ↔ UTM (zone, hemisphere), and an
 optional geoid undulation. Radians and metres; UTM values include the false
 easting and southern false northing. Everything else is SDK-side
-(`runtime/math/GeoFrame.hpp`, `runtime/scene/GeoNodes.hpp`) so all backends
+(`runtime/math/GeoFrame.hpp`, `runtime/geometry/GeoNodes.hpp`) so all backends
 share it: `geoSystem` parsing, axis order (`latitude_first`/`longitude_first`,
 `northing_first`/`easting_first`), units, Web Mercator (EPSG:3857, a sphere of
 radius a), the local east/up/south basis, the GeoOrigin frame and the node

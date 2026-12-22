@@ -125,7 +125,7 @@ for layers, GeoLOD, offscreen scenes and other view-dependent behaviour.
 
 | File / directory | Role |
 |---|---|
-| `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/ViewDependentSystem.cpp` | `ViewDependentSystem` class (a `System`): `attach`, `update`, sensor/LOD tracking, observer seams |
+| `runtime/events/ViewDependentSystem.hpp`, `runtime/events/ViewDependentSystem.cpp` | `ViewDependentSystem` class (a `System`): `attach`, `update`, sensor/LOD tracking, observer seams |
 | `runtime/scene/Billboard.hpp` | `billboardLocalMatrix` free function (§23.4.1), using `runtime/math/Vec3.hpp`; no `X3DExecutionContext` dependency |
 | `runtime/scene/LODSelection.hpp` | `traversedChild()` selects the active Switch child or LOD level for a path |
 | `runtime/events/X3DSceneBridge.hpp` | `attachViewDependent(Scene&, X3DExecutionContext&)` — production wiring: scene walk + per-node `attach` call |
@@ -144,7 +144,7 @@ for layers, GeoLOD, offscreen scenes and other view-dependent behaviour.
 `ViewDependentSystem` is a `System` (from `runtime/events/X3DSystem.hpp`) registered via `ctx.addSystem(...)`.
 
 ```cpp
-// runtime/scene/ViewDependentSystem.hpp
+// runtime/events/ViewDependentSystem.hpp
 class ViewDependentSystem : public System {
 public:
   // Called once per node during scene setup. Registers LOD, ProximitySensor,

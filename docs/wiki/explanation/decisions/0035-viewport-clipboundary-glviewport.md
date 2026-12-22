@@ -13,8 +13,8 @@ related:
 ## Status
 
 Accepted — 2026-12-02 (proposed 2026-06-25). Conformance finding `VIEWPORT-CLIP`.
-`runtime/extract/RenderItemView.hpp` defines `ViewportFractions` and `ViewportRegion`.
-`runtime/extract/RenderItem.cpp` implements the mapping between them in `viewportRegion()`.
+`runtime/geometry/RenderItemView.hpp` defines `ViewportFractions` and `ViewportRegion`.
+`runtime/geometry/RenderItem.cpp` implements the mapping between them in `viewportRegion()`.
 
 ## Context
 

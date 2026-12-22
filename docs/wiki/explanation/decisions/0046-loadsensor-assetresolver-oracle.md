@@ -26,7 +26,7 @@ Eight conformance findings (`NSN-1..7`, `NSN-9`), six critical, were all blocked
 on one missing piece — a runtime that knows, per tick, whether each watched child
 has loaded.
 
-The `AssetResolver` seam (`runtime/extract/AssetResolver.hpp`, ADR-0023) was built
+The `AssetResolver` seam (`runtime/AssetResolver.hpp`, ADR-0023) was built
 for exactly this shape of question — `Ready` / `Pending` / `Failed` with
 retry-next-frame `Pending` — but nothing in the SDK called it. The texture path
 holds the resolver on the *consumer* side (contract A, render-time). LoadSensor is

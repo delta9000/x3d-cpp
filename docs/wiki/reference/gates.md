@@ -29,7 +29,8 @@ classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
 changes, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
 adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
-`webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`, the
+`webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`,
+`runtime/geometry/`, shader and texture extraction in `runtime/events/`, the
 placement traversal and scene edges in `runtime/scene/`, the public headers, the
 suite scenes and the pixel models, and `wgpu` for the
 native wgpu host, the WGSL and page modules it embeds, `x3d_cpu_raster` and the

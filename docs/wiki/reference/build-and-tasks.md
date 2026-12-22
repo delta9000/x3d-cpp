@@ -110,7 +110,7 @@ Subsystem pages describe what each backend provides; the
 | Target | Contents |
 |---|---|
 | `x3d_cpp::nodes` | Generated node definitions and reflection; include path: the generated bindings only |
-| `x3d_cpp::authoring_runtime` | Field formatting and codec writers; include path adds the runtime root and `codecs/`, `events/`, `math/`, `validate/` |
+| `x3d_cpp::authoring_runtime` | Field formatting and codec writers; include path adds the runtime root and `codecs/`, `math/`, `validate/` |
 | `x3d_cpp::runtime` | Parsers and mesh construction, linked to the authoring layer; full runtime include path |
 | `x3d_cpp::authoring` | Interface target for authoring consumers: the authoring include path plus `include/`, without `parse/`, `extract/`, `script/`, `sound/`, `import/`, `dis/`, `physics/` or `scene/` |
 | `x3d_cpp::import` | Model import with the built-in glTF and BVH backends ([Mesh import](subsystems/asset-import.md)) |

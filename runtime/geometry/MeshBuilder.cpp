@@ -1,5 +1,5 @@
 // Dispatch local mesh construction and apply the shared size and attribute checks.
-#include "detail/MeshBuilderDetail.hpp"
+#include "geometry/mesh_builder/MeshBuilderDetail.hpp"
 #include "HAnimSkin.hpp"
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"

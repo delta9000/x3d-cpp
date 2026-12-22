@@ -37,7 +37,7 @@ The early spec ([`docs/superpowers/specs/2026-06-05-dynamic-field-foundation-spe
 
 ## Decision
 
-**Author-declared Script fields are stored in a process-global side-table keyed by node identity (`const X3DNode*`), not on the `X3DNode` base class itself.** The foundation is two interface seams in `runtime/events/DynamicField.hpp`:
+**Author-declared Script fields are stored in a process-global side-table keyed by node identity (`const X3DNode*`), not on the `X3DNode` base class itself.** The foundation is two interface seams in `runtime/DynamicField.hpp`:
 
 1. **`AuthorFieldDecl`** — a neutral, encoding-agnostic struct every reader emits for one author field declaration: `{ x3dName; X3DFieldType type; AccessType access; std::any initialValue }`. This decouples the four readers from the storage model.
 
@@ -73,5 +73,5 @@ The type-safety guard `anyMatchesFieldType` (added 2026-06-17, AUD-MEM-1) valida
 - [Routes subsystem](../../reference/subsystems/routes.md)
 - Implementation spec: [`docs/superpowers/specs/2026-06-05-dynamic-field-foundation-spec.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-05-dynamic-field-foundation-spec.md)
 - Un-tabling design (Phase 0–2 fan-out plan): [`docs/superpowers/specs/2026-06-17-script-cdata-untabling-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-17-script-cdata-untabling-design.md)
-- Runtime header: `runtime/events/DynamicField.hpp`
+- Runtime header: `runtime/DynamicField.hpp`
 - Consuming sites: `runtime/events/X3DSceneBridge.hpp` (`detail::findField`), `runtime/script/SaiContext.hpp` (`findField`)

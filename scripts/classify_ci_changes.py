@@ -61,17 +61,17 @@ SEAM_PATTERNS = {
     "assets": (
         r"^runtime/io/(?:curl|s3)/",
         r"^runtime/io/tests/asset_resolver",
-        r"^runtime/extract/AssetResolver\.(?:hpp|cpp)$",
+        r"^runtime/AssetResolver\.hpp$",
         r"^runtime/parse/(?:X3DParse|X3DProtoResolver|JsonReader|ClassicVrmlReader|Vrml97Dialect)\.(?:hpp|cpp)$",
         r"^runtime/InlineExpand\.(?:hpp|cpp)$",
         r"^runtime/ext/(?:ExtResolver|ExternalGeometry)\.(?:hpp|cpp)$",
-        r"^runtime/extract/TextureExtract\.(?:hpp|cpp)$",
+        r"^runtime/events/TextureExtract\.(?:hpp|cpp)$",
     ),
     "fontmetrics": (
         r"^runtime/io/(?:stbtt|freetype)/",
         r"^runtime/io/tests/(?:font_metrics|glyph_atlas)",
-        r"^runtime/extract/FontMetrics\.(?:hpp|cpp)$",
-        r"^runtime/extract/(?:TextLayout|TextExtract|MeshBuilder|RenderItem)\.(?:hpp|cpp)$",
+        r"^runtime/geometry/FontMetrics\.hpp$",
+        r"^runtime/geometry/(?:TextLayout|TextExtract|MeshBuilder|RenderItem)\.(?:hpp|cpp)$",
     ),
     # Renderer code and the pixel models only. Runtime changes that reach the
     # renderers (extract, scene, io, public headers) are covered by the
@@ -88,7 +88,8 @@ SEAM_PATTERNS = {
     # the public headers, the suite scenes and the gate's own files.
     "webgpu": (
         r"^examples/(?:web|cpu_raster)/",
-        r"^runtime/extract/",
+        r"^runtime/(?:extract|geometry)/",
+        r"^runtime/events/(?:ShaderExtract|TextureExtract|Texture3D)\.(?:hpp|cpp)$",
         r"^runtime/scene/(?:PlacementTraversal|SceneEdge)\.(?:hpp|cpp)$",
         r"^include/x3d/",
         r"^tests/scenes/",
