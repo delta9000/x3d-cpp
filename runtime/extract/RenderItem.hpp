@@ -811,11 +811,13 @@ struct ClipPlaneList {
 // and add the current snapshot. Indexed scoped ancestor
 // frame changes take the same conservative replacement path; unrelated TRS is
 // incremental. Switch/LOD selection retains path IDs and mesh caches, publishing
-// membership changes, records whose scoped indices change (remove-before-add),
+// membership changes, records whose LocalFog index changes (remove-before-add),
 // and surviving records whose material/texture/shader (updatedMaterial) or skin
 // binding (updatedSkinPose) changed. A deselected level's unedited mesh keeps
 // its GeomId when reselected. There is no implicit clip/shadow/local-fog-index
-// update attached to updatedTransform or updatedMaterial.
+// update attached to updatedTransform or updatedMaterial. lightsChanged covers
+// the light indices of every live record; an arriving or leaving light adds and
+// removes none.
 // Apply removed before added; the same dense ID may occur in both. Content-cache
 // entries whose last live placement is removed may be dropped (defer actual GPU
 // destruction according to host fences) or kept for reselection under the same

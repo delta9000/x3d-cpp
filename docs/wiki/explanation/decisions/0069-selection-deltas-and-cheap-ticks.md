@@ -38,7 +38,7 @@ repeating the index construction for their stored paths. Path IDs and immutable
 mesh caches are retained, so nested selections and DEF/USE placements stay
 independent. This costs O(switched subtrees) on a selection tick. A scene with
 state that crosses subtrees falls back to the bounded active-scene traversal
-(O(visited active scene paths)): any light, LocalFog, RenderedTexture,
+(O(visited active scene paths)): a LocalFog in a changed choice, any RenderedTexture,
 ClipPlane, layout node (ScreenGroup, ScreenFontStyle, Layout, LayoutGroup,
 LayoutLayer), H-Anim node or DIS PDU visual in the scene, an exhausted walk
 budget, or a geometry dropped for size. `MeshBuildOptions::scopedSelectionRefresh
@@ -59,8 +59,10 @@ binding. Compare them with the published values and list changed records in
 `updatedMaterial` (`updatedSkinPose` for a skin binding), so a texture that
 resolved during a selection tick is not changed silently.
 
-Scoped light/fog indices can shift when branches change. Republish records whose
-indices change with remove-before-add under their retained ID. External packed
+LocalFog indices can shift when branches change. Republish records whose
+fog index changes with remove-before-add under their retained ID. Light indices
+shift too, but only with the light list, so `lightsChanged` announces them, as it
+does for a light's `on` field: re-tag the live records in place. External packed
 geometry is re-resolved by this traversal and receives a geometry update even
 when its path survives. Direct `fullSnapshot()` retains its authoritative reset
 semantics. Snapshot descriptor references remain borrowed until the next full

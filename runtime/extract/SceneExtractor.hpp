@@ -233,14 +233,13 @@ public:
   // lightsOf — indices into snapshotLights() (not lights()) for the lights
   // that illuminate this placement. Global lights appear for every item; scoped
   // (global=false) lights appear only when their scopeRoot is an ancestor-or-equal
-  // of the item's path. Returns a stable ref until the next full snapshot or
-  // selection refresh.
+  // of the item's path. Read it again after a delta() with lightsChanged: a
+  // light that arrives or leaves can shift the indices of every placement.
   const std::vector<std::size_t> &lightsOf(RenderItemId id) const;
 
   // ISO/IEC 19775-1 §17.3.1: snapshotLights is the light list the lightsOf()
-  // indices reference. It is refreshed by fullSnapshot(), a selection refresh,
-  // and advancing delta() calls in scenes with lights; a selection refresh
-  // publishes index changes as remove-before-add records.
+  // indices reference. fullSnapshot() refreshes it, and so does a delta() that
+  // sets lightsChanged, which also refreshes the indices of every live item.
   const std::vector<LightDesc> &snapshotLights() const;
 
   /// Visit current presentation placements without building meshes or advancing

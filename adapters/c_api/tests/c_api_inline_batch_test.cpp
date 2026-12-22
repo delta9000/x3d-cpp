@@ -231,14 +231,14 @@ TEST_CASE("C feed: scoped Inline batches match fresh snapshots") {
     run("move reused IDs", [](Session &s) { s.move(3, 15); }, 0, 0, 1);
     run("undo reused", [](Session &s) { s.mount(2); s.mount(3); }, 0, 3);
   }
-  run("ambient and mount", [&](Session &s) { s.ambient(0.55f); fill(s); }, 4, 1, 0, true);
-  run("ambient and undo", [&](Session &s) { s.ambient(0.2f); undo(s); }, 1, 4, 0, true);
+  run("ambient and mount", [&](Session &s) { s.ambient(0.55f); fill(s); }, 3, 0, 0, true);
+  run("ambient and undo", [&](Session &s) { s.ambient(0.2f); undo(s); }, 0, 3, 0, true);
   run("fill after ambient", fill, 3, 0);
   run("replace one", [](Session &s) { s.mount(0, "two.x3d"); }, 2, 1);
   run("mixed edits", [](Session &s) { s.mount(1); s.mount(2, "one.x3d"); }, 4, 5);
   run("undo mixed", [](Session &s) { s.mount(0); s.mount(2); }, 0, 3);
-  run("arriving light", [](Session &s) { s.mount(0, "lamp.x3d"); s.mount(1, "one.x3d"); }, 3, 1, 0, true);
-  run("retire light", undo, 1, 3, 0, true);
+  run("arriving light", [](Session &s) { s.mount(0, "lamp.x3d"); s.mount(1, "one.x3d"); }, 2, 0, 0, true);
+  run("retire light", undo, 0, 2, 0, true);
   run("shared site", [](Session &s) { s.mount(0, "one.x3d"); s.mount(4, "one.x3d"); }, 4, 1);
   run("retire shared", [](Session &s) { s.mount(0); s.mount(4); }, 1, 4);
   run("hidden LOD", [](Session &s) { s.mount(0, "hidden.x3d"); s.mount(1, "one.x3d"); }, 2, 0);

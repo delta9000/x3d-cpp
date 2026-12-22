@@ -377,7 +377,7 @@ TEST_CASE("Inline batches keep the sibling mesh through 128 sites and replace it
 }
 
 TEST_CASE("Inline scope changes and ambiguous edits replace the baseline") {
-  for (const std::string extra : {"<DirectionalLight/>", "<LocalFog/>", "<ClipPlane/>",
+  for (const std::string extra : {"<LocalFog/>", "<ClipPlane/>",
                                   "<LayerSet/>", "<LayoutGroup/>", ""}) {
     CAPTURE(extra);
     SessionOptions options;
