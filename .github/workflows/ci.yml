@@ -215,7 +215,7 @@ jobs:
       - name: MP3 AudioDecoder (system libmpg123)
         if: ${{ !cancelled() }}
         run: |
-          cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_MPG123=ON
+          cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_MPG123=ON -DX3D_CPP_BUILD_C_API=ON
           cmake --build build-proj --target x3d_mpg123_tests x3d_c
           ctest --test-dir build-proj --output-on-failure -R x3d_mpg123_tests -V
       - name: Installed C library and C99 host
