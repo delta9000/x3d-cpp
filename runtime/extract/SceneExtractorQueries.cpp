@@ -1120,6 +1120,10 @@ LightSystem SceneExtractor::Impl::lightSystem() const {
   };
   if (selectedEye_ && ctx_.layerIndex().layerSet())
     ls.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
+  if (census_.valid && census_.revision == ctx_.sceneTopologyRevision()) {
+    if (census_.lights) ls.lightPaths = &census_.lightOrFogSubtrees;
+    ls.renderedTextures = census_.renderedTextures;
+  }
   return ls;
 }
 

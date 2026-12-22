@@ -78,6 +78,12 @@ public:
   // An indexed display eye belongs to the navigation layer only.
   std::function<std::pair<SFVec3f, SFVec3f>(const PathKey &)> placementView;
   const ForcedLodLevels *forcedLodLevels = nullptr;
+  // Every node on a path to a DirectionalLight, PointLight or SpotLight, when
+  // the caller knows them: collect() visits no other node. The projector and
+  // EnvironmentLight walks look for other nodes and ignore it.
+  const std::unordered_set<const X3DNode *> *lightPaths = nullptr;
+  // False when the caller knows that the scene has no RenderedTexture.
+  bool renderedTextures = true;
 
   // §42 texture projectors (TextureProjector, TextureProjectorParallel): the
   // same walk, world resolution and scoping as lights; on==false skipped. The
@@ -101,7 +107,9 @@ private:
   template <typename Leaf>
   void walkRenderedScenes(const Scene &scene, Leaf &leaf, WalkBudget &budget,
                           const SFVec3f &eyeWorld, const SFVec3f &upWorld,
-                          const geo::GeoProjection &projection, LightDependencies *deps) {
+                          const geo::GeoProjection &projection, LightDependencies *deps,
+                          const std::unordered_set<const X3DNode *> *only = nullptr) {
+    if (!renderedTextures) return;
     for (const X3DNode *texture : rendered::collect(scene)) {
       auto view = renderedView ? renderedView(texture) : std::make_pair(eyeWorld, upWorld);
       const auto children = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
@@ -111,7 +119,7 @@ private:
       for (const auto &child : children)
         if (child && walkedChildren.insert(child.get()).second)
           walk(scene, child.get(), Mat4::identity(), texture, leaf, budget, view.first, projection,
-               1, deps, &path, view.second);
+               1, deps, &path, view.second, only);
     }
   }
 
@@ -119,6 +127,7 @@ private:
   // to stop the descent there.
   // `path` is always the root..parent chain, including untracked collections.
   // With `deps`, the walk also records what it read (LightDependencies).
+  // With `only`, it visits no other node.
   template <typename Leaf>
   void walk(const Scene &scene, const X3DNode *n, const Mat4 &worldM, const X3DNode *scopeRoot,
             Leaf &leaf, WalkBudget &budget,
@@ -126,8 +135,9 @@ private:
             const geo::GeoProjection &projection,
             std::size_t depth, LightDependencies *deps,
             std::vector<const X3DNode *> *path,
-            const SFVec3f &upWorld) {
-    if (!n) return;
+            const SFVec3f &upWorld,
+            const std::unordered_set<const X3DNode *> *only = nullptr) {
+    if (!n || (only && !only->contains(n))) return;
     // bound total node-visits so a wide acyclic ("doubling DAG") light
     // fan-out collects a bounded number of LightDescs (the shared budget makes
     // the extractor report the trip via budgetExceeded()).
@@ -175,7 +185,7 @@ private:
       if (track && typeName == "LOD") deps->lodSelections.push_back({*path, child.get()});
       if (child)
         walk(scene, child.get(), here, childScope, leaf, budget, eyeWorld, projection,
-             depth + 1, deps, path, upWorld);
+             depth + 1, deps, path, upWorld, only);
       path->pop_back();
       return;
     }
@@ -183,7 +193,7 @@ private:
     if (billboard) ++billboardDepth_;
     auto descend = [&](const std::shared_ptr<X3DNode> &child) {
       walk(scene, child.get(), here, childScope, leaf, budget, eyeWorld, projection,
-           depth + 1, deps, path, upWorld);
+           depth + 1, deps, path, upWorld, only);
     };
     if (typeName == "LayerSet") {
       // Slots can USE one layer. Each pass sees its lights and projectors once.

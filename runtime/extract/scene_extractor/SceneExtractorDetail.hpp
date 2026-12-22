@@ -175,7 +175,8 @@ struct SceneExtractor::Impl {
 
   // Re-collect the rendered light list and the dependencies that decide when
   // to collect it again; snapshotLights() indices are left as they are.
-  std::vector<LightDesc> collectTrackedLights();
+  // `visits` receives how many nodes the walk entered.
+  std::vector<LightDesc> collectTrackedLights(std::size_t &visits);
   // Retake census_ when forced or when the scene topology revision moved.
   void refreshCensus(bool force);
 
