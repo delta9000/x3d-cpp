@@ -17,6 +17,7 @@ using namespace x3d::core;
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
 
+namespace scene_edge {
 namespace {
 
 using Places = std::vector<int>;
@@ -148,3 +149,5 @@ TEST_CASE("scene edges: HAnimHumanoid lists name parts of the skeleton" * doctes
 }
 
 TEST_SUITE_END();
+
+} // namespace scene_edge
