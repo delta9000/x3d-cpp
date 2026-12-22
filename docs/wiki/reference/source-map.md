@@ -70,7 +70,7 @@ The old dated specs and plans are at
 | [dis](subsystems/dis.md) | `runtime/dis/`, `runtime/events/DisSystem.hpp`, `runtime/io/dis/` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
 | [extract-textures](subsystems/extract-textures.md) | `runtime/events/TextureExtract.hpp`, `runtime/events/TextureExtract.cpp`, `runtime/geometry/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/SceneTextures.cpp`, `runtime/extract/RenderPlacement.hpp` |
-| [extract-text](subsystems/extract-text.md) | `runtime/geometry/TextExtract.hpp`, `runtime/extract/TextGlyphRequest.cpp`, `runtime/geometry/TextLayout.hpp`, `runtime/geometry/FontMetrics.hpp` |
+| [extract-text](subsystems/extract-text.md) | `runtime/geometry/TextExtract.hpp`, `runtime/extract/TextGlyphRequest.hpp`, `runtime/extract/TextGlyphRequest.cpp`, `runtime/geometry/TextLayout.hpp`, `runtime/geometry/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/geometry/Topology.hpp`, `runtime/geometry/RenderItemMesh.hpp` |
 | [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
 | [room-and-device-input](subsystems/room-and-device-input.md) | `runtime/ext/`, `include/x3d/ext.hpp` |

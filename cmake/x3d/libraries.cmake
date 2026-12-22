@@ -123,6 +123,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/ConstrainedTriangulation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/CoordDisplacers.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MaterialSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/NurbsEval.cpp"

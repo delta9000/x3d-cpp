@@ -1,7 +1,7 @@
 // Private data shared by the bounded readers and the streaming controller.
 #pragma once
 
-#include "x3d/tiles.hpp"
+#include "Tileset.hpp"
 #include "JsonLite.hpp"
 
 #include <stdexcept>

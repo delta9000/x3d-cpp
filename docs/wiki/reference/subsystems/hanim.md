@@ -175,7 +175,7 @@ weight change reports a pose update and does not recompile the binding.
   as morph targets unchanged.
 - A Segment displacer offsets points of its Segment's own `coord`, in Segment
   coordinates. An X3D 4.1 Site displacer does the same with the Site's
-  `coord` (`displaceCoordOwnerPoints`).
+  `coord` (`displaceCoordOwnerPoints` in `runtime/geometry/CoordDisplacers.hpp`).
 - When the extractor builds a mesh under an HAnimSegment or HAnimSite, it
   passes the nearest enclosing one in `MeshBuildOptions::hanimCoordOwner`;
   only a geometry using that node's `coord` is displaced: the mesh builder

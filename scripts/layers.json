@@ -62,9 +62,5 @@
     "CoreTypes.hpp": "base",
     "validate/ProfileFit.hpp": "document"
   },
-  "allow": {
-    "geometry/MeshBuilder.cpp -> hanim/HAnimSkin.hpp": "displaceCoordOwnerPoints; move it beside MeshBuilder",
-    "extract/TextGlyphRequest.cpp -> include/x3d/extract.hpp": "defines an x3d::sdk function; the type is declared only in the umbrella",
-    "import/tiles/TileData.hpp -> include/x3d/tiles.hpp": "the tile structs are declared in the public header"
-  }
+  "allow": {}
 }
