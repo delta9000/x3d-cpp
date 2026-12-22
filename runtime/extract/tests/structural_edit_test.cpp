@@ -1,0 +1,208 @@
+// Random structural edits on a running scene. After each tick the indexes and
+// the render feed that the edits kept up to date must equal fresh builds.
+#include "BoundsSystem.hpp"
+#include "PickSystem.hpp"
+#include "RuntimeSession.hpp"
+#include "TransformSystem.hpp"
+#include "X3DParse.hpp"
+#include "doctest/doctest.h"
+
+#include <algorithm>
+#include <any>
+#include <array>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <tuple>
+#include <vector>
+
+using namespace x3d::core;
+using namespace x3d::runtime;
+using namespace x3d::runtime::extract;
+
+namespace structural_edit {
+namespace {
+
+using Node = std::shared_ptr<X3DNode>;
+using Feed = std::map<PathKey, std::tuple<const X3DNode *, std::array<float, 16>, std::size_t>>;
+
+struct World {
+  std::unique_ptr<RuntimeSession> session;
+  std::map<RenderItemId, RenderItem> live;
+  std::vector<Node> groups; // every group made so far, in the scene or not
+  std::vector<Node> loose;  // nodes with no parent now
+  std::mt19937 random;
+  double time = 0;
+
+  explicit World(unsigned seed, const std::string &extra) : random(seed) {
+    std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
+    for (int i = 0; i < 4; ++i)
+      scene += "<Transform DEF='G" + std::to_string(i) + "' translation='" + std::to_string(4 * i) +
+               " 0 0'><Shape><Box/></Shape><Group><Transform translation='0 2 0'><Shape><Sphere/></Shape>"
+               "</Transform></Group></Transform>";
+    session = RuntimeSession::create(x3d::codec::parseDocument(scene + "</Scene></X3D>"));
+    for (int i = 0; i < 4; ++i) groups.push_back(session->scene().resolve("G" + std::to_string(i)));
+    session->tick(time);
+    apply(session->fullSnapshot());
+  }
+
+  std::size_t below(std::size_t n) { return random() % n; }
+
+  MFNode children(const Node &node) const { return session->childNodes(node.get(), "children"); }
+
+  void send(const Node &node, const char *field, std::any value) {
+    (void)session->context().postEvent(node.get(), field, std::move(value));
+  }
+
+  Node make() {
+    const std::string offset = std::to_string(int(below(9)) - 4);
+    static const char *const kinds[] = {
+        "<Transform translation='%0 1 0'><Shape><Box/></Shape></Transform>",
+        "<Group><Transform translation='0 %0 0' scale='2 1 1'><Shape><Cone/></Shape></Transform><Shape><Sphere/></Shape></Group>",
+        "<Transform rotation='0 1 0 %0'/>",
+        "<Group><Shape DEF='S'><Cylinder/></Shape><Transform translation='0 0 %0'><Shape USE='S'/></Transform></Group>",
+        "<Shape><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 %0'/></IndexedFaceSet></Shape>",
+        "<Collision><Shape><Box/></Shape></Collision>",
+        "<Group bboxSize='9 9 9'><Shape><Box/></Shape></Group>"};
+    std::string text = kinds[below(std::size(kinds))];
+    for (auto at = text.find("%0"); at != std::string::npos; at = text.find("%0")) text.replace(at, 2, offset);
+    const auto node = session->createNodes(text)[0];
+    if (node->nodeTypeName() == "Group" || node->nodeTypeName() == "Transform") groups.push_back(node);
+    return node;
+  }
+
+  void edit() {
+    const auto target = groups[below(groups.size())];
+    switch (below(6)) {
+    case 0:
+    case 1: {
+      MFNode added;
+      for (std::size_t i = 0, n = 1 + below(3); i < n; ++i) {
+        const bool reuse = !loose.empty() && below(3) == 0;
+        added.push_back(reuse ? loose[below(loose.size())] : make());
+      }
+      send(target, "addChildren", added);
+      break;
+    }
+    case 2: { // a USE of a group that may already be placed
+      send(target, "addChildren", MFNode{groups[below(groups.size())]});
+      break;
+    }
+    case 3: {
+      const auto kids = children(target);
+      if (kids.empty()) break;
+      const auto gone = kids[below(kids.size())];
+      send(target, "removeChildren", MFNode{gone});
+      if (below(2)) loose.push_back(gone);
+      break;
+    }
+    case 4: {
+      auto kids = children(target);
+      std::shuffle(kids.begin(), kids.end(), random);
+      if (!kids.empty() && below(2)) kids.pop_back();
+      if (below(2)) kids.push_back(make());
+      send(target, "children", kids);
+      break;
+    }
+    default:
+      if (target->nodeTypeName() == "Transform")
+        send(target, "translation", SFVec3f{float(below(7)), float(below(3)), 0});
+    }
+  }
+
+  void apply(const RenderDelta &delta) {
+    for (auto id : delta.removed) REQUIRE(live.erase(id) == 1);
+    for (auto id : delta.added) REQUIRE(live.emplace(id, session->extractor().item(id)).second);
+    for (const auto *updates : {&delta.updatedTransform, &delta.updatedGeometry, &delta.updatedMaterial})
+      for (auto id : *updates) {
+        REQUIRE(live.contains(id));
+        live.at(id) = session->extractor().item(id);
+      }
+  }
+
+  static Feed feedOf(const std::map<RenderItemId, RenderItem> &items) {
+    Feed feed;
+    for (const auto &[id, item] : items)
+      feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size()};
+    return feed;
+  }
+
+  void check() {
+    auto &ctx = session->context();
+    const auto &scene = session->scene();
+    TransformSystem transforms;
+    transforms.buildIndex(scene);
+    BoundsSystem bounds;
+    bounds.buildBounds(scene, transforms);
+    PickSystem picks;
+    picks.build(scene);
+
+    std::map<RenderItemId, RenderItem> expected;
+    SceneExtractor fresh(ctx, scene);
+    for (auto id : fresh.fullSnapshot().added) expected.emplace(id, fresh.item(id));
+    CHECK(feedOf(live) == feedOf(expected));
+
+    for (const auto *node : ctx.sceneNodes()) {
+      CAPTURE(node->nodeTypeName());
+      const Aabb a = ctx.localBounds(node), b = bounds.localBounds(node);
+      REQUIRE(a.empty == b.empty);
+      if (!a.empty) {
+        CHECK((a.min == b.min));
+        CHECK((a.max == b.max));
+      }
+      CHECK(ctx.layerIndex().contains(node));
+    }
+    for (int i = 0; i < 6; ++i) {
+      const Ray ray{{float(below(20)) - 4, float(below(5)) - .5f, 30}, {0, 0, -1}};
+      const auto a = ctx.pick(ray), b = picks.pickClosest(ray, bounds, ctx.cameraWorldPosition(), ctx.cameraWorldUp(),
+                                                          x3d::kMaxGraphWalkVisits, &transforms);
+      CHECK(a.hit == b.hit);
+      if (a.hit && b.hit) CHECK(a.distance == b.distance);
+    }
+  }
+};
+
+} // namespace
+
+TEST_SUITE_BEGIN("structural_edit");
+
+TEST_CASE("indexes and the feed after random edits equal fresh builds") {
+  for (const std::string &extra : {std::string{}, std::string{"<PointLight/>"},
+                                   std::string{"<Group DEF='Shared'><Shape><Box/></Shape></Group><Group><Group USE='Shared'/></Group>"}})
+    for (unsigned seed = 1; seed <= 25; ++seed) {
+      CAPTURE(extra);
+      CAPTURE(seed);
+      World world(seed, extra);
+      for (int step = 1; step <= 25; ++step) {
+        CAPTURE(step);
+        for (std::size_t i = 0, n = 1 + world.below(3); i < n; ++i) world.edit();
+        // A node created next can take a destroyed node's address.
+        if (world.below(4) == 0) world.loose.clear();
+        world.session->tick(world.time += 1);
+        world.apply(world.session->delta());
+        world.check();
+      }
+    }
+}
+
+TEST_CASE("a late arrival that reuses an earlier one keeps its bounds") {
+  World world(1, "");
+  const auto add = [&](const Node &parent, const Node &child) {
+    world.send(parent, "addChildren", MFNode{child});
+    world.session->tick(world.time += 1);
+    world.apply(world.session->delta());
+    world.check();
+  };
+  const auto made = world.session->createNodes("<Transform/><Group><Shape><Box/></Shape></Group><Transform/>");
+  const auto &outer = made[0], &shared = made[1], &user = made[2];
+  add(world.groups[0], outer); // outer, then what it holds, are all late arrivals
+  add(outer, shared);
+  world.send(user, "addChildren", MFNode{shared});
+  add(outer, user);
+  CHECK_FALSE(world.session->context().localBounds(user.get()).empty);
+}
+
+TEST_SUITE_END();
+
+} // namespace structural_edit

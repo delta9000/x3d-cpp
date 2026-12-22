@@ -560,6 +560,13 @@ bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
         }
       };
   for (const auto &child : children) walk(child, 1);
+  // Without a LayerSet every node is on layer zero, so the index only grows.
+  // The write has already advanced the topology by one.
+  if (state_->layersValid_ && layersTopology_ + 1 == sceneTopologyRevision_ && !state_->layers_.layerSet() &&
+      orderedProtoPeers().empty() && authorFields_->entryCount() == 0) {
+    for (const auto *n : added) state_->layers_.addLayerZero(n);
+    layersTopology_ = sceneTopologyRevision_;
+  }
   for (const auto *n : added) freezeStaticChildren(n, cascade_.frozen_);
   for (X3DNode *n : added) attachNode(n);
   return true;

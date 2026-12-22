@@ -1116,6 +1116,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- Adding nodes to a running scene costs in proportion to what is added. The
+  bounds index drops the nodes that left and indexes only the subtrees that
+  arrived, and the layer index grows in place, so five shapes added to a scene
+  of 10,000 take about 2 ms instead of about 100 ms.
+
 - **C ABI 7** (breaking, ADR-0131). Every C host rebuilds and changes its
   calls; the ADR has a
   [table of each old call and its replacement](docs/wiki/explanation/decisions/0131-c-abi-7.md#from-abi-6-to-abi-7).

@@ -380,8 +380,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     if ((f & deltaSources_[i].transformFlags) && delta.updatedTransform.size() < items_.size()) {
       if (delta.updatedTransform.empty()) {
         // Build the optional source array on the first substantial animation
-        // batch. Static snapshots and sparse selection ticks need no index.
-        if (nodes.size() >= 8 && worldSourcesRevision_ != ctx_.transformStructureRevision())
+        // batch. Static snapshots and sparse selection ticks need no index,
+        // nor does an edit that flags only the few nodes it added.
+        if (nodes.size() >= 8 && (!structural || nodes.size() >= ctx_.sceneNodes().size() / 8) &&
+            worldSourcesRevision_ != ctx_.transformStructureRevision())
           indexWorldSources();
         if (worldSourcesRevision_ != ctx_.transformStructureRevision()) worldSources_.clear();
         delta.updatedTransform.reserve(std::min(nodes.size(), items_.size()));
