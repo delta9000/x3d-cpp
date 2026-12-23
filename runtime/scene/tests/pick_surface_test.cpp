@@ -7,6 +7,9 @@
 #include "RuntimeSession.hpp"
 #include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
+#include "x3d/nodes/IndexedFaceSet.hpp"
+#include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "x3d/sdk.hpp"
 
 #include "doctest/doctest.h"
@@ -225,6 +228,46 @@ TEST_CASE("a write drops the pick meshes that read the node, and no other") {
   write("G", "set_height", std::any(std::vector<float>{0, 20, 0, 20}));
   heights(8, 3);
   CHECK(extract::buildLocalMeshCallCount() - built == 1);
+}
+
+TEST_CASE("PROTO instances share a pick mesh until one is written") {
+  std::string body = "<ProtoDeclare name='P'><ProtoBody><Shape><IndexedFaceSet solid='false' coordIndex='0 1 2 3 -1'>"
+                     "<Coordinate point='0 0 0 0 0 1 1 0 1 1 0 0'/></IndexedFaceSet></Shape></ProtoBody></ProtoDeclare>";
+  for (int i = 0; i < 3; ++i)
+    body += "<Transform DEF='T" + std::to_string(i) + "' translation='" + std::to_string(10 * i) +
+            " 0 0'><ProtoInstance name='P'/></Transform>";
+  auto session = load(body);
+  auto &ctx = session->context();
+  const auto y = [&](int i) {
+    const auto hit = ctx.pick(down(10.0f * i + 0.5f, 0.5f));
+    REQUIRE(hit.hit);
+    return hit.point.y;
+  };
+
+  auto before = extract::buildLocalMeshCallCount();
+  for (int i = 0; i < 3; ++i) CHECK(y(i) == doctest::Approx(0));
+  CHECK(extract::buildLocalMeshCallCount() == before + 1);
+
+  // The write reaches the first instance, whose mesh the others took.
+  const auto transform = std::dynamic_pointer_cast<nodes::Transform>(session->scene().resolve("T0"));
+  const auto shape = std::dynamic_pointer_cast<nodes::Shape>(transform->getChildren().at(0));
+  REQUIRE(shape);
+  const auto coord = std::dynamic_pointer_cast<nodes::IndexedFaceSet>(shape->getGeometry())->getCoord();
+  const auto raise = [&](float height) {
+    REQUIRE(ctx.writeField(coord.get(), "point",
+                           std::any(MFVec3f{{0, height, 0}, {0, height, 1}, {1, height, 1}, {1, height, 0}})) ==
+            FieldWriteResult::Ok);
+    session->tick(1);
+  };
+  raise(3);
+  before = extract::buildLocalMeshCallCount();
+  CHECK(y(0) == doctest::Approx(3));
+  CHECK(y(1) == doctest::Approx(0));
+  CHECK(y(2) == doctest::Approx(0));
+  CHECK(extract::buildLocalMeshCallCount() == before + 1);
+  raise(0); // equal to the others again
+  CHECK(y(0) == doctest::Approx(0));
+  CHECK(extract::buildLocalMeshCallCount() == before + 1);
 }
 
 TEST_CASE("boxes over a mesh's triangles change no ray's hit and no sweep's") {

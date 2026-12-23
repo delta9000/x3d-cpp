@@ -77,7 +77,6 @@ target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
 set(_x3d_scene_extractor_sources
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GeometryContent.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBoxes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementVisibility.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshCache.cpp"
@@ -92,6 +91,7 @@ set(_x3d_scene_extractor_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorScopedUpdates.cpp")
 
 set(_x3d_mesh_builder_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/GeometryContent.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderAttributes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderComposed.cpp"
