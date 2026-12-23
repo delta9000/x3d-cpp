@@ -116,6 +116,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   from it accepts room input and expands the SDK's extension EXTERNPROTOs.
 - `x3d_session_options.physics_fixed_step` above 1 second is
   `X3D_ERR_ARGUMENT`. A huge step ended in poses that are not finite.
+- XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
+  XML requires. A scene file saved with Windows line ends kept the CRs.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

@@ -173,5 +173,13 @@ TEST_CASE("script cdata audit: script source verbatim VRML to XML") {
         "vrml-verbatim: url byte-identical after vrml->xml->reparse");
 }
 
+TEST_CASE("line ends in XML text read as LF, and a CR survives the writer") {
+  // XML 1.0 2.11. A file saved with CR LF gave Scripts and shaders CR LF.
+  CHECK(xml::parse("<a><![CDATA[1\r\n2\r3\n\r\n]]>x\r\ny&amp;\r\nz&#xD;</a>")->text == "1\n2\n3\n\nx\ny&\nz\r");
+  CHECK(xml::parse("<a>x\r\ny</a>")->text == "x\ny");
+  for (const std::string text : {"a\r\nb", "\r", "a]]>\r]]]>b]", "]\r]"})
+    CHECK(xml::parse("<a><![CDATA[" + xml::cdataEscape(text) + "]]></a>")->text == text);
+}
+
 } // namespace
 
