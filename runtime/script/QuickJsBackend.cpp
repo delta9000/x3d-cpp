@@ -193,6 +193,7 @@ struct CtxState {
   SaiContext *sai = nullptr;
   JSValue protos = JS_UNDEFINED;  // field-type name -> prototype
   JSValue slots = JS_UNDEFINED;   // outputOnly field name -> {v, assigned}
+  JSValue nodeMethods = JS_UNDEFINED; // browser::kNodeMethodsName
   // Reused by every element of an MFVec3f.
   JSValue vec3fProto = JS_UNDEFINED;
   JSValue objectProto = JS_UNDEFINED;
@@ -976,6 +977,7 @@ struct QuickJsBackend::Impl {
     if (e.ctx && e.state) {
       JS_FreeValue(e.ctx, std::exchange(e.state->protos, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
+      JS_FreeValue(e.ctx, std::exchange(e.state->nodeMethods, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->vec3fProto, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->objectProto, JS_UNDEFINED));
       for (auto &anchor : e.state->vec3fShapeAnchors)
@@ -1228,12 +1230,6 @@ JSValue node_toString(JSContext *ctx, JSValueConst self, int, JSValueConst *) {
   return JS_NewString(ctx, text.c_str());
 }
 
-// node.equals(other): two handles name one node (ISO/IEC 19777-1 4.3.3.1).
-JSValue node_equals(JSContext *ctx, JSValueConst self, int argc, JSValueConst *argv) {
-  const SFNode node = extractNode(ctx, self);
-  return JS_NewBool(ctx, node && argc > 0 && node == extractNode(ctx, argv[0]));
-}
-
 void throwScriptError(JSContext *ctx, const std::string &message);
 
 std::optional<uint32_t> arrayIndex(std::string_view key) {
@@ -1405,11 +1401,19 @@ JSValue wrapNodeField(JSContext *ctx, JSValueConst nodeHandle, JSValue value,
   return JS_NewProxy(ctx, target.get(), handler.get());
 }
 
+// A function every node has (browser::kNodeMethodsName), or undefined.
+JSValue nodeMethod(JSContext *ctx, JSAtom name) {
+  const JSValueConst methods = stateOf(ctx)->nodeMethods;
+  return JS_IsObject(methods) ? JS_GetProperty(ctx, methods, name) : JS_UNDEFINED;
+}
+
 JSValue node_get_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
                           JSValueConst /*receiver*/) {
   SaiContext *sai = saiOf(ctx);
   SFNode node = extractNode(ctx, obj);
-  if (!sai || !node) return JS_UNDEFINED;
+  if (!sai) return JS_UNDEFINED;
+  // A disposed node keeps its functions: they throw SAI_DISPOSED.
+  if (!node) return nodeMethod(ctx, atom);
   const char *name = JS_AtomToCString(ctx, atom);
   if (!name) return JS_UNDEFINED;
   if (std::strcmp(name, "toString") == 0) {
@@ -1423,8 +1427,8 @@ JSValue node_get_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
       out = pushValue(ctx, info->get(*node), info->type);
       writable = info->access == AccessType::InputOutput && info->x3dName == name &&
                  info->type != X3DFieldType::SFNode && node.get() != &sai->script();
-    } else if (!info && std::strcmp(name, "equals") == 0) {
-      out = JS_NewCFunction(ctx, node_equals, "equals", 1);
+    } else if (!info) {
+      out = nodeMethod(ctx, atom);
     }
   } catch (const std::exception &) {
     out = JS_UNDEFINED;  // retired context: reads as undefined
@@ -1731,6 +1735,12 @@ bool loadInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState &st
       logException(ctx, "browser services");
       return false;
     }
+    JsValue global(ctx, JS_GetGlobalObject(ctx));
+    JsValue browser(ctx, JS_GetPropertyStr(ctx, global.get(), "Browser"));
+    state.nodeMethods = JS_GetPropertyStr(ctx, browser.get(), browser::kNodeMethodsName);
+    const JSAtom name = JS_NewAtom(ctx, browser::kNodeMethodsName);
+    JS_DeleteProperty(ctx, browser.get(), name, 0);
+    JS_FreeAtom(ctx, name);
   }
   installOutputOnlyFields(ctx, scriptNode, sai);
   // Evaluate the source to define global functions (initialize/handlers/...).
