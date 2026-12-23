@@ -1,5 +1,6 @@
 #include "scene_run_detail.hpp"
 
+#include "InlineRuntimeSystem.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
 #include "sim_tracer.hpp"
@@ -453,18 +454,21 @@ std::string boxJson(const extract::BoundingBoxDisplayDesc &box,
 // path, where an unnamed Shape counts its geometry's DEF. A repeat (a USE'd subtree) gets "@2", "@3", ... in item order.
 using InlineDefs = std::map<const x3d::nodes::X3DNode *, std::string>;
 
-// DEF names inside the scenes that Inline nodes loaded. They are scoped to the
-// Inline, so the main scene's DEF table does not hold them.
-InlineDefs inlineDefNames(const x3d::runtime::Scene &scene) {
+// DEF names inside the scenes that Inline and GeoLOD nodes loaded. They are
+// scoped to that node, so the main scene's DEF table does not hold them.
+InlineDefs inlineDefNames(const runtime::RuntimeSession &session) {
   InlineDefs out;
-  for (const auto &entry : scene.expandedInlineScenes) {
-    if (!entry.second) continue;
+  const auto addNames = [&out](const x3d::runtime::Scene &loaded) {
     std::vector<std::string> names;
-    for (const auto &def : entry.second->defs) names.push_back(def.first);
+    for (const auto &def : loaded.defs) names.push_back(def.first);
     std::sort(names.begin(), names.end());
     for (const auto &name : names)
-      if (const auto &node = entry.second->defs.at(name)) out.emplace(node.get(), name);
-  }
+      if (const auto &node = loaded.defs.at(name)) out.emplace(node.get(), name);
+  };
+  for (const auto &entry : session.document().scene.expandedInlineScenes)
+    if (entry.second) addNames(*entry.second);
+  if (const auto *loader = session.context().findSystem<runtime::InlineRuntimeSystem>())
+    loader->visitActiveGeoLodTiles([&](const auto *, const runtime::Scene &tile) { addNames(tile); });
   return out;
 }
 
@@ -496,7 +500,7 @@ std::string meshJson(runtime::RuntimeSession &session,
                      const x3d::sim::FieldTracer &tracer,
                      const std::set<std::string> &defs) {
   const auto &ex = session.extractor();
-  const InlineDefs inlineDefs = inlineDefNames(session.document().scene);
+  const InlineDefs inlineDefs = inlineDefNames(session);
   const auto boxes = ex.boundingBoxDisplays();
   std::string out = "{";
   std::map<std::string, int> used;
@@ -529,6 +533,15 @@ std::string meshJson(runtime::RuntimeSession &session,
     out += ", \"normals\": " + (mesh.hasNormals ? flat(mesh.normals, v3) : std::string("null"));
     out += ", \"colors\": " + (mesh.hasColors ? flat(mesh.colors, rgba) : std::string("null"));
     out += ", \"tangents\": " + (mesh.hasTangents ? flat(mesh.tangents, v4) : std::string("null"));
+    // The streams above hold a skin's bind pose; these follow the skeleton.
+    if (item.skin) {
+      const auto posed = ex.deformedMesh(id);
+      out += ", \"skinned\": {\"positions\": " + flat(posed.positions, v3);
+      out += ", \"normals\": " +
+             (posed.hasNormals ? flat(posed.normals, v3) : std::string("null"));
+      out += ", \"tangents\": " +
+             (posed.hasTangents ? flat(posed.tangents, v4) : std::string("null")) + "}";
+    }
     out += ", \"texcoords\": " + flat(mesh.texcoords, v2);
     out += ", \"texcoordSets\": [";
     for (std::size_t i = 0; i < mesh.texcoordSets.size(); ++i)
@@ -574,7 +587,7 @@ std::string feedJson(runtime::RuntimeSession &session,
                      const x3d::sim::FieldTracer &tracer,
                      const std::set<std::string> &defs) {
   auto &ex = session.extractor();
-  const InlineDefs inlineDefs = inlineDefNames(session.document().scene);
+  const InlineDefs inlineDefs = inlineDefNames(session);
   std::map<extract::RenderItemId, std::string> names;
   std::string out = "{\"items\": {";
   std::map<std::string, int> used;

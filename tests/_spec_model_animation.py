@@ -10,6 +10,7 @@ from tests.spec_models import (
     event_utilities,
     followers,
     hanim,
+    hanim_skin,
     interpolation,
     timepause,
 )
@@ -278,6 +279,26 @@ def test_hanim_placement_check_reads_its_own_shape():
     check = hanim.feed_vector("Face", "origin", (1, 2, 3), "joint-hierarchy")
     assert check.check(actual.frames["feed", 0]["Face"])
     assert not check.check({})
+
+
+def test_hanim_skin_normal_stays_perpendicular_under_an_uneven_scale():
+    # Stretching x by 2 takes the direction (-0.8, 0.6) to (-1.6, 0.6) and the
+    # normal (0.6, 0.8) to (0.3, 0.8), which are still perpendicular.
+    matrix, offset = hanim_skin.placed((1, 0, 0), (0, 0, 1, 0), (2, 1, 1), center=(1, 0, 0))
+    assert hanim_skin.linear(matrix, (-0.8, 0.6, 0)) == pytest.approx((-1.6, 0.6, 0))
+    assert hanim_skin.linear(hanim_skin.normal_matrix(matrix), (0.6, 0.8, 0)) == pytest.approx((0.3, 0.8, 0))
+    # The centre is moved by the translation alone.
+    assert hanim_skin.apply((matrix, offset), (1, 0, 0)) == pytest.approx((2, 0, 0))
+    back = hanim_skin.compose(hanim_skin.inverse((matrix, offset)), (matrix, offset))
+    assert hanim_skin.apply(back, (3, 4, 5)) == pytest.approx((3, 4, 5))
+
+
+def test_hanim_skin_scale_orientation_turns_the_stretch():
+    # A stretch of x by 2 along axes turned a quarter about z stretches y.
+    matrix, _ = hanim_skin.placed((0, 0, 0), (0, 0, 1, 0), (2, 1, 1),
+                                  orientation=(0, 0, 1, math.pi / 2))
+    assert hanim_skin.linear(matrix, (1, 1, 1)) == pytest.approx((1, 2, 1))
+    assert not hanim_skin.keeps_angles(matrix)
 
 
 def test_hanim_pose_blends_named_joints_and_leaves_the_rest():

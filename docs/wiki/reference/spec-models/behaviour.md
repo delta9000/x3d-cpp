@@ -2,7 +2,7 @@
 title: Behaviour models
 summary: The scenes the behaviour spec models drive for sensors, interpolators, binding, Scripts, physics, sound, DIS and volumes, and the inputs they leave open.
 tags: [reference, testing, conformance, spec-models]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - index.md
   - rules.md
@@ -34,6 +34,9 @@ masking, frame direction, looping, and stepping a paused motion with
 `next` or `previous`. It checks the published elapsed time when a new
 automatic frame is displayed. The standard defines the elapsed value
 and leaves event frequency unspecified.
+
+`HAnimSkin` compares every corner of a deformed skin: positions, normals and
+tangents, for authored, indexed, binding-pose and generated normals.
 
 ## Sound
 
@@ -86,7 +89,7 @@ fragment and a Viewpoint with the same DEF hidden inside a prototype
 The validation suite checks the PROFILE and COMPONENT declarations at the
 document boundary (§7.2.5.2–§7.2.5.4).
 
-## DIS modes and local transforms
+## DIS
 
 The four PDU mode models drive each of the three network modes with both
 intervals set to zero. They observe the stored flags and the events sent
@@ -96,8 +99,17 @@ network messages, so the sensor stays inactive.
 
 `EspduPose` uses a pointer ray to verify the position of a box before and
 after a local write to a standalone `EspduTransform.translation`
-(§28.3.3). Incoming PDU state, timestamps and dead-reckoning trajectories
-are exercised by the DIS C++ suite using a simulated transport.
+(§28.3.3).
+
+The network models connect the runner to an in-process network, deliver PDUs as
+a remote host would, and compare every PDU the scene sends.
+
+| Model | Checks |
+|---|---|
+| `EntityWriter` | The PDUs of an EspduTransform that owns its entity: which, when, and every field |
+| `EntityReader` | The fields and drawn position of a remote entity, with dead reckoning by algorithms 1 to 9 |
+| `EntityArrivals` | The entities a DISEntityManager adds and removes, their models and places |
+| `TransmitterRadio`, `ReceiverRadio`, `SignalRadio` | Both directions of each radio PDU |
 
 ## Volume placement
 
@@ -156,10 +168,16 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | PolylineParticles | A zero `direction`; `variation` above 0; the distribution of births along the line |
 | TouchPrimitive | A face first met from behind; hits within 5% of the axis or on the texture seam; bearings nearly edge-on |
 | GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
-| PrototypeTree | Node-valued fields; several outputs with an IS to one interface output; IMPORT in a body |
+| PrototypeTree | Several outputs with an IS to one interface output; IMPORT in a body |
 | Sound signals | HRTF; Doppler; Analyser data; mixing quad or 5.1 down to mono; compressor `knee`; alias rejection of `oversample` |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
-| ScriptValues, ScriptSceneServices | createX3DFromURL, loadURL, replaceWorld, imported and exported nodes, print |
+| PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
+| ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |
+| RenderedCapture | `singleFrame` that disagrees with `update`; `url`, `maxNumberFrames` and saved files; `depthMap` |
+| HAnimSkin | Normals and tangents under a displacer (open); generated normals of a bent face (open); the palette a host skins with |
+| GeoLodTiles | A viewer on the range itself; a GeoLOD without a GeoOrigin; `rootNode` and `rootUrl` together; nested GeoLODs |
+| Entity models | Geocentric entities (`geoCoords` other than zero); attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
+| Radio models | `whichGeometry`; `geoCoords` |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 
 ## Related

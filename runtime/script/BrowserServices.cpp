@@ -61,6 +61,35 @@ std::any rootNodes(SaiContext &sai, std::vector<std::any> &) {
   return roots;
 }
 
+std::any setRootNodes(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "rootNodes");
+  Scene &scene = sceneOf(sai, "rootNodes");
+  MFNode roots;
+  // The nodes a Script cannot see (rootNodes above) stay.
+  for (const auto &node : scene.rootNodes)
+    if (node && sai.context().isStaticDescendant(node.get())) roots.push_back(node);
+  for (const auto &node : arg<MFNode>(args, 0)) {
+    if (!node) throw std::invalid_argument("rootNodes: INVALID_NODE (null or disposed node)");
+    roots.push_back(node);
+  }
+  sai.context().setRootNodes(scene, roots);
+  return {};
+}
+
+// The DEF names of the scene createX3DFromString just made, then their nodes.
+std::any createdNames(SaiContext &sai, std::vector<std::any> &) {
+  MFString names;
+  for (const auto &entry : sai.createdNames()) names.push_back(entry.first);
+  return names;
+}
+
+std::any createdNodes(SaiContext &sai, std::vector<std::any> &) {
+  MFNode nodes;
+  for (const auto &entry : sai.createdNames()) nodes.push_back(entry.second);
+  sai.clearCreatedNames();
+  return nodes;
+}
+
 std::any namedNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &name = arg<SFString>(args, 0);
   Scene &scene = sceneOf(sai, "getNamedNode");
@@ -344,6 +373,9 @@ const std::vector<Op> &ops() {
       {"currentSpeed", {}, T::SFFloat, currentSpeed},
       {"worldURL", {}, T::SFString, worldUrl},
       {"rootNodes", {}, T::MFNode, rootNodes},
+      {"roots.set", {T::MFNode}, std::nullopt, setRootNodes},
+      {"created.names", {}, T::MFString, createdNames},
+      {"created.nodes", {}, T::MFNode, createdNodes},
       {"getNamedNode", {T::SFString}, T::SFNode, namedNode},
       {"defs.update", {T::SFString, T::SFNode}, std::nullopt, updateNamedNode},
       {"defs.remove", {T::SFString}, std::nullopt, removeNamedNode},
@@ -469,7 +501,7 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   B.__x3dGuarded = guarded;
 })((function () { return this; })(), Browser);
 (function (B) {
-  var call = B.__x3dGuarded(B.__x3dBrowserCall), guard = B.__x3dGuard;
+  var guarded = B.__x3dGuarded, call = guarded(B.__x3dBrowserCall), guard = B.__x3dGuard;
   var capability = B.__x3dCapability;
   delete B.__x3dBrowserCall;
   delete B.__x3dGuard;
@@ -494,8 +526,33 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     call('loadURL', list(url), list(parameter === undefined ? new MFString() : parameter));
   };
   B.replaceWorld = function (n) { call('replaceWorld', nodes(n)); };
+  // A scene made from text (19777-1 7.4): its root nodes, and its DEF names in
+  // a table of its own. The members are not enumerable, like rootNodes.
+  var fromString = B.createX3DFromString;
+  B.createX3DFromString = B.createVrmlFromString = function (text) {
+    var made = fromString(text), names = {}, keys = call('created.names');
+    var found = call('created.nodes');
+    for (var i = 0; i < keys.length; i++) names['$' + keys[i]] = found[i];
+    function member(name, f) { Object.defineProperty(made, name, { value: guarded(f) }); }
+    member('getNamedNode', function (name) {
+      if (!names['$' + name]) throw new Error("getNamedNode: INVALID_NAME '" + name + "'");
+      return names['$' + name];
+    });
+    member('updateNamedNode', function (name, node) {
+      if (!String(name)) throw new Error("updateNamedNode: INVALID_NAME ''");
+      if (!node) throw new Error('updateNamedNode: INVALID_NODE');
+      names['$' + name] = node;
+    });
+    member('removeNamedNode', function (name) {
+      if (!names['$' + name]) throw new Error("removeNamedNode: INVALID_NAME '" + name + "'");
+      delete names['$' + name];
+    });
+    return made;
+  };
   var scene = {};
-  getter(scene, 'rootNodes', function () { return call('rootNodes'); });
+  Object.defineProperty(scene, 'rootNodes', {
+    get: function () { return call('rootNodes'); },
+    set: guarded(function (v) { call('roots.set', v); }), enumerable: true, configurable: true });
   getter(scene, 'worldURL', function () { return call('worldURL'); });
   scene.getNamedNode = function (name) { return call('getNamedNode', String(name)); };
   scene.updateNamedNode = function (name, node) { call('defs.update', String(name), node); };

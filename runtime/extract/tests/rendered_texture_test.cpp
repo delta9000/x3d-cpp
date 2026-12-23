@@ -203,11 +203,15 @@ TEST_CASE("RenderedTexture: singleFrame, updateInterval and enabled schedule dra
 
 TEST_CASE("RenderedTexture: update and dimensions from the 4.1 draft signature") {
   auto s = session(R"(
-<Shape><Appearance><RenderedTexture DEF='Always' update='ALWAYS' dimensions='32 16 1'>
+<Shape><Appearance><RenderedTexture DEF='Always' update='ALWAYS' updateInterval='0'
+  dimensions='32 16 1'>
+  <Shape><Box/></Shape></RenderedTexture></Appearance><Box/></Shape>
+<Shape><Appearance><RenderedTexture DEF='Slow' update='ALWAYS' updateInterval='0.25'>
   <Shape><Box/></Shape></RenderedTexture></Appearance><Box/></Shape>
 <Shape><Appearance><RenderedTexture DEF='Next' update='NEXT_FRAME_ONLY'>
   <Shape><Box/></Shape></RenderedTexture></Appearance><Box/></Shape>)");
   auto *always = s->scene().resolve("Always").get();
+  auto *slow = s->scene().resolve("Slow").get();
   auto *next = s->scene().resolve("Next").get();
   auto render = [&](const x3d::nodes::X3DNode *n) {
     const auto all = s->extractor().renderedTextures();
@@ -227,11 +231,20 @@ TEST_CASE("RenderedTexture: update and dimensions from the 4.1 draft signature")
   for (double t : {0.0, 0.1, 0.2}) {
     s->tick(t);
     s->delta();
-    CHECK(render(always)); // ALWAYS draws every tick
+    CHECK(render(always)); // ALWAYS with updateInterval 0 draws every tick
+    CHECK(render(slow) == (t == 0.0)); // else once per updateInterval
+    // NEXT_FRAME_ONLY draws once and goes back to NONE at the next tick.
+    CHECK(render(next) == (t == 0.0));
+    CHECK(update(next) == (t == 0.0 ? "NEXT_FRAME_ONLY" : "NONE"));
   }
-  CHECK(update(next) == "NONE"); // NEXT_FRAME_ONLY drew once and reset itself
   s->context().postEvent(next, "update", std::any(std::string("NEXT_FRAME_ONLY")));
   s->tick(0.3);
+  s->delta();
+  CHECK(render(next));
+  CHECK(render(slow));
+  // Asked for again when the reset is due, it draws again.
+  s->context().postEvent(next, "update", std::any(std::string("NEXT_FRAME_ONLY")));
+  s->tick(0.35);
   s->delta();
   CHECK(render(next));
   s->tick(0.4);

@@ -317,7 +317,8 @@ public:
    *          insert them at any later time.
    * @throws std::logic_error if the host supplied no scene factory.
    * @throws std::length_error when a native creation quota is exhausted.
-   * @throws std::exception whatever the factory throws for invalid text.
+   * @details Valid text without nodes gives no roots (ISO/IEC 19775-2 6.3.16).
+   * @throws std::runtime_error naming INVALID_X3D when the factory rejects the text.
    */
   MFNode createX3DFromString(const std::string &text) {
     requireActive();
@@ -335,10 +336,31 @@ public:
     // the deadline of the script call that asked for it.
     Budget budget;
     budget.deadline = callDeadline_;
-    MFNode nodes = sceneFactory_(text, budget, sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
-    retainCreated(nodes);
-    return nodes;
+    createdNames_.clear();
+    SceneFactory::Content made;
+    try {
+      made = sceneFactory_.content(text, budget, sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
+    } catch (const SceneFactory::NoNodes &) {
+      if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+        throw std::runtime_error("INVALID_X3D: the text is empty");
+    } catch (const ParseResourceLimitError &) {
+      throw;
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::length_error &) {
+      throw;
+    } catch (const std::exception &e) {
+      throw std::runtime_error(std::string("INVALID_X3D: ") + e.what());
+    }
+    retainCreated(made.roots);
+    createdNames_ = std::move(made.names);
+    return std::move(made.roots);
   }
+
+  /// The DEF names of the last createX3DFromString text.
+  using CreatedNames = std::map<std::string, std::shared_ptr<X3DNode>>;
+  const CreatedNames &createdNames() const { return createdNames_; }
+  void clearCreatedNames() { createdNames_.clear(); }
 
   /// The deadline of the script call in progress, which bounds scene parsing
   /// (createX3DFromString); none while no call runs or without a call budget.
@@ -587,6 +609,7 @@ private:
   std::function<ModelCapabilities()> sceneCapabilities_;
   std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
+  CreatedNames createdNames_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)
   std::function<bool()> active_;
 };

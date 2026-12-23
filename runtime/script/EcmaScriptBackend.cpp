@@ -986,6 +986,18 @@ duk_ret_t node_toString(duk_context *ctx) {
   return 1;
 }
 
+// node.equals(other): two handles name one node (ISO/IEC 19777-1 4.3.3.1).
+duk_ret_t node_equals(duk_context *ctx) {
+  bool same = false;
+  {
+    duk_push_this(ctx);
+    const SFNode node = extractNode(ctx, -1);
+    same = node && node == extractNode(ctx, 0);
+  }
+  duk_push_boolean(ctx, same);
+  return 1;
+}
+
 constexpr const char *kNodeFieldKey = "\xff" "x3dNodeField";
 constexpr const char *kStashNodeFieldHandlerKey = "nodeFieldHandler";
 
@@ -1144,6 +1156,10 @@ duk_ret_t node_get(duk_context *ctx) {
         found = false;  // retired context: reads as undefined
       }
     }
+  }
+  if (!found && name == "equals") {
+    duk_push_c_function(ctx, node_equals, 1);
+    return 1;
   }
   if (!found) return 0;
   ecmascript::pushValue(ctx, value, type);

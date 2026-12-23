@@ -66,6 +66,11 @@ SFVec3f normalByInverse(const Mat4 &m, SFVec3f n) {
 
 namespace detail {
 
+bool usesSkinNormal(const X3DNode &humanoid, const X3DNode &geometry) {
+  const auto skinNormal = node(humanoid, "skinNormal");
+  return !skinNormal || skinNormal == node(geometry, "normal");
+}
+
 // Skin one bind-pose normal with the influences of source coordinate
 // `coordinate`: normalize(sum w * (D_j^-T)3x3 * n). Used for a mesh corner,
 // whose normal follows the corner's coordinate whatever its normal index.

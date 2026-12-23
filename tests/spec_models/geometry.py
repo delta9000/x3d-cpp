@@ -146,6 +146,8 @@ class MeshModel:
     node = ""
     rules: dict[str, Rule] = {}
     covers: tuple[str, ...] = ()
+    # True for a further model of a node, about cases its first model leaves out.
+    further = False
     # Observed positions within this distance of a predicted one are taken as
     # it: for nodes whose vertices the runtime computes (in float32) rather
     # than copies. 0 compares positions exactly.
