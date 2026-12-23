@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
+  3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
+  `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.
+  A `.ply` without splat properties still goes to the Assimp backend.
+- glTF import reads SPZ-compressed splats
+  (`KHR_gaussian_splatting_compression_spz_2` and its earlier name), as splat
+  tilesets carry them.
+- C ABI minor 3: `x3d_doc_import_splats`.
 - C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB
   bound on what PROTO instances copy. `x3d_session_options` sets the physics
   clock, body capacity and worker threads, the Script time and memory limits,
@@ -26,6 +34,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   from 380 MB; 400 textured instances of a 6,400-point mesh take 26 MB, down
   from 787 MB. A reference returned by a node getter is valid until that field
   is written; it used to read the new value.
+- PROTO instances and repeated Inlines with equal geometry also share the mesh
+  that picking and avatar collision search. Picking each of 400 instances of a
+  6,400-point mesh adds 2 MB, down from 420 MB.
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.

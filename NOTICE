@@ -81,6 +81,12 @@ compression removed. The other four images are unchanged.
                      Draco attribute IDs instead of accessor indices.)
   meshoptimizer     runtime/import/gltf/vendor/meshoptimizer/ MIT
                     (© Arseny Kapoulkine; glTF buffer-view decompression)
+  zstd (v1.5.7)     runtime/import/splats/vendor/           BSD-3-Clause OR GPL-2.0
+                    (© Meta Platforms, Inc.; used under BSD-3-Clause, see
+                     runtime/import/splats/vendor/ZSTD_LICENSE.txt. The
+                     decoder-only single file from
+                     build/single_file_libs/create_single_file_decoder.sh,
+                     with one added line, for .spz version 4; always built.)
   tinfl.h (miniz)   runtime/parse/tinfl.h                   Public Domain (Unlicense)
   glad              third_party/glad/                       Apache-2.0 AND (WTFPL OR CC0-1.0)
   doctest           runtime/test_support/doctest/           MIT  (test-only; v2.4.11 + the 2.4.12 <ciso646> fix)

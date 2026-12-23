@@ -2,7 +2,7 @@
 title: 3D Tiles
 summary: "Load a tileset and select X3D content for one or more perspective views."
 tags: [reference, subsystem, geospatial, import]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - ../../explanation/decisions/0112-3d-tiles.md
   - geospatial.md
@@ -76,7 +76,7 @@ For example, `row["height"].value` is a tuple of typed field elements.
 | Boundary | Input | Result |
 |---|---|---|
 | Tile, external tileset, subtree, external subtree buffer or metadata schema | `AssetResolver(resolvedUri, AssetKind::Inline)`. Content and subtree URI templates resolve against the declaring tileset. External subtree buffers resolve against the subtree URI. A schema URI resolves against the declaring tileset. Bytes determine the format. | Ready carries the complete file. Pending retries on a later tick. Failed produces a selection error. |
-| Standalone glTF/GLB or an i3dm model URI | `InlineResolver({authoredModelUri}, sourceDirectory)` | The host returns a parsed X3D scene. For standalone content its asset cache can reuse the bytes it already supplied. |
+| Standalone glTF/GLB or an i3dm model URI | `InlineResolver({authoredModelUri}, sourceDirectory)` | The host returns a parsed X3D scene. Splat tilesets hold their splats here, [SPZ-compressed](extract-splats.md#capture-files) or not. For standalone content its asset cache can reuse the bytes it already supplied. |
 | GLB inside b3dm, i3dm or cmpt | `InlineResolver({"data:model/gltf-binary;base64,..."}, containerDirectory)` | Decode the data URI and import the GLB. `importer::assetResolversWithGltf` does both in memory; `meshInlineResolver` reads only local files. |
 
 An Inline resolver signals asynchronous model loading by throwing `InlinePendingError`. A null scene reports failure. The host owns secondary glTF resources, path confinement, byte limits on transfers, and decoded model memory. Root parse errors throw. Errors for requested content appear in `Selection::errors`. A failed source retains its diagnostic while the branch remains active. A parse limit that one content's nested document exceeds is a failure of that content. `OperationCancelled`, and a limit exceeded while the host has a parse meter active, end the tick instead. A cache admission blocked by other resident content can retry when that content is released. `Selection::pending` indicates outstanding work. Calling `tick` with an empty view list releases resident selections and child documents.

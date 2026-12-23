@@ -2,7 +2,7 @@
 title: SDK facade
 summary: The SDK umbrella and focused headers for documents, model import, extraction and sessions.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -91,7 +91,7 @@ backend factories have their own headers and build options.
 [Authoring and SceneBuilder](authoring.md#scenebuilder). `sdk.hpp` re-exports the builder as
 `sdk::SceneBuilder`.
 
-`x3d_cpp::import` includes the glTF and BVH backends. `x3d/import.hpp` exposes
+`x3d_cpp::import` includes the glTF, BVH and splat backends. `x3d/import.hpp` exposes
 `sdk::importer`, `sdk::importFile`, `sdk::ImportOptions` and `sdk::ImportResult`. The
 Assimp and USD backends are source-tree libraries. See [Mesh import](asset-import.md).
 

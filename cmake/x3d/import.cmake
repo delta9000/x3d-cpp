@@ -1,6 +1,6 @@
 # cmake/x3d/import.cmake — optional mesh-import backends and the import tests.
 #
-# x3d_cpp::import (IR, emit, texture plan, material GLSL, glTF and BVH backends)
+# x3d_cpp::import (IR, emit, texture plan, material GLSL, glTF, BVH and splat backends)
 # is always built (cmake/x3d/libraries.cmake). The Assimp and USD backends are
 # optional source-tree libraries that bring a system or fetched third-party
 # dependency; the x3d tool links them when they are built.
@@ -130,6 +130,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${_x3d_import_src}/tests/material_glsl_test.cpp"
         "${_x3d_import_src}/tests/bvh_source_test.cpp"
         "${_x3d_import_src}/tests/cgltf_source_test.cpp"
+        "${_x3d_import_src}/tests/splat_source_test.cpp"
         "${_x3d_import_src}/tests/draco_test.cpp"
         "${_x3d_import_src}/tests/roundtrip_test.cpp"
         "${_x3d_import_src}/tests/inline_import_test.cpp")

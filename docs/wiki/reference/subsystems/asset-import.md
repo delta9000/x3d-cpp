@@ -1,6 +1,6 @@
 ---
 title: Mesh import
-summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
+summary: x3d_cpp::import reads glTF, BVH, Gaussian splat captures and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
 updated: 2026-12-23
 related:
@@ -34,10 +34,11 @@ trips in both directions.
 |---|---|---|---|---|
 | `gltf` (cgltf) | `.gltf`, `.glb` | `x3d_cpp::import` (installed) | always built | 100 |
 | `bvh` | `.bvh` | `x3d_cpp::import` (installed) | always built | 100 |
+| `splats` | `.spz`, and `.ply` whose header declares [Gaussian splats](extract-splats.md#capture-files) | `x3d_cpp::import` (installed) | always built | 100; 110 for `.ply` |
 | `assimp` | every extension the system Assimp lists (OBJ, FBX, Collada, PLY, STL, 3DS, ...) except X3D, VRML and `.xml`, which belong to the parser (`x3d convert`) | `x3d_import_assimp` (source tree) | `X3D_CPP_BUILD_ASSIMP` (needs a system Assimp) | 50; 10 for glTF |
 | `usd` (tinyusdz) | `.usd`, `.usda`, `.usdc`, `.usdz` | `x3d_import_usd` (source tree) | `X3D_CPP_BUILD_USD` (fetches tinyusdz, applies `runtime/import/usd/tinyusdz.patch`) | 100 |
 
-`builtinBackends()` returns a registry with `gltf` and `bvh`. `addAssimpBackend()` and
+`builtinBackends()` returns a registry with `gltf`, `bvh` and `splats`. `addAssimpBackend()` and
 `addUsdBackend()` add the others. `BackendRegistry::select` picks the highest
 positive priority (the first registered wins ties), and `ImportOptions::backend`
 or `--backend` picks one by name. The Assimp and USD backends are optional
@@ -75,13 +76,14 @@ A USD file fails to load past these limits:
 
 ## What each backend reads
 
-BVH carries a skeleton and a motion clip. The other backends carry meshes and
+BVH carries a skeleton and a motion clip, and a splat capture one
+GaussianSplats node. The other backends carry meshes and
 the scene content listed below.
 
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
-| Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points, [SPZ-compressed](extract-splats.md#capture-files) ones included | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
 | Feature metadata | `EXT_mesh_features` attribute, implicit and texture IDs, `EXT_structural_metadata` property tables, per-vertex property attributes, property texture descriptors and legacy `_BATCHID` on X3D Shapes. See [3D Tiles](3d-tiles.md#metadata-and-feature-picking). | — | — |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
@@ -123,7 +125,7 @@ specification asks. It also refuses, before cgltf validates the file, a buffer
 view that runs past its buffer, an accessor whose offsets or view stride are
 not multiples of its component size (§3.6.2.4), an unaligned GLB chunk, and an
 accessor without a buffer view (zeros plus sparse values) whose components
-exceed the file's buffer bytes or 64 Ki, whichever is larger. It warns for
+exceed the file's buffer bytes (or decoded splats) or 64 Ki, whichever is larger. It warns for
 every used extension it leaves unread (Draco, WebP, material variants,
 `KHR_materials_specular`, `sheen`,
 `volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
@@ -145,7 +147,7 @@ warning in the report.
 |---|---|
 | Node | `Transform` (translation, rotation, scale; a sheared matrix is approximated) |
 | Mesh | `Shape` with `IndexedTriangleSet`, `IndexedLineSet` or `PointSet`; `Coordinate`, `Normal`, `ColorRGBA` |
-| `KHR_gaussian_splatting` points | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
+| `KHR_gaussian_splatting` points, splat captures | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
 | UV sets | `TextureCoordinate`, or `MultiTextureCoordinate` with `mapping` `uv<n>` when a material uses more than one set |
 | Metallic-roughness material | `PhysicalMaterial` with base, metallic-roughness, normal, emissive and occlusion textures |
 | Phong material | `Material` with diffuse, specular, shininess, ambient, normal, emissive and occlusion textures |
@@ -288,7 +290,8 @@ in a KTX2-only build. Steps are in
 `runtime/import/ImportInlineResolver.hpp` (header-only; `sdk::meshInlineResolver`)
 returns an `InlineResolver` for local files. A url that a backend in the given
 registry claims is imported with `textures = false`, and the document becomes
-the loaded scene, so an X3D 4.1 InlineGeometry can name a `.glb` (or, with the
+the loaded scene, so an X3D 4.1 InlineGeometry can name a `.glb`, or an Inline
+a `.spz` (or, with the
 optional backends, OBJ, STL, PLY, USD, ...) file directly. Any other url is
 parsed as X3D through `parseFile` with the same resolver, so nested documents
 load mesh files too. Paths are confined as for the parser's local loader
@@ -299,10 +302,12 @@ inputs this way.
 
 For hosts that fetch bytes themselves, `assetResolversWithGltf(assets, ...)`
 (`sdk::assetResolversWithGltf`) returns the same pair of loaders as
-`x3d::codec::assetResolversFrom`, with an Inline loader that also reads glTF.
+`x3d::codec::assetResolversFrom`, with an Inline loader that also reads glTF
+and splat captures.
 A `data:model/gltf…` url, or a url ending in `.gltf` or `.glb` whose bytes are
 glTF (GLB magic, or a JSON object not rooted at `"X3D"`), is imported in memory
-by `importGltf(bytes, name, baseDir, assets)`; anything else is parsed as X3D,
+by `importGltf(bytes, name, baseDir, assets)`. A url ending in `.spz` or `.ply`
+whose bytes are a splat capture goes through `importSplats(bytes, name)`. Anything else is parsed as X3D,
 and its nested Inlines come back to the same loader. Nothing is written to
 disk and nothing is read from the file system:
 
@@ -323,7 +328,7 @@ embedded images to a texture decoder. `x3d_scene_run` uses `sdk::meshInlineResol
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document), and `assetResolversWithGltf` (pending buffers, texture urls, a glb nested in a fetched document, a data: model) |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, splat captures, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document), and `assetResolversWithGltf` (pending buffers, texture urls, a glb nested in a fetched document, a data: model) |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `variants` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
@@ -334,7 +339,7 @@ bound camera at the same playback times before export and after import.
 
 | Source | Role |
 |---|---|
-| `runtime/import/AssetImport.hpp` | `importFile`, `importGltf`, `importScene`, options, report |
+| `runtime/import/AssetImport.hpp` | `importFile`, `importGltf`, `importSplats`, `importScene`, options, report |
 | `runtime/import/ImportScene.hpp` | Intermediate representation |
 | `runtime/import/ImportSource.hpp` | `ImportSource`, `BackendRegistry` |
 | `runtime/import/ImportEmit.cpp` | X3D emission |
@@ -342,10 +347,11 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/MaterialGlsl.cpp`, `shaders/` | Per-material GLSL |
 | `runtime/import/gltf/CgltfSource.cpp` | glTF backend |
 | `runtime/import/bvh/BvhSource.cpp` | BVH backend |
+| `runtime/import/splats/SplatSource.cpp`, `Zstd.c` | Splat captures; the vendored Zstandard decoder under `x3d_` symbol names |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
-| `runtime/import/SidecarFile.hpp` | Confinement of the files a model names (Assimp, USD) |
-| `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF and mesh files |
+| `runtime/import/SidecarFile.hpp` | Confinement of the files a model names (glTF, Assimp, USD) |
+| `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF, splats and mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli/import.cpp` (`cmdImport`) | `x3d import` |
 

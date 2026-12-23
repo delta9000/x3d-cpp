@@ -1,8 +1,8 @@
 ---
 title: Gaussian splats
-summary: How X3D 4.1 GaussianSplats reach the render feed, glTF, picking and the example renderers.
+summary: How splat captures become X3D 4.1 GaussianSplats and how those reach the render feed, glTF, picking and the example renderers.
 tags: [subsystem, extract, gaussian-splats, x3d-4.1]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - extract.md
   - gltf-export.md
@@ -34,6 +34,7 @@ and writes the glTF extension, and picks splats.
 | `runtime/scene/PickSystem.cpp` | Pointer picking against splat ellipsoids |
 | `runtime/extract/GltfWriter.cpp` | `KHR_gaussian_splatting` primitives on export |
 | `runtime/import/gltf/CgltfSource.cpp`, `runtime/import/ImportEmit.cpp` | `KHR_gaussian_splatting` primitives on import, as GaussianSplats nodes |
+| `runtime/import/splats/SplatSource.cpp` | `.spz` and `.ply` captures on import |
 | `examples/cpu_raster/cpuraster/SplatRender.hpp` | CPU reference drawing |
 | `examples/poc_renderer/shaders/splat.vert`, `splat.frag` | OpenGL drawing |
 
@@ -91,12 +92,43 @@ It uses `alpha = min(0.99, opacity * exp(-0.5 dᵀ C d))` and discards fragments
 beyond three sigma or below 1/255 alpha. Splats follow transparent surfaces
 with depth testing enabled and depth writes disabled.
 
+## Capture files
+
+The import library's `splats` backend reads these files as one GaussianSplats
+node. They load wherever a model does: `importFile`, `x3d import`, Inline urls
+and the C ABI ([Mesh import](asset-import.md)). `importSplats` takes bytes a host
+fetched.
+
+| Format | Read |
+|---|---|
+| 3D Gaussian Splatting `.ply` | Binary little-endian, `float` or `double` properties. Log scales, logit opacities, `rot_0` as w, `f_rest_*` grouped by channel. A file without `scale_2` (2D Gaussian Splatting) gives flat splats. |
+| SuperSplat compressed `.ply` | `chunk` bounds, packed `vertex` words and the optional `sh` element |
+| Niantic `.spz` | Versions 1 to 3 (gzip) and 4 (zstd), any number of fractional bits up to 30 |
+| [`KHR_gaussian_splatting_compression_spz_2`](https://github.com/KhronosGroup/glTF/pull/2531) in glTF | The draft extension and its earlier name without `_2`, required or optional. The primitive's `POSITION` count must be the payload's. |
+
+A `.ply` is a capture when its header declares splat properties. Any other
+`.ply` is a mesh for the Assimp backend.
+
+| Topic | Behaviour |
+|---|---|
+| Axes of `.ply` | Read as right, down, front (COLMAP) and given a half turn about X into X3D axes: centres, rotations and coefficients. The file does not record which way is up, so a scene may need a Transform. |
+| Axes of `.spz` | Right, up, back unless the `SPZ_ADOBE_coordinate_system` extension names others. Mirrored axes change the values. Axes with Z up add a rotated Transform. |
+| Axes of SPZ in glTF | The values as stored, as CesiumJS reads 3D Tiles. When the `POSITION` bounds match the payload only after a half turn about Y, it is turned (the writer kept right, up, back under left, up, front). |
+| Spherical harmonics | Degrees 0 to 3. Degree 4 is left out with a warning. |
+| Values that are not finite | The splat is dropped, with a warning that counts them |
+| Damaged files | A count the file's bytes do not back, a truncated column or a bad stream is an import error before anything is allocated for it |
+| Decoded size of `.spz` | At most 16 times the file (at least 16 MiB, at most 1 GiB), summed over a glTF file's payloads. Past it the import throws `ParseResourceLimitError`. |
+
+The other SPZ extensions (safe orbit cameras, georeference, custom attributes)
+and the antialiasing flag are ignored. Nothing writes these formats; `writeGlb`
+exports uncompressed splats.
+
 ## glTF
 
 | Direction | Behaviour |
 |---|---|
 | Export (`writeGlb`) | One point primitive per distinct mesh with `KHR_gaussian_splatting` (`kernel` `ellipse`, `colorSpace` from the node), `SCALE`, `ROTATION`, `OPACITY` and `SH_DEGREE_l_COEF_n` float attributes for every complete degree, `COLOR_0` as the fallback colour. `GltfWriteReport::splats` counts them. |
-| Import (glTF backend) | A point primitive with the extension and its required attributes becomes a GaussianSplats node (DEF/USE shared), and the document version becomes 4.1. `EmitReport::splats` counts them. Quantised attributes are read through their normalisation. |
+| Import (glTF backend) | A point primitive with the extension and its required attributes becomes a GaussianSplats node (DEF/USE shared), and the document version becomes 4.1. `EmitReport::splats` counts them. Quantised attributes are read through their normalisation, and SPZ payloads as [above](#capture-files). |
 
 ## Picking and bounds
 
@@ -123,6 +155,7 @@ and encode once per layer. The CPU and browser also support
 - `ctest -R x3d_extract_tests` (`gaussian_splats_test.cpp`): the RenderItem and `SplatData`, degree selection, clamping, field changes, DEF/USE, `visible`, `projectSplats`, bounds and picking.
 - `ctest -R x3d_extract_tests` runs the extraction suites. The exported splat primitive and attributes are checked in `gltf_writer_geometry_test.cpp`.
 - `ctest -R x3d_import` (`cgltf_source_test.cpp`): export, import and the emitted GaussianSplats node.
+- `ctest -R x3d_import` (`splat_source_test.cpp`): files from the reference SPZ library and `@playcanvas/splat-transform` against their source values (centre, covariance and colour along six directions, in X3D axes), SPZ in glTF, Inline urls, and damaged files. `x3d_decode_fuzz` covers both formats.
 - `examples/cpu_raster/tests/splat_render_test.cpp` and `examples/poc_renderer/tests/splat_gl_test.py` (the example renderers' ctest suites): the ellipse kernel, orientation, sorting and depth test in both renderers.
 
 ## Related specs and ADRs

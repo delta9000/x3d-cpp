@@ -172,4 +172,16 @@ x3d_status x3d_doc_import_gltf(const uint8_t *data, size_t size, const char *nam
       X3D_ERR_PARSE);
 }
 
+x3d_status x3d_doc_import_splats(const uint8_t *data, size_t size, const char *name, x3d_doc **out,
+                                 x3d_diagnostics **warnings) {
+  if (warnings) *warnings = nullptr;
+  return boundary(
+      [&] {
+        auto &result = output(out);
+        require(data || size == 0, X3D_ERR_ARGUMENT, "data is null");
+        finishImport(sdk::importSplats({data, size}, name ? name : ""), "", &result, warnings);
+      },
+      X3D_ERR_PARSE);
+}
+
 } // extern "C"

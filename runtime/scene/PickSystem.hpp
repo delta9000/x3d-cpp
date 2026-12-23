@@ -332,7 +332,17 @@ private:
   void clearMeshes() const;
   // See meshOf() and invalidateMeshes(). meshReaders_ names the geometry nodes
   // by what they read, those of dropped meshes included.
-  mutable std::unordered_map<const X3DNode *, PickMesh> meshCache_;
+  // Geometry nodes with equal content (PROTO instances, Inline copies) share a
+  // mesh. `content` is a copy of the first one outside the scene, so writes and removals
+  // never reach it; null when the geometry cannot share.
+  struct SharedMesh {
+    PickMesh mesh;
+    std::shared_ptr<X3DNode> content;
+    std::size_t hash = 0;
+  };
+  mutable std::unordered_map<const X3DNode *, std::shared_ptr<const SharedMesh>> meshCache_;
+  // The meshes above that can be shared, by content hash.
+  mutable std::unordered_multimap<std::size_t, std::weak_ptr<const SharedMesh>> meshesByContent_;
   mutable std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> meshReaders_;
   mutable std::unordered_set<const X3DNode *> scanned_; // triangle lists picked once unindexed
   mutable std::unordered_set<const X3DNode *> untrackedMeshes_; // they read too many nodes

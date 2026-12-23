@@ -436,6 +436,7 @@ FUNCTIONS = {
     "x3d_shortfalls_free": (None, [C.c_void_p]),
     "x3d_doc_import_file": (C.c_int32, [C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p)]),
     "x3d_doc_import_gltf": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.c_char_p, C.c_char_p, ResourceHandler, C.c_void_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p)]),
+    "x3d_doc_import_splats": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.c_char_p, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p)]),
     "x3d_session_set_views": (C.c_int32, [C.c_void_p, C.POINTER(x3d_view), C.c_uint32]),
     "x3d_session_tick": (C.c_int32, [C.c_void_p, C.c_double]),
     "x3d_session_tick_timed": (C.c_int32, [C.c_void_p, C.c_double, C.c_void_p, C.c_size_t]),
