@@ -23,7 +23,7 @@ SHOT="$(mktemp -d)/poc_smoke.ppm"
 echo "== build cpu_raster (X3D_CPP_BUILD_CPURASTER=ON) =="
 cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_TESTS=ON >/dev/null
 cmake --build build-cpuraster --target x3d_cpu_raster x3d_cpuraster_tests
-ctest --test-dir build-cpuraster -R '^x3d_cpuraster_' --no-tests=error --output-on-failure
+ctest --test-dir build-cpuraster -R '^x3d_cpuraster_' --no-tests=error --output-on-failure -j "$(nproc)"
 CPU=build-cpuraster/examples/cpu_raster/x3d_cpu_raster
 
 echo "== build x3d2svg (X3D_CPP_BUILD_X3D2SVG=ON; façade-only, no deps) =="
@@ -130,12 +130,14 @@ echo "== poc FillProperties pixel gate =="
 software_gl python3 scripts/check_poc_fill_properties.py "$POC"
 
 echo "== registered PoC regressions (including software GL) =="
-# Serial: each GL test starts its own `xvfb-run -a`, and concurrent instances
-# race for the same display number.
+# Serial under X: each GL test starts its own `xvfb-run -a`, and concurrent
+# instances race for the same display number. OSMesa has no display.
+gl_jobs=1
+if [[ ${X3D_POC_OSMESA:-} == 1 ]]; then gl_jobs="$(nproc)"; fi
 if [[ ${X3D_POC_FULL_PIXELS:-} == 1 ]]; then
-  ctest --test-dir build-poc -R '^x3d_poc_' --output-on-failure --no-tests=error -j1
+  ctest --test-dir build-poc -R '^x3d_poc_' --output-on-failure --no-tests=error -j "$gl_jobs"
 else
-  ctest --test-dir build-poc -R '^x3d_poc_' -LE gl_pixel_models --output-on-failure --no-tests=error -j1
+  ctest --test-dir build-poc -R '^x3d_poc_' -LE gl_pixel_models --output-on-failure --no-tests=error -j "$gl_jobs"
   echo "== poc GL pixel smoke (20 cases per model; full 500-case sweep runs on main/nightly) =="
   software_gl python3 examples/poc_renderer/tests/spec_pixels_gl_test.py \
     "$POC" --models LitFace,LayoutRectangles --seeds 4 --batch 5
