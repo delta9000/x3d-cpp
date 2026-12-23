@@ -415,6 +415,7 @@ Other bounds apply per input, without throwing:
 | `runtime/events/TextureExtract.hpp`, `runtime/events/TextureExtract.cpp` | Texture references, sampler state, coordinate transforms and pixel resolution (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
+| `runtime/extract/scene_extractor/LightScopes.hpp`, `runtime/extract/LightScopes.cpp` | Finds the lights of a placement (`lightsOf`) by scope path, so a snapshot does not test every light against every placement. Same answer as `lightApplies` |
 | `runtime/events/ShaderExtract.hpp`, `runtime/events/ShaderExtract.cpp` | [Shader selection and program assembly](shaders.md) |
 | `runtime/extract/ShaderDataUrl.cpp` | Data URL decoding shared by shaders and mesh import |
 | `runtime/extract/LocalFogSystem.hpp` | Enabled `LocalFogDesc` collection, each scoped to its enclosing grouping placement path (§24.4.4) |

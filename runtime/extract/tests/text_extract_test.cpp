@@ -993,3 +993,42 @@ TEST_CASE("vertical topToBottom=FALSE advances glyphs along +Y") {
   CHECK(feq(m.positions[4].y - m.positions[0].y, 0.5f));
   CHECK(m.positions[4].y > m.positions[0].y);
 }
+
+TEST_CASE("text extract: a FontStyle edit redraws exactly the Texts that use it") {
+  auto shared = createX3DNode("FontStyle"), other = createX3DNode("FontStyle");
+  std::vector<std::shared_ptr<X3DNode>> texts{makeText({"a"}, shared), makeText({"b"}, other),
+                                              makeText({"c"}, shared), makeText({"d"})};
+  Scene scene;
+  for (const auto &text : texts) {
+    auto shape = createX3DNode("Shape");
+    setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(text)));
+    scene.addRootNode(shape);
+  }
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachText(scene, ctx);
+  std::vector<const X3DNode *> redrawn;
+  ctx.addFieldWriteListener([&](const FieldAddress &a) {
+    if (a.field == "textBounds") redrawn.push_back(a.node);
+  });
+  const auto sent = [&](double now) {
+    redrawn.clear();
+    ctx.tick(now);
+    return redrawn;
+  };
+  using Nodes = std::vector<const X3DNode *>;
+  CHECK(sent(0).size() == 4);
+  CHECK(sent(1).empty());
+
+  ctx.postEvent(shared.get(), "size", std::any(2.0f));
+  CHECK(sent(2) == Nodes{texts[0].get(), texts[2].get()});
+  ctx.postEvent(texts[3].get(), "string", std::any(std::vector<std::string>{"long"}));
+  CHECK(sent(3) == Nodes{texts[3].get()});
+  // A Text that changed style follows the new one, and no longer the old one.
+  ctx.postEvent(texts[2].get(), "fontStyle", std::any(std::shared_ptr<X3DNode>(other)));
+  CHECK(sent(4) == Nodes{texts[2].get()});
+  ctx.postEvent(shared.get(), "size", std::any(3.0f));
+  CHECK(sent(5) == Nodes{texts[0].get()});
+  ctx.postEvent(other.get(), "size", std::any(3.0f));
+  CHECK(sent(6) == Nodes{texts[1].get(), texts[2].get()});
+}

@@ -3,27 +3,41 @@
 // carries the validate report of the saved file and reloads the world,
 // keeping the bound viewpoint and the user's view. Scripts run in sandboxed
 // Workers on the page's engine (x3d-script-host.js); the view draws with
-// WebGPU, and says why where it cannot. When the world is
-// editable, the editor panel edits the document (x3d-edit.js) and saves it
+// WebGPU, and says why where it cannot. An Anchor to another X3D world opens
+// it here, with a button back to the scene. When the world is editable, the editor panel edits the document (x3d-edit.js) and saves it
 // back with PUT /x3d-view/scene; the save comes back as the next world event.
 import { loadRuntime } from './x3d.js';
 import { X3DEditDocument, encodingOf } from './x3d-edit.js';
 import { X3DScriptHosts } from './x3d-script-host.js';
 import { canvasFont } from './x3d-canvas-font.js';
+import { NavigationPickers, controlsList, fileName, linkOf, plural } from './x3d-viewer-ui.js';
 import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), message = $('message'), status = $('status'), report = $('report'), items = $('items');
-const vpSelect = $('viewpoints');
 
 let gpuProblem = '';   // why WebGPU cannot draw; replaces every other view message
-function say(text) { if (gpuProblem) text = gpuProblem; message.textContent = text; message.hidden = !text; }
+// Show `text` over the view ('' hides it). `state` is 'busy', 'error' or ''.
+function say(text, state = '') {
+  if (gpuProblem) { text = gpuProblem; state = 'error'; }
+  message.className = state + (text && !gpuProblem && browser?.session ? ' beside' : '');
+  message.firstElementChild.textContent = text;
+  message.hidden = !text;
+}
 
-const font = await canvasFont('system-ui', 500);
-const runtime = await loadRuntime({ moduleUrl: './x3d_viewer_pagejs.js' });
-const browser = runtime.createBrowser();
-browser.glyphs = font.metrics;
+let browser = null, font, runtime, view = null;
 const notes = [];
+try {
+  font = await canvasFont('system-ui', 500);
+  runtime = await loadRuntime({ moduleUrl: './x3d_viewer_pagejs.js' });
+  browser = runtime.createBrowser();
+} catch (e) {
+  say(`The viewer could not start: ${e.message}`, 'error');
+  status.dataset.state = 'err';
+  status.textContent = 'Not running';
+  throw e;
+}
+browser.glyphs = font.metrics;
 try {
   browser.scriptHost = await X3DScriptHosts.create(runtime.M);
 } catch (e) {
@@ -35,71 +49,96 @@ try {
 function noWebGPU(why) {
   gpuProblem = why;
   notes.push({ severity: 'error', category: 'page', message: why });
+  $('renderer').hidden = false;
   $('renderer').textContent = 'WebGPU required';
   $('renderer').title = why;
+  $('all').disabled = $('reset').disabled = true;
   say(why);
 }
 try {
-  await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: why => { noWebGPU(why); showReport(lastReport); } });
-  $('renderer').textContent = 'WebGPU';
+  view = await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: why => { noWebGPU(why); showReport(); } });
 } catch (e) { noWebGPU(e.message); }
 
+const pickers = new NavigationPickers(browser, $('viewpoints'), $('modes'));
 $('all').onclick = () => browser.session && browser.viewAll();
 $('reset').onclick = () => browser.session && browser.resetView();
-$('toggle').onclick = () => { report.hidden = !report.hidden; };
-vpSelect.onchange = () => browser.bindViewpoint(+vpSelect.value);
-browser.addEventListener('load', () => {
-  const vps = browser.viewpoints();
-  vpSelect.replaceChildren(...vps.map(v => new Option(v.description || `${v.type} ${v.index + 1}`, v.index)));
-  vpSelect.hidden = vps.length < 2;
+$('toggle').onclick = () => openReport(report.hidden);
+$('closeReport').onclick = () => openReport(false);
+$('help').append(controlsList());
+function openHelp(on) {
+  $('help').style.top = `${$('helpToggle').getBoundingClientRect().bottom + 6}px`;
+  $('help').hidden = !on;
+  $('helpToggle').setAttribute('aria-expanded', String(on));
+}
+$('helpToggle').onclick = () => openHelp($('help').hidden);
+canvas.addEventListener('pointerdown', () => {
+  openHelp(false);
+  if (message.classList.contains('beside') && message.classList.contains('error')) say('');   // the report still lists it
 });
+addEventListener('keydown', ev => { if (ev.key === 'Escape') openHelp(false); });
+// The editor starts below the header, however many rows the header wraps to.
+new ResizeObserver(([e]) => document.body.style.setProperty('--below-header', `${e.target.getBoundingClientRect().bottom + 8}px`))
+  .observe(document.querySelector('header'));
+
 setInterval(() => {
   if (!browser.session) return;
   try {
-    const bound = browser.navigation().boundViewpoint;
-    if (bound >= 0 && +vpSelect.value !== bound) vpSelect.value = bound;
+    pickers.sync();
     drainScriptLog();
   } catch (e) { console.error(e); }
 }, 200);
-browser.addEventListener('error', ev => showReport(lastReport, ev.detail.error));
 
-// What the world's Scripts printed or raised since it loaded, the last 50 lines.
-let scriptLines = [];
+// ---- the report: what validate, the load, the world's files and its Scripts said ----
+let validation = null, loadError = null;
+let scriptLines = [];   // what the world's Scripts printed or raised since it loaded, the last 50 lines
+let missing = [];       // files the world asked for that did not load
+browser.addEventListener('unload', () => { scriptLines = []; missing = []; });
+browser.addEventListener('error', ev => { loadError = ev.detail.error; showReport(); });
+browser.addEventListener('resource', ({ detail: r }) => {
+  if (r.state !== 'failed' || missing.some(m => m.url === r.url)) return;
+  missing.push(r);
+  showReport();
+});
 function drainScriptLog() {
   const text = browser.scriptLog();
   if (!text) return;
-  const first = !scriptLines.length, hidden = report.hidden;
   scriptLines = scriptLines.concat(text.replace(/\n$/, '').split('\n')).slice(-50);
-  showReport(lastReport, lastLoadError);
-  if (!first) report.hidden = hidden;   // open for the first line only
+  showReport();
 }
-browser.addEventListener('load', () => { scriptLines = []; });
-
-let lastReport = null, lastLoadError = null;
-function showReport(r, loadError) {
-  lastReport = r;
-  lastLoadError = loadError;
+function openReport(on) {
+  report.hidden = !on;
+  $('toggle').setAttribute('aria-expanded', String(on));
+}
+let shown = '';   // the problems the report last opened by itself for
+function showReport() {
   const list = [...notes];
-  if (r?.error) list.push({ severity: 'error', category: 'parse', message: r.error });
-  for (const d of r?.diagnostics || []) list.push(d);
+  if (validation?.error) list.push({ severity: 'error', category: 'parse', message: validation.error });
+  list.push(...validation?.diagnostics || []);
   if (loadError) list.push({ severity: 'error', category: 'load', message: String(loadError.message || loadError) });
+  for (const r of missing)
+    list.push({ severity: 'warning', category: r.kind, message: `${r.url.replace(`${location.origin}/scene/`, '')} did not load: ${r.error}` });
+  const problems = list.map(d => d.message).join('\n');
   for (const line of scriptLines)
     list.push({ severity: / error: /.test(line) ? 'error' : 'info', category: 'script', message: line });
-  items.replaceChildren(...list.map(d => {
+  items.replaceChildren(...(list.length ? list : [null]).map(d => {
     const li = document.createElement('li');
-    li.className = d.severity;
-    li.textContent = `${d.severity} [${d.category}] ${d.message}`;
+    li.className = d ? d.severity : 'muted';
+    li.textContent = d ? `${d.severity} [${d.category}] ${d.message}` : 'No problems found.';
     return li;
   }));
-  const errors = list.filter(d => d.severity === 'error').length, warnings = list.filter(d => d.severity === 'warning').length;
-  const time = new Date().toLocaleTimeString();
+  const count = severity => list.filter(d => d.severity === severity).length;
+  const errors = count('error'), warnings = count('warning');
   status.dataset.state = errors ? 'err' : warnings ? 'warn' : 'ok';
-  status.textContent = errors || warnings
-    ? `${errors} error(s), ${warnings} warning(s) · ${time}`
-    : `valid · ${r?.profileFit ?? ''} ${r?.versionFit ?? ''} · ${time}`;
-  report.hidden = list.length === 0;
+  status.textContent = [errors && plural(errors, 'error'), warnings && plural(warnings, 'warning')].filter(Boolean).join(', ') || 'Valid';
+  status.title = validation?.error || !validation ? '' : `Fits X3D ${validation.versionFit}, profile ${validation.profileFit}`;
+  // Open for something new only, so a report the user closed stays closed across saves.
+  const news = `${problems}\n${scriptLines.length ? 'script' : ''}`;
+  if (!list.length) openReport(false);
+  else if (news !== shown) openReport(true);
+  shown = news;
 }
 
+// ---- the world ----
 // The view to carry into the next load of the same world.
 let carriedView = null;
 function captureView() {
@@ -116,38 +155,90 @@ browser.addEventListener('load', () => {
   } catch { /* a world without that viewpoint keeps its own view */ }
 });
 
-let loading = Promise.resolve();
-let lastName = null;
+let world = null;        // the last "world" event
+let visiting = null;     // the url of a world reached through an Anchor or a Script, or null
+// The scene's name reaches the url as it is on disk, so escape its '#', '%' and '?'.
+const sceneURL = () => new URL(world.scene.split('/').map(encodeURIComponent).join('/'), document.baseURI).href;
+let shownURL = null;     // the url of the running world
+let loading = Promise.resolve();   // loads run in order; a save during a load reloads once it finishes
+const queue = step => { loading = loading.then(step).catch(e => console.error(e)); };
+
+// Load the world at `url`, keeping the view when it is already the running one.
+async function open(url) {
+  say(`Loading ${fileName(url)}…`, 'busy');
+  const res = await fetch(url, { cache: 'no-store' }).catch(e => { throw new Error(`${fileName(url)}: ${e.message}`); });
+  if (!res.ok) throw new Error(`${fileName(url)}: HTTP ${res.status}`);
+  const text = await res.text(), file = url.replace(/[?#].*$/, ''), base = file.slice(0, file.lastIndexOf('/') + 1);
+  carriedView = shownURL === url ? captureView() : null;
+  shownURL = null;
+  loadError = null;
+  await browser.loadString(text, base, url);
+  shownURL = url;
+  // The canvas holds its first frame until the world's images have decoded.
+  if (view?.waiting) {
+    say('Loading images…', 'busy');
+    await Promise.race([view.ready, new Promise(done => { setTimeout(done, 10000); })]);
+  }
+  say('');
+  return { text, base };
+}
+function showName() {
+  $('name').textContent = visiting ? fileName(visiting) : world.name;
+  document.title = `${$('name').textContent} · x3d view`;
+  $('back').hidden = !visiting;
+  $('back').textContent = `Back to ${world.name}`;
+}
+async function showWorld() {
+  validation = world.report;
+  loadError = null;
+  showName();
+  showReport();
+  editor.setWorld(world);
+  if (visiting) {
+    try { await open(visiting); showReport(); } catch (e) { loadFailed(e); }
+    return;
+  }
+  if (world.report.error) {
+    say(browser.session ? `${world.name} does not parse. This is the last version that did.` : `${world.name} does not parse; see the report.`, 'error');
+    editor.open(null);
+    return;
+  }
+  try {
+    const { text, base } = await open(sceneURL());
+    await editor.open(text, base);
+  } catch (e) { loadFailed(e); }
+}
+function loadFailed(e) {
+  loadError = e;
+  say(`The world did not load: ${e.message}`, 'error');
+  showReport();
+}
+
+// Follow an Anchor or a Script's Browser.loadURL: an X3D world opens here, with a way back to the
+// scene being served; anything else opens a page.
+function follow(ev) {
+  const link = linkOf(ev.detail, browser.baseURL);
+  if (!link) return;
+  if (!link.world) { window.open(link.url, link.target, 'noopener'); return; }
+  queue(async () => {
+    const from = visiting;
+    visiting = link.url.replace(/#.*/, '') === sceneURL() ? null : link.url;
+    try { await open(link.url); showName(); showReport(); } catch (e) { visiting = from; loadFailed(e); }
+  });
+}
+browser.addEventListener('anchor', follow);
+browser.addEventListener('loadurl', follow);
+$('back').onclick = () => queue(() => { visiting = null; return showWorld(); });
+
 const events = new EventSource('/x3d-view/events');
 events.addEventListener('world', ev => {
-  const world = JSON.parse(ev.data);
-  $('name').textContent = world.name;
-  document.title = `${world.name} · x3d view`;
-  // Loads run in order; a save during a load reloads once it finishes.
-  loading = loading.then(async () => {
-    showReport(world.report);
-    editor.setWorld(world);
-    if (world.report.error) { say('The file does not parse; see the report.'); editor.open(null); return; }
-    say('Loading…');
-    try {
-      const res = await fetch(world.scene, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`${world.scene}: HTTP ${res.status}`);
-      const text = await res.text();
-      const url = new URL(world.scene, document.baseURI).href, base = url.slice(0, url.lastIndexOf('/') + 1);
-      carriedView = lastName === world.name ? captureView() : null;
-      lastName = world.name;
-      await browser.loadString(text, base, url);
-      say('');
-      await editor.open(text, base);
-    } catch (e) {
-      say('The world did not load; see the report.');
-      showReport(world.report, e);
-    }
-  });
+  world = JSON.parse(ev.data);
+  queue(showWorld);
 });
 events.onerror = () => {
   status.dataset.state = 'err';
-  status.textContent = 'Disconnected from x3d view';
+  status.textContent = 'Disconnected';
+  status.title = 'x3d view has stopped. Start it again on the same port and this page reconnects.';
 };
 
 // ---- the scene editor (x3d view --edit) ----
@@ -188,6 +279,7 @@ const editor = (() => {
   toggle.onclick = () => {
     panel.hidden = !panel.hidden;
     document.body.classList.toggle('editing', !panel.hidden);
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
   };
 
   // Rebuild the document from the saved text and keep the selection.
@@ -385,4 +477,4 @@ const editor = (() => {
   return { setWorld, open, get doc() { return doc; }, select(path) { selectedPath = path; render(); }, saved: () => saving };
 })();
 // For tests and the console.
-window.x3dView = { browser, editor };
+window.x3dView = { browser, editor, view };

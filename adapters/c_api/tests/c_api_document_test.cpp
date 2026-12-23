@@ -2,7 +2,9 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -465,6 +467,290 @@ TEST_CASE("C API retires and rebuilds PROTO bodies with peers and internal ROUTE
     x3d_field_value_free(value);
   }
   CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API lists, ROUTEs and refuses the interface fields of a PROTO instance") {
+  const char xml[] = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <ProtoDeclare name='Slider'><ProtoInterface>
+      <field name='place' type='SFVec3f' accessType='inputOutput' value='1 0 0'/>
+      <field name='moved' type='SFVec3f' accessType='outputOnly'/>
+      <field name='move' type='SFVec3f' accessType='inputOnly'/>
+      <field name='kids' type='MFNode' accessType='inputOutput'/>
+      <field name='size' type='SFFloat' accessType='initializeOnly' value='1'/>
+    </ProtoInterface><ProtoBody>
+      <Transform><IS>
+        <connect nodeField='translation' protoField='place'/>
+        <connect nodeField='translation_changed' protoField='moved'/>
+        <connect nodeField='set_translation' protoField='move'/>
+        <connect nodeField='children' protoField='kids'/></IS></Transform>
+    </ProtoBody></ProtoDeclare>
+    <Group DEF='Holder'><ProtoInstance name='Slider' DEF='A'/></Group>
+    <ProtoInstance name='Slider' DEF='B'/>
+    <Transform DEF='T'/>
+    <ROUTE fromNode='T' fromField='translation_changed' toNode='A' toField='move'/>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_doc_node *a = nullptr, *b = nullptr, *t = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "A", &a) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "B", &b) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "T", &t) == X3D_OK);
+
+  size_t count = 0;
+  REQUIRE(x3d_doc_field_count(doc, a, &count) == X3D_OK);
+  REQUIRE(count == 5);
+  const struct { const char *name; x3d_field_type type; x3d_access access; } expected[] = {
+      {"place", X3D_SFVEC3F, X3D_ACCESS_INPUT_OUTPUT}, {"moved", X3D_SFVEC3F, X3D_ACCESS_OUTPUT_ONLY},
+      {"move", X3D_SFVEC3F, X3D_ACCESS_INPUT_ONLY},    {"kids", X3D_MFNODE, X3D_ACCESS_INPUT_OUTPUT},
+      {"size", X3D_SFFLOAT, X3D_ACCESS_INITIALIZE_ONLY}};
+  x3d_field_desc desc{};
+  for (size_t i = 0; i < count; ++i) {
+    REQUIRE(x3d_doc_field_at(doc, a, i, &desc, sizeof desc) == X3D_OK);
+    CHECK(std::string(desc.name) == expected[i].name);
+    CHECK(desc.type == expected[i].type);
+    CHECK(desc.access == expected[i].access);
+  }
+  CHECK(x3d_doc_field_at(doc, a, count, &desc, sizeof desc) == X3D_ERR_NOT_FOUND);
+
+  x3d_buffer text{};
+  CHECK(x3d_doc_get_field_text(doc, a, "nope", &text) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_get_field_text(doc, a, "", &text) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_get_field_text(doc, a, "kids", &text) == X3D_ERR_TYPE);
+  CHECK(x3d_doc_get_field_text(doc, a, "move", &text) == X3D_ERR_NOT_READABLE);
+  CHECK(x3d_doc_get_field_text(doc, a, "moved", &text) == X3D_ERR_NOT_READABLE);
+  CHECK(x3d_doc_set_field_text(doc, a, "nope", "1") == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_set_field_text(doc, a, "kids", "") == X3D_ERR_TYPE);
+  CHECK(x3d_doc_set_field_text(doc, a, "move", "1 2 3") == X3D_ERR_NOT_WRITABLE);
+  CHECK(x3d_doc_set_field_text(doc, a, "place", nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_insert(doc, a, "kids", 0, t) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_doc_remove(doc, a, "kids", 0) == X3D_ERR_UNSUPPORTED);
+
+  // set_ and _changed name an inputOutput interface field only.
+  CHECK(x3d_doc_add_route(doc, a, "place_changed", t, "set_translation") == X3D_OK);
+  CHECK(x3d_doc_add_route(doc, a, "moved", b, "set_place") == X3D_OK);
+  CHECK(x3d_doc_add_route(doc, a, "place", b, "move") == X3D_OK);
+  CHECK(x3d_doc_add_route(doc, a, "nope", b, "move") == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_add_route(doc, a, "moved_changed", b, "move") == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_add_route(doc, a, "place", b, "set_size") == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_add_route(doc, a, "move", b, "move") == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_add_route(doc, a, "place", b, "moved") == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_add_route(doc, a, "", b, "move") == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_doc_route_count(doc, &count) == X3D_OK);
+  CHECK(count == 4);
+
+  // Rebuilding a body keeps the ROUTEs at both ends of the instance.
+  REQUIRE(x3d_doc_set_field_text(doc, a, "place", "7 0 0") == X3D_OK);
+  REQUIRE(x3d_doc_route_count(doc, &count) == X3D_OK);
+  CHECK(count == 4);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
+  const x3d_node *source = nullptr, *sink = nullptr;
+  REQUIRE(x3d_session_find_def(session, "T", &source) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "B", &sink) == X3D_OK);
+  const float moved[] = {0, 5, 0};
+  const x3d_value value{X3D_SFVEC3F, 1, moved};
+  REQUIRE(x3d_session_set_field(session, source, "translation", &value) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_field_value *got = nullptr;
+  REQUIRE(x3d_session_get_field(session, sink, "place", &got) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(got, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[1] == 5);
+  x3d_field_value_free(got);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API walks but does not edit author-declared node fields") {
+  const char xml[] = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <Script DEF='S'>
+      <field name='one' type='SFNode' accessType='initializeOnly'><Transform DEF='Child'/></field>
+      <field name='none' type='SFNode' accessType='initializeOnly'/>
+      <field name='many' type='MFNode' accessType='initializeOnly'><Group/><Switch/></field>
+      <field name='gain' type='SFFloat' accessType='initializeOnly' value='1'/>
+      <field name='heard' type='SFFloat' accessType='inputOnly'/>
+      <field name='said' type='SFFloat' accessType='outputOnly'/>
+    </Script><ScalarInterpolator DEF='I'/><Fog DEF='F'/></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_doc_node *script = nullptr, *interp = nullptr, *fog = nullptr, *child = nullptr, *made = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "S", &script) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "I", &interp) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "F", &fog) == X3D_OK);
+
+  size_t fields = 0, count = 0;
+  REQUIRE(x3d_doc_field_count(doc, script, &fields) == X3D_OK);
+  std::string last;
+  for (size_t i = 0; i < fields; ++i) {
+    x3d_field_desc desc{};
+    REQUIRE(x3d_doc_field_at(doc, script, i, &desc, sizeof desc) == X3D_OK);
+    last = desc.name;
+  }
+  CHECK(last == "said"); // author fields follow the reflected ones
+
+  REQUIRE(x3d_doc_child_count(doc, script, "one", &count) == X3D_OK);
+  CHECK(count == 1);
+  REQUIRE(x3d_doc_child_at(doc, script, "one", 0, &child) == X3D_OK);
+  x3d_doc_node_info info{};
+  REQUIRE(x3d_doc_node_describe(doc, child, &info, sizeof info) == X3D_OK);
+  CHECK(str(info.type) == "Transform");
+  REQUIRE(x3d_doc_child_count(doc, script, "none", &count) == X3D_OK);
+  CHECK(count == 0);
+  REQUIRE(x3d_doc_child_count(doc, script, "many", &count) == X3D_OK);
+  CHECK(count == 2);
+  CHECK(x3d_doc_child_count(doc, script, "gain", &count) == X3D_ERR_TYPE);
+
+  REQUIRE(x3d_doc_create_node(doc, "Group", &made) == X3D_OK);
+  CHECK(x3d_doc_insert(doc, script, "many", 0, made) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_doc_insert(doc, script, "gain", 0, made) == X3D_ERR_TYPE);
+  CHECK(x3d_doc_insert(doc, script, "nope", 0, made) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_remove(doc, script, "many", 0) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_doc_remove(doc, script, "nope", 0) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_doc_remove(doc, script, "", 0) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_set_field_text(doc, script, "heard", "1") == X3D_ERR_NOT_WRITABLE);
+  CHECK(x3d_doc_set_field_text(doc, script, "gain", "loud") == X3D_ERR_PARSE);
+
+  // Author fields are ROUTE ends, and tokens are read and checked as text.
+  CHECK(x3d_doc_add_route(doc, script, "said", interp, "set_fraction") == X3D_OK);
+  CHECK(x3d_doc_add_route(doc, interp, "value_changed", script, "heard") == X3D_OK);
+  CHECK(x3d_doc_add_route(doc, script, "gain", interp, "set_fraction") == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_add_route(doc, script, "nope", interp, "set_fraction") == X3D_ERR_NOT_FOUND);
+  CHECK(fieldText(doc, fog, "fogType") == "LINEAR");
+  REQUIRE(x3d_doc_set_field_text(doc, fog, "fogType", "EXPONENTIAL") == X3D_OK);
+  CHECK(fieldText(doc, fog, "fogType") == "EXPONENTIAL");
+  x3d_doc_free(doc);
+}
+
+TEST_CASE("C API creates EXTERNPROTO instances and places a PROTO by its containerField") {
+  const std::string library = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <ProtoDeclare name='Ball'><ProtoInterface>
+      <field name='size' type='SFFloat' accessType='initializeOnly' value='1'/>
+    </ProtoInterface><ProtoBody><Sphere><IS><connect nodeField='radius' protoField='size'/></IS></Sphere>
+    </ProtoBody></ProtoDeclare></Scene></X3D>)";
+  const auto file = std::filesystem::temp_directory_path() / "x3d_c_api_ball.x3d";
+  std::ofstream(file) << library;
+  const std::string xml = R"(<X3D version='4.0' profile='Immersive'><Scene>
+    <ExternProtoDeclare name='Ball' url='"x3d_c_api_ball.x3d#Ball"'>
+      <field name='size' type='SFFloat' accessType='initializeOnly'/></ExternProtoDeclare>
+    <ExternProtoDeclare name='Gone' url='"x3d_c_api_missing.x3d"'>
+      <field name='size' type='SFFloat' accessType='initializeOnly'/></ExternProtoDeclare>
+    <Shape DEF='Full'><ProtoInstance name='Ball' DEF='B' containerField='geometry'/></Shape>
+    <Shape DEF='Empty'/>
+  </Scene></X3D>)";
+  const std::string base = file.parent_path().string();
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, base.c_str(), nullptr, nullptr, &doc) == X3D_OK);
+  x3d_doc_node *ball = nullptr, *made = nullptr, *full = nullptr, *empty = nullptr, *again = nullptr;
+  REQUIRE(x3d_doc_find_def(doc, "B", &ball) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "Full", &full) == X3D_OK);
+  REQUIRE(x3d_doc_find_def(doc, "Empty", &empty) == X3D_OK);
+  x3d_field_desc desc{};
+  REQUIRE(x3d_doc_field_at(doc, ball, 0, &desc, sizeof desc) == X3D_OK);
+  CHECK(std::string(desc.name) == "size");
+  REQUIRE(x3d_doc_set_field_text(doc, ball, "size", "3") == X3D_OK);
+  REQUIRE(x3d_doc_child_at(doc, full, "geometry", 0, &again) == X3D_OK);
+  CHECK(again == ball);
+
+  // Out of one Shape, into the other through the instance's own containerField.
+  REQUIRE(x3d_doc_remove(doc, full, "geometry", 0) == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, empty, nullptr, SIZE_MAX, ball) == X3D_OK);
+  REQUIRE(x3d_doc_child_at(doc, empty, "geometry", 0, &again) == X3D_OK);
+  CHECK(again == ball);
+
+  REQUIRE(x3d_doc_create_node(doc, "Ball", &made) == X3D_OK);
+  REQUIRE(x3d_doc_set_field_text(doc, made, "size", "2") == X3D_OK);
+  REQUIRE(x3d_doc_insert(doc, full, "geometry", 0, made) == X3D_OK);
+  CHECK(x3d_doc_create_node(doc, "Gone", &again) == X3D_ERR_UNSUPPORTED);
+  CHECK(again == nullptr);
+
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_bounds bounds{};
+  REQUIRE(x3d_session_visible_bounds(session, &bounds) == X3D_OK);
+  CHECK(bounds.max[0] == doctest::Approx(3));
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  std::filesystem::remove(file);
+}
+
+TEST_CASE("C API import options: autoplay, sampling, BVH units and pending buffers") {
+  x3d_import_options options{};
+  options.struct_size = sizeof options;
+  options.no_textures = 1;
+  x3d_doc *doc = nullptr;
+  for (const x3d_import_autoplay autoplay : {X3D_AUTOPLAY_FIRST, X3D_AUTOPLAY_ALL, X3D_AUTOPLAY_NONE}) {
+    options.autoplay = autoplay;
+    options.samples_per_interval = 4;
+    REQUIRE(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, nullptr) == X3D_OK);
+    x3d_doc_free(doc);
+  }
+  options.samples_per_interval = -1;
+  CHECK(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, nullptr) == X3D_ERR_ARGUMENT);
+  options.samples_per_interval = 0;
+
+  // The longest joint offset scales with the unit.
+  const auto reach = [&](double unit) {
+    options.bvh_metres_per_unit = unit;
+    REQUIRE(x3d_doc_import_file(X3D_C_TEST_BVH, &options, &doc, nullptr) == X3D_OK);
+    const std::string xml = writeXml(doc);
+    x3d_doc_free(doc);
+    double most = 0;
+    const std::string key = " center=\"";
+    for (auto at = xml.find(key); at != std::string::npos; at = xml.find(key, at + 1)) {
+      double x = 0, y = 0, z = 0;
+      REQUIRE(std::sscanf(xml.c_str() + at + key.size(), "%lf %lf %lf", &x, &y, &z) == 3);
+      most = std::max({most, std::fabs(x), std::fabs(y), std::fabs(z)});
+    }
+    return most;
+  };
+  const double standard = reach(0);
+  CHECK(standard > 0);
+  CHECK(reach(1) == doctest::Approx(100 * standard));
+  for (const double unit : {-1.0, std::nan(""), HUGE_VAL}) {
+    options.bvh_metres_per_unit = unit;
+    CHECK(x3d_doc_import_file(X3D_C_TEST_BVH, &options, &doc, nullptr) == X3D_ERR_ARGUMENT);
+  }
+  CHECK(x3d_doc_import_file("", nullptr, &doc, nullptr) == X3D_ERR_ARGUMENT);
+
+  // An external buffer that has not arrived.
+  const char gltf[] = R"({"asset":{"version":"2.0"},"buffers":[{"uri":"late.bin","byteLength":4}]})";
+  const x3d_resource_handler late = [](void *user, const char *url, x3d_resource_kind kind,
+                                       x3d_resource_reply *) -> x3d_resource_status {
+    *static_cast<std::string *>(user) = url;
+    CHECK(kind == X3D_RESOURCE_INLINE);
+    return X3D_RESOURCE_PENDING;
+  };
+  std::string asked;
+  x3d_diagnostics *warnings = nullptr;
+  CHECK(x3d_doc_import_gltf(reinterpret_cast<const uint8_t *>(gltf), sizeof gltf - 1, nullptr,
+                            "https://example.test/m", late, &asked, nullptr, &doc, &warnings) == X3D_PENDING);
+  CHECK(asked == "https://example.test/m/late.bin");
+  CHECK(doc == nullptr);
+  CHECK(warnings == nullptr);
+}
+
+TEST_CASE("C API validation names coordinate-index and HAnim problems") {
+  const char xml[] = R"(<X3D version='4.0' profile='Full'><Scene>
+    <Shape><IndexedFaceSet><Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape>
+    <Shape><IndexedLineSet><Coordinate point='0 0 0 1 0 0'/></IndexedLineSet></Shape>
+    <HAnimHumanoid name='h' version='2.0'><HAnimJoint name='no_such_joint' containerField='skeleton'/></HAnimHumanoid>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_diagnostics *list = nullptr;
+  REQUIRE(x3d_doc_validate(doc, &list) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_diagnostics_count(list, &count) == X3D_OK);
+  int coordinates = 0, humanoid = 0;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_diagnostic entry{};
+    REQUIRE(x3d_diagnostics_at(list, i, &entry, sizeof entry) == X3D_OK);
+    coordinates += entry.category == X3D_DIAGNOSTIC_COORD_INDEX;
+    humanoid += entry.category == X3D_DIAGNOSTIC_HANIM;
+  }
+  CHECK(coordinates == 2);
+  CHECK(humanoid > 0);
+  x3d_diagnostics_free(list);
+  x3d_doc_free(doc);
 }
 
 TEST_SUITE_END();

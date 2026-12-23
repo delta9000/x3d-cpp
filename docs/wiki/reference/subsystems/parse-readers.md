@@ -40,6 +40,11 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   magnitude past `double` overflows to infinity and one below it to zero. The
   magnitude is the decimal order of the first non-zero digit plus the exponent,
   so `1000…0e-1` with 400 zeros overflows.
+- The ClassicVRML, VRML97 and JSON readers decode a well-formed numeric value
+  (`Int32`, `Float`, `Double`, `Time`, `Vec*`, `Color*` and `Rotation` types)
+  straight from the source text (`readNumbers`, `parse/NumberRun.hpp`). A value
+  with a leading `+`, a hexadecimal or out-of-range number, a partial tuple or
+  another token goes through `FieldValueIO`, which repairs and reports it.
 - An XML attribute value with an inner same-kind quote (`content='it's'`) is
   recovered with a warning: the value runs to the next same-kind quote that is
   followed by whitespace, `>`, `/` or the end of input, so a following
@@ -276,8 +281,9 @@ leading UTF-8 BOM and preserves the rest of the source, including whitespace.
 | `runtime/parse/NodeBuilder.hpp` | Encoding-independent build helpers shared by all text/JSON readers: `beginNode`, `applyField`, `attachChild`, `defineDef`, `resolveUse`, `collectFieldValue`; `namespace x3d::codec::build` |
 | `runtime/codecs/OpenNodeScope.hpp` | Thread-local set of DEF'd nodes whose body is being read; readers refuse to attach an open node (enclosing USE) and record `CyclicUse` |
 | `runtime/X3DAuthoredScalarFields.hpp` | Weak node-identity field presence shared by scenes and PROTO declarations |
-| `runtime/parse/VrmlTokenizer.hpp` | Streaming VRML lexer with one-token (and two-token) lookahead; shared by `ClassicVrmlReader` and `Vrml97Reader` |
-| `runtime/parse/JsonLite.hpp` | Bundled minimal JSON parser used by `JsonReader`, the glTF importer's extras and X3DRC (`x3d::json::parseComplete` returns a `Document`). A counting pass sizes one block for the whole tree; a `Value` is a 24-byte view into it (`str()`, `numberLexeme()`, `array()`, `object()`, `member()`, `at()`), so a document takes at most about 13 times its input size |
+| `runtime/parse/VrmlTokenizer.hpp` | Streaming VRML lexer with one-token (and two-token) lookahead; shared by `ClassicVrmlReader` and `Vrml97Reader`. Tokens are views into the source text, which must outlive them |
+| `runtime/parse/NumberRun.hpp` | `readNumbers`: decodes a numeric field value from source text for the ClassicVRML, VRML97 and JSON readers |
+| `runtime/parse/JsonLite.hpp` | Bundled minimal JSON parser used by `JsonReader`, the glTF importer's extras and X3DRC (`x3d::json::parseComplete` returns a `Document`). A counting pass sizes one block for the whole tree; a `Value` is a 24-byte view into it (`str()`, `numberLexeme()`, `array()`, `object()`, `member()`, `at()`), so a document takes at most about 13 times its input size. `JsonReader` parses with `parseCompleteBorrowed`, which points numbers and unescaped strings at the input and keeps an array of numbers as one `Value` over its text (`isNumberList()`, `numberList()`) |
 | `runtime/parse/Inflate.hpp` | In-memory gzip decompression (`inflateGzip`) and raw DEFLATE (`inflateRaw`, used by the DICOM deflated transfer syntax) using `tinfl.h` (bundled); `parseFile()` calls `inflateGzip` when gzip magic is detected |
 | `runtime/parse/X3DProtoResolver.hpp` | `ProtoDeclarationResolver` typedef (a `std::function`) + `noopProtoResolver`; the seam for EXTERNPROTO resolution |
 | `runtime/parse/tests/` | Per-encoding and per-feature unit tests (see How it is tested) |
