@@ -94,7 +94,7 @@ document boundary (§7.2.5.2–§7.2.5.4).
 
 ## Grouping and views
 
-`GroupingTree` builds a random tree of the ten grouping node types, with boxes
+`GroupingTree` builds a random tree of the eleven grouping node types, with boxes
 as leaves. Events add, remove and replace children, set the Transform fields,
 hide groups and choose children. It checks which boxes are drawn, their world
 matrices, and the bounding boxes shown for `bboxDisplay` (§10.2.1–§10.4.4,
@@ -181,9 +181,11 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; length changes in CoordinateDamper and TexCoordDamper2D |
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; more than 1024 overlapping events; length changes in CoordinateChaser and TexCoordChaser2D |
 | TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
-| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
-| PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; `pickedGeometry`; BOUNDS; non-Box targets; non-uniform scale |
-| PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); `pickedGeometry` and `sortOrder`; BOUNDS; non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
+| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); the points, normals and texture coordinates for sortOrder ANY and BOUNDS; several segments; other targets |
+| PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; the points for non-Box targets; non-uniform scale |
+| PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
+| LinePickTargets, PointPickTargets, PrimitivePickTargets, VolumePickTargets | A target within 0.1% of a face or 8% of a sphere's radius of touching the picking geometry (open); which point of a target a PrimitivePickSensor measures to (every order the nearest point or the centre allows is accepted); `pickedGeometry` while disabled; rotated or scaled targets; targets other than Box, Sphere and Inline; a pick sensor or a PickableGroup inside a target |
+| SensorLabels | An event to `metadata` that repeats the node already held |
 | HAnimPose | `center` (finding `V41-HANIM-POSE-CENTER`) and `translation`; `loa`; two poses at once; FALSE to `commencePose`; a start time already past; what `isActive` sends for a zero transition (open) |
 | HAnimMotionChannels | `frameIncrement` other than 0 and 1; two joints with one name; channel or joint lists changed at run time |
 | LookatNavigation | The distance and roll the browser chooses; ANIMATE; scaled frames; GeoViewpoint; a click over a pointing sensor; the tick of the click (open) |
