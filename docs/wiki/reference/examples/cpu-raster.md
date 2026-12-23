@@ -191,10 +191,6 @@ cmake --build build-cpuraster
 | `gallery/hero_teapot_nurbs.x3d` | The Utah teapot as `NurbsPatchSurface` nodes |
 | `models/lion_head/lion_head_lit.x3d`, `lion_head_garden.x3d` | A 47,000-triangle textured mesh in a studio rig and in the skybox |
 
-The README gallery images are `lion_head_lit.x3d` (`-w 1600 -H 1600`) and
-`skybox_pbr.x3d`, `hero_pbr_grid.x3d` and `hero_lights.x3d`
-(`-w 1200 -H 750`), all with `--samples 4`.
-
 ## Author-shader conventions
 
 Author fragment shaders read the same `in` varyings the PoC's `lit.vert` emits —
