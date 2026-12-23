@@ -299,9 +299,10 @@ struct RenderDelta {
 - The `lightsChanged` comparison runs only when one of those dependencies has
   a field, transform, child or selection change (a bounds-only change cannot
   move a light), the scene's structure changed, a selection changed while a
-  light sits below a Switch or LOD, or the eye moved while a light sits under a
-  Billboard. Unrelated animation, and head motion with no light under a
-  Billboard, leave it false.
+  light sits below a Switch or LOD, or the frame above a light changed because
+  a Billboard or a layout node on its path follows the viewer or the surface.
+  Unrelated animation, and head motion with no light under such a node, leave
+  it false.
 - Full snapshots initialize the consumer with `lightsChanged=true`; structural
   replacement deltas compare with the previous published list.
 - `cameraChanged` and `fogChanged` are set when the navigation layer's

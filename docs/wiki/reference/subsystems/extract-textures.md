@@ -270,8 +270,9 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
   per active projector: colour, intensity, ambientIntensity, location,
   direction, up vector, view and projection matrices, near/far and parallel
   extents scaled by the local frame, `aspectRatio` from the resolved image,
-  the texture as a resolved `TextureRef`, and `global`/`scopeRoot`
-  (`projectorApplies(desc, item)`).
+  the texture as a resolved `TextureRef`, and `global`/`scopeRoot`.
+  `projectorApplies(desc, item)` tests the scope; a projector reaches only
+  items of its own layer.
 - `ProjectorDesc::project(world, s, t)` returns the texture coordinates of a
   point inside the volume.
 - Both hosts light the scene through a projector as an unattenuated light
@@ -333,7 +334,7 @@ their nodes ([light walk](extract.md)).
 | `diffuseTexture`, `specularTexture` | `TextureRef` (`Source::Cube`); a GeneratedCubeMapTexture carries `generatedCube` and is drawn by the renderer from `worldOrigin` along the world axes. |
 | `worldOrigin` | The `origin` field, world-resolved. |
 | `environmentToWorld` | The light's world rotation times its `rotation` field (orthonormal). |
-| `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's scene, or for items under the light's enclosing grouping placement. |
+| `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's layer or RenderedTexture scene, or for items under the light's enclosing grouping placement. |
 | `environmentDirection(desc, worldDir, texture)` | A world direction in the frame of `texture`: the world axes for a generated cube, else the environment frame. |
 | `irradianceDirection(desc, worldDir)` | The frame of the irradiance coefficients: the environment frame for authored ones, else that of `diffuseTexture`. |
 | `irradianceCoefficients(desc)` | Coefficients of irradiance / π: `diffuseCoefficients` divided by π, or those projected from `diffuseTexture`'s six faces (`projectIrradiance`, solid-angle weighted at 16 or more points along each side of a face, sRGB-decoded, cosine-lobe convolved); nullopt while a face is pending. |

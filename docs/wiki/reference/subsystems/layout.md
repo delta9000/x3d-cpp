@@ -37,6 +37,7 @@ pointing-sensor outputs agree. See [ADR-0081](../../explanation/decisions/0081-l
 | ScreenFontStyle | §36.4.5 | Text is laid out in points (`pointSize`), and its Shape's frame makes one point `pixelsPerPoint` pixels on screen. |
 | Updates | — | Camera, surface and Layout field changes re-publish the frames of the affected items in `delta()`. |
 | View-dependent nodes | §36.2 | ProximitySensor, VisibilitySensor, TransformSensor and LOD under a layout use the layout frame. |
+| Lights and fogs | §36.2 | Lights, texture projectors, EnvironmentLights, LocalFogs and ClipPlanes under a layout use the layout frame, scale included. |
 | Picking | §36.2 | `PickSystem` forms the same frames, so a pick through a pixel hits what is drawn there. A pointing sensor under a layout reports `hitPoint_changed` and drag outputs in its layout frame. |
 
 Frames are formed in eye space: the node's eye-space origin and orientation are kept
@@ -85,7 +86,8 @@ Mat4 frameOf(const X3DNode *node) const;  // first-path frame with layout frames
   `LayoutGroup.viewport`, `LayoutLayer` clipping (`RenderItem.clip`,
   `clipRegion()`, `intersect()`), surface changes through `delta()`, ScreenGroup
   under a moving camera, ScreenFontStyle, a HUD button picked by pixel with its
-  TouchSensor frame, and a ProximitySensor sized in HUD pixels.
+  TouchSensor frame, a ProximitySensor sized in HUD pixels, and lights, projectors
+  and fogs in the frame of the content beside them.
 - `tests/test_enums.py`: tuple vocabularies generate token enums.
 
 ## Related specs and ADRs

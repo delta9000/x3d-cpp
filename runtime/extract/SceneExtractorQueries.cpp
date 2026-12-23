@@ -27,9 +27,14 @@
 
 namespace x3d::runtime::extract {
 
+// §35.2.3: a light illuminates only its own layer, global or not.
+static bool sameLayer(const PathKey &light, const RenderItem &item) {
+  return layering::layerOfPath(light) == layering::layerOfPath(item.path);
+}
+
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
   // §18.4.7: a projector lights only the scene (main or RenderedTexture) it is in.
-  if (p.renderedScene != item.renderedTexture) return false;
+  if (p.renderedScene != item.renderedTexture || !sameLayer(p.scopePath, item)) return false;
   if (p.global || !p.scopeRoot) return true;
   return p.scopePath.size() <= item.path.size() &&
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
@@ -55,7 +60,7 @@ bool lightApplies(const LightDesc &L, const RenderItem &item) {
 }
 
 bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &item) {
-  if (L.renderedScene != item.renderedTexture) return false;
+  if (L.renderedScene != item.renderedTexture || !sameLayer(L.path, item)) return false;
   if (L.global || !L.scopeRoot) return true;
   return L.scopePath.size() <= item.path.size() &&
          std::equal(L.scopePath.begin(), L.scopePath.end(), item.path.begin());
@@ -695,11 +700,11 @@ Mat4 SceneExtractor::Impl::frameAlong(const PathKey &path) const {
 LightSystem SceneExtractor::Impl::lightSystem() const {
   LightSystem ls;
   ls.forcedLodLevels = &ctx_.forcedLodLevels(viewIndex_);
-  ls.renderedView = [this](const X3DNode *texture) {
-    return std::make_pair(eyeWorld(texture), upWorld(texture));
+  ls.placementEye = [this](const PathKey &path) { return eyeWorld(path); };
+  ls.placementFrame = [this](const X3DNode &n, const Mat4 &above, const PathKey &path) {
+    Mat4 local;
+    return placementFrame(&n, above, path, local);
   };
-  if (selectedEye_ && ctx_.layerIndex().layerSet())
-    ls.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
   if (censusCurrent()) {
     ls.lightPaths = &census_.lightPaths.nodes;
     ls.environmentPaths = &census_.environmentPaths.nodes;
@@ -711,10 +716,12 @@ LightSystem SceneExtractor::Impl::lightSystem() const {
 
 LocalFogSystem SceneExtractor::Impl::localFogSystem() const {
   LocalFogSystem fog;
-  fog.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
   fog.forcedLodLevels = &ctx_.forcedLodLevels(viewIndex_);
-  if (selectedEye_)
-    fog.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
+  fog.placementEye = [this](const PathKey &path) { return eyeWorld(path); };
+  fog.placementFrame = [this](const X3DNode &n, const Mat4 &above, const PathKey &path) {
+    Mat4 local;
+    return placementFrame(&n, above, path, local);
+  };
   return fog;
 }
 

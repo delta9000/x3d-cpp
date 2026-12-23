@@ -25,6 +25,9 @@ public:
   void watch(const X3DNode *humanoid);
   /// Forget the watched nodes. Bindings and versions stay.
   void clearWatches();
+  /// Drop the binding of every humanoid that is not watched: takeChanges()
+  /// cannot see its edits. Its next binding gets a new version.
+  void dropUnwatched();
 
   /// Humanoids whose pose or binding changed in this tick, each moved to a
   /// new version. A second call in the same tick returns none.
