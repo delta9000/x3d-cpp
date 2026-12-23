@@ -20,6 +20,7 @@ Choose a starting point:
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
 | Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |
+| Run a scene in a Python program | [Use x3d-cpp from Python](how-to/use-x3d-cpp-from-python.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | See a scene in the browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
 | Check whether a feature or node is supported | [SDK capabilities](reference/capabilities.md), [Node reference](reference/nodes/index.md) |

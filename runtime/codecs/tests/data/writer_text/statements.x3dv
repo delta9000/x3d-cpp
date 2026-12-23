@@ -1,0 +1,177 @@
+#X3D V4.0 utf8
+PROFILE Interchange
+COMPONENT Scripting:1
+COMPONENT Networking:3
+UNIT length ft 0.3048
+UNIT angle degree 0.017453
+META "title" "A & \"B\""
+META "creator" "me"
+
+# x3d-cpp:proto-metadata-v1 ["ai", "dd"]
+EXTERNPROTO Ext [
+# x3d-cpp:proto-metadata-v1 ["fa", "fd"]
+  inputOutput SFFloat x
+  inputOnly MFNode y
+] ["a.x3d#Ext", "b.x3d#Ext"]
+
+# x3d-cpp:proto-metadata-v1 ["pa", "pd"]
+PROTO P [
+# x3d-cpp:proto-metadata-v1 ["xa", "xd"]
+  initializeOnly SFVec3f size 1 2 3
+  inputOutput SFString label "hi \"x\""
+  inputOnly SFBool in
+  outputOnly SFTime out
+  inputOutput MFNode kids [
+DEF K Shape {
+      geometry Box {
+          size 1 1 1
+        }
+    }
+Group {
+    }
+  ]
+  initializeOnly SFNode one DEF M Material {
+    diffuseColor 1 0 0
+  }
+
+  initializeOnly SFNode none NULL
+  initializeOnly MFNode empty [  ]
+  initializeOnly MFString names [ "a" "b" ]
+] {
+PROTO Inner [
+  inputOutput SFVec3f s 0 0 0
+  inputOutput SFString t ""
+] {
+  Group {
+  }
+  Transform {
+  }
+}
+
+EXTERNPROTO Ext2 [
+] ["c.x3d"]
+
+  DEF T Transform {
+    children [
+      Shape {
+        geometry Box {
+            size IS size
+          }
+      }
+            DEF N Inner {
+        s IS size
+        t IS label
+      }
+      Inner {
+      }
+    ]
+  }
+  DEF TS TimeSensor {
+    enabled IS in
+    cycleTime IS out
+  }
+  Inner {
+  }
+  Group {
+    children IS kids
+  }
+  DEF PS Script {
+    inputOutput SFVec3f z 0 0 0
+    z IS size
+  }
+  ROUTE TS.isActive TO T.visible
+  ROUTE TS.isPaused TO T.visible
+}
+
+DEF I1 P {
+  size 4 5 6
+  label "yo"
+  kids [
+    DEF G Group {
+    }
+    Transform {
+    }
+  ]
+  one USE G
+}
+
+DEF G3 Group {
+  children [
+        P {
+    }
+        DEF E Ext {
+      x 2.5
+    }
+  ]
+}
+
+USE I1
+DEF S Script {
+  directOutput TRUE
+  url [ "ecmascript:
+function f() { return \"]\"; }" "s.js" "t.js" ]
+  initializeOnly SFNode n USE G3
+  initializeOnly MFNode ns [
+    Shape {
+    }
+    USE G
+  ]
+  initializeOnly SFVec3f v 1 2 3
+  inputOnly SFTime i
+  outputOnly SFBool o
+}
+
+DEF X Transform {
+  rotation 0 1 0 90
+  translation 1 0 0
+  metadata MetadataString {
+    name "it's"
+    value [ "a" ]
+  }
+}
+
+DEF X2 Transform {
+  translation 1 0 0
+  children [
+    Shape {
+      appearance Appearance {
+        material Material {
+          diffuseColor 0.5 0.25 1
+        }
+      }
+      geometry IndexedFaceSet {
+        coordIndex [ 0 1 2 -1 ]
+        solid FALSE
+        coord Coordinate {
+          point [ 0 0 0 1 0 0 0 1 0 ]
+        }
+      }
+    }
+    DEF V Vendor {
+      a 1 2
+      b "text"
+      c [ "p" "q" ]
+      d TRUE
+      children Group {
+      }
+      extra Shape {
+      }
+    }
+  ]
+}
+
+DEF IL Inline {
+  load FALSE
+  url [ "q.x3d" ]
+}
+
+DEF Z TimeSensor {
+  loop TRUE
+}
+
+ROUTE Z.isActive TO X.visible
+ROUTE Z.time TO S.i
+IMPORT IL.A AS B
+IMPORT IL.C AS C
+EXPORT X AS Y
+EXPORT G3 AS G3

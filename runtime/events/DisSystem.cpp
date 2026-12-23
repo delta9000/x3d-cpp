@@ -608,7 +608,7 @@ void DisSystem::setArticulation(X3DExecutionContext &ctx, x3d::nodes::EspduTrans
   if (values.size() <= i) values.resize(i + 1, 0.0f);
   if (change.size() <= i) change.resize(i + 1, 0);
   values[i] = value;
-  change[i] = (change[i] + 1) & 0xff;
+  change[i] = ((change[i] & 0xff) + 1) & 0xff; // the scene can hold any SFInt32
   e.setArticulationParameterArray(values);
   e.setArticulationParameterChangeIndicatorArray(change);
   if (e.getArticulationParameterCount() < static_cast<int>(i + 1))

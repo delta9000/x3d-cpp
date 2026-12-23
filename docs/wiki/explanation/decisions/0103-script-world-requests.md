@@ -1,8 +1,8 @@
 ---
 title: "ADR-0103: Script world requests go to the host"
-summary: Browser.loadURL and replaceWorld are queued and handed to the host after the tick; replaceWorld's nodes become the next world through codec::documentFromNodes, a write-and-reparse copy that shares no node with the running scene.
+summary: Browser.loadURL and replaceWorld take effect after the tick, through the host.
 tags: [adr, script, runtime-session, c-api]
-updated: 2026-12-05
+updated: 2026-12-23
 related:
   - ../../reference/script-api.md
   - ../../reference/runtime-session.md
@@ -60,3 +60,4 @@ X3DRC included, so there is one replaceWorld path.
 - [RuntimeSession and SessionOptions](../../reference/runtime-session.md#scripts-in-a-session)
 - [C API](../../reference/c-api/services.md#scripts)
 - [ADR-0102: Scripts in sessions and the C ABI](0102-scripts-in-sessions.md)
+- [C API](../../reference/c-api/index.md)

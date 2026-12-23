@@ -9,7 +9,7 @@
 #define X3D_CODECS_OPAQUE_VALUE_HPP
 
 #include <cctype>
-#include <cstdio>
+#include <charconv>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -102,7 +102,11 @@ inline Value fromWire(std::string_view wire) {
       ++i;
       bool closed = false;
       for (; i < wire.size(); ++i) {
-        if (wire[i] == '\\' && i + 1 < wire.size()) { s += wire[++i]; continue; }
+        // Only \" and \\ are escapes; any other backslash is a character.
+        if (wire[i] == '\\' && i + 1 < wire.size() && (wire[i + 1] == '"' || wire[i + 1] == '\\')) {
+          s += wire[++i];
+          continue;
+        }
         if (wire[i] == '"') { closed = true; ++i; break; }
         s += wire[i];
       }
@@ -177,8 +181,9 @@ template <typename Quote> std::string toJson(const Value &v, Quote &&quoteString
     const double d = hex ? static_cast<double>(std::strtoul(a.text.c_str(), &end, 16))
                          : std::strtod(a.text.c_str(), &end);
     char buf[32];
-    std::snprintf(buf, sizeof buf, "%.17g", d);
-    return isJsonNumber(buf) ? std::string(buf) : quoteString(a.text);
+    const auto written = std::to_chars(buf, buf + sizeof buf, d); // shortest: .1 is 0.1
+    const std::string text(buf, written.ptr);
+    return isJsonNumber(text) ? text : quoteString(a.text);
   };
   if (!v.list && v.atoms.size() == 1) return atom(v.atoms[0]);
   std::string out = "[";

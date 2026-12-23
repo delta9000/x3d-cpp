@@ -112,6 +112,7 @@ jobs:
         with:
           version: "0.10.4"   # keep in sync with mise.toml [tools]
           enable-cache: true
+          python-version: "3.11"  # the oldest that pyproject.toml accepts
       - name: Sync (incl dev group)
         run: uv sync
       - name: Run pytest (including golden tree)
@@ -827,9 +828,11 @@ jobs:
         if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
         run: ctest --test-dir build --output-on-failure -j "$(nproc)"
 
-  # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
-  # GCC. The nightly run and dispatch only (the 3× build is too heavy for
-  # every PR push).
+  # Heavy baseline matrix: the oldest supported toolchains (GCC 11 with CMake
+  # 3.21.0, Clang 14), current GCC, and GCC on arm64 Linux, where plain char is
+  # unsigned. The `full` preset, so the C ABI, X3DRC and the optional backends
+  # are compiled too. The nightly run and dispatch only (four builds are too
+  # heavy for every PR push).
   cpp-matrix:
     name: C++ baseline matrix (${{ matrix.name }})
     needs: changes
@@ -840,13 +843,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: gcc-11,        os: ubuntu-22.04, apt: g++-11,  cc: gcc-11,  cxx: g++-11 }
+          - { name: gcc-11,        os: ubuntu-22.04, apt: g++-11,  cc: gcc-11,  cxx: g++-11, cmake: 3.21.0 }
           - { name: clang-14,      os: ubuntu-22.04, apt: clang-14, cc: clang-14, cxx: clang++-14 }
           - { name: gcc-default,   os: ubuntu-24.04, apt: g++,    cc: gcc,     cxx: g++ }
+          - { name: gcc-arm64,     os: ubuntu-24.04-arm, apt: g++, cc: gcc,    cxx: g++ }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml ${{ matrix.apt }}
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml libcurl4-openssl-dev ${{ matrix.apt }}
+      # The runner image's own CMake is current; this puts the oldest supported
+      # version first on PATH.
+      - name: Install the oldest supported CMake
+        if: matrix.cmake
+        run: |
+          python3 -m venv "$RUNNER_TEMP/cmake"
+          "$RUNNER_TEMP/cmake/bin/pip" install "cmake==${{ matrix.cmake }}"
+          mkdir "$RUNNER_TEMP/cmake-bin"
+          ln -s "$RUNNER_TEMP"/cmake/bin/{cmake,ctest} "$RUNNER_TEMP/cmake-bin/"
+          echo "$RUNNER_TEMP/cmake-bin" >> "$GITHUB_PATH"
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -858,9 +872,12 @@ jobs:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         # Require warning-clean builds with every matrix compiler.
-        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
+        run: |
+          cmake --version
+          cmake --preset full -B build -DX3D_CPP_WERROR=ON -DX3D_CPP_PER_HEADER_CHECKS=ON
+      # Keep going, so one run lists every error.
       - name: Build
-        run: cmake --build build
+        run: cmake --build build -- -k 0
       - name: Trim ccache
         run: ccache --evict-older-than 3600s
       - name: Save ccache

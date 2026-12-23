@@ -1,0 +1,152 @@
+diff --git a/Jolt/Math/EigenValueSymmetric.h b/Jolt/Math/EigenValueSymmetric.h
+index ce4a308..0c137d0 100644
+--- a/Jolt/Math/EigenValueSymmetric.h
++++ b/Jolt/Math/EigenValueSymmetric.h
+@@ -82,10 +82,13 @@ bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outE
+ 					// Check if the eigenvector is normalized
+ 					JPH_ASSERT(outEigVec.GetColumn(c).IsNormalized());
+ 
+-					// Check if inMatrix * eigen_vector = eigen_value * eigen_vector
++					// Check if inMatrix * eigen_vector = eigen_value * eigen_vector, to within the rounding error that the largest eigenvalue sets
+ 					Vector mat_eigvec = inMatrix * outEigVec.GetColumn(c);
+ 					Vector eigval_eigvec = outEigVal[c] * outEigVec.GetColumn(c);
+-					JPH_ASSERT(mat_eigvec.IsClose(eigval_eigvec, max(mat_eigvec.LengthSq(), eigval_eigvec.LengthSq()) * 1.0e-6f));
++					float largest = 0.0f;
++					for (uint i = 0; i < n; ++i)
++						largest = max(largest, abs(outEigVal[i]));
++					JPH_ASSERT(mat_eigvec.IsClose(eigval_eigvec, Square(largest) * 1.0e-6f));
+ 				}
+ 			#endif
+ 
+@@ -169,8 +172,7 @@ bool EigenValueSymmetric(const Matrix &inMatrix, Matrix &outEigVec, Vector &outE
+ 		}
+ 	}
+ 
+-	// Failure
+-	JPH_ASSERT(false, "Too many iterations");
++	// Failure: too many iterations
+ 	return false;
+ }
+ 
+diff --git a/Jolt/Physics/Body/Body.h b/Jolt/Physics/Body/Body.h
+index fe5249c..33a66c7 100644
+--- a/Jolt/Physics/Body/Body.h
++++ b/Jolt/Physics/Body/Body.h
+@@ -338,9 +338,12 @@ public:
+ 	/// It assumes that body 1 is dynamic and active and guarantees that it body 1 collides with body 2 that body 2 will not collide with body 1 in order to avoid finding duplicate collision pairs
+ 	static inline bool		sFindCollidingPairsCanCollide(const Body &inBody1, const Body &inBody2);
+ 
++	/// Move the position by a step. A step that is not finite is dropped, and the position stays within the bounds the broadphase accepts.
++	inline void				MovePositionInternal(Vec3Arg inStep)							{ if (isfinite(inStep.LengthSq())) mPosition = RVec3::sMax(RVec3::sMin(mPosition + inStep, RVec3::sReplicate(1.0e12f)), RVec3::sReplicate(-1.0e12f)); }
++
+ 	/// Update position using an Euler step (used during position integrate & constraint solving)
+-	inline void				AddPositionStep(Vec3Arg inLinearVelocityTimesDeltaTime)			{ JPH_ASSERT(IsRigidBody()); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite)); mPosition += mMotionProperties->LockTranslation(inLinearVelocityTimesDeltaTime); JPH_ASSERT(!mPosition.IsNaN()); }
+-	inline void				SubPositionStep(Vec3Arg inLinearVelocityTimesDeltaTime)			{ JPH_ASSERT(IsRigidBody()); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite)); mPosition -= mMotionProperties->LockTranslation(inLinearVelocityTimesDeltaTime); JPH_ASSERT(!mPosition.IsNaN()); }
++	inline void				AddPositionStep(Vec3Arg inLinearVelocityTimesDeltaTime)			{ JPH_ASSERT(IsRigidBody()); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite)); MovePositionInternal(mMotionProperties->LockTranslation(inLinearVelocityTimesDeltaTime)); JPH_ASSERT(!mPosition.IsNaN()); }
++	inline void				SubPositionStep(Vec3Arg inLinearVelocityTimesDeltaTime)			{ JPH_ASSERT(IsRigidBody()); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sPositionAccess(), BodyAccess::EAccess::ReadWrite)); MovePositionInternal(-mMotionProperties->LockTranslation(inLinearVelocityTimesDeltaTime)); JPH_ASSERT(!mPosition.IsNaN()); }
+ 
+ 	/// Update rotation using an Euler step (used during position integrate & constraint solving)
+ 	inline void				AddRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime);
+diff --git a/Jolt/Physics/Body/Body.inl b/Jolt/Physics/Body/Body.inl
+index dbbd64d..20b1654 100644
+--- a/Jolt/Physics/Body/Body.inl
++++ b/Jolt/Physics/Body/Body.inl
+@@ -90,7 +90,7 @@ void Body::AddRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime)
+ 	// pose if the poses differ enough. So now we split w(t) * dt into an axis and angle part and create a quaternion with it.
+ 	// Note that the resulting quaternion is normalized since otherwise numerical drift will eventually make the rotation non-normalized.
+ 	float len = inAngularVelocityTimesDeltaTime.Length();
+-	if (len > 1.0e-6f)
++	if (len > 1.0e-6f && len < 1.0e5f) // a longer step is an overflowed solution, past the range of Vec4::SinCos
+ 	{
+ 		mRotation = (Quat::sRotation(inAngularVelocityTimesDeltaTime / len, len) * mRotation).Normalized();
+ 		JPH_ASSERT(!mRotation.IsNaN());
+@@ -104,7 +104,7 @@ void Body::SubRotationStep(Vec3Arg inAngularVelocityTimesDeltaTime)
+ 
+ 	// See comment at Body::AddRotationStep
+ 	float len = inAngularVelocityTimesDeltaTime.Length();
+-	if (len > 1.0e-6f)
++	if (len > 1.0e-6f && len < 1.0e5f) // a longer step is an overflowed solution, past the range of Vec4::SinCos
+ 	{
+ 		mRotation = (Quat::sRotation(inAngularVelocityTimesDeltaTime / len, -len) * mRotation).Normalized();
+ 		JPH_ASSERT(!mRotation.IsNaN());
+diff --git a/Jolt/Physics/Body/MassProperties.cpp b/Jolt/Physics/Body/MassProperties.cpp
+index 91df6b0..6da7243 100644
+--- a/Jolt/Physics/Body/MassProperties.cpp
++++ b/Jolt/Physics/Body/MassProperties.cpp
+@@ -50,10 +50,11 @@ bool MassProperties::DecomposePrincipalMomentsOfInertia(Mat44 &outRotation, Vec3
+ 
+ #ifdef JPH_ENABLE_ASSERTS
+ 	// Validate that the solution is correct, for each axis we want to make sure that the difference in inertia is
+-	// smaller than some fraction of the inertia itself in that axis
++	// smaller than some fraction of the largest inertia, which sets the rounding error of every axis
++	float largest_sq = max(mInertia.GetColumn3(0).LengthSq(), max(mInertia.GetColumn3(1).LengthSq(), mInertia.GetColumn3(2).LengthSq()));
+ 	Mat44 new_inertia = outRotation * Mat44::sScale(outDiagonal) * outRotation.Inversed();
+ 	for (int i = 0; i < 3; ++i)
+-		JPH_ASSERT(new_inertia.GetColumn3(i).IsClose(mInertia.GetColumn3(i), mInertia.GetColumn3(i).LengthSq() * 1.0e-10f));
++		JPH_ASSERT(new_inertia.GetColumn3(i).IsClose(mInertia.GetColumn3(i), largest_sq * 1.0e-10f));
+ #endif
+ 
+ 	return true;
+diff --git a/Jolt/Physics/Body/MotionProperties.cpp b/Jolt/Physics/Body/MotionProperties.cpp
+index 96aba17..d817607 100644
+--- a/Jolt/Physics/Body/MotionProperties.cpp
++++ b/Jolt/Physics/Body/MotionProperties.cpp
+@@ -46,6 +46,8 @@ void MotionProperties::SetMassProperties(EAllowedDOFs inAllowedDOFs, const MassP
+ 		if (inMassProperties.DecomposePrincipalMomentsOfInertia(rotation, diagonal)
+ 			&& !diagonal.IsNearZero())
+ 		{
++			// Rounding can leave the smallest moment zero or negative
++			diagonal = Vec3::sMax(diagonal, Vec3::sReplicate(1.0e-7f * diagonal.ReduceMax()));
+ 			mInvInertiaDiagonal = diagonal.Reciprocal();
+ 			mInertiaRotation = rotation.GetQuaternion();
+ 		}
+diff --git a/Jolt/Physics/Body/MotionProperties.h b/Jolt/Physics/Body/MotionProperties.h
+index 15d19f0..8796045 100644
+--- a/Jolt/Physics/Body/MotionProperties.h
++++ b/Jolt/Physics/Body/MotionProperties.h
+@@ -212,12 +212,12 @@ public:
+ 	// FUNCTIONS BELOW THIS LINE ARE FOR INTERNAL USE ONLY
+ 	////////////////////////////////////////////////////////////
+ 
+-	///@name Update linear and angular velocity (used during constraint solving)
++	///@name Update linear and angular velocity (used during constraint solving). The solver can overflow for extreme masses, levers and speeds: ClampLinearVelocity and ClampAngularVelocity then stop the body.
+ 	///@{
+-	inline void				AddLinearVelocityStep(Vec3Arg inLinearVelocityChange)			{ JPH_DET_LOG("AddLinearVelocityStep: " << inLinearVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mLinearVelocity = LockTranslation(mLinearVelocity + inLinearVelocityChange); JPH_ASSERT(!mLinearVelocity.IsNaN()); }
+-	inline void				SubLinearVelocityStep(Vec3Arg inLinearVelocityChange)			{ JPH_DET_LOG("SubLinearVelocityStep: " << inLinearVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mLinearVelocity = LockTranslation(mLinearVelocity - inLinearVelocityChange); JPH_ASSERT(!mLinearVelocity.IsNaN()); }
+-	inline void				AddAngularVelocityStep(Vec3Arg inAngularVelocityChange)			{ JPH_DET_LOG("AddAngularVelocityStep: " << inAngularVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mAngularVelocity += inAngularVelocityChange; JPH_ASSERT(!mAngularVelocity.IsNaN()); }
+-	inline void				SubAngularVelocityStep(Vec3Arg inAngularVelocityChange)			{ JPH_DET_LOG("SubAngularVelocityStep: " << inAngularVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mAngularVelocity -= inAngularVelocityChange; JPH_ASSERT(!mAngularVelocity.IsNaN()); }
++	inline void				AddLinearVelocityStep(Vec3Arg inLinearVelocityChange)			{ JPH_DET_LOG("AddLinearVelocityStep: " << inLinearVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mLinearVelocity = LockTranslation(mLinearVelocity + inLinearVelocityChange); }
++	inline void				SubLinearVelocityStep(Vec3Arg inLinearVelocityChange)			{ JPH_DET_LOG("SubLinearVelocityStep: " << inLinearVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mLinearVelocity = LockTranslation(mLinearVelocity - inLinearVelocityChange); }
++	inline void				AddAngularVelocityStep(Vec3Arg inAngularVelocityChange)			{ JPH_DET_LOG("AddAngularVelocityStep: " << inAngularVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mAngularVelocity += inAngularVelocityChange; }
++	inline void				SubAngularVelocityStep(Vec3Arg inAngularVelocityChange)			{ JPH_DET_LOG("SubAngularVelocityStep: " << inAngularVelocityChange); JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite)); mAngularVelocity -= inAngularVelocityChange; }
+ 	///@}
+ 
+ 	/// Apply the gyroscopic force (aka Dzhanibekov effect, see https://en.wikipedia.org/wiki/Tennis_racket_theorem)
+diff --git a/Jolt/Physics/Body/MotionProperties.inl b/Jolt/Physics/Body/MotionProperties.inl
+index 474ab15..63905fc 100644
+--- a/Jolt/Physics/Body/MotionProperties.inl
++++ b/Jolt/Physics/Body/MotionProperties.inl
+@@ -28,8 +28,9 @@ void MotionProperties::ClampLinearVelocity()
+ 	JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite));
+ 
+ 	float len_sq = mLinearVelocity.LengthSq();
+-	JPH_ASSERT(isfinite(len_sq));
+-	if (len_sq > Square(mMaxLinearVelocity))
++	if (!isfinite(len_sq))
++		mLinearVelocity = Vec3::sZero(); // the solver overflowed
++	else if (len_sq > Square(mMaxLinearVelocity))
+ 		mLinearVelocity *= mMaxLinearVelocity / sqrt(len_sq);
+ }
+ 
+@@ -38,8 +39,9 @@ void MotionProperties::ClampAngularVelocity()
+ 	JPH_ASSERT(BodyAccess::sCheckRights(BodyAccess::sVelocityAccess(), BodyAccess::EAccess::ReadWrite));
+ 
+ 	float len_sq = mAngularVelocity.LengthSq();
+-	JPH_ASSERT(isfinite(len_sq));
+-	if (len_sq > Square(mMaxAngularVelocity))
++	if (!isfinite(len_sq))
++		mAngularVelocity = Vec3::sZero(); // the solver overflowed
++	else if (len_sq > Square(mMaxAngularVelocity))
+ 		mAngularVelocity *= mMaxAngularVelocity / sqrt(len_sq);
+ }
+ 

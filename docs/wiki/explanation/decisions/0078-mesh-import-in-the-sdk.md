@@ -1,8 +1,8 @@
 ---
 title: "ADR-0078: Mesh import is an SDK component"
-summary: The glTF/OBJ/FBX/USD importer moves from examples/asset_import into runtime/import as x3d_cpp::import, with glTF built in, Assimp and USD as source-tree backends, and `x3d import` as its CLI.
+summary: "Mesh import is the SDK library x3d_cpp::import with glTF built in, Assimp and USD optional, and x3d import on top."
 tags: [adr, import, gltf, usd, assimp, cli, build]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - 0042-authoring-target.md
   - 0043-usd-material-portable-glsl-seam.md
@@ -12,12 +12,12 @@ related:
 
 # ADR-0078: Mesh import is an SDK component
 
-- Status: Accepted
-- Date: 2026-11-25
-- Amends: [ADR-0042](0042-authoring-target.md) (the `x3d_asset_import` tool),
-  [ADR-0043](0043-usd-material-portable-glsl-seam.md) (where the canonical shader lives),
-  [ADR-0044](0044-asset-import-backend-selection.md) (where the registry lives, and the
-  fixture backend and `X3D_CPP_BUILD_CGLTF` flag)
+## Status
+
+Accepted (2026-11-25). Amends [ADR-0042](0042-authoring-target.md),
+[ADR-0043](0043-usd-material-portable-glsl-seam.md) and
+[ADR-0044](0044-asset-import-backend-selection.md): where the importer, its shader
+and its registry live.
 
 ## Context
 

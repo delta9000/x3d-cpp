@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <string_view>
 
 namespace x3d::runtime::extract::gltf_detail {
 
@@ -14,6 +15,57 @@ int intern(std::vector<std::string> &list, const std::string &value) {
   auto it = std::find(list.begin(), list.end(), value);
   if (it == list.end()) it = list.insert(list.end(), value);
   return static_cast<int>(it - list.begin());
+}
+
+// TextureProperties filters as sampler members (18.4.9). DEFAULT and FASTEST
+// leave the choice to the viewer, as glTF does when the member is absent.
+std::string filterMembers(const ExtendedSamplerParams &s) {
+  int mag = 0, min = 0;
+  switch (s.magnificationFilter) {
+    case MagFilter::NearestPixel: mag = 9728; break;
+    case MagFilter::AvgPixel:
+    case MagFilter::Nicest: mag = 9729; break;
+    case MagFilter::Default:
+    case MagFilter::Fastest: break;
+  }
+  switch (s.minificationFilter) {
+    case MinFilter::NearestPixel: min = 9728; break;
+    case MinFilter::AvgPixel: min = 9729; break;
+    case MinFilter::NearestPixelNearestMipmap: min = 9984; break;
+    case MinFilter::AvgPixelNearestMipmap: min = 9985; break;
+    case MinFilter::NearestPixelAvgMipmap: min = 9986; break;
+    case MinFilter::AvgPixelAvgMipmap:
+    case MinFilter::Nicest: min = 9987; break;
+    case MinFilter::Default:
+    case MinFilter::Fastest: break;
+  }
+  std::string out;
+  if (mag) out += "\"magFilter\":" + std::to_string(mag) + ",";
+  if (min) out += "\"minFilter\":" + std::to_string(min) + ",";
+  return out;
+}
+
+// Percent-encode what RFC 3986 allows nowhere in a URI. Existing escapes and
+// non-ASCII characters (glTF allows IRIs) stay as authored.
+std::string escapeUri(const std::string &url) {
+  static constexpr std::string_view kNotAllowed = " \"<>\\^`{|}";
+  const auto hex = [&](std::size_t i) {
+    return i < url.size() && std::isxdigit(static_cast<unsigned char>(url[i]));
+  };
+  std::string out;
+  for (std::size_t i = 0; i < url.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(url[i]);
+    if (c < 0x20 || c == 0x7F || kNotAllowed.find(url[i]) != std::string_view::npos ||
+        (c == '%' && !(hex(i + 1) && hex(i + 2)))) {
+      static constexpr char kHex[] = "0123456789ABCDEF";
+      out += '%';
+      out += kHex[c >> 4];
+      out += kHex[c & 15];
+    } else {
+      out += url[i];
+    }
+  }
+  return out;
 }
 
 bool coreImageUrl(const std::string &url) {
@@ -141,7 +193,7 @@ int Writer::imageFor(const TextureRef &ref) {
   }
   if (!external) return -1;
   ++report_.externalImages;
-  return intern(images_, "{\"uri\":" + quote(*external) + "}");
+  return intern(images_, "{\"uri\":" + quote(escapeUri(*external)) + "}");
 }
 
 // A textureInfo object for `ref`, or "" (counted) when it cannot be written.
@@ -158,9 +210,10 @@ std::string Writer::textureInfo(const TextureRef &ref, const MeshAccessors &acc,
   const auto wrap = [](bool repeat, BoundaryMode mode) {
     return !repeat ? kClampToEdge : mode == BoundaryMode::MirroredRepeat ? kMirroredRepeat : kRepeat;
   };
+  const std::string filters = filterMembers(ref.extSampler);
   const int sampler = intern(
       samplers_,
-      "{\"wrapS\":" + std::to_string(wrap(ref.repeatS, ref.extSampler.boundaryModeS)) +
+      "{" + filters + "\"wrapS\":" + std::to_string(wrap(ref.repeatS, ref.extSampler.boundaryModeS)) +
           ",\"wrapT\":" + std::to_string(wrap(ref.repeatT, ref.extSampler.boundaryModeT)) +
           "}");
   const int texture =
@@ -219,6 +272,7 @@ bool unlitSurface(const MaterialDesc &m, const MeshData &mesh) {
 
 int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
                         const MeshAccessors &acc, const X3DNode *source) {
+  const std::string name = nameMember(source);
   // A material an animation drives gets glTF materials of its own, so a
   // channel aimed at it moves nothing else.
   if (source && !animatedFields_.count(source)) source = nullptr;
@@ -270,7 +324,6 @@ int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
     into.push_back(std::string("\"") + key + "\":" + info);
     return true;
   };
-  bool emissiveTexture = false;
   const bool phong = m.model == MaterialModel::Phong;
   for (const TextureRef &ref : m.textures) {
     if (unlit) {
@@ -287,7 +340,7 @@ int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
     } else if (ref.slot == Slot::Normal) {
       slot(fields, "normalTexture", ref, ",\"scale\":" + num(m.normalScale));
     } else if (ref.slot == Slot::Emissive) {
-      emissiveTexture = slot(fields, "emissiveTexture", ref);
+      slot(fields, "emissiveTexture", ref);
     } else if (ref.slot == Slot::Occlusion) {
       const double strength = phong ? m.phong.occlusionStrength
                                     : m.physical.occlusionStrength;
@@ -302,11 +355,9 @@ int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
   fields.insert(fields.begin(),
                 "\"pbrMetallicRoughness\":{" + join(pbr) + "}");
   if (!unlit) {
-    // glTF multiplies the emissive texture by emissiveFactor, whose default
-    // is black; an X3D emissiveTexture with a black emissiveColor still
-    // shows, so lift the factor to white in that case.
-    SFColor e = m.emissive;
-    if (emissiveTexture && e.r == 0 && e.g == 0 && e.b == 0) e = {1, 1, 1};
+    // Both models multiply the emissive texture by the emissive colour, and
+    // both default to black.
+    const SFColor &e = m.emissive;
     if (e.r != 0 || e.g != 0 || e.b != 0 ||
         fieldAnimated(source, "emissiveColor"))
       fields.push_back("\"emissiveFactor\":" +
@@ -329,7 +380,7 @@ int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
     fields.push_back("\"extensions\":{\"KHR_materials_unlit\":{}}");
     usesUnlit_ = true;
   }
-  const std::string json = "{" + join(fields) + "}";
+  const std::string json = "{" + join(fields) + name + "}";
   const auto key = std::make_pair(json, source);
   auto it = materialIndex_.find(key);
   if (it == materialIndex_.end()) {

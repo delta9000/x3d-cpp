@@ -54,7 +54,7 @@ class, as do pushes, schedules and dispatch.
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (macOS with Apple Clang: every test of the `full` preset plus Assimp, and an install for macOS 13.3 checked by `scripts/verify_install_embed.sh`; Windows with MSVC: the behavior suite, `dev` preset) | no | no | yes |
-| `cpp-matrix` (GCC 11, Clang 14, current GCC, `-Werror`) | no | no | nightly and dispatch only |
+| `cpp-matrix` (GCC 11 with CMake 3.21.0, Clang 14, current GCC, and GCC on arm64 Linux; `full` preset, `-Werror`) | no | no | nightly and dispatch only |
 
 A scheduled run skips every job when its commit already went through a full
 scheduled run (`scripts/ci_scheduled_skip.py`). The nightly run needs an

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0099: Work budgets and caller cancellation"
-summary: ParseLimits bounds the work of one top-level parse as well as its input, a caller-owned Budget (deadline, cancel flag) stops parsing, session ticks, render extraction and glTF export with one error type, and truncated render views say so.
+summary: "One set of limits bounds all the work of a parse, and a caller's deadline or cancel flag stops parsing, ticks, extraction and export."
 tags: [adr, parse, security, limits]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/parse-readers.md
   - ../../reference/subsystems/asset-loader-policy.md
@@ -74,3 +74,9 @@ delta indistinguishable from an empty scene.
   (`SceneExtractor::droppedForSize()`).
 - `GltfWriteOptions::budget` is checked per exported item, and
   `GltfWriteOptions::maxBytes` caps the output with `ParseResourceLimitError`.
+
+## Related
+
+- [Parse readers](../../reference/subsystems/parse-readers.md)
+- [Asset loader policy](../../reference/subsystems/asset-loader-policy.md)
+- [ADR-0037: Graph-Walk Traversal Budget for Acyclic Fan-Out](0037-graph-walk-traversal-budget.md)

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0101: Pending Inline content"
-summary: An Inline whose bytes are still being fetched stays unloaded, is listed in Scene::pendingInlines with no warning, and loads on the tick a later request returns its content; a pending top-level EXTERNPROTO makes the document load report Pending; the C API takes a host resource handler for this.
+summary: An Inline or EXTERNPROTO whose bytes are still arriving stays pending without a warning and loads on a later tick.
 tags: [adr, inline, asset-resolver, loadsensor, c-api]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/inline-expand.md
   - ../../reference/subsystems/asset-loader-policy.md
@@ -64,3 +64,5 @@ same place in the event cascade as an Inline whose `load` turned TRUE.
 - [Inline expansion](../../reference/subsystems/inline-expand.md#pending-content)
 - [Asset loader policy](../../reference/subsystems/asset-loader-policy.md)
 - [C API](../../reference/c-api/index.md)
+- [ADR-0070: Deferred Inline loader ancestry](0070-deferred-inline-loader-ancestry.md)
+- [ADR-0079: Resource requests and typed resource diagnostics](0079-resource-requests-and-typed-diagnostics.md)

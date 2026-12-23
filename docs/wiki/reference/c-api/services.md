@@ -9,7 +9,7 @@ related:
   - ../subsystems/hanim.md
   - ../subsystems/sound.md
   - ../subsystems/system-script.md
-  - ../../explanation/external-script-hosts.md
+  - ../script-host-wire.md
 ---
 
 # C API: physics, H-Anim, audio and Scripts
@@ -128,7 +128,7 @@ with `x3d_buffer_free`.
 
 With `scripts` set and `script_host` non-NULL, the session runs Scripts on an
 ECMAScript host the embedder reaches instead of the linked engine: the
-[script-host wire](../../explanation/external-script-hosts.md) (language
+[script-host wire](../script-host-wire.md) (language
 `ecmascript`, one host per Script) travels through the callbacks. The browser
 build uses it to run Scripts in Workers ([ADR-0111](../../explanation/decisions/0111-page-engine-scripts.md)).
 It needs a library built with X3DRC (`X3D_CPP_BUILD_X3DRC`) or the web build's
@@ -176,4 +176,4 @@ must not destroy the session it runs in.
 
 - [C API](index.md)
 - [Physics](../subsystems/physics.md), [H-Anim](../subsystems/hanim.md), [Sound](../subsystems/sound.md) and [Script execution](../subsystems/system-script.md)
-- [External Script hosts](../../explanation/external-script-hosts.md)
+- [Script host wire](../script-host-wire.md)

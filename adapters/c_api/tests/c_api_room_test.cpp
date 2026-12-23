@@ -171,6 +171,8 @@ TEST_CASE("C API room input needs a document loaded with extensions") {
 
 namespace c_api_room {
 
+const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
 const char *const kDeclarations = R"(
 <ExternProtoDeclare name='Tracked' url='"urn:x3d-cpp-gen:ext:TrackedDeviceSensor:1"'>
   <field name='device' type='SFString' accessType='initializeOnly'/>

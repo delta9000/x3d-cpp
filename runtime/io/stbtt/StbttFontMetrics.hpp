@@ -21,7 +21,8 @@ using FontFaceMap = std::map<std::string, std::string>;
 /// returns Failed if the family is unmapped, the style is not PLAIN, the file
 /// cannot be read, or the codepoint maps to glyph 0 (.notdef). On success
 /// returns Ready with advanceEm = rawAdvance / rawUnitsPerEm (unscaled), and
-/// hasAtlasUv = false. See the adapter contract in FontMetrics.hpp.
+/// hasAtlasUv = false. See the adapter contract in FontMetrics.hpp. Each file is
+/// read once, on first use; several threads may call the result at once.
 x3d::runtime::extract::FontMetrics makeStbttFontMetrics(FontFaceMap faces);
 
 /// One in-memory face: the font file's bytes (shared; the metrics built from it

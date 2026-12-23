@@ -1,6 +1,6 @@
 ---
 title: "ADR-0132: Copied nodes share large field values until a write"
-summary: "Generated nodes store MF data fields and SFImage in a copy-on-write SharedField, so PROTO instances and Inline copies hold one allocation per distinct value. A getter's reference is valid until its field is written."
+summary: Copies of a node share one allocation per large field value until one of them writes it.
 tags: [adr, codegen, performance, memory]
 updated: 2026-12-23
 related:
@@ -64,3 +64,10 @@ instances ever change that data.
 - Sanitizer builds define `X3D_CPP_MOVE_WRITTEN_FIELDS`, which moves the value
   on every write, so AddressSanitizer reports code that reads a borrowed value
   after a write.
+
+## Related
+
+- [ADR-0045: Shared Mesh Storage — Make GeomId's Instancing Contract Structural](0045-shared-mesh-instancing.md)
+- [ADR-0049: Zero-Copy Field Reads](0049-zero-copy-field-reads.md)
+- [Generated bindings](../../reference/subsystems/generated-bindings.md)
+- [PROTO and EXTERNPROTO expansion](../../reference/subsystems/proto-expand.md)
