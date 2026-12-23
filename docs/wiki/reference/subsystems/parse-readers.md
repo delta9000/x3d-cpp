@@ -205,7 +205,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Script fields are captured across the supported readers; XML, Classic, and JSON also capture programmable-shader author declarations such as `ComposedShader` uniforms, including node-valued defaults.
     - Declaration-local Scenes transfer their owner to `ProtoDeclaration::authorFields`; callers do not depend on a process-global table.
     - This seam is the parse-reader touchpoint for the Script/SAI and author-shader runtimes; all other nodes are fully handled by the reflection layer.
-    - Inline `<![CDATA[...]]>` source is mirrored into the node's `sourceCode` slot — `Script.sourceCode` for scripts, `ShaderPart.sourceCode` for a ComposedShader's GLSL stages and `ShaderProgram.sourceCode` for a ProgramShader's — so the runtime has a uniform source path.
+    - Inline `<![CDATA[...]]>` source is mirrored into the node's `sourceCode` slot — `Script.sourceCode` for scripts, `ShaderPart.sourceCode` for a ComposedShader's GLSL stages and `ShaderProgram.sourceCode` for a ProgramShader's — so the runtime has a uniform source path. CR LF and CR in XML text read as LF (XML 1.0 §2.11).
 
 - PROTO body order — direct body declarations, nodes and instances are recorded in `ProtoBody::statements`.
     - The statement records retain unused local/extern declarations and the point at which a nested declaration shadows an inherited name.
