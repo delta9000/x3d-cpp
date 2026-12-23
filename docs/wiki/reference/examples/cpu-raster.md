@@ -224,13 +224,21 @@ byte-for-byte against committed golden PPMs without ffmpeg
 (`examples/cpu_raster/tests/golden/demos/`). Regenerate goldens after an intentional visual change
 with `mise run demos-bless`.
 
+### README pictures
+
+`mise run gallery` renders the walker animation and the campfire, garden and
+teapot stills at 4 samples per pixel. It needs `ffmpeg` with `libwebp`. The
+walker's 197 frames cover one lap of its path, so the picture loops.
+`docs/images/gallery/playground.png` is a browser screenshot of the
+[playground](web.md#playground-and-lessons) and is not rendered by the task.
+
 ### Kelp Forest flythrough
 
 `assets/kelp_flythrough/flythrough_kelp.x3d` flies a bound `Viewpoint` through
 the third-party NPS/MOVES Kelp Forest Exhibit, which is fetched on demand and
 not committed. Provenance and the required credit are in
 `examples/cpu_raster/assets/kelp_flythrough/README.md`. The committed outputs are
-the README hero `docs/images/gallery/anim-kelp.gif` and
+the README picture `docs/images/gallery/anim-kelp.gif` and
 `docs/videos/demos/kelp_flythrough.webm`.
 
 ```sh
