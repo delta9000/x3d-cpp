@@ -35,7 +35,7 @@ public:
     if (!interp->getKeyValue().empty())
       interp->emitValue_changed(interp->getKeyValue().front());
     interp->setOnSet_fractionHandler(ctx.guardCallback(*this, [&ctx, interp](const SFFloat &fraction) {
-      if (interp->getKey().empty()) return; // §19.3.1
+      if (interp->getKey().empty() || interp->getKeyValue().empty()) return; // §19.3.1
       ctx.postOutputEvent(interp, "value_changed",
                     std::any(hermiteSpline<ValueT>(
                         interp->getKey(), interp->getKeyValue(),
@@ -59,7 +59,7 @@ public:
     if (!interp->getKeyValue().empty())
       interp->emitValue_changed(interp->getKeyValue().front());
     interp->setOnSet_fractionHandler(ctx.guardCallback(*this, [&ctx, interp](const SFFloat &fraction) {
-      if (interp->getKey().empty()) return; // §19.3.1
+      if (interp->getKey().empty() || interp->getKeyValue().empty()) return; // §19.3.1
       ctx.postOutputEvent(
           interp, "value_changed",
           std::any(squadOrientation(interp->getKey(), interp->getKeyValue(),

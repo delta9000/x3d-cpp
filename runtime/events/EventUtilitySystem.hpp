@@ -205,8 +205,8 @@ public:
     auto *n = dynamic_cast<NodeT *>(node);
     if (!n) return;
     n->setOnSet_fractionHandler(ctx.guardCallback(*this, [&ctx, n, this](const SFFloat &f) {
-      const auto kv = n->getKeyValue();
-      const auto key = n->getKey();
+      const auto &kv = n->getKeyValue();
+      const auto &key = n->getKey();
       if (key.empty() || kv.empty()) return; // §19.3.1-style: no keys -> no events
       std::size_t i = sequencerStepIndex(key, f);
       if (i >= kv.size()) i = kv.size() - 1;

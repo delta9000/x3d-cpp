@@ -601,3 +601,88 @@ TEST_CASE("OrientationChaser simultaneous inputs interpolate directly from the r
     CHECK_FALSE(node.getIsActive());
   }
 }
+
+TEST_CASE("Dampers of large values reach the destination") {
+  // A frame's last steps are smaller than a float step of these values.
+  X3DExecutionContext ctx;
+  PositionDamper earth;
+  earth.setInitialValueUnchecked({6378000, 0, 0});
+  earth.setInitialDestinationUnchecked({6378100, 1, 0});
+  ScalarDamper exact; // tolerance 0 ends once no float output can differ
+  exact.setInitialDestinationUnchecked(1.f);
+  exact.setTolerance(0.f);
+  OrientationDamper turn;
+  turn.setInitialValueUnchecked({0, 1, 0, 0});
+  turn.setInitialDestinationUnchecked({0, 1, 0, 3});
+  turn.setTolerance(0.f);
+  DamperSystem<PositionDamper, SFVec3f> positions;
+  DamperSystem<ScalarDamper, float> scalars;
+  DamperSystem<OrientationDamper, SFRotation> rotations;
+  positions.attach(&earth, ctx);
+  scalars.attach(&exact, ctx);
+  rotations.attach(&turn, ctx);
+  for (int i = 0; i < 900; ++i) {
+    step(positions, i / 60.0, ctx);
+    step(scalars, i / 60.0, ctx);
+    step(rotations, i / 60.0, ctx);
+  }
+  CHECK_FALSE(earth.getIsActive());
+  CHECK((earth.getValue_changed() == SFVec3f{6378100, 1, 0}));
+  CHECK_FALSE(exact.getIsActive());
+  CHECK(exact.getValue_changed() == 1.f);
+  CHECK_FALSE(turn.getIsActive());
+  CHECK(feq(turn.getValue_changed().angle, 3.f, 1e-5f));
+}
+
+TEST_CASE("Followers run on a clock below zero") {
+  for (const double t0 : {-1.0, -100.0}) {
+    CAPTURE(t0);
+    X3DExecutionContext ctx;
+    ScalarChaser chaser;
+    chaser.setDurationUnchecked(1.0);
+    chaser.setInitialDestinationUnchecked(1.f);
+    ScalarDamper damper;
+    damper.setInitialDestinationUnchecked(1.f);
+    ChaserSystem<ScalarChaser, float> chasers;
+    DamperSystem<ScalarDamper, float> dampers;
+    chasers.attach(&chaser, ctx);
+    dampers.attach(&damper, ctx);
+    for (int i = 0; i <= 2; ++i) {
+      step(chasers, t0 + i * 0.25, ctx);
+      step(dampers, t0 + i * 0.25, ctx);
+    }
+    CHECK(feq(chaser.getValue_changed(), 0.5f, 1e-3f));
+    CHECK(damper.getValue_changed() > 0.1f);
+  }
+}
+
+TEST_CASE("A damper destination sent before the first tick starts there") {
+  X3DExecutionContext ctx;
+  ScalarDamper node;
+  auto system = std::make_shared<DamperSystem<ScalarDamper, float>>();
+  ctx.addSystem(system);
+  system->attach(&node, ctx);
+  ctx.postPhysicalEvent(&node, "set_destination", std::any(1.f));
+  ctx.process();
+  ctx.tick(1.7e9);
+  CHECK(node.getValue_changed() == 0.f);
+  ctx.tick(1.7e9 + 0.1);
+  CHECK(node.getValue_changed() > 0.f);
+  CHECK(node.getValue_changed() < 0.5f);
+}
+
+TEST_CASE("CoordinateChaser moves the points a longer destination adds") {
+  X3DExecutionContext ctx;
+  CoordinateChaser node;
+  node.setDurationUnchecked(1.0);
+  node.setInitialValueUnchecked({{5, 0, 0}});
+  node.setInitialDestinationUnchecked({{5, 0, 0}, {7, 0, 0}});
+  ChaserSystem<CoordinateChaser, MFVec3f> system;
+  system.attach(&node, ctx);
+  step(system, 0.0, ctx);
+  REQUIRE(node.getValue_changed().size() == 2);
+  CHECK(feq(node.getValue_changed()[1].x, 5.f));
+  step(system, 0.5, ctx);
+  CHECK(feq(node.getValue_changed()[0].x, 5.f));
+  CHECK(feq(node.getValue_changed()[1].x, 6.f));
+}

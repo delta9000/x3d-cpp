@@ -5,6 +5,7 @@
 #include "X3DSystem.hpp"
 #include <algorithm>
 #include <any>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -30,7 +31,9 @@ class TexCoordDamper2D;
 namespace x3d::runtime {
 
 namespace detail {
-float damperCoefficient(double dt, double tau);
+// Before the first tick. A host clock can be negative, never infinite.
+inline constexpr double kUnstarted = -std::numeric_limits<double>::infinity();
+double damperCoefficient(double dt, double tau);
 float chaserResponse(double now, double start, double duration);
 } // namespace detail
 
@@ -45,17 +48,25 @@ float chaserResponse(double now, double start, double duration);
 /// restarts the transition towards the destination that is set.
 template <typename NodeT, typename ValueT>
 class DamperSystem : public System {
+  using Filter = FollowerState<ValueT>;
   struct Entry {
     NodeT *node;
-    std::vector<ValueT> filters; // size order+1; [0] = input (destination)
+    std::vector<typename Filter::State> filters; // size order+1; [0] = input (destination)
     ValueT destination;
     bool active = false;
     bool restart = false; // set_value stopped a transition; the next one starts on a later tick
-    double lastTick = -1.0;
-    double settled = -1.0; // timestamp whose output is final: no further step in it
-    ValueT held;           // the destination at the end of the previous timestamp
+    double lastTick = detail::kUnstarted;
+    double settled = detail::kUnstarted; // timestamp whose output is final: no further step in it
+    ValueT held; // the destination at the end of the previous timestamp
   };
   std::vector<std::unique_ptr<Entry>> entries_;
+
+  // An input makes this timestamp's output final. One that comes before the
+  // context's first tick has no time yet: the first tick starts the transition.
+  static void settleNow(Entry &e, const X3DExecutionContext &ctx) {
+    if (ctx.tickGeneration() == 0 && e.lastTick == detail::kUnstarted) return;
+    e.lastTick = e.settled = ctx.now();
+  }
 
   static float toleranceOf(const NodeT &node) {
     const float tolerance = node.getTolerance();
@@ -79,7 +90,7 @@ public:
     using Arith = FollowerArith<ValueT>;
     const bool initiallyActive = order > 0 && d->getTau() > 0.0 &&
         Arith::dist(Arith::reshapeLike(initial, e->destination), e->destination) > toleranceOf(*d);
-    e->filters.assign(order + 1, initiallyActive ? initial : e->destination);
+    e->filters.assign(order + 1, Filter::widen(initiallyActive ? initial : e->destination));
     e->active = initiallyActive;
     Entry *ep = e.get();
     entries_.push_back(std::move(e));
@@ -100,7 +111,7 @@ public:
       ep->destination = v;
       if (std::clamp(d->getOrder(), 0, 5) == 0 || d->getTau() <= 0.0) {
         // §39.3.2: order 0 or tau 0 forwards the destination directly.
-        for (auto &f : ep->filters) f = v;
+        for (auto &f : ep->filters) f = Filter::widen(v);
         ep->held = v;
         ep->restart = false;
         d->emitValue_changed(v);
@@ -115,7 +126,7 @@ public:
       if (!ep->active && !ep->restart) {
         // The filters rest at the old destination: the first step is the next tick.
         ep->held = v;
-        ep->lastTick = ep->settled = ctx.now();
+        settleNow(*ep, ctx);
         ep->active = true;
         d->emitIsActive(SFBool{true});
         ctx.postPhysicalEvent(d, "isActive", std::any(SFBool{true}));
@@ -126,8 +137,8 @@ public:
     // stopped transition sends isActive FALSE now, and an output sends one event
     // per timestamp, so the new transition's TRUE follows on the next tick.
     d->setOnSet_valueHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
-      for (auto &f : ep->filters) f = v;
-      ep->lastTick = ep->settled = ctx.now(); // the next tick moves from v
+      for (auto &f : ep->filters) f = Filter::widen(v);
+      settleNow(*ep, ctx); // the next tick moves from v
       d->emitValue_changed(v);
       ctx.postPhysicalEvent(d, "value_changed", std::any(v));
       const bool wasActive = ep->active;
@@ -180,7 +191,7 @@ public:
       e->settled = now;
       // The transition starts at the first tick that sees it, whatever the
       // host's clock origin (an epoch-based clock would otherwise snap it).
-      double dt = (e->lastTick < 0) ? 0.0 : (now - e->lastTick);
+      double dt = e->lastTick == detail::kUnstarted ? 0.0 : now - e->lastTick;
       e->lastTick = now;
       NodeT *d = e->node;
       int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
@@ -199,27 +210,27 @@ public:
 
       // Resize filter bank if order changed at runtime.
       if ((int)e->filters.size() != order + 1)
-        e->filters.assign(order + 1, e->destination);
+        e->filters.assign(order + 1, Filter::widen(e->destination));
 
       // Drive filter[0] with the destination held since the previous tick.
-      e->filters[0] = e->held;
+      e->filters[0] = Filter::widen(e->held);
 
       // Reconcile inner filter shapes to the destination's length (MF broadcast fix).
       // For SF/scalar types reshapeLike is a no-op; for MF it broadcasts a length-1
       // seed to length-N so the cascade produces output that can converge element-wise.
+      const auto shape = Filter::widen(e->destination);
       for (int i = 1; i <= order; ++i)
-        e->filters[i] = FollowerArith<ValueT>::reshapeLike(e->filters[i], e->destination);
+        e->filters[i] = Filter::reshapeLike(e->filters[i], shape);
 
       // §39.3.2: test convergence before the update pass.
       bool done = true;
       for (int i = 1; i <= order && done; ++i)
-        if (FollowerArith<ValueT>::dist(e->filters[i], e->filters[i - 1]) > tol)
-          done = false;
+        done = Filter::settled(e->filters[i], e->filters[i - 1], tol);
 
       if (done) {
         // Snap all filters to the destination reached. A destination that
         // arrived in this timestamp starts the next transition from there.
-        for (int i = 1; i <= order; ++i) e->filters[i] = e->held;
+        for (int i = 1; i <= order; ++i) e->filters[i] = e->filters[0];
         d->emitValue_changed(e->held);
         ctx.postPhysicalEvent(d, "value_changed", std::any(e->held));
         if (FollowerArith<ValueT>::dist(e->held, e->destination) > 0.0f) continue;
@@ -230,12 +241,13 @@ public:
       }
 
       // IIR cascade: each filter lerps toward the previous with α=e^(-dt/τ).
-      const float a = detail::damperCoefficient(dt, tau);
+      const double a = detail::damperCoefficient(dt, tau);
       for (int i = 1; i <= order; ++i)
-        e->filters[i] = FollowerArith<ValueT>::lerp(e->filters[i - 1], e->filters[i], a);
+        e->filters[i] = Filter::step(e->filters[i - 1], e->filters[i], a);
 
-      d->emitValue_changed(e->filters[order]);
-      ctx.postPhysicalEvent(d, "value_changed", std::any(e->filters[order]));
+      ValueT out = Filter::narrow(e->filters[order]);
+      d->emitValue_changed(out);
+      ctx.postPhysicalEvent(d, "value_changed", std::any(std::move(out)));
     }
   }
 };
@@ -258,12 +270,11 @@ class ChaserSystem : public System {
     std::vector<Tap> taps;
     bool active = false;
     bool restart = false; // set_value stopped a transition; the next one starts on a later tick
-    double lastTick = -1.0; // the current timestamp once the tick began
+    double lastTick = detail::kUnstarted; // the current timestamp once the tick began
     std::optional<double> settled; // timestamp whose output a set_value already sent
     bool stoppedAtReset = false;
   };
   std::vector<std::unique_ptr<Entry>> entries_;
-  static constexpr double kUnstarted = -1.0; // tap queued before the first tick
   // Overlapping transitions kept per Chaser. Past this, the oldest transition
   // completes early, so a long duration under a fast destination stream costs
   // bounded work per tick.
@@ -299,7 +310,7 @@ public:
       ValueT start = FollowerArith<ValueT>::reshapeLike(e->baseline, e->destination);
       // Represent the initial change as a tap from initialValue to initialDestination.
       Delta delta = Arith::delta(start, e->destination);
-      e->taps.push_back({delta, e->destination, kUnstarted});
+      e->taps.push_back({delta, e->destination, detail::kUnstarted});
     }
     e->active = initiallyActive;
     Entry *ep = e.get();
@@ -326,7 +337,7 @@ public:
         ep->restart = moves && ep->stoppedAtReset;
       }
       if (moves)
-        pushTap(*ep, {Arith::delta(previous, v), v, (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
+        pushTap(*ep, {Arith::delta(previous, v), v, ep->lastTick});
       ep->destination = v;
       if (moves && !ep->active && !ep->restart) {
         ep->active = true;
@@ -351,8 +362,7 @@ public:
       ValueT start = Arith::reshapeLike(v, ep->destination);
       const bool moves = Arith::dist(start, ep->destination) > 0.0f;
       if (moves)
-        ep->taps.push_back({Arith::delta(start, ep->destination), ep->destination,
-                            (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
+        ep->taps.push_back({Arith::delta(start, ep->destination), ep->destination, ep->lastTick});
       ep->restart = false;
       if (wasActive) {
         ep->active = false;
@@ -383,7 +393,7 @@ public:
       e->lastTick = now;
       // Taps queued before the first tick start now, whatever the clock origin.
       for (auto &tap : e->taps)
-        if (tap.startTime == kUnstarted) tap.startTime = now;
+        if (tap.startTime == detail::kUnstarted) tap.startTime = now;
     }
   }
 
@@ -401,7 +411,7 @@ public:
       }
       e->lastTick = now;
       for (auto &tap : e->taps)
-        if (tap.startTime == kUnstarted) tap.startTime = now;
+        if (tap.startTime == detail::kUnstarted) tap.startTime = now;
       double D = c->getDuration();
       ValueT out = e->baseline;
       while (!e->taps.empty() && (D <= 0.0 || now >= e->taps.front().startTime + D)) {
@@ -411,6 +421,9 @@ public:
       if (e->taps.empty() && !e->active) continue;
       out = e->baseline;
       for (const auto &tap : e->taps) {
+        // A longer destination extends the output as its delta was taken.
+        if (followerWeight(out) != followerWeight(tap.destination))
+          out = Arith::reshapeLike(out, tap.destination);
         const float response = detail::chaserResponse(now, tap.startTime, D);
         out = Arith::applyTap(out, tap.delta, response);
       }
