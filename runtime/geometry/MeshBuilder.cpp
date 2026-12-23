@@ -70,10 +70,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                                        const MeshBuildOptions &opt, bool *recognized,
                                        float *pendingCrease);
 
-namespace {
-// Positions a lattice or swept geometry would emit (three per triangle), known
-// from its fields before tessellation; 0 for every other type.
-std::size_t estimatedPositions(const X3DNode &geom) {
+std::size_t mesh_detail::estimatedPositions(const X3DNode &geom) {
   const auto t = geom.nodeTypeName();
   // Saturates instead of wrapping, so a huge grid cannot slip under the cap.
   constexpr std::size_t kMax = std::numeric_limits<std::size_t>::max();
@@ -94,7 +91,6 @@ std::size_t estimatedPositions(const X3DNode &geom) {
   }
   return 0;
 }
-} // namespace
 
 MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projection,
                         const MeshBuildOptions &opt,

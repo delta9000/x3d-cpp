@@ -15,7 +15,8 @@
 //     direction per particle by turbulence; massless particles feel neither.
 //   - colorKey and texCoordKey are particle ages in seconds.
 //   - maxParticles above kMaxParticlesPerSystem (2^20) acts as that cap, so an
-//     authored 2000000000 cannot allocate tens of GB in one tick.
+//     authored 2000000000 cannot allocate tens of GB in one tick. All systems
+//     together hold at most kMaxParticlesPerScene (2^22).
 #ifndef X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 #define X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 
@@ -50,10 +51,16 @@ namespace geo { class GeoProjection; }
 /// The most live particles one ParticleSystem holds, whatever its maxParticles.
 inline constexpr std::int32_t kMaxParticlesPerSystem = 1 << 20;
 
+/// The most live particles all ParticleSystems of a scene hold together. Past
+/// it a system emits only as others' particles die.
+inline constexpr std::size_t kMaxParticlesPerScene = std::size_t{1} << 22;
+
 class ParticleSystemSim : public System {
 public:
-  /** @param seed Seeds each system's generator, so a run is reproducible. */
-  explicit ParticleSystemSim(std::uint32_t seed = 0x5eedu);
+  /** @param seed Seeds each system's generator, so a run is reproducible.
+   *  @param maxParticles The most live particles of all systems together. */
+  explicit ParticleSystemSim(std::uint32_t seed = 0x5eedu,
+                             std::size_t maxParticles = kMaxParticlesPerScene);
   ~ParticleSystemSim() override;
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
@@ -214,7 +221,8 @@ private:
   void geometryWritten(const X3DNode *written);
   static void restart(State &s);
 
-  void advance(x3d::nodes::ParticleSystem &ps, State &s, double now, X3DExecutionContext &ctx);
+  void advance(x3d::nodes::ParticleSystem &ps, State &s, double now, std::size_t room,
+               X3DExecutionContext &ctx);
 
   struct ColorSegment;
 
@@ -233,6 +241,7 @@ private:
   };
 
   std::uint32_t seed_;
+  std::size_t maxParticles_;
   std::uint32_t order_ = 0;
   const geo::GeoProjection *projection_ = nullptr;
   const X3DExecutionContext *context_ = nullptr; // set with projection_

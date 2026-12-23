@@ -92,6 +92,7 @@ set(_x3d_scene_extractor_sources
 
 set(_x3d_mesh_builder_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/GeometryContent.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBudget.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderAttributes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderComposed.cpp"

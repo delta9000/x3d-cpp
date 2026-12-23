@@ -303,6 +303,7 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
     options.meshOptions.emitCollisionProxies = opts.emit_collision_proxies != 0;
     limit(options.meshOptions.maxWalkVisits, opts.max_walk_visits);
     limit(options.meshOptions.maxMeshVertices, opts.max_mesh_vertices);
+    limit(options.meshOptions.maxSceneVertices, opts.max_scene_vertices);
     require(std::max({opts.sphere_rings, opts.sphere_segments, opts.radial_slices}) <= 4096,
             X3D_ERR_ARGUMENT, "tessellation counts must be at most 4096");
     limit(options.meshOptions.sphereRings, opts.sphere_rings);

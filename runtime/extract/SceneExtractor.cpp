@@ -350,6 +350,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   } else {
     localFogs_.clear();
   }
+  fogScopes_.assign(localFogs_);
   collectTruncated_ = lightBudget.tripped || fogBudget.tripped;
 
   const auto fogDeps = scopedStateDeps_;
@@ -1081,7 +1082,7 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   if (!primitive) {
     prepareMaterialTextures(material, geom, appearance.get());
     auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
-    mesh = meshes_.baked(geom, std::move(mesh), textureBake);
+    mesh = cachedBakedMesh(geom, std::move(mesh), textureBake);
   }
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
@@ -1197,11 +1198,11 @@ RenderItemId SceneExtractor::Impl::emitPacked(const X3DNode &shape, const PathKe
 
 void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
   if (selectionTags_) rec.lights = selectionTags_->lights;
-  else lightsAlong(path, rec.lights);
+  else rec.lights = lightsAlong(path);
 }
 
-void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
-  lightScopes_.along(lights_, path, indices);
+const LightSet &SceneExtractor::Impl::lightsAlong(const PathKey &path) const {
+  return lightScopes_.along(lights_, path);
 }
 
 void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {
@@ -1210,24 +1211,7 @@ void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {
 }
 
 int SceneExtractor::Impl::localFogAlong(const PathKey &path, bool inRenderedScene) const {
-  int localFog = -1;
-  std::size_t bestDepth = 0; // length of the winning scopePath.
-  for (std::size_t i = 0; i < localFogs_.size(); ++i) {
-    const LocalFogDesc &F = localFogs_[i];
-    if (!F.scopePath.empty()) {
-      const std::size_t depth = F.scopePath.size();
-      if (depth <= path.size() && depth >= bestDepth &&
-          std::equal(F.scopePath.begin(), F.scopePath.end(), path.begin())) {
-        bestDepth = depth;
-        localFog = static_cast<int>(i);
-      }
-    } else if (localFog < 0 && !inRenderedScene) {
-      // Scene-wide root LocalFog: applies unless a scoped one overrides.
-      bestDepth = 0;
-      localFog = static_cast<int>(i);
-    }
-  }
-  return localFog;
+  return fogScopes_.along(localFogs_, path, inRenderedScene);
 }
 
 void SceneExtractor::Impl::registerGeometryOwners(const X3DNode *geom, const PathKey &path) {
@@ -1344,6 +1328,13 @@ MeshRef SceneExtractor::Impl::cachedRawMesh(const X3DNode *geom, bool *recognize
   if (entry.mesh && entry.mesh->droppedForSize) sizeDropped_.insert(geom);
   if (recognized) *recognized = entry.recognized;
   return entry.mesh;
+}
+
+MeshRef SceneExtractor::Impl::cachedBakedMesh(const X3DNode *geom, MeshRef raw,
+                                              const std::vector<TextureCoordinateBake> &plan) {
+  auto mesh = meshes_.baked(geom, raw, plan, meshOptions_.maxSceneVertices);
+  if (mesh == raw && !plan.empty() && !raw->positions.empty()) sizeDropped_.insert(geom);
+  return mesh;
 }
 
 bool SceneExtractor::Impl::setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh) {

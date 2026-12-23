@@ -387,7 +387,7 @@ struct SceneExtractor::Impl {
   // after the RenderItem record is in items_[id]. lights_ must be populated
   // before emit() is first called (fullSnapshot() does this).
   void tagLights(RenderItem &rec, const PathKey &path);
-  void lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const;
+  const LightSet &lightsAlong(const PathKey &path) const;
 
   // §24.4.4: the nearest enabled LocalFog whose scopePath is a prefix of the
   // item's path wins (nested LocalFogs: the innermost grouping node's fog). A
@@ -397,7 +397,7 @@ struct SceneExtractor::Impl {
   int localFogAlong(const PathKey &path, bool inRenderedScene) const;
 
   struct SelectionTags {
-    std::vector<std::size_t> lights;
+    LightSet lights;
     int localFog = -1;
   };
   const SelectionTags *selectionTags_ = nullptr;
@@ -532,6 +532,9 @@ struct SceneExtractor::Impl {
   // crease smoothing to the first read.
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr, SnapshotMemo *memo = nullptr);
+  // MeshCache::baked(), noting geometry whose copy does not fit.
+  MeshRef cachedBakedMesh(const X3DNode *geom, MeshRef raw,
+                          const std::vector<TextureCoordinateBake> &plan);
 
   // Drop every cached mesh derived from `geom` so that the next lookup
   // rebuilds from current field state.
@@ -590,6 +593,7 @@ struct SceneExtractor::Impl {
     lightScopes_.assign(lights_);
   }
   std::vector<LocalFogDesc> localFogs_;
+  FogScopes fogScopes_; // of localFogs_
 
   // enabled ClipPlanes currently in scope during the DFS walk — an
   // ordered stack, pushed as the walk passes a ClipPlane sibling and restored at

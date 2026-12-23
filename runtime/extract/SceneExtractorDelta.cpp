@@ -836,7 +836,7 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
       auto material = materialOf(appearance.get(), geom);
       for (auto *side = &material; side; side = side->backMaterial.get())
         enrichTextureRefs(side->textures, geom, appearance.get(), material.point.sprite);
-      mesh = meshes_.baked(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
+      mesh = cachedBakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
     }
     setItemMesh(id, geom, std::move(mesh));
     if (rec.skin) {
@@ -920,7 +920,7 @@ void SceneExtractor::Impl::refreshMaterial(RenderItemId id, RenderDelta &delta,
   if (geom && !rec.geometry_ext.is_packed() && appearance &&
       geombounds::getNode(*appearance, "textureTransform")) {
     auto raw = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
-    auto mesh = meshes_.baked(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
+    auto mesh = cachedBakedMesh(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
     if (setItemMesh(id, geom, std::move(mesh))) {
       if (geometrySeen.insert(id).second) delta.updatedGeometry.push_back(id);
     }

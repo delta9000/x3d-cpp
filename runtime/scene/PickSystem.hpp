@@ -12,6 +12,7 @@
 #include "FontMetrics.hpp"
 #include "LayoutFrames.hpp"
 #include "Mat4.hpp"
+#include "MeshBudget.hpp"
 #include "NurbsEval.hpp"
 #include "PickMesh.hpp"
 #include "RecursionLimits.hpp"
@@ -171,6 +172,10 @@ public:
   void setParticleSource(ParticleSource source);
   /// Lay out Text with these glyphs, as the renderer and BoundsSystem do.
   void setFontMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {});
+  /// Positions of all kept meshes (MeshBuildOptions::maxSceneVertices). Geometry
+  /// that does not fit is hit on its box, and a pick that meets it sets
+  /// budgetExceeded.
+  void setMeshLimit(std::size_t positions);
   /// The current pickable particle surface of `system` (null when none).
   std::shared_ptr<const extract::MeshData> particleMesh(const X3DNode *system) const;
 
@@ -408,7 +413,11 @@ private:
     PickMesh mesh;
     std::shared_ptr<X3DNode> content;
     std::size_t hash = 0;
+    extract::MeshBudget::Charge charge;
   };
+  mutable extract::MeshBudget meshBudget_; // outlives the meshes below
+  std::size_t meshLimit_ = extract::MeshBuildOptions{}.maxSceneVertices;
+  mutable bool meshDropped_ = false; // the pick in progress met one left out
   mutable std::unordered_map<const X3DNode *, std::shared_ptr<const SharedMesh>> meshCache_;
   // The meshes above that can be shared, by content hash.
   mutable std::unordered_multimap<std::size_t, std::weak_ptr<const SharedMesh>> meshesByContent_;

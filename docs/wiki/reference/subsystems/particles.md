@@ -54,7 +54,7 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 | `enabled` | FALSE removes every particle; TRUE again restarts the system (ExplosionEmitter fires again), also when both are written between two ticks |
 | `isActive` | TRUE while enabled with an emitter. A one-shot explosion becomes inactive when its last particle expires unless creation is suspended. |
 | `createParticles` | FALSE stops births; live particles keep ageing and moving |
-| `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20 |
+| `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20, and all systems of a scene together hold at most 2^22 (`kMaxParticlesPerScene`): past that a system emits only as others' particles die |
 | `particleLifetime`, `lifetimeVariation` | A particle's lifetime is `particleLifetime · (1 + lifetimeVariation · U(−1, 1))`; it dies when its age reaches it |
 | `particleSize` | Read at birth into `ParticleFrame::sizes` |
 | `colorRamp`, `colorKey` | Color or ColorRGBA keyed by age in seconds, interpolated in HSV (alpha linearly), held after the last key |

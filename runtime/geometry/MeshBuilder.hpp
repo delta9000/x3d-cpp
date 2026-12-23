@@ -55,6 +55,12 @@ struct MeshBuildOptions {
   // Over-cap meshes are empty and reported (MeshData::droppedForSize).
   std::size_t maxMeshVertices = 64'000'000;
 
+  // Ceiling on the positions of all the distinct meshes a session keeps, for
+  // extraction and again for picking. The first geometry that does not fit and
+  // every one built after it in the same pass are dropped and reported like an
+  // over-cap mesh. A mesh costs about 40 bytes per position.
+  std::size_t maxSceneVertices = 64'000'000;
+
   // §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
   // collider is not rendered. True emits it as RenderItem::Role::CollisionProxy
   // items (a physics debug view); collidables placed in the transformation
@@ -104,6 +110,10 @@ struct MeshBuildOptions {
 };
 
 namespace mesh_detail {
+
+// Positions a lattice or swept geometry would emit (three per triangle), known
+// from its fields before tessellation; 0 for every other type.
+std::size_t estimatedPositions(const X3DNode &geom);
 
 // A positive pendingCrease leaves the triangle list's generated streams
 // unpublished. The extractor must call generateDefaultTexCoords and
