@@ -21,7 +21,7 @@ SFInt32 ChannelSelector::getDefaultChannelSelection() { return 0; }
 
 void ChannelSelector::validateChannelSelection(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("channelSelection below minimum of 0");
+    throw std::out_of_range("channelSelection must be at least 0");
 }
 
 void ChannelSelector::setChannelSelection(const SFInt32 &value) {
@@ -484,8 +484,10 @@ void ChannelSelector::checkRangesChannelSelection(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "channelSelection",
-                                  "channelSelection below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "channelSelection",
+                        x3d::core::rangeDetail("channelSelection", value,
+                                               "must be at least 0")});
 }
 
 namespace factory_detail {

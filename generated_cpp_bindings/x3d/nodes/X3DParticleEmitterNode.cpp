@@ -17,7 +17,7 @@ SFFloat X3DParticleEmitterNode::getDefaultMass() { return 0; }
 
 void X3DParticleEmitterNode::validateMass(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("mass below minimum of 0");
+    throw std::out_of_range("mass must be at least 0");
 }
 
 void X3DParticleEmitterNode::setMass(const SFFloat &value) {
@@ -35,7 +35,7 @@ SFFloat X3DParticleEmitterNode::getDefaultSpeed() { return 0; }
 
 void X3DParticleEmitterNode::validateSpeed(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("speed below minimum of 0");
+    throw std::out_of_range("speed must be at least 0");
 }
 
 void X3DParticleEmitterNode::setSpeed(const SFFloat &value) {
@@ -51,7 +51,7 @@ SFFloat X3DParticleEmitterNode::getDefaultSurfaceArea() { return 0; }
 
 void X3DParticleEmitterNode::validateSurfaceArea(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("surfaceArea below minimum of 0");
+    throw std::out_of_range("surfaceArea must be at least 0");
 }
 
 void X3DParticleEmitterNode::setSurfaceArea(const SFFloat &value) {
@@ -67,7 +67,7 @@ SFFloat X3DParticleEmitterNode::getDefaultVariation() { return 0.25f; }
 
 void X3DParticleEmitterNode::validateVariation(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("variation below minimum of 0");
+    throw std::out_of_range("variation must be at least 0");
 }
 
 void X3DParticleEmitterNode::setVariation(const SFFloat &value) {
@@ -410,32 +410,36 @@ void X3DParticleEmitterNode::checkRangesMass(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "mass", "mass below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "mass",
+        x3d::core::rangeDetail("mass", value, "must be at least 0")});
 }
 
 void X3DParticleEmitterNode::checkRangesSpeed(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "speed",
-                                  "speed below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "speed",
+        x3d::core::rangeDetail("speed", value, "must be at least 0")});
 }
 
 void X3DParticleEmitterNode::checkRangesSurfaceArea(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "surfaceArea",
-                                  "surfaceArea below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "surfaceArea",
+        x3d::core::rangeDetail("surfaceArea", value, "must be at least 0")});
 }
 
 void X3DParticleEmitterNode::checkRangesVariation(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "variation",
-                                  "variation below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "variation",
+        x3d::core::rangeDetail("variation", value, "must be at least 0")});
 }
 
 } // namespace x3d::nodes

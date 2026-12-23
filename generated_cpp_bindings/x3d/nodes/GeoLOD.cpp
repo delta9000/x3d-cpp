@@ -610,8 +610,9 @@ void GeoLOD::checkRangesRange(const SFFloat &value, const std::string &nodeType,
                               const std::string &defName,
                               std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "range",
-                                  "range below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "range",
+        x3d::core::rangeDetail("range", value, "must be at least 0")});
 }
 
 namespace factory_detail {

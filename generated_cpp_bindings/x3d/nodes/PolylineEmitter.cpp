@@ -37,19 +37,19 @@ SFVec3f PolylineEmitter::getDefaultDirection() { return SFVec3f{0, 1, 0}; }
 
 void PolylineEmitter::validateDirection(const SFVec3f &value) {
   if (value.x < -1.0f)
-    throw std::out_of_range("direction.x below minimum of -1");
+    throw std::out_of_range("direction.x must be at least -1");
   if (value.x > 1.0f)
-    throw std::out_of_range("direction.x above maximum of 1");
+    throw std::out_of_range("direction.x must be at most 1");
 
   if (value.y < -1.0f)
-    throw std::out_of_range("direction.y below minimum of -1");
+    throw std::out_of_range("direction.y must be at least -1");
   if (value.y > 1.0f)
-    throw std::out_of_range("direction.y above maximum of 1");
+    throw std::out_of_range("direction.y must be at most 1");
 
   if (value.z < -1.0f)
-    throw std::out_of_range("direction.z below minimum of -1");
+    throw std::out_of_range("direction.z must be at least -1");
   if (value.z > 1.0f)
-    throw std::out_of_range("direction.z above maximum of 1");
+    throw std::out_of_range("direction.z must be at most 1");
 }
 
 void PolylineEmitter::setDirection(const SFVec3f &value) {
@@ -503,8 +503,9 @@ void PolylineEmitter::checkRangesCoordIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "coordIndex",
-                                    "coordIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "coordIndex",
+          x3d::core::rangeDetail("coordIndex", v, "must be at least -1")});
   }
 }
 
@@ -513,25 +514,31 @@ void PolylineEmitter::checkRangesDirection(const SFVec3f &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value.x < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.x below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.x", value.x, "must be at least -1")});
   if (value.x > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.x above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.x", value.x, "must be at most 1")});
 
   if (value.y < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.y below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.y", value.y, "must be at least -1")});
   if (value.y > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.y above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.y", value.y, "must be at most 1")});
 
   if (value.z < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.z below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.z", value.z, "must be at least -1")});
   if (value.z > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.z above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.z", value.z, "must be at most 1")});
 }
 
 namespace factory_detail {

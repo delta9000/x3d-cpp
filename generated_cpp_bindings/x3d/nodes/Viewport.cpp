@@ -22,9 +22,9 @@ void Viewport::validateClipBoundary(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("clipBoundary below minimum of 0");
+      throw std::out_of_range("clipBoundary must be at least 0");
     if (v > 1.0f)
-      throw std::out_of_range("clipBoundary above maximum of 1");
+      throw std::out_of_range("clipBoundary must be at most 1");
   }
 }
 
@@ -414,11 +414,13 @@ void Viewport::checkRangesClipBoundary(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "clipBoundary",
-                                    "clipBoundary below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "clipBoundary",
+          x3d::core::rangeDetail("clipBoundary", v, "must be at least 0")});
     if (v > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "clipBoundary",
-                                    "clipBoundary above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "clipBoundary",
+          x3d::core::rangeDetail("clipBoundary", v, "must be at most 1")});
   }
 }
 

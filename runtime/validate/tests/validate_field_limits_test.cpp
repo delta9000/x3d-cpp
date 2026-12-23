@@ -131,7 +131,7 @@ TEST_CASE("X3D 4.0 metadata file limits check counts and UTF-8 octets") {
         const auto issues = only(scene, Category::Range);
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().severity == Severity::Error);
-        CHECK(issues.front().message == test.diagnostic + " in " + profile);
+        CHECK(bare(issues.front().message) == test.diagnostic + " in " + profile);
         sdk::ValidateOptions options;
         options.profile = false;
         CHECK(sdk::validate(scene, options).valid());
@@ -173,7 +173,7 @@ TEST_CASE("Full profile validates matrix and time array limits at authored field
         REQUIRE(issues.size() == (exceeding ? 1u : 0u));
         if (exceeding) {
           CHECK(issues.front().severity == Severity::Error);
-          CHECK(issues.front().message == std::string("Script.sample allows at most ") +
+          CHECK(bare(issues.front().message) == std::string("Script.sample allows at most ") +
                 (example.limit == 256 ? "256" : "1,000") + " values in Full");
         }
         sdk::ValidateOptions options;
@@ -218,7 +218,7 @@ TEST_CASE("Full profile validates color, vector and rotation array file limits")
     const auto check = [&](const auto &encoded) {
       const auto issues = only(encoded, Category::Range);
       REQUIRE(issues.size() == 1);
-      CHECK(issues.front().message == std::string("Script.sample allows at most ") +
+      CHECK(bare(issues.front().message) == std::string("Script.sample allows at most ") +
             (example.limit == 1000 ? "1,000" : "15,000") + " values in Full");
       sdk::ValidateOptions options;
       options.profile = false;
@@ -249,7 +249,7 @@ TEST_CASE("Full profile validates authored SFString and MFString limits in UTF-8
     const auto issues = only(doc, Category::Range);
     REQUIRE(issues.size() == 3);
     const auto hasMessage = [&](std::string_view message) {
-      return std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == message; });
+      return std::ranges::any_of(issues, [&](const auto &issue) { return bare(issue.message) == message; });
     };
     CHECK(hasMessage("WorldInfo.title allows at most 30,000 UTF-8 octets in Full"));
     CHECK(hasMessage("WorldInfo.info allows at most 10 strings in Full"));
@@ -267,7 +267,7 @@ TEST_CASE("Full profile validates authored SFString and MFString limits in UTF-8
       text + "a'/></Script>";
   const auto scriptIssues = only(document(script), Category::Range);
   REQUIRE(scriptIssues.size() == 1);
-  CHECK(scriptIssues.front().message == "Script.note allows at most 30,000 UTF-8 octets in Full");
+  CHECK(bare(scriptIssues.front().message) == "Script.note allows at most 30,000 UTF-8 octets in Full");
 
   const auto outsideTable = document("<Shape><Appearance><AcousticProperties DEF='Acoustics' description='" +
       text + "a'/></Appearance><Box/></Shape>");
@@ -306,7 +306,7 @@ TEST_CASE("Annex profiles count UTF-8 string limits on their listed nodes") {
                                       "info allows at most 10 strings",
                                       "info allows at most 30,000 UTF-8 octets per string"})
         CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-          return issue.message == "WorldInfo." + limit + " in " + profile;
+          return bare(issue.message) == "WorldInfo." + limit + " in " + profile;
         }));
     };
     verify(over);
@@ -335,12 +335,12 @@ TEST_CASE("Annex profiles count UTF-8 string limits on their listed nodes") {
   };
   const auto defaultIssue = only(doc("Immersive", proto(text + "x", "")), Category::Range);
   REQUIRE(defaultIssue.size() == 1);
-  CHECK(defaultIssue[0].message == "WorldInfo.title allows at most 30,000 UTF-8 octets in Immersive");
+  CHECK(bare(defaultIssue[0].message) == "WorldInfo.title allows at most 30,000 UTF-8 octets in Immersive");
   const auto overrideIssue = only(doc("Immersive", proto(text,
       "<ProtoInstance name='Info'><fieldValue name='label' value='" + text +
       "x'/></ProtoInstance>")), Category::Range);
   REQUIRE(overrideIssue.size() == 1);
-  CHECK(overrideIssue[0].message == defaultIssue[0].message);
+  CHECK(bare(overrideIssue[0].message) == bare(defaultIssue[0].message));
 }
 
 TEST_CASE("Annex grouping limits count authored placements and keep 500 shared shapes") {
@@ -366,7 +366,7 @@ TEST_CASE("Annex grouping limits count authored placements and keep 500 shared s
       const auto oversized = authored(profile, node, body + extra);
       const auto issues = only(oversized, Category::Range);
       REQUIRE(issues.size() == 1);
-      CHECK(issues[0].message == std::string(node) + ".children allows at most 500 values in " + profile);
+      CHECK(bare(issues[0].message) == std::string(node) + ".children allows at most 500 values in " + profile);
     }
   }
   std::string cadChildren;
@@ -409,7 +409,7 @@ TEST_CASE("Full profile validates numeric array file limits and height overrides
     CHECK(only(doc(values), Category::Range).empty());
     const auto issues = only(doc(values + "0"), Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message == std::string(example.tag) + "." + example.field +
+    CHECK(bare(issues.front().message) == std::string(example.tag) + "." + example.field +
         " allows at most " + example.displayedLimit + " values in Full");
   }
 }
@@ -424,7 +424,7 @@ TEST_CASE("Full profile validates node lists including USE and prototype initial
     CHECK(only(make(children), Category::Range).empty());
     const auto issues = only(make(children + "<Group USE='Shared'/>"), Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message == message);
+    CHECK(bare(issues.front().message) == message);
   };
   checkBoundary([&](const auto &nodes) { return world("<Group>" + nodes + "</Group>"); },
                 "Group.children allows at most 500 values in Full");
@@ -448,7 +448,7 @@ TEST_CASE("Full profile validates node lists including USE and prototype initial
   CHECK(only(surface(contours), Category::Range).empty());
   const auto issues = only(surface(contours + "<Contour2D/>"), Category::Range);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "NurbsTrimmedSurface.trimmingContour allows at most 10 values in Full");
+  CHECK(bare(issues.front().message) == "NurbsTrimmedSurface.trimmingContour allows at most 10 values in Full");
 }
 
 TEST_CASE("Full and Immersive validate Script and prototype fields per access type") {
@@ -480,7 +480,7 @@ TEST_CASE("Full and Immersive validate Script and prototype fields per access ty
           const auto diagnostics = only(candidate, Category::Range);
           REQUIRE(diagnostics.size() == 1);
           CHECK(diagnostics.front().severity == Severity::Error);
-          CHECK(diagnostics.front().message == node + " allows at most " +
+          CHECK(bare(diagnostics.front().message) == node + " allows at most " +
                 std::to_string(limit) + " " + std::string(modes[mode]) + " fields in " + profile);
         };
         checkError(original);
@@ -538,7 +538,7 @@ TEST_CASE("validate checks the ten-URL file limit at authored and initialized fi
   };
   const auto limitIssues = [](const auto &doc) {
     auto issues = only(doc, Category::Range);
-    std::erase_if(issues, [](const auto &d) { return !d.message.ends_with("10 URL candidates"); });
+    std::erase_if(issues, [](const auto &d) { return !bare(d.message).ends_with("10 URL candidates"); });
     return issues;
   };
   for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive",
@@ -551,7 +551,7 @@ TEST_CASE("validate checks the ten-URL file limit at authored and initialized fi
     for (const auto *field : {"ImageTexture.url", "Background.frontUrl", "Background.backUrl",
                               "GeoLOD.child4Url", "ExternProtoDeclare.url"})
       CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-        return issue.message == profile + " " + field + " allows at most 10 URL candidates";
+        return bare(issue.message) == profile + " " + field + " allows at most 10 URL candidates";
       }));
     if (profile == "Full")
       for (const auto &wire : {sdk::XmlWriter().writeDocument(invalid),
@@ -629,7 +629,7 @@ TEST_CASE("Annex profiles enforce numeric and node array capacities on listed no
       REQUIRE(sdk::validate(make(c.limit)).valid());
       const auto issues = only(make(c.limit + 1), Category::Range);
       REQUIRE(issues.size() == 1);
-      CHECK(issues[0].message == std::string(c.node) + ".value allows at most " +
+      CHECK(bare(issues[0].message) == std::string(c.node) + ".value allows at most " +
             c.displayedLimit + " values in " + profile);
     }
     const auto nodes = [](int count) {
@@ -640,7 +640,7 @@ TEST_CASE("Annex profiles enforce numeric and node array capacities on listed no
     REQUIRE(sdk::validate(annexArrayDocument(profile, nodes(500))).valid());
     const auto excess = only(annexArrayDocument(profile, nodes(501)), Category::Range);
     REQUIRE(excess.size() == 1);
-    CHECK(excess[0].message == "MetadataSet.value allows at most 500 values in " + profile);
+    CHECK(bare(excess[0].message) == "MetadataSet.value allows at most 500 values in " + profile);
   }
 
   sdk::X3DDocument authored;
@@ -654,7 +654,7 @@ TEST_CASE("Annex profiles enforce numeric and node array capacities on listed no
   metadata->setValue(x3d::core::MFFloat(1'001, 1.0f));
   const auto authoredIssues = only(authored, Category::Range);
   REQUIRE(authoredIssues.size() == 1);
-  CHECK(authoredIssues.front().message == "MetadataFloat.value allows at most 1,000 values in Interactive");
+  CHECK(bare(authoredIssues.front().message) == "MetadataFloat.value allows at most 1,000 values in Interactive");
 
   const auto proto = [](std::size_t count, std::string_view instance) {
     return annexArrayDocument("Immersive",
@@ -667,11 +667,11 @@ TEST_CASE("Annex profiles enforce numeric and node array capacities on listed no
   };
   const auto defaultIssue = only(proto(1'001, ""), Category::Range);
   REQUIRE(defaultIssue.size() == 1);
-  CHECK(defaultIssue[0].message == "MetadataFloat.value allows at most 1,000 values in Immersive");
+  CHECK(bare(defaultIssue[0].message) == "MetadataFloat.value allows at most 1,000 values in Immersive");
   const auto overrideIssue = only(proto(1'000, "<ProtoInstance name='Count'><fieldValue name='numbers' value='" +
       annexRepeated("1 ", 1'001) + "'/></ProtoInstance>"), Category::Range);
   REQUIRE(overrideIssue.size() == 1);
-  CHECK(overrideIssue[0].message == defaultIssue[0].message);
+  CHECK(bare(overrideIssue[0].message) == bare(defaultIssue[0].message));
 }
 
 TEST_CASE("Annex profile arrays count typed tuples and times across encodings") {
@@ -703,7 +703,7 @@ TEST_CASE("Annex profile arrays count typed tuples and times across encodings") 
     const auto check = [&](const auto &doc) {
       const auto issues = only(doc, Category::Range);
       REQUIRE(issues.size() == 1);
-      CHECK(issues[0].message == std::string("Script.payload allows at most ") +
+      CHECK(bare(issues[0].message) == std::string("Script.payload allows at most ") +
             c.displayedLimit + " values in Immersive");
     };
     check(over);
@@ -725,7 +725,7 @@ TEST_CASE("Annex array capacities preserve larger geometry and texture overrides
   CHECK(only(annexArrayDocument("Immersive", height(16'000)), Category::Range).empty());
   const auto eGrid = only(annexArrayDocument("Immersive", height(16'001)), Category::Range);
   REQUIRE(eGrid.size() == 1);
-  CHECK(eGrid[0].message == "ElevationGrid.height allows at most 16,000 values in Immersive");
+  CHECK(bare(eGrid[0].message) == "ElevationGrid.height allows at most 16,000 values in Immersive");
   REQUIRE(only(annexArrayDocument("Interactive", height(1'001)), Category::Range).size() == 1);
 
   const auto polyPoint = [](std::size_t count) {
@@ -743,7 +743,7 @@ TEST_CASE("Annex array capacities preserve larger geometry and texture overrides
   const auto textureCoords = only(annexArrayDocument("MedicalInterchange", coords4(65'536)),
                                   Category::Range);
   REQUIRE(textureCoords.size() == 1);
-  CHECK(textureCoords[0].message.ends_with("65,535 coordinates in MedicalInterchange"));
+  CHECK(bare(textureCoords[0].message).ends_with("65,535 coordinates in MedicalInterchange"));
 
   const auto voxels = annexRepeated("0 ", 32 * 32 * 32);
   CHECK(only(annexArrayDocument("MedicalInterchange",

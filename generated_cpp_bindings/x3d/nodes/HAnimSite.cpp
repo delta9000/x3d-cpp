@@ -64,13 +64,13 @@ SFVec3f HAnimSite::getDefaultScale() { return SFVec3f{1, 1, 1}; }
 
 void HAnimSite::validateScale(const SFVec3f &value) {
   if (value.x <= 0.0f)
-    throw std::out_of_range("scale.x not above exclusive minimum of 0");
+    throw std::out_of_range("scale.x must be greater than 0");
 
   if (value.y <= 0.0f)
-    throw std::out_of_range("scale.y not above exclusive minimum of 0");
+    throw std::out_of_range("scale.y must be greater than 0");
 
   if (value.z <= 0.0f)
-    throw std::out_of_range("scale.z not above exclusive minimum of 0");
+    throw std::out_of_range("scale.z must be greater than 0");
 }
 
 void HAnimSite::setScale(const SFVec3f &value) {
@@ -636,16 +636,19 @@ void HAnimSite::checkRangesScale(const SFVec3f &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value.x <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
-                                  "scale.x not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "scale",
+        x3d::core::rangeDetail("scale.x", value.x, "must be greater than 0")});
 
   if (value.y <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
-                                  "scale.y not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "scale",
+        x3d::core::rangeDetail("scale.y", value.y, "must be greater than 0")});
 
   if (value.z <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
-                                  "scale.z not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "scale",
+        x3d::core::rangeDetail("scale.z", value.z, "must be greater than 0")});
 }
 
 namespace factory_detail {

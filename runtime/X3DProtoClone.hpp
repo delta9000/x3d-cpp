@@ -73,6 +73,7 @@ public:
         });
     clones_.emplace(&src, dst);
     dst->setDEF(src.getDEF());
+    dst->setSourceLine(src.sourceLine());
   }
 
   SFNode clone(const SFNode &src) override {
@@ -99,6 +100,7 @@ private:
       copy->attributes = unknown.attributes;
       copy->text = unknown.text;
       copy->setDEF(src->getDEF());
+      copy->setSourceLine(src->sourceLine());
       clones_.emplace(src.get(), copy);
       for (const auto &child : unknown.children)
         copy->children.push_back({child.containerField, (*this)(child.node)});

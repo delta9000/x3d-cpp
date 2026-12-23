@@ -106,6 +106,8 @@ struct ProtoWarning {
   /// Typed form of a resource failure (UnresolvedExtern, SourceWarning);
   /// reason None for the other kinds. See ADR-0079.
   extract::ResourceDiagnostic resource{};
+  /// 1-based line of the statement, 0 when unknown. `detail` names it already.
+  std::uint32_t line = 0;
 };
 
 /// Non-fatal Inline diagnostic, collected into X3DDocument.inlineWarnings.
@@ -113,11 +115,13 @@ struct InlineWarning {
   enum class Kind { UnresolvedUrl, LoadError, Cycle, SourceWarning, CapabilityMismatch };
   Kind kind;
   std::string inlineDEF; // DEF of the Inline node, or "" if anonymous
-  std::string detail;    // e.g. the url that failed to resolve
+  std::string detail;    // what happened, naming the url
   /// Typed form of the same report (every kind is a resource failure). A
   /// SourceWarning forwarded from a nested Inline keeps that Inline's own
   /// typed reason; other child-document warnings carry reason Source.
   extract::ResourceDiagnostic resource{};
+  /// 1-based line of the Inline, 0 when unknown. `detail` names it already.
+  std::uint32_t line = 0;
 };
 
 /// Non-fatal reader diagnostic, collected into X3DDocument.readerWarnings.
@@ -137,9 +141,10 @@ struct ReaderWarning {
   // (JSON) names no field of its parent: it is placed in `children`, else the
   // first storage node field (`preserved`), or dropped when its field cannot
   // hold a node (an input-only MFNode such as addChildren).
-  // Syntax: a ClassicVRML/VRML97 reader recovery (a stray token, a missing
-  // '}', a header the reader had to assume); a USE of a name no earlier node
-  // has, dropped; or a node replaced by a later one in the same SFNode field.
+  // Syntax: a reader recovery (a stray token, a missing '}', a quote inside an
+  // attribute value, a header the reader had to assume), a USE of an unknown
+  // name, an unknown type or access keyword in an interface field, or a node
+  // replaced by a later one in the same SFNode field;
   // `preserved` says whether content was kept.
   enum class Kind {
     UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, NameConflict
@@ -152,7 +157,16 @@ struct ReaderWarning {
   // consumers such as convert must not mistake it for lossless IO.
   bool preserved = false;
   extract::ResourceDiagnostic resource{};
+  // 1-based line of the statement, 0 when unknown. `detail` names it already.
+  std::uint32_t line = 0;
 };
+
+/// Record the line of a reader, PROTO or Inline warning and add it to `detail`.
+template <class Warning> void setWarningLine(Warning &warning, std::uint32_t line) {
+  if (line == 0 || warning.line != 0) return;
+  warning.line = line;
+  warning.detail += " (line " + std::to_string(line) + ")";
+}
 
 /**
  * @brief One <field> declaration in a ProtoInterface / ExternProtoDeclare.
@@ -260,6 +274,7 @@ struct ProtoDeclaration {
   ProtoBody body;                    // <ProtoBody>
   std::string appinfo;               // optional documentation metadata
   std::string documentation;         // optional documentation URL
+  std::uint32_t sourceLine = 0;      // line in the parsed file, 0 if unknown
   // Snapshot of UNIT declarations in the document that authored this PROTO.
   // Empty means that source declared no UNIT; Head remains the serializable
   // authority for its document.
@@ -297,6 +312,7 @@ struct ExternProtoDeclaration {
   std::vector<std::string> url;
   std::string appinfo;
   std::string documentation;
+  std::uint32_t sourceLine = 0;
   std::optional<std::string> sourceBaseUrl;
   // A declaration in a library body can be expanded in another world.
   std::optional<Profile> sourceProfile{};
@@ -336,6 +352,7 @@ public:
   std::string DEF;                        // optional DEF
   std::string USE;                        // optional USE
   std::string containerField = "children";
+  std::uint32_t sourceLine = 0; // line in the parsed file, 0 if unknown
 
   // Exact authored node slot for a scene instance, either a Scene root or a
   // child of an ordinary node. A weak pointer keeps deletion from that slot
@@ -395,6 +412,7 @@ public:
   explicit ProtoInstanceTemplate(ProtoInstance source)
       : instance(std::move(source)) {
     setDEF(instance.DEF);
+    setSourceLine(instance.sourceLine);
   }
 
   std::string nodeTypeName() const override { return "ProtoInstance"; }

@@ -124,7 +124,7 @@ SFFloat GeoElevationGrid::getDefaultYScale() { return 1; }
 
 void GeoElevationGrid::validateYScale(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("yScale below minimum of 0");
+    throw std::out_of_range("yScale must be at least 0");
 }
 
 void GeoElevationGrid::setYScale(const SFFloat &value) {
@@ -761,16 +761,18 @@ void GeoElevationGrid::checkRangesCreaseAngle(
     const SFDouble &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "creaseAngle",
-                                  "creaseAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "creaseAngle",
+        x3d::core::rangeDetail("creaseAngle", value, "must be at least 0")});
 }
 
 void GeoElevationGrid::checkRangesXDimension(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "xDimension",
-                                  "xDimension below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "xDimension",
+        x3d::core::rangeDetail("xDimension", value, "must be at least 0")});
 }
 
 void GeoElevationGrid::checkRangesXSpacing(const SFDouble &value,
@@ -778,8 +780,9 @@ void GeoElevationGrid::checkRangesXSpacing(const SFDouble &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value <= 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "xSpacing",
-                                  "xSpacing not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "xSpacing",
+        x3d::core::rangeDetail("xSpacing", value, "must be greater than 0")});
 }
 
 void GeoElevationGrid::checkRangesYScale(const SFFloat &value,
@@ -787,16 +790,18 @@ void GeoElevationGrid::checkRangesYScale(const SFFloat &value,
                                          const std::string &defName,
                                          std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "yScale",
-                                  "yScale below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "yScale",
+        x3d::core::rangeDetail("yScale", value, "must be at least 0")});
 }
 
 void GeoElevationGrid::checkRangesZDimension(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "zDimension",
-                                  "zDimension below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "zDimension",
+        x3d::core::rangeDetail("zDimension", value, "must be at least 0")});
 }
 
 void GeoElevationGrid::checkRangesZSpacing(const SFDouble &value,
@@ -804,8 +809,9 @@ void GeoElevationGrid::checkRangesZSpacing(const SFDouble &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value <= 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "zSpacing",
-                                  "zSpacing not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "zSpacing",
+        x3d::core::rangeDetail("zSpacing", value, "must be greater than 0")});
 }
 
 namespace factory_detail {

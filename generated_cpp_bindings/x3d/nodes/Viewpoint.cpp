@@ -21,10 +21,9 @@ SFFloat Viewpoint::getDefaultFieldOfView() { return 0.7854f; }
 
 void Viewpoint::validateFieldOfView(const SFFloat &value) {
   if (value <= 0.0f)
-    throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
+    throw std::out_of_range("fieldOfView must be greater than 0");
   if (value >= 3.1416f)
-    throw std::out_of_range(
-        "fieldOfView not below exclusive maximum of 3.1416");
+    throw std::out_of_range("fieldOfView must be less than 3.1416");
 }
 
 void Viewpoint::setFieldOfView(const SFFloat &value) {
@@ -560,11 +559,13 @@ void Viewpoint::checkRangesFieldOfView(const SFFloat &value,
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "fieldOfView",
-                        "fieldOfView not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("fieldOfView", value,
+                                               "must be greater than 0")});
   if (value >= 3.1416f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "fieldOfView",
-                        "fieldOfView not below exclusive maximum of 3.1416"});
+                        x3d::core::rangeDetail("fieldOfView", value,
+                                               "must be less than 3.1416")});
 }
 
 namespace factory_detail {

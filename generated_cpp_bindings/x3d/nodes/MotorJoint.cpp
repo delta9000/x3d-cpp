@@ -47,9 +47,9 @@ SFInt32 MotorJoint::getDefaultEnabledAxes() { return 1; }
 
 void MotorJoint::validateEnabledAxes(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("enabledAxes below minimum of 0");
+    throw std::out_of_range("enabledAxes must be at least 0");
   if (value > 3)
-    throw std::out_of_range("enabledAxes above maximum of 3");
+    throw std::out_of_range("enabledAxes must be at most 3");
 }
 
 void MotorJoint::setEnabledAxes(const SFInt32 &value) {
@@ -862,11 +862,13 @@ void MotorJoint::checkRangesEnabledAxes(const SFInt32 &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "enabledAxes",
-                                  "enabledAxes below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "enabledAxes",
+        x3d::core::rangeDetail("enabledAxes", value, "must be at least 0")});
   if (value > 3)
-    out.push_back(RangeDiagnostic{nodeType, defName, "enabledAxes",
-                                  "enabledAxes above maximum of 3"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "enabledAxes",
+        x3d::core::rangeDetail("enabledAxes", value, "must be at most 3")});
 }
 
 namespace factory_detail {

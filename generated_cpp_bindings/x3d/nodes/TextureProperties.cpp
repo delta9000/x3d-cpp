@@ -23,7 +23,7 @@ SFFloat TextureProperties::getDefaultAnisotropicDegree() { return 1; }
 
 void TextureProperties::validateAnisotropicDegree(const SFFloat &value) {
   if (value < 1.0f)
-    throw std::out_of_range("anisotropicDegree below minimum of 1");
+    throw std::out_of_range("anisotropicDegree must be at least 1");
 }
 
 void TextureProperties::setAnisotropicDegree(const SFFloat &value) {
@@ -41,24 +41,24 @@ SFColorRGBA TextureProperties::getDefaultBorderColor() {
 
 void TextureProperties::validateBorderColor(const SFColorRGBA &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("borderColor.r below minimum of 0");
+    throw std::out_of_range("borderColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("borderColor.r above maximum of 1");
+    throw std::out_of_range("borderColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("borderColor.g below minimum of 0");
+    throw std::out_of_range("borderColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("borderColor.g above maximum of 1");
+    throw std::out_of_range("borderColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("borderColor.b below minimum of 0");
+    throw std::out_of_range("borderColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("borderColor.b above maximum of 1");
+    throw std::out_of_range("borderColor.b must be at most 1");
 
   if (value.a < 0.0f)
-    throw std::out_of_range("borderColor.a below minimum of 0");
+    throw std::out_of_range("borderColor.a must be at least 0");
   if (value.a > 1.0f)
-    throw std::out_of_range("borderColor.a above maximum of 1");
+    throw std::out_of_range("borderColor.a must be at most 1");
 }
 
 void TextureProperties::setBorderColor(const SFColorRGBA &value) {
@@ -79,7 +79,7 @@ SFInt32 TextureProperties::getDefaultBorderWidth() { return 0; }
 
 void TextureProperties::validateBorderWidth(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("borderWidth below minimum of 0");
+    throw std::out_of_range("borderWidth must be at least 0");
 }
 
 void TextureProperties::setBorderWidth(const SFInt32 &value) {
@@ -124,9 +124,9 @@ SFFloat TextureProperties::getDefaultTexturePriority() { return 0; }
 
 void TextureProperties::validateTexturePriority(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("texturePriority below minimum of 0");
+    throw std::out_of_range("texturePriority must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("texturePriority above maximum of 1");
+    throw std::out_of_range("texturePriority must be at most 1");
 }
 
 void TextureProperties::setTexturePriority(const SFFloat &value) {
@@ -682,59 +682,77 @@ void TextureProperties::checkRangesAnisotropicDegree(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "anisotropicDegree",
-                                  "anisotropicDegree below minimum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "anisotropicDegree",
+                        x3d::core::rangeDetail("anisotropicDegree", value,
+                                               "must be at least 1")});
 }
 
 void TextureProperties::checkRangesBorderColor(
     const SFColorRGBA &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "borderColor",
+                        x3d::core::rangeDetail("borderColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "borderColor",
+        x3d::core::rangeDetail("borderColor.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "borderColor",
+                        x3d::core::rangeDetail("borderColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "borderColor",
+        x3d::core::rangeDetail("borderColor.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "borderColor",
+                        x3d::core::rangeDetail("borderColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "borderColor",
+        x3d::core::rangeDetail("borderColor.b", value.b, "must be at most 1")});
 
   if (value.a < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.a below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "borderColor",
+                        x3d::core::rangeDetail("borderColor.a", value.a,
+                                               "must be at least 0")});
   if (value.a > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderColor",
-                                  "borderColor.a above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "borderColor",
+        x3d::core::rangeDetail("borderColor.a", value.a, "must be at most 1")});
 }
 
 void TextureProperties::checkRangesBorderWidth(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "borderWidth",
-                                  "borderWidth below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "borderWidth",
+        x3d::core::rangeDetail("borderWidth", value, "must be at least 0")});
 }
 
 void TextureProperties::checkRangesTexturePriority(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "texturePriority",
-                                  "texturePriority below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "texturePriority",
+                        x3d::core::rangeDetail("texturePriority", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "texturePriority",
-                                  "texturePriority above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "texturePriority",
+        x3d::core::rangeDetail("texturePriority", value, "must be at most 1")});
 }
 
 namespace factory_detail {

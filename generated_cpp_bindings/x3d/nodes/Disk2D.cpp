@@ -276,8 +276,9 @@ void Disk2D::checkRangesInnerRadius(const SFFloat &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "innerRadius",
-                                  "innerRadius below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "innerRadius",
+        x3d::core::rangeDetail("innerRadius", value, "must be at least 0")});
 }
 
 void Disk2D::checkRangesOuterRadius(const SFFloat &value,
@@ -287,7 +288,8 @@ void Disk2D::checkRangesOuterRadius(const SFFloat &value,
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "outerRadius",
-                        "outerRadius not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("outerRadius", value,
+                                               "must be greater than 0")});
 }
 
 namespace factory_detail {

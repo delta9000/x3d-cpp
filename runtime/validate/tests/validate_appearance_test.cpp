@@ -63,10 +63,10 @@ TEST_CASE("Full profile uses the Text string count and character limits") {
   const auto issues = only(document(lines + "\"" + line + "a\""), Category::Range);
   REQUIRE(issues.size() == 2);
   CHECK(std::ranges::any_of(issues, [](const auto &issue) {
-    return issue.message == "Text.string allows at most 100 strings in Full";
+    return bare(issue.message) == "Text.string allows at most 100 strings in Full";
   }));
   CHECK(std::ranges::any_of(issues, [](const auto &issue) {
-    return issue.message == "Text.string allows at most 100 characters per string in Full";
+    return bare(issue.message) == "Text.string allows at most 100 characters per string in Full";
   }));
 }
 
@@ -83,11 +83,11 @@ TEST_CASE("validate checks Layout alignment and LayoutGroup placement") {
                              R"(<Group><LayoutGroup/></Group></Scene></X3D>)");
   const auto values = only(invalid, Category::Value);
   REQUIRE(values.size() == 1);
-  CHECK(values[0].message == "Layout.align requires CENTER when a single value is supplied");
+  CHECK(bare(values[0].message) == "Layout.align requires CENTER when a single value is supplied");
   const auto syntax = only(invalid, Category::Syntax);
   REQUIRE(syntax.size() == 2);
   for (const auto &issue : syntax)
-    CHECK(issue.message == "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
+    CHECK(bare(issue.message) == "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
 }
 
 TEST_CASE("validate checks Layout field limits and reference types across encodings") {
@@ -125,12 +125,12 @@ TEST_CASE("validate checks Layout field limits and reference types across encodi
       CAPTURE(field);
       CHECK(std::ranges::any_of(value, [&](const auto &issue) {
         return issue.message.starts_with(field) &&
-               issue.message.ends_with("contains a value outside the declared vocabulary");
+               issue.message.find("UNKNOWN' is not one of ") != std::string::npos;
       }));
     }
     const auto range = only(doc, Category::Range);
     REQUIRE(range.size() == 1);
-    CHECK(range.front().message == "Layout.size requires positive finite values");
+    CHECK(bare(range.front().message) == "Layout.size requires positive finite values");
   }
 
   const auto valid = parse(R"(<X3D version='4.0' profile='Full'><Scene><LayerSet><LayoutLayer>)"
@@ -219,7 +219,7 @@ TEST_CASE("Text font style interfaces expose their fields and accept only font n
     </Scene></X3D>)");
   const auto value = only(invalid, Category::Value);
   REQUIRE(value.size() == 1);
-  CHECK(value.front().message == "Text.fontStyle requires X3DFontStyleNode, got Group");
+  CHECK(bare(value.front().message) == "Text.fontStyle requires X3DFontStyleNode, got Group");
 }
 
 TEST_CASE("validate checks X3D 4.0 font language tag syntax") {
@@ -242,10 +242,10 @@ TEST_CASE("validate checks X3D 4.0 font language tag syntax") {
   const auto value = only(invalid, Category::Value);
   REQUIRE(value.size() == 6);
   CHECK(std::ranges::count_if(value, [](const auto &issue) {
-    return issue.message == "FontStyle.language requires an RFC 3066 language tag";
+    return bare(issue.message) == "FontStyle.language requires an RFC 3066 language tag";
   }) == 3);
   CHECK(std::ranges::count_if(value, [](const auto &issue) {
-    return issue.message == "ScreenFontStyle.language requires an RFC 3066 language tag";
+    return bare(issue.message) == "ScreenFontStyle.language requires an RFC 3066 language tag";
   }) == 3);
 }
 
@@ -266,7 +266,7 @@ TEST_CASE("validate checks ScreenFontStyle point size, spacing and justification
   }));
   const auto value = only(doc, Category::Value);
   REQUIRE(value.size() == 1);
-  CHECK(value.front().message == "ScreenFontStyle.justify accepts at most two values");
+  CHECK(bare(value.front().message) == "ScreenFontStyle.justify accepts at most two values");
 }
 
 TEST_CASE("validate checks composed cube map pixel face dimensions") {
@@ -286,9 +286,9 @@ TEST_CASE("validate checks composed cube map pixel face dimensions") {
                              R"(</ComposedCubeMapTexture></Appearance></Shape></Scene></X3D>)");
   const auto issues = only(invalid, Category::Range);
   REQUIRE(issues.size() == 3);
-  CHECK(issues[0].message.ends_with("must have identical dimensions"));
-  CHECK(issues[1].message.ends_with("must be square and power-of-two"));
-  CHECK(issues[2].message.ends_with("must be square and power-of-two"));
+  CHECK(bare(issues[0].message).ends_with("must have identical dimensions"));
+  CHECK(bare(issues[1].message).ends_with("must be square and power-of-two"));
+  CHECK(bare(issues[2].message).ends_with("must be square and power-of-two"));
 }
 
 TEST_CASE("Appearance accepts its specified material classes and optional properties") {
@@ -355,7 +355,7 @@ TEST_CASE("validate diagnoses invalid Appearance child types across encodings") 
         "Appearance.backMaterial requires X3DOneSidedMaterialNode, got TwoSidedMaterial"}) {
       CAPTURE(message);
       CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-        return issue.severity == Severity::Error && issue.message == message;
+        return issue.severity == Severity::Error && bare(issue.message) == message;
       }));
     }
   }
@@ -384,7 +384,7 @@ TEST_CASE("validate checks projector textures against X3DTexture2DNode across en
         "TextureProjector.texture requires X3DTexture2DNode, got MultiTexture",
         "TextureProjectorParallel.texture requires X3DTexture2DNode, got ImageTexture3D"}) {
       CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-        return issue.severity == Severity::Error && issue.message == message;
+        return issue.severity == Severity::Error && bare(issue.message) == message;
       }));
     }
   }
@@ -400,7 +400,7 @@ TEST_CASE("validate checks front and back material class, textures and mappings"
     } else {
       REQUIRE(values.size() == 1);
       CHECK(values.front().severity == Severity::Error);
-      CHECK(values.front().message == "Appearance.backMaterial " + issue);
+      CHECK(bare(values.front().message) == "Appearance.backMaterial " + issue);
     }
   };
   check("<Material containerField='backMaterial'/>", "requires a front material");
@@ -446,7 +446,7 @@ TEST_CASE("validate checks mapping names within each MultiTextureCoordinate") {
   const auto values = only(doc, Category::Value);
   REQUIRE(values.size() == 1);
   CHECK(values.front().severity == Severity::Error);
-  CHECK(values.front().message == "MultiTextureCoordinate.texCoord repeats mapping 'detail'");
+  CHECK(bare(values.front().message) == "MultiTextureCoordinate.texCoord repeats mapping 'detail'");
 }
 
 TEST_CASE("validate checks authored 3D texture volumes") {
@@ -467,13 +467,13 @@ TEST_CASE("validate checks authored 3D texture volumes") {
       R"(</ComposedTexture3D></Appearance></Shape></Scene></X3D>)");
   const auto values = only(invalid, Category::Value);
   REQUIRE(values.size() == 3);
-  CHECK(values[0].message.ends_with("a power-of-two number of slices"));
-  CHECK(values[1].message.ends_with("fewer pixels than its dimensions require"));
-  CHECK(values[2].message.ends_with("a component count and three dimensions"));
+  CHECK(bare(values[0].message).ends_with("a power-of-two number of slices, got 3"));
+  CHECK(bare(values[1].message).ends_with("fewer pixels than its dimensions require"));
+  CHECK(bare(values[2].message).ends_with("a component count and three dimensions"));
   const auto ranges = only(invalid, Category::Range);
   REQUIRE(ranges.size() == 2);
-  CHECK(ranges[0].message.ends_with("requires positive power-of-two dimensions"));
-  CHECK(ranges[1].message.ends_with("component count must be between 0 and 4"));
+  CHECK(bare(ranges[0].message).ends_with("requires positive power-of-two dimensions"));
+  CHECK(bare(ranges[1].message).ends_with("component count must be between 0 and 4"));
 }
 
 TEST_CASE("PixelTexture3D packed RGBA words survive X3D readers and writers") {
@@ -530,7 +530,7 @@ TEST_CASE("validate allows at most two FontStyle justification axes") {
       R"(<Shape><Text><FontStyle justify='"BEGIN" "FIRST" "END"'/></Text></Shape></Scene></X3D>)");
   const auto values = only(doc, Category::Value);
   REQUIRE(values.size() == 1);
-  CHECK(values.front().message == "FontStyle.justify accepts at most two values");
+  CHECK(bare(values.front().message) == "FontStyle.justify accepts at most two values");
 }
 
 TEST_CASE("PointProperties validates nonnegative attenuation and size fields") {
@@ -577,7 +577,7 @@ TEST_CASE("validate rejects reversed PointProperties size limits") {
   const auto issues = only(doc, Category::Range);
   REQUIRE(issues.size() == 1);
   CHECK(issues.front().severity == Severity::Error);
-  CHECK(issues.front().message == "PointProperties.pointSizeMinValue must not exceed pointSizeMaxValue");
+  CHECK(bare(issues.front().message) == "PointProperties.pointSizeMinValue must not exceed pointSizeMaxValue");
 }
 
 TEST_CASE("validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimensions") {
@@ -616,7 +616,7 @@ TEST_CASE("validate distinguishes X3D 4.0 SFImage and PixelTexture profile dimen
       REQUIRE(diagnostics.size() == 3);
       for (const auto *field : {"scriptImage", "defaultImage", "overrideImage"})
         CHECK(std::ranges::any_of(diagnostics, [&](const auto &issue) {
-          return issue.message == profile + " " + field +
+          return bare(issue.message) == profile + " " + field +
               " requires SFImage dimensions no greater than " + std::to_string(generalLimit) + " per axis";
         }));
     }
@@ -661,7 +661,7 @@ TEST_CASE("validate applies MedicalInterchange PixelTexture3D capacity on each a
   for (const auto &value : {image(512, 1, 1), image(1, 512, 1), image(1, 1, 512)}) {
     const auto issues = only(document("MedicalInterchange", value), Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message ==
+    CHECK(bare(issues.front().message) ==
         "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis");
     CHECK(only(document("Full", value), Category::Range).empty());
   }
@@ -692,7 +692,7 @@ TEST_CASE("validate uses the texture source profile for images initialized throu
   const auto diagnose = [](const auto &doc) {
     const auto issues = only(doc, Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message ==
+    CHECK(bare(issues.front().message) ==
         "MedicalInterchange PixelTexture3D.image requires dimensions no greater than 256 per axis");
   };
 
@@ -775,7 +775,7 @@ TEST_CASE("validate diagnoses invalid property and transform Appearance child ty
         "Appearance.textureTransform requires X3DTextureTransformNode, got Box"}) {
       CAPTURE(message);
       CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-        return issue.severity == Severity::Error && issue.message == message;
+        return issue.severity == Severity::Error && bare(issue.message) == message;
       }));
     }
   }

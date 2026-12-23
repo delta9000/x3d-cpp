@@ -35,19 +35,19 @@ SFColor PhysicalMaterial::getDefaultBaseColor() { return SFColor{1, 1, 1}; }
 
 void PhysicalMaterial::validateBaseColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("baseColor.r below minimum of 0");
+    throw std::out_of_range("baseColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("baseColor.r above maximum of 1");
+    throw std::out_of_range("baseColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("baseColor.g below minimum of 0");
+    throw std::out_of_range("baseColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("baseColor.g above maximum of 1");
+    throw std::out_of_range("baseColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("baseColor.b below minimum of 0");
+    throw std::out_of_range("baseColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("baseColor.b above maximum of 1");
+    throw std::out_of_range("baseColor.b must be at most 1");
 }
 
 void PhysicalMaterial::setBaseColor(const SFColor &value) {
@@ -92,19 +92,19 @@ SFColor PhysicalMaterial::getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
 
 void PhysicalMaterial::validateEmissiveColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("emissiveColor.r below minimum of 0");
+    throw std::out_of_range("emissiveColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("emissiveColor.r above maximum of 1");
+    throw std::out_of_range("emissiveColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("emissiveColor.g below minimum of 0");
+    throw std::out_of_range("emissiveColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("emissiveColor.g above maximum of 1");
+    throw std::out_of_range("emissiveColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("emissiveColor.b below minimum of 0");
+    throw std::out_of_range("emissiveColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("emissiveColor.b above maximum of 1");
+    throw std::out_of_range("emissiveColor.b must be at most 1");
 }
 
 void PhysicalMaterial::setEmissiveColor(const SFColor &value) {
@@ -141,9 +141,9 @@ SFFloat PhysicalMaterial::getDefaultMetallic() { return 1; }
 
 void PhysicalMaterial::validateMetallic(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("metallic below minimum of 0");
+    throw std::out_of_range("metallic must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("metallic above maximum of 1");
+    throw std::out_of_range("metallic must be at most 1");
 }
 
 void PhysicalMaterial::setMetallic(const SFFloat &value) {
@@ -202,9 +202,9 @@ SFFloat PhysicalMaterial::getDefaultOcclusionStrength() { return 1; }
 
 void PhysicalMaterial::validateOcclusionStrength(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("occlusionStrength below minimum of 0");
+    throw std::out_of_range("occlusionStrength must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("occlusionStrength above maximum of 1");
+    throw std::out_of_range("occlusionStrength must be at most 1");
 }
 
 void PhysicalMaterial::setOcclusionStrength(const SFFloat &value) {
@@ -244,9 +244,9 @@ SFFloat PhysicalMaterial::getDefaultRoughness() { return 1; }
 
 void PhysicalMaterial::validateRoughness(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("roughness below minimum of 0");
+    throw std::out_of_range("roughness must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("roughness above maximum of 1");
+    throw std::out_of_range("roughness must be at most 1");
 }
 
 void PhysicalMaterial::setRoughness(const SFFloat &value) {
@@ -262,9 +262,9 @@ SFFloat PhysicalMaterial::getDefaultTransparency() { return 0; }
 
 void PhysicalMaterial::validateTransparency(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("transparency below minimum of 0");
+    throw std::out_of_range("transparency must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("transparency above maximum of 1");
+    throw std::out_of_range("transparency must be at most 1");
 }
 
 void PhysicalMaterial::setTransparency(const SFFloat &value) {
@@ -917,50 +917,68 @@ void PhysicalMaterial::checkRangesBaseColor(const SFColor &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "baseColor",
-                                  "baseColor.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "baseColor",
+        x3d::core::rangeDetail("baseColor.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "baseColor",
-                                  "baseColor.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "baseColor",
+        x3d::core::rangeDetail("baseColor.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "baseColor",
-                                  "baseColor.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "baseColor",
+        x3d::core::rangeDetail("baseColor.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "baseColor",
-                                  "baseColor.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "baseColor",
+        x3d::core::rangeDetail("baseColor.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "baseColor",
-                                  "baseColor.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "baseColor",
+        x3d::core::rangeDetail("baseColor.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "baseColor",
-                                  "baseColor.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "baseColor",
+        x3d::core::rangeDetail("baseColor.b", value.b, "must be at most 1")});
 }
 
 void PhysicalMaterial::checkRangesEmissiveColor(
     const SFColor &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.b", value.b,
+                                               "must be at most 1")});
 }
 
 void PhysicalMaterial::checkRangesMetallic(const SFFloat &value,
@@ -968,22 +986,28 @@ void PhysicalMaterial::checkRangesMetallic(const SFFloat &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "metallic",
-                                  "metallic below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "metallic",
+        x3d::core::rangeDetail("metallic", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "metallic",
-                                  "metallic above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "metallic",
+        x3d::core::rangeDetail("metallic", value, "must be at most 1")});
 }
 
 void PhysicalMaterial::checkRangesOcclusionStrength(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "occlusionStrength",
-                                  "occlusionStrength below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "occlusionStrength",
+                        x3d::core::rangeDetail("occlusionStrength", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "occlusionStrength",
-                                  "occlusionStrength above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "occlusionStrength",
+                        x3d::core::rangeDetail("occlusionStrength", value,
+                                               "must be at most 1")});
 }
 
 void PhysicalMaterial::checkRangesRoughness(const SFFloat &value,
@@ -991,22 +1015,26 @@ void PhysicalMaterial::checkRangesRoughness(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "roughness",
-                                  "roughness below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "roughness",
+        x3d::core::rangeDetail("roughness", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "roughness",
-                                  "roughness above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "roughness",
+        x3d::core::rangeDetail("roughness", value, "must be at most 1")});
 }
 
 void PhysicalMaterial::checkRangesTransparency(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transparency",
-                                  "transparency below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transparency",
+        x3d::core::rangeDetail("transparency", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transparency",
-                                  "transparency above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transparency",
+        x3d::core::rangeDetail("transparency", value, "must be at most 1")});
 }
 
 namespace factory_detail {

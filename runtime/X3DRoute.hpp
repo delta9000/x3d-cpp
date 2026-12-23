@@ -40,6 +40,8 @@ struct Route {
   std::weak_ptr<X3DNode> from;
   std::weak_ptr<X3DNode> to;
 
+  std::uint32_t sourceLine = 0; // line in the parsed file, 0 if unknown
+
   Route() = default;
   Route(std::string fromN, std::string fromF, std::string toN, std::string toF)
       : fromNode(std::move(fromN)), fromField(std::move(fromF)),
