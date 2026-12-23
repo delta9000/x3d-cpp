@@ -18,8 +18,8 @@ Choose a starting point for your work:
 |---|---|
 | Learn X3D itself, in the browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
-| Embed the runtime in a C program | [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
+| Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | Look up session methods and option defaults | [RuntimeSession and SessionOptions](reference/runtime-session.md) |
 | Understand the runtime's layers | [Architecture](explanation/architecture.md) |
@@ -32,6 +32,7 @@ material and explanations of the design.
 
 - [Learn X3D in the browser](tutorials/learn-x3d/index.md): eleven lessons with a live editor
 - [Load, run and extract your first scene](tutorials/first-scene.md)
+- [Run your first scene from C](tutorials/first-scene-c.md)
 - [Tour the x3d command line](tutorials/cli-tour.md)
 - [Watch and change a running scene](tutorials/x3drc-first-session.md)
 

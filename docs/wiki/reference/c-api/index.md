@@ -31,8 +31,10 @@ presets enable it.
 `cmake --install` needs `X3D_CPP_SHARED_NODES=OFF`, as in the `install`
 preset, which also turns on X3DRC, external Script hosts and the extensions
 ([what an install holds](../../how-to/build-and-install.md#install-the-c-library-and-the-tools)).
-To start, follow [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md). The comments
-in `x3d_c.h` state the errors, ownership and limits of each call and struct member.
+To start, follow [Run your first scene from C](../../tutorials/first-scene-c.md);
+[Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md) covers interaction and editing.
+The comments in `x3d_c.h` state the errors, ownership and limits of each call
+and struct member.
 
 | Page | Covers |
 |---|---|

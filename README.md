@@ -88,7 +88,7 @@ auto changes = session->delta();          // apply only what changed
 
 | You want to | Read |
 |---|---|
-| Build a first host step by step | [Load, run and extract your first scene](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) |
+| Build a first host step by step | [in C++](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) or [in C](https://delta9000.github.io/x3d-cpp/tutorials/first-scene-c/) |
 | Learn X3D itself, in the browser | [Learn X3D in the browser](https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/) |
 | Try the tool without code | [Tour the x3d command line](https://delta9000.github.io/x3d-cpp/tutorials/cli-tour/) |
 | See a scene in the browser while you edit it | [View a scene while you edit it](https://delta9000.github.io/x3d-cpp/how-to/view-a-scene-live/) |
