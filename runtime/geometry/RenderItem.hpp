@@ -23,8 +23,7 @@
 
 namespace x3d::runtime::extract {
 
-// Texture descriptor. URLs are surfaced verbatim; asset resolution (loading the
-// bytes) is outside the SDK. descriptor-only for the first PoC (textures are M4).
+// Wrap and filter settings of a texture.
 struct SamplerParams {
   bool repeatS = true;
   bool repeatT = true;
@@ -51,6 +50,7 @@ struct Texture3DDesc {
   bool operator==(const Texture3DDesc &) const = default;
 };
 
+// One texture of a material: where its pixels come from and how to sample them.
 struct TextureRef {
   // Slot identifies the semantic role of a texture within a material.
   //
@@ -87,7 +87,7 @@ struct TextureRef {
   enum class Source {
     Url,    // ImageTexture / url list — resolve outside the SDK.
     Inline, // PixelTexture — pixels carried inline below.
-    Movie,  // MovieTexture — descriptor-only, not exercised by PoC.
+    Movie,  // MovieTexture: the host decodes `url`.
     Multi,  // MultiTexture — stages in multiStages.
     Cube,   // ComposedCubeMapTexture (§34.4.1): six face refs in cubeFaces;
             // ImageCubeMapTexture (§34.4.3): url, no cubeFaces, and
@@ -185,11 +185,8 @@ struct TextureRef {
   // (applyTexture3DMatrix in Texture3D.hpp).
   SFMatrix4f texture3DMatrix{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
 
-  // resolved decoded pixels, threaded by TextureExtract.hpp
-  // after the embedder's TextureResolver callback returns. Starts as makeFailed()
-  // (= PoC white-fallback behaviour when no resolver is wired).
+  // The pixels the host's TextureResolver returned, or failed() without one.
   //
-  // consumer contract:
   //   - If resolvedPixels.ready()  → upload resolvedPixels.pixels as the GPU
   //     texture (width/height/rgba are valid RGBA8 data).
   //   - If resolvedPixels.pending() → atlas not yet ready; render flat baseColor
@@ -799,32 +796,6 @@ struct ClipPlaneList {
   const ClipPlaneDesc *end() const { return items.data() + size; }
 };
 
-// RenderDelta — the single authoritative change channel.
-//
-// fullSnapshot() returns a RenderDelta with every item in `added` (so frame 0
-// and frame N share one upload path). delta() partitions changed RenderItemIds
-// into the buckets below; the scalar bits flag the full-recomputed camera/
-// background/lights surfaces for a caching consumer.
-//
-// RenderItem carries no changeBits: this struct is the only encoding of change.
-// A verified Inline mount, unload or swap and a verified addChildren publish
-// only the edited placements. Other structural changes, visibility changes and
-// cached Shape/ClipPlane/LocalFog state changes remove all previously live IDs
-// and add the current snapshot. Indexed scoped ancestor
-// frame changes take the same conservative replacement path; unrelated TRS is
-// incremental. Switch/LOD selection retains path IDs and mesh caches, publishing
-// membership changes, records whose LocalFog index changes (remove-before-add),
-// and surviving records whose material/texture/shader (updatedMaterial) or skin
-// binding (updatedSkinPose) changed. A deselected level's unedited mesh keeps
-// its GeomId when reselected. There is no implicit clip/shadow/local-fog-index
-// update attached to updatedTransform or updatedMaterial. lightsChanged covers
-// the light indices of every live record; an arriving or leaving light adds and
-// removes none.
-// Apply removed before added; the same dense ID may occur in both. Content-cache
-// entries whose last live placement is removed may be dropped (defer actual GPU
-// destruction according to host fences) or kept for reselection under the same
-// GeomId. A rebuild moves every geometry to a new content version; a GeomId
-// never names two different payloads during one extractor's lifetime.
 // Why delta() replaced the whole live set instead of publishing the change.
 enum class ReplacementReason : std::uint8_t {
   ViewChange,          // delta() was asked for another view
@@ -841,18 +812,38 @@ enum class ReplacementReason : std::uint8_t {
 inline constexpr std::size_t kReplacementReasonCount = 10;
 const char *replacementReasonName(ReplacementReason reason);
 
+// RenderDelta — what changed since the last snapshot or delta.
+//
+// Apply `removed` first, then `added`, then the update lists: one dense ID can
+// be in both `removed` and `added`. fullSnapshot() returns every item in
+// `added`, so the first frame and later frames share one upload path. A
+// replacement delta (`replacement` set) removes every live ID and adds the
+// current set; ReplacementReason names the edits that cause one.
+//
+// An item is in an update list only for what that list names. A change to an
+// item's clip planes, LocalFog index or shadow flag arrives as removed + added.
+// A changed light index does not list the item: read lightsOf() again for every
+// live item when lightsChanged is set.
+//
+// Meshes are keyed by RenderItem::geometry (GeomId). When the last placement of
+// one is removed, a host can drop its upload (after its GPU fences) or keep it:
+// a Switch or LOD level that comes back unedited has the same GeomId, and a
+// GeomId never names two different meshes during one extractor's lifetime.
 struct RenderDelta {
-  std::vector<RenderItemId> added;
-  std::vector<RenderItemId> removed;
-  std::vector<RenderItemId> updatedTransform;
-  std::vector<RenderItemId> updatedGeometry;
-  std::vector<RenderItemId> updatedSkinPose;
-  std::vector<RenderItemId> updatedMaterial;
+  std::vector<RenderItemId> added;            // create: read item(id) in full
+  std::vector<RenderItemId> removed;          // destroy
+  std::vector<RenderItemId> updatedTransform; // worldTransform
+  std::vector<RenderItemId> updatedGeometry;  // geometry, mesh or geometry_ext
+  std::vector<RenderItemId> updatedSkinPose;  // skin: read skinFrame(id) again
+  std::vector<RenderItemId> updatedMaterial;  // material or shaderProgram
 
-  bool cameraChanged = false;
-  bool backgroundChanged = false; // exact: BackgroundDesc::revision moved
-  bool fogChanged = false; // the bound Fog, or snapshotLocalFogs(), changed
-  bool lightsChanged = false; // actual rendered light-list change; snapshots initialize
+  // A scene-level value differs from the one the previous delta saw. All four
+  // are true on a fullSnapshot().
+  bool cameraChanged = false;     // camera()
+  bool backgroundChanged = false; // background()
+  bool fogChanged = false;        // fog() or snapshotLocalFogs()
+  bool lightsChanged = false;     // snapshotLights() and every lightsOf()
+
   // The walk stopped at MeshBuildOptions::maxWalkVisits or dropped geometry
   // over maxMeshVertices: this delta is a partial view (ADR-0099).
   bool truncated = false;

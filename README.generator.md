@@ -47,12 +47,21 @@ x3d-cpp-gen --spec X3dUnifiedObjectModel-4.0.xml --out out/
 ## Supported UOM inputs
 
 Any `X3dUnifiedObjectModel-*.xml` revision. The spec version is auto-detected
-from the root element's `version` attribute; override it with `--spec-version`.
-The packaged default is 4.1.
+from the root element's `version` attribute; override it with `--spec-version X.Y`.
+The packaged default is 4.1. Known mistakes in a UOM revision are corrected as
+it is read; `--verbose` lists each correction.
 
 If the UOM contains a field whose type the generator doesn't support, generation
 **fails closed** rather than silently emitting a node with fields missing. Pass
-`--allow-unsupported-fields` to opt out (the unsupported fields are skipped).
+`--allow-unsupported-fields` to opt out (the unsupported fields are skipped and
+listed in a warning).
+
+## Output directory
+
+The tree is generated in a temporary directory and copied to `--out` once it is
+complete, so a failed run leaves earlier output alone. Unchanged files keep their
+timestamps. C++ files there that the run did not generate, such as nodes of
+another UOM revision, are listed in a warning and not deleted.
 
 ## Verification behavior
 
@@ -61,10 +70,13 @@ closed**: it will not report success for a test that never ran.
 
 | Option | Behavior |
 |---|---|
-| *(default)* | Generates, then compiles and runs the smoke test. **Fails** if the compiler is missing or the generated main is absent. |
+| *(default)* | Generates, then compiles and runs the smoke test, using every CPU (about half a minute on four cores). **Fails** if the compiler is missing or the generated main is absent. |
 | `--no-test` | Skips the smoke test and succeeds. The one explicit opt-out. |
-| `--compiler` | C++ compiler for the smoke test (env `CXX`, default `g++`). An empty value is an error, not a skip. |
+| `--compiler` | C++ compiler command for the smoke test, such as `clang++` or `ccache g++` (env `CXX`, default `g++`). An empty value is an error, not a skip. |
 | `--clang-format` | Formatter executable (env `CLANG_FORMAT`); empty disables formatting. |
+
+The exit status is 0 on success, 1 when generation or the smoke test fails, and 2
+for an unusable argument or input file.
 
 ## Formatting
 

@@ -128,6 +128,12 @@ class GeocentricArrivals(EntityArrivals):
         "is drawn there, as a GeoLocation without a GeoOrigin.", "reading")}
     close = staticmethod(printed)
 
+    @staticmethod
+    def slack(place, first):
+        """The entity's translation is single precision, from where it was first
+        heard, and is turned into the geocentric axes in single precision."""
+        return math.dist(place, first) * 2.0 ** -21
+
     def far(self, rng):
         if rng.random() < 0.7 or not self.shown:
             self.region = (rng.uniform(-89, 89), rng.uniform(-180, 180))

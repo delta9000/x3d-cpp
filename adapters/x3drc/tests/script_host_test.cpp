@@ -273,7 +273,7 @@ TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
       CHECK(near(w.translation("Seen"), 5, 6, 7));
       CHECK(w.scriptField<SFString>("P", "writeStatus") == "InvalidWritableFieldException");
       CHECK(w.scriptField<SFString>("P", "routeStatus") == "InvalidWritableFieldException");
-      CHECK(w.scriptField<SFString>("P", "missingStatus") == "InvalidFieldException");
+      CHECK(w.scriptField<SFString>("P", "missingStatus") == "InvalidNodeException");
       CHECK(w.scriptField<SFString>("P", "escalateStatus") == "InvalidWritableFieldException");
       auto *p = dynamic_cast<nodes::Script *>(w.node("P"));
       CHECK_FALSE(p->getDirectOutput());
@@ -377,7 +377,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["exported"] == "Transform");
     CHECK(r["updateExport"] == "P,S2|P");
     CHECK(r["alias"] == "4.0");
-    CHECK(r["aliasGone"] == "!InvalidFieldException");
+    CHECK(r["aliasGone"] == "!InvalidNodeException");
     CHECK(r["meta"] == "v|false");
     CHECK(r["imported"] == "Transform");
     CHECK(r["importUpdate"] == "Transform");
@@ -469,6 +469,38 @@ TEST_CASE("unsent outputs read as defaults, and the wire and node identity stay 
   CHECK(w.engine->hostAlive());
 }
 
+TEST_CASE("a Java failure names the Script, the source line and the cause") {
+  const std::string fields = field("mode", "SFString", "initializeOnly", "MODE") + field("out", "SFVec3f", "outputOnly");
+  auto run = [&](const std::string &mode) {
+    std::string f = fields;
+    f.replace(f.find("MODE"), 4, mode);
+    World w(script("Bad", "java:Failing", f));
+    std::string all;
+    for (const std::string &line : w.log) all += line + "\n";
+    CHECK(w.engine->hostAlive());
+    return all;
+  };
+  const auto has = [](const std::string &log, const char *text) {
+    CAPTURE(log);
+    CHECK(log.find(text) != std::string::npos);
+  };
+  std::string log = run("cause");
+  has(log, "script Bad script.initialize: java.lang.IllegalStateException: outer at Failing.cause(Failing.java:");
+  has(log, "; caused by java.lang.ArithmeticException: / by zero at Failing.cause(Failing.java:");
+  log = run("cast");
+  has(log, "the field is not an SFVec3d at Failing.initialize(Failing.java:");
+  log = run("broken"); // its getMessage and getCause throw: the class name is left
+  has(log, "script Bad script.initialize: Failing$Broken at Failing.initialize(");
+}
+
+TEST_CASE("a Java class the host cannot make says what to change") {
+  World w(script("A", "java:NoSuchClass", "") + script("B", "java:Hidden", ""));
+  CHECK(w.logged("script A script.load: no class NoSuchClass on the host's classpath"));
+  CHECK(w.logged("script B script.load: Hidden must be a public, non-abstract class with a public constructor"));
+  CHECK(w.engineOf("A") == "none");
+  CHECK(w.engineOf("B") == "none");
+}
+
 TEST_CASE("Java output uses the last assignment in the first admitted callback") {
   World w("<Transform DEF='Source'/><Transform DEF='Sink'/><Transform DEF='Sink2'/>" +
           script("T", "java:Twice", kVecIO + field("bad", "SFFloat", "outputOnly")) +
@@ -500,7 +532,8 @@ TEST_CASE("class files come through the runtime's resolver, and only Scripts are
   CHECK(w.scripts->handleFor(dynamic_cast<nodes::Script *>(w.node("J"))) == runtime::kInvalidScriptHandle);
   // Refused before its static initializer (which would halt the JVM) ran.
   CHECK(w.scripts->handleFor(dynamic_cast<nodes::Script *>(w.node("N"))) == runtime::kInvalidScriptHandle);
-  CHECK(w.logged("does not implement X3DScriptImplementation"));
+  CHECK(w.logged("script N script.load: NotAScript does not implement X3DScriptImplementation"));
+  CHECK_FALSE(w.logged("unknown script")); // shutting down what never loaded is no error
   CHECK(w.engine->hostAlive());
   w.rt->tick(1.0);
   w.rt->tick(2.0);

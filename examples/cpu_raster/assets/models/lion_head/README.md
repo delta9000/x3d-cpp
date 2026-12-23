@@ -15,7 +15,7 @@ lighting + textured PBR path on a real, reasonably complex mesh.
 | `lion_head_arm_1k.jpg` | ORM pack → `metallicRoughnessTexture` (AO / Roughness / Metalness) |
 | `lion_head_nor_gl_1k.jpg` | tangent-space normal map |
 | `lion_head_lit.x3d` | Studio scene — `Inline`s the mesh under a warm-key / cool-fill / rim three-point rig over a gradient `Background`. The README gallery's lion shot. |
-| `lion_head_garden.x3d` | Alt scene — the mesh in the `suburban_garden` skybox. |
+| `../../lion_head_garden.x3d` | Alt scene — the mesh in the `suburban_garden` skybox. |
 
 ## Regenerating `lion_head.x3d`
 

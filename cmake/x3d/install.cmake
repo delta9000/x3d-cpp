@@ -11,6 +11,10 @@
 # install does not provide, so it stops before copying anything.
 if(X3D_CPP_SHARED_NODES)
     install(CODE "message(FATAL_ERROR \"x3d-cpp: cmake --install needs a build configured with -DX3D_CPP_SHARED_NODES=OFF (or the install preset); this build links the runtime as shared libraries, which are not installed.\")")
+elseif(X3D_CPP_BUILD_C_API)
+    install(CODE "if(NOT EXISTS \"$<TARGET_FILE:x3d_c>\")
+  message(FATAL_ERROR \"x3d-cpp: ${CMAKE_BINARY_DIR} is configured but not built; run `cmake --build ${CMAKE_BINARY_DIR}` first.\")
+endif()")
 endif()
 
 # Redistribution requires the license texts: LICENSE (MIT) plus NOTICE, which

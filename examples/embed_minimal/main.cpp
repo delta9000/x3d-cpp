@@ -1,12 +1,13 @@
-// The README quick-start render consumer: RuntimeSession +
-// fullSnapshot upload, then tick + delta. Consumes the hello.x3d the authoring
-// half writes (scene path overridable via argv[1]), "uploads" by printing, and
-// runs three fixed ticks in place of a real frame loop. Exit code asserts the
-// authored sphere actually came out as extracted mesh data.
+// The smallest render consumer: RuntimeSession, one fullSnapshot() upload, then
+// tick() and delta() per frame. It reads the hello.x3d that authoring.cpp
+// writes (or the scene in argv[1]), "uploads" by printing, and runs three fixed
+// ticks in place of a real frame loop. It exits 1 if no mesh was extracted.
 #include "x3d/session.hpp"
 
 #include <cstddef>
+#include <exception>
 #include <iostream>
+#include <memory>
 
 namespace sdk = x3d::sdk;
 
@@ -27,7 +28,13 @@ void uploadMesh(const sdk::MeshData &mesh, const sdk::Mat4 &,
 
 int main(int argc, char **argv) {
   const char *scenePath = argc > 1 ? argv[1] : "hello.x3d";
-  auto session = sdk::RuntimeSession::create(sdk::parseFile(scenePath));
+  std::unique_ptr<sdk::RuntimeSession> session;
+  try {
+    session = sdk::RuntimeSession::create(sdk::parseFile(scenePath));
+  } catch (const std::exception &e) {
+    std::cerr << "cannot load " << scenePath << ": " << e.what() << "\n";
+    return 1;
+  }
 
   // Frame 0: everything, once.
   sdk::RenderDelta f0 = session->fullSnapshot();

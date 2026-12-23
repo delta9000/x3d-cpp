@@ -2,7 +2,7 @@
 title: Learn X3D in the browser
 summary: Eleven lessons that teach X3D by editing scenes in a live editor beside the running world, from a first shape to Scripts, Inlines and animated characters.
 tags: [tutorial, x3d, browser, playground]
-updated: 2026-12-14
+updated: 2026-12-23
 related:
   - 01-shapes.md
   - ../../reference/examples/web.md
@@ -11,9 +11,10 @@ related:
 # Learn X3D in the browser
 
 These lessons teach X3D, the ISO standard for 3D worlds on the web, by changing
-real scenes. Each lesson page holds a live editor: the X3D source on the left,
-the running world on the right. Every edit reloads the world within a moment,
-and the exercises under the editor tick themselves off as the world meets them.
+real scenes. Each lesson page holds a live editor: the X3D source beside the
+running world. Every edit reloads the world within a moment, and the exercises
+under the editor tick themselves off as the world meets them. On a phone the
+world is on top, with Code and Exercises tabs under it.
 
 You need a browser with WebGPU, such as a recent Chrome, Edge or Safari, and
 nothing else. The world runs on the x3d-cpp runtime compiled to WebAssembly and
@@ -24,12 +25,14 @@ editor and its report still work.
 
 | Part | What it does |
 |---|---|
-| Source pane | The scene in the XML encoding. Your edits are kept in the browser, per lesson, until you press Reset |
-| View | Drag to orbit, scroll to zoom, Page Down for the next viewpoint. Sensors and Scripts run as in any X3D browser |
+| Source pane | The scene in the XML encoding. Your edits are kept in the browser, per lesson. Tab indents; Esc then Tab leaves the editor |
+| View | Drag to orbit, scroll to zoom, right-drag to pan, Page Down for the next viewpoint. On a touch screen one finger orbits and two fingers zoom and pan. View all brings the whole world back into sight |
 | Status chip | Valid, or the count of errors and warnings. A scene that does not parse leaves the last good world running |
-| Report | Each error or warning, with the line of a parse error marked in the margin |
+| Report | Each error or warning. A parse error marks its line in the margin; press the message to go there |
 | Console | What the world's Scripts print with `Browser.print`, and the errors they raise |
-| Exercises | The lesson's tasks. Each has a hint; Solution shows a finished scene, My version brings yours back |
+| Exercises | The lesson's tasks, each with a hint. A task that is done stays ticked while you go on editing |
+| Solution | Shows a finished scene without ticking anything; My version brings yours back |
+| Reset | Goes back to the starting scene and clears the ticks. Undo reset, until your next edit, brings both back |
 | Open in a window | The same lesson in a full-size tab |
 
 ## Lessons

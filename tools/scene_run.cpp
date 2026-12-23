@@ -6,9 +6,10 @@
 // `x3d run` and x3d_scene_run. kUsage below gives the command line and the
 // scenario grammar.
 #include "scene_run.hpp"
+
+#include "cli_args.hpp"
 #include "scene_run_detail.hpp"
 
-#include <algorithm>
 #include <iostream>
 
 namespace {
@@ -20,7 +21,8 @@ const char *const kUsage =
     "  Run a scene under a timed input scenario and print what a host observes,\n"
     "  as JSON: every event the cascade delivers, the watched fields that changed\n"
     "  each tick, and the render delta. --batch reads '<scene> <scenario>' pairs\n"
-    "  from stdin and writes one JSON line each.\n"
+    "  from stdin and writes one JSON line each. Scene warnings and each Script's\n"
+    "  log go to stderr, except with --batch.\n"
     "\n"
     "  Scenario lines (blank lines and #-comments are skipped):\n"
     "    fps F                      ticks per second (default 30)\n"
@@ -55,20 +57,39 @@ const char *const kUsage =
     "                                        streams in the current pose\n"
     "  T counts from tick 0. An action runs before the first tick at or after T.\n"
     "\n"
-    "  Exit codes: 0 ok, 1 usage or scenario error, 2 parse or runtime failure.\n";
+    "  Exit codes: 0 ok, 1 usage or scenario error, 2 parse, IO or run\n"
+    "  failure. --batch exits 0 and gives each scene's code as \"status\".\n";
 
 } // namespace
 
 int x3d::scene_run::run(const std::vector<std::string> &args) {
-  const bool help = std::any_of(args.begin(), args.end(),
-                                [](const std::string &a) { return a == "--help" || a == "-h"; });
-  if (!help && args.size() == 1 && args[0] == "--batch") return detail::runBatch();
-  if (help || args.size() != 2) {
-    (help ? std::cout : std::cerr) << kUsage;
-    return help ? 0 : 1;
+  if (args.empty()) {
+    std::cerr << kUsage;
+    return 1;
   }
+  cli::Args a(args);
+  if (a.wantsHelp()) {
+    std::cout << kUsage;
+    return 0;
+  }
+  std::string scene, scenario;
+  bool batch = false;
+  while (a.next()) {
+    if (a.flag("--batch")) batch = true;
+    else a.input(scene.empty() ? scene : scenario);
+  }
+  if (batch) {
+    if (!scene.empty()) throw cli::UsageError("--batch reads its scenes from stdin");
+    return detail::runBatch();
+  }
+  if (scenario.empty())
+    throw cli::UsageError(scene.empty() ? "missing scene file" : "missing scenario file");
   std::string result;
-  const int status = detail::runRequest(args[0], args[1], result, std::cerr);
-  if (!status) std::cout << result;
-  return status;
+  const int status = detail::runRequest(scene, scenario, result, std::cerr, &std::cerr);
+  if (status) return status;
+  if (!(std::cout << result << std::flush)) {
+    std::cerr << "error: cannot write to stdout\n";
+    return 2;
+  }
+  return 0;
 }

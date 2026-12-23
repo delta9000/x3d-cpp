@@ -21,6 +21,13 @@ See [Integrate a native host](../how-to/integrate-a-native-host.md) for the
 steps, or the [native host contract](native-host-contract.md) for mutation and
 render-feed rules.
 
+The whole frame loop, with the `renderer` of
+[Reading a frame](subsystems/extract.md#reading-a-frame):
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:frame-loop"
+```
+
 ## Construction and frame methods
 
 Member signatures of `sdk::RuntimeSession`:
@@ -72,8 +79,17 @@ or `delta`. Delta and descriptor lifetimes follow
 Options are consumed at construction. Changing the caller's options object
 after `create` does not reconfigure the session.
 
-The `runtime::` qualifications on this page mean `x3d::runtime`. See the
-[SDK facade](subsystems/sdk-facade.md) for the names exported by `x3d::sdk`.
+`runtime::` and `codec::` on this page mean `x3d::runtime` and `x3d::codec`.
+Most of these types also have a name in `x3d::sdk`; see the
+[SDK facade](subsystems/sdk-facade.md).
+
+For example, a host that decodes images on a worker thread answers `Pending`
+until the pixels are there:
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:texture-resolver"
+```
+
 
 ### Host capability admission
 
@@ -217,10 +233,12 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `scene()` | `Scene &` | The owned document's scene |
 | `document()` | `X3DDocument &` | The owned document and parse/runtime warning collections |
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
+| `idOf(node)`, `nodeById(id) const` | `NodeId`, `X3DNode *` | A node's generation-checked identity, and the live node or null once it left the scene. Keep a `NodeId` instead of a pointer between ticks. See [Node identity and paths](subsystems/execution-context.md#node-identity-and-paths) |
+| `pathOf(node) const`, `findByPath(path) const` | `std::optional<NodePath>`, `X3DNode *` | A node's DEF name or position, and the node a path names |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction and later runtime Inline loads, including `routesAdded` and `rejected`; not a live route inventory |
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
-| `navigationState()` | `NavigationState` | The modes the bound NavigationInfo offers, its speed, avatar size and visibility limit, and the bound viewpoint's clip distances and index |
-| `pointerTarget() const` | `PointerTarget` | What a press at the present pointer would hit: the point, whether a sensor or an Anchor would act, and the Anchor's description |
+| `navigationState()` | `NavigationState` | [Navigation values](#navigation-and-pointer-state) of the bound NavigationInfo and viewpoint |
+| `pointerTarget() const` | `PointerTarget` | What a press at the present pointer would act on. See [Navigation and pointer state](#navigation-and-pointer-state) |
 | `scripts() const` | `const std::shared_ptr<runtime::ScriptSystem> &` | Null unless `SessionOptions::scripts` named an engine |
 | `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |
 | `pickAll(ray, capacity, view) const` | `PickHits` | One surface per placement, nearest first. Omit the ray to use the present pointer. An optional view index selects the navigation layer. |
@@ -234,6 +252,33 @@ returning const references. Accessors borrow session-owned state. Pointers in
 pick results borrow node lifetime. Discard the pick and its results before
 removing their nodes. Copy individual Anchor diagnostic entries before a tick
 that may append more.
+
+### Navigation and pointer state
+
+| `NavigationState` member | Meaning |
+|---|---|
+| `offered` | The modes the bound NavigationInfo allows, one `sdk::navigationModeBit(mode)` each |
+| `speed`, `avatarSize`, `visibilityLimit` | The NavigationInfo fields, or their X3D defaults when none is bound |
+| `nearDistance`, `farDistance` | The bound viewpoint's fields, -1 when not set |
+| `boundViewpoint` | Index of the bound viewpoint in `context().sceneViewpoints()`, or -1 |
+
+A viewpoint menu:
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:viewpoint-menu"
+```
+
+| `PointerTarget` member | Meaning |
+|---|---|
+| `hit`, `point` | Whether the pointer is over geometry, and where in world space |
+| `sensor`, `anchor` | What would take a press: a pointing sensor or an Anchor. Never both, and neither while navigation holds the pointer |
+| `description` | The Anchor's description |
+
+A pointer that comes from a window position, and a pick at the same place:
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:pointer"
+```
 
 ## Live scene edits
 
@@ -252,6 +297,10 @@ it was.
 | `insertNode(parent, field, index, child)` | Places a node in an inputOutput node field (empty field: the child's containerField; past the end appends) or among the roots. A node already in the scene is shared. Refused: `UnknownField`, `NotNodeField`, `NotWritable`, `Occupied` (full SFNode field), `Contains` (the child contains the parent), `Refused` (the scene's rules). |
 | `removeNode(parent, field, index)` | Takes a node out of a slot and returns it. A node left with no placement leaves the scene with its subtree and its ROUTEs. `NoNode` when the index is empty. |
 | `addRoute(from, field, to, field)`, `removeRoute(...)` | ROUTEs between nodes in the scene with the rules of a document ROUTE; PROTO interfaces are followed. `UnknownField`, `NotRouteable`, `TypeMismatch`, and `NoRoute` from `removeRoute`. |
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:scene-edits"
+```
 
 ## Diagnostics, errors and lifetime
 

@@ -1,3 +1,5 @@
+#include "../cli_args.hpp"
+#include "../cli_report.hpp"
 #include "detail.hpp"
 
 #include "AssetImport.hpp"
@@ -12,6 +14,7 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <set>
 
@@ -38,7 +41,8 @@ int cmdImport(const std::vector<std::string> &args) {
         "  backend) as an X3D document. Textures are written once each, named by content hash,\n"
         "  to <assets-dir>/assets/ and referenced relative to the output.\n"
         "\n"
-        "  -o <output>         output file; the encoding follows its extension\n"
+        "  Options:\n"
+        "  -o <output>         output file, or '-' for stdout; the encoding follows its extension\n"
         "                      (.x3d XML, .x3dv ClassicVRML, .json JSON)\n"
         "  -f xml|vrml|json    output encoding (needed when writing to stdout)\n"
         "  --assets-dir <dir>  where assets/ goes (default: the output's directory)\n"
@@ -53,180 +57,129 @@ int cmdImport(const std::vector<std::string> &args) {
         "  --hanim             map skeleton joint names and normalize humanoid frames\n"
         "  --autoplay <which>  first (default), all or none: which animations start\n"
         "                      enabled\n"
-        "  --samples <n>       samples per key interval for CUBICSPLINE curves (8)\n"
+        "  --samples <n>       samples per key interval for CUBICSPLINE curves (default 8)\n"
         "  --emit-glsl <dir>   also write one UsdPreviewSurface fragment shader per\n"
         "                      material to <dir>\n"
         "  --verify            re-read the written document and check it\n"
         "  --stats             print what was imported to stderr\n"
+        "  --list-backends     list the backends of this build and the extensions they read\n"
         "\n"
-        "  Exit codes: 0 ok, 1 usage error, 2 import/IO failure, 3 --verify found issues.\n";
-
-    imp::BackendRegistry registry = importBackends();
+        "  Exit codes: 0 ok, 1 usage error, 2 import or IO failure, 3 --verify found issues.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
         return 1;
     }
-    if (args[0] == "--list-backends") {
-        for (const auto &b : registry.backends()) {
-            std::cout << b.name << ":";
-            for (const auto &e : b.extensions) std::cout << " " << e;
-            std::cout << "\n";
-        }
+    Args a(args);
+    if (a.wantsHelp()) {
+        std::cout << kUsage;
         return 0;
     }
 
-    std::string inPath, outPath, fmtFlag, assetsDir, profileFlag = "auto", glslDir;
+    std::string inPath, outPath, fmtFlag, profileFlag = "auto", glslDir, v;
     imp::ImportOptions opts;
-    bool verify = false, stats = false;
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::string &a = args[i];
-        auto value = [&](std::string &dst) {
-            if (i + 1 >= args.size()) {
-                std::cerr << "error: " << a << " requires an argument\n" << kUsage;
-                return false;
-            }
-            dst = args[++i];
-            return true;
-        };
-        std::string v;
-        if (a == "--help" || a == "-h") {
-            std::cout << kUsage;
-            return 0;
-        } else if (a == "-o") {
-            if (!outPath.empty()) {
-                std::cerr << "error: multiple output paths\n" << kUsage;
-                return 1;
-            }
-            if (!value(outPath)) return 1;
-        } else if (a == "-f") {
-            if (!value(fmtFlag)) return 1;
-        } else if (a == "--assets-dir") {
-            if (!value(assetsDir)) return 1;
-        } else if (a == "--texture-root") {
-            if (!value(opts.textureRoot)) return 1;
-        } else if (a == "--no-textures") {
+    bool listBackends = false, verify = false, stats = false;
+    while (a.next()) {
+        if (a.output("-o", outPath) || a.value("-f", fmtFlag) ||
+            a.value("--assets-dir", opts.assetsRoot) ||
+            a.value("--texture-root", opts.textureRoot) || a.value("--profile", profileFlag) ||
+            a.value("--backend", opts.backend) || a.value("--emit-glsl", glslDir)) {
+            continue;
+        } else if (a.flag("--list-backends")) {
+            listBackends = true;
+        } else if (a.flag("--no-textures")) {
             opts.textures = false;
-        } else if (a == "--recompress") {
+        } else if (a.flag("--recompress")) {
             opts.recompress = true;
-        } else if (a == "--profile") {
-            if (!value(profileFlag)) return 1;
-            profileFlag = toLower(profileFlag);
-        } else if (a == "--backend") {
-            if (!value(opts.backend)) return 1;
-        } else if (a == "--bvh-unit") {
-            if (!value(v)) return 1;
+        } else if (a.value("--bvh-unit", v)) {
             v = toLower(v);
             if (v == "m") opts.bvhMetresPerUnit = 1;
             else if (v == "cm") opts.bvhMetresPerUnit = 0.01;
             else if (v == "mm") opts.bvhMetresPerUnit = 0.001;
             else if (v == "in") opts.bvhMetresPerUnit = 0.0254;
             else if (v == "ft") opts.bvhMetresPerUnit = 0.3048;
-            else {
-                std::cerr << "error: --bvh-unit takes m, cm, mm, in or ft\n";
-                return 1;
-            }
-        } else if (a == "--hanim") {
+            else throw UsageError("unknown --bvh-unit '" + v + "'; use m, cm, mm, in or ft");
+        } else if (a.flag("--hanim")) {
             opts.hanim = true;
-        } else if (a == "--autoplay") {
-            if (!value(v)) return 1;
+        } else if (a.value("--autoplay", v)) {
             v = toLower(v);
             if (v == "first") opts.autoplay = imp::Autoplay::First;
             else if (v == "all") opts.autoplay = imp::Autoplay::All;
             else if (v == "none") opts.autoplay = imp::Autoplay::None;
-            else {
-                std::cerr << "error: --autoplay takes first, all or none\n";
-                return 1;
-            }
-        } else if (a == "--samples") {
-            if (!value(v)) return 1;
-            try {
-                opts.samplesPerInterval = std::stoi(v);
-            } catch (const std::exception &) {
-                opts.samplesPerInterval = 0;
-            }
-            if (opts.samplesPerInterval < 1) {
-                std::cerr << "error: --samples takes a positive integer\n";
-                return 1;
-            }
-        } else if (a == "--emit-glsl") {
-            if (!value(glslDir)) return 1;
-        } else if (a == "--verify") {
+            else throw UsageError("unknown --autoplay '" + v + "'; use first, all or none");
+        } else if (a.value("--samples", v)) {
+            opts.samplesPerInterval =
+                parseInteger("--samples", v, 1, std::numeric_limits<int>::max());
+        } else if (a.flag("--verify")) {
             verify = true;
-        } else if (a == "--stats") {
+        } else if (a.flag("--stats")) {
             stats = true;
-        } else if (!a.empty() && a[0] == '-') {
-            std::cerr << "error: unknown option: " << a << "\n" << kUsage;
-            return 1;
-        } else if (inPath.empty()) {
-            inPath = a;
         } else {
-            std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
-            return 1;
+            a.input(inPath);
         }
     }
-    if (inPath.empty()) {
-        std::cerr << "error: missing input model\n" << kUsage;
-        return 1;
+
+    const imp::BackendRegistry registry = importBackends();
+    if (listBackends) {
+        for (const auto &b : registry.backends()) {
+            std::cout << b.name << ":";
+            for (const auto &e : b.extensions) std::cout << " " << e;
+            std::cout << "\n";
+        }
+        return detail::flushStdout() ? 0 : 2;
     }
+    if (inPath.empty()) throw UsageError("missing input model");
 
     OutFmt fmt = OutFmt::Unknown;
     if (!fmtFlag.empty()) {
         fmt = fmtFromFlag(fmtFlag);
-        if (fmt == OutFmt::Unknown) {
-            std::cerr << "error: unknown format '" << fmtFlag << "'; use xml, vrml, or json\n";
-            return 1;
-        }
-    } else if (!outPath.empty()) {
-        fmt = fmtFromExt(ext(outPath));
-        if (ext(outPath) == ".wrl") {
-            // The import writers produce X3D; a .wrl file would hold an X3D
-            // ClassicVRML header that VRML97 readers reject.
-            std::cerr << "error: import writes X3D; use .x3d, .x3dv or .json, then "
-                         "'x3d convert' for VRML97 .wrl\n";
-            return 1;
-        }
-        if (fmt == OutFmt::Unknown) {
-            std::cerr << "error: cannot infer output format from extension '" << ext(outPath)
-                      << "'; use -f xml|vrml|json\n";
-            return 1;
-        }
+        if (fmt == OutFmt::Unknown)
+            throw UsageError("unknown format '" + fmtFlag + "'; use xml, vrml or json");
+    } else if (outPath.empty()) {
+        throw UsageError("missing -o <output>; writing to stdout needs -f xml|vrml|json");
     } else {
-        std::cerr << "error: cannot infer output format; use -o <file> or -f xml|vrml|json\n";
-        return 1;
+        fmt = fmtFromExt(ext(outPath));
+        // The import writers produce X3D; a .wrl file would hold an X3D
+        // ClassicVRML header that VRML97 readers reject.
+        if (ext(outPath) == ".wrl")
+            throw UsageError("import writes X3D; use .x3d, .x3dv or .json, then "
+                             "'x3d convert' for VRML97 .wrl");
+        if (fmt == OutFmt::Unknown)
+            throw UsageError("cannot tell the output format from '" + outPath +
+                             "'; use a .x3d, .x3dv or .json name, or pass -f xml|vrml|json");
     }
 
     std::optional<sdk::Profile> forced;
+    profileFlag = toLower(profileFlag);
     if (profileFlag == "interchange") forced = sdk::Profile::Interchange;
     else if (profileFlag == "interactive") forced = sdk::Profile::Interactive;
     else if (profileFlag == "immersive") forced = sdk::Profile::Immersive;
     else if (profileFlag == "full") forced = sdk::Profile::Full;
-    else if (profileFlag != "auto") {
-        std::cerr << "error: --profile takes auto, interchange, interactive, immersive or full\n";
-        return 1;
-    }
+    else if (profileFlag != "auto")
+        throw UsageError("unknown --profile '" + profileFlag +
+                         "'; use auto, interchange, interactive, immersive or full");
 
     opts.outputPath = outPath;
-    opts.assetsRoot = assetsDir;
 #ifdef X3D_IMPORT_HAVE_STB
     opts.decoder = x3d::runtime::io::stb::makeStbTextureResolver();
 #elif defined(X3D_IMPORT_HAVE_KTX2)
     opts.decoder = x3d::runtime::io::ktx2::makeKtx2TextureResolver();
 #endif
 
+    requireFile(inPath);
     imp::ImportResult r;
     try {
         r = imp::importFile(inPath, opts, registry);
     } catch (const std::exception &e) {
-        std::cerr << "error: import of '" << inPath << "' failed: " << e.what() << "\n";
+        std::cerr << "error: import of '" << inPath << "' failed: " << printable(e.what()) << "\n";
         return 2;
     }
-    for (const auto &w : r.report.warnings) std::cerr << "warning: " << r.report.backend << ": " << w << "\n";
-    for (const auto &w : r.report.emit.warnings) std::cerr << "warning: emit: " << w << "\n";
-    for (const auto &k : r.report.textures.missing) std::cerr << "warning: texture not found: " << k << "\n";
-    for (const auto &k : r.report.textures.failed) std::cerr << "warning: texture not written: " << k << "\n";
+    for (const auto &w : r.report.warnings) std::cerr << "warning: " << r.report.backend << ": " << printable(w) << "\n";
+    for (const auto &w : r.report.emit.warnings) std::cerr << "warning: emit: " << printable(w) << "\n";
+    for (const auto &k : r.report.textures.missing) std::cerr << "warning: texture not found: " << printable(k) << "\n";
+    for (const auto &k : r.report.textures.failed) std::cerr << "warning: texture not written: " << printable(k) << "\n";
     for (const auto &k : r.report.textures.notWebSafe)
-        std::cerr << "warning: texture copied without conversion (no decoder): " << k << "\n";
+        std::cerr << "warning: texture copied without conversion (no decoder): " << printable(k) << "\n";
 
     // The narrowest general-purpose profile (Interchange, Interactive,
     // Immersive, Full) that holds every node, unless one was forced.
@@ -312,12 +265,12 @@ int cmdImport(const std::vector<std::string> &args) {
                                          .defNames = false})
                         .diagnostics;
         } catch (const std::exception &e) {
-            std::cerr << "verify: the written document does not parse: " << e.what() << "\n";
+            std::cerr << "verify: the written document does not parse: " << printable(e.what()) << "\n";
             return 3;
         }
         for (const auto &d : diags)
             std::cerr << "verify: " << sdk::severityName(d.severity) << ": "
-                      << sdk::categoryName(d.category) << ": " << d.message << "\n";
+                      << sdk::categoryName(d.category) << ": " << printable(d.message) << "\n";
         if (!diags.empty()) return 3;
     }
     return 0;

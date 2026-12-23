@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <X3D profile="Immersive" version="4.0">
   <Scene>
-    <Viewpoint description="Front" position="0 1 12"/>
+    <Viewpoint description="Front" position="0 3 12" orientation="1 0 0 -0.245"/>
     <Transform DEF="Left" translation="-3 0 0" rotation="0 1 0 0.785">
       <Shape>
         <Appearance><Material diffuseColor="0.9 0.3 0.2"/></Appearance>

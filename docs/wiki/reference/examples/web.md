@@ -2,7 +2,7 @@
 title: Browser viewer
 summary: The C ABI compiled to WebAssembly, its page-script API, the playground and lesson format, 3D Tiles in the page, and Scripts on QuickJS or the page's engine.
 tags: [reference, examples, wasm, c-api]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - index.md
   - webgpu.md
@@ -103,11 +103,16 @@ report keep working.
 | `?lesson=URL` | A lesson: its title, starting scene, solution and exercises |
 
 Only urls on the page's own origin open. Edits and finished exercises are kept
-in the browser's `localStorage` per lesson or scene; Reset restores the
-starting scene and clears the exercises.
+in the browser's `localStorage` per lesson or scene. Solution swaps the
+finished scene in and My version swaps the reader's back; the solution is
+neither stored nor checked against the exercises. Reset restores the starting
+scene and clears the exercises, and can be undone until the next edit. At
+720 px or narrower the world stays on top and tabs switch between the code and
+the exercises.
 
 A lesson is a JSON file: `title`, `scene` and `solution` (urls relative to the
-lesson) and `exercises`, each with `task` and `hint` text (backticks mark
+lesson), `next` (`title` and `page` of the lesson that follows, linked when
+every exercise is done; absent in the last lesson) and `exercises`, each with `task` and `hint` text (backticks mark
 code), a `check`, and optional `test` input. `LessonChecker` evaluates checks
 against the running world every 200 ms; an exercise stays done once it passes.
 
@@ -117,7 +122,7 @@ against the running world every 200 ms; an exercise stays done once it passes.
 | `{def, field, equals, tolerance}` | The running node's field holds the value; numbers within `tolerance` (default 0.01) |
 | `{def, field, changes: true}` | The field has taken two different values since the world loaded |
 | `{route: "A.out B.in"}` | The document routes `A.out` to `B.in`; `set_` and `_changed` are ignored |
-| `{source: regex}` | The source text matches |
+| `{source: regex}` | The source text, without its comments, matches |
 | `{all: [...]}`, `{any: [...]}`, `{not: check}` | Combinations |
 
 `test` lists the input that completes the exercise on the solution:
