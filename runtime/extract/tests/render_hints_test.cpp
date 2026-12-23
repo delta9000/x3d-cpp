@@ -193,6 +193,7 @@ TEST_CASE("DIS radio PDUs: whichGeometry selects the visualization") {
   auto visuals = ex.disPduVisuals();
   REQUIRE(visuals.size() == 2); // whichGeometry -1 draws nothing
   CHECK(visuals[0].node == receiver.get());
+  CHECK(visuals[0].path == PathKey{xf.get(), receiver.get()});
   CHECK(visuals[0].whichGeometry == 1);
   CHECK(feq(visuals[0].bboxSize.x, 2.0f));
   CHECK(feq(visuals[0].world.transformPoint({0, 0, 0}).y, 5.0f));

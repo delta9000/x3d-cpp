@@ -10,6 +10,7 @@
 #include "RenderItemRefs.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DDocument.hpp"
+#include "X3DParse.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
@@ -558,4 +559,55 @@ TEST_CASE("external geom seam: a PackedMesh-returning resolver keeps its meaning
   CHECK(ex.skippedGeometryCounts().empty());
   CHECK(ex.failedGeometryCounts().empty());
   CHECK(ex.geometryDiagnostics().empty());
+}
+
+TEST_CASE("external geom seam: a packed placement carries the same state as a built-in one") {
+  // The same Shape twice in the same scopes. Only its geometry node differs.
+  const std::string appearance = R"(<Appearance><Material diffuseColor='1 0 0'/>
+      <GeneratedCubeMapTexture update='ALWAYS'/>
+      <ComposedShader language='GLSL'>
+      <ShaderPart type='VERTEX' url='"data:text/plain,void main(){}"'/><ShaderPart type='FRAGMENT' url='"data:text/plain,void main(){}"'/></ComposedShader>
+      </Appearance>)";
+  const auto shape = [&](const std::string &geometry) {
+    return "<Shape castShadow='false' bboxDisplay='true'>" + appearance + geometry + "</Shape>";
+  };
+  SessionOptions options;
+  options.meshOptions.externalGeometryResolver = [](const ExternalGeometryRequest &) -> ExternalGeometryResult {
+    return makeTrianglePacked();
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.1'><Scene><DirectionalLight/><Viewport clipBoundary='0 .5 0 1'>"
+      "<Transform translation='0 2 0'><ClipPlane plane='0 1 0 1'/><PointLight global='false'/><LocalFog visibilityRange='9'/>" +
+      shape("<InlineGeometry url='\"mesh\"'/>") +
+      shape("<TriangleSet><Coordinate point='0 0 0 1 0 0 0 1 0'/></TriangleSet>") +
+      "</Transform></Viewport></Scene></X3D>"), std::move(options));
+  auto &extractor = session->extractor();
+  const auto ids = extractor.fullSnapshot().added;
+  REQUIRE(ids.size() == 2);
+  const auto &packed = extractor.item(ids[0]), &builtIn = extractor.item(ids[1]);
+  REQUIRE(packed.geometry_ext.is_packed());
+  REQUIRE_FALSE(builtIn.geometry_ext.is_packed());
+  REQUIRE(packed.mesh != nullptr);
+  CHECK(packed.mesh->positions.empty());
+  CHECK(packed.worldTransform.m == builtIn.worldTransform.m);
+  CHECK(packed.material.phong.diffuse == SFColor{1, 0, 0});
+  CHECK(packed.material.textures.size() == builtIn.material.textures.size());
+  REQUIRE(packed.shaderProgram.has_value());
+  CHECK(packed.shaderProgram == builtIn.shaderProgram);
+  CHECK_FALSE(packed.castShadow);
+  CHECK(packed.lights == std::vector<std::size_t>{0, 1});
+  CHECK(packed.lights == builtIn.lights);
+  CHECK(packed.localFog == 0);
+  REQUIRE(packed.clipPlanes.size == 1);
+  CHECK(packed.clipPlanes.items[0].planeWorld == builtIn.clipPlanes.items[0].planeWorld);
+  CHECK(packed.viewport == builtIn.viewport);
+  CHECK_FALSE(packed.viewport.full());
+  // Both Shapes draw a cube map, and both boxes are those of the triangle.
+  std::size_t users = 0;
+  for (const auto &cube : extractor.generatedCubeMaps()) users += cube.users.size();
+  CHECK(users == 2);
+  const auto boxes = extractor.boundingBoxDisplays();
+  REQUIRE(boxes.size() == 2);
+  CHECK(boxes[0].size == boxes[1].size);
+  CHECK(boxes[0].center == boxes[1].center);
 }
