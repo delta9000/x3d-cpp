@@ -11,7 +11,9 @@
 #include "x3d/nodes/Delay.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <vector>
@@ -206,4 +208,45 @@ TEST_CASE("Delay applies gain and caps maxDelayTime like Web Audio") {
   REQUIRE(out.size() == 256);
   CHECK(peakIndex(out) == 48);
   CHECK(out[48] == doctest::Approx(0.5f));
+}
+
+TEST_CASE("Delay keeps the signal exact across blocks of every size") {
+  // Noise that differs in every sample, in two channels.
+  constexpr std::size_t frames = 4000;
+  constexpr float rate = 32768.0f; // whole delays in samples are exact in seconds
+  NodeParams bp;
+  bp.sampleChannels = 2;
+  bp.sampleRate = rate;
+  bp.samples.resize(2 * frames); // one plane per channel
+  std::vector<float> sent;       // interleaved
+  std::uint32_t state = 1;
+  for (std::size_t i = 0; i < 2 * frames; ++i) {
+    state = state * 1664525u + 1013904223u;
+    sent.push_back(static_cast<float>(state >> 8) / 16777216.0f);
+    bp.samples[(i % 2) * frames + i / 2] = sent.back();
+  }
+  for (const std::size_t delay : {std::size_t{0}, std::size_t{1}, std::size_t{700}, std::size_t{1000}}) {
+    for (const std::size_t capacity : {std::size_t{1000}, std::size_t{100000}}) {
+      CAPTURE(delay);
+      CAPTURE(capacity);
+      BuiltinDspBackend dsp;
+      const auto source = dsp.createNode(NodeKind::Buffer, bp);
+      dsp.setParam(source, Param::PlaybackState, 1.0f);
+      NodeParams dp;
+      dp.delayTime = static_cast<float>(delay) / rate;
+      dp.maxDelayTime = static_cast<float>(capacity) / rate;
+      const auto node = dsp.createNode(NodeKind::Delay, dp);
+      dsp.connect(node, source);
+      std::vector<float> heard, block;
+      for (const int size : {1, 2, 3, 128, 1, 900, 64, 1500, 1, 700, 700}) {
+        dsp.renderStereo(node, size, rate, block);
+        heard.insert(heard.end(), block.begin(), block.end());
+      }
+      REQUIRE(heard.size() == 2 * frames);
+      double worst = 0.0;
+      for (std::size_t i = 0; i < heard.size(); ++i)
+        worst = std::max(worst, std::abs(double(heard[i]) - (i < 2 * delay ? 0.0 : sent[i - 2 * delay])));
+      CHECK(worst < 1e-6);
+    }
+  }
 }

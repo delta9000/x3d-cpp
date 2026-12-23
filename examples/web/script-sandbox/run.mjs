@@ -76,6 +76,7 @@ if (!only || only === 'runaway') {
   if (!(r.spinMs < 1500)) fail(`runaway tick took ${r.spinMs} ms`);
   if (r.killed < 1) fail('runaway Worker not killed');
   if (r.neighbourAfter !== r.neighbourBefore + 1) fail('the other Script stopped');
+  if (!r.log.includes('interrupted after 300 ms')) fail(`no message for the runaway Script: ${r.log}`);
   if (!r.restarted) fail('runaway Script did not restart');
 }
 // Known limit, reported and not failed: a Worker that exhausts V8's heap ends

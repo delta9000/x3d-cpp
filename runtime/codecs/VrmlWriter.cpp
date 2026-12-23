@@ -107,6 +107,17 @@ const std::string &VrmlWriter::id(const std::string &name) const {
   return name;
 }
 
+std::string VrmlWriter::writeNode(const std::shared_ptr<X3DNode> &node,
+                                  const runtime::DynamicFieldStore *authorFields,
+                                  LiveInstances instances) {
+  VrmlWriter writer(options_);
+  writer.instances_ = std::move(instances);
+  writer.authorFields_ = authorFields;
+  std::ostringstream os;
+  writer.writeNode(os, node, 0);
+  return os.str();
+}
+
 std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   seen_.clear();
   aliases_->clear();
@@ -548,6 +559,8 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     auto it = scene_->expandedSources.find(node.get());
     if (it != scene_->expandedSources.end()) source = &it->second;
   }
+  const auto live = !source && instances_ ? instances_(*node) : nullptr;
+  if (live) source = live.get();
   auto wrapper = std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node);
   const auto *placed = scene_ && !source && wrapper
                            ? scene_->instanceAtPlacement(node.get()) : nullptr;

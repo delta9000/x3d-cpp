@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <!-- One frame of 5.1: left, right, centre, low frequency, side left, side right. -->
+    <Sound DEF="Emitter" minFront="10" minBack="10" maxFront="20" maxBack="20">
+      <BufferAudioSource DEF="Surround" numberOfChannels="6" sampleRate="8000" loop="true"
+                         buffer="0.25 0.125 0.5 1 0.25 0.5"/>
+    </Sound>
+  </Scene>
+</X3D>

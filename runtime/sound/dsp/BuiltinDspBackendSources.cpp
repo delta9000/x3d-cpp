@@ -57,6 +57,13 @@ std::span<const PeriodicHarmonic> audibleHarmonics(
   return {harmonics.begin(), end};
 }
 
+// Web Audio requires support for 8192 coefficients. Later ones are inaudible for
+// any tone above 3 Hz at 48 kHz, and are ignored.
+constexpr std::size_t kCoefficientCount = 8192;
+
+// A custom wave with more harmonics than this plays from a table.
+constexpr std::size_t kDirectHarmonics = 64;
+
 struct BuiltinPeriodicWave {
   std::vector<PeriodicHarmonic> harmonics;
   double peak;
@@ -65,8 +72,7 @@ struct BuiltinPeriodicWave {
 BuiltinPeriodicWave buildBuiltinWave(Waveform waveform) {
   std::vector<PeriodicHarmonic> harmonics;
   // Web Audio §1.28.6 defines odd functions using sine coefficients.
-  constexpr std::size_t coefficientCount = 8192;
-  for (std::size_t k = 1; k < coefficientCount; ++k) {
+  for (std::size_t k = 1; k < kCoefficientCount; ++k) {
     const bool odd = k % 2 != 0;
     const double angle = kPi * static_cast<double>(k);
     double coefficient = 0.0;
@@ -79,11 +85,9 @@ BuiltinPeriodicWave buildBuiltinWave(Waveform waveform) {
   return {std::move(harmonics), peak};
 }
 
-const std::vector<float> &builtinWaveSamples(Voice &voice, Waveform waveform, double phaseStep) {
-  static const std::array waves{buildBuiltinWave(Waveform::Square), buildBuiltinWave(Waveform::Sawtooth),
-                                buildBuiltinWave(Waveform::Triangle)};
-  const auto &wave = waves[waveform == Waveform::Square ? 0 : waveform == Waveform::Sawtooth ? 1 : 2];
-  const auto audible = audibleHarmonics(wave.harmonics, phaseStep);
+// One period of the harmonics divided by `peak`, kept until their number changes.
+const std::vector<float> &waveSamples(Voice &voice, Waveform waveform,
+                                      std::span<const PeriodicHarmonic> audible, double peak) {
   auto &table = voice.oscillatorTable;
   if (table.waveform == waveform && table.terms == audible.size()) return table.samples;
 
@@ -93,18 +97,29 @@ const std::vector<float> &builtinWaveSamples(Voice &voice, Waveform waveform, do
   if (!audible.empty()) {
     const auto grid = periodicGrid(audible);
     table.samples.reserve(grid.size());
-    for (const auto &sample : grid) table.samples.push_back(static_cast<float>(sample.real() / wave.peak));
+    for (const auto &sample : grid) table.samples.push_back(static_cast<float>(sample.real() / peak));
   }
   return table.samples;
 }
 
+const std::vector<float> &builtinWaveSamples(Voice &voice, Waveform waveform, double phaseStep) {
+  static const std::array waves{buildBuiltinWave(Waveform::Square), buildBuiltinWave(Waveform::Sawtooth),
+                                buildBuiltinWave(Waveform::Triangle)};
+  const auto &wave = waves[waveform == Waveform::Square ? 0 : waveform == Waveform::Sawtooth ? 1 : 2];
+  return waveSamples(voice, waveform, audibleHarmonics(wave.harmonics, phaseStep), wave.peak);
+}
+
+// A Catmull-Rom cubic through the four nearest entries. It holds the highest
+// harmonic of the grid within 1%, where a straight line loses up to 8%.
 double tableSample(const std::vector<float> &table, double phase) {
   if (table.empty()) return 0.0;
   const double position = phase * (static_cast<double>(table.size()) / kTwoPi);
   const auto left = static_cast<std::size_t>(position);
   const auto mask = table.size() - 1;
-  return std::lerp(double(table[left & mask]), double(table[(left + 1) & mask]),
-                   position - static_cast<double>(left));
+  const double t = position - static_cast<double>(left);
+  const double a = table[(left + mask) & mask], b = table[left & mask];
+  const double c = table[(left + 1) & mask], d = table[(left + 2) & mask];
+  return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
 }
 
 } // namespace
@@ -118,7 +133,7 @@ void dsp_detail::preparePeriodicWave(Node &node) {
   const auto &real = node.params.optionsReal;
   const auto &imag = node.params.optionsImag;
   if (!validPeriodicWaveLengths(real.size(), imag.size())) return;
-  const auto terms = std::max(real.size(), imag.size());
+  const auto terms = std::min(std::max(real.size(), imag.size()), kCoefficientCount);
   for (std::size_t k = 1; k < terms; ++k) {
     const double cosine = k < real.size() && std::isfinite(real[k]) ? real[k] : 0.0;
     const double sine = k < imag.size() && std::isfinite(imag[k]) ? imag[k] : 0.0;
@@ -144,11 +159,15 @@ void BuiltinDspBackend::Impl::renderOscillator(Node &n, Voice &voice, const Pull
   const bool sine = p.waveform == Waveform::Sine;
   const double phaseStep = std::abs(inc);
   const auto audible = audibleHarmonics(n.harmonics, phaseStep);
-  const auto *table = custom || sine ? nullptr : &builtinWaveSamples(voice, p.waveform, phaseStep);
+  const std::vector<float> *table = nullptr;
+  if (custom && audible.size() > kDirectHarmonics)
+    table = &waveSamples(voice, Waveform::Custom, audible, 1.0); // already scaled to a peak of 1
+  else if (!custom && !sine)
+    table = &builtinWaveSamples(voice, p.waveform, phaseStep);
   for (float &sample : out.samples) {
     double value = 0.0;
-    if (custom) value = customSample(audible, voice.phase);
-    else if (table) value = tableSample(*table, voice.phase);
+    if (table) value = tableSample(*table, voice.phase);
+    else if (custom) value = customSample(audible, voice.phase);
     else if (phaseStep <= kPi) value = std::sin(voice.phase);
     sample = static_cast<float>(value * p.gain);
     voice.phase += inc;
@@ -259,6 +278,7 @@ void BuiltinDspBackend::setWaveform(NodeHandle node, const NodeParams &params) {
   n.params.optionsReal = params.optionsReal;
   n.params.optionsImag = params.optionsImag;
   preparePeriodicWave(n);
+  for (auto &[path, voice] : n.voices) voice.oscillatorTable = {};
 }
 
 void BuiltinDspBackend::setBufferClock(NodeHandle node, double elapsed) {

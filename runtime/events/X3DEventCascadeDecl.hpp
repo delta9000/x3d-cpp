@@ -48,7 +48,7 @@ struct FieldWriteEffects {
   bool nodeField = false;
   bool referencesChanged = false;
   bool transform = false;
-  bool pickMesh = false;
+  bool pickSource = false;
   bool animationValue = false;
   Slot slot = Slot::Generic;
 };
