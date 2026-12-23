@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from typing import List, Optional
 
-import pytest
 
 from x3d_cpp_gen.emit.descriptors import build_descriptor, FieldDescriptor, _render_range_collect
 from x3d_cpp_gen.model.types import X3DType

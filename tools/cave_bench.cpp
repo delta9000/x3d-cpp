@@ -1,7 +1,7 @@
 // CAVE-shaped SDK benchmark: load cost, then a host frame loop with tracker
 // pose pushes faster than the frame rate, a wand pointer ray, and one
 // tick + delta per frame. Prints one JSON object. See
-// docs/wiki/how-to/measure-tick-phases.md (CAVE benchmark).
+// docs/wiki/reference/benchmarks.md.
 #include "x3d/session.hpp"
 
 #include <algorithm>

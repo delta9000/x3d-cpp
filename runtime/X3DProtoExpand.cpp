@@ -932,7 +932,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     }
     if (pf->access != AccessType::InitializeOnly &&
         pf->access != AccessType::InputOutput)
-      continue; // event fields handled by redirects in a later task
+      continue; // event fields become redirects
     const auto fi =
         proto_detail::findIsBodyField(cloned, is.nodeField, pf->access, *scene.authorFields);
     // An unknown node type without an author field of that name takes the

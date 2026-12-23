@@ -1,6 +1,5 @@
 """emit.defaults: enum-keyed default-literal generation (moved out of Jinja)."""
 
-import pytest
 
 from x3d_cpp_gen.emit.defaults import (
     default_expr_for,
@@ -71,9 +70,7 @@ def test_sfmatrix3f_overlong_default_is_truncated_not_overrun():
     # arity) must be truncated to exactly `count` before row-chunking, not
     # passed through in full -- otherwise the extra tokens spill into extra
     # braced rows beyond the fixed-size float matrix[N][N] member, which
-    # would not compile. Regression guard for a truncation step that was
-    # briefly dropped during a refactor and caught by review, not by any
-    # test at the time.
+    # would not compile.
     overlong = "1 0 0 0 1 0 0 0 1 99 99 99"  # 12 tokens, SFMatrix3f wants 9
     assert (default_expr_for(X3DType.SFMatrix3f, overlong)
             == "SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}")

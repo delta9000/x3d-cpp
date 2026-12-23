@@ -24,7 +24,7 @@ enum class UniformSource : uint8_t {
   ModelMatrix, ViewMatrix, TextureMatrix,
   NumLights, LightType, LightColor, LightDirection, LightLocation,
   LightAttenuation, LightRadius, LightAmbientIntensity,
-  LightBeamWidth, LightCutOffAngle, LightGlobal, LightScopeRoot,
+  LightBeamWidth, LightCutOffAngle,
   EnvDiffuse, EnvSpecular, EnvSH, BrdfLUT, EnvIntensity, EnvRotation,
   BaseColor, DiffuseColor, SpecularColor, EmissiveColor,
   Metallic, Roughness, Shininess, AmbientIntensity,

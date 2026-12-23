@@ -2848,6 +2848,32 @@ fn shared_images() -> Result<()> {
     Ok(())
 }
 
+// Equal meshes hold one vertex and one index buffer, a later read finds them
+// while any item is alive, and the last item releases them.
+#[test]
+#[ignore = "requires Vulkan"]
+fn shared_meshes() -> Result<()> {
+    let g = Gpu::new()?;
+    let session = Session::load(std::path::Path::new("tests/shared-images.x3d"), SIDE, SIDE)?;
+    let scene = session.tick(&g, 0., false)?;
+    let mesh = |i: usize| match &scene.items[i].content {
+        Content::Surface(surface) => &surface.0,
+        _ => panic!("item {i} is no surface"),
+    };
+    assert_eq!((scene.items.len(), g.uploads.borrow().live()), (3, 1));
+    let before = created();
+    let again = Mesh::read(&g, &session, scene.items[2].id, None)?;
+    assert_eq!(created(), before, "an equal mesh made new GPU objects");
+    for m in [mesh(1), mesh(2), &again] {
+        assert!(m.vb == mesh(0).vb && m.ib == mesh(0).ib && m.same_data(mesh(0)));
+    }
+    drop(scene);
+    assert_eq!(g.uploads.borrow().live(), 1);
+    drop(again);
+    assert_eq!(g.uploads.borrow().live(), 0);
+    Ok(())
+}
+
 // A host supplies its own device, queue and targets: a Bgra8Unorm colour
 // view and a reverse-Z Depth32Float view. Live output must equal the same
 // eye drawn by an Rgba8Unorm cache with channels swapped, and exact output

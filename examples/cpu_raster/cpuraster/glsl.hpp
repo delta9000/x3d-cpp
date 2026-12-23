@@ -140,11 +140,6 @@ inline vec3 mix(vec3 a, vec3 b, vec3 t) {
 
 inline float maxf(float a, float b) { return a > b ? a : b; }
 
-// Component-wise power with a shared exponent.
-inline vec3 pow_(vec3 v, float y) {
-  return {std::pow(v.x, y), std::pow(v.y, y), std::pow(v.z, y)};
-}
-
 inline vec3 absv(vec3 v) { return {std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)}; }
 
 // mat3 / mat4 — column-major, GL-native. mat3 multiplies a vec3 (M*v); mat4

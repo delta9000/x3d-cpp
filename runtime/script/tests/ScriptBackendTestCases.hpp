@@ -1531,7 +1531,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
   // changed in place before its first assignment, and a declared default is
   // not re-sent as an event.
 
-  // Review batch H: readback compares field values, not their JSON text.
+  // Readback compares field values, not their JSON text.
   SUBCASE("readback sees node and non-finite changes JSON cannot tell apart") {
     Fixture fix;
     fix.script.setDirectOutputUnchecked(true);

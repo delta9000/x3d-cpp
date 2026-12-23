@@ -404,7 +404,7 @@ class Extrusion(MeshModel):
         if frames == "none":
             p.extra_rule = "no-result"
             return p
-        n, m = len(self.spine), len(self.cross)
+        n = len(self.spine)
         if frames == "undefined" or any(
                 self.pick(v, None, 0)[0] is None and v is not None
                 for v in (self.scales, self.orientations)):

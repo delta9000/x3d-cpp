@@ -346,7 +346,6 @@ class CurveInterpolatorModel(Model):
     """The curve of 27.2.3 evaluated at set_fraction (27.4.5, 27.4.7)."""
 
     output = "value_changed"
-    output_type = "SFVec3f"
     covers = ("set_fraction", "controlPoint", "knot", "order", "weight", "value_changed")
 
     def configure(self, rng: random.Random) -> None:

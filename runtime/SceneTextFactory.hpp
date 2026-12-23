@@ -59,7 +59,6 @@ public:
 
   // Keep a parser callable through the original two-argument API. When it is
   // installed in a Script, the same callable also accepts the containing scope.
-  static Simple withContext(Contextual factory) { return BoundParser{unnamed(std::move(factory))}; }
   static Simple withNames(Named factory) { return BoundParser{std::move(factory)}; }
 
   // Existing host factories can still supply roots directly. They own the
