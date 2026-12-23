@@ -38,6 +38,10 @@ inline constexpr BodyHandle kInvalidBodyHandle = 0;
 
 inline constexpr ConstraintHandle kInvalidConstraintHandle = 0;
 
+/// The most solver iterations a step takes, whatever a scene's
+/// RigidBodyCollection.iterations asks for.
+inline constexpr int kMaxSolverIterations = 1000;
+
 struct ShapePart;
 
 /**
@@ -230,6 +234,9 @@ struct SolverSettings {
   /** @brief §37 maxCorrectionSpeed (m/s, < 0 = no limit; -1 is the §37 default).
    *         < 0 sentinel → default. */
   float maxCorrectionSpeed = -1.0f;
+  /** @brief §37 CollisionCollection.minBounceSpeed (m/s): a contact closing
+   *         slower than this does not rebound. < 0 sentinel → default. */
+  float minBounceSpeed = -1.0f;
   /** @brief §37 preferAccuracy: spend more solver iterations per step. */
   bool preferAccuracy = false;
   bool operator==(const SolverSettings &) const = default;
@@ -489,6 +496,14 @@ public:
    */
   virtual bool updateConstraint(WorldHandle world, ConstraintHandle constraint,
                                 const ConstraintDesc &desc);
+
+  /**
+   * @brief Remove a constraint and wake the bodies it joined; its handle
+   *        becomes invalid. Called when a joint leaves its collection, or no
+   *        longer names a simulated body. Also called for a constraint that
+   *        went with its body (removeBody). Default: ignored.
+   */
+  virtual void removeConstraint(WorldHandle world, ConstraintHandle constraint);
 
   /**
    * @brief Re-create a constraint from `desc`, keeping its handle.

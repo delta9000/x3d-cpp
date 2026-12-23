@@ -46,7 +46,7 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/SaiContext.hpp` | In-process SAI surface bound to one Script node |
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
 | `runtime/script/ProtoDeclarations.hpp`, `.cpp` | `proto_declarations`: list, edit and load PROTO and EXTERNPROTO declarations and make instances of them |
-| `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet) |
+| `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet), the matrix objects and the scalar and `SFNode` constructors ([Script API](../script-api.md#field-type-objects)) |
 | `runtime/script/DeterministicDate.hpp` | QuickJS shim that routes `Date()` to the context clock; Duktape does the same through its `DUK_USE_DATE_GET_NOW` hook |
 | `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine (the default), one runtime per script; the header hides QuickJS behind a pImpl |
 | `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine (ES5, opt-in), one heap per script; the header hides Duktape behind a pImpl |

@@ -138,7 +138,8 @@ TEST_CASE("Physics session: SessionOptions::physics attaches and steps on the co
   CHECK_FALSE(RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene))->physics());
   SessionOptions noBodies;
   noBodies.physics.backend = std::make_shared<StepCountingBackend>();
-  CHECK_FALSE(RuntimeSession::create(x3d::codec::parseDocument(kScene), noBodies)->physics());
+  // Attached without a collection too: one can join the scene later.
+  CHECK(RuntimeSession::create(x3d::codec::parseDocument(kScene), noBodies)->physics());
 }
 
 TEST_CASE("Physics session: host systems attach to every node and tick last, in order") {

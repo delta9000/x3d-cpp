@@ -284,6 +284,11 @@ struct RenderDelta {
   `environmentLights()`, `generatedCubeMaps()` and `projectors()`. While the
   scene topology has changed and no snapshot or delta has read it, these calls
   walk the whole scene.
+- No delta flag covers projectors and EnvironmentLights.
+  `projectedLightRevisions()` compares both lists with those of its last call
+  and counts the changes, so a host reads a list again only after its counter
+  moves. The two `Bindings` counters stand still while only values such as a
+  position or an intensity change.
 - `LightSystem::collect` records its own dependencies (`LightDependencies`):
   every node on a path to a light, including disabled lights, and to each
   Switch/LOD it selects through, plus the current choice of each LOD the

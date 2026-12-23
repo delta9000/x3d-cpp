@@ -10,6 +10,7 @@ namespace x3d::runtime {
 
 namespace {
 
+constexpr float kEdge = 1e-6f;
 constexpr std::size_t kLeafSize = 4;
 constexpr std::array<float SFVec3f::*, 3> kAxes{&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
 
@@ -85,7 +86,8 @@ void TriangleSegmentIndex::build(std::vector<Box> &boxes, std::vector<std::uint3
 }
 
 std::optional<TriangleSegmentIndex::Hit> TriangleSegmentIndex::firstHit(const SFVec3f &p0,
-                                                                        const SFVec3f &p1) const {
+                                                                        const SFVec3f &p1,
+                                                                        float after) const {
   if (nodes_.empty()) return std::nullopt;
   const SFVec3f d = vec3::sub(p1, p0);
   const Box reach{{std::min(p0.x, p1.x), std::min(p0.y, p1.y), std::min(p0.z, p1.z)},
@@ -117,10 +119,11 @@ std::optional<TriangleSegmentIndex::Hit> TriangleSegmentIndex::firstHit(const SF
         const float inv = 1.0f / det;
         const float t = vec3::dot(tri.edge2, qv) * inv;
         // Written so that an overflowed product rejects the triangle.
-        if (!(t > 1e-5f && t <= 1.0f)) continue;
+        if (!(t > after && t <= 1.0f)) continue;
         const float u = vec3::dot(tv, pv) * inv;
         const float v = vec3::dot(d, qv) * inv;
-        if (!(u >= 0.0f && v >= 0.0f && u + v <= 1.0f)) continue;
+        // A little past each edge, so rounding leaves no crack between neighbours.
+        if (!(u >= -kEdge && v >= -kEdge && u + v <= 1.0f + kEdge)) continue;
         if (!nearest || t < nearestT || (t == nearestT && tri.order < nearest->order)) {
           nearest = &tri;
           nearestT = t;

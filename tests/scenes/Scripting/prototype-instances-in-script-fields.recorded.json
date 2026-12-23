@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Reader.levels", "0.25 0.5 0.75 0.5"], ["Inside.answer", "0.125"], ["Ask.inputTrue", "true"], ["Heard.priority", "0.125"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Shared.intensity", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Reader.levels", "0.25 1 0.75 1"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

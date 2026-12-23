@@ -92,7 +92,7 @@ to one and use a less-than test with positive slope bias.
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
-| `src/lighting.rs`, `src/shadow.rs` | Background and fog, scoped lights, projector occlusion, shadow depth layers, environment maps and irradiance projection |
+| `src/lighting.rs`, `src/shadow.rs`, `src/occluders.rs` | Background and fog, scoped lights, projectors and the tree of their casters, shadow depth layers, environment maps and irradiance projection |
 | `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics, compute sorting, tile lists and the batches kept between frames |
 
 Local resources resolve through a synchronous C callback. The host confines
@@ -112,10 +112,10 @@ one session. Backgrounds, projectors, EnvironmentLights and volume items
 decode their own images.
 
 For a layer with a shadow-enabled projector and a receiver, frame binding 9
-holds indexed caster triangles in eye space, scaled by the inverse layer
-diagonal. Blended shapes and casters outside the projector’s scope contribute
-before particle expansion, clipping and material tests. Each triangle uses
-48 bytes. Author GLSL programs are outside the WebGPU material model.
+holds the [tree of caster triangles](webgpu.md#projectors-and-cube-maps) in
+eye space, scaled by the inverse layer diagonal. Blended shapes and casters
+outside the projector’s scope contribute before particle expansion, clipping
+and material tests. Author GLSL programs are outside the WebGPU material model.
 
 The shader constructors for capture, irradiance, splat sorting, projection,
 compositing and byte resolve run lazily. The extractor records
@@ -196,7 +196,7 @@ Kept surfaces also follow three things that change under them:
 
 | Case | What the target redoes | How often |
 |---|---|---|
-| A TextureProjector or TextureProjectorParallel with `shadows` | Transforms the first layer's `castShadow` triangles on the CPU and uploads them. The shader tests every one of them per fragment | Per eye |
+| A TextureProjector or TextureProjectorParallel with `shadows` | Transforms the first layer's `castShadow` triangles on the CPU and uploads them with their boxes | Per eye |
 | An EnvironmentLight sampling a generated cube map | Projects the new images to irradiance and copies them into the specular atlas. The cube passes themselves see the light of the previous frame, as in the full renderer | When cube maps are drawn |
 | A first layer that is not the active one | Queries visibility for that layer's own camera, which every eye shares. The host cameras go to the active layer, which the full renderer draws | Once per room frame |
 
@@ -241,8 +241,11 @@ the global and LocalFog values and rewrites the fog words of each placement
 in place, keeping every binding. Instanced placements share one item buffer,
 so their fog change is one write. These changes reuse the imported geometry.
 No delta flag covers projectors, EnvironmentLights or the Background and Fog of
-a layer that is not active. `cave::apply_delta` compares them on every delta and
-rebuilds the caches when one of the first three changed.
+a layer that is not active, so `cave::apply_delta` checks them on every delta.
+It asks `x3d_session_projected_light_revisions` for the first two: new values,
+such as a moving projector or a dimming EnvironmentLight, keep the cache, while
+another image, scope or number of lights rebuilds it. It compares the
+Background and Fog, and a new Background rebuilds the bindings.
 The [embedding contract](#drawing-into-host-targets) describes when
 `cave::frame` takes a replacement snapshot.
 
@@ -414,8 +417,8 @@ checks that motion keeps the cache and that a new background rebuilds it
 without losing the cube images, and checks that the shadows and the light
 change the picture.
 `unflagged_edits` edits a projector, an EnvironmentLight and an inactive layer's
-Background and Fog in `tests/unflagged.x3d`, and compares each frame with an
-independent snapshot.
+Background and Fog in `tests/unflagged.x3d`, compares each frame with an
+independent snapshot and checks which edits keep the cache.
 `undrawn_frames` applies 40 deltas between two draws.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.

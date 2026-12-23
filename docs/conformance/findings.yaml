@@ -4552,8 +4552,10 @@
     accessors; MF values are JS arrays. Pushed values adopt the same prototypes
     from a table scripts cannot replace. SFRotation.multiply applies the
     receiver first (Open Inventor / X_ITE convention; the standard's text is
-    ambiguous). Not covered: SFMatrix3f/4f methods and VrmlMatrix (matrices stay
-    flat arrays), SFNode/MFNode construction from a string. Tests:
+    ambiguous). VrmlMatrix (ISO/IEC 14772-1 C.6.19), X3DMatrix3 and X3DMatrix4
+    (19777-1 7.9.11, 7.9.12), new SFNode(text) (14772-1 C.6.6.2) and the scalar
+    constructors older content uses are defined too. SFMatrix field values are
+    flat row-major arrays. Tests:
     ecmascript/quickjs backend "field types" cases. SFString/MFString values
     retain embedded NUL bytes across the engine boundary (shared backend T12
     round-trip cases).

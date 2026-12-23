@@ -64,6 +64,7 @@ public:
                                  const ConstraintDesc &desc) override;
   bool updateConstraint(WorldHandle world, ConstraintHandle constraint,
                         const ConstraintDesc &desc) override;
+  void removeConstraint(WorldHandle world, ConstraintHandle constraint) override;
   bool replaceConstraint(WorldHandle world, ConstraintHandle constraint,
                          const ConstraintDesc &desc) override;
   void applyForce(WorldHandle world, BodyHandle body, const SFVec3f &force,

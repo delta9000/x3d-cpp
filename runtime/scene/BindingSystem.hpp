@@ -124,11 +124,15 @@ public:
   // Bind the first enrolled node of each (layer, category) that has no current
   // top. Runs at build time (no active cascade) -> set isBound + bindTime directly
   // via reflection (§23.3.1 case 1: "during loading" bindTime must be emitted).
+  // sendDefaults() sends the events once the behavior systems can receive them.
   void bindDefaults() {
     const double t = clock_();
-    BindingStack::Emit emit = [t](X3DNode *n, bool bound) {
+    unsentDefaults_.clear();
+    BindingStack::Emit emit = [this, t](X3DNode *n, bool bound) {
       setIsBound(n, bound);
       setBindTime(n, t);
+      std::erase_if(unsentDefaults_, [n](const auto &entry) { return entry.first == n; });
+      if (bound) unsentDefaults_.emplace_back(n, t);
     };
     for (const auto &[key, first] : initialFirst_) {
       if (!stacks_[key].top()) {
@@ -146,6 +150,18 @@ public:
         if (X3DNode *nav = navigationInfoOf(stack.top())) dedicated.push_back(nav);
     for (X3DNode *nav : dedicated)
       stacks_[Key{layerOf(nav), "NavigationInfo"}].bind(nav, emit);
+  }
+
+  bool hasUnsentDefaults() const { return !unsentDefaults_.empty(); }
+
+  // §7.2.2: each node the read bound sends isBound TRUE, unless an event has
+  // moved it off the top of its stack since.
+  void sendDefaults() {
+    for (const auto &[node, time] : std::exchange(unsentDefaults_, {})) {
+      if (bound(category(node), layerOf(node)) != node) continue;
+      poster_(node, "isBound", std::any(SFBool(true)));
+      poster_(node, "bindTime", std::any(SFTime(time)));
+    }
   }
 
   // §23.3.1: a viewpoint's navigationInfo receives set_bind TRUE when the
@@ -196,6 +212,7 @@ public:
         bindable->setOnSet_bindHandler({});
     for (auto &[_, entries] : enrolled_) std::erase_if(entries, removed);
     std::erase_if(initialFirst_, [&](const auto &entry) { return removed(entry.second); });
+    std::erase_if(unsentDefaults_, [&](const auto &entry) { return removed(entry.first); });
 
     const BindingStack::Emit emit = [&](X3DNode *node, bool bound) {
       if (removed(node) && (!publishDeparture || !publishDeparture(node))) {
@@ -322,6 +339,7 @@ private:
   std::map<Key, BindingStack> stacks_;
   std::map<Key, std::vector<X3DNode *>> enrolled_;
   std::map<Key, X3DNode *> initialFirst_;
+  std::vector<std::pair<X3DNode *, double>> unsentDefaults_; // node, bindTime
 };
 
 } // namespace x3d::runtime

@@ -34,21 +34,25 @@ struct V {
 /** Drives the joints of every RigidBodyCollection a PhysicsSystem enrols. */
 class JointDriver {
 public:
-  using HandleMap = std::unordered_map<const x3d::nodes::RigidBody *, BodyHandle>;
-
   explicit JointDriver(PhysicsBackend &backend);
   JointDriver(const JointDriver &);
   JointDriver(JointDriver &&) noexcept;
   ~JointDriver();
 
-  /** Build a record (and its backend constraint) for each joint of `collection`. */
-  void attach(const x3d::nodes::RigidBodyCollection &collection, WorldHandle world,
-              const HandleMap &handles);
+  /** The engine body behind a RigidBody of `world`, before attach() or while it runs. */
+  void addBody(WorldHandle world, const x3d::nodes::RigidBody *body, BodyHandle handle);
+
+  /** The body left the engine: the joints on it hold nothing. */
+  void removeBody(WorldHandle world, const x3d::nodes::RigidBody *body);
+
+  /** Drive the joints of `collection`, those it lists now and those it gains later. */
+  void attach(const x3d::nodes::RigidBodyCollection &collection, WorldHandle world);
 
   /** Forget every joint of `world`. */
   void detachWorld(WorldHandle world);
 
-  /** Apply run-time joint field changes to the backend constraints. */
+  /** Follow each collection's joints field and apply run-time joint field
+   *  changes to the backend constraints. */
   void syncParameters();
 
   /** Apply SliderJoint.sliderForce and MotorJoint torques for one substep. */
@@ -68,12 +72,33 @@ public:
   /** Drop what no enrolled body took (call after each substep's forces). */
   void clearPushes();
 
+  /** The joints that hold or push a simulated body. */
   std::size_t jointCount() const;
 
 private:
   struct Rec;
 
-  bool resolve(Rec &rec);
+  struct Collection {
+    const x3d::nodes::RigidBodyCollection *node;
+    WorldHandle world;
+    std::vector<const x3d::nodes::X3DNode *> listed; // the joints field as last read
+    std::unordered_map<const x3d::nodes::RigidBody *, BodyHandle> handles;
+  };
+
+  Collection &collectionOf(WorldHandle world);
+  const Collection *findCollection(WorldHandle world) const;
+
+  /** Match the records of `c` with its joints field. `initial`: nothing has
+   *  stepped, so the bodies are at their authored poses. */
+  void syncJoints(Collection &c, bool initial);
+
+  /** Look up the joint's bodies. False when it holds nothing: a body it names
+   *  is not simulated, or it names none. */
+  bool resolve(Rec &rec) const;
+
+  /** Build the joint's constraint from rec.pose1 and rec.pose2. */
+  void hold(Rec &rec);
+  void letGo(Rec &rec);
 
   /** The ConstraintDesc the joint's current fields describe. */
   ConstraintDesc describe(const Rec &rec) const;
@@ -108,7 +133,7 @@ private:
 
   PhysicsBackend &backend_;
   std::vector<Rec> recs_;
-  std::unordered_map<WorldHandle, HandleMap> handles_;
+  std::vector<Collection> collections_;
   std::map<std::pair<WorldHandle, BodyHandle>, Push> pushes_;
 };
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="3.3">
+  <Scene>
+    <SpotLight DEF="Unset"/>
+    <SpotLight DEF="Set" beamWidth="0.589049"/>
+  </Scene>
+</X3D>

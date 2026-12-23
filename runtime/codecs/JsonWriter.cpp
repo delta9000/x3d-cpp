@@ -600,6 +600,7 @@ void JsonWriter::writeNode(std::ostringstream &os,
         continue;
       if (const auto explicitField = runtime::hanim::explicitMotionField(*node, f.x3dName);
           explicitField ? !*explicitField : defaults && val == jsonValue(*defaults, f) &&
+              !defaultVariesByVersion(*node, f.x3dName) &&
               !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
         continue; // equals the type default -> omit
       if (const auto authored = authoringValue(scene_, units_, *node, f))

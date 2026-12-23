@@ -167,6 +167,7 @@ X3D_C_7 {
     x3d_session_pick;
     x3d_session_pointer_target;
     x3d_session_post_event;
+    x3d_session_projected_light_revisions;
     x3d_session_projectors;
     x3d_session_remove;
     x3d_session_remove_field_listener;

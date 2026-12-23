@@ -87,6 +87,8 @@ bool PhysicsBackend::updateConstraint(WorldHandle, ConstraintHandle, const Const
   return false;
 }
 
+void PhysicsBackend::removeConstraint(WorldHandle, ConstraintHandle) {}
+
 bool PhysicsBackend::replaceConstraint(WorldHandle, ConstraintHandle, const ConstraintDesc &) {
   return false;
 }

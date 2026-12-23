@@ -214,7 +214,13 @@ void attachViewpointBind(X3DExecutionContext &ctx);
 - Default bind at load time — `BindingSystem::bindDefaults()` writes
   `isBound` and `bindTime` directly via reflection (bypassing the event cascade)
   because at load time no cascade is active. This is the §23.3.1 "during loading"
-  case; the spec requires `bindTime` to be emitted even here.
+  case; the spec requires `bindTime` to be emitted even here. The events follow
+  once: `X3DExecutionContext::sendInitialBinds` sends `isBound` TRUE and
+  `bindTime` for each node still bound (§7.2.2), in a
+  timestamp of their own just before `now()`, so inputs queued for the first tick
+  come after them. A `RuntimeSession` with Script engines sends them when it is
+  created, after the Scripts' `initialize()` calls. Any other context sends them
+  as its first tick starts.
 
 - ViewpointBindSystem ↔ NavigationSystem — `ViewpointBindSystem` reads
   `NavigationInfo.transitionTime` and `transitionType` via

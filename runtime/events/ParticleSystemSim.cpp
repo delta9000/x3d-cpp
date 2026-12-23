@@ -28,8 +28,32 @@
 #include <any>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <queue>
 
 namespace x3d::runtime {
+
+namespace {
+
+// Reflections a particle makes in one sub-step; past them it waits at the
+// last surface for the next one.
+constexpr int kMaxBounces = 8;
+
+// How far a particle at `p` keeps off a surface, so that rounding never puts
+// it on the other side.
+float clearance(const SFVec3f &p) {
+  const float far = std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)});
+  return std::max(1e-5f, 8 * std::numeric_limits<float>::epsilon() * far);
+}
+
+// A few steps between floats near `at`.
+float floatSteps(float at) { return 4 * std::numeric_limits<float>::epsilon() * std::fabs(at); }
+
+bool inFloatRange(const SFVec3f &v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+} // namespace
 
 struct ParticleSystemSim::ColorSegment {
   Hsv first;
@@ -49,10 +73,7 @@ void ParticleSystemSim::attach(X3DNode *node, X3DExecutionContext &ctx) {
     states_.try_emplace(ps, std::move(state));
     if (!meshListener_) {
       meshListener_ = ctx.addFieldWriteListener(
-          [invalidate = ctx.guardCallback(*this, [this] { invalidateMeshes(); })](
-              const FieldAddress &a) mutable {
-            if (hasNodeKind(a.node, kKindGeometry | kKindGeometricProperty)) invalidate();
-          });
+          ctx.guardCallback(*this, [this](const FieldAddress &a) { onWrite(a); }));
     }
   }
 }
@@ -64,6 +85,23 @@ void ParticleSystemSim::detach(X3DNode *node, X3DExecutionContext &ctx) {
     // Geometry may change while no particle system is attached.
     invalidateMeshes();
   }
+}
+
+void ParticleSystemSim::onWrite(const FieldAddress &a) {
+  if (hasNodeKind(a.node, kKindPickMeshSource)) invalidateMeshes();
+  // A system switched off and on again between two steps restarts too.
+  if (a.field == "enabled" && hasNodeKind(a.node, kKindParticleSystem)) {
+    auto *ps = dynamic_cast<x3d::nodes::ParticleSystem *>(a.node);
+    if (const auto it = states_.find(ps); it != states_.end() && !ps->getEnabled())
+      restart(it->second);
+  }
+}
+
+void ParticleSystemSim::restart(State &s) {
+  s.particles.clear();
+  s.last = std::numeric_limits<double>::quiet_NaN();
+  s.carry = 0.0;
+  s.exploded = false;
 }
 
 void ParticleSystemSim::step(X3DExecutionContext &ctx) {
@@ -202,9 +240,9 @@ SFVec3f ParticleSystemSim::inCone(std::mt19937 &rng, SFVec3f axis, float angle) 
                    vec3::add(vec3::scale(u, sinT * std::cos(phi)), vec3::scale(v, sinT * std::sin(phi))));
 }
 
-bool ParticleSystemSim::Boundary::inside(const SFVec3f &p) const {
-  return std::fabs(p.x) < interior.x && std::fabs(p.y) < interior.y &&
-         std::fabs(p.z) < interior.z;
+bool ParticleSystemSim::Boundary::inside(const SFVec3f &p, float margin) const {
+  return std::fabs(p.x) < interior.x - margin && std::fabs(p.y) < interior.y - margin &&
+         std::fabs(p.z) < interior.z - margin;
 }
 
 ParticleSystemSim::Boundary ParticleSystemSim::ParticleMesh::boundary(const X3DNode *geometry) {
@@ -253,9 +291,16 @@ extract::MeshData ParticleSystemSim::buildEmitterMesh(const SFNode &coord, const
   };
   auto mesh = buildWith(coordIndex);
   if (mesh.indices.empty()) {
+    // Indices past the last point are dropped, so a polyline is complete once
+    // it has fewer segments than the indices allow. A face stays at 4096 points.
     MFInt32 sequential;
-    for (int i = 0; i < 4096; ++i) sequential.push_back(i);
-    mesh = buildWith(sequential);
+    const std::int32_t most = faces ? 4096 : 1 << 20;
+    for (std::int32_t n = 4096; n <= most; n *= 16) {
+      while (static_cast<std::int32_t>(sequential.size()) < n)
+        sequential.push_back(static_cast<std::int32_t>(sequential.size()));
+      mesh = buildWith(sequential);
+      if (mesh.indices.size() / 2 + 1 < sequential.size()) break;
+    }
   }
   return mesh;
 }
@@ -335,6 +380,7 @@ ParticleSystemSim::Sample ParticleSystemSim::sampleEmitter(const x3d::nodes::X3D
       if (auto at = onSurface(rng, *mesh)) {
         s = *at;
         if (!mesh->mesh.solid && uniform(rng, 0.0f, 1.0f) < 0.5f) s.direction = vec3::scale(s.direction, -1.0f);
+        s.position = vec3::add(s.position, vec3::scale(s.direction, clearance(s.position)));
       }
     } else {
       s.direction = randomUnit(rng);
@@ -346,6 +392,9 @@ ParticleSystemSim::Sample ParticleSystemSim::sampleEmitter(const x3d::nodes::X3D
       if (auto at = onSurface(rng, *mesh)) {
         s.position = at->position;
         const float side = vec3::dot(s.direction, at->direction);
+        // Born on the side it heads to: the volume's surface reflects it from there.
+        s.position = vec3::add(s.position, vec3::scale(at->direction, (v->getInternal() ? -1.0f : 1.0f) *
+                                                                          clearance(s.position)));
         if ((v->getInternal() && side > 0.0f) || (!v->getInternal() && side < 0.0f))
           s.direction = vec3::sub(s.direction, vec3::scale(at->direction, 2.0f * side));
       }
@@ -370,20 +419,54 @@ void ParticleSystemSim::spawn(const x3d::nodes::ParticleSystem &ps, const x3d::n
   s.particles.push_back(p);
 }
 
-void ParticleSystemSim::bounce(const Boundary &boundary, Particle &p, SFVec3f start) {
-  if (boundary.inside(start) && boundary.inside(p.position)) return;
-  for (int k = 0; k < 4; ++k) {
-    const auto hit = boundary.triangles.firstHit(start, p.position);
-    if (!hit) return;
+void ParticleSystemSim::bounce(const std::vector<Boundary> &bounds, Particle &p, SFVec3f start) {
+  // Every start below is on the near side of the surfaces, so any hit past it
+  // counts. Only a newborn may start on one: its emitter can lie on the boundary.
+  for (int k = 0;; ++k) {
     const SFVec3f travel = vec3::sub(p.position, start);
-    const SFVec3f impact = vec3::add(start, vec3::scale(travel, hit->t));
-    const SFVec3f &n = hit->normal;
+    const float length = vec3::length(travel);
+    if (!(length > 0.0f) || !std::isfinite(length)) return;
+    // A particle that ends its step this close to a surface already reflects:
+    // from closer, the next step could start past it.
+    const float gap = std::max(std::max(clearance(start), clearance(p.position)), 4e-5f * length);
+    // Along a surface that adds less than a float step towards it, so every
+    // moving coordinate also goes on by a few of those.
+    const auto past = [&](float at, float d) {
+      return d * (1.0f + gap / length) +
+             (d == 0.0f ? 0.0f : std::copysign(floatSteps(at), d));
+    };
+    const SFVec3f reach{past(p.position.x, travel.x), past(p.position.y, travel.y), past(p.position.z, travel.z)};
+    const SFVec3f end = vec3::add(start, reach);
+    std::optional<TriangleSegmentIndex::Hit> hit;
+    for (const Boundary &b : bounds) {
+      if (b.inside(start, gap) && b.inside(p.position, gap)) continue;
+      const auto h = b.triangles.firstHit(start, end, k == 0 && p.age == 0.0f ? 1e-5f : 0.0f);
+      if (h && (!hit || h->t < hit->t)) hit = h;
+    }
+    if (!hit) return;
+    // The surface normal on the side the particle came from.
+    const SFVec3f n = vec3::dot(hit->normal, travel) > 0.0f ? vec3::scale(hit->normal, -1.0f) : hit->normal;
     const auto reflect = [&n](const SFVec3f &v) {
       return vec3::sub(v, vec3::scale(n, 2.0f * vec3::dot(v, n)));
     };
+    const SFVec3f impact = vec3::add(start, vec3::scale(reach, hit->t));
+    // Continue from where the particle was still `gap` off this surface, and at
+    // least a few float steps back in every coordinate, for a surface it was
+    // about to reach next. The way there was clear, so this point is on the
+    // right side of every surface.
+    float back = gap / std::max(-vec3::dot(n, travel), 1e-6f * length); // of the travel
+    for (const auto &[at, d] : {std::pair{impact.x, reach.x}, {impact.y, reach.y}, {impact.z, reach.z}})
+      if (d != 0.0f) back = std::max(back, floatSteps(at) / std::fabs(d));
+    start = vec3::add(start, vec3::scale(reach, std::max(0.0f, hit->t - back)));
     p.velocity = reflect(p.velocity);
-    p.position = vec3::add(impact, reflect(vec3::scale(travel, 1.0f - hit->t)));
-    start = vec3::add(impact, vec3::scale(vec3::normalizeOrZero(vec3::sub(p.position, impact)), 1e-5f));
+    if (k + 1 == kMaxBounces) {
+      p.position = start;
+      return;
+    }
+    const float left = std::max(0.0f, length - hit->t * vec3::length(reach)) / length;
+    p.position = vec3::add(impact, reflect(vec3::scale(travel, left)));
+    const float off = vec3::dot(vec3::sub(p.position, impact), n);
+    if (off < gap) p.position = vec3::add(p.position, vec3::scale(n, gap - off));
   }
 }
 
@@ -417,8 +500,35 @@ void ParticleSystemSim::integrate(const x3d::nodes::ParticleSystem &ps, State &s
     }
     const SFVec3f start = p.position;
     p.position = vec3::add(p.position, vec3::scale(p.velocity, elapsed));
-    for (const auto &b : bounds) bounce(b, p, start);
+    if (!bounds.empty()) bounce(bounds, p, start);
     p.age += elapsed;
+  }
+}
+
+// Births are spread over the last `window` seconds of a step of `dt`. Each new
+// particle starts at the emitter and only integrates the part of the step after
+// its birth. One is born only while fewer than `maxParticles` live at that
+// moment, so those that die within the step make room.
+void ParticleSystemSim::emit(const x3d::nodes::ParticleSystem &ps,
+                             const x3d::nodes::X3DParticleEmitterNode &emitter, State &s, double dt,
+                             double window, std::size_t maxParticles) const {
+  // At most what one window can hold, whatever the lifetime.
+  s.carry = std::min(s.carry + window * double(maxParticles) / double(ps.getParticleLifetime()),
+                     2.0 * double(maxParticles) + 1.0);
+  const auto count = static_cast<std::size_t>(s.carry);
+  s.carry -= double(count);
+  if (count == 0) return;
+  std::size_t alive = s.particles.size();
+  std::priority_queue<double, std::vector<double>, std::greater<>> deaths; // within the step
+  for (const Particle &p : s.particles)
+    if (const double left = double(p.lifetime) - p.age; left < dt) deaths.push(left);
+  for (std::size_t k = 0; k < count; ++k) {
+    const double birth = dt - window + window * double(k + 1) / double(count + 1);
+    for (; !deaths.empty() && deaths.top() <= birth; deaths.pop()) --alive;
+    if (alive >= maxParticles) continue;
+    spawn(ps, emitter, s, static_cast<float>(birth));
+    ++alive;
+    if (const double death = birth + s.particles.back().lifetime; death < dt) deaths.push(death);
   }
 }
 
@@ -431,16 +541,26 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
   };
   // enabled FALSE removes every particle; TRUE restarts from local time zero.
   if (!enabled) {
-    s.particles.clear();
-    s.last = std::numeric_limits<double>::quiet_NaN();
-    s.carry = 0.0;
-    s.exploded = false;
+    restart(s);
     setActive(false);
     rebuildFrame(ps, s);
     return;
   }
-  const double dt = std::isnan(s.last) ? 0.0 : std::max(0.0, now - s.last);
+  double dt = std::isnan(s.last) ? 0.0 : std::max(0.0, now - s.last);
   s.last = now;
+  if (s.emitter.lock() != ps.getEmitter()) {
+    s.emitter = ps.getEmitter();
+    s.exploded = false;
+  }
+  // Only what is still alive at the end of the step shows: after a long pause
+  // the simulation starts one lifetime before now.
+  const double lifetime = std::max(0.0f, ps.getParticleLifetime());
+  const double newest = 1.001 * lifetime * (1.0 + std::fabs(double(ps.getLifetimeVariation())));
+  if (dt > newest) {
+    double longest = newest;
+    for (const Particle &p : s.particles) longest = std::max(longest, 1.001 * (double(p.lifetime) - p.age));
+    dt = std::min(dt, longest);
+  }
 
   const bool explosion = dynamic_cast<const x3d::nodes::ExplosionEmitter *>(emitter) != nullptr;
   const bool hadExploded = s.exploded;
@@ -454,15 +574,8 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
         while (s.particles.size() < maxParticles) spawn(ps, *emitter, s, 0.0f);
         s.exploded = true;
       }
-    } else if (ps.getParticleLifetime() > 0.0f && dt > 0.0) {
-      s.carry += dt * double(maxParticles) / double(ps.getParticleLifetime());
-      auto count = static_cast<std::size_t>(s.carry);
-      s.carry -= double(count);
-      count = std::min(count, maxParticles - std::min(maxParticles, s.particles.size()));
-      // Births are spread over the step. Each new particle starts at the
-      // emitter and only integrates the part of the step after its birth.
-      for (std::size_t k = 0; k < count; ++k)
-        spawn(ps, *emitter, s, static_cast<float>(dt * double(k + 1) / double(count + 1)));
+    } else if (lifetime > 0.0 && dt > 0.0) {
+      emit(ps, *emitter, s, dt, std::min(dt, newest), maxParticles);
     }
   }
 
@@ -495,8 +608,11 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
     for (int i = 0; i < steps; ++i) integrate(ps, s, h, winds, bounds);
   }
 
-  // Death, then the maxParticles cap (oldest first).
-  std::erase_if(s.particles, [](const Particle &p) { return p.age >= p.lifetime; });
+  // Death, then the maxParticles cap (oldest first). A particle that a huge
+  // speed or force threw out of float range is gone too.
+  std::erase_if(s.particles, [](const Particle &p) {
+    return p.age >= p.lifetime || !inFloatRange(p.position) || !inFloatRange(p.velocity);
+  });
   if (s.particles.size() > maxParticles) {
     std::stable_sort(s.particles.begin(), s.particles.end(),
                      [](const Particle &a, const Particle &b) { return a.age < b.age; });

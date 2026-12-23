@@ -1,0 +1,7 @@
+{
+  "routes": {"bound": 4, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["First.bindTime", "0.30000000000000004"], ["First.isBound", "false"], ["Second.bindTime", "0.30000000000000004"], ["Second.isBound", "true"], ["Count.calls", "2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

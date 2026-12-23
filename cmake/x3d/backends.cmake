@@ -104,6 +104,10 @@ if(X3D_CPP_BUILD_PHYSICS)
     # with it, the derived class would need base typeinfo Jolt never emits.
     set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/HookeConstraint.cpp"
         PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/GR-,-fno-rtti>")
+    if(X3D_CPP_SAN)
+        # UBSan's vptr check needs the typeinfo Jolt does not emit.
+        target_compile_options(x3d_physics_jolt PRIVATE -fno-sanitize=vptr)
+    endif()
     # Keep Jolt architecture flags private: leaking -mfma changes rounding in
     # unrelated code. The static archive still links transitively.
     add_library(x3d_cpp::physics_jolt ALIAS x3d_physics_jolt)
@@ -144,6 +148,13 @@ if(X3D_CPP_BUILD_PHYSICS)
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/physics_session_test.cpp")
         target_link_libraries(x3d_physics_session_test PRIVATE x3d_physics_jolt x3d_doctest_main)
         add_test(NAME x3d_physics_session COMMAND x3d_physics_session_test)
+
+        # (e) Scene edits while the simulation runs: bodies, joints and geometry
+        #     that come and go, sleeping bodies, hostile field values.
+        add_executable(x3d_physics_edit_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/physics_edit_test.cpp")
+        target_link_libraries(x3d_physics_edit_test PRIVATE x3d_physics_jolt x3d_doctest_main)
+        add_test(NAME x3d_physics_edit COMMAND x3d_physics_edit_test)
 
         # (c) §37 compound joints, motors, stops and joint outputs on Jolt.
         add_executable(x3d_physics_joint_engine_test

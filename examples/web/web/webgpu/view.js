@@ -432,8 +432,13 @@ export class X3DWebGPUView {
       return L;
     });
     this._readCaptures();
-    this._readEnvironmentLights();
-    this._readProjectors();
+    // No delta flag covers these lights, but the session counts their changes.
+    const revisions = br._read('x3d_projected_light_revisions', br.b.fn.x3d_session_projected_light_revisions, br.session);
+    const last = !full && !touched.size && !d.removed.length && this.lightRevisions;
+    const moved = name => !last || revisions[name] !== last[name];
+    if (moved('environment_lights')) this._readEnvironmentLights();
+    if (moved('projectors')) this._readProjectors(!moved('projector_bindings'));
+    this.lightRevisions = revisions;
     if (d.background || d.fog || full) {
       this.localFogs = br.b.scoped(a => {
         const n = a.out(); br._check(br.b.fn.x3d_session_local_fog_count(br.session, n));

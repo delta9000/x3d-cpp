@@ -218,7 +218,7 @@ std::size_t solveContacts(PhysicsBackend &backend, WorldHandle world,
     rows.push_back(p);
   }
 
-  const int passes = std::clamp(settings.iterations, 1, 1000);
+  const int passes = std::clamp(settings.iterations, 1, kMaxSolverIterations);
   for (int pass = 0; pass < passes; ++pass) {
     for (Prepared &p : rows) {
       Row &n = p.normal;

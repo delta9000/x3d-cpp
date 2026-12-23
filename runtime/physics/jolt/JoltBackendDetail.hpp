@@ -10,7 +10,9 @@
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+#include <algorithm>
 #include <cfloat>
+#include <cstddef>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -76,14 +78,6 @@ public:
                           const JPH::ContactManifold &manifold,
                           JPH::ContactSettings &ioSettings) override;
 
-  // Map a Jolt BodyID to the runtime's BodyHandle (index+1 into world.bodies).
-  // Bound once after the world is in impl_->worlds (see createWorld). This vector
-  // is mutated only by addBody at attach time; it is fully populated and
-  // thereafter immutable before any step()/Update runs, so the contact callbacks
-  // (which fire only during Update) always read a stable vector — safe even under
-  // a thread-pool job system without locking handleFor's read.
-  const std::vector<JPH::BodyID> *bodies = nullptr;
-
   // Per-contact response override (negative = unset, keep Jolt's default combine).
   // Set by setContactResponse from §37 CollisionCollection.frictionCoefficients/bounce.
   float combinedFriction = -1.0f;
@@ -102,7 +96,6 @@ public:
 
 private:
   void applyResponse(const JPH::Body &b1, const JPH::Body &b2, JPH::ContactSettings &ioSettings) const;
-  BodyHandle handleFor(const JPH::BodyID &id) const;
   void record(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold);
   std::vector<ContactPoint> buffer_;
   std::mutex mutex_;
@@ -111,19 +104,41 @@ private:
 // World: one JPH::PhysicsSystem + the bodies created in it.
 struct JoltWorld {
   std::unique_ptr<JPH::PhysicsSystem> physics;
-  std::vector<JPH::BodyID> bodies;       // index+1 is the BodyHandle we hand out
+  // index+1 is the BodyHandle we hand out, also kept as the body's user data
+  std::vector<JPH::BodyID> bodies;
   std::vector<JPH::Body *> bodyPtrs;     // parallel: the Body* for constraint Create()
   std::vector<JPH::Ref<JPH::Constraint>> constraints;  // keep joints alive for the world
   std::vector<ConstraintDesc> constraintDescs;  // parallel: what each was built from
   std::vector<JointStop> stops;                 // parallel: each joint's stop
   // parallel: the axis row of a Universal or DoubleAxisHinge joint, else null
   std::vector<JPH::Ref<HookeConstraint>> hookes;
+  std::vector<std::size_t> freeConstraints; // slots removeConstraint emptied
   std::unique_ptr<ContactCollector> contacts;  // per-world contact buffer
   bool optimized = false;           // broadphase optimized after bulk insertion
   // The step length the soft springs were computed for (ODE's softness
   // depends on it); step() recomputes them when a step's length differs.
   float springStep = 1.0f / 60.0f;
 };
+
+// Scene values reach Jolt finite and within a range its single-precision
+// squares hold: NaN becomes 0, anything larger is cut to the limit.
+inline constexpr float kMaxDistance = 1.0e9f;       // m
+inline constexpr float kMaxLinearSpeed = 1.0e5f;    // m/s
+inline constexpr float kMaxAngularSpeed = 1.0e4f;   // rad/s
+inline constexpr float kMaxAcceleration = 1.0e9f;   // m/s^2, rad/s^2
+inline constexpr float kMaxMass = 1.0e12f, kMinMass = 1.0e-12f; // kg
+inline float bounded(float v, float limit) {
+  return v != v ? 0.0f : std::clamp(v, -limit, limit);
+}
+inline JPH::Vec3 bounded(const SFVec3f &v, float limit) {
+  return JPH::Vec3(bounded(v.x, limit), bounded(v.y, limit), bounded(v.z, limit));
+}
+// `v` along its own direction, no longer than the limit.
+inline JPH::Vec3 boundedLength(const SFVec3f &v, float limit) {
+  const JPH::Vec3 b = bounded(v, 1.0e18f);
+  const float length = b.Length();
+  return length > limit ? b * (limit / length) : b;
+}
 
 JPH::Body *bodyPtrForHandle(const JoltWorld &w, BodyHandle h);
 bool bothAdded(const JPH::BodyInterface &bi, const JPH::TwoBodyConstraint &c);

@@ -135,6 +135,9 @@ also accepted where a value is expected.
 | `SFRotation` | Four numbers, axis and angle, or from and to vectors | `getAxis`, `setAxis`, `inverse`, `multiply`, `multVec`, `slerp`, `toString` |
 | `SFImage` | Width, height, components, pixels | Properties `width`, `height`, `comp`, `array`; `x` and `y` are the VRML97 names of the size |
 | Every `MF*` | Elements | MF values are plain JS arrays: `new MFVec3f(a, b)` returns an `Array` |
+| `VrmlMatrix`, `X3DMatrix4`, `X3DMatrix3` | Every element in row-major order, or none for the identity | `setTransform`, `getTransform`, `inverse`, `transpose`, `multLeft`, `multRight`, `multVecMatrix`, `multMatrixVec`, `toString` ([Matrices](#matrices)) |
+| `SFString`, `SFFloat`, `SFDouble`, `SFInt32`, `SFTime` | One value | A JavaScript `String` or `Number` object, for older content such as `new MFString(new SFString(text))`. Scalar field values are primitives |
+| `SFNode` | VRML or X3D text holding one node | The node, as `createVrmlFromString` makes it (ISO/IEC 14772-1 C.6.6.2). Throws when the text holds no node or several |
 
 - Index access (`v[0]`, `c[2]`, `r[3]`) reads and writes the named component.
 - `a.multiply(b)` on `SFRotation` applies `a` first, then `b` (the Open
@@ -145,10 +148,30 @@ also accepted where a value is expected.
   table, so a script that overwrites `SFVec3f` does not change what pushed
   values receive.
 - SFString and MFString values keep embedded NUL characters.
+- An array element the script never assigned, such as those a larger `length`
+  adds, reaches the field as the default of its type. Reading it in the script
+  gives `undefined`, not that default (SCRIPT-MF-UNASSIGNED-ELEMENTS).
+- There is no `SFBool` constructor, because a JavaScript `Boolean` object is
+  true in a condition whatever it holds.
 
-Not provided (SCRIPT-FIELD-TYPE-OBJECTS): `SFNode`/`MFNode` construction from a
-string, `SFMatrix3f/4f` methods (matrices stay flat row-major arrays) and
-`VrmlMatrix`.
+### Matrices
+
+The matrix objects follow ISO/IEC 14772-1 C.6.19 and ISO/IEC 19777-1 7.9.11 and
+7.9.12. Points are row vectors and the translation is the last row.
+
+| Expression | Meaning |
+|---|---|
+| `m[r][c]` | The element in row `r`, column `c`, for reading and writing |
+| `m[i]` read as a number | Element `i` in row-major order, so a matrix can be assigned to an `SFMatrix` field |
+| `a.multRight(b)`, `a.multLeft(b)` | `a` then `b`; `b` then `a` |
+| `m.multVecMatrix(v)`, `m.multMatrixVec(v)` | The point times the matrix, and the matrix times the point, divided by the homogeneous coordinate |
+| `m.setTransform(t, r, s, so, c)` | The matrix of a Transform with those fields. Arguments left out or null take the Transform's defaults |
+| `m.getTransform(t, r, s)` | Writes the components into the objects passed, skipping any left out or null. Shear is dropped, and a reflection gives a negative scale on the last axis |
+| `m.inverse()` | A matrix of NaN when `m` is singular |
+
+The rotation arguments of `X3DMatrix3` are an angle in radians or an SFVec3f
+whose `z` is that angle. `SFMatrix` field values are flat row-major arrays
+without these methods; `new X3DMatrix4()` with their elements has them.
 
 ## Node handles and field access
 

@@ -2416,3 +2416,95 @@ DEF First VP { }
   check(x3d::codec::parseDocument(x3d::codec::JsonWriter().writeDocument(protoFirst),
                                   x3d::codec::Encoding::JSON), "First");
 }
+
+TEST_CASE("a Script node field holds the expanded PROTO instance") {
+  using x3d::codec::Encoding;
+  const struct {
+    Encoding encoding;
+    const char *source;
+  } cases[] = {
+      {Encoding::XML, R"(<X3D profile='Full' version='4.0'><Scene>
+        <ProtoDeclare name='P'><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
+        <ProtoDeclare name='Holder'><ProtoBody><Group>
+          <Script><field name='held' type='SFNode' accessType='initializeOnly'><ProtoInstance name='P'/></field></Script>
+        </Group></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='P' DEF='Shared'/>
+        <Script DEF='S'>
+          <field name='own' type='SFNode' accessType='initializeOnly'><ProtoInstance name='P'/></field>
+          <field name='both' type='MFNode' accessType='inputOutput'>
+            <ProtoInstance name='P' USE='Shared'/><ProtoInstance name='P'/></field>
+        </Script>
+        <ProtoInstance name='Holder' DEF='H'/>
+      </Scene></X3D>)"},
+      {Encoding::JSON, R"({"X3D":{"@profile":"Full","@version":"4.0","Scene":{"-children":[
+        {"ProtoDeclare":{"@name":"P","ProtoBody":{"-children":[{"Transform":{}}]}}},
+        {"ProtoDeclare":{"@name":"Holder","ProtoBody":{"-children":[{"Group":{"-children":[
+          {"Script":{"field":[{"@name":"held","@type":"SFNode","@accessType":"initializeOnly",
+            "-children":[{"ProtoInstance":{"@name":"P"}}]}]}}]}}]}}},
+        {"ProtoInstance":{"@name":"P","@DEF":"Shared"}},
+        {"Script":{"@DEF":"S","field":[
+          {"@name":"own","@type":"SFNode","@accessType":"initializeOnly","-children":[{"ProtoInstance":{"@name":"P"}}]},
+          {"@name":"both","@type":"MFNode","@accessType":"inputOutput","-children":[
+            {"ProtoInstance":{"@name":"P","@USE":"Shared"}},{"ProtoInstance":{"@name":"P"}}]}]}},
+        {"ProtoInstance":{"@name":"Holder","@DEF":"H"}}
+      ]}}})"},
+      {Encoding::ClassicVRML, R"(#X3D V4.0 utf8
+        PROFILE Full
+        PROTO P [] { Transform {} }
+        PROTO Holder [] { Group { children Script { initializeOnly SFNode held P {} } } }
+        DEF Shared P {}
+        DEF S Script {
+          initializeOnly SFNode own P {}
+          inputOutput MFNode both [ USE Shared P {} ]
+        }
+        DEF H Holder {}
+      )"},
+  };
+  const auto check = [](const x3d::runtime::X3DDocument &doc) {
+    const auto &scene = doc.scene;
+    const auto shared = scene.resolve("Shared");
+    const auto script = scene.resolve("S");
+    const auto holder = std::dynamic_pointer_cast<x3d::nodes::Group>(scene.resolve("H"));
+    REQUIRE(shared);
+    REQUIRE(script);
+    REQUIRE(holder);
+    CHECK(shared->nodeTypeName() == "Transform");
+    const auto node = [&](const x3d::nodes::X3DNode &owner, const char *field) {
+      const auto value = scene.authorFields->getValue(owner, field);
+      const auto *held = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(&value);
+      return held ? *held : nullptr;
+    };
+    const auto own = node(*script, "own");
+    REQUIRE(own);
+    CHECK(own->nodeTypeName() == "Transform");
+    CHECK(own != shared);
+    const auto value = scene.authorFields->getValue(*script, "both");
+    const auto *both = std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(&value);
+    REQUIRE(both);
+    REQUIRE(both->size() == 2);
+    CHECK(both->front() == shared);
+    REQUIRE(both->back());
+    CHECK(both->back()->nodeTypeName() == "Transform");
+    CHECK(both->back() != shared);
+    REQUIRE(holder->getChildren().size() == 1);
+    const auto held = node(*holder->getChildren().front(), "held");
+    REQUIRE(held);
+    CHECK(held->nodeTypeName() == "Transform");
+    CHECK(scene.expandedSources.contains(own.get()));
+  };
+  for (const auto &entry : cases) {
+    CAPTURE(static_cast<int>(entry.encoding));
+    const auto doc = x3d::codec::parseDocument(entry.source, entry.encoding);
+    check(doc);
+    // The writers put the instances back, not their expanded bodies.
+    const struct { Encoding encoding; std::string text; } written[] = {
+        {Encoding::XML, x3d::codec::XmlWriter().writeDocument(doc)},
+        {Encoding::JSON, x3d::codec::JsonWriter().writeDocument(doc)},
+        {Encoding::ClassicVRML, x3d::codec::VrmlWriter().writeDocument(doc)}};
+    for (const auto &output : written) {
+      CAPTURE(static_cast<int>(output.encoding));
+      CAPTURE(output.text);
+      check(x3d::codec::parseDocument(output.text, output.encoding));
+    }
+  }
+}
