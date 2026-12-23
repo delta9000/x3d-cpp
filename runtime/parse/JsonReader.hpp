@@ -113,7 +113,7 @@ private:
   /// Capture author field declarations and Script inline source
   /// (ISO/IEC 19776-5 Annex A). The node's identity keys the
   /// DynamicFieldStore. Author decls live under the un-prefixed "field" member
-  /// (mirroring ProtoInterface's "field"); inline source under "#sourceText"
+  /// (mirroring ProtoInterface's "field"); inline source under "#sourceCode"
   /// (canonical X3D-JSON CDATA, an array of lines) or — failing that — an @url
   /// inline scheme. Lenient: a malformed entry is skipped, never thrown.
   void captureAuthorInterface(const json::Value &body,
@@ -126,11 +126,11 @@ private:
   /// `parent`/`slot` give placement; `body` routes into body->nestedInstances.
   void readJsonProtoInstance(const json::Value &obj, runtime::Scene &scene,
                              const std::shared_ptr<X3DNode> &parent,
-                             const std::string &slot, runtime::ProtoBody *body);
+                             const std::string &slot, runtime::ProtoBody *body,
+                             runtime::ProtoBody *valueBody = nullptr);
 
   std::shared_ptr<X3DNode> readJsonInstanceTemplate(
-      const json::Value &obj, runtime::Scene &scene);
-
+      const json::Value &obj, runtime::Scene &scene, runtime::ProtoBody *body);
 
   // Field value application.
   /// Apply a known "@field" member, with the shared wire decoder handling

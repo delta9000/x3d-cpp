@@ -106,6 +106,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- JSON: Script and shader source is read from `#sourceCode`, the Web3D schema's
+  name, as well as `#sourceText`. Files from the Web3D converter lost their
+  programs. Written files now follow the schema: `#sourceCode`, one object for an
+  SFNode field, `encoding`, and ROUTE, IMPORT and EXPORT inside `-children`.
+- ClassicVRML: inline Script and shader source is written in `url`, where other
+  browsers read it, not in a `sourceCode` field. EXTERNPROTO urls with quotes or
+  backslashes are escaped, and field values of undeclared prototypes are kept.
+- VRML97: a Script field that refers to a node around the Script no longer stops
+  the writer.
+- XML: ShaderPart and ShaderProgram source is written as CDATA.
+- PROTO bodies: USE of an instance named in the same body shares it, and IS works
+  on nodes given as field values of a nested instance. An instance held in a
+  Script field and its USE elsewhere are one node.
+- The largest float no longer draws an out-of-range warning when read back.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
 - USD composition counts every kind of content it copies. Relationship targets,

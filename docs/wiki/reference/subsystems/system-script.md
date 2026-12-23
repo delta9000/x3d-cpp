@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -240,7 +240,7 @@ functions for unit tests.
 |---|---|
 | Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed `initializeOnly` and `inputOutput` values into globals before `initialize()`. After every handler they read back only the `outputOnly` and `inputOutput` globals, posting changes as cascade events at the active timestamp; an `initializeOnly` global is never read again, so its getters do not run and an in-place change to it stays in the script. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
-| `Script.sourceCode` | Readers store CDATA, JSON source members and VRML body text here; `scriptSource()` prefers it over the url. An inline `ecmascript:`/`javascript:` url body stays in the url (no reader copies it here), so a later `set_url` replaces the program |
+| `Script.sourceCode` | Readers store CDATA and JSON source members here; `scriptSource()` prefers it over the url. An inline `ecmascript:`/`javascript:` url body stays in the url (no reader copies it here), so a later `set_url` replaces the program |
 | External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()`. When every entry fails, the Script's log gets one `Script.url: no entry could be loaded: ...` line; a url change starts over |
 | `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit) |
 | Scene factory | `SaiContext::SceneFactory` accepts a factory taking `(text, Budget)` or `(text, Budget, ModelCapabilities)`. `codec::makeStringSceneFactory()` uses the containing document's capabilities when installed in a Script. `createX3DFromString` passes the deadline of the outermost script call in progress (`ScriptEngine::callBudget()` from its start, also for top-level code and `createX3DFromURL` parsing), so native parsing stops with the call budget |

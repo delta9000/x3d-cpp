@@ -68,7 +68,7 @@ For the complete list of built-in nodes, fields, and events, see
 | Field absent from its VRML97 node interface | Omitted. Nondefault values and incompatible `IS` bindings emit `UnsupportedField`, for example `Viewpoint.centerOfRotation`, `TimeSensor.pauseTime`, `Appearance.shaders`, and `ImageTexture.textureProperties`. |
 | Defaults | The reader and writer use the VRML97 defaults for `CylinderSensor.diskAngle`, `NavigationInfo.type`, `SpotLight.beamWidth`, `SpotLight.cutOffAngle`, and `Viewpoint.fieldOfView`. X3D values that differ are written explicitly. |
 | PROTO and EXTERNPROTO | `field`, `eventIn`, `eventOut`, and `exposedField` declarations, compatible `IS` bindings, node defaults, and instance values. Field types outside VRML97 are omitted with `UnsupportedField`. A PROTO with an unavailable primary node is omitted with `UnsupportedStatement`, and its instances emit `UnsupportedNode`. |
-| Script | `url`, `directOutput`, `mustEvaluate`, and compatible author fields. Inline `sourceCode` becomes a `javascript:` URL. VRML97 Script accepts `field`, `eventIn`, and `eventOut`. An author `inputOutput` declaration emits `UnsupportedField`. |
+| Script | `url`, `directOutput`, `mustEvaluate`, and compatible author fields. Inline `sourceCode` becomes a `javascript:` URL, or keeps the `ecmascript:`, `javascript:` or `vrmlscript:` prefix it already has. VRML97 Script accepts `field`, `eventIn`, and `eventOut`. An author `inputOutput` declaration emits `UnsupportedField`. |
 | ROUTE | Written when both DEFs survive and the events have compatible directions and matching VRML97 types. An incompatible or missing endpoint emits `UnsupportedRoute`. Converting `ColorRGBA.color` or `CoordinateDouble.point` changes the field type, so their ROUTEs and `IS` connections are omitted. |
 | IMPORT and EXPORT | Omitted with `UnsupportedStatement`. |
 
@@ -242,7 +242,7 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 - The ClassicVRML and JSON writers convert each attribute through
   `codecs/OpaqueValue.hpp` (Classic values, JSON numbers, booleans, strings and
   arrays), write children grouped by field (`field Node` or `field [ ... ]`,
-  `"-field": [ ... ]`), character data as `sourceCode` or `#sourceText`, and
+  `"-field": [ ... ]`), character data as `sourceCode` or `#sourceCode`, and
   parked opaque children under their containerField.
 - XML, ClassicVRML and JSON conversions of a file with extension nodes are
   lossless and stable in any order; formatting inside a value (commas, number
@@ -272,7 +272,7 @@ XmlWriter:
 
 - Value fields become XML attributes; `SFNode`/`MFNode` fields become child elements under the child's `containerField` name.
 - Enum fields use the `FieldInfo::getEnumString` thunk, respelled for the declared version by `enumTokensForDocVersion` (`VersionHeader.hpp`): a document declaring 4.0 or earlier gets `SPHERE-LOCAL`, 4.1 gets `SPHERE_LOCAL`. The JSON and ClassicVRML writers do the same; a bare `writeScene`/`writeNode` uses the 4.1 spelling.
-- A `Script` node's inline source is emitted as a `<![CDATA[...]]>` text body rather than an attribute; author `<field>` declarations from the `DynamicFieldStore` are emitted as `<field>` child elements. A literal `]]>` in the source is split across consecutive CDATA sections (`xml::cdataEscape`; the reader concatenates them back — ENC-CDATA-SCRIPT). A CR in it goes between two sections as `&#xD;`.
+- The inline source of a `Script`, `ShaderPart` or `ShaderProgram` (`codecs/InlineSource.hpp`) is emitted as a `<![CDATA[...]]>` text body rather than an attribute; author `<field>` declarations from the `DynamicFieldStore` are emitted as `<field>` child elements. A literal `]]>` in the source is split across consecutive CDATA sections (`xml::cdataEscape`; the reader concatenates them back — ENC-CDATA-SCRIPT). A CR in it goes between two sections as `&#xD;`.
 - ProtoBody re-emit uses a fresh `XmlGraphBuilder` with the same policy and isolated DEF/USE bookkeeping; `IS` connections are threaded via `bodyIsc_` so `<IS><connect>` blocks appear at any nesting depth inside the body.
 - Un-expanded `ProtoInstance`s that were not resolved (no graph node) are re-emitted from `scene.protoInstances` so they survive a round-trip. A `fieldValue` read without a declaration keeps its attribute text, which the XML and JSON writers write back; with a declaration, that text is parsed as the interface field's type (`typedFieldValue`).
 - C0 control characters other than tab, LF and CR, which XML 1.0 cannot carry even as character references, are written as U+FFFD in attribute values and CDATA (`xml::escape`, `xml::cdataEscape`, and the canonical writer's escaper).
@@ -284,17 +284,19 @@ VrmlWriter:
 - `SFBool`/`MFBool` tokens are uppercased to `TRUE`/`FALSE` (VRML convention, not XML/JSON).
 - `SFString` values are double-quoted with `\"` / `\\` escaping; `MFString` self-quotes via `fmtMFString`.
 - Author Script field declarations (from the `DynamicFieldStore`) are re-emitted as `accessType FieldType name [default]` interface lines inside the node body.
+- Inline source goes in front of the other `url` entries, because ClassicVRML has no field for it (ISO/IEC 19776-2). A `Script` gets an `ecmascript:` entry, or keeps the scheme its text starts with; a `ShaderPart` or `ShaderProgram` gets a percent-encoded `data:text/plain,` entry. Read back, the program is in `url`, not in `sourceCode`.
+- An instance of an undeclared prototype keeps its field values as numbers, booleans, strings or lists (`codecs/OpaqueValue.hpp`).
 - `IS` connections are emitted as `nodeField IS protoField` lines inside the body node's braces.
 - Nested prototype instances occupy their parent’s SFNode or MFNode field.
 
 JsonWriter:
 
-- Follows Web3D X3D-JSON schema conventions: value attributes are prefixed `@`; node-child slots are prefixed `-` and hold arrays.
+- Follows the [Web3D X3D JSON schema](https://www.web3d.org/specifications/x3d-4.0-JSONSchema.json): value attributes are prefixed `@`; node-child slots are prefixed `-`. An SFNode slot holds one object and an MFNode slot an array. The `X3D` object has an `encoding` member.
 - SF structured types (vectors, colors, rotations) are serialized as JSON number arrays; scalars use native JSON types (numbers, booleans, strings).
 - MFString is a JSON string array.
-- ROUTEs, IMPORT, and EXPORT are emitted as sibling members of `-children` in the `"Scene"` object so the `JsonReader` can recover them.
+- ROUTE, IMPORT and EXPORT statements are entries of the `-children` array of the `"Scene"` or `ProtoBody` object, after its nodes.
 - `IS` connections are emitted as an `"IS": { "connect": [...] }` member.
-- Script inline source is emitted as `"#sourceText": [...]` (one element per line); author fields as a `"field": [...]` array member.
+- Inline source of a `Script`, `ShaderPart` or `ShaderProgram` is emitted as `"#sourceCode": [...]` (one element per line); author fields as a `"field": [...]` array member.
 
 CanonicalXmlWriter (X3DC14N):
 
@@ -312,7 +314,7 @@ CanonicalXmlWriter (X3DC14N):
 - `X3DNodeFactory::create(typeName)` — instantiates a fresh default node for default-elision comparison; cached in `defaults_`; for the XML writers, the cache belongs to the per-serialization graph builder.
 - `runtime::effectiveFields(script, store)` — used by `XmlWriter` and `CanonicalXmlWriter` to obtain the merged static + dynamic field list for `Script` nodes, so author `<field>` declarations are included in the emit.
 - Scene/declaration author owner — the VRML and JSON writers retrieve declarations from the current `Scene::authorFields` or `ProtoDeclaration::authorFields` store. Writers use the declaration owner for prototype bodies. Bare-node XML writing accepts an optional explicit store; without one it emits generated fields and Script source only. See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
-- `Script::getSourceCode()` — queried by `XmlWriter`, `JsonWriter`, and `CanonicalXmlWriter` to retrieve the inline source body for re-emit. `VrmlWriter` does not call `getSourceCode()` directly; it emits the `sourceCode` field value via the generic reflection `formatValue` path.
+- `codec::inlineSource(node)` (`codecs/InlineSource.hpp`) — the inline source of a `Script`, `ShaderPart` or `ShaderProgram`; every writer uses it.
 - `formatFieldValue` / `parseFieldValue` (`FieldValueIO.hpp`) — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.
 
 ## Related

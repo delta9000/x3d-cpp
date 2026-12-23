@@ -4,6 +4,7 @@
 
 #include "DynamicField.hpp"
 #include "FieldValueIO.hpp"
+#include "InlineSource.hpp"
 #include "ProtoNameMaps.hpp"
 #include "VersionHeader.hpp"
 #include "X3DProtoFieldOrder.hpp"
@@ -11,7 +12,6 @@
 #include "X3DScene.hpp"
 #include "XmlLite.hpp"
 #include "parse/NodeBuilder.hpp"
-#include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
@@ -29,7 +29,6 @@ void xmlLiteWarn(const std::string &msg) {
 
 namespace x3d::codec {
 using namespace x3d::core;
-using x3d::nodes::Script;
 using x3d::nodes::X3DNodeFactory;
 
 namespace {
@@ -217,11 +216,8 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
       continue; // handled above
     if (f.x3dName == "IS")
       continue; // prototype plumbing, not a serializable attribute
-    // a Script's sourceCode is re-emitted as a <![CDATA[]]>
-    // body (below), not as a flat attribute, so the inline source round-trips
-    // through the same channel the reader captures it from.
-    if (f.x3dName == "sourceCode" &&
-        dynamic_cast<const x3d::nodes::Script *>(node.get()))
+    // Script and shader source is written as a CDATA body (below).
+    if (f.x3dName == "sourceCode" && inlineSource(*node))
       continue;
 
     if (f.isNode()) {
@@ -377,12 +373,8 @@ void XmlGraphBuilder::writeAuthorFields(xml::Element &el, const X3DNode &node) {
       }
     }
   }
-  const auto *script = dynamic_cast<const Script *>(&node);
-  if (!script)
-    return;
-  const std::string src = script->getSourceCode();
-  if (!src.empty())
-    el.text = src;
+  if (const std::string *source = inlineSource(node); source && !source->empty())
+    el.text = *source;
 }
 
 void XmlGraphBuilder::writeNodeField(xml::Element &parent,

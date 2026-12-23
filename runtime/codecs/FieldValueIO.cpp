@@ -1297,6 +1297,11 @@ std::string_view trimSpace(std::string_view v) {
   return v;
 }
 
+// Halfway from the largest float to the next power of two. A smaller number
+// still rounds to a finite float: the shortest text for the largest float,
+// 3.4028235e+38, is above it.
+constexpr double kFloatOverflow = 0x1.ffffffp127;
+
 bool isFloatToken(std::string_view t, double *parsed = nullptr) {
   const char *begin = t.data(), *end = t.data() + t.size();
   // from_chars accepts a leading '-' itself; skip an optional '+' by hand.
@@ -1406,7 +1411,7 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
     if (!ok)
       return "'" + std::string(t) + "' is not " + kindName(shape.kind);
     // A valid float token parses to the same finite double here.
-    if (floatType && std::fabs(value) > double(std::numeric_limits<float>::max()))
+    if (floatType && std::fabs(value) >= kFloatOverflow)
       return "'" + std::string(t) + "' is outside float range";
   }
   if (!shape.multiple && n != shape.width)
@@ -1475,7 +1480,7 @@ bool checkedNumber(std::string_view token, bool floatType, Number &out) {
   } else {
     double value = 0.0;
     if (!isFloatToken(trimSpace(token), &value) ||
-        (floatType && std::fabs(value) > double(std::numeric_limits<float>::max())))
+        (floatType && std::fabs(value) >= kFloatOverflow))
       return false;
     out = parseReal<Number>(token);
   }
@@ -1609,7 +1614,7 @@ std::optional<std::string> strictTokens(X3DFieldType type, std::string_view wire
         return componentWord(n, shape.width) + ": '" + std::string(t) + "' is outside SFInt32";
     }
     if (isFloatType(type) &&
-        std::fabs(parseReal<double>(t)) > double(std::numeric_limits<float>::max()))
+        std::fabs(parseReal<double>(t)) >= kFloatOverflow)
       return componentWord(n, shape.width) + ": '" + std::string(t) + "' is outside float range";
   }
   if (!shape.multiple && n < shape.width)

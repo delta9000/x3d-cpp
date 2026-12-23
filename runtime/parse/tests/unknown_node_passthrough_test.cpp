@@ -186,9 +186,9 @@ TEST_CASE("ClassicVRML reader keeps an unknown node's values, children and sourc
   CHECK(count(xml, "containerField=\"parts\"") == 2);
   CHECK(count(xml, "line1") == 1);
 
-  // The JSON writer carries the source as #sourceText lines.
+  // The JSON writer carries the source as #sourceCode lines.
   const std::string json = x3d::codec::JsonWriter().writeDocument(doc);
-  CHECK(json.find("\"#sourceText\": [\"line1\", \"line2\"]") != std::string::npos);
+  CHECK(json.find("\"#sourceCode\": [\"line1\", \"line2\"]") != std::string::npos);
   CHECK(json.find("\"@on\": true") != std::string::npos);
   CHECK(json.find("\"@urls\": [\"a.png\", \"b.png\"]") != std::string::npos);
   auto back = x3d::codec::parseDocument(json, x3d::codec::Encoding::JSON);
