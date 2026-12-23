@@ -8,6 +8,8 @@
     - a number, string or list where ClassicVRML expects a node
     - a JSON value that is not an object where a node or statement belongs
     - an XML attribute given twice
+- The default value of a Script, shader or prototype `field` is checked like a
+  node field's value: `x3d validate` reports a short tuple or a bad number.
 - An XML attribute value with an unescaped quote inside, and an IMPORT without
   an `inlineDEF` or `importedDEF`, are reader warnings. The first went to
   standard error, the second was silent.

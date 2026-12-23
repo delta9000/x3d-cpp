@@ -192,7 +192,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     | `collectVersionWarnings(doc)` | One `ReaderWarning{Kind::Version}` per entry of `versionUsesAbove(scene, declared)`, e.g. `IndexedFaceSet.tangent needs X3D 4.1 but the document declares 4.0`. Silent for an undeclared or non-`MAJOR.MINOR` version. The node is still read and typed. |
     - It parallels `rangeWarnings`/`protoWarnings`/`inlineWarnings`.
     - A third kind, `Value`, records an authored value that `parseValue` coerced: an unparsable number token (read as 0), a short SF tuple (padded with 0), a trailing partial MF tuple (dropped), or an enum token the field does not list (ignored).
-    - Readers call `noteValueSyntax` for node fields and ProtoInstance fieldValues; `parseDocument` collects them through a thread-local `ValueDiagnosticScope` (`runtime/codecs/FieldValueIO.hpp`) and appends them after the read (VALIDATE-VALUE-SYNTAX).
+    - Readers check node fields, the default of a Script, shader or PROTO `field` (named `field.<name>`), and ProtoInstance fieldValues; `parseDocument` collects them through a thread-local `ValueDiagnosticScope` (`runtime/codecs/FieldValueIO.hpp`) and appends them after the read (VALIDATE-VALUE-SYNTAX).
     - A fourth kind, `CyclicUse`, records a USE dropped because it names an enclosing node (READ-CYCLIC-USE).
 
 - Enclosing USE — a reader registers a node's DEF before reading its body, so a USE inside that body can name the node itself or an ancestor. Attaching it would make the node contain itself, a `shared_ptr` cycle that leaks whenever the document is not passed to `buildSceneGraph`.

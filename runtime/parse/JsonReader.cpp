@@ -563,7 +563,8 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
       });
     } else {
       if (const json::Value *v = f.member("@value"))
-        pf.value = parseValue(pf.type, v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
+        pf.value = parseCheckedValue("field", pf.name, pf.type,
+                                     v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
     }
     out.push_back(std::move(pf));
   });

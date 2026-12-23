@@ -517,7 +517,7 @@ private:
           else
             d.initialValue = SFNode(nodes.empty() ? nullptr : nodes.front());
         } else if (const std::string *v = c->attr("value")) {
-          d.initialValue = parseValue(d.type, *v);
+          d.initialValue = parseCheckedValue("field", d.x3dName, d.type, *v);
         }
       }
       decls.push_back(std::move(d));
@@ -597,7 +597,7 @@ private:
 
   /// Read every direct <field> child of `el` into `out` (shared by Proto and
   /// ExternProto). For scalar fields a `value` attribute is boxed via
-  /// parseValue(type, value); for SF/MFNode fields any child node elements are
+  /// parseCheckedValue; for SF/MFNode fields any child node elements are
   /// read into nodeDefault.
   void readInterfaceFields(const xml::Element &el, runtime::Scene &scene,
                            std::vector<runtime::ProtoField> &out,
@@ -617,7 +617,7 @@ private:
           if (auto n = readValueNode(*nc, scene, body))
             f.nodeDefault.push_back(std::move(n));
       } else if (const std::string *v = c->attr("value")) {
-        f.value = parseValue(f.type, *v);
+        f.value = parseCheckedValue("field", f.name, f.type, *v);
       }
       out.push_back(std::move(f));
     }

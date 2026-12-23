@@ -578,6 +578,8 @@ Syntax: non-node value in node list at line 4 (skipped)
 PROFILE Immersive
 EXTERNPROTO E [ inputOutput SFString s ] [ "a" "b" ]
 E { s "x" }
+--- prototypes
+E: a
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -594,6 +596,8 @@ E { s "x" }
 PROFILE Immersive
 EXTERNPROTO E [ inputOutput SFString s ] "a"
 E { s "x" }
+--- prototypes
+E: a
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -865,6 +869,8 @@ ClassicVRML parse error at line 4:1: expected '{' (PROTO body open)
 PROFILE Immersive
 EXTERNPROTO E [ initializeOnly SFInt32 a inputOnly SFBool b outputOnly SFBool c inputOutput MFNode d ] [ "a.x3dv" ]
 DEF I E { a 3 d [ Shape { } ] }
+--- prototypes
+E: a.x3dv
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>

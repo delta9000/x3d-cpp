@@ -5,6 +5,7 @@
 //   === name          the input follows, up to the next marker line
 //   --- header        X3DDocument::fileHeaderError, when there is one
 //   --- warnings      one line per reader warning (left out when there are none)
+//   --- prototypes    one line per prototype warning, likewise
 //   --- scene         the document as XmlWriter writes it, without the XML declaration
 //   --- error         in place of the others when the reader throws
 // A failing case prints the block the reader's result would need.
@@ -71,7 +72,7 @@ std::string kindName(ReaderWarning::Kind kind) {
 std::string resultOf(const std::string &input, codec::Encoding encoding) {
   runtime::X3DDocument doc;
   try {
-    doc = codec::parseDocument(input, encoding);
+    doc = codec::parseDocument(input, encoding, "", codec::noopProtoResolver);
   } catch (const std::exception &e) {
     return std::string("--- error\n") + e.what() + '\n';
   }
@@ -80,6 +81,8 @@ std::string resultOf(const std::string &input, codec::Encoding encoding) {
   if (!doc.readerWarnings.empty()) out += "--- warnings\n";
   for (const ReaderWarning &w : doc.readerWarnings)
     out += kindName(w.kind) + (w.preserved ? " (kept): " : ": ") + w.detail + '\n';
+  if (!doc.protoWarnings.empty()) out += "--- prototypes\n";
+  for (const auto &w : doc.protoWarnings) out += w.instanceName + ": " + w.detail + '\n';
   const std::string xml = codec::XmlWriter().writeDocument(doc);
   return out + "--- scene\n" + xml.substr(xml.find('\n') + 1);
 }

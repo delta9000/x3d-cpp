@@ -482,6 +482,8 @@ Syntax (kept): IMPORT names no importedDEF and imports nothing
 </X3D>
 === prototype forms
 <X3D version='4.0' profile='Immersive'><Scene><ProtoDeclare name='P' appinfo='ai' documentation='doc'><ProtoInterface><field name='v' type='SFVec3f' accessType='inputOutput' value='1 2 3' appinfo='fi'/><field name='k' type='MFNode' accessType='inputOutput'><Group/><Shape/></field><field name='t' type='SFTime' accessType='outputOnly'/></ProtoInterface><ProtoBody><Transform><IS><connect nodeField='translation' protoField='v'/><connect nodeField='children' protoField='k'/></IS></Transform><ROUTE fromNode='a' fromField='b' toNode='c' toField='d'/></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I'><fieldValue name='v' value='4 5 6'/><fieldValue name='k'><Shape/></fieldValue><fieldValue name='other' value='x y'/></ProtoInstance><ProtoInstance USE='I'/><ProtoInstance name='Nope'/><ExternProtoDeclare name='E' url='"a.x3d#E"'><field name='a' type='SFInt32' accessType='inputOutput'/></ExternProtoDeclare></Scene></X3D>
+--- prototypes
+Nope: no completed declaration in scope
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -529,6 +531,383 @@ Syntax: Appearance in 'appearance' dropped: Shape holds one node there and a lat
     <Shape>
       <Sphere containerField="geometry"/>
       <Appearance containerField="appearance"/>
+    </Shape>
+  </Scene>
+</X3D>
+=== short and empty values of every type
+<X3D version='4.0' profile='Immersive'><Scene>
+<Script>
+<field name='SFVec2f1' type='SFVec2f' accessType='initializeOnly' value='1'/>
+<field name='SFVec2d1' type='SFVec2d' accessType='initializeOnly' value='1'/>
+<field name='SFVec3f1' type='SFVec3f' accessType='initializeOnly' value='1 2'/>
+<field name='SFVec3d1' type='SFVec3d' accessType='initializeOnly' value='1 2'/>
+<field name='SFVec4f1' type='SFVec4f' accessType='initializeOnly' value='1 2 3'/>
+<field name='SFVec4d1' type='SFVec4d' accessType='initializeOnly' value='1 2 3'/>
+<field name='SFColor1' type='SFColor' accessType='initializeOnly' value='1 2'/>
+<field name='SFColorRGBA1' type='SFColorRGBA' accessType='initializeOnly' value='1 2 3'/>
+<field name='SFRotation1' type='SFRotation' accessType='initializeOnly' value='1 2 3'/>
+<field name='SFMatrix3f1' type='SFMatrix3f' accessType='initializeOnly' value='1 2 3 4 5 6 7 8'/>
+<field name='SFMatrix3d1' type='SFMatrix3d' accessType='initializeOnly' value='1 2 3 4 5 6 7 8'/>
+<field name='SFMatrix4f1' type='SFMatrix4f' accessType='initializeOnly' value='1 2 3 4 5 6 7 8 9 10 11 12 13 14 15'/>
+<field name='SFMatrix4d1' type='SFMatrix4d' accessType='initializeOnly' value='1 2 3 4 5 6 7 8 9 10 11 12 13 14 15'/>
+<field name='SFImage1' type='SFImage' accessType='initializeOnly' value='1 2'/>
+<field name='SFVec2f2' type='SFVec2f' accessType='initializeOnly' value=''/>
+<field name='SFVec2d2' type='SFVec2d' accessType='initializeOnly' value=''/>
+<field name='SFVec3f2' type='SFVec3f' accessType='initializeOnly' value='1'/>
+<field name='SFVec3d2' type='SFVec3d' accessType='initializeOnly' value='1'/>
+<field name='SFVec4f2' type='SFVec4f' accessType='initializeOnly' value='1 2'/>
+<field name='SFVec4d2' type='SFVec4d' accessType='initializeOnly' value='1 2'/>
+<field name='SFColor2' type='SFColor' accessType='initializeOnly' value='1'/>
+<field name='SFColorRGBA2' type='SFColorRGBA' accessType='initializeOnly' value='1 2'/>
+<field name='SFRotation2' type='SFRotation' accessType='initializeOnly' value='1 2'/>
+<field name='SFMatrix3f2' type='SFMatrix3f' accessType='initializeOnly' value='1 2 3 4 5 6 7'/>
+<field name='SFMatrix3d2' type='SFMatrix3d' accessType='initializeOnly' value='1 2 3 4 5 6 7'/>
+<field name='SFMatrix4f2' type='SFMatrix4f' accessType='initializeOnly' value='1 2 3 4 5 6 7 8 9 10 11 12 13 14'/>
+<field name='SFMatrix4d2' type='SFMatrix4d' accessType='initializeOnly' value='1 2 3 4 5 6 7 8 9 10 11 12 13 14'/>
+<field name='SFImage2' type='SFImage' accessType='initializeOnly' value='1'/>
+<field name='SFVec2f0' type='SFVec2f' accessType='initializeOnly' value=''/>
+<field name='SFVec2d0' type='SFVec2d' accessType='initializeOnly' value=''/>
+<field name='SFVec3f0' type='SFVec3f' accessType='initializeOnly' value=''/>
+<field name='SFVec3d0' type='SFVec3d' accessType='initializeOnly' value=''/>
+<field name='SFVec4f0' type='SFVec4f' accessType='initializeOnly' value=''/>
+<field name='SFVec4d0' type='SFVec4d' accessType='initializeOnly' value=''/>
+<field name='SFColor0' type='SFColor' accessType='initializeOnly' value=''/>
+<field name='SFColorRGBA0' type='SFColorRGBA' accessType='initializeOnly' value=''/>
+<field name='SFRotation0' type='SFRotation' accessType='initializeOnly' value=''/>
+<field name='SFMatrix3f0' type='SFMatrix3f' accessType='initializeOnly' value=''/>
+<field name='SFMatrix3d0' type='SFMatrix3d' accessType='initializeOnly' value=''/>
+<field name='SFMatrix4f0' type='SFMatrix4f' accessType='initializeOnly' value=''/>
+<field name='SFMatrix4d0' type='SFMatrix4d' accessType='initializeOnly' value=''/>
+<field name='SFImage0' type='SFImage' accessType='initializeOnly' value=''/>
+<field name='SFVec4fx' type='SFVec4f' accessType='initializeOnly' value='1'/>
+<field name='SFVec4dx' type='SFVec4d' accessType='initializeOnly' value='1'/>
+<field name='SFColorRGBAx' type='SFColorRGBA' accessType='initializeOnly' value='1'/>
+<field name='SFRotationx' type='SFRotation' accessType='initializeOnly' value='1'/>
+<field name='SFBool' type='SFBool' accessType='initializeOnly' value=''/>
+<field name='SFInt32' type='SFInt32' accessType='initializeOnly' value=''/>
+<field name='SFFloat' type='SFFloat' accessType='initializeOnly' value=''/>
+<field name='SFDouble' type='SFDouble' accessType='initializeOnly' value=''/>
+<field name='SFTime' type='SFTime' accessType='initializeOnly' value=''/>
+<field name='SFString' type='SFString' accessType='initializeOnly' value=''/>
+<field name='MFVec3f' type='MFVec3f' accessType='initializeOnly' value=''/>
+<field name='MFString' type='MFString' accessType='initializeOnly' value=''/>
+<field name='MFBool' type='MFBool' accessType='initializeOnly' value=''/>
+<field name='MFVec2f' type='MFVec2f' accessType='initializeOnly' value='1 2 3'/>
+<field name='MFVec2d' type='MFVec2d' accessType='initializeOnly' value='1 2 3'/>
+<field name='MFVec3d' type='MFVec3d' accessType='initializeOnly' value='1 2 3 4'/>
+<field name='MFVec4f' type='MFVec4f' accessType='initializeOnly' value='1 2 3 4 5'/>
+<field name='MFVec4d' type='MFVec4d' accessType='initializeOnly' value='1 2 3 4 5'/>
+<field name='MFColor' type='MFColor' accessType='initializeOnly' value='1 0 0 1'/>
+<field name='MFColorRGBA' type='MFColorRGBA' accessType='initializeOnly' value='1 0 0 1 1'/>
+<field name='MFRotation' type='MFRotation' accessType='initializeOnly' value='0 0 1 2 0'/>
+<field name='MFMatrix3f' type='MFMatrix3f' accessType='initializeOnly' value='1 2 3 4 5 6 7 8 9 10'/>
+<field name='MFMatrix4d' type='MFMatrix4d' accessType='initializeOnly' value='1 2 3'/>
+<field name='MFImage' type='MFImage' accessType='initializeOnly' value='1 1 1 5 2 2'/>
+</Script>
+</Scene></X3D>
+--- warnings
+Value: field.SFVec2f1="1": expected 2 values, got 1
+Value: field.SFVec2d1="1": expected 2 values, got 1
+Value: field.SFVec3f1="1 2": expected 3 values, got 2
+Value: field.SFVec3d1="1 2": expected 3 values, got 2
+Value: field.SFVec4f1="1 2 3": expected 4 values, got 3
+Value: field.SFVec4d1="1 2 3": expected 4 values, got 3
+Value: field.SFColor1="1 2": expected 3 values, got 2
+Value: field.SFColorRGBA1="1 2 3": expected 4 values, got 3
+Value: field.SFRotation1="1 2 3": expected 4 values, got 3
+Value: field.SFMatrix3f1="1 2 3 4 5 6 7 8": expected 9 values, got 8
+Value: field.SFMatrix3d1="1 2 3 4 5 6 7 8": expected 9 values, got 8
+Value: field.SFMatrix4f1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15
+Value: field.SFMatrix4d1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15
+Value: field.SFVec2f2="": expected 2 values, got 0
+Value: field.SFVec2d2="": expected 2 values, got 0
+Value: field.SFVec3f2="1": expected 3 values, got 1
+Value: field.SFVec3d2="1": expected 3 values, got 1
+Value: field.SFVec4f2="1 2": expected 4 values, got 2
+Value: field.SFVec4d2="1 2": expected 4 values, got 2
+Value: field.SFColor2="1": expected 3 values, got 1
+Value: field.SFColorRGBA2="1 2": expected 4 values, got 2
+Value: field.SFRotation2="1 2": expected 4 values, got 2
+Value: field.SFMatrix3f2="1 2 3 4 5 6 7": expected 9 values, got 7
+Value: field.SFMatrix3d2="1 2 3 4 5 6 7": expected 9 values, got 7
+Value: field.SFMatrix4f2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14
+Value: field.SFMatrix4d2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14
+Value: field.SFVec2f0="": expected 2 values, got 0
+Value: field.SFVec2d0="": expected 2 values, got 0
+Value: field.SFVec3f0="": expected 3 values, got 0
+Value: field.SFVec3d0="": expected 3 values, got 0
+Value: field.SFVec4f0="": expected 4 values, got 0
+Value: field.SFVec4d0="": expected 4 values, got 0
+Value: field.SFColor0="": expected 3 values, got 0
+Value: field.SFColorRGBA0="": expected 4 values, got 0
+Value: field.SFRotation0="": expected 4 values, got 0
+Value: field.SFMatrix3f0="": expected 9 values, got 0
+Value: field.SFMatrix3d0="": expected 9 values, got 0
+Value: field.SFMatrix4f0="": expected 16 values, got 0
+Value: field.SFMatrix4d0="": expected 16 values, got 0
+Value: field.SFVec4fx="1": expected 4 values, got 1
+Value: field.SFVec4dx="1": expected 4 values, got 1
+Value: field.SFColorRGBAx="1": expected 4 values, got 1
+Value: field.SFRotationx="1": expected 4 values, got 1
+Value: field.SFBool="": expected 1 value, got 0
+Value: field.SFInt32="": expected 1 value, got 0
+Value: field.SFFloat="": expected 1 value, got 0
+Value: field.SFDouble="": expected 1 value, got 0
+Value: field.SFTime="": expected 1 value, got 0
+Value: field.MFVec2f="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped
+Value: field.MFVec2d="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped
+Value: field.MFVec3d="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped
+Value: field.MFVec4f="1 2 3 4 5": 5 values is not a multiple of 4; the trailing 1 value is dropped
+Value: field.MFVec4d="1 2 3 4 5": 5 values is not a multiple of 4; the trailing 1 value is dropped
+Value: field.MFColor="1 0 0 1": 4 values is not a multiple of 3; the trailing 1 value is dropped
+Value: field.MFColorRGBA="1 0 0 1 1": 5 values is not a multiple of 4; the trailing 1 value is dropped
+Value: field.MFRotation="0 0 1 2 0": 5 values is not a multiple of 4; the trailing 1 value is dropped
+Value: field.MFMatrix3f="1 2 3 4 5 6 7 8 9 10": 10 values is not a multiple of 9; the trailing 1 value is dropped
+Value: field.MFMatrix4d="1 2 3": 3 values is not a multiple of 16; the trailing 3 values are dropped
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script>
+      <field name="SFVec2f1" type="SFVec2f" accessType="initializeOnly" value="1 0"/>
+      <field name="SFVec2d1" type="SFVec2d" accessType="initializeOnly" value="1 0"/>
+      <field name="SFVec3f1" type="SFVec3f" accessType="initializeOnly" value="1 2 0"/>
+      <field name="SFVec3d1" type="SFVec3d" accessType="initializeOnly" value="1 2 0"/>
+      <field name="SFVec4f1" type="SFVec4f" accessType="initializeOnly" value="1 2 3 0"/>
+      <field name="SFVec4d1" type="SFVec4d" accessType="initializeOnly" value="1 2 3 0"/>
+      <field name="SFColor1" type="SFColor" accessType="initializeOnly" value="1 2 0"/>
+      <field name="SFColorRGBA1" type="SFColorRGBA" accessType="initializeOnly" value="1 2 3 0"/>
+      <field name="SFRotation1" type="SFRotation" accessType="initializeOnly" value="1 2 3 0"/>
+      <field name="SFMatrix3f1" type="SFMatrix3f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 0"/>
+      <field name="SFMatrix3d1" type="SFMatrix3d" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 0"/>
+      <field name="SFMatrix4f1" type="SFMatrix4f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 0"/>
+      <field name="SFMatrix4d1" type="SFMatrix4d" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 0"/>
+      <field name="SFImage1" type="SFImage" accessType="initializeOnly" value="1 2 0"/>
+      <field name="SFVec2f2" type="SFVec2f" accessType="initializeOnly" value="0 0"/>
+      <field name="SFVec2d2" type="SFVec2d" accessType="initializeOnly" value="0 0"/>
+      <field name="SFVec3f2" type="SFVec3f" accessType="initializeOnly" value="1 0 0"/>
+      <field name="SFVec3d2" type="SFVec3d" accessType="initializeOnly" value="1 0 0"/>
+      <field name="SFVec4f2" type="SFVec4f" accessType="initializeOnly" value="1 2 0 0"/>
+      <field name="SFVec4d2" type="SFVec4d" accessType="initializeOnly" value="1 2 0 0"/>
+      <field name="SFColor2" type="SFColor" accessType="initializeOnly" value="1 0 0"/>
+      <field name="SFColorRGBA2" type="SFColorRGBA" accessType="initializeOnly" value="1 2 0 0"/>
+      <field name="SFRotation2" type="SFRotation" accessType="initializeOnly" value="1 2 1 0"/>
+      <field name="SFMatrix3f2" type="SFMatrix3f" accessType="initializeOnly" value="1 2 3 4 5 6 7 0 0"/>
+      <field name="SFMatrix3d2" type="SFMatrix3d" accessType="initializeOnly" value="1 2 3 4 5 6 7 0 0"/>
+      <field name="SFMatrix4f2" type="SFMatrix4f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 0 0"/>
+      <field name="SFMatrix4d2" type="SFMatrix4d" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 0 0"/>
+      <field name="SFImage2" type="SFImage" accessType="initializeOnly" value="1 0 0"/>
+      <field name="SFVec2f0" type="SFVec2f" accessType="initializeOnly" value="0 0"/>
+      <field name="SFVec2d0" type="SFVec2d" accessType="initializeOnly" value="0 0"/>
+      <field name="SFVec3f0" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+      <field name="SFVec3d0" type="SFVec3d" accessType="initializeOnly" value="0 0 0"/>
+      <field name="SFVec4f0" type="SFVec4f" accessType="initializeOnly" value="0 0 0 0"/>
+      <field name="SFVec4d0" type="SFVec4d" accessType="initializeOnly" value="0 0 0 0"/>
+      <field name="SFColor0" type="SFColor" accessType="initializeOnly" value="0 0 0"/>
+      <field name="SFColorRGBA0" type="SFColorRGBA" accessType="initializeOnly" value="0 0 0 0"/>
+      <field name="SFRotation0" type="SFRotation" accessType="initializeOnly" value="0 0 1 0"/>
+      <field name="SFMatrix3f0" type="SFMatrix3f" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0"/>
+      <field name="SFMatrix3d0" type="SFMatrix3d" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0"/>
+      <field name="SFMatrix4f0" type="SFMatrix4f" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
+      <field name="SFMatrix4d0" type="SFMatrix4d" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
+      <field name="SFImage0" type="SFImage" accessType="initializeOnly" value="0 0 0"/>
+      <field name="SFVec4fx" type="SFVec4f" accessType="initializeOnly" value="1 0 0 0"/>
+      <field name="SFVec4dx" type="SFVec4d" accessType="initializeOnly" value="1 0 0 0"/>
+      <field name="SFColorRGBAx" type="SFColorRGBA" accessType="initializeOnly" value="1 0 0 0"/>
+      <field name="SFRotationx" type="SFRotation" accessType="initializeOnly" value="1 0 1 0"/>
+      <field name="SFBool" type="SFBool" accessType="initializeOnly" value="false"/>
+      <field name="SFInt32" type="SFInt32" accessType="initializeOnly" value="0"/>
+      <field name="SFFloat" type="SFFloat" accessType="initializeOnly" value="0"/>
+      <field name="SFDouble" type="SFDouble" accessType="initializeOnly" value="0"/>
+      <field name="SFTime" type="SFTime" accessType="initializeOnly" value="0"/>
+      <field name="SFString" type="SFString" accessType="initializeOnly" value=""/>
+      <field name="MFVec3f" type="MFVec3f" accessType="initializeOnly" value=""/>
+      <field name="MFString" type="MFString" accessType="initializeOnly" value=""/>
+      <field name="MFBool" type="MFBool" accessType="initializeOnly" value=""/>
+      <field name="MFVec2f" type="MFVec2f" accessType="initializeOnly" value="1 2"/>
+      <field name="MFVec2d" type="MFVec2d" accessType="initializeOnly" value="1 2"/>
+      <field name="MFVec3d" type="MFVec3d" accessType="initializeOnly" value="1 2 3"/>
+      <field name="MFVec4f" type="MFVec4f" accessType="initializeOnly" value="1 2 3 4"/>
+      <field name="MFVec4d" type="MFVec4d" accessType="initializeOnly" value="1 2 3 4"/>
+      <field name="MFColor" type="MFColor" accessType="initializeOnly" value="1 0 0"/>
+      <field name="MFColorRGBA" type="MFColorRGBA" accessType="initializeOnly" value="1 0 0 1"/>
+      <field name="MFRotation" type="MFRotation" accessType="initializeOnly" value="0 0 1 2"/>
+      <field name="MFMatrix3f" type="MFMatrix3f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9"/>
+      <field name="MFMatrix4d" type="MFMatrix4d" accessType="initializeOnly" value=""/>
+      <field name="MFImage" type="MFImage" accessType="initializeOnly" value="1 1 1 5 2 2 0"/>
+    </Script>
+  </Scene>
+</X3D>
+=== prototypes named like nodes
+<X3D version='4.0' profile='Immersive'><Scene>
+<ProtoDeclare name='Box'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+<ExternProtoDeclare name='Sphere' url='"a.x3d"'/>
+<ProtoDeclare name='P'><ProtoInterface><field name='k' type='SFNode' accessType='inputOutput'><Group><ProtoInstance name='Box' DEF='D'/></Group></field></ProtoInterface>
+<ProtoBody><Group><ProtoDeclare name='Cone'><ProtoBody><Shape/></ProtoBody></ProtoDeclare><ProtoInstance name='Cone'/><ProtoInstance name='Q'/></Group>
+<ExternProtoDeclare name='Text' url='"b.x3d"'/><ProtoDeclare name='Q'><ProtoBody><Shape/></ProtoBody></ProtoDeclare></ProtoBody></ProtoDeclare>
+<ProtoInstance name='Box'/><ProtoInstance name='Sphere'/><Group><ProtoInstance name='Box' containerField='children'/></Group>
+<ProtoInstance name='P'><fieldValue name='k'><ProtoInstance name='Box'/></fieldValue></ProtoInstance>
+</Scene></X3D>
+--- prototypes
+Q: no completed declaration in scope
+Box: PROTO 'Box' shadows a built-in node type; declaration ignored
+Sphere: EXTERNPROTO 'Sphere' shadows a built-in node type; declaration ignored
+Text: EXTERNPROTO 'Text' shadows a built-in node type; declaration ignored
+Cone: PROTO 'Cone' shadows a built-in node type; declaration ignored
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="k" type="SFNode" accessType="inputOutput">
+          <Group>
+            <ProtoInstance name="Box" DEF="D" containerField="children"/>
+          </Group>
+        </field>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group>
+          <ProtoInstance name="Cone" containerField="children"/>
+          <ProtoInstance name="Q" containerField="children"/>
+        </Group>
+        <ProtoDeclare name="Q">
+          <ProtoBody>
+            <Shape/>
+          </ProtoBody>
+        </ProtoDeclare>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Box/>
+    <Sphere/>
+    <Group>
+      <Box containerField="children"/>
+    </Group>
+    <ProtoInstance name="P">
+      <fieldValue name="k">
+        <ProtoInstance name="Box"/>
+      </fieldValue>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== names outside ASCII
+<X3D version='4.0' profile='Immersive'><Scene>
+<Script>
+<field name='é' type='SFInt32' accessType='initializeOnly' value='0'/>
+<field name='aé' type='SFInt32' accessType='initializeOnly' value='1'/>
+<field name='日本' type='SFInt32' accessType='initializeOnly' value='2'/>
+<field name='a·b' type='SFInt32' accessType='initializeOnly' value='3'/>
+<field name='·a' type='SFInt32' accessType='initializeOnly' value='4'/>
+<field name='a-b' type='SFInt32' accessType='initializeOnly' value='5'/>
+<field name='-a' type='SFInt32' accessType='initializeOnly' value='6'/>
+<field name='a.b' type='SFInt32' accessType='initializeOnly' value='7'/>
+<field name='.a' type='SFInt32' accessType='initializeOnly' value='8'/>
+<field name='1a' type='SFInt32' accessType='initializeOnly' value='9'/>
+<field name='a1' type='SFInt32' accessType='initializeOnly' value='10'/>
+<field name='_a' type='SFInt32' accessType='initializeOnly' value='11'/>
+<field name='a b' type='SFInt32' accessType='initializeOnly' value='12'/>
+<field name='a:b' type='SFInt32' accessType='initializeOnly' value='13'/>
+<field name='×' type='SFInt32' accessType='initializeOnly' value='14'/>
+<field name='÷a' type='SFInt32' accessType='initializeOnly' value='15'/>
+<field name='a×' type='SFInt32' accessType='initializeOnly' value='16'/>
+<field name='Ͱ' type='SFInt32' accessType='initializeOnly' value='17'/>
+<field name=';' type='SFInt32' accessType='initializeOnly' value='18'/>
+<field name='⁰' type='SFInt32' accessType='initializeOnly' value='19'/>
+<field name='‌' type='SFInt32' accessType='initializeOnly' value='20'/>
+<field name='‿' type='SFInt32' accessType='initializeOnly' value='21'/>
+<field name='a‿' type='SFInt32' accessType='initializeOnly' value='22'/>
+<field name='̀' type='SFInt32' accessType='initializeOnly' value='23'/>
+<field name='à' type='SFInt32' accessType='initializeOnly' value='24'/>
+<field name='、' type='SFInt32' accessType='initializeOnly' value='25'/>
+<field name='豈' type='SFInt32' accessType='initializeOnly' value='26'/>
+<field name='�' type='SFInt32' accessType='initializeOnly' value='27'/>
+<field name='𐀀' type='SFInt32' accessType='initializeOnly' value='28'/>
+<field name='' type='SFInt32' accessType='initializeOnly' value='29'/>
+</Script>
+</Scene></X3D>
+--- warnings
+Syntax: Script interface field 'a b' is not a valid identifier
+Syntax: Script interface field '×' is not a valid identifier
+Syntax: Script interface field '÷a' is not a valid identifier
+Syntax: Script interface field 'a×' is not a valid identifier
+Syntax: Script interface field ';' is not a valid identifier
+Syntax: Script interface field '' is not a valid identifier
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script>
+      <field name="é" type="SFInt32" accessType="initializeOnly" value="0"/>
+      <field name="aé" type="SFInt32" accessType="initializeOnly" value="1"/>
+      <field name="日本" type="SFInt32" accessType="initializeOnly" value="2"/>
+      <field name="a·b" type="SFInt32" accessType="initializeOnly" value="3"/>
+      <field name="·a" type="SFInt32" accessType="initializeOnly" value="4"/>
+      <field name="a-b" type="SFInt32" accessType="initializeOnly" value="5"/>
+      <field name="-a" type="SFInt32" accessType="initializeOnly" value="6"/>
+      <field name="a.b" type="SFInt32" accessType="initializeOnly" value="7"/>
+      <field name=".a" type="SFInt32" accessType="initializeOnly" value="8"/>
+      <field name="1a" type="SFInt32" accessType="initializeOnly" value="9"/>
+      <field name="a1" type="SFInt32" accessType="initializeOnly" value="10"/>
+      <field name="_a" type="SFInt32" accessType="initializeOnly" value="11"/>
+      <field name="a:b" type="SFInt32" accessType="initializeOnly" value="13"/>
+      <field name="Ͱ" type="SFInt32" accessType="initializeOnly" value="17"/>
+      <field name="⁰" type="SFInt32" accessType="initializeOnly" value="19"/>
+      <field name="‌" type="SFInt32" accessType="initializeOnly" value="20"/>
+      <field name="‿" type="SFInt32" accessType="initializeOnly" value="21"/>
+      <field name="a‿" type="SFInt32" accessType="initializeOnly" value="22"/>
+      <field name="̀" type="SFInt32" accessType="initializeOnly" value="23"/>
+      <field name="à" type="SFInt32" accessType="initializeOnly" value="24"/>
+      <field name="、" type="SFInt32" accessType="initializeOnly" value="25"/>
+      <field name="豈" type="SFInt32" accessType="initializeOnly" value="26"/>
+      <field name="�" type="SFInt32" accessType="initializeOnly" value="27"/>
+      <field name="𐀀" type="SFInt32" accessType="initializeOnly" value="28"/>
+    </Script>
+  </Scene>
+</X3D>
+=== three-dimensional images
+<X3D version='4.0' profile='Immersive'><Scene>
+<Shape><Appearance><PixelTexture3D image='1 2 1 2 10 0x20'/></Appearance></Shape>
+<Shape><Appearance><PixelTexture3D image='1 2 1'/></Appearance></Shape>
+<Shape><Appearance><PixelTexture3D image='1 2 1 2 10 20 30'/></Appearance></Shape>
+<Shape><Appearance><PixelTexture3D image='1 2 1 2 10'/></Appearance></Shape>
+<Shape><Appearance><PixelTexture3D image='9 2 1 2 10 20'/></Appearance></Shape>
+<Shape><Appearance><PixelTexture3D image='4 1 1 1 0xFF00FF80'/></Appearance></Shape>
+<Shape><Appearance><PixelTexture3D image=''/></Appearance></Shape>
+</Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="1 2 1 2 10 32" containerField="texture"/>
+      </Appearance>
+    </Shape>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="1 2 1" containerField="texture"/>
+      </Appearance>
+    </Shape>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="1 2 1 2 10 20 30" containerField="texture"/>
+      </Appearance>
+    </Shape>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="1 2 1 2 10" containerField="texture"/>
+      </Appearance>
+    </Shape>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="9 2 1 2 10 20" containerField="texture"/>
+      </Appearance>
+    </Shape>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="4 1 1 1 -16711808" containerField="texture"/>
+      </Appearance>
+    </Shape>
+    <Shape>
+      <Appearance containerField="appearance">
+        <PixelTexture3D image="" containerField="texture"/>
+      </Appearance>
     </Shape>
   </Scene>
 </X3D>

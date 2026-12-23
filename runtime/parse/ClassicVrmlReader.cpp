@@ -1136,7 +1136,7 @@ ClassicVrmlReader::parseInterface(
         field.value = std::any(tok.next().text);
       } else {
         std::string wire = build::collectFieldValue(tok, field.type);
-        field.value = parseValue(field.type, wire);
+        field.value = parseCheckedValue("field", field.name, field.type, wire);
       }
     }
     out.push_back(std::move(field));
@@ -1276,10 +1276,10 @@ void ClassicVrmlReader::consumeInterfaceDeclaration(
       tok.next();
     } else {
       // Gather the value tokens and box them so the author field carries a
-      // real default (parseValue produces the boxed C++ field type).
+      // real default (parseCheckedValue produces the boxed C++ field type).
       std::string wire = build::collectFieldValue(tok, type);
       if (captureAuthor)
-        initialValue = parseValue(type, wire);
+        initialValue = parseCheckedValue("field", fieldName, type, wire);
     }
   }
   if (captureAuthor)
