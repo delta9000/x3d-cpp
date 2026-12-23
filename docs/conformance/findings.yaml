@@ -8533,3 +8533,106 @@
     them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
+
+- id: NAV-COLLISION-ROUNDING
+  nodes: [NavigationInfo, Collision]
+  component: Navigation
+  clause: "23.4.2, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "WALK and FLY passed through a wall after resting against it."
+  note: >-
+    The stopped eye could round to just inside the avatar's clearance, and a sweep that starts past a
+    surface does not meet it. Of 3,000 random walls up to 3 km from the origin, FLY passed 95 and WALK
+    46 with the default avatar. Travel now stops short of the contact by the rounding of the
+    coordinates, and a blocked eye is not written back. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-TRANSITION-MOVING-VIEWPOINT
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "A viewpoint that moved during its transition was missed by the distance it moved."
+  note: >-
+    The transition aimed at the pose of the bind and stored the difference as a user offset for good.
+    Head motion during a transition went into that offset too. The target now follows the viewpoint, and
+    the head pose composes on top. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-LAYER-SWITCH-VIEW
+  nodes: [LayerSet, Layer, LayoutLayer, Viewpoint]
+  component: Layering
+  clause: "35.2.3, 35.4.2"
+  severity: major
+  status: fixed
+  summary: "Changing activeLayer moved the view across layers and dropped the user offset."
+  note: >-
+    The bind rules watched the active layer's viewpoint only, so a switch looked like a bind and a bind
+    in an inactive layer went unseen. Each layer now has its own bind state and transition. Clause
+    35.4.2 gives activeLayer the choice of the navigated layer and no bind. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-REBIND-ONE-TIMESTAMP
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "7.2.2, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: "A viewpoint unbound and bound again in one timestamp kept the user offset."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-POLE-VIEWS
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  summary: "A view from straight above rolled in EXAMINE and could walk backwards in WALK."
+  note: >-
+    EXAMINE could not leave the pole by an up or down drag, turned the view a quarter turn, and carried
+    a long drag over the pole. An orientation of 1.5708 lies just past vertical, where the view
+    direction's heading is reversed. The heading there now comes from the camera's right axis, and
+    elevation stops short of the poles. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-LOOKAT-UP-AND-ORTHO
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4, 23.4.5"
+  severity: minor
+  status: fixed
+  summary: "LOOKAT used the world up direction, and did not fit an object in an OrthoViewpoint."
+  note: >-
+    Up is +Y of the viewpoint's coordinate system. An orthographic view does not change with distance,
+    so LOOKAT writes fieldOfView as viewAll does. It read the extents as an angle before, which
+    aborted a debug build. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-FALL-SPEED-CARRIED
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: minor
+  status: fixed
+  summary: "A viewpoint bound during a WALK fall went on falling at the old speed."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: VISIBILITY-ORTHO-EXTENTS
+  nodes: [VisibilitySensor, OrthoViewpoint]
+  component: EnvironmentalSensor
+  clause: "22.4.3, 23.4.5"
+  severity: major
+  status: fixed
+  summary: "VisibilitySensor tested a perspective frustum while an OrthoViewpoint was bound."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: LAYOUT-VISIBILITY-HINT
+  nodes: [Layout, LayoutGroup, LayoutLayer, ScreenFontStyle, Viewpoint, NavigationInfo]
+  component: Layout
+  clause: "36.4.1, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: "The visibility-limit hint of an item under a Layout went stale after a Layout edit or a surface size change."
+  note: >-
+    Test: runtime/extract/tests/scene_extractor_visibility_delta_test.cpp.

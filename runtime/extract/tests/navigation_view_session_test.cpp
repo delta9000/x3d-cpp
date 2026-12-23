@@ -1,0 +1,304 @@
+// Navigation and viewpoint binds in a session: views at the poles, moving
+// viewpoints, layers, orthographic cameras and avatar clearance.
+#include <x3d/session.hpp>
+#include "GeometryFields.hpp"
+#include "NavigationSystem.hpp"
+#include "Vec3.hpp"
+#include "doctest/doctest.h"
+
+#include <any>
+#include <cmath>
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace sdk = x3d::sdk;
+namespace vec3 = x3d::runtime::vec3;
+using x3d::core::MFFloat;
+using x3d::core::MFNode;
+using x3d::core::SFBool;
+using x3d::core::SFInt32;
+using x3d::core::SFVec3f;
+
+namespace {
+
+using Session = std::unique_ptr<sdk::RuntimeSession>;
+
+Session open(const std::string &body) {
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  return sdk::RuntimeSession::create(
+      sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>"), options);
+}
+
+template <class T> void send(const Session &s, const char *def, const char *field, T value) {
+  s->context().postEvent(s->scene().resolve(def).get(), field, std::any(std::move(value)));
+}
+
+bool near(const SFVec3f &a, const SFVec3f &b, float tolerance = 1e-3f) {
+  return vec3::length(vec3::sub(a, b)) < tolerance;
+}
+
+SFVec3f eye(const Session &s) { return s->context().cameraWorldPosition(); }
+SFVec3f forward(const Session &s) { return s->context().cameraPose().transformDirection({0, 0, -1}); }
+SFVec3f up(const Session &s) { return s->context().cameraPose().transformDirection({0, 1, 0}); }
+
+// A pointer drag across (dx, dy) of the screen; advances `time`.
+void drag(const Session &s, double &time, float dx, float dy) {
+  auto &ctx = s->context();
+  ctx.setPointerPresent(true);
+  ctx.setPointerScreen(0, 0);
+  ctx.setPointerButton(true);
+  s->tick(time += 0.1);
+  ctx.setPointerScreen(dx, dy);
+  s->tick(time += 0.1);
+  ctx.setPointerButton(false);
+  s->tick(time += 0.1);
+}
+
+void lookat(const Session &s, const SFVec3f &from, double time) {
+  auto &ctx = s->context();
+  ctx.setPointer({from, {0, 0, -1}});
+  ctx.setPointerPresent(true);
+  ctx.setPointerButton(true);
+  s->tick(time);
+}
+
+} // namespace
+
+TEST_SUITE("navigation_view_session") {
+
+TEST_CASE("a transition ends at a viewpoint that moved during it") {
+  // §23.3.1: the transition leads to the bound viewpoint, wherever it is then.
+  const auto s = open(R"(<NavigationInfo type='"NONE"' transitionTime='1'/><Viewpoint/>
+    <Transform DEF='T'><Viewpoint DEF='B' position='10 0 10'/></Transform>)");
+  s->tick(0);
+  send(s, "B", "set_bind", SFBool{true});
+  for (int i = 1; i <= 6; ++i) {
+    send(s, "T", "translation", SFVec3f{static_cast<float>(i), 0, 0});
+    s->tick(i * 0.25);
+    if (i == 3) CHECK(near(eye(s), {6.5f, 0, 10})); // half way to x = 13
+    if (i >= 5) CHECK(near(eye(s), {10.0f + static_cast<float>(i), 0, 10}));
+  }
+}
+
+TEST_CASE("head motion during a transition stays head motion") {
+  const auto s = open(R"(<NavigationInfo type='"NONE"' transitionTime='1'/><Viewpoint/>
+    <Viewpoint DEF='B' position='10 0 10'/>)");
+  s->tick(0);
+  send(s, "B", "set_bind", SFBool{true});
+  for (int i = 1; i <= 5; ++i) {
+    const float head = 0.1f * static_cast<float>(i);
+    s->context().setHeadPose({head, 0, 0}, {0, 0, 1, 0});
+    s->tick(i * 0.25);
+    CHECK(near(eye(s), {2.5f * static_cast<float>(i - 1) + head, 0, 10}));
+  }
+  s->context().setHeadPose({0, 0, 0}, {0, 0, 1, 0});
+  s->tick(2);
+  CHECK(near(eye(s), {10, 0, 10}));
+}
+
+TEST_CASE("a transition outlives the NavigationInfo that timed it") {
+  const auto s = open(R"(<Group DEF='G'><NavigationInfo transitionTime='1'/></Group><Viewpoint/>
+    <Viewpoint DEF='B' position='10 0 10'/>)");
+  s->tick(0);
+  send(s, "B", "set_bind", SFBool{true});
+  s->tick(0.25);
+  send(s, "G", "children", MFNode{});
+  for (const double t : {0.5, 0.75, 1.0, 1.25, 1.5}) s->tick(t);
+  CHECK(near(eye(s), {10, 0, 10}));
+}
+
+TEST_CASE("a viewpoint unbound and bound in one timestamp is bound anew") {
+  // §23.3.1: with retainUserOffsets FALSE a bind drops the user's offset.
+  const auto s = open(R"(<NavigationInfo type='"FLY"' transitionType='"TELEPORT"'/>
+    <Viewpoint position='0 5 10'/><Viewpoint DEF='B' position='0 0 10'/>)");
+  s->tick(0);
+  send(s, "B", "set_bind", SFBool{true});
+  s->tick(1);
+  s->navigation()->setMove(1, 0, 0);
+  s->tick(2);
+  s->navigation()->setMove(0, 0, 0);
+  REQUIRE(near(eye(s), {0, 0, 9}));
+  send(s, "B", "set_bind", SFBool{false});
+  send(s, "B", "set_bind", SFBool{true});
+  s->tick(3);
+  CHECK(near(eye(s), {0, 0, 10}));
+}
+
+TEST_CASE("switching activeLayer keeps each layer's view") {
+  // §35.2.3: every layer has its own bound viewpoint and viewer. No bind
+  // happens, so nothing travels and no offset is dropped.
+  const auto s = open(R"(<LayerSet DEF='L' activeLayer='1' order='1 2'>
+    <Layer><NavigationInfo type='"FLY"'/><Viewpoint position='0 0 10'/></Layer>
+    <Layer><NavigationInfo type='"FLY"'/><Viewpoint position='100 0 10'/></Layer></LayerSet>)");
+  s->tick(0);
+  s->navigation()->setMove(1, 0, 0);
+  s->tick(1);
+  s->navigation()->setMove(0, 0, 0);
+  REQUIRE(near(eye(s), {0, 0, 9}));
+  send(s, "L", "activeLayer", SFInt32{2});
+  for (const double t : {2.0, 2.5, 4.0}) {
+    s->tick(t);
+    CHECK(near(eye(s), {100, 0, 10}));
+  }
+  send(s, "L", "activeLayer", SFInt32{1});
+  for (const double t : {5.0, 5.5, 7.0}) {
+    s->tick(t);
+    CHECK(near(eye(s), {0, 0, 9}));
+  }
+}
+
+TEST_CASE("binds in an inactive layer follow the bind rules") {
+  const auto s = open(R"(<LayerSet DEF='L' activeLayer='1' order='1 2'>
+    <Layer><NavigationInfo type='"FLY"' transitionType='"TELEPORT"'/>
+      <Viewpoint DEF='A' position='0 0 10'/><Viewpoint DEF='A2' position='0 5 10'/></Layer>
+    <Layer><Viewpoint position='100 0 10'/></Layer></LayerSet>)");
+  s->tick(0);
+  s->navigation()->setMove(1, 0, 0);
+  s->tick(1);
+  s->navigation()->setMove(0, 0, 0);
+  send(s, "L", "activeLayer", SFInt32{2});
+  s->tick(2);
+  send(s, "A2", "set_bind", SFBool{true});
+  s->tick(3);
+  send(s, "A", "set_bind", SFBool{true});
+  s->tick(4);
+  const auto *layer = s->context().layerOf(s->scene().resolve("A").get());
+  CHECK(near(s->context().cameraWorldPosition(layer), {0, 0, 10}));
+}
+
+TEST_CASE("EXAMINE leaves a view from straight above and does not cross the pole") {
+  const std::string navigation = R"(<NavigationInfo type='"EXAMINE"'/>)";
+  double t = 0;
+  auto s = open(navigation + "<Viewpoint position='0 10 0' orientation='1 0 0 -1.5707963'/>");
+  s->tick(t);
+  drag(s, t, 0, 0.05f);
+  // 9 degrees down from the pole on the side the view came from, unrolled.
+  CHECK(near(eye(s), {0, 9.877f, 1.564f}, 2e-2f));
+  CHECK(near(up(s), {0, 0.156f, -0.988f}, 2e-2f));
+
+  s = open(navigation + "<Viewpoint position='0 0 10'/>");
+  s->tick(t = 0);
+  drag(s, t, 0, -0.7f);
+  CHECK(near(eye(s), {0, 10, 0}, 2e-2f));
+  CHECK(near(up(s), {0, 0, -1}, 2e-2f)); // not turned over
+}
+
+TEST_CASE("WALK forward from a view just past vertical goes where the top of the view points") {
+  for (const char *angle : {"-1.5707963", "-1.5708"}) {
+    CAPTURE(angle);
+    double t = 0;
+    const auto s = open(std::string(R"(<NavigationInfo type='"WALK"'/><Viewpoint position='0 10 0' orientation='1 0 0 )") +
+                        angle + "'/>");
+    s->tick(0);
+    s->navigation()->setMove(1, 0, 0);
+    s->tick(t = 1);
+    s->navigation()->setMove(0, 0, 0);
+    CHECK(near(eye(s), {0, 10, -1}));
+    drag(s, t, 0.01f, 0);
+    CHECK(up(s).z < -0.99f); // a small drag does not turn the view round
+  }
+}
+
+TEST_CASE("LOOKAT keeps the viewpoint's own up direction") {
+  // §23.3.1: +Y of the viewpoint's coordinate system is up.
+  const auto s = open(R"(<NavigationInfo type='"LOOKAT"' transitionType='"TELEPORT"'/>
+    <Transform rotation='0 0 1 1.5707963'><Viewpoint position='0 0 10'/></Transform>
+    <Transform translation='3 0 0'><Shape><Box/></Shape></Transform>)");
+  s->tick(0);
+  lookat(s, {3, 0, 10}, 1);
+  const auto toBox = vec3::normalize(vec3::sub(SFVec3f{3, 0, 0}, eye(s)));
+  CHECK(near(forward(s), toBox));
+  CHECK(up(s).x < -0.9f);
+  CHECK(std::fabs(up(s).y) < 1e-3f);
+}
+
+TEST_CASE("LOOKAT fits an OrthoViewpoint's fieldOfView to the object") {
+  const auto s = open(R"(<NavigationInfo type='"LOOKAT"' transitionType='"TELEPORT"'/>
+    <OrthoViewpoint DEF='V' fieldOfView='-1 -1 1 1'/>
+    <Transform translation='3 0 0'><Shape><Box size='20 20 20'/></Shape></Transform>)");
+  s->tick(0);
+  lookat(s, {3, 0, 100}, 1);
+  const float radius = 10 * std::sqrt(3.0f);
+  const auto camera = s->context().cameraOf(nullptr);
+  REQUIRE(camera.ortho);
+  CHECK(camera.orthoFieldOfView[0] == doctest::Approx(-radius));
+  CHECK(camera.orthoFieldOfView[3] == doctest::Approx(radius));
+  // The eye stands clear of the box, facing its centre.
+  const auto toBox = vec3::sub(SFVec3f{3, 0, 0}, eye(s));
+  CHECK(vec3::length(toBox) == doctest::Approx(2 * radius));
+  CHECK(near(forward(s), vec3::normalize(toBox)));
+}
+
+TEST_CASE("a bind ends the fall of the previous view") {
+  const auto s = open(R"(<NavigationInfo type='"WALK"' transitionType='"TELEPORT"'/>
+    <Viewpoint position='0 1000 0'/><Viewpoint DEF='B' position='0 900 0'/>
+    <Shape><Box size='1000 1 1000'/></Shape>)");
+  s->tick(0);
+  for (int i = 1; i <= 30; ++i) s->tick(i * 0.1);
+  REQUIRE(eye(s).y < 970);
+  send(s, "B", "set_bind", SFBool{true});
+  s->tick(3.1);
+  s->tick(3.2);
+  CHECK(eye(s).y > 899.5f); // it kept falling at 30 m/s
+}
+
+TEST_CASE("VisibilitySensor uses an OrthoViewpoint's extents") {
+  // Surface 600 x 600: the view spans +-50 both ways.
+  for (const auto &[x, visible] : std::initializer_list<std::pair<const char *, bool>>{
+           {"40", true}, {"60", false}, {"-60", false}}) {
+    CAPTURE(x);
+    const auto s = open(std::string("<OrthoViewpoint fieldOfView='-50 -50 50 50'/><Transform translation='") + x +
+                        " 0 0'><VisibilitySensor DEF='V' size='1 1 1'/></Transform>");
+    s->context().setSurface({600, 600});
+    s->tick(0);
+    s->tick(1);
+    CHECK(x3d::runtime::geombounds::getField<bool>(*s->scene().resolve("V"), "isActive", false) == visible);
+  }
+}
+
+TEST_CASE("an avatar pressed against a wall far from the origin stays in front of it") {
+  // Rounding used to leave the stopped eye a little inside the clearance, and
+  // the next move then started past the surface and went through.
+  for (const char *mode : {"FLY", "WALK"}) {
+    for (const char *radius : {"0.25", "0.01", "0"}) {
+      int through = 0;
+      int dropped = 0;
+      for (int k = 0; k < 40; ++k) {
+        const float yaw = 0.15f * static_cast<float>(k) - 3.0f;
+        const float x = 37.7f * static_cast<float>(k) - 911.3f;
+        const float z = 1234.5f - 61.9f * static_cast<float>(k);
+        const SFVec3f into{-std::sin(yaw), 0, -std::cos(yaw)};
+        const auto number = [](float v) { return std::to_string(v); };
+        const auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"' speed='3' avatarSize='" + radius +
+                            " 1.6 0.75'/><Viewpoint position='" + number(x - 3 * into.x) + " 0 " +
+                            number(z - 3 * into.z) + "' orientation='0 1 0 " + number(yaw) +
+                            "'/><Collision DEF='C'><Transform translation='" + number(x) + " 0 " + number(z) +
+                            "' rotation='0 1 0 " + number(yaw) +
+                            "'><Shape><Box size='4 6 1'/></Shape></Transform></Collision>");
+        auto &ctx = s->context();
+        s->tick(0);
+        s->navigation()->setMove(1, 0, 0);
+        double t = 0;
+        bool touching = false;
+        for (int i = 0; i < 25; ++i) {
+          s->tick(t += 0.05 + 0.013 * ((i * 7 + k) % 11));
+          const bool active = x3d::runtime::geombounds::getField<bool>(*s->scene().resolve("C"), "isActive", false);
+          if (touching && !active) ++dropped;
+          touching = active;
+        }
+        // The face is half a metre in front of the box centre.
+        const float along = vec3::dot(vec3::sub(ctx.cameraWorldPosition(), SFVec3f{x, 0, z}), into);
+        if (along > -0.5f - std::stof(radius) + 0.01f) ++through;
+      }
+      CAPTURE(mode);
+      CAPTURE(radius);
+      CHECK(through == 0);
+      CHECK(dropped == 0);
+    }
+  }
+}
+
+} // TEST_SUITE

@@ -32,6 +32,11 @@ struct AvatarSurfaceHit {
   float distance; ///< Travel at impact, surface separation at rest, or landing correction length.
 };
 
+/// Rounding room around a position in world coordinates: an avatar this close to
+/// its radius touches the surface. Navigation stops twice as far out, so that
+/// the stopped position never rounds onto or through it.
+float avatarTolerance(const SFVec3f &position);
+
 /// The world box the avatar covers on its way.
 Aabb avatarReach(const AvatarSweep &sweep);
 bool avatarMayReach(const AvatarSweep &sweep, const Aabb &worldBounds);

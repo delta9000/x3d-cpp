@@ -656,25 +656,22 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
     visibilityWatch_.valid = false; // moves are not tracked while unlimited
     return false;
   }
-  std::unordered_set<RenderItemId> moved;
-  bool billboardEdited = false;
+  // Billboard and Layout placements also follow the view, the surface size and
+  // plain fields, none of which mark a transform dirty: compare them each time.
+  std::unordered_set<RenderItemId> moved(viewDependentItems_);
   for (const auto [node, flags] : ctx_.dirtyTracker().changes()) {
     if ((flags & (DirtyLocalTransform | DirtyWorldTransform)) ||
         ((flags & DirtyField) && dynamic_cast<const x3d::nodes::GeoOrigin *>(node) != nullptr)) {
       const auto &ids = depsOf(transformDeps_, node);
       moved.insert(ids.begin(), ids.end());
     }
-    billboardEdited = billboardEdited ||
-        ((flags & DirtyField) && dynamic_cast<const x3d::nodes::Billboard *>(node) != nullptr);
   }
-  // Billboard edits can move child origins without ordinary TRS dirtiness.
-  if (billboardEdited) moved.insert(viewDependentItems_.begin(), viewDependentItems_.end());
   auto changed = [&](RenderItemId id) {
     if (!liveIds_.count(id)) return false;
     const auto &rec = items_[id];
     // Static placements reuse their published world matrix on camera-only
-    // ticks. Only changed frames / Billboard paths need recomposition.
-    const Mat4 world = moved.count(id) || viewDependentItems_.count(id)
+    // ticks. Only the frames in `moved` need recomposition.
+    const Mat4 world = moved.count(id)
         ? worldAlongPath(rec.path, cache) : rec.worldTransform;
     return isBeyondVisibilityLimit(world, inputs, rec.path) != rec.beyondVisibilityLimit;
   };
@@ -725,8 +722,6 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
       watch.watch(items_[id].path, worldOfLive(id), id);
   }
   if (!inputsChanged) return false;
-  for (RenderItemId id : viewDependentItems_)
-    if (changed(id)) return stale();
   std::vector<RenderItemId> expired;
   for (auto &layer : watch.layers)
     while (!layer.due.empty() && layer.due.front().first < layer.travel) {

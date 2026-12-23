@@ -508,14 +508,18 @@ public:
   Mat4 viewMatrix() const;
   Mat4 cameraPose() const;
   static Mat4 defaultViewerPose();
+  /// The layer's eye without head tracking or a host pose; the active layer by default.
   Mat4 viewerBasePose() const;
+  Mat4 viewerBasePose(const X3DNode *layer) const;
   Mat4 boundViewpointWorldPose() const;
+  Mat4 boundViewpointWorldPose(const X3DNode *layer) const;
   Mat4 viewpointLocalPose(const X3DNode &vp) const;
   const ViewpointOffset &viewpointOffset(const X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
   /// The viewpoint that navigation moves: the bound one, or else a default one
   /// this layer keeps outside the scene, created by the first call.
   X3DNode *navigationViewpoint();
+  X3DNode *navigationViewpoint(const X3DNode *layer);
   /// Written and read by the bind, navigation and view-dependent systems.
   ViewpointMarks &viewpointMarks();
 

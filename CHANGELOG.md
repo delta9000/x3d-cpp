@@ -106,6 +106,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- WALK and FLY no longer pass through a wall they are pressed against. Rounding
+  could leave the stopped eye inside the avatar's clearance, more often further
+  from the origin, and the next move went through.
+- A viewpoint transition reaches a viewpoint that moves while it runs, and head
+  tracking during the transition no longer stays in the view.
+- Changing `LayerSet.activeLayer` leaves each layer's view where it was. It
+  used to fly from the other layer's view and drop the user's offset. Binds in
+  an inactive layer follow the offset and transition rules.
+- A viewpoint unbound and bound in one timestamp drops the user's offset.
+- EXAMINE can leave a view from straight above or below, without a quarter
+  turn, and a long drag stops at the pole. WALK and dragging no longer reverse
+  when a view is authored just past vertical.
+- LOOKAT keeps the viewpoint's own up direction and fits an OrthoViewpoint's
+  `fieldOfView` to the object.
+- A bind, layer switch or mode change ends the previous view's fall in WALK.
+- VisibilitySensor tests an OrthoViewpoint's extents.
+- `RenderItem::beyondVisibilityLimit` follows Layout edits and surface sizes.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
 - USD composition counts every kind of content it copies. Relationship targets,

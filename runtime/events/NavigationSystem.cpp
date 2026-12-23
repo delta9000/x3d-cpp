@@ -95,6 +95,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   // whose viewAll is TRUE, or setting viewAll TRUE, frames the scene.
   const bool viewAllField = geombounds::getField<bool>(*vp, "viewAll", false);
   if (vp != pivotVp_) {
+    fallSpeed_ = 0.0; // a fall belongs to the view that was falling
     pivotVp_ = vp;
     pivotLayer_ = ctx.activeLayer();
     lookat_.active = false;
@@ -137,9 +138,12 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   }
 
   const Mode mode = effectiveMode(nav);
+  if (mode != lastMode_) fallSpeed_ = 0.0;
   const auto landing = ctx.viewpointMarks().landings();
-  if (!previousEye_.viewpoint || landing != lastLandingRevision_) {
+  if (!previousEye_.viewpoint || previousEye_.layer != ctx.activeLayer() ||
+      landing != lastLandingRevision_) {
     lastLandingRevision_ = landing;
+    fallSpeed_ = 0.0;
     if (mode == Mode::Walk || mode == Mode::Fly)
       adjustBindingDestination(ctx, vp, nav, mode == Mode::Walk);
   }
@@ -305,13 +309,27 @@ SFVec3f NavigationSystem::rotateByQuat(const Quat &q, const SFVec3f &v) {
   return SFVec3f{static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.z)};
 }
 
+// The unit horizontal direction the view faces. Within about half a degree of
+// straight up or down the view direction has no usable heading, and rounding
+// (an authored angle of 1.5708) can even turn it round, so the camera's right
+// axis gives it instead.
+SFVec3f NavigationSystem::levelHeading(const Quat &q) {
+  const SFVec3f f = vec3::normalize(rotateByQuat(q, SFVec3f{0, 0, -1}));
+  if (std::hypot(f.x, f.z) < 0.01f) {
+    const SFVec3f r = rotateByQuat(q, SFVec3f{1, 0, 0});
+    if (std::hypot(r.x, r.z) > 0.01f) return vec3::normalize(SFVec3f{r.z, 0, -r.x});
+  }
+  return vec3::normalize(SFVec3f{f.x, 0, f.z});
+}
+
 // decompose an orientation into yaw (about world up +Y) and
 // pitch (about the yawed camera-local right), such that Rpitch * Ryaw ≈ q.
 // Roll-free by construction: Ryaw is about viewpoint-frame up; Rpitch is
 // about the yawed right (horizontal, no y-component).
 void NavigationSystem::decomposeLookRotation(const Quat &q, float &yaw, float &pitch) {
   SFVec3f f = vec3::normalize(rotateByQuat(q, SFVec3f{0,0,-1})); // camera forward
-  yaw = std::atan2(-f.x, -f.z);                        // angle about world Y
+  const SFVec3f level = levelHeading(q);
+  yaw = std::atan2(-level.x, -level.z);                // angle about world Y
   float fy = f.y;
   if (fy > 1.0f) fy = 1.0f;
   if (fy < -1.0f) fy = -1.0f;
@@ -319,11 +337,16 @@ void NavigationSystem::decomposeLookRotation(const Quat &q, float &yaw, float &p
 }
 
 // Build an orientation (SFRotation, rotation from default -Z look) so that the
-// camera looks along view_dir with +Y up (Gram-Schmidt). §5.3.13.
-SFRotation NavigationSystem::lookRotation(const SFVec3f &viewDir, const SFVec3f &upHint) {
+// camera looks along view_dir with the viewpoint's +Y up (Gram-Schmidt). §5.3.13.
+// Straight up or down any roll fits; keep the current camera's right axis.
+SFRotation NavigationSystem::lookRotation(const SFVec3f &viewDir, const Quat &current) {
   SFVec3f f = vec3::normalize(viewDir);                 // forward = -Z of camera
-  SFVec3f r = vec3::cross(f, upHint);              // f x up = +X
-  if (vec3::length(r) < 1e-5f) r = vec3::cross(f, SFVec3f{1,0,0}); // gimbal fallback
+  SFVec3f r = vec3::cross(f, SFVec3f{0,1,0});      // f x up = +X
+  if (vec3::length(r) < 1e-5f) {
+    r = rotateByQuat(current, SFVec3f{1,0,0});
+    r = vec3::sub(r, vec3::scale(f, vec3::dot(r, f)));
+    if (vec3::length(r) < 1e-5f) r = SFVec3f{1,0,0};
+  }
   r = vec3::normalize(r);
   SFVec3f u = vec3::normalize(vec3::cross(r, f));             // reorthogonalize up
   // Camera basis columns: X=r, Y=u, Z=-f (camera looks down -Z).
@@ -341,20 +364,22 @@ void NavigationSystem::examineOrbit(X3DExecutionContext &ctx, X3DNode *vp, float
   const SFVec3f C = pivot(ctx, vp);
   SFVec3f P = effPos(ctx, vp);
   SFVec3f arm = vec3::sub(P, C);
-  if (vec3::length(arm) < 1e-4f) return; // eye at pivot: singular, skip.
-  const SFVec3f up{0,1,0};
+  const float distance = vec3::length(arm);
+  if (distance < 1e-4f) return; // eye at pivot: singular, skip.
+  const Quat q = quatFromRotation(effOri(ctx, vp));
 
-  Quat Ryaw = axisAngleQuat(up, -dx * kRotScale);
-  SFVec3f right = vec3::normalize(vec3::cross(arm, up));
-  Quat R = Ryaw;
-  // Skip pitch near the pole (arm ~ parallel to up).
-  if (std::fabs(vec3::dot(vec3::normalize(arm), up)) < 0.999f && (dy != 0.0f)) {
-    Quat Rpitch = axisAngleQuat(right, -dy * kRotScale);
-    R = quatMul(Ryaw, Rpitch);
-  }
-  SFVec3f armNew = rotateByQuat(R, arm);
+  // Straight above or below the pivot the arm has no azimuth: the eye is
+  // behind its heading there. Elevation stops short of the poles, as FLY's
+  // pitch does, so a drag never carries the eye over one and flips the view.
+  const SFVec3f unit = vec3::scale(arm, 1.0f / distance);
+  const SFVec3f side = std::hypot(unit.x, unit.z) < 0.01f ? vec3::scale(levelHeading(q), -1.0f) : unit;
+  const float azimuth = std::atan2(side.x, side.z) - dx * kRotScale;
+  const float elevation = std::clamp(std::asin(std::clamp(unit.y, -1.0f, 1.0f)) - dy * kRotScale,
+                                     -kPitchLimit, kPitchLimit);
+  const SFVec3f armNew = vec3::scale(SFVec3f{std::cos(elevation) * std::sin(azimuth), std::sin(elevation),
+                                             std::cos(elevation) * std::cos(azimuth)}, distance);
   SFVec3f Pnew = vec3::add(C, armNew);
-  SFRotation Onew = lookRotation(vec3::sub(C, Pnew), up);
+  SFRotation Onew = lookRotation(vec3::scale(armNew, -1.0f), q);
 
   commitEye(ctx, vp, Pnew, Onew); // accumulate into the offset (not the fields)
 }
@@ -536,7 +561,7 @@ void NavigationSystem::setPointOfRotation(X3DExecutionContext &ctx, X3DNode *vp,
   const SFVec3f toC = vec3::sub(C, P);
   if (vec3::length(toC) < 1e-6f) return;
   commitEye(ctx, vp, vec3::add(P, vec3::scale(toC, kExploreApproach)),
-            lookRotation(toC, SFVec3f{0, 1, 0}));
+            lookRotation(toC, quatFromRotation(effOri(ctx, vp))));
 }
 
 // §23.4.6 viewAll: centerOfRotation becomes the centre of the scene's
@@ -555,7 +580,8 @@ bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
   const SFVec3f size = local.size();
   float radius = 0.5f * std::hypot(size.x, size.y, size.z);
   if (radius < 1e-6f) radius = 1.0f;
-  SFVec3f fwd = rotateByQuat(quatFromRotation(effOri(ctx, vp)), SFVec3f{0, 0, -1});
+  const Quat current = quatFromRotation(effOri(ctx, vp));
+  SFVec3f fwd = rotateByQuat(current, SFVec3f{0, 0, -1});
   // Keep the current heading; aim at the centre from straight overhead only
   // when already looking straight down.
   fwd = vec3::normalize(fwd);
@@ -571,7 +597,7 @@ bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
     distance = radius / std::sin(fov * 0.5f);
   }
   writeCenterOfRotation(ctx, vp, C);
-  const SFRotation orientation = lookRotation(fwd, SFVec3f{0, 1, 0});
+  const SFRotation orientation = lookRotation(fwd, current);
   if (geombounds::getField<bool>(*vp, "viewAll", false) &&
       (vp->nodeTypeName() == "Viewpoint" || vp->nodeTypeName() == "OrthoViewpoint"))
     writeViewpointField(ctx, vp, "orientation", std::any(orientation));
@@ -651,14 +677,16 @@ void NavigationSystem::flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, Navigati
     // pitch does not tilt it.
     const SFVec3f upDir = up;
     if (walk) { // stay on the ground plane: drop the local-up component
-      fwd = vec3::normalize(SFVec3f{fwd.x, 0.0f, fwd.z});
+      fwd = levelHeading(q);
       right = vec3::normalize(SFVec3f{right.x, 0.0f, right.z});
     }
     SFVec3f step = vec3::add(vec3::add(vec3::scale(fwd, f), vec3::scale(right, r)),
                              vec3::scale(upDir, u));
     const SFVec3f target = vec3::add(P, vec3::scale(step, speed));
-    P = resolveMove(ctx, vp, nav, P, target, walk);
-    changed = true;
+    // A blocked eye is not written back: the matrix round trip would creep.
+    const SFVec3f moved = resolveMove(ctx, vp, nav, P, target, walk);
+    changed = changed || !(moved == P);
+    P = moved;
   }
   if (walk && dt > 0.0) changed = followTerrain(ctx, vp, nav, P, dt) || changed;
   if (changed) commitEye(ctx, vp, P, rotationFromQuat(q));
@@ -758,7 +786,8 @@ SFVec3f NavigationSystem::resolveMove(X3DExecutionContext &ctx, X3DNode *vp, Nav
   const SFVec3f from = f.world.transformPoint(fromL);
   const SFVec3f to = f.world.transformPoint(toL);
   const SFVec3f stop = stopAtCollision(ctx, f, a, from, to, walk);
-  return stop == to ? toL : f.world.inverse().transformPoint(stop);
+  if (stop == to) return toL;
+  return stop == from ? fromL : f.world.inverse().transformPoint(stop);
 }
 
 SFVec3f NavigationSystem::stopAtCollision(X3DExecutionContext &ctx, const Frame &f, const Avatar &a,
@@ -768,13 +797,23 @@ SFVec3f NavigationSystem::stopAtCollision(X3DExecutionContext &ctx, const Frame 
   if (!std::isfinite(d)) return from;
   if (d < 1e-7f) return to;
   const SFVec3f dir = vec3::scale(mv, 1.0f / d);
+  // Stop short of the contact by the rounding of these coordinates, measured
+  // across the surface. An eye stopped at the exact distance can round to
+  // either side of it, and the next move then starts beyond the surface.
+  const float gap = 2.0f * std::max(avatarTolerance(from), avatarTolerance(to));
   float allowed = d;
-  for (const auto &volume : avatarVolumes(f, a, from, dir, d, walk)) {
+  for (const auto &volume : avatarVolumes(f, a, from, dir, d + gap, walk)) {
     std::vector<X3DNode *> groups;
     const auto hit = a.radius > 0.0f ? ctx.collideAvatar(volume, &groups)
-                                    : ctx.collide(volume.centerPath, d, &groups);
+                                    : ctx.collide(volume.centerPath, volume.travel, &groups);
     if (!hit.hit) continue;
-    allowed = std::min(allowed, hit.distance);
+    const auto across = a.radius > 0.0f
+        ? vec3::normalizeOrZero(vec3::sub(volume.centerPath.pointAt(hit.distance), hit.point))
+        : hit.normal;
+    const float facing = std::clamp(std::fabs(vec3::dot(dir, across)), 0.01f, 1.0f);
+    const float stop = std::max(0.0f, hit.distance - gap / facing);
+    if (stop >= d) continue;
+    allowed = std::min(allowed, stop);
     touch(groups);
   }
   if (allowed >= d) return to;
@@ -887,13 +926,10 @@ void NavigationSystem::updateRestingContacts(double now, X3DExecutionContext &ct
     auto avatar = avatarOf(nav, frame.scale, geoAvatarFactor_);
     if (avatar.radius > 0.0f) {
       const auto eye = frame.world.transformPoint(effPos(ctx, vp));
-      // World/local round trips can move the stopped eye slightly outward.
-      // Keep an existing contact through that roundoff, without changing
-      // the radius used to stop travel.
-      if (!colliding_.empty()) {
-        const float positionScale = std::max({1.0f, std::abs(eye.x), std::abs(eye.y), std::abs(eye.z)});
-        avatar.radius += 8.0f * std::numeric_limits<float>::epsilon() * positionScale;
-      }
+      // Travel stops just short of the surface (stopAtCollision). Keep an
+      // existing contact across that gap, without changing the radius used to
+      // stop travel.
+      if (!colliding_.empty()) avatar.radius += 4.0f * avatarTolerance(eye);
       for (const auto &volume : avatarVolumes(frame, avatar, eye, {0, 0, 0}, 0.0f, walk)) {
         std::vector<X3DNode *> groups;
         if (ctx.collideAvatar(volume, &groups).hit) touch(groups);
@@ -964,7 +1000,9 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
   }
   dir = vec3::normalize(dir);
 
-  float fov = geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
+  // An OrthoViewpoint's fieldOfView holds extents, fitted below.
+  const bool ortho = vp->nodeTypeName() == "OrthoViewpoint";
+  float fov = ortho ? kPi * 0.25f : geombounds::getField<float>(*vp, "fieldOfView", kPi * 0.25f);
   if (fov <= 0.0f || fov >= kPi) fov = kPi * 0.25f;
   float d = radius / std::tan(fov * 0.5f);
   SFVec3f targetWorld = vec3::sub(center, vec3::scale(dir, d));
@@ -975,8 +1013,7 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
   SFVec3f centerLocal = parentInv.transformPoint(center);
   // Local look dir from the target toward the center, in local frame.
   SFVec3f dirLocal = vec3::normalize(vec3::sub(centerLocal, targetLocal));
-  SFVec3f upLocal = vec3::normalize(parentInv.transformDirection(SFVec3f{0,1,0}));
-  SFRotation targetOri = lookRotation(dirLocal, upLocal);
+  SFRotation targetOri = lookRotation(dirLocal, quatFromRotation(effOri(ctx, vp)));
 
   if (ctx.viewCount() != 0) {
     const auto size = wb.transformed(parentInv).size();
@@ -986,6 +1023,18 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
       const auto offset = rotateByQuat(quatFromRotation(targetOri), {frame->x, frame->y, -frame->z});
       targetLocal = vec3::sub(centerLocal, offset);
     }
+  }
+  // An orthographic view does not grow with distance: stand clear of the object
+  // and fit it with fieldOfView, as viewAll does.
+  lookat_.startExtents.clear();
+  lookat_.endExtents.clear();
+  if (ortho && ctx.viewCount() == 0) {
+    const auto size = wb.transformed(parentInv).size();
+    const float r = std::max(0.5f * std::hypot(size.x, size.y, size.z), 1e-4f);
+    targetLocal = vec3::sub(centerLocal, vec3::scale(dirLocal, 2.0f * r));
+    lookat_.endExtents = {-r, -r, r, r};
+    lookat_.startExtents = geombounds::getField<MFFloat>(*vp, "fieldOfView", MFFloat{});
+    if (lookat_.startExtents.size() != 4) lookat_.startExtents = lookat_.endExtents;
   }
   writeCenterOfRotation(ctx, vp, centerLocal);
 
@@ -1018,6 +1067,12 @@ void NavigationSystem::advanceLookat(double now, X3DExecutionContext &ctx, X3DNo
   SFRotation ori = slerpRotation(lookat_.startOri, lookat_.endOri, t);
 
   commitEye(ctx, vp, pos, ori); // animate the offset, not the authored fields
+  if (!lookat_.endExtents.empty()) {
+    MFFloat extents = lookat_.endExtents;
+    for (std::size_t i = 0; t < 1.0f && i < extents.size(); ++i)
+      extents[i] = lookat_.startExtents[i] + (extents[i] - lookat_.startExtents[i]) * t;
+    writeViewpointField(ctx, vp, "fieldOfView", std::any(std::move(extents)));
+  }
 
   if (t >= 1.0f) {
     lookat_.active = false;
