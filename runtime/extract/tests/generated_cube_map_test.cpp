@@ -146,9 +146,9 @@ TEST_CASE("generatedCubeMaps: an EnvironmentLight draws its cube from its origin
 namespace {
 
 // The definition of generatedCubeMaps(): every active EnvironmentLight in walk
-// order, then every live placement by id, read without any index.
+// order, then every live placement in scene order, read without any index.
 std::vector<extract::GeneratedCubeMapDesc> scannedCubes(RuntimeSession &s,
-                                                        const std::set<extract::RenderItemId> &live) {
+                                                        const std::vector<extract::RenderItemId> &live) {
   std::vector<extract::GeneratedCubeMapDesc> out;
   const auto entry = [&](const TextureRef &r, SFVec3f origin) -> auto & {
     for (auto &d : out)
@@ -308,7 +308,11 @@ struct CubeWorld {
   }
 
   void check() {
-    const auto expected = scannedCubes(*s, live);
+    // scene_extractor_scoped_selection_test compares the order with fresh snapshots.
+    const auto &order = s->extractor().placementOrder();
+    REQUIRE(std::set<extract::RenderItemId>(order.begin(), order.end()) == live);
+    REQUIRE(order.size() == live.size());
+    const auto expected = scannedCubes(*s, order);
     const auto got = s->extractor().generatedCubeMaps();
     REQUIRE(got.size() == expected.size());
     for (std::size_t i = 0; i < got.size(); ++i) {

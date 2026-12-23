@@ -107,11 +107,16 @@ const char *toInt(const JsonValue &v, long long lo, long long hi, long long &out
 template <class S>
 std::optional<Failure> numbers(const JsonValue &json, std::size_t width, bool multi,
                                std::vector<S> &out) {
-  if (!json.isArray()) return Failure{"", "expected an array"};
+  if (!json.isArray())
+    return Failure{"", multi ? "expected one flat array of numbers"
+                             : "expected an array of " + std::to_string(width) + " numbers"};
   const auto n = json.array().size();
+  if (n > 0 && json.array()[0].isArray())
+    return Failure{pointerToken(0), "expected a number; the numbers go in one flat array, not nested arrays"};
   if (multi ? n % width != 0 : n != width)
-    return Failure{"", multi ? "array length must be a multiple of " + std::to_string(width)
-                             : "expected " + std::to_string(width) + " numbers"};
+    return Failure{"", multi ? "expected one flat array whose length is a multiple of " + std::to_string(width) +
+                                   ", not " + std::to_string(n)
+                             : "expected " + std::to_string(width) + " numbers, not " + std::to_string(n)};
   out.resize(n);
   for (std::size_t i = 0; i < n; ++i) {
     const char *why = nullptr;

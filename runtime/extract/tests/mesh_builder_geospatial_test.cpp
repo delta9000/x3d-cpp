@@ -103,7 +103,7 @@ TEST_CASE("GeoElevationGrid UTM spacing advances eastings and northings") {
   setGeoField(grid, "xSpacing", 2.0);
   setGeoField(grid, "zSpacing", 3.0);
   setGeoField(grid, "height", std::vector<double>(4, 0));
-  const auto a = geo::gridCoordinate(*grid, 1, 1, 0);
+  const auto a = geo::GridLattice(*grid, geo::builtinProjection()).coordinate(1, 1, 0);
   CHECK(a.x == 3);
   CHECK(a.y == 500002);
   MeshData mesh = buildLocalMesh(grid.get(), geo::builtinProjection());

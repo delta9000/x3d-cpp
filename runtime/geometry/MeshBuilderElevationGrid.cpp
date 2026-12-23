@@ -178,13 +178,13 @@ bool Builder::buildElevationGrid() {
       // same authored color/normal resolution as ElevationGrid (the
       // shared emitHeightGrid honors colorPerVertex/normalPerVertex).
       const AttrResolvers attrs = buildAttrs(*geom);
+      const geo::GridLattice grid(*geom, projection);
       emitHeightGrid(
           mesh, xd, zd,
           [&](int i, int j) -> SFVec3f {
             const double elev = h[static_cast<std::size_t>(j) * xd + i] * yScale;
             SFVec3f world{};
-            geo::toWorld(*geom, geo::gridCoordinate(*geom, i, j, elev), world,
-                         projection);
+            grid.toWorld(i, j, elev, world);
             return world;
           },
           crease, mesh.ccw, &attrs, true); // §25.3.2: rows advance north (local −Z).
@@ -199,8 +199,7 @@ bool Builder::buildElevationGrid() {
           const int nj = attrs.normalPerVertex ? j : cell / (xd - 1);
           const double elev = h[static_cast<std::size_t>(nj) * xd + ni] * yScale;
           Mat4 frame;
-          if (geo::tangentFrameOf(*geom, geo::gridCoordinate(*geom, ni, nj, elev),
-                                  frame, projection))
+          if (grid.tangentFrame(ni, nj, elev, frame))
             mesh.normals[corner] = frame.transformDirection(mesh.normals[corner]);
         }
       }

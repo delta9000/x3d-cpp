@@ -87,8 +87,8 @@ void VolumePass::draw(const View &viewParams, VolumeItems &volumeItems) {
   // geometry drawn so far (copied once into volumeDepthTex) and blends
   // over the frame without writing depth.
   if (!volumeItems.empty() && volumeProg) {
-    std::sort(volumeItems.begin(), volumeItems.end(),
-              [](const auto &a, const auto &b) { return a.first < b.first; });
+    std::stable_sort(volumeItems.begin(), volumeItems.end(),
+                     [](const auto &a, const auto &b) { return a.first < b.first; });
     setRegion(region);
     glActiveTexture(GL_TEXTURE0 + x3d::poc::VolumeGl::kMaxTextures);
     glBindTexture(GL_TEXTURE_2D, volumeDepthTex);

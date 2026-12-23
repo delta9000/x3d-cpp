@@ -728,8 +728,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       blended.emplace_back(ec.z, id);
     }
   }
-  std::sort(blended.begin(), blended.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
+  std::stable_sort(blended.begin(), blended.end(),
+                   [](const auto &a, const auto &b) { return a.first < b.first; });
 
   auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
     const auto &source = extractor.item(id);

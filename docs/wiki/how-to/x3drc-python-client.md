@@ -2,7 +2,7 @@
 title: Drive a scene from Python
 summary: Use the x3drc Python client to connect, find nodes, read, write and wait for outcomes, watch fields, coalesce rapid writes and handle errors.
 tags: [how-to, x3drc, python, client]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../reference/x3drc-python.md
   - ../reference/x3drc.md

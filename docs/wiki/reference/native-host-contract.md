@@ -155,6 +155,9 @@ placement's set as one immutable, revisioned value; see
   each, with a compiled example.
 - A `fullSnapshot()` replaces the host's placement set. It does not append.
 - Track the live set from deltas. `itemCount()` can include old slots.
+- Draw in `placementOrder()` (`x3d_session_item_order` in C), not in ID order.
+  It decides coplanar surfaces and blended surfaces at one distance, and IDs
+  stop following it once a delta adds a placement.
 
 ## Identity and lifetime
 
