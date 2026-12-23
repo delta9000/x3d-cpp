@@ -2,7 +2,7 @@
 #
 #   x3d_parse_fuzz   parseDocument over every encoding
 #   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
-#   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH importers
+#   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH/splat importers
 #   x3d_ktx2_fuzz    KTX2 texture decoding (needs the Basis Universal backend)
 #   x3d_x3drc_fuzz   X3DRC request handling over a loopback channel (needs X3DRC)
 #

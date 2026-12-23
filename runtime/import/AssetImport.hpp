@@ -1,5 +1,5 @@
 // AssetImport.hpp
-// Mesh import front door: glTF, BVH, OBJ, FBX, USD, ... -> X3D document.
+// Mesh import front door: glTF, BVH, splat captures, OBJ, FBX, USD, ... -> X3D document.
 //
 //   namespace imp = x3d::runtime::importer;
 //   imp::ImportOptions opts;
@@ -7,9 +7,10 @@
 //   imp::ImportResult r = imp::importFile("model.glb", opts);
 //   std::string xml = x3d::codec::XmlWriter{}.writeDocument(r.document);
 //
-// The glTF and BVH backends are always built. Assimp (OBJ, FBX, Collada, PLY,
-// STL, 3DS, ...) and USD (USDA, USDC, USDZ) are optional source-tree backends:
-// link x3d_import_assimp / x3d_import_usd and call addAssimpBackend() /
+// The glTF, BVH and splat (.spz, 3DGS and SuperSplat .ply) backends are always
+// built. Assimp (OBJ, FBX, Collada, PLY, STL, 3DS, ...) and
+// USD (USDA, USDC, USDZ) are optional source-tree backends: link
+// x3d_import_assimp / x3d_import_usd and call addAssimpBackend() /
 // addUsdBackend() on the registry.
 #ifndef X3D_RUNTIME_IMPORT_ASSET_IMPORT_HPP
 #define X3D_RUNTIME_IMPORT_ASSET_IMPORT_HPP
@@ -31,7 +32,7 @@
 namespace x3d::runtime::importer {
 
 struct ImportOptions {
-  /// Backend name ("gltf", "bvh", "assimp", "usd"); empty picks by extension.
+  /// Backend name ("gltf", "bvh", "splats", "assimp", "usd"); empty picks by extension.
   std::string backend;
   /// Where the document will be written. Texture urls are relative to its
   /// directory; empty means the current directory.
@@ -73,7 +74,7 @@ struct ImportResult {
 /// The glTF backend under the name "gltf" (.gltf, .glb).
 void addGltfBackend(BackendRegistry &registry);
 
-/// A registry holding the backends built into the import library (glTF, BVH).
+/// A registry holding the backends built into the import library (glTF, BVH, splats).
 BackendRegistry builtinBackends();
 
 /// Reads `path` with the selected backend, writes its textures and builds the
@@ -94,7 +95,11 @@ ImportResult importGltf(std::span<const std::uint8_t> bytes, const std::string &
                         const x3d::runtime::extract::AssetResolver &assets,
                         const ImportOptions &opts = {});
 
-/// The same, for a scene a caller already built or read.
+/// Imports a Gaussian splat .ply or .spz a host fetched (isSplatBytes tells
+/// them from other files). No import option applies to one.
+ImportResult importSplats(std::span<const std::uint8_t> bytes, const std::string &name);
+
+/// importFile after the backend, for a scene a caller already built or read.
 ImportResult importScene(ImportScene scene, const std::string &modelDir,
                          const ImportOptions &opts = {});
 

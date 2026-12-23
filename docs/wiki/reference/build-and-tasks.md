@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-21
+updated: 2026-12-23
 related: []
 ---
 
@@ -115,7 +115,7 @@ Subsystem pages describe what each backend provides; the
 | `x3d_cpp::authoring_runtime` | Field formatting and codec writers; include path adds the runtime root and `codecs/`, `math/`, `validate/` |
 | `x3d_cpp::runtime` | Parsers and mesh construction, linked to the authoring layer; full runtime include path |
 | `x3d_cpp::authoring` | Interface target for authoring consumers: the authoring include path plus `include/`, without `parse/`, `extract/`, `script/`, `sound/`, `import/`, `dis/`, `physics/` or `scene/` |
-| `x3d_cpp::import` | Model import with the built-in glTF and BVH backends ([Mesh import](subsystems/asset-import.md)) |
+| `x3d_cpp::import` | Model import with the built-in glTF, BVH and splat backends ([Mesh import](subsystems/asset-import.md)) |
 | `x3d_cpp::sdk` | Interface target for the full SDK |
 
 The four implementation libraries are shared by default in a top-level build
@@ -172,7 +172,7 @@ uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds th
 | --- | --- | --- |
 | `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding |
 | `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
-| `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH importers |
+| `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH/splat importers |
 | `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
 
 Corpora persist under `build-fuzz/corpus/<harness>` and start from repository

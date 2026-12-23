@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 2u
+#define X3D_C_API_MINOR 3u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -313,7 +313,7 @@ typedef uint32_t x3d_import_autoplay;
 enum { X3D_AUTOPLAY_FIRST = 0, X3D_AUTOPLAY_ALL = 1, X3D_AUTOPLAY_NONE = 2 };
 typedef struct x3d_import_options {
   uint32_t struct_size;
-  const char *backend;          /* "gltf" or "bvh"; NULL or empty: by file extension. */
+  const char *backend;          /* "gltf", "bvh" or "splats"; NULL or empty: by the file. */
   const char *output_path;      /* Where the document will be written: texture urls are
                                    relative to its directory. NULL: the current directory. */
   const char *assets_root;      /* Textures go to <assets_root>/assets/; NULL: the output directory. */
@@ -324,7 +324,8 @@ typedef struct x3d_import_options {
   int32_t samples_per_interval; /* Linear steps per curve key interval (default 8). */
   double bvh_metres_per_unit;   /* BVH length unit (default 0.01). */
 } x3d_import_options;
-/* A glTF (.gltf, .glb) or BVH model as a document. File import writes the
+/* A glTF (.gltf, .glb) or BVH model or a Gaussian splat capture (.spz, .ply)
+ * as a document. File import writes the
  * model's texture images below the output directory. `warnings` (optional)
  * receives X3D_DIAGNOSTIC_IMPORT warnings for content the backend could not
  * map. ERR_IO when the file cannot be read, ERR_PARSE when no backend reads it. */
@@ -340,6 +341,11 @@ X3D_C_API x3d_status x3d_doc_import_gltf(const uint8_t *data, size_t size, const
                                         const char *base_url, x3d_resource_handler handler,
                                         void *user, const x3d_import_options *options,
                                         x3d_doc **out, x3d_diagnostics **warnings);
+/* A Gaussian splat capture (.spz, or a 3D Gaussian Splatting or SuperSplat
+ * compressed .ply) the host fetched. `name` labels it (may be NULL). Added in
+ * minor 3. */
+X3D_C_API x3d_status x3d_doc_import_splats(const uint8_t *data, size_t size, const char *name,
+                                           x3d_doc **out, x3d_diagnostics **warnings);
 
 typedef struct x3d_view_eye {
   float position[3], up[3]; /* In world coordinates. */

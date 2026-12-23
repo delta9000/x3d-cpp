@@ -24,6 +24,9 @@ TEST_CASE("assimp: registered for its formats, behind cgltf for glTF") {
   CHECK(r.select("m.dae")->name == "assimp");
   CHECK(r.select("m.glb")->name == "gltf");
   CHECK(r.byName("assimp") != nullptr);
+  // A .ply is a mesh unless its header declares Gaussian splats.
+  CHECK(r.select("m.ply")->name == "assimp");
+  CHECK(r.select(std::string(X3D_IMPORT_FIXTURES) + "/splats/degree3.ply")->name == "splats");
 }
 
 TEST_CASE("assimp: an OBJ with its MTL material") {

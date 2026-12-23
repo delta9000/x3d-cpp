@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 2,
+ "minor": 3,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -26,6 +26,7 @@
   "x3d_doc_get_field_text",
   "x3d_doc_import_file",
   "x3d_doc_import_gltf",
+  "x3d_doc_import_splats",
   "x3d_doc_insert",
   "x3d_doc_load_file",
   "x3d_doc_load_memory",

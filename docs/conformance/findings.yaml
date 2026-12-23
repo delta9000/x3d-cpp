@@ -4401,7 +4401,8 @@
     orientations, opacities and the spherical harmonics of every complete
     degree; projectSplats() gives renderers sorted screen-space splats. Bounds,
     pointer picking (pointerEvents) and glTF KHR_gaussian_splatting export and
-    import are wired. The CPU, browser WebGPU and native wgpu renderers blend
+    import are wired, and .spz and splat .ply captures import as the node.
+    The CPU, browser WebGPU and native wgpu renderers blend
     in linear light (ADR-0120). The OpenGL example encodes LIN_REC709_DISPLAY
     colours to sRGB before blending.
 
