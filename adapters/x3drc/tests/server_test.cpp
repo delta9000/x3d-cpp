@@ -165,7 +165,7 @@ TEST_CASE("x3drc stdio: a peer that stops reading a blocking stdout does not han
     return greeted;
   }));
   auto closing = std::async(std::launch::async, [&] { transport.reset(); });
-  const bool finished = closing.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  const bool finished = closing.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
   if (!finished) {
     // Unblock the writer so the test can end, then fail.
     ::fcntl(out[0], F_SETFL, ::fcntl(out[0], F_GETFL) | O_NONBLOCK);
@@ -1013,7 +1013,7 @@ TEST_CASE("x3drc websocket: a peer that stops reading is dropped closeTimeout af
   std::size_t received = 0;
   bool ended = false;
   char buf[65536];
-  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
   while (!ended && std::chrono::steady_clock::now() < end) {
     pollfd p{fd, POLLIN, 0};
     if (::poll(&p, 1, 100) <= 0) continue;

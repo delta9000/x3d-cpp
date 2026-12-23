@@ -276,6 +276,7 @@ TEST_CASE("C API sessions move between threads and isolate last-error strings") 
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.scripts = x3d_test_build().script_engine != nullptr;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   const x3d_node *node = nullptr;
   REQUIRE(x3d_session_find_def(session, "Missing", &node) == X3D_ERR_NOT_FOUND);

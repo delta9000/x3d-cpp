@@ -835,6 +835,7 @@ TEST_CASE(
   options.resource_handler = fetch;
   options.resource_user = &host;
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
@@ -877,6 +878,7 @@ TEST_CASE("C API: validate reports Script syntax errors and the session returns 
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
@@ -951,6 +953,7 @@ TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
   options.resource_handler = fetch;
   options.resource_user = &host;
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   options.browser_handler = onBrowserRequest;
   options.browser_user = &seen;
   options.world_url = "https://example.test/worlds/start.x3d";
@@ -997,6 +1000,7 @@ TEST_CASE("C API: without a browser handler loadURL throws in script code") {
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);

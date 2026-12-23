@@ -95,6 +95,19 @@ profile fixtures by case. Use `ctest --preset ci -L behavior -j4` to include
 all behavior shards. To inspect a single entry, run its command from
 `ctest --preset ci -N -V` with `--list-test-cases` appended.
 
+### Wall-clock limits in tests
+
+A CI machine can stop a process for seconds. A test must pass anyway:
+
+| The limit is there to | Use |
+|---|---|
+| bound work that must finish (a Script call budget, a reply) | tens of seconds: `makePatientEngine()` in `runtime/script/tests/PatientEngine.hpp`, `kPatientScriptBudgetMs` in the C ABI tests |
+| end work that never finishes | a short budget, set only around that call |
+| tell "it ended" from "it hung" | 30 s |
+
+A Script's default call budget is 2 s of wall-clock time, so a test that keeps
+it fails on a machine that stalls longer than that.
+
 ### GCC build
 
 The `cpp` job configures `ci-backends` and builds the selected targets together
