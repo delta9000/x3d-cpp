@@ -182,6 +182,52 @@ TEST_CASE("quickjs backend: ES2015 Date subclassing") {
   fix.ctx.authorFields().erase(fix.script);
 }
 
+TEST_CASE("quickjs backend: tuple values have their own components and prototype") {
+  Fixture fix;
+  QuickJsBackend backend;
+  fix.ctx.authorFields().addAuthorField(
+      fix.script, AuthorFieldDecl{"seen", X3DFieldType::MFString, AccessType::OutputOnly, {}});
+  const ScriptHandle h = loadSource(backend, fix, R"JS(
+    function show(v, type) {
+      var e = v[1];
+      seen[seen.length] = [e instanceof type, Object.keys(e).map(k => k + e[k])].join();
+    }
+    function vec2(v) { show(v, SFVec2f); }
+    function vec4(v) { show(v, SFVec4d); }
+    function color(v) { show(v, SFColor); }
+    function rgba(v) { show(v, SFColorRGBA); }
+    function turn(v) { show(v, SFRotation); }
+    function trap() {
+      Object.defineProperty(Object.prototype, 'angle', {
+        configurable: true,
+        set: function (a) {
+          Object.defineProperty(this, 'angle', {value: a + 10, enumerable: true});
+        }
+      });
+    }
+  )JS");
+  REQUIRE(h != kInvalidScriptHandle);
+  backend.initialize(h);
+  const MFRotation turns{{0, 0, 1, 0}, {0, 1, 0, 2}};
+  backend.invoke(h, "vec2", MFVec2f{{0, 0}, {1, 2}}, X3DFieldType::MFVec2f, 1.0);
+  backend.invoke(h, "vec4", MFVec4d{{0, 0, 0, 1}, {1, 2, 3, 4}}, X3DFieldType::MFVec4d, 1.0);
+  backend.invoke(h, "color", MFColor{{0, 0, 0}, {0, 1, 0.5f}}, X3DFieldType::MFColor, 1.0);
+  backend.invoke(h, "rgba", MFColorRGBA{{0, 0, 0, 0}, {0, 1, 0.5f, 1}}, X3DFieldType::MFColorRGBA, 1.0);
+  backend.invoke(h, "turn", turns, X3DFieldType::MFRotation, 1.0);
+  backend.invoke(h, "trap", true, X3DFieldType::SFBool, 1.0);
+  backend.invoke(h, "turn", turns, X3DFieldType::MFRotation, 1.0);
+  fix.ctx.process();
+  // One cascade keeps the first value of an output; the next one takes the whole list.
+  backend.invoke(h, "turn", turns, X3DFieldType::MFRotation, 2.0);
+  fix.ctx.process();
+  const auto seen = std::any_cast<MFString>(fix.ctx.authorFields().getValue(fix.script, "seen"));
+  const MFString expected{"true,x1,y2",          "true,x1,y2,z3,w4",      "true,r0,g1,b0.5",
+                          "true,r0,g1,b0.5,a1",  "true,x0,y1,z0,angle2",  "true,x0,y1,z0,angle12",
+                          "true,x0,y1,z0,angle12"};
+  CHECK(seen == expected);
+  backend.shutdown(h);
+}
+
 TEST_CASE("quickjs backend: MFVec3f preserves vector and array property semantics") {
   Fixture fix;
   QuickJsBackend backend;
