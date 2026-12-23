@@ -233,6 +233,14 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   finishPhase(&TickTimings::transformsMs);
   state_->bounds_.propagate(dirty_, transforms_); // dirtied geometry -> bounds
   finishPhase(&TickTimings::boundsMs);
+  // A write in this tick also marks a node outside the scene, in case it joins.
+  // Nothing keeps one that did not alive for those who read the marks later.
+  if (sceneGraphBuilt_) {
+    std::unordered_set<const X3DNode *> loose;
+    for (const auto *n : dirty_.changedNodes())
+      if (!sceneNodes_.contains(n)) loose.insert(n);
+    dirty_.removeNodes(loose);
+  }
   if (!dirty_.changedNodes().empty()) {
     previousDirtyGeneration_ = lastDirtyGeneration_;
     lastDirtyGeneration_ = tickGeneration_;

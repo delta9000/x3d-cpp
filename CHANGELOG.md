@@ -197,6 +197,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Background edit in a layer that is not active, are drawn at the next delta.
 - Browser WebGPU viewer: `destroy()` no longer throws after a dashed line that
   followed another item.
+- A host system can edit the scene in `attach`, `detach` and `beforeDetach`.
+  Such an edit could leave removed nodes in the scene, leave new ones out, drop
+  a write to a node that was arriving, or attach a node twice, also while an
+  Inline loads or unloads.
+- `delta()` no longer reads freed memory when a node outside the scene is
+  written in a tick and destroyed before the delta.
+- An Inline whose roots share a node through USE attaches that node once in a
+  scene with a PROTO of several body nodes. Systems got two `attach` calls.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.

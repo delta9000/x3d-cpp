@@ -367,7 +367,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         SHARDS
             x3d_extract_tests_spine 2 "untrusted input: a long coincident spine is checked in one pass"
             x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*"
-            x3d_extract_tests_structural_edits 23 "indexes and the feed after random edits*")
+            x3d_extract_tests_structural_edits 23 "indexes and the feed after random edits*"
+            x3d_extract_tests_callback_edits 24 "random edits from the callbacks*")
     add_executable(x3d_placement_ids runtime/extract/tests/placement_ids.cpp)
     target_link_libraries(x3d_placement_ids PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_placement_ids COMMAND "${CMAKE_COMMAND}"
