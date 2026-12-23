@@ -267,6 +267,9 @@ add_test(NAME x3d_poc_spec_clip_fog_pixels_gl
 add_test(NAME x3d_poc_spec_pbr_pixels_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer> --models PhysicallyLitFace --seeds 1 --tolerance 1.52)
+add_test(NAME x3d_poc_spec_environment_pixels_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer> --models EnvironmentLitSquares --seeds 1 --tolerance 1.52)
 add_test(NAME x3d_poc_spec_curved_pixels_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/spec_pixels_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>
@@ -289,4 +292,5 @@ set_tests_properties(
     x3d_poc_spec_transparency_pixels_gl
     x3d_poc_spec_clip_fog_pixels_gl
     x3d_poc_spec_pbr_pixels_gl
+    x3d_poc_spec_environment_pixels_gl
     PROPERTIES LABELS "gl_pixel_models")

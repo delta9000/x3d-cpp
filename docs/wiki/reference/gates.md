@@ -33,8 +33,11 @@ adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the
 placement traversal and scene edges in `runtime/scene/`, the public headers, the
 suite scenes and the pixel models, and `wgpu` for the
-native wgpu host, the WGSL and page modules it embeds, `x3d_cpu_raster` and the
-C ABI. Pushes, schedules and dispatch select every class.
+native wgpu host, the WGSL and page modules it embeds and `x3d_cpu_raster`. The
+C ABI's header and sources select `cpp`, `wasm`, `webgpu` and `wgpu`; its tests
+and Python binding, and the CMake files that only register tests, select `cpp`
+alone. The other build files, and paths that no pattern knows, select every
+class, as do pushes, schedules and dispatch.
 
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
@@ -67,7 +70,7 @@ before merging a risky change.
 | `cpp` | Backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
 | `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), the MP3 decoder on the system libmpg123 (`x3d_mpg123_tests`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, compares the library's reported features with the build options, and drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host. A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
-| `examples-gl-pixels` | The nine full 500-case GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
+| `examples-gl-pixels` | The ten full 500-case GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |
 | `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
 | `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/webgpu.md#suite-gate)) and `mise run web-webgpu` (23 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
@@ -119,6 +122,7 @@ a separate doctest source-file filter for each CTest name.
 | Rule | Why |
 |---|---|
 | Only runs on `main` (push, schedules, dispatch) save caches; pull requests and dispatches on other branches restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Clang builds through ccache pass `-Xclang -fno-pch-timestamp` (`cmake/x3d/dev-tooling.cmake`) | A Clang precompiled header records its headers' modification times, so every fresh checkout missed the cache for each compile that uses one |
 | Before saving, a job drops the ccache entries that no compile used in the last hour (`ccache --evict-older-than 3600s`) | Restored caches kept growing to their size limit with objects of older commits |
 | `prune-caches` ends every run on `main`: `scripts/ci_prune_caches.py` keeps the newest `ccache-*` and `fuzz-corpus-*` entry of each kind and lists what is left with its size | Two merges filled the store and evicted the caches that only the scheduled runs save, so sanitizer, renderer, macOS and compiler matrix builds started cold |
 | `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | ccache requires these settings to reuse objects compiled with a precompiled header |

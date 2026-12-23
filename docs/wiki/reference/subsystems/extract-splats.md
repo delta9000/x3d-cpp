@@ -33,7 +33,7 @@ and writes the glTF extension, and picks splats.
 | `runtime/geometry/MeshBuilderLinesAndPoints.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per GaussianSplats placement |
 | `runtime/geometry/GeometryBounds.cpp` | Bounds: each splat's 3-sigma extent |
-| `runtime/scene/PickSystem.cpp` | Pointer picking against splat ellipsoids |
+| `runtime/scene/PickMesh.cpp` | Pointer picking against splat ellipsoids |
 | `runtime/extract/GltfWriter.cpp` | `KHR_gaussian_splatting` primitives on export |
 | `runtime/import/gltf/CgltfSource.cpp`, `runtime/import/ImportEmit.cpp` | `KHR_gaussian_splatting` primitives on import, as GaussianSplats nodes |
 | `runtime/import/splats/SplatSource.cpp` | `.spz` and `.ply` captures on import |
@@ -186,7 +186,7 @@ exports uncompressed splats.
 | Topic | Behaviour |
 |---|---|
 | Bounds | The union of each splat's axis-aligned 3-sigma box, unless `bboxSize` is authored |
-| Pointer picking | The nearest entry into a splat's one-sigma ellipsoid (Mahalanobis distance 1); splats with zero scale or opacity are not hit. `pointerEvents` FALSE leaves the node out; it is read on every pick. |
+| Pointer picking | The nearest entry into a splat's one-sigma ellipsoid (Mahalanobis distance 1); splats with zero scale or opacity are not hit. From the second pick on, boxes narrow the search ([Lazy pick index](system-pointing.md#lazy-pick-index)). `pointerEvents` FALSE leaves the node out; it is read on every pick. |
 | Collision | Splats do not collide (no surface, as for PointSet) |
 
 ## Example renderers

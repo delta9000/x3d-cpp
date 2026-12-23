@@ -256,7 +256,12 @@ unsafe fn environment_words(
     uint(&mut f, 19, &[(specular != 0) as u32]);
     let coefficients = unsafe { slice(ep, e.diffuse_coefficients.cast::<[f32; 3]>(), 9) };
     for (j, rgb) in coefficients.iter().enumerate() {
-        put(&mut f, ENV_SH + j * 4, rgb);
+        // Irradiance as authored; the shader reads irradiance / pi.
+        put(
+            &mut f,
+            ENV_SH + j * 4,
+            &rgb.map(|x| x * std::f32::consts::FRAC_1_PI),
+        );
     }
     f
 }

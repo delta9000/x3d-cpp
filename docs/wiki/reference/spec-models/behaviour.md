@@ -58,13 +58,16 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `OscillatorSignal` | Built-in and PeriodicWave waveforms, `detune` |
 | `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
 | `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
-| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning |
+| `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
+| `AnalyserSignal` | The four data arrays: window, transform, decibels, smoothing, mono mix, a new `fftSize`, a stopped node |
+| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels |
+| `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move |
+| `HrtfSignal` | The time between the ears, the sharper onset at the nearer ear, the level both settle on |
 
-Four Sound scenes sample the audio graph with the same backend.
+Five Sound scenes sample the audio graph with the same backend.
 They check the focus-based Sound ellipsoid, the three SpatialSound distance
-equations, the recommended one-voice priority algorithm, and a ChannelSelector
-feeding an enabled or disabled AudioDestination. The scenes use mono PCM
-inputs and a ChannelMerger to construct separate channels. They exercise
+equations, the recommended one-voice priority algorithm, a ChannelSelector
+feeding an enabled or disabled AudioDestination, and a panned 5.1 input. They exercise
 basic gain and routing with stationary 8 kHz blocks. See [Scene suite](../scene-suite.md).
 
 ## Statements and name scope
@@ -109,6 +112,7 @@ a remote host would, and compare every PDU the scene sends.
 | `EntityWriter` | The PDUs of an EspduTransform that owns its entity: which, when, and every field |
 | `EntityReader` | The fields and drawn position of a remote entity, with dead reckoning by algorithms 1 to 9 |
 | `EntityArrivals` | The entities a DISEntityManager adds and removes, their models and places |
+| `GeocentricWriter`, `GeocentricReader`, `GeocentricArrivals` | The same with `geoCoords` in a random spatial reference frame (§25.2.3), written while a writer runs, and with managed entities anywhere on the globe |
 | `TransmitterRadio`, `ReceiverRadio`, `SignalRadio` | Both directions of each radio PDU |
 
 ## Volume placement
@@ -169,14 +173,14 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | TouchPrimitive | A face first met from behind; hits within 5% of the axis or on the texture seam; bearings nearly edge-on |
 | GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
 | PrototypeTree | Several outputs with an IS to one interface output; IMPORT in a body |
-| Sound signals | HRTF; Doppler; Analyser data; mixing quad or 5.1 down to mono; compressor `knee`; alias rejection of `oversample` |
+| Sound signals | HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |
 | RenderedCapture | `singleFrame` that disagrees with `update`; `url`, `maxNumberFrames` and saved files; `depthMap` |
 | HAnimSkin | Normals and tangents under a displacer (open); generated normals of a bent face (open); the palette a host skins with |
 | GeoLodTiles | A viewer on the range itself; a GeoLOD without a GeoOrigin; `rootNode` and `rootUrl` together; nested GeoLODs |
-| Entity models | Geocentric entities (`geoCoords` other than zero); attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
+| Entity models | `geoCoords` of a reader that change while it runs; attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
 | Radio models | `whichGeometry`; `geoCoords` |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 

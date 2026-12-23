@@ -11,8 +11,9 @@
 //                                   texture, in that texture's frame.
 //   irradianceDirection(L, d)       the same for the irradiance coefficients.
 //   irradianceCoefficients(L)       the nine RGB spherical-harmonic
-//                                   irradiance coefficients: diffuseCoefficients,
-//                                   or projected from diffuseTexture's faces.
+//                                   coefficients of irradiance / pi:
+//                                   diffuseCoefficients / pi, or projected
+//                                   from diffuseTexture's faces.
 //   evalIrradiance(c, d)            irradiance / pi from those coefficients
 //                                   for an environment-frame direction.
 //   projectIrradiance(faces)        coefficients from six cube faces.
@@ -21,9 +22,10 @@
 // diffuseCoefficients holds nine RGB triples (27 floats), coefficient-major
 // (r0 g0 b0 r1 g1 b1 ...), in the real SH basis order l = 0; l = 1 (m = -1, 0,
 // 1); l = 2 (m = -2 .. 2), the layout of glTF EXT_lights_image_based
-// irradianceCoefficients that the field mirrors. Evaluated in that basis they
-// give irradiance / pi, so a surface's diffuse term is the result times its
-// diffuse colour and a uniform environment of radiance L evaluates to L.
+// irradianceCoefficients that the field mirrors. They are coefficients of
+// irradiance: evaluated in that basis a uniform environment of radiance L gives
+// pi L. A diffuse surface reflects its colour times irradiance / pi, so the
+// functions below work in irradiance / pi, where that environment gives L.
 #ifndef X3D_RUNTIME_EXTRACT_ENVIRONMENT_LIGHT_HPP
 #define X3D_RUNTIME_EXTRACT_ENVIRONMENT_LIGHT_HPP
 
@@ -47,7 +49,7 @@ struct EnvironmentLightDesc {
   bool shadows = false;
   float shadowIntensity = 1.0f;
 
-  // The authored diffuseCoefficients (27 floats as documented above); any
+  // The authored diffuseCoefficients (27 floats of irradiance, as above); any
   // other count is ignored and irradianceCoefficients() falls back to
   // diffuseTexture.
   std::vector<float> diffuseCoefficients;
@@ -174,7 +176,10 @@ inline std::optional<std::array<TexturePixels, 6>> cubeFacesOf(const TextureRef 
 
 /// Irradiance / pi coefficients (layout above) of the environment in `faces`:
 /// each texel's radiance (sRGB-decoded when `srgb`) weighted by its solid
-/// angle, projected on the basis and convolved with the cosine lobe.
+/// angle, projected on the basis and convolved with the cosine lobe. A texel
+/// is a patch of one colour, integrated at enough points that a face has at
+/// least 16 along each side: one point per texel would give a cube of 1x1
+/// faces almost twice its light.
 inline std::array<SFVec3f, 9> projectIrradiance(const std::array<TexturePixels, 6> &faces,
                                                 bool srgb = true) {
   std::array<double, 27> acc{};
@@ -183,15 +188,18 @@ inline std::array<SFVec3f, 9> projectIrradiance(const std::array<TexturePixels, 
     if (p.width == 0 || p.height == 0 ||
         p.rgba.size() < static_cast<std::size_t>(p.width) * p.height * 4)
       continue;
-    for (std::uint32_t y = 0; y < p.height; ++y)
-      for (std::uint32_t x = 0; x < p.width; ++x) {
-        const float u = 2.0f * (static_cast<float>(x) + 0.5f) / static_cast<float>(p.width) - 1.0f;
-        const float v = 2.0f * (static_cast<float>(y) + 0.5f) / static_cast<float>(p.height) - 1.0f;
+    const std::uint32_t perX = (p.width + 15) / p.width, perY = (p.height + 15) / p.height;
+    const std::uint32_t nx = p.width * perX, ny = p.height * perY;
+    for (std::uint32_t y = 0; y < ny; ++y)
+      for (std::uint32_t x = 0; x < nx; ++x) {
+        const float u = 2.0f * (static_cast<float>(x) + 0.5f) / static_cast<float>(nx) - 1.0f;
+        const float v = 2.0f * (static_cast<float>(y) + 0.5f) / static_cast<float>(ny) - 1.0f;
         const float r2 = 1.0f + u * u + v * v;
-        const double dOmega = 4.0 / (static_cast<double>(p.width) * p.height) /
+        const double dOmega = 4.0 / (static_cast<double>(nx) * ny) /
                               (static_cast<double>(r2) * std::sqrt(static_cast<double>(r2)));
         const SFVec3f d = vec3::normalize(detail_envlight::faceDirection(f, u, v));
-        const std::uint8_t *px = p.rgba.data() + (static_cast<std::size_t>(y) * p.width + x) * 4;
+        const std::uint8_t *px =
+            p.rgba.data() + (static_cast<std::size_t>(y / perY) * p.width + x / perX) * 4;
         float rgb[3];
         for (int c = 0; c < 3; ++c) rgb[c] = srgb ? detail_envlight::srgbToLinear(px[c]) : px[c] / 255.0f;
         const auto Y = detail_envlight::basis(d);
@@ -208,15 +216,16 @@ inline std::array<SFVec3f, 9> projectIrradiance(const std::array<TexturePixels, 
   return out;
 }
 
-/// The light's irradiance coefficients: diffuseCoefficients when it holds 27
-/// values, else projected from diffuseTexture's faces; nullopt when neither is
-/// available (no diffuse term, or a face still pending).
+/// The light's irradiance / pi coefficients: diffuseCoefficients / pi when it
+/// holds 27 values, else projected from diffuseTexture's faces; nullopt when
+/// neither is available (no diffuse term, or a face still pending).
 inline std::optional<std::array<SFVec3f, 9>> irradianceCoefficients(const EnvironmentLightDesc &L) {
   if (L.hasDiffuseCoefficients()) {
     std::array<SFVec3f, 9> c{};
+    constexpr float perPi = 0.318309886f;
     for (int k = 0; k < 9; ++k)
-      c[k] = {L.diffuseCoefficients[k * 3], L.diffuseCoefficients[k * 3 + 1],
-              L.diffuseCoefficients[k * 3 + 2]};
+      c[k] = {L.diffuseCoefficients[k * 3] * perPi, L.diffuseCoefficients[k * 3 + 1] * perPi,
+              L.diffuseCoefficients[k * 3 + 2] * perPi};
     return c;
   }
   if (auto faces = cubeFacesOf(L.diffuseTexture)) return projectIrradiance(*faces);

@@ -41,7 +41,7 @@ static int failures = 0;
 static std::string uniform(float r, float gr, float b) {
   std::string s;
   for (int k = 0; k < 9; ++k) {
-    const float f = k == 0 ? 1.0f / 0.282095f : 0.0f;
+    const float f = k == 0 ? 3.14159265f / 0.282095f : 0.0f;
     char buf[96];
     std::snprintf(buf, sizeof buf, "%g %g %g ", r * f, gr * f, b * f);
     s += buf;

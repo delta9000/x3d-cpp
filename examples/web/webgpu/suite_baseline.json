@@ -243,6 +243,7 @@
    "Sound/spatial-sound.x3d",
    "Sound/stream-audio-destination.x3d",
    "Sound/stream-audio-source.x3d",
+   "Sound/surround-panned.x3d",
    "Sound/voice-priority.x3d",
    "Sound/wave-shaper.x3d",
    "Text/font-library.x3d",
@@ -686,6 +687,7 @@
    "Sound/spatial-sound.x3d",
    "Sound/stream-audio-destination.x3d",
    "Sound/stream-audio-source.x3d",
+   "Sound/surround-panned.x3d",
    "Sound/voice-priority.x3d",
    "Sound/wave-shaper.x3d",
    "Text/font-library.x3d",
@@ -767,7 +769,7 @@
    "Lighting/environment-light-reaches-the-host.x3d": {
     "bad": 1,
     "bad0": 2,
-    "maxd": 7
+    "maxd": 4
    },
    "Lighting/point-light-radius-boundary.x3d": {
     "bad": 6,

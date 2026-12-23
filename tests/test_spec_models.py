@@ -66,6 +66,7 @@ from tests._spec_model_events_and_networking import (  # noqa: F401
     test_dis_entities_arrive_and_leave_28_3_1,
     test_dis_geometry_by_hand_28_3_3,
     test_dis_mode_transition_flips_only_the_old_and_new_roles,
+    test_dis_on_the_globe_by_hand_28_2_3,
     test_external_prototype_selects_and_initializes_its_implementation,
     test_inline_length_unit_shows_enter_and_leave,
     test_inline_routes_through_its_import_until_unloaded_9_4_2,
@@ -145,12 +146,16 @@ from tests._spec_model_sound import (  # noqa: F401
     test_biquad_gain_at_the_ends_of_the_spectrum,
     test_clip_cycle_uses_pitch_and_ignores_changes_while_active,
     test_compressor_gain_moves_ten_decibels_in_its_attack_and_release_times,
+    test_decibels_span_the_bytes,
+    test_doppler_ratio_of_approach_and_retreat,
+    test_ear_delay_round_a_sphere,
     test_oscillator_series,
     test_pan_cone_and_intensity,
     test_processors_on_a_few_samples,
     test_sound_ray_from_focus_and_decibel_attenuation,
     test_spatial_sound_distance_curves_at_three_reference_distances,
     test_speaker_mixes,
+    test_spectrum_of_a_constant_and_of_a_wave,
 )
 from tests._spec_test_detail import CLOCK, MODELS, instance
 from tests.spec_models import framework as fw
