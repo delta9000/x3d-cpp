@@ -307,6 +307,56 @@ TEST_CASE("Volume: Shaded shadows darken voxels behind opaque ones") {
   CHECK(shadowed.r < unshadowed.r * 0.5f);
 }
 
+TEST_CASE("Volume: Shaded shadows without an OpacityMap use the voxels' own alpha") {
+  // Opaque black voxels in front hide the light from the back ones.
+  auto s = session("<VolumeData dimensions='1 1 1'><PixelTexture3D containerField='voxels' "
+                   "image='2 1 1 4 0xFFFF 0x00FF 0x00FF 0x00FF'/>"
+                   "<ShadedVolumeStyle lighting='true' shadows='true'>" + normals(128, 128, 255) +
+                   "</ShadedVolumeStyle></VolumeData>");
+  VolumeTraceOptions opt;
+  opt.lights.push_back(lightFromPlusZ());
+  const PreparedVolume volume = prepareVolume(*volumeItem(*s)->volume);
+  CHECK(traceVolume(volume, {5, 0, -0.375f}, {-1, 0, 0}, opt).r < 0.05f);
+}
+
+TEST_CASE("Volume: only a lit ShadedVolumeStyle takes the fog of its equation") {
+  VolumeTraceOptions opt;
+  opt.fog.color = {0, 0, 1};
+  opt.fog.visibilityRange = 10;
+  opt.eye = {0, 0, 5}; // the voxel's centre is halfway to the range
+  const std::string mat = "<Material diffuseColor='0 0 0' emissiveColor='1 0 0' ambientIntensity='0'/>";
+  auto lit = session(oneVoxel(255, "<ShadedVolumeStyle lighting='true'>" + mat +
+                                       normals(128, 128, 255) + "</ShadedVolumeStyle>"));
+  SFColorRGBA c = traceDown(*lit, 0, 0, opt);
+  CHECK(c.r == doctest::Approx(0.5).epsilon(0.02));
+  CHECK(c.b == doctest::Approx(0.5).epsilon(0.02));
+  opt.fog.fogType = FogDesc::Type::Exponential;
+  CHECK(traceDown(*lit, 0, 0, opt).r == doctest::Approx(std::exp(-1.0)).epsilon(0.02));
+  auto flat = session(oneVoxel(255, "<ShadedVolumeStyle><Material diffuseColor='1 0 0'/></ShadedVolumeStyle>"));
+  CHECK(traceDown(*flat, 0, 0, opt).b == doctest::Approx(0));
+}
+
+TEST_CASE("Volume: what a disabled style renders is not drawn, §41.3.3") {
+  auto blended = session("<VolumeData dimensions='1 1 1'><PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>"
+                         "<BlendedVolumeStyle weightConstant1='1' weightConstant2='1'>"
+                         "<PixelTexture3D containerField='voxels' image='3 1 1 1 0x00FF00'/>"
+                         "<OpacityMapVolumeStyle enabled='false'/></BlendedVolumeStyle></VolumeData>");
+  CHECK(traceDown(*blended).a == doctest::Approx(1));
+  auto weight = session("<VolumeData dimensions='1 1 1'><PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>"
+                        "<BlendedVolumeStyle weightConstant1='0' weightConstant2='1'>"
+                        "<PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>"
+                        "<OpacityMapVolumeStyle enabled='false'/></BlendedVolumeStyle></VolumeData>");
+  CHECK(traceDown(*weight).a == doctest::Approx(0));
+  auto segment = session("<SegmentedVolumeData dimensions='1 1 1'>"
+                         "<PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>"
+                         "<EdgeEnhancementVolumeStyle enabled='false'/></SegmentedVolumeData>");
+  CHECK(traceDown(*segment).a == doctest::Approx(0));
+  auto iso = session("<IsoSurfaceVolumeData surfaceValues='0.5'>"
+                     "<PixelTexture3D containerField='voxels' image='1 1 1 4 0 85 170 255'/>"
+                     "<EdgeEnhancementVolumeStyle enabled='false'/></IsoSurfaceVolumeData>");
+  CHECK(traceDown(*iso).a == doctest::Approx(0));
+}
+
 TEST_CASE("Volume: ToneMapped blends warm and cool by the light angle") {
   VolumeTraceOptions opt;
   opt.lights.push_back(lightFromPlusZ());

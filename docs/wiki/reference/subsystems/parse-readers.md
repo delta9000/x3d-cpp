@@ -79,6 +79,8 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   `url='/etc/passwd'` are rejected, SEC-3), while a tool parsing a trusted
   tree passes a wider `confineRoot` so legitimate `../` references within it
   resolve (the conformance CLI gate does this with the corpus root).
+- A relative url that names no file is percent-decoded and tried again
+  (`my%20box.x3d` names `my box.x3d`), inside the same root.
 - Either way the canonical path keys the cross-file cycle guard, so spelling
   aliases (`./a.x3d` vs `a.x3d`) cannot defeat it (SEC-4).
 - See `runtime/parse/PathConfine.hpp` and

@@ -34,6 +34,7 @@
 #include <optional>
 #include <random>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -86,7 +87,7 @@ public:
   /** @brief The local mesh of a GEOMETRY system's `geometry`, or null. */
   const extract::MeshData *particleGeometry(const X3DNode *system) const;
 
-  /** @brief Drop cached geometry meshes (a geometry node was written). */
+  /** @brief Drop every cached geometry mesh. */
   void invalidateMeshes();
 
 private:
@@ -137,10 +138,20 @@ private:
   struct ParticleMesh {
     extract::MeshData mesh;
     std::optional<TriangleSegmentIndex> triangles;
-    std::vector<double> areas; // running total per triangle, filled by the first sample
+    // Running total of triangle areas or segment lengths, filled by the first sample.
+    std::vector<double> measures;
 
     Boundary boundary(const X3DNode *geometry = nullptr);
   };
+
+  // The nodes a cached mesh was read from.
+  struct Sources {
+    std::vector<const X3DNode *> nodes;
+    bool complete = true; // false: too many to list, any geometry write counts
+
+    bool include(const X3DNode *node) const;
+  };
+  Sources track(const X3DNode &geometry) const;
 
   // Keyed by address and checked against the owner, so a node built at a
   // freed node's address never reads the old node's mesh.
@@ -160,7 +171,7 @@ private:
     if (it != emitterMeshes_.end() && it->second.coord == e.getCoord() &&
         it->second.coordIndex == e.getCoordIndex())
       return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
-    EmitterMesh built{e.getCoord(), e.getCoordIndex(), {}};
+    EmitterMesh built{e.getCoord(), e.getCoordIndex(), {}, track(*e.getCoord())};
     built.data.mesh = buildEmitterMesh(built.coord, built.coordIndex, faces);
     it = emitterMeshes_.insert_or_assign(&e, std::move(built)).first;
     return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
@@ -175,7 +186,7 @@ private:
   static std::optional<Sample> onSurface(std::mt19937 &rng, ParticleMesh &surface);
 
   // A length-weighted point on a line mesh.
-  static std::optional<SFVec3f> onPolyline(std::mt19937 &rng, const extract::MeshData &m);
+  static std::optional<SFVec3f> onPolyline(std::mt19937 &rng, ParticleMesh &line);
 
   Sample sampleEmitter(const x3d::nodes::X3DParticleEmitterNode &e, std::mt19937 &rng) const;
 
@@ -201,6 +212,8 @@ private:
             State &s, double dt, double window, std::size_t maxParticles) const;
 
   void onWrite(const FieldAddress &a);
+  // Drop the meshes read from `written`.
+  void geometryWritten(const X3DNode *written);
   static void restart(State &s);
 
   void advance(x3d::nodes::ParticleSystem &ps, State &s, double now, X3DExecutionContext &ctx);
@@ -218,19 +231,25 @@ private:
     SFNode coord;
     MFInt32 coordIndex;
     ParticleMesh data;
+    Sources sources;
   };
 
   std::uint32_t seed_;
   std::uint32_t order_ = 0;
   const geo::GeoProjection *projection_ = nullptr;
+  const X3DExecutionContext *context_ = nullptr; // set with projection_
   OrderedNodeMap<x3d::nodes::ParticleSystem, State> states_;
   std::uint64_t meshListener_ = 0;
   struct CachedMesh {
     std::weak_ptr<const X3DNode> owner;
     ParticleMesh data;
+    Sources sources;
   };
   mutable std::unordered_map<const X3DNode *, CachedMesh> meshes_;
   mutable std::unordered_map<const X3DNode *, EmitterMesh> emitterMeshes_;
+  // Every node in the Sources of a cached mesh, those of dropped meshes included.
+  mutable std::unordered_set<const X3DNode *> sources_;
+  mutable bool untracked_ = false; // some cached Sources are incomplete
 };
 
 /**

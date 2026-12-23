@@ -351,6 +351,8 @@ public:
   /// First-path transforms. The tracked variant reads context writes since propagation.
   Mat4 worldTransform(const X3DNode *n) const;
   Mat4 worldTransformAny(const X3DNode *n) const;
+  /// The rotations alone along that path (TransformSystem::worldRotationAny).
+  Mat4 worldRotationAny(const X3DNode *n) const;
   Mat4 worldTransformTracked(const X3DNode *n) const;
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const;
   std::uint64_t transformRevision() const;

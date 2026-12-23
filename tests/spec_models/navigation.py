@@ -334,7 +334,7 @@ class CollisionEvents(Model):
              "D": "Collision"}
     outputs = {"C.isActive": "SFBool", "C.collideTime": "SFTime",
                "D.isActive": "SFBool", "D.collideTime": "SFTime"}
-    covers = ("C.enabled", "C.proxy", "N.avatarSize")
+    covers = ("C.enabled", "C.proxy", "C.isActive", "C.collideTime", "N.avatarSize")
     rules = {
         "contact": Rule("23.4.2", "When the avatar comes within avatarSize[0] of an enabled "
                         "Collision's geometry, the Collision sends isActive TRUE and "

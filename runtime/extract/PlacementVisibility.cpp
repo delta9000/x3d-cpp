@@ -1,5 +1,6 @@
 #include "extract/scene_extractor/PlacementVisibility.hpp"
 #include "HAnimSkin.hpp"
+#include "ParticleSystemSim.hpp"
 #include "Visibility.hpp"
 
 #include <algorithm>
@@ -359,8 +360,18 @@ auto PlacementVisibility::placementOf(const SceneExtractor &extractor, RenderIte
   } else if (const auto posed = it.skin && !it.particles
                  ? posedBounds(id, it, extractor.context().geoProjection()) : std::nullopt) {
     box = *posed;
-  } else if (it.skin || it.particles) {
-    const auto mesh = it.skin ? extractor.deformedMesh(id) : extractor.particleMesh(id);
+  } else if (it.particles) {
+    // Without expanding the particles into a mesh.
+    const auto *sim = extractor.context().findSystem<ParticleSystemSim>();
+    if (!sim || (it.particles->type == ParticleGeometry::Geometry && MeshBounds::compute(*it.mesh).empty))
+      return placement;
+    box = sim->bounds(it.particles->node);
+    if (!finite(box.min) || !finite(box.max)) return placement;
+    if (it.particles->type == ParticleGeometry::Point) topology = Topology::Points;
+    else if (it.particles->type == ParticleGeometry::Line) topology = Topology::Lines;
+    else if (it.particles->type != ParticleGeometry::Geometry) topology = Topology::Triangles;
+  } else if (it.skin) {
+    const auto mesh = extractor.deformedMesh(id);
     box = MeshBounds::compute(mesh);
     topology = mesh.topology;
   } else {
