@@ -266,3 +266,15 @@ TEST_CASE("a pick finds the nearest object along a ray of any length") {
     CHECK(session->context().pick(Ray{{0, 0, 10}, {0, 0, -length}}).node == session->scene().resolve("Near").get());
   }
 }
+
+TEST_CASE("a pick follows a small geometry edit under a large scale") {
+  auto session = load("<Transform scale='1000000 1000000 1000000'><Shape>"
+                      "<Box DEF='B' size='0.000001 0.000001 0.000001'/></Shape></Transform>");
+  auto &ctx = session->context();
+  const Ray ray{{2, 0, 20}, {0, 0, -1}};
+  REQUIRE_FALSE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("B").get(), "size", std::any(SFVec3f{8e-6f, 8e-6f, 8e-6f})) ==
+          FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(ctx.pick(ray).hit); // 8 units wide now
+}
