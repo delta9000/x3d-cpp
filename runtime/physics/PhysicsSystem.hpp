@@ -139,9 +139,9 @@ private:
   };
   /// Per-enrolled-body mapping: the RigidBody node and its backend handles.
   struct Mapped {
-    xn::RigidBody *body;
-    WorldHandle world;
-    BodyHandle handle;
+    xn::RigidBody *body = nullptr;
+    WorldHandle world = kInvalidWorldHandle;
+    BodyHandle handle = kInvalidBodyHandle;
     // The values last reported to the node, to tell its own write-back from
     // an author write.
     SFVec3f pos{0, 0, 0};

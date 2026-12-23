@@ -131,7 +131,9 @@ void PhysicsSystem::enrollBody(xn::RigidBodyCollection &collection, CollectionSt
                                X3DExecutionContext &ctx) {
   auto *body = dynamic_cast<xn::RigidBody *>(bodyNode.get());
   const WorldHandle world = state.world;
-  Mapped mapped{body, world};
+  Mapped mapped;
+  mapped.body = body;
+  mapped.world = world;
   mapped.sources = shapeSources(*body);
   sources_.insert(mapped.sources.begin(), mapped.sources.end());
   mapped.collidables = placedCollidables(*body, {});
