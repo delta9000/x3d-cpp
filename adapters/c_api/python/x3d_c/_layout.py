@@ -523,6 +523,7 @@ FUNCTIONS = {
     "x3d_environment_lights_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_uint32, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_environment_lights_free": (None, [C.c_void_p]),
     "x3d_environment_lights_for_item": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_projected_light_revisions": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_session_rendered_texture_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
     "x3d_session_rendered_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),
     "x3d_session_rendered_texture_camera": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_void_p, C.c_size_t]),

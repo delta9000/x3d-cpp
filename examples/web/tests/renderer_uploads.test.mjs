@@ -275,6 +275,11 @@ test('a TextureProjector edit alone reaches the view', async () => {
     s.browser.node('P').set('location', [1, 0, 6]);
     s.tick(1);
     assert.deepEqual(Array.from(s.view.projectors[0].location), [1, 0, 6]);
+    const [projector] = s.view.projectors, { img } = projector;
+    s.browser.node('P').set('intensity', 0.5);
+    s.tick(1.5);
+    assert.equal(s.view.projectors[0], projector);
+    assert.deepEqual([projector.intensity, projector.img === img], [0.5, true]);
     s.browser.node('P').set('on', false);
     s.tick(2);
     assert.equal(s.view.projectors.length, 0);

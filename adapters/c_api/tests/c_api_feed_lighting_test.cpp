@@ -8,6 +8,66 @@ using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_lighting");
 
+TEST_CASE("C feed: projected light revisions") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Group DEF='Near'><TextureProjector DEF='P' global='false'>
+      <PixelTexture DEF='Image' containerField='texture' image='1 1 3 0xFF0000'/>
+    </TextureProjector></Group>
+    <EnvironmentLight DEF='E'/>
+    <PointLight DEF='L'/>
+    <Transform DEF='T'><Shape><Box/></Shape></Transform>
+  </Scene></X3D>)");
+  const auto read = [&] {
+    x3d_projected_light_revisions r{};
+    REQUIRE(x3d_session_projected_light_revisions(s.session, &r, sizeof r) == X3D_OK);
+    return std::array{r.projectors, r.projector_bindings, r.environment_lights,
+                      r.environment_light_bindings};
+  };
+  const auto set = [&](const char *def, const char *field, x3d_field_type type, const void *data,
+                       size_t count = 1) {
+    const x3d_node *node = nullptr;
+    REQUIRE(x3d_session_find_def(s.session, def, &node) == X3D_OK);
+    const x3d_value value{type, count, data};
+    REQUIRE(x3d_session_set_field(s.session, node, field, &value) == X3D_OK);
+  };
+  auto last = read();
+  for (const auto revision : last) CHECK(revision != 0);
+  // Which of the four counters the edits since the last call moved.
+  double time = 0;
+  const auto moved = [&] {
+    REQUIRE(x3d_session_tick(s.session, ++time) == X3D_OK);
+    const auto now = read();
+    std::string out;
+    for (std::size_t i = 0; i < now.size(); ++i) out += now[i] == last[i] ? '-' : '+';
+    last = now;
+    return out;
+  };
+  CHECK(moved() == "----");
+  const float at[]{1, 2, 3}, half = 0.5f;
+  const uint8_t yes = 1, no = 0;
+  set("T", "translation", X3D_SFVEC3F, at);
+  set("L", "location", X3D_SFVEC3F, at);
+  CHECK(moved() == "----");
+  set("P", "location", X3D_SFVEC3F, at);
+  CHECK(moved() == "+---");
+  set("P", "global", X3D_SFBOOL, &yes);
+  CHECK(moved() == "++--");
+  const uint8_t green[]{0, 255, 0};
+  const x3d_image image{1, 1, 3, green};
+  set("Image", "image", X3D_SFIMAGE, &image);
+  CHECK(moved() == "++--");
+  set("P", "on", X3D_SFBOOL, &no);
+  CHECK(moved() == "++--");
+  set("E", "intensity", X3D_SFFLOAT, &half);
+  CHECK(moved() == "--+-");
+  const std::array<float, 27> coefficients{1};
+  set("E", "diffuseCoefficients", X3D_MFFLOAT, coefficients.data(), coefficients.size());
+  CHECK(moved() == "--++");
+  set("E", "color", X3D_SFCOLOR, at);
+  set("P", "on", X3D_SFBOOL, &yes);
+  CHECK(moved() == "+++-");
+}
+
 TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   std::string coefficients;
   for (int i = 0; i < 27; ++i) coefficients += std::to_string(i) + " ";

@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 5u
+#define X3D_C_API_MINOR 6u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -1225,6 +1225,20 @@ X3D_C_API x3d_status x3d_environment_lights_for_item(const x3d_environment_light
                                                     const x3d_session *session, uint32_t id,
                                                     uint32_t *indices, size_t capacity,
                                                     size_t *count);
+
+/* Counters, never 0, that advance when these lights change. No delta flag covers
+ * them: ask after each delta and read them again only when a counter moved.
+ * While `bindings` stands still, so do the number of lights, their textures,
+ * layers, targets and scopes, and whether they have diffuse coefficients.
+ * Placements a delta adds or updates still need their indices. */
+typedef struct x3d_projected_light_revisions {
+  uint64_t projectors, projector_bindings;                 /* x3d_session_projectors */
+  uint64_t environment_lights, environment_light_bindings; /* x3d_session_environment_lights */
+} x3d_projected_light_revisions;
+/* Added in minor 6. */
+X3D_C_API x3d_status x3d_session_projected_light_revisions(const x3d_session *session,
+                                                           x3d_projected_light_revisions *out,
+                                                           size_t out_size);
 
 typedef struct x3d_rendered_texture_data {
   uint64_t target;             /* Equals x3d_item_info.render_target of its items
