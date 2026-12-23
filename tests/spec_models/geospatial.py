@@ -44,9 +44,9 @@ ELLIPSOIDS = {
 UTM_K0, UTM_E0, UTM_N0_SOUTH = 0.9996, 500000.0, 10000000.0
 S_STEPS = 2.5e-7                    # two float32 steps of a fraction below 1
 F32_STEP = 1.2e-7                   # one float32 step, relative
-# Metres a conversion may differ by: the UTM series in n^3 is good to a
-# millimetre within a few degrees of the central meridian.
-SERIES_ERROR = {"GD": 1e-6, "GC": 1e-6, "WM": 1e-6, "UTM": 5e-3}
+# Metres a conversion may differ by: the UTM series to n^4 is good to well
+# under a micrometre in latitude, plus rounding, near the central meridian.
+SERIES_ERROR = {"GD": 1e-6, "GC": 1e-6, "WM": 1e-6, "UTM": 1e-5}
 
 
 def gd_to_gc(lat: float, lon: float, h: float, ell: str = "WE") -> tuple:
@@ -83,12 +83,15 @@ def _krueger(ell: str):
     f = 1.0 / inv_f
     n = f / (2.0 - f)
     big_a = a / (1.0 + n) * (1.0 + n * n / 4.0 + n ** 4 / 64.0)
-    alpha = (n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16, 13 * n ** 2 / 48 - 3 * n ** 3 / 5,
-             61 * n ** 3 / 240)
-    beta = (n / 2 - 2 * n ** 2 / 3 + 37 * n ** 3 / 96, n ** 2 / 48 + n ** 3 / 15,
-            17 * n ** 3 / 480)
-    delta = (2 * n - 2 * n ** 2 / 3 - 2 * n ** 3, 7 * n ** 2 / 3 - 8 * n ** 3 / 5,
-             56 * n ** 3 / 15)
+    alpha = (n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16 + 41 * n ** 4 / 180,
+             13 * n ** 2 / 48 - 3 * n ** 3 / 5 + 557 * n ** 4 / 1440,
+             61 * n ** 3 / 240 - 103 * n ** 4 / 140, 49561 * n ** 4 / 161280)
+    beta = (n / 2 - 2 * n ** 2 / 3 + 37 * n ** 3 / 96 - n ** 4 / 360,
+            n ** 2 / 48 + n ** 3 / 15 - 437 * n ** 4 / 1440,
+            17 * n ** 3 / 480 - 37 * n ** 4 / 840, 4397 * n ** 4 / 161280)
+    delta = (2 * n - 2 * n ** 2 / 3 - 2 * n ** 3 + 116 * n ** 4 / 45,
+             7 * n ** 2 / 3 - 8 * n ** 3 / 5 - 227 * n ** 4 / 45,
+             56 * n ** 3 / 15 - 136 * n ** 4 / 35, 4279 * n ** 4 / 630)
     e = 2.0 * math.sqrt(n) / (1.0 + n)
     return big_a, alpha, beta, delta, e
 
@@ -377,7 +380,9 @@ class GeoPositionInterpolator(KeyframeModel):
                      SERIES_ERROR[self.origin[0].kind] if self.origin else 0.0)
         la, lb = self.unrounded(a), self.unrounded(b)
         locals_ = tuple(tuple(xm.f32(c) for c in self.unrounded(v)) for v in values)
-        atol = tuple(F32_STEP * max(abs(x), abs(y)) + S_STEPS * abs(y - x) + series
+        # One step for a value on the tie between two floats, half a step for the
+        # shortest decimal the runner prints.
+        atol = tuple(1.5 * F32_STEP * max(abs(x), abs(y)) + S_STEPS * abs(y - x) + series
                      for x, y in zip(la, lb))
         return Want(locals_, atol=atol)
 
@@ -438,6 +443,25 @@ class GeoPositionInterpolator(KeyframeModel):
         return p
 
 
+def geo_coordinate_want(system: GeoSystem, gcs: tuple, metres: float) -> Want:
+    """Any of some geocentric points, given in `system` to within `metres`."""
+    values = tuple(system.from_gc(gc) for gc in gcs)
+    atol = (metres,) * 3
+    if system.kind == "WM":             # its scale grows with latitude
+        stretch = 1.0 / math.cos(math.radians(gc_to_gd(gcs[0])[0]))
+        atol = (metres * stretch, metres * stretch, metres)
+    elif system.kind == "GD":
+        east = 1 if not system.longitude_first else 0
+        degree = metres / 1.1e5
+        spread = [degree, degree, metres]
+        spread[east] /= math.cos(math.radians(values[0][1 - east]))
+        atol = tuple(spread)
+        # Whether a longitude is written in -180..180 or 0..360 is not stated.
+        values = tuple(tuple(c + (turn if i == east else 0.0) for i, c in enumerate(value))
+                       for value in values for turn in (0.0, 360.0, -360.0))
+    return Want(values, atol=atol)
+
+
 class GeoTouchSensor(TouchSensor):
     """25.3.9: a TouchSensor that also says where on Earth the hit point is."""
 
@@ -488,23 +512,10 @@ class GeoTouchSensor(TouchSensor):
             return
         osys, coords = self.origin
         gc = xm.add(osys.to_gc(coords), point(self.geometry_to_sensor, hit.local))
-        value = self.system.from_gc(gc)
         metres = 5e-5 + max(SERIES_ERROR[self.system.kind], SERIES_ERROR[osys.kind])
-        atol, values = (metres,) * 3, (value,)
-        if self.system.kind == "WM":        # its scale grows with latitude
-            stretch = 1.0 / math.cos(math.radians(gc_to_gd(gc)[0]))
-            atol = (metres * stretch, metres * stretch, metres)
-        elif self.system.kind == "GD":
-            east = 1 if not self.system.longitude_first else 0
-            degree = metres / 1.1e5
-            atol = [degree, degree, metres]
-            atol[east] /= math.cos(math.radians(value[1 - east]))
-            atol = tuple(atol)
-            # Whether a longitude is written in -180..180 or 0..360 is not stated.
-            values = tuple(tuple(c + (turn if i == east else 0.0) for i, c in enumerate(value))
-                           for turn in (0.0, 360.0, -360.0))
+        want = geo_coordinate_want(self.system, (gc,), metres)
         rule = "hit-" + ("ellipsoid" if self.system.ellipsoid != "WE" else self.system.kind.lower())
-        p.emit(k, "hitGeoCoord_changed", Want(values, atol=atol), rule)
+        p.emit(k, "hitGeoCoord_changed", want, rule)
 
 
 MODELS = [GeoPositionInterpolator, GeoTouchSensor]

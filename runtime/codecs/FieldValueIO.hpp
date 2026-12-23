@@ -175,6 +175,8 @@ private:
 
 // Check `wire` for `node.field` and record a diagnostic into the active scope.
 // No-op (and no parsing cost) when no scope is active.
+// Record that `wire` holds a token the enum field does not accept.
+void noteEnumSyntax(const std::string &node, const FieldInfo &field, const std::string &wire);
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);

@@ -2,7 +2,7 @@
 title: "ADR-0080: Revisioned background value and light frames"
 summary: The bound background and the per-placement light sets are published as values with revisions that move exactly when they change.
 tags: [adr, extract, lights, background, sdk]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/extract.md
   - ../../reference/native-host-contract.md
@@ -17,7 +17,7 @@ Accepted.
 
 ## Problem
 
-The CAVEOS trial host draws the sky itself and shades each placement with its
+A CAVE host draws the sky itself and shades each placement with its
 own light set on worker threads. It had to:
 
 - read the bound Background's world rotation separately and compare face
@@ -56,10 +56,8 @@ spot` factor so renderers can check shader code against the CPU.
 - `lightsOf()` and `snapshotLights()` are unchanged; the frame is a coherent
   copy of them.
 
-## Verification
+## Related
 
-`background_desc_test.cpp` covers identity, orientation without translation or
-scale, rotation-only, colour, unbinding and Pending-to-Ready revisions and the
-exact delta bit. `scene_extractor_light_scope_test.cpp` covers frame identity
-across unrelated animation, a scalar light edit, a placement joining a scoped
-set, removed slots, and `lightFalloff` radius, attenuation and spot values.
+- [Extraction pipeline](../../reference/subsystems/extract.md)
+- [Native host contract](../../reference/native-host-contract.md)
+- [ADR-0069: Selection deltas and cheap ticks](0069-selection-deltas-and-cheap-ticks.md)

@@ -1,0 +1,293 @@
+=== value forms
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"Shape": {"-geometry": [{"Box": {"@size": [1, 2, 3]}}], "-appearance": {"Appearance": {}}}}, {"WorldInfo": {"@title": "a", "@info": ["x", "y\"z"]}}, {"WorldInfo": {"@info": "\"p\" \"q\""}}, {"Group": {"@visible": false}}, {"Group": {"@visible": "false"}}, {"Transform": {"@translation": "1 2 3", "@scale": [1, 1]}}, {"Transform": {"@translation": [1e400, 2, 3]}}]}}}
+--- warnings
+Value: Transform.scale="1 1": expected 3 values, got 2
+Value: Transform.translation="1e400 2 3": '1e400' is not a number
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Box size="1 2 3" containerField="geometry"/>
+      <Appearance containerField="appearance"/>
+    </Shape>
+    <WorldInfo info="&quot;x&quot; &quot;y\&quot;z&quot;" title="a"/>
+    <WorldInfo info="&quot;\&quot;p\&quot; \&quot;q\&quot;&quot;"/>
+    <Group visible="false"/>
+    <Group visible="false"/>
+    <Transform scale="1 1 0" translation="1 2 3"/>
+    <Transform translation="0 2 3"/>
+  </Scene>
+</X3D>
+=== USE of an unknown name
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"Shape": {"@USE": "A"}}, {"Script": {"field": [{"@name": "n", "@type": "SFNode", "@accessType": "initializeOnly", "-children": [{"ProtoInstance": {"@USE": "B"}}]}]}}]}}}
+--- warnings
+Syntax: Shape USE 'A' names no earlier node and was dropped
+Syntax: ProtoInstance USE 'B' names no earlier node and was dropped
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script>
+      <field name="n" type="SFNode" accessType="initializeOnly"/>
+    </Script>
+  </Scene>
+</X3D>
+=== single objects in place of arrays
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"Script": {"field": {"@name": "n", "@type": "SFInt32", "@accessType": "initializeOnly", "@value": 3}, "@url": ["a.js"]}}, {"ProtoDeclare": {"@name": "P", "ProtoInterface": {"field": {"@name": "v", "@type": "MFVec3f", "@accessType": "inputOutput", "@value": [1, 2, 3, 4, 5, 6]}}, "ProtoBody": {"-children": [{"Transform": {"IS": {"connect": {"@nodeField": "x", "@protoField": "v"}}}}], "ROUTE": {"@fromNode": "a", "@fromField": "b", "@toNode": "c", "@toField": "d"}}}}, {"ProtoInstance": {"@name": "P", "fieldValue": {"@name": "v", "@value": [7, 8, 9]}}}]}}}
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="v" type="MFVec3f" accessType="inputOutput" value="1 2 3 4 5 6"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS>
+            <connect nodeField="x" protoField="v"/>
+          </IS>
+        </Transform>
+        <ROUTE fromNode="a" fromField="b" toNode="c" toField="d"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Script url="&quot;a.js&quot;">
+      <field name="n" type="SFInt32" accessType="initializeOnly" value="3"/>
+    </Script>
+    <ProtoInstance name="P">
+      <fieldValue name="v" value="7 8 9"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== unknown node
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"Vendor": {"@DEF": "V", "@a": [1, 2.5], "@b": true, "@c": ["x"], "@d": null, "@e": "s", "#sourceCode": ["l1", "l2"], "-kids": [{"Group": {}}], "IS": {}}}]}}}
+--- warnings
+UnknownNode (kept): unknown node 'Vendor' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children)
+UnknownNode: "IS" inside unknown node 'Vendor' discarded
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Vendor DEF="V" a="1 2.5" b="true" c="&quot;x&quot;" e="s">
+      <Group containerField="kids"/>
+      <![CDATA[l1
+l2]]>
+    </Vendor>
+  </Scene>
+</X3D>
+=== grouped ROUTE, IMPORT and EXPORT
+{"X3D": {"@version": "4.0", "Scene": {"-children": [{"Inline": {"@DEF": "I"}}, {"Group": {"@DEF": "G"}}], "IMPORT": {"@inlineDEF": "I", "@importedDEF": "X", "@AS": "Y"}, "EXPORT": [{"@localDEF": "G"}], "ROUTE": [{"@fromNode": "Y", "@fromField": "b", "@toNode": "G", "@toField": "d"}]}}}
+--- scene
+<X3D profile="Interchange" version="4.0">
+  <Scene>
+    <Inline DEF="I"/>
+    <Group DEF="G"/>
+    <ROUTE fromNode="Y" fromField="b" toNode="G" toField="d"/>
+    <IMPORT inlineDEF="I" importedDEF="X" AS="Y"/>
+    <EXPORT localDEF="G"/>
+  </Scene>
+</X3D>
+=== no version
+{"X3D":{"Scene":{"-children":[{"Group":{}}]}}}
+--- header
+The X3D JSON root requires a string @version member
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== Scene as the root
+{"Scene":{"-children":[{"Group":{}}]}}
+--- header
+An X3D JSON file requires an X3D root object
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== array as the root
+[]
+--- header
+An X3D JSON file requires an X3D root object
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene/>
+</X3D>
+=== number and string escapes
+{"X3D":{"@version":"4.0","Scene":{"-children":[{"Transform":{"@translation":[1E2,-0.5e-1,0]}},{"WorldInfo":{"@title":"\u00e4\ud83d\ude00\n\/\b"}}]}}}
+--- scene
+<X3D profile="Interchange" version="4.0">
+  <Scene>
+    <Transform translation="100 -0.05 0"/>
+    <WorldInfo title="ä😀&#xA;/�"/>
+  </Scene>
+</X3D>
+=== leading zero
+{"a":01}
+--- error
+JsonLite: leading zero in number at offset 6
+=== missing fraction
+{"a":1.}
+--- error
+JsonLite: missing fractional digits at offset 7
+=== number without an integer part
+{"a":.5}
+--- error
+JsonLite: unexpected character '.' at offset 5
+=== plus sign
+{"a":+1}
+--- error
+JsonLite: unexpected character '+' at offset 5
+=== missing exponent
+{"a":1e}
+--- error
+JsonLite: missing exponent digits at offset 7
+=== unknown escape
+{"a":"\x"}
+--- error
+JsonLite: invalid escape in string at offset 8
+=== lone surrogate
+{"a":"\ud800"}
+--- header
+An X3D JSON file requires an X3D root object
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene/>
+</X3D>
+=== misspelled literal
+{"a":tru}
+--- error
+JsonLite: invalid literal at offset 5
+=== comma before a closing brace
+{"a":1,}
+--- error
+JsonLite: expected string key in object at offset 7
+=== missing comma
+[1 2]
+--- error
+JsonLite: expected ',' or ']' in array at offset 3
+=== missing colon
+{"a" 1}
+--- error
+JsonLite: expected ':' after object key at offset 5
+=== control character in a string
+{"a":""}
+--- header
+An X3D JSON file requires an X3D root object
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene/>
+</X3D>
+=== key without quotes
+{a:1}
+--- error
+JsonLite: expected string key in object at offset 1
+=== minus sign alone
+{"a":-}
+--- error
+JsonLite: invalid number at offset 6
+=== instance
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"ProtoDeclare": {"@name": "P", "ProtoInterface": {"field": [{"@name": "k", "@type": "MFNode", "@accessType": "inputOutput", "-children": [{"Group": {}}]}, {"@name": "s", "@type": "SFString", "@accessType": "inputOutput", "@value": "x"}]}, "ProtoBody": {"-children": [{"Group": {}}]}}}, {"ProtoInstance": {"@name": "P", "@DEF": "I", "fieldValue": [{"@name": "k", "-children": [{"Shape": {}}, {"Box": {}}]}, {"@name": "nope", "@value": [1, 2]}, {"@name": "s", "@value": "y"}]}}, {"ProtoInstance": {"@USE": "I"}}]}}}
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="k" type="MFNode" accessType="inputOutput">
+          <Group/>
+        </field>
+        <field name="s" type="SFString" accessType="inputOutput" value="x"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P" DEF="I">
+      <fieldValue name="k">
+        <Shape/>
+        <Box/>
+      </fieldValue>
+      <fieldValue name="nope" value="1 2"/>
+      <fieldValue name="s" value="y"/>
+    </ProtoInstance>
+    <ProtoInstance USE="I"/>
+  </Scene>
+</X3D>
+=== head
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "head": {"meta": [{"@name": "a", "@content": "b"}, {"@name": "c", "@content": "d"}], "component": {"@name": "Shape", "@level": 3}, "unit": [{"@category": "length", "@name": "mm", "@conversionFactor": 0.001}]}, "Scene": {"-children": [{"Group": {}}]}}}
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Shape" level="3"/>
+    <unit category="length" name="mm" conversionFactor="0.001"/>
+    <meta name="a" content="b"/>
+    <meta name="c" content="d"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== wrong shapes
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [5, "x", null, [], {"Group": 3}, {"Shape": []}, {"Transform": {"@translation": {"a": 1}}}, {"WorldInfo": {"@title": [1, 2], "@info": [true, null, 2]}}]}}}
+--- warnings
+Syntax: a value in "-children" is not a JSON object and was dropped
+Syntax: a value in "-children" is not a JSON object and was dropped
+Syntax: a value in "-children" is not a JSON object and was dropped
+Syntax: "Group" is not a JSON object and was dropped
+Syntax: "Shape" is not a JSON object and was dropped
+Value: Transform.translation="": expected 3 values, got 0
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform/>
+    <WorldInfo info="&quot;true&quot; &quot;&quot; &quot;2&quot;"/>
+  </Scene>
+</X3D>
+=== comments
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"#comment": "hello"}, {"Group": {"#comment": "x", "-children": [{"#comment": "y"}, {"Shape": {}}]}}]}}}
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Shape containerField="children"/>
+    </Group>
+  </Scene>
+</X3D>
+=== one node replaces another
+{"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"Shape": {"-geometry": [{"Box": {}}, {"Sphere": {}}]}}]}}}
+--- warnings
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Sphere containerField="geometry"/>
+    </Shape>
+  </Scene>
+</X3D>
+=== unterminated
+{"X3D":{"Scene":{"-children":[
+--- error
+JsonLite: unexpected end of input at offset 30
+=== content after the end
+{"X3D":{"Scene":{}}} x
+--- error
+JsonLite: trailing content after JSON value at offset 21
+=== empty text
+
+--- error
+JsonLite: unexpected end of input at offset 0
+=== single objects in head and Scene
+{"X3D":{"@version":"4.0","head":{"component":{"@name":"Shape","@level":3},"meta":{"@name":"a","@content":"b"},"unit":{"@category":"length","@name":"mm","@conversionFactor":0.001}},"Scene":{"-children":{"Group":{"-children":{"Shape":{}}}}}}}
+--- scene
+<X3D profile="Interchange" version="4.0">
+  <head>
+    <component name="Shape" level="3"/>
+    <unit category="length" name="mm" conversionFactor="0.001"/>
+    <meta name="a" content="b"/>
+  </head>
+  <Scene>
+    <Group>
+      <Shape containerField="children"/>
+    </Group>
+  </Scene>
+</X3D>

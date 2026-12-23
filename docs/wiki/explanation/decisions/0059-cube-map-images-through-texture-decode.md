@@ -1,8 +1,8 @@
 ---
 title: "ADR-0059: Cube-Map Images Through the Texture Decode Seam"
-summary: An ImageCubeMapTexture is one url Source::Cube ref; the TextureResolver decodes its single file to six layers (TexturePixels::layers) in X3D face order, with a std-only DDS decoder shared by the stb and wuffs backends.
+summary: An ImageCubeMapTexture decodes to six layers through the ordinary TextureResolver, with a small shared DDS decoder.
 tags: [adr, textureresolver, decode, cube-map, dds, seam]
-updated: 2026-10-10
+updated: 2026-12-23
 related:
   - 0024-textureresolver-second-backend-swap-test.md
   - ../../reference/subsystems/system-texture-decode.md

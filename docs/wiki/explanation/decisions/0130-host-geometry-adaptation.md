@@ -2,7 +2,7 @@
 title: "ADR-0130: Adapt foreign geometry in the C host"
 summary: "C hosts can map private geometry syntax to ExternalGeometry and decode it through the existing C callbacks."
 tags: [adr, c-api, ext-firewall, geometry]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../reference/c-api/render-feed.md
   - ../../reference/subsystems/ext-firewall.md
@@ -13,17 +13,17 @@ related:
 
 ## Status
 
-Accepted. Uses existing C ABI types and functions.
+Accepted
 
 ## Context
 
-CAVEOS reads X3DOM and InstantReality `BinaryGeometry`. Its XML adapter
+A CAVE host reads X3DOM and InstantReality `BinaryGeometry`. Its XML adapter
 used to insert a private EXTERNPROTO and install a native declaration and
 clone factory inside the C adapter. Its decoder used the runtime's document
 base to find one XBGF asset or several typed buffers. Both operations must
 also work in documents fetched after the initial load.
 
-Since #562 the single C++ `MeshBuildOptions::externalGeometryResolver`
+The single C++ `MeshBuildOptions::externalGeometryResolver`
 takes an `ExternalGeometryRequest`. The C adapter already forwards the
 source base, type name, URLs and content type and accepts a packed mesh.
 The C request omits private attributes such as `coordType` and `index`.

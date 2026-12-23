@@ -1,8 +1,8 @@
 ---
 title: "ADR-0108: Cube maps are fixed to the world axes"
-summary: "Every cube map reads Figure 34.1's axes as world axes; the lookup direction is the generator's vector, else authored 3D coordinates, else the reflection vector, then the 3D texture transform; generated cubes are drawn along the world axes."
+summary: Cube maps are fixed to the world axes, and generated ones are drawn along them.
 tags: [adr, cube-map, environment-texture, render-feed, consumer]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - 0060-generated-cube-maps-local-frame.md
   - 0059-cube-map-images-through-texture-decode.md
@@ -80,3 +80,4 @@ and so showed the wrong faces to the second.
 - [ADR-0060: Generated Cube Maps and the Local Cube Frame](0060-generated-cube-maps-local-frame.md)
 - [ADR-0059: Cube-Map Images Through the Texture Decode Seam](0059-cube-map-images-through-texture-decode.md)
 - [Texture, Material, and Light Extraction](../../reference/subsystems/extract-textures.md)
+- [C API](../../reference/c-api/index.md)

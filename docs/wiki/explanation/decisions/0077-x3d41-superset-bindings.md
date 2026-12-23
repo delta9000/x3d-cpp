@@ -1,8 +1,8 @@
 ---
 title: "ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset"
-summary: "One binding tree generated from the 4.1 UOM; each node type and field carries the version that introduced it, and readers and validate compare it with the declared version."
+summary: One set of bindings is generated from X3D 4.1, and every node type and field knows the version that introduced it.
 tags: [adr, generator, bindings, versions]
-updated: 2026-11-28
+updated: 2026-12-23
 related:
   - 0007-version-inference-ladder.md
   - ../../reference/subsystems/generator.md
@@ -12,8 +12,9 @@ related:
 
 # ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset
 
-- Status: Accepted
-- Date: 2026-11-25
+## Status
+
+Accepted (2026-11-25)
 
 ## Context
 

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0113: Reference shadow maps"
-summary: "The reference renderer uses single-sample depth maps, a one-texel normal offset and a 3 x 3 percentage-closer filter per light at the shaded position."
+summary: The reference renderer draws shadows from depth maps with a small filter and a normal offset.
 tags: [adr, lighting, rendering, shadows]
-updated: 2026-12-14
+updated: 2026-12-23
 related:
   - 0027-reference-lighting-evaluator.md
   - 0028-shadow-visibility-seam.md
@@ -146,3 +146,4 @@ cannot cast into that face.
 - [CPU rasterizer](../../reference/examples/cpu-raster.md)
 - [Pixel models](../../reference/spec-models/pixels.md)
 - [ADR-0028, shadow visibility](0028-shadow-visibility-seam.md)
+- [Spec models](../../reference/spec-models/index.md)

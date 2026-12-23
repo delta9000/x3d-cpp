@@ -1,0 +1,231 @@
+{
+  "X3D": {
+    "encoding": "UTF-8",
+    "@profile": "Interchange",
+    "@version": "4.0",
+    "head": {
+      "component": [
+        { "@name": "Scripting", "@level": 1 },
+        { "@name": "Networking", "@level": 3 }
+      ],
+      "unit": [
+        { "@category": "length", "@name": "ft", "@conversionFactor": 0.3048 },
+        { "@category": "angle", "@name": "degree", "@conversionFactor": 0.017453 }
+      ],
+      "meta": [
+        { "@name": "title", "@content": "A & \"B\"" },
+        { "@name": "creator", "@content": "me", "@dir": "ltr", "@lang": "en", "@scheme": "s", "@http-equiv": "h" }
+      ]
+    },
+    "Scene": {
+      "-children": [
+        { "ExternProtoDeclare": {
+          "@name": "Ext",
+          "@appinfo": "ai",
+          "@documentation": "dd",
+          "@url": ["a.x3d#Ext", "b.x3d#Ext"],
+          "field": [
+            { "@name": "x", "@type": "SFFloat", "@accessType": "inputOutput", "@appinfo": "fa", "@documentation": "fd" },
+            { "@name": "y", "@type": "MFNode", "@accessType": "inputOnly" }
+          ]
+        } },
+        { "ProtoDeclare": {
+          "@name": "P",
+          "@appinfo": "pa",
+          "@documentation": "pd",
+          "ProtoInterface": {
+            "field": [
+              { "@name": "size", "@type": "SFVec3f", "@accessType": "initializeOnly", "@appinfo": "xa", "@documentation": "xd", "@value": "1 2 3" },
+              { "@name": "label", "@type": "SFString", "@accessType": "inputOutput", "@value": "hi \"x\"" },
+              { "@name": "in", "@type": "SFBool", "@accessType": "inputOnly" },
+              { "@name": "out", "@type": "SFTime", "@accessType": "outputOnly" },
+              { "@name": "kids", "@type": "MFNode", "@accessType": "inputOutput", "-children": [{ "Shape": {
+  "@DEF": "K",
+  "-geometry":
+    { "Box": {
+      "@size": [1,1,1]
+    } }
+} },{ "Group": {
+} }] },
+              { "@name": "one", "@type": "SFNode", "@accessType": "initializeOnly", "-children": [{ "Material": {
+  "@DEF": "M",
+  "@diffuseColor": [1,0,0]
+} }] },
+              { "@name": "none", "@type": "SFNode", "@accessType": "initializeOnly" },
+              { "@name": "empty", "@type": "MFNode", "@accessType": "initializeOnly" },
+              { "@name": "names", "@type": "MFString", "@accessType": "initializeOnly", "@value": "\"a\" \"b\"" }
+            ]
+          },
+          "ProtoBody": {
+            "-children": [
+              { "ProtoDeclare": {
+                "@name": "Inner",
+                "ProtoInterface": {
+                  "field": [
+                    { "@name": "s", "@type": "SFVec3f", "@accessType": "inputOutput", "@value": "0 0 0" },
+                    { "@name": "t", "@type": "SFString", "@accessType": "inputOutput", "@value": "" }
+                  ]
+                },
+                "ProtoBody": {
+                  "-children": [
+                    { "Group": {
+                    } },
+                    { "Transform": {
+                    } }
+                  ]
+                }
+              } },
+              { "ExternProtoDeclare": {
+                "@name": "Ext2",
+                "@url": ["c.x3d"]
+              } },
+              { "Transform": {
+                "@DEF": "T",
+                "-children": [
+                  { "Shape": {
+                    "-geometry":
+                      { "Box": {
+                        "IS": { "connect": [ { "@nodeField": "size", "@protoField": "size" } ] }
+                      } }
+                  } },
+                  { "ProtoInstance": {
+                    "@name": "Inner",
+                    "@DEF": "N",
+                    "IS": { "connect": [ { "@nodeField": "s", "@protoField": "size" }, { "@nodeField": "t", "@protoField": "label" } ] }
+                  } },
+                  { "ProtoInstance": {
+                    "@name": "Inner"
+                  } }
+                ]
+              } },
+              { "TimeSensor": {
+                "@DEF": "TS",
+                "IS": { "connect": [ { "@nodeField": "enabled", "@protoField": "in" }, { "@nodeField": "cycleTime", "@protoField": "out" } ] }
+              } },
+              { "ProtoInstance": {
+                "@name": "Inner"
+              } },
+              { "Group": {
+                "IS": { "connect": [ { "@nodeField": "children", "@protoField": "kids" } ] }
+              } },
+              { "Script": {
+                "@DEF": "PS",
+                "field": [ { "@name": "z", "@type": "SFVec3f", "@accessType": "inputOutput" } ],
+                "IS": { "connect": [ { "@nodeField": "z", "@protoField": "size" } ] }
+              } },
+              { "ROUTE": { "@fromNode": "TS", "@fromField": "isActive", "@toNode": "T", "@toField": "visible" } },
+              { "ROUTE": { "@fromNode": "TS", "@fromField": "isPaused", "@toNode": "T", "@toField": "visible" } }
+            ]
+          }
+        } },
+        { "ProtoInstance": {
+          "@name": "P",
+          "@DEF": "I1",
+          "fieldValue": [
+{ "@name": "size", "@value": "4 5 6" },
+{ "@name": "label", "@value": "yo" },
+{ "@name": "kids", "-children": [{ "Group": {
+  "@DEF": "G"
+} },{ "Transform": {
+} }] },
+{ "@name": "one", "-children": [{ "Group": {
+  "@USE": "G"
+} }] }
+]
+        } },
+        { "Group": {
+          "@DEF": "G3",
+          "-children": [
+            { "ProtoInstance": {
+              "@name": "P"
+            } },
+            { "ProtoInstance": {
+              "@name": "Ext",
+              "@DEF": "E",
+              "fieldValue": [
+{ "@name": "x", "@value": "2.5" }
+]
+            } }
+          ]
+        } },
+        { "ProtoInstance": { "@USE": "I1" } },
+        { "Script": {
+          "@DEF": "S",
+          "@directOutput": true,
+          "@url": ["s.js","t.js"],
+          "field": [ { "@name": "n", "@type": "SFNode", "@accessType": "initializeOnly", "-children": [{ "Group": {
+  "@USE": "G3"
+} }] }, { "@name": "ns", "@type": "MFNode", "@accessType": "initializeOnly", "-children": [{ "Shape": {
+} },{ "Group": {
+  "@USE": "G"
+} }] }, { "@name": "v", "@type": "SFVec3f", "@accessType": "initializeOnly", "@value": "1 2 3" }, { "@name": "i", "@type": "SFTime", "@accessType": "inputOnly" }, { "@name": "o", "@type": "SFBool", "@accessType": "outputOnly" } ],
+          "#sourceCode": ["ecmascript:", "function f() { return \"]\"; }"]
+        } },
+        { "Transform": {
+          "@DEF": "X",
+          "@rotation": [0,1,0,90],
+          "@translation": [1,0,0],
+          "-metadata":
+            { "MetadataString": {
+              "@name": "it's",
+              "@value": ["a"]
+            } }
+        } },
+        { "Transform": {
+          "@DEF": "X2",
+          "@translation": [1,0,0],
+          "-children": [
+            { "Shape": {
+              "-appearance":
+                { "Appearance": {
+                  "-material":
+                    { "Material": {
+                      "@diffuseColor": [0.5,0.25,1]
+                    } }
+                } },
+              "-geometry":
+                { "IndexedFaceSet": {
+                  "@coordIndex": [0,1,2,-1],
+                  "@solid": false,
+                  "-coord":
+                    { "Coordinate": {
+                      "@point": [0,0,0,1,0,0,0,1,0]
+                    } }
+                } }
+            } },
+            { "Vendor": {
+              "@DEF": "V",
+              "@a": [1, 2],
+              "@b": "text",
+              "@c": ["p", "q"],
+              "@d": true,
+              "-children": [
+                { "Group": {
+                } }
+              ],
+              "-extra": [
+                { "Shape": {
+                } }
+              ]
+            } }
+          ]
+        } },
+        { "Inline": {
+          "@DEF": "IL",
+          "@load": false,
+          "@url": ["q.x3d"]
+        } },
+        { "TimeSensor": {
+          "@DEF": "Z",
+          "@loop": true
+        } },
+        { "IMPORT": { "@inlineDEF": "IL", "@importedDEF": "A", "@AS": "B" } },
+        { "IMPORT": { "@inlineDEF": "IL", "@importedDEF": "C" } },
+        { "ROUTE": { "@fromNode": "Z", "@fromField": "isActive", "@toNode": "X", "@toField": "visible" } },
+        { "ROUTE": { "@fromNode": "Z", "@fromField": "time", "@toNode": "S", "@toField": "i" } },
+        { "EXPORT": { "@localDEF": "X", "@AS": "Y" } },
+        { "EXPORT": { "@localDEF": "G3" } }
+      ]
+    }
+  }
+}

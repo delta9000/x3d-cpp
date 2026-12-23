@@ -1,8 +1,8 @@
 ---
 title: "ADR-0063: Resolver base URLs"
-summary: Add optional contextual callbacks without changing stable resolver aliases or authored URL fields.
+summary: Optional resolver callbacks receive the base URL of the file a node came from, so hosts need not rewrite urls.
 tags: [adr, textures, io, sdk]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/extract-textures.md
   - ../../reference/subsystems/system-asset-io.md
@@ -11,49 +11,37 @@ related:
 
 # ADR-0063: Resolver base URLs
 
-Accepted; implemented.
+## Status
 
-A host had to rewrite URL fields to absolute paths before creating its session,
-and again for runtime Inline children. A one-argument texture callback cannot distinguish identical relative URLs from
-different source scenes, although the scene already retains that provenance.
+Accepted
 
-Keep `TextureResolver` and `AssetResolver` unchanged. Add optional experimental
-`TextureResolverWithBase(url, baseUrl)` and
-`AssetResolverWithBase(url, kind, baseUrl)` callbacks, exposed through session
-options. A supplied contextual callback takes precedence over its legacy peer.
-The texture callback runs wherever extraction already resolves still images;
-the asset callback runs in LoadSensor, using the watched child's base.
+## Context
 
-Pass the authored URL unchanged. Use the originating node's
-`Scene::nodeBaseUrls` entry, including an explicitly empty entry; only an absent
-entry uses `SessionOptions::baseUrl` (or the low-level configured fallback).
-Look up provenance during extraction/polling so runtime Inline additions work.
-The host owns URL joining, I/O, and confinement. No path is made safe merely by
-being paired with a base.
+A relative url means something different in each source file. The resolver callbacks
+received only the url, so a host had to rewrite every url before creating a session
+and again for each Inline that loaded later. The scene already records where each
+node came from.
 
-Texture refs retain weak source-node identity and expose `baseUrl`, including
-nested stages, cube faces, movie descriptors, and background panorama faces.
-Ready texture memoization with a contextual callback uses `(baseUrl, url)`;
-LoadSensor also includes asset kind. Legacy memo keys keep their existing
-behavior. Pending and Failed are not memoized; MFString ordering is unchanged.
+## Decision
 
-Movie decoding is host-driven through `MovieDecoder`; it has no session-owned
-fetch loop. Hosts can fetch movie bytes using the extracted ref's base without
-rewriting the authored URL. Parse-time asset loaders already resolve URLs
-against the source directory before calling `AssetResolver`, so their callback
-contract stays unchanged. Other asset consumers (audio, shaders, external
-geometry) are outside this decision; it does not replace host URL
-normalization for every URL-bearing node.
+- `TextureResolverWithBase(url, baseUrl)` and
+  `AssetResolverWithBase(url, kind, baseUrl)` are optional session settings. Where
+  given, they replace the plain callback, which is unchanged.
+- The url arrives as authored. The base is the node's entry in
+  `Scene::nodeBaseUrls`, even if empty, and otherwise the session's `baseUrl`.
+- Results are remembered per base and url.
+- `TextureRef` also exposes `baseUrl`, for hosts that fetch movies themselves.
+- The host still joins urls, performs I/O and confines paths. A base does not make a
+  path safe.
 
-This preserves source compatibility for existing callback assignments and
-ordinary constructor calls. Added option/descriptor members and changed inline
-function signatures do not promise binary compatibility; consumers must rebuild.
-The new callbacks have not inherited the stable aliases' backend swap proof.
-Regression cases are registered in `x3d_extract_tests` via
-`runtime/extract/tests/resolver_base_test.cpp`.
+## Consequences
+
+- Hosts can load relative urls correctly, including those of Inlines that load
+  later.
+- Existing callbacks keep working.
 
 ## Related
 
-- [Texture, Material, and Light Extraction](../../reference/subsystems/extract-textures.md)
+- [Texture, material and light extraction](../../reference/subsystems/extract-textures.md)
 - [Asset resolution](../../reference/subsystems/system-asset-io.md)
 - [Seam matrix](../../reference/seam-matrix.md)

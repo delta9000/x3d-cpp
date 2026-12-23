@@ -1,9 +1,10 @@
 ---
 title: "ADR-0051: Deferred Inline expansion uses the parse resolver and live runtime enrollment"
-summary: Runtime Inline loading uses the parse resolver; unload and URL replacement purge routes, queued events, and system state before releasing the old subtree, then report render item changes through a topology revision.
+summary: Inlines load and unload while a scene runs, through the same resolver the parser uses.
 tags: [adr, inline, networking, immersive]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
+  - 0115-session-load.md
   - ../../reference/subsystems/inline-expand.md
   - 0017-inline-expansion-parse-time.md
 ---
@@ -12,58 +13,44 @@ related:
 
 ## Status
 
-Accepted
+Accepted. [ADR-0115](0115-session-load.md) narrows the extraction work after a load.
 
 ## Context
 
-Parse-time Inline expansion already resolves a URL list through an injected
-`InlineResolver`, isolates the child DEF namespace, and retains the child scene
-for IMPORT. A runtime `load=TRUE` event must produce the same content. The
-execution context also owns indices, routes, systems, and extraction dirty
-state built before the event.
+The parser expands an Inline through an `InlineResolver`, keeps its DEF names
+separate and records its scene for IMPORT. An Inline whose `load` becomes TRUE later
+has to give the same content, although the runtime has already built its indices,
+routes and systems.
 
 ## Decision
 
-`attachStandardRuntime` accepts the same resolver and base URL used by parse.
-The optional `InlineRuntimeSystem` calls `expandInlines` for a deferred Inline,
-then wires IMPORT aliases and child routes. It refreshes the scene indices,
-attaches the new subtree to registered systems and the binding registry, and
-advances the topology revision so the next extraction delta contains the new content.
-The resolver is an application dependency supplied to the runtime session;
-the Scene remains a data model.
+**Loading.** `attachStandardRuntime` takes the resolver and base URL used for
+parsing. `InlineRuntimeSystem` expands the Inline, connects IMPORT names and the
+child's ROUTEs, and attaches the new nodes to every system. The next delta contains
+the new shapes.
 
-The Inline retains its authored placement and owns a separate child scene while
-loaded (ISO/IEC 19775-1 §9.4.2). The load record tracks the loaded URL and URL
-writes. On `load=FALSE` or any write to `url`, unload proceeds while the old
-child nodes are still owned:
+**Unloading.** `load` FALSE or any write to `url` removes the old content while its
+nodes still exist:
 
-1. Remove every route touching the old subtree and discard pending deliveries
-   and per-timestamp route guards for those endpoints. Block later events to
-   detached nodes, including nodes an embedder still owns.
-2. Call `System::detach` for each node, remove bindables from their stacks, and
-   clear pick and transform indices. Descendant loaded Inlines detach first.
-3. Remove IMPORT aliases and release the child scene. A URL write can now
-   mount new content on the same Inline through the resolver used on first load.
+1. Remove its routes and queued events, and block later events to its nodes.
+2. Detach each node from its systems, binding stacks and indices, inner Inlines
+   first.
+3. Drop IMPORT names and release the child scene.
 
-The extractor diffs the scene's old and new render items on a topology
-revision. [ADR-0115](0115-session-load.md#scoped-structural-deltas) scopes
-that walk to verified Inline paths. Both the scoped walk and the full
-fallback discard retired paths before assigning new placements, since an
-allocator can reuse a removed node's address. Ordinary field changes retain
-the incremental subtree path. Retired content is released after context and system references
-are purged. Sound and physics systems remove detached nodes from their active
-registries, so the old backend graphs are no longer rendered or stepped;
-backend-owned handles remain allocated until the backend is destroyed.
+A changed url then loads through the resolver used the first time.
+
+**Extraction** compares the shapes before and after. Old paths are removed before
+new ones are added, because a new node can reuse a freed address.
 
 ## Consequences
 
-- Embedders that need runtime Inline loading pass an `InlineResolver` and the
-  document base URL when attaching the standard runtime.
-- Nested deferred Inlines use the same resolver when their parent loads.
-- The loaded subtree participates in full snapshots and incremental deltas;
-  unload and replacement report removed RenderItems in the delta.
+- A host that wants run-time Inlines passes the resolver and base URL when it
+  attaches the runtime.
+- Nested Inlines load through the same resolver.
+- Sound and physics stop using removed nodes at once. Handles inside those engines
+  are freed with the engine.
 
 ## Related
 
-- [Inline Expansion](../../reference/subsystems/inline-expand.md)
-- [ADR-0017: OBJ/glTF Ingestion via Parse-Time Inline Expansion](0017-inline-expansion-parse-time.md)
+- [Inline expansion](../../reference/subsystems/inline-expand.md)
+- [ADR-0017: Inline expansion while parsing](0017-inline-expansion-parse-time.md)
