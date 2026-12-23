@@ -566,7 +566,7 @@ def write_fixture(path: Path, content: str | bytes) -> None:
     if isinstance(content, bytes):
         path.write_bytes(content)
     else:
-        path.write_text(content)
+        path.write_text(content, newline="\n")
 
 
 def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str,
