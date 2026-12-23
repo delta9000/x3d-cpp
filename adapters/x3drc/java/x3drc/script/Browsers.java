@@ -18,7 +18,7 @@ final class Browsers {
       "ABSTRACT_NODES", false,
       "CONCRETE_NODES", true,
       "EXTERNAL_INTERACTIONS", true,
-      "PROTOTYPE_CREATE", false,
+      "PROTOTYPE_CREATE", true,
       "DOM_IMPORT", true,
       "XML_ENCODING", true,
       "CLASSIC_VRML_ENCODING", true,

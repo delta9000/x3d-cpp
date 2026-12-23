@@ -37,6 +37,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -216,6 +217,7 @@ struct ProxyScriptEngine::Impl {
     std::string source;   ///< as load() received it, for a reload after a restart
     std::string classUrl; ///< the url entry the class file came from, for sai.loadClass
     std::string urlEntry; ///< the url entry ScriptSystem loaded, empty when not known
+    std::string def;      ///< the Script's DEF name at load, for diagnostics; may be empty
     /// Lifecycle hooks the program implements (script.load's `hooks`); the
     /// runtime skips calls to the others. Absent `hooks` means all of them.
     bool initialize = true, prepareEvents = true, eventsProcessed = true;
@@ -283,6 +285,29 @@ struct ProxyScriptEngine::Impl {
   void note(const std::string &line) {
     lastError = line;
     if (options.log) options.log(line);
+  }
+
+  /// DEF names of the scene's Scripts, gathered at load: a diagnostic can come
+  /// after the scene is gone.
+  std::unordered_map<const nodes::X3DNode *, std::string> scriptDefs;
+  std::size_t defsSeen = 0; ///< the size of the scene's DEF table scriptDefs is from
+
+  std::string defOf(const nodes::X3DNode &script) {
+    if (!options.scene) return {};
+    if (const auto &defs = options.scene->defs; defs.size() != defsSeen) {
+      defsSeen = defs.size();
+      scriptDefs.clear();
+      for (const auto &[name, node] : defs)
+        if (dynamic_cast<const nodes::Script *>(node.get())) scriptDefs.emplace(node.get(), name);
+    }
+    auto it = scriptDefs.find(&script);
+    return it == scriptDefs.end() ? std::string() : it->second;
+  }
+
+  /// How diagnostics name a Script: its DEF name, else its wire id.
+  std::string label(ScriptHandle h) const {
+    auto it = scripts.find(h);
+    return "script " + (it != scripts.end() && !it->second.def.empty() ? it->second.def : idOf(h));
   }
 
   /// A failure of the host that the Script's author should see: a line in the
@@ -535,7 +560,7 @@ struct ProxyScriptEngine::Impl {
     if (where.empty()) where = method.substr(method.find('.') + 1);
     if (active.size() >= options.maxCallDepth) {
       reply.error = "calls nested too deep";
-      note("script " + idOf(script) + " " + method + ": " + reply.error);
+      note(label(script) + " " + method + ": " + reply.error);
       return reply;
     }
     double sceneTime = 0;
@@ -559,7 +584,7 @@ struct ProxyScriptEngine::Impl {
                   Obj().str("jsonrpc", "2.0").num("id", id).str("method", method).raw("params", params.done()).done(),
                   deadline)) {
       if (host.running()) {
-        note("script host: " + method + " for " + idOf(script) + " not taken within budget; host killed");
+        note("script host: " + method + " for " + label(script) + " not taken within budget; host killed");
         tell(script, where, "the Script host stopped reading; it restarts and its state is lost");
         stop(host, true);
       }
@@ -577,7 +602,7 @@ struct ProxyScriptEngine::Impl {
       if (!readLine(host, line, deadline) || Clock::now() > deadline) {
         if (host.running()) {
           if (options.hangLimit.count() == 0) {
-            note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
+            note(label(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
                  " ms; host killed");
             tell(script, where, "interrupted after " + std::to_string(budget.count()) +
                                     " ms; the Script restarts and its state is lost");
@@ -588,7 +613,7 @@ struct ProxyScriptEngine::Impl {
             host.busy = true;
             host.busyId = id;
             host.busySince = Clock::now();
-            note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
+            note(label(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
                  " ms; host busy, events dropped until it answers");
             tell(script, where, "no reply within " + std::to_string(budget.count()) +
                                     " ms; events are dropped until it returns");
@@ -605,7 +630,7 @@ struct ProxyScriptEngine::Impl {
         // We cannot tell what it answered: end this call as a script error.
         // A reply that still comes for `id` no longer matches anything.
         reply.error = std::string("malformed message from host: ") + e.what();
-        note("script " + idOf(script) + " " + method + ": " + reply.error);
+        note(label(script) + " " + method + ": " + reply.error);
         return reply;
       }
       if (!msg->isObject()) continue;
@@ -631,7 +656,7 @@ struct ProxyScriptEngine::Impl {
       if (const JsonValue *err = msg->member("error")) {
         const JsonValue *text = err->member("message");
         reply.error = text && text->isString() ? text->str() : "script error";
-        note("script " + idOf(script) + " " + method + ": " + reply.error);
+        note(label(script) + " " + method + ": " + reply.error);
         return reply;
       }
       reply.result = msg->member("result");
@@ -668,7 +693,7 @@ struct ProxyScriptEngine::Impl {
       if (err.code) {
         std::string text = jsonText(*value);
         if (text.size() > 80) text = text.substr(0, 77) + "...";
-        note("script " + idOf(script) + " output " + std::string(field->str()) + ": " + err.message + " (" + text + ")");
+        note(label(script) + " output " + std::string(field->str()) + ": " + err.message + " (" + text + ")");
       }
     }
   }
@@ -1520,6 +1545,7 @@ ScriptHandle ProxyScriptEngine::loadFromUrl(nodes::X3DNode &scriptNode, const st
   slot.sai = &sai;
   slot.source = source;
   slot.urlEntry = urlEntry;
+  slot.def = impl_->defOf(scriptNode);
   impl_->scripts[h] = std::move(slot);
   if (!impl_->sendLoad(h)) {
     impl_->unload(h, false);
