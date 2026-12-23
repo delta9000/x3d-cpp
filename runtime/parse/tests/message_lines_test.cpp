@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace {
+namespace message_lines_test {
 
 using x3d::codec::Encoding;
 using x3d::codec::parseDocument;
@@ -25,27 +25,26 @@ const std::string kXml = "<X3D profile='Immersive' version='4.0'><Scene>\n";
 const std::string kXmlEnd = "\n</Scene></X3D>";
 const std::string kClassic = "#X3D V4.0 utf8\nPROFILE Immersive\n";
 
-X3DDocument xml(const std::string &body) { return parseDocument(kXml + body + kXmlEnd, Encoding::XML); }
+static X3DDocument readXml(const std::string &body) { return parseDocument(kXml + body + kXmlEnd, Encoding::XML); }
 
-std::string joined(const std::vector<std::string> &lines) {
+static std::string joined(const std::vector<std::string> &lines) {
   std::string out;
   for (const auto &line : lines) out += line + "\n";
   return out;
 }
 
-std::string readerMessages(const X3DDocument &doc) {
+static std::string readerMessages(const X3DDocument &doc) {
   std::vector<std::string> out;
   for (const ReaderWarning &w : doc.readerWarnings) out.push_back(w.detail);
   return joined(out);
 }
 
-std::string validation(const X3DDocument &doc) {
+static std::string validation(const X3DDocument &doc) {
   std::vector<std::string> out;
   for (const auto &d : x3d::runtime::validate(doc).diagnostics) out.push_back(d.message);
   return joined(out);
 }
 
-} // namespace
 
 TEST_CASE("message lines: every encoding locates a discarded field and a bad value") {
   const std::string classic = kClassic + "Transform {\n  bogus 1\n  translation 1 2 x\n}\n";
@@ -56,7 +55,7 @@ TEST_CASE("message lines: every encoding locates a discarded field and a bad val
     std::uint32_t fieldLine;
   };
   Case cases[] = {
-      {xml("<Transform\n  bogus='1' translation='1 2'/>"), 2},
+      {readXml("<Transform\n  bogus='1' translation='1 2'/>"), 2},
       {parseDocument(classic, Encoding::ClassicVRML), 4},
       {parseDocument(json, Encoding::JSON), 2},
   };
@@ -76,7 +75,7 @@ TEST_CASE("message lines: every encoding locates a discarded field and a bad val
 
 TEST_CASE("message lines: an unknown USE is reported in every encoding") {
   const X3DDocument docs[] = {
-      xml("<Group>\n<Shape USE='Nope'/></Group>"),
+      readXml("<Group>\n<Shape USE='Nope'/></Group>"),
       parseDocument(kClassic + "Group { children\n USE Nope }\n", Encoding::ClassicVRML),
       parseDocument("{\"X3D\":{\"@version\":\"4.0\",\"@profile\":\"Immersive\",\"Scene\":{\"-children\":[\n"
                     "{\"Group\":{\"-children\":[\n{\"Shape\":{\"@USE\":\"Nope\"}}]}}]}}}",
@@ -91,7 +90,7 @@ TEST_CASE("message lines: an unknown USE is reported in every encoding") {
 }
 
 TEST_CASE("message lines: tokens and defaults the readers replace are reported") {
-  const auto doc = xml("<Fog fogType='FOO'/>\n"
+  const auto doc = readXml("<Fog fogType='FOO'/>\n"
                        "<ProtoDeclare name='P'><ProtoInterface>\n"
                        "<field name='r' type='SFFloat' accessType='inputOutput' value='x'/>\n"
                        "<field name='q' type='SFFlot' accessType='inputOutput'/>\n"
@@ -108,7 +107,7 @@ TEST_CASE("message lines: tokens and defaults the readers replace are reported")
 }
 
 TEST_CASE("message lines: a correct PROTO scene has no messages") {
-  const auto doc = xml("<ProtoDeclare name='P'><ProtoInterface>\n"
+  const auto doc = readXml("<ProtoDeclare name='P'><ProtoInterface>\n"
                        "<field name='r' type='SFFloat' accessType='inputOutput' value='1.5'/>\n"
                        "<field name='kids' type='MFNode' accessType='inputOutput'/>\n"
                        "</ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>\n"
@@ -120,7 +119,7 @@ TEST_CASE("message lines: a correct PROTO scene has no messages") {
 
 TEST_CASE("message lines: validation names the DEF, the line and the counts") {
   const std::string messages =
-      validation(xml("<Shape><Sphere DEF='Ball' radius='0'/></Shape>\n"
+      validation(readXml("<Shape><Sphere DEF='Ball' radius='0'/></Shape>\n"
                      "<PositionInterpolator DEF='Move' key='0 1' keyValue='0 0 0'/>\n"
                      "<TimeSensor DEF='T'/><Group DEF='G'/>\n"
                      "<ROUTE fromNode='T' fromField='fraction_changed' toNode='Q' toField='x'/>\n"
@@ -174,3 +173,5 @@ TEST_CASE("message lines: a recovered XML quote is a reader warning") {
   CHECK(doc.readerWarnings[0].kind == ReaderWarning::Kind::Syntax);
   CHECK(doc.readerWarnings[0].line == 2);
 }
+
+} // namespace message_lines_test
