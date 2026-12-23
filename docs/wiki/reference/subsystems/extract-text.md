@@ -136,7 +136,7 @@ TextExtent2D textLayoutExtent(const FontStyleParams&, const TextLayoutResult&);
     - Enum fields (`justify`, `style`) are read through the node-agnostic `getEnumString` reflection thunk, keeping `TextExtract.hpp` decoupled from the generated enum-class types.
     - The XML, ClassicVRML and JSON readers resolve explicit empty `FontStyle.justify` strings to the default for their position. The major default is `BEGIN` and the minor default is `FIRST`.
 
-- With `BoundsSystem::setFontMetrics`, the geometry-bounds path (`runtime/geometry/GeometryBounds.cpp`) runs the same layout and uses `textLayoutExtent` as the `Text` node's local AABB. This covers the advance cells. Explicit glyph boxes can overhang those cells. Without the callback, bounds use a heuristic estimate.
+- With `BoundsSystem::setFontMetrics`, the geometry-bounds path (`runtime/geometry/GeometryBounds.cpp`) runs the same layout and uses `textLayoutExtent` as the `Text` node's local AABB. This covers the advance cells. Explicit glyph boxes can overhang those cells. Without the callback, the layout uses `makeMonospaceStub()`, as the mesh does.
 
 - SceneExtractor Text dispatch — inside `SceneExtractor`, the geometry dispatch hook detects a `Text` geometry node and calls `buildTextMesh` to produce the glyph-quad `MeshData`. The node's `outputOnly` fields come from `TextSystem`, not from extraction. The produced `MeshData` carries `isGlyphMesh=true` and `solid` from `Text.solid` (default FALSE, two-sided; §15.4.2). The consumer uses `isGlyphMesh` to route the render item to a text-shader path.
 

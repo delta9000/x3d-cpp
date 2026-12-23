@@ -74,6 +74,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `x3d_doc_load_file` with `extensions` set reads gzip-compressed files.
 - `JoltOptions::maxBodiesPerWorld` below 4 no longer gives Jolt a contact cache
   smaller than it accepts.
+- A pick between the removal of a Shape held by a field other than `children`
+  (`CADFace.shape`, `HAnimHumanoid.skin`) and the next tick read freed memory. So
+  did a world transform asked for a shared node after its first ancestor was
+  destroyed.
+- Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
+  moves.
+- Rays hit Cylinder and Cone sides under a scale of a million or more, and find
+  the nearest object whatever the length of their direction. In a frame with a zero scale a pick hits nothing; it reported
+  points off the ray.
+- Picks see a geometry edit smaller than 0.00001 units under a large scale, and
+  all of a Text in a context without font metrics.
+- After a tick that throws, as from a host system, the next tick propagates the
+  writes it left. World transforms, bounds and picks kept the old values.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a

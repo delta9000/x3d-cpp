@@ -470,6 +470,7 @@ void X3DExecutionContext::endSceneNodes(const std::unordered_set<const X3DNode *
   for (const auto *node : removed)
     if (auto known = refs.find(node); known != refs.end()) state_->parkedRoutes_[node] = known->second;
   state_->pick_.invalidateMeshes();
+  state_->pick_.invalidateOrder(); // its paths name the removed nodes
   state_->bindings_.removeNodes(removed, [](const auto *) { return true; });
   for (const X3DNode *n : detachOrder(removed))
     for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);

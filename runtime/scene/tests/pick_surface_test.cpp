@@ -222,3 +222,59 @@ TEST_CASE("boxes over a mesh's triangles change no ray's hit and no sweep's") {
     }
   CHECK(found > 1000);
 }
+
+TEST_CASE("a pick between a removal and the next tick leaves the removed node out") {
+  // A Shape held by a field other than children.
+  auto session = load("<CADFace DEF='F'><Shape containerField='shape'><Box/></Shape></CADFace>");
+  auto &ctx = session->context();
+  const Ray ray{{0, 0, 5}, {0, 0, -1}};
+  REQUIRE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("F").get(), "shape", std::any(SFNode{})) == FieldWriteResult::Ok);
+  CHECK_FALSE(ctx.pick(ray).hit);
+}
+
+TEST_CASE("a pick follows a GeoLocation whose GeoOrigin moves") {
+  // 0.001 degrees along the equator, 111 m.
+  auto session = load("<Transform><GeoLocation DEF='L' geoCoords='0 0.001 0'><GeoOrigin DEF='O' containerField='geoOrigin' "
+                      "geoCoords='0 0 0'/><Shape DEF='S'><Box size='4 4 4'/></Shape></GeoLocation></Transform>");
+  auto &ctx = session->context();
+  const auto shape = session->scene().resolve("S");
+  const auto toward = [&](const SFVec3f &at) { return Ray{{at.x + 50, at.y, at.z}, {-1, 0, 0}}; };
+  const auto before = ctx.worldTransform(shape.get()).transformPoint({0, 0, 0});
+  REQUIRE(ctx.pick(toward(before)).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("O").get(), "geoCoords", std::any(SFVec3d{0, 0.002, 0})) == FieldWriteResult::Ok);
+  session->tick(1);
+  const auto now = ctx.worldOf(shape.get()).transformPoint({0, 0, 0}); // from the live fields
+  REQUIRE(std::fabs(now.y - before.y) + std::fabs(now.z - before.z) > 50);
+  CHECK(ctx.pick(toward(now)).hit);
+  CHECK_FALSE(ctx.pick(toward(before)).hit);
+  CHECK(ctx.worldTransform(shape.get()).transformPoint({0, 0, 0}) == now);
+}
+
+TEST_CASE("a pick reports no hit in a frame with a zero scale") {
+  auto session = load("<Transform translation='0.5 0 0' scale='1 1 0'><Shape><Box/></Shape></Transform>"
+                      "<Transform translation='0 0 -5'><Shape DEF='Behind'><Box/></Shape></Transform>");
+  const auto hit = session->context().pick(Ray{{0, 0, 5}, {0, 0, -1}});
+  REQUIRE(hit.hit);
+  CHECK(hit.node == session->scene().resolve("Behind").get());
+}
+
+TEST_CASE("a pick finds the nearest object along a ray of any length") {
+  auto session = load("<Transform translation='0 0 -5'><Shape><Sphere/></Shape></Transform><Shape DEF='Near'><Box/></Shape>");
+  for (const float length : {1.0f, 1e15f, 1e20f, 1e30f}) {
+    CAPTURE(length);
+    CHECK(session->context().pick(Ray{{0, 0, 10}, {0, 0, -length}}).node == session->scene().resolve("Near").get());
+  }
+}
+
+TEST_CASE("a pick follows a small geometry edit under a large scale") {
+  auto session = load("<Transform scale='1000000 1000000 1000000'><Shape>"
+                      "<Box DEF='B' size='0.000001 0.000001 0.000001'/></Shape></Transform>");
+  auto &ctx = session->context();
+  const Ray ray{{2, 0, 20}, {0, 0, -1}};
+  REQUIRE_FALSE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("B").get(), "size", std::any(SFVec3f{8e-6f, 8e-6f, 8e-6f})) ==
+          FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(ctx.pick(ray).hit); // 8 units wide now
+}
