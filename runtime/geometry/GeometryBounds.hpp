@@ -48,7 +48,8 @@ extract::FontMetricsCallback makeLayoutMetricsAdapter(
 Aabb localGeometryBounds(const X3DNode *geom, const geo::GeoProjection &projection);
 
 /// Local-frame AABB of a geometry node. The FontMetrics seam gives Text the
-/// same advance-cell extents as its rendered layout. Empty `fm` uses the heuristic.
+/// same advance-cell extents as its rendered layout. Empty `fm` lays out with
+/// makeMonospaceStub(), as buildLocalMesh() does.
 Aabb localGeometryBounds(const X3DNode *geom, const geo::GeoProjection &projection,
                          const extract::FontMetrics &fm, const extract::FontShaper &shaper = {});
 

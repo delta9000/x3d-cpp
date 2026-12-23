@@ -516,9 +516,9 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     // Use the same FontStyleParams, TextParams, and per-line metrics as the
     // renderer's layout. The extent covers advance cells; explicit glyph boxes
     // may overhang their cells. With no metrics, use the heuristic below.
-    if ((fm && *fm) || shaper) {
-      const auto stub = fm && *fm ? extract::FontMetrics{} : extract::makeMonospaceStub();
-      const auto &metrics = fm && *fm ? *fm : stub;
+    if (fm) { // empty metrics lay out with the stub, as the mesh does
+      const auto stub = *fm ? extract::FontMetrics{} : extract::makeMonospaceStub();
+      const auto &metrics = *fm ? *fm : stub;
       std::string family, style;
       std::vector<std::string> families;
       const extract::FontStyleParams fsp =
