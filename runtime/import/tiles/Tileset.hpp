@@ -78,6 +78,8 @@ public:
   ~Tileset();
   Tileset(Tileset &&) noexcept;
   Tileset &operator=(Tileset &&) noexcept;
+  // A resolver must not tick, assign to or destroy its own tileset. A nested
+  // tick throws std::logic_error and changes nothing.
   Selection tick(std::span<const View> views, double maximumErrorPixels = 16);
 private:
   struct Impl;
