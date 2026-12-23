@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 3,
+ "minor": 4,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -217,6 +217,7 @@
   "x3d_skin_pose_free",
   "x3d_skin_pose_view",
   "x3d_skin_view",
+  "x3d_splats_cut",
   "x3d_splats_free",
   "x3d_splats_view",
   "x3d_tile_selection_at",
@@ -2084,7 +2085,7 @@
   },
   "x3d_splat_data": {
    "growth": "size_argument",
-   "size": 56,
+   "size": 64,
    "align": 8,
    "members": [
     [
@@ -2114,6 +2115,45 @@
     [
      "linear_color",
      48
+    ],
+    [
+     "positions",
+     56
+    ]
+   ]
+  },
+  "x3d_splat_lod": {
+   "growth": "struct_size",
+   "size": 152,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "budget",
+     4
+    ],
+    [
+     "pixels",
+     8
+    ],
+    [
+     "view",
+     16
+    ],
+    [
+     "projection",
+     80
+    ],
+    [
+     "width",
+     144
+    ],
+    [
+     "height",
+     148
     ]
    ]
   },

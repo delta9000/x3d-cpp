@@ -131,6 +131,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/RenderItem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/ShaderExtract.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/TextureExtract.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SplatLod.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/VolumeTrace.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/TextGlyphRequest.cpp"
     ${_x3d_scene_extractor_sources}

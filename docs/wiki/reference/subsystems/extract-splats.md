@@ -9,6 +9,7 @@ related:
   - asset-import.md
   - ../examples/cpu-raster.md
   - ../examples/poc-renderer.md
+  - ../../explanation/decisions/0121-splat-lod.md
 ---
 
 # Gaussian splats
@@ -28,6 +29,7 @@ and writes the glTF extension, and picks splats.
 |---|---|
 | `runtime/geometry/Splats.hpp` | `SplatData`, `splatColor` (spherical harmonics along a direction), `splatCovariance`, `raySplat` |
 | `runtime/extract/SplatProjection.hpp` | `projectSplats`: sorted screen-space splats for a camera |
+| `runtime/extract/SplatLod.hpp`, `runtime/extract/SplatLod.cpp` | `SplatHierarchy` and `selectSplats`: merged splats for a view |
 | `runtime/geometry/MeshBuilderLinesAndPoints.cpp` | Builds the point mesh and `SplatData` of a GaussianSplats node |
 | `runtime/extract/SceneExtractor.cpp` | Emits one `RenderItem` per GaussianSplats placement |
 | `runtime/geometry/GeometryBounds.cpp` | Bounds: each splat's 3-sigma extent |
@@ -91,6 +93,32 @@ The OpenGL example draws a quad extending `radius` pixels from the centre.
 It uses `alpha = min(0.99, opacity * exp(-0.5 dᵀ C d))` and discards fragments
 beyond three sigma or below 1/255 alpha. Splats follow transparent surfaces
 with depth testing enabled and depth writes disabled.
+
+## Level of detail
+
+A renderer that wants fewer splats keeps a `SplatHierarchy` per splat mesh and
+draws the meshes `selectSplats(placements, view)` returns in place of the
+originals ([ADR-0121](../../explanation/decisions/0121-splat-lod.md)).
+
+| Input | Meaning |
+|---|---|
+| `SplatLodPlacement` | The mesh, its hierarchy and the local-to-world matrix |
+| `SplatLodView::pixels` | A merged splat whose one-sigma diameter exceeds this many pixels is split |
+| `SplatLodView::budget` | The most splats over all placements of the call, which takes precedence over the threshold |
+
+The result holds one mesh per placement, in order, with positions and
+`SplatData`. A placement past the budget gets an empty one. Building the
+hierarchy of a million degree-3 splats takes about 0.75 s and a cut to 400,000
+about 0.13 s on one CPU core. Neither call keeps state or reads a clock.
+
+| Consumer | Option |
+|---|---|
+| C hosts | [`x3d_splats_cut`](../c-api/render-feed.md) |
+| CPU rasterizer | [`--splat-lod PX COUNT`](../examples/cpu-raster.md) |
+| Browser WebGPU | [`splatLod: { pixels, budget }`](../examples/webgpu.md#gaussian-splats) |
+| Native wgpu host | [`--splat-lod PX COUNT`, `Session::splat_lod`](../examples/wgpu-host.md) |
+
+The OpenGL example draws every splat.
 
 ## Capture files
 

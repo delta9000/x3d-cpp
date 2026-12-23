@@ -7,14 +7,17 @@
 
 #include "Framebuffer.hpp"
 #include "SceneExtractor.hpp"
-#include "SplatProjection.hpp"
 #include "SplatLod.hpp"
+#include "SplatProjection.hpp"
 #include "glsl.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -23,6 +26,44 @@ namespace x3d::cpuraster {
 namespace splat_detail {
 namespace ex = runtime::extract;
 using glsl::vec3;
+
+// ADR-0121: the options, and the hierarchies kept per mesh with their build time.
+struct SplatLod {
+  double pixels = 0;
+  std::size_t budget = 0;
+  double buildMs = 0;
+  std::size_t selected = 0;
+  std::map<std::weak_ptr<const ex::MeshData>, ex::SplatHierarchy, std::owner_less<>> cache;
+
+  const ex::SplatHierarchy &tree(const ex::RenderItem &item) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto [entry, built] = cache.try_emplace(item.mesh, *item.mesh);
+    if (built)
+      buildMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return entry->second;
+  }
+
+  std::vector<ex::RenderItem> select(const std::vector<const ex::RenderItem *> &items,
+                                     const runtime::Mat4 &view, const runtime::Mat4 &proj, double width,
+                                     double height) {
+    std::erase_if(cache, [](const auto &e) { return e.first.expired(); });
+    std::vector<ex::RenderItem> result;
+    std::vector<ex::SplatLodPlacement> placements;
+    for (const auto *item : items) {
+      if (!item->mesh->splats) continue;
+      result.push_back(*item);
+      placements.push_back({item->mesh.get(), &tree(*item), item->worldTransform});
+    }
+    const auto cut = ex::selectSplats(placements, {view, proj, width, height, pixels, budget});
+    for (std::size_t j = 0; j < cut.size(); ++j) {
+      selected += cut[j]->splats->count();
+      result[j].mesh = cut[j];
+    }
+    return result;
+  }
+};
+
+inline thread_local SplatLod lod;
 
 // projectSplats already dilates the ellipse and discards its original area.
 // Project here so each convolution can preserve the integral of its input.

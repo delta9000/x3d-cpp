@@ -1,212 +1,8 @@
+import { STRUCTS } from '../x3d_c.js';
 import { SHADERS } from './shaders.js';
-import { f32, rowDot3, pointCoord32 } from './math.js';
+import { f32, rowDot3 } from './math.js';
 import { splatSortPipelines, gpuSplatSort, splatEye, cpuSplatOrder } from './splat-sort.js';
 import { splatTilePipelines, listSplatTiles } from './splat-tiles.js';
-
-// ADR-0121. Keep the hierarchy on the immutable feed, independent of placement.
-function spread(x) {
-  x = (x | x << 16) & 0x030000ff;
-  x = (x | x << 8) & 0x0300f00f;
-  x = (x | x << 4) & 0x030c30c3;
-  return (x | x << 2) & 0x09249249;
-}
-
-// Mirror principalAxes in SplatLod.hpp. Rotate in xy, yz, zx order.
-function principalAxes(c, scales, rotations, index) {
-  const q = [0, 0, 0, 1];
-  for (let sweep = 0; sweep < 6; sweep++) {
-    let changed = false;
-    for (let i = 0; i < 3; i++) {
-      const j = (i+1)%3, k = (i+2)%3, off = c[3*i+j];
-      if (Math.abs(off) <= 1e-15*Math.sqrt(Math.abs(c[4*i]*c[4*j]))) continue;
-      changed = true;
-      const d = (c[4*i]-c[4*j])/(2*off);
-      const t = (d < 0 ? -1 : 1)/(Math.abs(d)+Math.sqrt(1+d*d));
-      const cos = 1/Math.sqrt(1+t*t), sin = t*cos;
-      c[4*i] += t*off;
-      c[4*j] -= t*off;
-      c[3*i+j] = c[3*j+i] = 0;
-      const a = c[3*i+k], b = c[3*j+k];
-      c[3*i+k] = c[3*k+i] = cos*a + sin*b;
-      c[3*j+k] = c[3*k+j] = cos*b - sin*a;
-      const u = Math.sqrt((1+cos)/2), v = sin/(2*u);
-      const x = q[i], z = q[k];
-      q[i] = u*x + v*q[j];
-      q[j] = u*q[j] - v*x;
-      q[k] = u*z + v*q[3];
-      q[3] = u*q[3] - v*z;
-    }
-    if (!changed) break;
-  }
-  for (let i = 0; i < 3; i++) scales[3*index+i] = Math.sqrt(Math.max(0,c[4*i]));
-  rotations.set(q,4*index);
-}
-
-// Independent views copy the same browser item out of Wasm. IDs can be
-// reused, so verify the payload before sharing a live tree across copies.
-const browserTrees = new WeakMap();
-function prepareTree(view, item) {
-  const s = item.splats;
-  if (s.tree || !s.count) return;
-  let trees = browserTrees.get(view.browser);
-  if (!trees) browserTrees.set(view.browser, trees = new Map());
-  const old = trees.get(item.id)?.deref();
-  if (old && old.linear === s.linear && old.degree === s.degree && old.count === s.count &&
-      ['centres','scales','rotations','opacities','sh'].every(key =>
-        s[key].every((x,i) => x === old[key][i]))) {
-    item.splats = old;
-    return;
-  }
-  const start = performance.now();
-  s.tree = splatTree(item);
-  view.splatBuildMs = (view.splatBuildMs ?? 0) + performance.now() - start;
-  trees.set(item.id, new WeakRef(s));
-}
-
-function splatTree({ splats: s, mesh: { lo, hi } }) {
-  const n = s.count, stride = 3 * s.per;
-  const leaves = new Uint32Array(n), keys = new Uint32Array(n);
-  const key = (x, k) => hi[k] > lo[k] ? spread((x-lo[k])*1023/(hi[k]-lo[k])) : 0;
-  for (let i = 0; i < n; i++) {
-    leaves[i] = i;
-    keys[i] = key(s.centres[3*i], 0) | key(s.centres[3*i+1], 1) << 1 | key(s.centres[3*i+2], 2) << 2;
-  }
-  leaves.sort((a, b) => keys[a]-keys[b] || a-b);
-  const p = new Float32Array(6*n), v = new Float64Array(2*n), mass = new Float64Array(2*n);
-  const sh = new Float32Array(s.sh.length);
-  const cov = new Float64Array(18*n), opacity = new Float64Array(n);
-  const area = i => {
-    const o = 9*i;
-    const xy = cov[o]*cov[o+4]-cov[o+1]*cov[o+1];
-    const yz = cov[o+4]*cov[o+8]-cov[o+5]*cov[o+5];
-    const zx = cov[o+8]*cov[o]-cov[o+2]*cov[o+2];
-    return Math.sqrt(Math.max(0,(xy+yz+zx)/3));
-  };
-  for (let i = n; i < 2*n; i++) {
-    const j = leaves[i-n];
-    const x = s.rotations[4*j], y = s.rotations[4*j+1], z = s.rotations[4*j+2], w = s.rotations[4*j+3];
-    const r = [1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y),
-      2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x),
-      2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)];
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let k = 0; k < 3; k++) {
-      const scale = s.scales[3*j+k];
-      cov[9*i+3*a+b] += (r[3*a+k]*scale)*(r[3*b+k]*scale);
-    }
-    mass[i] = s.opacities[j]*area(i);
-    for (let k = 0; k < 3; k++) p[3*i+k] = s.centres[3*j+k];
-  }
-  const delta = new Float64Array(3);
-  const coeff = (i, k) => i < n ? sh[stride*i+k] : s.sh[stride*leaves[i-n]+k];
-  for (let i = n-1; i; i--) {
-    const a = 2*i, b = a+1;
-    const weight = mass[a]+mass[b];
-    const t = weight > 0 ? mass[b]/weight : 0.5;
-    for (let k = 0; k < 3; k++) {
-      const x = p[3*a+k], y = p[3*b+k];
-      p[3*i+k] = x*(1-t)+y*t;
-      delta[k] = x-y;
-    }
-    for (let k = 0; k < 9; k++)
-      cov[9*i+k] = (1-t)*cov[9*a+k]+t*cov[9*b+k]+t*(1-t)*delta[Math.floor(k/3)]*delta[k%3];
-    v[i] = (cov[9*i]+cov[9*i+4]+cov[9*i+8])/3;
-    opacity[i] = v[i] > 0 ? Math.min(1,weight/v[i]) : 0;
-    mass[i] = opacity[i]*area(i);
-    for (let k = 0; k < stride; k++) sh[stride*i+k] = coeff(a,k)*(1-t)+coeff(b,k)*t;
-  }
-  // Only the shapes of the parents are read again.
-  const scales = new Float32Array(3*n), rotations = new Float32Array(4*n), extents = new Float64Array(n);
-  for (let i = 1; i < n; i++) {
-    principalAxes(cov.subarray(9*i,9*i+9), scales, rotations, i);
-    extents[i] = Math.sqrt(v[i]);
-  }
-  return { leaves, p, extents, scales, rotations, opacities: Float32Array.from(opacity), sh };
-}
-
-function cutSplats(items, view, proj, { width, height }, { pixels, budget }) {
-  if (!(Number.isFinite(pixels) && pixels > 0 && Number.isInteger(budget) && budget > 0 && budget <= 0xffffffff))
-    throw new RangeError('invalid splatLod pixels or budget');
-  const focal = Math.max(Math.abs(proj[0])*width, Math.abs(proj[5])*height);
-  items = items.filter(it => it.splats.count).slice(0, budget);
-  // Node i of placement j is number starts[j] + i, so numbers order ties as (j, i).
-  const starts = [], world = [0, 0, 0];
-  let nodes = 0;
-  const scales = items.map(({ model: m, splats }) => {
-    starts.push(nodes);
-    nodes += 2*splats.count;
-    return Math.max(...[0,4,8].map(k => Math.sqrt(m[k]*m[k]+m[k+1]*m[k+1]+m[k+2]*m[k+2])));
-  });
-  if (nodes > 0xffffffff) throw new RangeError('too many splats');
-  const owner = id => {
-    let j = 0;
-    for (let k = starts.length; k - j > 1;) {
-      const mid = (j+k)>>1;
-      if (starts[mid] <= id) j = mid; else k = mid;
-    }
-    return j;
-  };
-  function diameter(j, i) {
-    const { model, splats: { count, tree } } = items[j];
-    if (i >= count) return 0;
-    for (let r = 0; r < 3; r++) world[r] = pointCoord32(model,r,tree.p,3*i);
-    const w = proj[11]*pointCoord32(view,2,world)+proj[15];
-    const size = w > 0 ? f32(focal*scales[j]*tree.extents[i]/w) : Infinity;
-    return Number.isFinite(size) ? size : Infinity;
-  }
-  // A key orders nodes by diameter, then number: the diameter's bits are the high
-  // word of a positive double. A max heap holds the keys above the threshold.
-  const key = new Float64Array(1), word = new Uint32Array(key.buffer), diameters = new Float32Array(word.buffer, 4, 1);
-  const heap = [], small = [];
-  function push(id, j) {
-    const size = diameter(j, id-starts[j]);
-    diameters[0] = size; word[0] = id;
-    const x = key[0];
-    if (!(size > pixels)) { small.push(x); return; }
-    let k = heap.length;
-    for (let up; k && x > heap[up = (k-1)>>1]; k = up) heap[k] = heap[up];
-    heap[k] = x;
-  }
-  function pop() {
-    const root = heap[0], last = heap.pop(), n = heap.length;
-    let k = 0;
-    for (let c = 1; c < n; c = 2*k+1) {
-      if (c+1 < n && heap[c+1] > heap[c]) c++;
-      if (heap[c] <= last) break;
-      heap[k] = heap[c];
-      k = c;
-    }
-    if (n) heap[k] = last;
-    key[0] = root;
-    return word[0];
-  }
-  starts.forEach((start, j) => push(start+1, j));
-  while (heap.length && heap.length+small.length < budget) {
-    const id = pop(), j = owner(id), child = 2*id-starts[j];
-    push(child, j);
-    push(child+1, j);
-  }
-  const cut = Float64Array.from(small.concat(heap)).sort().reverse(), ids = new Uint32Array(cut.buffer);
-  const sizes = items.map(() => 0);
-  for (let k = 0; k < cut.length; k++) sizes[owner(ids[2*k])]++;
-  const out = items.map(({ model, splats: { degree, per, linear } }, j) => {
-    const count = sizes[j];
-    return { model, splats: { count, degree, per, linear, centres: new Float32Array(3*count), scales: new Float32Array(3*count),
-      rotations: new Float32Array(4*count), opacities: new Float32Array(count), sh: new Float32Array(3*per*count) } };
-  });
-  const at = items.map(() => 0);
-  const copy = (to, k, from, i, n) => { for (let c = 0; c < n; c++) to[n*k+c] = from[n*i+c]; };
-  for (let c = 0; c < cut.length; c++) {
-    const j = owner(ids[2*c]), k = at[j]++, { splats: s } = items[j], { splats: o } = out[j];
-    // Selected leaves retain their authored values.
-    let from = s.tree, i = ids[2*c]-starts[j];
-    copy(o.centres, k, from.p, i, 3);
-    if (i >= s.count) { i = from.leaves[i-s.count]; from = s; }
-    copy(o.scales, k, from.scales, i, 3);
-    copy(o.rotations, k, from.rotations, i, 4);
-    copy(o.sh, k, from.sh, i, 3*s.per);
-    o.opacities[k] = from.opacities[i];
-  }
-  return out;
-}
 
 // World centres with opacity, and world covariances M R S' S'^T R^T M^T with
 // the placement and the first SH coefficient of each splat.
@@ -243,27 +39,62 @@ function placeSplats({ count, per, centres, scales, rotations, opacities }, m, p
 }
 
 export const splatMethods = {
-  // A GaussianSplats item in mesh order, before placement and projection.
+  // A GaussianSplats item in mesh order, before placement and projection. Its
+  // attributes stay in the runtime until a pass without LOD needs them.
   _readSplats(id, info) {
-    const br = this.browser, b = br.b, M = br.M;
-    const centres = br.itemMesh(id).positions;
-    const sp = b.scoped(a => {
-      const out = a.out();
-      br._check(b.fn.x3d_session_item_splats(br.session, id, out));
-      const h = b.u32(out);
-      try {
-        const d = br._read('x3d_splat_data', b.fn.x3d_splats_view, h), n = d.count, per = (d.sh_degree + 1) ** 2;
-        const f = (p, k) => p ? M.HEAPF32.slice(p >> 2, (p >> 2) + n * k) : new Float32Array(n * k);
-        return { count: n, scales: f(d.scales, 3), rotations: f(d.rotations, 4), opacities: f(d.opacities, 1),
-          degree: d.sh_degree, per, sh: f(d.sh, 3 * per), linear: !!d.linear_color };
-      } finally { b.fn.x3d_splats_free(h); }
-    });
+    const { M } = this.browser;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < centres.length; i++) { lo[i % 3] = Math.min(lo[i % 3], centres[i]); hi[i % 3] = Math.max(hi[i % 3], centres[i]); }
-    const item = { id, splats: { ...sp, centres }, mesh: { lo, hi }, model: br.itemTransform(id), layer: info.layer, target: info.render_target,
+    const splats = this._withSplats([id], ([h]) => {
+      const d = this._viewSplats(h), at = d.positions >> 2;
+      for (let i = 0; i < 3 * d.count; i++) {
+        const x = M.HEAPF32[at + i];
+        lo[i % 3] = Math.min(lo[i % 3], x); hi[i % 3] = Math.max(hi[i % 3], x);
+      }
+      return { count: d.count };
+    });
+    return { id, splats, mesh: { lo, hi }, model: this.browser.itemTransform(id), layer: info.layer, target: info.render_target,
       viewport: Array.from(info.viewport), tex: { texSlots: [] } };
-    if (this.options.splatLod) prepareTree(this, item);
-    return item;
+  },
+
+  _viewSplats(handle) { return this.browser._read('x3d_splat_data', this.browser.b.fn.x3d_splats_view, handle); },
+
+  // Call f with an x3d_splats handle per item id, freed when it returns.
+  _withSplats(ids, f) {
+    const br = this.browser, { b } = br, handles = [];
+    try {
+      for (const id of ids) handles.push(b.scoped(a => {
+        const out = a.out();
+        br._check(b.fn.x3d_session_item_splats(br.session, id, out));
+        return b.u32(out);
+      }));
+      return f(handles);
+    } finally { handles.forEach(h => b.fn.x3d_splats_free(h)); }
+  },
+
+  // Copy the arrays of a handle out of Wasm.
+  _copySplats(handle) {
+    const d = this._viewSplats(handle), n = d.count, per = (d.sh_degree + 1) ** 2, { HEAPF32 } = this.browser.M;
+    const f = (p, k) => p ? HEAPF32.slice(p >> 2, (p >> 2) + n * k) : new Float32Array(n * k);
+    return { count: n, centres: f(d.positions, 3), scales: f(d.scales, 3), rotations: f(d.rotations, 4), opacities: f(d.opacities, 1),
+      degree: d.sh_degree, per, sh: f(d.sh, 3 * per), linear: !!d.linear_color };
+  },
+
+  // ADR-0121: the runtime's merged splats for one view, a set per placement.
+  _cutSplats(items, view, projection, { width, height }) {
+    const { pixels, budget } = this.options.splatLod;
+    if (!(Number.isFinite(pixels) && pixels > 0 && Number.isInteger(budget) && budget > 0 && budget <= 0xffffffff))
+      throw new RangeError('invalid splatLod pixels or budget');
+    const br = this.browser, { b, M } = br, n = items.length;
+    return this._withSplats(items.map(it => it.id), handles => b.scoped(a => {
+      const sources = a.bytes(4 * n), worlds = a.bytes(64 * n), out = a.bytes(4 * n);
+      const lod = a.struct('x3d_splat_lod', { struct_size: STRUCTS.x3d_splat_lod.size, budget, pixels, view, projection, width, height });
+      M.HEAPU32.set(handles, sources >> 2);
+      items.forEach(({ model }, i) => M.HEAPF32.set(model, (worlds >> 2) + 16 * i));
+      br._check(b.fn.x3d_splats_cut(sources, worlds, n, lod, out));
+      const cut = Array.from(M.HEAPU32.subarray(out >> 2, (out >> 2) + n));
+      try { return items.map(({ model }, i) => ({ model, splats: this._copySplats(cut[i]) })); }
+      finally { cut.forEach(h => b.fn.x3d_splats_free(h)); }
+    }));
   },
 
   // Flatten one layer in placement and mesh order, including invisible splats.
@@ -344,6 +175,8 @@ export const splatMethods = {
     // The layer viewport is available at composition. Capture its camera
     // now because other layers can be planned before this one is drawn.
     if (this.options.splatLod) return { slot, items, view, camera: this.camera };
+    for (const it of items) if (!it.splats.centres)
+      it.splats = this._withSplats([it.id], ([h]) => this._copySplats(h));
     let r = this.splatPool.get(slot);
     if (!r || r.items.length !== items.length || items.some((it, i) => it.splats !== r.items[i].splats)) {
       r?.destroy();
@@ -362,8 +195,9 @@ export const splatMethods = {
     const old = this.splatPool.get(slot);
     if (old && old.items.length === items.length && key.every((x, i) => x === old.key[i]) &&
         items.every((it, i) => it.splats === old.items[i].splats && it.model === old.items[i].model)) return old;
-    for (const it of items) prepareTree(this, it);
-    const cut = cutSplats(items, view, proj, region, this.options.splatLod);
+    const start = performance.now();
+    const cut = this._cutSplats(items, view, proj, region);
+    this.splatCutMs = performance.now() - start;
     const r = this._splatResources(encoder, cut, cut.reduce((sum, it) => sum + it.splats.count, 0));
     r.update(encoder, cut, view);
     // A face of a cube replaces the cut that this encoder drew the last face with.

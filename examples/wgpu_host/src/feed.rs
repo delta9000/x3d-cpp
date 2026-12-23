@@ -6,7 +6,7 @@ use crate::{
     lighting::{Environment, Lights},
     material::Material,
     mesh::Mesh,
-    splats::Splats,
+    splats::{Lod, Splats},
     volume::Volume,
 };
 use anyhow::{Result, ensure};
@@ -196,6 +196,8 @@ pub struct Session {
     pub raw: *mut x3d_session,
     pub resources: Box<Resources>,
     pub fit: Cell<bool>,
+    /// Draw Gaussian splats with a level of detail. None draws every splat.
+    pub splat_lod: Cell<Option<Lod>>,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -460,6 +462,7 @@ impl Document {
                 raw: out(|p| x3d_session_create(&mut self.raw.0, &options, p))?,
                 resources: self.resources,
                 fit: Cell::new(self.fit),
+                splat_lod: Cell::default(),
             };
             check(x3d_session_set_surface(this.raw, w, h, 1.))?;
             Ok(Rc::new(this))
@@ -504,15 +507,9 @@ impl Session {
                     (Content::Volume(Box::new(vol)), Vec3::ZERO)
                 }
                 X3D_ITEM_SPLATS => {
-                    let base = Owned(out(|p| x3d_session_item_mesh(s, id, p))?, x3d_mesh_free);
-                    let data = sized(|p, n| x3d_mesh_view(base.0, p, n))?;
-                    let positions =
-                        slice(&base, data.positions.cast::<[f32; 3]>(), data.vertex_count);
-                    let splats = Splats::read(self, id, positions)?;
-                    (
-                        Content::Splats(splats),
-                        mean(positions.iter().map(|&p| p.into())),
-                    )
+                    let splats = Splats::read(self, id)?;
+                    let center = mean(splats.positions().iter().map(|&p| p.into()));
+                    (Content::Splats(splats), center)
                 }
                 X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
                     let mesh = Mesh::read(g, self, id, None)?;
@@ -544,6 +541,7 @@ impl Session {
     }
     pub fn tick(self: &Rc<Self>, g: &Gpu, time: f64, indexed: bool) -> Result<Scene> {
         let s = self.raw;
+        g.splats.borrow_mut().begin_frame();
         unsafe {
             check(x3d_session_tick(s, time))?;
             let delta = Owned(

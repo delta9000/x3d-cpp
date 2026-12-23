@@ -16,7 +16,9 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -52,6 +54,19 @@ struct TextPool {
 // on the owning thread re-enters. A diagnostic, not a lock.
 struct CallGate {
   std::atomic<std::thread::id> owner{};
+};
+
+// The LOD hierarchy of a splat mesh, built by the first x3d_splats_cut.
+// Handles of one mesh share it and may be cut on different threads.
+struct SplatTree {
+  std::mutex mutex;
+  std::optional<runtime::extract::SplatHierarchy> hierarchy;
+
+  const runtime::extract::SplatHierarchy &of(const sdk::MeshData &mesh) {
+    const std::lock_guard lock(mutex);
+    if (!hierarchy) hierarchy.emplace(mesh);
+    return *hierarchy;
+  }
 };
 } // namespace x3d::c_api
 
@@ -136,6 +151,10 @@ struct x3d_session {
   // stay allocated until destroy so a host's stale pointer is never dangling.
   mutable std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
   mutable std::vector<x3d_pick_step> pickSteps;
+  // The LOD hierarchy of each splat mesh a handle was given for, until the
+  // session drops the mesh.
+  mutable std::map<std::weak_ptr<const sdk::MeshData>, std::shared_ptr<x3d::c_api::SplatTree>,
+                   std::owner_less<>> splatTrees;
   mutable x3d::c_api::TextPool text;
   // RenderedTexture output urls handed out since the last extraction, tick or
   // edit, by index.

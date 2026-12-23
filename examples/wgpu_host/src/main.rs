@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use x3d_wgpu::{cave, feed, gpu, material};
+use x3d_wgpu::{cave, feed, gpu, material, splats::Lod};
 
 fn render(
     g: &gpu::Gpu,
@@ -16,6 +16,7 @@ fn render(
     h: u32,
     n: u32,
     camera_file: Option<&str>,
+    splat_lod: Option<Lod>,
 ) -> Result<()> {
     let limit = g.device.limits().max_texture_dimension_2d;
     ensure!(
@@ -24,6 +25,7 @@ fn render(
     );
     ensure!(matches!(n, 1 | 4), "expected 1 or 4 samples");
     let session = feed::Session::load(Path::new(path), w, h)?;
+    session.splat_lod.set(splat_lod);
     let host = if let Some(file) = camera_file {
         let values = std::fs::read_to_string(file)?
             .split_whitespace()
@@ -50,7 +52,7 @@ fn render(
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let path = args.next().context(
-        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file] or x3d-wgpu --cave scene.x3d FRAMES [--live]",
+        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file] [--splat-lod PX COUNT] or x3d-wgpu --cave scene.x3d FRAMES [--live]",
     )?;
     let g = gpu::Gpu::new()?;
     if path == "--cave" {
@@ -75,8 +77,17 @@ fn main() -> Result<()> {
                 bail!("expected scene, output, width, height and samples")
             };
             let errors = gpu::validation_errors();
-            render(&g, path, out, w.parse()?, h.parse()?, n.parse()?, None)
-                .with_context(|| path.to_string())?;
+            render(
+                &g,
+                path,
+                out,
+                w.parse()?,
+                h.parse()?,
+                n.parse()?,
+                None,
+                None,
+            )
+            .with_context(|| path.to_string())?;
             ensure!(
                 gpu::validation_errors() == errors,
                 "{path}: Vulkan validation errors"
@@ -89,6 +100,7 @@ fn main() -> Result<()> {
     let (mut w, mut h, mut n) = (96, 96, 1);
     let mut output = None;
     let mut camera = None;
+    let mut lod = None;
     while let Some(key) = args.next() {
         let value = args.next().context("missing option value")?;
         match key.as_str() {
@@ -97,6 +109,11 @@ fn main() -> Result<()> {
             "--samples" => n = value.parse()?,
             "--camera" => camera = Some(value),
             "-o" => output = Some(value),
+            "--splat-lod" => {
+                let budget = args.next().context("missing splat count")?.parse()?;
+                let pixels = value.parse()?;
+                lod = Some(Lod { pixels, budget });
+            }
             _ => bail!("unknown option {key}"),
         }
     }
@@ -108,6 +125,7 @@ fn main() -> Result<()> {
         h,
         n,
         camera.as_deref(),
+        lod,
     )?;
     ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
     Ok(())

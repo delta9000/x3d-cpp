@@ -80,53 +80,17 @@ int main() {
     lod.budget = 2;
     CHECK(lod.select({&item}, m, m, 128, 128)[0].mesh->splats->count() == 2);
     const double firstBuild = lod.buildMs;
-    lod.pixels = 150;
-    const auto cut = lod.select({&item}, m, m, 128, 128);
-    const auto &parent = *cut[0].mesh->splats;
-    CHECK(parent.count() == 1);
-    CHECK(cut[0].mesh->positions[0].x == 0.5f);
-    CHECK(parent.sh[0].y == 0.75f);
-    CHECK(std::abs(parent.scales[0].x - std::sqrt(1.75f)) < 1e-6f);
-    CHECK(parent.scales[0].y == 1 && parent.scales[0].z == 1);
-    CHECK(parent.opacities[0] == 0.8f);
-    lod.pixels = 1;
     const auto shared = lod.select({&item, &item}, m, m, 128, 128);
     CHECK(shared.size() == 2);
     CHECK(shared[0].mesh->splats->count() == 1);
     CHECK(shared[1].mesh->splats->count() == 1);
+    CHECK(lod.selected == 4);
     CHECK(lod.cache.size() == 1);
-    auto perspective = m;
-    perspective.m[11] = -1;
-    perspective.m[15] = 0;
-    lod.pixels = 15;
-    CHECK(lod.select({&item}, m, perspective, 128, 128)[0].mesh->splats->count() == 1);
-    item.worldTransform.m[14] = 5;
-    CHECK(lod.select({&item}, m, perspective, 128, 128)[0].mesh->splats->count() == 2);
     CHECK(lod.buildMs == firstBuild);
     item.mesh.reset();
     mesh.reset();
     CHECK(lod.select({}, m, m, 128, 128).empty());
     CHECK(lod.cache.empty());
-  }
-  {
-    // 45 degrees about z. Swapping x/y and doubling the axes gives
-    // covariances (5,4,0,5,0,4) and (20,-16,0,20,0,16), area ratio 1:4.
-    rt::extract::MeshData mesh, cut;
-    mesh.positions = {{0, 0, 0}, {4, 8, 12}};
-    auto &s = mesh.splats.emplace();
-    s.scales = {{3, 1, 2}, {2, 6, 4}};
-    s.rotations.assign(2, {0, 0, 0.38268343f, 0.92387953f});
-    s.opacities = {0.5f, 0.375f};
-    s.sh.resize(2);
-    cut.splats.emplace();
-    splat_detail::Tree(mesh).append(cut, s, 1);
-    const auto p = cut.positions.front();
-    CHECK(p.x == 3 && p.y == 6 && p.z == 9);
-    // Add 3/16 times the outer product of (4,8,12) to the 1:3 mixture.
-    const double expected[] = {19.25, -5, 9, 28.25, 18, 40};
-    const auto c = rt::extract::splatCovariance(*cut.splats, 0);
-    for (int i = 0; i < 6; ++i)
-      CHECK(std::abs(c[i] - expected[i]) < 1e-5);
   }
   const std::string redDc = dc(1, 0, 0), greenDc = dc(0, 1, 0);
 

@@ -217,6 +217,7 @@ X3D_C_7 {
     x3d_skin_pose_free;
     x3d_skin_pose_view;
     x3d_skin_view;
+    x3d_splats_cut;
     x3d_splats_free;
     x3d_splats_view;
     x3d_tile_selection_at;

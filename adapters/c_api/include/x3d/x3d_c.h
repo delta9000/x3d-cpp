@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 3u
+#define X3D_C_API_MINOR 4u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -1437,6 +1437,7 @@ typedef struct x3d_splat_data {
   int32_t sh_degree;           /* 0-3. */
   const float *sh;             /* (sh_degree + 1)^2 RGB coefficients per splat. */
   uint8_t linear_color;        /* Colours are linear, not sRGB-encoded. */
+  const float *positions;      /* 3 floats per splat: the centres. Added in minor 4. */
 } x3d_splat_data;
 /* An X3D 4.1 GaussianSplats item's splat attributes, copied at the call. */
 X3D_C_API x3d_status x3d_session_item_splats(const x3d_session *session, uint32_t id,
@@ -1444,6 +1445,25 @@ X3D_C_API x3d_status x3d_session_item_splats(const x3d_session *session, uint32_
 X3D_C_API x3d_status x3d_splats_view(const x3d_splats *splats, x3d_splat_data *out,
                                      size_t out_size);
 X3D_C_API void x3d_splats_free(x3d_splats *splats);
+
+/* One view of a splat level of detail. Added in minor 4. */
+typedef struct x3d_splat_lod {
+  uint32_t struct_size;
+  uint32_t budget;             /* Most splats over all placements of the call, 1 or more. */
+  double pixels;               /* Refine splats wider than this many pixels, above 0. */
+  float view[16];              /* Column-major, world to eye. */
+  float projection[16];        /* Column-major, eye to clip. */
+  uint32_t width, height;      /* The viewport in pixels. */
+} x3d_splat_lod;
+/* Merged splats to draw in place of `count` placements in one view. `worlds`
+ * holds a column-major local-to-world matrix per placement (NULL: identity) and
+ * `out` receives as many results, in order, to view and free like any other
+ * splats. A placement past the budget gets no splats. The first cut of a splat
+ * payload builds its hierarchy, which the session shares between all handles
+ * and placements of that payload while it draws it. Makes no session call, so
+ * a render thread may cut handles while the session ticks. Added in minor 4. */
+X3D_C_API x3d_status x3d_splats_cut(const x3d_splats *const *splats, const float *worlds,
+                                    size_t count, const x3d_splat_lod *lod, x3d_splats **out);
 
 /* ---- Node and field introspection ---- */
 typedef uint32_t x3d_access;

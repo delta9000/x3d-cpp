@@ -41,7 +41,7 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
-| `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE]`; starts the server when none is running |
+| `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE] [--splat-lod PX COUNT]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
 | `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
 | `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
@@ -232,12 +232,13 @@ depth at each sample in the same [0, 1] range as the splat's centre.
 Set `splatLod: { pixels: 1, budget: 400000 }` for a
 [1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and at
 most 400000 splats per layer. Use a finite positive threshold and an integer
-budget from 1 to 4294967295. Omit the option for full detail. With LOD enabled,
-`view.splatBuildMs` accumulates hierarchy construction time in milliseconds
-during sync (undefined before the first build; cache hits leave it unchanged),
-and `view.splatSelected` reports the last layer's cut size.
+budget from 1 to 4294967295. Omit the option for full detail. The
+[runtime](../subsystems/extract-splats.md#level-of-detail) merges the splats:
+`x3d_splats_cut` runs in Wasm on the CPU, and the view uploads the result.
 The cut and its buffers stay until the camera, viewport, a placement or the
-option changes. A new cut runs on the CPU and uploads the selected splats.
+option changes. `view.splatCutMs` holds the milliseconds the last cut took,
+which for the first cut of a capture includes building its hierarchy, and
+`view.splatSelected` the number of splats in it.
 
 ### Volumes
 
@@ -322,7 +323,10 @@ cases each, every model below had 0 differing cases.
 
 `off_axis.py`, part of `mise run web-webgpu-suite`, also compares 3,000 splats
 with `x3d_cpu_raster` byte for byte. 2,100 of them cover the image, so the
-tiles must grow.
+tiles must grow. Two placements of a 2,000-splat capture check splat LOD,
+with a cut that the budget ends and one that the threshold ends. Up to four
+pixels may differ there by one byte step, the rounding of sums of translucent
+splats that also occurs without LOD.
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for

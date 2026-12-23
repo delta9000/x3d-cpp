@@ -17,6 +17,7 @@
 #include "Ray.hpp"
 #include "RenderItem.hpp"
 #include "SceneExtractor.hpp"
+#include "SplatLod.hpp"
 #include "SplatProjection.hpp"
 #include "TextGlyphRequest.hpp"
 #include "TextureOutputs.hpp"
