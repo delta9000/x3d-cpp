@@ -702,10 +702,10 @@ TEST_CASE("delta oracle: compiled skin inputs match a fresh extractor after edit
 
 TEST_CASE("delta oracle: a skin follows edits in a missed tick and joints added below a Segment") {
   auto session = RuntimeSession::create(x3d::codec::parseDocument(
-      "<X3D profile='Full' version='4.1'><Scene><HAnimHumanoid><HAnimJoint name='r' containerField='skeleton' "
+      "<X3D profile='Full' version='4.1'><Scene><Group DEF='H'><HAnimHumanoid DEF='Body'><HAnimJoint name='r' containerField='skeleton' "
       "skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'><HAnimSegment DEF='S'><Group DEF='G'/></HAnimSegment></HAnimJoint>"
       "<Coordinate DEF='C' containerField='skinCoord' point='0 0 0 1 0 0 0 1 0'/><Shape containerField='skin'>"
-      "<IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='C'/></IndexedFaceSet></Shape></HAnimHumanoid></Scene></X3D>"));
+      "<IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='C'/></IndexedFaceSet></Shape></HAnimHumanoid></Group></Scene></X3D>"));
   session->tick(1);
   auto added = session->delta().added;
   REQUIRE(added.size() == 1);
@@ -721,6 +721,16 @@ TEST_CASE("delta oracle: a skin follows edits in a missed tick and joints added 
     session->context().postEvent(session->scene().resolve("C").get(), "point", MFVec3f{{0,0,0},{5,0,0},{0,5,0}});
     session->tick(2);
     session->tick(3);
+    matchesFresh();
+  }
+  SUBCASE("a write before the humanoid leaves and returns in one tick") {
+    auto &ctx = session->context();
+    const auto holder = session->scene().resolve("H"), humanoid = session->scene().resolve("Body");
+    REQUIRE(ctx.writeField(session->scene().resolve("C").get(), "point", MFVec3f{{0,0,0},{5,0,0},{0,5,0}}) ==
+            FieldWriteResult::Ok);
+    REQUIRE(ctx.writeField(holder.get(), "removeChildren", MFNode{humanoid}) == FieldWriteResult::Ok);
+    REQUIRE(ctx.writeField(holder.get(), "addChildren", MFNode{humanoid}) == FieldWriteResult::Ok);
+    session->tick(2);
     matchesFresh();
   }
   SUBCASE("a joint below a Segment or a Group") {

@@ -89,7 +89,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - A tick that removes and destroys a Transform no longer crashes when an LOD
   below it stays in the scene through another USE.
 - An HAnim skin follows a skinCoord or joint edit made in a tick that no delta
-  read, and a joint added below a Segment or a Group of the skeleton.
+  read, and a joint added below a Segment or a Group of the skeleton. It also
+  follows an edit written just before the humanoid leaves and returns in one tick.
 - `RenderDelta::fogChanged` is set when a Switch or LOD choice changes the
   LocalFog list. Hosts that read the list on the flag kept the old fog.
 - An external geometry that turns Ready while a delta places another USE of it

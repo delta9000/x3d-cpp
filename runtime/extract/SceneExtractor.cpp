@@ -229,6 +229,8 @@ struct SceneExtractor::Impl::PrimitiveShape {
 
 RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   const ViewScope view(*this);
+  // A node that left the scene and came back lost the marks of its edits.
+  if (!retainPaths && topologyRevision_ != ctx_.sceneTopologyRevision()) skins_.recompile();
   skins_.takeChanges(ctx_);
   visibility_ = currentVisibilityInputs();
   if (!retainPaths) {

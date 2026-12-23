@@ -84,8 +84,7 @@ std::unordered_set<const X3DNode *> SkinBindings::takeChanges(const X3DExecution
   const auto gen = ctx.tickGeneration();
   if (syncedTick_ == gen) return changed;
   // The changes of a tick that was never read are gone, so any binding can be stale.
-  if (ctx.droppedDirtyGeneration() > syncedTick_)
-    for (const auto &entry : std::exchange(bindings_, {})) ++versions_[entry.first];
+  if (ctx.droppedDirtyGeneration() > syncedTick_) recompile();
   syncedTick_ = gen;
   if (bindingDeps_.empty()) return changed; // watch() indexes every humanoid.
   const auto &dirty = ctx.dirtyTracker();
@@ -118,6 +117,10 @@ std::unordered_set<const X3DNode *> SkinBindings::takeChanges(const X3DExecution
   }
   for (const X3DNode *humanoid : changed) ++versions_[humanoid];
   return changed;
+}
+
+void SkinBindings::recompile() {
+  for (const auto &entry : std::exchange(bindings_, {})) ++versions_[entry.first];
 }
 
 void SkinBindings::prune(const std::unordered_set<const X3DNode *> &live) {
