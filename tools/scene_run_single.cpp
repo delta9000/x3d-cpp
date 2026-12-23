@@ -3,6 +3,7 @@
 
 #include "x3d/import.hpp"
 #include "x3d/session.hpp"
+#include "x3d/nodes/Analyser.hpp"
 #include "x3d/nodes/Script.hpp"
 
 #include "BuiltinDspBackend.hpp"
@@ -172,7 +173,7 @@ std::vector<float> numbers(const Action &a, std::size_t count) {
   return out;
 }
 
-/** The sound system of a run, which knows the node behind each destination. */
+/** The sound system of a run, which knows its Analysers and the node behind each destination. */
 class NamedSoundSystem : public x3d::runtime::SoundSystem {
 public:
   using SoundSystem::SoundSystem;
@@ -180,17 +181,21 @@ public:
     const auto before = destinationCount();
     SoundSystem::attach(node, ctx);
     if (destinationCount() > before) nodes_.push_back(node);
+    if (auto *analyser = dynamic_cast<x3d::nodes::Analyser *>(node)) analysers_.push_back(analyser);
   }
   void detach(X3DNode *node, x3d::runtime::X3DExecutionContext &ctx) override {
     SoundSystem::detach(node, ctx);
     std::erase(nodes_, node);
+    std::erase(analysers_, node);
   }
   const X3DNode *destinationNode(std::size_t index) const {
     return index < nodes_.size() ? nodes_[index] : nullptr;
   }
+  const std::vector<x3d::nodes::Analyser *> &analysers() const { return analysers_; }
 
 private:
   std::vector<const X3DNode *> nodes_;
+  std::vector<x3d::nodes::Analyser *> analysers_;
 };
 
 /** One rendered stereo block as a feed item: the samples of each side. */
@@ -203,6 +208,19 @@ std::string samplesJson(const std::string &name, const std::vector<float> &block
     out += "]";
   }
   return out + "}";
+}
+
+/** An Analyser's latest snapshot as a feed item. A bin of silence is null. */
+std::string analysisJson(const std::string &name, const x3d::runtime::AnalyserData &data) {
+  const auto list = [](const char *key, const auto &values) {
+    std::string out = jstr(key) + ": [";
+    for (std::size_t i = 0; i < values.size(); ++i) out += (i ? ", " : "") + num(values[i]);
+    return out + "]";
+  };
+  return jstr(name) + ": {" + list("timeDomain", data.floatTimeDomainData) + ", " +
+         list("byteTimeDomain", data.byteTimeDomainData) + ", " +
+         list("frequency", data.floatFrequencyData) + ", " +
+         list("byteFrequency", data.byteFrequencyData) + "}";
 }
 
 int runScene(const std::string &scenePath, const std::string &scenarioPath,
@@ -501,6 +519,13 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
                       ", \"rightRms\": " + num(right) +
                       ", \"rms\": " + num(std::hypot(left, right)) + "}";
         }
+        if (wantSamples)
+          for (auto *analyser : sound->analysers()) {
+            const auto name = tracer.nameOf(analyser);
+            const auto data = sound->analyserData(*analyser);
+            if (data && !name.empty())
+              samples += (samples.empty() ? "" : ", ") + analysisJson(name, *data);
+          }
         if (wantFeed && audioFeed.empty())
           audioFeed = ", \"audio\": {\"leftRms\": 0, \"rightRms\": 0, \"rms\": 0}";
       }

@@ -10,6 +10,7 @@
 #include "CoreTypes.hpp"
 #include "LODSelection.hpp"
 #include "FontMetrics.hpp"
+#include "LayoutFrames.hpp"
 #include "Mat4.hpp"
 #include "NurbsEval.hpp"
 #include "PickMesh.hpp"
@@ -35,7 +36,6 @@ class BoundsSystem;
 class DirtyTracker;
 class TransformSystem;
 namespace geo { class GeoProjection; }
-namespace layout { struct FrameSource; }
 namespace extract { struct MeshBuildOptions; }
 
 // §35 layer selection for one pick. By default a pick tests every layer that is
@@ -95,7 +95,8 @@ public:
   // Placements narrow-phase tested during the last pick: those whose box the
   // ray met no farther away than the closest hit.
   std::uint64_t lastCandidateTests() const;
-  // Billboard, layout and particle placements resolved during the last pick.
+  // Placements whose frame the last pick worked out: under a Billboard or a §36
+  // layout, and particle systems.
   std::uint64_t lastLiveFrames() const;
 
   // The bound viewer pose threaded in by the caller (X3DExecutionContext::
@@ -113,8 +114,11 @@ public:
   // change. A BoxTree over them finds the ones the ray meets. What a Billboard
   // turns has a box there that holds it for every viewer, and particles have
   // the box of their system; the frame and exact box of either is resolved from
-  // the path only when the ray meets that box. Placements in §36 layout frames
-  // stay out of the tree and are resolved on every pick. Pass `ts` to enable the cache;
+  // the path only when the ray meets that box. The frames of §36 layouts are
+  // kept with the camera and surface they were worked out for. Lines and points
+  // have a tree of their own, searched for what comes within a few pixels of
+  // the ray (PickWidth); a pixel is measured with the camera and surface of
+  // `frames`, at the distance from the ray's origin. Pass `ts` to enable the cache;
   // with `ts == nullptr` the index is rebuilt every call, with no lifetime coupling.
   // `unsettled` lists the transform writes `ts` has not propagated: they already
   // move what a Billboard turns and particles, and nothing else.
@@ -153,6 +157,9 @@ public:
   /// on node removal. A bounds change alone keeps them: moving one object must
   /// not re-tessellate the others.
   void invalidateMeshes(const X3DNode *written = nullptr) const;
+
+  /// A field of `written` was written: forget what depends on it.
+  void fieldWritten(const X3DNode *written) const;
 
   /**
    * @brief Source of the current particle surface of a §40 ParticleSystem in
@@ -199,7 +206,9 @@ public:
 
   /// Local-frame narrow phase for one geometry node, as picking uses it: the
   /// entry parameter along `local` (which keeps the world ray's parameter when
-  /// the direction is transformed without renormalizing), or nullopt.
+  /// the direction is transformed without renormalizing), or nullopt. Lines and
+  /// points are their bounding box here: how near counts as a hit depends on
+  /// the camera.
   static std::optional<float> intersectGeometry(const X3DNode *geom,
                                                 const geo::GeoProjection &projection,
                                                 const Ray &local,
@@ -253,17 +262,56 @@ private:
     Surface, // the camera and surface, through a §36 layout frame
   };
 
+  static constexpr std::uint32_t kNone = UINT32_MAX;
+
   // Lazily-maintained index entry: one per geometry-bearing placement (per path).
   struct Placement {
     extract::PathKey path; // root→geometry-bearing node chain
     X3DNode *node = nullptr;
-    Mat4 worldM;           // cached; its world box is tree_.box(i)
-    Frame frame = Frame::Still; // worldM is set only for Still
+    Mat4 worldM;           // cached, except for Turning
+    Frame frame = Frame::Still;
+    std::uint32_t surface = kNone; // Frame::Surface: in surfaces_
+    std::uint32_t thin = kNone;    // lines and points: in thin_
+  };
+
+  // The placements of one layer in §36 layout frames, and what the frames were
+  // worked out for.
+  struct SurfacePlacements {
+    const X3DNode *layer = nullptr;
+    std::vector<std::size_t> placements;
+    bool turning = false; // a Billboard is on some path
+    bool valid = false;
+    extract::CameraDesc camera;
+    layout::Surface surface;
+    SFVec3f viewer, up;
+  };
+
+  // A placement of lines or points. Its box is in thinTree_ and not in tree_.
+  struct ThinPlacement {
+    std::size_t placement;
+    std::uint32_t region;
+    PickWidth width;
+  };
+  // Where they are drawn, which sets the size of a pixel.
+  struct ThinRegion {
+    const X3DNode *layer = nullptr;
+    std::vector<const X3DNode *> viewports; // nodes on the path with a viewport
+    bool operator==(const ThinRegion &) const = default;
   };
 
   void enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
                  const BoundsSystem &bounds, extract::PathKey &path,
-                 WalkBudget &budget, std::vector<Aabb> &boxes) const;
+                 WalkBudget &budget, std::vector<Aabb> &boxes,
+                 std::vector<Aabb> &thinBoxes) const;
+  std::uint32_t surfaceOf(const extract::PathKey &path) const;
+  std::uint32_t thinRegionOf(const extract::PathKey &path) const;
+  void setBox(std::size_t i, const Aabb &box) const;
+  Aabb surfaceBox(const Placement &p, const BoundsSystem &bounds) const;
+  // Bring the layout frames of a layer up to date for this viewer.
+  void refitSurface(SurfacePlacements &of, const BoundsSystem &bounds, const extract::CameraDesc &camera,
+                    const layout::Surface &surface, const SFVec3f &cameraPos, const SFVec3f &cameraUp) const;
+  void refitWidths() const;
+  PickWidth widthOf(const X3DNode &shape) const;
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const;
   bool pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
@@ -273,7 +321,8 @@ private:
                 const extract::PathKey &path,
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                 PickResult &hit, const ForcedLodLevels *levels,
-                const layout::FrameSource *frames) const;
+                const layout::FrameSource *frames, const PickWidth *width,
+                const RayReach &pixel) const;
   void rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const;
   // Refit placements_[first, last): all of them, or what the change logs name.
   void refitWorld(const BoundsSystem &bounds, bool boundsChanged,
@@ -327,13 +376,20 @@ private:
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can
   // refresh it on demand. placements_ is in DFS order, which breaks distance
-  // ties, and box i of tree_ is placement i's. Keyed on the TransformSystem +
+  // ties, and box i of tree_ is placement i's (empty for a thin one). Keyed on the TransformSystem +
   // BoundsSystem revisions.
   mutable std::vector<Placement> placements_;
   mutable BoxTree tree_;
-  mutable std::vector<std::size_t> surfacePlaced_, particles_;
+  mutable BoxTree thinTree_; // box i is thin_[i]'s
+  mutable std::vector<ThinPlacement> thin_;
+  mutable std::vector<ThinRegion> thinRegions_;
+  mutable float thinPixels_ = 0; // the widest of thin_
+  mutable bool widthsValid_ = false;
+  mutable std::vector<SurfacePlacements> surfaces_;
+  mutable std::vector<std::size_t> surfaceMoved_; // to work out again
+  mutable std::vector<std::size_t> particles_;
   mutable std::vector<std::size_t> unsettledBoxes_; // hold writes not yet propagated
-  mutable bool particlesMoved_ = true, hasTurning_ = false;
+  mutable bool particlesMoved_ = true, hasLive_ = false; // some frame is not Still
   // The placements under one placement of a transform node are a contiguous
   // range; a DEF/USE node has several.
   mutable std::unordered_map<const X3DNode *, std::vector<std::pair<std::size_t, std::size_t>>>

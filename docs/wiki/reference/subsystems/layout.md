@@ -44,7 +44,8 @@ and its scale and offset replaced. A perspective camera's metres per pixel are t
 the node's depth. An orthographic camera uses its widened `fieldOfView` box.
 For [indexed host views](system-viewdependent.md#multiple-views) with pixel
 dimensions, both axes use the wall projection and the current viewport size.
-Indexed picks use the same frames.
+Indexed picks use the same frames, kept until the camera, the surface or a layout
+node changes ([Lazy pick index](system-pointing.md#lazy-pick-index)).
 
 ProximitySensor, VisibilitySensor, TransformSensor and LOD under a layout measure the
 viewer in the same screen-relative frame (`X3DExecutionContext::frameOf`).

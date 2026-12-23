@@ -121,3 +121,24 @@ TEST_CASE("box tree queries match a scan for rays that are not finite") {
     CHECK(walk({tree, ray}) == expected);
   }
 }
+
+TEST_CASE("box tree queries with a reach find every box that grows into the ray") {
+  Random random;
+  std::vector<Aabb> boxes(300);
+  for (auto &b : boxes) b = random.box();
+  BoxTree tree, none;
+  tree.reset(boxes);
+  tree.update();
+  std::size_t more = 0;
+  for (const RayReach reach : {RayReach{.3, 0}, RayReach{0, .02}, RayReach{.1, .1}})
+    for (int i = 0; i < 300; ++i) {
+      const Ray ray = random.ray();
+      // Boxes added from outside the tree are tested one by one.
+      BoxTree::RayQuery each(none, ray, reach);
+      for (std::uint32_t k = 0; k < boxes.size(); ++k) each.add(boxes[k], k);
+      const auto found = walk({tree, ray, reach});
+      REQUIRE(found == walk(each));
+      more += found.size() > scan(boxes, ray).size();
+    }
+  CHECK(more > 500);
+}

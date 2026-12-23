@@ -33,8 +33,11 @@ adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the
 placement traversal and scene edges in `runtime/scene/`, the public headers, the
 suite scenes and the pixel models, and `wgpu` for the
-native wgpu host, the WGSL and page modules it embeds, `x3d_cpu_raster` and the
-C ABI. Pushes, schedules and dispatch select every class.
+native wgpu host, the WGSL and page modules it embeds and `x3d_cpu_raster`. The
+C ABI's header and sources select `cpp`, `wasm`, `webgpu` and `wgpu`; its tests
+and Python binding, and the CMake files that only register tests, select `cpp`
+alone. The other build files, and paths that no pattern knows, select every
+class, as do pushes, schedules and dispatch.
 
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
@@ -119,6 +122,7 @@ a separate doctest source-file filter for each CTest name.
 | Rule | Why |
 |---|---|
 | Only runs on `main` (push, schedules, dispatch) save caches; pull requests and dispatches on other branches restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Clang builds through ccache pass `-Xclang -fno-pch-timestamp` (`cmake/x3d/dev-tooling.cmake`) | A Clang precompiled header records its headers' modification times, so every fresh checkout missed the cache for each compile that uses one |
 | Before saving, a job drops the ccache entries that no compile used in the last hour (`ccache --evict-older-than 3600s`) | Restored caches kept growing to their size limit with objects of older commits |
 | `prune-caches` ends every run on `main`: `scripts/ci_prune_caches.py` keeps the newest `ccache-*` and `fuzz-corpus-*` entry of each kind and lists what is left with its size | Two merges filled the store and evicted the caches that only the scheduled runs save, so sanitizer, renderer, macOS and compiler matrix builds started cold |
 | `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | ccache requires these settings to reuse objects compiled with a precompiled header |
