@@ -1236,6 +1236,20 @@ X3D_C_API x3d_status x3d_environment_lights_for_item(const x3d_environment_light
                                                     uint32_t *indices, size_t capacity,
                                                     size_t *count);
 
+/* Counters, never 0, that advance when these lights change. No delta flag covers
+ * them: ask after each delta and read them again only when a counter moved.
+ * While `bindings` stands still, so do the number of lights, their textures,
+ * layers, targets and scopes, and whether they have diffuse coefficients.
+ * Placements a delta adds or updates still need their indices. */
+typedef struct x3d_projected_light_revisions {
+  uint64_t projectors, projector_bindings;                 /* x3d_session_projectors */
+  uint64_t environment_lights, environment_light_bindings; /* x3d_session_environment_lights */
+} x3d_projected_light_revisions;
+/* Added in minor 6. */
+X3D_C_API x3d_status x3d_session_projected_light_revisions(const x3d_session *session,
+                                                           x3d_projected_light_revisions *out,
+                                                           size_t out_size);
+
 typedef struct x3d_rendered_texture_data {
   uint64_t target;             /* Equals x3d_item_info.render_target of its items
                                 * and x3d_texture_data.target of textures sampling it. */

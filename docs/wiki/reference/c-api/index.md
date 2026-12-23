@@ -85,6 +85,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Reverse-Z camera limits | `CameraDesc::nearPlane`, `farPlane`, `farLimited` | `x3d_camera_data.near_plane`, `far_plane`, `far_limited` | [Render feed](render-feed.md) |
 | Material texture channels | `clampTextureChannels` | `x3d_session_item_material` | [Render feed](render-feed.md) |
 | Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage_at` | [Render feed](render-feed.md) |
+| Changed projectors and EnvironmentLights | `SceneExtractor::projectedLightRevisions` | `x3d_session_projected_light_revisions` | [Render feed](render-feed.md) |
 | Shader uniform types | `uniformFieldType` | `x3d_shader_field_at` | [Render feed](render-feed.md#shader-programs) |
 | Splat attributes | `drawSplats` input in the CPU renderer | `x3d_session_item_splats`, `x3d_splats_view`; [linear blending](../../explanation/decisions/0120-linear-splat-blending.md) is renderer policy | [Render feed](render-feed.md) |
 | Splat level of detail | `SplatHierarchy`, `selectSplats`, `splatLodRows` | `x3d_splats_cut`, `x3d_splats_parents`, `x3d_splats_lod_rows` | [Render feed](render-feed.md) |

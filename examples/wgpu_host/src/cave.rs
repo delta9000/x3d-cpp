@@ -590,11 +590,18 @@ pub fn apply_delta(
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
         let repack =
             d.lights_changed != 0 && !scene.lights.refresh(&scene.session, &mut scene.items)?;
-        let relight = repack
-            || (stale && scene.lights.scoped())
-            || scene
-                .lights
-                .projected_changed(&scene.session, &scene.items)?;
+        let mut relight = repack || (stale && scene.lights.scoped());
+        if !relight {
+            match scene.lights.refresh_projected(&scene.session)? {
+                None => relight = true,
+                Some(false) => {}
+                Some(true) => {
+                    for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
+                        c.refresh_illumination(g, &scene.lights);
+                    }
+                }
+            }
+        }
         if relight {
             let head = scene.lights.head;
             scene.lights = crate::lighting::Lights::read(g, &scene.session, &mut scene.items)?;

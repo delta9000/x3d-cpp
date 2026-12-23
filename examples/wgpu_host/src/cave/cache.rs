@@ -19,7 +19,7 @@ use crate::{
     feed::*,
     ffi::*,
     gpu::*,
-    lighting::Illumination,
+    lighting::{Illumination, Lights},
     material::{Captures, Requests},
     mesh::Mesh,
     render::{Draw, FOG_WORD, SKY, fog_words, item_data},
@@ -251,7 +251,8 @@ pub struct Cache {
     lights: Buffer,
     shadows: ShadowMaps,
     // Casters of the shadowed projectors in the space of the current eye.
-    triangles: Buffer,
+    casters: Buffer,
+    caster_nodes: Vec<[f32; 4]>,
     // An inactive first layer: its camera and masks for one room frame.
     inactive: bool,
     own: Option<(Visibility, Camera, Visibility)>,
@@ -390,7 +391,8 @@ impl Cache {
             illumination,
             lights,
             shadows: ShadowMaps::new(g),
-            triangles: g.empty.clone(),
+            casters: g.empty.clone(),
+            caster_nodes: Vec::new(),
             inactive: layer.data.active == 0,
             own: None,
             background,
@@ -465,7 +467,7 @@ impl Cache {
                 &uniform,
                 &self.lights,
                 &self.shadows.depth,
-                &self.triangles,
+                &self.casters,
             );
             self.frames.push(Viewport {
                 rect,
@@ -488,7 +490,7 @@ impl Cache {
                 &frame.camera.uniform,
                 &self.lights,
                 &self.shadows.depth,
-                &self.triangles,
+                &self.casters,
             );
         }
     }
@@ -708,6 +710,12 @@ impl Cache {
     }
 
     /// Rewrite the fog words of every placement, keeping its bindings.
+    pub(super) fn refresh_illumination(&self, g: &Gpu, lights: &Lights) {
+        lights.refresh_illumination(&self.illumination, |buffer, offset, bytes| {
+            write_buffer(g, buffer, offset, bytes)
+        });
+    }
+
     pub(super) fn fog(&mut self, g: &Gpu, s: &Scene) {
         // Byte offset in an item record, which starts at item word 28.
         const OFFSET: usize = (FOG_WORD - 28) * 4;
@@ -918,8 +926,7 @@ impl Cache {
         Ok((camera, own))
     }
 
-    // Move the casters of the shadowed projectors into the space of this eye.
-    // The shader tests every triangle per fragment, so their number is small.
+    // Build the tree of the shadowed projectors' casters in the space of this eye.
     fn cast_projectors(
         &mut self,
         g: &Gpu,
@@ -936,20 +943,20 @@ impl Cache {
             .iter()
             .filter(|it| it.info.render_target == 0 && it.info.layer == ordinal)
             .collect();
-        let casters = s
-            .lights
-            .projector_triangles(g, session, &items, &items, view)?;
-        let Some((vertices, scale)) = casters else {
+        let nodes = &mut self.caster_nodes;
+        let scale = (s.lights).projector_casters(g, session, &items, &items, view, nodes)?;
+        if scale.is_none() {
             return Ok(None);
-        };
+        }
         // The shader reads the whole binding, so its size is the count.
-        let bytes = bytemuck::cast_slice(&vertices);
-        if self.triangles.size() != bytes.len() as u64 {
-            self.triangles = g.writable(bytes.len() as u64, Usage::STORAGE);
+        let size = size_of_val(&self.caster_nodes[..]) as u64;
+        if self.casters.size() != size {
+            self.casters = g.writable(size, Usage::STORAGE);
             self.bind_frames(g, s.lights);
         }
-        write_buffer(g, &self.triangles, 0, bytes);
-        Ok(Some(scale))
+        let bytes = bytemuck::cast_slice(&self.caster_nodes);
+        write_buffer(g, &self.casters, 0, bytes);
+        Ok(scale)
     }
 
     // Use the complete placement set, before camera culling and grouping.
@@ -2664,16 +2671,33 @@ fn set(
 #[test]
 #[ignore = "requires Vulkan"]
 fn unflagged_edits() -> Result<()> {
-    let edits: [(_, _, _, &[f32]); 6] = [
-        (c"Sky", c"skyColor", X3D_MFCOLOR, &[0.7, 0.2, 0.2]),
-        (c"Mist", c"visibilityRange", X3D_SFFLOAT, &[12.]),
-        (c"Beam", c"location", X3D_SFVEC3F, &[0.5, 0., 6.]),
-        (c"Beam", c"intensity", X3D_SFFLOAT, &[0.5]),
-        (c"Glow", c"intensity", X3D_SFFLOAT, &[1.]),
-        (c"Glow", c"color", X3D_SFCOLOR, &[0.2, 1., 0.2]),
+    // The last value says whether the edit rebuilds the cache.
+    let edits: [(_, _, _, &[f32], bool); 10] = [
+        (c"Sky", c"skyColor", X3D_MFCOLOR, &[0.7, 0.2, 0.2], true),
+        (c"Mist", c"visibilityRange", X3D_SFFLOAT, &[12.], false),
+        (c"Beam", c"location", X3D_SFVEC3F, &[0.5, 0., 6.], false),
+        (c"Beam", c"intensity", X3D_SFFLOAT, &[0.5], false),
+        (c"Glow", c"intensity", X3D_SFFLOAT, &[1.], false),
+        (c"Glow", c"color", X3D_SFCOLOR, &[0.2, 1., 0.2], false),
+        (
+            c"Glow",
+            c"diffuseCoefficients",
+            X3D_MFFLOAT,
+            &[2.; 27],
+            false,
+        ),
+        (c"Glow", c"diffuseCoefficients", X3D_MFFLOAT, &[], true),
+        (
+            c"Glow",
+            c"diffuseCoefficients",
+            X3D_MFFLOAT,
+            &[1.; 27],
+            true,
+        ),
+        (c"Beam", c"on", X3D_SFBOOL, &[0.], true),
     ];
     let edit = |i: usize, s: &Session| match edits.get(i) {
-        Some(&(def, field, type_, value)) => set(s, def, field, type_, value),
+        Some(&(def, field, type_, value, _)) => set(s, def, field, type_, value),
         None => Ok(()),
     };
     let mut previous = Vec::new();
@@ -2686,7 +2710,10 @@ fn unflagged_edits() -> Result<()> {
         |_| true,
         |i, picture, rebuilt| {
             match edits.get(i) {
-                Some(edit) => assert!(picture != previous, "{edit:?} is invisible"),
+                Some(edit) => {
+                    assert!(picture != previous, "{edit:?} is invisible");
+                    assert_eq!(rebuilt, edit.4, "{edit:?}");
+                }
                 None => assert!(!rebuilt),
             }
             previous = picture;

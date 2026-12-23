@@ -49,6 +49,7 @@ struct SceneExtractor::Impl {
   std::vector<LightDesc> lights(const X3DNode *renderedTexture) const;
   std::vector<ProjectorDesc> projectors();
   std::vector<EnvironmentLightDesc> environmentLights();
+  ProjectedLightRevisions projectedLightRevisions();
   std::vector<RenderedTextureDesc> renderedTextures() const;
   std::vector<GeneratedCubeMapDesc> generatedCubeMaps();
   // Record whether an item whose material or shader was just read samples a
@@ -611,6 +612,10 @@ struct SceneExtractor::Impl {
   LightDependencies lightDeps_;
   // mutable: background(), camera() and fog() are const and record what they return.
   mutable PublishedViewState published_;
+  // The lists projectedLightRevisions() last compared.
+  std::vector<ProjectorDesc> comparedProjectors_;
+  std::vector<EnvironmentLightDesc> comparedEnvironmentLights_;
+  ProjectedLightRevisions projectedLightRevisions_;
   std::vector<LightDesc> publishedLights_;
   // lightFrame(): the last published frame, its revision counter, and whether
   // lights_ or any live placement's tagging may have changed since.

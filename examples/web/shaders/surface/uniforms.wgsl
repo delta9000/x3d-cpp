@@ -71,8 +71,10 @@ struct EnvironmentLight {
 @group(0) @binding(6) var shadowDepth : texture_depth_2d_array;
 @group(0) @binding(7) var<storage, read> lights : array<Light>;
 @group(0) @binding(8) var<storage, read> lightIndices : array<u32>;
-struct ProjectorTriangle { a : vec3f, b : vec3f, c : vec3f };
-@group(0) @binding(9) var<storage, read> projectorTriangles : array<ProjectorTriangle>;
+// The casters of the shadowed projectors, depth first. A box holds the elements
+// up to skip between corners a and b; a triangle has skip 0.
+struct ProjectorNode { a : vec3f, skip : u32, b : vec3f, c : vec3f };
+@group(0) @binding(9) var<storage, read> projectorNodes : array<ProjectorNode>;
 override environmentLighting : bool = false;
 override shadowPass : bool = false;
 // Text glyph coverage (SceneRender glyph path): the atlas bilinear and clamped to its edge.

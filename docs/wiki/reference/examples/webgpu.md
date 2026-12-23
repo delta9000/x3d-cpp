@@ -78,6 +78,7 @@ steps up.
 |---|---|
 | Material, cube and 3D textures | Every item with the same pixels and mipmap need samples one reference-counted texture. A rebuild keeps it |
 | Volume voxel atlas | The voxels and tables are unchanged, so a style change uploads only the style tables |
+| Projectors and EnvironmentLights | `x3d_session_projected_light_revisions` counts no change and no item was added, removed or updated. A moved or dimmed projector keeps its image and scopes |
 | Background panorama and projector atlases | Their images are unchanged. Once URL images are decoded a rebuild (an animated Fog or Background) has them at once |
 | EnvironmentLight index buffer, light records, specular atlas and irradiance | The lights and their images are unchanged. A generated cube map redraws them in every frame it is drawn |
 | Meshes | Placements of one geometry node, and nodes whose vertex and index data are equal, draw from one upload. Skinned, morphed-pose and particle meshes have their own. Equal data is found by hash and compared in full against a CPU copy: at most 1 MiB per mesh and 64 MiB per view, beyond which only placements of one node share |
@@ -165,8 +166,12 @@ also compares off-axis views against the CPU renderer.
 With `shadows` enabled, TextureProjector tests the segment from the fragment
 to the projector. TextureProjectorParallel tests an unbounded ray opposite
 its direction. Both use the same eye-space triangles, including blended
-casters. The triangle buffer uses 48 bytes per triangle and must fit
-`maxStorageBufferBindingSize`.
+casters. The triangles are the leaves of a tree of bounding boxes
+(`web/webgpu/occluders.js`), at most four to a box, and the shader skips the
+content of each box the ray misses. Each mesh keeps the order of its triangles
+along a Morton curve, and each frame writes the boxes and corners again for
+its eye. The buffer uses 48 bytes per triangle or box, about one box for every
+two triangles, and must fit `maxStorageBufferBindingSize`.
 
 For ComposedCubeMapTexture on an EnvironmentLight, the renderer reads each
 PixelTexture or ImageTexture face through `x3d_environment_lights_texture_stage_at`.

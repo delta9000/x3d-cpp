@@ -580,6 +580,8 @@ struct ProjectorDesc {
 
   // (s, t) of a world point, false outside the projection volume.
   bool project(const SFVec3f &world, float &s, float &t) const;
+
+  bool operator==(const ProjectorDesc &) const = default;
 };
 
 // BackgroundDesc — the bound Background's sky/ground gradient.

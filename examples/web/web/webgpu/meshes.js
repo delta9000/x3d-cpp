@@ -188,7 +188,8 @@ export const meshMethods = {
     const ib = m.indices ? upload(m.indices, GPUBufferUsage.INDEX, previous?.ib) : null;
     const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? this._primGroup(vb, ib) : null;
     const lines = m.topology === C.X3D_LINES;
-    return { ...m, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup };
+    return { ...m, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
+      triangleOrder: previous?.triangleOrder };
   },
 
   _primGroup(vb, ib, dash = this.solidDash) {

@@ -325,16 +325,18 @@ impl View<'_> {
             size: [self.region.w, self.region.h],
         });
         let splats = (g.splats.borrow_mut()).prepare(g, enc, &splats, view, lod)?;
-        let casters = lights.projector_triangles(
+        let mut casters = Vec::new();
+        let scale = lights.projector_casters(
             g,
             Some(&self.scene.session),
             &self.items,
             self.bounds_items.unwrap_or(&self.items),
             view,
+            &mut casters,
         )?;
-        let (triangles, scale) = match &casters {
-            Some((vertices, scale)) => (g.storage(vertices), Some(*scale)),
-            None => (g.empty.clone(), None),
+        let casters = match scale {
+            Some(_) => g.storage(&casters),
+            None => g.empty.clone(),
         };
         let shadows = lights.shadows(
             g,
@@ -418,7 +420,7 @@ impl View<'_> {
                     &g.uniform(&f),
                     &shadows.lights,
                     &shadows.depth,
-                    &triangles,
+                    &casters,
                 )
             });
             let env = it.env_range[1] > 0;

@@ -79,6 +79,8 @@ struct EnvironmentLightDesc {
   PathKey path;
 
   bool hasDiffuseCoefficients() const { return diffuseCoefficients.size() == 27; }
+
+  bool operator==(const EnvironmentLightDesc &) const = default;
 };
 
 /// `worldDir` expressed in the environment map's frame (the inverse of

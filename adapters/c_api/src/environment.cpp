@@ -448,6 +448,18 @@ x3d_status x3d_session_projectors(const x3d_session *pointer, x3d_projectors **o
   });
 }
 
+x3d_status x3d_session_projected_light_revisions(const x3d_session *pointer,
+                                                 x3d_projected_light_revisions *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
+    const auto revisions =
+        checkedSession(pointer).runtime->extractor().projectedLightRevisions();
+    result.projectors = revisions.projectors;
+    result.projector_bindings = revisions.projectorBindings;
+    result.environment_lights = revisions.environmentLights;
+    result.environment_light_bindings = revisions.environmentLightBindings;
+  });
+}
+
 x3d_status x3d_projectors_count(const x3d_projectors *projectors, size_t *out) {
   return boundary([&] { output(out) = required(projectors).list.size(); });
 }
