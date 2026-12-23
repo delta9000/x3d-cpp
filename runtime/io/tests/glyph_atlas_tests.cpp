@@ -166,7 +166,8 @@ TEST_CASE("glyph_atlas_latin1_coverage_and_metrics") {
     const auto& atlas = result.atlas;
     REQUIRE(atlas.coverage.size() == static_cast<std::size_t>(atlas.width) * atlas.height);
     std::size_t totalInk = 0;
-    for (const auto& [family, path] : fontFaces) {
+    for (const auto& face : fontFaces) {
+      const auto &family = face.first, &path = face.second; // not a structured binding: clang 14 cannot capture them
       CAPTURE(family);
       std::ifstream file(path, std::ios::binary);
       const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(file), {}};

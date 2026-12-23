@@ -515,7 +515,8 @@ TEST_CASE("Physics session: a disabled collider or CollisionSpace detects no col
   auto rests = session(colliderScene("true", "true"), {sdk::makeJoltBackend()});
   ticks(*rests, 0, 90);
   CHECK(positionOf(*rests, "Ball").y == doctest::Approx(0.6).epsilon(0.03));
-  for (auto [collection, space] : {std::pair{"false", "true"}, std::pair{"true", "false"}}) {
+  for (const auto &enabled : {std::pair{"false", "true"}, std::pair{"true", "false"}}) {
+    const auto *collection = enabled.first, *space = enabled.second; // not a structured binding: clang 14 cannot capture them
     CAPTURE(collection);
     CAPTURE(space);
     auto s = session(colliderScene(collection, space), {sdk::makeJoltBackend()});
