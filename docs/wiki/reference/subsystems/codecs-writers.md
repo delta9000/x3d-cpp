@@ -135,7 +135,7 @@ throw `std::runtime_error` naming the field type when a value holds one.
 | `runtime/codecs/Utf8.hpp` / `.cpp` | UTF-8 well-formedness (RFC 3629): the JSON, XML, canonical XML and glTF escapers write U+FFFD for each malformed byte, and `parseDocument` records a `value` reader warning for input that is not UTF-8 |
 | `runtime/codecs/XmlLite.hpp` | Lightweight hand-written XML element tree and renderer used by `XmlWriter`, `CanonicalXmlWriter`, and `XmlReader`. `parse` can report the malformed text it read anyway (`xml::Recovery`); `XmlReader` records those as reader warnings. |
 | `runtime/codecs/XmlReader.hpp` | X3D-XML → runtime model (counterpart reader; out of scope for this page — see [Codec Readers](parse-readers.md)) |
-| `runtime/codecs/tests/` | Per-writer and cross-writer round-trip tests |
+| `runtime/codecs/tests/` | Per-writer and cross-writer round-trip tests. `writer_text_test.cpp` compares the exact text of all five writers for two scenes in `data/writer_text/`: every statement kind, and a value of every field type. A change to a writer's layout changes those files |
 
 - The XML writers, Classic writer, and XML/Classic readers use
   `ProtoInstance::interfaceField()` for interface lookup.
