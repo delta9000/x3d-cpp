@@ -4598,7 +4598,7 @@
   note: >-
     Node handles expose fields as properties in both backends (Duktape Proxy,
     QuickJS exotic hooks), routed through SaiContext::getField/setField, so the
-    directOutput gate and ADR-0029 write semantics apply. set_/_changed aliases
+    directOutput gate and ADR-0107 write semantics apply. set_/_changed aliases
     accepted. Unknown names read as undefined; writes to unknown or non-input
     fields throw. Tests: ecmascript/quickjs backend "node fields" cases.
 

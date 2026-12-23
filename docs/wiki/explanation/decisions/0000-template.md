@@ -14,23 +14,24 @@ related:
 
 ## Status
 
-<!-- One of: Proposed | Accepted | Superseded | Deprecated -->
-Accepted
+<!-- Start with one of: Proposed, Accepted, Superseded, Superseded in part, Deprecated.
+     Link the decision that replaces or changes this one, and edit both records together. -->
+Accepted (YYYY-MM-DD)
 
 ## Context
 
 <!-- What forces, constraints, or observations motivated this decision?
      Be specific: reference the relevant code, spec section, or prior design.
-     Link to dated specs/plans as the historical record (do not duplicate them here). -->
+     A few short paragraphs. Leave out how the work was organized or reviewed. -->
 
 What was the situation, trade-off, or ambiguity that required a deliberate choice?
 
 ## Decision
 
 <!-- State the decision clearly and specifically. One or two sentences is ideal.
-     "We decided to..." or "The binding is..." -->
+     Prefer a table or list to a long paragraph. -->
 
-We decided to...
+...
 
 ## Consequences
 
@@ -47,6 +48,6 @@ We decided to...
 
 ## Related
 
-<!-- Links to specs, plans, other ADRs, or subsystem pages that informed or are affected by this decision. -->
+<!-- Links to other ADRs, or subsystem pages that informed or are affected by this decision. -->
 
 - [Architecture](../architecture.md)

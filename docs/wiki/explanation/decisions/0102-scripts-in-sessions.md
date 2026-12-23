@@ -1,8 +1,8 @@
 ---
 title: "ADR-0102: Scripts in sessions and the C ABI"
-summary: SessionOptions::scripts attaches a ScriptSystem that runs every Script node, including those in later Inlines, and fetches url entries through the session's contextual asset resolver; the C library embeds one engine chosen at build time and turns it on with x3d_session_options.scripts.
+summary: A session runs every Script node when given a ScriptSystem, and the C library embeds one engine chosen at build time.
 tags: [adr, script, runtime-session, c-api, wasm]
-updated: 2026-12-05
+updated: 2026-12-23
 related:
   - ../../reference/runtime-session.md
   - ../../reference/subsystems/system-script.md
@@ -59,3 +59,4 @@ tick is the same with and without Scripts.
 - [C API](../../reference/c-api/services.md#scripts)
 - [ADR-0097: One ScriptSystem picks a Script's engine per url entry](0097-script-engine-per-url-entry.md)
 - [ADR-0101: Pending Inline content](0101-pending-inline-content.md)
+- [C API](../../reference/c-api/index.md)

@@ -1,8 +1,8 @@
 ---
 title: Seams, ports and backends
-summary: Why resource IO and engines sit behind host-supplied interfaces, and what a swap-test proves.
+summary: Why resource IO and engines sit behind host-supplied interfaces, and what comparing two backends proves.
 tags: [explanation, seams, embedding]
-updated: 2026-11-15
+updated: 2026-12-23
 related:
   - architecture.md
   - ../reference/seam-matrix.md
@@ -27,40 +27,43 @@ formats, fonts and threading. Each interface gives the host control over one
 of those choices while keeping its dependencies outside the core. The same
 runtime can then serve a game engine, a CAVE or a command-line converter.
 
-## What "proven" means
+## How an interface is shown to be general
 
-An interface designed around a single implementation tends to leak that
-implementation's assumptions. This project treats a seam as backend-agnostic
-only when a second, independent backend exists and a swap-test runs the same
-contract checks against both. The swap-test decisions (for example
-[ADR-0022](decisions/0022-scriptengine-second-backend-swap-test.md) for script
-engines and
-[ADR-0024](decisions/0024-textureresolver-second-backend-swap-test.md) for
-texture decoding) record what each second backend exposed.
+An interface designed around a single implementation tends to carry that
+implementation's assumptions. A seam counts as general only when a second,
+independent backend passes the same tests
+([ADR-0022](decisions/0022-scriptengine-second-backend-swap-test.md)).
 
-Not every seam has reached that point, so stability is stated per seam. The
-[seam matrix](../reference/seam-matrix.md) lists each one with its
-implementations and tests.
+Once that was shown, second backends that nobody used were removed: S3 file
+access, FreeType, miniaudio and Theora. The remaining pairs, such as stb_image and
+Wuffs, are both useful and still compared in CI.
 
-## What ships and what doesn't
+The [seam matrix](../reference/seam-matrix.md) lists every seam with its
+implementations, tests and stability.
 
-The core defaults provide fixed-pitch font metrics and a built-in ellipsoid
-geospatial projection. Texture and LoadSensor byte requests fail by default,
-so a scene with images uses texture fallbacks until the host supplies a
-decoder. Building a backend makes it available to the application; the host
-still has to wire it into the appropriate interface.
+## What works without any setup
 
-Additional backends (stb_truetype font metrics, stb_image and Wuffs image
-decoding, libcurl fetching, the script engines, physics) live in the source
-tree behind the `X3D_CPP_BUILD_*` options in `cmake/x3d/backends.cmake`. Each
-has its own header and target and is not re-exported by `x3d/sdk.hpp`.
+| Need | Default | Alternatives in the tree |
+|---|---|---|
+| Local files named by a scene | Read from the scene's own directory | Host resolvers, curl for HTTP and FTP |
+| Images | None: textures fall back | stb_image, Wuffs, KTX2 |
+| Fonts | Fixed-width metrics | stb_truetype |
+| Scripts | None until the host attaches an engine | QuickJS (built by default), Duktape |
+| Sound | Built-in processing; the host plays the samples | WAV decoder, MP3 through libmpg123 |
+| Movies | None | pl_mpeg for MPEG-1 |
+| Physics | None | Jolt |
+| Geospatial conversion | Built-in | PROJ |
 
-## One place where the core does read files
+Optional backends are chosen with the `X3D_CPP_BUILD_*` options
+([Build and mise tasks](../reference/build-and-tasks.md)). Building one makes it
+available. The host still connects it to the session, except in the C library, which
+carries the script engine and physics it was built with.
 
-Parsing is the exception worth knowing. `parseFile` and the default Inline and
-EXTERNPROTO resolvers read local files, because a document that includes other
-documents can't be loaded without them. A host that must control every read
-passes its own resolvers; see
+## Files the core opens itself
+
+`parseFile` and the default Inline and EXTERNPROTO resolvers read local files, because
+a scene that includes other files cannot load without them. They stay inside the
+scene's directory. A host that must control every read passes its own resolvers; see
 [Supply resources through the seams](../how-to/supply-resources.md).
 
 ## Related

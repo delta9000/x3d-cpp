@@ -1,8 +1,8 @@
 ---
 title: "ADR-0107: directOutput writes are input events"
-summary: "A Script's directOutput write to another node is an input event, sent when the script function completes with the last value written, so the target's handlers run and ROUTEs from the field fan out (§29.2.6, 19777-1 §4.3.5.2.2)."
+summary: "A Script's directOutput write is an input event of the current cascade, sent when the function returns."
 tags: [adr, scripting, event-cascade, directoutput, conformance]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/system-script.md
   - ../../reference/script-api.md
@@ -76,3 +76,8 @@ A write to the Script's own fields is unchanged: it is posted at once.
   the old value, as §4.3.5.2.2 requires and unlike X_ITE.
 - The SAI §4.5.2 wording still disagrees with §29.2.6; this runtime follows
   §29.2.6 and 19777-1 for Scripts.
+
+## Related
+
+- [Script execution](../../reference/subsystems/system-script.md)
+- [Script ECMAScript API](../../reference/script-api.md)

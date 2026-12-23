@@ -2,7 +2,7 @@
 title: "ADR-0120: Linear-light blending for GaussianSplats"
 summary: "The CPU and WebGPU renderers accumulate splats in linear f32 colour per sample and encode once per layer."
 tags: [adr, rendering, gaussian-splats]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - 0116-mip-splatting.md
   - 0119-reverse-z.md
@@ -51,3 +51,8 @@ can have different linear composites at its four samples even though the
 Gaussian weight is identical. The CPU needs temporary sample storage.
 WebGPU reads colour and depth from separate textures while writing the
 composite, so it needs no optional floating-point attachment blending.
+
+## Related
+
+- [Headless CPU rasterizer](../../reference/examples/cpu-raster.md)
+- [WebGPU renderer](../../reference/examples/webgpu.md)

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0106: The unbound viewer stands at the Viewpoint default pose"
-summary: "With no bound Viewpoint the camera and listener start at (0 0 10) looking down -Z, and head tracking composes after that pose."
+summary: With no bound Viewpoint the viewer starts at (0 0 10) looking down -Z, and head tracking applies on top.
 tags: [adr, viewpoint, sound, host]
-updated: 2026-12-06
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/execution-context.md
   - ../../reference/subsystems/system-viewpointbind.md
