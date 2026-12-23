@@ -832,13 +832,13 @@ static void cloneFields(const IndexedFaceSet &src, IndexedFaceSet &dst,
       src.X3DComposedGeometryNode::getCcw());
   dst.X3DComposedGeometryNode::setColor(
       remap(src.X3DComposedGeometryNode::getColor()));
-  dst.setColorIndexUnchecked(src.getColorIndex());
+  dst.shareColorIndex(src);
   dst.X3DComposedGeometryNode::setColorPerVertexUnchecked(
       src.X3DComposedGeometryNode::getColorPerVertex());
   dst.setConvexUnchecked(src.getConvex());
   dst.X3DComposedGeometryNode::setCoord(
       remap(src.X3DComposedGeometryNode::getCoord()));
-  dst.setCoordIndexUnchecked(src.getCoordIndex());
+  dst.shareCoordIndex(src);
   dst.setCreaseAngleUnchecked(src.getCreaseAngle());
   dst.X3DComposedGeometryNode::setFogCoord(
       remap(src.X3DComposedGeometryNode::getFogCoord()));
@@ -846,7 +846,7 @@ static void cloneFields(const IndexedFaceSet &src, IndexedFaceSet &dst,
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DComposedGeometryNode::setNormal(
       remap(src.X3DComposedGeometryNode::getNormal()));
-  dst.setNormalIndexUnchecked(src.getNormalIndex());
+  dst.shareNormalIndex(src);
   dst.X3DComposedGeometryNode::setNormalPerVertexUnchecked(
       src.X3DComposedGeometryNode::getNormalPerVertex());
   dst.X3DComposedGeometryNode::setSolidUnchecked(
@@ -855,7 +855,7 @@ static void cloneFields(const IndexedFaceSet &src, IndexedFaceSet &dst,
       remap(src.X3DComposedGeometryNode::getTangent()));
   dst.X3DComposedGeometryNode::setTexCoord(
       remap(src.X3DComposedGeometryNode::getTexCoord()));
-  dst.setTexCoordIndexUnchecked(src.getTexCoordIndex());
+  dst.shareTexCoordIndex(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

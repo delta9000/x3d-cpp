@@ -407,11 +407,11 @@ static void cloneFields(const NurbsCurve &src, NurbsCurve &dst, Remap &remap) {
   dst.setClosedUnchecked(src.getClosed());
   dst.setControlPoint(remap(src.getControlPoint()));
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.setKnotUnchecked(src.getKnot());
+  dst.shareKnot(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setOrderUnchecked(src.getOrder());
   dst.setTessellation(src.getTessellation());
-  dst.setWeightUnchecked(src.getWeight());
+  dst.shareWeight(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

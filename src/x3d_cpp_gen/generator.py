@@ -152,9 +152,11 @@ def gen_types_header() -> str:
     """Generates the header file for the X3D types."""
     header = """#pragma once
 
+#include <atomic>
 #include <compare>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
@@ -184,6 +186,45 @@ struct X3DVersion {
     friend constexpr auto operator<=>(const X3DVersion&,
                                       const X3DVersion&) = default;
     std::string str() const;
+};
+
+/**
+ * @brief The stored value of a node field that can be large.
+ * @details Copies share one allocation until one of them is written
+ *          (ADR-0132). Null reads as an empty value. Concurrent use of
+ *          two copies is safe; one copy needs the caller's own locking.
+ */
+template <class T> class SharedField {
+public:
+    SharedField() noexcept = default;
+    SharedField(T value) : value_(std::make_shared<T>(std::move(value))) {}
+
+    const T& get() const {
+        static const T empty{};
+        return value_ ? *value_ : empty;
+    }
+    SharedField& operator=(const T& value) { return write(value); }
+    SharedField& operator=(T&& value) { return write(std::move(value)); }
+
+private:
+    template <class V> SharedField& write(V&& value) {
+        if (writable()) *value_ = std::forward<V>(value);
+        else value_ = std::make_shared<T>(std::forward<V>(value));
+        return *this;
+    }
+    // Writing in place keeps the capacity of a field that changes every tick.
+    bool writable() const {
+#if defined(X3D_CPP_MOVE_WRITTEN_FIELDS)
+        return false; // Sanitizer builds: catch a borrowed value read after a write.
+#else
+        if (value_.use_count() != 1) return false;
+        // Pair with the release of the last other owner, maybe on another thread.
+        std::atomic_thread_fence(std::memory_order_acquire);
+        return true;
+#endif
+    }
+
+    std::shared_ptr<T> value_;
 };
 
 """

@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <memory_resource>
+#include <optional>
 #include <span>
 #include <typeinfo>
 #include <unordered_map>
@@ -43,6 +44,8 @@ public:
   /// simulation, so no particles) the extent is empty.
   using ParticleSource = std::function<Aabb(const X3DNode *)>;
   void setParticleSource(ParticleSource source);
+  /// The live particles' extent, whatever bboxSize says. Null without a source.
+  std::optional<Aabb> particleBounds(const X3DNode *system) const;
 
   void buildBounds(const Scene &scene, const TransformSystem &ts);
 

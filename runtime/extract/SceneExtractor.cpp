@@ -1080,7 +1080,7 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   if (!primitive) {
     prepareMaterialTextures(material, geom, appearance.get());
     auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
-    mesh = meshes_.baked(geom, std::move(mesh), textureBake);
+    mesh = meshes_.baked(geom, std::move(mesh), textureBake, memo ? &memo->meshes : nullptr);
   }
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);

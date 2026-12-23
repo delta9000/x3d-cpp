@@ -31,6 +31,12 @@ struct NarrowHit {
 /// rejects a box around a triangle that rayTriangle() hits there.
 bool mayHitBox(const Ray &ray, const Aabb &box, double limit);
 
+/// Fill in the normal and texture coordinates of a hit on triangle a, b, c whose
+/// mesh has no TextureCoordinate: the default projection over `bounds`, the box
+/// of every corner in the mesh.
+NarrowHit onUnmappedTriangle(NarrowHit hit, const Aabb &bounds, const SFVec3f &a,
+                             const SFVec3f &b, const SFVec3f &c);
+
 /// The nearest triangle of a mesh, by testing every one.
 std::optional<NarrowHit> closestTriangle(const extract::MeshData &mesh, const Ray &local);
 
@@ -44,6 +50,9 @@ std::optional<NarrowHit> closestTriangle(const extract::MeshData &mesh, const Ra
 class PickMesh {
 public:
   explicit PickMesh(extract::MeshData mesh);
+  /// Triangles that share points and have no TextureCoordinate. A hit gets the
+  /// default texture coordinates of its own triangle, so none are stored.
+  PickMesh(std::vector<SFVec3f> points, std::vector<std::uint32_t> indices);
 
   const extract::MeshData &data() const { return mesh_; }
 
@@ -62,6 +71,8 @@ public:
   }
 
 private:
+  void buildBoxes();
+
   static constexpr std::size_t kRun = 8 * 3; // indices under one box of the lowest level
   static constexpr std::size_t kFan = 4;     // boxes under one box of the next level
 
@@ -82,6 +93,7 @@ private:
   }
 
   extract::MeshData mesh_;
+  bool unmapped_ = false;           // texture coordinates are made per hit
   std::size_t triangleIndices_ = 0; // whole triangles only
   std::vector<std::vector<Aabb>> levels_;
 };

@@ -44,8 +44,7 @@ template <class T> const T *fieldValueAs(const std::any &v) {
 
 /// A borrowed pointer to `f`'s stored value in `n` as a T, or nullptr if the
 /// field has no view or its value is not a T. No boxing, no copy; the pointer
-/// stays valid while `n` lives, and a later write to the field changes what it
-/// reads.
+/// stays valid while `n` lives and nothing writes the field.
 template <class T>
 const T *fieldPtr(const x3d::nodes::X3DNode &n, const x3d::core::FieldInfo &f) {
   if (!f.view) return nullptr;

@@ -74,32 +74,50 @@ std::string_view bytesOf(const void *data, std::size_t size) {
 }
 
 // Value bytes, so equality keeps signed zeros and NaN payloads distinct.
-void mixValue(std::size_t &seed, std::string_view bytes) {
-  seed ^= std::hash<std::string_view>{}(bytes) + 0x9e3779b97f4a7c15ull + (seed << 6) + (seed >> 2);
-}
+class Hasher {
+public:
+  explicit Hasher(ValueHashes &values) : values_(values) {}
 
-template <class T> void hashValue(std::size_t &seed, const T &v) {
-  static_assert(std::is_trivially_copyable_v<T>);
-  mixValue(seed, bytesOf(&v, sizeof v));
-}
-void hashValue(std::size_t &seed, const std::string &v) { mixValue(seed, v); }
-void hashValue(std::size_t &seed, const x3d::core::SFImage &v) {
-  hashValue(seed, v.width);
-  hashValue(seed, v.height);
-  hashValue(seed, v.numComponents);
-  mixValue(seed, bytesOf(v.data.data(), v.data.size()));
-}
-void hashValue(std::size_t &seed, const std::vector<bool> &v) {
-  mixValue(seed, std::to_string(std::hash<std::vector<bool>>{}(v)));
-}
-template <class T> void hashValue(std::size_t &seed, const std::vector<T> &v) {
-  if constexpr (std::is_trivially_copyable_v<T>) {
-    mixValue(seed, bytesOf(v.data(), v.size() * sizeof(T)));
-  } else {
-    hashValue(seed, v.size());
-    for (const auto &e : v) hashValue(seed, e);
+  std::size_t result() const { return seed_; }
+
+  void mix(std::string_view bytes) {
+    std::size_t h;
+    if (bytes.size() < kRemembered) {
+      h = std::hash<std::string_view>{}(bytes);
+    } else {
+      auto [it, added] = values_.try_emplace({bytes.data(), bytes.size()}, 0);
+      if (added) it->second = std::hash<std::string_view>{}(bytes);
+      h = it->second;
+    }
+    seed_ ^= h + 0x9e3779b97f4a7c15ull + (seed_ << 6) + (seed_ >> 2);
   }
-}
+
+  template <class T> void add(const T &v) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    mix(bytesOf(&v, sizeof v));
+  }
+  void add(const std::string &v) { mix(v); }
+  void add(const x3d::core::SFImage &v) {
+    add(v.width);
+    add(v.height);
+    add(v.numComponents);
+    mix(bytesOf(v.data.data(), v.data.size()));
+  }
+  void add(const std::vector<bool> &v) { add(std::hash<std::vector<bool>>{}(v)); }
+  template <class T> void add(const std::vector<T> &v) {
+    if constexpr (std::is_trivially_copyable_v<T>) {
+      mix(bytesOf(v.data(), v.size() * sizeof(T)));
+    } else {
+      add(v.size());
+      for (const auto &e : v) add(e);
+    }
+  }
+
+private:
+  static constexpr std::size_t kRemembered = 256; // bytes
+  ValueHashes &values_;
+  std::size_t seed_ = 0;
+};
 
 template <class T> bool sameValue(const T &a, const T &b) {
   static_assert(std::is_trivially_copyable_v<T>);
@@ -111,7 +129,8 @@ bool sameValue(const std::vector<bool> &a, const std::vector<bool> &b) { return 
 template <class T> bool sameValue(const std::vector<T> &a, const std::vector<T> &b) {
   if (a.size() != b.size()) return false;
   if constexpr (std::is_trivially_copyable_v<T>) {
-    return a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0;
+    return a.data() == b.data() || a.empty() ||
+           std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0;
   } else {
     for (std::size_t i = 0; i < a.size(); ++i)
       if (!sameValue(a[i], b[i])) return false;
@@ -119,26 +138,26 @@ template <class T> bool sameValue(const std::vector<T> &a, const std::vector<T> 
   }
 }
 
-bool hashNode(std::size_t &seed, const Node &n, int depth) {
+bool hashNode(Hasher &hasher, const Node &n, int depth) {
   if (depth >= kMaxDepth || !(depth == 0 ? eligibleGeometry(n) : eligibleAttribute(n)))
     return false;
-  hashValue(seed, typeid(n).hash_code());
+  hasher.add(typeid(n).hash_code());
   for (const auto &f : n.fields()) {
     if (!isInput(f)) continue;
     if (f.type == X3DFieldType::SFNode) {
       const FieldRef<NodePtr> child(n, f);
       const bool present = child && *child;
-      hashValue(seed, present);
-      if (present && !hashNode(seed, **child, depth + 1)) return false;
+      hasher.add(present);
+      if (present && !hashNode(hasher, **child, depth + 1)) return false;
     } else if (f.type == X3DFieldType::MFNode) {
       const FieldRef<std::vector<NodePtr>> children(n, f);
       if (!children) continue;
-      hashValue(seed, children->size());
+      hasher.add(children->size());
       for (const auto &child : *children) {
-        hashValue(seed, bool(child));
-        if (child && !hashNode(seed, *child, depth + 1)) return false;
+        hasher.add(bool(child));
+        if (child && !hashNode(hasher, *child, depth + 1)) return false;
       }
-    } else if (!visitDataField(n, f, [&](const auto &v) { hashValue(seed, v); })) {
+    } else if (!visitDataField(n, f, [&](const auto &v) { hasher.add(v); })) {
       return false;
     }
   }
@@ -180,10 +199,10 @@ bool sameNode(const Node &a, const Node &b) {
 
 } // namespace
 
-std::optional<std::size_t> hash(const Node &geometry) {
-  std::size_t seed = 0;
-  if (!hashNode(seed, geometry, 0)) return std::nullopt;
-  return seed;
+std::optional<std::size_t> hash(const Node &geometry, ValueHashes &values) {
+  Hasher hasher(values);
+  if (!hashNode(hasher, geometry, 0)) return std::nullopt;
+  return hasher.result();
 }
 
 bool equal(const Node &a, const Node &b) { return sameNode(a, b); }

@@ -597,7 +597,7 @@ static void cloneFields(const GeoProximitySensor &src, GeoProximitySensor &dst,
   dst.setGeoCenter(src.getGeoCenter());
   dst.emitGeoCoord_changed(src.getGeoCoord_changed());
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));

@@ -17,6 +17,7 @@ using x3d::core::SFFloat;
 using x3d::core::SFNode;
 using x3d::core::SFVec2f;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -72,7 +73,7 @@ public:
    * @details Array of length values for each text string in the local
    * coordinate system.
    */
-  const MFFloat &getLength() const { return _length; }
+  const MFFloat &getLength() const { return _length.get(); }
 
   /**
    * Access: inputOutput.
@@ -91,11 +92,17 @@ public:
   void setLengthUnchecked(const MFFloat &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareLength(const Text &source) { _length = source._length; }
+
+  /**
    * MFVec2f; access: outputOnly. Borrows the stored value.
    * @details Array of 2D bounding box values for each line of text in the local
    * coordinate system.
    */
-  const MFVec2f &getLineBounds() const { return _lineBounds; }
+  const MFVec2f &getLineBounds() const { return _lineBounds.get(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -103,6 +110,12 @@ public:
    * coordinate system.
    */
   void emitLineBounds(const MFVec2f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareLineBounds(const Text &source) { _lineBounds = source._lineBounds; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -158,7 +171,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Single or multiple string values to present as Text.
    */
-  const MFString &getString() const { return _string; }
+  const MFString &getString() const { return _string.get(); }
 
   /**
    * Access: inputOutput.
@@ -167,6 +180,12 @@ public:
   void setString(const MFString &value);
 
   void setString(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareString(const Text &source) { _string = source._string; }
 
   /**
    * SFVec2f; access: outputOnly. Borrows the stored value.
@@ -229,9 +248,9 @@ private:
 
   SFNode _fontStyle;
 
-  MFFloat _length;
+  SharedField<MFFloat> _length;
 
-  MFVec2f _lineBounds;
+  SharedField<MFVec2f> _lineBounds;
 
   SFFloat _maxExtent;
 
@@ -239,7 +258,7 @@ private:
 
   SFBool _solid;
 
-  MFString _string;
+  SharedField<MFString> _string;
 
   SFVec2f _textBounds;
 };

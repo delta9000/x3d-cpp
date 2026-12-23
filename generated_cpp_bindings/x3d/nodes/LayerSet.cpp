@@ -344,7 +344,7 @@ static void cloneFields(const LayerSet &src, LayerSet &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.setLayers(remap(src.getLayers()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setOrderUnchecked(src.getOrder());
+  dst.shareOrder(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

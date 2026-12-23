@@ -11,6 +11,7 @@ using x3d::core::MFString;
 using x3d::core::MFVec3d;
 using x3d::core::NodeVisitor;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -61,7 +62,7 @@ public:
    * @details Identifies spatial reference frame: Geodetic (GD), Geocentric
    * (GC), Universal Transverse Mercator (UTM).
    */
-  const MFString &getGeoSystem() const { return _geoSystem; }
+  const MFString &getGeoSystem() const { return _geoSystem.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -71,12 +72,20 @@ public:
   void setGeoSystemUnchecked(const MFString &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGeoSystem(const GeoCoordinate &source) {
+    _geoSystem = source._geoSystem;
+  }
+
+  /**
    * MFVec3d; access: inputOutput. Borrows the stored value.
    * @details point contains a set of actual 3D geographic coordinates, provided
    * in geoSystem format can split strings if desired: "x1 y1 z1 x2 y2 z2" or
    * "x1 y1 z1", "x2 y2 z2".
    */
-  const MFVec3d &getPoint() const { return _point; }
+  const MFVec3d &getPoint() const { return _point.get(); }
 
   /**
    * Access: inputOutput.
@@ -87,6 +96,12 @@ public:
   void setPoint(const MFVec3d &value);
 
   void setPoint(MFVec3d &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePoint(const GeoCoordinate &source) { _point = source._point; }
 
   std::string nodeTypeName() const override;
 
@@ -110,9 +125,9 @@ public:
 private:
   SFNode _geoOrigin;
 
-  MFString _geoSystem;
+  SharedField<MFString> _geoSystem;
 
-  MFVec3d _point;
+  SharedField<MFVec3d> _point;
 };
 
 } // namespace x3d::nodes

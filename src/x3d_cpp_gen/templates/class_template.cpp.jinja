@@ -139,6 +139,11 @@ void Convolver::recordBufferWrite() noexcept {
     ++_bufferRevision;
     _bufferNormalization = _normalize;
 }
+
+void Convolver::shareBuffer(const Convolver& source) {
+    _buffer = source._buffer;
+    recordBufferWrite();
+}
 {% endif %}
 {% if class_name == "X3DSoundProcessingNode" %}
 bool {{ class_name }}::hasFixedZeroTailTime() const noexcept {
@@ -359,6 +364,8 @@ static void cloneFields(const {{ class_name }}& src, {{ class_name }}& dst, Rema
     {%- endif %}
     {%- if field.runtime_field_type in ["SFNode", "MFNode"] %}
     dst.{{ write }}(remap({{ read }}));
+    {%- elif field.shares_storage %}
+    dst.{{ field.share_call }}(src);
     {%- else %}
     dst.{{ write }}({{ read }});
     {%- endif %}

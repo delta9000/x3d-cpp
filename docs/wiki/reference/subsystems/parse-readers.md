@@ -92,7 +92,7 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   | `maxProtoInstances` | 1,000,000 | PROTO instances expanded, nested ones per outer expansion |
   | `maxInlineLoads` | 10,000 | Inline and InlineGeometry loads attempted |
   | `maxFieldElements` | 64 Mi | tokens of one field value, or characters of a string value |
-  | `maxClonedFieldBytes` | 512 MiB | MF element and string bytes PROTO expansion copies, summed over every instance |
+  | `maxClonedFieldBytes` | 512 MiB | MF element and string bytes of the fields PROTO expansion copies, summed over every instance. Values that instances share count in full, because later work can need each one |
   | `budget` | none | caller cancel flag and deadline (`x3d::Budget`, `runtime/ResourceBudget.hpp`) |
 
 - A `LoadLimitsScope` (`runtime/parse/ParseLimits.hpp`) sets the limits that a

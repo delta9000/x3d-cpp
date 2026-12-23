@@ -558,7 +558,7 @@ static void cloneFields(const TriangleFanSet &src, TriangleFanSet &dst,
       src.X3DComposedGeometryNode::getColorPerVertex());
   dst.X3DComposedGeometryNode::setCoord(
       remap(src.X3DComposedGeometryNode::getCoord()));
-  dst.setFanCountUnchecked(src.getFanCount());
+  dst.shareFanCount(src);
   dst.X3DComposedGeometryNode::setFogCoord(
       remap(src.X3DComposedGeometryNode::getFogCoord()));
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));

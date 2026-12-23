@@ -13,6 +13,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFColor;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -88,7 +89,7 @@ public:
    * @details function operators COMPLEMENT or ALPHA_REPLICATE can be applied
    * after the mode blending operation.
    */
-  const MFString &getFunction() const { return _function; }
+  const MFString &getFunction() const { return _function.get(); }
 
   /**
    * Access: inputOutput.
@@ -100,11 +101,19 @@ public:
   void setFunction(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareFunction(const MultiTexture &source) {
+    _function = source._function;
+  }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details mode field indicates the type of blending operation, both for
    * color and for alpha channel.
    */
-  const MFString &getMode() const { return _mode; }
+  const MFString &getMode() const { return _mode.get(); }
 
   /**
    * Access: inputOutput.
@@ -116,11 +125,17 @@ public:
   void setMode(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareMode(const MultiTexture &source) { _mode = source._mode; }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details source field determines whether each image source is treated as
    * DIFFUSE, SPECULAR or a multiplicative FACTOR.
    */
-  const MFString &getSource() const { return _source; }
+  const MFString &getSource() const { return _source.get(); }
 
   /**
    * Access: inputOutput.
@@ -130,6 +145,12 @@ public:
   void setSource(const MFString &value);
 
   void setSource(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSource(const MultiTexture &source) { _source = source._source; }
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -203,11 +224,11 @@ private:
 
   SFColor _color;
 
-  MFString _function;
+  SharedField<MFString> _function;
 
-  MFString _mode;
+  SharedField<MFString> _mode;
 
-  MFString _source;
+  SharedField<MFString> _source;
 
   MFNode _texture;
 };

@@ -87,7 +87,7 @@ enum class AccessType {
  * @brief A borrowed, type-tagged pointer to a field's stored value.
  * @details `data` points at the node's member; `type` is the member's
  *          C++ type (the same type `get` boxes). The pointer stays valid
- *          while the node lives; a later write changes what it reads.
+ *          while the node lives and the field is not written.
  *          Both are null when the field has no stored value to borrow.
  */
 struct FieldView {

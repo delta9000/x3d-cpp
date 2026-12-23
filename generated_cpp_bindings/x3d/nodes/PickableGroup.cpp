@@ -466,7 +466,7 @@ static void cloneFields(const PickableGroup &src, PickableGroup &dst,
   dst.setDescription(src.getDescription());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setObjectType(src.getObjectType());
+  dst.shareObjectType(src);
   dst.X3DPickableObject::setPickable(src.X3DPickableObject::getPickable());
   dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

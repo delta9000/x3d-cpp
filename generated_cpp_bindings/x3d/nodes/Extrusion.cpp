@@ -586,14 +586,14 @@ static void cloneFields(const Extrusion &src, Extrusion &dst, Remap &remap) {
   dst.setCcwUnchecked(src.getCcw());
   dst.setConvexUnchecked(src.getConvex());
   dst.setCreaseAngleUnchecked(src.getCreaseAngle());
-  dst.setCrossSectionUnchecked(src.getCrossSection());
+  dst.shareCrossSection(src);
   dst.setEndCapUnchecked(src.getEndCap());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setOrientationUnchecked(src.getOrientation());
-  dst.setScaleUnchecked(src.getScale());
+  dst.shareOrientation(src);
+  dst.shareScale(src);
   dst.setSolidUnchecked(src.getSolid());
-  dst.setSpineUnchecked(src.getSpine());
+  dst.shareSpine(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

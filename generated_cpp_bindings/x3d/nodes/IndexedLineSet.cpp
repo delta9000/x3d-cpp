@@ -551,10 +551,10 @@ static void cloneFields(const IndexedLineSet &src, IndexedLineSet &dst,
                         Remap &remap) {
   dst.setAttrib(remap(src.getAttrib()));
   dst.setColor(remap(src.getColor()));
-  dst.setColorIndexUnchecked(src.getColorIndex());
+  dst.shareColorIndex(src);
   dst.setColorPerVertexUnchecked(src.getColorPerVertex());
   dst.setCoord(remap(src.getCoord()));
-  dst.setCoordIndexUnchecked(src.getCoordIndex());
+  dst.shareCoordIndex(src);
   dst.setFogCoord(remap(src.getFogCoord()));
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));

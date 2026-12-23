@@ -9,6 +9,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -38,7 +39,7 @@ public:
    * @details The value attribute is a strictly typed data array providing
    * relevant metadata information.
    */
-  const MFString &getValue() const { return _value; }
+  const MFString &getValue() const { return _value.get(); }
 
   /**
    * Access: inputOutput.
@@ -48,6 +49,12 @@ public:
   void setValue(const MFString &value);
 
   void setValue(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareValue(const MetadataString &source) { _value = source._value; }
 
   std::string nodeTypeName() const override;
 
@@ -69,7 +76,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFString _value;
+  SharedField<MFString> _value;
 };
 
 } // namespace x3d::nodes

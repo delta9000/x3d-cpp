@@ -16,6 +16,7 @@ using x3d::core::SFBool;
 using x3d::core::SFFloat;
 using x3d::core::SFInt32;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -180,7 +181,7 @@ public:
    * @details Grid array of height vertices with upward direction along +Y axis,
    * with xDimension rows and zDimension columns.
    */
-  const MFFloat &getHeight() const { return _height; }
+  const MFFloat &getHeight() const { return _height.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -188,6 +189,12 @@ public:
    */
 
   void setHeightUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareHeight(const ElevationGrid &source) { _height = source._height; }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -411,7 +418,7 @@ private:
 
   SFNode _fogCoord;
 
-  MFFloat _height;
+  SharedField<MFFloat> _height;
 
   SFNode _normal;
 

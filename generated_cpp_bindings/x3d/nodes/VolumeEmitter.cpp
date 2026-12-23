@@ -564,7 +564,7 @@ std::shared_ptr<X3DNode> createVolumeEmitter() {
 static void cloneFields(const VolumeEmitter &src, VolumeEmitter &dst,
                         Remap &remap) {
   dst.setCoord(remap(src.getCoord()));
-  dst.setCoordIndexUnchecked(src.getCoordIndex());
+  dst.shareCoordIndex(src);
   dst.setDirectionUnchecked(src.getDirection());
   dst.setInternalUnchecked(src.getInternal());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));

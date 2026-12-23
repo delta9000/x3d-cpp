@@ -462,7 +462,7 @@ static void cloneFields(const GeoLocation &src, GeoLocation &dst,
   dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
   dst.setGeoCoords(src.getGeoCoords());
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());

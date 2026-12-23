@@ -20,6 +20,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- PROTO instances and repeated Inlines share their field data with the
+  declaration until a field is written, and share meshes that carry a
+  `TextureTransform`. 400 instances of a 29,000-point mesh take 29 MB, down
+  from 380 MB; 400 textured instances of a 6,400-point mesh take 26 MB, down
+  from 787 MB. A reference returned by a node getter is valid until that field
+  is written; it used to read the new value.
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.
@@ -36,6 +42,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   EnvironmentLights. They walked the whole scene on every call, also for a cube
   with `update` NONE. In a scene of 10,000 shapes a call takes under 1 µs, or
   about 40 µs with a cube on an EnvironmentLight, down from about 20 ms.
+- Picking resolves only the Billboards and particle systems the ray comes near,
+  and searches boxes over an IndexedFaceSet of triangles from the second pick
+  on. A pick among 10,000 Billboards takes about 40 µs, down from 12 to 17 ms,
+  and one among 1,000 particle systems about 10 µs, down from 0.6 to 1 ms. A
+  pick on an IndexedFaceSet of a million triangles takes under 5 µs, down from
+  14 to 19 ms; the second pick after an edit builds the boxes, in about 30 ms.
 - Native wgpu host: the CAVE path keeps its surfaces when a texture projector
   casts shadows, when an EnvironmentLight samples a generated cube map and when
   the first layer is not the active one. It drew the whole scene again for every
@@ -44,6 +56,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A write to a GeoOrigin moves the pick surface of still content under a
+  GeoLocation, GeoTransform or EspduTransform.
 - TouchSensor `hitTexCoord_changed` on a Cone's side runs from 0 at the base to
   1 at the apex, as the drawn texture does. It was upside down.
 - Picking a Cone or Cylinder tells its caps from its side at any scale. With

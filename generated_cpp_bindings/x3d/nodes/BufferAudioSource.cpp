@@ -1154,7 +1154,7 @@ static void cloneFields(const BufferAudioSource &src, BufferAudioSource &dst,
   dst.X3DUrlObject::setAutoRefreshUnchecked(src.X3DUrlObject::getAutoRefresh());
   dst.X3DUrlObject::setAutoRefreshTimeLimitUnchecked(
       src.X3DUrlObject::getAutoRefreshTimeLimit());
-  dst.setBufferUnchecked(src.getBuffer());
+  dst.shareBuffer(src);
   dst.setBufferDurationUnchecked(src.getBufferDuration());
   dst.emitBufferlength(src.getBufferlength());
   dst.emitBufferLength(src.getBufferLength());
@@ -1189,7 +1189,7 @@ static void cloneFields(const BufferAudioSource &src, BufferAudioSource &dst,
       src.X3DTimeDependentNode::getStartTime());
   dst.X3DTimeDependentNode::setStopTime(
       src.X3DTimeDependentNode::getStopTime());
-  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DUrlObject::shareUrl(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

@@ -75,11 +75,26 @@ void ParticleSystemSim::step(X3DExecutionContext &ctx) {
   }
 }
 
+// What was made from the geometry field is stale once another node is written there.
+void ParticleSystemSim::followGeometry(const x3d::nodes::ParticleSystem &ps, const State &s) {
+  const X3DNode *geometry = ps.getGeometry().get();
+  if (s.repeated == geometry) return;
+  s.repeated = geometry;
+  s.pickMesh.reset();
+  s.box.reset();
+}
+
 Aabb ParticleSystemSim::bounds(const X3DNode *system) const {
+  auto *ps = mutableSystem(system);
+  const auto it = states_.find(ps);
+  if (it == states_.end()) return {};
+  followGeometry(*ps, it->second);
+  if (!it->second.box) it->second.box = measure(system, it->second.frame);
+  return *it->second.box;
+}
+
+Aabb ParticleSystemSim::measure(const X3DNode *system, const extract::ParticleFrame &f) const {
   Aabb box;
-  const auto it = states_.find(mutableSystem(system));
-  if (it == states_.end()) return box;
-  const extract::ParticleFrame &f = it->second.frame;
   using G = extract::ParticleGeometry;
   Aabb shape; // one particle's extent around its position
   const extract::MeshData *geometry = f.type == G::Geometry ? particleGeometry(system) : nullptr;
@@ -122,6 +137,7 @@ std::shared_ptr<const extract::MeshData> ParticleSystemSim::pickMesh(const X3DNo
   if (s.frame.empty() || s.frame.type == G::Point || s.frame.type == G::Sprite ||
       s.frame.type == G::Line)
     return nullptr;
+  followGeometry(*ps, s);
   if (!s.pickMesh) {
     const extract::MeshData *geometry = nullptr;
     if (s.frame.type == G::Geometry)
@@ -142,7 +158,10 @@ const extract::MeshData *ParticleSystemSim::particleGeometry(const X3DNode *syst
 void ParticleSystemSim::invalidateMeshes() {
   meshes_.clear();
   emitterMeshes_.clear();
-  for (auto &[node, state] : states_) state.pickMesh.reset();
+  for (auto &[node, state] : states_) {
+    state.pickMesh.reset();
+    state.box.reset();
+  }
 }
 
 x3d::nodes::ParticleSystem *ParticleSystemSim::mutableSystem(const X3DNode *n) {
@@ -495,6 +514,7 @@ void ParticleSystemSim::rebuildFrame(const x3d::nodes::ParticleSystem &ps, State
   const std::size_t count = s.particles.size();
   if (!count) f = {};
   s.pickMesh.reset();
+  s.box.reset();
   f.type = extract::particleGeometryOf(ps.getGeometryType());
   if (!count) return;
   const MFFloat &colorKey = ps.getColorKey();

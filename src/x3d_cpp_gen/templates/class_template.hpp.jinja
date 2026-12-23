@@ -115,7 +115,7 @@ public:
      * @details {{ field.description | cpp_comment }}
      */
     {{ getter_return }} {{ field.getter_name }}() const {
-        return {{ field.cpp_ident }};
+        return {{ field.cpp_ident }}{{ '.get()' if field.shares_storage }};
     }
     {% endif %}
 
@@ -176,6 +176,13 @@ public:
      */
     {% endif %}
     void {{ field.setter_unchecked_name }}(const {{ field.cpp_type }}& value){{ assignment(field) }}
+    {% endif %}
+    {% if field.shares_storage %}
+    /**
+     * Take the value of `source` without copying it. The nodes store it once
+     * until either writes the field.
+     */
+    void {{ field.share_name }}(const {{ class_name }}& source){% if class_name == "Convolver" and field.x3d_name == "buffer" %};{% else %} { {{ field.cpp_ident }} = source.{{ field.cpp_ident }}; }{% endif %}
     {% endif %}
     {% endfor %}
 
@@ -259,9 +266,9 @@ private:
     {% for field in fields %}
     {% if field.has_member %}
     {% if default_overrides or field.runtime_field_type == "SFEnum" %}
-    {{ field.cpp_type }} {{ field.cpp_ident }}{ {{ field.default_init_expr or field.type_default_expr or "" }} };
+    {{ field.member_type }} {{ field.cpp_ident }}{ {{ field.default_init_expr or field.type_default_expr or "" }} };
     {% else %}
-    {{ field.cpp_type }} {{ field.cpp_ident }};
+    {{ field.member_type }} {{ field.cpp_ident }};
     {% endif %}
     {% elif field.is_event %}
     /**

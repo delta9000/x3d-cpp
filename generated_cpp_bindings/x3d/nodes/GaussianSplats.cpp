@@ -1068,43 +1068,27 @@ static void cloneFields(const GaussianSplats &src, GaussianSplats &dst,
   dst.setColorSpace(src.getColorSpace());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setOpacities(src.getOpacities());
-  dst.setOrientations(src.getOrientations());
+  dst.shareOpacities(src);
+  dst.shareOrientations(src);
   dst.setPointerEvents(src.getPointerEvents());
-  dst.setPositions(src.getPositions());
-  dst.setScales(src.getScales());
-  dst.setSphericalHarmonicsDegree0Coef0(
-      src.getSphericalHarmonicsDegree0Coef0());
-  dst.setSphericalHarmonicsDegree1Coef0(
-      src.getSphericalHarmonicsDegree1Coef0());
-  dst.setSphericalHarmonicsDegree1Coef1(
-      src.getSphericalHarmonicsDegree1Coef1());
-  dst.setSphericalHarmonicsDegree1Coef2(
-      src.getSphericalHarmonicsDegree1Coef2());
-  dst.setSphericalHarmonicsDegree2Coef0(
-      src.getSphericalHarmonicsDegree2Coef0());
-  dst.setSphericalHarmonicsDegree2Coef1(
-      src.getSphericalHarmonicsDegree2Coef1());
-  dst.setSphericalHarmonicsDegree2Coef2(
-      src.getSphericalHarmonicsDegree2Coef2());
-  dst.setSphericalHarmonicsDegree2Coef3(
-      src.getSphericalHarmonicsDegree2Coef3());
-  dst.setSphericalHarmonicsDegree2Coef4(
-      src.getSphericalHarmonicsDegree2Coef4());
-  dst.setSphericalHarmonicsDegree3Coef0(
-      src.getSphericalHarmonicsDegree3Coef0());
-  dst.setSphericalHarmonicsDegree3Coef1(
-      src.getSphericalHarmonicsDegree3Coef1());
-  dst.setSphericalHarmonicsDegree3Coef2(
-      src.getSphericalHarmonicsDegree3Coef2());
-  dst.setSphericalHarmonicsDegree3Coef3(
-      src.getSphericalHarmonicsDegree3Coef3());
-  dst.setSphericalHarmonicsDegree3Coef4(
-      src.getSphericalHarmonicsDegree3Coef4());
-  dst.setSphericalHarmonicsDegree3Coef5(
-      src.getSphericalHarmonicsDegree3Coef5());
-  dst.setSphericalHarmonicsDegree3Coef6(
-      src.getSphericalHarmonicsDegree3Coef6());
+  dst.sharePositions(src);
+  dst.shareScales(src);
+  dst.shareSphericalHarmonicsDegree0Coef0(src);
+  dst.shareSphericalHarmonicsDegree1Coef0(src);
+  dst.shareSphericalHarmonicsDegree1Coef1(src);
+  dst.shareSphericalHarmonicsDegree1Coef2(src);
+  dst.shareSphericalHarmonicsDegree2Coef0(src);
+  dst.shareSphericalHarmonicsDegree2Coef1(src);
+  dst.shareSphericalHarmonicsDegree2Coef2(src);
+  dst.shareSphericalHarmonicsDegree2Coef3(src);
+  dst.shareSphericalHarmonicsDegree2Coef4(src);
+  dst.shareSphericalHarmonicsDegree3Coef0(src);
+  dst.shareSphericalHarmonicsDegree3Coef1(src);
+  dst.shareSphericalHarmonicsDegree3Coef2(src);
+  dst.shareSphericalHarmonicsDegree3Coef3(src);
+  dst.shareSphericalHarmonicsDegree3Coef4(src);
+  dst.shareSphericalHarmonicsDegree3Coef5(src);
+  dst.shareSphericalHarmonicsDegree3Coef6(src);
   dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

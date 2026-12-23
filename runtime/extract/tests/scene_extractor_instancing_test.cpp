@@ -368,6 +368,40 @@ TEST_CASE("instancing: GeomId cache distinguishes baked variants and revised con
   CHECK(uploads.size() == 4); // old resources retained here to detect key reuse
 }
 
+TEST_CASE("equal geometry under equal TextureTransforms shares one baked mesh") {
+  const auto texturedShape = [](float shift) {
+    auto shape = makeQuadShape();
+    auto appearance = createX3DNode("Appearance"), texture = createX3DNode("ImageTexture"),
+         transform = createX3DNode("TextureTransform");
+    setF(texture, "url", MFString{"a.png"});
+    setF(transform, "translation", SFVec2f{shift, 0});
+    setF(appearance, "texture", texture);
+    setF(appearance, "textureTransform", transform);
+    setF(shape, "appearance", appearance);
+    return shape;
+  };
+  auto first = texturedShape(0.25f), second = texturedShape(0.25f), other = texturedShape(0.5f);
+  Scene scene;
+  scene.rootNodes = {first, second, other};
+  X3DExecutionContext context;
+  context.buildSceneGraph(scene);
+  SceneExtractor extractor(context, scene);
+  REQUIRE(extractor.fullSnapshot().added.size() == 3);
+  CHECK(extractor.item(0).mesh == extractor.item(1).mesh);
+  CHECK(extractor.item(0).geometry != extractor.item(1).geometry);
+  CHECK(extractor.item(0).mesh != extractor.item(2).mesh);
+  CHECK(extractor.item(0).mesh->texcoords != extractor.item(2).mesh->texcoords);
+
+  // A write to one instance leaves the other on the mesh they shared.
+  const auto shared = extractor.item(0).mesh;
+  auto appearance = geombounds::getNode(*second, "appearance");
+  auto transform = geombounds::getNode(*appearance, "textureTransform");
+  context.postEvent(transform.get(), "translation", SFVec2f{0.5f, 0});
+  context.tick(1);
+  CHECK(extractor.delta().updatedGeometry == std::vector<RenderItemId>{1});
+  CHECK(extractor.item(0).mesh == shared);
+  CHECK(extractor.item(1).mesh->texcoords == extractor.item(2).mesh->texcoords);
+}
 TEST_CASE("delta oracle: pending texture completion reaches delta without a field edit") {
   auto shape = makeQuadShape(), texture = createX3DNode("ImageTexture");
   auto appearance = createX3DNode("Appearance");

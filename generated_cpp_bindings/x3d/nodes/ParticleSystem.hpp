@@ -17,6 +17,7 @@ using x3d::core::SFInt32;
 using x3d::core::SFNode;
 using x3d::core::SFString;
 using x3d::core::SFVec2f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -85,7 +86,7 @@ public:
    * @details Array of time intervals in seconds, corresponding to particle
    * lifetime, that are used to interpolate color array values.
    */
-  const MFFloat &getColorKey() const { return _colorKey; }
+  const MFFloat &getColorKey() const { return _colorKey.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -93,6 +94,14 @@ public:
    */
 
   void setColorKeyUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareColorKey(const ParticleSystem &source) {
+    _colorKey = source._colorKey;
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -313,7 +322,7 @@ public:
    * @details Array of time intervals in seconds, corresponding to particle
    * lifetime, that are used to sequence texCoord array values.
    */
-  const MFFloat &getTexCoordKey() const { return _texCoordKey; }
+  const MFFloat &getTexCoordKey() const { return _texCoordKey.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -321,6 +330,14 @@ public:
    */
 
   void setTexCoordKeyUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareTexCoordKey(const ParticleSystem &source) {
+    _texCoordKey = source._texCoordKey;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -409,7 +426,7 @@ private:
 
   SFNode _color;
 
-  MFFloat _colorKey;
+  SharedField<MFFloat> _colorKey;
 
   SFBool _createParticles;
 
@@ -435,7 +452,7 @@ private:
 
   SFNode _texCoord;
 
-  MFFloat _texCoordKey;
+  SharedField<MFFloat> _texCoordKey;
 };
 
 } // namespace x3d::nodes

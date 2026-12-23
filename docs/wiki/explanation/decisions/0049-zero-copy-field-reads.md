@@ -34,7 +34,8 @@ there was no way to read a large field without copying it, typed or not.
 ## Decision
 
 - **Getters return `const T&`.** Every generated getter returns a reference to
-  its member. A reference to a member stays valid while the node lives.
+  its member. A reference stays valid while the node lives and nothing writes
+  the field ([ADR-0132](0132-shared-field-storage.md)).
   Setters are plain assignments, so `n.setX(n.getX())` is a safe
   self-assignment.
 - **`FieldInfo::view`.** Each readable generated field gets a thunk

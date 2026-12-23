@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::NodeVisitor;
 using x3d::core::SFImage;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -38,7 +39,7 @@ public:
    * @details Defines image: width, height, number_of_components per each pixel
    * value, and list of pixel_values.
    */
-  const SFImage &getImage() const { return _image; }
+  const SFImage &getImage() const { return _image.get(); }
 
   /**
    * Access: inputOutput.
@@ -48,6 +49,12 @@ public:
   void setImage(const SFImage &value);
 
   void setImage(SFImage &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareImage(const PixelTexture &source) { _image = source._image; }
 
   std::string nodeTypeName() const override;
 
@@ -69,7 +76,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFImage _image;
+  SharedField<SFImage> _image;
 };
 
 } // namespace x3d::nodes
