@@ -245,6 +245,7 @@ TEST_CASE("Script limits and the browser name reach the linked engine") {
     CHECK(run(spin).find("finished") != std::string::npos);
   }
   SUBCASE("memory") {
+    options.script_call_budget_ms = UINT32_MAX; // a sanitizer build can pass the default 2 s
     const char fill[] = "var a = []; for (var i = 0; i < 300000; ++i) a.push('x' + i);"
                         " Browser.print('finished');";
     CHECK(run(fill).find("finished") != std::string::npos);
