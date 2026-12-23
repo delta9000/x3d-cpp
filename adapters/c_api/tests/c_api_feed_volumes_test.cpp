@@ -142,7 +142,9 @@ TEST_CASE("C feed: every volume style kind, projection type and blend weight") {
       {"Shaded", X3D_VOLUME_STYLE_SHADED},
       {"ToneMapped", X3D_VOLUME_STYLE_TONE_MAPPED},
       {"Blended", X3D_VOLUME_STYLE_BLENDED}};
-  for (const auto &[name, kind] : kinds) {
+  for (const auto &entry : kinds) {
+    const auto name = entry.first;
+    const auto kind = entry.second;
     CAPTURE(name);
     const auto got = styles(std::string("<") + name + "VolumeStyle containerField='renderStyle'/>");
     REQUIRE(got.size() == 1);
@@ -151,7 +153,9 @@ TEST_CASE("C feed: every volume style kind, projection type and blend weight") {
   }
   const std::pair<const char *, uint32_t> projections[] = {
       {"MIN", X3D_PROJECTION_MIN}, {"MAX", X3D_PROJECTION_MAX}, {"AVERAGE", X3D_PROJECTION_AVERAGE}};
-  for (const auto &[type, value] : projections) {
+  for (const auto &entry : projections) {
+    const auto type = entry.first;
+    const auto value = entry.second;
     CAPTURE(type);
     const auto got = styles(std::string("<ProjectionVolumeStyle containerField='renderStyle' type='") + type + "'/>");
     REQUIRE(got.size() == 1);
@@ -161,7 +165,9 @@ TEST_CASE("C feed: every volume style kind, projection type and blend weight") {
       {"CONSTANT", X3D_WEIGHT_CONSTANT}, {"ALPHA1", X3D_WEIGHT_ALPHA1}, {"ALPHA2", X3D_WEIGHT_ALPHA2},
       {"ONE_MINUS_ALPHA1", X3D_WEIGHT_ONE_MINUS_ALPHA1}, {"ONE_MINUS_ALPHA2", X3D_WEIGHT_ONE_MINUS_ALPHA2},
       {"TABLE", X3D_WEIGHT_TABLE}};
-  for (const auto &[name, value] : weights) {
+  for (const auto &entry : weights) {
+    const auto name = entry.first;
+    const auto value = entry.second;
     CAPTURE(name);
     const auto got = styles(std::string("<BlendedVolumeStyle containerField='renderStyle' weightConstant1='0.25' "
                                         "weightFunction1='") + name + "' weightFunction2='" + name + "'/>");
