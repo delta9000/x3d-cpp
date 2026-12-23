@@ -3,12 +3,17 @@
 #include "AssetImport.hpp"
 
 #include "x3d/sdk.hpp"
+#include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Normal.hpp"
 #include "x3d/nodes/PointSet.hpp"
 #include "x3d/nodes/HAnimSite.hpp"
+#include "x3d/nodes/PhysicalMaterial.hpp"
+#include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/UnlitMaterial.hpp"
 
 #include "doctest/doctest.h"
 
@@ -49,6 +54,21 @@ imp::ImportScene oneMesh(imp::ImportMesh mesh, imp::ImportMaterial mat) {
   s.nodes.push_back(n);
   s.roots = {0};
   return s;
+}
+
+/// The material of the one Shape that a oneMesh() scene emits.
+template <class M>
+std::shared_ptr<M> materialOf(const imp::ImportScene &s) {
+  const auto doc = imp::emitDocument(s, {});
+  const auto root = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.rootNodes.at(0));
+  REQUIRE(root);
+  const auto shape = std::dynamic_pointer_cast<x3d::nodes::Shape>(root->getChildren().at(0));
+  REQUIRE(shape);
+  const auto look = std::dynamic_pointer_cast<x3d::nodes::Appearance>(shape->getAppearance());
+  REQUIRE(look);
+  const auto material = std::dynamic_pointer_cast<M>(look->getMaterial());
+  REQUIRE(material);
+  return material;
 }
 
 std::string xmlOf(const imp::ImportScene &s, imp::EmitReport *rep = nullptr, imp::EmitOptions o = {}) {
@@ -754,4 +774,74 @@ TEST_CASE("emit: baking a morph animation is bounded") {
   s.animations[0].channels[0].times.resize(10);
   s.animations[0].channels[0].values.resize(10);
   CHECK_NOTHROW(imp::emitDocument(s));
+}
+
+TEST_CASE("emit: linear unlit colours are sRGB-encoded for UnlitMaterial") {
+  imp::ImportMaterial m;
+  m.unlit = true;
+  m.pbr = imp::PbrParams{{1.0f, 0.21404114f, 0.0f, 1.0f}, 0.0f, 1.0f};
+  auto s = oneMesh(triangle(0), m);
+  CHECK(materialOf<x3d::nodes::UnlitMaterial>(s)->getEmissiveColor().g == doctest::Approx(0.5f));
+  // Lines take the same path: X3D shows them with an UnlitMaterial.
+  s.materials[0].unlit = false;
+  s.meshes[0].topology = imp::ImportMesh::Topology::Lines;
+  s.meshes[0].indices = {0, 1};
+  CHECK(materialOf<x3d::nodes::UnlitMaterial>(s)->getEmissiveColor().g == doctest::Approx(0.5f));
+}
+
+TEST_CASE("emit: clear glass stays visible and absorption tints it") {
+  imp::ImportMaterial glass;
+  glass.pbr = imp::PbrParams{{1, 1, 1, 1}, 0.0f, 0.0f};
+  glass.transmission = 1;
+  auto of = [](const imp::ImportMaterial &m) {
+    return materialOf<x3d::nodes::PhysicalMaterial>(oneMesh(triangle(0), m));
+  };
+  // ior 1.5 reflects 4% at each of two faces.
+  CHECK(of(glass)->getTransparency() == doctest::Approx(0.9216f));
+  glass.attenuationColor = {0.25f, 1, 1};
+  glass.attenuationDistance = 2;
+  glass.thickness = 1;
+  const auto tinted = of(glass);
+  CHECK(tinted->getBaseColor().r == doctest::Approx(0.5f));
+  CHECK(tinted->getBaseColor().g == doctest::Approx(1.0f));
+  CHECK(tinted->getTransparency() < 0.9f);
+  // A cut-out keeps its alpha test instead of vanishing below the cutoff.
+  glass.alpha = imp::AlphaMode::Mask;
+  CHECK(of(glass)->getTransparency() == 0.0f);
+}
+
+TEST_CASE("emit: facets for glTF triangles without normals") {
+  auto mesh = triangle(-1);
+  mesh.normals.clear();
+  mesh.flatNormals = true;
+  imp::ImportScene s = oneMesh(mesh, {});
+  CHECK(has(xmlOf(s), "normalPerVertex=\"false\""));
+  s.meshes[0].flatNormals = false;
+  CHECK_FALSE(has(xmlOf(s), "normalPerVertex"));
+}
+
+TEST_CASE("emit: a hidden node hides its subtree and turns its lights off") {
+  imp::ImportScene s = oneMesh(triangle(0), {});
+  s.lights.emplace_back();
+  imp::ImportNode child;
+  child.name = "lamp";
+  child.light = 0;
+  s.nodes.push_back(child);
+  s.nodes[0].childIndices = {static_cast<int>(s.nodes.size()) - 1};
+  CHECK_FALSE(has(xmlOf(s), "visible="));
+  s.nodes[0].visible = false;
+  std::string xml = xmlOf(s);
+  CHECK(has(xml, "visible=\"false\""));
+  CHECK(has(xml, "on=\"false\""));
+  // Animated: one sequencer drives the Transform and the light.
+  s.nodes[0].visible = true;
+  imp::ImportAnimation a;
+  a.channels.push_back({imp::AnimationChannel::Path::Visibility, imp::AnimationChannel::Interpolation::Step,
+                        0, {0, 1, 2}, {1, 0, 1}});
+  s.animations.push_back(a);
+  xml = xmlOf(s);
+  CHECK(has(xml, "<BooleanSequencer"));
+  CHECK(has(xml, "keyValue=\"true false true\""));
+  CHECK(has(xml, "toField=\"visible\""));
+  CHECK(has(xml, "toField=\"on\""));
 }

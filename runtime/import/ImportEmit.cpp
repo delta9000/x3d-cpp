@@ -10,6 +10,7 @@
 
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Background.hpp"
+#include "x3d/nodes/BooleanSequencer.hpp"
 #include "x3d/nodes/Color.hpp"
 #include "x3d/nodes/ColorInterpolator.hpp"
 #include "x3d/nodes/ColorRGBA.hpp"
@@ -212,6 +213,13 @@ void setBindTransform(Node &node, const RtMat4 &matrix) {
 
 float clamp01(float v) { return std::clamp(std::isfinite(v) ? v : 0.0f, 0.0f, 1.0f); }
 SFColor color3(const Vec3 &c) { return SFColor{clamp01(c.x), clamp01(c.y), clamp01(c.z)}; }
+
+/// Linear to sRGB. PhysicalMaterial takes linear colours like glTF, but
+/// UnlitMaterial colours are shown as they are (ADR-0027).
+float encodeSrgb(float v) {
+  v = clamp01(v);
+  return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
+}
 SFVec3f vec3(const Vec3 &v) { return SFVec3f{v.x, v.y, v.z}; }
 
 SFVec3f unitNormal(const Vec3 &n) {
@@ -481,6 +489,7 @@ public:
       if (!placedLights_.count(static_cast<int>(l)))
         doc_.scene.addRootNode(buildLight(static_cast<int>(l)));
 
+    applyVisibility();
     if (s_.bvh) emitBvh(*s_.bvh);
     emitAnimations();
     addRoutes();
@@ -510,7 +519,15 @@ private:
   std::map<int, std::vector<std::tuple<int, NodePtr, NodePtr>>> morphShapes_;
   std::map<int, std::vector<NodePtr>> lightNodes_, cameraNodes_;
   std::set<int> placedCameras_, placedLights_;
-  std::set<int> animatedWeightNodes_;
+  std::set<int> animatedWeightNodes_, animatedVisibilityNodes_;
+  /// Nodes X3D does not hide with the glTF node that holds them: lights, and
+  /// skinned meshes, which move to HAnimHumanoid.skin.
+  struct Gated {
+    int node;
+    NodePtr target;
+    const char *field;
+  };
+  std::vector<Gated> gated_;
   std::vector<SkinGroup> groups_;
   std::vector<int> skinGroupOf_;   ///< skin -> group
   std::vector<int> groupAtNode_;   ///< node -> group whose humanoid sits there
@@ -731,17 +748,20 @@ private:
     auto mapping = [&](const std::optional<TextureRef> &r) {
       return (mapped && r) ? mappingName(r->uvSet) : std::string();
     };
-    const Vec4 base = m.pbr ? m.pbr->baseColor : Vec4{m.diffuse.x, m.diffuse.y, m.diffuse.z, m.opacity};
-    // KHR_materials_transmission has no X3D field; PhysicalMaterial and the
-    // other materials approximate it as transparency, blended.
-    const float transmission = (m.pbr && !m.unlit) ? clamp01(m.transmission) : 0.0f;
-    const float transparency = std::max(1.0f - clamp01(base.w), transmission);
-    if (transmission > 0)
+    Vec4 base = m.pbr ? m.pbr->baseColor : Vec4{m.diffuse.x, m.diffuse.y, m.diffuse.z, m.opacity};
+    // A cut-out material keeps its alpha test, so it stays opaque.
+    const float transmission =
+        m.pbr && !m.unlit && !linesOrPoints && m.alpha != AlphaMode::Mask ? clamp01(m.transmission) : 0.0f;
+    if (transmission > 0) {
+      if (m.alpha == AlphaMode::Opaque) base.w = 1; // glTF ignores an opaque material's alpha
+      base = transmissive(m, base, transmission);
       clamped("transmission approximated as PhysicalMaterial transparency");
+    }
+    const float transparency = 1.0f - clamp01(base.w);
 
     if (m.unlit || linesOrPoints) {
       auto mat = std::make_shared<UnlitMaterial>();
-      mat->setEmissiveColor(color3({base.x, base.y, base.z}));
+      mat->setEmissiveColor(m.pbr ? displayColor({base.x, base.y, base.z}) : color3({base.x, base.y, base.z}));
       mat->setTransparency(transparency);
       if (m.textures.baseColor)
         if (auto t = texture(*m.textures.baseColor)) {
@@ -859,6 +879,37 @@ private:
     return out;
   }
 
+  /// Glass as alpha blending: the share of light a transmissive surface lets
+  /// through is what the alpha leaves of the background. That is what neither
+  /// face reflects, dimmed by the base colour and the volume's absorption,
+  /// which also tint the surface colour.
+  static Vec4 transmissive(const ImportMaterial &m, const Vec4 &base, float transmission) {
+    auto through = [&](float color, float attenuation) {
+      const float kept = m.attenuationDistance > 0 && m.thickness > 0
+          ? std::pow(clamp01(attenuation), m.thickness / m.attenuationDistance) : 1.0f;
+      return clamp01(color) * (1.0f + (kept - 1.0f) * transmission);
+    };
+    const Vec3 tint{through(base.x, m.attenuationColor.x), through(base.y, m.attenuationColor.y),
+                    through(base.z, m.attenuationColor.z)};
+    // At normal incidence; an ior of 0 (the specular-glossiness fallback) reflects all.
+    const float r = m.ior > 0 ? (m.ior - 1.0f) / (m.ior + 1.0f) : 1.0f;
+    const float pass = (1.0f - r * r) * (1.0f - r * r);
+    const float luminance = 0.2126f * tint.x + 0.7152f * tint.y + 0.0722f * tint.z;
+    return {tint.x, tint.y, tint.z, clamp01(base.w) * (1.0f - transmission * pass * luminance)};
+  }
+
+  static SFColor displayColor(const Vec3 &c) {
+    return SFColor{encodeSrgb(c.x), encodeSrgb(c.y), encodeSrgb(c.z)};
+  }
+
+  /// Whether X3D shows this mesh with an UnlitMaterial made from linear colours.
+  bool unlitFromLinear(const ImportMesh &mesh) const {
+    const int i = mesh.materialIndex;
+    if (i < 0 || static_cast<std::size_t>(i) >= s_.materials.size()) return false;
+    const ImportMaterial &m = s_.materials[static_cast<std::size_t>(i)];
+    return m.pbr && (m.unlit || mesh.topology != ImportMesh::Topology::Triangles);
+  }
+
   bool doubleSided(int materialIndex) const {
     if (materialIndex < 0 || static_cast<std::size_t>(materialIndex) >= s_.materials.size())
       return false;
@@ -969,21 +1020,26 @@ private:
   NodePtr colorNode(const ImportMesh &mesh) {
     if (mesh.colors.size() != mesh.positions.size() || mesh.colors.empty()) return nullptr;
     const Vec4 f = colorFactor(mesh.materialIndex);
+    const bool encode = unlitFromLinear(mesh);
+    auto rgb = [&](const Vec4 &x) {
+      const Vec3 c{x.x * f.x, x.y * f.y, x.z * f.z};
+      return encode ? displayColor(c) : color3(c);
+    };
     if (mesh.colorsHaveAlpha) {
       auto c = std::make_shared<ColorRGBA>();
       MFColorRGBA v;
       v.reserve(mesh.colors.size());
-      for (const auto &x : mesh.colors)
-        v.push_back(SFColorRGBA{clamp01(x.x * f.x), clamp01(x.y * f.y), clamp01(x.z * f.z),
-                                clamp01(x.w * f.w)});
+      for (const auto &x : mesh.colors) {
+        const SFColor c = rgb(x);
+        v.push_back(SFColorRGBA{c.r, c.g, c.b, clamp01(x.w * f.w)});
+      }
       c->setColor(v);
       return c;
     }
     auto c = std::make_shared<Color>();
     MFColor v;
     v.reserve(mesh.colors.size());
-    for (const auto &x : mesh.colors)
-      v.push_back(SFColor{clamp01(x.x * f.x), clamp01(x.y * f.y), clamp01(x.z * f.z)});
+    for (const auto &x : mesh.colors) v.push_back(rgb(x));
     c->setColor(v);
     return c;
   }
@@ -1023,6 +1079,7 @@ private:
         its->setIndexUnchecked(idx);
         its->setCoord(coord);
         if (normal) its->setNormal(normal);
+        else if (mesh.flatNormals) its->setNormalPerVertexUnchecked(false);
         if (auto tc = texCoordFor(mesh, mesh.materialIndex)) its->setTexCoord(tc);
         if (auto c = colorNode(mesh)) its->setColor(c);
         its->setSolidUnchecked(!doubleSided(mesh.materialIndex));
@@ -1346,7 +1403,9 @@ private:
       placedCameras_.insert(n.camera);
     }
     if (n.light >= 0 && static_cast<std::size_t>(n.light) < s_.lights.size()) {
-      children.push_back(buildLight(n.light));
+      const NodePtr light = buildLight(n.light);
+      gated_.push_back({node, light, "on"});
+      children.push_back(light);
       placedLights_.insert(n.light);
     }
   }
@@ -1914,6 +1973,7 @@ private:
           e.second.push_back(wt);
         }
       NodePtr shape = buildSkinShape(g, m, part, coord, normal);
+      gated_.push_back({part.node, shape, "visible"});
       const int scope = nearestFogScope(part.node);
       if (scope != inheritedFog) {
         // The emitter moves this mesh into HAnimHumanoid.skin. Restore any
@@ -2019,8 +2079,24 @@ private:
   void scanAnimatedWeights() {
     for (const auto &a : s_.animations)
       for (const auto &c : a.channels)
-        if (c.path == AnimationChannel::Path::Weights && validNode(c.target))
-          animatedWeightNodes_.insert(c.target);
+        if (validNode(c.target)) {
+          if (c.path == AnimationChannel::Path::Weights) animatedWeightNodes_.insert(c.target);
+          if (c.path == AnimationChannel::Path::Visibility) animatedVisibilityNodes_.insert(c.target);
+        }
+  }
+
+  void applyVisibility() {
+    for (std::size_t i = 0; i < s_.nodes.size(); ++i)
+      if (!s_.nodes[i].visible)
+        if (auto *group = dynamic_cast<X3DGroupingNode *>(nodeOut_[i].get())) group->setVisible(false);
+    for (const Gated &g : gated_) {
+      bool shown = true;
+      for (int n = g.node; n >= 0; n = parent_[static_cast<std::size_t>(n)])
+        shown = shown && s_.nodes[static_cast<std::size_t>(n)].visible;
+      if (shown) continue;
+      if (auto *light = dynamic_cast<X3DLightNode *>(g.target.get())) light->setOn(false);
+      else if (auto *shape = dynamic_cast<X3DShapeNode *>(g.target.get())) shape->setVisible(false);
+    }
   }
 
   struct AnimCtx {
@@ -2107,10 +2183,12 @@ private:
     route(in, "value_changed", target, field);
   }
 
-  void animateColor(AnimCtx &ctx, const Track &tr, const NodePtr &target, const char *field) {
+  void animateColor(AnimCtx &ctx, const Track &tr, const NodePtr &target, const char *field,
+                    bool encode = false) {
     auto in = addInterpolator<ColorInterpolator>(ctx, tr.keys, channelName(target, field));
     MFColor kv;
-    for (const auto &v : tr.values) kv.push_back(color3({v[0], v[1], v[2]}));
+    for (const auto &v : tr.values)
+      kv.push_back(encode ? displayColor({v[0], v[1], v[2]}) : color3({v[0], v[1], v[2]}));
     in->setKeyValueUnchecked(kv);
     route(in, "value_changed", target, field);
   }
@@ -2191,6 +2269,32 @@ private:
     }
   }
 
+  /// Steps a node's `visible`, and the fields that stand in for it on the
+  /// lights and skinned meshes below. One of those under a second animated or
+  /// hidden node would need both values combined, so it keeps its static state.
+  void animateVisibility(AnimCtx &ctx, const AnimationChannel &ch, const NodePtr &target) {
+    if (ch.values.size() < ch.times.size()) return;
+    MFFloat keys;
+    MFBool values;
+    for (std::size_t k = 0; k < ch.times.size(); ++k) {
+      keys.push_back(static_cast<float>(std::clamp(ch.times[k] / ctx.duration, 0.0, 1.0)));
+      values.push_back(ch.values[k] != 0);
+    }
+    auto in = addInterpolator<BooleanSequencer>(ctx, keys, channelName(target, "visible"));
+    in->setKeyValue(std::move(values));
+    route(in, "value_changed", target, "visible");
+    for (const Gated &g : gated_) {
+      bool below = false, alone = true;
+      for (int n = g.node; n >= 0; n = parent_[static_cast<std::size_t>(n)]) {
+        if (n == ch.target) below = true;
+        else alone = alone && s_.nodes[static_cast<std::size_t>(n)].visible && !animatedVisibilityNodes_.count(n);
+      }
+      if (!below) continue;
+      if (alone) route(in, "value_changed", g.target, g.field);
+      else clamped("animated visibility of lights and skinned meshes under several switched nodes dropped");
+    }
+  }
+
   std::vector<NodePtr> materialTargets(int materialIndex) {
     std::vector<NodePtr> out;
     for (const auto &[key, m] : materials_)
@@ -2222,6 +2326,12 @@ private:
         if (!tr.keys.empty()) animateRotation(ctx, tr, t);
         return;
       }
+      case P::Visibility: {
+        NodePtr t = nodeTarget();
+        if (!t) break;
+        animateVisibility(ctx, ch, t);
+        return;
+      }
       case P::Weights:
         if (!validNode(ch.target)) break;
         animateWeights(ctx, ch);
@@ -2241,7 +2351,8 @@ private:
           const bool unlit = dynamic_cast<UnlitMaterial *>(mat.get()) != nullptr;
           const bool phong = dynamic_cast<Material *>(mat.get()) != nullptr;
           if (base) {
-            animateColor(ctx, tr, mat, unlit ? "emissiveColor" : phong ? "diffuseColor" : "baseColor");
+            const bool encode = unlit && s_.materials[static_cast<std::size_t>(ch.target)].pbr;
+            animateColor(ctx, tr, mat, unlit ? "emissiveColor" : phong ? "diffuseColor" : "baseColor", encode);
             if (alphaMoves) animateScalar(ctx, tr, mat, "transparency", 0, 1, 3, true);
           } else if (!unlit) {
             animateColor(ctx, tr, mat, "emissiveColor");

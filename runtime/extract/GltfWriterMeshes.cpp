@@ -148,8 +148,10 @@ int Writer::floatAccessor(std::span<const float> data, int components,
   return static_cast<int>(accessors_.size()) - 1;
 }
 
-const MeshAccessors &Writer::accessorsFor(const MeshRef &ref) {
-  auto found = meshAccessors_.find(ref.get());
+const MeshAccessors &Writer::accessorsFor(const MeshRef &ref, bool unlit) {
+  // Only the colours depend on it: other meshes keep sharing one entry.
+  unlit = unlit && ref->hasColors;
+  auto found = meshAccessors_.find({ref.get(), unlit});
   if (found != meshAccessors_.end()) return found->second;
   const MeshData &mesh = *ref;
   const std::size_t n = mesh.positions.size();
@@ -229,9 +231,7 @@ const MeshAccessors &Writer::accessorsFor(const MeshRef &ref) {
   if (colors) {
     dst = flat.get();
     for (const SFColorRGBA &c : mesh.colors) {
-      *dst++ = c.r;
-      *dst++ = c.g;
-      *dst++ = c.b;
+      for (const float v : {c.r, c.g, c.b}) *dst++ = unlit ? decodeSrgb(v) : v;
       *dst++ = c.a;
     }
     acc.color = floatAccessor({flat.get(), n * 4}, 4, "VEC4", false);
@@ -266,7 +266,7 @@ const MeshAccessors &Writer::accessorsFor(const MeshRef &ref) {
                        ",\"type\":\"SCALAR\"}");
   acc.indices = static_cast<int>(accessors_.size()) - 1;
   acc.triangles = per == 3 ? idx.size() / 3 : 0;
-  return meshAccessors_.emplace(ref.get(), std::move(acc)).first->second;
+  return meshAccessors_.emplace(std::pair(ref.get(), unlit), std::move(acc)).first->second;
 }
 
 } // namespace x3d::runtime::extract::gltf_detail
