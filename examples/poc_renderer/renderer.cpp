@@ -244,6 +244,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
   double lastFrameClock = t0;
   int frameNo = 0;
   int animFrame = 0;
+  int exitCode = 0;
   const int animTotal = static_cast<int>(options.animDuration * options.animFps + 0.5);
   CubeTextures cubes;
   auto &generatedCubes = cubes.generatedCubes;
@@ -589,7 +590,11 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
       glfwGetFramebufferSize(win, &sw, &sh);
       char tail[24];
       std::snprintf(tail, sizeof tail, "/frame_%04d.ppm", animFrame + 1);
-      writeFramebufferPPM(options.framesDir + tail, sw, sh);
+      if (!writeFramebufferPPM(options.framesDir + tail, sw, sh)) {
+        std::fprintf(stderr, "[poc] cannot write %s%s\n", options.framesDir.c_str(), tail);
+        exitCode = 1;
+        break;
+      }
       glfwSwapBuffers(win);
       glfwPollEvents();
       if (++animFrame >= animTotal) break;
@@ -597,7 +602,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
     }
 
     // --screenshot: render a few warm-up frames (so a Pending texture/atlas has
-    // resolved on a later frame, contract A), capture the GL framebuffer via
+    // resolved on a later frame), capture the GL framebuffer via
     // glReadPixels, then exit. Captures the real driver output regardless of the
     // window system (a GPU swap chain under Xvfb is invisible to root readback).
     if (!options.screenshotPath.empty() && ++frameNo >= 3) {
@@ -606,9 +611,10 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
       if (writeFramebufferPPM(options.screenshotPath, sw, sh))
         std::fprintf(stderr, "[poc] wrote screenshot %s (%dx%d)\n",
                      options.screenshotPath.c_str(), sw, sh);
-      else
-        std::fprintf(stderr, "[poc] screenshot write FAILED: %s\n",
-                     options.screenshotPath.c_str());
+      else {
+        std::fprintf(stderr, "[poc] cannot write %s\n", options.screenshotPath.c_str());
+        exitCode = 1;
+      }
       glfwSwapBuffers(win);
       break;
     }
@@ -637,7 +643,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
   textures.cubeMaps.release();
   glfwDestroyWindow(win);
   glfwTerminate();
-  return 0;
+  return exitCode;
 }
 
 } // namespace poc::detail

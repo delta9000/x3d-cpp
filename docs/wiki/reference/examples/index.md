@@ -27,8 +27,8 @@ Both options default to ON in a top-level build.
 
 | File | Target | Shows |
 |---|---|---|
-| `01_load_validate_convert.cpp` | `x3d_example_01_load_validate_convert` | Load an optional scene path or a built-in scene, report diagnostics, and print previews of XML, JSON, and ClassicVRML output |
-| `02_extract_render_feed.cpp` | `x3d_example_02_extract_render_feed` | Load an optional scene path or a built-in scene, take a full snapshot, and print items, camera, lights, and a per-tick delta |
+| `01_load_validate_convert.cpp` | `x3d_example_01_load_validate_convert` | Load an optional scene path or a built-in scene, report range, PROTO and Inline diagnostics, and print previews of XML, JSON, and ClassicVRML output |
+| `02_extract_render_feed.cpp` | `x3d_example_02_extract_render_feed` | Load an optional scene path or a built-in scene, wire an `X3DExecutionContext` with the built-in behaviors, take a full snapshot, and print items, camera, lights, bounds and the deltas of three frames in which one item moves |
 | `03_attach_behavior_tick.cpp` | `x3d_example_03_attach_behavior_tick` | A custom `System` that rotates a Transform in a built-in scene through `ctx.writeField` |
 
 ```sh
@@ -53,6 +53,18 @@ x3d-cpp build also compiles and runs each program as the ctest named below.
 | `native_host.cpp` | `x3d_embed_native_host` | `x3d_native_host_contract` | The [native host contract](../native-host-contract.md) checks |
 | `script.cpp` | `x3d_embed_script` | `x3d_embed_script` | An inline ECMAScript Script through `x3d_cpp::quickjs`, with its output ROUTEd to a Transform |
 | `ext.cpp` | `x3d_embed_ext` | `x3d_ext_embed_example` | The opt-in extension layer. Configure with `-DX3D_EMBED_EXT=ON` and pass `runtime/ext/protos` as the argument |
+
+The programs are run from the build directory. Each exits 0 on success:
+
+```sh
+cmake -S examples/embed_minimal -B build-embed -G Ninja -DX3D_EMBED_EXT=ON
+cmake --build build-embed
+cd build-embed
+./x3d_embed_authoring && ./x3d_embed_minimal
+./x3d_embed_native_host
+./x3d_embed_script
+./x3d_embed_ext ../runtime/ext/protos
+```
 
 See [Build, embed and install x3d-cpp](../../how-to/build-and-install.md#try-the-example-host).
 

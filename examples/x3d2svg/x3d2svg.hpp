@@ -14,6 +14,7 @@
 #include "x3d/sdk.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <ostream>
@@ -46,9 +47,22 @@ inline Vec3 mul(const sdk::Mat4 &m, Vec3 p) {
 struct Camera {
   sdk::Mat4 view;
   double fov = 0.7854; // min-dimension FOV, radians
+  // An OrthoViewpoint: the {left, bottom, right, top} rectangle it shows.
+  bool ortho = false;
+  std::array<float, 4> rect{-1, -1, 1, 1};
 
   Vec3 toView(Vec3 world) const { return mul(view, world); }
 };
+
+// The scene's own camera for the current tick.
+inline Camera sceneCamera(const sdk::CameraDesc &desc) {
+  Camera c;
+  c.view = desc.viewMatrix;
+  c.fov = desc.fieldOfView;
+  c.ortho = desc.ortho;
+  if (c.ortho) c.rect = desc.orthoBounds();
+  return c;
+}
 
 // A view-all camera framing `b` from a gentle 3/4 angle (sdk::fitCamera).
 inline Camera fitCamera(const sdk::Aabb &b, double fov) {
@@ -66,8 +80,6 @@ struct Facet {
   double alpha;
 };
 
-// Project + flat-shade every triangle of the current tick through `cam`. Sorted
-// far-to-near so a plain painter's paint order resolves occlusion.
 // The live item set a host keeps from fullSnapshot()/delta(): add `added`,
 // drop `removed`. Ordered so facet output is deterministic.
 using LiveItems = std::set<sdk::RenderItemId>;
@@ -76,9 +88,14 @@ inline void applyDelta(LiveItems &live, const sdk::RenderDelta &d) {
   live.insert(d.added.begin(), d.added.end());
 }
 
+// Project + flat-shade every triangle of the current tick through `cam`. Sorted
+// far-to-near so a plain painter's paint order resolves occlusion.
 inline std::vector<Facet> collect(const sdk::SceneExtractor &ex, const LiveItems &live,
                                   const Camera &cam, int W, int H) {
   const double fpix = (std::min(W, H) / 2.0) / std::tan(cam.fov / 2.0);
+  // Orthographic: fit the authored rectangle into the image, keeping its shape.
+  const double left = cam.rect[0], bottom = cam.rect[1], right = cam.rect[2], top = cam.rect[3];
+  const double scale = std::min(W / (right - left), H / (top - bottom));
   const double nearP = 0.02;
   std::vector<Facet> facets;
   for (sdk::RenderItemId id : live) {
@@ -99,9 +116,14 @@ inline std::vector<Facet> collect(const sdk::SceneExtractor &ex, const LiveItems
       if (!ok) continue;
       Facet fc;
       for (int j = 0; j < 3; ++j) {
-        const double d = -v[j].z;
-        fc.sx[j] = W / 2.0 + fpix * v[j].x / d;
-        fc.sy[j] = H / 2.0 - fpix * v[j].y / d;
+        if (cam.ortho) {
+          fc.sx[j] = W / 2.0 + scale * (v[j].x - (left + right) / 2.0);
+          fc.sy[j] = H / 2.0 - scale * (v[j].y - (bottom + top) / 2.0);
+        } else {
+          const double d = -v[j].z;
+          fc.sx[j] = W / 2.0 + fpix * v[j].x / d;
+          fc.sy[j] = H / 2.0 - fpix * v[j].y / d;
+        }
       }
       Vec3 n = cross(sub(v[1], v[0]), sub(v[2], v[0]));
       double nl = std::sqrt(dot(n, n));
