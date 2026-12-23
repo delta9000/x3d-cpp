@@ -140,6 +140,24 @@ TEST_CASE("scene extractor local fog: A LocalFog in a Group fogs only that Group
   CHECK((outScope == 1)); // the sibling Shape: global Fog governs.
 }
 
+TEST_CASE("scene extractor local fog: a Switch that changes the LocalFog list sets fogChanged") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.1'><Scene><Switch DEF='W' whichChoice='0'>"
+      "<Group><LocalFog color='1 0 0' visibilityRange='5'/><Shape><Box/></Shape></Group>"
+      "<Group><LocalFog color='0 1 0' visibilityRange='5'/><Shape><Box/></Shape></Group></Switch></Scene></X3D>"));
+  session->tick(1);
+  session->delta();
+  const auto before = session->extractor().snapshotLocalFogs();
+  session->context().postEvent(session->scene().resolve("W").get(), "whichChoice", SFInt32{1});
+  session->tick(2);
+  const auto delta = session->delta();
+  CHECK_FALSE(delta.replacement);
+  CHECK(before != session->extractor().snapshotLocalFogs());
+  CHECK(delta.fogChanged);
+  session->tick(3);
+  CHECK_FALSE(session->delta().fogChanged);
+}
+
 TEST_CASE("scene extractor local fog: enabled==false LocalFog is skipped (global Fog unchanged)") {
   auto group = createX3DNode("Group");
   auto lf = createX3DNode("LocalFog");

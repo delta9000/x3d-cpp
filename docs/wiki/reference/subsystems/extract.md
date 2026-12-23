@@ -304,7 +304,7 @@ struct RenderDelta {
   snapshot saw. `backgroundChanged` is set when the bound background value's
   revision moves since the last delta. All three are true on `fullSnapshot()`;
   selection walks and structural replacement deltas compare them like any
-  other delta. A replacement also sets `fogChanged` when the
+  other delta. A replacement or selection walk also sets `fogChanged` when the
   `snapshotLocalFogs()` list changed.
 - `snapshotLights()` is refreshed by full snapshots, whole-scene selection
   walks and every `delta()` that sets `lightsChanged`, and live items are

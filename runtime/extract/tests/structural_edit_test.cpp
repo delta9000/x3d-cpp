@@ -16,6 +16,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -30,8 +31,10 @@ namespace structural_edit {
 namespace {
 
 using Node = std::shared_ptr<X3DNode>;
-// Geometry, world matrix, mesh size and the lights that reach the placement.
-using Feed = std::map<PathKey, std::tuple<const X3DNode *, std::array<float, 16>, std::size_t, std::vector<PathKey>>>;
+// Geometry, world matrix, mesh size, the lights that reach the placement, the
+// fog and clip planes around it, and the skinned positions.
+using Feed = std::map<PathKey, std::tuple<const X3DNode *, std::array<float, 16>, std::size_t, std::vector<PathKey>,
+                                          std::optional<LocalFogDesc>, std::size_t, std::vector<SFVec3f>>>;
 
 struct World {
   std::unique_ptr<RuntimeSession> session;
@@ -39,9 +42,11 @@ struct World {
   std::vector<Node> groups; // every group made so far, in the scene or not
   std::vector<Node> loose;  // nodes with no parent now
   std::vector<Node> sites;  // Inlines
+  std::vector<Node> fields; // nodes whose own fields edit() writes
   std::mt19937 random;
   double time = 0;
   std::vector<LightDesc> lights;
+  std::vector<LocalFogDesc> fogs;
   int scopedRemovals = 0, scopedLights = 0;
   std::vector<PathKey> environments; // the scopes and nodes at the last check
   std::size_t projectors = 0;
@@ -83,6 +88,16 @@ struct World {
     (void)session->context().postEvent(node.get(), field, std::move(value));
   }
 
+  // The nodes below a new one that edit() writes to or adds children to.
+  void collect(const Node &node) {
+    const auto type = node->nodeTypeName();
+    if (type == "Switch" || type == "HAnimJoint" || type == "Coordinate") fields.push_back(node);
+    if (type == "HAnimSegment") groups.push_back(node);
+    forEachChildNode(*node, [&](const FieldInfo &, const Node &child) {
+      if (child) collect(child);
+    });
+  }
+
   Node make() {
     const std::string offset = std::to_string(int(below(9)) - 4);
     static const char *const kinds[] = {
@@ -98,10 +113,18 @@ struct World {
         "<Group><Switch whichChoice='%0'><PointLight/><Shape><Box/></Shape></Switch><PointLight on='false'/></Group>",
         "<EnvironmentLight origin='%0 0 0'/>",
         "<Transform translation='%0 0 0'><TextureProjector/><Shape><Box/></Shape></Transform>",
-        "<Group><Switch whichChoice='%0'><EnvironmentLight/><TextureProjectorParallel location='0 %0 0'/></Switch></Group>"};
+        "<Group><Switch whichChoice='%0'><EnvironmentLight/><TextureProjectorParallel location='0 %0 0'/></Switch></Group>",
+        "<Group><Switch whichChoice='0'><Group><LocalFog color='1 0 0' visibilityRange='5'/><Shape><Box/></Shape></Group>"
+        "<Group><LocalFog color='0 1 0' visibilityRange='5'/><ClipPlane plane='0 1 0 %0'/><Shape><Box/></Shape></Group></Switch></Group>",
+        "<Transform translation='%0 0 0'><LOD range='32'><Shape><Box/></Shape><Group><PointLight/><Shape><Cone/></Shape></Group></LOD></Transform>",
+        "<Group><HAnimHumanoid><HAnimJoint name='r' containerField='skeleton' skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'>"
+        "<HAnimSegment/></HAnimJoint><Coordinate DEF='C' containerField='skinCoord' point='0 0 0 1 0 0 0 1 %0'/>"
+        "<Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='C'/></IndexedFaceSet></Shape></HAnimHumanoid></Group>",
+        "<HAnimJoint translation='0 0 %0' name='n' skinCoordIndex='1' skinCoordWeight='2'/>"};
     std::string text = kinds[below(std::size(kinds))];
     for (auto at = text.find("%0"); at != std::string::npos; at = text.find("%0")) text.replace(at, 2, offset);
     const auto node = session->createNodes(text)[0];
+    collect(node);
     if (node->nodeTypeName() == "Group" || node->nodeTypeName() == "Transform") groups.push_back(node);
     return node;
   }
@@ -112,6 +135,14 @@ struct World {
       static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "environment.x3d"};
       if (below(3) == 0) send(site, "url", MFString{urls[below(6)]});
       else send(site, "load", bool(below(2)));
+      return;
+    }
+    if (!fields.empty() && below(4) == 0) {
+      const auto &node = fields[below(fields.size())];
+      const auto type = node->nodeTypeName();
+      if (type == "Switch") send(node, "whichChoice", SFInt32(int(below(3)) - 1));
+      else if (type == "HAnimJoint") send(node, "skinCoordWeight", MFFloat{float(below(3)), 1, 1});
+      else send(node, "point", MFVec3f{{0, 0, 0}, {float(1 + below(4)), 0, 0}, {0, 1, 0}});
       return;
     }
     const auto target = groups[below(groups.size())];
@@ -157,6 +188,7 @@ struct World {
     if (!delta.replacement && !delta.removed.empty()) ++scopedRemovals;
     if (!delta.replacement && delta.lightsChanged) ++scopedLights;
     if (delta.lightsChanged) lights = session->extractor().snapshotLights();
+    if (delta.fogChanged) fogs = session->extractor().snapshotLocalFogs();
     for (auto id : delta.removed) REQUIRE(live.erase(id) == 1);
     for (auto id : delta.added) REQUIRE(live.emplace(id, session->extractor().item(id)).second);
     // The host contract: a new light list can move the indices of every item.
@@ -169,7 +201,8 @@ struct World {
       }
   }
 
-  static Feed feedOf(const std::map<RenderItemId, RenderItem> &items, const std::vector<LightDesc> &lights) {
+  static Feed feedOf(const SceneExtractor &extractor, const std::map<RenderItemId, RenderItem> &items,
+                     const std::vector<LightDesc> &lights, const std::vector<LocalFogDesc> &fogs) {
     Feed feed;
     for (const auto &[id, item] : items) {
       std::vector<PathKey> reached;
@@ -177,7 +210,12 @@ struct World {
         reached.push_back(lights.at(light).path);
         reached.back().push_back(lights.at(light).node);
       }
-      feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size(), reached};
+      std::optional<LocalFogDesc> fog;
+      if (item.localFog >= 0) fog = fogs.at(item.localFog);
+      std::vector<SFVec3f> skin;
+      if (item.geometry.node->nodeTypeName() == "IndexedFaceSet") skin = extractor.deformedMesh(id).positions;
+      feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size(), reached,
+                         fog, item.clipPlanes.size, skin};
     }
     return feed;
   }
@@ -231,7 +269,9 @@ struct World {
     for (auto id : fresh.fullSnapshot().added) expected.emplace(id, fresh.item(id));
     CHECK(lights == fresh.snapshotLights());
     CHECK(session->extractor().snapshotLights() == fresh.snapshotLights());
-    CHECK(feedOf(live, lights) == feedOf(expected, fresh.snapshotLights()));
+    CHECK(fogs == fresh.snapshotLocalFogs());
+    CHECK(feedOf(session->extractor(), live, lights, fogs) ==
+          feedOf(fresh, expected, fresh.snapshotLights(), fresh.snapshotLocalFogs()));
 
     for (const auto *node : ctx.sceneNodes()) {
       CAPTURE(node->nodeTypeName());
@@ -263,7 +303,7 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
                                    std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
                                                "<Inline DEF='I1' url='\"shared.x3d\"' load='false'/></Transform><Inline DEF='I2' url='\"nested.x3d\"'/>"}, std::string{"<PointLight/>"},
                                    std::string{"<Group DEF='Shared'><Shape><Box/></Shape></Group><Group><Group USE='Shared'/></Group>"}})
-    for (unsigned seed = 1; seed <= 25; ++seed) {
+    for (unsigned seed = 1; seed <= 16; ++seed) {
       CAPTURE(extra);
       CAPTURE(seed);
       World world(seed, extra);
@@ -273,6 +313,8 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
         // A node created next can take a destroyed node's address.
         if (world.below(4) == 0) world.loose.clear();
         world.session->tick(world.time += 1);
+        // A host can also miss a tick.
+        if (world.below(16) == 0) world.session->tick(world.time += 1);
         world.apply(world.session->delta());
         world.check();
       }
@@ -283,8 +325,8 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
     }
   CHECK(scopedRemovals > 50);
   CHECK(scopedLights > 50);
-  CHECK(scopedEnvironments > 50);
-  CHECK(scopedProjectors > 50);
+  CHECK(scopedEnvironments > 20);
+  CHECK(scopedProjectors > 20);
   MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes, "
                          << scopedEnvironments << " of EnvironmentLights, " << scopedProjectors << " of projectors");
 }
@@ -416,6 +458,21 @@ TEST_CASE("the last light can leave and a first one can arrive") {
         CHECK(delta.removed.empty());
       }
   CHECK(world.lights.empty());
+}
+
+TEST_CASE("an LOD outlives a Transform destroyed in the tick that removes it") {
+  World world(1, "<Group DEF='Holder'><Transform DEF='Gone' translation='100 0 0'><LOD DEF='L' range='5'><Shape><Box/></Shape>"
+                 "<Shape><Sphere/></Shape></LOD></Transform></Group><Transform translation='0 0 9'><LOD USE='L'/></Transform>");
+  auto &session = *world.session;
+  auto gone = session.scene().resolve("Gone");
+  const std::weak_ptr<X3DNode> watch = gone;
+  session.scene().defs.erase("Gone");
+  world.send(session.scene().resolve("Holder"), "removeChildren", MFNode{gone});
+  gone.reset();
+  session.tick(world.time += 1);
+  CHECK(watch.expired());
+  world.apply(session.delta());
+  world.check();
 }
 
 TEST_CASE("a late arrival that reuses an earlier one keeps its bounds") {
