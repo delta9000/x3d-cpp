@@ -694,7 +694,20 @@ TEST_CASE("a Script whose url entries all fail says so once") {
   CHECK(sys->saiFor(&script)->log() ==
         "Script.url: no entry could be loaded: gone.js, also-gone.js\n");
 
-  // A new url starts over.
+  // A new url starts over. An entry every engine skips says so.
+  struct NoJava : MockScriptEngine {
+    UrlUse urlUse(std::string_view entry) const override {
+      return isJavaScriptUrl(entry) ? UrlUse::Skip : ScriptEngine::urlUse(entry);
+    }
+  };
+  auto strict = std::make_shared<ScriptSystem>(std::make_shared<NoJava>(), "b", "v", r.seam());
+  Script java;
+  java.setUrl(MFString{"Spin.class", "gone.js"});
+  java.setLoad(true);
+  strict->attach(&java, ctx);
+  REQUIRE(strict->saiFor(&java));
+  CHECK(strict->saiFor(&java)->log() ==
+        "Script.url: no entry could be loaded: Spin.class (no engine in this host runs it), gone.js\n");
   sys->setUrl(&script, MFString{"third.js"}, ctx);
   CHECK(sys->saiFor(&script)->log().find("loaded: third.js\n") != std::string::npos);
 }
