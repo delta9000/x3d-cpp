@@ -287,8 +287,8 @@ struct CubeWorld {
     }
     case 12: { // a new user, light or plain shape
       static const char *const kinds[] = {
-          "<Transform translation='2 2 2'><Shape><Appearance><GeneratedCubeMapTexture update='ALWAYS'/>"
-          "</Appearance><Box/></Shape></Transform>",
+          ("<Transform translation='2 2 2'><Shape><Appearance><GeneratedCubeMapTexture update='ALWAYS'/>"
+           "</Appearance><Box/></Shape></Transform>"),
           "<EnvironmentLight origin='0 4 0'><GeneratedCubeMapTexture containerField='diffuseTexture'/></EnvironmentLight>",
           "<EnvironmentLight/>", "<Shape><Box/></Shape>"};
       const auto made = s->createNodes(kinds[below(std::size(kinds))])[0];

@@ -100,6 +100,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- USD composition counts every kind of content it copies. Relationship targets,
+  text, metadata and variants were barely counted, so a 36 KB file could take
+  5 GB, and animation keys counted too much, so long animations were refused.
+- USD import finds a mesh's material without walking the stage, and reads an
+  animated transform without copying its keys for every key. 8,000 meshes took
+  a minute in a debug build and take two seconds.
 - Malformed files no longer read or write outside buffers in the MPEG-1 movie
   and font backends, or use freed memory in the USD backend. USD composition,
   glyph outlines, images and fonts have limits on nesting, work and memory.

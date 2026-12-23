@@ -212,6 +212,48 @@ TEST_CASE("usd: arcs that repeat or contain themselves are refused, not followed
   CHECK_NOTHROW(imp::UsdSource{}.load(t.file("sub.usda", "def Xform \"R\" {}", "subLayers = [@./sub.usda@, @./sub.usda@]")));
 }
 
+TEST_CASE("usd: every kind of copied content counts towards the composition limit") {
+  TempScene t;
+  const auto referenced = [](const std::string &def, int times) {
+    std::string body = def + "def Xform \"R\" {\n";
+    for (int i = 0; i < times; ++i) body += "def Xform \"c" + std::to_string(i) + "\" (references = </P>) {}\n";
+    return body + "}\n";
+  };
+  const auto prim = [](const std::string &meta, const std::string &body) {
+    return "def Xform \"P\" (" + meta + ") {\n" + body + "}\n";
+  };
+  const std::string text(4 << 20, 'x');
+  // Each copy takes megabytes that a count of prims and array elements misses.
+  const std::string defs[] = {
+      prim("", "rel r = [" + repeated("</P>,", 20000) + "</P>]\n"),
+      prim("", "custom string s = \"a\"\ncustom string[] t = [\"" + text + "\"]\n"),
+      prim("customData = { string s = \"" + text + "\" }", ""),
+      prim("variantSets = \"v\"", "variantSet \"v\" = { \"a\" { custom string s = \"" + text + "\"\n} }\n"),
+  };
+  for (const auto &def : defs)
+    CHECK_THROWS_WITH(imp::UsdSource{}.load(t.file("copies.usda", referenced(def, 400))),
+                      doctest::Contains("Composition grows too large"));
+  for (const auto &def : defs) CHECK_NOTHROW(imp::UsdSource{}.load(t.file("copies.usda", referenced(def, 2))));
+}
+
+TEST_CASE("usd: a long animation composes") {
+  // Each key counted as a whole property, so a file this size was refused.
+  TempScene t;
+  std::string keys;
+  for (int i = 0; i < 2000; ++i) keys += std::to_string(i) + ": (" + std::to_string(i) + ", 0, 0),";
+  std::string body = "def Xform \"P0\" {\n";
+  for (int i = 0; i < 50; ++i)
+    body += "def Xform \"j" + std::to_string(i) + "\" {\ndouble3 xformOp:translate.timeSamples = {" + keys +
+            "}\nuniform token[] xformOpOrder = [\"xformOp:translate\"]\n}\n";
+  body += "}\n";
+  for (int i = 1; i <= 8; ++i)
+    body += "def Xform \"P" + std::to_string(i) + "\" { def Xform \"c\" (references = </P" + std::to_string(i - 1) + ">) {} }\n";
+  const auto s = imp::UsdSource{}.load(t.file("anim.usda", body, "defaultPrim = \"P8\""));
+  REQUIRE(s.animations.size() == 1);
+  // Translation, rotation and scale of 50 joints under nine roots.
+  CHECK(s.animations[0].channels.size() == 1350);
+}
+
 TEST_CASE("usd: nesting is bounded in prims, dictionaries and joints") {
   TempScene t;
   CHECK_NOTHROW(imp::UsdSource{}.load(t.file("ok.usda", repeated("def Xform \"R\" {\n", 200) + repeated("}\n", 200))));

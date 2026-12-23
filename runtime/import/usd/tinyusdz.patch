@@ -69,10 +69,10 @@ index f470b32e6..227685e2e 100644
  
    // For composition. PrimSpec is typeless so single callback function only.
 diff --git a/src/composition.cc b/src/composition.cc
-index c1574ef20..0b65b7ab0 100644
+index c1574ef20..22e84b677 100644
 --- a/src/composition.cc
 +++ b/src/composition.cc
-@@ -131,6 +131,87 @@ bool IsBuiltinFileFormat(const std::string &name) {
+@@ -131,6 +131,206 @@ bool IsBuiltinFileFormat(const std::string &name) {
    return false;
  }
  
@@ -82,6 +82,8 @@ index c1574ef20..0b65b7ab0 100644
 +constexpr size_t kPrimCost = 8192;
 +constexpr size_t kPropertyCost = sizeof(Property);
 +constexpr size_t kElementCost = 16;
++// The bookkeeping of a std::map entry.
++constexpr size_t kNodeCost = 64;
 +constexpr size_t kAssetCost = 65536;
 +
 +thread_local size_t g_composition_budget = size_t(1) << 30;
@@ -95,28 +97,145 @@ index c1574ef20..0b65b7ab0 100644
 +  return true;
 +}
 +
++// About the bytes a copy of each of these takes, itself included.
++size_t CostOf(const std::string &s) { return sizeof(s) + s.size(); }
++size_t CostOf(const value::token &t) { return sizeof(t) + t.str().size(); }
++size_t CostOf(const value::StringData &s) { return sizeof(s) + s.value.size(); }
++size_t CostOf(const value::AssetPath &a) {
++  return sizeof(a) + a.GetAssetPath().size() + a.GetResolvedPath().size();
++}
++size_t CostOf(const Path &p) {
++  // The last element of the prim part is stored twice.
++  return sizeof(p) + 2 * p.prim_part().size() + p.prop_part().size();
++}
++size_t CostOf(const std::map<std::string, std::string> &m) {
++  size_t bytes = 0;
++  for (const auto &item : m) bytes += kNodeCost + CostOf(item.first) + CostOf(item.second);
++  return bytes;
++}
++size_t CostOf(const Dictionary &dict);
++size_t CostOf(const Reference &r) {
++  return sizeof(r) + CostOf(r.asset_path) + CostOf(r.prim_path) + CostOf(r.customData);
++}
++size_t CostOf(const Payload &p) { return sizeof(p) + CostOf(p.asset_path) + CostOf(p.prim_path); }
++
++template <typename T>
++size_t CostOf(const std::vector<T> &items) {
++  size_t bytes = 0;
++  for (const T &item : items) bytes += CostOf(item);
++  return bytes;
++}
++template <typename T>
++size_t CostOf(const std::pair<ListEditQual, std::vector<T>> &list) {
++  return CostOf(list.second);
++}
++template <typename T>
++size_t CostOf(const nonstd::optional<T> &item) {
++  return item ? CostOf(item.value()) : 0;
++}
++
++// Adds the cost of `v` when it holds a T.
++template <typename T>
++bool AddIfHeld(const value::Value &v, size_t *bytes) {
++  const T *held = v.as<T>(/* strict */ true);
++  if (held) (*bytes) += CostOf(*held);
++  return held != nullptr;
++}
++template <typename T>
++bool AddIfNumbers(const value::Value &v, size_t *bytes) {
++  const std::vector<T> *held = v.as<std::vector<T>>(/* strict */ true);
++  if (held) (*bytes) += sizeof(T) * held->size();
++  return held != nullptr;
++}
++
++size_t CostOf(const value::Value &v) {
++  size_t bytes = sizeof(v);
++  if (AddIfHeld<std::string>(v, &bytes) || AddIfHeld<value::token>(v, &bytes) ||
++      AddIfHeld<value::StringData>(v, &bytes) || AddIfHeld<value::AssetPath>(v, &bytes) ||
++      AddIfHeld<Dictionary>(v, &bytes) || AddIfHeld<std::vector<std::string>>(v, &bytes) ||
++      AddIfHeld<std::vector<value::token>>(v, &bytes) ||
++      AddIfHeld<std::vector<value::StringData>>(v, &bytes) ||
++      AddIfHeld<std::vector<value::AssetPath>>(v, &bytes)) {
++    return bytes;
++  }
++  // The numbers of more than 16 bytes, and those array_size() does not count.
++  if (AddIfNumbers<value::double3>(v, &bytes) || AddIfNumbers<value::double4>(v, &bytes) ||
++      AddIfNumbers<value::quatd>(v, &bytes) || AddIfNumbers<value::point3d>(v, &bytes) ||
++      AddIfNumbers<value::vector3d>(v, &bytes) || AddIfNumbers<value::normal3d>(v, &bytes) ||
++      AddIfNumbers<value::color3d>(v, &bytes) || AddIfNumbers<value::color4d>(v, &bytes) ||
++      AddIfNumbers<value::texcoord3d>(v, &bytes) || AddIfNumbers<value::frame4d>(v, &bytes) ||
++      AddIfNumbers<value::matrix2f>(v, &bytes) || AddIfNumbers<value::matrix3f>(v, &bytes) ||
++      AddIfNumbers<value::matrix4f>(v, &bytes) || AddIfNumbers<value::matrix2d>(v, &bytes) ||
++      AddIfNumbers<value::matrix3d>(v, &bytes) || AddIfNumbers<value::matrix4d>(v, &bytes)) {
++    return bytes;
++  }
++  return bytes + (v.is_array() ? kElementCost * v.array_size() : 2 * kElementCost);
++}
++
++// The readers bound how deep dictionaries nest.
++size_t CostOf(const Dictionary &dict) {
++  size_t bytes = 0;
++  for (const auto &item : dict) {
++    bytes += kNodeCost + CostOf(item.first) + CostOf(item.second.get_name()) +
++             CostOf(item.second.get_raw_value());
++  }
++  return bytes;
++}
++
++size_t CostOf(const AttrMetas &m) {
++  return CostOf(m.comment) + CostOf(m.customData) + CostOf(m.connectability) +
++         CostOf(m.outputName) + CostOf(m.renderType) + CostOf(m.sdrMetadata) +
++         CostOf(m.displayName) + CostOf(m.displayGroup) + CostOf(m.bindMaterialAs) +
++         CostOf(m.meta) + CostOf(m.stringData);
++}
++
++size_t CostOf(const PrimMetas &m) {
++  size_t bytes = 0;
++  if (m.apiSchemas) {
++    for (const auto &name : m.apiSchemas.value().names) bytes += sizeof(name) + name.second.size();
++  }
++  return bytes + CostOf(m._kind_str) + CostOf(m.assetInfo) + CostOf(m.customData) +
++         CostOf(m.doc) + CostOf(m.comment) + CostOf(m.sdrMetadata) + CostOf(m.clips) +
++         CostOf(m.references) + CostOf(m.payload) + CostOf(m.inherits) + CostOf(m.variantSets) +
++         CostOf(m.variants) + CostOf(m.specializes) + CostOf(m.sceneName) +
++         CostOf(m.displayName) + CostOf(m.unregisteredMetas) + CostOf(m.meta) +
++         CostOf(m.primChildren) + CostOf(m.properties) + CostOf(m.inheritPaths) +
++         CostOf(m.variantChildren) + CostOf(m.variantSetChildren);
++}
++
++size_t CostOf(const Property &prop) {
++  size_t bytes = kPropertyCost;
++  if (!prop.is_attribute()) {
++    const Relationship &rel = prop.get_relationship();
++    return bytes + CostOf(rel.targetPath) + CostOf(rel.targetPathVector) + CostOf(rel.metas());
++  }
++  const Attribute &attr = prop.get_attribute();
++  bytes += CostOf(attr.connections()) + CostOf(attr.metas()) + CostOf(attr.get_var().value_raw());
++  for (const auto &sample : attr.get_var().ts_raw().get_samples()) {
++    bytes += sizeof(sample) + CostOf(sample.value);
++  }
++  return bytes;
++}
++
 +// Charge for a copy of `ps` below `depth` levels of ancestors.
 +bool ChargePrimSpec(uint32_t depth, const PrimSpec &ps, std::string *err) {
 +  if (depth > kMaxPrimDepth) {
 +    PUSH_ERROR_AND_RETURN("PrimSpec tree too deep.");
 +  }
-+  size_t bytes = kPrimCost;
++  size_t bytes = kPrimCost + CostOf(ps.name()) + CostOf(ps.metas()) + CostOf(ps.primChildren()) +
++                 CostOf(ps.propertyNames()) + CostOf(ps.get_current_working_path()) +
++                 CostOf(ps.get_asset_search_paths());
 +  for (const auto &prop : ps.props()) {
-+    bytes += kPropertyCost;
-+    if (!prop.second.is_attribute()) {
-+      bytes += kElementCost * prop.second.get_relationship().targetPathVector.size();
-+      continue;
-+    }
-+    const primvar::PrimVar &var = prop.second.get_attribute().get_var();
-+    bytes += kElementCost * var.value_raw().array_size();
-+    if (const auto *s = var.value_raw().as<std::string>()) bytes += s->size();
-+    for (const auto &sample : var.ts_raw().get_samples()) {
-+      bytes += kPropertyCost + kElementCost * sample.value.array_size();
-+    }
++    bytes += kNodeCost + CostOf(prop.first) + CostOf(prop.second);
 +  }
 +  if (!Charge(bytes, err)) return false;
 +  for (const auto &child : ps.children()) {
 +    if (!ChargePrimSpec(depth + 1, child, err)) return false;
++  }
++  for (const auto &set : ps.variantSets()) {
++    for (const auto &variant : set.second.variantSet) {
++      if (!ChargePrimSpec(depth + 1, variant.second, err)) return false;
++    }
 +  }
 +  return true;
 +}
@@ -160,7 +279,7 @@ index c1574ef20..0b65b7ab0 100644
  bool ReplaceRootPrimPathRec(
    uint32_t depth,
    const Path &srcPrefix,
-@@ -229,6 +310,11 @@ bool LoadAsset(AssetResolutionResolver &resolver,
+@@ -229,6 +429,11 @@ bool LoadAsset(AssetResolutionResolver &resolver,
          "[Internal error]. `dst_layer` output arg is nullptr.");
    }
  
@@ -172,7 +291,7 @@ index c1574ef20..0b65b7ab0 100644
    std::string asset_path = assetPath.GetAssetPath();
    std::string ext = GetExtension(asset_path);
  
-@@ -303,6 +389,7 @@ bool LoadAsset(AssetResolutionResolver &resolver,
+@@ -303,6 +508,7 @@ bool LoadAsset(AssetResolutionResolver &resolver,
      PUSH_ERROR_AND_RETURN(
          fmt::format("Failed to open asset `{}`.", resolved_path));
    }
@@ -180,7 +299,7 @@ index c1574ef20..0b65b7ab0 100644
  
    DCOUT("Opened resolved assst: " << resolved_path
                                    << ", asset_path: " << asset_path);
-@@ -349,17 +436,46 @@ bool LoadAsset(AssetResolutionResolver &resolver,
+@@ -349,17 +555,46 @@ bool LoadAsset(AssetResolutionResolver &resolver,
        PUSH_ERROR_AND_RETURN(
            fmt::format("Failed to open `{}` as Layer: {}", asset_path, _err));
      }
@@ -232,7 +351,7 @@ index c1574ef20..0b65b7ab0 100644
      }
  
      ps.name() = "MaterialX";
-@@ -714,11 +830,17 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -714,11 +949,17 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
    std::vector<std::string> search_paths = primspec.get_asset_search_paths();
  
    if (primspec.metas().references) {
@@ -253,7 +372,7 @@ index c1574ef20..0b65b7ab0 100644
        for (const auto &reference : refecences) {
          Layer layer;
          const PrimSpec *src_ps{nullptr};
-@@ -727,7 +849,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -727,7 +968,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
            if (reference.prim_path.is_absolute_path()) {
              // Inherit-like operation.
  
@@ -262,7 +381,7 @@ index c1574ef20..0b65b7ab0 100644
                return false;
              }
  
-@@ -763,6 +885,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -763,6 +1004,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
            return false;
          }
  
@@ -270,7 +389,7 @@ index c1574ef20..0b65b7ab0 100644
          // `inherits` op
          if (!InheritPrimSpec(primspec, *src_ps, warn, err)) {
            PUSH_ERROR_AND_RETURN(fmt::format("Failed to reference layer `{}`",
-@@ -783,8 +906,6 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -783,8 +1025,6 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
  
      } else if (qual == ListEditQual::Delete) {
        PUSH_ERROR_AND_RETURN("`delete` references are not supported yet.");
@@ -279,7 +398,7 @@ index c1574ef20..0b65b7ab0 100644
      } else if (qual == ListEditQual::Order) {
        PUSH_ERROR_AND_RETURN("`order` references are not supported yet.");
      } else if (qual == ListEditQual::Invalid) {
-@@ -798,7 +919,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -798,7 +1038,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
            if (reference.prim_path.is_absolute_path()) {
              // Inherit-like operation.
  
@@ -288,7 +407,7 @@ index c1574ef20..0b65b7ab0 100644
                return false;
              }
  
-@@ -830,6 +951,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -830,6 +1070,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
            return false;
          }
  
@@ -296,7 +415,7 @@ index c1574ef20..0b65b7ab0 100644
          // `over` op
          if (!OverridePrimSpec(primspec, *src_ps, warn, err)) {
            PUSH_ERROR_AND_RETURN(fmt::format("Failed to reference layer `{}`",
-@@ -880,11 +1002,15 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -880,11 +1121,15 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
    std::vector<std::string> search_paths = primspec.get_asset_search_paths();
  
    if (primspec.metas().payload) {
@@ -315,7 +434,7 @@ index c1574ef20..0b65b7ab0 100644
        for (const auto &pl : payloads) {
          std::string asset_path = pl.asset_path.GetAssetPath();
          DCOUT("asset_path = " << asset_path);
-@@ -896,7 +1022,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -896,7 +1141,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
            if (pl.prim_path.is_absolute_path()) {
              // Inherit-like operation.
  
@@ -324,7 +443,7 @@ index c1574ef20..0b65b7ab0 100644
                return false;
              }
  
-@@ -927,6 +1053,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -927,6 +1172,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
            return false;
          }
  
@@ -332,7 +451,7 @@ index c1574ef20..0b65b7ab0 100644
          // `inherits` op
          if (!InheritPrimSpec(primspec, *src_ps, warn, err)) {
            PUSH_ERROR_AND_RETURN(
-@@ -946,13 +1073,11 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -946,13 +1192,11 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
        }
  
      } else if (qual == ListEditQual::Delete) {
@@ -349,7 +468,7 @@ index c1574ef20..0b65b7ab0 100644
      } else if (qual == ListEditQual::Append) {
        for (const auto &pl : payloads) {
          std::string asset_path = pl.asset_path.GetAssetPath();
-@@ -964,7 +1089,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -964,7 +1208,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
            if (pl.prim_path.is_absolute_path()) {
              // Inherit-like operation.
  
@@ -358,7 +477,7 @@ index c1574ef20..0b65b7ab0 100644
                return false;
              }
  
-@@ -995,6 +1120,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
+@@ -995,6 +1239,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
            return false;
          }
  
@@ -366,7 +485,7 @@ index c1574ef20..0b65b7ab0 100644
          // `over` op
          if (!OverridePrimSpec(primspec, *src_ps, warn, err)) {
            PUSH_ERROR_AND_RETURN(
-@@ -1081,7 +1207,7 @@ bool CompositeInheritsRec(uint32_t depth, const Layer &layer,
+@@ -1081,7 +1326,7 @@ bool CompositeInheritsRec(uint32_t depth, const Layer &layer,
  
      const PrimSpec *inheritPrimSpec{nullptr};
  
@@ -375,7 +494,7 @@ index c1574ef20..0b65b7ab0 100644
        if (err) {
          (*err) += "Inheirt primspec failed since Path <" +
                    inheritPath.prim_part() + "> not found or is invalid.\n";
-@@ -1095,12 +1221,13 @@ bool CompositeInheritsRec(uint32_t depth, const Layer &layer,
+@@ -1095,12 +1340,13 @@ bool CompositeInheritsRec(uint32_t depth, const Layer &layer,
      (void)qual;
  
      if (inheritPrimSpec) {
@@ -391,7 +510,32 @@ index c1574ef20..0b65b7ab0 100644
  
      } else {
        // ???
-@@ -1277,6 +1404,12 @@ bool CompositeVariant(const Layer &in_layer, Layer *composited_layer,
+@@ -1180,7 +1426,7 @@ bool CompositeReferences(AssetResolutionResolver &resolver,
+     }
+   }
+ 
+-  (*composited_layer) = dst;
++  (*composited_layer) = std::move(dst);
+ 
+   DCOUT("Composite `references` ok.");
+   return true;
+@@ -1251,7 +1497,7 @@ bool CompositePayload(AssetResolutionResolver &resolver, const Layer &in_layer,
+     }
+   }
+ 
+-  (*composited_layer) = dst;
++  (*composited_layer) = std::move(dst);
+ 
+   DCOUT("Composite `payload` ok.");
+   return true;
+@@ -1271,12 +1517,18 @@ bool CompositeVariant(const Layer &in_layer, Layer *composited_layer,
+     }
+   }
+ 
+-  (*composited_layer) = dst;
++  (*composited_layer) = std::move(dst);
+ 
+   DCOUT("Composite `variantSet` ok.");
    return true;
  }
  
@@ -404,7 +548,7 @@ index c1574ef20..0b65b7ab0 100644
  bool CompositeInherits(const Layer &in_layer, Layer *composited_layer,
                         std::string *warn, std::string *err) {
    if (!composited_layer) {
-@@ -1286,7 +1419,7 @@ bool CompositeInherits(const Layer &in_layer, Layer *composited_layer,
+@@ -1286,12 +1538,12 @@ bool CompositeInherits(const Layer &in_layer, Layer *composited_layer,
    Layer dst = in_layer;  // deep copy
  
    for (auto &item : dst.primspecs()) {
@@ -413,6 +557,21 @@ index c1574ef20..0b65b7ab0 100644
        PUSH_ERROR_AND_RETURN("Composite `inherits` failed.");
      }
    }
+ 
+-  (*composited_layer) = dst;
++  (*composited_layer) = std::move(dst);
+ 
+   DCOUT("Composite `inherits` ok.");
+   return true;
+@@ -1528,7 +1780,7 @@ bool LayerToStage(const Layer &layer, Stage *stage_out, std::string *warn,
+     }
+   }
+ 
+-  (*stage_out) = stage;
++  (*stage_out) = std::move(stage);
+ 
+   return true;
+ }
 diff --git a/src/composition.hh b/src/composition.hh
 index b3c54ea57..25c22f3dd 100644
 --- a/src/composition.hh
@@ -617,6 +776,34 @@ index ef0ec8aec..1fe93b2c8 100644
      PARSE_TYPED_ATTRIBUTE(table, prop, "guideRadius", DomeLight, light->guideRadius)
      PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:diffuse", DomeLight, light->diffuse)
      PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:specular", DomeLight,
+diff --git a/src/prim-types.hh b/src/prim-types.hh
+index 3701fe082..ef2d0d588 100644
+--- a/src/prim-types.hh
++++ b/src/prim-types.hh
+@@ -3983,6 +3983,8 @@ class PrimSpec {
+     }
+   }
+ 
++  PrimSpec(PrimSpec &&rhs) noexcept { MoveFrom(rhs); }
++
+   PrimSpec &operator=(const PrimSpec &rhs) {
+     if (this != &rhs) {
+       CopyFrom(rhs);
+diff --git a/src/stage.cc b/src/stage.cc
+index 6ef55f2d9..86fcc2afe 100644
+--- a/src/stage.cc
++++ b/src/stage.cc
+@@ -70,6 +70,10 @@ nonstd::optional<const Prim *> GetPrimAtPathRec(const Prim *parent,
+       //       << "Got it! Found Prim at Path = " << abs_path);
+       return parent;
+     }
++    // Only an ancestor of `path` can hold it.
++    if (path.full_path_name().compare(0, abs_path.size() + 1, abs_path + "/") != 0) {
++      return nonstd::nullopt;
++    }
+   }
+ 
+   // DCOUT(pprint::Indent(depth)
 diff --git a/src/stream-reader.hh b/src/stream-reader.hh
 index 3a5ce470f..d3cfba957 100644
 --- a/src/stream-reader.hh
@@ -898,3 +1085,16 @@ index 0436a9aab..7e089c725 100644
  static_assert(sizeof(float3) == 12, "sizeof(float3) must be 12");
  static_assert(sizeof(color3f) == 12, "sizeof(color3f) must be 12");
  static_assert(sizeof(color4f) == 16, "sizeof(color4f) must be 16");
+diff --git a/src/xform.cc b/src/xform.cc
+index 4cf04a2fc..7cc25b7da 100644
+--- a/src/xform.cc
++++ b/src/xform.cc
+@@ -833,7 +833,7 @@ bool Xformable::EvaluateXformOps(double t,
+   Identity(&cm);
+ 
+   for (size_t i = 0; i < xformOps.size(); i++) {
+-    const auto x = xformOps[i];
++    const auto &x = xformOps[i];
+ 
+     value::matrix4d m;  // local matrix
+     Identity(&m);

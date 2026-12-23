@@ -253,19 +253,19 @@ TEST_CASE("PROTO instances share a pick mesh until one is written") {
   const auto shape = std::dynamic_pointer_cast<nodes::Shape>(transform->getChildren().at(0));
   REQUIRE(shape);
   const auto coord = std::dynamic_pointer_cast<nodes::IndexedFaceSet>(shape->getGeometry())->getCoord();
-  const auto raise = [&](float height) {
+  const auto lift = [&](float height) {
     REQUIRE(ctx.writeField(coord.get(), "point",
                            std::any(MFVec3f{{0, height, 0}, {0, height, 1}, {1, height, 1}, {1, height, 0}})) ==
             FieldWriteResult::Ok);
     session->tick(1);
   };
-  raise(3);
+  lift(3);
   before = extract::buildLocalMeshCallCount();
   CHECK(y(0) == doctest::Approx(3));
   CHECK(y(1) == doctest::Approx(0));
   CHECK(y(2) == doctest::Approx(0));
   CHECK(extract::buildLocalMeshCallCount() == before + 1);
-  raise(0); // equal to the others again
+  lift(0); // equal to the others again
   CHECK(y(0) == doctest::Approx(0));
   CHECK(extract::buildLocalMeshCallCount() == before + 1);
 }

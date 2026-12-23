@@ -71,7 +71,7 @@ A USD file fails to load past these limits:
 | Nested dictionaries | 64 |
 | Assets nested through sublayers | 32 |
 | Memory for the values of one `.usdc` layer | 1 GiB |
-| Copies made by references, payloads, inherits and sublayers | about 1 GiB; 8 KiB per prim, 64 KiB per file opened |
+| Copies made by references, payloads, inherits and sublayers | about 1 GiB of prims, variants, properties, animation keys, relationship targets, text and metadata; each prim counts at least 8 KiB, each file opened 64 KiB. Loading peaks at two to three times the copies |
 | Bytes read from other files | 1 GiB for layers, 1 GiB for textures; a file past the limit is treated as missing |
 
 ## What each backend reads
