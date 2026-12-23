@@ -22,7 +22,8 @@ IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0
 VIEWER = (0.0, 0.0, 10.0)       # 23.3.1: the default viewpoint
 FAR = 1.0e6                     # an LOD range no viewer here is beyond
 KINDS = {"T": "Transform", "U": "Transform", "G": "Group", "W": "Switch", "B": "Billboard",
-         "C": "Collision", "L": "LOD", "A": "Anchor", "S": "StaticGroup", "I": "Inline"}
+         "C": "Collision", "L": "LOD", "A": "Anchor", "K": "PickableGroup",
+         "S": "StaticGroup", "I": "Inline"}
 FIXED = ("S", "I")              # their content takes no events
 SHAPES = tuple(f"X{i}" for i in range(6))
 
@@ -108,7 +109,7 @@ class State:
 class GroupingTree(Model):
     node = root = "Group"
     parts = KINDS
-    covers = (*(f"{n}.{f}" for n in "TGWBCLA" for f in ("addChildren", "removeChildren", "children")),
+    covers = (*(f"{n}.{f}" for n in "TGWBCLAK" for f in ("addChildren", "removeChildren", "children")),
               *(f"{n}.{f}" for n in KINDS if n != "U"
                 for f in ("visible", "bboxDisplay", "bboxCenter", "bboxSize")),
               *(f"T.{f}" for f in TRANSFORM), "S.children", "W.whichChoice", "B.axisOfRotation",
@@ -117,8 +118,8 @@ class GroupingTree(Model):
         "transform": Rule("10.4.4", "A Transform's children are scaled about center along the "
                           "axes scaleOrientation gives, then rotated about center, then "
                           "translated: T C R SR S -SR -C."),
-        "no-transform": Rule("10.2.1", "Group, StaticGroup, Switch, LOD, Collision, Anchor and "
-                             "Inline add no transformation of their own."),
+        "no-transform": Rule("10.2.1", "Group, StaticGroup, Switch, LOD, Collision, Anchor, "
+                             "PickableGroup and Inline add no transformation of their own."),
         "billboard": Rule("23.4.1", "A Billboard turns its children about axisOfRotation until "
                           "their Z axis lies in the plane of the axis and the viewer, on the "
                           "viewer's side."),
