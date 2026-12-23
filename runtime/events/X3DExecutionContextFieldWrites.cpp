@@ -658,12 +658,14 @@ void X3DExecutionContext::recordChildEdit(const X3DNode *parent, const MFNode &b
 }
 
 namespace {
+constexpr std::uint64_t kPickSources = kKindPickMeshSource | kKindLayoutFrameSource | kKindDrawnWidth;
+
 FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, bool isNodeField) {
   // X3D 4.1 load reports describe the loaded image without changing what is drawn.
   if ((kind & kKindTextureLoad) &&
       (field == "width" || field == "height" || field == "depth" ||
        field == "colorDepth" || field == "hasSound"))
-    return {DirtyNone, false, false, bool(kind & kKindTransform), bool(kind & kKindPickMeshSource)};
+    return {DirtyNone, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
   static constexpr std::string_view kTRS[] = {
       "translation", "rotation", "scale", "center", "scaleOrientation"};
   static constexpr std::string_view kChildren[] = {"children", "addChildren", "removeChildren"};
@@ -709,7 +711,7 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, bool i
   for (std::string_view f : kBounds)
     if (field == f) { flags |= DirtyBounds; break; }
   if (flags & DirtyChildren) flags |= DirtyBounds;
-  return {flags, isNodeField, nodeReferencesChanged, isTransformNode, bool(kind & kKindPickMeshSource)};
+  return {flags, isNodeField, nodeReferencesChanged, isTransformNode, bool(kind & kPickSources)};
 }
 
 FieldWriteEffects prepareField(const X3DNode &node, const FieldInfo &info) {
@@ -788,13 +790,13 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
   } else {
     const auto kind = nodeKind(a.node);
     effect.transform = kind & kKindTransform;
-    effect.pickMesh = kind & kKindPickMeshSource;
+    effect.pickSource = kind & kPickSources;
   }
   if (track && effect.flags != DirtyNone) {
     if (effect.nodeField) ++sceneTopologyRevision_; // updateChildReferences follows the edges
     dirty_.markDirty(a.node, effect.flags);
     if (!ticking_) pendingDirty_.markDirty(a.node, effect.flags);
-    if (effect.pickMesh && hasNodeKind(a.node, kKindGeoOrigin))
+    if (effect.pickSource && hasNodeKind(a.node, kKindGeoOrigin))
       for (const auto *frame : transforms_.framesOf(a.node)) {
         dirty_.markDirty(frame, DirtyLocalTransform);
         if (!ticking_) pendingDirty_.markDirty(frame, DirtyLocalTransform);
@@ -807,7 +809,7 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
     }
   }
   if (effect.transform) state_->viewpointFrame_.transformWritten(a.node);
-  if (effect.pickMesh) state_->pick_.invalidateMeshes(a.node);
+  if (effect.pickSource) state_->pick_.fieldWritten(a.node);
 }
 
 } // namespace x3d::runtime

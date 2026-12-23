@@ -148,15 +148,32 @@ std::vector<std::uint32_t> BoxTree::touching(const Aabb &region) const {
   return found;
 }
 
-BoxTree::RayQuery::RayQuery(const BoxTree &tree, const Ray &ray)
+BoxTree::RayQuery::RayQuery(const BoxTree &tree, const Ray &ray, const RayReach &reach)
     : tree_(tree), ray_(ray),
       length_(std::hypot(ray.direction.x, ray.direction.y, ray.direction.z)), // squares overflow
-      finite_(finite(ray.origin) && finite(ray.direction) && std::isfinite(length_)) {
+      finite_(finite(ray.origin) && finite(ray.direction) && std::isfinite(length_)),
+      reach_(reach), reaching_(reach.base > 0 || reach.perDistance > 0) {
   if (!tree_.nodes_.empty()) addNode(0);
   for (const auto i : tree_.loose_) add(tree_.boxes_[i], i);
 }
 
-bool BoxTree::RayQuery::add(const Aabb &box, std::uint32_t number) {
+// Rounded so that the box around a node holds those inside it, and each holds
+// everything within reach of its content.
+Aabb BoxTree::RayQuery::reached(const SFVec3f &min, const SFVec3f &max) const {
+  double far = 0, size = 0;
+  for (const auto axis : kAxes) {
+    const double lo = min.*axis, hi = max.*axis, o = ray_.origin.*axis;
+    far = std::hypot(far, std::max(std::abs(lo - o), std::abs(hi - o)));
+    size = std::max({size, std::abs(lo), std::abs(hi)});
+  }
+  const double grow = reach_.at(far) * (1 + 1e-5) + 2e-7 * size;
+  return Aabb{{std::min(min.x, max.x), std::min(min.y, max.y), std::min(min.z, max.z)},
+              {std::max(min.x, max.x), std::max(min.y, max.y), std::max(min.z, max.z)}, false}
+      .grownBy(static_cast<float>(std::min(grow, 1e38)));
+}
+
+bool BoxTree::RayQuery::add(const Aabb &placed, std::uint32_t number) {
+  const Aabb box = reaching_ && !placed.empty ? reached(placed.min, placed.max) : placed;
   const auto t = rayAabb(ray_, box);
   if (!t) return false;
   const SFVec3f &o = ray_.origin;
@@ -168,11 +185,21 @@ bool BoxTree::RayQuery::add(const Aabb &box, std::uint32_t number) {
 }
 
 std::optional<BoxTree::RayQuery::Found> BoxTree::RayQuery::next() {
+  const auto found = peek();
+  if (found) pop();
+  return found;
+}
+
+void BoxTree::RayQuery::pop() {
+  std::pop_heap(heap_.begin(), heap_.end(), later);
+  heap_.pop_back();
+}
+
+std::optional<BoxTree::RayQuery::Found> BoxTree::RayQuery::peek() {
   while (!heap_.empty()) {
-    std::pop_heap(heap_.begin(), heap_.end(), later);
-    const Pending nearest = heap_.back();
-    heap_.pop_back();
+    const Pending nearest = heap_.front();
     if (!nearest.node) return Found{nearest.entry, nearest.index};
+    pop();
     const Node &node = tree_.nodes_[nearest.index];
     if (node.count) {
       for (auto i = node.next; i < node.next + node.count; ++i)
@@ -202,7 +229,8 @@ void BoxTree::RayQuery::addNode(std::uint32_t index) {
   const Node &node = tree_.nodes_[index];
   if (!(node.min.x <= node.max.x)) return;
   // The bound holds for finite arithmetic. Any other ray opens every node.
-  const auto t = finite_ ? nodeEntry(ray_, node.min, node.max) : 0.0f;
+  const Aabb box = reaching_ ? reached(node.min, node.max) : Aabb{node.min, node.max, false};
+  const auto t = finite_ ? nodeEntry(ray_, box.min, box.max) : 0.0f;
   if (t) push({finite_ ? *t * length_ : 0.0f, true, index});
 }
 

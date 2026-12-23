@@ -155,6 +155,26 @@ TEST_CASE("Analyser measures gained PCM and passes stereo output through") {
   CHECK(bypass->floatTimeDomainData == data->floatTimeDomainData);
 }
 
+TEST_CASE("Analyser mixes wide input to mono by the speaker equations") {
+  const auto measured = [](MFFloat frame) {
+    auto source = buffer(frame);
+    source->setNumberOfChannels(static_cast<int>(frame.size()));
+    auto analyser = std::make_shared<Analyser>();
+    analyser->setChildren({source});
+    analyser->setFftSize(32);
+    SoundScene rig({destination({analyser})});
+    rig.stereo(32);
+    const auto data = rig.sound->analyserData(*analyser);
+    REQUIRE(data);
+    return data->floatTimeDomainData.back();
+  };
+  CHECK(measured({0.5f, 0.25f}) == doctest::Approx(0.375));
+  CHECK(measured({0.5f, 0.25f, 0.125f, 0.125f}) == doctest::Approx(0.25));
+  // sqrt(1/2) (L + R) + C + (SL + SR) / 2, without LFE.
+  CHECK(measured({0.5f, 0.25f, 0.125f, 1.0f, 0.25f, 0.125f}) ==
+        doctest::Approx(0.75 * std::sqrt(0.5) + 0.125 + 0.1875));
+}
+
 TEST_CASE("Analyser timing controls measurement without silencing PCM") {
   auto source = buffer({1.0f});
   auto analyser = std::make_shared<Analyser>();

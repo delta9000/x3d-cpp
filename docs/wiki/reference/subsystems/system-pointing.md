@@ -255,7 +255,27 @@ texture coordinates. A miss returns an empty optional.
 | Sphere, Cone, Cylinder, Box | The analytic surface |
 | Every other surface | Its triangles, as `buildLocalMesh` tessellates them. A session's Text uses the host's `fontMetrics` and `fontShaper`: one quad per glyph |
 | Volume data nodes | The box of `dimensions` |
-| Line and point geometry, and geometry with no mesh (an external type, a grid over `maxMeshVertices`) | The local bounding box, with a normal from the box face and texture coordinate (0, 0) |
+| Line and point geometry | The lines and points themselves, within a few pixels ([below](#lines-and-points)) |
+| Geometry with no mesh (an external type, a grid over `maxMeshVertices`) | The local bounding box, with a normal from the box face and texture coordinate (0, 0) |
+
+#### Lines and points
+
+IndexedLineSet, LineSet, PointSet, Polyline2D, Polypoint2D, Arc2D, Circle2D and
+NurbsCurve have no surface for a ray to cross. A pick hits one that passes
+within a radius of the ray:
+
+| | Radius in pixels |
+|---|---|
+| Line | 3, or half of `LineProperties.linewidthScaleFactor` if that is more and `applied` is TRUE |
+| Point | 3, or half the size that `PointProperties` gives it at its distance if that is more |
+
+The size of a pixel comes from the camera of the layer, the surface
+(`setSurface()`) and the Viewport regions on the path. Under a perspective
+camera it grows with the distance from the ray's origin, so a wand that points
+away from the eye has the same angular tolerance. `point` is on the line, at
+the place closest to the ray, `normal` faces the ray, and `texCoord` is (0, 0).
+The nearest hit wins, so a line can be picked in front of a face that the ray
+itself crosses. Avatar collision ignores this geometry.
 
 An X3D 4.1 GaussianSplats node is a placement of its own (no Shape). It is hit
 at the nearest entry into a splat's one-sigma ellipsoid, with no texture
@@ -280,10 +300,12 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 - Tessellated meshes for the narrow phase are cached per geometry node as a `PickMesh`. A write to a geometry node, or to a node it reads (coordinates, contours, control curves, font style), drops that geometry's mesh and no other. A GeoOrigin write, node removal, a re-enumeration and `markBoundsChanged` on a node that is no geometry source drop them all (`PickSystem::invalidateMeshes()`, called by the context). A bounds change alone keeps them, so moving one object does not re-tessellate the others;
 - Geometry nodes with equal content (PROTO instances, Inline copies) share one `PickMesh`, found by the same hash and comparison as the extractor's meshes ([Geometry content identity](extract-deltas.md#geometry-content-identity)). A write gives only the written node its own;
 - A `PickMesh` holds a box for every 8 consecutive triangles and a hierarchy of boxes over those, 4 to 1. A ray, or the avatar sweep, tests the triangles whose boxes it reaches. The boxes take one pass to build, in index order, so they suit the output of a tessellator; triangles in random order are nearly all tested;
+- Splats, points and line segments come in any order. The first pick of a mesh tests each of them; the second sorts them along a Morton curve and builds `PrimitiveBoxes`, which later picks search nearest box first. Up to 64 are always tested one by one;
+- Lines and points have a `BoxTree` of their own, searched with each box grown by the largest pick radius at its distance;
 - A placement whose box changes leaves the tree and is tested on its own. The tree is built again, over every placement, once those tests have cost about as much as a build. A scene pays per pick for the objects that move, and what they do never slows the search through the ones at rest;
 - A Billboard only turns its content about its own origin, so what is under it has a box in the tree that holds a ball around that origin, for every viewer. When the ray meets that box, the pick resolves the world frame from the stored path and the current viewer and tests the exact box. A new camera pose changes the result and no box. That frame has every transform write at once, so `pick()` also refits these boxes for the writes not yet propagated;
 - A ParticleSystem has the box of its live particles (`BoundsSystem::particleBounds()`, which ignores `bboxSize`). `invalidateMeshes()`, which the simulation reaches through `markBoundsChanged()`, has the next pick read the boxes of all particle systems again;
-- A placement in a [§36 layout frame](layout.md) depends on the camera and the surface. It stays out of the tree and is resolved on every pick;
+- A placement in a [§36 layout frame](layout.md) depends on the camera of its layer and the surface. Its frame is kept with both, so a pick with a still camera works out none. A new camera or surface, or a write to a Layout, LayoutGroup, Layer, Viewport or Billboard, has the next pick work out the frames of the layer again, sharing those of common ancestors. A transform write does so only for what is under it, whether propagated or not;
 - A GeoOrigin write enumerates the placements again: geographic frames read it, and no transform log names it;
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
 
