@@ -39,6 +39,7 @@ MODELS = [
     "VolumeSegments",
     "IsoContour",
     "VolumeNormals",
+    "ProjectedIntensity",
     "GaussianSplats",
 ]
 

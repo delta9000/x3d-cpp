@@ -449,7 +449,8 @@ and LLVM 23.1.5. Each sample setting covered 4,600 images, 200 per model.
 All 23 models matched the CPU at every one of the 192,891 checked pixels
 at both settings. The complete images contain 18,841,600 pixels per setting.
 Of those, 48 differed across 35 images at 1× and 59 across 45 images at 4×.
-All these differences are outside the model checks.
+All these differences are outside the model checks. `ProjectedIntensity` was
+measured on 2026-12-23 with Mesa 25.2.8 and is not in these totals.
 
 The table gives the number of differing pixels in the complete images and
 the number of affected images in parentheses. A checked pixel is one for
@@ -479,6 +480,7 @@ which the model supplies a colour.
 | `VolumeSegments` | 600 | 0 (0) | 0 (0) | — |
 | `IsoContour` | 600 | 0 (0) | 0 (0) | — |
 | `VolumeNormals` | 600 | 0 (0) | 0 (0) | — |
+| `ProjectedIntensity` | 400 | 0 (0) | 0 (0) | — |
 | `GaussianSplats` | 6,000 | 0 (0) | 0 (0) | — |
 
 The equation check found zero mismatches at 1×. At 4× the

@@ -1,9 +1,11 @@
 {
   "Geospatial/geo-elevation-grid.x3d": {"1": 0, "4": 2},
   "Layering/viewport.x3d": {"1": 0, "4": 1},
+  "Lighting/environment-light-reaches-the-host.x3d": {"1": 1, "4": 2},
   "NURBS/contour-2d.x3d": {"1": 764, "4": 1497},
   "NURBS/nurbs-trimmed-surface.x3d": {"1": 274, "4": 846},
   "PointingDeviceSensor/trackball-inside-the-transform-it-rotates.x3d": {"1": 0, "4": 1},
   "Rendering/color-rgba.x3d": {"1": 0, "4": 9},
+  "Shape/bounding-box-of-hidden-content-is-displayed.x3d": {"1": 1, "4": 1},
   "VolumeRendering/tone-mapped-volume-style.x3d": {"1": 52, "4": 52}
 }

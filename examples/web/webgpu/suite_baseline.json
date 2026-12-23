@@ -271,6 +271,11 @@
     "bad0": 276,
     "maxd": 1
    },
+   "CubeMapTexturing/generated-views-follow-the-user.x3d": {
+    "bad": 2,
+    "bad0": 115,
+    "maxd": 4
+   },
    "HAnim/hanim-joint.x3d": {
     "bad": 9,
     "bad0": 74,
@@ -305,6 +310,11 @@
     "bad": 7,
     "bad0": 7,
     "maxd": 178
+   },
+   "Lighting/environment-light-reaches-the-host.x3d": {
+    "bad": 0,
+    "bad0": 1,
+    "maxd": 1
    },
    "Lighting/point-light-radius-boundary.x3d": {
     "bad": 4,
@@ -352,6 +362,16 @@
     "bad": 0,
     "bad0": 135,
     "maxd": 1
+   },
+   "Scripting/image-dimensions.x3d": {
+    "bad": 0,
+    "bad0": 451,
+    "maxd": 2
+   },
+   "Shape/bounding-box-of-hidden-content-is-displayed.x3d": {
+    "bad": 3,
+    "bad0": 38,
+    "maxd": 6
    },
    "Shape/physical-material.x3d": {
     "bad": 0,
@@ -699,6 +719,11 @@
     "bad0": 273,
     "maxd": 1
    },
+   "CubeMapTexturing/generated-views-follow-the-user.x3d": {
+    "bad": 5,
+    "bad0": 140,
+    "maxd": 12
+   },
    "Geospatial/geo-elevation-grid.x3d": {
     "bad": 2,
     "bad0": 2,
@@ -738,6 +763,11 @@
     "bad": 8,
     "bad0": 8,
     "maxd": 178
+   },
+   "Lighting/environment-light-reaches-the-host.x3d": {
+    "bad": 1,
+    "bad0": 2,
+    "maxd": 7
    },
    "Lighting/point-light-radius-boundary.x3d": {
     "bad": 6,
@@ -780,6 +810,16 @@
     "bad": 0,
     "bad0": 137,
     "maxd": 1
+   },
+   "Scripting/image-dimensions.x3d": {
+    "bad": 0,
+    "bad0": 462,
+    "maxd": 2
+   },
+   "Shape/bounding-box-of-hidden-content-is-displayed.x3d": {
+    "bad": 4,
+    "bad0": 46,
+    "maxd": 6
    },
    "Shape/physical-material.x3d": {
     "bad": 0,
