@@ -38,7 +38,8 @@ The implementation is split at the engine boundary.
 | `runtime/physics/jolt/JoltContacts.cpp` | Contact response, collection and reporting |
 | `runtime/physics/jolt/HookeConstraint.cpp` | Universal and DoubleAxisHinge axis row and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
-| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source; applied after the first patch |
+| `runtime/physics/jolt/jolt-finite-bodies.patch` | Bodies of the fetched Jolt source that stay finite when the solver overflows |
+| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source; applied last, on top of the soft contacts |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
 
@@ -462,14 +463,21 @@ all but the first.
 | Value | Limit |
 |---|---|
 | `iterations` | 1000 (`kMaxSolverIterations`) |
-| Positions and anchors | 1e9 m per axis; an anchor stays within 1e5 m of body1's centre of mass |
+| Positions and anchors | 1e9 m per axis; an anchor stays within 1e5 m of each body's centre of mass |
 | Shape dimensions | 1e-4 m up to 1e6 m from the shape's origin on a moving body, 1e7 m on a fixed one |
-| `mass` | 1e-12 to 1e12 kg |
+| `mass` | 1e-12 to 1e12 kg; 0 or less takes the shape's mass at 1000 kg/m³, or that of the solid box around a surface without a volume |
 | `inertia` | Used while finite and positive definite in single precision, with its symmetric part; otherwise derived from the shape |
 | `centerOfMass` | 32 times the shape's extent |
 | Forces and torques | An acceleration of 1e9 m/s² or rad/s² |
 | Constraint force mixing | 1e-12 to 1e9 when above 0 |
 | Friction coefficients, `slipFactors` | 0 to 1e9 |
+
+Values within these limits can still overflow the solver when they are combined.
+A body whose solved velocity is not finite is stopped for that step, and a
+position correction that is not finite is dropped, so poses stay finite. The
+smallest principal moment of inertia is kept positive when rounding loses it.
+Jolt itself asserts in these cases; `runtime/physics/jolt/jolt-finite-bodies.patch`
+changes that in the fetched source.
 
 ## Related
 

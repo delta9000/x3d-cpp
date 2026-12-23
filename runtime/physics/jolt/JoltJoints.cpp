@@ -32,7 +32,7 @@ namespace {
 using Axis = SixDOFConstraintSettings::EAxis;
 
 constexpr float kFreeAngle = 3.14159f; // |limit| at or past pi leaves an angle free
-constexpr float kMaxLever = 1.0e5f;       // m, from a joint's first body to its anchor
+constexpr float kMaxLever = 1.0e5f;       // m, from a joint's body to its anchor
 
 // `d` with every number finite and small enough to solve in single precision.
 ConstraintDesc boundedDesc(ConstraintDesc d) {
@@ -387,11 +387,15 @@ void applyStop(BodyInterface &bi, SixDOFConstraint &c, const jolt::HookeConstrai
 Ref<Constraint> createConstraint(Body &bodyA, Body &b2, const ConstraintDesc &desc, float h) {
   SixDOFConstraintSettings ss;
   ss.mSpace = EConstraintSpace::WorldSpace;
-  Vec3 anchor(desc.anchor.x, desc.anchor.y, desc.anchor.z);
-  const Vec3 com(bodyA.GetCenterOfMassPosition());
-  if (const float lever = (anchor - com).Length(); lever > kMaxLever)
-    anchor = com + (anchor - com) * (kMaxLever / lever);
-  ss.mPosition1 = ss.mPosition2 = RVec3(anchor);
+  const auto withinLever = [](Vec3 anchor, const Body &body) {
+    const Vec3 com(body.GetCenterOfMassPosition());
+    const float lever = (anchor - com).Length();
+    return lever > kMaxLever ? com + (anchor - com) * (kMaxLever / lever) : anchor;
+  };
+  const Vec3 anchor = withinLever(Vec3(desc.anchor.x, desc.anchor.y, desc.anchor.z), bodyA);
+  ss.mPosition1 = RVec3(anchor);
+  // The world (or a fixed body) does not turn, so its lever has no effect.
+  ss.mPosition2 = RVec3(b2.IsStatic() ? anchor : withinLever(anchor, b2));
   const SixDofFrame f = sixDofFrame(desc);
   ss.mAxisX1 = ss.mAxisX2 = f.x;
   ss.mAxisY1 = ss.mAxisY2 = f.y;

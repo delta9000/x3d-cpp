@@ -78,14 +78,14 @@ if(X3D_CPP_BUILD_PHYSICS)
         SOURCE_SUBDIR x3d-populate-only)
     x3d_announce_fetch(X3D_CPP_BUILD_PHYSICS JoltPhysics "Jolt Physics 5.5.0")
     FetchContent_MakeAvailable(JoltPhysics)
-    # The vendored patches extend Jolt's ContactSettings: soft-contacts gives a
-    # contact a normal spring (§37 constantForceMix), and contact-friction,
-    # which goes on top of it, gives friction its own direction, a second
-    # coefficient and slip (§37 frictionCoefficients, slipFactors). See the
-    # physics subsystem page. The newest patch already in the tree tells which
-    # ones a populated source still needs.
+    # Vendored patches (see the physics subsystem page), in the order they
+    # apply: a normal spring in Jolt's ContactSettings, so a contact can be soft
+    # (§37 constantForceMix); bodies that stay finite when the solver overflows;
+    # and, on top of the first, friction with its own direction, a second
+    # coefficient and slip (§37 frictionCoefficients, slipFactors). The newest
+    # patch already in the tree tells which ones a populated source still needs.
     set(_x3d_jolt_missing "")
-    foreach(_x3d_jolt_patch IN ITEMS jolt-contact-friction jolt-soft-contacts)
+    foreach(_x3d_jolt_patch IN ITEMS jolt-contact-friction jolt-finite-bodies jolt-soft-contacts)
         set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/${_x3d_jolt_patch}.patch")
         execute_process(
             COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${_x3d_jolt_patch}"
@@ -499,8 +499,9 @@ if(TARGET x3d_stbtt AND X3D_CPP_BUILD_TESTS)
     add_executable(x3d_text_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_metrics_tests.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_library_tests.cpp")
+    find_package(Threads REQUIRED)
     target_link_libraries(x3d_text_tests PRIVATE
-        x3d_stbtt x3d_doctest_main)
+        x3d_stbtt x3d_doctest_main Threads::Threads)
     target_include_directories(x3d_text_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract")

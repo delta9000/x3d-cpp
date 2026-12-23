@@ -138,11 +138,12 @@ inline float bounded(float v, float limit) {
 inline JPH::Vec3 bounded(const SFVec3f &v, float limit) {
   return JPH::Vec3(bounded(v.x, limit), bounded(v.y, limit), bounded(v.z, limit));
 }
-// `v` along its own direction, no longer than the limit.
+// `v` along its own direction, no longer than the limit: the factor keeps the
+// scaled length from rounding to just above it, which Jolt asserts against.
 inline JPH::Vec3 boundedLength(const SFVec3f &v, float limit) {
   const JPH::Vec3 b = bounded(v, 1.0e18f);
   const float length = b.Length();
-  return length > limit ? b * (limit / length) : b;
+  return length > limit ? b * (limit * (1.0f - 1.0e-6f) / length) : b;
 }
 
 JPH::Body *bodyPtrForHandle(const JoltWorld &w, BodyHandle h);

@@ -697,6 +697,23 @@ TEST_CASE("Particles: a PolylineEmitter without an index uses every point") {
   CHECK(far > 4500.0f);
 }
 
+TEST_CASE("Particles: a large system catches up after a pause in a bounded number of steps") {
+  const auto fallen = [](int count) {
+    auto s = session("<ParticleSystem maxParticles='" + std::to_string(count) +
+                     "' particleLifetime='100' lifetimeVariation='0'>"
+                     "<ExplosionEmitter containerField='emitter' speed='0' mass='1' variation='0'/>"
+                     "<ForcePhysicsModel containerField='physics' force='0 -1 0'/></ParticleSystem>");
+    s->tick(0.0);
+    s->tick(10.0);
+    s->delta();
+    REQUIRE(frameOf(*s).size() == std::size_t(count));
+    return -frameOf(*s).positions[0].y;
+  };
+  // n steps over t seconds overshoot the fall t^2 / 2 by 1/n of it.
+  CHECK(fallen(100) == doctest::Approx(50.0 * (1 + 1.0 / 600)).epsilon(1e-4));
+  CHECK(fallen(1 << 17) == doctest::Approx(50.0 * (1 + 1.0 / 32)).epsilon(1e-4));
+}
+
 TEST_CASE("Particles: a geometry write rebuilds only the meshes that read it") {
   auto s = session("<ParticleSystem DEF='PS' geometryType='GEOMETRY' maxParticles='5' particleLifetime='50'>"
                    "<ExplosionEmitter containerField='emitter' speed='0' variation='0'/>"
