@@ -218,6 +218,15 @@ public:
      *        is collectRangeWarnings()'s job, not this method's.
      */
     virtual void validateRanges(std::vector<RangeDiagnostic>& out) const;
+
+    /**
+     * 1-based line of the parsed file this node was read from, for diagnostics.
+     * 0 when unknown: a node built in code, or read from an Inline or
+     * EXTERNPROTO document.
+     */
+    std::uint32_t sourceLine() const { return _sourceLine; }
+
+    void setSourceLine(std::uint32_t line) { _sourceLine = line; }
     {% elif _constrained %}
     void validateRanges(std::vector<RangeDiagnostic>& out) const override;
     {% endif %}
@@ -241,6 +250,9 @@ protected:
     {% endif %}
 
 private:
+    {% if is_root %}
+    std::uint32_t _sourceLine{0};
+    {% endif %}
     {% if class_name == "HAnimMotion" %}
     bool _hasExplicitEndFrame{false};
     bool _hasExplicitFrameIndex{false};

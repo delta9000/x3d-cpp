@@ -64,8 +64,8 @@ def test_min_max_constrained_numeric():
     assert d.has_constraints is True
     assert d.validator_name == "validateIntensity"
     body = d.constraint_checks
-    assert 'if (value < 0.0f) throw std::out_of_range("intensity below minimum of 0");' in body
-    assert 'if (value > 1.0f) throw std::out_of_range("intensity above maximum of 1");' in body
+    assert 'if (value < 0.0f) throw std::out_of_range("intensity must be at least 0");' in body
+    assert 'if (value > 1.0f) throw std::out_of_range("intensity must be at most 1");' in body
     assert "for (const auto& v : value)" not in body
 
 
@@ -76,8 +76,8 @@ def test_sfcolor_is_distinct_and_clamped():
     # Colors always clamp to [0,1] even without a declared min/max.
     assert d.has_constraints is True
     body = d.constraint_checks
-    assert 'if (value.r < 0.0f) throw std::out_of_range("diffuseColor.r below minimum of 0");' in body
-    assert 'if (value.b > 1.0f) throw std::out_of_range("diffuseColor.b above maximum of 1");' in body
+    assert 'if (value.r < 0.0f) throw std::out_of_range("diffuseColor.r must be at least 0");' in body
+    assert 'if (value.b > 1.0f) throw std::out_of_range("diffuseColor.b must be at most 1");' in body
     assert d.default_init_expr == "SFColor{0.8f, 0.8f, 0.8f}"
 
 
@@ -86,7 +86,7 @@ def test_mf_constraint_uses_element_loop():
     assert d.has_constraints is True
     body = d.constraint_checks
     assert body.startswith("for (const auto& v : value) {")
-    assert 'if (v.r < 0.0f) throw std::out_of_range("color.r below minimum of 0");' in body
+    assert 'if (v.r < 0.0f) throw std::out_of_range("color.r must be at least 0");' in body
 
 
 def test_initialize_only_has_getter_no_setter():
@@ -131,11 +131,11 @@ def test_event_fields_have_no_data_setter():
 def test_render_range_collect_scalar_and_color():
     body = _render_range_collect("beamWidth", X3DType.SFFloat, None, "1.5707")
     assert "out.push_back(RangeDiagnostic{" in body
-    assert "beamWidth above maximum of 1.5707" in body
+    assert 'rangeDetail("beamWidth", value, "must be at most 1.5707")' in body
     assert "throw" not in body
     cbody = _render_range_collect("specularColor", X3DType.SFColor, "0", "1")
-    assert "specularColor.r above maximum of 1" in cbody
-    assert "specularColor.r below minimum of 0" in cbody
+    assert 'rangeDetail("specularColor.r", value.r, "must be at most 1")' in cbody
+    assert 'rangeDetail("specularColor.r", value.r, "must be at least 0")' in cbody
     assert "throw" not in cbody
     mfbody = _render_range_collect("color", X3DType.MFColor, "0", "1")
     assert mfbody.startswith("for (const auto& v : value) {")
@@ -151,10 +151,10 @@ def test_float32_bounds_compare_in_float_precision():
     body = d.constraint_checks
     assert "if (value > 1.570796f)" in body
     assert "if (value < 0.0f)" in body
-    assert 'beamWidth above maximum of 1.570796"' in body  # message unchanged
+    assert 'beamWidth must be at most 1.570796"' in body  # message unchanged
     r = d.range_collect_body
     assert "if (value > 1.570796f)" in r
-    assert 'beamWidth above maximum of 1.570796"' in r
+    assert '"must be at most 1.570796"' in r
 
 
 def test_color_bounds_get_float_literals():
@@ -162,7 +162,7 @@ def test_color_bounds_get_float_literals():
     body = d.constraint_checks
     assert "if (value.r < 0.0f)" in body
     assert "if (value.b > 1.0f)" in body
-    assert 'diffuseColor.r below minimum of 0"' in body  # message unchanged
+    assert 'diffuseColor.r must be at least 0"' in body  # message unchanged
 
 
 def test_non_float_bounds_stay_plain():

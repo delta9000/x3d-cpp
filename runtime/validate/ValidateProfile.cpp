@@ -452,7 +452,7 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
     const extract::ResourceDiagnostic resource{reason, base, url, "AudioClip", clip.getDEF(), "url"};
     // An instantiated PROTO may expose the same default as its declaration.
     if (std::ranges::any_of(out, [&](const Diagnostic &d) {
-          return d.message == message && d.resource && d.resource->sourceUrl == base &&
+          return d.message.starts_with(message) && d.resource && d.resource->sourceUrl == base &&
                  d.resource->url == url && d.resource->reason == reason;
         }))
       return;
@@ -763,7 +763,7 @@ void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
 
 void addProfileValueIssue(Diagnostics &out, std::string issue) {
   if (!issue.empty() && std::ranges::none_of(out, [&](const auto &diagnostic) {
-        return diagnostic.category == Category::Range && diagnostic.message == issue;
+        return diagnostic.category == Category::Range && diagnostic.message.starts_with(issue);
       }))
     add(out, Category::Range, Severity::Error, std::move(issue));
 }

@@ -67,6 +67,16 @@ void rejectProtoExports(const std::vector<runtime::Export> &exports,
 void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &scope,
                        std::vector<runtime::ProtoWarning> &warnings);
 
+/// Note a value given to a field the instance's prototype does not declare.
+void checkInstanceField(const runtime::ProtoInstance &instance, const std::string &name,
+                        std::vector<runtime::ProtoWarning> &warnings);
+
+/// Note an interface field type or accessType that is not an X3D keyword.
+/// `owner` names the Script or prototype.
+void checkInterfaceKeywords(const std::string &owner, const std::string &field,
+                            std::string_view type, std::string_view access,
+                            std::vector<runtime::ReaderWarning> &warnings);
+
 /// Find a field by its X3D name, or null if the node has no such field.
 const FieldInfo *findField(const FieldTable &table, std::string_view name);
 
@@ -165,6 +175,11 @@ void defineDef(runtime::Scene &scene, std::string_view def,
 /// or null if unknown (tolerated; the caller skips).
 std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene,
                                                 std::string_view name);
+/// The same, noting a name that no earlier node has. `nodeType` is the type
+/// written with the USE, empty in the VRML encodings.
+std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene, std::string_view name,
+                                                std::string_view nodeType,
+                                                std::vector<runtime::ReaderWarning> &warnings);
 // collectFieldValue: gather the right run of VRML tokens for a field.
 
 /// How many whitespace-separated scalar components one SF value of `type` has.

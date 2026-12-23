@@ -10,12 +10,21 @@ from __future__ import annotations
 
 import math
 import random
+from typing import Any
 
-from .framework import Rule, Send
+from .framework import Rule, Send, encode
 from .sound import sound_attenuation, spatial_attenuation
 from .sound_signals import START, Block, SignalModel, mixed
+from .x3dmath import quat, quat_conj, rotate
 
 Vec = tuple[float, float, float]
+Turn = tuple[float, float, float, float]    # an axis and an angle
+
+# How a listener may face: turned, and also pitched, rolled or both.
+FACINGS: tuple[Turn, ...] = (
+    (0.0, 1.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.75), (0.0, 1.0, 0.0, 2.5), (1.0, 0.0, 0.0, -0.875),
+    (0.0, 0.0, 1.0, 1.25), (0.48, 0.6, 0.64, 1.75), (-0.6, 0.8, 0.0, 2.75))
+DIRECTIONS: tuple[Vec, ...] = ((0.0, 0.0, 1.0), (2.0, 0.0, -1.0), (0.5, -1.0, 2.0))
 
 
 def dot(a: Vec, b: Vec) -> float:
@@ -32,11 +41,12 @@ def turned(v: Vec, angle: float) -> Vec:
     return c * v[0] + s * v[2], v[1], c * v[2] - s * v[0]
 
 
-def azimuth(to_source: Vec, heading: float) -> float:
+def azimuth(to_source: Vec, facing: Turn) -> float:
     """Degrees to the right of straight ahead, folded so that behind is like ahead.
 
-    The listener is upright and looks along -z turned by `heading` about y."""
-    x, _, z = turned(to_source, -heading)
+    `facing` turns a listener who looks along -z with +y up. The angle lies in the
+    plane through the ears and the line of sight."""
+    x, _, z = rotate(quat_conj(quat(facing)), to_source)
     angle = math.degrees(math.atan2(x, -z))
     if angle > 90:
         return 180 - angle
@@ -71,11 +81,11 @@ def cone_gain(angle: float, inner: float, outer: float, outer_gain: float) -> fl
 
 
 class EmitterModel(SignalModel):
-    """An emitter `N` in Transform `N_Place` that moves once during the run."""
+    """An emitter `N` in Transform `N_Place` that moves once and then turns during the run."""
 
     parts = {"Place": "Transform"}
     solo = True         # a scene has one listener
-    ticks = 4
+    ticks = 5
     atol = 2e-4
 
     def draw_places(self, rng: random.Random) -> None:
@@ -90,8 +100,10 @@ class EmitterModel(SignalModel):
         self.location = self.draw_location(rng)
         self.sends.append(Send(2, "location", "SFVec3f", self.draw_location(rng)))
         self.ear: Vec = rng.choice(((0.0, 0.0, 10.0), (1.0, 0.5, 2.0)))
-        self.heading = rng.choice((0.0, 0.75, 2.5))
+        self.facing = rng.choice(FACINGS)
         self.gain = 1.0
+        self.direction: Vec = rng.choice(DIRECTIONS)
+        self.sends.append(Send(3, "direction", "SFVec3f", rng.choice(DIRECTIONS)))
 
     def draw_location(self, rng: random.Random) -> Vec:
         # Never straight above or below a listener, where a pan has no angle.
@@ -103,28 +115,29 @@ class EmitterModel(SignalModel):
 
     def heard_from(self, node: str) -> str:
         return (f'<{node} position="{" ".join(map(str, self.ear))}" '
-                f'orientation="0 1 0 {self.heading}"/>')
+                f'orientation="{encode("SFRotation", self.facing)}"/>')
 
     scale: Vec = (1.0, 1.0, 1.0)
+    settings: dict[str, float] = {}      # further fields that may change
 
     def world(self, location: Vec) -> Vec:
         x, y, z = turned((location[0] * self.scale[0], location[1] * self.scale[1],
                           location[2] * self.scale[2]), self.turn)
         return x + self.shift[0], y + self.shift[1], z + self.shift[2]
 
-    def frame(self, location: Vec) -> tuple[float, float]:
-        """The two output samples of the constant input."""
+    def frame(self, now: dict[str, Any]) -> tuple[float, float]:
+        """The two output samples of the constant input, for the fields as they are `now`."""
         raise NotImplementedError
 
     def signal(self, sends: list[Send]) -> tuple[Block, Block]:
         left: Block = []
         right: Block = []
-        location = self.location
+        now: dict[str, Any] = {"location": self.location, "direction": self.direction, **self.settings}
         for tick in range(self.start, self.clock.ticks):
             for s in sends:
-                if s.tick == tick and s.field == "location":
-                    location = s.value
-            a, b = self.frame(location)
+                if s.tick == tick and s.field in now:
+                    now[s.field] = s.value
+            a, b = self.frame(now)
             left += [a] * 64
             right += [b] * 64
         return left, right
@@ -147,7 +160,7 @@ class SpatialSoundSignal(EmitterModel):
         "exponential": Rule("16.4.18", "EXPONENTIAL is the distance ratio to the power -rolloffFactor."),
         "cone": Rule("16.4.18", "The gain is full within coneInnerAngle, coneOuterGain outside "
                                 "coneOuterAngle, and linear in the angle between them."),
-        "pan": Rule("16.4.18", "The equal-power pan follows the azimuth from the listener's heading."),
+        "pan": Rule("16.4.18", "The equal-power pan follows the azimuth from the listener's line of sight."),
         "centred": Rule("16.4.18", "With spatialize FALSE the direction to the source has no effect."),
         "level": Rule("16.4.18", "intensity from 0 to 1 spans -20 dB to 0 dB, and gain is a linear factor."),
         "off": Rule("16.3.3", "A disabled SpatialSound is silent."),
@@ -160,7 +173,6 @@ class SpatialSoundSignal(EmitterModel):
             self.rule, "LINEAR")
         self.rolloff = rng.choice((0.5, 1.0)) if len(self.rule) > 5 and self.rule != "centred" else 0.0
         self.reference, self.maximum = rng.choice(((1.0, 40.0), (4.0, 12.0)))
-        self.direction: Vec = rng.choice(((0.0, 0.0, 1.0), (2.0, 0.0, -1.0)))
         self.inner, self.outer, self.outer_gain = 6.283185, 6.283185, 0.0
         if self.rule == "cone":
             self.inner, self.outer = rng.choice(((1.0, 2.0), (1.0, 5.0), (2.0, 6.0)))
@@ -179,17 +191,17 @@ class SpatialSoundSignal(EmitterModel):
             f'intensity="{self.intensity}" gain="{self.gain}" enabled="{str(self.rule != "off").lower()}" '
             f'spatialize="{str(self.rule != "centred").lower()}">{self.pcm(self.planes)}</SpatialSound>'))
 
-    def frame(self, location: Vec) -> tuple[float, float]:
+    def frame(self, now: dict[str, Any]) -> tuple[float, float]:
         if self.rule == "off":
             return 0.0, 0.0
-        to_source = minus(self.world(location), self.ear)
+        to_source = minus(self.world(now["location"]), self.ear)
         distance = math.sqrt(dot(to_source, to_source))
         level = self.gain * intensity_gain(self.intensity)
         level *= spatial_attenuation(self.model, distance, self.reference, self.maximum, self.rolloff)
-        axis = turned(self.direction, self.turn)
+        axis = turned(now["direction"], self.turn)
         off_axis = math.acos(-dot(axis, to_source) / distance / math.sqrt(dot(axis, axis)))
         level *= cone_gain(off_axis, self.inner, self.outer, self.outer_gain)
-        angle = 0.0 if self.rule == "centred" else azimuth(to_source, self.heading)
+        angle = 0.0 if self.rule == "centred" else azimuth(to_source, self.facing)
         left, right = equal_power(self.stereo, angle)
         return level * left, level * right
 
@@ -215,12 +227,14 @@ class SoundSignal(EmitterModel):
     def configure(self, rng: random.Random) -> None:
         self.draw_places(rng)
         self.rule = rng.choice([r for r in self.rules if r != "source-start"])
-        self.direction: Vec = rng.choice(((0.0, 0.0, 1.0), (2.0, 0.0, -1.0)))
         self.inner, self.outer = (100.0, 100.0), (200.0, 200.0)
         if self.rule == "ellipsoids":
             self.inner = rng.choice(((3.0, 1.0), (1.0, 4.0)))
             self.outer = rng.choice(((20.0, 15.0), (30.0, 10.0)))
             self.scale = rng.choice(((1.0, 1.0, 1.0), (2.0, 1.0, 0.5)))
+            for tick, field, value in ((2, "minFront", 2.0), (3, "minBack", 0.5), (3, "maxFront", 25.0), (4, "maxBack", 12.0)):
+                self.sends.append(Send(tick, field, "SFFloat", value))
+        self.settings = dict(zip(("minFront", "minBack", "maxFront", "maxBack"), (*self.inner, *self.outer)))
         self.intensity = rng.choice((0.0, 0.25, 0.5)) if self.rule == "intensity" else 1.0
 
     def xml(self, name: str) -> str:
@@ -232,19 +246,19 @@ class SoundSignal(EmitterModel):
             f'spatialize="{str(self.rule in ("pan", "off")).lower()}">'
             f'{self.pcm(self.planes)}</Sound>'))
 
-    def frame(self, location: Vec) -> tuple[float, float]:
+    def frame(self, now: dict[str, Any]) -> tuple[float, float]:
         if self.rule == "off":
             return 0.0, 0.0
         x, y, z = turned(minus(self.ear, self.shift), -self.turn)
-        ear = minus((x / self.scale[0], y / self.scale[1], z / self.scale[2]), location)
+        ear = minus((x / self.scale[0], y / self.scale[1], z / self.scale[2]), now["location"])
         distance = math.sqrt(dot(ear, ear))
-        alignment = dot(ear, self.direction) / distance / math.sqrt(dot(self.direction, self.direction))
+        alignment = dot(ear, now["direction"]) / distance / math.sqrt(dot(now["direction"], now["direction"]))
         level = intensity_gain(self.intensity) * sound_attenuation(
-            distance, alignment, self.inner, self.outer)
+            distance, alignment, (now["minFront"], now["minBack"]), (now["maxFront"], now["maxBack"]))
         # The clause gives no split of a mono source between two speakers.
         left = right = math.sqrt(0.5) if len(self.stereo) == 1 else 1.0
         if self.rule == "pan":
-            pan = (azimuth(minus(self.world(location), self.ear), self.heading) + 90) / 180
+            pan = (azimuth(minus(self.world(now["location"]), self.ear), self.facing) + 90) / 180
             left, right = 1 - pan ** 2, 1 - (1 - pan) ** 2
         return level * left * self.stereo[0], level * right * self.stereo[-1]
 

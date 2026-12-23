@@ -39,9 +39,10 @@ TEST_CASE("x3drc codec: a bounded encoding is the whole text or nothing") {
       {T::SFImage, "[2,1,3,255,0]"},
       {T::MFImage, "[[0,0,0],[1,1,1,7]]"},
   };
-  for (const auto &[type, json] : values) {
+  for (const auto &value : values) {
+    const auto &json = value.second; // not a structured binding: clang 14 cannot capture them
     CAPTURE(json);
-    const auto d = decode(type, json);
+    const auto d = decode(value.first, json);
     REQUIRE(d.value);
     const std::string whole = encodeValue(*d.value);
     CHECK(encodeValueWithin(*d.value, whole.size()) == whole);

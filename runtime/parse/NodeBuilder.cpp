@@ -4,6 +4,7 @@
 #include "FieldValueIO.hpp"
 #include "Utf8.hpp"
 #include "OpenNodeScope.hpp"
+#include "ProtoNameMaps.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DRuntime.hpp"
 #include "X3DVersionFit.hpp"
@@ -55,7 +56,7 @@ std::size_t AuthoredNames::firstDeclaration(const std::string &name) const {
 void AuthoredNames::recordRoute(const runtime::Route &route, std::size_t offset) {
   const auto check = [&](const std::string &name, const char *field) {
     if (!name.empty() && firstDeclaration(name) >= offset)
-      names_.pendingRouteEndpoints.push_back({name, field, offset});
+      names_.pendingRouteEndpoints.push_back({name, field, offset, route.sourceLine});
   };
   check(route.fromNode, "fromNode");
   check(route.toNode, "toNode");
@@ -89,36 +90,37 @@ void AuthoredNames::captureImport(runtime::Import statement, std::size_t offset,
 void AuthoredNames::checkScope(std::span<runtime::Import> imports,
                                 std::span<runtime::Export> exports,
                                 std::vector<runtime::ReaderWarning> &warnings) const {
-  const auto report = [&](const char *statement, const std::string &name) {
+  const auto report = [&](const char *statement, const std::string &name, std::uint32_t line) {
     warnings.push_back({runtime::ReaderWarning::Kind::NameConflict,
         std::string(statement) + " alias '" + name + "' conflicts in the same scope", true,
-        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, statement, name, "AS"}});
+        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, statement, name, "AS"},
+        line});
   };
   std::unordered_set<std::string> imported, exported;
   for (auto &entry : imports) {
     const auto &alias = entry.alias();
     if (alias.empty()) continue;
     entry.aliasConflict = names_.defs.contains(alias) || !imported.insert(alias).second;
-    if (entry.aliasConflict) report("IMPORT", alias);
+    if (entry.aliasConflict) report("IMPORT", alias, entry.sourceLine);
   }
   for (auto &entry : exports) {
     const auto &alias = entry.alias();
     if (alias.empty()) continue;
     entry.aliasConflict = (alias != entry.localDEF && names_.defs.contains(alias)) ||
                           imported.contains(alias) || !exported.insert(alias).second;
-    if (entry.aliasConflict) report("EXPORT", alias);
+    if (entry.aliasConflict) report("EXPORT", alias, entry.sourceLine);
   }
   // Check after the scope is read. XML and JSON can build nodes in field
   // defaults before visiting an earlier statement. Unresolved names have
   // their own ROUTE diagnostics.
-  for (const auto &[name, field, offset] : names_.pendingRouteEndpoints) {
+  for (const auto &[name, field, offset, line] : names_.pendingRouteEndpoints) {
     const auto declaration = firstDeclaration(name);
     if (declaration != std::numeric_limits<std::size_t>::max() && declaration >= offset)
       warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
           std::string("ROUTE ") + field + " '" + name +
               "' must follow its DEF or IMPORT in the same scope",
           true, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {},
-                 "ROUTE", name, field}});
+                 "ROUTE", name, field}, line});
   }
 }
 
@@ -254,9 +256,32 @@ void bindAuthoredProto(runtime::ProtoInstance &instance, const runtime::Scene &s
     }
   instance.declarationUnavailableAtRead = true;
   warnings.push_back({runtime::ProtoWarning::Kind::MissingDeclaration, instance.name,
-      "no completed declaration in scope",
+      "no ProtoDeclare or ExternProtoDeclare of this name comes before the ProtoInstance",
       {runtime::extract::ResourceDiagnostic::Reason::Unresolved, {}, {},
        "ProtoInstance", instance.DEF, "name"}});
+}
+
+void checkInstanceField(const runtime::ProtoInstance &instance, const std::string &name,
+                        std::vector<runtime::ProtoWarning> &warnings) {
+  if ((!instance.declaration && !instance.externDeclaration) || instance.interfaceField(name))
+    return;
+  if (name == "metadata") return; // every X3DPrototypeInstance has this field
+  warnings.push_back({runtime::ProtoWarning::Kind::UnknownField, instance.name,
+                      "the prototype has no field '" + name + "'; the value is ignored"});
+}
+
+void checkInterfaceKeywords(const std::string &owner, const std::string &field,
+                            std::string_view type, std::string_view access,
+                            std::vector<runtime::ReaderWarning> &warnings) {
+  const auto report = [&](std::string problem) {
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+                        owner + " field '" + field + "' " + std::move(problem), true});
+  };
+  if (type != fieldTypeName(fieldTypeFromName(type)))
+    report(type.empty() ? "has no type, read as SFString"
+                        : "has unknown type '" + std::string(type) + "', read as SFString");
+  if (!isAccessTypeName(access))
+    report("has unknown accessType '" + std::string(access) + "', read as inputOutput");
 }
 
 const FieldInfo *findField(const FieldTable &table, std::string_view name) {
@@ -292,7 +317,7 @@ bool applyField(x3d::nodes::X3DNode &node, const FieldInfo &field,
     // An earlier version's spelling (SPHERE-LOCAL) reads back respelled.
     const bool accepted = field.getEnumString &&
                           field.getEnumString(node) == x3d::core::canonicalEnumTokens(token);
-    if (!accepted && !layout) noteEnumSyntax(node.nodeTypeName(), field, wire);
+    if (!accepted && !layout) noteEnumValue(node.nodeTypeName(), field, wire);
     return accepted;
   }
   if (!field.isWritable())
@@ -456,6 +481,14 @@ void defineDef(runtime::Scene &scene, std::string_view def,
 std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene,
                                                 std::string_view name) {
   return scene.resolve(std::string(name));
+}
+
+std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene, std::string_view name,
+                                                std::string_view nodeType,
+                                                std::vector<runtime::ReaderWarning> &warnings) {
+  auto node = resolveUse(scene, name);
+  if (!node) noteUnresolvedUse(warnings, nodeType, name);
+  return node;
 }
 
 int sfComponentCount(X3DFieldType type) {

@@ -19,9 +19,9 @@ SFFloat X3DLightNode::getDefaultAmbientIntensity() { return 0; }
 
 void X3DLightNode::validateAmbientIntensity(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("ambientIntensity below minimum of 0");
+    throw std::out_of_range("ambientIntensity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("ambientIntensity above maximum of 1");
+    throw std::out_of_range("ambientIntensity must be at most 1");
 }
 
 void X3DLightNode::setAmbientIntensity(const SFFloat &value) {
@@ -37,19 +37,19 @@ SFColor X3DLightNode::getDefaultColor() { return SFColor{1, 1, 1}; }
 
 void X3DLightNode::validateColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("color.r below minimum of 0");
+    throw std::out_of_range("color.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("color.r above maximum of 1");
+    throw std::out_of_range("color.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("color.g below minimum of 0");
+    throw std::out_of_range("color.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("color.g above maximum of 1");
+    throw std::out_of_range("color.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("color.b below minimum of 0");
+    throw std::out_of_range("color.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("color.b above maximum of 1");
+    throw std::out_of_range("color.b must be at most 1");
 }
 
 void X3DLightNode::setColor(const SFColor &value) {
@@ -68,7 +68,7 @@ SFFloat X3DLightNode::getDefaultIntensity() { return 1; }
 
 void X3DLightNode::validateIntensity(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("intensity below minimum of 0");
+    throw std::out_of_range("intensity must be at least 0");
 }
 
 void X3DLightNode::setIntensity(const SFFloat &value) {
@@ -86,9 +86,9 @@ SFFloat X3DLightNode::getDefaultShadowIntensity() { return 1; }
 
 void X3DLightNode::validateShadowIntensity(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("shadowIntensity below minimum of 0");
+    throw std::out_of_range("shadowIntensity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("shadowIntensity above maximum of 1");
+    throw std::out_of_range("shadowIntensity must be at most 1");
 }
 
 void X3DLightNode::setShadowIntensity(const SFFloat &value) {
@@ -437,11 +437,15 @@ void X3DLightNode::checkRangesAmbientIntensity(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "ambientIntensity",
-                                  "ambientIntensity below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "ambientIntensity",
+                        x3d::core::rangeDetail("ambientIntensity", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "ambientIntensity",
-                                  "ambientIntensity above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "ambientIntensity",
+                        x3d::core::rangeDetail("ambientIntensity", value,
+                                               "must be at most 1")});
 }
 
 void X3DLightNode::checkRangesColor(const SFColor &value,
@@ -449,25 +453,31 @@ void X3DLightNode::checkRangesColor(const SFColor &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.b", value.b, "must be at most 1")});
 }
 
 void X3DLightNode::checkRangesIntensity(const SFFloat &value,
@@ -475,19 +485,23 @@ void X3DLightNode::checkRangesIntensity(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensity",
-                                  "intensity below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "intensity",
+        x3d::core::rangeDetail("intensity", value, "must be at least 0")});
 }
 
 void X3DLightNode::checkRangesShadowIntensity(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "shadowIntensity",
-                                  "shadowIntensity below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "shadowIntensity",
+                        x3d::core::rangeDetail("shadowIntensity", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "shadowIntensity",
-                                  "shadowIntensity above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "shadowIntensity",
+        x3d::core::rangeDetail("shadowIntensity", value, "must be at most 1")});
 }
 
 } // namespace x3d::nodes

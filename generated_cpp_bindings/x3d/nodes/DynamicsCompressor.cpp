@@ -23,7 +23,7 @@ SFTime DynamicsCompressor::getDefaultAttack() { return 0.003; }
 
 void DynamicsCompressor::validateAttack(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("attack below minimum of 0");
+    throw std::out_of_range("attack must be at least 0");
 }
 
 void DynamicsCompressor::setAttack(const SFTime &value) {
@@ -76,7 +76,7 @@ SFFloat DynamicsCompressor::getDefaultKnee() { return 30; }
 
 void DynamicsCompressor::validateKnee(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("knee below minimum of 0");
+    throw std::out_of_range("knee must be at least 0");
 }
 
 void DynamicsCompressor::setKnee(const SFFloat &value) {
@@ -92,9 +92,9 @@ SFFloat DynamicsCompressor::getDefaultRatio() { return 12; }
 
 void DynamicsCompressor::validateRatio(const SFFloat &value) {
   if (value < 1.0f)
-    throw std::out_of_range("ratio below minimum of 1");
+    throw std::out_of_range("ratio must be at least 1");
   if (value > 20.0f)
-    throw std::out_of_range("ratio above maximum of 20");
+    throw std::out_of_range("ratio must be at most 20");
 }
 
 void DynamicsCompressor::setRatio(const SFFloat &value) {
@@ -110,7 +110,7 @@ SFTime DynamicsCompressor::getDefaultRelease() { return 0.25; }
 
 void DynamicsCompressor::validateRelease(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("release below minimum of 0");
+    throw std::out_of_range("release must be at least 0");
 }
 
 void DynamicsCompressor::setRelease(const SFTime &value) {
@@ -131,9 +131,9 @@ SFFloat DynamicsCompressor::getDefaultThreshold() { return -24; }
 
 void DynamicsCompressor::validateThreshold(const SFFloat &value) {
   if (value < -100.0f)
-    throw std::out_of_range("threshold below minimum of -100");
+    throw std::out_of_range("threshold must be at least -100");
   if (value > 0.0f)
-    throw std::out_of_range("threshold above maximum of 0");
+    throw std::out_of_range("threshold must be at most 0");
 }
 
 void DynamicsCompressor::setThreshold(const SFFloat &value) {
@@ -902,8 +902,9 @@ void DynamicsCompressor::checkRangesAttack(const SFTime &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attack",
-                                  "attack below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "attack",
+        x3d::core::rangeDetail("attack", value, "must be at least 0")});
 }
 
 void DynamicsCompressor::checkRangesKnee(const SFFloat &value,
@@ -911,8 +912,9 @@ void DynamicsCompressor::checkRangesKnee(const SFFloat &value,
                                          const std::string &defName,
                                          std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "knee", "knee below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "knee",
+        x3d::core::rangeDetail("knee", value, "must be at least 0")});
 }
 
 void DynamicsCompressor::checkRangesRatio(const SFFloat &value,
@@ -920,11 +922,13 @@ void DynamicsCompressor::checkRangesRatio(const SFFloat &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "ratio",
-                                  "ratio below minimum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "ratio",
+        x3d::core::rangeDetail("ratio", value, "must be at least 1")});
   if (value > 20.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "ratio",
-                                  "ratio above maximum of 20"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "ratio",
+        x3d::core::rangeDetail("ratio", value, "must be at most 20")});
 }
 
 void DynamicsCompressor::checkRangesRelease(const SFTime &value,
@@ -932,19 +936,22 @@ void DynamicsCompressor::checkRangesRelease(const SFTime &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "release",
-                                  "release below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "release",
+        x3d::core::rangeDetail("release", value, "must be at least 0")});
 }
 
 void DynamicsCompressor::checkRangesThreshold(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < -100.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "threshold",
-                                  "threshold below minimum of -100"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "threshold",
+        x3d::core::rangeDetail("threshold", value, "must be at least -100")});
   if (value > 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "threshold",
-                                  "threshold above maximum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "threshold",
+        x3d::core::rangeDetail("threshold", value, "must be at most 0")});
 }
 
 namespace factory_detail {

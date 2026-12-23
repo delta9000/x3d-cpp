@@ -30,9 +30,9 @@ SilhouetteEnhancementVolumeStyle::getDefaultSilhouetteBoundaryOpacity() {
 void SilhouetteEnhancementVolumeStyle::validateSilhouetteBoundaryOpacity(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("silhouetteBoundaryOpacity below minimum of 0");
+    throw std::out_of_range("silhouetteBoundaryOpacity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("silhouetteBoundaryOpacity above maximum of 1");
+    throw std::out_of_range("silhouetteBoundaryOpacity must be at most 1");
 }
 
 void SilhouetteEnhancementVolumeStyle::setSilhouetteBoundaryOpacity(
@@ -54,9 +54,9 @@ SilhouetteEnhancementVolumeStyle::getDefaultSilhouetteRetainedOpacity() {
 void SilhouetteEnhancementVolumeStyle::validateSilhouetteRetainedOpacity(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("silhouetteRetainedOpacity below minimum of 0");
+    throw std::out_of_range("silhouetteRetainedOpacity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("silhouetteRetainedOpacity above maximum of 1");
+    throw std::out_of_range("silhouetteRetainedOpacity must be at most 1");
 }
 
 void SilhouetteEnhancementVolumeStyle::setSilhouetteRetainedOpacity(
@@ -77,7 +77,7 @@ SFFloat SilhouetteEnhancementVolumeStyle::getDefaultSilhouetteSharpness() {
 void SilhouetteEnhancementVolumeStyle::validateSilhouetteSharpness(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("silhouetteSharpness below minimum of 0");
+    throw std::out_of_range("silhouetteSharpness must be at least 0");
 }
 
 void SilhouetteEnhancementVolumeStyle::setSilhouetteSharpness(
@@ -460,11 +460,13 @@ void SilhouetteEnhancementVolumeStyle::checkRangesSilhouetteBoundaryOpacity(
   if (value < 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "silhouetteBoundaryOpacity",
-                        "silhouetteBoundaryOpacity below minimum of 0"});
+                        x3d::core::rangeDetail("silhouetteBoundaryOpacity",
+                                               value, "must be at least 0")});
   if (value > 1.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "silhouetteBoundaryOpacity",
-                        "silhouetteBoundaryOpacity above maximum of 1"});
+                        x3d::core::rangeDetail("silhouetteBoundaryOpacity",
+                                               value, "must be at most 1")});
 }
 
 void SilhouetteEnhancementVolumeStyle::checkRangesSilhouetteRetainedOpacity(
@@ -473,19 +475,23 @@ void SilhouetteEnhancementVolumeStyle::checkRangesSilhouetteRetainedOpacity(
   if (value < 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "silhouetteRetainedOpacity",
-                        "silhouetteRetainedOpacity below minimum of 0"});
+                        x3d::core::rangeDetail("silhouetteRetainedOpacity",
+                                               value, "must be at least 0")});
   if (value > 1.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "silhouetteRetainedOpacity",
-                        "silhouetteRetainedOpacity above maximum of 1"});
+                        x3d::core::rangeDetail("silhouetteRetainedOpacity",
+                                               value, "must be at most 1")});
 }
 
 void SilhouetteEnhancementVolumeStyle::checkRangesSilhouetteSharpness(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "silhouetteSharpness",
-                                  "silhouetteSharpness below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "silhouetteSharpness",
+                        x3d::core::rangeDetail("silhouetteSharpness", value,
+                                               "must be at least 0")});
 }
 
 namespace factory_detail {

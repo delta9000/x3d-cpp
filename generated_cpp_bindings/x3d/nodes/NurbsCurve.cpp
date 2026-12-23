@@ -43,7 +43,7 @@ void NurbsCurve::validateWeight(const MFDouble &value) {
   for (const auto &v : value) {
 
     if (v <= 0)
-      throw std::out_of_range("weight not above exclusive minimum of 0");
+      throw std::out_of_range("weight must be greater than 0");
   }
 }
 
@@ -382,8 +382,9 @@ void NurbsCurve::checkRangesOrder(const SFInt32 &value,
                                   const std::string &defName,
                                   std::vector<RangeDiagnostic> &out) {
   if (value < 2)
-    out.push_back(RangeDiagnostic{nodeType, defName, "order",
-                                  "order below minimum of 2"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "order",
+        x3d::core::rangeDetail("order", value, "must be at least 2")});
 }
 
 void NurbsCurve::checkRangesWeight(const MFDouble &value,
@@ -393,8 +394,9 @@ void NurbsCurve::checkRangesWeight(const MFDouble &value,
   for (const auto &v : value) {
 
     if (v <= 0)
-      out.push_back(RangeDiagnostic{nodeType, defName, "weight",
-                                    "weight not above exclusive minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "weight",
+          x3d::core::rangeDetail("weight", v, "must be greater than 0")});
   }
 }
 

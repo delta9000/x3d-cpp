@@ -1,8 +1,20 @@
 # Contributing to x3d-cpp
 
-Branch off `main`, make the change, get `mise run ci` green, update the docs
-in the same diff, and open a pull request. To-dos are plain GitHub issues.
-Gaps against the X3D specification go in
+Bug reports, test scenes, documentation fixes and code are all welcome. A
+small scene that x3d-cpp gets wrong is one of the most useful things you can
+send: [open an issue](https://github.com/delta9000/x3d-cpp/issues/new/choose).
+
+To change the code or the docs:
+
+1. Set up a checkout: [prerequisites](docs/wiki/reference/build-and-tasks.md#prerequisites).
+   The tasks run through [mise](https://mise.jdx.dev/); `mise tasks` lists them.
+2. Branch off `main` and make the change, with a test that fails without it.
+3. Update the docs in the same diff.
+4. Get `mise run ci` green, then open a pull request.
+
+For anything large, open an issue first so the approach can be agreed before
+you write it. To-dos are plain GitHub issues. Gaps against the X3D
+specification go in
 [`docs/conformance/findings/`](docs/wiki/how-to/audit-a-requirement.md#record-a-finding)
 instead.
 

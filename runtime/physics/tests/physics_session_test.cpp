@@ -334,6 +334,9 @@ TEST_CASE("Physics session: massDensityModel sets the inertia a torque turns") {
   };
   CHECK(spin("<Sphere containerField='massDensityModel' radius='2'/>") ==
         doctest::Approx(1.0 / 1.6).epsilon(0.03));
+  // A solid cone about its axis: I = 0.3·m·r² = 1.2.
+  CHECK(spin("<Cone containerField='massDensityModel' bottomRadius='2' height='5'/>") ==
+        doctest::Approx(1.0 / 1.2).epsilon(0.03));
   CHECK(spin("") == doctest::Approx(6.0).epsilon(0.03));
 }
 
@@ -515,7 +518,8 @@ TEST_CASE("Physics session: a disabled collider or CollisionSpace detects no col
   auto rests = session(colliderScene("true", "true"), {sdk::makeJoltBackend()});
   ticks(*rests, 0, 90);
   CHECK(positionOf(*rests, "Ball").y == doctest::Approx(0.6).epsilon(0.03));
-  for (auto [collection, space] : {std::pair{"false", "true"}, std::pair{"true", "false"}}) {
+  for (const auto &enabled : {std::pair{"false", "true"}, std::pair{"true", "false"}}) {
+    const auto *collection = enabled.first, *space = enabled.second; // not a structured binding: clang 14 cannot capture them
     CAPTURE(collection);
     CAPTURE(space);
     auto s = session(colliderScene(collection, space), {sdk::makeJoltBackend()});

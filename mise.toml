@@ -330,6 +330,27 @@ mkdir -p examples/cpu_raster/tests/golden/demos
 X3D_CPURASTER_BLESS=1 build-cpuraster/examples/cpu_raster/x3d_cpuraster_demo_animation_test
 """
 
+[tasks.gallery]
+shell = "bash -c"
+description = "Render the README pictures with the CPU rasterizer: docs/wiki/images/walker.webp and the campfire, garden and teapot stills in docs/images/gallery/. Needs ffmpeg with libwebp."
+run = """
+set -euo pipefail
+command -v ffmpeg >/dev/null || { echo "gallery: ffmpeg not found (install ffmpeg with libwebp)"; exit 1; }
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON
+cmake --build build-cpuraster --target x3d_cpu_raster
+BIN=build-cpuraster/examples/cpu_raster/x3d_cpu_raster
+work="$(mktemp -d)"; trap 'rm -rf "${work:-}"' EXIT
+still() { "$BIN" "$1" -o "docs/images/gallery/$2.png" -w 960 -H 600 --samples 4; }
+still examples/web/web/worlds/campfire.x3d campfire
+still examples/web/web/worlds/garden.x3d garden
+still examples/cpu_raster/assets/gallery/hero_teapot_nurbs.x3d teapot
+# One lap of the walker (LapClock's 13.1648 s cycleInterval), so the picture loops.
+"$BIN" docs/wiki/tutorials/learn-x3d/scenes/11-walker.x3d \\
+    --animate --fps 15 --duration 13.1648 -w 640 -H 360 --samples 4 --frames-dir "$work"
+ffmpeg -y -hide_banner -loglevel error -framerate 15 -i "$work/frame_%04d.ppm" \\
+    -c:v libwebp_anim -q:v 60 -compression_level 5 -loop 0 docs/wiki/images/walker.webp
+"""
+
 [tasks.kelp-flythrough]
 shell = "bash -c"
 description = "Fetch the third-party NPS/MOVES Kelp Forest Exhibit (if needed) and render the guided-tour flythrough to kelp_flythrough.webm. Needs wget + ffmpeg. Exhibit is git-ignored (free use, credit NPS MOVES — see examples/cpu_raster/assets/kelp_flythrough/README.md)."

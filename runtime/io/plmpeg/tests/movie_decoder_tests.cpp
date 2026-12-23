@@ -138,7 +138,9 @@ TEST_CASE("MovieDecoder contract: pl_mpeg / MPEG-1 (Backend A)") {
 TEST_CASE("pl_mpeg reports the complete picture duration in MPEG-1 Video and Systems") {
   namespace backend = x3d::runtime::io::plmpeg;
   const std::pair<const char *, double> fixtures[] = {{"redsquare.m1v", 1.0}, {"red_tone.mpg", 0.4}};
-  for (const auto &[name, seconds] : fixtures) {
+  for (const auto &fixture : fixtures) {
+    const char *name = fixture.first; // not a structured binding: clang 14 cannot capture them
+    const double seconds = fixture.second;
     CAPTURE(name);
     const auto decoder = backend::makePlMpegMovieDecoder(
         readyResolver(readFixture(PLMPEG_FIXTURES_DIR, name)));

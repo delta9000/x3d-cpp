@@ -51,7 +51,7 @@ SFTime Delay::getDefaultDelayTime() { return 0; }
 
 void Delay::validateDelayTime(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("delayTime below minimum of 0");
+    throw std::out_of_range("delayTime must be at least 0");
 }
 
 void Delay::setDelayTime(const SFTime &value) {
@@ -70,7 +70,7 @@ SFTime Delay::getDefaultMaxDelayTime() { return 1; }
 
 void Delay::validateMaxDelayTime(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("maxDelayTime below minimum of 0");
+    throw std::out_of_range("maxDelayTime must be at least 0");
 }
 
 void Delay::setMaxDelayTime(const SFTime &value) {
@@ -714,8 +714,9 @@ void Delay::checkRangesDelayTime(const SFTime &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "delayTime",
-                                  "delayTime below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "delayTime",
+        x3d::core::rangeDetail("delayTime", value, "must be at least 0")});
 }
 
 void Delay::checkRangesMaxDelayTime(const SFTime &value,
@@ -723,8 +724,9 @@ void Delay::checkRangesMaxDelayTime(const SFTime &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxDelayTime",
-                                  "maxDelayTime below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxDelayTime",
+        x3d::core::rangeDetail("maxDelayTime", value, "must be at least 0")});
 }
 
 namespace factory_detail {

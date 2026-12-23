@@ -60,7 +60,7 @@ SFFloat IsoSurfaceVolumeData::getDefaultSurfaceTolerance() { return 0; }
 
 void IsoSurfaceVolumeData::validateSurfaceTolerance(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("surfaceTolerance below minimum of 0");
+    throw std::out_of_range("surfaceTolerance must be at least 0");
 }
 
 void IsoSurfaceVolumeData::setSurfaceTolerance(const SFFloat &value) {
@@ -577,8 +577,10 @@ void IsoSurfaceVolumeData::checkRangesSurfaceTolerance(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "surfaceTolerance",
-                                  "surfaceTolerance below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "surfaceTolerance",
+                        x3d::core::rangeDetail("surfaceTolerance", value,
+                                               "must be at least 0")});
 }
 
 namespace factory_detail {

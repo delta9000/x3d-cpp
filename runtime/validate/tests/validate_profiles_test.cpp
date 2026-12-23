@@ -21,7 +21,7 @@ TEST_CASE("a component above the declared profile is an error naming its nodes")
   const auto diags = only(doc, Category::ProfileExceeded);
   REQUIRE(diags.size() == 1);
   CHECK(diags[0].severity == Severity::Error);
-  CHECK(diags[0].message ==
+  CHECK(bare(diags[0].message) ==
         "component PointingDeviceSensor:1 exceeds declared profile Interchange (nodes: TouchSensor)");
   CHECK(sdk::categoryName(diags[0].category) == "profile");
   const auto report = sdk::validate(doc);
@@ -47,7 +47,7 @@ TEST_CASE("component declarations cover only their own component") {
   const auto exceeded = only(missingShape, Category::ProfileExceeded);
   REQUIRE(exceeded.size() == 1);
   CHECK(exceeded.front().severity == Severity::Error);
-  CHECK(exceeded.front().message ==
+  CHECK(bare(exceeded.front().message) ==
         "component Shape:1 exceeds declared profile Core (nodes: Shape)");
 
   const auto declared = parse(
@@ -84,7 +84,7 @@ TEST_CASE("Inline declarations extend the root's required component levels") {
   const auto diags = only(low, Category::ProfileExceeded);
   REQUIRE(diags.size() == 1);
   CHECK(diags.front().severity == Severity::Error);
-  CHECK(diags.front().message ==
+  CHECK(bare(diags.front().message) ==
         "Inline declarations require component Sound:3 above the containing profile "
         "Interchange and its component declarations");
   sdk::ValidateOptions options;
@@ -327,7 +327,7 @@ TEST_CASE("X3D 4.0 Lighting admission follows Table 17.6 node levels and prerequ
 
   const auto tooNew = only(document(3, "4.0", "<EnvironmentLight/>"), Category::Version);
   REQUIRE(tooNew.size() == 1);
-  CHECK(tooNew.front().message == "EnvironmentLight needs X3D 4.1 but the document declares 4.0");
+  CHECK(bare(tooNew.front().message) == "EnvironmentLight needs X3D 4.1 but the document declares 4.0");
   CHECK(only(document(3, "4.1", "<EnvironmentLight/>"), Category::Version).empty());
   CHECK(only(document(3, "4.1", "<EnvironmentLight/>"), Category::ProfileExceeded).empty());
 }
@@ -448,7 +448,7 @@ TEST_CASE("MPEG4Interactive uses Annex D component levels and named node excepti
                            R"(<Sound/></Scene></X3D>)");
   const auto diags = only(sound, Category::ProfileExceeded);
   REQUIRE(diags.size() == 1);
-  CHECK(diags[0].message == "component Sound:1 exceeds declared profile MPEG4Interactive (nodes: Sound)");
+  CHECK(bare(diags[0].message) == "component Sound:1 exceeds declared profile MPEG4Interactive (nodes: Sound)");
 
   const auto classic = sdk::parseDocument(
       "#X3D V4.0 utf8\nPROFILE MPEG4Interactive\n", sdk::Encoding::ClassicVRML);
@@ -488,7 +488,7 @@ TEST_CASE("a node an annex node table names fits its profile above the component
                                 R"(<EnvironmentLight/></Scene></X3D>)"),
                           Category::ProfileExceeded);
   REQUIRE(light.size() == 1);
-  CHECK(light[0].message ==
+  CHECK(bare(light[0].message) ==
         "component Lighting:3 exceeds declared profile Immersive (nodes: EnvironmentLight)");
 }
 
@@ -503,7 +503,7 @@ TEST_CASE("X3D 4.0 profiles require Texturing3D level 2 for ImageTexture3D") {
   };
   const auto tooLow = only(document("1"), Category::ProfileExceeded);
   REQUIRE(tooLow.size() == 1);
-  CHECK(tooLow.front().message ==
+  CHECK(bare(tooLow.front().message) ==
         "component Texturing3D:2 exceeds declared profile Interchange (nodes: ImageTexture3D)");
   CHECK(sdk::validate(document("2")).valid());
 }
@@ -519,7 +519,7 @@ TEST_CASE("EnvironmentLight is rejected when Lighting is declared below level 3"
     CAPTURE(level);
     const auto diags = only(document(level, "4.1"), Category::ProfileExceeded);
     REQUIRE(diags.size() == 1);
-    CHECK(diags.front().message ==
+    CHECK(bare(diags.front().message) ==
           "component Lighting:3 exceeds declared profile Core (nodes: EnvironmentLight)");
   }
   // Level 3 admits EnvironmentLight (4.1 edition).

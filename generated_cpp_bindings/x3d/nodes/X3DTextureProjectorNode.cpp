@@ -33,7 +33,7 @@ SFFloat X3DTextureProjectorNode::getDefaultFarDistance() { return -1; }
 
 void X3DTextureProjectorNode::validateFarDistance(const SFFloat &value) {
   if (value < -1.0f)
-    throw std::out_of_range("farDistance below minimum of -1");
+    throw std::out_of_range("farDistance must be at least -1");
 }
 
 void X3DTextureProjectorNode::setFarDistance(const SFFloat &value) {
@@ -55,7 +55,7 @@ SFFloat X3DTextureProjectorNode::getDefaultNearDistance() { return -1; }
 
 void X3DTextureProjectorNode::validateNearDistance(const SFFloat &value) {
   if (value < -1.0f)
-    throw std::out_of_range("nearDistance below minimum of -1");
+    throw std::out_of_range("nearDistance must be at least -1");
 }
 
 void X3DTextureProjectorNode::setNearDistance(const SFFloat &value) {
@@ -678,16 +678,18 @@ void X3DTextureProjectorNode::checkRangesFarDistance(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "farDistance",
-                                  "farDistance below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "farDistance",
+        x3d::core::rangeDetail("farDistance", value, "must be at least -1")});
 }
 
 void X3DTextureProjectorNode::checkRangesNearDistance(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "nearDistance",
-                                  "nearDistance below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "nearDistance",
+        x3d::core::rangeDetail("nearDistance", value, "must be at least -1")});
 }
 
 } // namespace x3d::nodes

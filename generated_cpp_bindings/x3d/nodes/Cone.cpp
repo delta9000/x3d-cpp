@@ -320,15 +320,17 @@ void Cone::checkRangesBottomRadius(const SFFloat &value,
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "bottomRadius",
-                        "bottomRadius not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("bottomRadius", value,
+                                               "must be greater than 0")});
 }
 
 void Cone::checkRangesHeight(const SFFloat &value, const std::string &nodeType,
                              const std::string &defName,
                              std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "height",
-                                  "height not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "height",
+        x3d::core::rangeDetail("height", value, "must be greater than 0")});
 }
 
 namespace factory_detail {
