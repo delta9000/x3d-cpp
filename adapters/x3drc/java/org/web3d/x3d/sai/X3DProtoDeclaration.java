@@ -9,7 +9,10 @@ public interface X3DProtoDeclaration {
 
   X3DFieldDefinition[] getFieldDefinitions();
 
-  /** Not provided: the runtime expands PROTO instances when the scene loads. */
+  /**
+   * A new instance with the interface's default values, outside the scene until it is
+   * added. Throws InvalidNodeException while an EXTERNPROTO is not loaded.
+   */
   X3DProtoInstance createInstance();
 
   void dispose();

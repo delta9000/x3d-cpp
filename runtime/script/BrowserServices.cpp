@@ -3,6 +3,7 @@
 #include "BrowserHooks.hpp"
 #include "FieldValueIO.hpp"
 #include "NodeTypes.hpp"
+#include "ProtoDeclarations.hpp"
 #include "ProtoNameMaps.hpp"
 #include "SaiContext.hpp"
 #include "SceneInfo.hpp"
@@ -387,6 +388,107 @@ std::any constantNames(SaiContext &, std::vector<std::any> &) {
   return MFString(node_types::constantNames());
 }
 
+// Declarations travel by the numbers SaiContext holds them under.
+std::any held(SaiContext &sai, const std::vector<proto_declarations::Declaration> &declarations) {
+  MFInt32 ids;
+  for (const auto &declaration : declarations) ids.push_back(sai.holdDeclaration(declaration));
+  return ids;
+}
+
+const proto_declarations::Declaration &declarationArg(SaiContext &sai, std::vector<std::any> &args, std::size_t i) {
+  return sai.heldDeclaration(arg<SFInt32>(args, i)).declaration;
+}
+
+std::any sceneProtos(SaiContext &sai, std::vector<std::any> &args) {
+  return held(sai, proto_declarations::of(sceneOf(sai, "protos"), arg<SFBool>(args, 0)));
+}
+
+std::any createdProtos(SaiContext &sai, std::vector<std::any> &) {
+  return held(sai, sai.createdDeclarations());
+}
+
+// A declaration takes a name no built-in node type has (ADR-0033).
+void requireProtoName(const std::string &op, const std::string &name) {
+  if (name.empty() || nodes::createX3DNode(name))
+    throw std::invalid_argument(op + ": INVALID_NAME '" + name + "'");
+}
+
+std::any setProtos(SaiContext &sai, std::vector<std::any> &args) {
+  Scene &scene = sceneOf(sai, "protos");
+  requireSceneWrite(sai, "protos");
+  const bool external = arg<SFBool>(args, 0);
+  std::vector<proto_declarations::Declaration> declarations;
+  for (const auto id : arg<MFInt32>(args, 1)) {
+    const auto &declaration = sai.heldDeclaration(id).declaration;
+    if (bool(declaration.external) != external)
+      throw std::invalid_argument("protos: INVALID_NODE: '" + declaration.name() + "' is the other kind of declaration");
+    declarations.push_back(declaration);
+  }
+  proto_declarations::set(scene, external, declarations);
+  return {};
+}
+
+std::any updateProto(SaiContext &sai, std::vector<std::any> &args) {
+  Scene &scene = sceneOf(sai, "updateProtoDeclaration");
+  requireSceneWrite(sai, "updateProtoDeclaration");
+  const auto &name = arg<SFString>(args, 0);
+  requireProtoName("updateProtoDeclaration", name);
+  proto_declarations::update(scene, name, declarationArg(sai, args, 1));
+  return {};
+}
+
+std::any removeProto(SaiContext &sai, std::vector<std::any> &args) {
+  Scene &scene = sceneOf(sai, "removeProtoDeclaration");
+  requireSceneWrite(sai, "removeProtoDeclaration");
+  const auto &name = arg<SFString>(args, 0);
+  if (!proto_declarations::remove(scene, arg<SFBool>(args, 1), name))
+    throw std::invalid_argument("removeProtoDeclaration: INVALID_NAME '" + name + "'");
+  return {};
+}
+
+std::any protoName(SaiContext &sai, std::vector<std::any> &args) {
+  return SFString(declarationArg(sai, args, 0).name());
+}
+
+std::any protoExternal(SaiContext &sai, std::vector<std::any> &args) {
+  return SFBool(declarationArg(sai, args, 0).external != nullptr);
+}
+
+std::any protoFields(SaiContext &sai, std::vector<std::any> &args) {
+  MFString out;
+  for (const auto &field : declarationArg(sai, args, 0).fields()) {
+    out.push_back(field.name);
+    out.emplace_back(codec::accessTypeName(field.access));
+    out.emplace_back(codec::fieldTypeName(field.type));
+  }
+  return out;
+}
+
+std::any protoUrls(SaiContext &sai, std::vector<std::any> &args) {
+  const auto &declaration = declarationArg(sai, args, 0);
+  return declaration.external ? MFString(declaration.external->url) : MFString();
+}
+
+std::any protoState(SaiContext &sai, std::vector<std::any> &args) {
+  using proto_declarations::LoadState;
+  switch (sai.declarationState(arg<SFInt32>(args, 0))) {
+  case LoadState::NotStarted: return SFString("NOT_STARTED_STATE");
+  case LoadState::InProgress: return SFString("IN_PROGRESS_STATE");
+  case LoadState::Complete: return SFString("COMPLETE_STATE");
+  case LoadState::Failed: break;
+  }
+  return SFString("FAILED_STATE");
+}
+
+std::any loadProto(SaiContext &sai, std::vector<std::any> &args) {
+  sai.loadDeclaration(arg<SFInt32>(args, 0));
+  return {};
+}
+
+std::any createProtoInstance(SaiContext &sai, std::vector<std::any> &args) {
+  return sai.createInstance(arg<SFInt32>(args, 0));
+}
+
 std::any createNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &type = arg<SFString>(args, 0);
   SFNode node = isTypeName(type) ? x3d::nodes::createX3DNode(type) : nullptr;
@@ -523,6 +625,18 @@ const std::vector<Op> &ops() {
       {"node.xml", {T::SFNode}, T::SFString, nodeXml},
       {"node.vrml", {T::SFNode}, T::SFString, nodeVrml},
       {"constants", {}, T::MFString, constantNames},
+      {"protos", {T::SFBool}, T::MFInt32, sceneProtos},
+      {"protos.set", {T::SFBool, T::MFInt32}, std::nullopt, setProtos},
+      {"protos.update", {T::SFString, T::SFInt32}, std::nullopt, updateProto},
+      {"protos.remove", {T::SFString, T::SFBool}, std::nullopt, removeProto},
+      {"created.protos", {}, T::MFInt32, createdProtos},
+      {"proto.name", {T::SFInt32}, T::SFString, protoName},
+      {"proto.external", {T::SFInt32}, T::SFBool, protoExternal},
+      {"proto.fields", {T::SFInt32}, T::MFString, protoFields},
+      {"proto.urls", {T::SFInt32}, T::MFString, protoUrls},
+      {"proto.state", {T::SFInt32}, T::SFString, protoState},
+      {"proto.load", {T::SFInt32}, std::nullopt, loadProto},
+      {"proto.create", {T::SFInt32}, T::SFNode, createProtoInstance},
       {"url.fetch", {T::MFString}, T::MFNode, fetchScene},
       {"url.load", {T::MFString}, T::SFInt32, loadScene},
       {"url.loaded", {}, T::SFBool, sceneLoaded},
@@ -692,6 +806,8 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     return madeScene(fromString(text));
   };
   function madeScene(made) {
+    // created.nodes comes last: it lets go of the three.
+    var own = declarations(call('created.protos')), kinds = [[], []];
     var names = {}, keys = call('created.names'), found = call('created.nodes');
     if (made.rootNodes === undefined)
       Object.defineProperty(made, 'rootNodes', { value: made, writable: true, configurable: true });
@@ -710,9 +826,91 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
       if (!names['$' + name]) throw new Error("removeNamedNode: INVALID_NAME '" + name + "'");
       delete names['$' + name];
     });
+    for (var j = 0; j < own.length; j++) kinds[own[j].isExternProto ? 1 : 0].push(own[j]);
+    declarationTable(made, function (external) { return kinds[external ? 1 : 0]; },
+      function (external, list) { kinds[external ? 1 : 0] = list; }, member);
     return made;
   }
+  // X3DProtoDeclaration and X3DExternProtoDeclaration (19777-1 7.8), one
+  // object per declaration.
+  var declared = {};
+  function declaration(id) {
+    if (declared[id]) return declared[id];
+    var o = {}, external = call('proto.external', id);
+    function fixed(name, value) { Object.defineProperty(o, name, { value: value, enumerable: true }); }
+    fixed('name', call('proto.name', id));
+    fixed('isExternProto', external);
+    getter(o, 'fields', function () { return definitions(call('proto.fields', id)); });
+    fixed('newInstance', function () { return call('proto.create', id); });
+    if (external) {
+      getter(o, 'urls', function () { return call('proto.urls', id); });
+      getter(o, 'loadState', function () { return X3DConstants()[call('proto.state', id)]; });
+      fixed('loadNow', function () { call('proto.load', id); });
+    }
+    return declared[id] = Object.freeze(o);
+  }
+  function declarations(ids) {
+    var out = [];
+    for (var i = 0; i < ids.length; i++) out.push(declaration(ids[i]));
+    return out;
+  }
+  function idOf(o) {
+    for (var id in declared) if (declared[id] === o) return Number(id);
+    throw new Error('INVALID_NODE: not a PROTO declaration');
+  }
+  function named(list, name) {
+    for (var i = 0; i < list.length; i++) if (list[i].name === String(name)) return list[i];
+    return null;
+  }
+  // The declaration members of a scene, over the functions that read and
+  // replace its lists.
+  function declarationTable(s, read, write, member) {
+    function kind(external, property, word) {
+      Object.defineProperty(s, property, { get: function () { return read(external); }, set: guarded(function (v) {
+        for (var i = 0; i < v.length; i++) {
+          idOf(v[i]);
+          if (v[i].isExternProto !== external) throw new Error(property + ': INVALID_NODE ' + v[i].name);
+        }
+        write(external, v);
+      }), enumerable: s === scene, configurable: true });
+      member('get' + word, function (name) {
+        var d = named(read(external), name);
+        if (!d) throw new Error('get' + word + ": INVALID_NAME '" + name + "'");
+        return d;
+      });
+      member('update' + word, function (name, d) {
+        idOf(d);
+        if (d.isExternProto !== external) throw new Error('update' + word + ': INVALID_NODE ' + d.name);
+        if (s === scene) { call('protos.update', String(name), idOf(d)); return; }
+        if (d.name !== String(name)) throw new Error('update' + word + ": INVALID_NAME '" + name + "'");
+        var list = read(external).slice(0), old = named(list, name);
+        if (old) list[list.indexOf(old)] = d;
+        else list.push(d);
+        write(external, list);
+      });
+      member('remove' + word, function (name) {
+        if (s === scene) { call('protos.remove', String(name), external); return; }
+        var list = read(external).slice(0), old = named(list, name);
+        if (!old) throw new Error('remove' + word + ": INVALID_NAME '" + name + "'");
+        list.splice(list.indexOf(old), 1);
+        write(external, list);
+      });
+    }
+    kind(false, 'protos', 'ProtoDeclaration');
+    kind(true, 'externprotos', 'ExternProtoDeclaration');
+    member('createProto', function (name) {
+      var d = named(read(false), name) || named(read(true), name);
+      if (!d) throw new Error("createProto: INVALID_NAME '" + name + "'");
+      return d.newInstance();
+    });
+  }
   var scene = {};
+  declarationTable(scene, function (external) { return declarations(call('protos', external)); },
+    function (external, list) {
+      var ids = new MFInt32();
+      for (var i = 0; i < list.length; i++) ids[i] = idOf(list[i]);
+      call('protos.set', external, ids);
+    }, function (name, f) { scene[name] = f; });
   Object.defineProperty(scene, 'rootNodes', {
     get: function () { return call('rootNodes'); },
     set: guarded(function (v) { call('roots.set', v); }), enumerable: true, configurable: true });

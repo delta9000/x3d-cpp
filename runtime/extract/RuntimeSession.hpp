@@ -20,6 +20,7 @@
 #include "ProfileFit.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneExtractor.hpp"
+#include "SceneFragment.hpp"
 #include "ScriptSystem.hpp"
 #include "TextureResolver.hpp"
 #include "X3DProtoResolver.hpp"
@@ -176,27 +177,6 @@ struct PickHits {
   std::vector<PickHit> hits;
   std::size_t total = 0; ///< Includes hits beyond the requested capacity.
   bool budgetExceeded = false;
-};
-
-/// Why a live scene edit (RuntimeSession::insertNode and its siblings) was refused.
-class SceneEditError : public std::invalid_argument {
-public:
-  enum class Kind {
-    UnknownField,  ///< the node has no field of that name
-    NotNodeField,  ///< the field holds no nodes
-    NotWritable,   ///< the field cannot be written (outputOnly, StaticGroup)
-    NoNode,        ///< no node at that index
-    Occupied,      ///< an SFNode field already holds a node
-    Contains,      ///< the child is the parent or one of its ancestors
-    Refused,       ///< the scene's rules refuse the node there
-    NotRouteable,  ///< a ROUTE source is not an output or its sink not an input
-    TypeMismatch,  ///< ROUTE endpoint types differ
-    NoRoute,       ///< no such ROUTE to remove
-    TooManyRoots,  ///< created text has more root nodes than the caller takes
-  };
-  SceneEditError(Kind kind, const std::string &what)
-      : std::invalid_argument(what), kind(kind) {}
-  Kind kind;
 };
 
 class RuntimeSession {
@@ -421,13 +401,6 @@ private:
   std::shared_ptr<PhysicsSystem> physics_;
   std::shared_ptr<ScriptSystem> scripts_;
   std::function<void(BrowserRequest)> browserHandler_;
-  // PROTO body peers of instances createNodes made: they join the scene when
-  // their primary is placed, and go with it if it never is.
-  struct PendingPeer {
-    std::weak_ptr<X3DNode> primary;
-    std::shared_ptr<X3DNode> peer;
-  };
-  std::vector<PendingPeer> pendingPeers_;
   extract::SceneExtractor extractor_; // Must stay last: borrows ctx_ and doc_.scene.
 };
 

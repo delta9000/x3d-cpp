@@ -181,7 +181,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
     // Only an Inline has implicit child-scene edges. The exact types checked
     // here have the same children inside and outside a mounted scene.
     if (shape.getIS() || geometry.getIS() || geometry.getMetadata() ||
-        !MeshCache::SnapshotMemo::keyOf(geometry)) return false;
+        !MeshCache::primitiveKey(geometry)) return false;
     const auto *app = shape.getAppearance().get();
     if (!app) return !authored(scene, {&shape, &geometry});
     if (typeid(*app) != typeid(nodes::Appearance)) return false;
@@ -1080,7 +1080,7 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   if (!primitive) {
     prepareMaterialTextures(material, geom, appearance.get());
     auto textureBake = planTextureCoordinateBake(*mesh, material, appearance.get());
-    mesh = meshes_.baked(geom, std::move(mesh), textureBake, memo ? &memo->meshes : nullptr);
+    mesh = meshes_.baked(geom, std::move(mesh), textureBake);
   }
 
   const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
@@ -1340,7 +1340,7 @@ void SceneExtractor::Impl::collectMaterialSubtree(const X3DNode *n, RenderItemId
 MeshRef SceneExtractor::Impl::cachedRawMesh(const X3DNode *geom, bool *recognized,
                                       const X3DNode *segment, SnapshotMemo *memo) {
   const auto &entry = meshes_.raw(geom, segment, {meshOptions_, ctx_.geoProjection(), nurbsSetOf_},
-                                  memo ? &memo->meshes : nullptr);
+                                  memo != nullptr);
   if (!segment && entry.pendingGlyphs) pendingGeometry_.insert(geom);
   if (entry.mesh && entry.mesh->droppedForSize) sizeDropped_.insert(geom);
   if (recognized) *recognized = entry.recognized;
@@ -1363,7 +1363,7 @@ const RenderItem &SceneExtractor::item(RenderItemId id) const {
   auto &rec = impl_->items_.at(id);
   if (rec.publication) {
     // The source node may have changed or its cache entry been evicted.
-    rec.mesh = rec.publication->finish(rec.mesh);
+    rec.mesh = rec.publication->finish();
     rec.publication.reset();
   }
   return rec;

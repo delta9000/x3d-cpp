@@ -12,6 +12,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `getFieldDefinitions`, `toXMLString` and `toVRMLString`, with the
   `X3DConstants` object. `Browser.createX3DFromURL` also takes a callback, and
   with a url alone returns the scene.
+- Scripts read and edit the scene's PROTO and EXTERNPROTO declarations and make
+  instances of them: `protos`, `externprotos`, `getProtoDeclaration`,
+  `updateProtoDeclaration`, `removeProtoDeclaration`, `createProto` and
+  `newInstance` in ECMAScript, and the matching Java methods, which threw
+  `NotSupportedException`. ROUTEs, Script fields and PROTO bodies in the text
+  given to `createX3DFromString` now work.
 - Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
   3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
   `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.
@@ -30,6 +36,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the
   splat hierarchy and the per-view input for its own cut.
 - C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
+- Python C API binding: every C struct, callback type and constant is in
+  `x3d_c.abi`; 59 structs had no declaration. New classes and methods cover
+  load and session options, documents (validate, import, write), node handles,
+  listeners, scene edits, ROUTEs, textures, lights, camera, environment,
+  input, viewpoints, audio, GLB export and cancellation.
 - C ABI minor 3: `x3d_doc_import_splats`.
 - C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB
   bound on what PROTO instances copy. `x3d_session_options` sets the physics
@@ -52,6 +63,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- EnvironmentLight `diffuseCoefficients` are coefficients of irradiance, as in
+  glTF: the example renderers and `irradianceCoefficients()` divide them by π.
+  The descriptor and the C ABI still give them as authored.
 - `Browser.createX3DFromString` throws `InvalidX3DException` for text with an
   unknown node type or field, a malformed value, or a ProtoInstance without a
   declaration.
@@ -59,6 +73,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   long says so in its log, so the web viewer's console shows it.
 - A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
   (default 0.1 s; 0 for every frame) instead of every tick.
+- EnvironmentLight `diffuseCoefficients` are coefficients of irradiance, as in
+  glTF: the example renderers and `irradianceCoefficients()` divide them by π.
+  The descriptor and the C ABI still give them as authored.
 - `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
   take the execution context as their first argument.
 - `x3d extract` without `-o` refuses to write binary to a terminal.
@@ -79,6 +96,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   placement uploads only its own splats, the native host keeps splat buffers
   between frames, and the browser keeps a level-of-detail cut until the view
   changes and computes a new one about four times faster.
+- Copies of one geometry share its render mesh in more cases: after equal
+  writes, when an Inline arrives late, when a Switch or LOD selects a branch,
+  and for Text, NURBS, 2D and geospatial geometry, Gaussian splats and
+  primitives. Different DEF names or metadata no longer keep copies apart. 200
+  copies of a 6,400-point mesh that all change each frame hold 2 MB of meshes,
+  down from 406 MB, and extract in 7 ms, down from 330 ms.
 - PROTO instances and repeated Inlines with equal geometry also share the mesh
   that picking and avatar collision search. Picking each of 400 instances of a
   6,400-point mesh adds 2 MB, down from 420 MB.
@@ -126,6 +149,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   reach the field as the type's default. The whole value was lost before.
 - A SpotLight without `beamWidth` in an X3D 3.x file gets that version's
   default, pi/4. The X3D writers always write `beamWidth`.
+- An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
+  gives too much light, a PhysicalMaterial no longer reflects more than its
+  environment holds, and a Material keeps irradiance above 1.
+- An entity that a DISEntityManager creates has the acceleration and
+  articulation parameters of its first Entity State PDU at once.
 - A pick hits a line or a point within 3 pixels, or as wide as LineProperties and
   PointProperties draw it. Before, anywhere in the bounding box counted, which
   hid what was behind, and an axis-aligned line or a single point was all but
@@ -163,6 +191,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   expanded, and a path over 2048 bytes was cut short.
 - `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
   `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
+- An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
+  gives too much light, a PhysicalMaterial no longer reflects more than its
+  environment holds, and a Material keeps irradiance above 1.
+- An entity that a DISEntityManager creates has the acceleration and
+  articulation parameters of its first Entity State PDU at once.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
@@ -184,6 +217,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   fails alone and no longer ends every tick of its tileset.
 - Splats with overflowing positions are left out of `projectSplats`; they came
   back as NaN.
+- Python C API binding: closing a session while another thread calls it no
+  longer crashes the interpreter. A call that meets a resolver on another
+  thread raises `X3DError` (busy) in place of a wrong `RuntimeError`, and text
+  that is not UTF-8 can be read.
+- X3DRC Python client: a subscription keeps the changes that arrive right
+  behind its answer; they were lost. An exception in an `on_done` callback no
+  longer closes the connection, a refused hello closes the transport, and
+  `next()`, `write()` and `wait_idle()` raise `ConnectionClosed` after a drop.
+  Long stdio lines are read in blocks, not one byte at a time.
+- `x3drc-mcp` answers deeply nested JSON and invalid UTF-8 with a parse error
+  and goes on. Deep JSON ended it.
+- Java Scripts: an output read before it was sent has its default value; it
+  threw. A Script that reads `System.in` no longer takes the wire's messages,
+  a bad MF index throws `ArrayIndexOutOfBoundsException`, and a Script finds
+  itself equal to the node that names it.
 - `enabled` FALSE stops an EspduTransform, TransmitterPdu, ReceiverPdu or
   SignalPdu from sending and reading PDUs. The field had no effect.
 - An entity turned by half a turn keeps its rotation axis, so an EspduTransform

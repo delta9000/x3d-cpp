@@ -888,8 +888,10 @@ LoadResult loadDocument(const std::string &text, Encoding hint, const std::strin
   });
 }
 
-runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &limits,
-                                    runtime::ModelCapabilities containing) {
+namespace {
+
+runtime::X3DDocument parseText(const std::string &text, const ParseLimits &limits,
+                               runtime::ModelCapabilities containing) {
   std::string source = text;
   stripUtf8Bom(source);
   const auto first = source.find_first_not_of(" \t\r\n");
@@ -950,13 +952,13 @@ runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &
       throw std::invalid_argument("scene content exceeds declared X3D capabilities: " +
           undeclared.front().component + ":" + std::to_string(undeclared.front().level));
   }
-  if (std::none_of(doc.scene.rootNodes.begin(), doc.scene.rootNodes.end(),
-                   [](const auto &node) { return bool(node); }))
-    throw runtime::SceneTextFactory::NoNodes("createX3DFromString: the text contains no nodes");
   return doc;
 }
 
-namespace {
+bool hasNodes(const runtime::X3DDocument &doc) {
+  return std::any_of(doc.scene.rootNodes.begin(), doc.scene.rootNodes.end(),
+                     [](const auto &node) { return bool(node); });
+}
 
 // What the lenient readers recovered from that makes the text invalid X3D
 // (ISO/IEC 19775-2 6.3.16). A recovery that kept the content (a child moved to
@@ -977,11 +979,21 @@ std::vector<std::string> notLegalX3D(const runtime::X3DDocument &doc) {
 
 } // namespace
 
+runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &limits,
+                                    runtime::ModelCapabilities containing) {
+  auto doc = parseText(text, limits, containing);
+  if (!hasNodes(doc))
+    throw runtime::SceneTextFactory::NoNodes("createX3DFromString: the text contains no nodes");
+  return doc;
+}
+
 runtime::SceneTextFactory::Simple makeStringSceneFactory() {
   const auto parse = [](const std::string &text, const Budget &budget, runtime::ModelCapabilities containing) {
     ParseLimits limits;
     limits.budget = budget;
-    const runtime::X3DDocument doc = parseSceneText(text, limits, containing);
+    runtime::X3DDocument doc = parseText(text, limits, containing);
+    if (!hasNodes(doc) && doc.scene.protoDeclarations.empty() && doc.scene.externProtoDeclarations.empty())
+      throw runtime::SceneTextFactory::NoNodes("createX3DFromString: the text contains no nodes");
     runtime::SceneTextFactory::Content content;
     for (const auto &node : doc.scene.rootNodes)
       if (node)
@@ -990,6 +1002,7 @@ runtime::SceneTextFactory::Simple makeStringSceneFactory() {
       if (node)
         content.names.emplace(name, node);
     content.problems = notLegalX3D(doc);
+    content.scene = std::make_shared<runtime::Scene>(std::move(doc.scene));
     return content;
   };
   return runtime::SceneTextFactory::withNames(parse);

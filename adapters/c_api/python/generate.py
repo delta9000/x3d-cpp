@@ -8,52 +8,39 @@ HERE = Path(__file__).resolve().parent
 RECORD = HERE.parent / "abi/x3d_c_layout.json"
 HEADER = HERE.parent / "include/x3d/x3d_c.h"
 OUTPUT = HERE / "x3d_c/_layout.py"
-STRUCTS = ("x3d_string", "x3d_value", "x3d_field_desc", "x3d_item_ids",
-           "x3d_render_changes", "x3d_load_options", "x3d_session_options", "x3d_tileset_options",
-           "x3d_tile_view", "x3d_tile_content", "x3d_view_eye", "x3d_view", "x3d_ray",
-           "x3d_pick_query", "x3d_pick_hit", "x3d_image", "x3d_mesh_data", "x3d_material_data")
+# Enumerations the package uses as Python types: name, C type and the prefix they drop.
+ENUMS = (
+    ("FieldType", "x3d_field_type", "X3D_"),
+    ("ResourceKind", "x3d_resource_kind", "X3D_RESOURCE_"),
+    ("PickSource", "x3d_pick_source", "X3D_PICK_"),
+    ("ResourceStatus", "x3d_resource_status", "X3D_RESOURCE_"),
+)
 SCALARS = {"char": "C.c_char", "int": "C.c_int", "float": "C.c_float", "double": "C.c_double",
            "size_t": "C.c_size_t", "int8_t": "C.c_int8", "uint8_t": "C.c_uint8",
            "int16_t": "C.c_int16", "uint16_t": "C.c_uint16", "int32_t": "C.c_int32",
            "uint32_t": "C.c_uint32", "int64_t": "C.c_int64", "uint64_t": "C.c_uint64"}
 
 
-def member_types(header, name):
-    """Read the scalar, fixed array and pointer declarations in a bound struct."""
-    body = re.search(rf"typedef struct {name} \{{([^}}]*)\}} {name};", header)[1]
-    types = {}
-    for decl in body.split(";"):
-        if not decl.strip():
-            continue
-        base, fields = re.fullmatch(r"\s*(?:const\s+)?(\w+)\s+(.+?)\s*", decl, re.S).groups()
-        for field in fields.split(","):
-            stars, member, width = re.fullmatch(
-                r"\s*(\*?)\s*(\w+)\s*(?:\[(\d+)\])?\s*", field).groups()
-            if base == "x3d_resource_handler":
-                ctype = "ResourceHandler"
-            elif base in STRUCTS:
-                ctype = base
-            elif stars and base in ("char", "uint8_t", "uint32_t", "float", "double"):
-                ctype = f"C.POINTER(C.c_{base.removesuffix('_t')})"
-            elif stars or re.search(rf"\(\*{base}\)\(", header):
-                ctype = "C.c_void_p"
-            else:
-                alias = re.search(rf"typedef (uint\d+_t) {base};", header)
-                scalar = alias[1] if alias else base
-                ctype = "C.c_" + (scalar if scalar == "size_t" else scalar.removesuffix("_t"))
-            types[member] = f"{ctype} * {width}" if width else ctype
-    return types
-
-
 def scalar(header, base):
     """The ctypes name of a scalar C type or a typedef of one, else None."""
-    alias = re.search(rf"typedef (\w+) {base};", header)
-    base = alias[1] if alias else base
+    alias = re.search(rf"typedef (?:enum )?(\w+) (?:\{{[^}}]*\}} )?{base};", header)
+    # An enumeration has the size of an unsigned int in every ABI the record covers.
+    base = ("uint32_t" if alias[0].startswith("typedef enum") else alias[1]) if alias else base
     return SCALARS.get(base)
 
 
-def ctype(header, decl):
-    """The ctypes type for one parameter or return declaration."""
+def declared(header):
+    """Every struct and callback type in header order: name -> member text, or (result, parameters)."""
+    found = {}
+    for match in re.finditer(r"typedef struct (x3d_\w+) \{([^}]*)\} \1;|"
+                             r"typedef (\w+) \(\*(x3d_\w+)\)\(([^;]*)\);", header):
+        struct, body, result, callback, params = match.groups()
+        found[struct or callback] = body if struct else (result, params)
+    return found
+
+
+def ctype(header, types, decl):
+    """The ctypes type for one member, parameter or return declaration."""
     decl = re.sub(r"\bconst\b", "", decl).strip()
     array = decl.endswith("]")
     decl = re.sub(r"\s*\[\d*\]$", "", decl)
@@ -62,39 +49,57 @@ def ctype(header, decl):
         raise ValueError(f"unsupported C declaration: {decl!r}")
     base, stars, _ = match.groups()
     depth = stars.count("*") + array
-    if re.search(rf"\(\*{base}\)\(", header):
+    if isinstance(types.get(base), tuple):
         if depth:
             raise ValueError(f"pointer to a callback pointer: {decl!r}")
-        return "ResourceHandler" if base == "x3d_resource_handler" else "C.c_void_p"
+        return base
     if depth == 0:
         if base == "void":
             return "None"
-        if base in STRUCTS:
-            return base
-        found = scalar(header, base)
+        found = base if base in types else scalar(header, base)
         if found is None:
             raise ValueError(f"unsupported by-value C type: {decl!r}")
         return found
     if depth == 1:
         if base == "char":
             return "C.c_char_p"
-        if base in STRUCTS:
-            return f"C.POINTER({base})"
-        found = scalar(header, base)
+        found = base if base in types else scalar(header, base)
         return f"C.POINTER({found})" if found else "C.c_void_p"
     if depth == 2:
         return "C.POINTER(C.c_char_p)" if base == "char" else "C.POINTER(C.c_void_p)"
     raise ValueError(f"unsupported pointer depth: {decl!r}")
 
 
-def functions(header):
+def member_types(header, types, name):
+    """The members of a struct, name -> ctypes type, in declaration order."""
+    members = {}
+    for decl in types[name].split(";"):
+        if not decl.strip():
+            continue
+        base, fields = re.fullmatch(r"\s*(?:const\s+)?(\w+)\s+(.+?)\s*", decl, re.S).groups()
+        for field in fields.split(","):
+            stars, member, width = re.fullmatch(
+                r"\s*((?:\*\s*(?:const\s*)?)*)(\w+)\s*(?:\[(\w+)\])?\s*", field).groups()
+            kind = ctype(header, types, f"{base} {stars}{member}")
+            if (name, member) == ("x3d_string", "data"):
+                kind = "C.POINTER(C.c_char)"  # counted, and may hold NULs
+            members[member] = f"{kind} * {width}" if width else kind
+    return members
+
+
+def functions(header, types):
     """Every exported function as (name, restype, argtypes) in header order."""
+    def argument(decl):
+        kind = ctype(header, types, decl)
+        # c_void_p takes None and any callback object. A callback type takes neither None nor
+        # another binding's object.
+        return "C.c_void_p" if isinstance(types.get(kind), tuple) else kind
     found = []
     for result, name, params in re.findall(
             r"X3D_C_API\s+([^;(]*?)\b(x3d_\w+)\s*\(([^)]*)\)\s*;", header):
         params = " ".join(params.split())
-        args = [] if params in ("", "void") else [ctype(header, p) for p in params.split(",")]
-        found.append((name, ctype(header, result), args))
+        args = [] if params in ("", "void") else [argument(p) for p in params.split(",")]
+        found.append((name, ctype(header, types, result), args))
     return found
 
 
@@ -104,49 +109,55 @@ def generate():
     version = int(re.search(r"#define X3D_C_API_VERSION (\d+)u", header)[1])
     if version != record["abi"]:
         raise ValueError("header and layout record declare different ABI versions")
-    view_none = re.search(r"#define X3D_VIEW_NONE (\w+)u", header)[1]
+    types = declared(header)
     lines = [
         "# Generated by generate.py from x3d_c.h and x3d_c_layout.json.",
         "import ctypes as C", "from enum import IntEnum", "",
-        f"X3D_C_API_VERSION = {version}",
-        f"X3D_VIEW_NONE = {view_none}",
         f"if C.sizeof(C.c_void_p) != {record['pointer']}:",
-        '    raise ImportError("pointer size differs from the recorded x3d_c ABI")',
-        "",
-        "ResourceHandler = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.c_char_p, C.c_uint32, C.c_void_p)",
+        '    raise ImportError("pointer size differs from the recorded x3d_c ABI")', "",
+    ]
+    for name, value in re.findall(r"#define (X3D_\w+) (\w+?)u?\n", header):
+        lines.append(f"{name} = {value}")
+    for body in re.findall(r"enum(?: \w+)? \{([^}]+)\}", header):
+        for item in filter(None, map(str.strip, body.split(","))):
+            name, value = re.fullmatch(r"(X3D_\w+)\s*=\s*(\d+)", item).groups()
+            lines.append(f"{name} = {value}")
+    lines += [
         "", "",
         "def _verify(cls, size, alignment, offsets):",
         "    actual = tuple(getattr(cls, name).offset for name, _ in cls._fields_)",
         "    if (C.sizeof(cls), C.alignment(cls), actual) != (size, alignment, offsets):",
         '        raise ImportError(f"{cls.__name__} differs from the recorded x3d_c ABI")',
     ]
-    for name in STRUCTS:
+    if {name for name, kind in types.items() if isinstance(kind, str)} != record["structs"].keys():
+        raise ValueError("header structs differ from the layout record")
+    for name, kind in types.items():
+        if isinstance(kind, tuple):
+            result, params = kind
+            args = [ctype(header, types, " ".join(p.split())) for p in params.split(",")]
+            lines += ["", "", f"{name} = C.CFUNCTYPE({', '.join([ctype(header, types, result), *args])})"]
+            continue
         layout = record["structs"][name]
-        types = member_types(header, name)
+        kinds = member_types(header, types, name)
         members = dict(layout["members"])
-        if members.keys() != types.keys():
+        if members.keys() != kinds.keys():
             raise ValueError(f"{name} members differ between header and layout record")
         lines += ["", "", f"class {name}(C.Structure):", "    _fields_ = ["]
-        lines.extend(f'        ("{member}", {types[member]}),' for member in members)
+        lines.extend(f'        ("{member}", {kinds[member]}),' for member in members)
         offsets = tuple(members.values())
         lines += ["    ]", "", f"_verify({name}, {layout['size']}, {layout['align']}, {offsets})"]
-    for enum, typedef, prefix in (
-        ("FieldType", "x3d_field_type", "X3D_"),
-        ("ResourceKind", "x3d_resource_kind", "X3D_RESOURCE_"),
-        ("PickSource", "x3d_pick_source", "X3D_PICK_"),
-        ("ResourceStatus", "x3d_resource_status", "X3D_RESOURCE_"),
-    ):
+    for enum, typedef, prefix in ENUMS:
         body = re.search(rf"typedef uint32_t {typedef};\s*enum \{{([^}}]+)\}};", header)[1]
         lines += ["", "", f"class {enum}(IntEnum):"]
         for item in body.strip().split(","):
             name, value = re.fullmatch(rf"\s*{prefix}(\w+)\s*=\s*(\d+)\s*", item).groups()
             lines.append(f"    {name} = {value}")
     lines += ["", "", "# Every exported function: name -> (restype, argtypes).", "FUNCTIONS = {"]
-    declared = functions(header)
-    names = [name for name, _, _ in declared]
+    exported = functions(header, types)
+    names = [name for name, _, _ in exported]
     if sorted(names) != sorted(record["functions"]):
         raise ValueError("header functions differ from the layout record")
-    for name, result, args in declared:
+    for name, result, args in exported:
         lines.append(f'    "{name}": ({result}, [{", ".join(args)}]),')
     lines.append("}")
     return "\n".join(lines) + "\n"
@@ -158,6 +169,6 @@ if __name__ == "__main__":
     if parser.parse_args().check:
         if generate() != OUTPUT.read_text():
             raise SystemExit(f"{OUTPUT.name} differs from the ABI sources: run generate.py")
-        print(f"{len(STRUCTS)} ctypes layouts and every function signature match the ABI sources")
+        print("every ctypes layout and function signature matches the ABI sources")
     else:
         OUTPUT.write_text(generate())
