@@ -1,4 +1,4 @@
-#include "scene_extractor/GeometryContent.hpp"
+#include "GeometryContent.hpp"
 
 #include "FieldValueVisit.hpp"
 #include "x3d/nodes/Color.hpp"

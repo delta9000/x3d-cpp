@@ -304,8 +304,8 @@ std::optional<AvatarSurfaceHit> PickSystem::sweepGeometry(const AvatarSweep &swe
                                                           const Mat4 &world) const {
   // Measuring a large geometry costs far more than searching its boxes.
   if (const auto it = meshCache_.find(&geometry);
-      it != meshCache_.end() && !it->second.data().indices.empty())
-    return sweepAvatar(sweep, it->second, world);
+      it != meshCache_.end() && !it->second->mesh.data().indices.empty())
+    return sweepAvatar(sweep, it->second->mesh, world);
 
   const auto bounds = localGeometryBounds(&geometry, geoProjection(), fontMetrics_, fontShaper_);
   if (!bounds.empty && !avatarMayReach(sweep, bounds.transformed(world))) return std::nullopt;
