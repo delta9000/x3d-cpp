@@ -41,6 +41,7 @@
 #ifdef X3D_CPP_BUILD_KTX2
 #include "../../io/ktx2/Ktx2Input.hpp"
 #endif
+#include "FilePath.hpp"
 #include "FromChars.hpp"
 #include "JsonLite.hpp"
 #include "RecursionLimits.hpp"
@@ -55,6 +56,8 @@
 #include <cstring>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -1804,24 +1807,45 @@ bool nestingBounded(std::span<const std::uint8_t> file) {
   return true;
 }
 
+// cgltf_default_file_read for a UTF-8 name; cgltf's own fopen reads the name
+// in the system code page on Windows. cgltf releases the copy with std::free.
+cgltf_result readFileCopy(const std::string &name, cgltf_size *size, void **data) {
+  std::ifstream in(utf8Path(name), std::ios::binary | std::ios::ate);
+  if (!in) return cgltf_result_file_not_found;
+  const std::streamoff length = in.tellg();
+  if (length < 0) return cgltf_result_io_error;
+  const std::size_t wanted = size && *size ? *size : static_cast<std::size_t>(length);
+  if (wanted > static_cast<std::size_t>(length)) return cgltf_result_io_error;
+  void *copy = std::malloc(std::max<std::size_t>(wanted, 1));
+  if (!copy) return cgltf_result_out_of_memory;
+  in.seekg(0);
+  if (!in.read(static_cast<char *>(copy), static_cast<std::streamsize>(wanted))) {
+    std::free(copy);
+    return cgltf_result_io_error;
+  }
+  if (size) *size = wanted;
+  *data = copy;
+  return cgltf_result_success;
+}
+
 cgltf_result readLocalFile(const cgltf_memory_options *memory, const cgltf_file_options *files,
                            const char *path, cgltf_size *size, void **data) {
   const auto &local = *static_cast<const LocalFiles *>(files->user_data);
   if (path == local.model) {
-    const auto result = cgltf_default_file_read(memory, files, path, size, data);
+    const auto result = readFileCopy(local.model, size, data);
     if (result != cgltf_result_success ||
         nestingBounded({static_cast<const std::uint8_t *>(*data), *size})) return result;
     cgltf_default_file_release(memory, files, *data);
     return cgltf_result_invalid_json;
   }
-  const auto sidecar = sidecarFile(path, local.root);
+  const auto sidecar = sidecarFile(utf8Path(path), local.root);
   if (!sidecar) return cgltf_result_file_not_found;
   // byteLength is a claim: check it before cgltf allocates that much.
   std::error_code ec;
-  const auto bytes = std::filesystem::file_size(*sidecar, ec);
+  const auto bytes = std::filesystem::file_size(utf8Path(*sidecar), ec);
   if (ec) return cgltf_result_io_error;
   if (size && *size > bytes) return cgltf_result_data_too_short;
-  return cgltf_default_file_read(memory, files, sidecar->c_str(), size, data);
+  return readFileCopy(*sidecar, size, data);
 }
 
 void releaseReaderFile(const cgltf_memory_options *, const cgltf_file_options *, void *data) {

@@ -179,7 +179,7 @@ SFRotation getRot(const X3DNode *n, const char *name) {
 constexpr std::uint32_t kGeoFrame = kKindGeoLocation | kKindGeoTransform | kKindEspduTransform;
 
 // The local matrix of a kGeoFrame node, with `scale` in place of its field.
-Mat4 geoMatrix(const X3DNode *n, std::uint32_t kind, const geo::GeoProjection &projection,
+Mat4 geoMatrix(const X3DNode *n, std::uint64_t kind, const geo::GeoProjection &projection,
                const SFVec3f &scale) {
   if (kind & kKindGeoLocation) {
     Mat4 frame;
@@ -219,7 +219,7 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
   localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
   if (n && typeid(*n) == typeid(x3d::nodes::Transform)) return fieldMatrix<x3d::nodes::Transform>(*n);
   if (n && typeid(*n) == typeid(x3d::nodes::HAnimJoint)) return fieldMatrix<x3d::nodes::HAnimJoint>(*n);
-  const std::uint32_t kind = nodeKind(n);
+  const auto kind = nodeKind(n);
   if (kind & kGeoFrame) return geoMatrix(n, kind, projection, getVec(n, "scale"));
   if (kind & kKindCollidable)
     // §37.3.1: translation and rotation place the collidable; no scale.
@@ -233,7 +233,7 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
 
 Mat4 TransformSystem::localRotation(const X3DNode *n, const geo::GeoProjection &projection) {
   const Mat4 rotation = Mat4::rotation(getRot(n, "rotation"));
-  const std::uint32_t kind = nodeKind(n);
+  const auto kind = nodeKind(n);
   if (!(kind & kGeoFrame)) return rotation;
   Mat4 frame = geoMatrix(n, kind, projection, {1, 1, 1});
   frame.m[12] = frame.m[13] = frame.m[14] = 0.0f;

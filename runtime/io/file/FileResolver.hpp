@@ -7,6 +7,7 @@
 #define X3D_RUNTIME_IO_FILE_FILE_RESOLVER_HPP
 
 #include "AssetResolver.hpp"
+#include "FilePath.hpp"
 #include "PathConfine.hpp"
 #include "../ReadFile.hpp"
 #include "X3DParse.hpp" // detail::activeConfineRoot()
@@ -49,9 +50,9 @@ inline extract::AssetResolver makeFileResolver(std::string baseDir = "",
 inline extract::AssetResolver makeFileDocumentResolver(std::string root,
                                                        std::uint64_t maxBytes = kMaxFileBytes) {
   return [root = std::move(root), maxBytes](const std::string &url, extract::AssetKind) {
-    const auto relative = std::filesystem::path(url).lexically_relative(root);
+    const auto relative = utf8Path(url).lexically_relative(utf8Path(root));
     if (relative.empty()) return extract::AssetResult::makeFailed();
-    return detail::readLocalAsset(relative.generic_string(), root, root, maxBytes);
+    return detail::readLocalAsset(genericPathText(relative), root, root, maxBytes);
   };
 }
 

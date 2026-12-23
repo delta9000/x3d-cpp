@@ -267,20 +267,21 @@ functions for unit tests.
 | Text converted from a script value to one MFString | `ScriptEngine::kMaxMFStringBytes` (constant) | 64 MiB | A `RangeError` in the script. Elements that share one string in the script are separate copies in the field |
 | Field values Scripts write, nodes they create, and DEF, IMPORT, EXPORT and `<meta>` names they add, over the whole scene | `ScriptSystem::setNativeMemoryLimit()` | 512 MiB | The write or creation throws a catchable error; an output field gets no event and the log names it |
 | Captured `print` log | `ResourceLimits::logBytes` | 1 MiB | Keeps the prefix; `logTruncated()` turns true |
-| Scene source text, cumulative | `ResourceLimits::sceneSourceBytes` | 16 MiB | Scene creation throws a catchable error |
-| Scene factory calls | `ResourceLimits::sceneCalls` | 4096 | Same; failed calls still count |
+| Scene source text, per tick | `ResourceLimits::sceneSourceBytes` | 16 MiB | Scene creation throws a catchable error |
+| Scene factory calls, per tick | `ResourceLimits::sceneCalls` | 4096 | Same; failed calls still count |
 | Retained created roots, PROTO instances included | `ResourceLimits::createdRoots` | 65536 | Same |
 | PROTO and EXTERNPROTO declarations a script has read | `ResourceLimits::heldDeclarations` | 4096 | The read throws a catchable error |
 
 A zero call budget, memory limit or total memory limit disables it. A zero resource limit is a
-zero quota. Resource limits are per `SaiContext`, never reset between callbacks
-or reloads, and are separate from heap limits; they do not account for parser
-expansion or route creation.
+zero quota. Resource limits are per `SaiContext` and survive reloads. Source text
+and factory calls start again at each tick; the others never reset. They are
+separate from heap limits and do not account for parser expansion or route
+creation.
 
 The native memory account charges a field for the last value a Script wrote to it, at
 its size in memory when over 256 bytes, and 1 KiB for each node of a created
-scene or instance. The charge ends when a smaller value replaces the value, when
-the node is destroyed, or, for created nodes, when the Script that made them
+scene or instance, plus the length of the text a scene was created from. The
+charge ends when a smaller value replaces the value, when the node is destroyed, or, for created nodes, when the Script that made them
 unloads. It covers Scripts of every engine, Java and the browser's own included. A write
 the host or a ROUTE makes is not charged.
 

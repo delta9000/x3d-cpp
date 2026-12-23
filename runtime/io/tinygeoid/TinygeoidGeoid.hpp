@@ -16,7 +16,14 @@
 #define X3D_RUNTIME_IO_TINYGEOID_GEOID_HPP
 
 #include "GeoBuiltinProjection.hpp"
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4146) // unary minus on an unsigned value, as intended
+#endif
 #include "vendor/tinygeoid.hpp"
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 #include <cmath>
 #include <exception>

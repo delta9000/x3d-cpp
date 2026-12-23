@@ -5,6 +5,7 @@
 #ifndef X3D_RUNTIME_IMPORT_SIDECARFILE_HPP
 #define X3D_RUNTIME_IMPORT_SIDECARFILE_HPP
 
+#include "FilePath.hpp"
 #include "X3DParse.hpp" // detail::activeConfineRoot()
 
 #include <filesystem>
@@ -19,22 +20,22 @@ namespace x3d::runtime::importer {
 inline std::string sidecarRoot(const std::string &modelPath) {
   const std::string &active = x3d::codec::detail::activeConfineRoot();
   if (!active.empty()) return active;
-  const std::string dir = std::filesystem::path(modelPath).parent_path().string();
+  const std::string dir = pathText(utf8Path(modelPath).parent_path());
   return dir.empty() ? "." : dir;
 }
 
 /// The canonical path of `file` when it is a regular file inside `root` after
-/// `..` and symbolic links.
+/// `..` and symbolic links, as UTF-8.
 inline std::optional<std::string> sidecarFile(const std::filesystem::path &file, const std::string &root) {
   namespace fs = std::filesystem;
   std::error_code ec;
-  const fs::path canonicalRoot = fs::canonical(root, ec);
+  const fs::path canonicalRoot = fs::canonical(utf8Path(root), ec);
   if (ec) return std::nullopt;
   const fs::path path = fs::canonical(file, ec);
   if (ec || !fs::is_regular_file(path, ec)) return std::nullopt;
   const fs::path rel = path.lexically_relative(canonicalRoot);
   if (rel.empty() || *rel.begin() == "..") return std::nullopt;
-  return path.string();
+  return pathText(path);
 }
 
 } // namespace x3d::runtime::importer

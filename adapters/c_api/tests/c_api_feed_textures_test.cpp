@@ -157,7 +157,7 @@ TEST_CASE("C feed: PointSet sprite flag and texture transform") {
         material{raw, x3d_material_free};
     x3d_material_data m{};
     REQUIRE(x3d_material_view(material.get(), &m, sizeof m) == X3D_OK);
-    CHECK(m.point_sprite == sprite);
+    CHECK((m.point_sprite != 0) == sprite);
 
     x3d_texture_data t{};
     REQUIRE(x3d_material_texture_at(material.get(), 0, &t, sizeof t) == X3D_OK);

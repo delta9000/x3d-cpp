@@ -119,7 +119,7 @@ TEST_CASE("instancing: every placement shares ONE MeshData allocation") {
 
   std::set<const MeshData *> distinctAllocations;
   std::set<const X3DNode *> distinctGeomNodes;
-  for (std::size_t i = 0; i < ex.itemCount(); ++i) {
+  for (RenderItemId i = 0; i < ex.itemCount(); ++i) {
     distinctAllocations.insert(ex.item(i).mesh.get());
     distinctGeomNodes.insert(ex.item(i).geometry.node);
   }
@@ -226,7 +226,7 @@ TEST_CASE("instancing: one texture URL decodes ONCE across N placements") {
   CHECK(resolverCalls == 1);
 
   std::set<const TexturePixels *> surfaces;
-  for (std::size_t i = 0; i < ex.itemCount(); ++i) {
+  for (RenderItemId i = 0; i < ex.itemCount(); ++i) {
     const auto &textures = ex.item(i).material.textures;
     REQUIRE_FALSE(textures.empty());
     REQUIRE(textures[0].resolvedPixels.ready());
@@ -305,7 +305,7 @@ TEST_CASE("instancing: geometry content change rebuilds once and RE-shares") {
   CHECK(d.updatedGeometry.size() == static_cast<std::size_t>(kInstances));
 
   std::set<const MeshData *> after;
-  for (std::size_t i = 0; i < ex.itemCount(); ++i)
+  for (RenderItemId i = 0; i < ex.itemCount(); ++i)
     after.insert(ex.item(i).mesh.get());
   // Still exactly one allocation across all placements...
   CHECK(after.size() == 1);

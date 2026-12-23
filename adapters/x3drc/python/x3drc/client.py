@@ -169,7 +169,9 @@ class WebSocketTransport:
             # Not epoll: it forgets a socket that close() closes, and never returns.
             with _Selector() as selector:
                 selector.register(self.sock, event)
-                selector.select()
+                # Look again each second: a close() from another thread does not
+                # always end the wait (macOS), and `call` then raises.
+                selector.select(1)
 
     def _send(self, data: bytes) -> None:
         if not self._tls:

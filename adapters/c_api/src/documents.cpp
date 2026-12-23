@@ -1,6 +1,7 @@
 #include "c_api_internal.hpp"
 
 #include "AssetDocumentResolvers.hpp"
+#include "FilePath.hpp"
 #include "ImportInlineResolver.hpp"
 #include "io/file/FileResolver.hpp"
 
@@ -146,11 +147,11 @@ std::string baseDirectory(const char *base_dir) {
   if (base_dir && *base_dir) {
     const std::string_view text(base_dir);
     if (text.find("://") != std::string_view::npos) return std::string(text);
-    auto absolute = std::filesystem::absolute(base_dir, ec);
-    return ec ? std::string(text) : absolute.string();
+    auto absolute = std::filesystem::absolute(runtime::utf8Path(base_dir), ec);
+    return ec ? std::string(text) : runtime::pathText(absolute);
   }
   auto cwd = std::filesystem::current_path(ec);
-  return ec ? std::string() : cwd.string();
+  return ec ? std::string() : runtime::pathText(cwd);
 }
 
 void checkLoad(const sdk::LoadResult &loaded) {
@@ -206,17 +207,17 @@ x3d_status x3d_doc_load_file(const char *path, const x3d_load_options *options, 
     auto &result = output(out);
     require(path && *path, X3D_ERR_ARGUMENT, "file path is empty");
     const auto settings = loadSettings(options);
-    const auto file = std::filesystem::absolute(path);
-    auto base = file.parent_path().string();
+    const auto file = std::filesystem::absolute(runtime::utf8Path(path));
+    auto base = runtime::pathText(file.parent_path());
     sdk::LoadResult loaded;
     if (settings.extensions) {
       // The extension declarations reach Inline documents only through the
       // asset loaders.
       auto loaders = documentLoaders(nullptr, nullptr, base, true,
                                      x3d::codec::InlineExternProtos::Wait);
-      loaded = sdk::loadFile(file.string(), "", settings.limits, loaders.proto, loaders.inlineScene);
+      loaded = sdk::loadFile(runtime::pathText(file), "", settings.limits, loaders.proto, loaders.inlineScene);
     } else {
-      loaded = sdk::loadFile(file.string(), "", settings.limits);
+      loaded = sdk::loadFile(runtime::pathText(file), "", settings.limits);
     }
     checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base)};

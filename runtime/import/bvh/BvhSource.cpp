@@ -1,6 +1,7 @@
 #include "BvhSource.hpp"
 
 #include "AssetImport.hpp"
+#include "FilePath.hpp"
 #include "FromChars.hpp"
 #include "RecursionLimits.hpp"
 
@@ -189,12 +190,12 @@ ImportScene BvhSource::load(const std::string &path) {
 ImportScene BvhSource::loadWithOptions(const std::string &path, const ImportOptions &options) {
   if (!std::isfinite(options.bvhMetresPerUnit) || options.bvhMetresPerUnit <= 0)
     throw std::runtime_error("BVH: bvhMetresPerUnit must be finite and positive");
-  const std::filesystem::path file(path);
+  const std::filesystem::path file = utf8Path(path);
   std::ifstream input(file);
   if (!input) throw std::runtime_error("BVH: cannot open '" + path + "'");
   ImportScene scene;
   ImportBvh &bvh = scene.bvh.emplace();
-  bvh.name = file.stem().string();
+  bvh.name = pathText(file.stem());
   Reader(input, options.bvhMetresPerUnit).read(bvh);
   return scene;
 }

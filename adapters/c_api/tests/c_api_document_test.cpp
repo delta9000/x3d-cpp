@@ -23,6 +23,57 @@ TEST_CASE("C API selects explicit and implicit 3D Tiles and reads picked feature
   CHECK(x3d_c_test_tiles() == 0);
 }
 
+TEST_CASE("C API file paths are UTF-8 on every platform") {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / u8"x3d_c_mod\u00e8le_\u65e5\u672c";
+  fs::remove_all(dir);
+  fs::create_directories(dir / "out");
+  std::ofstream(dir / u8"\u00e9t\u00e9.x3d") << "<X3D><Scene><Inline url='\"\xe6\xa3\xae.x3d\"'/></Scene></X3D>";
+  std::ofstream(dir / u8"\u68ee.x3d") << "<X3D><Scene><Shape><Box/></Shape></Scene></X3D>";
+  // One triangle whose buffer and texture are files beside it.
+  std::ofstream(dir / u8"\u68ee.gltf")
+      << R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+         R"("buffers":[{"uri":"donn%C3%A9es.bin","byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],)"
+         R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],)"
+         "\"images\":[{\"uri\":\"\xe6\xa3\xae.png\"}],"
+         R"("textures":[{"source":0}],"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],)"
+         R"("meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0}}]}]})";
+  const float points[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+  std::ofstream(dir / u8"donn\u00e9es.bin", std::ios::binary).write(reinterpret_cast<const char *>(points), sizeof points);
+  std::ofstream(dir / u8"\u68ee.png", std::ios::binary) << "\x89PNG\r\n\x1a\n";
+  const auto utf8 = [&](const char8_t *name) {
+    const std::u8string text = (dir / name).u8string();
+    return std::string(text.begin(), text.end());
+  };
+
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_file(utf8(u8"\u00e9t\u00e9.x3d").c_str(), nullptr, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+  x3d_render_changes frame{};
+  REQUIRE(x3d_delta_view(delta, &frame, sizeof frame) == X3D_OK);
+  CHECK(frame.added.count == 1);
+  x3d_delta_free(delta);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+
+  const std::string output = utf8(u8"out/\u68ee.x3d");
+  x3d_import_options options{};
+  options.struct_size = sizeof options;
+  options.output_path = output.c_str();
+  x3d_diagnostics *warnings = nullptr;
+  REQUIRE(x3d_doc_import_file(utf8(u8"\u68ee.gltf").c_str(), &options, &doc, &warnings) == X3D_OK);
+  size_t count = 1;
+  CHECK(x3d_diagnostics_count(warnings, &count) == X3D_OK);
+  CHECK(count == 0);
+  x3d_diagnostics_free(warnings);
+  x3d_doc_free(doc);
+  CHECK(fs::is_directory(dir / "out" / "assets"));
+  CHECK_FALSE(fs::is_empty(dir / "out" / "assets"));
+  fs::remove_all(dir);
+}
+
 TEST_CASE("Deferred C Inline loads retain the document directory and the enclosing tree") {
   namespace fs = std::filesystem;
   struct RestoreDirectory {

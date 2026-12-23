@@ -289,7 +289,7 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
 TEST_CASE("emit: relocating skin and rigid joint meshes preserves their original fog") {
   imp::ImportScene s;
   auto mesh = triangle(-1);
-  mesh.influences = {{{0, 1}}, {{0, 1}}, {{1, 1}}};
+  mesh.influences = {{{0, 1.f}}, {{0, 1.f}}, {{1, 1.f}}};
   s.meshes.push_back(mesh);
   s.nodes.resize(4);
   s.roots = {0, 3};
@@ -349,7 +349,7 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   auto mesh = triangle(-1);
   mesh.positions = {{0, 0, 100}, {100, 0, 100}, {0, 0, 200}};
   mesh.normals = {{0, -1, 0}, {0, -1, 0}, {0, -1, 0}};
-  mesh.influences = {{{0, 1}}, {{0, 1}}, {{0, 1}}};
+  mesh.influences = {{{0, 1.f}}, {{0, 1.f}}, {{0, 1.f}}};
   mesh.morphTargets = {{{{0, 0, 0}, {0, 0, 20}, {0, 0, 0}}, {}}};
   s.meshes.push_back(std::move(mesh));
   const std::vector<std::string> names = {

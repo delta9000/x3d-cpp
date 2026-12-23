@@ -1,6 +1,7 @@
 // Document-level authoring queries: profile and version fit, and model import.
 #include "c_api_internal.hpp"
 
+#include "FilePath.hpp"
 #include "x3d/import.hpp"
 
 #include <filesystem>
@@ -136,14 +137,14 @@ x3d_status x3d_doc_import_file(const char *path, const x3d_import_options *optio
         auto &result = output(out);
         require(path && *path, X3D_ERR_ARGUMENT, "file path is empty");
         const auto opts = importOptions(options);
-        require(std::ifstream(path, std::ios::binary).is_open(), X3D_ERR_IO,
+        require(std::ifstream(runtime::utf8Path(path), std::ios::binary).is_open(), X3D_ERR_IO,
                 "the model file cannot be opened");
         auto imported = sdk::importFile(path, opts);
         // Texture urls are relative to the output document's directory.
-        auto base = (opts.outputPath.empty()
-                         ? std::filesystem::current_path()
-                         : std::filesystem::absolute(opts.outputPath).parent_path())
-                        .string();
+        auto base = runtime::pathText(
+            opts.outputPath.empty()
+                ? std::filesystem::current_path()
+                : std::filesystem::absolute(runtime::utf8Path(opts.outputPath)).parent_path());
         finishImport(std::move(imported), std::move(base), &result, warnings);
       },
       X3D_ERR_PARSE);

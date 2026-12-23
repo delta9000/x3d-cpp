@@ -5,6 +5,7 @@
 #include "gltf/CgltfSource.hpp"
 #include "splats/SplatSource.hpp"
 #include "AssetDocumentResolvers.hpp"
+#include "FilePath.hpp"
 #include "InlineResolver.hpp"
 
 #include <filesystem>
@@ -30,7 +31,7 @@ int splatPriority(const std::string &path) {
   if (hasExtension(path, {".spz"})) return 100;
   if (!hasExtension(path, {".ply"})) return -1;
   std::vector<std::uint8_t> head(kSplatSniffBytes);
-  std::ifstream in(path, std::ios::binary);
+  std::ifstream in(utf8Path(path), std::ios::binary);
   in.read(reinterpret_cast<char *>(head.data()), static_cast<std::streamsize>(head.size()));
   head.resize(static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0)));
   return isSplatBytes(head) ? 110 : -1;
@@ -53,7 +54,7 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
   namespace fs = std::filesystem;
   ImportResult out;
   out.report.warnings = scene.warnings;
-  std::string docDir = opts.outputPath.empty() ? "." : fs::path(opts.outputPath).parent_path().string();
+  std::string docDir = opts.outputPath.empty() ? "." : pathText(utf8Path(opts.outputPath).parent_path());
   if (docDir.empty()) docDir = ".";
   TexturePlan plan;
   if (opts.textures) {
@@ -150,7 +151,7 @@ ImportResult importFile(const std::string &path, const ImportOptions &opts,
   }
   std::unique_ptr<ImportSource> source = b->make();
   ImportScene scene = source->loadWithOptions(path, opts);
-  ImportResult r = importScene(std::move(scene), std::filesystem::path(path).parent_path().string(), opts);
+  ImportResult r = importScene(std::move(scene), pathText(utf8Path(path).parent_path()), opts);
   r.report.backend = b->name;
   return r;
 }

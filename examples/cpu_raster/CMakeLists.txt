@@ -14,6 +14,7 @@ add_executable(x3d_cpu_raster
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/cpuraster/ImageWrite.cpp")
 target_link_libraries(x3d_cpu_raster PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import x3d_stb)
+x3d_utf8_executable(x3d_cpu_raster)
 if(TARGET x3d_curl)
     target_link_libraries(x3d_cpu_raster PRIVATE x3d_curl)
     target_compile_definitions(x3d_cpu_raster PRIVATE X3D_CPURASTER_CURL=1)
