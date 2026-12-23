@@ -491,7 +491,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
               const runtime::InlineResolver &inlineResolver,
               const std::string &confineRoot, const std::string &documentUrl = {},
               bool fetched = false) {
-  // Establish the  confinement root (ADR-0038) for the default resolvers
+  // Establish the confinement root (ADR-0038) for the default resolvers
   // on the outermost entry; nested re-parses inherit it. When reached via
   // parseFile the root is already set (so this is a no-op); a direct
   // parseDocument call from a tool handling a trusted content tree passes the

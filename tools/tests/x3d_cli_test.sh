@@ -1172,7 +1172,6 @@ if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/runtime/import/tests/fixtures/twobox.glb
     check "--no-textures writes no ImageTexture" "$?" "0"
 fi
 
-# Review-findings batch K: CLI hardening.
 # validate --json escapes control characters (here, in the file path).
 if [[ $POSIX == 1 ]]; then
 ctl_dir="$TD/ctl$(printf '\001')dir"

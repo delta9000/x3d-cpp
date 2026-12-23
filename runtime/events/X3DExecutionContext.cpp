@@ -472,14 +472,6 @@ const X3DNode *X3DExecutionContext::activeLayer() const {
   return layering::activeLayer(layerIndex().layerSet());
 }
 
-X3DNode *X3DExecutionContext::boundBindable(const std::string &category) const {
-  return state_->bindings_.bound(category);
-}
-
-X3DNode *X3DExecutionContext::boundBindable(const std::string &category, const X3DNode *layer) const {
-  return state_->bindings_.bound(category, layer);
-}
-
 X3DNode *X3DExecutionContext::boundViewpoint() const { return state_->bindings_.bound("Viewpoint"); }
 
 X3DNode *X3DExecutionContext::boundViewpoint(const X3DNode *layer) const {

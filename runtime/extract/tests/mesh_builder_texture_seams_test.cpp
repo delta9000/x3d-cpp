@@ -32,10 +32,7 @@
 //        T=1, +Z rim → T=0. Tilting it toward -Z shows the bottom with its +Z
 //        rim up: bottom cap +Z rim → T=1, -Z rim → T=0.
 //
-//   §13.3.1 Box: (not in scope for seam — verified separately in  and is
-//     already spec-exact; no change needed).
-//
-// Tests fail against the pre- code (seam placed at +Z) and pass after.
+//   §13.3.1 Box has no seam, so it is not covered here.
 #include "GeoFrame.hpp"
 #include "MeshBuilder.hpp"
 #include "x3d/nodes/X3DNode.hpp"

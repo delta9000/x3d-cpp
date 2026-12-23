@@ -81,6 +81,8 @@ pub struct Gpu {
     pub empty: Buffer,
     /// Material images by source, shared while any material holds one.
     pub(crate) images: crate::images::Images,
+    /// Mesh buffers by content, shared while any mesh holds one.
+    pub(crate) uploads: RefCell<crate::mesh::Uploads>,
     pub(crate) splats: RefCell<crate::splats::Cache>,
 }
 
@@ -323,6 +325,7 @@ impl Gpu {
             empty_depth,
             empty,
             images: Default::default(),
+            uploads: Default::default(),
             splats: Default::default(),
         })
     }

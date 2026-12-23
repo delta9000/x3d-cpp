@@ -1,5 +1,4 @@
-// mesh_builder_elevationgrid_winding_test.cpp — regression for the ElevationGrid
-// / GeoElevationGrid surface winding.
+// Surface winding of ElevationGrid and GeoElevationGrid.
 //
 // ISO/IEC 19775-1 §13.3.4: with the default ccw=TRUE the generated faces are
 // wound so the surface is front-facing (and its generated normal points) toward

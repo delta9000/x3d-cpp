@@ -6,7 +6,6 @@ normals, colours and texture coordinates (§11.2.3).
 
 from __future__ import annotations
 
-import math
 import random
 
 from . import x3dmath as xm

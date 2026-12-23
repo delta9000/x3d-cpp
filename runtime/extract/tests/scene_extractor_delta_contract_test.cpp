@@ -102,7 +102,7 @@ TEST_CASE("delta contract: second delta() with no tick returns EMPTY, not garbag
   CHECK(first.updatedTransform.size() == 1);
 
   // No tick() in between: nothing CAN have changed, so the answer is an
-  // empty delta. (Previously: assert in debug, bogus re-diff under NDEBUG.)
+  // empty delta.
   RenderDelta second = ex.delta();
   CHECK(second.updatedTransform.empty());
   CHECK(second.added.empty());
