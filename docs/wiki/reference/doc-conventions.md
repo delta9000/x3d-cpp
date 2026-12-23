@@ -55,7 +55,7 @@ When adding or revising a page:
 | READMEs under `examples/` and `adapters/` | What the directory is and one command | Short pointers into the tree |
 | READMEs under `examples/*/assets/` | Asset provenance, licensing and the recipe that regenerates the assets | Stay with the assets; how to run an example goes in `reference/examples/` |
 | `README.generator.md` | The PyPI package description for `x3d-cpp-gen` | Packaged metadata; keep self-contained |
-| `docs/conformance/` | The findings register, the profile table and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; `model.json`, `reference/nodes/`, `reference/errata.md` and `reference/spec-models/rules.md` are rendered by the wiki build and not committed |
+| `docs/conformance/` | The findings register, the profile table and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; `model.json`, `reference/nodes/`, `reference/conformance-status.md`, `reference/errata.md` and `reference/spec-models/rules.md` are rendered by the wiki build and not committed |
 | `CHANGELOG.md` | Release notes | Filled from `changelog.d/` at a release |
 | `changelog.d/` | One file per change with its [changelog entries](#changelog-entries) | |
 
@@ -77,7 +77,17 @@ the headings `### Added`, `### Changed`, `### Deprecated`, `### Removed`,
 ```
 
 `python3 scripts/changelog.py fold` moves the entries into the `[Unreleased]`
-section of `CHANGELOG.md` and deletes the files.
+section of `CHANGELOG.md`, above its `####` area headings, and deletes the files.
+Move each entry under its area afterwards.
+
+Write an entry for someone who uses the SDK, the tools or the C ABI:
+
+- Say what they can do now, must change, or no longer see go wrong, in one to
+  three lines. Reasons, measurements and test names belong in the pull request
+  and the reference page.
+- Use the names that exist after the change.
+- Leave out changes to tests, CI and internal structure.
+- When a later change replaces an entry that is not released yet, edit that entry.
 
 ## Frontmatter
 
@@ -102,7 +112,8 @@ related:                    # paths relative to this file; may be []
 | `updated` | The date the content changed, not the git date |
 | `related` | Pages a reader should also visit. Every entry also appears as an in-page link |
 
-Generated pages (`reference/nodes/`, `reference/errata.md` and
+Generated pages (`reference/nodes/`, `reference/conformance-status.md`,
+`reference/errata.md` and
 `reference/spec-models/rules.md`) carry no
 `updated` field; every wiki build renders them from their sources.
 

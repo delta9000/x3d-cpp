@@ -27,7 +27,7 @@ theme:
 plugins:
   - search
 
-# Renders the generated node reference and errata page before each build.
+# Renders the generated conformance pages before each build.
 hooks:
   - scripts/mkdocs_hooks.py
 
@@ -123,6 +123,7 @@ nav:
           - Script ECMAScript API: reference/script-api.md
       - X3D nodes:
           - Node reference: reference/nodes/index.md
+          - Conformance status: reference/conformance-status.md
           - Errata and deviations: reference/errata.md
       - X3DRC:
           - X3DRC 0.1 wire protocol: reference/x3drc.md

@@ -85,6 +85,7 @@ Using the SDK:
 | [API stability](reference/api-stability.md) | What 0.x releases promise |
 | [Script ECMAScript API](reference/script-api.md) | What code in a Script node can call |
 | [Node reference](reference/nodes/index.md) | Every X3D node's fields, defaults, findings and scene coverage. Rendered by the wiki build (`mise run docs`), not stored in the repository |
+| [Conformance status](reference/conformance-status.md) | Known gaps, deliberate departures from the standard and how much the tests reach. Rendered by the wiki build, not stored in the repository |
 | [Errata and deviations](reference/errata.md) | UOM corrections and where the runtime departs from the standard. Rendered by the wiki build, not stored in the repository |
 | [X3DRC 0.1 wire protocol](reference/x3drc.md) | Controlling a running scene from another process |
 | [x3drc-serve](reference/x3drc-serve.md) | The standalone X3DRC server's options, limits and exit codes |
@@ -108,9 +109,10 @@ Working on x3d-cpp:
 | [Documentation conventions](reference/doc-conventions.md) | Where pages go and how they are written |
 
 The [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml)
-owns conformance status; the [node reference](reference/nodes/index.md)
-shows it per component, node and field, and the [errata page](reference/errata.md)
-lists UOM corrections and deliberate deviations. The wiki build renders both
+owns conformance status. The [status page](reference/conformance-status.md)
+sums it up, the [node reference](reference/nodes/index.md) shows it per
+component, node and field, and the [errata page](reference/errata.md)
+lists UOM corrections and deliberate deviations. The wiki build renders them
 from the register and the UOM: they are on the
 [published wiki](https://delta9000.github.io/x3d-cpp/reference/nodes/), not in
 the repository. `mise run docs` serves them locally, and

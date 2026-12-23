@@ -3,8 +3,9 @@
 A C++20 headless X3D runtime SDK. Parse XML, ClassicVRML, VRML97, or JSON,
 advance scene behavior, and extract meshes, materials, lights, and cameras for
 an application renderer. The node bindings are generated from the X3D 4.1
-Unified Object Model. Behavioral conformance is tracked in the
-[findings register](docs/conformance/findings.yaml).
+Unified Object Model. The
+[conformance status](https://delta9000.github.io/x3d-cpp/reference/conformance-status/)
+page lists the known gaps and what the tests reach.
 
 The [documentation](https://delta9000.github.io/x3d-cpp/) is one tree of
 tutorials, how-to guides, reference and explanation, published from

@@ -174,7 +174,7 @@ declarations or friends.
 - `scripts/conformance_view.py check` validates records and renders every
   generated file in memory.
 - It rejects schema errors and unknown node/interface references.
-- The generated view (`model.json`, the node reference, the errata page, the
+- The generated view (`model.json`, the node reference, the status page, the errata page, the
   spec model rules) is not
   committed; the wiki build renders it (`scripts/mkdocs_hooks.py`).
 - It does not execute normative behavior.
