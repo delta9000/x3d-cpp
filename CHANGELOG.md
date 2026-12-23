@@ -114,6 +114,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   environment holds, and a Material keeps irradiance above 1.
 - An entity that a DISEntityManager creates has the acceleration and
   articulation parameters of its first Entity State PDU at once.
+- Dampers of large values, or with tolerance 0, reach their destination and
+  end. Before, a damper at Earth radius stopped 13 m short and stayed active.
+- Followers run on a host clock below zero. A damper destination sent before the
+  first tick no longer jumps on an epoch clock.
+- CoordinateChaser and TexCoordChaser2D move points that a longer destination
+  adds from the old last point, not from 0.
+- Raising a TimeSensor's `cycleInterval` after very many short cycles no longer
+  makes `fraction_changed` coarse.
+- Linear interpolators send exactly `keyValue[i]` at `key[i]`. With fewer
+  keyValues than keys, interpolators no longer send zeros or an empty array.
 - A moving classic `Sound` shifts in pitch when the active `ListenerPointSource`
   has `dopplerEnabled`. Only `SpatialSound` did before.
 - `x3d validate` reports a `Contour2D` whose segments do not join or close, which
@@ -122,6 +132,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - The browser viewer opens `world.x3d#Name` at the viewpoint with that DEF.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
+- `Tileset::tick` called from one of the tileset's own resolvers throws
+  `std::logic_error`. The nested tick freed the tile being fetched. The C ABI
+  already refused it.
+- The MP2 decoder for movie sound (`makePlMpegMovieAudioDecoder`) refuses a
+  track of more than 1 GiB of PCM. It had no limit.
+- USD import opens the model's path as written. Shell variables in it were
+  expanded, and a path over 2048 bytes was cut short.
+- `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
+  `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

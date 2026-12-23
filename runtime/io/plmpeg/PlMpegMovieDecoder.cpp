@@ -144,8 +144,8 @@ VideoFrame toBottomLeftRgba(plm_frame_t *frame) {
 
 } // namespace
 
-AudioDecoder makePlMpegMovieAudioDecoder() {
-  return [](const std::vector<std::uint8_t> &bytes) -> DecodedAudio {
+AudioDecoder makePlMpegMovieAudioDecoder(std::size_t maxSamples) {
+  return [maxSamples](const std::vector<std::uint8_t> &bytes) -> DecodedAudio {
     if (bytes.empty()) return {};
     auto *copy = static_cast<std::uint8_t *>(std::malloc(bytes.size()));
     if (!copy) return {};
@@ -157,6 +157,7 @@ AudioDecoder makePlMpegMovieAudioDecoder() {
     DecodedAudio out;
     while (plm_samples_t *frame = plm_decode_audio(plm.get())) {
       if (out.sampleRate <= 0.0f) out.sampleRate = static_cast<float>(plm_get_samplerate(plm.get()));
+      if (frame->count > maxSamples - out.samples.size()) return {};
       for (unsigned i = 0; i < frame->count; ++i)
         out.samples.push_back(0.5f * (frame->interleaved[2 * i] + frame->interleaved[2 * i + 1]));
     }

@@ -66,7 +66,8 @@ protected:
     // Effective start of the current activation, shifted by paused spans for
     // elapsedTime. cycleBase tracks the fraction separately.
     double timeBase = 0.0;
-    double cycleBase = 0.0;
+    double cycleBase = 0.0; // the start of cycle `baseCycle`
+    std::int64_t baseCycle = 0;
     double cycleInterval = 1.0;
     double lastCycleTick = 0.0;
     double pausedAt = 0.0;
