@@ -82,7 +82,8 @@ sequenceDiagram
 The host implements `org.web3d.x3d.sai` with the names and signatures of the Xj3D javadoc of that
 package. `X3DFieldTypes` uses Xj3D's numbers, so classes compiled against Xj3D (which inline the
 constants) see the same values; SFVec4f/4d, MFVec4f/4d and the matrix types, which Xj3D lacks, are
-numbered from 33.
+numbered from 33. The `x3drc_java_docs` build target writes the Javadoc of the package to
+`build/x3drc-javadoc/`.
 
 | Area | Provided |
 |---|---|
@@ -92,7 +93,7 @@ numbered from 33.
 | Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself, the same object wherever the scene names it |
 | Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getBrowserProperties` |
 | Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state, `updateProtoDeclaration`, `removeProtoDeclaration` and their EXTERNPROTO forms), `createProto`, `createInstance`, `loadNow` |
-| Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
+| Exceptions | All unchecked, under `X3DException`: `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
 
 Changes to the scene's tables (named nodes, imports, exports, metadata, root nodes) and writes to
 other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
@@ -198,7 +199,7 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 
 | Failure | Result |
 |---|---|
-| The program throws | Error response; logged; the Script keeps getting events |
+| The program throws | Error response; logged with the Script's DEF name, and from Java with the source lines in the Script's own code and up to five exceptions of the cause chain; the Script keeps getting events |
 | No reply within `callBudget()` (default 2 s) | That call fails and the cascade goes on. The host is busy: calls fail at once (the event is dropped, counted in `stats().dropped`) until its late reply arrives and is discarded. |
 | Busy for longer than `hangLimit` (default 10 s) | Killed, then restarted. With `hangLimit` 0 a call that overruns kills its host at once (its event is dropped) and the Script restarts at the next timestamp; the browser and C ABI hosts work this way. |
 | The host exits or crashes | Logged with the exit status. Restarted at the next timestamp, not inside the cascade it died in. |
@@ -231,19 +232,21 @@ ScriptNodeElements gave 0 differing cases of 1,000 each, as on Duktape. The brow
 
 ### Java
 
-`x3drc_script_host_test` (21 cases, ctest label `java`) runs a real JVM per world. It is built only
+`x3drc_script_host_test` (23 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
 error.
 
 `x3drc_java_hosts` (label `java`) runs `x3d sim` and `x3drc-serve` on a scene whose Script lists
 `Bump.class` before an ECMAScript fallback: with `--java` the Java class runs, without it, or with
-no `java` on `PATH`, the fallback does, and `--java-classpath` serves a `java:` entry. The
-GitHub `cpp` job runs both with the runner's JDK 17; `mise run build-java` runs them locally.
+no `java` on `PATH`, the fallback does, and `--java-classpath` serves a `java:` entry. It also runs
+the example in `examples/java_script/`. `x3drc_java_docs` (label `java`) runs `javadoc` with every
+check on, so a public member of `org.web3d.x3d.sai` without a complete comment fails it. The
+GitHub `cpp` job runs all three with the runner's JDK 17; `mise run build-java` runs them locally.
 
 | Test | Shows |
 |---|---|
 | Chain | `Source → Adder (JVM) → Doubler (JVM) → Sink` settles in one `tick(1.5)`, with mustEvaluate FALSE (deferred flush) and TRUE (invoked during ROUTE processing): Sink holds `((1+1), 2, 3) × 2`, both Scripts saw `time = 1.5`, and Adder's `eventsProcessed` output landed in the same tick. |
-| Nested calls | Both mustEvaluate modes. A handler reads `Probe.translation` and sees the value written earlier in the same cascade. With directOutput FALSE its write to another node and `addRoute` throw `InvalidWritableFieldException` and a missing node `InvalidFieldException`; with TRUE the write lands and the new ROUTE carries the next tick's event. Setting its own `directOutput` is refused either way. `println` reaches the Script's log. |
+| Nested calls | Both mustEvaluate modes. A handler reads `Probe.translation` and sees the value written earlier in the same cascade. With directOutput FALSE its write to another node and `addRoute` throw `InvalidWritableFieldException` and a missing node `InvalidNodeException`; with TRUE the write lands and the new ROUTE carries the next tick's event. Setting its own `directOutput` is refused either way. `println` reaches the Script's log. |
 | Outputs | Two writes to one output deliver one event with the last value; a NaN output is refused with a log line and the JVM, and another Script on it, carry on. |
 | Unsent outputs, stdin, identity | An output never sent reads as its type's default; a bad MF index throws `ArrayIndexOutOfBoundsException`; `System.in` is at its end and the wire goes on; an SFNode holding the Script equals the Script. |
 | Class loading | `pkg/Spinner.class`, which the host's classpath lacks, loads through the resolver, and its helper `util.Vec` and inner class arrive by `sai.loadClass`. `java:pkg.Spinner` does not load. A class that is not a Script is refused before its static initializer (which would halt the JVM) runs. |
