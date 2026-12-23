@@ -292,6 +292,7 @@ Read these after a tick.
 |---|---|
 | `worldTransform(node)` | The world matrix. A node that is not a Transform has its nearest Transform ancestor's. A shared (USE) node has the one of its first placement |
 | `worldTransformAny(node)` | The same, computed from the current fields instead of the last tick's |
+| `worldRotationAny(node)` | The rotations alone along that path, as a background takes them (§24.2.1) |
 | `worldTransformUnder(parent, node)` | The world matrix of a shared Transform below one parent |
 | `localBounds(node)`, `worldBounds(node)` | Bounding boxes in the node's own frame and in world space |
 | `boundViewpoint()`, `boundNavigationInfo()`, `boundBackground()`, `boundFog()` | The bound nodes of the navigation layer, or null. Pass a layer node for another layer |

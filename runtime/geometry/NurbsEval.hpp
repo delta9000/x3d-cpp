@@ -151,6 +151,60 @@ bool validSurfaceDomain(const SurfaceDef& s);
 
 SurfaceSample sampleSurface(const SurfaceDef& s, double u, double v);
 
+struct HomogeneousPoint {
+  double x = 0, y = 0, z = 0, w = 0;
+};
+
+// Samples a prepared surface at many points of one grid. At a fixed parameter
+// on one axis the control net reduces to the control points of a curve, so
+// samples that share that parameter blend `order` points instead of
+// uOrder * vOrder. Samples may come in any order; following the grid is fast.
+class SurfaceSampler {
+public:
+  enum class Fixed { U, V };
+
+  // `s` must outlive the sampler. `cells` is the grid's segment count along
+  // the axis that is not fixed, whose bases are kept.
+  SurfaceSampler(const SurfaceDef &s, Fixed axis, int cells);
+
+  // The surface at fractions [0, 1] of the domain, as sampleSurface gives it.
+  SurfaceSample operator()(double u, double v);
+
+private:
+  struct Axis {
+    int dim, order;
+    std::size_t stride;
+    const std::vector<double> *knot;
+    double lo, hi;
+  };
+  struct Basis {
+    double t = std::numeric_limits<double>::quiet_NaN();
+    int first = 0; // the first control point it blends
+  };
+  // A surface curve at a fixed parameter, with its cross derivative.
+  // Its control points are computed when a sample first needs them.
+  struct Isocurve {
+    Basis basis;
+    std::vector<double> values;
+    std::vector<int> tags;
+    std::vector<HomogeneousPoint> points, derivatives;
+  };
+
+  static void evaluate(const Axis &axis, double t, Basis &basis, double *values);
+  Isocurve &isocurve(double t);
+  std::size_t control(Isocurve &curve, int index) const;
+
+  const SurfaceDef &surface_;
+  bool uFixed_;
+  Axis fixed_, running_;
+  int cells_;
+  std::vector<Basis> bases_;
+  std::vector<double> baseValues_;
+  // Triangulated trims alternate between the two sides of a strip.
+  Isocurve curves_[2];
+  int recent_ = 0;
+};
+
 // `at` maps the prepared curve's domain [knot[order-1], knot[n]] to the
 // parameter to evaluate.
 template <typename At>

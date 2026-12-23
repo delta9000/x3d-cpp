@@ -389,7 +389,7 @@ The gate also compares off-axis renders with the CPU using
 `examples/web/webgpu/off_axis.py`. The comparison writes JSON and scene images under `build-wgpu/pixels/`.
 `X3D_WGPU_OUT` overrides that directory.
 
-The 30 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
+The 37 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
 The report counts mismatches against each model’s predicted colours with
 the spec oracle’s 1.02-step tolerance. It separately counts exact RGB
 differences against `x3d_cpu_raster` at the checked pixels and across the
@@ -477,7 +477,8 @@ the 23 models in the gate then. All of them matched the CPU at every one of the 
 at both settings. The complete images contain 18,841,600 pixels per setting.
 Of those, 48 differed across 35 images at 1× and 59 across 45 images at 4×.
 All these differences are outside the model checks. `ProjectedIntensity` was
-measured on 2026-12-23 with Mesa 25.2.8 and is not in these totals.
+measured on 2026-12-23 with Mesa 25.2.8 and is not in these totals, nor are
+the seven volume models after it.
 
 The table gives the number of differing pixels in the complete images and
 the number of affected images in parentheses. A checked pixel is one for
@@ -508,7 +509,19 @@ which the model supplies a colour.
 | `IsoContour` | 600 | 0 (0) | 0 (0) | — |
 | `VolumeNormals` | 600 | 0 (0) | 0 (0) | — |
 | `ProjectedIntensity` | 400 | 0 (0) | 0 (0) | — |
+| `EdgeAndSilhouette` | 400 | 0 (0) | 0 (0) | — |
+| `BlendedVolumes` | 400 | 0 (0) | 0 (0) | — |
+| `WeightTables` | 400 | 0 (0) | 0 (0) | — |
+| `BoundaryOpacity` | 400 | 0 (0) | 0 (0) | — |
+| `ComposedStyles` | 400 | 0 (0) | 0 (0) | — |
+| `IsoContours` | 400 | 0 (0) | 0 (0) | — |
+| `ShadedVoxel` | 400 | 0 (0) | 0 (0) | — |
 | `GaussianSplats` | 6,000 | 0 (0) | 0 (0) | — |
+
+`BackgroundPanorama` runs in the browser gate only: the native check wants the
+CPU's byte at every checked pixel, and a gradient that ends near a half step
+rounds either way. In 200 images it had no mismatch with the model and 53 such
+pixels of 5,037.
 
 The equation check found zero mismatches at 1×. At 4× the
 `LayoutRectangles` equation missed 65 of 15,984 checked pixels. All 65

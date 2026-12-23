@@ -114,6 +114,7 @@ or return C++ types and stay in the C++ SDK
 | `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |
 | `SessionOptions::disNetwork` and `disOptions` | DIS nodes stay standalone; the feed carries their PDU visuals |
 | `SessionOptions::hostCapabilities` | `x3d_doc_profile_shortfalls` before `x3d_session_create` |
+| `ScriptSystem::setNativeMemoryLimit` | The [default cap](../subsystems/system-script.md#limits), 512 MiB, on what Scripts make the host hold |
 | `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |
 | `SoundSystem::setListener`, `setMovieAudioDecoder`, `setAudioInputOpener` and `setAudioOutputSink` | The scene's listener; movies are silent; the host plays what [`x3d_session_render_audio`](services.md#audio) returns |
 | X3DRC server limits, audit trail, remote binding and stdio (`x3drc::ServerOptions`, `WebSocketOptions`) | [`x3d_session_x3drc_listen`](sessions.md#x3drc) uses the default limits on a loopback port. The installed `x3drc-serve` has options for them |

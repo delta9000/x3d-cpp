@@ -213,8 +213,10 @@ bool isNurbsSetMember(const X3DNode &geom) {
 // The surface at (u,v), with the normal its neighbourhood approaches where the
 // point itself has none: a pole, where a row of the control net collapses, or
 // a corner whose two edges run in line.
-nurbs::SurfaceSample sampleWithNormal(const nurbs::SurfaceDef &s, double u, double v) {
-  auto sample = nurbs::detail::sampleSurface(s, u, v);
+nurbs::SurfaceSample sampleWithNormal(const nurbs::SurfaceDef &s,
+                                      nurbs::detail::SurfaceSampler &sampler,
+                                      double u, double v) {
+  auto sample = sampler(u, v);
   const auto absent = [&] { return sample.n == SFVec3f{}; };
   if (!absent()) return sample;
   constexpr double kStep = 1e-3;
@@ -303,6 +305,8 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
   triangulation::Triangulation domainMesh;
   if (loops.empty()) {
     const auto stride = static_cast<std::uint32_t>(uSeg + 1);
+    domainMesh.vertices.reserve(std::size_t(stride) * (vSeg + 1));
+    domainMesh.indices.reserve(std::size_t(uSeg) * vSeg * 6);
     for (int j = 0; j <= vSeg; ++j)
       for (int i = 0; i <= uSeg; ++i)
         domainMesh.vertices.push_back({double(i) / uSeg, double(j) / vSeg});
@@ -319,12 +323,20 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
         triangulation::triangulate(domain, loops, !hasOuter, uSeg, vSeg);
   }
 
+  // The grid runs along rows of constant v, the trimmed mesh along strips
+  // between cuts of constant u.
+  using Sampler = nurbs::detail::SurfaceSampler;
+  const auto sampler = [&](const nurbs::SurfaceDef &surface) {
+    return loops.empty() ? Sampler(surface, Sampler::Fixed::V, uSeg)
+                         : Sampler(surface, Sampler::Fixed::U, vSeg);
+  };
+  auto patchSampler = sampler(s);
   std::vector<nurbs::SurfaceSample> samples;
   samples.reserve(domainMesh.vertices.size());
   for (auto &uv : domainMesh.vertices) {
     uv.x = std::clamp(uv.x, 0.0, 1.0);
     uv.y = std::clamp(uv.y, 0.0, 1.0);
-    samples.push_back(sampleWithNormal(s, uv.x, uv.y));
+    samples.push_back(sampleWithNormal(s, patchSampler, uv.x, uv.y));
   }
 
   std::vector<std::uint32_t> sources;
@@ -353,6 +365,9 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
       }
     }
   }
+  mesh.positions.reserve(sources.size());
+  mesh.normals.reserve(sources.size());
+  mesh.texcoords.reserve(sources.size());
   for (auto index : sources) {
     mesh.positions.push_back(samples[index].p);
     mesh.normals.push_back(samples[index].n);
@@ -365,10 +380,11 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
       set = mesh.texcoords;
       continue;
     }
+    auto textureSampler = sampler(*texture);
     std::vector<SFVec2f> uvSamples;
     uvSamples.reserve(samples.size());
     for (auto [u, v] : domainMesh.vertices) {
-      const auto p = nurbs::detail::sampleSurface(*texture, u, v).p;
+      const auto p = textureSampler(u, v).p;
       uvSamples.push_back({p.x, p.y});
     }
     set.reserve(sources.size());
@@ -423,6 +439,10 @@ void emitSwungSurface(MeshData &m, const std::vector<SFVec2f> &profile,
                                               float(n.z * scale)};
       }
     }
+  const auto corners = std::size_t(rows - 1) * (cols - 1) * 6;
+  m.positions.reserve(corners);
+  m.normals.reserve(corners);
+  m.texcoords.reserve(corners);
   auto push = [&](int r, int c) {
     m.positions.push_back(at(r, c));
     m.normals.push_back(normals[(std::size_t)r * cols + c]);

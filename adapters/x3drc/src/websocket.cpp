@@ -191,6 +191,13 @@ std::string closeFrame(int code, const std::string &reason) {
 /// the channel's own byte budget sees a slow reader.
 constexpr std::size_t kWriteWindow = 256u << 10;
 
+/// The longest HTTP upgrade request, its blank line included.
+constexpr std::size_t kMaxRequestBytes = 16384;
+
+/// How long the listener leaves new connections in the backlog after accept()
+/// ran out of descriptors or memory.
+constexpr auto kAcceptPause = std::chrono::milliseconds(100);
+
 struct Conn {
   int fd = -1;
   enum class State { Handshake, Open, Closing } state = State::Handshake;
@@ -206,6 +213,7 @@ struct Conn {
   bool fragmented = false;
   bool closeAfterWrite = false;
   bool lingering = false; ///< everything is sent; waiting for the peer to close
+  bool drop = false; ///< gave its place to a newer connection
   std::string peer;
 };
 
@@ -250,6 +258,7 @@ struct WebSocketListener::Impl {
   std::atomic<bool> stop{false};
   std::list<Conn> conns;
   std::thread thread;
+  Clock::time_point acceptAfter{}; ///< IO thread: accept() failed; try again then
 
   Impl(Server &s, Policy p, WebSocketOptions o) : server(s), policy(std::move(p)), options(std::move(o)) {
     if (!options.allowRemote && !isLoopback(options.host))
@@ -316,7 +325,7 @@ struct WebSocketListener::Impl {
     std::vector<pollfd> fds;
     while (!stop) {
       fds.clear();
-      fds.push_back({listenFd, POLLIN, 0});
+      fds.push_back({listenFd, short(Clock::now() < acceptAfter ? 0 : POLLIN), 0});
       fds.push_back({wakePipe->read, POLLIN, 0});
       for (auto &c : conns) {
         pump(c);
@@ -332,8 +341,8 @@ struct WebSocketListener::Impl {
       std::size_t i = 2;
       for (auto it = conns.begin(); it != conns.end(); ++i) {
         Conn &c = *it;
-        bool drop = false;
-        if (i < fds.size() && fds[i].fd == c.fd) {
+        bool drop = c.drop;
+        if (!drop && i < fds.size() && fds[i].fd == c.fd) {
           if (fds[i].revents & (POLLERR | POLLNVAL)) drop = true;
           if (!drop && (fds[i].revents & (POLLIN | POLLHUP))) drop = !readFrom(c);
           if (!drop && (fds[i].revents & POLLOUT)) drop = !writeTo(c);
@@ -358,18 +367,20 @@ struct WebSocketListener::Impl {
       sockaddr_storage addr{};
       socklen_t len = sizeof addr;
       int fd = acceptNonBlocking(listenFd, reinterpret_cast<sockaddr *>(&addr), &len);
-      if (fd < 0) return;
-      // Accept and drop past the pending-upgrade cap: left in the backlog, the
-      // connection would keep the listening socket readable.
-      const auto pending = std::count_if(conns.begin(), conns.end(), [](const Conn &k) {
-        return k.state == Conn::State::Handshake;
-      });
-      if (static_cast<std::size_t>(pending) >= options.maxPendingHandshakes) {
-        ::close(fd);
-        continue;
+      if (fd < 0) {
+        // Out of descriptors or memory, the connection stays in the backlog and
+        // the listening socket stays readable: polling it now would spin.
+        if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM)
+          acceptAfter = Clock::now() + kAcceptPause;
+        return;
       }
+      // Past a cap the oldest gives way, so connections that sit in the upgrade,
+      // or never finish closing, do not keep new ones out.
+      makeRoom(Conn::State::Handshake, options.maxPendingHandshakes);
+      makeRoom(Conn::State::Closing, 2 * options.maxPendingHandshakes);
       int one = 1;
       ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+      keepAlive(fd);
       // Bound what the kernel holds for a slow reader, so the channel's
       // outgoing budget (not an autotuned socket buffer) absorbs it.
       int sndbuf = static_cast<int>(kWriteWindow);
@@ -384,6 +395,38 @@ struct WebSocketListener::Impl {
       c.peer = std::string("ws:") + host;
       conns.push_back(std::move(c));
     }
+  }
+
+  /// Drop the oldest connections in `state` until fewer than `cap` remain. The
+  /// IO loop closes them: it pairs `conns` with the polled descriptors by position.
+  void makeRoom(Conn::State state, std::size_t cap) {
+    std::size_t held = 0;
+    for (const auto &c : conns) held += c.state == state && !c.drop;
+    for (auto &c : conns) {
+      if (held < std::max<std::size_t>(cap, 1)) return;
+      if (c.state != state || c.drop) continue;
+      c.drop = true;
+      --held;
+    }
+  }
+
+  /// Have the kernel probe a quiet peer, so one that vanished without closing
+  /// gives its session slot back after about two minutes.
+  static void keepAlive(int fd) {
+    const int on = 1;
+    ::setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
+    [[maybe_unused]] const int idle = 60, interval = 15, probes = 4;
+#if defined(TCP_KEEPIDLE)
+    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof idle);
+#elif defined(TCP_KEEPALIVE)
+    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE, &idle, sizeof idle);
+#endif
+#ifdef TCP_KEEPINTVL
+    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof interval);
+#endif
+#ifdef TCP_KEEPCNT
+    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof probes);
+#endif
   }
 
   /// Move queued channel messages into the write buffer; start the close
@@ -452,10 +495,11 @@ struct WebSocketListener::Impl {
 
   bool handshake(Conn &c) {
     const auto end = c.in.find("\r\n\r\n");
-    if (end == std::string::npos) {
-      if (c.in.size() > 16384) refuse(c, 431, "Request Header Fields Too Large", "headers too large");
+    if (std::min(end, c.in.size()) > kMaxRequestBytes) {
+      refuse(c, 431, "Request Header Fields Too Large", "headers too large");
       return true;
     }
+    if (end == std::string::npos) return true;
     const std::string head = c.in.substr(0, end);
     c.in.erase(0, end + 4);
     std::vector<std::string> lines;
@@ -538,6 +582,7 @@ struct WebSocketListener::Impl {
       const auto role = lower(auth.substr(0, 7)) == "bearer " ? policy.roleOf(trim(auth.substr(7)))
                                                               : std::nullopt;
       if (!role) {
+        server.refusedLogin(c.peer);
         refuse(c, 401, "Unauthorized", "the server's policy has no such bearer token");
         return true;
       }
@@ -567,9 +612,19 @@ struct WebSocketListener::Impl {
 
   /// Parse complete frames from the input buffer.
   bool frames(Conn &c) {
+    // Dropping the parsed bytes once, not frame by frame, keeps a buffer full
+    // of tiny frames linear.
+    std::size_t parsed = 0;
+    const bool keep = parseFrames(c, parsed);
+    c.in.erase(0, std::min(parsed, c.in.size())); // a protocol close emptied it
+    return keep;
+  }
+
+  bool parseFrames(Conn &c, std::size_t &parsed) {
     while (c.state == Conn::State::Open) {
-      if (c.in.size() < 2) return true;
-      const auto b0 = std::uint8_t(c.in[0]), b1 = std::uint8_t(c.in[1]);
+      const std::string_view in = std::string_view(c.in).substr(parsed);
+      if (in.size() < 2) return true;
+      const auto b0 = std::uint8_t(in[0]), b1 = std::uint8_t(in[1]);
       const bool fin = b0 & 0x80;
       const std::uint8_t opcode = b0 & 0x0F;
       if (b0 & 0x70) {
@@ -583,13 +638,13 @@ struct WebSocketListener::Impl {
       std::uint64_t len = b1 & 0x7F;
       std::size_t pos = 2;
       if (len == 126) {
-        if (c.in.size() < 4) return true;
-        len = (std::uint64_t(std::uint8_t(c.in[2])) << 8) | std::uint8_t(c.in[3]);
+        if (in.size() < 4) return true;
+        len = (std::uint64_t(std::uint8_t(in[2])) << 8) | std::uint8_t(in[3]);
         pos = 4;
       } else if (len == 127) {
-        if (c.in.size() < 10) return true;
+        if (in.size() < 10) return true;
         len = 0;
-        for (int i = 0; i < 8; ++i) len = (len << 8) | std::uint8_t(c.in[2 + i]);
+        for (int i = 0; i < 8; ++i) len = (len << 8) | std::uint8_t(in[2 + i]);
         pos = 10;
         if (len >> 63) { // RFC 6455 §5.2: the most significant bit must be 0
           protocolClose(c, 1002, "frame length out of range");
@@ -607,11 +662,11 @@ struct WebSocketListener::Impl {
         protocolClose(c, 1009, "message too big");
         return true;
       }
-      if (c.in.size() < pos + 4 + len) return true;
-      const std::uint8_t *mask = reinterpret_cast<const std::uint8_t *>(c.in.data() + pos);
-      std::string payload = c.in.substr(pos + 4, len);
+      if (in.size() < pos + 4 + len) return true;
+      const std::uint8_t *mask = reinterpret_cast<const std::uint8_t *>(in.data() + pos);
+      std::string payload(in.substr(pos + 4, len));
       for (std::size_t i = 0; i < payload.size(); ++i) payload[i] = static_cast<char>(payload[i] ^ mask[i % 4]);
-      c.in.erase(0, pos + 4 + len);
+      parsed += pos + 4 + len;
       switch (opcode) {
       case 0x0: // continuation
         if (!c.fragmented) {

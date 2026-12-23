@@ -316,3 +316,44 @@ TEST_CASE("nurbs_positive_weights_preserve_euclidean_geometry_under_uniform_"
   REQUIRE(points.size() == 3);
   CHECK(points[1] == SFVec3f{0.5f, 0, 0});
 }
+
+TEST_CASE("nurbs_surface_sampler_matches_single_samples_in_any_order") {
+  using nurbs::detail::SurfaceSampler;
+  // More columns than the sampler keeps, so that kept points are replaced.
+  nurbs::SurfaceDef s;
+  s.uDim = 1100;
+  s.vDim = 7;
+  s.uOrder = 4;
+  s.vOrder = 3;
+  for (int j = 0; j < s.vDim; ++j)
+    for (int i = 0; i < s.uDim; ++i) {
+      s.cp.push_back({float(i), float((i * 7 + j * 5) % 11), float(j * 100)});
+      s.w.push_back(1 + (i + j) % 3);
+    }
+  for (const auto mode : {nurbs::NurbsWeightMode::Euclidean,
+                          nurbs::NurbsWeightMode::Premultiplied}) {
+    s.weightMode = mode;
+    const auto prepared = nurbs::detail::prepareSurface(s);
+    REQUIRE(nurbs::detail::validSurfaceDomain(prepared));
+    for (const auto fixed : {SurfaceSampler::Fixed::U, SurfaceSampler::Fixed::V}) {
+      SurfaceSampler sampler(prepared, fixed, 8);
+      const auto matches = [&](double u, double v) {
+        const auto expected = nurbs::detail::sampleSurface(prepared, u, v);
+        const auto got = sampler(u, v);
+        return std::abs(got.p.x - expected.p.x) < 1e-3f &&
+               std::abs(got.p.y - expected.p.y) < 1e-5f &&
+               std::abs(got.p.z - expected.p.z) < 1e-3f &&
+               std::abs(got.n.x - expected.n.x) < 1e-5f &&
+               std::abs(got.n.y - expected.n.y) < 1e-5f &&
+               std::abs(got.n.z - expected.n.z) < 1e-5f && got.uv == expected.uv;
+      };
+      for (int i = 0; i <= 8; ++i)
+        for (int j = 0; j <= 8; ++j) {
+          CHECK(matches(i / 8.0, j / 8.0));
+          // Off the grid, and back to a parameter from two samples before.
+          CHECK(matches(i / 8.0 * 0.93, j / 8.0 * 0.97));
+          CHECK(matches(j / 8.0, i / 8.0));
+        }
+    }
+  }
+}

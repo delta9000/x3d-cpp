@@ -31,6 +31,7 @@
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
+#include "x3d/session.hpp"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -607,4 +608,53 @@ TEST_CASE("DirectionalLight direction composes through nested ancestor Transform
   CHECK(std::fabs(d.worldDirection.x) < 1e-4f);
   CHECK(std::fabs(d.worldDirection.y) < 1e-4f);
   CHECK(d.worldDirection.z == doctest::Approx(1).epsilon(1e-4));
+}
+
+// lightsOf() is found through an index of the scopes, so check it against
+// lightApplies() for every pair: USE instances of one lit group, nested scopes,
+// layers, scene-wide lights and a RenderedTexture's own scene.
+TEST_CASE("scene extractor light scope: every item lists exactly the lights that apply, in order") {
+  auto session = x3d::sdk::RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <LayerSet order='0 1 2'>
+      <Layer><PointLight/><Shape><Box/></Shape>
+        <Group><DirectionalLight/><Shape><Box/></Shape></Group></Layer>
+      <Layer><SpotLight global='false'/><Shape><Box/></Shape></Layer>
+    </LayerSet>
+    <DirectionalLight DEF='ROOT'/>
+    <Group><Shape><Box/></Shape><PointLight DEF='GLOBAL'/></Group>
+    <Group DEF='LIT'><DirectionalLight DEF='LAMP'/><Shape><Box/></Shape>
+      <Transform><PointLight global='false'/><Shape><Sphere/></Shape></Transform></Group>
+    <Transform translation='5 0 0'><Group USE='LIT'/></Transform>
+    <Transform translation='9 0 0'><Group USE='LIT'/><Shape><Box/></Shape></Transform>
+    <Shape><Appearance><RenderedTexture><DirectionalLight/><Shape><Cone/></Shape>
+      <Group><DirectionalLight/><Shape><Cone/></Shape></Group></RenderedTexture></Appearance><Box/></Shape>
+  </Scene></X3D>)", x3d::codec::Encoding::XML));
+  auto &ex = session->extractor();
+  const auto check = [&](std::size_t &pairs) {
+    const auto &lights = ex.snapshotLights();
+    pairs = 0;
+    for (const auto id : ex.placementOrder()) {
+      std::vector<std::size_t> expected;
+      for (std::size_t i = 0; i < lights.size(); ++i)
+        if (extract::lightApplies(lights[i], ex.item(id).path)) expected.push_back(i);
+      CHECK(ex.lightsOf(id) == expected);
+      pairs += expected.size();
+    }
+    CHECK(pairs > 0);
+    CHECK(pairs < lights.size() * ex.placementOrder().size());
+  };
+  std::size_t before = 0, after = 0;
+  (void)session->fullSnapshot();
+  CHECK(ex.snapshotLights().size() == 13);
+  check(before);
+  // A scope that becomes scene-wide is indexed again.
+  X3DNode *lamp = nullptr;
+  for (const auto &light : ex.snapshotLights())
+    if (light.node && light.node->getDEF() == "LAMP") lamp = const_cast<X3DNode *>(light.node);
+  REQUIRE(lamp != nullptr);
+  session->context().postEvent(lamp, "global", std::any(true));
+  session->tick(1.0);
+  (void)session->delta();
+  check(after);
+  CHECK(after > before);
 }

@@ -233,6 +233,7 @@ TEST_CASE("Script limits and the browser name reach the linked engine") {
   if (!x3d_test_build().script_engine) return;
   auto options = sessionOptions();
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   const auto run = [&](const std::string &program) {
     const std::string xml = scene("<Script><![CDATA[ecmascript: function initialize() {" + program +
                                   "}]]></Script>");
@@ -255,7 +256,6 @@ TEST_CASE("Script limits and the browser name reach the linked engine") {
     CHECK(run(spin).find("finished") != std::string::npos);
   }
   SUBCASE("memory") {
-    options.script_call_budget_ms = UINT32_MAX; // a sanitizer build can pass the default 2 s
     const char fill[] = "var a = []; for (var i = 0; i < 300000; ++i) a.push('x' + i);"
                         " Browser.print('finished');";
     CHECK(run(fill).find("finished") != std::string::npos);
@@ -437,6 +437,7 @@ TEST_CASE("x3d_world_document keeps the extensions of its session") {
   x3d_doc *world = nullptr;
   auto options = sessionOptions();
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   options.browser_user = &world;
   options.browser_handler = [](void *user, const x3d_browser_request *request) {
     CHECK(x3d_world_document(request->world, static_cast<x3d_doc **>(user)) == X3D_OK);

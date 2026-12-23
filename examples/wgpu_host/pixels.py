@@ -16,6 +16,8 @@ sys.path.insert(0, str(ROOT))
 
 from tests.spec_models import all_pixel_models, pixels
 
+# Every checked pixel must equal the CPU's. BackgroundPanorama is left to the
+# browser gate, which allows the rounding of a gradient near a half step.
 MODELS = [
     "LitFace",
     "ShadowedFace",
@@ -41,7 +43,14 @@ MODELS = [
     "IsoContour",
     "VolumeNormals",
     "CartoonBands",
+    "EdgeAndSilhouette",
+    "BlendedVolumes",
     "ProjectedIntensity",
+    "WeightTables",
+    "BoundaryOpacity",
+    "ComposedStyles",
+    "IsoContours",
+    "ShadedVoxel",
     "GaussianSplats",
     "MultiTextureBlending",
     "MaterialTextureMapping",

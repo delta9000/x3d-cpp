@@ -430,7 +430,7 @@ export class X3DWebGPUView {
     if (envChanged) for (const L of this.layers) { L.dropped = true; this._releaseTexture(L.bgAtlas); }
     this.layers = layers.map((ld, i) => {
       const L = envChanged ? { env: br.environment(i) } : this.layers[i];
-      Object.assign(L, { ordinal: ld.ordinal, active: !!ld.active, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });
+      Object.assign(L, { ordinal: ld.ordinal, active: !!ld.active, pickable: !!ld.pickable, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });
       const env = !envChanged && !ld.active && br.environment(i);
       const changed = env && !sameEnvironment(env, L.env);
       if (changed) L.env = env;

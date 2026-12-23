@@ -63,6 +63,17 @@ Mat4 TransformSystem::worldTransformAny(const X3DNode *n, const DirtyTracker *di
   return m;
 }
 
+Mat4 TransformSystem::worldRotationAny(const X3DNode *n) const {
+  Mat4 m = Mat4::identity();
+  if (auto it = nearestTransform_.find(n); it != nearestTransform_.end()) n = it->second;
+  for (auto placed = world_.find(n); placed != world_.end(); placed = world_.find(placed->second.parent)) {
+    // Until the next propagate() a frame in the index can be gone already.
+    if (!placed->second.lifetime.expired()) m = localRotation(placed->first, geoProjection()) * m;
+    if (!placed->second.parent) break;
+  }
+  return m;
+}
+
 Mat4 TransformSystem::worldTransformUnder(const X3DNode *parent, const X3DNode *n) const {
   if (!n || !isTransform(n)) return Mat4::identity();
   if (!parent) {
@@ -165,6 +176,36 @@ SFRotation getRot(const X3DNode *n, const char *name) {
   return SFRotation{0, 0, 1, 0};
 }
 
+constexpr std::uint32_t kGeoFrame = kKindGeoLocation | kKindGeoTransform | kKindEspduTransform;
+
+// The local matrix of a kGeoFrame node, with `scale` in place of its field.
+Mat4 geoMatrix(const X3DNode *n, std::uint32_t kind, const geo::GeoProjection &projection,
+               const SFVec3f &scale) {
+  if (kind & kKindGeoLocation) {
+    Mat4 frame;
+    return geo::tangentFrameOf(*n, geo::fieldOf<SFVec3d>(*n, "geoCoords", {0,0,0}), frame, projection)
+               ? frame : Mat4::identity(); // §25.3.3: east/up/south at geoCoords
+  }
+  if (kind & kKindGeoTransform) {
+    // §25.3.10: ordinary Transform fields operate in the geoCenter tangent frame.
+    const Mat4 trs = transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
+                                     scale, {0,0,0}, getRot(n, "scaleOrientation"));
+    Mat4 placed;
+    return geo::transformInTangentFrame(*n, geo::fieldOf<SFVec3d>(*n, "geoCenter", {0,0,0}), trs,
+                                        placed, projection)
+               ? placed : Mat4::identity();
+  }
+  // §28.2.3: authored geoCoords place the entity's frame on the globe
+  // (as GeoLocation); the Transform fields act within it.
+  const SFVec3d coords = geo::fieldOf<SFVec3d>(*n, "geoCoords", {0, 0, 0});
+  const Mat4 trs = transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), scale,
+                                   getVec(n, "center"), getRot(n, "scaleOrientation"));
+  Mat4 frame;
+  if ((coords.x != 0 || coords.y != 0 || coords.z != 0) && geo::tangentFrameOf(*n, coords, frame, projection))
+    return frame * trs;
+  return trs;
+}
+
 } // namespace
 
 Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &projection) {
@@ -187,31 +228,7 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
     return transformMatrix(t, r, s, c, sr);
   }
   const std::uint32_t kind = nodeKind(n);
-  if (kind & kKindGeoLocation) {
-    Mat4 frame;
-    return geo::tangentFrameOf(*n, geo::fieldOf<SFVec3d>(*n, "geoCoords", {0,0,0}), frame, projection)
-               ? frame : Mat4::identity(); // §25.3.3: east/up/south at geoCoords
-  }
-  if (kind & kKindGeoTransform) {
-    // §25.3.10: ordinary Transform fields operate in the geoCenter tangent frame.
-    const Mat4 trs = transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
-                                     getVec(n, "scale"), {0,0,0}, getRot(n, "scaleOrientation"));
-    Mat4 placed;
-    return geo::transformInTangentFrame(*n, geo::fieldOf<SFVec3d>(*n, "geoCenter", {0,0,0}), trs,
-                                        placed, projection)
-               ? placed : Mat4::identity();
-  }
-  if (kind & kKindEspduTransform) {
-    // §28.2.3: authored geoCoords place the entity's frame on the globe
-    // (as GeoLocation); the Transform fields act within it.
-    const SFVec3d coords = geo::fieldOf<SFVec3d>(*n, "geoCoords", {0, 0, 0});
-    const Mat4 trs = transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), getVec(n, "scale"),
-                                     getVec(n, "center"), getRot(n, "scaleOrientation"));
-    Mat4 frame;
-    if ((coords.x != 0 || coords.y != 0 || coords.z != 0) && geo::tangentFrameOf(*n, coords, frame, projection))
-      return frame * trs;
-    return trs;
-  }
+  if (kind & kGeoFrame) return geoMatrix(n, kind, projection, getVec(n, "scale"));
   if (kind & kKindCollidable)
     // §37.3.1: translation and rotation place the collidable; no scale.
     return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), {1, 1, 1},
@@ -220,6 +237,15 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
   return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
                          getVec(n, "scale"), getVec(n, "center"),
                          getRot(n, "scaleOrientation"));
+}
+
+Mat4 TransformSystem::localRotation(const X3DNode *n, const geo::GeoProjection &projection) {
+  const Mat4 rotation = Mat4::rotation(getRot(n, "rotation"));
+  const std::uint32_t kind = nodeKind(n);
+  if (!(kind & kGeoFrame)) return rotation;
+  Mat4 frame = geoMatrix(n, kind, projection, {1, 1, 1});
+  frame.m[12] = frame.m[13] = frame.m[14] = 0.0f;
+  return orthonormalizeRotation(frame) ? frame : rotation; // drops the projection's own scale
 }
 
 bool TransformSystem::isTransform(const X3DNode *n) { return hasNodeKind(n, kKindTransform); }

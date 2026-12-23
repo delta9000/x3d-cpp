@@ -39,12 +39,13 @@ void collect(Walk &walk, const nodes::X3DNode &root, std::vector<core::RangeDiag
     validateSpecial(walk.checks(node), out, firstWarning, angleScaleOf);
     walk.children.clear();
     forEachChildNode(node, [&](const auto &, const core::SFNode &child) {
-      walk.children.push_back(child);
+      // Only the root, or a node with a second owner, can be reached twice.
+      walk.children.push_back({child, child.use_count() > 1 || child.get() == &root});
     });
     // Reverse onto the stack so diagnostics come out in depth-first field order.
     for (auto it = walk.children.rbegin(); it != walk.children.rend(); ++it)
-      if (walk.seen.insert(it->get()).second)
-        walk.stack.push_back(std::move(*it));
+      if (!it->shared || walk.seen.insert(it->node.get()).second)
+        walk.stack.push_back(std::move(it->node));
   };
   visit(root, rootOwner);
   while (!walk.stack.empty()) {

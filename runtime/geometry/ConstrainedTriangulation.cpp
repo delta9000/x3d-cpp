@@ -49,12 +49,19 @@ struct Cut {
   std::vector<Intersection> points;
   std::vector<double> edgeY;
 
-  std::size_t at(std::size_t edge) const {
-    return std::lower_bound(points.begin(), points.end(), edgeY[edge],
-                            [](const Intersection &p, double lower) {
-                              return p.y < lower;
-                            }) -
-           points.begin();
+  // The first point at or above the edge. Edges are asked for bottom to top,
+  // so the search walks up from `below`, the point of the edge before.
+  std::size_t at(std::size_t edge, std::size_t below = 0) const {
+    const double y = edgeY[edge];
+    if (below > 0 && !(points[below - 1].y < y)) // rounding swapped two edges
+      return std::lower_bound(points.begin(), points.end(), y,
+                              [](const Intersection &p, double lower) {
+                                return p.y < lower;
+                              }) -
+             points.begin();
+    while (below < points.size() && points[below].y < y)
+      ++below;
+    return below;
   }
 
   std::uint32_t vertex(Triangulation &out, std::size_t i) {
@@ -121,13 +128,9 @@ Cut makeCut(std::span<const Event> events, const std::vector<Edge> &edges) {
   return cut;
 }
 
-void emitBand(Triangulation &out, Cut &left, Cut &right, std::size_t low,
-              std::size_t high) {
-  const auto lowerLeft = left.at(low);
-  const auto upperLeft = left.at(high);
-  const auto lowerRight = right.at(low);
-  const auto upperRight = right.at(high);
-
+// The four corners are positions in the points of their cut.
+void emitBand(Triangulation &out, Cut &left, Cut &right, std::size_t lowerLeft,
+              std::size_t lowerRight, std::size_t upperLeft, std::size_t upperRight) {
   // Clip ears up the right side from the lower-left corner, then up the
   // left side from the upper-right. Each ear retains a shared side subedge.
   for (auto i = lowerRight; i < upperRight; ++i) {
@@ -237,13 +240,23 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
                             i);
     std::sort(active.begin(), active.end());
     int boundaryWinding = 0, contourWinding = includeBoundary ? 1 : 0;
+    // Neighbouring bands share an edge, so look each edge up once.
+    std::size_t lowerLeft = 0, lowerRight = 0;
+    if (!active.empty()) {
+      lowerLeft = left.at(active.front().second);
+      lowerRight = right.at(active.front().second);
+    }
     for (std::size_t j = 1; j < active.size(); ++j) {
       const auto [lowerY, lowerEdge] = active[j - 1];
       const auto [upperY, upperEdge] = active[j];
       boundaryWinding += edges[lowerEdge].boundaryStep;
       contourWinding += edges[lowerEdge].contourStep;
+      const auto upperLeft = left.at(upperEdge, lowerLeft);
+      const auto upperRight = right.at(upperEdge, lowerRight);
       if (boundaryWinding != 0 && contourWinding > 0 && upperY > lowerY)
-        emitBand(out, left, right, lowerEdge, upperEdge);
+        emitBand(out, left, right, lowerLeft, lowerRight, upperLeft, upperRight);
+      lowerLeft = upperLeft;
+      lowerRight = upperRight;
     }
     left = std::move(right);
     begin = end;

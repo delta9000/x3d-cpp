@@ -649,12 +649,13 @@ def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Obser
             case.stored[k] = current[name].copy()
             if "pdus" in tick:
                 case.frames["pdus", k] = {"": {"sent": tick["pdus"]}}
-    for stream, kind in (("feed", "feeds"), ("renderedTextures", "feeds"), ("mesh", "meshes")):
+    for stream, kind in (("feed", "feeds"), ("renderedTextures", "feeds"),
+                         ("boundingBoxes", "feeds"), ("mesh", "meshes")):
         for entry in result.get(kind, ()):
             if stream == "renderedTextures" and stream not in entry["feed"]:
                 continue
             items = (entry["items"] if stream == "mesh"
-                     else entry["feed"]["items" if stream == "feed" else stream])
+                     else entry["feed"].get("items" if stream == "feed" else stream, {}))
             frame = stream, entry["tick"]
             for case in observed.values():
                 case.frames[frame] = {}
@@ -662,6 +663,9 @@ def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Obser
                 name = single if single is not None else key.partition("_")[0]
                 if name in observed and (key == name or key.startswith(name + "_")):
                     observed[name].frames[frame][key.removeprefix(name).removeprefix("_")] = value
+    for entry in result.get("feeds", ()):
+        for case in observed.values():
+            case.frames["camera", entry["tick"]] = {"": entry["feed"].get("camera", {})}
     return observed
 
 

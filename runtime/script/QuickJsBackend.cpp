@@ -417,7 +417,8 @@ JSValue pushMF(JSContext *c, const Vec &v, PushElem pushElem) {
       JS_FreeValue(c, arr);
       return elem;
     }
-    if (JS_SetPropertyUint32(c, arr, (uint32_t)i, elem) < 0) { // consumes elem
+    // Consumes elem. Unlike the Uint32 form, polls the call deadline.
+    if (JS_SetPropertyInt64(c, arr, static_cast<int64_t>(i), elem) < 0) {
       JS_FreeValue(c, arr);
       return JS_EXCEPTION;
     }
@@ -777,8 +778,15 @@ std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
         return SFTime(toNumber(c, j));
       });
     case X3DFieldType::MFString:
-      return toMF<MFString>(ctx, i, X3DFieldType::MFString, [](JSContext *c, JSValueConst j) {
-        return toStdString(c, j);
+      return toMF<MFString>(ctx, i, X3DFieldType::MFString,
+                            [left = ScriptEngine::kMaxMFStringBytes](JSContext *c, JSValueConst j) mutable {
+        std::string text = toStdString(c, j);
+        if (text.size() > left) {
+          JS_ThrowRangeError(c, "MFString value has over %zu bytes of text", ScriptEngine::kMaxMFStringBytes);
+          return std::string();
+        }
+        left -= text.size();
+        return text;
       });
     case X3DFieldType::MFColor:
       return toMF<MFColor>(ctx, i, X3DFieldType::MFColor, toSFColor);
@@ -1073,6 +1081,17 @@ struct QuickJsBackend::Impl {
     return assigned;
   }
 
+  /// Charge an output before it is stored; past the cap it is logged and dropped.
+  static bool charge(Entry &e, const std::string &field, const std::any &value, const std::string &what) {
+    try {
+      e.sai->chargeOwnField(field, value);
+      return true;
+    } catch (const std::length_error &error) {
+      e.sai->printError(what + " error: " + error.what() + "\n");
+      return false;
+    }
+  }
+
   // JS global -> store + cascade event, per readable author field
   // (outputOnly/inputOutput) the script wrote. Suppresses no-op re-emits.
   void readbackAuthorGlobals(Entry &e) {
@@ -1124,6 +1143,7 @@ struct QuickJsBackend::Impl {
         const std::any before =
             last != e.lastOutput.end() ? last->second : fieldTypeDefault(info.type);
         if (!assigned && sameFieldValue(info.type, current, before)) continue;
+        if (!charge(e, info.x3dName, current, what)) continue;
         e.lastOutput[info.x3dName] = current;
         e.sai->setField(e.node, info.x3dName, current);
         continue;
@@ -1141,6 +1161,7 @@ struct QuickJsBackend::Impl {
       std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
       if (!prev.has_value()) prev = fieldTypeDefault(info.type);
       if (prev.has_value() && sameFieldValue(info.type, value, prev)) continue;
+      if (!charge(e, info.x3dName, value, what)) continue;
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
       e.sai->setField(e.node, info.x3dName, value);
     }

@@ -438,28 +438,16 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
   // frame. §24.4.4: an item inside a
   // LocalFog's grouping scope is fogged by that LocalFog instead (the
   // extractor tags the nearest enabled one), so fog is uploaded per draw.
-  const ex::FogDesc &fogDesc = pass.layer.fog;
   const Mat4 eyeToWorldForFog = view.inverse();
   auto uploadFog = [&](const ex::RenderItem &item, GLint locColor, GLint locType,
                        GLint locRange, GLint locFrame) {
-    SFColor color = fogDesc.color;
-    ex::FogDesc::Type type = fogDesc.fogType;
-    float range = fogDesc.visibilityRange;
-    const Mat4 *frame = &fogDesc.worldToFogDistance;
-    const auto &locals = extractor.snapshotLocalFogs();
-    if (item.localFog >= 0 && item.localFog < static_cast<int>(locals.size())) {
-      const ex::LocalFogDesc &lf = locals[item.localFog];
-      color = lf.color;
-      type = lf.fogType;
-      range = lf.visibilityRange;
-      frame = &lf.worldToFogDistance;
-    }
-    if (locColor >= 0) glUniform3f(locColor, color.r, color.g, color.b);
+    const ex::FogDesc fog = ex::fogOfItem(item, pass.layer.fog, extractor.snapshotLocalFogs());
+    if (locColor >= 0) glUniform3f(locColor, fog.color.r, fog.color.g, fog.color.b);
     if (locType >= 0)
-      glUniform1i(locType, type == ex::FogDesc::Type::Exponential ? 1 : 0);
-    if (locRange >= 0) glUniform1f(locRange, range);
+      glUniform1i(locType, fog.fogType == ex::FogDesc::Type::Exponential ? 1 : 0);
+    if (locRange >= 0) glUniform1f(locRange, fog.visibilityRange);
     if (locFrame >= 0) {
-      const Mat4 eyeToFog = *frame * eyeToWorldForFog;
+      const Mat4 eyeToFog = fog.worldToFogDistance * eyeToWorldForFog;
       const auto &m = eyeToFog.m;
       const float linear[] = {m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]};
       glUniformMatrix3fv(locFrame, 1, GL_FALSE, linear);

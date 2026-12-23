@@ -26,7 +26,8 @@ schedules on `main` (nightly at 07:17 UTC, and 01:17, 13:17 and 19:17 UTC) and
 on manual dispatch. Pull requests and merges run the fast gate; the heavy jobs
 run only on the schedules and on dispatch. On pull requests, the change
 classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
-changes, `physics` for the physics backend and its scenes, `examples` for the
+changes, `cpp_tests` (the gcc `cpp` job alone) for the spec models and the
+scripts that CTest runs against the runtime, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
 adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`,
@@ -42,7 +43,8 @@ class, as do pushes, schedules and dispatch.
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
+| `cpp` | on `cpp` or `cpp_tests` | yes | yes |
+| `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
 | `cpp-clang` (current Clang, `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
@@ -73,7 +75,7 @@ before merging a risky change.
 | `examples-gl-pixels` | The GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |
 | `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
-| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/webgpu.md#suite-gate)) and `mise run web-webgpu` (30 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
+| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/webgpu.md#suite-gate)) and `mise run web-webgpu` (37 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
 
 A new push to a pull request cancels that pull request's older run. Pushes to
 `main` share one concurrency group that never cancels a running run: one runs at
@@ -94,6 +96,19 @@ same cases its shards select. The extraction capacity entries also divide the
 profile fixtures by case. Use `ctest --preset ci -L behavior -j4` to include
 all behavior shards. To inspect a single entry, run its command from
 `ctest --preset ci -N -V` with `--list-test-cases` appended.
+
+### Wall-clock limits in tests
+
+A CI machine can stop a process for seconds. A test must pass anyway:
+
+| The limit is there to | Use |
+|---|---|
+| bound work that must finish (a Script call budget, a reply) | tens of seconds: `makePatientEngine()` in `runtime/script/tests/PatientEngine.hpp`, `kPatientScriptBudgetMs` in the C ABI tests |
+| end work that never finishes | a short budget, set only around that call |
+| tell "it ended" from "it hung" | 30 s |
+
+A Script's default call budget is 2 s of wall-clock time, so a test that keeps
+it fails on a machine that stalls longer than that.
 
 ### GCC build
 

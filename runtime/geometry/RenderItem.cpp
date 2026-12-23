@@ -189,6 +189,13 @@ float positionalLightFalloff(const SFVec3f &fromLight, float radius,
   return factor;
 }
 
+float fogInterpolant(bool exponential, float visibilityRange, float distance) {
+  if (!(visibilityRange > 0.0f)) return 1.0f;
+  if (!(distance < visibilityRange)) return 0.0f;
+  const float left = visibilityRange - distance;
+  return exponential ? std::exp(-distance / left) : left / visibilityRange;
+}
+
 float lightFalloff(const LightDesc &light, const SFVec3f &pointWorld) {
   if (light.type == LightDesc::Type::Directional) return 1.0f;
   const SFVec3f fromLight = light.worldToFalloff.transformDirection(
