@@ -39,6 +39,7 @@
 #include "X3DSceneBridge.hpp"
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneNames.hpp"
 #include "SceneTextFactory.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
@@ -343,8 +344,11 @@ public:
    * @throws std::runtime_error naming INVALID_X3D when the factory rejects the
    *         text, or reports content that is not X3D. A `lenient` call (a
    *         fetched file) prints that content to the log and keeps the rest.
+   *         `baseUrl` is the directory of a fetched file; without it relative
+   *         urls resolve as the Script's own do.
    */
-  MFNode createX3DFromString(const std::string &text, bool lenient = false) {
+  MFNode createX3DFromString(const std::string &text, bool lenient = false,
+                             std::optional<std::string> baseUrl = {}) {
     requireActive();
     if (!sceneFactory_)
       throw std::logic_error(
@@ -359,7 +363,10 @@ public:
     clearCreatedNames();
     SceneFactory::Content made;
     try {
-      made = sceneFactory_.content(text, callBudget(), sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
+      auto references = hooks_.references ? hooks_.references() : SceneFactory::References{};
+      if (baseUrl) references.baseUrl = std::move(*baseUrl);
+      made = sceneFactory_.content(text, callBudget(), sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{},
+                                   references);
     } catch (const SceneFactory::NoNodes &) {
       if (text.find_first_not_of(" \t\r\n") == std::string::npos)
         throw std::runtime_error("INVALID_X3D: the text is empty");
@@ -376,9 +383,17 @@ public:
       if (!lenient) throw std::runtime_error("INVALID_X3D: " + made.problems.front());
       for (const auto &problem : made.problems) printError("createX3DFromURL: " + problem + "\n");
     }
+    for (const auto &problem : made.unresolved)
+      printError(std::string(lenient ? "createX3DFromURL: " : "createX3DFromString: ") + problem + "\n");
     retainCreated(made.roots, made.scene ? nodeCount(*made.scene) : made.roots.size());
     createdNames_ = std::move(made.names);
     if (made.scene) {
+      for (const auto &name : scene_names::exported(*made.scene))
+        createdExports_.insert(createdExports_.end(),
+                               {name, scene_names::defNameOf(*made.scene, scene_names::exportedNode(*made.scene, name).get())});
+      for (const auto &import : made.scene->imports)
+        if (!import.aliasConflict && !made.scene->defs.contains(import.alias()) && made.scene->resolve(import.inlineDEF))
+          createdImports_.insert(createdImports_.end(), {import.alias(), import.inlineDEF, import.importedDEF});
       createdDeclarations_ = proto_declarations::of(*made.scene, false);
       auto external = proto_declarations::of(*made.scene, true);
       createdDeclarations_.insert(createdDeclarations_.end(), external.begin(), external.end());
@@ -392,8 +407,14 @@ public:
   const CreatedNames &createdNames() const { return createdNames_; }
   /// Its PROTO declarations, then its EXTERNPROTO declarations.
   const std::vector<proto_declarations::Declaration> &createdDeclarations() const { return createdDeclarations_; }
+  /// Its EXPORT statements as [name, DEF name] pairs.
+  const MFString &createdExports() const { return createdExports_; }
+  /// Its IMPORT statements as [name, Inline DEF name, exported name] triples.
+  const MFString &createdImports() const { return createdImports_; }
   void clearCreatedNames() {
     createdNames_.clear();
+    createdExports_.clear();
+    createdImports_.clear();
     createdDeclarations_.clear();
   }
 
@@ -733,6 +754,7 @@ private:
   std::function<ModelCapabilities()> sceneCapabilities_;
   std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
+  MFString createdExports_, createdImports_;
   CreatedNames createdNames_;
   std::vector<proto_declarations::Declaration> createdDeclarations_;
   std::vector<HeldDeclaration> declarations_;

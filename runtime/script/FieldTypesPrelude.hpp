@@ -9,7 +9,8 @@
 // backends give values they push into a script the same prototype, so an
 // event value received by a handler has the methods too.
 //
-// MF types are JavaScript arrays: `new MFVec3f(a, b)` returns an Array.
+// MF types are JavaScript arrays: `new MFVec3f(a, b)` returns an Array. Its
+// prototype answers for the elements a script never assigned (`v.length = 5`).
 //
 // Evaluating the source yields an object mapping type name -> prototype; a
 // backend keeps it out of the script's reach and uses it when pushing values.
@@ -480,8 +481,55 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
             'MFInt32', 'MFMatrix3d', 'MFMatrix3f', 'MFMatrix4d', 'MFMatrix4f',
             'MFNode', 'MFRotation', 'MFString', 'MFTime', 'MFVec2d', 'MFVec2f',
             'MFVec3d', 'MFVec3f', 'MFVec4d', 'MFVec4f', 'MFQuaternion'];
-  for (var i = 0; i < mf.length; ++i)
-    global[mf[i]] = function () { return Array.prototype.slice.call(arguments); };
+  // Defaults of the element types (ISO/IEC 19775-1 5.3); 0 where none is given.
+  function made(Type, a, b, c, d) { return function () { return new Type(a, b, c, d); }; }
+  function identity(n) {
+    return function () {
+      var m = [];
+      for (var i = 0; i < n * n; ++i) m.push(i % (n + 1) === 0 ? 1 : 0);
+      return m;
+    };
+  }
+  var unassigned = {
+    MFBool: false, MFNode: null, MFString: '', MFTime: -1,
+    MFMatrix3d: identity(3), MFMatrix3f: identity(3),
+    MFMatrix4d: identity(4), MFMatrix4f: identity(4),
+    MFVec4d: made(global.SFVec4d, 0, 0, 0, 1), MFVec4f: made(global.SFVec4f, 0, 0, 0, 1)
+  };
+  // An array looks up an element it does not have in its prototype, so only
+  // those reach the traps. A structured default is stored in the array, so
+  // `v[4].x = 1` changes the element. No element exists past `length`.
+  function mfPrototype(value) {
+    var base = Object.create(Array.prototype);
+    var make = typeof value === 'function' ? value : null;
+    function within(key, array) {
+      if (typeof key !== 'string') return false;
+      var index = key >>> 0;
+      return String(index) === key && index < array.length;
+    }
+    return new Proxy(base, {
+      get: function (target, key, array) {
+        if (!within(key, array)) return target[key];
+        if (!make) return value;
+        var element = make();
+        if (Object.isExtensible(array))
+          Object.defineProperty(array, key,
+              { value: element, enumerable: true, writable: true, configurable: true });
+        return element;
+      }
+    });
+  }
+  for (var i = 0; i < mf.length; ++i) (function (type) {
+    var single = global['S' + type.substring(1)];
+    var proto = mfPrototype(
+        type in unassigned ? unassigned[type]
+        : protos['S' + type.substring(1)] ? made(single) : 0);
+    global[type] = function () {
+      return Object.setPrototypeOf(Array.prototype.slice.call(arguments), proto);
+    };
+    global[type].prototype = proto;
+    protos[type] = proto;
+  })(mf[i]);
 
   return protos;
 })(this)

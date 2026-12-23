@@ -134,7 +134,7 @@ also accepted where a value is expected.
 | `SFColor`, `SFColorRGBA` | Components | `setHSV`, `getHSV`, `toString` |
 | `SFRotation` | Four numbers, axis and angle, or from and to vectors | `getAxis`, `setAxis`, `inverse`, `multiply`, `multVec`, `slerp`, `toString` |
 | `SFImage` | Width, height, components, pixels | Properties `width`, `height`, `comp`, `array`; `x` and `y` are the VRML97 names of the size |
-| Every `MF*` | Elements | MF values are plain JS arrays: `new MFVec3f(a, b)` returns an `Array` |
+| Every `MF*` | Elements | MF values are JS arrays: `new MFVec3f(a, b)` returns an `Array`, for which `Array.isArray` is true. An element below `length` that was never assigned reads as the default of its type |
 | `VrmlMatrix`, `X3DMatrix4`, `X3DMatrix3` | Every element in row-major order, or none for the identity | `setTransform`, `getTransform`, `inverse`, `transpose`, `multLeft`, `multRight`, `multVecMatrix`, `multMatrixVec`, `toString` ([Matrices](#matrices)) |
 | `SFString`, `SFFloat`, `SFDouble`, `SFInt32`, `SFTime` | One value | A JavaScript `String` or `Number` object, for older content such as `new MFString(new SFString(text))`. Scalar field values are primitives |
 | `SFNode` | VRML or X3D text holding one node | The node, as `createVrmlFromString` makes it (ISO/IEC 14772-1 C.6.6.2). Throws when the text holds no node or several |
@@ -149,8 +149,9 @@ also accepted where a value is expected.
   values receive.
 - SFString and MFString values keep embedded NUL characters.
 - An array element the script never assigned, such as those a larger `length`
-  adds, reaches the field as the default of its type. Reading it in the script
-  gives `undefined`, not that default (SCRIPT-MF-UNASSIGNED-ELEMENTS).
+  adds, reads as the default of its type and reaches the field as that. A
+  structured default is stored when first read, so `points[4].x = 1` works on
+  one. An index at or past `length` reads as `undefined`.
 - There is no `SFBool` constructor, because a JavaScript `Boolean` object is
   true in a condition whatever it holds.
 
@@ -229,13 +230,13 @@ document exceeds the limit.
 | Aspect | Behavior |
 |---|---|
 | Accepted text | A full document in any encoding, an XML fragment without `<X3D>`, or ClassicVRML without a header line; a leading UTF-8 BOM is stripped |
-| Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works. It has `getNamedNode`, `updateNamedNode` and `removeNamedNode` for the DEF names in the text, and the PROTO members of [`currentScene`](#currentscene) for its declarations, which need no `directOutput` and keep each declaration's own name. Text with only PROTO declarations is valid. Valid text without nodes gives an empty scene |
+| Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works. It has `getNamedNode`, `updateNamedNode` and `removeNamedNode` for the DEF names in the text, the same three for its imported and its exported nodes, and the PROTO members of [`currentScene`](#currentscene) for its declarations, which need no `directOutput` and keep each declaration's own name. Text with only PROTO declarations is valid. Valid text without nodes gives an empty scene |
 | `directOutput` | Not needed to create nodes; needed to insert them into another node's field |
 | Text that is not valid X3D | Throws `InvalidX3DException`: malformed text, an unknown node type or field, a value its field type cannot hold, a node inside itself, or a ProtoInstance without a declaration. Content under a wrong containerField, and a missing header, are accepted |
 | Lifetime | The created roots live as long as the script |
-| PROTOs | Instances in the text work as in a document. The declarations stay with the created scene: use `updateProtoDeclaration` to give them to `currentScene` |
+| PROTOs | Instances in the text work as in a document. An EXTERNPROTO loads through the host's resolver, against the script's document directory (for `createX3DFromURL`, the file's own). One the host is still fetching is filled in after its nodes are in the scene; one that cannot be loaded is noted in the script's log and has no content. The declarations stay with the created scene: use `updateProtoDeclaration` to give them to `currentScene` |
 | ROUTEs and Script fields | ROUTEs in the text, and the author fields of its Scripts, work once their nodes are in the scene. A ROUTE ends with either of its nodes |
-| Not carried over | IMPORT/EXPORT statements, and EXTERNPROTO instances: their urls are not fetched while the text is read |
+| IMPORT and EXPORT | They name nodes of the created scene only: `getExportedNode` finds an exported node at once, `getImportedNode` once its Inline is in the running scene and has loaded. A ROUTE in the text to or from an imported node works from then on. `currentScene` does not get the names |
 | No factory configured by the host | Throws |
 | Over the host's resource quota | Throws a catchable error |
 

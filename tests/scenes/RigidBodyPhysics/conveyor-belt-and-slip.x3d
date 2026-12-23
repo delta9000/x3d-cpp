@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <!-- Three equal boxes at rest on fixed floors, one collection each. -->
+    <RigidBodyCollection DEF="BeltWorld">
+      <CollisionCollection DEF="Belt" containerField="collider" appliedParameters='"BOUNCE" "FRICTION_COEFFICIENT-2" "SPEED-1" "SPEED-2"' frictionCoefficients="0.8 0.8" surfaceSpeed="2 1">
+        <CollidableShape DEF="BeltFloor" containerField="collidables"><Shape containerField="shape"><Box size="40 1 40"/></Shape></CollidableShape>
+        <CollidableShape DEF="BeltBox" containerField="collidables"><Shape containerField="shape"><Box size="1 1 1"/></Shape></CollidableShape>
+      </CollisionCollection>
+      <RigidBody containerField="bodies" fixed="true" position="0 -0.5 0"><CollidableShape USE="BeltFloor" containerField="geometry"/></RigidBody>
+      <RigidBody DEF="OnBelt" containerField="bodies" autoDisable="false" position="0 0.5 0"><CollidableShape USE="BeltBox" containerField="geometry"/></RigidBody>
+    </RigidBodyCollection>
+    <RigidBodyCollection>
+      <CollisionCollection containerField="collider" appliedParameters='"BOUNCE" "FRICTION_COEFFICIENT-2"' frictionCoefficients="0.8 0.8" surfaceSpeed="2 1" slipFactors="0.5 0.5">
+        <CollidableShape DEF="StillFloor" containerField="collidables"><Shape containerField="shape"><Box size="40 1 40"/></Shape></CollidableShape>
+        <CollidableShape DEF="StillBox" containerField="collidables"><Shape containerField="shape"><Box size="1 1 1"/></Shape></CollidableShape>
+      </CollisionCollection>
+      <RigidBody containerField="bodies" fixed="true" position="100 -0.5 0"><CollidableShape USE="StillFloor" containerField="geometry"/></RigidBody>
+      <RigidBody DEF="Unselected" containerField="bodies" autoDisable="false" position="100 0.5 0" forces="1 0 1"><CollidableShape USE="StillBox" containerField="geometry"/></RigidBody>
+    </RigidBodyCollection>
+    <RigidBodyCollection>
+      <CollisionCollection containerField="collider" appliedParameters='"BOUNCE" "FRICTION_COEFFICIENT-2" "SLIP-1"' frictionCoefficients="0.8 0.8" slipFactors="2 2">
+        <CollidableShape DEF="SlipFloor" containerField="collidables"><Shape containerField="shape"><Box size="40 1 40"/></Shape></CollidableShape>
+        <CollidableShape DEF="SlipBox" containerField="collidables"><Shape containerField="shape"><Box size="1 1 1"/></Shape></CollidableShape>
+      </CollisionCollection>
+      <RigidBody containerField="bodies" fixed="true" position="200 -0.5 0"><CollidableShape USE="SlipFloor" containerField="geometry"/></RigidBody>
+      <RigidBody DEF="Slipping" containerField="bodies" autoDisable="false" position="200 0.5 0" forces="1 0 1"><CollidableShape USE="SlipBox" containerField="geometry"/></RigidBody>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

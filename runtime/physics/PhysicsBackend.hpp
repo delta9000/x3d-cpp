@@ -12,6 +12,7 @@ namespace x3d::runtime {
 
 using x3d::core::SFMatrix3f;
 using x3d::core::SFRotation;
+using x3d::core::SFVec2f;
 using x3d::core::SFVec3f;
 
 /**
@@ -220,6 +221,31 @@ struct ContactSoftness {
 };
 
 /**
+ * @brief How the surfaces of a world's engine-generated contacts move and slip
+ *        (§37 CollisionCollection.surfaceSpeed, slipFactors, and the second
+ *        of frictionCoefficients).
+ * @details One of the two bodies carries the other: the one that is fixed, or
+ *          of two free bodies the one added to the world first. Friction
+ *          direction 1 is the world X axis projected onto the contact plane
+ *          (Y where X is the contact normal). Direction 2 is direction 1 ×
+ *          the normal pointing away from the carrying body: on a floor, +Z.
+ */
+struct ContactSurface {
+  /** @brief Speed (m/s) of the carrying body's surface along friction
+   *         directions 1 and 2, which friction gives to the other body. */
+  SFVec2f speed{0, 0};
+  /** @brief Sliding speed per newton of friction force along each direction. */
+  SFVec2f slip{0, 0};
+  /** @brief Friction coefficient along direction 2, when setContactResponse()'s
+   *         is that of direction 1 only; < 0 = one coefficient for both. */
+  float friction2 = -1.0f;
+  bool operator==(const ContactSurface &o) const {
+    return speed.x == o.speed.x && speed.y == o.speed.y && slip.x == o.slip.x &&
+           slip.y == o.slip.y && friction2 == o.friction2;
+  }
+};
+
+/**
  * @brief Non-default §37 solver settings; sentinels preserve backend defaults.
  */
 struct SolverSettings {
@@ -391,6 +417,13 @@ public:
    * @details Default: no-op (backends without contacts ignore it).
    */
   virtual void setContactSoftness(WorldHandle world, const ContactSoftness &softness);
+
+  /**
+   * @brief Set the surface speed, slip and second friction coefficient of a
+   *        world's engine-generated contacts.
+   * @details Default: no-op (backends without contacts ignore it).
+   */
+  virtual void setContactSurface(WorldHandle world, const ContactSurface &surface);
 
   /**
    * @brief Read back a body's current linear + angular velocity.

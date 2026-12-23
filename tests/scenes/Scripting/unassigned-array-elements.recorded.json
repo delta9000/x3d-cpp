@@ -1,7 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.1, "changes": [["Grow.counts", "7 0 0 9"], ["Grow.points", "0 0 0 1 2 3 0 0 0"], ["Grow.turns", "0 0 1 0 1 0 0 2"], ["Grow.words", "\"a\" \"\""]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 0.1, "changes": [["Grow.counts", "7 0 0 9"], ["Grow.points", "0 0 0 1 2 3 0 0 0"], ["Grow.read", "\"0\" \"[]\" \"0\" \"1\" \"1\" \"undefined\""], ["Grow.turns", "0 0 1 0 1 0 0 2"], ["Grow.words", "\"a\" \"\""]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

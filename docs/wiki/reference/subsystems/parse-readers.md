@@ -252,15 +252,17 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
 ## Scene text created at run time
 
-`codec::parseSceneText(text, limits, containing)` parses scene text made at
+`codec::parseSceneText(text, limits, containing, references)` parses scene text made at
 run time into a document. It accepts a full document or a fragment in any
 encoding, expands PROTOs declared in the text, holds the content to the
-containing scene's declared profile and components, and never opens a file:
-its PROTO and Inline resolvers decline every url.
+containing scene's declared profile and components, and reads nothing itself.
+`SceneTextFactory::References` names what it may load: `protos` loads its
+EXTERNPROTOs (null: none), and `baseUrl` is the directory of its relative urls.
+Its Inlines load after they join a running scene.
 
 | Caller | Use |
 |---|---|
-| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes, the DEF names, the parsed scene (`Content::scene`: ROUTEs, author fields, PROTO declarations) and what makes the text invalid X3D (`problems`). Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
+| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes, the DEF names, the parsed scene (`Content::scene`: ROUTEs, author fields, PROTO declarations, IMPORT and EXPORT statements), what makes the text invalid X3D (`problems`) and the EXTERNPROTOs that did not load (`unresolved`). Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
 | `RuntimeSession::createNodes` | Host node creation; keeps the text's ROUTEs, PROTO interfaces and author fields. See [Live scene edits](../runtime-session.md#live-scene-edits). |
 
 ## Fetched-source diagnostics

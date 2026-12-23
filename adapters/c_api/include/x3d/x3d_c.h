@@ -1771,8 +1771,8 @@ X3D_C_API x3d_status x3d_session_child_at(const x3d_session *session, const x3d_
  * session's document (ERR_LIMIT) and within the scene's declared profile and
  * components. The text's
  * PROTO instances, ROUTEs and Script fields work once the nodes are placed;
- * its DEF names stay local to it, and Inline and EXTERNPROTO urls are not
- * fetched while it is parsed. The root nodes' handles go to out[0..*count).
+ * its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the
+ * scene's do, and its Inlines load once placed. The root nodes' handles go to out[0..*count).
  * Text with more than `capacity` root nodes is ERR_LIMIT and creates
  * nothing. ERR_PARSE for text that does not parse, has no nodes or exceeds
  * the scene's profile. A created node's handle is ERR_DETACHED to every call

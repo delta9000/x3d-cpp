@@ -15,14 +15,14 @@ namespace x3d::runtime::jolt {
 void ContactCollector::OnContactAdded(const Body &b1, const Body &b2,
                                       const ContactManifold &manifold,
                                       ContactSettings &ioSettings) {
-  applyResponse(b1, b2, ioSettings);
+  applyResponse(b1, b2, manifold, ioSettings);
   record(b1, b2, manifold);
 }
 
 void ContactCollector::OnContactPersisted(const Body &b1, const Body &b2,
                                           const ContactManifold &manifold,
                                           ContactSettings &ioSettings) {
-  applyResponse(b1, b2, ioSettings);
+  applyResponse(b1, b2, manifold, ioSettings);
   record(b1, b2, manifold);
 }
 
@@ -43,6 +43,7 @@ void ContactCollector::drain(std::vector<ContactPoint> &out) {
 }
 
 void ContactCollector::applyResponse(const Body &b1, const Body &b2,
+                                     const ContactManifold &manifold,
                                      ContactSettings &ioSettings) const {
   if (combinedFriction >= 0.0f) ioSettings.mCombinedFriction = combinedFriction;
   if (combinedRestitution >= 0.0f)
@@ -60,6 +61,22 @@ void ContactCollector::applyResponse(const Body &b1, const Body &b2,
     ioSettings.mNormalSpringSettings = normalSpring;
     ioSettings.mNormalSpringMaxPenetration = normalSpringMaxPenetration;
   }
+  if (surface == ContactSurface{}) return;
+  // The body that carries the other, as ContactSurface defines it.
+  const bool firstCarries = b1.IsDynamic() != b2.IsDynamic() ? b2.IsDynamic()
+                                                              : b1.GetUserData() < b2.GetUserData();
+  const Vec3 normal = firstCarries ? manifold.mWorldSpaceNormal : -manifold.mWorldSpaceNormal;
+  Vec3 along1 = Vec3::sAxisX() - normal.GetX() * normal;
+  if (along1.LengthSq() < 1.0e-6f) along1 = Vec3::sAxisY() - normal.GetY() * normal;
+  along1 = along1.Normalized();
+  const Vec3 along2 = along1.Cross(normal);
+  // mRelativeLinearSurfaceVelocity is body 2's surface velocity less body 1's.
+  const Vec3 carry = surface.speed.x * along1 + surface.speed.y * along2;
+  ioSettings.mRelativeLinearSurfaceVelocity = firstCarries ? -carry : carry;
+  ioSettings.mFrictionDirection = along1;
+  ioSettings.mCombinedFriction2 = surface.friction2;
+  ioSettings.mFrictionSlip1 = surface.slip.x;
+  ioSettings.mFrictionSlip2 = surface.slip.y;
 }
 
 void ContactCollector::record(const Body &b1, const Body &b2,
@@ -109,6 +126,17 @@ void JoltBackend::setContactSoftness(WorldHandle world, const ContactSoftness &s
   contacts.softness.errorCorrection = std::clamp(softness.errorCorrection, 0.0f, 1.0f);
   contacts.softness.maxCorrectionSpeed = softness.maxCorrectionSpeed;
   contacts.refreshSpring(it->second.springStep);
+}
+
+void JoltBackend::setContactSurface(WorldHandle world, const ContactSurface &surface) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end() || !it->second.contacts) return;
+  auto slip = [](float v) { return std::max(jolt::bounded(v, jolt::kMaxSlip), 0.0f); };
+  it->second.contacts->surface = ContactSurface{
+      SFVec2f{jolt::bounded(surface.speed.x, jolt::kMaxLinearSpeed),
+              jolt::bounded(surface.speed.y, jolt::kMaxLinearSpeed)},
+      SFVec2f{slip(surface.slip.x), slip(surface.slip.y)},
+      surface.friction2 < 0.0f ? -1.0f : jolt::bounded(surface.friction2, jolt::kMaxFriction)};
 }
 
 void JoltBackend::drainContacts(WorldHandle world,

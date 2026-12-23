@@ -1,0 +1,33 @@
+title: A collider's surface speed carries a body and its slip lets one slide
+component: RigidBodyPhysics
+spec: ["§37.4.4 CollisionCollection", "§37.4.10 RigidBody"]
+covers: [CollisionCollection, RigidBody]
+requires: [physics]
+run: {fps: 60, duration: 2}
+inputs:
+  - {at: 1.5, send: Belt.surfaceSpeed, value: "0 0"}
+expect:
+  - field: OnBelt.linearVelocity
+    at: 1.4
+    equals: 2 0 1
+    tol: 0.02
+    why: "§37.4.4: SPEED-1 and SPEED-2 select surfaceSpeed, and friction gives the resting body that speed along both friction directions."
+  - field: OnBelt.linearVelocity
+    at: 2
+    equals: 0 0 0
+    tol: 0.02
+    why: "§37.4.4: surfaceSpeed is inputOutput; a surface that stops brings the body to rest."
+  - field: Unselected.linearVelocity
+    during: [0.1, 2]
+    equals: 0 0 0
+    tol: 0.01
+    why: "§37.4.4: without SPEED and SLIP in appliedParameters neither field applies, so friction holds the box against a 1 N push on each axis."
+  - field: Slipping.linearVelocity
+    at: 2
+    min: [0.1, -0.01, -0.01]
+    max: [2, 0.01, 0.01]
+    why: "§37.4.4: SLIP-1 lets the push along friction direction 1 slide the box at a steady speed, while direction 2, whose slip is not selected, holds."
+  - field: Belt.surfaceSpeed
+    at: 2
+    equals: 0 0
+    why: "§37.4.4: surfaceSpeed keeps the value it was sent."

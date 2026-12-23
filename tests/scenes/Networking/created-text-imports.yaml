@@ -1,0 +1,28 @@
+title: Text a Script makes imports a node of an Inline and exports one of its own
+component: Networking
+spec: ["§9.2.5 IMPORT statement", "§9.2.6 EXPORT statement", "§29.2.8 Script languages"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Maker.make, value: true}
+  - {at: 0.6, send: Maker.move, value: "1 2 3"}
+expect:
+  - field: Maker.exported
+    at: 0.2
+    equals: true
+    why: "§9.2.6: the exported name stands for the node of the local DEF name."
+  - event: Maker.seen
+    at: 0.6
+    count: 1
+    equals: [0, 0, 0]
+    why: "§9.2.5: once the Inline has loaded, the imported name gives the Script its exported Transform."
+  - event: Echo.translation
+    at: 0.6
+    count: 1
+    equals: [1, 2, 3]
+    why: "§9.2.5: ROUTEs to and from the imported name reach the node in the Inline, in the initiating cascade."
+  - field: Placement.translation
+    during: [0, 1]
+    equals: [0, 0, 0]
+    why: "§9.2.5: an imported name belongs to the scene that imports it, so the enclosing scene's own node of that name is another node."

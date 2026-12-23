@@ -39,9 +39,20 @@ PROTO Example [
   declarations and their fields read it.
 - An unknown version or malformed payload is ignored.
 
+The ClassicVRML `META` statement holds only a name and a content. The other
+attributes of an XML `meta` go in a comment of the same kind before it:
+
+```text
+# x3d-cpp:meta-attributes-v1 {"lang": "en", "scheme": "W3CDTF"}
+META "modified" "2026-01-31"
+```
+
+- The payload is a JSON object with a string for each of `dir`, `http-equiv`,
+  `lang` and `scheme` the `meta` has. A `meta` with none has no comment.
+
 ## Consequences
 
-- Prototype metadata survives a trip through ClassicVRML.
+- Prototype metadata and `meta` attributes survive a trip through ClassicVRML.
 - Other readers see an ordinary comment. A tool that strips comments loses the
   metadata.
 

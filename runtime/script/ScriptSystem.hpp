@@ -16,6 +16,7 @@
 #include "SceneFragment.hpp"
 #include "ScriptEngine.hpp"
 
+#include "AssetDocumentResolvers.hpp"
 #include "AssetResolver.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
@@ -85,6 +86,10 @@ public:
     resolverWithBase_ = std::move(resolver);
     baseUrl_ = std::move(baseUrl);
   }
+
+  /// The document directory of a Script that no Inline loaded, for a host with
+  /// a plain resolver. setResolverWithBase sets it too.
+  void setBaseUrl(std::string baseUrl) { baseUrl_ = std::move(baseUrl); }
 
   /**
    * @brief The scene the Scripts run in: Browser.currentScene, and the source
@@ -918,6 +923,7 @@ private:
     h.adopt = [this, script](Scene &created) {
       if (Entry *e = entryFor(script); e && scene_) adoptFragment(e->sai.context(), *scene_, created);
     };
+    h.references = [this, script] { return SceneTextFactory::References{protoResolver_, baseFor(script)}; };
     h.instantiate = [this, script](const proto_declarations::Declaration &declaration) {
       Entry *e = entryFor(script);
       if (!e || !scene_) throw std::logic_error("newInstance: this host provides no currentScene");
@@ -963,7 +969,10 @@ private:
         const auto r = fetchResource(e.script, url, extract::AssetKind::Inline);
         if (r.pending()) return false;
         if (!r.ready()) continue;
-        nodes = e.sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()), true);
+        namespace urls = x3d::codec::asset_document_detail;
+        nodes = e.sai.createX3DFromString(
+            std::string(r.bytes.begin(), r.bytes.end()), true,
+            urls::documentBaseDir(r.finalUrl.empty() ? urls::resolveUrl(url, baseFor(e.script)) : r.finalUrl));
         if (nodes.empty() && !acceptEmpty) throw std::runtime_error("the file contains no nodes");
         return true;
       } catch (const std::bad_alloc &) {

@@ -5,6 +5,7 @@ COMPONENT Networking:3
 UNIT length ft 0.3048
 UNIT angle degree 0.017453
 META "title" "A & \"B\""
+# x3d-cpp:meta-attributes-v1 {"dir": "ltr", "http-equiv": "h", "lang": "en", "scheme": "s"}
 META "creator" "me"
 
 # x3d-cpp:proto-metadata-v1 ["ai", "dd"]
