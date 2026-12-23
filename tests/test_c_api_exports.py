@@ -39,3 +39,9 @@ def test_version_node_matches_the_header_abi_major() -> None:
     major = re.search(r"#define X3D_C_API_VERSION (\d+)u", _header())
     assert major
     assert re.match(rf"\s*X3D_C_{major.group(1)}\s*\{{", _map())
+
+
+def test_every_declared_function_is_in_the_reference() -> None:
+    pages = (ROOT / "docs/wiki/reference/c-api").glob("*.md")
+    named = set(re.findall(r"\bx3d_\w+", "\n".join(p.read_text(encoding="utf-8") for p in pages)))
+    assert _declared() <= named, sorted(_declared() - named)

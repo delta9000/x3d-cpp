@@ -75,7 +75,7 @@ TEST_CASE("cascade alias audit: both aliases") {
   CHECK_MESSAGE((veq(tr(b), 7, 8, 9)), ("both_aliases: set_xxx -> set_xxx resolves to canonical field"));
 }
 
-// The per-field cap  must treat alias and canonical name as the same
+// The per-field cap must treat alias and canonical name as the same
 // field so a ROUTE to the canonical name does not re-deliver after a seed
 // posted via the alias.
 TEST_CASE("cascade alias audit: alias per field cap") {

@@ -148,10 +148,6 @@ class KeyframeModel(Model):
     def mf_type(self) -> str:
         return "M" + self.value_type[1:]
 
-    @property
-    def output_type(self) -> str:
-        return self.mf_type if self.multi else self.value_type
-
     def xml(self, name: str) -> str:
         from .framework import encode
         return (f'<{self.node} DEF="{name}" key="{encode("MFFloat", self.key)}" '

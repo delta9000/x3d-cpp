@@ -6,7 +6,7 @@ updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
-  - ../../how-to/supply-resources.md
+  - ../../how-to/run-scripts-in-your-host.md
   - routes.md
   - ../seam-matrix.md
   - ../../explanation/decisions/0013-js-engine-choice.md
@@ -35,7 +35,7 @@ use [X3DRC](../x3drc.md).
 
 What script code sees (the `Browser` object, field-type objects, node handles)
 is in the [Script ECMAScript API](../script-api.md). Wiring scripts into a host
-is in [Supply resources through the seams](../../how-to/supply-resources.md#run-scripts).
+is in [Run Scripts in your host](../../how-to/run-scripts-in-your-host.md).
 
 ## Key files
 
@@ -350,7 +350,7 @@ Script conformance gaps are tracked as `SCRIPT-*` entries in
 - ISO/IEC 19775-1 §29 (Script component) and §4.4.8.3 (event model);
   ISO/IEC 19777-1 (ECMAScript binding).
 - [Script ECMAScript API](../script-api.md)
-- [Supply resources through the seams](../../how-to/supply-resources.md#run-scripts)
+- [Run Scripts in your host](../../how-to/run-scripts-in-your-host.md)
 - [ADR-0013: ECMAScript engine choice](../../explanation/decisions/0013-js-engine-choice.md)
 - [ADR-0124: QuickJS is the default ECMAScript engine](../../explanation/decisions/0124-quickjs-default-engine.md)
 - [ADR-0014: Dynamic field foundation](../../explanation/decisions/0014-dynamic-field-foundation.md)

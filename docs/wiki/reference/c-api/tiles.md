@@ -16,7 +16,8 @@ Zero-initialize `x3d_tileset_options` and set `struct_size` to its size in
 bytes. `asset_handler` is required. A redirected tileset, subtree, buffer or
 content file reports where it came from with
 [`x3d_resource_reply_url`](documents.md#resource-handler). Malformed root JSON returns
-`X3D_ERR_PARSE`. A root larger than `json_bytes` returns `X3D_ERR_LIMIT`.
+`X3D_ERR_PARSE`. A root larger than `json_bytes` returns `X3D_ERR_LIMIT`, and
+a missing `asset_handler` `X3D_ERR_ARGUMENT`.
 
 | Option | Meaning |
 |---|---|

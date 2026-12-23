@@ -5,7 +5,7 @@
 #include "BrowserServices.hpp"   // Browser services shared with QuickJS
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "ProtoNameMaps.hpp" // field type names for MF element defaults
-#include "DynamicField.hpp" // author-field store (S1 un-tabling, design §3.5)
+#include "DynamicField.hpp" // author-field store
 #include "SaiContext.hpp"   // post author outputs into the cascade
 #include "x3d/nodes/X3DNode.hpp"      // SFNode wrapping (X3DNode*)
 #include "x3d/core/X3Dtypes.hpp"     // SF*/MF* concrete C++ types
@@ -1467,7 +1467,7 @@ namespace {
 // Call a zero-arg global function by name, if it exists.
 void callGlobalNoArgs(Entry &e, const char *fnName);
 
-// Author-field marshalling (S1 file-authored Script un-tabling, design §3.5).
+// Author-field marshalling.
 // seedAuthorGlobals: push each readable author field's boxed initialValue
 //   (from the DynamicFieldStore) into a JS global of the field's name, so the
 //   script reads its authored defaults. Called once at initialize() time.
@@ -1639,7 +1639,7 @@ void EcmaScriptBackend::initialize(ScriptHandle handle) {
   Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
-  // §3.5: seed author-field globals from their boxed initialValue before the
+  // Seed author-field globals from their boxed initialValue before the
   // script's initialize() runs, so the script reads its authored defaults.
   seedAuthorGlobals(*e);
   callGlobalNoArgs(*e, "initialize");
@@ -1706,7 +1706,7 @@ void EcmaScriptBackend::invoke(ScriptHandle handle,
                  }))
     e->unread = true;
 
-  // §3.5: after the handler runs, read any author outputOnly/inputOutput field
+  // After the handler runs, read any author outputOnly/inputOutput field
   // the script wrote back into the store and emit it as a cascade event carrying
   // the triggering timestamp (so it fans out along ROUTEs from the author field).
   readbackAuthorGlobals(*e);

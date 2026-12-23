@@ -181,7 +181,7 @@ private:
     const bool self = node == static_cast<X3DNode *>(&script_);
     if (!self && !script_.getDirectOutput()) {
       // §29.4.1: directOutput FALSE + write to another node -> UNDEFINED.
-      // Throwing is the safest conformant response (design §2).
+      // Throwing is the safest conformant response.
       throw std::logic_error(
           "SaiContext::setField: Script directOutput=FALSE forbids writing "
           "field '" + fieldName + "' on another node");

@@ -116,7 +116,7 @@ TEST_CASE("LoadSensor: first-tick all-Ready is the NSN-9 burst, no isActive puls
   s->seq["a.png"] = {ready()};
   Rig rig(scripted(s));
   rig.ctx.tick(1.0);
-  CHECK_FALSE(rig.ls->getIsActive()); // R7: already-loaded case emits no pulse
+  CHECK_FALSE(rig.ls->getIsActive()); // the already-loaded case emits no pulse
   CHECK(rig.ls->getIsLoaded());
   CHECK(rig.ls->getLoadTime() == 1.0);
   CHECK(rig.ls->getProgress() == 1.0f);
@@ -252,7 +252,7 @@ TEST_CASE("LoadSensor: parse-time expanded Inline is pre-seeded Ready (NSN-9)") 
   ctx.addSystem(sys);
 
   ctx.tick(1.0);
-  CHECK_FALSE(ls->getIsActive()); // R7: pre-seeded already-loaded, no pulse
+  CHECK_FALSE(ls->getIsActive()); // pre-seeded already-loaded, no pulse
   CHECK(ls->getIsLoaded());
   CHECK(ls->getProgress() == 1.0f);
   CHECK(ls->getLoadTime() == 1.0);
@@ -276,7 +276,7 @@ TEST_CASE("LoadSensor: url change after success re-activates, no isLoaded=FALSE"
   rig.texNode->setUrl(MFString{"b.png"}); // author changes the url
   rig.ctx.tick(3.0);
   CHECK(rig.ls->getIsActive());  // reset re-activates the sensor
-  CHECK(rig.ls->getIsLoaded());  // R4: no spurious isLoaded=`FALSE` on reset
+  CHECK(rig.ls->getIsLoaded());  // no spurious isLoaded=`FALSE` on reset
 
   rig.ctx.tick(4.0);
   CHECK_FALSE(rig.ls->getIsActive());
@@ -377,7 +377,7 @@ TEST_CASE("LoadSensor: membership change — empty then add a new child") {
   CHECK(rig.ls->getLoadTime() == 4.0);
 }
 
-TEST_CASE("LoadSensor: USE-duplicated child dedups the progress denominator (R5)") {
+TEST_CASE("LoadSensor: USE-duplicated child dedups the progress denominator") {
   auto s = std::make_shared<ScriptState>();
   s->seq["a.png"] = {ready()};
   Scene scene;
@@ -480,7 +480,7 @@ TEST_CASE("LoadSensor: all candidates fail → isLoaded FALSE, not active") {
 
 // edge rulings + policy hook + ROUTE end-to-end
 
-TEST_CASE("LoadSensor: R3 — empty url with load=TRUE is a vacuous success") {
+TEST_CASE("LoadSensor: empty url with load=TRUE is a vacuous success") {
   int calls = 0;
   Scene scene;
   X3DExecutionContext ctx;
@@ -493,10 +493,10 @@ TEST_CASE("LoadSensor: R3 — empty url with load=TRUE is a vacuous success") {
   CHECK(ls->getIsLoaded());
   CHECK(ls->getProgress() == 1.0f);
   CHECK_FALSE(ls->getIsActive());
-  CHECK(calls == 0); // R3 short-circuits the resolver
+  CHECK(calls == 0); // the resolver is never asked
 }
 
-TEST_CASE("LoadSensor: R6 — empty children is a vacuous first-tick success") {
+TEST_CASE("LoadSensor: empty children is a vacuous first-tick success") {
   int calls = 0;
   Scene scene;
   X3DExecutionContext ctx;

@@ -202,7 +202,7 @@ TEST_CASE("material system: UnlitMaterial: emissive is the surface color") {
 
 TEST_CASE("material system: texturesOf: material-slot precedence over legacy Appearance.texture") {
   // A Material with a diffuseTexture and a legacy Appearance.texture: the
-  // material slot must win (D6) and the legacy texture must be ignored.
+  // material slot must win and the legacy texture must be ignored.
   auto diffuseTex = createX3DNode("ImageTexture");
   setF(diffuseTex, "url", std::any(MFString{"diffuse.png"}));
   auto legacyTex = createX3DNode("ImageTexture");

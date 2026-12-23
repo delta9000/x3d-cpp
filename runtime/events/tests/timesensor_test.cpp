@@ -247,7 +247,7 @@ TEST_CASE("timesensor: set starttime ignored while active") {
   CHECK_MESSAGE((active(r.ts) == true), ("tdn4: set_startTime while active is ignored (no spurious deactivate)"));
 }
 
-// /loop=`FALSE` finishes the current cycle; final time at boundary
+// loop=`FALSE` finishes the current cycle; final time at boundary
 TEST_CASE("timesensor: loop false finishes current cycle") {
   Rig r;
   r.ts->setCycleInterval(1.0);
@@ -291,8 +291,8 @@ TEST_CASE("timesensor: resume requires strict greater") {
   CHECK_MESSAGE((paused(r.ts) == true), ("tdn6: resumeTime == pauseTime does not resume (strict >)"));
 }
 
-// /pauseTime_changed / resumeTime_changed fire at the pause and
-//     resume transitions (§8.2.4.4). Routed to a sink node's SFTime fields.
+// pauseTime_changed and resumeTime_changed fire at the pause and
+// resume transitions (§8.2.4.4). Routed to a sink node's SFTime fields.
 TEST_CASE("timesensor: pause resume changed events") {
   Rig r;
   r.ts->setCycleInterval(100.0);
