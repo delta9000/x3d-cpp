@@ -10,6 +10,10 @@ related:
 
 # ADR-0056: Prototype Instance Templates in Node Defaults
 
+## Status
+
+Accepted
+
 ## Context
 
 `ProtoField::nodeDefault` holds node pointers. Direct ProtoInstance defaults were
