@@ -34,6 +34,7 @@
 #include <cmath>
 #include <iterator>
 #include <utility>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -199,6 +200,7 @@ public:
           runScript(e, [&] { e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle)); });
       }
     }
+    entries_.clear();
     scripts_.clear();
   }
 
@@ -237,6 +239,7 @@ public:
       scripts_.back()->sai.setNativeMemory(nativeMemory_);
       scripts_.back()->sai.setBrowserHooks(hooksFor(script));
       e = scripts_.back().get();
+      entries_[script] = e;
     }
     if (!urlListener_) {
       // §29.2.2: a url event replaces the program; the old one is shut down
@@ -261,6 +264,7 @@ public:
     // Hidden from entryFor at once; freed now or when the walk in progress ends.
     e->detached = true;
     e->script = nullptr;
+    entries_.erase(script);
     e->deferred.clear();
     // A Script that removes itself is shut down when its function returns.
     if (e->running) return;
@@ -646,9 +650,8 @@ private:
   }
 
   Entry *entryFor(x3d::nodes::Script *script) {
-    for (auto &up : scripts_)
-      if (!up->detached && up->script == script) return up.get();
-    return nullptr;
+    const auto it = entries_.find(script);
+    return it == entries_.end() ? nullptr : it->second;
   }
 
   /// Load `source` with `engine` if it takes it; on success the Entry runs on it.
@@ -1042,6 +1045,8 @@ private:
   SaiContext::ResourceLimits resourceLimits_;
   std::shared_ptr<NativeMemory> nativeMemory_ = std::make_shared<NativeMemory>();
   std::vector<std::unique_ptr<Entry>> scripts_;
+  /// The entry of each enrolled Script; detached ones are left out.
+  std::unordered_map<const x3d::nodes::Script *, Entry *> entries_;
   // §29.2.5 once-per-timestamp guard for the prepareEvents phase.
   bool havePrepared_ = false;
   std::uint64_t preparedGen_ = 0;

@@ -7,8 +7,12 @@ no option: it tells the caller a lie the tool cannot honour.
 Generated nodes use the fixed x3d::nodes namespace.
 """
 
+import re
 import subprocess
 import sys
+from pathlib import Path
+
+from x3d_cpp_gen.cli import build_parser
 
 
 def _run(*args):
@@ -31,3 +35,10 @@ def test_namespace_absent_from_help():
     result = _run("--help")
     assert result.returncode == 0, result.stderr
     assert "--namespace" not in result.stdout
+
+
+def test_readme_lists_every_option():
+    readme = (Path(__file__).resolve().parent.parent / "README.generator.md").read_text()
+    options = {flag for action in build_parser()._actions for flag in action.option_strings}
+    assert set(re.findall(r"^\| .*?(--[\w-]+)` \|", readme, re.M)) == {
+        flag for flag in options if flag.startswith("--")} - {"--help"}

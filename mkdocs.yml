@@ -112,6 +112,7 @@ nav:
           - Build, embed and install x3d-cpp: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
           - Use x3d-cpp from C: how-to/use-x3d-cpp-from-c.md
+          - Use x3d-cpp from Python: how-to/use-x3d-cpp-from-python.md
           - Supply resources through the seams: how-to/supply-resources.md
           - Use a real font: how-to/use-a-real-font.md
           - Run Scripts in your host: how-to/run-scripts-in-your-host.md
@@ -154,6 +155,7 @@ nav:
               - Render feed: reference/c-api/render-feed.md
               - 3D Tiles: reference/c-api/tiles.md
               - Physics, H-Anim, audio and Scripts: reference/c-api/services.md
+          - Python API: reference/python-api.md
           - Runtime session and options: reference/runtime-session.md
           - Native host contract: reference/native-host-contract.md
           - Seam matrix: reference/seam-matrix.md

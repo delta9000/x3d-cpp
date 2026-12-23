@@ -20,8 +20,8 @@ std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &stor
   if (!node) return name;
   if (const auto *field = resolveReflectedField(node->fields(), name))
     return field->x3dName;
-  const std::vector<FieldInfo> author = store.authorFields(*node);
-  return author.empty() ? name : resolveFieldAlias(author, name);
+  const auto author = store.authorFieldList(*node);
+  return author->empty() ? name : resolveFieldAlias(*author, name);
 }
 
 bool isGeneratedType(const X3DNode &node) {
@@ -489,9 +489,9 @@ const FieldInfo *EventCascade::resolveEndpoint(std::size_t &index) {
   if (field) {
     if (field->x3dName != name) index = endpoints_.intern(node, field->x3dName);
   } else {
-    const auto author = authorFields_->authorFields(*node);
-    if (!author.empty()) {
-      auto canonical = resolveFieldAlias(author, name);
+    const auto author = authorFields_->authorFieldList(*node);
+    if (!author->empty()) {
+      auto canonical = resolveFieldAlias(*author, name);
       if (canonical != name) index = endpoints_.intern(node, canonical);
       field = findField(*node, canonical);
     }
@@ -640,7 +640,8 @@ void EventCascade::deliver(const FieldAddress &addr, const FieldInfo *info, cons
   // fields() table — they live in the per-node dynamic-field store. Fall back to
   // it so ROUTEs into a Script's inputOnly/inputOutput fields actually deliver
   // (the embedder's ScriptSystem then picks the value up post-cascade).
-  for (FieldInfo &info : authorFields_->authorFields(*addr.node)) {
+  const auto author = authorFields_->authorFieldList(*addr.node);
+  for (const FieldInfo &info : *author) {
     if (info.x3dName == addr.field) {
       if (info.set) {
         std::any retained = info.get &&

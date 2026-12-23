@@ -632,7 +632,7 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
   }
   if (!dropped.empty()) purgeParkedRoutes();
   // A Script host stores an author field before the write that reports it.
-  if (!authorFields_->authorFields(*node).empty()) state_->parents_.discard();
+  if (authorFields_->hasAuthorFields(*node)) state_->parents_.discard();
   if (state_->parents_.valid()) {
     std::unordered_set<const X3DNode *> known(replaced.begin(), replaced.end());
     for (const auto &child : children)
