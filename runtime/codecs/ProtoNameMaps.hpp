@@ -93,6 +93,11 @@ inline AccessType accessTypeFromName(std::string_view w) {
   return AccessType::InputOutput;
 }
 
+/// True for the X3D access keywords and their VRML97 spellings.
+inline bool isAccessTypeName(std::string_view w) {
+  return w == "inputOutput" || w == "exposedField" || accessTypeFromName(w) != AccessType::InputOutput;
+}
+
 inline const char *accessTypeName(AccessType a) {
   switch (a) {
   case AccessType::InitializeOnly: return "initializeOnly";

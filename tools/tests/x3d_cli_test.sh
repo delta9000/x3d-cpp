@@ -1538,7 +1538,7 @@ ec=$("$CLI" validate "$TD/missing.x3d" >/dev/null 2>&1; echo $?)
 check "validate without --assets ignores missing files" "$ec" "0"
 out=$("$CLI" validate "$TD/missing.x3d" --assets 2>&1); ec=$?
 check "validate --assets missing files exits 3" "$ec" "3"
-check "validate --assets names the texture" "$(grep -q "ImageTexture.url (DEF 'Skin') could not be resolved: gone.png" <<< "$out" && echo said)" "said"
+check "validate --assets names the texture" "$(grep -q "ImageTexture.url could not be resolved: gone.png (DEF 'Skin'" <<< "$out" && echo said)" "said"
 check "validate --assets names the Script" "$(grep -q 'Script.url could not be resolved: gone.js' <<< "$out" && echo said)" "said"
 : > "$TD/gone.png"
 : > "$TD/gone.js"

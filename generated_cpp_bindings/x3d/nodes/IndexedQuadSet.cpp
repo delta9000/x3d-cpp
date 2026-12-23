@@ -542,8 +542,9 @@ void IndexedQuadSet::checkRangesIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < 0)
-      out.push_back(RangeDiagnostic{nodeType, defName, "index",
-                                    "index below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "index",
+          x3d::core::rangeDetail("index", v, "must be at least 0")});
   }
 }
 

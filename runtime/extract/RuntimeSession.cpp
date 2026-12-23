@@ -2,6 +2,7 @@
 // Owns the document, execution context and extractor together.
 
 #include "RuntimeSession.hpp"
+#include "SceneFragment.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "LoadSensorSystem.hpp"
@@ -135,6 +136,7 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
                           std::vector<X3DExecutionContext::IngressOutcome> *outcomes) {
   budget_.check("RuntimeSession::tick");
   const codec::LoadLimitsScope loadLimits(parseLimits_);
+  syncProtoPeers(ctx_, doc_.scene); // follows writes of node fields since the last tick
   ctx_.tick(now, timings, ingress, outcomes);
   if (auto *inlines = ctx_.findSystem<InlineRuntimeSystem>()) {
     auto late = inlines->takeLateRoutes();

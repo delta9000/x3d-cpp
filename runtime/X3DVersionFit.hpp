@@ -40,6 +40,7 @@ struct VersionUse {
   std::string node;  // node type name
   std::string field; // empty for the node type itself
   X3DVersion since;
+  std::uint32_t line = 0; // of the first node that uses it, 0 if unknown
 
   std::string label() const { return field.empty() ? node : node + "." + field; }
   friend bool operator<(const VersionUse &a, const VersionUse &b) {
@@ -81,7 +82,7 @@ findDef(const std::vector<std::shared_ptr<nodes::X3DNode>> &roots,
 } // namespace version_fit_detail
 
 /// Authored node types, fields and values newer than `floor`, one entry per
-/// distinct use, sorted by name. A field is listed only when it is newer than
+/// distinct use, sorted by name, with the line of its first node. A field is listed only when it is newer than
 /// its node type too (IndexedFaceSet.tangent, not EnvironmentLight.intensity).
 /// Walks the scene graph and every PROTO declaration body. A field counts when
 /// a reader recorded it (Scene::authoredScalarFields, or the declaration's own

@@ -82,7 +82,7 @@ TEST_CASE("range warnings: Material specularColor out of range is reported direc
   CHECK((!own.empty() && own[0].nodeType == "Material"));
   CHECK((!own.empty() && own[0].fieldName == "specularColor"));
   CHECK((!own.empty() &&
-        own[0].detail.find("above maximum of 1") != std::string::npos));
+        own[0].detail.find("must be at most 1") != std::string::npos));
 
   // (b) nested: Shape -> appearance -> material; collectRangeWarnings finds it.
   auto shape = std::make_shared<Shape>();
@@ -287,10 +287,10 @@ TEST_CASE("range warnings: exclusive UOM bounds are checked and name the DEF") {
   messages.reserve(doc.rangeWarnings.size());
   for (const auto &d : doc.rangeWarnings) messages.push_back(d.message());
   CHECK(std::find(messages.begin(), messages.end(),
-                  "Sphere DEF Ball.radius: radius not above exclusive minimum of 0") !=
+                  "Sphere.radius: radius is 0, must be greater than 0 (DEF 'Ball', line 1)") !=
         messages.end());
   CHECK(std::find(messages.begin(), messages.end(),
-                  "Viewpoint.fieldOfView: fieldOfView not below exclusive maximum of 3.1416") !=
+                  "Viewpoint.fieldOfView: fieldOfView is 3.1416, must be less than 3.1416 (line 1)") !=
         messages.end());
 
   // The typed setter enforces the same bounds; the reflection write keeps the

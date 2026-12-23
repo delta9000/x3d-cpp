@@ -685,7 +685,7 @@
   kind: interpretation
   fields: [RigidBody.finiteRotationAxis, RigidBody.useFiniteRotation]
   summary: "massDensityModel, finiteRotationAxis and useFiniteRotation are ignored."
-  note: "Without an authored inertia, a Box, Sphere or Cylinder massDensityModel gives the inertia of the body's mass spread through that solid (BodyShape.cpp massDensityInertia). Jolt integrates every rotation exactly (Body::AddRotationStep builds the rotation from axis and angle), which is what useFiniteRotation and finiteRotationAxis request. Tests: physics_session_test (massDensityModel inertia under torque); suite scene mass-density-model."
+  note: "Without an authored inertia, a Box, Sphere, Cone or Cylinder massDensityModel gives the inertia of the body's mass spread through that solid (BodyShape.cpp massDensityInertia). Jolt integrates every rotation exactly (Body::AddRotationStep builds the rotation from axis and angle), which is what useFiniteRotation and finiteRotationAxis request. Tests: physics_session_test (massDensityModel inertia under torque); suite scene mass-density-model."
 - id: CONF-RBP-SOLVER
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection, CollisionCollection]

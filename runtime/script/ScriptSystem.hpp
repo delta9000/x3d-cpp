@@ -286,7 +286,7 @@ public:
     const std::uint64_t gen = ctx.tickGeneration();
     if (lastUpdateGen_ != gen) {
       lastUpdateGen_ = gen;
-      if (scene_) joinProtoPeers(ctx, *scene_);
+      if (scene_) syncProtoPeers(ctx, *scene_);
       measureFrame(now, ctx);
       runPendingReloads();
       retryPendingLoads(ctx);
@@ -615,7 +615,7 @@ private:
       return;
     }
     X3DExecutionContext &ctx = e.sai.context();
-    if (scene_) joinProtoPeers(ctx, *scene_);
+    if (scene_) syncProtoPeers(ctx, *scene_);
     if (!e.urlPending || e.reloading) return;
     e.reloading = true;
     while (e.urlPending && !e.detached) {

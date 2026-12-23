@@ -222,6 +222,9 @@ public:
   /// The nodes from a root down to this one. Empty if a parent is shared, the
   /// node is not in the scene, or its fields are part of a geometry.
   std::vector<const X3DNode *> uniquePlacementPath(const X3DNode *node) const;
+  /// The PROTO instances in Scene::protoPeerPlacements that left the scene. One
+  /// whose own peers still name it has left too, though it is in sceneNodes().
+  std::unordered_set<const X3DNode *> removedInstances(const Scene &scene);
   /// Whether this context was built from this very Scene object.
   bool isSceneOf(const Scene &scene) const { return scene_ == &scene; }
 
@@ -610,6 +613,10 @@ private:
   bool removedNode(const X3DNode *node);
 
   void retireResourceNodes(const NodeSet &nodes, const X3DNode *mount);
+  /// How many of this context's traversal snapshots own a loaded Inline, and
+  /// drop one that left the scene from them.
+  long inlineSnapshotOwners(const X3DNode *inl) const;
+  void dropInlineSnapshots(const X3DNode *inl);
   /// Follow a change of the nodes that loaded resources place in the scene.
   void resourceNodesChanged(Scene &scene);
   void detachNodes(const NodeSet &nodes, bool eraseAuthorFields, const X3DNode *mount);

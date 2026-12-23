@@ -188,6 +188,9 @@ struct SceneExtractor::Impl {
 
   // An LOD the geometry walk also selects is compared by selectionPlacements_.
   void dropCoveredLightSelections();
+  // True below a Billboard or a §36 layout node: its frame follows the viewer.
+  static bool hasViewFrame(const PathKey &path);
+  void recordLightFrames(const std::vector<LightDesc> &lights);
 
   RenderDelta replacementSnapshot(ReplacementReason reason);
 
@@ -619,6 +622,8 @@ struct SceneExtractor::Impl {
   bool lodFramesPlain_ = false; // every entry has a cached frame
   void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
+  // The frame above each collected light that has one which follows the viewer.
+  std::vector<std::pair<PathKey, Mat4>> lightFrames_;
   // mutable: background(), camera() and fog() are const and record what they return.
   mutable PublishedViewState published_;
   // The lists projectedLightRevisions() last compared.

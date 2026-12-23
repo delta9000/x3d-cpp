@@ -369,3 +369,37 @@ TEST_CASE("DIS UDP: RTP header length counts CSRCs and the extension") {
   d[0] = 0x9F; // header longer than the datagram
   CHECK(udp::rtpHeaderLength(d.data(), 30) == 0);
 }
+
+TEST_CASE("DIS UDP: an Entity State or Detonation with 128 or more articulation records keeps them") {
+  for (const int count : {127, 128, 255}) {
+    CAPTURE(count);
+    std::vector<dis::ArticulationParameter> records;
+    for (int i = 0; i < count; ++i)
+      records.push_back(dis::ArticulationParameter::articulated(i % 2, i, 2 * i, -i, 0.5f * static_cast<float>(i)));
+    dis::EntityStatePdu state;
+    state.articulation = records;
+    dis::DetonationPdu detonation;
+    detonation.articulation = records;
+    for (const dis::Pdu &sent : {pdu(state), pdu(detonation)}) {
+      auto bytes = udp::encodePdu(sent);
+      bytes.resize(bytes.size() + 100, 0xff); // octets after the PDU do not matter
+      const auto out = udp::decodePdu(bytes.data(), bytes.size());
+      REQUIRE(out.has_value());
+      CHECK(*out == sent);
+    }
+  }
+}
+
+TEST_CASE("DIS UDP: a Signal PDU's length and sample count are unsigned") {
+  dis::SignalPdu signal;
+  signal.data.assign(5000, 7);
+  signal.dataLength = 40000;
+  signal.samples = 40000;
+  signal.sampleRate = 48000;
+  const auto bytes = udp::encodePdu(pdu(signal));
+  REQUIRE(bytes.size() == 32 + 5000);
+  const auto out = udp::decodePdu(bytes.data(), bytes.size());
+  REQUIRE(out.has_value());
+  CHECK(std::get<dis::SignalPdu>(out->body) == signal);
+  CHECK_FALSE(udp::decodePdu(bytes.data(), bytes.size() - 1).has_value());
+}

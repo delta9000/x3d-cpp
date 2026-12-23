@@ -1,0 +1,77 @@
+- id: TEX3D-MATRIX-ROWS
+  nodes: [TextureTransformMatrix3D]
+  component: Texturing3D
+  clause: "33.4.7, 5.3.11"
+  severity: major
+  status: fixed
+  fields: [TextureTransformMatrix3D.matrix]
+  summary: "TextureTransformMatrix3D.matrix was read by columns: a translation in the fourth row, where §5.3.11 puts it, was lost, and a rotation or shear turned the other way."
+  note: "Both the 3D matrix (texture3DMatrix, texture3d_matrix in the C API) and its use on 2D coordinates were wrong. Tests: pixel model VolumeTexture, rules matrix and matrix-rows; texture_extract_test."
+
+- id: TEX3D-BOUNDARY-MODES
+  nodes: [PixelTexture3D, ComposedTexture3D, ImageTexture3D, TextureProperties]
+  component: Texturing3D
+  clause: "18.4.9, 33.3.1"
+  severity: minor
+  status: fixed
+  fields: [TextureProperties.boundaryModeS, TextureProperties.boundaryModeT, TextureProperties.boundaryModeR, TextureProperties.borderColor]
+  summary: "The example renderers repeated or held the edge texel of a 3D texture whatever its TextureProperties said: MIRRORED_REPEAT, CLAMP and CLAMP_TO_BOUNDARY had no effect."
+  note: "volumeLookup in runtime/events/Texture3D.hpp applies the modes of Table 18.7 before sampleVolume. The descriptors already carried the modes. Tests: pixel model VolumeTexture, rules boundary-r and border."
+
+- id: MULTITEXTURE-CURRENT-COLOUR
+  nodes: [MultiTexture]
+  component: Texturing
+  clause: "18.4.3"
+  severity: minor
+  status: fixed
+  fields: [MultiTexture.mode, MultiTexture.source, MultiTexture.function]
+  summary: "In a stage with a source, OFF showed the source's colour instead of leaving the current one, and BLENDCURRENTALPHA blended by the source's alpha instead of the previous stage's. With separate colour and alpha modes, ALPHAREPLICATE copied an alpha computed by the colour mode."
+  note: "The example renderers share the combiner. Tests: pixel model MultiTextureBlending; multi_texture_test."
+
+- id: MULTITEXTURE-MODE-READINGS
+  nodes: [MultiTexture]
+  component: Texturing
+  clause: "18.4.3"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [MultiTexture.mode, MultiTexture.source]
+  summary: "REPLACE gives the texture's colour, a stage that is OFF passes the current colour on, and source FACTOR is the MultiTexture's color and alpha."
+  note: >-
+    Table 18.3 writes Arg2 for REPLACE, but the example under the field gives Arg1.alpha for it,
+    and Arg2 would leave the texture without effect. The table gives OFF no formula. Table 18.4
+    words FACTOR as the factor from the texture, which no texture node has. The clause gives no
+    alpha for the three modes that name RGB and A, does not say whether COMPLEMENT covers alpha,
+    and does not say whether a stage saturates before the next: the renderers multiply the
+    alphas, complement alpha too and saturate each stage, and the pixel model predicts no colour
+    where that matters.
+
+- id: TEXCOORD4D-PER-VERTEX-DIVIDE
+  nodes: [TextureCoordinate4D]
+  component: Texturing3D
+  clause: "33.4.5"
+  severity: minor
+  status: open
+  fields: [TextureCoordinate4D.point]
+  summary: "Extraction divides each homogeneous coordinate by its fourth component at the vertex. Where that component differs between the vertices of a face, the interpolated coordinate is not the projective one."
+  note: "MeshData::texcoords3 holds three components. Coordinates with one fourth component per face are exact."
+
+- id: WEBGPU-GENERATED-COORDINATE-TANGENTS
+  nodes: [Material, PhysicalMaterial, TextureCoordinateGenerator]
+  component: Shape
+  clause: "12.3.4, 18.4.8"
+  severity: minor
+  status: fixed
+  fields: [Material.normalTexture, PhysicalMaterial.normalTexture]
+  summary: "The WebGPU and native wgpu renderers took a normal texture's tangents from the mesh's texture coordinates when a TextureCoordinateGenerator supplied its coordinates."
+  note: "Tests: pixel model MaterialTextureMapping, rule tangents."
+
+- id: VOLUME-COORDINATE-SETS
+  nodes: [MultiTextureCoordinate, TextureCoordinate3D, TextureCoordinate4D, ImageTexture3D]
+  component: Texturing3D
+  clause: "12.2.4.1, 33.4.4, 33.4.5"
+  severity: minor
+  status: open
+  fields: [TextureCoordinate3D.mapping, TextureCoordinate4D.mapping, ImageTexture3D.url]
+  summary: "The GL, WebGPU and native wgpu renderers send one set of 3D texture coordinates per mesh, the first, so a texture mapped to a later TextureCoordinate3D reads the wrong one. The WebGPU and wgpu renderers do not decode volume files for ImageTexture3D."
+  note: "The feed carries every set (x3d_mesh_texcoord_set3_at) and cpu_raster uses them. Tests: pixel model NamedVolumeTexture on cpu_raster."

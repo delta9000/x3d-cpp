@@ -30,7 +30,7 @@ TEST_CASE("validate checks the profile limit on authored Normal arrays") {
       CHECK(over.empty());
     } else {
       REQUIRE(over.size() == 1);
-      CHECK(over.front().message == "Normal.vector allows at most 15,000 normals in " + std::string(profile));
+      CHECK(bare(over.front().message) == "Normal.vector allows at most 15,000 normals in " + std::string(profile));
     }
   }
 }
@@ -90,7 +90,7 @@ TEST_CASE("validate checks profile-specific geometric property array limits") {
       CHECK(issues.empty());
     } else {
       REQUIRE(issues.size() == 1);
-      CHECK(issues.front().message == std::string(c.type) + "." + std::string(c.field) +
+      CHECK(bare(issues.front().message) == std::string(c.type) + "." + std::string(c.field) +
           " allows at most " + std::string(c.displayedLimit) + " " + std::string(c.item) +
           " in " + std::string(c.profile));
       sdk::ValidateOptions options;
@@ -119,7 +119,7 @@ TEST_CASE("validate checks both Color field limits by tuple count") {
       values += tuple;
       const auto issues = only(doc(), Category::Range);
       REQUIRE(issues.size() == 1);
-      CHECK(issues.front().message == std::string(type) +
+      CHECK(bare(issues.front().message) == std::string(type) +
           ".color allows at most 15,000 colors in " + std::string(profile));
     }
   }
@@ -143,7 +143,7 @@ TEST_CASE("validate applies PointSet capacity independently of the Coordinate ar
       CHECK(issues.empty());
     } else {
       REQUIRE(issues.size() == 1);
-      CHECK(issues.front().message == "PointSet.coord allows at most 5,000 points in " +
+      CHECK(bare(issues.front().message) == "PointSet.coord allows at most 5,000 points in " +
             std::string(profile));
     }
   }
@@ -159,7 +159,7 @@ TEST_CASE("Full profile validates background colors and node-specific NURBS capa
     CAPTURE(type);
     const auto colorIssues = only(document("<" + type + " skyColor='" + colors + "'/>"), Category::Range);
     REQUIRE(colorIssues.size() == 1);
-    CHECK(colorIssues.front().message == type + ".skyColor allows at most 15,000 values in Full");
+    CHECK(bare(colorIssues.front().message) == type + ".skyColor allows at most 15,000 values in Full");
   }
 
   std::string points;
@@ -170,7 +170,7 @@ TEST_CASE("Full profile validates background colors and node-specific NURBS capa
   CHECK(only(curve(points), Category::Range).empty());
   const auto issues = only(curve(points + "1 1"), Category::Range);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "NurbsCurve2D.controlPoint allows at most 1,500 points in Full");
+  CHECK(bare(issues.front().message) == "NurbsCurve2D.controlPoint allows at most 1,500 points in Full");
 }
 
 TEST_CASE("Full profile validates NURBS control nets and their dependent arrays") {
@@ -188,7 +188,7 @@ TEST_CASE("Full profile validates NURBS control nets and their dependent arrays"
     CHECK(only(world(build(accepted)), Category::Range).empty());
     const auto issues = only(world(build(accepted + extra)), Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message == message);
+    CHECK(bare(issues.front().message) == message);
   };
   const auto control = [](const std::string &points) {
     return "<CoordinateDouble containerField='controlPoint' point='" + points + "'/>";
@@ -231,7 +231,7 @@ TEST_CASE("Full profile validates NURBS control nets and their dependent arrays"
       "</fieldValue></ProtoInstance></Scene></X3D>").c_str());
   const auto issues = only(viaIs, Category::Range);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "NurbsCurve.controlPoint allows at most 1,500 points in Full");
+  CHECK(bare(issues.front().message) == "NurbsCurve.controlPoint allows at most 1,500 points in Full");
 }
 
 TEST_CASE("Full profile extracts NURBS geometry and texture coordinates at order 30") {
@@ -365,7 +365,7 @@ TEST_CASE("Full profile validates vertex matrix arrays supplied directly and thr
     for (const auto &content : {direct, viaIs}) {
       const auto issues = only(document(content), Category::Range);
       REQUIRE(issues.size() == 1);
-      CHECK(issues.front().message == message);
+      CHECK(bare(issues.front().message) == message);
     }
     CHECK(only(document(direct, "3.3"), Category::Range).empty());
 
@@ -378,7 +378,7 @@ TEST_CASE("Full profile validates vertex matrix arrays supplied directly and thr
     REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
     const auto issues = only(inlineDoc, Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message == message);
+    CHECK(bare(issues.front().message) == message);
   }
 }
 
@@ -416,7 +416,7 @@ TEST_CASE("validate rejects reversed Disk2D radii") {
       R"(<Shape><Disk2D innerRadius='2' outerRadius='1'/></Shape></Scene></X3D>)");
   const auto issues = only(doc, Category::Range);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "Disk2D.innerRadius must not exceed outerRadius");
+  CHECK(bare(issues.front().message) == "Disk2D.innerRadius must not exceed outerRadius");
 }
 
 TEST_CASE("validate checks FloatVertexAttribute tuple lengths") {
@@ -429,7 +429,7 @@ TEST_CASE("validate checks FloatVertexAttribute tuple lengths") {
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 1);
   CHECK(issues.front().severity == Severity::Error);
-  CHECK(issues.front().message == "FloatVertexAttribute.value length must be a multiple of numComponents");
+  CHECK(bare(issues.front().message) == "FloatVertexAttribute.value length must be a multiple of numComponents");
 }
 
 TEST_CASE("validate checks ElevationGrid height cardinality") {
@@ -444,7 +444,7 @@ TEST_CASE("validate checks ElevationGrid height cardinality") {
   REQUIRE(issues.size() == 3);
   for (const auto &issue : issues) {
     CHECK(issue.severity == Severity::Error);
-    CHECK(issue.message == "ElevationGrid.height requires xDimension × zDimension values");
+    CHECK(issue.message.starts_with("ElevationGrid.height requires xDimension × zDimension values: "));
   }
 }
 
@@ -457,7 +457,7 @@ TEST_CASE("validate checks GeoElevationGrid height cardinality") {
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 1);
   CHECK(issues.front().severity == Severity::Error);
-  CHECK(issues.front().message == "GeoElevationGrid.height requires xDimension × zDimension values");
+  CHECK(bare(issues.front().message) == "GeoElevationGrid.height requires xDimension × zDimension values: 4, got 3");
 }
 
 TEST_CASE("validate checks minimum line, fan and strip counts") {
@@ -476,7 +476,7 @@ TEST_CASE("validate checks minimum line, fan and strip counts") {
   for (const std::string_view expected : {"LineSet.vertexCount requires each count to be at least 2",
                                          "TriangleFanSet.fanCount requires each count to be at least 3",
                                          "TriangleStripSet.stripCount requires each count to be at least 3"})
-    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == expected; }));
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return bare(issue.message) == expected; }));
 }
 
 TEST_CASE("validate enforces geometry index and primitive limits by profile") {
@@ -624,7 +624,7 @@ TEST_CASE("profile index limits apply to every IndexedFaceSet array and each sou
     const auto oversized = only(scene(profile, proto(
         "<Shape><IndexedFaceSet coordIndex='" + indices + "'/></Shape>")), Category::Range);
     REQUIRE(oversized.size() == 1);
-    CHECK(oversized.front().message.ends_with("fewer than 15,000 coordIndex entries"));
+    CHECK(bare(oversized.front().message).ends_with("fewer than 15,000 coordIndex entries"));
   }
   const auto inlined = sdk::parseDocument(
       R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"limit.x3d"'/></Scene></X3D>)",
@@ -656,12 +656,12 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
 
     const auto oversized = only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 10 -1"), Category::Range);
     REQUIRE(oversized.size() == 1);
-    CHECK(oversized.front().message.ends_with("at most 10 vertices per face"));
+    CHECK(bare(oversized.front().message).ends_with("at most 10 vertices per face"));
 
     const auto malformed = profileValues(mesh(profile, "0 1 0 -1 0 1 2"));
     REQUIRE(malformed.size() == 2);
-    CHECK(malformed[0].message.ends_with("last face to end with -1"));
-    CHECK(malformed[1].message.ends_with("no repeated coordIndex"));
+    CHECK(bare(malformed[0].message).ends_with("last face to end with -1"));
+    CHECK(bare(malformed[1].message).ends_with("no repeated coordIndex"));
   }
   CHECK(profileValues(mesh("Full", "0 1 0 -1 0 1 2")).empty());
 
@@ -671,14 +671,14 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
   faces += "0 1 2 -1 ";
   const auto tooManyFaces = only(mesh("Interchange", faces), Category::Range);
   REQUIRE(tooManyFaces.size() == 1);
-  CHECK(tooManyFaces.front().message.ends_with("at most 5,000 faces"));
+  CHECK(bare(tooManyFaces.front().message).ends_with("at most 5,000 faces"));
 
   faces.clear();
   for (int i = 0; i < 16383; ++i) faces += "0 1 2 -1 ";
   faces += "0 1 2";
   const auto tooManyIndices = only(mesh("Interchange", faces), Category::Range);
   REQUIRE(tooManyIndices.size() == 2);
-  CHECK(tooManyIndices.front().message.ends_with("fewer than 65,535 coordIndex entries"));
+  CHECK(bare(tooManyIndices.front().message).ends_with("fewer than 65,535 coordIndex entries"));
 }
 
 TEST_CASE("Geometry3D level 2 validates complete and well-defined IndexedFaceSet faces") {
@@ -718,7 +718,7 @@ TEST_CASE("Geometry3D level 2 validates complete and well-defined IndexedFaceSet
     }) {
       const auto issues = only(doc, Category::Value);
       CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-        return issue.severity == Severity::Error && issue.message.ends_with(c.message);
+        return issue.severity == Severity::Error && issue.message.find(c.message) != std::string::npos;
       }));
     }
   }
@@ -759,7 +759,7 @@ TEST_CASE("Restricted IndexedFaceSet checks use coordinate precision and Inline 
   REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
   const auto issues = only(inlineDoc, Category::Value);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message.ends_with("last face to end with -1"));
+  CHECK(bare(issues.front().message).ends_with("last face to end with -1"));
 }
 
 TEST_CASE("Full IndexedFaceSet validates authored faces across encodings") {
@@ -787,10 +787,10 @@ TEST_CASE("Full IndexedFaceSet validates authored faces across encodings") {
     REQUIRE(diagnostics.size() == 5);
     for (const auto *message : {"planar polygon", "non-self-intersecting", "three non-coincident vertices"})
       CHECK(std::ranges::count_if(diagnostics, [&](const auto &issue) {
-        return issue.message.ends_with(message);
+        return issue.message.find(message) != std::string::npos;
       }) == 1);
     CHECK(std::ranges::count_if(diagnostics, [](const auto &issue) {
-      return issue.message.ends_with("missing coordinate");
+      return issue.message.find("missing coordinate: index ") != std::string::npos;
     }) == 2);
   }
 }
@@ -845,7 +845,7 @@ TEST_CASE("validate checks authored Normal vectors have unit length") {
     CAPTURE(invalid);
     const auto diagnostics = only(mesh(invalid), Category::Value);
     REQUIRE(diagnostics.size() == 1);
-    CHECK(diagnostics.front().message == "Normal.vector requires unit-length normals");
+    CHECK(bare(diagnostics.front().message) == "Normal.vector requires unit-length normals");
   }
 }
 
@@ -863,7 +863,7 @@ TEST_CASE("Immersive and Full limit Extrusion crossSection points times spine po
     CHECK(extrusion(profile, 50).empty());  // 50 x 50 = 2,500
     const auto over = extrusion(profile, 51);  // 50 x 51 = 2,550
     REQUIRE(over.size() == 1);
-    CHECK(over.front().message ==
+    CHECK(bare(over.front().message) ==
           "Extrusion.crossSection allows at most 2,500 crossSection points times spine points in " + profile);
   }
 }
@@ -886,11 +886,11 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
       CHECK(only(mesh(profile, field + "='" + belowLimit + "'"), Category::Range).empty());
       const auto oversized = only(mesh(profile, field + "='" + atLimit + "'"), Category::Range);
       REQUIRE(oversized.size() == 1);
-      CHECK(oversized.front().message.ends_with("fewer than 15,000 " + field + " entries"));
+      CHECK(bare(oversized.front().message).ends_with("fewer than 15,000 " + field + " entries"));
     }
     const auto longFace = only(mesh(profile, "coordIndex='0 1 2 3 4 5 6 7 8 9 10 -1'"), Category::Range);
     REQUIRE(longFace.size() == 1);
-    CHECK(longFace.front().message.ends_with("at most 10 vertices per face"));
+    CHECK(bare(longFace.front().message).ends_with("at most 10 vertices per face"));
 
     // Tables E.3, F.3 and M.3 also cap the face count at 5,000. Below the
     // 15,000-entry index cap only short faces can reach that boundary.
@@ -899,7 +899,7 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
     CHECK(only(mesh(profile, "coordIndex='" + shortFaces + "'"), Category::Range).empty());
     const auto tooManyFaces = only(mesh(profile, "coordIndex='" + shortFaces + "0 -1'"), Category::Range);
     REQUIRE(tooManyFaces.size() == 1);
-    CHECK(tooManyFaces.front().message.ends_with("at most 5,000 faces"));
+    CHECK(bare(tooManyFaces.front().message).ends_with("at most 5,000 faces"));
   }
   CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
 }
@@ -910,7 +910,7 @@ TEST_CASE("Contour2D segments join and close (27.4.1)") {
         "containerField='trimmingContour'>" + segments + "</Contour2D></NurbsTrimmedSurface></Shape></Scene></X3D>";
     std::vector<std::string> found;
     for (const auto &issue : only(parse(xml.c_str()), Category::Value))
-      if (issue.message.starts_with("Contour2D")) found.push_back(issue.message);
+      if (issue.message.starts_with("Contour2D")) found.push_back(bare(issue.message));
     return found;
   };
   const auto line = [](const std::string &points) {
@@ -935,7 +935,7 @@ TEST_CASE("CADFace.shape levels hold single shapes (32.4.2)") {
     const std::string xml = "<X3D version='4.0' profile='Full'><Scene><CADPart><CADFace>" + shape +
         "</CADFace></CADPart></Scene></X3D>";
     std::vector<std::string> found;
-    for (const auto &issue : only(parse(xml.c_str()), Category::Value)) found.push_back(issue.message);
+    for (const auto &issue : only(parse(xml.c_str()), Category::Value)) found.push_back(bare(issue.message));
     return found;
   };
   const std::string box = "<Shape><Box/></Shape>";

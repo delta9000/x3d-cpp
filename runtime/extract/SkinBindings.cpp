@@ -94,6 +94,15 @@ void SkinBindings::clearWatches() {
   watches_.clear();
 }
 
+void SkinBindings::dropUnwatched() {
+  std::erase_if(bindings_, [&](const auto &entry) {
+    const auto it = watches_.find(entry.first);
+    if (it != watches_.end() && std::ranges::count(it->second.binding, entry.first) > 0) return false;
+    ++versions_[entry.first];
+    return true;
+  });
+}
+
 std::unordered_set<const X3DNode *> SkinBindings::takeChanges(const X3DExecutionContext &ctx) {
   std::unordered_set<const X3DNode *> changed;
   const auto gen = ctx.tickGeneration();

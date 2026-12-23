@@ -123,7 +123,7 @@ void RuntimeSession::insertNode(X3DNode *parent, std::string field, std::size_t 
       write(ctx_, *parent, info, std::any(std::move(nodes)));
     }
   }
-  joinProtoPeers(ctx_, scene);
+  syncProtoPeers(ctx_, scene);
 }
 
 std::shared_ptr<X3DNode> RuntimeSession::removeNode(X3DNode *parent, const std::string &field,
@@ -134,6 +134,7 @@ std::shared_ptr<X3DNode> RuntimeSession::removeNode(X3DNode *parent, const std::
       refuse(Kind::NoNode, "no root node at index " + std::to_string(index));
     auto taken = scene.rootNodes[index];
     ctx_.removeRootNode(scene, taken.get());
+    syncProtoPeers(ctx_, scene);
     return taken;
   }
   const auto info = writableNodeField(ctx_, *parent, field);
@@ -147,6 +148,7 @@ std::shared_ptr<X3DNode> RuntimeSession::removeNode(X3DNode *parent, const std::
     nodes.erase(nodes.begin() + static_cast<std::ptrdiff_t>(index));
     write(ctx_, *parent, info, std::any(std::move(nodes)));
   }
+  syncProtoPeers(ctx_, scene);
   return taken;
 }
 

@@ -106,11 +106,11 @@ struct RenderItem {
 };
 
 // §42 texture projector scope (ADR-0061): a global projector lights every
-// placement; a scoped one only placements whose path passes through its
-// enclosing grouping placement (a root-level projector lights the whole scene).
+// placement of its layer; a scoped one only placements whose path passes through
+// its enclosing grouping placement (a root-level projector lights the whole scene).
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item);
 
-/// A global EnvironmentLight lights every placement of its scene; a scoped one
+/// A global EnvironmentLight lights every placement of its layer; a scoped one
 /// only placements whose path passes through its enclosing grouping placement.
 bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &item);
 

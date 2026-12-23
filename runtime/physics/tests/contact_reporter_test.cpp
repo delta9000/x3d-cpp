@@ -41,6 +41,7 @@ TEST_CASE("single contact emitted") {
   collection->setMinBounceSpeed(0.2f);
   collection->setFrictionCoefficients(SFVec2f{0.3f, 0.4f});
   collection->setSlipFactors(SFVec2f{0.1f, 0.2f});
+  collection->setAppliedParameters({AppliedParametersChoices::BOUNCE, AppliedParametersChoices::SLIP_2});
   collection->setCollidables(MFNode{shapeA, shapeB});
 
   auto sensor = std::make_shared<CollisionSensor>();
@@ -78,6 +79,7 @@ TEST_CASE("single contact emitted") {
       CHECK_MESSAGE((c->getFrictionCoefficients().x == 0.3f), "frictionCoefficients copied");
       CHECK_MESSAGE((c->getSlipCoefficients().y == 0.2f), "slipFactors -> slipCoefficients");
       CHECK_MESSAGE((c->getMinBounceSpeed() == 0.2f), "minBounceSpeed copied");
+      CHECK_MESSAGE((c->getAppliedParameters() == collection->getAppliedParameters()), "appliedParameters copied");
     }
   }
 }

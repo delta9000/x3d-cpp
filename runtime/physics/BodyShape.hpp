@@ -119,13 +119,13 @@ ColliderFilter colliderFilter(const nodes::RigidBodyCollection &collection,
  */
 std::vector<const nodes::X3DNode *> shapeSources(const nodes::RigidBody &body);
 
-/// §37.4.10 massDensityModel as a shape: a Box, Sphere or Cylinder; anything
-/// else is a unit sphere.
+/// §37.4.10 massDensityModel as a shape for a body that collides with nothing:
+/// a Box, Sphere or Cylinder; anything else is a unit sphere.
 ShapeDesc massShape(const nodes::RigidBody &body);
 
 /**
  * @brief The inertia tensor of `mass` spread through the body's
- *        massDensityModel (a solid Box, Sphere or Cylinder about its centre).
+ *        massDensityModel (a solid Box, Sphere, Cylinder or Cone about its centre of mass).
  * @return false when massDensityModel is none of those, leaving `out` alone.
  */
 bool massDensityInertia(const nodes::RigidBody &body, float mass, SFMatrix3f &out);

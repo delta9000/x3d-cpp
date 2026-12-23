@@ -61,9 +61,9 @@ SFFloat BlendedVolumeStyle::getDefaultWeightConstant1() { return 0.5f; }
 
 void BlendedVolumeStyle::validateWeightConstant1(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("weightConstant1 below minimum of 0");
+    throw std::out_of_range("weightConstant1 must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("weightConstant1 above maximum of 1");
+    throw std::out_of_range("weightConstant1 must be at most 1");
 }
 
 void BlendedVolumeStyle::setWeightConstant1(const SFFloat &value) {
@@ -79,9 +79,9 @@ SFFloat BlendedVolumeStyle::getDefaultWeightConstant2() { return 0.5f; }
 
 void BlendedVolumeStyle::validateWeightConstant2(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("weightConstant2 below minimum of 0");
+    throw std::out_of_range("weightConstant2 must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("weightConstant2 above maximum of 1");
+    throw std::out_of_range("weightConstant2 must be at most 1");
 }
 
 void BlendedVolumeStyle::setWeightConstant2(const SFFloat &value) {
@@ -577,22 +577,28 @@ void BlendedVolumeStyle::checkRangesWeightConstant1(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "weightConstant1",
-                                  "weightConstant1 below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "weightConstant1",
+                        x3d::core::rangeDetail("weightConstant1", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "weightConstant1",
-                                  "weightConstant1 above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "weightConstant1",
+        x3d::core::rangeDetail("weightConstant1", value, "must be at most 1")});
 }
 
 void BlendedVolumeStyle::checkRangesWeightConstant2(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "weightConstant2",
-                                  "weightConstant2 below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "weightConstant2",
+                        x3d::core::rangeDetail("weightConstant2", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "weightConstant2",
-                                  "weightConstant2 above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "weightConstant2",
+        x3d::core::rangeDetail("weightConstant2", value, "must be at most 1")});
 }
 
 namespace factory_detail {

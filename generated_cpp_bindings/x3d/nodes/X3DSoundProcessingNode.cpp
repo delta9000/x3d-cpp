@@ -39,7 +39,7 @@ void X3DSoundProcessingNode::validateTailTime(const SFTime &value) const {
   if (value != 0 && hasFixedZeroTailTime())
     throw std::out_of_range("tailTime must be zero");
   if (value < 0)
-    throw std::out_of_range("tailTime below minimum of 0");
+    throw std::out_of_range("tailTime must be at least 0");
 }
 
 void X3DSoundProcessingNode::setTailTime(const SFTime &value) {
@@ -633,8 +633,9 @@ void X3DSoundProcessingNode::checkRangesTailTime(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "tailTime",
-                                  "tailTime below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "tailTime",
+        x3d::core::rangeDetail("tailTime", value, "must be at least 0")});
 }
 
 } // namespace x3d::nodes

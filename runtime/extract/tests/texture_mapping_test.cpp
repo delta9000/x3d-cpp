@@ -93,7 +93,7 @@ TEST_CASE("Volume materials select transforms independently from their coordinat
         <MultiTextureTransform>
           <TextureTransform3D mapping='other' translation='0 0 0.25'/>
           <TextureTransformMatrix3D mapping='volume'
-            matrix='1 0 0 0.5  0 1 0 0  0 0 1 0  0 0 0 1'/>
+            matrix='1 0 0 0  0 1 0 0  0 0 1 0  0.5 0 0 1'/>
         </MultiTextureTransform>
       </Appearance>
         <IndexedFaceSet coordIndex='0 1 2 -1'>

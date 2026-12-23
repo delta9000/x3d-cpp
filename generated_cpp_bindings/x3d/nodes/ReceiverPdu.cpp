@@ -73,7 +73,7 @@ SFTime ReceiverPdu::getDefaultReadInterval() { return 0.1; }
 
 void ReceiverPdu::validateReadInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("readInterval below minimum of 0");
+    throw std::out_of_range("readInterval must be at least 0");
 }
 
 void ReceiverPdu::setReadInterval(const SFTime &value) {
@@ -112,7 +112,7 @@ SFTime ReceiverPdu::getDefaultWriteInterval() { return 1.0; }
 
 void ReceiverPdu::validateWriteInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("writeInterval below minimum of 0");
+    throw std::out_of_range("writeInterval must be at least 0");
 }
 
 void ReceiverPdu::setWriteInterval(const SFTime &value) {
@@ -1102,8 +1102,9 @@ void ReceiverPdu::checkRangesReadInterval(const SFTime &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "readInterval",
-                                  "readInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "readInterval",
+        x3d::core::rangeDetail("readInterval", value, "must be at least 0")});
 }
 
 void ReceiverPdu::checkRangesWriteInterval(const SFTime &value,
@@ -1111,8 +1112,9 @@ void ReceiverPdu::checkRangesWriteInterval(const SFTime &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "writeInterval",
-                                  "writeInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "writeInterval",
+        x3d::core::rangeDetail("writeInterval", value, "must be at least 0")});
 }
 
 namespace factory_detail {

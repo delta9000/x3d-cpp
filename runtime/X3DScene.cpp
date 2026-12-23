@@ -30,6 +30,21 @@ void Scene::recordChildField(const X3DNode *parent, const std::string &field) {
   order.push_back(field);
 }
 
+void Scene::dropDeadNodeRecords() {
+  constexpr std::size_t kMinRecords = 64;
+  const auto records = [&] {
+    return nodeBaseUrls.size() + deferredInlineResolvers.size() + unitFieldSources.size() +
+           protoInitialValueProfiles.size();
+  };
+  if (records() < std::max(kMinRecords, nodeRecordsScanAt_)) return;
+  const auto dead = [](const auto &entry) { return entry.first.expired(); };
+  std::erase_if(nodeBaseUrls, dead);
+  std::erase_if(deferredInlineResolvers, dead);
+  std::erase_if(unitFieldSources, dead);
+  std::erase_if(protoInitialValueProfiles, dead);
+  nodeRecordsScanAt_ = 2 * records();
+}
+
 std::shared_ptr<X3DNode> Scene::define(const std::string &name,
                                        std::shared_ptr<X3DNode> node) {
   defs[name] = node;

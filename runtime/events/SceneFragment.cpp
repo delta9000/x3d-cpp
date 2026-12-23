@@ -53,6 +53,90 @@ std::unordered_map<const X3DNode *, SFNode> ownersBelow(const Scene &scene, cons
   return owners;
 }
 
+// What an instance made at run time leads to from outside the scene: its nodes, the
+// peers waiting for it, and those of the instances inside it.
+struct InstanceGroup {
+  std::unordered_map<const X3DNode *, long> held; // owning references from the group and its tables
+  std::unordered_set<const X3DNode *> nodes;
+  std::vector<SFNode> alive; // the same nodes, taken after their owners were counted
+  bool outside = false; // something else owns one of the nodes
+};
+
+// The waiting peers of each primary, borrowed from Scene::pendingProtoPeers.
+using PeersOf = std::unordered_map<const X3DNode *, std::vector<const SFNode *>>;
+
+InstanceGroup groupOf(const Scene &scene, const PeersOf &peersOf, const SFNode &primary) {
+  InstanceGroup group;
+  std::vector<const X3DNode *> pending;
+  std::unordered_map<const X3DNode *, long> owners;
+  const auto enter = [&](const SFNode &node) {
+    if (!group.nodes.insert(node.get()).second) return;
+    owners[node.get()] = node.use_count();
+    group.alive.push_back(node);
+    pending.push_back(node.get());
+  };
+  const auto hold = [&](const SFNode &node) {
+    ++group.held[node.get()];
+    enter(node);
+  };
+  enter(primary);
+  --owners[primary.get()]; // the caller's own reference
+  while (!pending.empty()) {
+    const auto *node = pending.back();
+    pending.pop_back();
+    forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) { hold(child); });
+    scene.authorFields->forEachHeldNode(*node, hold);
+    if (const auto found = peersOf.find(node); found != peersOf.end())
+      for (const auto *peer : found->second) hold(*peer);
+    auto *key = const_cast<X3DNode *>(node);
+    if (const auto found = scene.protoRedirects.find(key); found != scene.protoRedirects.end())
+      for (const auto &[_, targets] : found->second)
+        for (const auto &target : targets)
+          if (target.targetNode) hold(target.targetNode);
+    if (const auto found = scene.expandedSources.find(key); found != scene.expandedSources.end())
+      for (const auto &field : found->second.fieldValues)
+        for (const auto &value : field.nodeValue)
+          if (value) hold(value);
+  }
+  for (const auto &[node, count] : owners) group.outside |= count > group.held[node];
+  return group;
+}
+
+// The tables below keep the body nodes of an instance alive, its primary among
+// them, and a body Script often names the primary too. Let go of the removed
+// instances that nothing else owns. Looks once their number has doubled.
+void releaseUnownedInstances(X3DExecutionContext &ctx, Scene &scene) {
+  constexpr std::size_t kMinInstances = 16;
+  if (scene.runtimeInstances.size() < std::max(kMinInstances, scene.runtimeInstancesScanAt)) return;
+  PeersOf peersOf;
+  for (const auto &pending : scene.pendingProtoPeers)
+    if (const auto primary = pending.primary.lock(); primary && pending.peer)
+      peersOf[primary.get()].push_back(&pending.peer);
+  std::unordered_set<const X3DNode *> released;
+  std::vector<SFNode> alive; // until no table names them
+  for (const auto &[key, instance] : scene.runtimeInstances) {
+    const auto primary = instance.lock();
+    if (!primary || released.contains(primary.get()) || ctx.sceneNodes().contains(primary.get())) continue;
+    const auto group = groupOf(scene, peersOf, primary);
+    if (group.outside) continue;
+    released.insert(group.nodes.begin(), group.nodes.end());
+    alive.insert(alive.end(), group.alive.begin(), group.alive.end());
+  }
+  if (!released.empty()) {
+    ctx.removeProtoInterfaces(released);
+    std::erase_if(scene.runtimeInstances, [&](const auto &entry) { return released.contains(entry.first); });
+    std::erase_if(scene.pendingProtoPeers, [&](const Scene::PendingProtoPeer &pending) {
+      return released.contains(pending.primary.lock().get());
+    });
+    for (const auto *node : released) {
+      scene.protoRedirects.erase(const_cast<X3DNode *>(node));
+      scene.expandedSources.erase(const_cast<X3DNode *>(node));
+      scene.authorFields->erase(*node);
+    }
+  }
+  scene.runtimeInstancesScanAt = 2 * scene.runtimeInstances.size();
+}
+
 // An instance made at run time dies with its last holder. Its entries go before
 // another node can take its address.
 void dropDeadInstances(X3DExecutionContext &ctx, Scene &scene) {
@@ -132,7 +216,9 @@ void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromF
 }
 
 void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
+  releaseUnownedInstances(ctx, scene);
   dropDeadInstances(ctx, scene);
+  scene.dropDeadNodeRecords();
   normalizeRuntimeUnits(fragment);
   MFNode reachable = fragment.rootNodes;
   reachable.insert(reachable.end(), fragment.protoPeerNodes.begin(), fragment.protoPeerNodes.end());
@@ -199,19 +285,39 @@ void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
   }
 }
 
-void joinProtoPeers(X3DExecutionContext &ctx, Scene &scene) {
-  if (scene.pendingProtoPeers.empty()) return;
-  bool joined = false;
+void syncProtoPeers(X3DExecutionContext &ctx, Scene &scene) {
+  std::unordered_set<const X3DNode *> removed;
+  const auto inScene = [&](const SFNode &node) {
+    return node && ctx.sceneNodes().contains(node.get()) && !removed.contains(node.get());
+  };
+  bool changed = false;
+  if (!scene.protoPeerPlacements.empty() && scene.protoPeersCheckedAt != ctx.sceneTopologyRevision()) {
+    removed = ctx.removedInstances(scene);
+    std::unordered_set<const X3DNode *> leaving;
+    std::erase_if(scene.protoPeerPlacements, [&](const Scene::ProtoPeerPlacement &placement) {
+      auto primary = placement.primary.lock();
+      auto peer = placement.peer.lock();
+      if (!peer || inScene(primary)) return !peer;
+      leaving.insert(peer.get());
+      if (primary) scene.pendingProtoPeers.push_back({std::move(primary), std::move(peer)});
+      return true;
+    });
+    if (!leaving.empty()) {
+      std::erase_if(scene.protoPeerNodes, [&](const SFNode &peer) { return leaving.contains(peer.get()); });
+      changed = true;
+    }
+  }
   std::erase_if(scene.pendingProtoPeers, [&](const Scene::PendingProtoPeer &pending) {
     const auto primary = pending.primary.lock();
     if (!primary) return true;
-    if (!ctx.sceneNodes().contains(primary.get())) return false;
+    if (!inScene(primary)) return false;
     scene.protoPeerNodes.push_back(pending.peer);
     scene.protoPeerPlacements.push_back({primary, pending.peer});
-    joined = true;
+    changed = true;
     return true;
   });
-  if (joined) ctx.rootNodesChanged(scene);
+  if (changed) ctx.rootNodesChanged(scene);
+  scene.protoPeersCheckedAt = ctx.sceneTopologyRevision();
 }
 
 } // namespace x3d::runtime

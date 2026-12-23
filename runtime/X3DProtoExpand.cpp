@@ -6,6 +6,7 @@
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
 #include "FieldValueIO.hpp"
+#include "InlineExpand.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RecursionLimits.hpp"
 #include "ResourceBudget.hpp"
@@ -544,6 +545,31 @@ struct SharedPrimaryScope {
   }
 };
 
+template <class Connection> static std::string unknownIsField(const Connection &is) {
+  return is.nodeField + " IS " + is.protoField + ": the prototype has no field '" +
+         is.protoField + "'";
+}
+
+// ISO/IEC 19775-1 Table 4.4: which access types an IS may connect.
+template <class Connection>
+static std::string isMismatch(const Connection &is, X3DFieldType type, AccessType access,
+                              const ProtoField &field) {
+  return is.nodeField + " IS " + is.protoField + ": the node field is " +
+         x3d::codec::accessTypeName(access) + " " + x3d::codec::fieldTypeName(type) +
+         ", the prototype field is " + x3d::codec::accessTypeName(field.access) + " " +
+         x3d::codec::fieldTypeName(field.type);
+}
+
+// Give the warnings an instance's expansion added the instance's line. A nested
+// instance has already claimed its own; another file's warnings keep theirs.
+static void locateWarnings(std::vector<ProtoWarning> &warnings, std::size_t first,
+                           std::uint32_t line) {
+  for (std::size_t i = first; i < warnings.size(); ++i)
+    if (warnings[i].kind != ProtoWarning::Kind::SourceWarning &&
+        warnings[i].kind != ProtoWarning::Kind::CapabilityMismatch)
+      setWarningLine(warnings[i], line);
+}
+
 static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     ProtoInstance &inst, Scene &scene, const x3d::codec::ProtoDeclarationResolver &resolver,
     const std::string &baseUrl, ExpandGuard &guard, std::vector<ProtoWarning> &warnings,
@@ -558,7 +584,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   if (primaryChain.empty()) parse_meter::chargeProtoInstance();
   if (guard.depth >= guard.maxDepth) {
     warnings.push_back(
-        {ProtoWarning::Kind::RecursionLimit, inst.name, "max expansion depth"});
+        {ProtoWarning::Kind::RecursionLimit, inst.name,
+         "instances nest more than " + std::to_string(guard.maxDepth) + " levels deep; not expanded"});
     return nullptr;
   }
   std::vector<PreparedPrototype> prepared;
@@ -598,9 +625,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       typed.field = "url";
       warnings.push_back(
           {ProtoWarning::Kind::UnresolvedExtern, inst.name,
-           inst.externDeclaration->url.empty()
-               ? "no url"
-               : inst.externDeclaration->url.front(),
+           inline_detail::unresolvedDetail(inst.externDeclaration->url),
            std::move(typed)});
       return nullptr;
     }
@@ -622,7 +647,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   if (!decl) {
     if (!inst.declarationUnavailableAtRead)
       warnings.push_back(
-          {ProtoWarning::Kind::MissingDeclaration, inst.name, "no declaration"});
+          {ProtoWarning::Kind::MissingDeclaration, inst.name, "no prototype of this name is declared"});
     return nullptr;
   }
   const std::string bodyBaseUrl = decl->sourceBaseUrl.value_or(baseUrl);
@@ -630,7 +655,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   const auto firstNode = firstBodyNode(bodyStatements);
   if (firstNode == bodyStatements.end()) {
     warnings.push_back(
-        {ProtoWarning::Kind::MissingDeclaration, inst.name, "empty proto body"});
+        {ProtoWarning::Kind::MissingDeclaration, inst.name,
+         "the prototype body has no node, so the instance is empty"});
     return nullptr;
   }
 
@@ -801,7 +827,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       const ProtoField *outerPf = proto_detail::interfaceField(*decl, is.protoField);
       if (!outerPf) {
         warnings.push_back(
-            {ProtoWarning::Kind::UnknownField, inst.name, is.protoField});
+            {ProtoWarning::Kind::UnknownField, inst.name, unknownIsField(is)});
         continue;
       }
       const std::vector<ProtoField> *innerFields = nullptr;
@@ -814,15 +840,15 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           : nullptr;
       if (innerFields && !nestedPf) {
         warnings.push_back({ProtoWarning::Kind::UnknownField, inst.name,
-                            is.nodeField + " IS " + is.protoField});
+                            is.nodeField + " IS " + is.protoField + ": " + nested.name +
+                                " has no field '" + is.nodeField + "'"});
         continue;
       }
       if (nestedPf &&
           (!isValidIsMapping(nestedPf->access, outerPf->access) ||
            !sameWireType(nestedPf->type, outerPf->type))) {
         warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
-                            is.nodeField + " IS " + is.protoField +
-                                " (access/type mismatch per Table 4.4)"});
+                            isMismatch(is, nestedPf->type, nestedPf->access, *outerPf)});
         continue;
       }
       const ProtoFieldValue *outerOverride =
@@ -924,10 +950,15 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     auto cit = cloneMap.find(is.node.get());
     if (cit == cloneMap.end() || !cit->second) continue;
     X3DNode &cloned = *cit->second;
+    const std::size_t firstWarning = warnings.size();
+    // A mistake in the declaration is located there, not at the instance.
+    const auto report = [&](ProtoWarning::Kind kind, std::string detail) {
+      warnings.push_back({kind, inst.name, std::move(detail)});
+      locateWarnings(warnings, firstWarning, is.node->sourceLine());
+    };
     const ProtoField *pf = proto_detail::interfaceField(*decl, is.protoField);
     if (!pf) {
-      warnings.push_back(
-          {ProtoWarning::Kind::UnknownField, inst.name, is.protoField});
+      report(ProtoWarning::Kind::UnknownField, unknownIsField(is));
       continue;
     }
     if (pf->access != AccessType::InitializeOnly &&
@@ -966,9 +997,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     if (!fi) continue;
     if (!isValidIsMapping(fi->access, pf->access) ||
         !sameWireType(fi->type, pf->type)) {
-      warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
-                          is.nodeField + " IS " + is.protoField +
-                              " (access/type mismatch per Table 4.4)"});
+      report(ProtoWarning::Kind::InterfaceMismatch, isMismatch(is, fi->type, fi->access, *pf));
       continue;
     }
 
@@ -1012,8 +1041,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     } catch (const std::bad_alloc &) {
       throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &) {
-      warnings.push_back(
-          {ProtoWarning::Kind::InterfaceMismatch, inst.name, is.protoField});
+      report(ProtoWarning::Kind::InterfaceMismatch,
+             is.nodeField + " IS " + is.protoField + ": the value could not be set");
     }
   }
 
@@ -1040,10 +1069,12 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
                                       firstNode->instanceIndex == index;
     {
       proto_detail::DepthScope ds(guard);
+      const std::size_t firstWarning = warnings.size();
       nestedPrimary = expandInstanceWithPendingBody(nested, scene, resolver, bodyBaseUrl,
           guard, warnings, context, suppliesOuterPrimary ? nullptr : &pending,
           suppliesOuterPrimary ? primaryChain.subspan(1) : std::span<const PreparedPrototype>{},
           suppliesOuterPrimary ? &sharedPrimary : nullptr);
+      locateWarnings(warnings, firstWarning, nested.sourceLine);
     }
     if (pending) nestedPrimary = pending;
     if (!nestedPrimary) continue;
@@ -1100,7 +1131,13 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
                                  bool asSource,
                                  const std::string &routeName) -> RouteEndpoint {
     auto found = localDefs.find(def);
-    if (found == localDefs.end()) return {};
+    if (found == localDefs.end()) {
+      // A nested instance that did not expand has been reported already.
+      if (std::ranges::none_of(nestedInstances, [&](const auto &nested) { return nested.DEF == def; }))
+        warnings.push_back({ProtoWarning::Kind::UnknownField, inst.name,
+                            routeName + ": no node in the prototype body is DEF'd as '" + def + "'"});
+      return {};
+    }
     const auto &[node, iface] = found->second;
     if (!iface) {
       const FieldInfo *reflected = findField(*node, field);
@@ -1199,15 +1236,20 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           deferredEndpoint(route.toNode, route.toField, false, routeName)});
       continue;
     }
+    const std::size_t firstWarning = warnings.size();
     auto sources = resolveBodyEndpoint(route.fromNode, route.fromField,
                                        true, routeName);
     auto sinks = resolveBodyEndpoint(route.toNode, route.toField,
                                      false, routeName);
+    locateWarnings(warnings, firstWarning, route.sourceLine);
     if (sources.targets.empty() || sinks.targets.empty()) continue;
     if (sources.nominalType && sinks.nominalType &&
         !sameWireType(*sources.nominalType, *sinks.nominalType)) {
       warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
-                          routeName + ": type mismatch"});
+                          routeName + ": type mismatch, " +
+                              x3d::codec::fieldTypeName(*sources.nominalType) + " to " +
+                              x3d::codec::fieldTypeName(*sinks.nominalType)});
+      locateWarnings(warnings, firstWarning, route.sourceLine);
       continue;
     }
     for (const auto &source : sources.targets)
@@ -1294,8 +1336,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       // An inputOutput mapping was already reported by the value pass.
       if (pf->access != AccessType::InputOutput)
         warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
-                            is.nodeField + " IS " + is.protoField +
-                                " (access/type mismatch per Table 4.4)"});
+                            isMismatch(is, fi->type, fi->access, *pf)});
       continue;
     }
     outerTargets[is.protoField].push_back({cit->second, fi->x3dName});
@@ -1399,8 +1440,11 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
                                        const std::string &baseUrl, ExpandGuard &guard,
                                        std::vector<ProtoWarning> &warnings,
                                        proto_detail::ExpandContext *context) {
-  return expandInstanceWithPendingBody(inst, scene, resolver, baseUrl, guard, warnings,
-                                       context, nullptr);
+  const std::size_t firstWarning = warnings.size();
+  auto primary = expandInstanceWithPendingBody(inst, scene, resolver, baseUrl, guard, warnings,
+                                               context, nullptr);
+  locateWarnings(warnings, firstWarning, inst.sourceLine);
+  return primary;
 }
 
 std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
@@ -1415,7 +1459,8 @@ std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
     for (const auto &f : node->fields())
       if (f.x3dName == fv.name) { fi = &f; break; }
     if (!fi || !fi->set) {
-      warnings.push_back({ProtoWarning::Kind::UnknownField, inst.name, fv.name});
+      warnings.push_back({ProtoWarning::Kind::UnknownField, inst.name,
+                          "the built-in node has no writable field '" + fv.name + "'; the value is ignored"});
       continue;
     }
     try {
@@ -1439,7 +1484,9 @@ std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
     } catch (const std::bad_alloc &) {
       throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &) {
-      warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name, fv.name});
+      warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
+                          "the value of field '" + fv.name + "' is not the " + x3d::codec::fieldTypeName(fi->type) +
+                              " the built-in node takes; the value is ignored"});
     }
   }
   return node;
@@ -1454,6 +1501,7 @@ void expandScene(Scene &scene,
     // Backstop: no expansion failure of one instance may abort the whole parse
     // (lenient-read policy). Any escaping exception becomes a ProtoWarning and
     // the remaining instances still expand.
+    const std::size_t firstWarning = warnings.size();
     const bool linkedPlacement = inst.hasPlacementTemplate();
     auto placementTemplate = inst.placementTemplate.lock();
     // A removed authored placeholder must not be recreated by expansion.
@@ -1512,6 +1560,7 @@ void expandScene(Scene &scene,
       warnings.push_back(
           {ProtoWarning::Kind::InterfaceMismatch, inst.name, e.what()});
     }
+    locateWarnings(warnings, firstWarning, inst.sourceLine);
   }
   ExpandGuard rootGuard;
   context.visitedCallerNodes.clear();

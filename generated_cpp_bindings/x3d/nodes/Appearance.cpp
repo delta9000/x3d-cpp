@@ -53,9 +53,9 @@ SFFloat Appearance::getDefaultAlphaCutoff() { return 0.5f; }
 
 void Appearance::validateAlphaCutoff(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("alphaCutoff below minimum of 0");
+    throw std::out_of_range("alphaCutoff must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("alphaCutoff above maximum of 1");
+    throw std::out_of_range("alphaCutoff must be at most 1");
 }
 
 void Appearance::setAlphaCutoff(const SFFloat &value) {
@@ -628,11 +628,13 @@ void Appearance::checkRangesAlphaCutoff(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "alphaCutoff",
-                                  "alphaCutoff below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "alphaCutoff",
+        x3d::core::rangeDetail("alphaCutoff", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "alphaCutoff",
-                                  "alphaCutoff above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "alphaCutoff",
+        x3d::core::rangeDetail("alphaCutoff", value, "must be at most 1")});
 }
 
 namespace factory_detail {

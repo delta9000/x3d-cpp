@@ -177,8 +177,8 @@ collides with nothing (a Jolt `GHOST` object layer); its mass shape is its
 
 Collection and body fields configure mass, pose, velocities, gravity, forces
 and damping through backend parameters. Without an authored `inertia`, a Box,
-Sphere or Cylinder `massDensityModel` gives the inertia of the body's mass
-spread through that solid (Cylinder about Y); otherwise the engine derives it
+Sphere, Cone or Cylinder `massDensityModel` gives the inertia of the body's mass
+spread through that solid, about its centre of mass (Cone and Cylinder about Y); otherwise the engine derives it
 from the collision shape. Jolt integrates every rotation exactly, which is what
 `useFiniteRotation` and `finiteRotationAxis` ask for, so they need no setting.
 
@@ -346,9 +346,9 @@ relative to body1 along the axis.
 | DoubleAxisHingeJoint | `DoubleAxisHinge`: axis1 limited by min/maxAngle1, axis2 free, velocity motors from desiredAngularVelocity1/2 and maxTorque1/2, suspensionForce and suspensionErrorCorrection as a spring along axis1 | none | hinge1/hinge2Angle and rates, body1/body2AnchorPoint, body1/body2Axis |
 | MotorJoint | none | axis1/2/3Torque about motor1/2/3Axis for the first enabledAxes axes: +torque on body1, -torque on body2 | motor1/2/3Angle (computed when autoCalc is TRUE, else axis1/2/3Angle) and motor1/2/3AngleRate |
 
-Each axis rides a body after creation. anchorPoint and axis/axis1 ride body1
-for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2;
-motor1Axis and motor2Axis ride body1. Angles are measured from the bodies'
+Each axis but motor1Axis rides a body after creation. anchorPoint and axis/axis1 ride body1
+for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2 and
+motor2Axis rides body1; motor1Axis stays put in the world (§37.4.9). Angles are measured from the bodies'
 poses when the joint was built. body1AnchorPoint and body2AnchorPoint are
 the anchor as it rides each body, and body1Axis and body2Axis are axis1 as
 body1 carries it and axis2 as body2 carries it, each expressed in that body's

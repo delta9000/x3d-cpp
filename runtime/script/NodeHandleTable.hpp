@@ -20,10 +20,11 @@
 
 #include "x3d/nodes/X3DNode.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
-#include <vector>
 
 namespace x3d::runtime {
 
@@ -38,14 +39,15 @@ public:
     if (!node) return kNull;
     auto it = ids_.find(node.get());
     if (it != ids_.end()) {
-      std::weak_ptr<x3d::nodes::X3DNode> &slot = slots_[it->second - 1];
       // Same live object: reuse. A dead slot at a recycled address is stale;
       // mint a fresh id so the old handle can never alias the new node.
-      if (!slot.expired()) return it->second;
+      if (alive(it->second)) return it->second;
+      slots_.erase(it->second);
       ids_.erase(it);
     }
-    slots_.push_back(node);
-    const Id id = static_cast<Id>(slots_.size());
+    if (slots_.size() >= sweepAt_) sweep();
+    const Id id = ++last_;
+    slots_.emplace(id, node);
     ids_.emplace(node.get(), id);
     return id;
   }
@@ -53,17 +55,33 @@ public:
   /// The owning reference for `id`, or null if the id is unknown or the node
   /// has been destroyed.
   std::shared_ptr<x3d::nodes::X3DNode> resolve(Id id) const {
-    if (id == kNull || id > slots_.size()) return nullptr;
-    return slots_[id - 1].lock();
+    const auto slot = slots_.find(id);
+    return slot == slots_.end() ? nullptr : slot->second.lock();
   }
 
   bool alive(Id id) const {
-    return id != kNull && id <= slots_.size() && !slots_[id - 1].expired();
+    const auto slot = slots_.find(id);
+    return slot != slots_.end() && !slot->second.expired();
   }
 
+  /// Ids held, those of nodes destroyed since the last sweep included.
+  std::size_t size() const { return slots_.size(); }
+
 private:
-  std::vector<std::weak_ptr<x3d::nodes::X3DNode>> slots_; ///< id-1 -> node
+  static constexpr std::size_t kMinSweep = 64;
+
+  // A weak_ptr keeps its node's allocation, so the ids of destroyed nodes go
+  // once the table has doubled. An id is never issued twice.
+  void sweep() {
+    std::erase_if(ids_, [&](const auto &entry) { return !alive(entry.second); });
+    std::erase_if(slots_, [](const auto &slot) { return slot.second.expired(); });
+    sweepAt_ = std::max(kMinSweep, 2 * slots_.size());
+  }
+
+  std::unordered_map<Id, std::weak_ptr<x3d::nodes::X3DNode>> slots_;
   std::unordered_map<const x3d::nodes::X3DNode *, Id> ids_;
+  Id last_ = kNull;
+  std::size_t sweepAt_ = kMinSweep;
 };
 
 } // namespace x3d::runtime

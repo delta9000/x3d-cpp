@@ -6,13 +6,17 @@
 #include "../io/ktx2/Ktx2Input.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <unordered_map>
@@ -137,160 +141,292 @@ std::vector<std::uint8_t> encodePng(std::uint32_t w, std::uint32_t h,
 
 } // namespace
 
-TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opts,
-                         TexturePlanReport *report) {
-  TexturePlan plan;
-  TexturePlanReport local;
-  TexturePlanReport &rep = report ? *report : local;
+namespace {
+
+/// The bytes of one image as the model holds them.
+struct SourceImage {
+  std::vector<std::uint8_t> bytes;
+  std::string ext;
+  std::optional<fs::path> path; ///< decodable in place
+  std::uint32_t rawWidth = 0, rawHeight = 0;
+};
+
+/// Eight-bit RGBA, bottom row first.
+struct Pixels {
+  std::uint32_t width = 0, height = 0;
+  std::vector<std::uint8_t> rgba;
+};
+
+class Planner {
+public:
+  Planner(const ImportScene &scene, const TexturePlanOptions &opts, TexturePlanReport &rep)
+      : scene_(scene), opts_(opts), rep_(rep) {}
+
+  TexturePlan run() {
+    std::vector<const TextureRef *> refs;
+    for (const ImportMaterial &mat : scene_.materials) collectRefs(mat.textures, refs);
+    if (scene_.background)
+      for (const auto &face : scene_.background->faces)
+        if (face) refs.push_back(&*face);
+    if (refs.empty()) return {};
+
+    assetsDir_ = fs::path(opts_.assetsRoot.empty() ? "." : opts_.assetsRoot) / "assets";
+    std::error_code ec;
+    fs::create_directories(assetsDir_, ec);
+    if (ec) {
+      rep_.failed.push_back("cannot create " + assetsDir_.string() + ": " + ec.message());
+      return {};
+    }
+    const auto rel = fs::absolute(assetsDir_).lexically_normal().lexically_relative(
+        fs::absolute(opts_.documentDir.empty() ? "." : opts_.documentDir).lexically_normal());
+    if (!rel.empty()) urlPrefix_ = rel.generic_string();
+
+    for (const TextureRef *ref : refs) {
+      const std::string key = textureKey(*ref);
+      if (key.empty() || !done_.insert(key).second) continue;
+      if (ref->packedIndex)
+        packed(*ref->packedIndex, key);
+      else
+        copy(*ref, key);
+    }
+    return std::move(plan_);
+  }
+
+private:
+  const ImportScene &scene_;
+  const TexturePlanOptions &opts_;
+  TexturePlanReport &rep_;
+  TexturePlan plan_;
+  fs::path assetsDir_;
+  std::string urlPrefix_ = "assets";
+  std::unordered_map<std::uint64_t, std::string> urlByHash_;
+  std::set<std::string> done_;
+  /// Texels packed textures may still hold: a file can name one large image in
+  /// any number of combinations.
+  std::uint64_t packedTexelsLeft_ = std::uint64_t{1} << 30;
 #ifdef X3D_CPP_BUILD_KTX2
-  const bool decodeKtx2 = static_cast<bool>(opts.decoder);
+  const bool decodeKtx2_ = static_cast<bool>(opts_.decoder);
 #else
-  constexpr bool decodeKtx2 = false;
+  static constexpr bool decodeKtx2_ = false;
 #endif
 
-  std::vector<const TextureRef *> refs;
-  for (const ImportMaterial &mat : scene.materials) collectRefs(mat.textures, refs);
-  if (scene.background)
-    for (const auto &face : scene.background->faces)
-      if (face) refs.push_back(&*face);
-  if (refs.empty()) return plan;
-
-  const fs::path assetsDir = fs::path(opts.assetsRoot.empty() ? "." : opts.assetsRoot) / "assets";
-  std::error_code ec;
-  fs::create_directories(assetsDir, ec);
-  if (ec) {
-    rep.failed.push_back("cannot create " + assetsDir.string() + ": " + ec.message());
-    return plan;
-  }
-
-  std::string urlPrefix = "assets";
-  {
-    const auto rel = fs::absolute(assetsDir).lexically_normal().lexically_relative(
-        fs::absolute(opts.documentDir.empty() ? "." : opts.documentDir).lexically_normal());
-    if (!rel.empty()) urlPrefix = rel.generic_string();
-  }
-
-  std::unordered_map<std::uint64_t, std::string> urlByHash;
-
-  for (const TextureRef *refp : refs) {
-    const TextureRef &ref = *refp;
-    const std::string key = textureKey(ref);
-    if (key.empty() || plan.urlByKey.count(key)) continue;
-
-    std::vector<std::uint8_t> bytes;
-    std::string ext;
-    std::optional<fs::path> sourcePath; // decodable in place
-    std::uint32_t rawW = 0, rawH = 0;
+  std::optional<SourceImage> load(const TextureRef &ref, const std::string &key) {
+    SourceImage out;
     if (ref.externalPath) {
       // ADR-0038 confinement: relative to the model, inside the texture root.
       const auto confined = x3d::codec::confineLocalIncludePath(
-          uriDecode(*ref.externalPath), opts.modelDir,
-          opts.textureRoot.empty() ? opts.modelDir : opts.textureRoot);
+          uriDecode(*ref.externalPath), opts_.modelDir,
+          opts_.textureRoot.empty() ? opts_.modelDir : opts_.textureRoot);
       if (!confined) {
-        rep.failed.push_back(*ref.externalPath + ": absolute or outside the texture root");
-        continue;
+        rep_.failed.push_back(*ref.externalPath + ": absolute or outside the texture root");
+        return std::nullopt;
       }
       const fs::path p = *confined;
-      const bool loaded = decodeKtx2 ? io::ktx2::readTextureFile(p, bytes)
-                                     : io::detail::readFile(p, bytes);
+      const bool loaded = decodeKtx2_ ? io::ktx2::readTextureFile(p, out.bytes)
+                                      : io::detail::readFile(p, out.bytes);
       if (!loaded) {
-        if (decodeKtx2 && fs::is_regular_file(p, ec)) rep.failed.push_back(key + ": could not read texture");
-        else rep.missing.push_back(*ref.externalPath);
-        continue;
+        std::error_code ec;
+        if (decodeKtx2_ && fs::is_regular_file(p, ec)) rep_.failed.push_back(key + ": could not read texture");
+        else rep_.missing.push_back(*ref.externalPath);
+        return std::nullopt;
       }
-      sourcePath = p;
-      ext = extensionOf(p.string());
+      out.path = p;
+      out.ext = extensionOf(p.string());
     } else {
-      const int idx = *ref.embeddedIndex;
-      if (idx < 0 || static_cast<std::size_t>(idx) >= scene.embedded.size()) {
-        rep.missing.push_back(key);
-        continue;
+      const int idx = ref.embeddedIndex.value_or(-1);
+      if (idx < 0 || static_cast<std::size_t>(idx) >= scene_.embedded.size()) {
+        rep_.missing.push_back(key);
+        return std::nullopt;
       }
-      const EmbeddedTexture &emb = scene.embedded[static_cast<std::size_t>(idx)];
-      if (decodeKtx2 && emb.bytes.size() > io::ktx2::maxInputBytes && extract::isKtx2(emb.bytes)) {
-        rep.failed.push_back(key + ": KTX2 exceeds the input limit");
-        continue;
+      const EmbeddedTexture &emb = scene_.embedded[static_cast<std::size_t>(idx)];
+      if (decodeKtx2_ && emb.bytes.size() > io::ktx2::maxInputBytes && extract::isKtx2(emb.bytes)) {
+        rep_.failed.push_back(key + ": KTX2 exceeds the input limit");
+        return std::nullopt;
       }
-      bytes = emb.bytes;
-      rawW = emb.width;
-      rawH = emb.height;
-      ext = lower(emb.hintExt);
-      if (bytes.empty()) {
-        rep.missing.push_back(emb.key.empty() ? key : emb.key);
-        continue;
+      if (emb.bytes.empty()) {
+        rep_.missing.push_back(emb.key.empty() ? key : emb.key);
+        return std::nullopt;
+      }
+      out.bytes = emb.bytes;
+      out.rawWidth = emb.width;
+      out.rawHeight = emb.height;
+      out.ext = lower(emb.hintExt);
+      if (out.rawWidth && out.rawHeight &&
+          out.bytes.size() / 4 / out.rawWidth < out.rawHeight) {
+        rep_.failed.push_back(key + ": raw texture shorter than its size");
+        return std::nullopt;
       }
     }
-    if (const std::string sniffed = sniffExtension(bytes); !sniffed.empty() && !rawW)
-      ext = sniffed;
-    if (ext == "jpeg") ext = "jpg";
-
-    const std::uint64_t hash = fnv1a64(bytes);
-    if (auto seen = urlByHash.find(hash); seen != urlByHash.end()) {
-      plan.urlByKey[key] = seen->second;
-      ++rep.deduplicated;
-      continue;
-    }
-    const std::string stem = hexHash(hash);
-
-    std::vector<std::uint8_t> out;
-    std::string outExt;
-    if (rawW && rawH) {
-      if (bytes.size() < static_cast<std::size_t>(rawW) * rawH * 4) {
-        rep.failed.push_back(key + ": raw texture shorter than its size");
-        continue;
-      }
-      out = encodePng(rawW, rawH, bytes.data(), false);
-      outExt = "png";
-      ++rep.reencoded;
-    } else if (isWebSafe(ext) && !opts.recompress) {
-      out = std::move(bytes);
-      outExt = ext;
-    } else if (opts.decoder) {
-      fs::path decodePath;
-      fs::path temp;
-      if (sourcePath) {
-        decodePath = *sourcePath;
-      } else {
-        temp = assetsDir / (".decode_" + stem + "." + (ext.empty() ? "bin" : ext));
-        if (!writeFile(temp, bytes)) {
-          rep.failed.push_back(key + ": cannot write a temporary file to decode");
-          continue;
-        }
-        decodePath = temp;
-      }
-      const TexturePixelResult res = opts.decoder(decodePath.string());
-      if (!temp.empty()) fs::remove(temp, ec);
-      if (!res.ready() || !res.pixels || res.pixels->width == 0 || res.pixels->height == 0 ||
-          res.pixels->rgba.size() < static_cast<std::size_t>(res.pixels->width) *
-                                        res.pixels->height * 4) {
-        rep.failed.push_back(key + ": could not decode the image");
-        continue;
-      }
-      // TextureResolver rows are bottom-up (X3D's image origin).
-      out = encodePng(res.pixels->width, res.pixels->height, res.pixels->rgba.data(), true);
-      outExt = "png";
-      ++rep.reencoded;
-    } else {
-      out = std::move(bytes);
-      outExt = ext.empty() ? "bin" : ext;
-      rep.notWebSafe.push_back(key);
-    }
-    if (out.empty()) {
-      rep.failed.push_back(key + ": encoding produced no data");
-      continue;
-    }
-
-    const std::string fileName = stem + "." + outExt;
-    if (!writeFile(assetsDir / fileName, out)) {
-      rep.failed.push_back(key + ": cannot write " + (assetsDir / fileName).string());
-      continue;
-    }
-    ++rep.written;
-    const std::string url = urlPrefix + "/" + fileName;
-    urlByHash[hash] = url;
-    plan.urlByKey[key] = url;
+    if (const std::string sniffed = sniffExtension(out.bytes); !sniffed.empty() && !out.rawWidth)
+      out.ext = sniffed;
+    if (out.ext == "jpeg") out.ext = "jpg";
+    return out;
   }
-  return plan;
+
+  /// `image` as texels; needs opts_.decoder unless the image is raw.
+  std::optional<Pixels> decode(const SourceImage &image, const std::string &key) {
+    if (image.rawWidth && image.rawHeight) {
+      Pixels out{image.rawWidth, image.rawHeight, {}};
+      const std::size_t row = static_cast<std::size_t>(out.width) * 4;
+      out.rgba.resize(row * out.height);
+      for (std::size_t y = 0; y < out.height; ++y)
+        std::memcpy(out.rgba.data() + row * y, image.bytes.data() + row * (out.height - 1 - y), row);
+      return out;
+    }
+    std::error_code ec;
+    fs::path decodePath, temp;
+    if (image.path) {
+      decodePath = *image.path;
+    } else {
+      temp = assetsDir_ / (".decode_" + hexHash(fnv1a64(image.bytes)) + "." + (image.ext.empty() ? "bin" : image.ext));
+      if (!writeFile(temp, image.bytes)) {
+        rep_.failed.push_back(key + ": cannot write a temporary file to decode");
+        return std::nullopt;
+      }
+      decodePath = temp;
+    }
+    // TextureResolver rows are bottom-up (X3D's image origin).
+    const TexturePixelResult res = opts_.decoder(decodePath.string());
+    if (!temp.empty()) fs::remove(temp, ec);
+    if (!res.ready() || !res.pixels || res.pixels->width == 0 || res.pixels->height == 0 ||
+        res.pixels->rgba.size() < static_cast<std::size_t>(res.pixels->width) *
+                                      res.pixels->height * 4) {
+      rep_.failed.push_back(key + ": could not decode the image");
+      return std::nullopt;
+    }
+    return Pixels{res.pixels->width, res.pixels->height,
+                  {res.pixels->rgba.begin(), res.pixels->rgba.end()}};
+  }
+
+  /// Writes `bytes`, named after `hash`, and gives `key` its url.
+  void store(const std::string &key, std::uint64_t hash, const std::string &ext,
+             const std::vector<std::uint8_t> &bytes) {
+    if (bytes.empty()) {
+      rep_.failed.push_back(key + ": encoding produced no data");
+      return;
+    }
+    const std::string fileName = hexHash(hash) + "." + ext;
+    if (!writeFile(assetsDir_ / fileName, bytes)) {
+      rep_.failed.push_back(key + ": cannot write " + (assetsDir_ / fileName).string());
+      return;
+    }
+    ++rep_.written;
+    plan_.urlByKey[key] = urlByHash_[hash] = urlPrefix_ + "/" + fileName;
+  }
+
+  bool reuse(const std::string &key, std::uint64_t hash) {
+    const auto seen = urlByHash_.find(hash);
+    if (seen == urlByHash_.end()) return false;
+    plan_.urlByKey[key] = seen->second;
+    ++rep_.deduplicated;
+    return true;
+  }
+
+  void copy(const TextureRef &ref, const std::string &key) {
+    const auto image = load(ref, key);
+    if (!image) return;
+    const std::uint64_t hash = fnv1a64(image->bytes);
+    if (reuse(key, hash)) return;
+    if (image->rawWidth && image->rawHeight) {
+      ++rep_.reencoded;
+      store(key, hash, "png", encodePng(image->rawWidth, image->rawHeight, image->bytes.data(), false));
+    } else if (isWebSafe(image->ext) && !opts_.recompress) {
+      store(key, hash, image->ext, image->bytes);
+    } else if (opts_.decoder) {
+      const auto pixels = decode(*image, key);
+      if (!pixels) return;
+      ++rep_.reencoded;
+      store(key, hash, "png", encodePng(pixels->width, pixels->height, pixels->rgba.data(), true));
+    } else {
+      rep_.notWebSafe.push_back(key);
+      store(key, hash, image->ext.empty() ? "bin" : image->ext, image->bytes);
+    }
+  }
+
+  void packed(int index, const std::string &key) {
+    if (index < 0 || static_cast<std::size_t>(index) >= scene_.packed.size()) return;
+    const PackedTexture &pack = scene_.packed[static_cast<std::size_t>(index)];
+    if (opts_.decoder && packedTexelsLeft_ && assemble(pack, key)) return;
+    if (!pack.fallback || pack.fallback->packedIndex) return;
+    rep_.unpacked.push_back(key);
+    const std::string other = textureKey(*pack.fallback);
+    if (done_.insert(other).second) copy(*pack.fallback, other);
+    if (const auto it = plan_.urlByKey.find(other); it != plan_.urlByKey.end()) {
+      const std::string url = it->second;
+      plan_.urlByKey[key] = url;
+    }
+  }
+
+  /// Samples every source at the size of the largest one. False when a
+  /// source cannot be read.
+  bool assemble(const PackedTexture &pack, const std::string &key) {
+    std::map<std::string, Pixels> sources;
+    std::array<const Pixels *, 4> source{};
+    std::uint32_t width = 1, height = 1;
+    for (std::size_t c = 0; c < 4; ++c) {
+      const auto &ref = pack.channels[c].image;
+      if (!ref) continue;
+      if (ref->packedIndex) return false;
+      const std::string from = textureKey(*ref);
+      auto it = sources.find(from);
+      if (it == sources.end()) {
+        const auto image = load(*ref, from);
+        auto pixels = image ? decode(*image, from) : std::nullopt;
+        if (!pixels) return false;
+        it = sources.emplace(from, std::move(*pixels)).first;
+      }
+      const Pixels &p = it->second;
+      source[c] = &p;
+      if (std::uint64_t{p.width} * p.height > std::uint64_t{width} * height) {
+        width = p.width;
+        height = p.height;
+      }
+    }
+
+    const std::uint64_t texels = std::uint64_t{width} * height;
+    if (texels > packedTexelsLeft_) {
+      packedTexelsLeft_ = 0;
+      return false;
+    }
+    packedTexelsLeft_ -= texels;
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(texels) * 4);
+    for (std::size_t c = 0; c < 4; ++c) {
+      const PackedChannel &from = pack.channels[c];
+      std::array<std::uint8_t, 256> value;
+      for (std::size_t v = 0; v < 256; ++v) {
+        const float f = (source[c] ? static_cast<float>(v) / 255.0f : 0.0f) * from.scale + from.bias;
+        value[v] = static_cast<std::uint8_t>(std::lround(std::clamp(f, 0.0f, 1.0f) * 255.0f));
+      }
+      if (!source[c]) {
+        for (std::size_t i = c; i < out.size(); i += 4) out[i] = value[0];
+        continue;
+      }
+      const Pixels &p = *source[c];
+      std::size_t channel = static_cast<std::size_t>(std::clamp(from.channel, 0, PackedChannel::kCoverage));
+      if (from.channel == PackedChannel::kCoverage) {
+        channel = 0;
+        for (std::size_t i = 3; i < p.rgba.size() && !channel; i += 4)
+          if (p.rgba[i] != 255) channel = 3;
+      }
+      for (std::size_t y = 0; y < height; ++y) {
+        const std::size_t row = y * p.height / height * p.width;
+        for (std::size_t x = 0; x < width; ++x)
+          out[(y * width + x) * 4 + c] = value[p.rgba[(row + x * p.width / width) * 4 + channel]];
+      }
+    }
+    ++rep_.packed;
+    const std::uint64_t hash = fnv1a64(out);
+    if (!reuse(key, hash)) store(key, hash, "png", encodePng(width, height, out.data(), true));
+    return plan_.urlByKey.count(key) != 0;
+  }
+};
+
+} // namespace
+
+TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opts,
+                         TexturePlanReport *report) {
+  TexturePlanReport local;
+  return Planner(scene, opts, report ? *report : local).run();
 }
 
 namespace {
@@ -331,6 +467,11 @@ TexturePlan planTextureUrls(const ImportScene &scene, const std::string &baseDir
       if (face) refs.push_back(&*face);
   for (const TextureRef *ref : refs) {
     const std::string key = textureKey(*ref);
+    // A packed texture has no url of its own here.
+    if (ref->packedIndex && *ref->packedIndex >= 0 &&
+        static_cast<std::size_t>(*ref->packedIndex) < scene.packed.size() &&
+        scene.packed[static_cast<std::size_t>(*ref->packedIndex)].fallback)
+      ref = &*scene.packed[static_cast<std::size_t>(*ref->packedIndex)].fallback;
     if (key.empty() || plan.urlByKey.count(key)) continue;
     if (ref->externalPath) {
       plan.urlByKey.emplace(key, x3d::codec::asset_document_detail::resolveUrl(*ref->externalPath, baseDir));

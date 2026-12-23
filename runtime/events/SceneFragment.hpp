@@ -52,9 +52,10 @@ void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromF
 /// Scene::pendingProtoPeers. Empties those tables of `fragment`.
 void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment);
 
-/// Start the waiting peers whose instance is now in the scene, and drop those
-/// whose instance is gone.
-void joinProtoPeers(X3DExecutionContext &ctx, Scene &scene);
+/// Follow the PROTO instances that joined or left the scene since the last call:
+/// their peers start, or stop and wait in Scene::pendingProtoPeers for the
+/// instance to come back. The peers of a destroyed instance are dropped.
+void syncProtoPeers(X3DExecutionContext &ctx, Scene &scene);
 
 } // namespace x3d::runtime
 

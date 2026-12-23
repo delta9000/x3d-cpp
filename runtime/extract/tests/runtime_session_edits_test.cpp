@@ -3,12 +3,15 @@
 #include "RuntimeSession.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <algorithm>
 #include <any>
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d::runtime;
 using namespace x3d::core;
@@ -295,6 +298,130 @@ TEST_CASE("an EXTERNPROTO instance in created text loads through the session's r
     REQUIRE(session.document().protoWarnings.size() == 1);
     CHECK(session.document().protoWarnings[0].kind == ProtoWarning::Kind::UnresolvedExtern);
   }
+}
+
+TEST_CASE("a removed PROTO instance takes its body peers along and brings them back") {
+  auto session = world();
+  auto *root = session->scene().resolve("Root").get();
+  const auto &peers = session->scene().protoPeerNodes;
+  auto made = session->createNodes(R"(<ProtoDeclare name="Ticking"><ProtoBody>
+      <Group/><TimeSensor loop="true"/></ProtoBody></ProtoDeclare><ProtoInstance name="Ticking"/>)");
+  REQUIRE(made.size() == 1);
+  const auto before = peers.size();
+  session->insertNode(root, "children", 99, made[0]);
+  REQUIRE(peers.size() == before + 1);
+  const std::weak_ptr clock = std::dynamic_pointer_cast<x3d::nodes::TimeSensor>(peers.back());
+  REQUIRE(clock.lock());
+  session->tick(1);
+  session->tick(2);
+  CHECK(clock.lock()->getTime() == 2);
+
+  const auto place = session->childNodes(root, "children").size() - 1;
+  session->removeNode(root, "children", place);
+  CHECK(peers.size() == before);
+  session->tick(3);
+  REQUIRE(clock.lock());
+  CHECK(clock.lock()->getTime() == 2);
+  session->insertNode(root, "children", 99, made[0]);
+  CHECK(peers.size() == before + 1);
+  session->tick(4);
+  CHECK(clock.lock()->getTime() == 4);
+
+  // A field write that drops the instance counts as a removal at the next tick.
+  auto kept = session->childNodes(root, "children");
+  kept.pop_back();
+  REQUIRE(session->context().writeField(root, "children", std::any(kept)) == FieldWriteResult::Ok);
+  made.clear();
+  session->tick(5);
+  CHECK(peers.size() == before);
+  session->tick(6);
+  CHECK(clock.expired());
+}
+
+TEST_CASE("content that comes and goes leaves no records behind") {
+  auto session = world();
+  auto &scene = session->scene();
+  auto *root = scene.resolve("Root").get();
+  const auto place = session->childNodes(root, "children").size();
+  const auto peers = scene.protoPeerNodes.size();
+  for (int i = 0; i < 500; ++i) {
+    for (const auto &node : session->createNodes(R"(<ProtoDeclare name="P"><ProtoBody>
+          <Group><Shape><Box/></Shape></Group><TimeSensor loop="true"/></ProtoBody></ProtoDeclare>
+        <ProtoInstance name="P"/>
+        <Script><field name="count" type="SFInt32" accessType="inputOutput" value="3"/></Script>)"))
+      session->insertNode(root, "children", 99, node);
+    session->tick(i);
+    while (session->childNodes(root, "children").size() > place) session->removeNode(root, "children", place);
+  }
+  session->tick(500);
+  CHECK(scene.nodeBaseUrls.size() < 200);
+  CHECK(scene.authorFields->entryCount() < 200);
+  CHECK(scene.protoPeerNodes.size() == peers);
+  CHECK(scene.pendingProtoPeers.size() <= 1);
+  CHECK(scene.runtimeInstances.size() <= 1);
+}
+
+TEST_CASE("instances whose EXTERNPROTO file came late leave no records behind") {
+  FetchingWorld world;
+  auto &session = *world.session;
+  const auto &scene = session.scene();
+  for (int i = 0; i < 100; ++i) {
+    const auto file = "beam" + std::to_string(i) + ".x3d";
+    const auto made = world.place("<ExternProtoDeclare name='Beam' url='\"" + file + "#Beam\"'>"
+                                  "<field name='at' type='SFVec3f' accessType='inputOutput'/></ExternProtoDeclare>"
+                                  "<Transform><ProtoInstance name='Beam'/></Transform>");
+    session.tick(2 * i + 1);
+    world.files["http://w/scenes/" + file] = kBeamFile;
+    session.tick(2 * i + 2);
+    REQUIRE(session.childNodes(made[0].get(), "children").size() == 1);
+    session.removeNode(world.root(), "children", 0);
+  }
+  session.tick(300);
+  world.place("<Group/>");
+  CHECK(scene.expandedSources.size() < 40);
+  CHECK(scene.protoRedirects.size() < 40);
+  CHECK(scene.pendingProtoPeers.size() < 40);
+  CHECK(scene.protoPeerNodes.empty());
+}
+
+TEST_CASE("removed PROTO instances go once nothing owns them") {
+  // The interface leads to the primary, and the body Script names it as well.
+  const std::string text = R"(<ProtoDeclare name="P">
+      <ProtoInterface><field name="offset" type="SFVec3f" accessType="inputOutput" value="0 0 0"/></ProtoInterface>
+      <ProtoBody>
+        <Transform DEF="Body"><IS><connect nodeField="translation" protoField="offset"/></IS></Transform>
+        <Script><field name="body" type="SFNode" accessType="initializeOnly"><Transform USE="Body"/></field></Script>
+      </ProtoBody></ProtoDeclare>
+    <Group><ProtoInstance name="P"/></Group>)";
+  auto session = world();
+  auto &scene = session->scene();
+  auto *root = scene.resolve("Root").get();
+  std::vector<std::weak_ptr<x3d::nodes::X3DNode>> gone;
+  const auto spawn = [&] {
+    auto made = session->createNodes(text);
+    REQUIRE(made.size() == 1);
+    session->insertNode(root, "children", 1, made[0]);
+    const auto instance = session->childNodes(made[0].get(), "children").at(0);
+    session->tick(static_cast<double>(gone.size()));
+    session->removeNode(root, "children", 1);
+    return std::pair(made[0], instance);
+  };
+  const auto [keptGroup, unused] = spawn();
+  const auto kept = spawn().second;
+  for (int i = 0; i < 300; ++i) gone.push_back(spawn().second);
+  CHECK(std::ranges::count_if(gone, [](const auto &node) { return !node.expired(); }) < 40);
+  CHECK(scene.expandedSources.size() < 40);
+  CHECK(scene.protoRedirects.size() < 40);
+  CHECK(scene.pendingProtoPeers.size() < 40);
+
+  // An instance the host still holds, itself or by its parent, works as before.
+  for (const auto &node : {keptGroup, kept}) {
+    const auto peers = scene.protoPeerNodes.size();
+    session->insertNode(root, "children", 1, node);
+    CHECK(scene.protoPeerNodes.size() == peers + 1);
+  }
+  CHECK(session->context().writeField(kept.get(), "offset", std::any(SFVec3f{4, 4, 4})) == FieldWriteResult::Ok);
+  CHECK(std::dynamic_pointer_cast<x3d::nodes::Transform>(kept)->getTranslation().x == 4);
 }
 
 TEST_CASE("live edits refuse what the scene rules refuse and leave the scene unchanged") {

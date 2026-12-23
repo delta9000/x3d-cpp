@@ -52,6 +52,10 @@ public:
   }
 
   bool contains(const X3DNode *child) const { return parents_.contains(child); }
+  template <class Visit> void eachParent(const X3DNode *child, Visit &&visit) const {
+    if (const auto known = parents_.find(child); known != parents_.end())
+      for (const auto *parent : known->second) visit(parent);
+  }
   bool namedOutside(const X3DNode *child, const NodeSet &nodes) const {
     const auto known = parents_.find(child);
     return known != parents_.end() &&

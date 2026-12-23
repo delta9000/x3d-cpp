@@ -313,3 +313,17 @@ TEST_CASE("RenderedTexture: the texture's scene is not pickable from the main sc
   const auto hit = s->context().pick(x3d::runtime::Ray{{1, 0, 5}, {0, 0, -1}});
   CHECK_FALSE(hit.hit);
 }
+
+TEST_CASE("RenderedTexture: dimensions replaces the size fields, and depthMap asks for depth") {
+  auto s = session(R"(
+<Shape><Appearance><RenderedTexture depthMap='true' width='9' dimensions='16 8 3'>
+  <Shape><Box/></Shape>
+</RenderedTexture></Appearance><Box/></Shape>)");
+  s->fullSnapshot();
+  const auto all = s->extractor().renderedTextures();
+  REQUIRE(all.size() == 1);
+  CHECK(all[0].width == 16);
+  CHECK(all[0].height == 8);
+  CHECK(all[0].colorDepth == 3);
+  CHECK(all[0].depthMap);
+}

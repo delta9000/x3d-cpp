@@ -175,7 +175,7 @@ binaries you distribute that link it.
   tinyusdz          github.com/lighttransport/tinyusdz       Apache-2.0   (-DX3D_CPP_BUILD_USD=ON)
                     (USD/USDZ mesh-import backend, runtime/import/usd/; fetched
                      via FetchContent and patched at configure time with
-                     runtime/import/usd/tinyusdz.patch (composition, light
+                     runtime/import/usd/tinyusdz.patch (USDA syntax, light
                      inputs, bounds on malformed files). Flag-gated OFF; the
                      default build does not link it, and it is not installed
                      with the SDK.)

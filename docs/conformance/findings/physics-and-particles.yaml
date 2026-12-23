@@ -72,3 +72,25 @@
   fields: [ParticleSystem.maxParticles, ParticleSystem.particleLifetime, ParticleSystem.enabled]
   summary: "With frame steps near a particle's lifetime the system emptied every other frame, and was nearly empty after a pause. A vanishing particleLifetime stopped emission for good, also after it was corrected. enabled FALSE then TRUE between two ticks did not restart the system."
   note: "Births count the deaths within the step. Tests: particles_test."
+
+- id: CONF-RBP-MOTOR-AXIS-1
+  component: RigidBodyPhysics
+  nodes: [MotorJoint]
+  clause: "37.4.9"
+  severity: minor
+  status: fixed
+  fields: [MotorJoint.motor1Axis, MotorJoint.axis1Torque, MotorJoint.motor1Angle, MotorJoint.motor1AngleRate]
+  summary: "motor1Axis turned with body1, so axis1Torque pushed about the wrong axis once body1 had turned; 37.4.9 anchors it to the global frame of reference."
+  note: "JointDriver keeps the axis in the world. Tests: joint_engine_test; spec model MotorTorques."
+
+- id: CONF-RBP-MASS-DENSITY-CONE
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: minor
+  status: fixed
+  fields: [RigidBody.massDensityModel]
+  summary: "A Cone massDensityModel, one of the three types 37.4.10 allows, was ignored: the body turned with the inertia of its collision shape or of a unit sphere."
+  note: >-
+    massDensityInertia gives the solid cone's inertia about its own centre of mass, wherever
+    centerOfMass is. Tests: physics_session_test; spec model MassDensity.

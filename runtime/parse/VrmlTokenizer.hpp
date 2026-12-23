@@ -30,6 +30,7 @@
 #include <array>
 #include <cstddef>
 #include <forward_list>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -227,7 +228,10 @@ private:
       escaped = escaped || escape;
       end += escape ? 2 : 1;
     }
-    skipCountingLines(std::min(end + 1, src_.size())); // and the closing quote
+    if (end >= src_.size())
+      throw std::runtime_error("ClassicVRML: unterminated string opened at line " +
+                               std::to_string(line_) + ", column " + std::to_string(column()));
+    skipCountingLines(end + 1); // and the closing quote
     if (!escaped)
       return src_.substr(begin, end - begin);
     std::string &text = unescaped_.emplace_front();

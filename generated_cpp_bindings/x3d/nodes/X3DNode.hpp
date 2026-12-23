@@ -198,7 +198,18 @@ public:
    */
   virtual void validateRanges(std::vector<RangeDiagnostic> &out) const;
 
+  /**
+   * 1-based line of the parsed file this node was read from, for diagnostics.
+   * 0 when unknown: a node built in code, or read from an Inline or
+   * EXTERNPROTO document.
+   */
+  std::uint32_t sourceLine() const { return _sourceLine; }
+
+  void setSourceLine(std::uint32_t line) { _sourceLine = line; }
+
 private:
+  std::uint32_t _sourceLine{0};
+
   SFNode _IS;
 
   SFNode _metadata;

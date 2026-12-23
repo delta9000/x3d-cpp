@@ -20,19 +20,19 @@ void Normal::validateVector(const MFVec3f &value) {
   for (const auto &v : value) {
 
     if (v.x < -1.0f)
-      throw std::out_of_range("vector.x below minimum of -1");
+      throw std::out_of_range("vector.x must be at least -1");
     if (v.x > 1.0f)
-      throw std::out_of_range("vector.x above maximum of 1");
+      throw std::out_of_range("vector.x must be at most 1");
 
     if (v.y < -1.0f)
-      throw std::out_of_range("vector.y below minimum of -1");
+      throw std::out_of_range("vector.y must be at least -1");
     if (v.y > 1.0f)
-      throw std::out_of_range("vector.y above maximum of 1");
+      throw std::out_of_range("vector.y must be at most 1");
 
     if (v.z < -1.0f)
-      throw std::out_of_range("vector.z below minimum of -1");
+      throw std::out_of_range("vector.z must be at least -1");
     if (v.z > 1.0f)
-      throw std::out_of_range("vector.z above maximum of 1");
+      throw std::out_of_range("vector.z must be at most 1");
   }
 }
 
@@ -258,25 +258,31 @@ void Normal::checkRangesVector(const MFVec3f &value,
   for (const auto &v : value) {
 
     if (v.x < -1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vector",
-                                    "vector.x below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vector",
+          x3d::core::rangeDetail("vector.x", v.x, "must be at least -1")});
     if (v.x > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vector",
-                                    "vector.x above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vector",
+          x3d::core::rangeDetail("vector.x", v.x, "must be at most 1")});
 
     if (v.y < -1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vector",
-                                    "vector.y below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vector",
+          x3d::core::rangeDetail("vector.y", v.y, "must be at least -1")});
     if (v.y > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vector",
-                                    "vector.y above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vector",
+          x3d::core::rangeDetail("vector.y", v.y, "must be at most 1")});
 
     if (v.z < -1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vector",
-                                    "vector.z below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vector",
+          x3d::core::rangeDetail("vector.z", v.z, "must be at least -1")});
     if (v.z > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vector",
-                                    "vector.z above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vector",
+          x3d::core::rangeDetail("vector.z", v.z, "must be at most 1")});
   }
 }
 

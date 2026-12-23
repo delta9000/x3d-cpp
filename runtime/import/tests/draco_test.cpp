@@ -82,8 +82,10 @@ void checkCorners(const imp::ImportMesh &a, const imp::ImportMesh &b, float tole
 }
 
 TEST_CASE("Draco: Khronos models preserve oriented surfaces, attributes and animated X3D geometry") {
-  for (const auto &[name, tol] : std::vector<std::pair<std::string, float>>{
+  for (const auto &model : std::vector<std::pair<std::string, float>>{
            {"Box", 0.0005f}, {"Avocado", 0.00004f}, {"RiggedSimple", 0.005f}}) {
+    const std::string &name = model.first; // not a structured binding: clang 14 cannot capture them
+    const float tol = model.second;
     CAPTURE(name);
     const auto load = [&](const char *variant) {
       return imp::CgltfSource{}.load((fixtures / name / variant / (name + ".gltf")).string());

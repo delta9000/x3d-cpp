@@ -108,7 +108,7 @@ struct JointDriver::Rec {
   joint_math::V anchorL1, anchorL2; // anchorPoint
   joint_math::V axisL1, axisL2;     // axis / axis1 in body1's and body2's frames
   joint_math::V axis2L2;            // axis2 in body2's frame
-  joint_math::V motorL[3];          // MotorJoint axes (1, 2 in body1; 3 in body2)
+  joint_math::V motorL[3];          // MotorJoint axes: 1 in the world, 2 in body1, 3 in body2
   std::array<SFVec3f, 3> motorAxes; // MotorJoint's fields when the frame was taken
   joint_math::V offset0;            // SliderJoint: p2 - p1 at frame time
   std::map<std::string, std::any> last; // last posted output values
@@ -509,7 +509,7 @@ void JointDriver::captureFrame(Rec &rec) {
     axis2 = unit(v(dj->getAxis2()));
   } else if (auto *mj = dynamic_cast<xn::MotorJoint *>(rec.node)) {
     rec.motorAxes = motorAxesOf(*mj);
-    rec.motorL[0] = rotate(inv1, unit(v(mj->getMotor1Axis())));
+    rec.motorL[0] = unit(v(mj->getMotor1Axis())); // §37.4.9: in the global frame
     rec.motorL[1] = rotate(inv1, unit(v(mj->getMotor2Axis())));
     rec.motorL[2] = rotate(inv2, unit(v(mj->getMotor3Axis())));
   }
@@ -523,12 +523,14 @@ void JointDriver::captureFrame(Rec &rec) {
 
 joint_math::V JointDriver::motorAxisWorld(const Rec &rec, int i) const {
   using joint_math::rotate;
-  return rotate(currentQ(i < 2 ? rec.h1 : rec.h2, rec.world), rec.motorL[i]);
+  if (i == 0) return rec.motorL[0];
+  return rotate(currentQ(i == 1 ? rec.h1 : rec.h2, rec.world), rec.motorL[i]);
 }
 
 joint_math::V JointDriver::motorAxisAt(const Rec &rec, int i, const joint_math::Pose &p1,
                                        const joint_math::Pose &p2) {
-  return joint_math::rotate(i < 2 ? p1.q : p2.q, rec.motorL[i]);
+  if (i == 0) return rec.motorL[0];
+  return joint_math::rotate(i == 1 ? p1.q : p2.q, rec.motorL[i]);
 }
 
 joint_math::Pose JointDriver::authoredPose(const x3d::core::SFNode &n, BodyHandle h) const {

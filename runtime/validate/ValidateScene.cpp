@@ -213,7 +213,9 @@ void interpolatorValues(const std::shared_ptr<X3DNode> &node, const AuthoredScal
     if (!match)
       add(out, Category::Value, Severity::Error, node->nodeTypeName() +
           (rows ? ".keyValue requires an equal positive number of values per key"
-                : ".keyValue requires exactly one value per key"));
+                : ".keyValue requires exactly one value per key") +
+          ", got " + std::to_string(keys) + (keys == 1 ? " key and " : " keys and ") +
+          std::to_string(values) + (values == 1 ? " value" : " values"));
   };
   check(dynamic_cast<const nodes::ColorInterpolator *>(node.get()));
   check(dynamic_cast<const nodes::CoordinateInterpolator *>(node.get()), true);
@@ -293,7 +295,8 @@ struct ProtoUse {
 
 void prototypeInterfaceNames(std::span<const ProtoField> fields, const std::string &name,
                              const char *nodeType, const std::string &sourceBase,
-                             const std::string &sourceDocument, Diagnostics &out) {
+                             const std::string &sourceDocument, std::uint32_t line,
+                             Diagnostics &out) {
   std::unordered_set<std::string> names{"metadata", "set_metadata", "metadata_changed"};
   for (const auto &field : fields) {
     if (codec::build::claimInterfaceFieldName(names, field.name, field.access)) continue;
@@ -301,7 +304,7 @@ void prototypeInterfaceNames(std::span<const ProtoField> fields, const std::stri
         : " repeats interface field '" + field.name + "'";
     const extract::ResourceDiagnostic resource{extract::ResourceDiagnostic::Reason::Malformed,
         sourceBase, sourceDocument, nodeType, name, "field"};
-    add(out, Category::Proto, Severity::Error, std::string(nodeType) + " '" + name + "'" + problem,
+    add(out, Category::Proto, Severity::Error, std::string(nodeType) + " '" + name + "'" + problem + lineSuffix(line),
         &resource);
   }
 }
@@ -311,12 +314,12 @@ void prototypeInterfaceNames(std::span<const ProtoField> fields, const std::stri
 template <class BodyType>
 void prototypeIsReference(const ProtoDeclaration &declaration, const std::string &nodeField,
                           const std::string &protoField, const std::string &sourceDocument,
-                          Diagnostics &out, BodyType bodyType) {
+                          std::uint32_t line, Diagnostics &out, BodyType bodyType) {
   const auto report = [&](std::string issue) {
     const extract::ResourceDiagnostic resource{extract::ResourceDiagnostic::Reason::InterfaceMismatch,
         declaration.sourceBaseUrl.value_or(""), sourceDocument, "IS", declaration.name, protoField};
     add(out, Category::Proto, Severity::Error, "ProtoDeclare '" + declaration.name + "': " +
-        nodeField + " IS " + protoField + " " + std::move(issue), &resource);
+        nodeField + " IS " + protoField + " " + std::move(issue) + lineSuffix(line), &resource);
   };
   const auto *field = proto_detail::interfaceField(declaration, protoField);
   if (!field) {
@@ -338,7 +341,8 @@ void nestedIsReferences(const ProtoDeclaration &declaration, const ProtoInstance
   const auto *fields = nested.externDeclaration ? &nested.externDeclaration->interface
       : nested.declaration ? &nested.declaration->interface : nullptr;
   for (const auto &connection : nested.isConnections)
-    prototypeIsReference(declaration, connection.nodeField, connection.protoField, sourceDocument, out,
+    prototypeIsReference(declaration, connection.nodeField, connection.protoField, sourceDocument,
+        nested.sourceLine, out,
         [&](const ProtoField &outer) -> std::optional<core::X3DFieldType> {
           // An unresolved instance has its own diagnostic. Its enclosing
           // interface must still declare the field used by this connection.
@@ -364,7 +368,7 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
   const auto inspectExtern = [&](const std::shared_ptr<ExternProtoDeclaration> &external) {
     if (external && inspectedExterns.insert(external.get()).second)
       prototypeInterfaceNames(external->interface, external->name, "ExternProtoDeclare",
-                              external->sourceBaseUrl.value_or(""), {}, interfaceNames);
+                              external->sourceBaseUrl.value_or(""), {}, external->sourceLine, interfaceNames);
   };
   for (const auto &external : scene.externProtoDeclarations) inspectExtern(external);
   const auto recordInstance = [&](const ProtoInstance &instance) {
@@ -398,6 +402,8 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
                              const ProtoDeclaration *declaration,
                              const ProtoDeclaration *externalRoot) -> void {
     if (!node || !visitedNodes.insert(node.get()).second) return;
+    const auto firstStatement = statements ? statements->size() : 0;
+    const auto firstLimit = profileLimits ? profileLimits->size() : 0;
     if (!externalRoot && profileLimits)
       profileFieldLimits(fieldChecks(*node), *scene.sourceProfile, *profileLimits);
     if (!externalRoot && statements && x3d40) geoMetadataValues(*node, *statements);
@@ -434,6 +440,8 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
         checkAngle("cutOffAngle", spot->getCutOffAngle());
       }
     }
+    if (statements) locate(*statements, firstStatement, *node);
+    if (profileLimits) locate(*profileLimits, firstLimit, *node);
     if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
       if (declaration) {
         const auto &source = externalRoot ? externalRoot->sourceDocumentUrl : declaration->sourceDocumentUrl;
@@ -465,11 +473,13 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
     const auto &sourceDocument = externalRoot ? externalRoot->sourceDocumentUrl
                                               : declaration->sourceDocumentUrl;
     prototypeInterfaceNames(declaration->interface, declaration->name, "ProtoDeclare",
-                            declaration->sourceBaseUrl.value_or(""), sourceDocument, interfaceNames);
+                            declaration->sourceBaseUrl.value_or(""), sourceDocument,
+                            declaration->sourceLine, interfaceNames);
     for (const auto &connection : declaration->body.isConnections) {
       if (!connection.node) continue;
       prototypeIsReference(*declaration, connection.nodeField, connection.protoField,
-          sourceDocument, interfaceNames, [&](const ProtoField &outer) -> std::optional<core::X3DFieldType> {
+          sourceDocument, connection.node->sourceLine(), interfaceNames,
+          [&](const ProtoField &outer) -> std::optional<core::X3DFieldType> {
             const auto field = proto_detail::findIsBodyField(*connection.node, connection.nodeField,
                 outer.access, *declaration->authorFields);
             if (field) return field->type;
@@ -507,11 +517,13 @@ void unusedProtos(const Scene &scene, bool profileLimits, Diagnostics &out) {
   for (const auto &pd : scene.protoDeclarations)
     if (pd && !used.local.contains(pd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
-          "ProtoDeclare '" + pd->name + "' has no corresponding ProtoInstance in the scene");
+          "ProtoDeclare '" + pd->name + "' has no corresponding ProtoInstance in the scene" +
+              lineSuffix(pd->sourceLine));
   for (const auto &epd : scene.externProtoDeclarations)
     if (epd && !used.external.contains(epd.get()))
       add(out, Category::UnusedProto, Severity::Warning,
-          "ExternProtoDeclare '" + epd->name + "' has no corresponding ProtoInstance in the scene");
+          "ExternProtoDeclare '" + epd->name + "' has no corresponding ProtoInstance in the scene" +
+              lineSuffix(epd->sourceLine));
 }
 
 // §34.2.2. Authored pixels are available to the validator without a host
@@ -667,7 +679,8 @@ void validateHumanoidBinding(const nodes::HAnimHumanoid &human, Diagnostics &out
                                      {"jointBindingScales", scales.size()}})
     if (!hanim::validJointBindingCount(count, human.getJoints().size()))
       add(out, Category::Value, Severity::Error,
-          "HAnimHumanoid." + std::string(field) + " requires one value or one per joint");
+          "HAnimHumanoid." + std::string(field) + " requires one value or one per joint (" +
+              std::to_string(human.getJoints().size()) + "), got " + std::to_string(count));
   if (!hanim::validJointBindingScales(scales))
     add(out, Category::Range, Severity::Error,
         "HAnimHumanoid.jointBindingScales requires positive finite scale components");
@@ -823,7 +836,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       for (const auto &entry : scene.exports)
         if (scene_names::isImportAlias(scene, entry.localDEF))
           add(out, Category::Syntax, Severity::Error,
-              "EXPORT cannot re-export imported name '" + entry.localDEF + "'");
+              "EXPORT cannot re-export imported name '" + entry.localDEF + "'" +
+                  lineSuffix(entry.sourceLine));
     }
     const auto scan = [&](const std::shared_ptr<X3DNode> &ownedNode, const X3DNode *scope) {
       X3DNode *node = ownedNode.get();
@@ -834,9 +848,10 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         if (first->second != scope && crossedStaticScope.insert(node).second)
           add(out, Category::Syntax, Severity::Error, node->nodeTypeName() +
               (node->getDEF().empty() ? "" : " '" + node->getDEF() + "'") +
-              " crosses a StaticGroup boundary");
+              " crosses a StaticGroup boundary" + lineSuffix(node->sourceLine()));
         return;
       }
+      const auto firstIssue = out.size();
       const auto [peerFirst, peerLast] = prototypePeers.equal_range(node);
       for (auto peer = peerFirst; peer != peerLast; ++peer)
         children.emplace_back(peer->second, scope);
@@ -885,7 +900,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             if (separator == std::string::npos || separator == 0 ||
                 parameter.find_first_of(" \t\r\n\v\f") < separator)
               add(out, Category::Value, Severity::Error,
-                  "Anchor.parameter requires keyword=value pairs");
+                  "Anchor.parameter requires keyword=value pairs, got '" + parameter + "'");
           }
         if (const auto *appearance = match.as<nodes::Appearance>()) {
           const auto &front = appearance->getMaterial();
@@ -922,7 +937,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           if (!value.empty() && !destination.empty() && value.size() != destination.size())
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() +
-                    " initialValue and initialDestination must have equal lengths when both are nonempty");
+                    " initialValue and initialDestination must have equal lengths when both are nonempty, got " +
+                    std::to_string(value.size()) + " and " + std::to_string(destination.size()));
         };
         checkDamperLengths(match.as<nodes::CoordinateDamper>());
         checkDamperLengths(match.as<nodes::TexCoordDamper2D>());
@@ -933,7 +949,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         if (const auto *texture = match.as<nodes::ComposedTexture3D>();
             texture && !texture->getTexture().empty() && !std::has_single_bit(texture->getTexture().size()))
           add(out, Category::Value, Severity::Error,
-              "ComposedTexture3D.texture requires a power-of-two number of slices");
+              "ComposedTexture3D.texture requires a power-of-two number of slices, got " +
+                  std::to_string(texture->getTexture().size()));
         if (const auto *font = match.as<nodes::FontStyle>())
           fontStyleValues(*font, out);
         if (const auto *font = match.as<nodes::ScreenFontStyle>())
@@ -950,7 +967,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           if (x > 0 && z > 0 &&
               grid->getHeight().size() != static_cast<std::uint64_t>(x) * z)
             add(out, Category::Value, Severity::Error,
-                node->nodeTypeName() + ".height requires xDimension × zDimension values");
+                node->nodeTypeName() + ".height requires xDimension × zDimension values: " +
+                    std::to_string(static_cast<std::uint64_t>(x) * z) + ", got " +
+                    std::to_string(grid->getHeight().size()));
         };
         checkGridHeights(match.as<nodes::ElevationGrid>());
         checkGridHeights(match.as<nodes::GeoElevationGrid>());
@@ -993,7 +1012,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
               std::ranges::adjacent_find(ranges, std::greater_equal{}) != ranges.end())
             add(out, Category::Range, Severity::Error, "LOD.range must be positive and strictly increasing");
           if (lod->getChildren().size() != ranges.size() + 1)
-            add(out, Category::Value, Severity::Error, "LOD.children requires one more node than LOD.range values");
+            add(out, Category::Value, Severity::Error, "LOD.children requires one more node than LOD.range values: " +
+                std::to_string(lod->getChildren().size()) + " child node(s), " +
+                std::to_string(ranges.size()) + " range(s)");
         }
         if (const auto *sound = match.as<nodes::Sound>()) {
           if (const auto &source = sound->getSource(); source && !isClassicSoundSource(*source))
@@ -1033,7 +1054,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         }
         if (const auto *segment = match.as<nodes::HAnimSegment>();
             segment && !hanim::validSegmentInertiaSize(segment->getMomentsOfInertia()))
-          add(out, Category::Value, Severity::Error, "HAnimSegment.momentsOfInertia requires nine values");
+          add(out, Category::Value, Severity::Error, "HAnimSegment.momentsOfInertia requires nine values, got " +
+              std::to_string(segment->getMomentsOfInertia().size()));
         if (const auto *displacer = match.as<nodes::HAnimDisplacer>();
             displacer && !hanim::validCoordinateIndices(displacer->getCoordIndex()))
           add(out, Category::Range, Severity::Error, "HAnimDisplacer.coordIndex requires nonnegative indices");
@@ -1048,12 +1070,16 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         if (const auto *background = match.as<nodes::X3DBackgroundNode>()) {
           if (background->getSkyColor().size() != background->getSkyAngle().size() + 1)
             add(out, Category::Value, Severity::Error,
-                node->nodeTypeName() + ".skyColor requires one more value than skyAngle");
+                node->nodeTypeName() + ".skyColor requires one more value than skyAngle: " +
+                    std::to_string(background->getSkyColor().size()) + " color(s), " +
+                    std::to_string(background->getSkyAngle().size()) + " angle(s)");
           const auto &ground = background->getGroundColor();
           const auto &angles = background->getGroundAngle();
           if ((!ground.empty() || !angles.empty()) && ground.size() != angles.size() + 1)
             add(out, Category::Value, Severity::Error,
-                node->nodeTypeName() + ".groundColor requires one more value than groundAngle");
+                node->nodeTypeName() + ".groundColor requires one more value than groundAngle: " +
+                    std::to_string(ground.size()) + " color(s), " + std::to_string(angles.size()) +
+                    " angle(s)");
         }
       }
       const bool staticGroup = x3d40 && match.is<nodes::StaticGroup>();
@@ -1156,9 +1182,11 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         }
         children.emplace_back(child, staticGroup && field.x3dName == "children" ? node : scope);
       });
+      locate(out, firstIssue, *node);
     };
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
+      const auto firstIssue = out.size();
       if (x3d40 && checks(*root).is<nodes::HAnimJoint>())
         add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
       if (x3d40 && root->nodeTypeName() == "LayoutGroup")
@@ -1174,6 +1202,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           !layering::isLayerSet(root.get()) && root->nodeTypeName() != "GeoOrigin")
         add(out, Category::Syntax, Severity::Error,
             root->nodeTypeName() + " cannot be a root node in X3D 4.0");
+      locate(out, firstIssue, *root);
       scan(root, nullptr);
     }
     const auto scanChildren = [&] {
@@ -1181,7 +1210,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         auto [node, scope] = std::move(children.back());
         children.pop_back();
         if (layering::isLayerSet(node.get()) && misplacedLayerSets.insert(node.get()).second)
-          add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node");
+          add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node" + lineSuffix(node->sourceLine()));
         scan(node, scope);
       }
     };

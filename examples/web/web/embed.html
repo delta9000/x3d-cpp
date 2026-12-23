@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>x3d-cpp world</title>
 <link rel="icon" href="data:,">
+<script>
+// Fetch the world beside the viewer instead of after it.
+{
+  const src = new URLSearchParams(location.search).get('src'), url = src && new URL(src, document.baseURI);
+  if (url && url.origin === location.origin)
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: url.href }));
+}
+</script>
 <style>
 html, body { margin: 0; height: 100%; background: #000; }
 x3d-viewer { height: 100%; }

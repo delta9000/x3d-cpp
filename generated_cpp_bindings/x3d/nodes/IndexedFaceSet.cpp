@@ -770,8 +770,9 @@ void IndexedFaceSet::checkRangesColorIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "colorIndex",
-                                    "colorIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "colorIndex",
+          x3d::core::rangeDetail("colorIndex", v, "must be at least -1")});
   }
 }
 
@@ -782,8 +783,9 @@ void IndexedFaceSet::checkRangesCoordIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "coordIndex",
-                                    "coordIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "coordIndex",
+          x3d::core::rangeDetail("coordIndex", v, "must be at least -1")});
   }
 }
 
@@ -792,8 +794,9 @@ void IndexedFaceSet::checkRangesCreaseAngle(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "creaseAngle",
-                                  "creaseAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "creaseAngle",
+        x3d::core::rangeDetail("creaseAngle", value, "must be at least 0")});
 }
 
 void IndexedFaceSet::checkRangesNormalIndex(const MFInt32 &value,
@@ -803,8 +806,9 @@ void IndexedFaceSet::checkRangesNormalIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "normalIndex",
-                                    "normalIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "normalIndex",
+          x3d::core::rangeDetail("normalIndex", v, "must be at least -1")});
   }
 }
 
@@ -814,8 +818,9 @@ void IndexedFaceSet::checkRangesTexCoordIndex(
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "texCoordIndex",
-                                    "texCoordIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "texCoordIndex",
+          x3d::core::rangeDetail("texCoordIndex", v, "must be at least -1")});
   }
 }
 
