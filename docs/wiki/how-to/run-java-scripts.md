@@ -2,7 +2,7 @@
 title: Run Java Scripts
 summary: Build the Java Script host and run Script nodes written in Java with x3d sim, x3drc-serve or your own host.
 tags: [how-to, script, java, x3drc]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md
@@ -24,6 +24,7 @@ The `dev`, `ci` and `install` presets turn X3DRC on.
 ```sh
 cmake --preset dev
 cmake --build build --target x3d_cli x3drc_serve
+cmake --build build --target x3drc_java_docs    # the API pages, build/x3drc-javadoc/index.html
 ```
 
 The build writes `build/x3drc-script-host.jar`, and both executables use that path. Installed, they
@@ -33,8 +34,10 @@ from `$JAVA_HOME/bin`, else from `PATH`.
 
 ## Write the Script
 
-Implement `org.web3d.x3d.sai.X3DScriptImplementation` and compile against the host jar. The
-host's API is listed under [Java API](../explanation/external-script-hosts.md#java-api).
+With an installed x3d-cpp, compile against `share/x3d_cpp/x3drc-script-host.jar` under the prefix.
+
+Implement `org.web3d.x3d.sai.X3DScriptImplementation` in a public class with a public
+no-argument constructor, and compile it against the host jar. Save this as `Bump.java`:
 
 ```java
 import java.util.Map;
@@ -53,7 +56,13 @@ public class Bump implements X3DScriptImplementation, X3DFieldEventListener {
 }
 ```
 
+`initialize` adds a listener to each input; an event calls `readableFieldChanged`, and a value
+written to an output leaves in the same tick. Cast a field to the interface of its type. The API
+pages document every method, and [Java API](../explanation/external-script-hosts.md#java-api) lists
+what this host provides.
+
 ```sh
+mkdir -p scenes
 javac --release 17 -cp build/x3drc-script-host.jar -d scenes Bump.java
 ```
 
@@ -92,19 +101,67 @@ tick 0 (t=0.0000):
   Out.translation = 1 0 0
 ```
 
-Without `--java`, the same command prints `10 0 0` from the ECMAScript entry.
+Without `--java`, the same command prints `10 0 0` from the ECMAScript entry. After an edit, run
+`javac` again; the class is read each time the scene loads.
 
 | Option (`x3d sim`, `x3drc-serve`) | Effect |
 |---|---|
 | `--java` | Adds the Java engine next to ECMAScript |
 | `--java-classpath CP` | Appends `CP` (directories and jars, `:`-separated) to the host's classpath for `java:` entries; implies `--java` |
 
+`x3d run` and the C ABI have no Java engine.
+
 A Java Script runs with the full rights of the JVM process: it can read and write files, open
 network connections and start programs, as any Java program run by the same user. Pass `--java`
-only for scenes whose Java classes you trust. Url files resolve against the scene's directory and stay inside it. `x3drc-serve` reads Script
-url files only under `--java`; X3DRC clients cannot change a Script's url below the admin role.
-The host's own messages (a class that fails to load, a host that exits) go to stderr. A class file
-that is not there is skipped without a message when a later entry loads.
+only for scenes whose Java classes you trust. Url files resolve against the scene's directory and stay
+inside it. `x3drc-serve` reads Script url files only under `--java`; X3DRC clients cannot change a
+Script's url below the admin role.
+
+## Change the rest of the scene
+
+`examples/java_script/` has a Script that makes nodes and adds them to a Transform. It shows
+`createNode`, writes to other nodes, a `directOutput='true'` Script and `Browser.println`:
+
+```sh
+cp -r examples/java_script tower
+javac --release 17 -cp build/x3drc-script-host.jar -d tower tower/BoxTower.java
+build/x3d sim tower/world.x3d --java --fps 1 --ticks 4 --watch Label.string
+```
+
+```text
+script Builder (tick 0): box 1 at 0.0
+script Builder (tick 1): box 2 at 1.0
+script Builder (tick 2): box 3 at 2.0
+tick 0 (t=0.0000):
+  Label.string = "boxes: 1"
+tick 1 (t=1.0000):
+  Label.string = "boxes: 2"
+tick 2 (t=2.0000):
+  Label.string = "boxes: 3"
+```
+
+## When a Script does not run
+
+Messages go to stderr with the Script's DEF name. An exception is logged with its source line and
+its causes, and the Script keeps getting events:
+
+```text
+note: java: script S script.initialize: java.lang.IllegalStateException: boom at Bump.initialize(Bump.java:8)
+```
+
+| Message | What to do |
+|---|---|
+| `Bump.class (no engine in this host runs it)` | Pass `--java`. For a `.jar` entry, name a class with `java:pkg.Bump` and put the jar on `--java-classpath` |
+| `no entry could be loaded: Bump.class` | The class file is not beside the scene, or an earlier line says why it failed. A missing file is skipped without a message when a later entry loads |
+| `no class pkg.Bump on the host's classpath` | Add its directory or jar with `--java-classpath`, or name the file: `pkg/Bump.class` |
+| `does not implement X3DScriptImplementation`, `must be a public, non-abstract class…` | Change the class as the message says |
+| `compile the Script with javac --release N or lower` | The class is newer than the JVM that runs it |
+| `NullPointerException … "java.util.Map.get(Object)" is null` | The scene's Script declares no field of that name |
+| `ClassCastException: the field is not an SFVec3d` | Cast to the interface of the type the scene declares |
+| `Script directOutput=FALSE forbids …` | Set `directOutput='true'` on the Script |
+| `InvalidOperationTimingException` | Call the SAI only from the methods the host calls, on their thread |
+| `script host exited with status 127` | No `java` was found; set `JAVA_HOME` or put it on `PATH` |
+| `this x3d was built without the Java Script host` | Install a JDK 17 or newer, then configure and build again |
 
 ## Use it from your own host
 
