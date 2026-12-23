@@ -19,7 +19,9 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -517,6 +519,13 @@ MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projectio
 /// own (uTessellation/vTessellation), times tessellationScale, clamped to
 /// [1, 1024]. Returns 0 for a node that is not a NurbsSet or has no members.
 int nurbsSetSegments(const X3DNode &set);
+
+/// §27.4.1: the first and last point of a Contour2D segment, a
+/// ContourPolyline2D or NurbsCurve2D. Empty when it traces no curve.
+std::optional<std::pair<core::SFVec2d, core::SFVec2d>> contourSegmentEnds(const X3DNode &segment);
+
+/// Whether two contour points in (u, v) coordinates count as the same point.
+bool contourPointsJoin(const core::SFVec2d &a, const core::SFVec2d &b);
 
 /// Process-wide number of buildLocalMesh() tessellations. Count builds per
 /// geometry rather than per placement to detect redundant work; see ADR-0045.
