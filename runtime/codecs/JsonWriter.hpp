@@ -1,4 +1,5 @@
-// X3D-JSON writer: value fields use @ keys; node fields use - keys and arrays.
+// X3D-JSON writer: value fields use @ keys; node fields use - keys, with one
+// object for an SFNode and an array for an MFNode.
 // Numeric fields retain their scalar or array shape.
 
 #ifndef X3D_JSON_WRITER_HPP
@@ -22,6 +23,9 @@ class X3DNode;
 
 namespace x3d::runtime {
 struct Unit;
+struct Import;
+struct Route;
+struct Export;
 struct ExternProtoDeclaration;
 struct Head;
 struct IsConnection;
@@ -70,8 +74,6 @@ private:
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
   // Borrowed ProtoBody connections; null outside body serialization.
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
-  // Borrowed nested placements; null outside body serialization.
-  const std::vector<runtime::ProtoInstance> *bodyNested_ = nullptr;
   const runtime::ProtoBody *bodyOrder_ = nullptr;
   // Body-local declarations written under a fresh name; shared with the
   // declaration writers (BodyStatementOrder.hpp).
@@ -89,12 +91,13 @@ private:
   void writeSceneChildren(std::ostringstream &os, const runtime::Scene &s,
                           int depth);
 
-  /// Emit ROUTE/IMPORT/EXPORT scene-scope statements as members of the "Scene"
-  /// object (each an array of '@'-prefixed-attribute objects), matching the
-  /// JsonReader's expectations so they survive a JSON round-trip. Each emitted
-  /// member is preceded by ",\n" so it chains after the "-children" array.
-  void writeSceneStatements(std::ostringstream &os, const runtime::Scene &scene,
-                            int depth);
+  /// Append IMPORT, ROUTE and EXPORT statements to an open "-children" array,
+  /// where the Web3D JSON schema places them.
+  void writeStatements(std::ostringstream &os,
+                       const std::vector<runtime::Import> &imports,
+                       const std::vector<runtime::Route> &routes,
+                       const std::vector<runtime::Export> &exports,
+                       int depth, bool &first);
 
   /// Re-emit a captured <ProtoInstance> as a JSON object.
   void writeJsonProtoInstance(std::ostringstream &os,
@@ -121,22 +124,6 @@ private:
   ///   "IS": { "connect": [ { "@nodeField":..., "@protoField":... }, ... ] }
   std::string jsonIsBlock(const std::shared_ptr<X3DNode> &node);
 
-  /// build "-<slot>": [ <ProtoInstance> ] member strings for every
-  /// Case-A nested instance whose parent is `node`, grouped by parentField slot
-  /// so the JsonReader recovers parent == node and the same slot. Empty when
-  /// there are none (or no body nested list threaded in). `depth` is the slot's
-  /// own indent level; the array contents sit at depth+1.
-  std::vector<std::string> jsonNestedFor(const std::shared_ptr<X3DNode> &node,
-                                         int depth);
-
-  /// Scene-level nested ProtoInstances: build "-<slot>": [ <ProtoInstance> ]
-  /// member strings for every un-expanded instance in scene.protoInstances
-  /// whose parent is `node`, grouped by parentField slot. Mirrors jsonNestedFor
-  /// but reads from scene_.protoInstances instead of bodyNested_. Empty when
-  /// there are none or scene_ is null. `depth` is the slot's own indent level.
-  std::vector<std::string>
-  jsonSceneNestedFor(const std::shared_ptr<X3DNode> &node, int depth);
-
   /// Format a value field as a JSON value (scalar, string, or array). Returns
   /// "" for an unsupported type; empty multi-fields produce [].
   /// `value`, when given, replaces the node's own value (a non-enum field).
@@ -152,10 +139,8 @@ private:
   /// (ISO/IEC 19775-1, 29.4.1 and Clause 31). Return "" when none are stored.
   std::string jsonAuthorFields(const X3DNode &node);
 
-  /// re-emit a Script's inline source (Script.sourceCode) as
-  /// the canonical X3D-JSON "#sourceText" array, one element per source line so
-  /// the JsonReader recovers it. Returns "" when the Script has no inline body.
-  std::string jsonScriptSource(const X3DNode &node);
+  /// Inline source text as a "#sourceCode" member, one array element per line.
+  static std::string jsonSourceCode(const std::string &source);
 };
 
 } // namespace x3d::codec

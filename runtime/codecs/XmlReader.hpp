@@ -9,11 +9,10 @@
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
 #include "HeaderDiagnostics.hpp"
+#include "InlineSource.hpp"
 #include "OpenNodeScope.hpp"
 #include "ProtoNameMaps.hpp"
 #include "x3d/nodes/Script.hpp"
-#include "x3d/nodes/ShaderPart.hpp"
-#include "x3d/nodes/ShaderProgram.hpp"
 #include "x3d/nodes/X3DProgrammableShaderObject.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DDocument.hpp"
@@ -169,15 +168,15 @@ private:
       } else if (c->name == "ExternProtoDeclare") {
         readExternProtoDeclare(*c, out);
       } else if (c->name == "ProtoInstance") {
-        // A USE of a fieldValue template retains the same node identity as
-        // that value; a fresh scene-root instance also gets a positioned
-        // template node linked to its structural record.
-        auto use = c->attr("USE");
-        auto alias = use ? std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(
-                               out.resolve(*use)) : nullptr;
-        if (alias)
-          out.addRootNode(alias);
-        else {
+        // A USE keeps the identity of the instance it names; a fresh
+        // scene-root instance also gets a positioned template node linked to
+        // its structural record.
+        if (auto use = c->attr("USE")) {
+          if (auto alias = out.resolve(*use))
+            out.addRootNode(alias);
+          else
+            noteUnresolvedInstanceUse(readerWarnings_, *use);
+        } else {
           readProtoInstance(*c, out, /*parent=*/nullptr, /*parentSlot=*/"");
           auto &inst = out.protoInstances.back();
           auto node = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
@@ -261,14 +260,8 @@ private:
       captureAuthorFieldDecls(el, node, scene, currentProtoBody);
 
     // Script and shader source is the verbatim element text (including CDATA).
-    if (!el.text.empty()) {
-      if (auto *script = dynamic_cast<x3d::nodes::Script *>(node.get()))
-        script->setSourceCode(el.text);
-      else if (auto *part = dynamic_cast<x3d::nodes::ShaderPart *>(node.get()))
-        part->setSourceCode(el.text);
-      else if (auto *program = dynamic_cast<x3d::nodes::ShaderProgram *>(node.get()))
-        program->setSourceCode(el.text);
-    }
+    if (!el.text.empty())
+      setInlineSource(*node, el.text);
 
     // Recurse children into node fields by containerField.
     build::ChildBatch children(*node);
@@ -291,9 +284,18 @@ private:
             scene.resolve(*childEl->attr("USE")))) {
         const std::string slot =
             childEl->attrOr("containerField", "children");
-        if (capturingProtoFieldValue_) {
-          auto child = readInstanceTemplate(*childEl, scene);
-          build::attachChild(*node, slot, child, &scene, &readerWarnings_);
+        if (childEl->attr("USE")) {
+          noteUnresolvedInstanceUse(readerWarnings_, *childEl->attr("USE"));
+          continue;
+        }
+        // In a PROTO body a DEF'd instance is a template node, so that a USE
+        // in the body can share it.
+        const bool shared = currentProtoBody && childEl->attr("DEF");
+        if (capturingProtoFieldValue_ || shared) {
+          auto child = readInstanceTemplate(*childEl, scene, currentProtoBody);
+          if (build::attachChild(*node, slot, child, &scene, &readerWarnings_) &&
+              currentProtoBody)
+            currentProtoBody->recordChildNode(node, slot, child);
           continue;
         }
         readProtoInstance(*childEl, scene, node, slot, currentProtoBody);
@@ -444,6 +446,10 @@ private:
       if (childEl->name == "ProtoInstance" && !currentProtoBody &&
           !capturingProtoFieldValue_ &&
           !(childEl->attr("USE") && scene.resolve(*childEl->attr("USE")))) {
+        if (childEl->attr("USE")) {
+          noteUnresolvedInstanceUse(readerWarnings_, *childEl->attr("USE"));
+          continue;
+        }
         const std::string slot = childEl->attrOr("containerField", "");
         readProtoInstance(*childEl, scene, node, slot, nullptr);
         auto &inst = scene.protoInstances.back();
@@ -498,7 +504,7 @@ private:
           // Node-typed default: the child element(s), USE references included.
           MFNode nodes;
           for (const auto &nc : c->children)
-            if (auto n = readNode(*nc, scene, currentProtoBody))
+            if (auto n = readValueNode(*nc, scene, currentProtoBody))
               nodes.push_back(std::move(n));
           if (d.type == X3DFieldType::MFNode)
             d.initialValue = std::move(nodes);
@@ -601,18 +607,9 @@ private:
       f.access = accessTypeFromName(c->attrOr("accessType", "inputOutput"));
       if (f.type == X3DFieldType::SFNode || f.type == X3DFieldType::MFNode) {
         // Node-typed default: child element(s) are the default node(s).
-        for (const auto &nc : c->children) {
-          if (nc->name == "ProtoInstance") {
-            if (const std::string *use = nc->attr("USE")) {
-              if (auto n = scene.resolve(*use)) f.nodeDefault.push_back(n);
-            } else {
-              f.nodeDefault.push_back(readInstanceTemplate(*nc, scene));
-            }
-            continue;
-          }
-          if (auto n = readNode(*nc, scene, body))
-            f.nodeDefault.push_back(n);
-        }
+        for (const auto &nc : c->children)
+          if (auto n = readValueNode(*nc, scene, body))
+            f.nodeDefault.push_back(std::move(n));
       } else if (const std::string *v = c->attr("value")) {
         f.value = parseValue(f.type, *v);
       }
@@ -644,6 +641,16 @@ private:
       // with no parent so it is retained (Case B/C in the engine).
       if (c->name == "ProtoInstance" &&
           !(c->attr("USE") && local.resolve(*c->attr("USE")))) {
+        if (c->attr("USE")) {
+          noteUnresolvedInstanceUse(readerWarnings_, *c->attr("USE"));
+          continue;
+        }
+        if (c->attr("DEF")) { // a template node a USE in this body can share
+          auto shared = readInstanceTemplate(*c, local, &out);
+          out.nodes.push_back(shared);
+          out.recordNode(shared);
+          continue;
+        }
         readProtoInstance(*c, local, nullptr, "", &out);
         out.recordInstance(out.nestedInstances.size() - 1);
         continue;
@@ -681,10 +688,14 @@ private:
   /// <ProtoInstance name DEF USE containerField> with <fieldValue> children.
   /// `parent` is the node this element is nested under (null at Scene root);
   /// `parentSlot` is the containerField slot it would occupy on that parent.
+  /// `body` receives the instance; `valueBody` is the enclosing PROTO body of an
+  /// instance that is itself a value. Either records the IS connections of
+  /// nodes inside the instance's field values.
   void readProtoInstance(const xml::Element &el, runtime::Scene &scene,
                          const std::shared_ptr<X3DNode> &parent,
                          const std::string &parentSlot,
-                         runtime::ProtoBody *body = nullptr) {
+                         runtime::ProtoBody *body = nullptr,
+                         runtime::ProtoBody *valueBody = nullptr) {
     runtime::ProtoInstance inst;
     inst.name = el.attrOr("name", "");
     inst.DEF = el.attrOr("DEF", "");
@@ -725,12 +736,7 @@ private:
                                 decl->type == X3DFieldType::MFNode);
       if (nodeTyped || (!c->attr("value") && !c->children.empty())) {
         for (const auto &nc : c->children) {
-          std::shared_ptr<X3DNode> n;
-          if (nc->name == "ProtoInstance" && !nc->attr("USE"))
-            n = readInstanceTemplate(*nc, scene);
-          else
-            n = readNode(*nc, scene);
-          if (n) {
+          if (auto n = readValueNode(*nc, scene, body ? body : valueBody)) {
             pushNodeValue(fv.nodeValue, std::move(n), readerWarnings_);
             hasNodeChild = true;
           }
@@ -757,9 +763,19 @@ private:
       scene.protoInstances.push_back(std::move(inst));
   }
 
+  /// A node held as a value: a <field> default or a <fieldValue> override. A
+  /// prototype instance has no graph slot there, so it becomes a template node.
+  std::shared_ptr<X3DNode> readValueNode(const xml::Element &el, runtime::Scene &scene,
+                                         runtime::ProtoBody *body) {
+    if (el.name == "ProtoInstance" && !el.attr("USE"))
+      return readInstanceTemplate(el, scene, body);
+    return readNode(el, scene, body);
+  }
+
   std::shared_ptr<X3DNode> readInstanceTemplate(const xml::Element &el,
-                                                 runtime::Scene &scene) {
-    readProtoInstance(el, scene, nullptr, "");
+                                                 runtime::Scene &scene,
+                                                 runtime::ProtoBody *body) {
+    readProtoInstance(el, scene, nullptr, "", nullptr, body);
     auto inst = std::move(scene.protoInstances.back());
     scene.protoInstances.pop_back();
     auto node = std::make_shared<runtime::ProtoInstanceTemplate>(std::move(inst));
