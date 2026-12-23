@@ -42,6 +42,7 @@ Embed the runtime:
 - [Build, embed and install x3d-cpp](how-to/build-and-install.md)
 - [Integrate a native host](how-to/integrate-a-native-host.md)
 - [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md)
+- [Use x3d-cpp from Python](how-to/use-x3d-cpp-from-python.md)
 - [Supply resources through the seams](how-to/supply-resources.md)
 - [Register a native extension node](how-to/register-an-extension-node.md)
 - [Add a behavior System](how-to/add-a-behavior-system.md)
@@ -80,6 +81,7 @@ Using the SDK:
 |---|---|
 | [SDK capabilities](reference/capabilities.md) | What the SDK covers, one row per capability |
 | [C API](reference/c-api/index.md) | C99 functions by area (documents, sessions, views, render feed, 3D Tiles, physics, audio and Scripts), field layouts, ownership and status codes |
+| [Python API](reference/python-api.md) | The `x3d_c` package, which runs scenes in a Python process |
 | [Runtime session and options](reference/runtime-session.md) | Session API, configuration defaults and callback precedence |
 | [Native host contract](reference/native-host-contract.md) | Session, mutation, delta, lifetime and resource rules |
 | [Seam matrix](reference/seam-matrix.md) | Interfaces, implementations and contract tests |

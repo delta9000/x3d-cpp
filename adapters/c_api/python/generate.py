@@ -8,12 +8,14 @@ HERE = Path(__file__).resolve().parent
 RECORD = HERE.parent / "abi/x3d_c_layout.json"
 HEADER = HERE.parent / "include/x3d/x3d_c.h"
 OUTPUT = HERE / "x3d_c/_layout.py"
-# Enumerations the package uses as Python types: name, C type and the prefix they drop.
+# Enumerations the package uses as Python types: name, C type, the prefix (a pattern) they
+# drop and a docstring.
 ENUMS = (
-    ("FieldType", "x3d_field_type", "X3D_"),
-    ("ResourceKind", "x3d_resource_kind", "X3D_RESOURCE_"),
-    ("PickSource", "x3d_pick_source", "X3D_PICK_"),
-    ("ResourceStatus", "x3d_resource_status", "X3D_RESOURCE_"),
+    ("Status", "x3d_status", "X3D_(?:ERR_)?", "How a native call ended: the X3D_ERR_* values."),
+    ("FieldType", "x3d_field_type", "X3D_", "The type of an X3D field."),
+    ("ResourceKind", "x3d_resource_kind", "X3D_RESOURCE_", "What a resolver is asked for."),
+    ("PickSource", "x3d_pick_source", "X3D_PICK_", "Where a pick ray comes from."),
+    ("ResourceStatus", "x3d_resource_status", "X3D_RESOURCE_", "The answer of a C resource callback."),
 )
 SCALARS = {"char": "C.c_char", "int": "C.c_int", "float": "C.c_float", "double": "C.c_double",
            "size_t": "C.c_size_t", "int8_t": "C.c_int8", "uint8_t": "C.c_uint8",
@@ -146,9 +148,9 @@ def generate():
         lines.extend(f'        ("{member}", {kinds[member]}),' for member in members)
         offsets = tuple(members.values())
         lines += ["    ]", "", f"_verify({name}, {layout['size']}, {layout['align']}, {offsets})"]
-    for enum, typedef, prefix in ENUMS:
-        body = re.search(rf"typedef uint32_t {typedef};\s*enum \{{([^}}]+)\}};", header)[1]
-        lines += ["", "", f"class {enum}(IntEnum):"]
+    for enum, typedef, prefix, doc in ENUMS:
+        body = re.search(rf"typedef u?int32_t {typedef};\s*enum \{{([^}}]+)\}};", header)[1]
+        lines += ["", "", f"class {enum}(IntEnum):", f'    """{doc}"""']
         for item in body.strip().split(","):
             name, value = re.fullmatch(rf"\s*{prefix}(\w+)\s*=\s*(\d+)\s*", item).groups()
             lines.append(f"    {name} = {value}")
