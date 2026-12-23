@@ -58,9 +58,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   destroyed.
 - Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
   moves.
-- Rays hit Cylinder and Cone sides under a scale of a million or more, report the
-  face they hit from far away, and find the nearest object whatever the length of
-  their direction. In a frame with a zero scale a pick hits nothing; it reported
+- Rays hit Cylinder and Cone sides under a scale of a million or more, and find
+  the nearest object whatever the length of their direction. In a frame with a zero scale a pick hits nothing; it reported
   points off the ray.
 - Picks see a geometry edit smaller than 0.00001 units under a large scale, and
   all of a Text in a context without font metrics.
