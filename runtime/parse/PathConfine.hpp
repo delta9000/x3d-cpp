@@ -139,6 +139,16 @@ confineLocalIncludePath(const std::string &url, const std::string &baseDir,
   return cand.generic_string();
 }
 
+/// The same for a file to be read now: nullopt unless it is an existing regular
+/// file. Opening a named pipe would block, and a device may never end.
+inline std::optional<std::string> confineLocalFile(const std::string &url, const std::string &baseDir,
+                                                   const std::string &confineRoot) {
+  auto path = confineLocalIncludePath(url, baseDir, confineRoot);
+  std::error_code ec;
+  if (path && !std::filesystem::is_regular_file(*path, ec)) path.reset();
+  return path;
+}
+
 /// Keep deferred Inline loads within the same tree as the original document.
 /// URLs resolve relative to the Inline's own source directory.
 runtime::InlineResolver makeLocalFileInlineResolver(std::string confineRoot);

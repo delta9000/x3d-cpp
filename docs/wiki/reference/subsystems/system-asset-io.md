@@ -130,7 +130,10 @@ schemes your application permits; routing does not add transport support.
 
 `runtime/io/file/FileResolver.hpp` confines reads to a configured root. It
 canonicalizes paths and checks containment, including symlink resolution.
-The default parse helpers also apply local-path confinement.
+It reads regular files only, up to `maxBytes` (256 MiB, the last argument of
+each `make…` function); a larger file answers `Failed`. The default parse
+helpers apply the same confinement and also skip anything that is not a regular
+file, under `ParseLimits::maxInputBytes`.
 
 ## HTTP and FTP
 
@@ -144,6 +147,11 @@ response, `timeoutSeconds` (30) per transfer, `maxRedirects` (5) and
 `allowPrivateNetworks` (false). Addresses are checked after DNS resolution. With `allowPrivateNetworks=false`, environment proxies
 are disabled and connections to classified private or reserved addresses fail.
 Opting into private networks also permits environment proxies.
+
+A request blocks its caller for up to `timeoutSeconds`, and a url list or a
+scene with many urls repeats that. A host that ticks on a frame thread fetches
+in the background and answers `Pending`
+([how-to](../../how-to/supply-resources.md#load-slowly-without-blocking)).
 
 ## Consumers and evidence
 

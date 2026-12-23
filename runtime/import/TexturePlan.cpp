@@ -223,11 +223,14 @@ private:
         return std::nullopt;
       }
       const fs::path p = *confined;
+      if (std::error_code ec; !fs::is_regular_file(p, ec)) {
+        rep_.missing.push_back(*ref.externalPath);
+        return std::nullopt;
+      }
       const bool loaded = decodeKtx2_ ? io::ktx2::readTextureFile(p, out.bytes)
                                       : io::detail::readFile(p, out.bytes);
       if (!loaded) {
-        std::error_code ec;
-        if (decodeKtx2_ && fs::is_regular_file(p, ec)) rep_.failed.push_back(key + ": could not read texture");
+        if (decodeKtx2_) rep_.failed.push_back(key + ": could not read texture");
         else rep_.missing.push_back(*ref.externalPath);
         return std::nullopt;
       }

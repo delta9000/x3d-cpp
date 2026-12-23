@@ -187,7 +187,7 @@ with tempfile.TemporaryDirectory() as directory:
     # ImageCubeMapTexture: the DDS cube decodes to the same faces.
     dds = tmp / 'cube.dds'
     dds_cube(dds)
-    image = f'<ImageCubeMapTexture url=\'"{dds}"\'/>'
+    image = f'<ImageCubeMapTexture url=\'"{dds.name}"\'/>'
     for gen, samples in (('', [((0, 0), 'B'), ((R45, 0), 'R'), ((-R45, 0), 'L'),
                                ((0, R45), 'T'), ((0, -R45), 'D')]),
                          (generator('CAMERASPACEPOSITION'), [((0, 0), 'F')])):

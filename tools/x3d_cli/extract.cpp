@@ -44,7 +44,7 @@ std::string readConfinedImage(const std::string &inPath, const std::string &url,
     fs::path baseDir(base);
     if (!fs::is_directory(baseDir, ec)) baseDir = baseDir.parent_path();
     const fs::path root = fs::absolute(fs::path(inPath), ec).parent_path();
-    const auto file = x3d::codec::confineLocalIncludePath(path, baseDir.string(), root.string());
+    const auto file = x3d::codec::confineLocalFile(path, baseDir.string(), root.string());
     if (!file) return {};
     const auto size = fs::file_size(*file, ec);
     if (ec || size > kMaxEmbeddedImageBytes) return {};
