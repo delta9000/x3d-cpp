@@ -137,7 +137,7 @@ export class X3DWebGPUView {
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
     this.batchPlans.clear();
     this.staging = this.frameGroups = this.bgGroups = null;
-    for (const b of this.dashPool) b.destroy();
+    for (const b of this.dashPool) b?.destroy();
   }
 
   // ---- textures ----

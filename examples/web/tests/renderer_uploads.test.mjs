@@ -252,3 +252,11 @@ test('an item leaving the frustum leaves the others\' uniforms alone', async () 
     assert.equal(itemBytes(), slot, 'only the returning item is written');
   } finally { s.close(); }
 });
+
+test('a view that drew a dashed line after another item can be destroyed', async () => {
+  const s = await open(scene(textured(0) + `<Shape><Appearance><UnlitMaterial/><LineProperties linetype='2'/></Appearance>
+    <IndexedLineSet coordIndex='0 1 -1'><Coordinate point='0 0 0 1 0 0'/></IndexedLineSet></Shape>`));
+  s.render();
+  s.close();
+  assert.ok(s.view.destroyed);
+});
