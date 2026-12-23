@@ -421,7 +421,9 @@ fn surface(code: &str) -> String {
     // 26.0). Run the clip plane and glyph coverage tests after evaluating the
     // colour.
     let start = snapped.find("for (var k = 0u; k < I.clipCount;").unwrap();
-    let end = snapped.find("if (shadowPass && I.alphaMode != 2u)").unwrap();
+    let end = snapped
+        .find("if (shadowPass && I.alphaMode != 2u)")
+        .unwrap();
     let test = &snapped[start..end];
     assert!(test.contains("I.glyph != 0u && glyphCoverage"));
     let signature = "fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {";
