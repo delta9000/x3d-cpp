@@ -89,6 +89,8 @@ struct Updates {
     group: BindGroup,
     free: Vec<u32>,
     data: Vec<Update>,
+    // Where `data` may hold a slot's update.
+    at: Vec<u32>,
 }
 impl Updates {
     fn new(g: &Gpu, n: usize) -> Self {
@@ -106,6 +108,19 @@ impl Updates {
             group,
             free: (0..n as u32).rev().collect(),
             data: Vec::with_capacity(n),
+            at: vec![0; n],
+        }
+    }
+    // The last update of a slot wins. A host may apply several deltas before
+    // it draws, and the scatter pass runs in no order.
+    fn push(&mut self, update: Update) {
+        let at = &mut self.at[update.slot as usize];
+        match self.data.get_mut(*at as usize) {
+            Some(old) if old.slot == update.slot => *old = update,
+            _ => {
+                *at = self.data.len() as u32;
+                self.data.push(update);
+            }
         }
     }
     fn apply(&mut self, g: &Gpu, enc: &mut wgpu::CommandEncoder) {
@@ -721,7 +736,7 @@ impl Cache {
         let flip = it.model.determinant() < 0.;
         self.dirty |= !p.blend && flip != p.flipped && p.pipelines[0] != p.pipelines[1];
         p.flipped = flip;
-        self.updates.data.push(Update {
+        self.updates.push(Update {
             matrices: matrices(it),
             slot: p.slot,
             count: 0,
@@ -2525,6 +2540,153 @@ fn cube_light_switched_on() -> Result<()> {
 
 // Materials that name one image share one texture, which a material edit
 // reuses and the last scene frees.
+// Edit one scene over several room frames. After every frame that `drawn`
+// selects, the retained picture must equal an independent snapshot's.
+// `check` gets the frame, the picture and whether the cache was rebuilt.
+#[cfg(test)]
+fn compare_edits(
+    name: &str,
+    frames: usize,
+    edit: impl Fn(usize, &Session) -> Result<()>,
+    drawn: impl Fn(usize) -> bool,
+    mut check: impl FnMut(usize, Vec<u8>, bool),
+) -> Result<()> {
+    let g = Gpu::new()?;
+    let side = 128;
+    let path = std::path::PathBuf::from(format!("tests/{name}.x3d"));
+    let open = || -> Result<std::rc::Rc<Session>> {
+        let session = Session::load(&path, side, side)?;
+        session.fit.set(false);
+        Ok(session)
+    };
+    let (session, reference) = (open()?, open()?);
+    let active = session.active_layer()?;
+    let room = inverse(Mat4::from_cols_array(&session.layer_camera(active)?.view));
+    let head = super::tracked(room, 0.);
+    let eyes = super::walls(room, head, &[side; 12])?;
+    super::set_views(&session, &eyes)?;
+    super::set_views(&reference, &eyes)?;
+    let mut scene = session.tick(&g, 0., false)?;
+    reference.tick(&g, 0., false)?;
+    let images = Captures::new();
+    let mut targets = [super::Target {
+        size: [side; 2],
+        eyes: 0..12,
+        format: COLOR,
+        cache: Cache::new(&g, &scene, &images, Mode::Exact, [side; 2], COLOR)?,
+    }];
+    for i in 0..frames {
+        edit(i, &session)?;
+        edit(i, &reference)?;
+        let t = (i + 1) as f64;
+        let items = targets[0].cache.as_ref().unwrap().items.clone();
+        let times = &mut Times::default();
+        let visibility = super::frame(
+            &g,
+            &mut scene,
+            &mut targets,
+            &images,
+            &eyes,
+            head,
+            t,
+            Mode::Exact,
+            times,
+        )?;
+        let mut snapshot = reference.tick(&g, t, false)?;
+        if !drawn(i) {
+            continue;
+        }
+        let c = targets[0].cache.as_mut().expect("lost the cache");
+        c.draw(&g, &scene, 0, &eyes[0], &visibility, times)?;
+        let actual = Scene::readback(
+            &g,
+            g.device.create_command_encoder(&Default::default()),
+            c.outputs.as_ref().unwrap().0.texture(),
+        )?;
+        snapshot.lights.head = scene.lights.head;
+        let camera = Some(eyes[0].camera());
+        let expected = snapshot.pixels(&g, side, side, 1, camera, &mut Captures::new(), None)?;
+        let differ = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{name} frame {i}");
+        check(i, expected, c.items != items);
+    }
+    Ok(())
+}
+#[cfg(test)]
+fn set(
+    s: &Session,
+    def: &std::ffi::CStr,
+    field: &std::ffi::CStr,
+    type_: x3d_field_type,
+    value: &[f32],
+) -> Result<()> {
+    unsafe {
+        let node = out(|p| x3d_session_find_def(s.raw, def.as_ptr(), p))?;
+        let data = value.as_ptr().cast();
+        let value = x3d_value {
+            type_,
+            count: 1,
+            data,
+        };
+        check(x3d_session_set_field(s.raw, node, field.as_ptr(), &value))
+    }
+}
+
+#[test]
+#[ignore = "requires Vulkan"]
+fn unflagged_edits() -> Result<()> {
+    let edits: [(_, _, _, &[f32]); 6] = [
+        (c"Sky", c"skyColor", X3D_MFCOLOR, &[0.7, 0.2, 0.2]),
+        (c"Mist", c"visibilityRange", X3D_SFFLOAT, &[12.]),
+        (c"Beam", c"location", X3D_SFVEC3F, &[0.5, 0., 6.]),
+        (c"Beam", c"intensity", X3D_SFFLOAT, &[0.5]),
+        (c"Glow", c"intensity", X3D_SFFLOAT, &[1.]),
+        (c"Glow", c"color", X3D_SFCOLOR, &[0.2, 1., 0.2]),
+    ];
+    let edit = |i: usize, s: &Session| match edits.get(i) {
+        Some(&(def, field, type_, value)) => set(s, def, field, type_, value),
+        None => Ok(()),
+    };
+    let mut previous = Vec::new();
+    // The last frame changes nothing and must keep the cache.
+    let frames = edits.len() + 1;
+    compare_edits(
+        "unflagged",
+        frames,
+        edit,
+        |_| true,
+        |i, picture, rebuilt| {
+            match edits.get(i) {
+                Some(edit) => assert!(picture != previous, "{edit:?} is invisible"),
+                None => assert!(!rebuilt),
+            }
+            previous = picture;
+        },
+    )
+}
+
+#[test]
+#[ignore = "requires Vulkan"]
+fn undrawn_frames() -> Result<()> {
+    // More moves than the scene has items, with no draw in between.
+    let edit = |i: usize, s: &Session| {
+        set(
+            s,
+            c"Moving",
+            c"translation",
+            X3D_SFVEC3F,
+            &[0.05 * i as f32, 0., 0.],
+        )
+    };
+    compare_edits(
+        "mixed",
+        40,
+        edit,
+        |i| i == 39,
+        |_, _, rebuilt| assert!(!rebuilt),
+    )
+}
+
 #[test]
 #[ignore = "requires Vulkan"]
 fn shared_images() -> Result<()> {

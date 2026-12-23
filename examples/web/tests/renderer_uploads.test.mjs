@@ -252,3 +252,40 @@ test('an item leaving the frustum leaves the others\' uniforms alone', async () 
     assert.equal(itemBytes(), slot, 'only the returning item is written');
   } finally { s.close(); }
 });
+
+test('Fog and Background edits outside the active layer reach the view', async () => {
+  const layer = i => `<Layer><Fog DEF='F${i}' visibilityRange='10'/><Background DEF='B${i}'/>${textured(0, `M${i}`)}</Layer>`;
+  const s = await open(scene(`<LayerSet activeLayer='1' order='1 2'>${layer(1)}${layer(2)}</LayerSet>`));
+  try {
+    s.browser.node('F2').set('visibilityRange', 20);
+    s.tick(1);
+    assert.deepEqual(s.view.layers.map(L => L.env.fogVisibilityRange), [10, 20]);
+    s.browser.node('B2').set('transparency', 0.5);
+    s.tick(2);
+    assert.deepEqual(s.view.layers.map(L => L.env.transparency), [0, 0.5]);
+    const kept = s.view.layers.map(L => L.env);
+    s.tick(3);
+    assert.ok(s.view.layers.every((L, i) => L.env === kept[i]), 'an unchanged environment is kept');
+  } finally { s.close(); }
+});
+
+test('a TextureProjector edit alone reaches the view', async () => {
+  const s = await open(scene(`<TextureProjector DEF='P' location='0 0 6' direction='0 0 -1'>${PIXELS}</TextureProjector>` + textured(0)));
+  try {
+    s.browser.node('P').set('location', [1, 0, 6]);
+    s.tick(1);
+    assert.deepEqual(Array.from(s.view.projectors[0].location), [1, 0, 6]);
+    s.browser.node('P').set('on', false);
+    s.tick(2);
+    assert.equal(s.view.projectors.length, 0);
+    assert.ok([...s.view.items.values()].every(it => !it.projectorMask));
+  } finally { s.close(); }
+});
+
+test('a view that drew a dashed line after another item can be destroyed', async () => {
+  const s = await open(scene(textured(0) + `<Shape><Appearance><UnlitMaterial/><LineProperties linetype='2'/></Appearance>
+    <IndexedLineSet coordIndex='0 1 -1'><Coordinate point='0 0 0 1 0 0'/></IndexedLineSet></Shape>`));
+  s.render();
+  s.close();
+  assert.ok(s.view.destroyed);
+});

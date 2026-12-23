@@ -235,6 +235,9 @@ refreshes each layer environment and rebuilds bindings. A fog edit rereads
 the global and LocalFog values and rewrites the fog words of each placement
 in place, keeping every binding. Instanced placements share one item buffer,
 so their fog change is one write. These changes reuse the imported geometry.
+No delta flag covers projectors, EnvironmentLights or the Background and Fog of
+a layer that is not active. `cave::apply_delta` compares them on every delta and
+rebuilds the caches when one of the first three changed.
 The [embedding contract](#drawing-into-host-targets) describes when
 `cave::frame` takes a replacement snapshot.
 
@@ -385,7 +388,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs twelve CAVE tests, including `draw_into_host_targets`
+The task also runs sixteen CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
@@ -402,6 +405,10 @@ compares four eyes over three frames with independent snapshots in both modes,
 checks that motion keeps the cache and that a new background rebuilds it
 without losing the cube images, and checks that the shadows and the light
 change the picture.
+`unflagged_edits` edits a projector, an EnvironmentLight and an inactive layer's
+Background and Fog in `tests/unflagged.x3d`, and compares each frame with an
+independent snapshot.
+`undrawn_frames` applies 40 deltas between two draws.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
 `retained_cave_views` requires exact
