@@ -2464,6 +2464,65 @@ fn dependent_cave_views() -> Result<()> {
     Ok(())
 }
 
+// A light that was off when the scene loaded brings its cube maps with it.
+#[test]
+#[ignore = "requires Vulkan"]
+fn cube_light_switched_on() -> Result<()> {
+    let g = Gpu::new()?;
+    let session = Session::load(std::path::Path::new("tests/environment.x3d"), SIDE, SIDE)?;
+    session.fit.set(false);
+    let switch = |on: u8| unsafe {
+        let light = out(|p| x3d_session_find_def(session.raw, c"Light".as_ptr(), p))?;
+        check(x3d_session_set_field(
+            session.raw,
+            light,
+            c"on".as_ptr(),
+            &x3d_value {
+                type_: X3D_SFBOOL,
+                count: 1,
+                data: (&raw const on).cast(),
+            },
+        ))
+    };
+    switch(0)?;
+    let room = inverse(Mat4::from_cols_array(
+        &session.layer_camera(session.active_layer()?)?.view,
+    ));
+    let head = super::tracked(room, 0.);
+    let eyes = super::walls(room, head, &[SIDE; 12])?;
+    super::set_views(&session, &eyes)?;
+    let mut scene = session.tick(&g, 0., false)?;
+    assert_eq!(scene.cubes.len(), 0);
+    let images = Captures::new();
+    let mut targets = [super::Target {
+        size: [SIDE; 2],
+        eyes: 0..12,
+        format: COLOR,
+        cache: Cache::new(&g, &scene, &images, Mode::Live, [SIDE; 2], COLOR)?,
+    }];
+    let mut frame = |t: f64| {
+        super::frame(
+            &g,
+            &mut scene,
+            &mut targets,
+            &images,
+            &eyes,
+            head,
+            t,
+            Mode::Live,
+            &mut Times::default(),
+        )?;
+        anyhow::Ok(scene.cubes.len())
+    };
+    assert_eq!(frame(0.5)?, 0);
+    switch(1)?;
+    assert_eq!(frame(1.)?, 2);
+    switch(0)?;
+    assert_eq!(frame(1.5)?, 0);
+    assert_eq!(validation_errors(), 0, "Vulkan validation errors");
+    Ok(())
+}
+
 // Materials that name one image share one texture, which a material edit
 // reuses and the last scene frees.
 #[test]

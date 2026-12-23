@@ -31,6 +31,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   testing each one. Over a 1000 by 1000 ElevationGrid a downward pick takes
   about 4 µs and a WALK step about 10 µs, down from 360 ms for the step. The
   first pick after the grid changes tessellates it, in about 240 ms.
+- `SceneExtractor::generatedCubeMaps()` and `x3d_session_generated_cube_maps`
+  read only the placements that sample a generated cube map and the paths to
+  EnvironmentLights. They walked the whole scene on every call, also for a cube
+  with `update` NONE. In a scene of 10,000 shapes a call takes under 1 µs, or
+  about 40 µs with a cube on an EnvironmentLight, down from about 20 ms.
 - Native wgpu host: the CAVE path keeps its surfaces when a texture projector
   casts shadows, when an EnvironmentLight samples a generated cube map and when
   the first layer is not the active one. It drew the whole scene again for every
@@ -55,6 +60,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   single precision lies just past a whole frame.
 - Scripts: `addRoute` returns an X3DRoute that `deleteRoute` accepts, and
   SFImage has `width` and `height`.
+- Native wgpu host: the CAVE path draws the cube maps of an EnvironmentLight
+  that is switched on after the scene has loaded. It drew none until another
+  edit replaced an item or a material.
 - The node and copied-byte limits hold for the PROTO instances of an
   EXTERNPROTO that arrives after the session starts. They were not counted.
 - `x3d_doc_load_file` with `extensions` set reads gzip-compressed files.
