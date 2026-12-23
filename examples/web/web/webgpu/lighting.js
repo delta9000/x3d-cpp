@@ -279,11 +279,11 @@ export const lightingMethods = {
         view: lighting.depth.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1 }),
         depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' } });
       pass.setBindGroup(0, this._frameGroup(target)); // never sample the active depth attachment
-      for (const { it, slot, texGroup } of face.casters) {
+      for (const { it, slot, texGroup, ccw } of face.casters) {
         const g = it.mesh;
         const discard = it.clipCount || g.glyph || !it.material.filled || it.material.alpha_mode === C.X3D_ALPHA_MASK;
         if (discard) {
-          pass.setPipeline(this._pipeline(g.topology, false, g.ccw, false, false, 'depth32float', 1, false, false));
+          pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false));
           pass.setBindGroup(2, texGroup);
         } else pass.setPipeline(depthOnly);
         pass.setBindGroup(1, this.itemGroup, this.itemOffsets, slot, 1);
