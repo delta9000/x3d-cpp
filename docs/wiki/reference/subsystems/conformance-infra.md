@@ -76,7 +76,7 @@ The conformance infrastructure joins structural checks, generated-source checks,
 | `tools/corpus_audit.cpp` | CLI binary `x3d_corpus_audit` — directory walk + JSONL output |
 | `tools/corpus_sweep.cpp` | CLI binary `x3d_corpus_sweep` — breadth smoke over the full archive |
 | `scripts/conformance_view.py` | View generator: `generate` (writes model.json, the node reference, the errata page and the spec model rules) and `check` (CI gate) |
-| `scripts/mkdocs_hooks.py` | mkdocs `on_pre_build` hook: runs `generate` before every wiki build |
+| `scripts/mkdocs_hooks.py` | mkdocs hooks: run `generate` before every wiki build, fill the generated nav sections and [landing pages](../doc-conventions.md#landing-pages), and check frontmatter |
 | `tests/conformance/` | Python pytest suite for the validator, manifests, errata, fidelity, and version resolution |
 
 ## Interfaces and seams
