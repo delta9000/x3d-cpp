@@ -2,7 +2,7 @@
 title: "Lesson 7: Sensors and interaction"
 summary: Start an animation with a click, light a lamp on hover and drag a box with TouchSensor and PlaneSensor.
 tags: [tutorial, x3d, browser, sensors, interaction, events]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - 06-animation.md
   - 08-prototypes.md
@@ -23,6 +23,9 @@ A sensor watches all the geometry in its parent group, its siblings and their
 children. Put a `TouchSensor` in the same Transform or Group as the shape it
 belongs to. While the pointer is over a sensor's geometry, the sensor takes
 the drag instead of the camera.
+
+A finger is a pointer that is over something only while it touches the screen:
+press the geometry to see `isOver`.
 
 ## Sensors
 
@@ -46,5 +49,12 @@ the Transform it moves, the ground would shift under it as it dragged. Put the
 sensor beside the Transform, in a Group that holds both. Its `offset` is where
 the next drag starts from: set it to the Transform's starting translation, and
 leave `autoOffset` on so each drag carries on from the last.
+
+```xml
+<Group>
+  <PlaneSensor DEF="Drag" offset="2 0 0"/>
+  <Transform DEF="Slider" translation="2 0 0">…</Transform>
+</Group>
+```
 
 Next: [Lesson 8: Prototypes](08-prototypes.md).

@@ -1,12 +1,12 @@
 // examples/x3d2svg/tests/project_test.cpp
 //
 // Unit tests for the x3d2svg projection core. Pure CPU, no display, no assets
-// beyond the bundled smoke scene. Uses plain asserts (no doctest dependency) so
+// beyond the bundled smoke scene. Uses a plain CHECK macro (no doctest) so
 // the example stays as dependency-light as the tool it tests. Registered as
 // ctest `x3d_x3d2svg_project`.
 #include "x3d2svg.hpp"
 
-#include <cassert>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
@@ -67,9 +67,7 @@ static void test_smoke_scene_projects() {
   long items = static_cast<long>(live.size());
   CHECK(items == 3, "smoke: expected 3 render items (box, sphere, cone)");
 
-  Camera cam;
-    cam.view = ex.camera().viewMatrix;
-  cam.fov = ex.camera().fieldOfView;
+  Camera cam = sceneCamera(ex.camera());
 
   const int W = 400, H = 300;
   auto facets = collect(ex, live, cam, W, H);
@@ -110,6 +108,38 @@ static void test_lines_do_not_project_as_facets() {
   CHECK(collect(ex, live, cam, 400, 300).empty(), "lines: must not produce SVG facets");
 }
 
+// An OrthoViewpoint projects in parallel: depth does not change the size, and
+// its rectangle fits the image.
+static void test_ortho_viewpoint_is_parallel() {
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+    <X3D profile="Full" version="4.0">
+      <Scene>
+        <OrthoViewpoint position="0 0 10" fieldOfView="-2 -1 4 1"/>
+        <Transform translation="0 0 -5">
+          <Shape><IndexedFaceSet coordIndex="0 1 2 -1" solid="false">
+            <Coordinate point="-2 -1 0, 4 -1 0, 4 1 5"/>
+          </IndexedFaceSet></Shape>
+        </Transform>
+      </Scene>
+    </X3D>)", sdk::Encoding::XML));
+  auto &ex = session->extractor();
+  LiveItems live;
+  applyDelta(live, session->fullSnapshot());
+  session->tick(0.0);
+  applyDelta(live, session->delta());
+  const auto facets = collect(ex, live, sceneCamera(ex.camera()), 600, 200);
+  CHECK(facets.size() == 1, "ortho: one facet");
+  if (facets.size() != 1) return;
+  double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (int j = 0; j < 3; ++j) {
+    minX = std::min(minX, facets[0].sx[j]); maxX = std::max(maxX, facets[0].sx[j]);
+    minY = std::min(minY, facets[0].sy[j]); maxY = std::max(maxY, facets[0].sy[j]);
+  }
+  CHECK(std::fabs(minX) < 1e-3 && std::fabs(maxX - 600) < 1e-3 &&
+        std::fabs(minY) < 1e-3 && std::fabs(maxY - 200) < 1e-3,
+        "ortho: the authored rectangle fills a viewport of its shape");
+}
+
 // The SVG writer emits well-formed, non-empty output.
 static void test_svg_emission() {
   std::vector<Facet> facets(1);
@@ -141,6 +171,7 @@ int main() {
   test_fit_preserves_distance();
   test_smoke_scene_projects();
   test_lines_do_not_project_as_facets();
+  test_ortho_viewpoint_is_parallel();
   test_svg_emission();
   test_smil_frames_are_discrete();
   if (failures == 0) std::printf("x3d2svg project_test: ALL PASS\n");

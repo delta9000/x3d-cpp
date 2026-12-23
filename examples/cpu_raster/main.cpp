@@ -30,6 +30,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -117,9 +119,12 @@ int main(int argc, char **argv) {
       auto &lod = cr::splat_detail::lod;
       char *end;
       lod.pixels = std::strtod(argv[++i], &end);
-      if (*end || !(lod.pixels > 0) || !std::isfinite(lod.pixels)) return 1;
+      const bool pixelsOk = !*end && lod.pixels > 0 && std::isfinite(lod.pixels);
       lod.budget = std::strtoull(argv[++i], &end, 10);
-      if (*end || !lod.budget || lod.budget > 0xffffffffu) return 1;
+      if (!pixelsOk || *end || !lod.budget || lod.budget > 0xffffffffu) {
+        std::fprintf(stderr, "[cpu-raster] --splat-lod needs a positive size in pixels and a count in 1..4294967295\n");
+        return 1;
+      }
     }
     else if (a == "--camera" && i + 1 < argc) {
       std::ifstream file(argv[++i]);
@@ -127,10 +132,13 @@ int main(int argc, char **argv) {
       for (auto *matrix : {&host.view, &host.projection})
         for (float &value : matrix->m)
           if (!(file >> value) || !std::isfinite(value)) {
-            std::fprintf(stderr, "Expected 32 finite camera values\n");
+            std::fprintf(stderr, "[cpu-raster] --camera: %s needs 32 finite values\n", argv[i]);
             return 2;
           }
-      if (!file.eof() && (file >> std::ws).peek() != EOF) return 2;
+      if (!file.eof() && (file >> std::ws).peek() != EOF) {
+        std::fprintf(stderr, "[cpu-raster] --camera: %s has more than 32 values\n", argv[i]);
+        return 2;
+      }
     }
     else if (a == "--samples" && i + 1 < argc) samples = std::atoi(argv[++i]);
     else if (a == "--frag" && i + 1 < argc) fragPath = argv[++i];
@@ -193,23 +201,45 @@ int main(int argc, char **argv) {
   cr::BuiltinFont font = cr::makeBuiltinFont();
   ex::MeshBuildOptions meshOpts;
   meshOpts.fontMetrics = font.metrics;
-  // Texture resolver: procedural images and stb-decoded local/fetched bytes.
-  const auto file = x3d::runtime::io::file::makeFileResolver(dirOf(scenePath));
+  // Bytes of a url authored in a document in `base` (the scene's directory or
+  // an Inline's below it). Local files stay inside the scene's directory.
+  const std::string sceneDir = dirOf(scenePath);
+  const auto localFile = x3d::runtime::io::file::makeFileResourceResolver(sceneDir);
 #ifdef X3D_CPURASTER_CURL
   const auto http = x3d::runtime::io::curl::makeHttpResolver();
 #endif
-  const ex::AssetResolver fetch = ex::makeSchemeRouter(
-      {{"data", ex::makeDataUrlResolver()},
+  const auto fetchFrom = [&](const std::string &base) {
+    const ex::AssetResolver file = [localFile, base](const std::string &url, ex::AssetKind kind) {
+      ex::ResourceRequest request;
+      request.url = url;
+      request.baseUrl = base;
+      request.kind = kind;
+      return localFile(request);
+    };
+    return ex::makeSchemeRouter({{"data", ex::makeDataUrlResolver()},
 #ifdef X3D_CPURASTER_CURL
-       {"http", http},
-       {"https", http},
-       {"ftp", x3d::runtime::io::curl::makeFtpResolver()},
+                                 {"http", http},
+                                 {"https", http},
+                                 {"ftp", x3d::runtime::io::curl::makeFtpResolver()},
 #endif
-       {"file", file}},
-      file);
+                                 {"file", file}},
+                                file);
+  };
+  // Textures: procedural images and stb-decoded bytes. Name each url that does
+  // not load, once; its surface draws without the texture.
+  std::map<std::string, ex::TextureResolver> textureResolvers;
+  std::set<std::string> missingTextures;
+  const auto resolveTexture = [&](const std::string &url, const std::string &base) {
+    auto &resolver = textureResolvers[base];
+    if (!resolver) resolver = cr::makeTextureResolver(base, fetchFrom(base));
+    auto result = resolver(url);
+    if (result.failed() && missingTextures.insert(url).second)
+      std::fprintf(stderr, "[cpu-raster] texture not loaded: %.200s\n", url.c_str());
+    return result;
+  };
   // §31: ShaderPart urls load like textures; a program is valid when its
   // fragment stage compiles in the interpreter (else selection falls through).
-  meshOpts.shaders.resolver = fetch;
+  meshOpts.shaders.resolver = fetchFrom(sceneDir);
   meshOpts.shaders.validator = cr::interpreterShaderValidator();
   if (animate)
     x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOpts.shaders);
@@ -219,17 +249,23 @@ int main(int argc, char **argv) {
     if (!animate) attachViewDependent(scene, ctx);
     const auto &host = *opt.hostCamera;
     const auto pose = host.view.tryInverse();
-    if (!pose || !host.projection.tryInverse()) return 2;
+    if (!pose || !host.projection.tryInverse()) {
+      std::fprintf(stderr, "[cpu-raster] --camera: a matrix has no inverse\n");
+      return 2;
+    }
     const ViewEye eye{pose->transformPoint({}), pose->transformDirection({0,1,0})};
     if (!ctx.setViewVolumes(std::array{host.projection * host.view}, std::array{eye},
-                            ClipDepth::ZeroToOne, std::array{ViewPixels{width, height}})) return 2;
+                            ClipDepth::ZeroToOne, std::array{ViewPixels{width, height}})) {
+      std::fprintf(stderr, "[cpu-raster] --camera: the matrices do not form a view volume\n");
+      return 2;
+    }
     viewIndex = 0;
   }
   ctx.setSurface({std::max(1, width), std::max(1, height)});
   ctx.tick(0.0); // resolve bindings + initial transforms/bounds.
 
   ex::SceneExtractor extractor(
-      ctx, scene, meshOpts, cr::makeTextureResolver(dirOf(scenePath), fetch));
+      ctx, scene, meshOpts, ex::makeNullTextureResolver(), resolveTexture, sceneDir);
   ex::RenderDelta snap = extractor.fullSnapshot(viewIndex);
   const std::size_t items = extractor.itemCount();
 

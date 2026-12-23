@@ -84,6 +84,15 @@ add_test(NAME x3d_cpuraster_inline_missing COMMAND x3d_cpu_raster --headless "${
 set_tests_properties(x3d_cpuraster_inline_missing PROPERTIES
     PASS_REGULAR_EXPRESSION "Inline 'Missing' not loaded: missing.glb")
 
+# Bundled scenes whose images lie in subdirectories, some beside an Inline.
+foreach(scene IN ITEMS skybox_pbr lion_head_garden)
+    add_test(NAME x3d_cpuraster_images_${scene} COMMAND x3d_cpu_raster
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/${scene}.x3d" -w 64 -H 48
+        -o "${CMAKE_CURRENT_BINARY_DIR}/images_${scene}.png")
+    set_tests_properties(x3d_cpuraster_images_${scene} PROPERTIES
+        FAIL_REGULAR_EXPRESSION "not loaded")
+endforeach()
+
 # Pixel models (tests/spec_models/, ADR-0027): the lighting clause's equations
 # as predicted pixels, compared with the image this renderer writes, then each
 # rule falsified to show the comparison can fail.

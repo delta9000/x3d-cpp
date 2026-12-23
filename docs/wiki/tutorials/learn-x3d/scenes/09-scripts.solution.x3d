@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <X3D profile="Immersive" version="4.0">
   <Scene>
-    <Viewpoint description="Front" position="0 0 9"/>
+    <Viewpoint description="Front" position="2 2.4 8.5" orientation="-0.779 0.620 0.090 0.370"/>
     <Transform DEF="Bob" translation="0 1 0">
       <TouchSensor DEF="Click" description="Click to count"/>
       <Shape>

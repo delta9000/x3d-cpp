@@ -51,7 +51,7 @@ Without the three-way split, a material field change that fires `DirtyField` on 
 
 **`updatedGeometry` is gated on content fields, not `DirtyBounds`**
 
-`BoundsSystem::recomputeUp` marks `DirtyBounds` on nodes during pure ancestor-scale animation. `classifyDirty` also sets `DirtyBounds` on a Transform's `scale` field write. Neither implies that the mesh geometry changed. Gating `updatedGeometry` on the coarse `DirtyBounds` bit would cause every scale-animated frame to re-extract and re-upload unchanged meshes. The extractor instead bumps `GeomId.contentVersion` only when a `DirtyField` whose field name is in the geometry-content subset (`coord`, `coordIndex`, `point`, `height`, `radius`, `size`, `index`, …) is observed on a geometry node.
+`BoundsSystem::recomputeUp` marks `DirtyBounds` on nodes during pure ancestor-scale animation. That does not imply that the mesh geometry changed. Gating `updatedGeometry` on the coarse `DirtyBounds` bit would cause every scale-animated frame to re-extract and re-upload unchanged meshes. The extractor instead bumps `GeomId.contentVersion` only when a `DirtyField` whose field name is in the geometry-content subset (`coord`, `coordIndex`, `point`, `height`, `radius`, `size`, `index`, …) is observed on a geometry node.
 
 ## Decision
 

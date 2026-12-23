@@ -263,10 +263,12 @@ x3d import <model> -o <output> [options]
 x3d import --list-backends
 ```
 
+The rules every command shares are on [CLI suite](cli-suite.md#commands).
+
 | Option | Does |
 |---|---|
 | `-o <output>` | Output file; the encoding follows the extension (`.x3d`, `.x3dv`, `.json`; `.wrl` is a usage error, so `x3d convert` the result for VRML97). Missing directories are created after a successful import |
-| `-f xml\|vrml\|json` | Output encoding, needed for stdout |
+| `-f xml\|vrml\|json` | Output encoding, needed for stdout (`-o -`, or no `-o`) |
 | `--assets-dir <dir>` | Where `assets/` goes (default: the output's directory) |
 | `--texture-root <dir>` | Read external texture files only inside `<dir>` (default: the model's directory) |
 | `--no-textures`, `--recompress` | As above |
@@ -279,6 +281,7 @@ x3d import --list-backends
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |
 | `--verify` | Re-read the written document and check its reader, structural, and ROUTE diagnostics |
 | `--stats` | Print counts to stderr |
+| `--list-backends` | List this build's backends and their extensions |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found
 issues. The CLI links the Assimp and USD backends when they are built. For
