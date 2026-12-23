@@ -133,7 +133,7 @@ throw `std::runtime_error` naming the field type when a value holds one.
 | `runtime/codecs/JsonString.hpp` | Shared JSON string escaping for JsonWriter and the two metadata strings in ClassicVRML comments; control characters never create extra comment lines |
 | `runtime/codecs/ProtoNameMaps.hpp` | `fieldTypeName()` and `accessTypeName()` — enum → string helpers shared by the writers; `fieldTypeFromName()` inverts `fieldTypeName()` for the XML, ClassicVRML and JSON readers; `accessTypeFromName()` accepts canonical names and VRML97 aliases |
 | `runtime/codecs/Utf8.hpp` / `.cpp` | UTF-8 well-formedness (RFC 3629): the JSON, XML, canonical XML and glTF escapers write U+FFFD for each malformed byte, and `parseDocument` records a `value` reader warning for input that is not UTF-8 |
-| `runtime/codecs/XmlLite.hpp` | Lightweight hand-written XML element tree and renderer used by `XmlWriter`, `CanonicalXmlWriter`, and `XmlReader`. The parser sends recovery warnings to `xmlLiteWarn` in `XmlGraphBuilder.cpp`. |
+| `runtime/codecs/XmlLite.hpp` | Lightweight hand-written XML element tree and renderer used by `XmlWriter`, `CanonicalXmlWriter`, and `XmlReader`. `parse` can report the malformed text it read anyway (`xml::Recovery`); `XmlReader` records those as reader warnings. |
 | `runtime/codecs/XmlReader.hpp` | X3D-XML → runtime model (counterpart reader; out of scope for this page — see [Codec Readers](parse-readers.md)) |
 | `runtime/codecs/tests/` | Per-writer and cross-writer round-trip tests |
 

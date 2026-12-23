@@ -9,8 +9,8 @@
 // no DTD validation) — only what is needed to round-trip the X3D-XML encoding
 // emitted by the writer in this project, and to read typical hand-authored .x3d.
 //
-// Namespace x3d::xml. The authoring runtime supplies the warning sink
-// and the UTF-8 check the escapers use.
+// Namespace x3d::xml. The authoring runtime supplies the UTF-8 check the
+// escapers use.
 #ifndef X3D_XML_LITE_HPP
 #define X3D_XML_LITE_HPP
 
@@ -30,10 +30,11 @@
 
 namespace x3d::xml {
 
-/// Emit a non-fatal parser diagnostic. Under the "lenient read" policy a
-/// recovery (e.g. widening a too-eagerly-closed attribute value) must stay
-/// visible rather than silent, so we surface it on stderr.
-void xmlLiteWarn(const std::string &msg);
+/// Text that is not well-formed XML but was read anyway.
+struct Recovery {
+  std::string detail; ///< names the 1-based line and column
+  bool preserved;     ///< nothing the author wrote was dropped
+};
 
 /// One XML element: tag name, ordered attributes, and child elements. Text
 /// content is captured but X3D uses element/attribute structure, not mixed text.
@@ -269,7 +270,9 @@ public:
   /// Parse and return the single root element. Throws std::runtime_error on a
   /// structural error (unbalanced tags, EOF inside a tag, etc.); its message
   /// ends with the 1-based line and column where parsing stopped.
-  std::unique_ptr<Element> parse() {
+  /// Recoveries that did not stop the parse are appended to `recovered`.
+  std::unique_ptr<Element> parse(std::vector<Recovery> *recovered = nullptr) {
+    recovered_ = recovered;
     try {
       skipProlog();
       if (pos_ >= src_.size() || src_[pos_] != '<') {
@@ -279,14 +282,14 @@ public:
     } catch (const std::runtime_error &e) {
       // Typed errors (resource limits, cancellation) keep their type for callers that rethrow them.
       if (typeid(e) != typeid(std::runtime_error)) throw;
-      throw std::runtime_error(std::string(e.what()) + where());
+      throw std::runtime_error(std::string(e.what()) + where(pos_));
     }
   }
 
 private:
-  /// " at line L, column C" for the parse position (columns count bytes).
-  std::string where() const {
-    const std::size_t end = std::min(pos_, src_.size());
+  /// " at line L, column C" for a source position (columns count bytes).
+  std::string where(std::size_t pos) const {
+    const std::size_t end = std::min(pos, src_.size());
     std::size_t line = 1, lineStart = 0;
     for (std::size_t i = 0; i < end; ++i)
       if (src_[i] == '\n') { ++line; lineStart = i + 1; }
@@ -300,6 +303,28 @@ private:
   std::string_view src_;
   std::size_t pos_ = 0;
   std::size_t depth_ = 0; // element nesting depth (DoS guard).
+  std::vector<Recovery> *recovered_ = nullptr;
+
+  // Each note scans the text for its line, so a hostile document gets few.
+  static constexpr std::size_t kMaxRecoveries = 100;
+
+  void noteRecovery(std::string what, std::size_t pos, const char *outcome, bool preserved) {
+    if (recovered_ && recovered_->size() < kMaxRecoveries)
+      recovered_->push_back({"XML: " + std::move(what) + where(pos) + outcome, preserved});
+  }
+
+  /// Report the first attribute name an element repeats.
+  void checkRepeatedAttributes(const Element &el) {
+    if (!recovered_ || el.attributes.size() < 2) return;
+    std::vector<std::string_view> names;
+    names.reserve(el.attributes.size());
+    for (const auto &attribute : el.attributes) names.push_back(attribute.first);
+    std::sort(names.begin(), names.end());
+    const auto repeated = std::adjacent_find(names.begin(), names.end());
+    if (repeated != names.end())
+      noteRecovery("<" + el.name + "> repeats attribute '" + std::string(*repeated) + "'",
+                   el.sourceOffset, "; only one value is used", false);
+  }
 
   static bool isSpace(char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
@@ -434,10 +459,12 @@ private:
         if (pos_ + 1 >= src_.size() || src_[pos_ + 1] != '>') {
           throw std::runtime_error("XML: malformed self-closing tag");
         }
+        checkRepeatedAttributes(*el);
         pos_ += 2;
         return el;
       }
       if (c == '>') {
+        checkRepeatedAttributes(*el);
         ++pos_;
         break; // proceed to children/content
       }
@@ -467,7 +494,7 @@ private:
       // other character, this quote almost certainly closed the value too early
       // and the *real* close is a later same-kind quote. Widen the value to the
       // first later same-kind quote that is itself followed by a well-formed
-      // close and lies before the start tag's '>', warn, and continue. Taking
+      // close and lies before the start tag's '>', note it, and continue. Taking
       // the first such quote, not the last, keeps a following attribute
       // (content='it's' title='x') out of the value. This shape cannot occur in
       // valid XML, so well-formed documents always take the unchanged path.
@@ -488,11 +515,9 @@ private:
               break;
             }
           if (close != std::string::npos) {
-            xmlLiteWarn("recovered attribute value for '" + std::string(key) +
-                        "' containing an inner " +
-                        (quote == '\'' ? std::string("apostrophe")
-                                       : std::string("quote")) +
-                        "; widened to the next quote that closes it");
+            noteRecovery("the value of attribute '" + std::string(key) + "' holds an unescaped " +
+                             (quote == '\'' ? "apostrophe" : "double quote"),
+                         vstart - 1, "; it was read up to the next quote that closes it", true);
             pos_ = close;
           }
           // else: no later same-kind quote closes it before tag end: accept
@@ -581,8 +606,9 @@ private:
 };
 
 /// Convenience: parse a full XML document string into its root element.
-inline std::unique_ptr<Element> parse(const std::string &source) {
-  return Parser::borrowing(source).parse();
+inline std::unique_ptr<Element> parse(const std::string &source,
+                                      std::vector<Recovery> *recovered = nullptr) {
+  return Parser::borrowing(source).parse(recovered);
 }
 
 } // namespace x3d::xml

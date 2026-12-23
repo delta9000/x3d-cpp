@@ -1447,13 +1447,17 @@ static void recordValueDiagnostic(const std::string &node, const std::string &fi
   activeValueSink->push_back({node, field, std::move(shown), std::move(problem)});
 }
 
+void noteEnumSyntax(const std::string &node, const FieldInfo &field, const std::string &wire) {
+  recordValueDiagnostic(node, field.x3dName, wire,
+                        "contains a value outside the declared vocabulary");
+}
+
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
   if (!activeValueSink) return;
   for (const auto &token : parseMFString(wire)) {
     if (std::ranges::find(field.enumTokens, std::string_view(token)) != field.enumTokens.end())
       continue;
-    recordValueDiagnostic("Layout", field.x3dName, wire,
-                          "contains a value outside the declared vocabulary");
+    noteEnumSyntax("Layout", field, wire);
     return;
   }
 }

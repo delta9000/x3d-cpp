@@ -1,0 +1,534 @@
+=== character references and entities
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#228;&#xe4;&#x20AC;&#128512;&#x41;&#x1F600; &foo; a&b &amp;lt; &gt;&lt;&quot;&apos; &#xD7FF;&#xE000;&#x9;&#10;'/></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo title="ää€😀A😀 &amp;foo; a&amp;b &amp;lt; &gt;&lt;&quot;&apos; ퟿&#x9;&#xA;"/>
+  </Scene>
+</X3D>
+=== reference to character 0
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#0;'/></Scene></X3D>
+--- error
+invalid XML character reference code point at line 1, column 70
+=== reference to a surrogate
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#xD800;'/></Scene></X3D>
+--- error
+invalid XML character reference code point at line 1, column 74
+=== reference to a noncharacter
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#xFFFE;'/></Scene></X3D>
+--- error
+invalid XML character reference code point at line 1, column 74
+=== reference past the last code point
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#x110000;'/></Scene></X3D>
+--- error
+invalid XML character reference at line 1, column 76
+=== empty character reference
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#;'/></Scene></X3D>
+--- error
+empty XML character reference at line 1, column 69
+=== reference with a capital X
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#X41;'/></Scene></X3D>
+--- error
+invalid XML character reference at line 1, column 72
+=== hexadecimal digit in a decimal reference
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#4A;'/></Scene></X3D>
+--- error
+invalid XML character reference at line 1, column 71
+=== DOCTYPE with an internal subset
+<?xml version='1.0'?><!-- a --><!DOCTYPE X3D PUBLIC 'x' 'y' [ <!ENTITY a 'b'> <!-- > --> ]>
+<!-- c --><?pi x?><X3D version='4.0' profile='Immersive'><Scene><Group/></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== unterminated DOCTYPE
+<!DOCTYPE X3D [ <X3D/>
+--- error
+XML: unterminated DOCTYPE internal subset at line 1, column 1
+=== unterminated XML declaration
+<?xml 
+--- error
+XML: unterminated <? ?> at line 1, column 1
+=== unterminated comment
+<!-- x
+--- error
+XML: unterminated comment at line 1, column 1
+=== comments
+<X3D version='4.0' profile='Immersive'><Scene><!-- <Group/> --><Group><!-- a --><?pi b?><Shape/></Group><!----></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Shape containerField="children"/>
+    </Group>
+  </Scene>
+</X3D>
+=== apostrophe inside an attribute value
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='it's here' info='"x"'/><Group/></Scene></X3D>
+--- warnings
+Syntax (kept): XML: the value of attribute 'title' holds an unescaped apostrophe at line 1, column 64; it was read up to the next quote that closes it
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo info="&quot;x&quot;" title="it&apos;s here"/>
+    <Group/>
+  </Scene>
+</X3D>
+=== quoted word inside an attribute value
+<X3D version='4.0' profile='Immersive'><Scene><WorldInfo title="say "hi" now" DEF='W'/><Group/></Scene></X3D>
+--- error
+XML: invalid name 'now"' at line 1, column 78
+=== end tag with an attribute
+<X3D version='4.0' profile='Immersive'><Scene><Group></Group x></Scene></X3D>
+--- error
+XML: malformed end tag </Group> at line 1, column 62
+=== end tag of another element
+<X3D version='4.0' profile='Immersive'><Scene><Group></Shape></Scene></X3D>
+--- error
+XML: mismatched end tag </Shape> for <Group> at line 1, column 62
+=== attribute without a value
+<X3D version='4.0' profile='Immersive'><Scene><Group DEF/></Scene></X3D>
+--- error
+XML: expected '=' after attribute name 'DEF' at line 1, column 57
+=== attribute value without quotes
+<X3D version='4.0' profile='Immersive'><Scene><Group DEF=a/></Scene></X3D>
+--- error
+XML: expected quoted attribute value at line 1, column 58
+=== space inside an empty element tag
+<X3D version='4.0' profile='Immersive'><Scene><Group / ></Scene></X3D>
+--- error
+XML: malformed self-closing tag at line 1, column 54
+=== CDATA holding its own end marker
+<X3D version='4.0' profile='Immersive'><Scene><Script DEF='S'><![CDATA[ecmascript: a<b && c]]]]><![CDATA[>d]]></Script></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="S">
+      <![CDATA[ecmascript: a<b && c]]]]><![CDATA[>d]]>
+    </Script>
+  </Scene>
+</X3D>
+=== Script source as text
+<X3D version='4.0' profile='Immersive'><Scene><Script>ecmascript: a &lt; b &amp;&amp; c</Script></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script>
+      <![CDATA[ecmascript: a < b && c]]>
+    </Script>
+  </Scene>
+</X3D>
+=== carriage returns
+<X3D version='4.0' profile='Immersive'><Scene><Script><![CDATA[ecmascript:
+var a;var b;]]></Script><WorldInfo title='a
+b	c'/></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script>
+      <![CDATA[ecmascript:
+var a;
+var b;]]>
+    </Script>
+    <WorldInfo title="a b c"/>
+  </Scene>
+</X3D>
+=== head twice
+<X3D version='4.0' profile='Core'><head><meta name='a' content='b'/></head><head><meta name='c' content='d'/></head><Scene><Group/></Scene></X3D>
+--- warnings
+Syntax (kept): XML head must appear at most once, before Scene
+--- scene
+<X3D profile="Core" version="4.0">
+  <head>
+    <meta name="a" content="b"/>
+    <meta name="c" content="d"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== head after Scene
+<X3D version='4.0' profile='Core'><Scene><Group/></Scene><head><meta name='c' content='d'/></head></X3D>
+--- warnings
+Syntax (kept): XML head must appear at most once, before Scene
+--- scene
+<X3D profile="Core" version="4.0">
+  <head>
+    <meta name="c" content="d"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== head statements out of order
+<X3D version='4.0' profile='Core'><head><meta name='c' content='d'/><unit category='length' name='a' conversionFactor='2'/><component name='Shape' level='1'/><bogus/></head><Scene><Group/></Scene></X3D>
+--- warnings
+Syntax (kept): XML unit is out of order in head
+Syntax (kept): XML component is out of order in head
+Syntax: XML bogus is not allowed in head
+--- scene
+<X3D profile="Core" version="4.0">
+  <head>
+    <component name="Shape" level="1"/>
+    <unit category="length" name="a" conversionFactor="2"/>
+    <meta name="c" content="d"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== meta in Scene
+<X3D version='4.0' profile='Immersive'><Scene><meta name='a' content='b'/><Group/></Scene></X3D>
+--- warnings
+Syntax (kept): XML meta belongs in head
+UnknownNode (kept): unknown node element <meta> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <meta name="a" content="b"/>
+    <Group/>
+  </Scene>
+</X3D>
+=== meta outside head
+<X3D version='4.0' profile='Core'><meta name='a' content='b'/><Scene><Group/></Scene></X3D>
+--- warnings
+Syntax: XML meta belongs in head
+--- scene
+<X3D profile="Core" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== Scene as the root element
+<Scene><Group/></Scene>
+--- header
+An X3D XML file requires an X3D root element
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== statements inside an unknown node
+<X3D version='4.0' profile='Immersive'><Scene><Vendor DEF='V' a='1' containerField='x'><ProtoDeclare name='P'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I' containerField='q'/><ProtoInstance USE='I'/><field name='f' type='SFInt32' accessType='initializeOnly' value='3'/><ROUTE fromNode='a' fromField='b' toNode='c' toField='d'/><IS/>text</Vendor></Scene></X3D>
+--- warnings
+UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded
+UnknownNode: <IS> inside unknown node element <Vendor> discarded
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Vendor DEF="V" a="1" containerField="x">
+      <field name="f" type="SFInt32" accessType="initializeOnly" value="3"/>
+      <ProtoInstance name="P" DEF="I" containerField="q"/>
+      <![CDATA[text]]>
+    </Vendor>
+    <ROUTE fromNode="a" fromField="b" toNode="c" toField="d"/>
+  </Scene>
+</X3D>
+=== unknown node in a prototype body
+<X3D version='4.0' profile='Immersive'><Scene><ProtoDeclare name='Q'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoDeclare name='P'><ProtoInterface><field name='z' type='SFInt32' accessType='initializeOnly' value='3'/></ProtoInterface><ProtoBody><Vendor><IS><connect nodeField='a' protoField='z'/></IS><ProtoDeclare name='R'/><ProtoInstance name='Q'/></Vendor></ProtoBody></ProtoDeclare><ProtoInstance name='P'/></Scene></X3D>
+--- warnings
+UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+UnknownNode: <ProtoDeclare> inside unknown node element <Vendor> discarded
+UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="Q">
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="z" type="SFInt32" accessType="initializeOnly" value="3"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Vendor>
+          <IS>
+            <connect nodeField="a" protoField="z"/>
+          </IS>
+        </Vendor>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P"/>
+  </Scene>
+</X3D>
+=== USE of an unknown name
+<X3D version='4.0' profile='Immersive'><Scene><Shape USE='A'/><Group><Shape USE='B'/></Group><Script><field name='n' type='SFNode' accessType='initializeOnly'><Group USE='C'/></field></Script><Vendor><Group USE='D'/></Vendor></Scene></X3D>
+--- warnings
+Syntax: Shape USE 'A' names no earlier node and was dropped
+Syntax: Shape USE 'B' names no earlier node and was dropped
+Syntax: Group USE 'C' names no earlier node and was dropped
+UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+Syntax: Group USE 'D' names no earlier node and was dropped
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+    <Script>
+      <field name="n" type="SFNode" accessType="initializeOnly"/>
+    </Script>
+    <Vendor/>
+  </Scene>
+</X3D>
+=== containerField that does not fit
+<X3D version='4.0' profile='Immersive'><Scene><Group><Box containerField='nope'/><Shape containerField='addChildren'/><Material/></Group><Shape><Group containerField='geometry'/><Box/><Sphere/></Shape></Scene></X3D>
+--- warnings
+UnknownField (kept): Box in 'nope' placed in 'children': Group has no field 'nope'
+UnknownField: Shape in 'addChildren' dropped: Group field 'addChildren' cannot hold a child node
+UnknownField (kept): Material in 'material' placed in 'children': Group has no field 'material'
+Syntax: Group in 'geometry' dropped: Shape holds one node there and a later Box replaces it
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Box containerField="children"/>
+      <Material containerField="children"/>
+    </Group>
+    <Shape>
+      <Sphere containerField="geometry"/>
+    </Shape>
+  </Scene>
+</X3D>
+=== lists with brackets and commas
+<X3D version='4.0' profile='Immersive'><Scene><Switch whichChoice='0x1'/><IndexedFaceSet coordIndex='[0, 1 ,2 -1]'/><WorldInfo info='a b' title=' x '/><WorldInfo info='"a", "b"'/><WorldInfo info='["a" "b"]'/></Scene></X3D>
+--- warnings
+Value: IndexedFaceSet.coordIndex="[0, 1 ,2 -1]": '[0' is not an integer
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Switch whichChoice="1"/>
+    <IndexedFaceSet coordIndex="0 1 2 -1"/>
+    <WorldInfo info="&quot;a&quot; &quot;b&quot;" title=" x "/>
+    <WorldInfo info="&quot;a&quot; &quot;b&quot;"/>
+    <WorldInfo info="&quot;a&quot; &quot;b&quot;"/>
+  </Scene>
+</X3D>
+=== enum values
+<X3D version='4.0' profile='Immersive'><Scene><NavigationInfo type='"WALK" "ANY"'/><NavigationInfo type='WALK ANY'/><Fog fogType='EXPONENTIAL'/><Fog fogType='BOGUS'/><FontStyle justify='"MIDDLE" "END"' style='BOLD'/></Scene></X3D>
+--- warnings
+Value: Fog.fogType="BOGUS": contains a value outside the declared vocabulary
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo type="&quot;WALK&quot; &quot;ANY&quot;"/>
+    <NavigationInfo type="&quot;WALK&quot; &quot;ANY&quot;"/>
+    <Fog fogType="EXPONENTIAL"/>
+    <Fog/>
+    <FontStyle justify="MIDDLE END" style="BOLD"/>
+  </Scene>
+</X3D>
+=== booleans
+<X3D version='4.0' profile='Immersive'><Scene><Group visible='TRUE'/><Group visible='False'/><Group visible=' false '/><Group visible='0'/></Scene></X3D>
+--- warnings
+Value: Group.visible="False": 'False' is not true or false
+Value: Group.visible="0": '0' is not true or false
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+    <Group visible="false"/>
+    <Group visible="false"/>
+    <Group visible="false"/>
+  </Scene>
+</X3D>
+=== empty text
+
+--- error
+XML: expected root element at line 1, column 1
+=== only spaces
+ 
+ 
+--- error
+XML: expected root element at line 2, column 2
+=== wrong root
+<html><body/></html>
+--- header
+An X3D XML file requires an X3D root element
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene/>
+</X3D>
+=== attribute twice
+<X3D version='4.0' profile='Immersive'><Scene><Group DEF='a' DEF='b'/></Scene></X3D>
+--- warnings
+Syntax: XML: <Group> repeats attribute 'DEF' at line 1, column 47; only one value is used
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="b"/>
+  </Scene>
+</X3D>
+=== text between nodes
+<X3D version='4.0' profile='Immersive'><Scene><Group>stray</Group>more</Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== unterminated tag
+<X3D version='4.0'><Scene><Group
+--- error
+XML: EOF inside start tag at line 1, column 33
+=== unterminated attribute
+<X3D version='4.0'><Scene><Group DEF='a/></Scene></X3D>
+--- error
+XML: unterminated attribute value at line 1, column 38
+=== unterminated CDATA
+<X3D version='4.0' profile='Immersive'><Scene><Script><![CDATA[abc</Script></Scene></X3D>
+--- error
+XML: unterminated CDATA at line 1, column 55
+=== content after the end
+<X3D version='4.0' profile='Immersive'><Scene><Group/></Scene></X3D><X3D/>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== missing end tags
+<X3D version='4.0'><Scene><Group>
+--- error
+XML: EOF before </Group> at line 1, column 27
+=== names in lower case
+<X3D version='4.0' profile='Immersive'><Scene><group/><Shape><box/></Shape></Scene></X3D>
+--- warnings
+UnknownNode (kept): unknown node element <group> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+UnknownNode (kept): unknown node element <box> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <group/>
+    <Shape>
+      <box/>
+    </Shape>
+  </Scene>
+</X3D>
+=== DEF twice
+<X3D version='4.0' profile='Immersive'><Scene><Group DEF='A'/><Shape DEF='A'/><Shape USE='A'/></Scene></X3D>
+--- warnings
+NameConflict (kept): duplicate DEF 'A' in the same scope
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="A"/>
+    <Shape DEF="A"/>
+    <Shape USE="A"/>
+  </Scene>
+</X3D>
+=== USE with content
+<X3D version='4.0' profile='Immersive'><Scene><Group DEF='A'/><Group USE='A' visible='false'><Shape/></Group></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="A"/>
+    <Group USE="A"/>
+  </Scene>
+</X3D>
+=== numbers
+<X3D version='4.0' profile='Immersive'><Scene><Transform translation='1.5e2 -.5 +3' scale=' 1,2 , 3 ' rotation='0 1 0'/><Transform translation='1 x 3'/><Transform translation='1 2 3 4'/><Transform translation=''/></Scene></X3D>
+--- warnings
+Value: Transform.rotation="0 1 0": expected 4 values, got 3
+Value: Transform.translation="1 x 3": 'x' is not a number
+Value: Transform.translation="1 2 3 4": expected 3 values, got 4
+Value: Transform.translation="": expected 3 values, got 0
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform rotation="0 1 0 0" scale="1 2 3" translation="150 -0.5 3"/>
+    <Transform translation="1 0 3"/>
+    <Transform translation="1 2 3"/>
+    <Transform/>
+  </Scene>
+</X3D>
+=== routes
+<X3D version='4.0' profile='Immersive'><Scene><TimeSensor DEF='T'/><PositionInterpolator DEF='P'/><ROUTE fromNode='T' fromField='fraction_changed' toNode='P' toField='set_fraction'/><ROUTE fromNode='T' toNode='P'/><Group><ROUTE fromNode='T' fromField='isActive' toNode='N' toField='x'/></Group></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <TimeSensor DEF="T"/>
+    <PositionInterpolator DEF="P"/>
+    <Group/>
+    <ROUTE fromNode="T" fromField="fraction_changed" toNode="P" toField="set_fraction"/>
+    <ROUTE fromNode="T" fromField="" toNode="P" toField=""/>
+    <ROUTE fromNode="T" fromField="isActive" toNode="N" toField="x"/>
+  </Scene>
+</X3D>
+=== import and export
+<X3D version='4.0' profile='Immersive'><Scene><Inline DEF='I'/><IMPORT inlineDEF='I' importedDEF='X'/><IMPORT inlineDEF='I' importedDEF='X' AS='Y'/><IMPORT inlineDEF='I' exportedDEF='X'/><EXPORT localDEF='I'/><EXPORT localDEF='I' AS='J'/></Scene></X3D>
+--- warnings
+Syntax (kept): IMPORT names no importedDEF and imports nothing
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Inline DEF="I"/>
+    <IMPORT inlineDEF="I" importedDEF="X"/>
+    <IMPORT inlineDEF="I" importedDEF="X" AS="Y"/>
+    <IMPORT inlineDEF="I" importedDEF=""/>
+    <EXPORT localDEF="I"/>
+    <EXPORT localDEF="I" AS="J"/>
+  </Scene>
+</X3D>
+=== prototype forms
+<X3D version='4.0' profile='Immersive'><Scene><ProtoDeclare name='P' appinfo='ai' documentation='doc'><ProtoInterface><field name='v' type='SFVec3f' accessType='inputOutput' value='1 2 3' appinfo='fi'/><field name='k' type='MFNode' accessType='inputOutput'><Group/><Shape/></field><field name='t' type='SFTime' accessType='outputOnly'/></ProtoInterface><ProtoBody><Transform><IS><connect nodeField='translation' protoField='v'/><connect nodeField='children' protoField='k'/></IS></Transform><ROUTE fromNode='a' fromField='b' toNode='c' toField='d'/></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I'><fieldValue name='v' value='4 5 6'/><fieldValue name='k'><Shape/></fieldValue><fieldValue name='other' value='x y'/></ProtoInstance><ProtoInstance USE='I'/><ProtoInstance name='Nope'/><ExternProtoDeclare name='E' url='"a.x3d#E"'><field name='a' type='SFInt32' accessType='inputOutput'/></ExternProtoDeclare></Scene></X3D>
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;a.x3d#E&quot;">
+      <field name="a" type="SFInt32" accessType="inputOutput"/>
+    </ExternProtoDeclare>
+    <ProtoDeclare name="P" appinfo="ai" documentation="doc">
+      <ProtoInterface>
+        <field name="v" type="SFVec3f" accessType="inputOutput" appinfo="fi" value="1 2 3"/>
+        <field name="k" type="MFNode" accessType="inputOutput">
+          <Group/>
+          <Shape/>
+        </field>
+        <field name="t" type="SFTime" accessType="outputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS>
+            <connect nodeField="translation" protoField="v"/>
+            <connect nodeField="children" protoField="k"/>
+          </IS>
+        </Transform>
+        <ROUTE fromNode="a" fromField="b" toNode="c" toField="d"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P" DEF="I">
+      <fieldValue name="v" value="4 5 6"/>
+      <fieldValue name="k">
+        <Shape/>
+      </fieldValue>
+      <fieldValue name="other" value="x y"/>
+    </ProtoInstance>
+    <ProtoInstance USE="I"/>
+    <ProtoInstance name="Nope"/>
+  </Scene>
+</X3D>
+=== second value for one node field
+<X3D version='4.0' profile='Immersive'><Scene><Shape><Box/><Sphere/><Appearance/><Appearance/></Shape></Scene></X3D>
+--- warnings
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
+Syntax: Appearance in 'appearance' dropped: Shape holds one node there and a later Appearance replaces it
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Sphere containerField="geometry"/>
+      <Appearance containerField="appearance"/>
+    </Shape>
+  </Scene>
+</X3D>

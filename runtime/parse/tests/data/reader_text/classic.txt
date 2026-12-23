@@ -1,0 +1,915 @@
+=== numbers for an undeclared instance field
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
+P { a 2 nope 1 2 3 a 4 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFFloat" accessType="inputOutput" value="1"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P">
+      <fieldValue name="a" value="2"/>
+      <fieldValue name="nope" value="1 2 3"/>
+      <fieldValue name="a" value="4"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== list for an undeclared instance field
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
+P { nope [ 1 2 3 ] a 4 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFFloat" accessType="inputOutput" value="1"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P">
+      <fieldValue name="nope" value="1 2 3"/>
+      <fieldValue name="a" value="4"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== strings for an undeclared instance field
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
+P { nope [ "a b" "c" ] more "x y" a 4 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFFloat" accessType="inputOutput" value="1"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P">
+      <fieldValue name="nope" value="&quot;a b&quot; &quot;c&quot;"/>
+      <fieldValue name="more" value="x y"/>
+      <fieldValue name="a" value="4"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== nodes for undeclared instance fields
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
+P { nope Group { } more [ Group { } Shape { } ] none NULL u USE Z a 4 }
+--- warnings
+Syntax: USE 'Z' at line 4 names no earlier node and was dropped
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFFloat" accessType="inputOutput" value="1"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P">
+      <fieldValue name="nope">
+        <Group/>
+      </fieldValue>
+      <fieldValue name="more">
+        <Group/>
+        <Shape/>
+      </fieldValue>
+      <fieldValue name="none"/>
+      <fieldValue name="u"/>
+      <fieldValue name="a" value="4"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== statements and values inside an unknown node
+#X3D V4.0 utf8
+PROFILE Immersive
+Vendor { ROUTE A.x TO B.y IMPORT I.n AS m EXPORT Q AS q PROTO P [ ] { Group { } } EXTERNPROTO E [ ] "u" kids [ NULL Group { } ] flag TRUE off FALSE list [ TRUE 1 "s" ] bad inner Group { } sourceCode "txt" }
+--- warnings
+UnknownNode (kept): unknown node 'Vendor' at line 3 kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children)
+Syntax: IMPORT must follow the Inline DEF 'I' in the same scope (alias 'm' discarded)
+Syntax: unreadable value for field 'bad' on unknown node 'Vendor' at line 3 (skipped)
+Syntax: unreadable value for field 'Group' on unknown node 'Vendor' at line 3 (skipped)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;u&quot;"/>
+    <ProtoDeclare name="P">
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Vendor flag="true" off="false" list="&quot;TRUE&quot; &quot;1&quot; &quot;s&quot;">
+      <Group containerField="kids"/>
+      <![CDATA[txt]]>
+    </Vendor>
+    <ROUTE fromNode="A" fromField="x" toNode="B" toField="y"/>
+    <EXPORT localDEF="Q" AS="q"/>
+  </Scene>
+</X3D>
+=== missing brace in a known node
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { children [ Shape { geometry Box { } ] }
+Transform { }
+--- warnings
+Syntax (kept): unexpected ']' inside Shape body at line 3 — treating node as closed (missing '}' / un-terminated array)
+Syntax (kept): missing '}' closing Shape node body at line 3 — recovered (enclosing container will close)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Shape containerField="children">
+        <Box containerField="geometry"/>
+      </Shape>
+    </Group>
+    <Transform/>
+  </Scene>
+</X3D>
+=== missing brace in an unknown node
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { children [ Vendor { a 1 ] }
+Transform { }
+--- warnings
+UnknownNode (kept): unknown node 'Vendor' at line 3 kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children)
+Syntax (kept): missing '}' closing Vendor node body at line 3 — recovered (enclosing container will close)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Vendor a="1"/>
+    </Group>
+    <Transform/>
+  </Scene>
+</X3D>
+=== NULL in node fields
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { children [ NULL Shape { appearance NULL geometry Box { } } NULL ] }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Shape containerField="children">
+        <Box containerField="geometry"/>
+      </Shape>
+    </Group>
+  </Scene>
+</X3D>
+=== COMPONENT without a level
+#X3D V4.0 utf8
+PROFILE Core
+COMPONENT Shape
+Group { }
+--- scene
+<X3D profile="Core" version="4.0">
+  <head>
+    <component name="Shape" level="1"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== COMPONENT after a node
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { }
+COMPONENT Shape:2
+Shape { }
+--- warnings
+Syntax: COMPONENT must precede the ClassicVRML scene statements
+Syntax: ignored stray token 'COMPONENT' (type name not followed by '{') at line 4
+Syntax: ignored stray token 'Shape:2' (type name not followed by '{') at line 4
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+    <Shape/>
+  </Scene>
+</X3D>
+=== PROFILE twice
+#X3D V4.0 utf8
+PROFILE Immersive
+PROFILE Core
+Group { }
+--- warnings
+Syntax: PROFILE must appear once, immediately after the ClassicVRML header
+--- scene
+<X3D profile="Core" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== META before COMPONENT
+#X3D V4.0 utf8
+PROFILE Core
+META "a" "b"
+COMPONENT Shape:1
+Group { }
+--- warnings
+Syntax (kept): COMPONENT is out of order in the ClassicVRML header
+--- scene
+<X3D profile="Core" version="4.0">
+  <head>
+    <component name="Shape" level="1"/>
+    <meta name="a" content="b"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== byte order mark
+﻿#X3D V3.3 utf8
+PROFILE Core
+Group { }
+--- scene
+<X3D profile="Core" version="3.3">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== tabs in the header line
+#X3D	V3.3	utf8
+PROFILE Core
+Group { }
+--- header
+A ClassicVRML header requires single spaces between its tokens
+--- scene
+<X3D profile="Core" version="3.3">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== X3D version 2.0
+#X3D V2.0 utf8
+Group { }
+--- header
+A ClassicVRML header requires an X3D version starting with V
+--- scene
+<X3D profile="Interchange" version="3.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== spaces around the period of a ROUTE
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF A TimeSensor { }
+DEF B Shape { }
+ROUTE A . isActive TO B .visible
+ROUTE A. isActive TO B.visible
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <TimeSensor DEF="A"/>
+    <Shape DEF="B"/>
+    <ROUTE fromNode="A" fromField="isActive" toNode="B" toField="visible"/>
+    <ROUTE fromNode="A" fromField="isActive" toNode="B" toField="visible"/>
+  </Scene>
+</X3D>
+=== quoted Layout values
+#X3D V4.0 utf8
+PROFILE Immersive
+LayerSet { layers [ LayoutLayer { layout Layout { align [ "LEFT" "BOTTOM" ] offsetUnits "PIXEL" } } ] }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <LayerSet>
+      <LayoutLayer containerField="layers">
+        <Layout align="LEFT BOTTOM" offsetUnits="PIXEL" containerField="layout"/>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>
+=== enum field without a value
+#X3D V4.0 utf8
+PROFILE Immersive
+Fog { fogType }
+Transform { }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Fog/>
+    <Transform/>
+  </Scene>
+</X3D>
+=== USE of an enclosing node
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF G Group { children [ Group { children USE G } ] }
+--- warnings
+CyclicUse: USE 'G' names an enclosing Group and was dropped (a node cannot contain itself)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="G">
+      <Group containerField="children"/>
+    </Group>
+  </Scene>
+</X3D>
+=== USE of an unknown name
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { children [ USE X Shape { } ] }
+USE Y
+--- warnings
+Syntax: USE 'X' at line 3 names no earlier node and was dropped
+Syntax: USE 'Y' at line 4 names no earlier node and was dropped
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group>
+      <Shape containerField="children"/>
+    </Group>
+  </Scene>
+</X3D>
+=== EXPORT with braces
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF A Group { }
+EXPORT A AS b { junk { } }
+EXPORT { localDEF A AS c }
+Transform { }
+--- warnings
+Syntax: unexpected '{' after EXPORT at line 4 (skipped)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="A"/>
+    <Transform/>
+    <EXPORT localDEF="A" AS="b"/>
+    <EXPORT localDEF="A" AS="c"/>
+  </Scene>
+</X3D>
+=== IMPORT with braces
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF I Inline { }
+IMPORT { importedDEF X inlineDEF I AS Y }
+IMPORT { inlineDEF I importedDEF Q as Z other w }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Inline DEF="I"/>
+    <IMPORT inlineDEF="I" importedDEF="X" AS="Y"/>
+    <IMPORT inlineDEF="I" importedDEF="Q" AS="Z"/>
+  </Scene>
+</X3D>
+=== IMPORT without a period
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF I Inline { }
+IMPORT I AS Y
+Group { }
+--- warnings
+Syntax (kept): IMPORT names no importedDEF and imports nothing
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Inline DEF="I"/>
+    <Group/>
+    <IMPORT inlineDEF="I" importedDEF="" AS="Y"/>
+  </Scene>
+</X3D>
+=== commas
+#X3D V4.0 utf8
+PROFILE Immersive
+Shape { geometry IndexedFaceSet { coordIndex [0,1,2,-1,] coord Coordinate { point [0 0 0,1 0 0,0 1 0,] } } }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <IndexedFaceSet coordIndex="0 1 2 -1" containerField="geometry">
+        <Coordinate point="0 0 0 1 0 0 0 1 0" containerField="coord"/>
+      </IndexedFaceSet>
+    </Shape>
+  </Scene>
+</X3D>
+=== comments and number signs in strings
+#X3D V4.0 utf8
+PROFILE Immersive
+# note { ] "
+WorldInfo { title "a # b" info [ "x" # y "z"
+ "w" ] }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo info="&quot;x&quot; &quot;w&quot;" title="a # b"/>
+  </Scene>
+</X3D>
+=== escapes
+#X3D V4.0 utf8
+PROFILE Immersive
+WorldInfo { title "a\"b\\c\n" info "single" }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo info="&quot;single&quot;" title="a&quot;b\c\n"/>
+  </Scene>
+</X3D>
+=== end of text in a node list
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { children [ 
+--- error
+ClassicVRML parse error at line 3:20: expected ']' (MFNode list close)
+=== end of text in a node
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { 
+--- error
+ClassicVRML parse error at line 3:9: unexpected EOF inside node body (missing '}')
+=== end of text in an unknown node
+#X3D V4.0 utf8
+PROFILE Immersive
+Vendor { a 1
+--- error
+ClassicVRML parse error at line 3:13: unexpected EOF inside node body (missing '}')
+=== ROUTE without TO
+#X3D V4.0 utf8
+PROFILE Immersive
+ROUTE A.x B.y
+--- error
+ClassicVRML parse error at line 3:11: ROUTE: expected 'TO'
+=== hexadecimal integers
+#X3D V4.0 utf8
+PROFILE Immersive
+Shape { geometry IndexedFaceSet { coordIndex [ 0x0 0x1 +2 -1 ] } appearance Appearance { texture PixelTexture { image 1 2 1 0xFF 255 } } }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <IndexedFaceSet coordIndex="0 1 2 -1" containerField="geometry"/>
+      <Appearance containerField="appearance">
+        <PixelTexture image="1 2 1 255 255" containerField="texture"/>
+      </Appearance>
+    </Shape>
+  </Scene>
+</X3D>
+=== IMPORT and EXPORT in a prototype
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ ] { Group { } DEF I Inline { } IMPORT I.X AS Y EXPORT I AS Z }
+P { }
+--- warnings
+Syntax: EXPORT inside a PROTO body discarded (§9.2.6): 'I'
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoBody>
+        <Group/>
+        <Inline DEF="I"/>
+        <IMPORT inlineDEF="I" importedDEF="X" AS="Y"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P"/>
+  </Scene>
+</X3D>
+=== Script fields with IS
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ inputOutput SFInt32 a 3 inputOnly SFBool g ] { Script { inputOutput SFInt32 v IS a inputOnly SFBool g IS g initializeOnly SFNode n Group { } url [ "javascript:" "b.js" ] } }
+P { a 4 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFInt32" accessType="inputOutput" value="3"/>
+        <field name="g" type="SFBool" accessType="inputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Script url="&quot;javascript:&quot; &quot;b.js&quot;">
+          <IS>
+            <connect nodeField="v" protoField="a"/>
+            <connect nodeField="g" protoField="g"/>
+          </IS>
+          <field name="v" type="SFInt32" accessType="inputOutput"/>
+          <field name="g" type="SFBool" accessType="inputOnly"/>
+          <field name="n" type="SFNode" accessType="initializeOnly">
+            <Group/>
+          </field>
+        </Script>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P">
+      <fieldValue name="a" value="4"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== numbers at the edge of the float range
+#X3D V4.0 utf8
+PROFILE Immersive
+Transform { translation 1e39 -1e39 1 scale 3.4028235e38 1 1 center .5 5. -.5e1 }
+--- warnings
+Value: Transform.translation="1e39 -1e39 1": '1e39' is outside float range
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform center="0.5 5 -5" scale="3.4028235e+38 1 1" translation="0 0 1"/>
+  </Scene>
+</X3D>
+=== negative zero
+#X3D V4.0 utf8
+PROFILE Immersive
+Transform { translation -0 0 -0.0 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform translation="-0 0 -0"/>
+  </Scene>
+</X3D>
+=== unknown fields
+#X3D V4.0 utf8
+PROFILE Immersive
+Shape { bogus 1 2 3 bogus2 [ [ 1 ] 2 ] bogus3 Group { children [ ] } bogus4 DEF Q Group { } bogus5 USE Q bogus6 { a { } } geometry Box { } }
+--- warnings
+UnknownField: unknown field 'bogus' on Shape at line 3 (skipped)
+UnknownField: unknown field 'bogus2' on Shape at line 3 (skipped)
+UnknownField: node 'Group' in unknown field 'bogus3' on Shape dropped
+UnknownField: node 'Group' in unknown field 'bogus4' on Shape dropped
+UnknownField: node 'Group' in unknown field 'bogus5' on Shape dropped
+UnknownField: unknown field 'bogus6' on Shape at line 3 (skipped)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Box containerField="geometry"/>
+    </Shape>
+  </Scene>
+</X3D>
+=== numbers where a node belongs
+#X3D V4.0 utf8
+PROFILE Immersive
+Shape { geometry [ 1 2 3 ] appearance 5 }
+Transform { children 5 }
+--- warnings
+Syntax: value of node field 'geometry' at line 3 is not a node (skipped)
+Syntax: value of node field 'appearance' at line 3 is not a node (skipped)
+Syntax: non-node value in node list at line 4 (skipped)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape/>
+    <Transform/>
+  </Scene>
+</X3D>
+=== EXTERNPROTO with two urls
+#X3D V4.0 utf8
+PROFILE Immersive
+EXTERNPROTO E [ inputOutput SFString s ] [ "a" "b" ]
+E { s "x" }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;a&quot; &quot;b&quot;">
+      <field name="s" type="SFString" accessType="inputOutput"/>
+    </ExternProtoDeclare>
+    <ProtoInstance name="E">
+      <fieldValue name="s" value="x"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== EXTERNPROTO with one url
+#X3D V4.0 utf8
+PROFILE Immersive
+EXTERNPROTO E [ inputOutput SFString s ] "a"
+E { s "x" }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;a&quot;">
+      <field name="s" type="SFString" accessType="inputOutput"/>
+    </ExternProtoDeclare>
+    <ProtoInstance name="E">
+      <fieldValue name="s" value="x"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== extra words after a header
+#X3D V4.0 utf8 made by hand
+PROFILE Core
+Group { }
+--- scene
+<X3D profile="Core" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== no header
+PROFILE Core
+Group { }
+--- header
+A ClassicVRML file must start with an X3D header
+--- scene
+<X3D profile="Core" version="3.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== no profile
+#X3D V4.0 utf8
+Group { }
+--- scene
+<X3D profile="Interchange" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== units and meta
+#X3D V4.0 utf8
+PROFILE Immersive
+COMPONENT Shape:3 COMPONENT DIS:1
+UNIT length mm 0.001
+UNIT angle deg 0.0174532925
+META "a" "b" META "c" "d \"e\""
+Group { }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Shape" level="3"/>
+    <component name="DIS" level="1"/>
+    <unit category="length" name="mm" conversionFactor="0.001"/>
+    <unit category="angle" name="deg" conversionFactor="0.0174532925"/>
+    <meta name="a" content="b"/>
+    <meta name="c" content="d &quot;e&quot;"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== stray tokens
+#X3D V4.0 utf8
+PROFILE Immersive
+} ] Group { ] } 5 "x"
+Transform { translation 1 2 3 }
+--- error
+ClassicVRML parse error at line 3:1: expected node type name, got '}'
+=== numbers
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF T Transform { translation 1.5e2 -.5 +3 rotation 0 1 0 1.57 scale 1,2,3 }
+Background { skyAngle [ 0.5 1 ] skyColor [ 0 0 0 1 1 1 0.5 .5 .5 ] transparency 0.25 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="T" rotation="0 1 0 1.57" scale="1 2 3" translation="150 -0.5 3"/>
+    <Background skyAngle="0.5 1" skyColor="0 0 0 1 1 1 0.5 0.5 0.5" transparency="0.25"/>
+  </Scene>
+</X3D>
+=== short tuples
+#X3D V4.0 utf8
+PROFILE Immersive
+Transform { translation 1 2 }
+Shape { geometry PointSet { coord Coordinate { point [ 1 2 3 4 ] } } }
+--- warnings
+Value: Transform.translation="1 2": expected 3 values, got 2
+Value: Coordinate.point="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform translation="1 2 0"/>
+    <Shape>
+      <PointSet containerField="geometry">
+        <Coordinate point="1 2 3" containerField="coord"/>
+      </PointSet>
+    </Shape>
+  </Scene>
+</X3D>
+=== comma in place of a value
+#X3D V4.0 utf8
+PROFILE Immersive
+Transform { translation , , 1 2 3 }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform translation="1 2 3"/>
+  </Scene>
+</X3D>
+=== bad boolean and integer
+#X3D V4.0 utf8
+PROFILE Immersive
+TimeSensor { loop maybe enabled FALSE }
+Switch { whichChoice 1.5 }
+--- warnings
+Value: TimeSensor.loop="maybe": 'maybe' is not true or false
+Value: Switch.whichChoice="1.5": '1.5' is not an integer
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <TimeSensor enabled="false"/>
+    <Switch whichChoice="1"/>
+  </Scene>
+</X3D>
+=== strings with line ends
+#X3D V4.0 utf8
+PROFILE Immersive
+WorldInfo { info [ "one
+two" "" "#no comment" ] title "" }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo info="&quot;one&#xA;two&quot; &quot;&quot; &quot;#no comment&quot;"/>
+  </Scene>
+</X3D>
+=== unterminated string
+#X3D V4.0 utf8
+PROFILE Immersive
+WorldInfo { title "abc }
+Group { }
+--- error
+ClassicVRML parse error at line 4:10: unexpected EOF inside node body (missing '}')
+=== route in a node body
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF T TimeSensor { }
+Group { children DEF P PositionInterpolator { } ROUTE T.fraction_changed TO P.set_fraction }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <TimeSensor DEF="T"/>
+    <Group>
+      <PositionInterpolator DEF="P" containerField="children"/>
+    </Group>
+    <ROUTE fromNode="T" fromField="fraction_changed" toNode="P" toField="set_fraction"/>
+  </Scene>
+</X3D>
+=== DEF twice
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF A Group { }
+DEF A Shape { }
+USE A
+--- warnings
+NameConflict (kept): duplicate DEF 'A' in the same scope
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="A"/>
+    <Shape DEF="A"/>
+    <Shape USE="A"/>
+  </Scene>
+</X3D>
+=== one node replaces another
+#X3D V4.0 utf8
+PROFILE Immersive
+Shape { geometry Box { } geometry Sphere { } }
+--- warnings
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Sphere containerField="geometry"/>
+    </Shape>
+  </Scene>
+</X3D>
+=== prototype forms
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ initializeOnly MFString s [ "a" "b" ] inputOutput SFVec3f v 1 2 3 inputOutput MFNode kids [ Group { } NULL ] inputOutput SFNode one NULL outputOnly SFTime t inputOutput MFInt32 n [ ] inputOutput MFFloat f 2 ]
+{ Transform { translation IS v children IS kids } PROTO Q [ ] { Shape { } } Q { } }
+DEF I P { s "z" v 4 5 6 kids Shape { } one Box { } f [ 1 2 ] }
+USE I
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="s" type="MFString" accessType="initializeOnly" value="&quot;a&quot; &quot;b&quot;"/>
+        <field name="v" type="SFVec3f" accessType="inputOutput" value="1 2 3"/>
+        <field name="kids" type="MFNode" accessType="inputOutput">
+          <Group/>
+        </field>
+        <field name="one" type="SFNode" accessType="inputOutput"/>
+        <field name="t" type="SFTime" accessType="outputOnly"/>
+        <field name="n" type="MFInt32" accessType="inputOutput" value=""/>
+        <field name="f" type="MFFloat" accessType="inputOutput" value="2"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS>
+            <connect nodeField="translation" protoField="v"/>
+            <connect nodeField="children" protoField="kids"/>
+          </IS>
+        </Transform>
+        <ProtoDeclare name="Q">
+          <ProtoBody>
+            <Shape/>
+          </ProtoBody>
+        </ProtoDeclare>
+        <ProtoInstance name="Q"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P" DEF="I">
+      <fieldValue name="s" value="&quot;z&quot;"/>
+      <fieldValue name="v" value="4 5 6"/>
+      <fieldValue name="kids">
+        <Shape/>
+      </fieldValue>
+      <fieldValue name="one">
+        <Box/>
+      </fieldValue>
+      <fieldValue name="f" value="1 2"/>
+    </ProtoInstance>
+    <ProtoInstance USE="I"/>
+  </Scene>
+</X3D>
+=== default missing before the bracket
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ inputOutput SFInt32 a ] { Group { } }
+P { }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFInt32" accessType="inputOutput"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P"/>
+  </Scene>
+</X3D>
+=== prototype without a body
+#X3D V4.0 utf8
+PROFILE Immersive
+PROTO P [ ]
+Group { }
+--- error
+ClassicVRML parse error at line 4:1: expected '{' (PROTO body open)
+=== EXTERNPROTO forms
+#X3D V4.0 utf8
+PROFILE Immersive
+EXTERNPROTO E [ initializeOnly SFInt32 a inputOnly SFBool b outputOnly SFBool c inputOutput MFNode d ] [ "a.x3dv" ]
+DEF I E { a 3 d [ Shape { } ] }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;a.x3dv&quot;">
+      <field name="a" type="SFInt32" accessType="initializeOnly"/>
+      <field name="b" type="SFBool" accessType="inputOnly"/>
+      <field name="c" type="SFBool" accessType="outputOnly"/>
+      <field name="d" type="MFNode" accessType="inputOutput"/>
+    </ExternProtoDeclare>
+    <ProtoInstance name="E" DEF="I">
+      <fieldValue name="a" value="3"/>
+      <fieldValue name="d">
+        <Shape/>
+      </fieldValue>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== script forms
+#X3D V4.0 utf8
+PROFILE Immersive
+DEF S Script { initializeOnly SFString s "a" inputOutput MFVec2f m [ 1 2 3 4 ] inputOutput MFNode k [ Group { } USE S ] outputOnly SFColor c directOutput TRUE mustEvaluate TRUE url "ecmascript: function a() { return \"}\"; }" }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="S" directOutput="true" mustEvaluate="true" url="&quot;ecmascript: function a() { return \&quot;}\&quot;; }&quot;">
+      <field name="s" type="SFString" accessType="initializeOnly" value="a"/>
+      <field name="m" type="MFVec2f" accessType="inputOutput" value="1 2 3 4"/>
+      <field name="k" type="MFNode" accessType="inputOutput">
+        <Group/>
+        <Script USE="S"/>
+      </field>
+      <field name="c" type="SFColor" accessType="outputOnly"/>
+    </Script>
+  </Scene>
+</X3D>
+=== DEF where a field name belongs
+#X3D V4.0 utf8
+PROFILE Immersive
+Group { DEF P Shape { } }
+--- warnings
+UnknownField: unknown field 'DEF' on Group at line 3 (skipped)
+UnknownField: unknown field 'Shape' on Group at line 3 (skipped)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
