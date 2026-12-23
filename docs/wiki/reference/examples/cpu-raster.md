@@ -153,6 +153,10 @@ cmake --build build-cpuraster
 ./build-cpuraster/examples/cpu_raster/x3d_cpu_raster --headless
 ```
 
+Without a `CMAKE_BUILD_TYPE`, as above, the renderer itself is compiled with
+`-O2` and most of the SDK is not optimized. `-DCMAKE_BUILD_TYPE=Release`
+optimizes both.
+
 ### CLI
 
 | Flag | Meaning |
