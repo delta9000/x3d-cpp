@@ -111,6 +111,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Text and filled 2D geometry. They met its bounding box, so a pointer above a
   slope hit the air at the height of the summit, and the avatar sank into the
   slope. These hits now carry a surface normal, texture coordinate and triangle.
+- A tick that removes and destroys a Transform no longer crashes when an LOD
+  below it stays in the scene through another USE.
+- An HAnim skin follows a skinCoord or joint edit made in a tick that no delta
+  read, and a joint added below a Segment or a Group of the skeleton. It also
+  follows an edit written just before the humanoid leaves and returns in one tick.
+- `RenderDelta::fogChanged` is set when a Switch or LOD choice changes the
+  LocalFog list. Hosts that read the list on the flag kept the old fog.
+- An external geometry that turns Ready while a delta places another USE of it
+  also appears at the placements that waited for it.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.

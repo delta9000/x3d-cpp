@@ -252,6 +252,34 @@ TEST_CASE("external geom seam: the request carries the session's selected asset 
   CHECK(assetCalls == 1);
 }
 
+TEST_CASE("external geom seam: an answer that arrives during a delta places every waiting USE") {
+  const auto geom = createX3DNode("InlineGeometry");
+  auto waiting = createX3DNode("Shape"), hidden = createX3DNode("Shape"), choice = createX3DNode("Switch");
+  setF(waiting, "geometry", geom);
+  setF(hidden, "geometry", geom);
+  addChild(choice, hidden);
+  X3DDocument doc;
+  doc.scene.addRootNode(waiting);
+  doc.scene.addRootNode(choice);
+  int pendingAnswers = 1000;
+  SessionOptions options;
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
+    return pendingAnswers-- > 0 ? ExternalGeometryResult::pending() : ExternalGeometryResult(makeTrianglePacked());
+  };
+  auto session = RuntimeSession::create(std::move(doc), std::move(options));
+  session->tick(1);
+  CHECK(session->delta().added.empty());
+  // The waiting Shape is asked for first, then the one the Switch brings in.
+  pendingAnswers = 1;
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{0});
+  std::size_t placed = 0;
+  for (double now = 2; now < 5; ++now) {
+    session->tick(now);
+    placed += session->delta().added.size();
+  }
+  CHECK(placed == 2);
+}
+
 TEST_CASE("external geom seam: an empty PackedMesh is pending and not emitted") {
   auto root = createX3DNode("Group");
   auto geom = createX3DNode("InlineGeometry");
