@@ -96,7 +96,7 @@ Received PDUs pass `dis::sanitize`, which zeroes NaN and infinite numbers.
 | EspduTransform | DIS location and orientation |
 |---|---|
 | `geoCoords` zero | The §28.3.3 axis change: X3D (x, y, z) is DIS (x, −z, y). |
-| `geoCoords` set | Geocentric (WGS84 earth-fixed) metres, as real exercises use: `geoCoords` (in the node's `geoSystem`) plus `translation` along the local east, up and south axes. Orientation, velocities and event locations use the same tangent frame. A reader keeps `translation` relative to its `geoCoords`, so a float field holds centimetre precision near the anchor. |
+| `geoCoords` set | Geocentric (WGS84 earth-fixed) metres, as real exercises use: `geoCoords` (in the node's `geoSystem`) plus `translation` along the local east, up and south axes. Orientation, velocities and event locations use the same tangent frame. A reader keeps `translation` relative to its `geoCoords`, so a float field holds centimetre precision near the anchor. An entity that a `DISEntityManager` adds is anchored where it was first heard; 10,000 km from there it is drawn a few metres off. |
 | Created by a DISEntityManager | An entity first heard more than 1000 km from the origin gets `geoSystem` "GC" and `geoCoords` at that location, with `translation` relative to it. Nearer entities use the axis change. |
 
 ### Dead reckoning

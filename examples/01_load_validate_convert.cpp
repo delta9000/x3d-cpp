@@ -4,14 +4,15 @@
 //   • Load any of the 4 X3D encodings (XML/ClassicVRML/VRML97/JSON, + gzip)
 //     from a file path, or fall back to a built-in inline scene.
 //   • Report conformance signals: version/profile, range warnings (lenient read),
-//     PROTO/EXTERNPROTO expansion diagnostics.
+//     PROTO/EXTERNPROTO expansion and Inline loading diagnostics.
 //   • Convert the loaded document to all three writable encodings and print a
 //     short preview of each.
 //
 // Build: configured automatically when X3D_CPP_BUILD_EXAMPLES=ON.
-// Run:   01_load_validate_convert [path/to/scene.x3d|.x3dv|.wrl|.json]
+// Run:   x3d_example_01_load_validate_convert [path/to/scene.x3d|.x3dv|.wrl|.json]
 #include "x3d/document.hpp"
 
+#include <exception>
 #include <iostream>
 #include <string>
 
@@ -69,6 +70,11 @@ int main(int argc, char **argv) {
   for (const auto &w : doc.rangeWarnings)
     std::cout << "  - " << w.message() << "\n";
   std::cout << "protoWarnings : " << doc.protoWarnings.size() << "\n";
+  for (const auto &w : doc.protoWarnings)
+    std::cout << "  - " << w.instanceName << ": " << w.detail << "\n";
+  std::cout << "inlineWarnings: " << doc.inlineWarnings.size() << "\n";
+  for (const auto &w : doc.inlineWarnings)
+    std::cout << "  - " << w.inlineDEF << ": " << w.detail << "\n";
 
   // 3. CONVERT to each writable encoding (reflection-driven writers).
   preview("X3D-XML", sdk::XmlWriter{}.writeDocument(doc));

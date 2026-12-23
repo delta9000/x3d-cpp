@@ -1105,8 +1105,8 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
     }
   }
   // Farthest (most negative eye Z) first.
-  std::sort(blendedItems.begin(), blendedItems.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
+  std::stable_sort(blendedItems.begin(), blendedItems.end(),
+                   [](const auto &a, const auto &b) { return a.first < b.first; });
 
   // opaque pass: depth writes on, blending off.
   glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);

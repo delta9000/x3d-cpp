@@ -2,7 +2,7 @@
 title: Connect an MCP agent
 summary: Give an AI agent tools to query, describe, read, write and watch a live scene through the x3drc MCP adapter.
 tags: [how-to, x3drc, mcp, agent]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../reference/x3drc-python.md
   - x3drc-write-a-policy.md
@@ -35,9 +35,13 @@ Or put `adapters/x3drc/python` on `PYTHONPATH` and run `python -m x3drc.mcp`.
 `--server-binary`, then `X3DRC_SERVE`, then `PATH`; an install has it as `bin/x3drc-serve`. `--role` is the session's role (default:
 the policy's `stdio` role, else `operator`); use `observer` for an agent that should only look.
 
+An observer or operator sees only what the policy exposes, so without `--policy` it finds an empty
+scene. Pass a [policy](x3drc-write-a-policy.md), or `--role editor` to give the agent the whole scene.
+
 ## 3. Add it to the agent's MCP configuration
 
-Most MCP clients take a command and arguments. Give the full path of `x3drc-mcp`, because the
+Most MCP clients take a command and arguments; the adapter speaks the
+[protocol versions](../reference/x3drc-python.md#mcp-adapter) of both older and current clients. Give the full path of `x3drc-mcp`, because the
 client does not run in your virtual environment. For example:
 
 ```json
@@ -54,7 +58,8 @@ client does not run in your virtual environment. For example:
 
 ## 4. Check the tools respond
 
-Send the MCP handshake and two tool calls by hand:
+Send the MCP handshake and two tool calls by hand. This uses `lamp.x3d` and `policy.json` from the
+[tutorial](../tutorials/x3drc-first-session.md#2-write-a-scene-and-a-policy), saved in the checkout:
 
 ```sh
 printf '%s\n' \
@@ -72,11 +77,24 @@ acts as.
 
 - `x3d_write` waits up to 30 seconds for the outcome, so the agent learns whether each op was
   `applied`, `superseded` or `filtered`, or why the submission failed.
-- An X3DRC error comes back as a tool result with `isError: true` and the error's `kind`,
-  `message` and `data`, so the agent can correct an address or a value.
+- A bad argument or an X3DRC error comes back as a tool result with `isError: true` and the error's
+  `kind`, `message` and `data`, so the agent can correct the call.
 - `x3d_watch` subscribes for up to 30 seconds and returns the initial values and every change
   seen.
 - The adapter never retries a write.
+
+## If it does not work
+
+| You see | Do |
+|---|---|
+| `cannot run x3drc-serve` | Set `X3DRC_SERVE` or `--server-binary` to the built or installed binary |
+| `x3drc-serve stopped before the session opened` | Read the line above it: the scene or the policy did not load |
+| `auth_failed` | Pass `--token` with a token from the policy of the server at `--connect` |
+| `Connection refused` | Start the server, and check the port in the `--connect` URL |
+| `x3d_query` returns no nodes | The policy exposes none: add `expose` rules or use `--role editor` |
+| `denied` on a write | The role or the policy does not allow it: `x3d_describe` shows which fields are `writable` |
+
+The adapter and the server print these on stderr, which most MCP clients keep in a log.
 
 ## Related
 

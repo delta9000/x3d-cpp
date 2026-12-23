@@ -15,11 +15,21 @@ verification boundaries.
 
 ## Prerequisites
 
-The C++ build needs CMake 3.21 or later, Ninja, a C++20 compiler, a C compiler
-(the project enables C for vendored decoders) and `git` on `PATH` (configure
-applies the vendored cgltf patch with `git apply`, also in a source archive
-without a `.git` directory). Presets and options that fetch dependencies need
-network access at configure time.
+| Tool | Version | Notes |
+|---|---|---|
+| C++20 compiler | GCC 11, Clang 14 or later; current Apple Clang and MSVC | The oldest GCC and Clang are the ones CI builds with. Configure warns on an older one |
+| C compiler | From the same toolchain | Vendored decoders and QuickJS are C |
+| CMake | 3.21 or later | |
+| Ninja | Any | The presets select it; `-G "Unix Makefiles"` after `--preset <name>` overrides it |
+| `git` | Any | Configure patches vendored sources with `git apply`, also in a source archive |
+
+On Debian and Ubuntu: `sudo apt-get install g++ cmake ninja-build git`.
+
+The default options need nothing else and no network access.
+[Optional dependencies](#optional-dependencies) lists what each option adds.
+Running the test suite also needs [uv](https://docs.astral.sh/uv/), or Python 3
+with PyYAML.
+
 The tasks run on [mise](https://mise.jdx.dev/getting-started.html); each one's
 commands are in `mise.toml` for running by hand.
 `mise install` installs the tools pinned in `mise.toml`. Tasks use `uv run`
@@ -33,12 +43,20 @@ for Python commands, so you don't need to activate a virtual environment.
 |---|---|---|
 | `dev` | `build/` | Unoptimized; per-header isolation disabled |
 | `full` | `build-full/` | `dev` with stb_image, Wuffs, KTX2 (Basis Universal), stb_truetype, libcurl, Duktape, DIS, pl_mpeg, Draco and Jolt physics; fetches the pinned Cesium 3D Tiles samples for the importer tests (`X3D_CPP_FETCH_TILES_SAMPLES`) |
-| `install` | `build-install/` | Release; static runtime, the C API with X3DRC and the `runtime/ext` extensions, tests off. The build for `cmake --install` ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)) |
+| `ext` | `build-ext/` | `dev` with the `runtime/ext` extensions and warnings as errors |
+| `import` | `build-import/` | `dev` with the Assimp and USD import backends, stb_image and warnings as errors |
+| `install` | `build-install/` | Release; static runtime, the C API with X3DRC and the `runtime/ext` extensions, tests and examples off. The build for `cmake --install` ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)) |
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
 | `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, Duktape, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
 | `fuzz` | `build-fuzz/` | Clang; libFuzzer, AddressSanitizer, and UndefinedBehaviorSanitizer |
 | `bench` | `build-bench/` | Release with frame pointers; examples and benchmark tools (`x3d_cave_bench`, `x3d_runtime_tick_profile`); tests off. The [benchmark recipe](benchmarks.md#generated-scenes) uses it |
+
+`cmake --list-presets` prints them. A preset takes further options:
+`cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON`.
+
+A top-level configure ends with a summary of the compiler, the build type, the
+`X3D_CPP_BUILD_*` options that are on and off, and how to install the build.
 
 For a focused run after configuring and building:
 
@@ -59,6 +77,8 @@ Each case covers one scenario and is named `<file stem>: <scenario>` (for exampl
 
 Every `X3D_*` cache option the build declares. Pass them as `-D<option>=<value>`
 at configure time; optional backends that fetch sources do so at configure time.
+CMake warns about a misspelled name at the end of configure
+(`Manually-specified variables were not used by the project`).
 
 | Option | Default | Effect |
 |---|---|---|
@@ -79,7 +99,7 @@ at configure time; optional backends that fetch sources do so at configure time.
 | `X3D_CPP_BUILD_WUFFS` | OFF | Wuffs texture decoder |
 | `X3D_CPP_BUILD_KTX2` | OFF | Basis Universal KTX2 texture decoder (fetched) |
 | `X3D_CPP_BUILD_STBTT` | OFF | stb_truetype font metrics |
-| `X3D_CPP_BUILD_CURL` | OFF | libcurl HTTP asset resolver (needs libcurl development files) |
+| `X3D_CPP_BUILD_CURL` | OFF | libcurl HTTP asset resolver (needs a system libcurl) |
 | `X3D_CPP_BUILD_PLMPEG` | OFF | pl_mpeg MovieTexture decoder |
 | `X3D_CPP_BUILD_MPG123` | OFF | MP3 audio decoder (needs a system libmpg123 and pkg-config) |
 | `X3D_CPP_BUILD_DIS` | OFF | open-dis-cpp and asio UDP DIS network backend (fetched) |
@@ -104,6 +124,38 @@ at configure time; optional backends that fetch sources do so at configure time.
 
 Subsystem pages describe what each backend provides; the
 [seam matrix](seam-matrix.md) lists the seams they implement.
+
+## Optional dependencies
+
+These options need a system package. Configure stops with the package names
+when it is missing. For a copy in another prefix, pass
+`-DCMAKE_PREFIX_PATH=<prefix>`.
+
+| Option | Debian, Ubuntu | Fedora | Homebrew |
+|---|---|---|---|
+| `X3D_CPP_BUILD_CURL` | `libcurl4-openssl-dev` | `libcurl-devel` | `curl` |
+| `X3D_CPP_BUILD_MPG123` | `pkg-config libmpg123-dev` | `pkgconf-pkg-config mpg123-devel` | `pkgconf mpg123` |
+| `X3D_CPP_BUILD_PROJ` | `libproj-dev` | `proj-devel` | `proj` |
+| `X3D_CPP_BUILD_ASSIMP` | `libassimp-dev` | `assimp-devel` | `assimp` |
+
+`X3D_CPP_BUILD_X3DRC` also builds the Java Script host when configure finds a
+JDK 17 or newer (`openjdk-17-jdk` on Debian and Ubuntu) on `PATH` or in
+`JAVA_HOME`. The summary says when it does not.
+
+These options download pinned sources into `<build directory>/_deps`. Without
+network access at configure time, pass a local copy of the sources:
+
+| Option | Fetches | Local copy |
+|---|---|---|
+| `X3D_CPP_BUILD_PHYSICS` | Jolt Physics 5.5.0 | `FETCHCONTENT_SOURCE_DIR_JOLTPHYSICS` |
+| `X3D_CPP_BUILD_DIS` | open-dis-cpp 1.2.0 and asio 1.36.0 | `FETCHCONTENT_SOURCE_DIR_OPEN_DIS_CPP`, `FETCHCONTENT_SOURCE_DIR_ASIO_STANDALONE` |
+| `X3D_CPP_BUILD_KTX2` | Basis Universal 2.50 | `FETCHCONTENT_SOURCE_DIR_BASIS_UNIVERSAL` |
+| `X3D_CPP_BUILD_DRACO` | Draco 1.5.9 | `FETCHCONTENT_SOURCE_DIR_DRACO` |
+| `X3D_CPP_BUILD_USD` | tinyusdz, at the commit in `cmake/x3d/import.cmake` | `FETCHCONTENT_SOURCE_DIR_TINYUSDZ` |
+| `X3D_CPP_FETCH_TILES_SAMPLES` | Cesium 3D Tiles samples | `X3D_TILES_SAMPLE_DIR` |
+
+Use a git clone for Jolt and tinyusdz: configure applies x3d-cpp's patch to
+that copy.
 
 ## Compiled libraries
 

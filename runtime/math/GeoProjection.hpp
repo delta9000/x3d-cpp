@@ -21,7 +21,7 @@
 
 #include "x3d/core/X3Dtypes.hpp"
 
-#include <cstdlib>
+#include <charconv>
 #include <string>
 #include <vector>
 
@@ -92,7 +92,7 @@ inline GeoSystem parseGeoSystem(const std::vector<std::string> &tokens) {
     else if (t == "northing_first") s.eastingFirst = false;
     else if (t == "easting_first") s.eastingFirst = true;
     else if (t == "S") s.south = true;
-    else if (t.size() > 1 && t[0] == 'Z') s.zone = std::atoi(t.c_str() + 1);
+    else if (t.size() > 1 && t[0] == 'Z') std::from_chars(t.data() + 1, t.data() + t.size(), s.zone);
     else if (ellipsoidByCode(t, e)) s.ellipsoid = e;
   }
   if (s.frame == GeoSystem::Frame::GC || s.frame == GeoSystem::Frame::WM)

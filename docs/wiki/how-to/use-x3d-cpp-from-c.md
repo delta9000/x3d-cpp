@@ -5,11 +5,14 @@ tags: [how-to, c-api, sdk]
 updated: 2026-12-23
 related:
   - ../reference/c-api/index.md
+  - ../tutorials/first-scene-c.md
 ---
 
 # Use x3d-cpp from C
 
-Install the C library, then link a C99 application against it. You need the
+Install the C library, then link a C99 application against it. For a guided first
+host that animates a scene, follow
+[Run your first scene from C](../tutorials/first-scene-c.md). You need the
 x3d-cpp source tree, C and C++ compilers, CMake 3.21 or later, and Ninja.
 
 ## Install the C library

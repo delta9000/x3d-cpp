@@ -2,7 +2,7 @@
 title: PoC OpenGL renderer
 summary: What x3d_poc_renderer does, how to build it, and its headless probes.
 tags: [reference, examples, rendering]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - index.md
   - cpu-raster.md
@@ -86,10 +86,25 @@ cmake --build build-poc --target x3d_poc_renderer
 | `--front` | Fit a straight-on camera looking down −Z for scenes without a `LayerSet` |
 | `--screenshot <file.ppm>`, `-o <file.ppm>` | Write a P6 PPM after three frames and exit |
 | `-w <pixels>`, `-H <pixels>` | Window and screenshot size (default 1280 x 720) |
-| `--animate <dir>` | Capture P6 PPMs in an existing directory, starting at `frame_0001.ppm`, then exit |
+| `--animate <dir>` | Capture P6 PPMs in an existing directory, starting at `frame_0001.ppm`, then exit. At most 100000 frames |
 | `--fps <n>` | Frames per second for `--animate` (default 30) |
 | `--duration <s>` | Duration in seconds for `--animate` (default 4.0) |
 | `--pbr-shader <name>` | Select a PBR fragment shader by name. Overrides `X3D_POC_PBR_SHADER`. The default is `pbr.frag`. Other names are resolved first in `runtime/import/shaders/`, then in `examples/cpu_raster/shaders/` |
+
+An unknown option, or an image that cannot be written, exits 1.
+
+### Bundled scenes
+
+`examples/poc_renderer/assets/`:
+
+| Scene | Shows |
+|---|---|
+| `multishape.x3d` | The default: one Shape under two Transforms, a Box and a Sphere |
+| `triangle.x3d` | One IndexedFaceSet triangle |
+| `lit_scene.x3d` | A DirectionalLight without a headlight, back-face culling and per-vertex colour |
+| `transparent_scene.x3d` | A half-transparent box in front of an opaque one, and a specular highlight |
+| `textured_text.x3d` | ImageTexture, PixelTexture and Text |
+| `alpha_mask_cutout.x3d`, `alpha_mask_opaque.x3d` | The `alphaMode` MASK check of `scripts/validate-examples.sh` and its control |
 
 ### Headless probe (no display required)
 
@@ -105,14 +120,29 @@ The probe prints the item and vertex counts for the bundled triangle.
 | Environment | Screenshot backend |
 |---|---|
 | Default GL regression tests | Xvfb with Mesa software rendering |
-| `X3D_POC_OSMESA=1` | GLFW Null with an OSMesa core context. Requires a loadable OSMesa library. Both `--screenshot` and the registered GL screenshot tests support this setting. CI uses it. |
+| `X3D_POC_OSMESA=1` | GLFW Null with an OSMesa core context. Requires a loadable OSMesa library. `--screenshot`, `--animate` and the registered GL screenshot tests support this setting. CI uses it. |
 
 The renderer reports the driver in its `GL_RENDERER` line.
 
-## Arch / Wayland prerequisites
+## Linux prerequisites
 
-The build enables both GLFW's Wayland and X11 backends. On Arch, install
-their build dependencies and the OpenGL libraries:
+The build enables both GLFW's Wayland and X11 backends. Install their build
+dependencies and the OpenGL libraries. Without them the configure step stops at
+`Failed to find wayland-scanner`.
+
+On Debian and Ubuntu:
+
+```sh
+sudo apt-get install \
+    libwayland-dev wayland-protocols libxkbcommon-dev \
+    libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+    libgl-dev
+```
+
+`libosmesa6` adds the offscreen backend of
+[`X3D_POC_OSMESA=1`](#software-opengl-screenshots).
+
+On Arch:
 
 ```sh
 sudo pacman -S --needed \
@@ -121,7 +151,7 @@ sudo pacman -S --needed \
     mesa libglvnd
 ```
 
-For proprietary NVIDIA drivers, also install the matching EGL and OpenGL libraries.
+For proprietary NVIDIA drivers on Arch, also install the matching EGL and OpenGL libraries.
 
 ```sh
 sudo pacman -S --needed egl-wayland

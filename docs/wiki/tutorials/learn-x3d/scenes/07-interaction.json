@@ -2,6 +2,7 @@
   "title": "7 · Sensors and interaction",
   "scene": "07-interaction.x3d",
   "solution": "07-interaction.solution.x3d",
+  "next": { "title": "8 · Prototypes", "page": "../08-prototypes/" },
   "exercises": [
     { "task": "Make the ball jump when clicked: route `Click.touchTime` to `Clock.set_startTime`, then click the ball.",
       "hint": "`touchTime` is sent when the button is released over the ball. A TimeSensor runs one cycle from its `startTime`.",
@@ -11,7 +12,7 @@
                { "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1], "button": true } },
                { "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1] } },
                { "wait": 0.3 }] },
-    { "task": "Switch the lamp on while the pointer is over the ball: route `Click.isOver` to `Lamp.set_on`, then point at the ball.",
+    { "task": "Switch the lamp on while the pointer is over the ball: route `Click.isOver` to `Lamp.set_on`, then point at the ball (on a touch screen, press it).",
       "hint": "`isOver` is TRUE while the pointer is over the ball and FALSE when it leaves; `on` takes the same type, SFBool.",
       "check": { "all": [{ "route": "Click.isOver Lamp.set_on" }, { "def": "Lamp", "field": "on", "equals": true }] },
       "test": [{ "pointer": { "origin": [-2, 0, 10], "direction": [0, 0, -1] } }, { "wait": 0.1 }] },

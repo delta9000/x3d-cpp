@@ -1,4 +1,5 @@
-from x3d_cpp_gen.generator import SPECIAL_STRUCTS, gen_types_header, gen_enums_header
+from x3d_cpp_gen.emit.core_types import SPECIAL_STRUCTS, gen_types_header
+from x3d_cpp_gen.emit.enums import gen_enums_header
 from x3d_cpp_gen.emit.reflection import gen_reflection_header
 
 def test_types_header_wraps_core_and_forward_decls_x3dnode():
