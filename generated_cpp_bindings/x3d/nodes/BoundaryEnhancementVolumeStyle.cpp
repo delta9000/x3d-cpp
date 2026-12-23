@@ -3,6 +3,7 @@
 #include "x3d/core/X3DReflection.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include <stdexcept>
+#include <utility>
 
 namespace x3d::nodes {
 using namespace x3d::core;
@@ -10,9 +11,12 @@ using namespace x3d::core;
 BoundaryEnhancementVolumeStyle::BoundaryEnhancementVolumeStyle() noexcept
     : _boundaryOpacity{getDefaultBoundaryOpacity()},
       _opacityFactor{getDefaultOpacityFactor()},
-      _retainedOpacity{getDefaultRetainedOpacity()} {}
+      _retainedOpacity{getDefaultRetainedOpacity()},
+      _surfaceNormals{getDefaultSurfaceNormals()} {}
 
-BoundaryEnhancementVolumeStyle::~BoundaryEnhancementVolumeStyle() = default;
+BoundaryEnhancementVolumeStyle::~BoundaryEnhancementVolumeStyle() {
+  releaseNodeRefs(_surfaceNormals);
+}
 
 std::string BoundaryEnhancementVolumeStyle::getContainerFieldType() {
   return "xs:NMTOKEN";
@@ -78,6 +82,24 @@ void BoundaryEnhancementVolumeStyle::setRetainedOpacity(const SFFloat &value) {
 void BoundaryEnhancementVolumeStyle::setRetainedOpacityUnchecked(
     const SFFloat &value) {
   _retainedOpacity = value;
+}
+
+SFNode BoundaryEnhancementVolumeStyle::getDefaultSurfaceNormals() {
+  return nullptr;
+}
+
+const std::vector<std::string> &
+BoundaryEnhancementVolumeStyle::acceptableSurfaceNormalsNodeTypes() {
+  static const std::vector<std::string> types = {"X3DTexture3DNode"};
+  return types;
+}
+
+void BoundaryEnhancementVolumeStyle::setSurfaceNormals(const SFNode &value) {
+  _surfaceNormals = value;
+}
+
+void BoundaryEnhancementVolumeStyle::setSurfaceNormals(SFNode &&value) {
+  _surfaceNormals = std::move(value);
 }
 
 std::string BoundaryEnhancementVolumeStyle::nodeTypeName() const {
@@ -371,6 +393,32 @@ const FieldTable &BoundaryEnhancementVolumeStyle::fields() const {
 
         X3DVersion{4, 0}});
 
+    t.push_back(FieldInfo{
+        "surfaceNormals", X3DFieldType::SFNode, AccessType::InputOutput,
+        "surfaceNormals",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const BoundaryEnhancementVolumeStyle>(n)
+                              .getSurfaceNormals());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<BoundaryEnhancementVolumeStyle>(n).setSurfaceNormals(
+              std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const BoundaryEnhancementVolumeStyle>(n)
+                       .getSurfaceNormals(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{4, 1}});
+
     return t;
   }();
   return table;
@@ -451,6 +499,7 @@ static void cloneFields(const BoundaryEnhancementVolumeStyle &src,
   dst.X3DNode::setClass_(src.X3DNode::getClass_());
   dst.X3DNode::setId(src.X3DNode::getId());
   dst.X3DNode::setStyle(src.X3DNode::getStyle());
+  dst.setSurfaceNormals(remap(src.getSurfaceNormals()));
 }
 
 SFNode cloneBoundaryEnhancementVolumeStyle(const X3DNode &src, Remap &remap) {

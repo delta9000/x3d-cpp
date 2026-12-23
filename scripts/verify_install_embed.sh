@@ -2,7 +2,7 @@
 # Installed C library smoke (ADR-0127). Installs a static-runtime build into a
 # throwaway prefix and checks that the prefix holds the C library, x3d/x3d_c.h,
 # the x3d_cpp::c_api package, the tools and the licences, and no C++ header,
-# C++ library or C++ target. On Linux it also checks that libx3d_c exports
+# C++ library or C++ target. On Linux and macOS it also checks that libx3d_c exports
 # only x3d_ entry points and needs no other x3d library. A C99 host
 # (tests/cmake/installed_c_host) then builds and runs against the prefix with
 # find_package(x3d_cpp), first in place and then from a moved prefix. The
@@ -71,7 +71,15 @@ if on X3D_CPP_BUILD_EXT; then
   [ -f "$prefix/share/x3d_cpp/ext/cave-fallbacks.x3d" ] || fail "missing share/x3d_cpp/ext/cave-fallbacks.x3d"
 fi
 
-# Linux: the library is self-contained and exports the C entry points alone.
+check_exports() {
+  local stray
+  [ -n "$1" ] || fail "libx3d_c exports nothing"
+  stray="$(printf '%s\n' "$1" | grep -v '^x3d_' || true)"
+  [ -z "$stray" ] || fail "libx3d_c exports symbols outside the C ABI:
+$(printf '%s\n' "$stray" | head -n 20)"
+}
+
+# The library is self-contained and exports the C entry points alone.
 so="$(ls "$prefix/$libdir"/libx3d_c.so 2>/dev/null || true)"
 if [ -n "$so" ] && command -v readelf >/dev/null; then
   needed="$(readelf -d "$so" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')"
@@ -82,10 +90,26 @@ $needed"
   # Defined dynamic symbols that are functions or objects, minus the version node.
   exported="$(readelf --dyn-syms -W "$so" |
     awk '$5 != "LOCAL" && $7 != "UND" && ($4 == "FUNC" || $4 == "OBJECT" || $4 == "IFUNC") {sub(/@.*/, "", $8); print $8}' | sort -u)"
-  [ -n "$exported" ] || fail "libx3d_c exports nothing"
-  stray="$(printf '%s\n' "$exported" | grep -v '^x3d_' || true)"
-  [ -z "$stray" ] || fail "libx3d_c exports symbols outside the C ABI:
-$(printf '%s\n' "$stray" | head -n 20)"
+  check_exports "$exported"
+fi
+
+# macOS: the same, and hosts find the library through their rpath.
+dylib="$prefix/$libdir/libx3d_c.dylib"
+if [ -f "$dylib" ]; then
+  id="$(otool -D "$dylib" | tail -n 1)"
+  case "$id" in
+    @rpath/libx3d_c.*.dylib) ;;
+    *) fail "libx3d_c has the install name $id, not @rpath/libx3d_c.<major>.dylib" ;;
+  esac
+  for f in "$dylib" "$prefix"/bin/*; do
+    # Only system libraries, besides the library's own name.
+    needed="$(otool -L "$f" | sed -n 's/^[[:space:]]\{1,\}\(.*\) (compat.*/\1/p' | grep -vxF "$id" |
+      grep -v -e '^/usr/lib/' -e '^/System/Library/' || true)"
+    [ -z "$needed" ] || fail "$f needs libraries outside the system:
+$needed"
+    ! otool -l "$f" | grep -q LC_RPATH || fail "$f keeps a build-tree rpath"
+  done
+  check_exports "$(nm -gU "$dylib" | awk '{sub(/^_/, "", $NF); print $NF}' | sort -u)"
 fi
 
 # No absolute source- or build-tree path may be baked into the CMake package.

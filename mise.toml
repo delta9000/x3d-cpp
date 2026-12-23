@@ -34,7 +34,7 @@ description = "Configure, build, and test the C++ dev preset; skips per-header i
 run = """
 cmake --preset dev
 cmake --build --preset dev
-ctest --preset dev -j "$(nproc)"
+ctest --preset dev -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
 [tasks.build-full]
@@ -42,7 +42,7 @@ description = "Configure, build, and test the full preset with the optional runt
 run = """
 cmake --preset full
 cmake --build --preset full
-ctest --preset full -j "$(nproc)"
+ctest --preset full -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
 [tasks.proj-swap]
@@ -108,9 +108,9 @@ description = "Configure, build, and test behavior and compile contracts with th
 run = """
 cmake --preset ci
 cmake --build --preset ci --target x3d_behavior_tests
-ctest --preset ci -L behavior --output-on-failure -j "$(nproc)"
+ctest --preset ci -L behavior --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
 cmake --build --preset ci --target x3d_compile_contracts
-ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
+ctest --preset ci -L compile-contract --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
 # The external Java Script host test needs a JDK 17+ (PATH or JAVA_HOME), so it
@@ -130,7 +130,7 @@ description = "Configure, build, and ctest the opt-in runtime/ext extensions (ST
 run = """
 cmake --preset ext
 cmake --build --preset ext --target x3d_ext_tests
-ctest --preset ext -j "$(nproc)"
+ctest --preset ext -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
 # Sanitizer objects use different flags and a separate build directory.
@@ -139,7 +139,7 @@ description = "Build and test the behavior suite with ASan and UBSan using the s
 run = """
 cmake --preset san
 cmake --build --preset san --target x3d_sanitizer_tests
-ctest --preset san -L behavior --output-on-failure -j "$(nproc)"
+ctest --preset san -L behavior --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
 # The libFuzzer drivers replace CTest; scripts/fuzz.sh builds and runs them.
@@ -280,7 +280,7 @@ description = "Configure, build, and ctest the mesh-import backends (glTF, Assim
 run = """
 cmake --preset import
 cmake --build --preset import --target x3d_import_tests x3d_import_assimp_test x3d_import_usd_test x3d_cli
-ctest --preset import -j "$(nproc)"
+ctest --preset import -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
 [tasks.authoring-footprint]

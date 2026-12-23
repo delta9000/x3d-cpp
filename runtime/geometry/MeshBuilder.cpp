@@ -45,23 +45,68 @@ bool recognizedGeometryType(const std::string &t) {
 }
 
 namespace {
-// §24.4.3: one FogCoordinate depth per source vertex — the Coordinate point
-// for the composed, line and point sets, the height-grid vertex for
-// ElevationGrid — repeated onto each emitted corner. A short list repeats its
-// last value; depths are clamped to the field's [0,1] range.
+// The source vertex of each emitted corner: the height-grid vertex for
+// ElevationGrid, the Coordinate point for the composed, line and point sets.
+const std::vector<std::uint32_t> &sourceVertices(const X3DNode &geom, const MeshData &mesh) {
+  return dynamic_cast<const x3d::nodes::ElevationGrid *>(&geom) != nullptr ? mesh.latticeIndex
+                                                                           : mesh.sourceCoordIndex;
+}
+
+// §24.4.3: one FogCoordinate depth per source vertex, repeated onto each
+// emitted corner. A short list repeats its last value; depths are clamped to
+// the field's [0,1] range.
 void applyFogCoordinate(const X3DNode &geom, MeshData &mesh) {
   const auto fog = geombounds::getNode(geom, "fogCoord");
   if (!fog || fog->nodeTypeName() != "FogCoordinate")
     return;
   const auto depth = geombounds::getField<MFFloat>(*fog, "depth", {});
-  const auto &source = dynamic_cast<const x3d::nodes::ElevationGrid *>(&geom) != nullptr ? mesh.latticeIndex
-                                                               : mesh.sourceCoordIndex;
+  const auto &source = sourceVertices(geom, mesh);
   if (depth.empty() || mesh.positions.empty() || source.size() != mesh.positions.size())
     return;
   mesh.fogDepths.resize(mesh.positions.size());
   for (std::size_t i = 0; i < source.size(); ++i)
     mesh.fogDepths[i] =
         std::clamp(depth[std::min<std::size_t>(source[i], depth.size() - 1)], 0.0f, 1.0f);
+}
+
+// §31.2.2.4: attrib values map one to one to the source vertices, repeated onto
+// each emitted corner. A vertex past the end of the values gets zeros.
+void applyVertexAttributes(const X3DNode &geom, MeshData &mesh) {
+  const auto &source = sourceVertices(geom, mesh);
+  if (mesh.positions.empty() || source.size() != mesh.positions.size())
+    return;
+  for (const auto &node : geombounds::getField<MFNode>(geom, "attrib", {})) {
+    if (!node) continue;
+    if (mesh.vertexAttributes.size() == mesh_detail::kMaxVertexAttributes) break;
+    const std::string type = node->nodeTypeName();
+    MeshData::VertexAttribute attr;
+    attr.name = geombounds::getField<SFString>(*node, "name", {});
+    std::vector<float> values;
+    if (type == "FloatVertexAttribute") {
+      const int components = geombounds::getField<SFInt32>(*node, "numComponents", 4);
+      if (components < 1 || components > 4) continue;
+      attr.components = static_cast<std::uint32_t>(components);
+      values = geombounds::getField<std::vector<float>>(*node, "value", {});
+    } else if (type == "Matrix3VertexAttribute") {
+      attr.components = 9;
+      for (const auto &m : geombounds::getField<MFMatrix3f>(*node, "value", {}))
+        for (const auto &row : m.matrix) values.insert(values.end(), row, row + 3);
+    } else if (type == "Matrix4VertexAttribute") {
+      attr.components = 16;
+      for (const auto &m : geombounds::getField<MFMatrix4f>(*node, "value", {}))
+        for (const auto &row : m.matrix) values.insert(values.end(), row, row + 4);
+    } else continue;
+    attr.values.reserve(source.size() * attr.components);
+    for (const std::size_t vertex : source) {
+      const std::size_t offset = vertex * attr.components;
+      if (offset + attr.components <= values.size())
+        attr.values.insert(attr.values.end(), values.begin() + offset,
+                           values.begin() + offset + attr.components);
+      else
+        attr.values.insert(attr.values.end(), attr.components, 0.0f);
+    }
+    mesh.vertexAttributes.push_back(std::move(attr));
+  }
 }
 } // namespace
 
@@ -115,6 +160,7 @@ MeshData mesh_detail::buildMesh(const X3DNode *geom, const geo::GeoProjection &p
   }
   if (geom) {
     applyFogCoordinate(*geom, mesh);
+    applyVertexAttributes(*geom, mesh);
     if (mesh.hasColors && !mesh.splats)
       if (auto color = geombounds::getNode(*geom, "color"))
         mesh.colorsHaveAlpha = color->nodeTypeName() == "ColorRGBA";

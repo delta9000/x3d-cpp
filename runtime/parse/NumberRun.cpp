@@ -1,5 +1,6 @@
 #include "NumberRun.hpp"
 
+#include "FromChars.hpp"
 #include "ResourceBudget.hpp"
 #include "VrmlTokenizer.hpp"
 
@@ -44,7 +45,7 @@ public:
 
   template <class Number> bool read(Number &out) {
     skipSeparators();
-    const auto [next, error] = std::from_chars(p_, end_, out);
+    const auto [next, error] = fromChars(p_, end_, out);
     if (error != std::errc{} || (next != end_ && !isVrmlDelimiter(*next))) return false;
     if constexpr (std::is_same_v<Number, float>) {
       // A spelling that rounds to +/-max can still be outside float range

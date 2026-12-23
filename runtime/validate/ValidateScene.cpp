@@ -3,6 +3,7 @@
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
 #include "FieldValueIO.hpp"
+#include "FromChars.hpp"
 #include "GeoMetadataSummary.hpp"
 #include "HAnimFieldConstraints.hpp"
 #include "HAnimJointPlacement.hpp"
@@ -269,7 +270,7 @@ void geoMetadataValues(const X3DNode &node, Diagnostics &out) {
       const auto finite = [](std::string_view part) {
         if (part.starts_with('+')) part.remove_prefix(1);
         double coordinate = 0.0;
-        const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), coordinate);
+        const auto [end, error] = codec::fromChars(part.data(), part.data() + part.size(), coordinate);
         return error == std::errc{} && end == part.data() + part.size() && std::isfinite(coordinate);
       };
       if (parts.size() != 4 || !std::ranges::all_of(parts, finite))

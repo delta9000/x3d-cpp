@@ -696,7 +696,9 @@ jobs:
           key: cargo-wgpu-${{ hashFiles('examples/wgpu_host/Cargo.lock') }}
 
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
-  # run all of it, on the schedules and on dispatch. macOS keeps a ccache;
+  # run all of it, on the schedules and on dispatch. macOS builds the full
+  # preset and Homebrew's Assimp, then checks an install built for the oldest
+  # supported macOS. macOS keeps a ccache;
   # these runs are never pull requests, so they always save it. ccache refuses
   # every MSVC compile of this tree ("unsupported compiler option"), so
   # Windows builds cold, in about 22 minutes.
@@ -716,9 +718,9 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: (macOS) Install Ninja + ccache
+      - name: (macOS) Install Ninja, ccache and Assimp
         if: runner.os == 'macOS'
-        run: brew install ninja ccache
+        run: brew install ninja ccache assimp
       # The scene-suite and spec-model runners read YAML.
       - name: Install PyYAML
         shell: bash
@@ -740,8 +742,14 @@ jobs:
       - name: (macOS) Configure + build
         if: runner.os == 'macOS'
         run: |
-          cmake --preset dev
-          cmake --build --preset dev --target x3d_behavior_tests -- -k 0
+          cmake --preset full -DX3D_CPP_BUILD_ASSIMP=ON
+          cmake --build --preset full -- -k 0
+      - name: (macOS) Install build for macOS 13.3
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          cmake --preset install -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          cmake --build --preset install
+          bash scripts/verify_install_embed.sh build-install build-install/smoke
       # Windows: native MSVC (cl) via the VS Developer environment (vswhere +
       # VsDevCmd, no third-party action). Ninja ships with Visual Studio.
       - name: (Windows) Configure + build (MSVC)
@@ -764,9 +772,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
-      - name: (macOS) Behavior suite
-        if: runner.os == 'macOS'
-        run: ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
+      - name: (macOS) Behavior suite and backend tests
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: ctest --preset full -j 4 --timeout 600
       # The installed-consumer smoke test configures its own projects, so it
       # needs cl on PATH too.
       - name: (Windows) Behavior suite

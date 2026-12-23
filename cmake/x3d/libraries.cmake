@@ -52,6 +52,7 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DScene.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FieldValueIO.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/FromChars.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Utf8.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/ChildOrder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/XmlGraphBuilder.cpp"

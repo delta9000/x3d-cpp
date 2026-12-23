@@ -230,8 +230,6 @@ struct AttrResolvers {
   std::vector<SFVec3f> texcoords3;
   std::vector<std::vector<SFVec3f>> texcoordSets3;
   std::vector<std::vector<SFVec2f>> texcoordSets;
-  std::vector<MeshData::VertexAttribute> vertexAttributes;
-  std::vector<std::vector<float>> vertexAttributeValues;
 
   std::vector<int> normalIndex;
   std::vector<int> colorIndex;

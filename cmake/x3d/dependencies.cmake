@@ -12,6 +12,14 @@ if(DEFINED _x3d_min_compiler_${CMAKE_CXX_COMPILER_ID}
         "Select another in a new build directory with -DCMAKE_CXX_COMPILER=<compiler> -DCMAKE_C_COMPILER=<compiler>.")
 endif()
 
+# Apple's C++ library formats floating-point numbers (std::to_chars) from macOS 13.3.
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_OSX_DEPLOYMENT_TARGET
+   AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 13.3)
+    message(FATAL_ERROR
+        "x3d-cpp needs macOS 13.3 or later, and CMAKE_OSX_DEPLOYMENT_TARGET is "
+        "${CMAKE_OSX_DEPLOYMENT_TARGET}. Pass -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3.")
+endif()
+
 # Vendored and fetched sources are patched with `git apply`.
 find_package(Git QUIET)
 if(NOT Git_FOUND)

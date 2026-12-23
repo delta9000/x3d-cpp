@@ -58,6 +58,11 @@ void writeMetaAttributes(std::ostringstream &os, const runtime::Meta &meta) {
   if (*before != '{') os << "}\n";
 }
 
+// The optional note of an IMPORT or EXPORT statement (X3D 4.1).
+std::string descriptionClause(const std::string &description) {
+  return description.empty() ? std::string{} : " DESCRIPTION " + json::quote(description);
+}
+
 void requireVrml97Literal(X3DFieldType type, std::string_view text) {
   // Nonfinite numbers have no literal in the VRML97 grammar. The numeric
   // formatter spells them "inf" or "nan", including within tuples and lists.
@@ -222,14 +227,14 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
       vrml97_->diagnostics.statement("IMPORT " + i.inlineDEF + "." + i.importedDEF);
     else
       os << "IMPORT " << id(i.inlineDEF) << "." << id(i.importedDEF) << " AS "
-         << id(i.as.empty() ? i.importedDEF : i.as) << "\n";
+         << id(i.as.empty() ? i.importedDEF : i.as) << descriptionClause(i.description) << "\n";
   }
   for (const auto &e : doc.scene.exports) {
     if (vrml97_)
       vrml97_->diagnostics.statement("EXPORT " + e.localDEF);
     else
       os << "EXPORT " << id(e.localDEF) << " AS "
-         << id(e.as.empty() ? e.localDEF : e.as) << "\n";
+         << id(e.as.empty() ? e.localDEF : e.as) << descriptionClause(e.description) << "\n";
   }
   return std::move(os).str();
 }
@@ -539,7 +544,7 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
     os << "  IMPORT " << id(imp.inlineDEF) << "." << id(imp.importedDEF);
     if (!imp.as.empty())
       os << " AS " << id(imp.as);
-    os << "\n";
+    os << descriptionClause(imp.description) << "\n";
   }
   for (const auto &r : d.body.routes)
     bodyWriter.writeRoute(os, r, "  ");

@@ -477,7 +477,9 @@ X3D_C_API x3d_status x3d_session_render_audio(x3d_session *session, float *out,
 /* Ends the session's node handles, listeners and borrowed strings; objects the
  * caller owns stay valid. Works from any thread and on a failed session, and a
  * NULL session is a no-op. From one of the session's callbacks, or during another
- * thread's call, it is ERR_BUSY and the session lives on. */
+ * thread's call, it is ERR_BUSY and the session lives on. Scripts run their
+ * shutdown() here and can still reach the session's handlers; a session call from
+ * one of those is ERR_BUSY too. */
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
 /* Why the session failed: the status and x3d_last_error text of the tick,
  * extraction or audio render that failed first, which later calls answer with
@@ -2030,7 +2032,7 @@ typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_reques
 /* A Script host outside the library: Script programs run elsewhere (a
  * browser Worker, another process) and talk to the session over the X3DRC
  * script-host wire, one JSON-RPC 2.0 message per line in each direction
- * (docs/wiki/explanation/external-script-hosts.md). The library frames
+ * (docs/wiki/reference/script-host-wire.md). The library frames
  * messages and enforces every rule; these callbacks only start hosts and move
  * bytes. Each Script gets its own host. The callbacks run on the ticking
  * thread, inside the session call that runs the Script, and must not call the

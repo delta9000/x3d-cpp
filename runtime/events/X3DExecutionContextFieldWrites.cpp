@@ -42,6 +42,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <typeinfo>
 
 namespace x3d::runtime {
@@ -121,11 +122,15 @@ bool acceptsTransformSensorInput(const X3DNode &node, std::string_view field, co
          !dynamic_cast<const nodes::TransformSensor *>(&node) || isTransformSensorTarget(**target);
 }
 
+std::optional<core::X3DVersion> sourceVersionOf(const X3DExecutionContext &ctx, const Scene *scene,
+                                                const X3DNode &node) {
+  if (!scene) return std::nullopt;
+  if (scene->expandedInlineScenes.empty()) return scene->sourceVersion;
+  return inline_detail::containingScene(*scene, ctx.sceneNodeRef(&node)).sourceVersion;
+}
+
 bool hasX3D40Source(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node) {
-  if (!scene) return false;
-  if (scene->expandedInlineScenes.empty()) return scene->sourceVersion == core::X3DVersion{4, 0};
-  const auto owner = ctx.sceneNodeRef(&node);
-  return inline_detail::containingScene(*scene, owner).sourceVersion == core::X3DVersion{4, 0};
+  return sourceVersionOf(ctx, scene, node) == core::X3DVersion{4, 0};
 }
 
 bool acceptsHAnimJointArrayInput(const X3DExecutionContext &ctx, const Scene *scene,
@@ -354,6 +359,11 @@ bool interfaceAccepts(const X3DExecutionContext::ProtoInterfaceField &iface,
 }
 } // namespace
 
+bool X3DExecutionContext::declaresVersion(const X3DNode &node, core::X3DVersion version) const {
+  const auto declared = sourceVersionOf(*this, scene_, node);
+  return declared && !(*declared < version);
+}
+
 FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string &field, std::any value) {
   const auto iface = protoInterfaceField(node, field, false);
   if (!iface) return postPhysicalEvent(node, field, std::move(value));
@@ -364,6 +374,18 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   for (const FieldAddress &target : iface->targets)
     if (auto r = postPhysicalEvent(target.node, target.field, value); r != FieldWriteResult::Ok)
       result = r;
+  return result;
+}
+
+FieldWriteResult X3DExecutionContext::postEvent(const std::shared_ptr<X3DNode> &node,
+                                                const std::string &field, std::any value) {
+  auto &pending = cascade_.pending_;
+  auto queued = pending.size();
+  const auto result = postEvent(node.get(), field, std::move(value));
+  // The context owns the nodes of the scene until their events are dropped.
+  if (sceneNodes_.contains(node.get())) return result;
+  for (; queued < pending.size(); ++queued)
+    if (auto *boxed = std::get_if<EventCascade::Boxed>(&pending[queued].payload)) boxed->nodes = node;
   return result;
 }
 

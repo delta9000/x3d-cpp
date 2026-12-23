@@ -242,7 +242,8 @@ public:
     if (!active()) return;
     for (DirectWrite &w : writes)
       if (const auto alive = w.owner.lock(); alive || !w.owned)
-        (void)ctx_.postEvent(w.node, w.field, std::move(w.value));
+        (void)(alive ? ctx_.postEvent(alive, w.field, std::move(w.value))
+                     : ctx_.postEvent(w.node, w.field, std::move(w.value)));
   }
 
   /// Staged value of a canonical field name, for merging a partial write.

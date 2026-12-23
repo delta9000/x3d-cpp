@@ -1,0 +1,106 @@
+- id: V41-TIMESENSOR-REVERSE
+  nodes: [TimeSensor]
+  component: Time
+  clause: "ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor"
+  severity: minor
+  status: fixed
+  fields: [TimeSensor.reverse]
+  summary: "The 4.1 draft adds TimeSensor.reverse, which the 2026-12-20 UOM does not declare."
+  note: >-
+    A cited FIELD_ADDITIONS record (errata.py). The draft's text makes fraction_changed
+    1 - currentFraction; its pseudo-code sends 1.0 at a cycle's end with no regard to reverse.
+    The text is followed, so a reversed run ends at 0. Tests: timesensor_test.
+
+- id: V41-TIME-LOOP-START
+  nodes: [TimeSensor, AudioClip, MovieTexture]
+  interfaces: [X3DTimeDependentNode]
+  component: Time
+  clause: "ISO/IEC 19775-1 v4.1 CD 8.2.4"
+  severity: minor
+  status: fixed
+  fields: [TimeSensor.startTime, AudioClip.startTime, MovieTexture.startTime]
+  summary: "4.1 sets startTime to the activation time when a node is initialized and activated with loop TRUE; the runtime kept the authored startTime, so the first cycle began part way through."
+  note: >-
+    Applied to the first activation of a looping node whose startTime has passed, in a file that
+    declares 4.1 or later. 4.0 has no such rule, so earlier and undeclared versions keep the
+    authored startTime, and so does a start that comes due while the node waits. Tests:
+    timesensor_test.
+
+- id: V41-ENVSENSOR-UNBOUNDED
+  nodes: [ProximitySensor, GeoProximitySensor, VisibilitySensor, TransformSensor]
+  interfaces: [X3DEnvironmentalSensorNode]
+  component: EnvironmentalSensor
+  clause: "ISO/IEC 19775-1 v4.1 CD 22.3.1"
+  severity: minor
+  status: fixed
+  fields: [ProximitySensor.size, GeoProximitySensor.size, VisibilitySensor.size, TransformSensor.size]
+  summary: "4.1 makes a sensor size of -1 -1 -1 unbounded; the typed setter rejected it and the runtime treated it as empty."
+  note: >-
+    The draft calls -1 -1 -1 the default value in its text and gives 0 0 0 in every field table;
+    the default stays 0 0 0. Tests: view_dependent_proximity_sensor_test,
+    view_dependent_visibility_test, view_dependent_transform_sensor_test,
+    runtime_session_units_test.
+
+- id: V41-PARTICLE-KEY-FRACTIONS
+  nodes: [ParticleSystem]
+  component: ParticleSystems
+  clause: "40.4.5 (v4.0 and v4.1 CD)"
+  severity: minor
+  status: fixed
+  fields: [ParticleSystem.colorKey, ParticleSystem.texCoordKey]
+  summary: "4.0 keys the colour and texture coordinate ramps by the particle's age in seconds; 4.1 keys them by the fraction of particleLifetime."
+  note: "Fractions in a file that declares 4.1 or later, seconds otherwise. Tests: particles_test."
+
+- id: V41-IMPORT-EXPORT-DESCRIPTION
+  nodes: [Inline]
+  component: Networking
+  clause: "X3D 4.1 UOM 2026-12-20, IMPORT and EXPORT statements"
+  severity: minor
+  status: fixed
+  summary: "4.1 adds an optional description to IMPORT and EXPORT; readers dropped it."
+  note: "Kept by the XML, JSON and ClassicVRML readers and writers. Tests: encoding_interop_test, version_fit_test."
+
+- id: V41-HANIM-DRAFT-FIELDS
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSite]
+  component: HAnim
+  clause: "ISO/IEC 19775-1 v4.1 CD 26.3.2, 26.3.3, 26.3.7"
+  severity: minor
+  status: fixed
+  fields: [HAnimHumanoid.poses, HAnimJoint.minAngle, HAnimJoint.maxAngle, HAnimSite.meshVertexIndex, HAnimSite.purpose]
+  summary: "The 4.1 draft adds five HAnim fields that the 2026-12-20 UOM does not declare."
+  note: >-
+    Cited FIELD_ADDITIONS records. HAnimPoseSystem runs the nodes in poses as it does those in
+    children. The other four are typed and round-trip and the runtime does not act on them:
+    minAngle and maxAngle are informational in the draft, and meshVertexIndex and purpose
+    describe a site for authoring tools. Tests: hanim_pose_test.
+
+- id: V41-BOUNDARY-SURFACE-NORMALS
+  nodes: [BoundaryEnhancementVolumeStyle]
+  component: VolumeRendering
+  clause: "ISO/IEC 19775-1 v4.1 CD 41.4.2"
+  severity: minor
+  status: fixed
+  fields: [BoundaryEnhancementVolumeStyle.surfaceNormals]
+  summary: "The 4.1 draft adds surfaceNormals to BoundaryEnhancementVolumeStyle, which the 2026-12-20 UOM does not declare."
+  note: >-
+    A cited FIELD_ADDITIONS record, carried in the volume feed. The style's opacity equation has
+    no normal term, so the pixels do not change. Tests: volume_render_test.
+
+- id: V41-FOG-VISIBILITY-START
+  nodes: [Fog, LocalFog]
+  interfaces: [X3DFogObject]
+  component: EnvironmentalEffects
+  clause: "ISO/IEC 19775-1 v4.1 CD 24.4.2 Fog, 24.4.4 LocalFog, 17.2.2 lighting equations"
+  severity: minor
+  status: open
+  summary: "The 4.1 draft adds visibilityStart, the distance at which fog begins; it is not in the bindings, the fog descriptor, the C ABI or the renderers."
+  note: "The draft's fog equations do not use the field yet and carry an editors' note to adjust them, so the interpolation from visibilityStart to visibilityRange is not defined."
+
+- id: V41-PARTICLE-SCALE
+  nodes: [ParticleSystem]
+  component: ParticleSystems
+  clause: "ISO/IEC 19775-1 v4.1 CD 40.4.5 ParticleSystem"
+  severity: minor
+  status: open
+  summary: "The 4.1 draft adds scale and scaleKey, a size ramp over each particle's lifetime; they are not in the bindings, the particle feed, the C ABI or the renderers."
+  note: "The draft does not say how scale combines with particleSize, or how it applies to the third axis of QUAD, TRIANGLE, LINE and SPRITE particles."

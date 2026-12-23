@@ -218,3 +218,17 @@ TEST_CASE("an authored HAnimPose takes a TimeSensor fraction") {
   ctx.tick(1); // fraction 0.25
   CHECK(joint->getTranslation().y == doctest::Approx(1).epsilon(0.05));
 }
+
+TEST_CASE("a pose in HAnimHumanoid.poses drives the skeleton") {
+  Fixture f;
+  f.human->setPoses(MFNode{f.pose}); // listed in both fields: one transition
+  f.send("commencePose", std::any(SFBool{true}));
+  f.ctx.tick(1);
+  CHECK(f.root->getTranslation().y == doctest::Approx(2));
+  f.root->setTranslation({0, 0, 0});
+  f.human->setChildren(MFNode{}); // listed in poses alone
+  f.ctx.tick(2);
+  f.send("commencePose", std::any(SFBool{true}));
+  f.ctx.tick(3);
+  CHECK(f.root->getTranslation().y == doctest::Approx(2));
+}
