@@ -3,7 +3,6 @@
 #define X3D_CLI_DETAIL_HPP
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace x3d::runtime {
@@ -37,13 +36,14 @@ OutFmt fmtFromFlag(const std::string &f);
 
 runtime::importer::BackendRegistry importBackends();
 runtime::X3DDocument parseInput(const std::string &path);
+/// parseInput() with a command's error text: names the path, and says when
+/// there is no such file or it is a directory.
+runtime::X3DDocument loadInput(const std::string &path);
 std::string validateJson(const std::string &path);
 
 void writeOutput(const std::string &out, const std::string &content);
-std::string printable(std::string_view s);
 bool flushStdout();
 bool stdoutIsTerminal();
-void surfaceWarnings(const runtime::X3DDocument &doc);
 std::string escapeString(const std::string &s);
 
 } // namespace detail

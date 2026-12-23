@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile='Immersive' version='4.0'>
+  <Scene>
+    <Viewpoint position='0 5 20'/>
+    <Transform DEF='Tower'/>
+    <Transform translation='0 -3 0'><Shape><Text DEF='Label' string='"boxes: 0"'/></Shape></Transform>
+    <TimeSensor DEF='Clock' cycleInterval='1' loop='true'/>
+    <Script DEF='Builder' url='"BoxTower.class"' directOutput='true'>
+      <field name='grow' type='SFTime' accessType='inputOnly'/>
+      <field name='limit' type='SFInt32' accessType='initializeOnly' value='3'/>
+      <field name='tower' type='SFNode' accessType='initializeOnly'>
+        <Transform USE='Tower'/>
+      </field>
+      <field name='label' type='MFString' accessType='outputOnly'/>
+    </Script>
+    <ROUTE fromNode='Clock' fromField='cycleTime' toNode='Builder' toField='grow'/>
+    <ROUTE fromNode='Builder' fromField='label' toNode='Label' toField='string'/>
+  </Scene>
+</X3D>
