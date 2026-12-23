@@ -90,7 +90,7 @@ set_tests_properties(x3d_cpuraster_inline_glb PROPERTIES
     PASS_REGULAR_EXPRESSION "render_items=1 .*textured=1")
 add_test(NAME x3d_cpuraster_inline_missing COMMAND x3d_cpu_raster --headless "${_x3d_inline_glb}")
 set_tests_properties(x3d_cpuraster_inline_missing PROPERTIES
-    PASS_REGULAR_EXPRESSION "Inline 'Missing' not loaded: missing.glb")
+    PASS_REGULAR_EXPRESSION "Inline 'Missing' not loaded: could not load 'missing.glb'")
 
 # Bundled scenes whose images lie in subdirectories, some beside an Inline.
 foreach(scene IN ITEMS skybox_pbr lion_head_garden)
