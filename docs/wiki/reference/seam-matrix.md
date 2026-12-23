@@ -20,12 +20,13 @@ cover their fixtures, not every X3D obligation. Conformance status belongs in
 | External geometry | C++ request callback and versioned [C handler](c-api/render-feed.md#external-geometry) | Binary STL in ext, host-decoded packed geometry | `x3d_ext_external_geometry_e2e`, `x3d_c_api_doctest_c_api_feed_external` (ext preset) |
 | PhysicsBackend | Experimental | Optional Jolt | `x3d_physics_jolt`, `x3d_physics_system`, `x3d_physics_session` |
 | AudioBackend | Stable abstract backend contract | BuiltinDsp | `x3d_sound_system`, `x3d_sound_immersive_classic` and focused DSP tests |
+| AudioDecoder | Stable callback | Reference WAV decoder; optional MP3 through the system libmpg123 | `x3d_sound_immersive_wav_decoder`, `x3d_mpg123_tests` |
 | FontMetrics | Stable callback | Monospace stub; optional stb_truetype metrics and atlas | `x3d_text_tests`, `x3d_text_atlas_tests` |
-| TextureResolver | Stable callback | Optional stb_image and Wuffs | `x3d_texture_tests` |
+| TextureResolver | Stable callback | Optional stb_image, Wuffs and KTX2 (Basis Universal) | `x3d_texture_tests` |
 | GeoProjection | Frozen mathematical interface; context-owned | Built-in ellipsoid conversion; optional PROJ | `x3d_geometry_scene` (`geo_projection_test.cpp`), `x3d_proj_geo_swap` |
 | MovieDecoder | Stable callback | Optional pl_mpeg MPEG-1 | `x3d_movie_tests` |
 | ImportSource | Experimental abstract backend; registry by priority | Built-in cgltf glTF, BVH and splat captures; optional Assimp and tinyusdz USD | `x3d_import` (glTF round-trip oracle and BVH playback), `x3d_import_assimp` (agreement with glTF on `twobox.glb`, round trips), `x3d_import_usd` |
-| RenderDelta | Experimental in-process feed | CPU, OpenGL, SVG, and native-host examples | `x3d_native_host_contract` and example suites |
+| RenderDelta | Experimental in-process feed | CPU, OpenGL, SVG and native-host examples in C++; browser WebGPU and native wgpu hosts through the C API | `x3d_native_host_contract` and example suites |
 
 ## ScriptEngine
 

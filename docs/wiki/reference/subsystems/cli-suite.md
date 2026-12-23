@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -74,6 +74,8 @@ to write to stdout.
 | VRML97 | `.wrl` | `-f vrml97` |
 | X3D JSON | `.json` | `-f json` |
 
+`--precision N` rounds floating-point fields to N significant digits (1 to 17).
+
 VRML97 down-conversion warnings go to stderr and permit output. The
 [codec writer reference](codecs-writers.md#vrml97-down-conversion) lists
 the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.md)
@@ -89,24 +91,13 @@ remain visible.
 ## Validation
 
 `x3d validate` prints the report of [`sdk::validate`](validation.md) and exits
-0 when it finds nothing and 3 otherwise. Its diagnostic categories:
+0 when it finds nothing and 3 otherwise. The categories and severities are on
+[Validation](validation.md#diagnostics). The command adds these:
 
 | Category | Severity | Source |
 |---|---|---|
-| `value` | warning | A malformed authored value the lenient reader coerced: an unparsable number, the wrong SF tuple arity, or a trailing partial MF tuple (`checkValueSyntax`). |
-| `route` | error | A ROUTE whose endpoint DEF does not exist (IMPORTed names exempt), or that the runtime bridge rejects for an unknown field, access type or field-type mismatch (`checkRoutes`). |
-| `range` | warning | An out-of-range value (`collectRangeWarnings`). |
-| `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected parents are errors. In X3D 3.x, these checks apply to humanoids that explicitly select HAnim 2.x. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
-| `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
-| `field` | warning | A field name the node type does not have; every reader discards its value. |
-| `syntax` | warning or error | A warning for a ClassicVRML/VRML97 recovery: a stray token or `}`, a missing `}`, a skipped value, or an assumed VRML97 header. An error for a Script program (`sourceCode` or an inline `ecmascript:` url entry) that does not compile in the linked engine (`ScriptEngine::syntaxError`); fetched Script files are not checked. |
-| `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile and its `<component>` statements. |
-| `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |
-| `version` | error | An authored node type, field or ROUTE/IS endpoint newer than the declared X3D version, e.g. `EnvironmentLight` in a 4.0 file, or a ROUTE from `ImageTexture.width` (`collectVersionWarnings`, ADR-0077). |
-| `dup-meta`, `unused-proto` | warning | Checks shared with the X3DJSAIL differential gate. |
-| `ifs-coord-index`, `ils-coord-index` | error | An IndexedFaceSet or IndexedLineSet with a Coordinate node but an empty `coordIndex`; shared with the X3DJSAIL differential gate. |
-| `def` | warning | A DEF name that is not an XML Name (`isValidDefName`). |
-| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked. |
+| `syntax` | error | A Script program (`sourceCode` or an inline `ecmascript:` url entry) that does not compile in the linked engine; fetched Script files are not checked |
+| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked |
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile that covers the scene, and `version fit` (JSON `versionFit`): the lowest X3D version whose
 nodes and fields cover the scene (`requiredVersion`).

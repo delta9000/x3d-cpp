@@ -2,7 +2,7 @@
 title: ROUTEs
 summary: Route model, field addressing, and route resolution over effective fields including dynamic Script fields.
 tags: [subsystem, routes, field-addressing, dynamic-fields]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -116,7 +116,7 @@ std::optional<FieldInfo> findEffectiveField(const X3DNode &node, const DynamicFi
 
 - EventGraph → X3DEventCascade — after `buildRoutes` populates the `EventGraph` inside `X3DExecutionContext`, the event cascade consults `EventGraph::sinks()` on each tick to propagate field changes across edges. The cascade holds the graph by reference; nodes are never owned.
 
-- SaiContext → EventGraph (dynamic ROUTE operations) — `SaiContext::addRoute` and `SaiContext::deleteRoute` call `ctx_.addRoute` / `ctx_.removeRoute` directly on the live graph (ISO/IEC 19775-1 §4.3.7, guarded by `directOutput==TRUE`). `addRoute` checks physical node fields, `set_`/`_changed` aliases, event direction, and matching types. It does not resolve nominal PROTO interfaces or their `IS` targets as the document-ROUTE bridge does. `X3DEventGraph::addRoute` itself stays unvalidated.
+- SaiContext → EventGraph (dynamic ROUTE operations) — `SaiContext::addRoute` and `SaiContext::deleteRoute` call `ctx_.addRoute` / `ctx_.removeRoute` directly on the live graph (ISO/IEC 19775-1 §4.3.7, guarded by `directOutput==TRUE`). `addRoute` checks physical node fields, `set_`/`_changed` aliases, event direction, and matching types. It does not resolve nominal PROTO interfaces or their `IS` targets as the document-ROUTE bridge does. `EventGraph::addRoute` itself does not validate.
 
 ### Validation rules enforced by buildRoutes
 

@@ -278,25 +278,40 @@ export class X3DBrowser extends EventTarget {
     }
   }
 
-  /** Fetch and load a world. Resolves when the session is running. */
+  /** Fetch and load a world. Resolves when the session is running. A
+   *  `#Viewpoint` fragment names the DEF of the initial viewpoint (§23.3.1);
+   *  without a match the world's first viewpoint stays bound. */
   async loadURL(url, init) {
     const res = await fetch(url, init);
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
     const absolute = new URL(url, document.baseURI).href;
-    return this.loadString(await res.text(), absolute.slice(0, absolute.lastIndexOf('/') + 1), absolute);
+    const file = absolute.replace(/[?#].*$/, '');
+    return this.loadString(await res.text(), file.slice(0, file.lastIndexOf('/') + 1), absolute);
   }
 
   /** Load a world from text (XML, ClassicVRML or JSON encoding). Inline,
    *  EXTERNPROTO and Script urls are fetched relative to `baseURL`; resolves
    *  once the document's EXTERNPROTO declarations have arrived. Inlines load
    *  on the tick their bytes arrive. `worldURL` is what Scripts see as
-   *  Browser.getWorldURL(). */
+   *  Browser.getWorldURL(); its `#Viewpoint` fragment picks the initial view. */
   async loadString(text, baseURL = '', worldURL = '') {
     this.unload();
     this._freeResources();
     this._startSession(await this._loadDocument(text, baseURL), worldURL);
+    this._bindFragment(worldURL);
     this._loaded(baseURL, worldURL);
     return this;
+  }
+
+  // §23.3.1: "world.x3d#Name" opens at the viewpoint with DEF Name. The bind
+  // reaches the first tick, so the view starts there without a transition.
+  _bindFragment(worldURL) {
+    const at = worldURL.indexOf('#');
+    if (at < 0) return;
+    let name = worldURL.slice(at + 1);
+    try { name = decodeURIComponent(name); } catch { /* not percent-encoded */ }
+    const target = name && this.node(name);
+    if (target && /^(Geo|Ortho)?Viewpoint$/.test(target.typeName)) target.post('set_bind', true);
   }
 
   /** Run a session on a document handle (an x3d_doc*, consumed even on failure), such as

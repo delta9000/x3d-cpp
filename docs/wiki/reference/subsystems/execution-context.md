@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -159,7 +159,7 @@ and the process-wide diagnostics are in
 | File | Role |
 |---|---|
 | `runtime/events/X3DExecutionContext.hpp` | Primary type: owns route graph, cascade, System list, post-cascade hooks, and all scene-level subsystem instances; exposes `tick()`, `buildSceneGraph`, `buildFrom`, `postEvent`, `writeField`, and pull surfaces |
-| `runtime/events/X3DSceneBridge.hpp` | Free functions that bridge a parsed `Scene`'s DEF-named ROUTEs onto a context (`buildRoutes`), and convenience attach helpers for view-dependent, interpolator, event-utility, and key-device Systems. Declarations only: the definitions are compiled once in `X3DSceneBridge.cpp` (part of `x3d_cpp_runtime`), so including the bridge no longer pulls in every system header. Include a system's own header to use the object an `attach*` helper returns. |
+| `runtime/events/X3DSceneBridge.hpp` | Free functions that bridge a parsed `Scene`'s DEF-named ROUTEs onto a context (`buildRoutes`), and convenience attach helpers for view-dependent, interpolator, event-utility, and key-device Systems. Declarations only: the definitions are compiled once in `X3DSceneBridge.cpp` (part of `x3d_cpp_runtime`), so including the bridge does not pull in every system header. Include a system's own header to use the object an `attach*` helper returns. |
 | `runtime/scene/CallbackLifetime.hpp` | Shared callback revocation state and serial in-flight teardown checks |
 | `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)`, `update(now, ctx)`, `beginTick(now, ctx)` and `endTick(now, ctx)` |
 

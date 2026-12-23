@@ -222,7 +222,7 @@ lets the GPU clip directional casters.
 Small edits stay incremental. Each mesh upload carries a fingerprint of its
 packed vertices and indices, taken once when it is read. The cache groups
 instance runs by fingerprint and compares the full data only on a hit, so a
-changing Text label or morphing face no longer rehashes every mesh. A
+changing Text label or morphing face rehashes only its own mesh. A
 skin pose update reruns the placement's skin compute pass into its own vertex
 buffer and uploads only the pose; the placement, its bindings and the cache
 stay as they are. A skinned mesh is never shared with an instance run. A
@@ -383,7 +383,7 @@ The gate also compares off-axis renders with the CPU using
 `examples/web/webgpu/off_axis.py`. The comparison writes JSON and scene images under `build-wgpu/pixels/`.
 `X3D_WGPU_OUT` overrides that directory.
 
-The 23 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
+The 25 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
 The report counts mismatches against each model’s predicted colours with
 the spec oracle’s 1.02-step tolerance. It separately counts exact RGB
 differences against `x3d_cpu_raster` at the checked pixels and across the
@@ -463,8 +463,8 @@ fails the task even if another scene improves.
 ### Model results
 
 On 2026-12-12 the Release build ran on Mesa 26.3.1 lavapipe with llvmpipe
-and LLVM 23.1.5. Each sample setting covered 4,600 images, 200 per model.
-All 23 models matched the CPU at every one of the 192,891 checked pixels
+and LLVM 23.1.5. Each sample setting covered 4,600 images, 200 per model, of
+the 23 models in the gate then. All of them matched the CPU at every one of the 192,891 checked pixels
 at both settings. The complete images contain 18,841,600 pixels per setting.
 Of those, 48 differed across 35 images at 1× and 59 across 45 images at 4×.
 All these differences are outside the model checks. `ProjectedIntensity` was

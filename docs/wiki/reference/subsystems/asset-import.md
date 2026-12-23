@@ -32,9 +32,9 @@ trips in both directions.
 
 | Backend | Formats | Library | Build option | Priority |
 |---|---|---|---|---|
-| `gltf` (cgltf) | `.gltf`, `.glb` | `x3d_cpp::import` (installed) | always built | 100 |
-| `bvh` | `.bvh` | `x3d_cpp::import` (installed) | always built | 100 |
-| `splats` | `.spz`, and `.ply` whose header declares [Gaussian splats](extract-splats.md#capture-files) | `x3d_cpp::import` (installed) | always built | 100; 110 for `.ply` |
+| `gltf` (cgltf) | `.gltf`, `.glb` | `x3d_cpp::import` | always built | 100 |
+| `bvh` | `.bvh` | `x3d_cpp::import` | always built | 100 |
+| `splats` | `.spz`, and `.ply` whose header declares [Gaussian splats](extract-splats.md#capture-files) | `x3d_cpp::import` | always built | 100; 110 for `.ply` |
 | `assimp` | every extension the system Assimp lists (OBJ, FBX, Collada, PLY, STL, 3DS, ...) except X3D, VRML and `.xml`, which belong to the parser (`x3d convert`) | `x3d_import_assimp` (source tree) | `X3D_CPP_BUILD_ASSIMP` (needs a system Assimp) | 50; 10 for glTF |
 | `usd` (tinyusdz) | `.usd`, `.usda`, `.usdc`, `.usdz` | `x3d_import_usd` (source tree) | `X3D_CPP_BUILD_USD` (fetches tinyusdz, applies `runtime/import/usd/tinyusdz.patch`) | 100 |
 
@@ -126,7 +126,7 @@ view that runs past its buffer, an accessor whose offsets or view stride are
 not multiples of its component size (§3.6.2.4), an unaligned GLB chunk, and an
 accessor without a buffer view (zeros plus sparse values) whose components
 exceed the file's buffer bytes (or decoded splats) or 64 Ki, whichever is larger. It warns for
-every used extension it leaves unread (Draco, WebP, material variants,
+every used extension it leaves unread (WebP, material variants,
 `KHR_materials_specular`, `sheen`,
 `volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
 factor is read), and for files with several scenes. Assimp warns for
