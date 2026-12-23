@@ -2,7 +2,7 @@
 title: Interpolators
 summary: Linear and spline interpolator systems for animating field values driven by TimeSensor fractions.
 tags: [subsystem, interpolators, animation, spline, linear]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - system-time.md
@@ -115,6 +115,8 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 ### Spec-conformance annotations
 
 - Empty keys (§19.3.1): an interpolator with an empty `key` field must emit no `value_changed` event. All systems carry a live empty-key guard (`if (interp->getKey().empty()) return;`) checked at event time, so a later non-empty `key` re-enables emission without re-attaching.
+- Exact keys (§19.2.2): a fraction equal to `key[i]` sends `keyValue[i]` itself, not the end of a blend that rounding can move.
+- Too few keyValues: the lengths must match, and validation reports a mismatch. At run time a node without any keyValue sends nothing, and neither does a multi-value interpolator with fewer values than keys. The others use the pairs that exist and hold the last value.
 - Initial readback (§19.3.1): before a `set_fraction` input, output readback is the first authored keyValue (or first multi-value row). Linear, spline, and Squad attachment initialize that stored readback directly and emit no ROUTE event.
 
 - `SplineInterpolatorSystem`, `SquadOrientationInterpolatorSystem`, and `EaseInEaseOutSystem` handle spline, Squad, and fraction-easing nodes (§19.2.4, §19.4.10–13).
