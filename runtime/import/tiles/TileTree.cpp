@@ -484,8 +484,12 @@ struct TreeReader {
       t.transform = product(parent,m);
     }
     auto bound = [&](const Value &b) { return volume(b,relative(t.transform,origin),origin); };
+    auto shared = [&](const Value &b) {
+      metadataBudget.charge(sizeof(Bound));
+      return std::make_shared<const Bound>(bound(b));
+    };
     t.bound = bound(field(v,"boundingVolume"));
-    if (auto *request = v.member("viewerRequestVolume")) t.requestVolume = bound(*request);
+    if (auto *request = v.member("viewerRequestVolume")) t.requestVolume = shared(*request);
     const auto *authoredError = v.member("geometricError");
     const double error = authoredError ? numeric(*authoredError) : inheritedError;
     t.error = error * scaleOf(t.transform);
@@ -516,7 +520,7 @@ struct TreeReader {
       source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget,schema.get(),index);
       // A bound that holds only extensions leaves the tile's own in charge.
       if (auto *b = c.member("boundingVolume"); b && (b->member("box") || b->member("region") || b->member("sphere")))
-        source.bound = bound(*b);
+        source.bound = shared(*b);
       t.sources.push_back(std::move(source));
     };
     auto *single = v.member("content");

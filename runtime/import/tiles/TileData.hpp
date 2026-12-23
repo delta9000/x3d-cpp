@@ -73,8 +73,9 @@ struct Resident;
 struct Source {
   std::string uri;
   std::optional<std::size_t> group;
-  std::optional<Bound> bound;
+  std::shared_ptr<const Bound> bound; // rarely present, and a large record
   std::shared_ptr<Resident> resident;
+  bool listed = false; // in the controller's list of sources with a resident
   std::shared_ptr<nodes::MetadataSet> groupMetadata, metadata;
 };
 struct Implicit {
@@ -93,7 +94,7 @@ struct Address {
 struct Tile {
   Matrix transform = identity; // tile to ECEF
   Bound bound;
-  std::optional<Bound> requestVolume;
+  std::shared_ptr<const Bound> requestVolume; // as in Source
   double error = 0;
   bool add = false;
   std::vector<Source> sources;

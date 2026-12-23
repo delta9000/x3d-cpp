@@ -16,6 +16,7 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
 
 namespace x3d::tiles {
 
@@ -206,6 +207,7 @@ struct Tileset::Impl {
   std::shared_ptr<const detail::Document> document;
   detail::Usage usage; // outlives residents in root
   detail::Tile root;
+  std::vector<detail::Source *> loaded; // every source with a resident, in root, oldest first
   std::size_t generation = 0, requestSerial = 0;
   bool ticking = false;
   bool loading = false; // the last tick left requests or conversions unfinished
@@ -439,8 +441,14 @@ struct Tileset::Impl {
     bool retry = false; // content that failed for lack of room now has it
     std::size_t promised = 0; // free bytes that earlier retries of this pass want
 
-    bool visit(detail::Tile &tile, std::size_t depth, const std::shared_ptr<const detail::Document> &document) {
-      bool seen = false, refine = tile.sources.empty();
+    // replaced: the branch stands in for the content of a refined REPLACE tile.
+    bool visit(detail::Tile &tile, std::size_t depth, const std::shared_ptr<const detail::Document> &document,
+               bool replaced = false) {
+      // A tile without content refines by its error like any other, which culls
+      // distant branches. It always refines if the branch would lose content
+      // that it replaces, or if it has no error to go by.
+      const bool empty = tile.sources.empty();
+      bool seen = false, refine = empty && (replaced || tile.error==0);
       for (const auto &v : views) {
         if (!visible(tile.bound,v) || (tile.requestVolume && tile.requestVolume->distance(v.eye)>0)) continue;
         seen = true;
@@ -468,7 +476,7 @@ struct Tileset::Impl {
       bool covered = true;
       if (refine && !tile.children.empty()) {
         for (auto &child : tile.children) {
-          if (!visit(child,depth+1,document)) covered = false;
+          if (!visit(child,depth+1,document,empty ? replaced : !tile.add)) covered = false;
         }
         if (covered && !tile.add) return true;
       }
@@ -477,6 +485,8 @@ struct Tileset::Impl {
       for (auto &src : tile.sources) {
         if (src.bound && std::ranges::none_of(views,[&](auto &v){return visible(*src.bound,v);})) continue;
         if (!src.resident) {
+          if (!src.listed) impl.loaded.push_back(&src);
+          src.listed = true;
           src.resident = std::make_shared<detail::Resident>(impl.usage);
         }
         auto &r = *src.resident;
@@ -499,7 +509,7 @@ struct Tileset::Impl {
           result.pending = true;
           if (collect) requests.push_back({&src,&tile,depth,document});
         } else if (r.external) {
-          if (!visit(*r.external,depth+(tile.implicit || tile.schemaManifest ? 0 : 1),r.document)) own = false;
+          if (!visit(*r.external,depth+(tile.implicit || tile.schemaManifest ? 0 : 1),r.document,replaced)) own = false;
         } else {
           result.contents.insert(result.contents.end(),r.decoded.begin(),r.decoded.end());
         }
@@ -538,45 +548,45 @@ struct Tileset::Impl {
     }
   };
 
-  // Fetched content outside the selection, kept in case the view returns.
+  // Fetched content outside the selection, kept in case the view returns. The
+  // position is the one in loaded.
   struct Idle {
-    detail::Source *source;
-    std::size_t depth;
+    std::size_t position, visit, charge;
   };
 
-  // Drops unselected requests, or everything unselected without keep.
-  void prune(detail::Tile &t, bool keep, std::vector<Idle> &idle, std::size_t depth = 0) {
-    for (auto &s : t.sources) {
-      if (!s.resident) continue;
-      if (s.resident->visit!=generation) {
-        // Fetched content waiting for its conversion stays as well.
-        const auto &r = *s.resident;
-        if (!keep || !(r.ready || (!r.bytes.empty() && !r.outstanding))) {
-          s.resident.reset();
-          continue;
-        }
-        idle.push_back({&s,depth});
-      }
-      if (s.resident->external) prune(*s.resident->external,keep,idle,depth+1);
+  void release(std::size_t position) {
+    auto *source = std::exchange(loaded[position],nullptr);
+    source->listed = false;
+    source->resident.reset(); // the sources of a hierarchy go with it
+  }
+
+  // Drops unselected requests, or everything unselected without keep, and
+  // returns the idle content. Backwards: a hierarchy is listed before the
+  // sources inside it, and was selected whenever one of them was.
+  std::vector<Idle> prune(bool keep) {
+    std::erase(loaded,nullptr);
+    std::vector<Idle> idle;
+    for (std::size_t i = loaded.size(); i-->0;) {
+      const auto *r = loaded[i]->resident.get();
+      if (r && r->visit==generation) continue;
+      // Fetched content waiting for its conversion stays as well.
+      if (r && keep && (r->ready || (!r->bytes.empty() && !r->outstanding))) idle.push_back({i,r->visit,r->charge});
+      else release(i);
     }
-    for (auto &child : t.children) prune(child,keep,idle,depth);
+    return idle;
   }
 
   // Releases idle content, least recently selected first, until at most
-  // maximum bytes of it remain. A hierarchy was selected whenever content in it
-  // was, and goes after that content.
-  static void trim(std::vector<Idle> &idle, std::size_t maximum) {
+  // maximum bytes of it remain.
+  void trim(std::vector<Idle> &idle, std::size_t maximum) {
     std::size_t bytes = 0;
-    for (const auto &i : idle) bytes += i.source->resident->charge;
+    for (const auto &i : idle) bytes += i.charge;
     if (bytes<=maximum) return;
-    std::ranges::sort(idle,[](const Idle &a,const Idle &b) {
-      const auto x = a.source->resident->visit, y = b.source->resident->visit;
-      return x!=y ? x<y : a.depth>b.depth;
-    });
+    std::ranges::stable_sort(idle,{},&Idle::visit);
     for (const auto &i : idle) {
       if (bytes<=maximum) break;
-      bytes -= i.source->resident->charge;
-      i.source->resident.reset();
+      bytes -= i.charge;
+      release(i.position);
     }
   }
 
@@ -599,8 +609,7 @@ struct Tileset::Impl {
     Traversal plan{*this,views,threshold,{},{},true};
     plan.visit(root,0,document);
     plan.result = {};
-    std::vector<Idle> idle;
-    prune(root,!views.empty(),idle);
+    auto idle = prune(!views.empty());
     // Oldest last poll first. Pending siblings cannot monopolise a one-request budget.
     std::stable_sort(plan.requests.begin(),plan.requests.end(),[](const Work &a,const Work &b) {
       if (a.source->resident->lastRequest!=b.source->resident->lastRequest)
@@ -629,7 +638,8 @@ struct Tileset::Impl {
         }
         if (dynamic_cast<const detail::BudgetExceeded *>(&e) && !idle.empty()) {
           // Content in view comes before idle content. Load it again without that.
-          for (; !idle.empty(); idle.pop_back()) idle.back().source->resident.reset();
+          trim(idle,0);
+          idle.clear();
           w.source->resident.reset();
           continue;
         }
@@ -657,8 +667,7 @@ struct Tileset::Impl {
     display.visit(root,0,document);
     loading = display.result.pending;
     if (display.retry) display.result.pending = true; // the next tick loads it
-    idle.clear();
-    prune(root,!views.empty(),idle);
+    idle = prune(!views.empty());
     trim(idle,limits.residentBytes/4);
     return std::move(display.result);
   }

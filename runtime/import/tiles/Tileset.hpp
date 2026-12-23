@@ -26,7 +26,7 @@ struct Limits {
   std::size_t jsonBytes = 16u << 20;
   std::size_t contentBytes = 64u << 20;
   std::size_t residentBytes = 256u << 20;
-  std::size_t tiles = 262144;
+  std::size_t tiles = 1u << 20; // residentBytes usually ends first
   std::size_t depth = 48;
   std::size_t children = 1024;
   std::size_t instances = 100000;

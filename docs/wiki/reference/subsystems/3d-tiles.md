@@ -83,7 +83,7 @@ An Inline resolver signals asynchronous model loading by throwing `InlinePending
 
 ## Selection and limits
 
-Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. When the view moves away from a REPLACE tile whose own content is not loaded, its loaded descendants stay selected until it is. Contentless tiles delegate to their children.
+Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. When the view moves away from a REPLACE tile whose own content is not loaded, its loaded descendants stay selected until it is. A tile without content refines by its error too, so a distant branch of a large tileset is not loaded. It refines whatever its error when that error is 0, or when it stands in for the content of a refined REPLACE tile.
 
 Projected error uses the shortest distance in metres from the eye to the tile volume. Distance is zero inside or on the boundary. A viewer request volume admits an eye at zero distance. The controller tests each clip plane against the farthest point of the volume along the plane normal.
 
@@ -100,7 +100,7 @@ The maximum stretch of the cumulative tile transform scales geometric error. Thi
 | JSON document or table | 16 MiB |
 | Encoded tile content | 64 MiB |
 | Resident content budget | 256 MiB |
-| Expanded tiles across documents | 262,144 |
+| Expanded tiles across documents | 1,048,576 |
 | Tile nesting | 48, with a hard ceiling of 64 |
 | Children, contents or direct composite members | 1,024 |
 | Points per container, including composite members | 2,000,000 |

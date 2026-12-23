@@ -498,6 +498,24 @@ TEST_CASE("tiles: content that left the view is kept, and yields to content in v
   }
 }
 
+TEST_CASE("tiles: a tile without content refines by its error unless it replaces content") {
+  auto assets=[](const std::string &,AssetKind){return AssetResult::makeReady(cloud());};
+  View v;
+  v.eye={0,0,102};
+  v.verticalFov=std::numbers::pi/2;
+  v.heightPixels=1000; // 4 m of error at 100 m is 20 pixels
+  const auto group=tile("",4,",\"children\":["+tile("leaf")+"]");
+  Tileset plain(document(group),"set",assets,{});
+  CHECK(settle(plain,v,21).contents.empty());
+  CHECK(urls(settle(plain,v,19))==std::vector<std::string>{"leaf"});
+  const auto under=[&](std::string refine) {
+    Tileset set(document(tile("parent",99,",\"refine\":\""+refine+"\",\"children\":["+group+"]")),"set",assets,{});
+    return urls(settle(set,v,21));
+  };
+  CHECK(under("ADD")==std::vector<std::string>{"parent"});
+  CHECK(under("REPLACE")==std::vector<std::string>{"leaf"});
+}
+
 TEST_CASE("tiles: moving away shows loaded children until the REPLACE parent arrives") {
   bool parent=false;
   auto root=document(tile("parent",4,",\"children\":["+tile("c")+","+tile("d")+"]"));

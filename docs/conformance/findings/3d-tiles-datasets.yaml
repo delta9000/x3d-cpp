@@ -22,6 +22,14 @@
   summary: "Per-vertex feature IDs counted as metadata values, so a model with more than 1,048,576 vertices was dropped, and national tilesets passed the default JSON and tile limits."
   note: "Test in tiles_test.cpp: feature IDs leave the metadata value budget to properties."
 
+- id: TILES-EMPTY-TILE-ERROR
+  nodes: [LOD, Inline]
+  clause: "OGC 22-025r4, geometric error and refinement"
+  severity: major
+  status: fixed
+  summary: "A tile without content always refined, so a tileset with content in its leaves alone loaded every leaf in the view volume whatever the error threshold."
+  note: "Seen on the swisstopo buildings. Test in tiles_test.cpp: a tile without content refines by its error unless it replaces content."
+
 - id: TILES-REFUSED-DATASETS
   nodes: [LOD, Inline]
   clause: "OGC 22-025r4, implicit tiling, bounding volumes"
