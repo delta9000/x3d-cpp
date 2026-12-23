@@ -26,6 +26,8 @@
 #include <any>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -34,6 +36,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -73,9 +76,28 @@ struct ScenarioError : std::runtime_error {
   throw ScenarioError("error: scenario line " + std::to_string(line) + ": " + what);
 }
 
+// The number at the start of the next word; what follows it in the word stays
+// to be read. `>> double` differs: libc++ takes all of "2x" and then fails.
+void readNumber(std::istringstream &in, double &out) {
+  std::string word;
+  if (!(in >> word)) return;
+  const std::string digits = word.substr(0, word.find_first_not_of("0123456789+-.eE"));
+  char *end = nullptr;
+  out = std::strtod(digits.c_str(), &end);
+  const auto used = static_cast<std::size_t>(end - digits.c_str());
+  if (used == 0) {
+    in.setstate(std::ios::failbit);
+  } else if (used != word.size()) {
+    in.clear();
+    in.seekg(-static_cast<std::streamoff>(word.size() - used), std::ios::cur);
+  }
+}
+
 Scenario readScenario(const std::string &path) {
   std::ifstream in(path);
-  if (!in) throw ScenarioError("error: cannot read scenario: " + path);
+  // Where a directory opens as a file, only some libraries report the read.
+  if (std::error_code ec; !in || std::filesystem::is_directory(path, ec))
+    throw ScenarioError("error: cannot read scenario: " + path);
   Scenario sc;
   std::string text;
   for (int line = 1; std::getline(in, text); ++line) {
@@ -84,7 +106,7 @@ Scenario readScenario(const std::string &path) {
     if (!(ls >> verb) || verb[0] == '#') continue;
     try {
       if (verb == "fps") {
-        ls >> sc.fps;
+        readNumber(ls, sc.fps);
         // 1/fps must be finite too: a subnormal fps makes every tick time inf.
         if (!ls || !(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
           scenarioError(line, "fps must be a finite number > 0");
@@ -92,7 +114,7 @@ Scenario readScenario(const std::string &path) {
         ls >> sc.ticks;
         if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
       } else if (verb == "t0") {
-        ls >> sc.t0;
+        readNumber(ls, sc.t0);
         if (!ls || !std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
       } else if (verb == "frozen") {
         sc.frozen = true;
@@ -119,7 +141,7 @@ Scenario readScenario(const std::string &path) {
       } else if (verb == "at") {
         Action a;
         a.line = line;
-        ls >> a.t;
+        readNumber(ls, a.t);
         if (!ls || !std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
         std::string word;
         while (ls >> word) {

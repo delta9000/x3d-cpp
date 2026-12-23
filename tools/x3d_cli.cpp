@@ -71,8 +71,9 @@ struct Utf8Console {
 int main(int argc, char **argv) {
 #ifdef _WIN32
     // Reports and converted scenes are byte-identical on every platform: no
-    // CRLF translation on stdout.
+    // CRLF translation on stdout or stderr.
     _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
     const Utf8Console console;
 #endif
     if (argc < 2) {
