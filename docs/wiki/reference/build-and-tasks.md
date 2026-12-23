@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-21
+updated: 2026-12-23
 related: []
 ---
 
@@ -171,12 +171,17 @@ uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds th
 | `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding |
 | `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
 | `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH importers |
+| `x3d_draco_fuzz` | `runtime/import/tests/draco_fuzz.cpp` | a Draco payload in a glTF envelope |
+| `x3d_media_fuzz` | `runtime/io/tests/media_fuzz.cpp` | fonts and MPEG-1 movies |
+| `x3d_tiles_fuzz` | `runtime/import/tiles/tests/tiles_fuzz.cpp` | 3D Tiles manifests, subtrees and legacy containers |
+| `x3d_tileset_fuzz` | `runtime/import/tiles/tests/tileset_fuzz.cpp` | a script byte string and files that a host serves to `Tileset::tick` in any order |
+| `x3d_ktx2_fuzz` | `runtime/io/tests/ktx2_fuzz.cpp` | KTX2 textures; runs when named |
 | `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
 
 Corpora persist under `build-fuzz/corpus/<harness>` and start from repository
 fixtures; reproducers go to `build-fuzz/artifacts/<harness>/`. Replay one with
 `./build-fuzz/x3d_<harness>_fuzz <file>`. CI's `cpp-fuzz` job runs 45 s per
-harness on pushes and PRs and 15 minutes each nightly, keeping the corpora
+harness on pushes and PRs and 10 minutes each nightly, keeping the corpora
 between runs.
 
 The compiled node and runtime libraries receive `fuzzer-no-link` coverage and

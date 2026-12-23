@@ -49,10 +49,19 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 `blendShapeWeights` carry only time samples. It also bounds the reader on
 malformed files.
 
-The Assimp and USD backends open only the model and regular files in its
+The glTF, Assimp and USD backends open only the model and regular files in its
 directory tree (in the document's tree when a scene inlines the model):
-material libraries, layers and textures elsewhere are treated as missing
+buffers, material libraries, layers and USD textures elsewhere are treated as missing
 ([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)).
+A file can name one accessor, image or mesh any number of times, so an import
+also fails past these limits:
+
+| Limit | Value |
+|---|---|
+| glTF nodes above a node, nested JSON values | 1000 |
+| glTF data after each use of an accessor, image or name is copied | 512 MiB, or 8 times the loaded buffers when that is larger |
+| Document data emitted from any backend (skinned copies, baked morph keys, interpolators) | 1 GiB, plus twice the meshes and 32 times the animation values of the model |
+
 A USD file fails to load past these limits:
 
 | USD limit | Value |

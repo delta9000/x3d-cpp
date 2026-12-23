@@ -41,7 +41,7 @@ class Rgba8Callbacks final : public wuffs_aux::DecodeImageCallbacks {
   AllocPixbufResult AllocPixbuf(const wuffs_base__image_config& image_config,
                                 bool allow_uninitialized_memory) override {
     if (std::uint64_t(image_config.pixcfg.width()) * image_config.pixcfg.height() >
-        kMaxDecompressedBytes / 4)
+        kMaxDecompressedBytes / 2)
       return AllocPixbufResult("image too large");
     return DecodeImageCallbacks::AllocPixbuf(image_config, allow_uninitialized_memory);
   }

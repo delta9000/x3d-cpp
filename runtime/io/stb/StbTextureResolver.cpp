@@ -83,7 +83,7 @@ makeStbTextureResolver(x3d::runtime::extract::AssetResolver fetch) {
     if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h,
                                &channels_in_file) ||
         w <= 0 || h <= 0 ||
-        static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) > kMaxDecompressedBytes / 4)
+        static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) > kMaxDecompressedBytes / 2)
       return TexturePixelResult::makeFailed();
     stbi_uc* data = stbi_load_from_memory(
         bytes.data(), static_cast<int>(bytes.size()), &w, &h,

@@ -807,3 +807,46 @@ TEST_CASE("cgltf: out-of-range TEXCOORD_n and texCoord indices are reported, not
       ++reported;
   CHECK(reported == 2);
 }
+
+TEST_CASE("cgltf: a model opens only files in its directory tree") {
+  // The parent directory's file would be readable; its bytes must not become vertices.
+  const auto model = [](const std::string &uri) {
+    return R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+      "meshes":[{"primitives":[{"mode":0,"attributes":{"POSITION":0}}]}],
+      "accessors":[{"bufferView":0,"componentType":5126,"type":"VEC3","count":1}],
+      "bufferViews":[{"buffer":0,"byteLength":12}],"buffers":[{"byteLength":12,"uri":")" + uri + R"("}]})";
+  };
+  const fs::path dir = fs::path(write("outside.bin", std::string(12, 'S'))).parent_path() / "confined";
+  fs::create_directories(dir / "data");
+  std::ofstream(dir / "data" / "inside.bin") << std::string(12, 'S');
+  const auto load = [&](const std::string &uri) {
+    std::ofstream(dir / "model.gltf") << model(uri);
+    return imp::CgltfSource{}.load((dir / "model.gltf").string());
+  };
+  CHECK(load("data/inside.bin").meshes.at(0).positions.size() == 1);
+  CHECK_THROWS_AS(load("../outside.bin"), std::runtime_error);
+  CHECK_THROWS_AS(load("%2e%2e/outside.bin"), std::runtime_error);
+  CHECK_THROWS_AS(load("data"), std::runtime_error); // not a regular file
+}
+
+TEST_CASE("cgltf: nesting, node depth and shared data are bounded") {
+  const std::string deep(200000, '[');
+  CHECK_THROWS_AS(imp::CgltfSource{}.load(write("deep.gltf", R"({"asset":{"version":"2.0"},"extras":)" +
+                                                    deep + std::string(deep.size(), ']') + "}")),
+                  std::runtime_error);
+
+  std::string nodes = "{}";
+  for (int i = 0; i < 100000; ++i) nodes += R"(,{"children":[)" + std::to_string(i) + "]}";
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("chain.gltf", R"({"asset":{"version":"2.0"},"nodes":[)" +
+                                                         nodes + "]}")),
+                       doctest::Contains("node hierarchy is too deep"), std::runtime_error);
+
+  // 20,000 instances would each hold a copy of the node's 1 MB name.
+  const std::string instances = R"({"asset":{"version":"2.0"},"extensionsUsed":["EXT_mesh_gpu_instancing"],
+    "scenes":[{"nodes":[0]}],"meshes":[{"primitives":[{"mode":0,"attributes":{"POSITION":0}}]}],
+    "accessors":[{"componentType":5126,"type":"VEC3","count":20000}],
+    "nodes":[{"mesh":0,"name":")" + std::string(1 << 20, 'n') +
+    R"(","extensions":{"EXT_mesh_gpu_instancing":{"attributes":{"TRANSLATION":0}}}}]})";
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("instances.gltf", instances)),
+                       doctest::Contains("import budget"), std::runtime_error);
+}

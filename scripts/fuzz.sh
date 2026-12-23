@@ -3,9 +3,8 @@
 #
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
-# SECONDS defaults to 60; HARNESS defaults to parse script decode draco x3drc.
-# Select ktx2 to enable the optional Basis Universal decoder, media to enable
-# the font and movie decoders.
+# SECONDS defaults to 60; HARNESS defaults to parse script decode draco media
+# tiles tileset x3drc. Select ktx2 to enable the optional Basis Universal decoder.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -14,7 +13,7 @@ cd "$(dirname "$0")/.."
 secs="${1:-60}"
 shift || true
 harnesses=("$@")
-[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode draco x3drc)
+[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode draco media tiles tileset x3drc)
 
 configure_args=()
 for h in "${harnesses[@]}"; do
@@ -39,6 +38,9 @@ seed() { # name
       # First byte selects the decoder (see runtime/io/tests/decode_fuzz.cpp).
       { printf '\x04'; cat tests/scenes/Sound/probe-source.wav; } > "$dir/wav"
       { printf '\x05'; cat runtime/import/tests/fixtures/twobox.glb; } > "$dir/glb"
+      for f in runtime/import/tiles/tests/fixtures/*.gltf; do
+        { printf '\x06'; cat "$f"; } > "$dir/$(basename "$f")"
+      done
       { printf '\x07'; cat runtime/import/tests/fixtures/mixed-order.bvh; } > "$dir/bvh"
       printf '\x01NRRD0004\ntype: uint8\ndimension: 3\nsizes: 2 2 2\nencoding: raw\n\n\x00\x40\x80\xff\x10\x20\x30\x40' > "$dir/nrrd" ;;
     draco)
@@ -53,6 +55,17 @@ seed() { # name
       done
       font="$(find /usr/share/fonts -name '*.ttf' -size -200k 2>/dev/null | head -n 1)"
       if [ -n "$font" ]; then { printf '\x00'; cat "$font"; } > "$dir/font"; fi ;;
+    tiles)
+      # The files of the tileset seeds, one each.
+      python3 - runtime/import/tiles/tests/fuzz_corpus "$dir" <<'PY'
+import pathlib, sys
+for seed in pathlib.Path(sys.argv[1]).iterdir():
+    for i, part in enumerate(seed.read_bytes().split(b"\n=file=\n")[1:]):
+        (pathlib.Path(sys.argv[2]) / f"{seed.name}-{i}").write_bytes(part)
+PY
+      ;;
+    tileset)
+      cp runtime/import/tiles/tests/fuzz_corpus/* "$dir"/ ;;
     x3drc)
       cp adapters/x3drc/tests/fuzz_corpus/* "$dir"/ ;;
   esac
