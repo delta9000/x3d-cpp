@@ -371,6 +371,21 @@ TEST_CASE("the last light can leave and a first one can arrive") {
   CHECK(world.lights.empty());
 }
 
+TEST_CASE("an LOD outlives a Transform destroyed in the tick that removes it") {
+  World world(1, "<Group DEF='Holder'><Transform DEF='Gone' translation='100 0 0'><LOD DEF='L' range='5'><Shape><Box/></Shape>"
+                 "<Shape><Sphere/></Shape></LOD></Transform></Group><Transform translation='0 0 9'><LOD USE='L'/></Transform>");
+  auto &session = *world.session;
+  auto gone = session.scene().resolve("Gone");
+  const std::weak_ptr<X3DNode> watch = gone;
+  session.scene().defs.erase("Gone");
+  world.send(session.scene().resolve("Holder"), "removeChildren", MFNode{gone});
+  gone.reset();
+  session.tick(world.time += 1);
+  CHECK(watch.expired());
+  world.apply(session.delta());
+  world.check();
+}
+
 TEST_CASE("a late arrival that reuses an earlier one keeps its bounds") {
   World world(1, "");
   const auto add = [&](const Node &parent, const Node &child) {

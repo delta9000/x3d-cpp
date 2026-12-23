@@ -86,6 +86,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Text and filled 2D geometry. They met its bounding box, so a pointer above a
   slope hit the air at the height of the summit, and the avatar sank into the
   slope. These hits now carry a surface normal, texture coordinate and triangle.
+- A tick that removes and destroys a Transform no longer crashes when an LOD
+  below it stays in the scene through another USE.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.
