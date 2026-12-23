@@ -2,7 +2,7 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-05
+updated: 2026-12-23
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
@@ -27,7 +27,7 @@ Client.stdio(argv, *, stderr=None, **kw)
 ```
 
 The constructor starts a reader thread and, unless `hello=False`, sends `session.hello`; the
-result is `client.session`. `bearer` sends an `Authorization: Bearer` header instead of a
+result is `client.session`; a refused hello closes the transport. `bearer` sends an `Authorization: Bearer` header instead of a
 hello token; `origin` sends an `Origin` header. A `Client` is a context manager that closes
 on exit.
 
@@ -63,7 +63,7 @@ on exit.
 | `statuses` | Every `update.status` received, in order |
 | `done`, `final` | Whether a terminal status arrived, and that status |
 | `wait(timeout=10.0)` | The terminal status; raises `TimeoutError`, or `ConnectionClosed` as soon as the connection drops first (the outcome is unknown) |
-| `on_done(fn)` | Calls `fn(submission)` once: at the terminal status, or at once if already done |
+| `on_done(fn)` | Calls `fn(submission)` once: at the terminal status, on the reader thread, or at once if already done. An exception from it is logged to the `x3drc` logger. A request made on the reader thread raises `RuntimeError`, since its answer could not arrive |
 
 ## `Subscription`
 
@@ -71,7 +71,8 @@ on exit.
 |---|---|
 | `id`, `tick` | The subscription id (`o-…`) and the tick it started at |
 | `initial` | `[{at, h, value or error}]` when subscribed with `initial=True` |
-| `next(timeout=5.0)` | The next change `{sub, h, field, value, tick, time}`; raises `queue.Empty` on timeout |
+| `next(timeout=5.0)` | The next change `{sub, h, field, value, tick, time}`; raises `queue.Empty` on timeout, or `ConnectionClosed` once the connection dropped and every queued change is read |
+| `changes` | The queued changes, a `collections.deque` |
 | `drain()` | Every queued change |
 | `dropped` | Changes dropped, oldest first, because more than `max_changes` waited unread |
 | `overflows`, `lost` | `events.overflow` and `events.lost` params for this subscription |
@@ -84,8 +85,8 @@ writes to the same address before the next submission merge, the last value winn
 
 | Member | Content |
 |---|---|
-| `write(at, value)` | Queue a set, submitting at once if nothing is in flight |
-| `wait_idle(timeout=10.0)` | Block until nothing is pending or in flight; raises `TimeoutError` |
+| `write(at, value)` | Queue a set, submitting at once if nothing is in flight; raises `ConnectionClosed` after a drop |
+| `wait_idle(timeout=10.0)` | Block until nothing is pending or in flight; raises `TimeoutError`, or `ConnectionClosed` when the connection drops first |
 | `results` | Terminal status of each submission |
 | `errors` | `RpcError`s from submissions refused at admission, and `TimeoutError` or `ConnectionClosed` when `update.submit` got no answer; that batch returns to the pending writes (newer values win) and goes with the next `write` |
 
@@ -134,5 +135,5 @@ A tool result is JSON text. An X3DRC error gives `isError: true` with
 `unavailable`; any other failure inside a tool gives kind `internal`. An unknown tool, or
 arguments that do not match the tool's `inputSchema` (a wrong type, a missing or unknown
 member, `seconds` outside 0 to 30, an `op` outside the enum), are a JSON-RPC error `-32602`,
-before any X3DRC request.
+before any X3DRC request. A line that is not UTF-8 or not JSON is error `-32700`.
 No request ends the adapter.

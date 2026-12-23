@@ -999,7 +999,7 @@ TEST_CASE("readers leave an inline Script url in the url") {
   const std::string json = codec::JsonWriter().writeDocument(fromXml);
   const std::string vrml = codec::VrmlWriter().writeDocument(fromXml);
   CHECK_FALSE(contains(xml, "CDATA"));
-  CHECK_FALSE(contains(json, "#sourceText"));
+  CHECK_FALSE(contains(json, "#source"));
   const auto viaJson = codec::JsonReader().readDocument(json);
   const auto viaVrml = codec::ClassicVrmlReader().readDocument(vrml);
   for (const auto *doc : {&fromXml, &viaJson, &viaVrml}) {

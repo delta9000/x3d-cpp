@@ -148,7 +148,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Unknown type names return null, and the reader records a `ReaderWarning{Kind::UnknownNode}` in `X3DDocument.readerWarnings` so `x3d validate` reports it (DIAG-UNKNOWN-NODE).
     - Every reader then keeps the node as an opaque `runtime::UnknownNode` (`runtime/X3DProto.hpp`): type name, DEF, authored values as XML attribute text in source order, character data, and child nodes, which are read normally so their DEFs resolve.
     - ClassicVRML and JSON values have no field type to go by, so `codecs/OpaqueValue.hpp` reads each as numbers and booleans or strings, single or a list, and stores the XML text (a Classic `TRUE` becomes `true`, a bracketed string list becomes `"a" "b"`). A Classic or JSON child node keeps the field it was written in.
-    - Character data travels as a `sourceCode` string in ClassicVRML and as `#sourceText` lines in JSON, as for Script.
+    - Character data travels as a `sourceCode` string in ClassicVRML and as `#sourceCode` lines in JSON.
     - Unknown means a vendor extension, a misspelling, or a node from a spec newer than the bindings (4.1). Every 4.1 node is typed (ADR-0077).
     - It sits in the parent's named slot or `children` field; when the parent has neither (an extension element under an `IndexedFaceSet`) it is parked in `Scene::opaqueChildren`. `build::attachChild` applies the same rule for ClassicVRML and JSON, and a ClassicVRML field the parent does not have keeps only unknown-type nodes.
     - An `UnknownNode` has an empty field table, so the runtime and the extractor ignore it. Author `<field>` declarations on it go to the author-field store, as on Script. PROTO cloning copies it and its author fields, an IS connection on it writes the interface value as its attribute text (or children for a node value), and a ProtoInstance child expands in place.
@@ -205,7 +205,9 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Script fields are captured across the supported readers; XML, Classic, and JSON also capture programmable-shader author declarations such as `ComposedShader` uniforms, including node-valued defaults.
     - Declaration-local Scenes transfer their owner to `ProtoDeclaration::authorFields`; callers do not depend on a process-global table.
     - This seam is the parse-reader touchpoint for the Script/SAI and author-shader runtimes; all other nodes are fully handled by the reflection layer.
-    - Inline `<![CDATA[...]]>` source is mirrored into the node's `sourceCode` slot — `Script.sourceCode` for scripts, `ShaderPart.sourceCode` for a ComposedShader's GLSL stages and `ShaderProgram.sourceCode` for a ProgramShader's — so the runtime has a uniform source path. CR LF and CR in XML text read as LF (XML 1.0 §2.11).
+    - Inline `<![CDATA[...]]>` source is mirrored into the node's `sourceCode` slot — `Script.sourceCode` for scripts, `ShaderPart.sourceCode` for a ComposedShader's GLSL stages and `ShaderProgram.sourceCode` for a ProgramShader's — so the runtime has a uniform source path. CR LF and CR in XML text read as LF (XML 1.0 §2.11). JSON source is read from `#sourceCode`, the Web3D schema's name, or `#sourceText`, its name in older files.
+
+- Instances in a PROTO body — an instance with a DEF, or one held in a node field value, is a `ProtoInstanceTemplate` node in the body, so a later USE in that body shares it; other instances are `ProtoBody::nestedInstances`. IS connections on nodes inside an instance's field values belong to the enclosing body. `<ProtoInstance USE>` (and its JSON form) with a name no earlier node has is dropped with a `Syntax` warning.
 
 - PROTO body order — direct body declarations, nodes and instances are recorded in `ProtoBody::statements`.
     - The statement records retain unused local/extern declarations and the point at which a nested declaration shadows an inherited name.
@@ -237,7 +239,7 @@ its PROTO and Inline resolvers decline every url.
 
 | Caller | Use |
 |---|---|
-| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes, the DEF names and what makes the text invalid X3D (`problems`). Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
+| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes, the DEF names, the parsed scene (`Content::scene`: ROUTEs, author fields, PROTO declarations) and what makes the text invalid X3D (`problems`). Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
 | `RuntimeSession::createNodes` | Host node creation; keeps the text's ROUTEs, PROTO interfaces and author fields. See [Live scene edits](../runtime-session.md#live-scene-edits). |
 
 ## Fetched-source diagnostics

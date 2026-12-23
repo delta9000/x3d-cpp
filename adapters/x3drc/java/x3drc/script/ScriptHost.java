@@ -53,10 +53,11 @@ public final class ScriptHost {
   }
 
   public static void main(String[] args) {
-    // The protocol owns stdout; a Script's System.out goes to stderr.
+    // The protocol owns stdin and stdout; a Script's System.out goes to stderr and its System.in is empty.
     PrintStream wire = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
     System.setOut(System.err);
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8), 1 << 16);
+    System.setIn(java.io.InputStream.nullInputStream());
     ScriptHost host = new ScriptHost(in, wire);
     Map<String, Object> hello = new LinkedHashMap<>();
     hello.put("protocol", Map.of("min", "0.1", "max", "0.1"));
@@ -271,7 +272,8 @@ public final class ScriptHost {
         Map<String, Object> f = (Map<String, Object>) o;
         String name = (String) f.get("name");
         fields.put(name, Fields.make(name, (String) f.get("type"), Fields.access((String) f.get("access")), this));
-        values.put(name, f.get("value"));
+        // A field declared without a value holds its type's default.
+        values.put(name, f.containsKey("value") ? f.get("value") : f.get("default"));
       }
     }
 
@@ -359,12 +361,21 @@ public final class ScriptHost {
       return Map.of("$ref", ((NodeRef) node).handle());
     }
 
+    private String selfHandle;
+
+    /** The one NodeRef of a node, so that a Script can compare nodes with ==. */
     NodeRef nodeRef(String handle, String type) {
-      return nodes.computeIfAbsent(handle, h -> new NodeRef("$" + h, type));
+      NodeRef known = nodes.get(handle);
+      if (known != null) return known;
+      if (selfHandle == null) selfHandle = self.handle();
+      if (handle.equals(selfHandle)) return self;
+      NodeRef made = new NodeRef("$" + handle, type);
+      nodes.put(handle, made);
+      return made;
     }
 
     /** A node of the runtime, by address: "$self" or "$n-…". */
-    final class NodeRef implements X3DScriptNode, X3DMetadataObject, Fields.Backing {
+    final class NodeRef implements X3DScriptNode, X3DProtoInstance, X3DMetadataObject, Fields.Backing {
       final String at;
       private String type;
       private boolean disposed;
@@ -390,6 +401,8 @@ public final class ScriptHost {
       @Override public int[] getNodeType() {
         throw new NotSupportedException("getNodeType: this binding has no node type constants; use getNodeName");
       }
+
+      @Override public int[] getImplementationTypes() { return getNodeType(); }
 
       @Override public void dispose() {
         if (this == self) return;
@@ -511,6 +524,8 @@ public final class ScriptHost {
         } catch (SaiError e) {
           if (e.code == -32601) throw new NotSupportedException(e.getMessage());
           if ("not_found".equals(e.kind) || "stale_handle".equals(e.kind)) throw new InvalidNodeException(e.getMessage());
+          String m = String.valueOf(e.getMessage());
+          if (m.contains("INVALID_NODE") || m.contains("INVALID_NAME")) throw new InvalidNodeException(m);
           throw e.toSai();
         }
       }
@@ -602,6 +617,7 @@ public final class ScriptHost {
 
       public X3DScene createX3DFromString(String x3d) {
         var scene = new Browsers.Detached(this, null, new ComponentInfo[0], nodeArray(call("createX3DFromString", x3d)));
+        for (Object id : list(call("created.protos"))) scene.declare(Browsers.Proto.of(this, Fields.num(id)));
         String[] names = strings(call("created.names"));
         X3DNode[] nodes = nodeArray(call("created.nodes"));
         for (int i = 0; i < names.length; ++i) scene.updateNamedNode(names[i], nodes[i]);
@@ -723,40 +739,51 @@ public final class ScriptHost {
             route.getDestinationNode(), route.getDestinationField(), canonical);
       }
 
-      private List<Map<String, Object>> protos(boolean extern) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Object o : list(call("protoDeclarations"))) {
-          Map<String, Object> m = Browsers.map(o);
-          if (m.containsKey("urls") == extern) out.add(m);
-        }
+      private List<Browsers.Proto> protos(boolean extern) {
+        List<Browsers.Proto> out = new ArrayList<>();
+        for (Object id : list(call("protos", extern)))
+          out.add(extern ? new Browsers.ExternProto(this, Fields.num(id)) : new Browsers.Proto(this, Fields.num(id)));
         return out;
       }
 
-      private Map<String, Object> proto(String name, boolean extern) {
-        for (Map<String, Object> m : protos(extern))
-          if (name.equals(m.get("name"))) return m;
+      private Browsers.Proto proto(String name, boolean extern) {
+        for (Browsers.Proto p : protos(extern))
+          if (name.equals(p.getProtoName())) return p;
         throw new InvalidNodeException("no " + (extern ? "EXTERNPROTO " : "PROTO ") + name);
       }
 
-      public String[] getProtosNames() {
-        return protos(false).stream().map(m -> (String) m.get("name")).toArray(String[]::new);
+      private String[] protoNames(boolean extern) {
+        return protos(extern).stream().map(Browsers.Proto::getProtoName).toArray(String[]::new);
       }
 
-      public X3DProtoDeclaration getProtoDeclaration(String name) { return new Browsers.Proto(proto(name, false)); }
+      X3DProtoInstance protoInstance(double id) { return (X3DProtoInstance) node(call("proto.create", id)); }
 
-      public String[] getExternProtoNames() {
-        return protos(true).stream().map(m -> (String) m.get("name")).toArray(String[]::new);
-      }
+      public String[] getProtosNames() { return protoNames(false); }
+      public X3DProtoDeclaration getProtoDeclaration(String name) { return proto(name, false); }
+      public String[] getExternProtoNames() { return protoNames(true); }
 
       public X3DExternProtoDeclaration getExternProtoDeclaration(String name) {
-        return new Browsers.ExternProto(proto(name, true));
+        return (Browsers.ExternProto) proto(name, true);
       }
 
-      public void updateProtoDeclaration(String name, X3DProtoDeclaration proto) { throw Browsers.noProtoEdits(); }
-      public void removeProtoDeclaration(String name) { throw Browsers.noProtoEdits(); }
-      public void updateExternProtoDeclaration(String name, X3DExternProtoDeclaration p) { throw Browsers.noProtoEdits(); }
-      public void removeExternProtoDeclaration(String name) { throw Browsers.noProtoEdits(); }
-      public X3DProtoInstance createProto(String name) { throw Browsers.noProtoEdits(); }
+      public void updateProtoDeclaration(String name, X3DProtoDeclaration p) {
+        call("protos.update", name, Browsers.known(p, false).id);
+      }
+
+      public void removeProtoDeclaration(String name) { call("protos.remove", name, false); }
+
+      public void updateExternProtoDeclaration(String name, X3DExternProtoDeclaration p) {
+        call("protos.update", name, Browsers.known(p, true).id);
+      }
+
+      public void removeExternProtoDeclaration(String name) { call("protos.remove", name, true); }
+
+      public X3DProtoInstance createProto(String name) {
+        for (boolean extern : new boolean[] {false, true})
+          for (Browsers.Proto p : protos(extern))
+            if (name.equals(p.getProtoName())) return p.createInstance();
+        throw new InvalidNodeException("no PROTO " + name);
+      }
 
       public String[] getNamedNodes() { return strings(call("namedNodes")); }
 

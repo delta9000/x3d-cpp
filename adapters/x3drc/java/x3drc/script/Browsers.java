@@ -53,11 +53,6 @@ final class Browsers {
     return X3DExecutionContext.NO_SCENE;
   }
 
-  static NotSupportedException noProtoEdits() {
-    return new NotSupportedException(
-        "the runtime expands PROTO instances when the scene loads; it does not create or edit them later");
-  }
-
   static final class FieldDef implements X3DFieldDefinition {
     final String name, type;
     final int access;
@@ -120,38 +115,55 @@ final class Browsers {
     return out.toArray(new X3DFieldDefinition[0]);
   }
 
+  /** A declaration the runtime holds for this Script under `id`. */
   static class Proto implements X3DProtoDeclaration {
-    final Map<String, Object> wire;
+    final ScriptHost.Instance.BrowserImpl live;
+    final double id;
 
-    Proto(Map<String, Object> wire) { this.wire = wire; }
+    Proto(ScriptHost.Instance.BrowserImpl live, double id) {
+      this.live = live;
+      this.id = id;
+    }
 
-    public String getProtoName() { return (String) wire.get("name"); }
+    static Proto of(ScriptHost.Instance.BrowserImpl live, double id) {
+      return Boolean.TRUE.equals(live.call("proto.external", id)) ? new ExternProto(live, id) : new Proto(live, id);
+    }
+
+    public String getProtoName() { return (String) live.call("proto.name", id); }
     public int[] getNodeType() { throw new NotSupportedException("getNodeType: this binding has no node type constants"); }
-    public X3DFieldDefinition[] getFieldDefinitions() { return fields(wire.get("fields")); }
-    public X3DProtoInstance createInstance() { throw noProtoEdits(); }
+
+    public X3DFieldDefinition[] getFieldDefinitions() {
+      String[] f = live.strings(live.call("proto.fields", id));
+      X3DFieldDefinition[] out = new X3DFieldDefinition[f.length / 3];
+      for (int i = 0; i < out.length; ++i) out[i] = new FieldDef(f[3 * i], f[3 * i + 2], Fields.access(f[3 * i + 1]));
+      return out;
+    }
+
+    public X3DProtoInstance createInstance() { return live.protoInstance(id); }
     public void dispose() {}
   }
 
   static final class ExternProto extends Proto implements X3DExternProtoDeclaration {
-    ExternProto(Map<String, Object> wire) { super(wire); }
+    ExternProto(ScriptHost.Instance.BrowserImpl live, double id) { super(live, id); }
 
     public int getLoadState() {
-      switch (String.valueOf(wire.get("state"))) {
-        case "failed": return LOAD_FAILED;
-        case "loading": return IN_PROGRESS;
-        case "loaded": return LOAD_COMPLETE;
+      switch ((String) live.call("proto.state", id)) {
+        case "FAILED_STATE": return LOAD_FAILED;
+        case "IN_PROGRESS_STATE": return IN_PROGRESS;
+        case "COMPLETE_STATE": return LOAD_COMPLETE;
         default: return NOT_STARTED;
       }
     }
 
-    public void loadNow() {}
+    public void loadNow() { live.call("proto.load", id); }
+    public String[] getURLs() { return live.strings(live.call("proto.urls", id)); }
+  }
 
-    public String[] getURLs() {
-      List<String> out = new ArrayList<>();
-      if (wire.get("urls") instanceof List)
-        for (Object o : (List<?>) wire.get("urls")) out.add((String) o);
-      return out.toArray(new String[0]);
-    }
+  /** The declaration an update gives a scene; it must come from this runtime. */
+  static Proto known(X3DProtoDeclaration p, boolean extern) {
+    if (!(p instanceof Proto) || (p instanceof ExternProto) != extern)
+      throw new InvalidNodeException("not " + (extern ? "an EXTERNPROTO" : "a PROTO") + " declaration of this browser");
+    return (Proto) p;
   }
 
   /**
@@ -166,6 +178,7 @@ final class Browsers {
     private final List<X3DNode> roots = new ArrayList<>();
     private final Map<ScriptHost.RouteKey, X3DRoute> routes = new LinkedHashMap<>();
     private final Map<String, X3DNode> named = new LinkedHashMap<>();
+    private final Map<String, Proto> protos = new LinkedHashMap<>(), externs = new LinkedHashMap<>();
     private final Map<String, String> exports = new LinkedHashMap<>();
     private final Map<String, String> meta = new LinkedHashMap<>();
 
@@ -193,15 +206,26 @@ final class Browsers {
       routes.remove(live.removeRoute(route, true));
     }
 
-    public String[] getProtosNames() { return new String[0]; }
-    public X3DProtoDeclaration getProtoDeclaration(String name) { throw new InvalidNodeException("no PROTO " + name); }
-    public void updateProtoDeclaration(String name, X3DProtoDeclaration proto) { throw noProtoEdits(); }
-    public void removeProtoDeclaration(String name) { throw noProtoEdits(); }
-    public String[] getExternProtoNames() { return new String[0]; }
-    public X3DExternProtoDeclaration getExternProtoDeclaration(String name) { throw new InvalidNodeException("no EXTERNPROTO " + name); }
-    public void updateExternProtoDeclaration(String name, X3DExternProtoDeclaration p) { throw noProtoEdits(); }
-    public void removeExternProtoDeclaration(String name) { throw noProtoEdits(); }
-    public X3DProtoInstance createProto(String name) { throw noProtoEdits(); }
+    void declare(Proto p) { (p instanceof ExternProto ? externs : protos).put(p.getProtoName(), p); }
+
+    private static Proto find(Map<String, Proto> in, String name) {
+      Proto p = in.get(name);
+      if (p == null) throw new InvalidNodeException("no PROTO " + name);
+      return p;
+    }
+
+    public String[] getProtosNames() { return protos.keySet().toArray(new String[0]); }
+    public X3DProtoDeclaration getProtoDeclaration(String name) { return find(protos, name); }
+    public void updateProtoDeclaration(String name, X3DProtoDeclaration p) { protos.put(name, known(p, false)); }
+    public void removeProtoDeclaration(String name) { find(protos, name); protos.remove(name); }
+    public String[] getExternProtoNames() { return externs.keySet().toArray(new String[0]); }
+    public X3DExternProtoDeclaration getExternProtoDeclaration(String name) { return (ExternProto) find(externs, name); }
+    public void updateExternProtoDeclaration(String name, X3DExternProtoDeclaration p) { externs.put(name, known(p, true)); }
+    public void removeExternProtoDeclaration(String name) { find(externs, name); externs.remove(name); }
+
+    public X3DProtoInstance createProto(String name) {
+      return find(protos.containsKey(name) ? protos : externs, name).createInstance();
+    }
 
     public String[] getNamedNodes() { return named.keySet().toArray(new String[0]); }
 

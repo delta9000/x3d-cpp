@@ -7,48 +7,47 @@
 #include "x3d/nodes/Sphere.hpp"
 #include "x3d/nodes/Text.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
+#include <functional>
+#include <string_view>
 
 namespace x3d::runtime::extract {
 
-const MeshRef &MeshPublication::finish(const MeshRef &raw) {
-  if (!published_) {
-    if (pending_) {
-      if (pending_->texcoords.empty()) mesh_detail::generateDefaultTexCoords(*pending_);
-      mesh_detail::creaseSmoothNormals(*pending_, pending_->sourceCoordIndex, crease_);
-      published_ = std::move(pending_);
-    } else {
-      published_ = std::make_shared<const MeshData>(*raw);
-    }
+const MeshRef &MeshPublication::finish() {
+  if (pending_) {
+    if (pending_->texcoords.empty()) mesh_detail::generateDefaultTexCoords(*pending_);
+    mesh_detail::creaseSmoothNormals(*pending_, pending_->sourceCoordIndex, crease_);
+    published_ = std::move(pending_);
   }
   return published_;
 }
 
-auto MeshCache::SnapshotMemo::keyOf(const X3DNode &node) -> std::optional<Key> {
+auto MeshCache::primitiveKey(const X3DNode &node) -> std::optional<PrimitiveKey> {
   enum Kind : std::uint32_t { Box, Sphere, Cone, Cylinder };
   const auto bits = [](float value) { return std::bit_cast<std::uint32_t>(value); };
   const auto &type = typeid(node);
   if (type == typeid(nodes::Box)) {
     const auto &box = x3d::core::nodeCast<const nodes::Box>(node);
     const auto &size = box.getSize();
-    return Key{Box, bits(size.x), bits(size.y), bits(size.z), box.getSolid()};
+    return PrimitiveKey{Box, bits(size.x), bits(size.y), bits(size.z), box.getSolid()};
   }
   if (type == typeid(nodes::Sphere)) {
     const auto &sphere = x3d::core::nodeCast<const nodes::Sphere>(node);
-    return Key{Sphere, bits(sphere.getRadius()), 0, 0, sphere.getSolid()};
+    return PrimitiveKey{Sphere, bits(sphere.getRadius()), 0, 0, sphere.getSolid()};
   }
   if (type == typeid(nodes::Cone)) {
     const auto &cone = x3d::core::nodeCast<const nodes::Cone>(node);
     const std::uint32_t flags = cone.getSolid() | (cone.getSide() << 1) |
                                 (cone.getBottom() << 2);
-    return Key{Cone, bits(cone.getBottomRadius()), bits(cone.getHeight()), 0, flags};
+    return PrimitiveKey{Cone, bits(cone.getBottomRadius()), bits(cone.getHeight()), 0, flags};
   }
   if (type == typeid(nodes::Cylinder)) {
     const auto &cylinder = x3d::core::nodeCast<const nodes::Cylinder>(node);
     const std::uint32_t flags = cylinder.getSolid() | (cylinder.getSide() << 1) |
                                 (cylinder.getBottom() << 2) | (cylinder.getTop() << 3);
-    return Key{Cylinder, bits(cylinder.getRadius()), bits(cylinder.getHeight()), 0, flags};
+    return PrimitiveKey{Cylinder, bits(cylinder.getRadius()), bits(cylinder.getHeight()), 0, flags};
   }
   return std::nullopt;
 }
@@ -61,6 +60,10 @@ MeshCache::Entry MeshCache::build(const X3DNode *geom, const X3DNode *owner,
     // TextSystem sends the §15.4.2 layout outputs from the same layout.
     MeshData built = buildTextMesh(*geom, inputs.options.fontMetrics, &layout, &glyphs,
                                    inputs.options.fontShaper);
+    if (built.positions.size() > inputs.options.maxMeshVertices) {
+      built = {};
+      built.droppedForSize = true;
+    }
     if (!glyphs.atlases.empty()) glyphAtlases_.emplace(geom, std::move(glyphs.atlases));
     if (built.atlas) {
       auto revision = atlasRevisions_.find(*built.atlas);
@@ -84,8 +87,22 @@ MeshCache::Entry MeshCache::build(const X3DNode *geom, const X3DNode *owner,
   return {std::make_shared<const MeshData>(std::move(built)), recognized};
 }
 
+static bool sameContent(const X3DNode &a, const X3DNode &b) {
+  if (const auto key = MeshCache::primitiveKey(a)) return key == MeshCache::primitiveKey(b);
+  return geometry_content::equal(a, b);
+}
+
+std::optional<std::size_t> MeshCache::contentHash(const X3DNode &geom, const BuildInputs &inputs) {
+  if (const auto key = primitiveKey(geom))
+    return std::hash<std::string_view>{}(
+        {reinterpret_cast<const char *>(key->data()), sizeof *key});
+  // A member of a NurbsSet is tessellated with its neighbours.
+  if (inputs.nurbsSets.count(&geom)) return std::nullopt;
+  return geometry_content::hash(geom, valueHashes_);
+}
+
 const MeshCache::Entry &MeshCache::raw(const X3DNode *geom, const X3DNode *owner,
-                                       const BuildInputs &inputs, SnapshotMemo *memo) {
+                                       const BuildInputs &inputs, bool deferNormals) {
   if (owner) {
     auto key = std::make_pair(geom, owner);
     auto it = displaced_.find(key);
@@ -93,39 +110,32 @@ const MeshCache::Entry &MeshCache::raw(const X3DNode *geom, const X3DNode *owner
       it = displaced_.emplace(key, build(geom, owner, inputs, false)).first;
     return it->second;
   }
-  if (const auto it = raw_.find(geom); it != raw_.end()) return it->second;
+  if (const auto it = raw_.find(geom); it != raw_.end()) return it->second.entry;
 
-  const auto buildShared = [&] { return build(geom, nullptr, inputs, memo != nullptr); };
-  const auto key = memo ? SnapshotMemo::keyOf(*geom) : std::nullopt;
-  Entry entry;
-  if (key) {
-    auto &entries = memo->primitives_;
-    if (const auto cached = entries.find(*key); cached != entries.end()) {
-      entry = cached->second;
-      entry.publication = std::make_shared<MeshPublication>();
-    } else {
-      entry = buildShared();
-      if (entries.size() < SnapshotMemo::maxPrimitives) entries.emplace(*key, entry);
-    }
-  } else if (const auto hash = memo && !inputs.nurbsSets.count(geom)
-                                   ? geometry_content::hash(*geom, memo->valueHashes_)
-                                   : std::nullopt) {
-    // Equal geometry (PROTO instances, Inline copies) shares one mesh. A
-    // later write evicts only the written node's entry and rebuilds it.
-    auto &contents = memo->contents_;
-    auto [hit, end] = contents.equal_range(*hash);
-    while (hit != end && !geometry_content::equal(*hit->second.node, *geom)) ++hit;
-    if (hit != end) {
-      entry = hit->second.entry;
-    } else {
-      entry = buildShared();
-      contents.emplace(*hash, SnapshotMemo::Built{geom, entry});
-    }
+  // Every geometry keeps its own version, dependencies and eviction key, so a
+  // later write evicts and rebuilds only the written node's entry.
+  const auto hash = geom ? contentHash(*geom, inputs) : std::nullopt;
+  Slot slot;
+  auto [hit, end] = hash ? contents_.equal_range(*hash) : std::pair{contents_.end(), contents_.end()};
+  while (hit != end && !sameContent(*hit->second, *geom)) ++hit;
+  if (hit != end) {
+    slot.entry = raw_.at(hit->second).entry;
+    if (const auto glyphs = glyphAtlases_.find(hit->second); glyphs != glyphAtlases_.end())
+      glyphAtlases_.emplace(geom, std::unordered_set(glyphs->second));
   } else {
-    entry = buildShared();
+    slot.entry = build(geom, nullptr, inputs, deferNormals);
   }
-  // Every geometry keeps its own version, dependencies and eviction key.
-  return raw_.emplace(geom, std::move(entry)).first->second;
+  const auto it = raw_.emplace(geom, std::move(slot)).first;
+  // A Text that waits for glyphs is rebuilt until the host has them.
+  if (hash && !it->second.entry.pendingGlyphs) it->second.content = contents_.emplace(*hash, geom);
+  return it->second.entry;
+}
+
+void MeshCache::withdraw(const X3DNode *geom) {
+  const auto it = raw_.find(geom);
+  if (it == raw_.end() || !it->second.content) return;
+  contents_.erase(*it->second.content);
+  it->second.content.reset();
 }
 
 // Field by field: TextureTransform2DParams has padding that a memcpy would read.
@@ -148,35 +158,38 @@ static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan
 }
 
 MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
-                         const std::vector<TextureCoordinateBake> &plan, SnapshotMemo *memo) {
+                         const std::vector<TextureCoordinateBake> &plan) {
   if (plan.empty()) return raw;
   auto &variants = baked_[geom][raw.get()];
   auto key = textureBakeKey(plan);
   auto it = variants.find(key);
   if (it != variants.end()) return it->second;
 
-  MeshRef mesh;
-  const auto shared = memo ? memo->bakes_.find({raw.get(), key}) : decltype(memo->bakes_.end()){};
-  if (memo && shared != memo->bakes_.end()) {
-    mesh = shared->second.baked;
-  } else {
+  auto &shared = sharedBakes_[{raw.get(), key}];
+  MeshRef mesh = shared.raw.expired() ? nullptr : shared.baked.lock();
+  if (!mesh) {
     // A baked variant needs the final normals and UVs before any raw item read.
-    const auto entry = raw_.find(geom);
-    if (entry != raw_.end() && entry->second.mesh == raw && entry->second.publication &&
-        entry->second.publication->pending())
-      entry->second.publication->finish(raw);
+    const auto slot = raw_.find(geom);
+    if (slot != raw_.end() && slot->second.entry.mesh == raw && slot->second.entry.publication &&
+        slot->second.entry.publication->pending())
+      slot->second.entry.publication->finish();
     MeshData baked = *raw; // the one deliberate copy: one per distinct bake.
     bakeTextureCoordinates(baked, plan);
     mesh = std::make_shared<const MeshData>(std::move(baked));
-    if (memo) memo->bakes_.emplace(std::pair{raw.get(), key}, SnapshotMemo::Bake{raw, mesh});
+    shared = {raw, mesh};
   }
-  return variants.emplace(std::move(key), std::move(mesh)).first->second;
+  mesh = variants.emplace(std::move(key), std::move(mesh)).first->second;
+  if (sharedBakes_.size() >= sharedBakesSweep_) {
+    std::erase_if(sharedBakes_, [](const auto &bake) { return bake.second.baked.expired(); });
+    sharedBakesSweep_ = std::max<std::size_t>(64, 2 * sharedBakes_.size());
+  }
+  return mesh;
 }
 
 std::shared_ptr<MeshPublication> MeshCache::publish(const X3DNode *geom, MeshRef &mesh) const {
   const auto it = raw_.find(geom);
-  if (it == raw_.end() || it->second.mesh != mesh || !it->second.publication) return nullptr;
-  const auto &slot = it->second.publication;
+  if (it == raw_.end() || it->second.entry.mesh != mesh || !it->second.entry.publication) return nullptr;
+  const auto &slot = it->second.entry.publication;
   if (!slot->published()) return slot;
   mesh = slot->published();
   return nullptr;
@@ -201,15 +214,16 @@ static std::vector<SFVec3f> gatherSkinNormals(const MeshData &mesh, std::size_t 
 const std::vector<SFVec3f> *MeshCache::skinNormals(const X3DNode *geom, const MeshRef &mesh,
                                                    std::size_t sources) {
   const auto it = raw_.find(geom);
-  if (it == raw_.end() || it->second.mesh != mesh) return nullptr;
+  if (it == raw_.end() || it->second.entry.mesh != mesh) return nullptr;
   // Derived only from this immutable mesh. Eviction drops both together.
-  auto &cached = it->second.skinNormals;
+  auto &cached = it->second.entry.skinNormals;
   if (!cached)
     cached = std::make_shared<const std::vector<SFVec3f>>(gatherSkinNormals(*mesh, sources));
   return cached->size() == sources ? cached.get() : nullptr;
 }
 
 void MeshCache::evict(const X3DNode *geom) {
+  withdraw(geom);
   raw_.erase(geom);
   glyphAtlases_.erase(geom);
   auto lo = displaced_.lower_bound({geom, nullptr});
@@ -221,6 +235,9 @@ void MeshCache::evict(const X3DNode *geom) {
 
 void MeshCache::clear() {
   raw_.clear();
+  contents_.clear();
+  valueHashes_.clear();
+  sharedBakes_.clear();
   displaced_.clear();
   baked_.clear();
   glyphAtlases_.clear();

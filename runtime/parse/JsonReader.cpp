@@ -3,13 +3,13 @@
 #include "DynamicField.hpp"
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
+#include "InlineSource.hpp"
 #include "ProtoNameMaps.hpp"
 #include "JsonLite.hpp"
 #include "NodeBuilder.hpp"
 #include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
 #include "ResourceBudget.hpp"
-#include "x3d/nodes/Script.hpp"
 
 #include <charconv>
 #include <cmath>
@@ -96,6 +96,48 @@ bool applyJsonNumericArray(X3DNode &node, const FieldInfo &field,
   }
   default: return false;
   }
+}
+
+// Source lines joined with newlines; a lone string is tolerated.
+std::string joinLines(const json::Value &value) {
+  if (value.isString()) return std::string(value.str());
+  std::string text;
+  bool first = true;
+  if (value.isArray())
+    for (const auto &line : value.array()) {
+      if (!line.isString()) continue;
+      if (!first) text += '\n';
+      first = false;
+      text += line.str();
+    }
+  return text;
+}
+
+// The body's "#sourceCode" member (the Web3D JSON schema's name for CDATA
+// text), or "#sourceText", its name before 2022.
+std::optional<std::string> inlineSourceMember(const json::Value &body) {
+  for (const char *key : {"#sourceCode", "#sourceText"})
+    if (const json::Value *source = body.member(key)) return joinLines(*source);
+  return std::nullopt;
+}
+
+// A value whose type is unknown, as X3D attribute text.
+std::string opaqueText(const json::Value &value) {
+  const auto atom = [](const json::Value &v) -> std::optional<opaque::Atom> {
+    if (v.isString()) return opaque::Atom{std::string(v.str()), true};
+    if (v.isNumber()) return opaque::Atom{std::string(v.numberLexeme()), false};
+    if (v.isBool()) return opaque::Atom{v.boolean ? "true" : "false", false};
+    return std::nullopt;
+  };
+  opaque::Value out;
+  if (value.isArray()) {
+    out.list = true;
+    for (const auto &item : value.array())
+      if (auto a = atom(item)) out.atoms.push_back(std::move(*a));
+  } else if (auto a = atom(value)) {
+    out.atoms.push_back(std::move(*a));
+  }
+  return opaque::toWire(out);
 }
 
 } // namespace
@@ -291,7 +333,7 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   }
 
   if (capturingProtoFieldValue_ && typeName == "ProtoInstance")
-    return readJsonInstanceTemplate(*body, scene);
+    return readJsonInstanceTemplate(*body, scene, currentProtoBody);
 
   auto node = build::beginNode(typeName);
   if (!node) {
@@ -337,6 +379,8 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   if (typeName == "Script" || typeName == "ComposedShader" ||
       typeName == "PackagedShader" || typeName == "ShaderProgram")
     captureAuthorInterface(*body, node, scene, currentProtoBody);
+  if (const auto source = inlineSourceMember(*body); source && !source->empty())
+    setInlineSource(*node, *source);
 
   // Pass 2: "-childField" members (arrays of child node objects). The batch
   // writes each MFNode field once, so a parent with n children costs O(n).
@@ -362,12 +406,6 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
            "writers re-emit its fields and children)",
        true});
   auto node = std::make_shared<runtime::UnknownNode>(typeName);
-  const auto atom = [](const json::Value &v) -> std::optional<opaque::Atom> {
-    if (v.isString()) return opaque::Atom{std::string(v.str()), true};
-    if (v.isNumber()) return opaque::Atom{std::string(v.numberLexeme()), false};
-    if (v.isBool()) return opaque::Atom{v.boolean ? "true" : "false", false};
-    return std::nullopt;
-  };
   for (const auto &kv : body.object()) {
     const std::string key(kv.first);
     const json::Value *val = &kv.second;
@@ -380,24 +418,10 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
       if (val->isString()) node->containerField = val->str();
       continue;
     }
-    opaque::Value value;
-    if (val->isArray()) {
-      value.list = true;
-      for (const auto &item : val->array())
-        if (auto a = atom(item)) value.atoms.push_back(std::move(*a));
-    } else if (auto a = atom(*val)) {
-      value.atoms.push_back(std::move(*a));
-    } else {
-      continue;
-    }
-    node->attributes.emplace_back(key.substr(1), opaque::toWire(value));
+    if (val->isArray() || val->isString() || val->isNumber() || val->isBool())
+      node->attributes.emplace_back(key.substr(1), opaqueText(*val));
   }
-  if (const json::Value *source = body.member("#sourceText")) {
-    if (source->isString()) node->text = source->str();
-    else if (source->isArray())
-      for (const auto &line : source->array())
-        if (line.isString()) node->text += (node->text.empty() ? "" : "\n") + std::string(line.str());
-  }
+  node->text = inlineSourceMember(body).value_or("");
   authoredNames_.recordDef(node->getDEF(), body.objectOffset, readerWarnings_);
   if (!node->getDEF().empty()) build::defineDef(scene, node->getDEF(), node);
   OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
@@ -502,12 +526,25 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
   }
   if (key == "ProtoInstance") {
     if (const json::Value *use = obj->member("@USE");
-        use && use->isString() &&
-        std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(
-            build::resolveUse(scene, use->str())))
-      return false;
+        use && use->isString()) {
+      if (build::resolveUse(scene, use->str()))
+        return false;
+      noteUnresolvedInstanceUse(readerWarnings_, use->str());
+      return true;
+    }
     if (capturingProtoFieldValue_)
       return false;
+    if (body && obj->member("@DEF")) {
+      // A template node, so that a USE in this PROTO body can share it.
+      auto shared = readJsonInstanceTemplate(*obj, scene, body);
+      if (!parent) {
+        body->nodes.push_back(shared);
+        body->recordNode(shared);
+      } else if (build::attachChild(*parent, slot, shared, &scene, &readerWarnings_)) {
+        body->recordChildNode(parent, slot, shared);
+      }
+      return true;
+    }
     readJsonProtoInstance(*obj, scene, parent, slot, body);
     if (!body && !parent) {
       auto &inst = scene.protoInstances.back();
@@ -560,7 +597,7 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
               if (auto n = build::resolveUse(scene, use->str()))
                 pf.nodeDefault.push_back(n);
             } else
-              pf.nodeDefault.push_back(readJsonInstanceTemplate(*pi, scene));
+              pf.nodeDefault.push_back(readJsonInstanceTemplate(*pi, scene, body));
           } else if (auto n = readNode(c, scene, body)) {
             pf.nodeDefault.push_back(n);
           }
@@ -705,7 +742,6 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
     explicit CaptureScope(bool &f) : flag(f), previous(f) { flag = true; }
     ~CaptureScope() { flag = previous; }
   } capture(capturingProtoFieldValue_);
-  // 1) Author field declarations.
   std::vector<runtime::AuthorFieldDecl> decls;
   std::vector<runtime::ProtoField> fields;
   build::ScriptFieldNames names(*node, documentVersion_);
@@ -731,36 +767,14 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
   if (!decls.empty())
     scene.authorFields->addAuthorFields(node, decls);
 
-  // 2) Inline source. "#sourceText" is an array of lines (the X3D-JSON CDATA
-  // convention); join with newlines into Script.sourceCode. A lone string is
-  // tolerated too.
-  std::string source;
-  if (const json::Value *st = body.member("#sourceText")) {
-    if (st->isArray()) {
-      bool first = true;
-      for (const auto &line : st->array()) {
-        if (!line.isString())
-          continue;
-        if (!first)
-          source += '\n';
-        first = false;
-        source += line.str();
-      }
-    } else if (st->isString()) {
-      source = st->str();
-    }
-  }
-  if (!source.empty()) {
-    if (auto *script = dynamic_cast<x3d::nodes::Script *>(node.get()))
-      script->setSourceCode(source);
-  }
 }
 
 void JsonReader::readJsonProtoInstance(const json::Value &obj,
                                        runtime::Scene &scene,
                                        const std::shared_ptr<X3DNode> &parent,
                                        const std::string &slot,
-                                       runtime::ProtoBody *body) {
+                                       runtime::ProtoBody *body,
+                                       runtime::ProtoBody *valueBody) {
   x3d::runtime::ProtoInstance inst;
   inst.name = strMember(obj, "@name");
   inst.DEF = strMember(obj, "@DEF");
@@ -805,7 +819,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
           (nodeTyped || !fv.member("@value")) && kids && kids->isArray()) {
         for (const auto &c : kids->array())
           if (c.isObject())
-            pushNodeValue(pv.nodeValue, readNode(c, scene, body), readerWarnings_);
+            pushNodeValue(pv.nodeValue, readNode(c, scene, body ? body : valueBody), readerWarnings_);
       }
       if (pv.nodeValue.empty()) {
         if (const json::Value *v = fv.member("@value")) {
@@ -814,8 +828,8 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
             noteValueSyntax(inst.name, pv.name, decl->type, wire);
             pv.value = parseValue(decl->type, wire);
           }
-          else if (v->isString())
-            pv.value = v->str();
+          else
+            pv.value = opaqueText(*v); // undeclared: kept as attribute text
         }
       }
       inst.fieldValues.push_back(std::move(pv));
@@ -854,8 +868,8 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
 }
 
 std::shared_ptr<X3DNode> JsonReader::readJsonInstanceTemplate(
-    const json::Value &obj, runtime::Scene &scene) {
-  readJsonProtoInstance(obj, scene, nullptr, "", nullptr);
+    const json::Value &obj, runtime::Scene &scene, runtime::ProtoBody *body) {
+  readJsonProtoInstance(obj, scene, nullptr, "", nullptr, body);
   auto inst = std::move(scene.protoInstances.back());
   scene.protoInstances.pop_back();
   auto node = std::make_shared<runtime::ProtoInstanceTemplate>(std::move(inst));
@@ -867,6 +881,8 @@ bool JsonReader::applyJsonField(X3DNode &node, const FieldInfo &field,
                                 const json::Value &val) {
   if (!field.isWritable()) return false;
   if (applyJsonNumericArray(node, field, val)) return true;
+  if (field.x3dName == "sourceCode" && val.isArray())
+    return build::applyField(node, field.x3dName, joinLines(val));
   const auto wireType = field.type == X3DFieldType::MFEnum &&
                                 node.nodeTypeName() == "Layout"
                             ? X3DFieldType::MFString : field.type;

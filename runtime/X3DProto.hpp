@@ -139,8 +139,8 @@ struct ReaderWarning {
   // first storage node field (`preserved`), or dropped when its field cannot
   // hold a node (an input-only MFNode such as addChildren).
   // Syntax: a ClassicVRML/VRML97 reader recovery (a stray token, a missing
-  // '}', a header the reader had to assume); `preserved` says whether content
-  // was kept.
+  // '}', a header the reader had to assume), or a ProtoInstance USE of an
+  // unknown name; `preserved` says whether content was kept.
   enum class Kind {
     UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, NameConflict
   };

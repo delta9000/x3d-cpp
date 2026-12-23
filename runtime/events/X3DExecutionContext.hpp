@@ -194,6 +194,11 @@ public:
   void setRootNodes(Scene &scene, const std::vector<std::shared_ptr<X3DNode>> &roots);
   /// Call after editing Scene::rootNodes or Scene::protoPeerNodes directly.
   void rootNodesChanged(Scene &scene);
+  /// Call after adding PROTO instances to Scene::expandedSources and
+  /// protoRedirects without placing them.
+  void addProtoInterfaces(const Scene &scene, const std::vector<const X3DNode *> &instances);
+  /// Call after removing the entries of instances that no longer exist.
+  void removeProtoInterfaces(const std::unordered_set<const X3DNode *> &instances);
   void attachNewSubtree(X3DNode *root);
   bool isStaticDescendant(const X3DNode *node) const;
   void collectSubtreeNodes(const X3DNode *root,

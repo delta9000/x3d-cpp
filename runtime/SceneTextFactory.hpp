@@ -17,6 +17,8 @@
 
 namespace x3d::runtime {
 
+class Scene;
+
 /// Parser behind the Browser scene-creation services. Context-aware parsers
 /// receive the requesting Script's containing declarations for the call.
 class SceneTextFactory {
@@ -32,6 +34,9 @@ public:
     /// Content the parser recovered from that is not legal X3D (an unknown
     /// element or field, a value of the wrong form), one message each.
     std::vector<std::string> problems{};
+    /// What the text holds beside its nodes: author fields, ROUTEs, PROTO
+    /// declarations and interfaces. Null when the parser does not report it.
+    std::shared_ptr<Scene> scene{};
   };
   /// Valid text that holds no nodes. A Script gets a scene with no root nodes.
   struct NoNodes : std::runtime_error {

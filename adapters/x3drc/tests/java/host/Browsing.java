@@ -77,7 +77,26 @@ public class Browsing extends Base {
     check("externs", () -> String.join(",", scene.getExternProtoNames()));
     check("externState", () -> scene.getExternProtoDeclaration("Far").getLoadState());
     check("externUrl", () -> scene.getExternProtoDeclaration("Far").getURLs()[0]);
-    check("createProto", () -> scene.createProto("Thing"));
+    check("createProto", () -> {
+      X3DNode made = scene.createProto("Thing");
+      String was = made.getNodeName() + " " + ((SFFloat) made.getField("size")).getValue();
+      scene.addRootNode(made);
+      SFColor color = (SFColor) made.getField("translation");
+      float[] v = new float[3];
+      color.getValue(v);
+      scene.removeRootNode(made);
+      return was + " " + v[1];
+    });
+    check("editProtos", () -> {
+      X3DScene lib = browser.createX3DFromString("PROTO Made [ inputOutput SFInt32 n 7 ] { Group { } }");
+      X3DProtoDeclaration p = lib.getProtoDeclaration("Made");
+      scene.updateProtoDeclaration("Made", p);
+      scene.updateProtoDeclaration("Other", p);
+      String was = String.join(",", scene.getProtosNames());
+      scene.removeProtoDeclaration("Other");
+      return was + " " + lib.getProtosNames()[0] + " " + ((SFInt32) p.createInstance().getField("n")).getValue() + " "
+          + String.join(",", scene.getProtosNames());
+    });
     check("exports", () -> String.join(",", scene.getExportedNodes()));
     check("exported", () -> scene.getExportedNode("P").getNodeName());
     check("updateExport", () -> {

@@ -212,7 +212,8 @@ private:
 
   // Proto instance: `TypeName { (fieldName fieldValue)* }` recorded as data.
   void parseProtoInstance(VrmlTokenizer &tok, runtime::Scene &scene,
-                          const std::string &def, const std::string &typeName);
+                          const std::string &def, const std::string &typeName,
+                          runtime::ProtoBody *body);
   // Inline interface declaration inside a node body (Script user fields, etc.):
   //   accessType FieldType fieldName [ IS protoField | defaultValue ]
   // On Script and programmable-shader nodes (ISO/IEC 19776-2 A.3), the
@@ -289,7 +290,8 @@ private:
                           runtime::ProtoBody *body = nullptr);
 
   void captureInstanceNodeValue(VrmlTokenizer &tok, runtime::Scene &scene,
-                                runtime::ProtoFieldValue &fv, X3DFieldType ty);
+                                runtime::ProtoFieldValue &fv, X3DFieldType ty,
+                                runtime::ProtoBody *body);
   // Small token utilities + error formatting.
   static std::runtime_error error(const VrmlToken &t, const std::string &msg);
 

@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to x3d-cpp. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+Notable changes to x3d-cpp. Entries since the last fold are in `changelog.d/`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org) with the 0.x caveats in
 [API stability](docs/wiki/reference/api-stability.md).
 
@@ -12,6 +12,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `getFieldDefinitions`, `toXMLString` and `toVRMLString`, with the
   `X3DConstants` object. `Browser.createX3DFromURL` also takes a callback, and
   with a url alone returns the scene.
+- Scripts read and edit the scene's PROTO and EXTERNPROTO declarations and make
+  instances of them: `protos`, `externprotos`, `getProtoDeclaration`,
+  `updateProtoDeclaration`, `removeProtoDeclaration`, `createProto` and
+  `newInstance` in ECMAScript, and the matching Java methods, which threw
+  `NotSupportedException`. ROUTEs, Script fields and PROTO bodies in the text
+  given to `createX3DFromString` now work.
 - Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
   3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
   `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.
@@ -30,6 +36,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the
   splat hierarchy and the per-view input for its own cut.
 - C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
+- Python C API binding: every C struct, callback type and constant is in
+  `x3d_c.abi`; 59 structs had no declaration. New classes and methods cover
+  load and session options, documents (validate, import, write), node handles,
+  listeners, scene edits, ROUTEs, textures, lights, camera, environment,
+  input, viewpoints, audio, GLB export and cancellation.
 - C ABI minor 3: `x3d_doc_import_splats`.
 - C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB
   bound on what PROTO instances copy. `x3d_session_options` sets the physics
@@ -85,6 +96,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   placement uploads only its own splats, the native host keeps splat buffers
   between frames, and the browser keeps a level-of-detail cut until the view
   changes and computes a new one about four times faster.
+- Copies of one geometry share its render mesh in more cases: after equal
+  writes, when an Inline arrives late, when a Switch or LOD selects a branch,
+  and for Text, NURBS, 2D and geospatial geometry, Gaussian splats and
+  primitives. Different DEF names or metadata no longer keep copies apart. 200
+  copies of a 6,400-point mesh that all change each frame hold 2 MB of meshes,
+  down from 406 MB, and extract in 7 ms, down from 330 ms.
 - PROTO instances and repeated Inlines with equal geometry also share the mesh
   that picking and avatar collision search. Picking each of 400 instances of a
   6,400-point mesh adds 2 MB, down from 420 MB.
@@ -203,6 +220,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   fails alone and no longer ends every tick of its tileset.
 - Splats with overflowing positions are left out of `projectSplats`; they came
   back as NaN.
+- Python C API binding: closing a session while another thread calls it no
+  longer crashes the interpreter. A call that meets a resolver on another
+  thread raises `X3DError` (busy) in place of a wrong `RuntimeError`, and text
+  that is not UTF-8 can be read.
+- X3DRC Python client: a subscription keeps the changes that arrive right
+  behind its answer; they were lost. An exception in an `on_done` callback no
+  longer closes the connection, a refused hello closes the transport, and
+  `next()`, `write()` and `wait_idle()` raise `ConnectionClosed` after a drop.
+  Long stdio lines are read in blocks, not one byte at a time.
+- `x3drc-mcp` answers deeply nested JSON and invalid UTF-8 with a parse error
+  and goes on. Deep JSON ended it.
+- Java Scripts: an output read before it was sent has its default value; it
+  threw. A Script that reads `System.in` no longer takes the wire's messages,
+  a bad MF index throws `ArrayIndexOutOfBoundsException`, and a Script finds
+  itself equal to the node that names it.
 - `enabled` FALSE stops an EspduTransform, TransmitterPdu, ReceiverPdu or
   SignalPdu from sending and reading PDUs. The field had no effect.
 - An entity turned by half a turn keeps its rotation axis, so an EspduTransform
@@ -276,6 +308,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   destroyed.
 - Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
   moves.
+- `invalidateText` (C: `x3d_session_invalidate_text`) lays out a Text again that
+  had glyphs, lost them to an earlier font change and has them back. It stayed
+  missing until its fields changed.
+- Geometry that became empty inside a Switch or LOD choice, and was then
+  deselected, no longer appears when it gets content again while hidden.
+- `MeshBuildOptions::maxMeshVertices` applies to Text.
+- `x3d_world_document` keeps `x3d_load_options.extensions`, so the session made
+  from it accepts room input and expands the SDK's extension EXTERNPROTOs.
+- `x3d_session_options.physics_fixed_step` above 1 second is
+  `X3D_ERR_ARGUMENT`. A huge step ended in poses that are not finite.
 - Rays hit Cylinder and Cone sides under a scale of a million or more, and find
   the nearest object whatever the length of their direction. In a frame with a zero scale a pick hits nothing; it reported
   points off the ray.
@@ -340,6 +382,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `Retained`); a `Retained` cannot draw a cache that `needs_scene()`.
 - Native wgpu host: materials that name one image share one GPU texture, and
   a material edit no longer decodes its image files again.
+- JSON: Script and shader source is read from `#sourceCode`, the Web3D schema's
+  name, as well as `#sourceText`. Files from the Web3D converter lost their
+  programs. Written files now follow the schema: `#sourceCode`, one object for an
+  SFNode field, `encoding`, and ROUTE, IMPORT and EXPORT inside `-children`.
+- ClassicVRML: inline Script and shader source is written in `url`, where other
+  browsers read it, not in a `sourceCode` field. EXTERNPROTO urls with quotes or
+  backslashes are escaped, and field values of undeclared prototypes are kept.
+- VRML97: a Script field that refers to a node around the Script no longer stops
+  the writer.
+- XML: ShaderPart and ShaderProgram source is written as CDATA.
+- PROTO bodies: USE of an instance named in the same body shares it, and IS works
+  on nodes given as field values of a nested instance. An instance held in a
+  Script field and its USE elsewhere are one node.
+- The largest float no longer draws an out-of-range warning when read back.
 
 ### Added
 

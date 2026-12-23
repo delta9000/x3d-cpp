@@ -251,6 +251,15 @@ void X3DExecutionContext::indexProtoInterfaces(const Scene &scene) {
                                  [this](const X3DNode *node) { return removedNode(node); });
 }
 
+void X3DExecutionContext::addProtoInterfaces(const Scene &scene,
+                                             const std::vector<const X3DNode *> &instances) {
+  for (const auto *node : instances) state_->protoInterfaces_.add(scene, node, *authorFields_);
+}
+
+void X3DExecutionContext::removeProtoInterfaces(const std::unordered_set<const X3DNode *> &instances) {
+  state_->protoInterfaces_.removeNodes(instances);
+}
+
 std::optional<FieldInfo> X3DExecutionContext::protoOutputField(
     const X3DNode &node, const std::string &field) const {
   const FieldAddress address{const_cast<X3DNode *>(&node), field};
