@@ -253,7 +253,7 @@ struct WebSocketListener::Impl {
   Impl(Server &s, Policy p, WebSocketOptions o) : server(s), policy(std::move(p)), options(std::move(o)) {
     if (!options.allowRemote && !isLoopback(options.host))
       throw std::runtime_error("x3drc: binding " + options.host +
-                               " needs allowRemote (and a TLS proxy in front)");
+                               " needs allowRemote (--allow-remote) and a TLS proxy in front");
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;

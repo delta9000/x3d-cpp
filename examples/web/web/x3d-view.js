@@ -53,22 +53,45 @@ browser.addEventListener('load', () => {
   vpSelect.replaceChildren(...vps.map(v => new Option(v.description || `${v.type} ${v.index + 1}`, v.index)));
   vpSelect.hidden = vps.length < 2;
 });
+setInterval(() => {
+  if (!browser.session) return;
+  try {
+    const bound = browser.navigation().boundViewpoint;
+    if (bound >= 0 && +vpSelect.value !== bound) vpSelect.value = bound;
+    drainScriptLog();
+  } catch (e) { console.error(e); }
+}, 200);
 browser.addEventListener('error', ev => showReport(lastReport, ev.detail.error));
 
-let lastReport = null;
+// What the world's Scripts printed or raised since it loaded, the last 50 lines.
+let scriptLines = [];
+function drainScriptLog() {
+  const text = browser.scriptLog();
+  if (!text) return;
+  const first = !scriptLines.length, hidden = report.hidden;
+  scriptLines = scriptLines.concat(text.replace(/\n$/, '').split('\n')).slice(-50);
+  showReport(lastReport, lastLoadError);
+  if (!first) report.hidden = hidden;   // open for the first line only
+}
+browser.addEventListener('load', () => { scriptLines = []; });
+
+let lastReport = null, lastLoadError = null;
 function showReport(r, loadError) {
   lastReport = r;
+  lastLoadError = loadError;
   const list = [...notes];
   if (r?.error) list.push({ severity: 'error', category: 'parse', message: r.error });
   for (const d of r?.diagnostics || []) list.push(d);
   if (loadError) list.push({ severity: 'error', category: 'load', message: String(loadError.message || loadError) });
+  for (const line of scriptLines)
+    list.push({ severity: / error: /.test(line) ? 'error' : 'info', category: 'script', message: line });
   items.replaceChildren(...list.map(d => {
     const li = document.createElement('li');
     li.className = d.severity;
     li.textContent = `${d.severity} [${d.category}] ${d.message}`;
     return li;
   }));
-  const errors = list.filter(d => d.severity === 'error').length, warnings = list.length - errors;
+  const errors = list.filter(d => d.severity === 'error').length, warnings = list.filter(d => d.severity === 'warning').length;
   const time = new Date().toLocaleTimeString();
   status.dataset.state = errors ? 'err' : warnings ? 'warn' : 'ok';
   status.textContent = errors || warnings
@@ -143,6 +166,7 @@ const editor = (() => {
   let world = null, doc = null, docText = '', encoding = null, entries = new Map(), selectedPath = null;
   const history = [];
   let saving = Promise.resolve();
+  let stale = false;   // an undo is saved and the document not yet rebuilt from it
 
   function fail(e) { errorBox.textContent = e ? String(e.message || e) : ''; }
   function el(tag, props = {}, ...children) {
@@ -169,7 +193,8 @@ const editor = (() => {
   // Rebuild the document from the saved text and keep the selection.
   async function open(text, base) {
     // This page's own save coming back: the document already holds it.
-    if (doc && text === docText && world?.editable) return;
+    if (doc && !stale && text === docText && world?.editable) return;
+    stale = false;
     doc?.free(); doc = null; entries = new Map();
     if (!world?.editable || !encoding || text === null) { render(); return; }
     try {
@@ -344,6 +369,7 @@ const editor = (() => {
     if (!history.length) return;
     const text = history.pop();
     docText = null;
+    stale = true;
     save(text);
   }
   undoButton.onclick = undo;

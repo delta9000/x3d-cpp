@@ -35,7 +35,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
 | `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
 | `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
-| `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report and, with `--edit`, the scene editor |
+| `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report, its Scripts' output and errors and, with `--edit`, the scene editor |
 | `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`, `validate`) over the C ABI [edit calls](../c-api/documents.md#editing-a-document); `encodingOf(name)` |
 | `web/playground.html`, `web/playground.js` | The X3D playground: a source editor beside the running world (below) |
 | `web/embed.html` | `embed.html?src=URL`: one world of the page's own origin in an `<x3d-viewer>` filling the page, for an iframe |
@@ -48,7 +48,7 @@ The renderer's files are listed on [WebGPU renderer](webgpu.md#files).
 ## Build and run
 
 `mise run web` needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
-activated (`source emsdk_env.sh`). It generates the bindings into
+activated (`source emsdk_env.sh`); CI uses 7.0.4. It generates the bindings into
 `build-web/gen/`, builds `build-web/wasm/`, and stages the page in
 `build-web/site/`. Serve that folder over http, for example
 `python3 -m http.server -d build-web/site`, and open `index.html`.
@@ -69,6 +69,16 @@ loads on the tick after its bytes arrive. An Inline may name a `.glb` or
 textures. Set `browser.interactive = false`
 before loading for a session without user navigation: the session then does
 not move the bound Viewpoint for avatar collision.
+
+## Embed a world
+
+Copy `build-web/site/` into your site as `viewer/`, and serve it over http;
+`file://` does not work:
+
+```html
+<script type="module" src="viewer/x3d-element.js"></script>
+<x3d-viewer src="scene.x3d" style="height: 400px"></x3d-viewer>
+```
 
 ## Playground and lessons
 

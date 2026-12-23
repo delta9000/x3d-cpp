@@ -18,14 +18,22 @@ what `x3d validate` reports, including Scripts that do not compile.
 
 The viewer is the C ABI compiled to WebAssembly. `mise run web` builds it with
 [emsdk](https://emscripten.org/docs/getting_started/downloads.html) and stages
-it in `build-web/site/`:
+it in `build-web/site/`. Get the emsdk version CI builds with, then build from
+the checkout:
 
 ```sh
-source /path/to/emsdk/emsdk_env.sh
+git clone https://github.com/emscripten-core/emsdk ~/emsdk
+~/emsdk/emsdk install 7.0.4
+~/emsdk/emsdk activate 7.0.4
+source ~/emsdk/emsdk_env.sh
 mise run web
 cmake --preset dev
 cmake --build --preset dev --target x3d_cli
 ```
+
+`mise run` needs [mise](https://mise.jdx.dev/getting-started.html). Without it,
+run the commands under `[tasks.web]` in `mise.toml` in bash from the checkout
+root.
 
 A tool built in the checkout finds `build-web/site/` by itself. `cmake --install`
 copies a staged `build-web/site/` to `share/x3d_cpp/web/`, where the installed
@@ -55,11 +63,20 @@ Each save prints a line and reloads the page:
 changed: scene.x3d (reload 2)
 ```
 
-Textures, Inlines and Script files under the scene's folder count too. A save
+Textures, Inlines and Script files under the scene's folder count too. Keep the
+scene in a folder of its own: `x3d view` watches up to 5,000 files under it, and
+says so when there are more. A save
 that breaks something turns the status chip red and opens the report:
 
 ```text
-error [syntax] Script 'Shade': SyntaxError: parse error (line 2)
+error [syntax] Script 'Shade': SyntaxError: Unexpected token ';'
+```
+
+The report also lists what Scripts print with `Browser.print` and the errors
+they raise while running:
+
+```text
+error [script] Shade: touched error: ReferenceError: nosuch is not defined
 ```
 
 The world still loads, so the rest of the scene stays visible while you fix

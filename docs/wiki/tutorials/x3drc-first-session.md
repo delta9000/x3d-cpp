@@ -20,7 +20,9 @@ You need a checkout of x3d-cpp, CMake, a C++20 compiler and Python 3.10 or newer
 
 ## 1. Build the server
 
-From the repository root:
+If you ran the [install](../how-to/build-and-install.md#install-the-c-library-and-the-tools), you
+already have the server as `bin/x3drc-serve` under the prefix: skip this step and use that path in
+step 3. Otherwise, from the repository root:
 
 ```sh
 cmake --preset dev
@@ -169,8 +171,10 @@ policy forbids:
 ```python
 try: c.submit([{"op": "set", "at": "Lamp#intensity", "value": 1.5}])
 except RpcError as e: print(e)
+
 try: c.submit([{"op": "set", "at": "Clock#cycleInterval", "value": 2}])
 except RpcError as e: print(e)
+
 ```
 
 ```text
@@ -189,6 +193,7 @@ c.close()
 c = Client.websocket("ws://127.0.0.1:8765/x3drc", token="view-secret")
 try: c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.2}])
 except RpcError as e: print(e)
+
 c.read(["Lamp#intensity"])["fields"]
 ```
 

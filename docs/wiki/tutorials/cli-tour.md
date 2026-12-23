@@ -16,8 +16,16 @@ run, drive it with input, export its geometry, write its canonical form, and
 import the exported model back. You write no code.
 
 You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja, `git`, and
-an x3d-cpp checkout. Build the tool and put it on your `PATH` by running this in
-the checkout:
+an x3d-cpp checkout. If you already ran the
+[install](../how-to/build-and-install.md#install-the-c-library-and-the-tools),
+put its `bin/` on your `PATH`:
+
+```sh
+export PATH="$PWD/install/bin:$PATH"
+```
+
+Otherwise build the tool and put it on your `PATH` by running this in the
+checkout:
 
 ```sh
 cmake --preset dev

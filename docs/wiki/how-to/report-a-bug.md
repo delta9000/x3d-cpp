@@ -18,18 +18,19 @@ and Inlines unless they are the bug.
 
 - The encoding: XML, ClassicVRML, VRML97 or JSON.
 - The X3D version the file declares.
-- The SDK revision, operating system, compiler, and enabled backends.
+- The SDK revision (`git rev-parse --short HEAD` in the checkout, or
+  `x3d --version` for a release), operating system, compiler, and enabled backends.
 - The command or minimal host code that reproduces the problem.
 - What you expected the parser, the tick or the extraction to do, and what it
   did.
 
 ## 3. Check the declared X3D version
 
-From a checkout where you have built the CLI, run the validator on the
-reduced scene. Replace the example path with your scene's path:
+Run the validator on the reduced scene, with the installed `x3d` or
+`build/x3d` from a checkout:
 
 ```sh
-./build/x3d validate /path/to/scene.x3d
+x3d validate scene.x3d
 ```
 
 If the validator reports a `[version]` error, check the node or field and the

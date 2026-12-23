@@ -128,7 +128,13 @@ int main(int argc, char **argv) {
       return usage();
     }
   }
-  if (scenePath.empty() || (!stdio && listen.empty()) || !(rate >= 0.001 && rate <= 1000)) return usage();
+  if (scenePath.empty() || (!stdio && listen.empty())) {
+    if (argc > 1)
+      std::cerr << "x3drc-serve: " << (scenePath.empty() ? "no SCENE given" : "give --listen HOST:PORT, --stdio or both")
+                << "\n";
+    return usage();
+  }
+  if ( !(rate >= 0.001 && rate <= 1000)) return usage();
 #ifndef X3DRC_HAVE_JAVA
   if (java) {
     std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
@@ -258,6 +264,9 @@ int main(int argc, char **argv) {
       ws = std::make_unique<rc::WebSocketListener>(server, options.policy, wo);
       std::cerr << "x3drc-serve: listening on ws://" << listen.substr(0, colon) << ":" << ws->port()
                 << "/x3drc" << std::endl;
+      if (options.policy.tokens.empty())
+        std::cerr << "x3drc-serve: the policy has no tokens, so no WebSocket client can log in (see --policy)"
+                  << std::endl;
       if (!consolePage.empty())
         std::cerr << "x3drc-serve: console at http://" << listen.substr(0, colon) << ":" << ws->port() << "/"
                   << std::endl;

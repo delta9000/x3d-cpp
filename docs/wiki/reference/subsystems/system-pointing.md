@@ -349,7 +349,7 @@ On a degenerate intersection (bearing parallel to plane, plane behind the pointe
 
 ### Sensor resolution algorithm
 
-Resolution follows §20.2.1: `resolve()` walks the hit path upward and returns all enabled sensor siblings at the deepest group that has any. These tied sensors receive independent hover, activation, drag, and release events.
+Resolution follows §20.2.1: `resolve()` walks the hit path upward and returns all enabled sensor siblings at the deepest group that has any. An Inline is the parent of its scene's root nodes. Root nodes outside a LayerSet are siblings as the content of layer 0 (§35.4.2), so a sensor directly under `<Scene>` senses the other root nodes but nothing in a Layer. These tied sensors receive independent hover, activation, drag, and release events.
 
 A sensor is considered enabled via `X3DSensorNode::getEnabled()`. A disabled sensor is skipped; the walk continues upward to find the next candidates. A grabbed sensor disabled mid-drag deactivates on the next tick even without pointer motion; other tied sensors continue their grab.
 
