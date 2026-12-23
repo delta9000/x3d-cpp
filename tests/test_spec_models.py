@@ -16,6 +16,7 @@ from tests._spec_model_animation import (  # noqa: F401
     test_a_damper_follows_the_destination_received_earlier_39_2,
     test_a_damper_tests_the_end_before_each_step_39_3_2,
     test_a_paused_time_sensor_freezes_its_clock_8_2_4_4,
+    test_an_hanim_site_scales_along_its_scale_orientation,
     test_color_interpolates_in_hsv_19_4_1,
     test_ease_in_ease_out_19_4_4,
     test_hanim_channels_skip_ignored_and_disabled_values,
@@ -34,6 +35,7 @@ from tests._spec_model_animation import (  # noqa: F401
     test_orientation_takes_the_shortest_path_19_4_6,
     test_sequencer_selection_30_2_4,
     test_spline_with_given_velocities_is_the_hermite_cubic_19_2_4,
+    test_squad_eases_through_turns_about_one_axis_19_4_13,
     test_time_sensor_fraction_8_4_1,
     test_time_sensor_reports_each_completed_cycle_8_4_1,
 )
@@ -142,6 +144,9 @@ from tests._spec_model_sensors import (  # noqa: F401
 )
 from tests._spec_model_sound import (  # noqa: F401
     test_a_loop_runs_to_its_end_and_returns_to_its_start,
+    test_a_processor_mixes_two_inputs_to_one_width,
+    test_a_stopped_processor_and_its_tail,
+    test_an_audio_node_leaves_its_pauses_out_of_elapsed_time_8_2_4,
     test_biquad_first_samples_of_an_impulse,
     test_biquad_gain_at_the_ends_of_the_spectrum,
     test_clip_cycle_uses_pitch_and_ignores_changes_while_active,

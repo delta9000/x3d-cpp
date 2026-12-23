@@ -38,6 +38,10 @@ and leaves event frequency unspecified.
 `HAnimSkin` compares every corner of a deformed skin: positions, normals and
 tangents, for authored, indexed, binding-pose and generated normals.
 
+`HAnimAttachment` compares the world position and bounds of a shape in an
+HAnimSegment and of one in an HAnimSite inside it, under random humanoid and site
+transforms, while both transforms and both child lists change.
+
 ## Sound
 
 `AudioClipTimeline` generates a single-channel uncompressed PCM wave at
@@ -45,7 +49,11 @@ tangents, for authored, indexed, binding-pose and generated normals.
 inactive and rejection during playback, finite and looping cycles, explicit
 stop, and pause and resume transitions. `AudioGraphActivation` checks timed
 oscillator activation and routing to a processor and terminal destination.
-Both enable the offline audio backend in the runner.
+Both enable the offline audio backend in the runner. `AudioNodeTimeline` runs the
+twelve other time-dependent audio nodes with random start, stop, pause and
+resume times, set in the file and by events, and checks `isActive`, `isPaused`,
+`elapsedTime` and the stored times. `AudioCounts` checks each `channelCount` and
+the `bufferLength` and `bufferDuration` of an authored buffer.
 
 The signal models compare the 64 rendered frames of a tick with samples computed
 from the formulas of the W3C Web Audio API, to which the clause refers.
@@ -59,6 +67,9 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
 | `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
 | `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
+| `ProcessorMixSignal` | The mixing of two inputs under each `channelCountMode` and `channelInterpretation`, at all seven processors |
+| `DisabledNodeSignal` | The bypass of each disabled processor and ChannelSelector, and the silence of a disabled source |
+| `StoppedProcessorSignal` | A processor's `stopTime`, its `tailTime` and the silence after it |
 | `AnalyserSignal` | The four data arrays: window, transform, decibels, smoothing, mono mix, a new `fftSize`, a stopped node |
 | `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels |
 | `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move |
@@ -191,7 +202,10 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | TouchPrimitive | A face first met from behind; hits within 5% of the axis or on the texture seam; bearings nearly edge-on |
 | GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
 | PrototypeTree | Several outputs with an IS to one interface output; IMPORT in a body |
-| Sound signals | HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
+| AudioNodeTimeline | A stop while paused; activation while the pause condition holds; a transition and an input in one tick; a `stopTime` sent after the node stopped; what `enabled` does to the clock; AudioClip (in `AudioClipTimeline`) |
+| SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `normalizeVelocity`; `key` and `keyValue` changed at run time |
+| HAnimAttachment | The `joints`, `segments`, `sites` and `viewpoints` lists, which name nodes without placing them; joint limits, which are hints |
+| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); `priority`; ListenerPointSource `gain`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |
