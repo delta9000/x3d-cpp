@@ -1,6 +1,7 @@
 #include "doctest/doctest.h"
 #include "FieldRead.hpp"
 // Parse, expand, attach, and tick authored and corpus Script scenes.
+#include "PatientEngine.hpp"
 #include "EcmaScriptBackend.hpp"
 #include "ScriptSystem.hpp"
 
@@ -86,7 +87,7 @@ TEST_CASE("a known Script runs initialize and its handlers") {
   CHECK_MESSAGE((scripts.size() == 1), "known scene: one Script parsed from the graph");
 
   X3DExecutionContext ctx(scene.authorFields);
-  auto backend = std::make_shared<EcmaScriptBackend>();
+  auto backend = x3d::test::makePatientEngine<EcmaScriptBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   for (Script *s : scripts) sys->attach(s, ctx);
@@ -142,7 +143,7 @@ TEST_CASE("real corpus Scripts run without crashing") {
     for (auto &root : scene.rootNodes) collectScripts(root.get(), scripts);
 
     X3DExecutionContext ctx(scene.authorFields);
-    auto backend = std::make_shared<EcmaScriptBackend>();
+    auto backend = x3d::test::makePatientEngine<EcmaScriptBackend>();
     auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
     ctx.addScriptSystem(sys);
     for (Script *s : scripts) sys->attach(s, ctx);

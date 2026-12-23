@@ -147,7 +147,7 @@ bool Writer::addSkinned(const RenderItem &item) {
     sm.targets = displacerTargets(b, mesh.sourceCoordIndex);
   }
   const SkinMesh &sm = bound->second;
-  const MeshAccessors &acc = accessorsFor(sm.mesh);
+  const MeshAccessors &acc = accessorsFor(sm.mesh, unlitSurface(item.material, *sm.mesh));
   const int material = materialFor(item.material, *sm.mesh, acc, materialNodeOf(item));
   const auto key = std::make_tuple(sm.mesh.get(), material);
   auto found = skinMeshIndex_.find(key);
