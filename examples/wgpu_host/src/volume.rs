@@ -8,7 +8,7 @@ use wgpu::{BindingResource, Buffer, RenderPass, TextureView};
 
 pub struct Volume {
     pub dims: [f32; 3],
-    frame: [f32; 72],
+    frame: [f32; 80],
     atlas: Option<TextureView>,
     tables: Vec<Buffer>,
 }
@@ -78,9 +78,14 @@ fn emit(
             if images.get(s.voxels as usize).is_none_or(Option::is_none) {
                 return Ok(-1);
             }
-            let on = s.child_count > 0 && styles[s.first_child].enabled != 0;
-            ops.push([1, i as _, s.voxels, on as _]);
-            if on {
+            // The second volume's style: none, on or disabled.
+            let style = match styles.get(s.first_child).filter(|_| s.child_count > 0) {
+                None => 0,
+                Some(child) if child.enabled != 0 => 1,
+                Some(_) => 2,
+            };
+            ops.push([1, i as _, s.voxels, style]);
+            if style == 1 {
                 emit(s.first_child, styles, images, ops, depth + 1)?;
             }
             ops.push([2, i as _, 0, 0]);
@@ -175,7 +180,7 @@ impl Volume {
                 dims: d.dimensions,
                 atlas: None,
                 tables: vec![],
-                frame: [0.; 72],
+                frame: [0.; 80],
             };
             if d.kind == X3D_VOLUME_DATA && styles.first().is_some_and(|s| s.enabled == 0) {
                 return Ok(v);
@@ -287,6 +292,7 @@ impl Volume {
         g: &Gpu,
         pass: &mut RenderPass,
         view: &crate::render::View,
+        fog: [f32; 5],
         it: &Item,
         headlight: Option<x3d_light_data>,
         depth: &TextureView,
@@ -321,9 +327,12 @@ impl Volume {
         put(&mut f, 32, &it.model.to_cols_array());
         put(&mut f, 48, &[r.x as _, r.y as _, r.w as _, r.h as _]);
         f[59] = lights.len() as _;
-        f.resize(72 + 40 * lights.len().max(1), 0.);
+        put(&mut f, 72, &fog[..4]);
+        put(&mut f, 76, &point(inverse(camera.view), Vec3::ZERO).to_array());
+        f[79] = fog[4];
+        f.resize(self.frame.len() + 40 * lights.len().max(1), 0.);
         for (i, l) in lights.iter().enumerate() {
-            let o = 72 + 40 * i;
+            let o = self.frame.len() + 40 * i;
             put(
                 &mut f,
                 o,

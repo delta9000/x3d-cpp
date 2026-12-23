@@ -35,11 +35,24 @@ fn shadowTransmittance(L : VLight, p : vec3f) -> f32 {
     let q = p + l * (f32(i) * m.x);
     let voxel = samp(voxelsId(), texCoord(q), true);
     var c = voxel;
-    if (gDensity >= 0) { c = opacityMap(gDensity, voxel, c); } else { c.a = voxel.r; }
+    // Without an OpacityMap the voxels keep their own alpha; an iso-surface
+    // has none, so the data around it takes the default ramp.
+    if (gDensity >= 0) { c = opacityMap(gDensity, voxel, c); } else if (V.dims.w == 2.0) { c.a = voxel.r; }
     trans *= pow(1.0 - clamp(c.a, 0.0, 1.0), m.x / gRefStep);
   }
   return trans;
 }
+// §24.4.2 Table 17.5 at a world point, as shade.wgsl applyFog.
+fn fogged(c : vec3f, world : vec3f) -> vec3f {
+  let range = V.eye.w;
+  if (V.fog.w == 0.0 || range <= 0.0) { return c; }
+  let d = length(world - V.eye.xyz);
+  var f = 0.0;
+  if (d < range) { f = select((range - d) / range, exp(-d / (range - d)), V.fog.w == 2.0); }
+  return c * f + V.fog.rgb * (1.0 - f);
+}
+// pow(0, 0) is undefined in WGSL; the styles take it as 1.
+fn power(x : f32, y : f32) -> f32 { return select(pow(x, y), 1.0, y == 0.0); }
 fn weight(f : f32, constant : f32, table : i32, o1 : f32, o2 : f32) -> f32 {
   if (f == 1.0) { return constant; }
   if (f == 2.0) { return o1; }
@@ -95,7 +108,7 @@ fn applyLeaf(s : i32, p : vec3f, stp : vec3f, voxel : vec4f, cin : vec4f) -> vec
     let f = scalar(stp);
     let g = vec3f(scalar(stp + vec3f(d.x, 0.0, 0.0)) - f, scalar(stp + vec3f(0.0, d.y, 0.0)) - f, scalar(stp + vec3f(0.0, 0.0, d.z)) - f);
     let b = sv(s, 1u);
-    c.a = c.a * (b.x + b.y * pow(length(g), b.z));
+    c.a = c.a * (b.x + b.y * power(length(g), b.z));
     return c;
   }
   if (kind == 6u || kind == 4u || kind == 10u) { return c; }
@@ -126,7 +139,7 @@ fn applyLeaf(s : i32, p : vec3f, stp : vec3f, voxel : vec4f, cin : vec4f) -> vec
     return vec4f(c.rgb * a + sv(s, 4u).rgb * (1.0 - a), c.a);
   }
   if (kind == 7u) {
-    c.a = c.a * (sv(s, 6u).x + sv(s, 5u).w * pow(1.0 - abs(nv), sv(s, 6u).y));
+    c.a = c.a * (sv(s, 6u).x + sv(s, 5u).w * power(1.0 - abs(nv), sv(s, 6u).y));
     return c;
   }
   if (kind == 9u) {
@@ -153,14 +166,14 @@ fn applyLeaf(s : i32, p : vec3f, stp : vec3f, voxel : vec4f, cin : vec4f) -> vec
       let l = toLight(L, p);
       let h = safeNormalize(l + gView);
       let ndl = max(0.0, dot(n, l)); let ndh = max(0.0, dot(n, h));
-      let spec = select(0.0, pow(ndh, shin), cs.x + cs.y + cs.z > 0.0);
+      let spec = select(0.0, power(ndh, shin), cs.x + cs.y + cs.z > 0.0);
       var shadow = 1.0;
       if (sv(s, 6u).w > 0.0) { shadow = shadowTransmittance(L, p); }
       let amb = L.a.z * L.color.rgb * cd * ca;
       let lit = L.a.y * L.color.rgb * (cd * ndl + cs * spec);
       sum += (amb + lit * shadow) * fall;
     }
-    return vec4f(clamp(sum, vec3f(0.0), vec3f(1.0)), c.a * om);
+    return vec4f(clamp(fogged(sum, world), vec3f(0.0), vec3f(1.0)), c.a * om);
   }
   return c;
 }
@@ -182,7 +195,9 @@ fn runStyle(s : i32, p : vec3f, stp : vec3f, voxel : vec4f) -> vec4f {
     else if (op.x == 1) {
       savedC[depth] = c; savedV[depth] = vox; depth++;
       vox = samp(op.z, stp, true);
-      c = select(vec4f(vox.rgb, vox.r), vox, op.w > 0);
+      // Second-data style: 0 none (default OpacityMap), 1 on, 2 disabled (draws nothing).
+      c = vox;
+      if (op.w == 0) { c.a = vox.r; } else if (op.w == 2) { c = vec4f(0.0); }
     } else {
       depth--;
       c = blended(op.y, savedC[depth], c); vox = savedV[depth];
@@ -190,9 +205,11 @@ fn runStyle(s : i32, p : vec3f, stp : vec3f, voxel : vec4f) -> vec4f {
   }
   return c;
 }
-// A style index, or -1 for the default OpacityMap (opacity = the scalar); a disabled style is absent.
+// A style index, or -1 for the default OpacityMap (opacity = the scalar). What a disabled
+// style renders is not drawn (§41.3.3).
 fn applyStyle(s : i32, p : vec3f, stp : vec3f, voxel : vec4f) -> vec4f {
-  if (s < 0 || sv(s, 0u).y == 0.0) { return vec4f(voxel.rgb, voxel.r); }
+  if (s < 0) { return vec4f(voxel.rgb, voxel.r); }
+  if (sv(s, 0u).y == 0.0) { return vec4f(0.0); }
   return runStyle(s, p, stp, voxel);
 }
 fn rayBox(o : vec3f, d : vec3f, t0 : ptr<function, f32>, t1 : ptr<function, f32>) -> bool {
@@ -320,7 +337,8 @@ fn isoSurfaces(t0 : f32, t1 : f32) -> vec4f {
       voxel.a = 1.0;
       var c = voxel;
       let s = i32(surface.y);
-      if (s >= 0 && sv(s, 0u).y > 0.0) { gDensity = styles[s].density; c = runStyle(s, p, stp, voxel); }
+      if (s >= 0 && sv(s, 0u).y == 0.0) { continue; }
+      if (s >= 0) { gDensity = styles[s].density; c = runStyle(s, p, stp, voxel); }
       acc = over(acc, c, c.a);
     }
     prev = cur; prevT = tc;
