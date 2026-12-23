@@ -2,7 +2,7 @@
 title: LoadSensor
 summary: LoadSensor as a live X3DNetworkSensorNode — a time-driven System that observes each sensor's watched X3DUrlObject children through the AssetResolver seam and emits isActive/isLoaded/loadTime/progress per §9.4.3.
 tags: [subsystem, loadsensor, networking, asset-resolver, sensors]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - system-asset-io.md
@@ -28,7 +28,7 @@ Design rationale is in
   runtime; it takes precedence over `assetResolver`.
 - Ready memoization distinguishes base, URL, and kind so equal relative URLs
   in different Inline scenes cannot mark each other loaded.
-- The legacy callback is unchanged.
+- The callback without a base receives the authored URL alone.
 - See [ADR-0063](../../explanation/decisions/0063-resolver-base-urls.md).
 
 ## Purpose

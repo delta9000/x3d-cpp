@@ -2,7 +2,7 @@
 title: Asset loader policy
 summary: How recursive Inline and EXTERNPROTO loading is confined, bounded and reported at parse time.
 tags: [subsystem, parse, security, inline, externproto]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - parse-readers.md
   - system-asset-io.md
@@ -45,7 +45,7 @@ auto doc = x3d::codec::parseDocument(text, encoding, sourceDirectory,
 ```
 
 - `protoResolverFrom(asset, hint)` remains available in
-  `AssetProtoResolver.hpp`; its nested Inline loads now use the same asset
+  `AssetProtoResolver.hpp`; its nested Inline loads use the same asset
   backend rather than an implicit local-file default.
 - `inlineResolverFrom(asset, hint)` in `AssetInlineResolver.hpp` supplies the
   symmetric loader.
