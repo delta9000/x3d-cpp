@@ -75,6 +75,51 @@ TEST_CASE("weight normalization, unbounded influences and inverse transpose norm
   CHECK(near(n[0].x, .9f/std::sqrt(.9f*.9f+1)));
   CHECK(near(n[0].y, 1/std::sqrt(.9f*.9f+1)));
 }
+TEST_CASE("the blend equals the scalar sums bit for bit, and a displacer at rest adds nothing") {
+  std::vector<SFVec3f> bind, normals;
+  for (int i=0;i<200;++i) {
+    bind.push_back({std::sin(i*1.3f),i*.01f,std::cos(i*.7f)});
+    normals.push_back({std::cos(i*.9f),std::sin(i*.4f),.3f});
+  }
+  auto c=std::make_shared<Coordinate>(); c->setPoint(bind);
+  auto normal=std::make_shared<Normal>(); normal->setVector(normals);
+  std::vector<std::shared_ptr<HAnimJoint>> joints;
+  for (int j=0;j<7;++j) {
+    auto joint=std::make_shared<HAnimJoint>();
+    MFInt32 index; MFFloat weight;
+    for (int i=j;i<200;i+=j+1) { index.push_back(i); weight.push_back(.1f+std::fabs(std::sin(i+j*2.f))); }
+    joint->setSkinCoordIndex(index); joint->setSkinCoordWeight(weight);
+    joint->setTranslation({.1f*j,.2f,-.05f*j});
+    joint->setCenter({0,.3f*j,.1f}); joint->setScale({1.f+.1f*j,1,.9f});
+    joint->setRotation({.3f,1,.2f*j,.4f*j});
+    if (j) joints.back()->setChildren({joint});
+    joints.push_back(joint);
+  }
+  auto rest=std::make_shared<HAnimDisplacer>();
+  rest->setCoordIndex({5}); rest->setDisplacements({{1,1,1}}); rest->setWeight(0);
+  joints[2]->setDisplacers({rest});
+  auto h=humanoid(c,joints); h->setSkinNormal(normal); h->setDisplacers({rest});
+  const auto b=compileBinding(*h, x3d::runtime::geo::builtinProjection());
+  const auto pose=evaluatePose(b, x3d::runtime::geo::builtinProjection());
+  std::vector<SFVec3f> p,n; deform(b,pose,p,&n);
+  int differing=0;
+  for (size_t i=0;i<bind.size();++i) {
+    SFVec3f sp{},sn{};
+    for (auto k=b.influenceOffset[i];k<b.influenceOffset[i+1];++k) {
+      const auto &in=b.influences[k];
+      const auto q=pose.palette[in.joint].transformPoint(bind[i]);
+      const auto v=pose.palette[in.joint].inverse().m;
+      const auto &a=normals[i];
+      sp={sp.x+q.x*in.weight,sp.y+q.y*in.weight,sp.z+q.z*in.weight};
+      sn={sn.x+(v[0]*a.x+v[1]*a.y+v[2]*a.z)*in.weight,
+          sn.y+(v[4]*a.x+v[5]*a.y+v[6]*a.z)*in.weight,
+          sn.z+(v[8]*a.x+v[9]*a.y+v[10]*a.z)*in.weight};
+    }
+    const float inverse=1/std::sqrt(sn.x*sn.x+sn.y*sn.y+sn.z*sn.z);
+    differing+=!(p[i]==sp) || !(n[i]==SFVec3f{sn.x*inverse,sn.y*inverse,sn.z*inverse});
+  }
+  CHECK(differing==0);
+}
 TEST_CASE("v2 bind fields use joint-list positions and single-value rule") {
   auto c=std::make_shared<Coordinate>(); c->setPoint({{9,0,0}});
   auto bind=std::make_shared<CoordinateDouble>(); bind->setPoint({{2,0,0}});

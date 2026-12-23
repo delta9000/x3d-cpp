@@ -371,3 +371,29 @@ TEST_CASE("numeric arrays preserve float rounding and fallback diagnostics") {
                                       codec::localFileInlineResolver, {}, limits),
                   ParseResourceLimitError);
 }
+
+TEST_CASE("an array of numbers reads into fields that are not numeric") {
+  const std::string text = R"({"X3D":{"@version":"4.0","Scene":{"-children":[
+    {"WorldInfo":{"@info":[1, 2.50]}},
+    {"TimeSensor":{"@loop":[ 1 ],"@cycleInterval":[4]}},
+    {"Transform":{"@translation":[1,2],"@rotation":[0,1,0,0.5]}},
+    {"VendorNode":{"@sizes":[1, 2]}}
+  ]}}})";
+  const auto doc = codec::parseDocument(text, Encoding::JSON);
+  REQUIRE(doc.scene.rootNodes.size() == 4);
+  CHECK(as<WorldInfo>(doc.scene.rootNodes[0])->getInfo() == std::vector<std::string>{"1", "2.50"});
+  const auto clock = as<TimeSensor>(doc.scene.rootNodes[1]);
+  CHECK(clock->getLoop());
+  CHECK(clock->getCycleInterval() == 4.0);
+  const auto transform = as<Transform>(doc.scene.rootNodes[2]);
+  CHECK(transform->getTranslation() == SFVec3f{1, 2, 0}); // short tuple, padded
+  CHECK(transform->getRotation() == SFRotation{0, 1, 0, 0.5f});
+  CHECK(std::any_of(doc.readerWarnings.begin(), doc.readerWarnings.end(), [](const auto &warning) {
+    return warning.kind == runtime::ReaderWarning::Kind::Value &&
+           warning.detail.starts_with("Transform.translation=\"1 2\"");
+  }));
+  const auto vendor = std::dynamic_pointer_cast<runtime::UnknownNode>(doc.scene.rootNodes[3]);
+  REQUIRE(vendor);
+  REQUIRE(vendor->attributes.size() == 1);
+  CHECK(vendor->attributes[0].second == "1 2");
+}

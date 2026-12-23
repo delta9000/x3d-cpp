@@ -147,8 +147,29 @@ bool supportedRequired(const std::string &ext) {
       "EXT_mesh_features",         "EXT_structural_metadata",
       "KHR_gaussian_splatting",    "KHR_gaussian_splatting_compression_spz_2",
       "EXT_mesh_gpu_instancing",   "KHR_gaussian_splatting_compression_spz",
-      "EXT_meshopt_compression",   "KHR_meshopt_compression"};
+      "EXT_meshopt_compression",   "KHR_meshopt_compression",
+      "KHR_materials_transmission", "KHR_node_visibility"};
   return kSupported.count(ext) > 0;
+}
+
+/// The other material extensions change how a surface shades, not what the
+/// file holds: the model imports without that effect, with a warning, even
+/// when the file requires the extension.
+bool materialExtension(const std::string &ext) { return ext.starts_with("KHR_materials_"); }
+
+/// KHR_node_visibility of a node; TRUE when absent or malformed.
+bool nodeVisible(const cgltf_node &node) {
+  for (cgltf_size e = 0; e < node.extensions_count; ++e) {
+    if (str(node.extensions[e].name) != "KHR_node_visibility" || !node.extensions[e].data) continue;
+    try {
+      const auto doc = json::parseComplete(node.extensions[e].data);
+      const auto *visible = doc.root().member("visible");
+      return !visible || !visible->isBool() || visible->boolean;
+    } catch (const std::runtime_error &) {
+      return true;
+    }
+  }
+  return true;
 }
 
 const cgltf_extension *splatExtension(const cgltf_primitive &prim) {
@@ -779,14 +800,16 @@ public:
   void run(const std::string &path, const GltfReader *read) {
     for (cgltf_size i = 0; i < d_->extensions_required_count; ++i) {
       const std::string ext = str(d_->extensions_required[i]);
-      if (!supportedRequired(ext))
+      if (!supportedRequired(ext) && !materialExtension(ext))
         throw std::runtime_error("glTF: required extension " + ext + " is not supported");
     }
     // Extensions used (not required) that this backend does not read: the
     // file still loads, without the data only they hold.
     for (cgltf_size i = 0; i < d_->extensions_used_count; ++i) {
       const std::string ext = str(d_->extensions_used[i]);
-      if (!supportedRequired(ext) && ext != "KHR_materials_transmission")
+      if (ext == "KHR_materials_volume")
+        warn("glTF extension KHR_materials_volume is read as a tint of transmissive materials only");
+      else if (!supportedRequired(ext))
         warn("glTF extension " + ext + " is not read; data that only it holds is lost");
     }
     // An explicitly empty scene may consist solely of environment extras.
@@ -819,6 +842,7 @@ private:
   std::unordered_map<const cgltf_image *, int> images_;
   /// Per material: the distinct uv specs its textures use, in set order.
   std::vector<std::vector<std::pair<UvSpec, int>>> materialUvs_;
+  int defaultMaterial_ = -1; ///< for primitives that name no material
   std::unordered_map<const cgltf_mesh *, std::vector<int>> meshPrims_;
   SpzMeshes spz_;
 
@@ -1019,6 +1043,24 @@ private:
     }
   }
 
+  /// The scale that takes a material's thickness (mesh units) to world metres,
+  /// from the first node that shows the material.
+  float placedScale(const cgltf_material &material) const {
+    for (cgltf_size n = 0; n < d_->nodes_count; ++n) {
+      const cgltf_mesh *mesh = d_->nodes[n].mesh;
+      if (!mesh || std::none_of(mesh->primitives, mesh->primitives + mesh->primitives_count,
+                                [&](const cgltf_primitive &p) { return p.material == &material; }))
+        continue;
+      float m[16];
+      cgltf_node_transform_world(&d_->nodes[n], m);
+      const float det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) +
+                        m[8] * (m[1] * m[6] - m[2] * m[5]);
+      const float scale = std::cbrt(std::abs(det));
+      return std::isfinite(scale) ? scale : 1.0f;
+    }
+    return 1.0f;
+  }
+
   void readMaterials() {
     materialUvs_.resize(d_->materials_count);
     for (cgltf_size i = 0; i < d_->materials_count; ++i) {
@@ -1071,13 +1113,39 @@ private:
         m.clearcoatRoughness = gm.clearcoat.clearcoat_roughness_factor;
       }
       if (gm.has_transmission) {
-        m.transmission = gm.transmission.transmission_factor;
+        // The texture says where the surface transmits. Without it the factor
+        // would make all of it glass, so the material stays opaque instead.
         if (gm.transmission.transmission_texture.texture)
           warn("glTF material " + std::to_string(i) +
-                                ": transmission texture not read (factor only)");
+               ": transmission texture not read; the material is imported as opaque");
+        else
+          m.transmission = gm.transmission.transmission_factor;
+      }
+      if (gm.has_volume) {
+        const auto &v = gm.volume;
+        m.attenuationColor = {v.attenuation_color[0], v.attenuation_color[1], v.attenuation_color[2]};
+        if (v.attenuation_distance < std::numeric_limits<float>::max())
+          m.attenuationDistance = v.attenuation_distance;
+        // The factor is the largest value of a thickness texture, which is not
+        // read; half of it stands for the average.
+        m.thickness = v.thickness_factor * placedScale(gm) * (v.thickness_texture.texture ? 0.5f : 1.0f);
       }
       s_.materials.push_back(std::move(m));
     }
+    // glTF §3.7.2.1: a primitive without a material uses the default one, a
+    // white metallic-roughness material with every property at its default.
+    for (cgltf_size m = 0; m < d_->meshes_count && defaultMaterial_ < 0; ++m)
+      for (cgltf_size p = 0; p < d_->meshes[m].primitives_count; ++p)
+        if (!d_->meshes[m].primitives[p].material && !splatExtension(d_->meshes[m].primitives[p])) {
+          defaultMaterial_ = static_cast<int>(s_.materials.size());
+          ImportMaterial def;
+          def.name = "DefaultMaterial";
+          def.pbr = PbrParams{};
+          def.diffuse = {1, 1, 1};
+          s_.materials.push_back(std::move(def));
+          materialUvs_.emplace_back();
+          break;
+        }
   }
 
   /// Derived uv set for one spec from the raw TEXCOORD_n sets (X3D origin).
@@ -1173,7 +1241,8 @@ private:
           continue;
         }
         mesh.name = meshName;
-        mesh.materialIndex = indexOf(d_->materials, prim.material);
+        mesh.materialIndex = prim.material ? indexOf(d_->materials, prim.material)
+                             : splatExtension(prim) ? -1 : defaultMaterial_;
         std::vector<std::vector<Vec2>> raw;
         std::vector<std::pair<int, std::vector<cgltf_uint>>> joints; // by set
         std::vector<std::pair<int, std::vector<float>>> weights;
@@ -1241,6 +1310,7 @@ private:
           for (const auto &[spec, set] : materialUvs_[static_cast<std::size_t>(mesh.materialIndex)])
             if (spec.transformed) mesh.uvSets[static_cast<std::size_t>(set)] = deriveUv(spec, raw);
         if (!mesh.normals.empty() && mesh.normals.size() != nv) mesh.normals.clear();
+        mesh.flatNormals = mesh.normals.empty(); // §3.7.2.1
         if (!mesh.colors.empty() && mesh.colors.size() != nv) mesh.colors.clear();
         // Skin influences.
         if (!joints.empty()) {
@@ -1389,6 +1459,7 @@ private:
         if (gn.has_scale) t.scale = {gn.scale[0], gn.scale[1], gn.scale[2]};
         n.trs = t;
       }
+      n.visible = nodeVisible(gn);
       n.camera = indexOf(d_->cameras, gn.camera);
       if (const auto extras = parseExtras(gn.extras))
         if (const auto *x3d = (*extras)->member("x3d"))
@@ -1542,6 +1613,7 @@ private:
       else if (rest == "/rotation") ch.path = P::Rotation;
       else if (rest == "/scale") ch.path = P::Scale;
       else if (rest == "/weights") ch.path = P::Weights;
+      else if (rest == "/extensions/KHR_node_visibility/visible") ch.path = P::Visibility;
       else return false;
       return true;
     }

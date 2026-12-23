@@ -31,18 +31,18 @@ using core::SFVec3f;
 /// keeps its own vectors.
 bool usesSkinNormal(const nodes::X3DNode &humanoid, const nodes::X3DNode &geometry);
 
+/// The inverse transpose, whose upper 3x3 carries normals.
+Mat4 inverseTranspose(const Mat4 &m);
+
 // Normals, when requested, start with one bind normal per source coordinate.
 void deformSources(const SkinBinding &b, const SkinPose &pose, std::vector<SFVec3f> &positions,
                    std::vector<SFVec3f> *normals);
 
-SFVec3f deformCornerNormal(const SkinBinding &b, const std::vector<Mat4> &inversePalette,
-                           std::uint32_t coordinate, std::uint32_t normal);
-
-SFVec3f deformNormalWithCoordinate(const SkinBinding &b, const std::vector<Mat4> &inversePalette,
-                                   std::uint32_t coordinate, SFVec3f bind);
-
-SFVec3f deformTangentWithCoordinate(const SkinBinding &b, const std::vector<Mat4> &palette,
-                                    std::uint32_t coordinate, SFVec3f bind);
+/// Skin one bind-pose direction with the influences of a source coordinate.
+/// Normals take the inverse transposes of the palette. Tangents lie in the
+/// surface and take the palette itself.
+SFVec3f deformDirectionWithCoordinate(const SkinBinding &b, const std::vector<Mat4> &matrices,
+                                      std::uint32_t coordinate, SFVec3f bind);
 
 } // namespace detail
 } // namespace x3d::runtime::hanim

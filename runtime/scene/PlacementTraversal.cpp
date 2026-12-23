@@ -5,9 +5,11 @@
 #include "NodeKind.hpp"
 #include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 
 #include <algorithm>
 #include <array>
+#include <typeinfo>
 #include <unordered_set>
 
 namespace x3d::runtime {
@@ -99,9 +101,12 @@ void visitPlacementChildren(
 }
 
 bool zeroScale(const X3DNode *n) {
+  const auto anyZero = [](const SFVec3f &s) { return s.x == 0.0f || s.y == 0.0f || s.z == 0.0f; };
+  // An animated character marks every joint each tick.
+  if (n && typeid(*n) == typeid(nodes::HAnimJoint))
+    return anyZero(x3d::core::nodeCast<const nodes::HAnimJoint>(*n).getScale());
   if (!TransformSystem::isTransform(n) || !geombounds::hasField(*n, "scale")) return false;
-  const SFVec3f s = geombounds::getField<SFVec3f>(*n, "scale", SFVec3f{1.0f, 1.0f, 1.0f});
-  return s.x == 0.0f || s.y == 0.0f || s.z == 0.0f;
+  return anyZero(geombounds::getField<SFVec3f>(*n, "scale", SFVec3f{1.0f, 1.0f, 1.0f}));
 }
 
 const X3DNode *displacingCoordOwner(const X3DNode *geom, const extract::PathKey &path) {

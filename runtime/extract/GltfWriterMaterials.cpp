@@ -206,6 +206,17 @@ int Writer::embed(const std::string &png, const char *mime) {
       .first->second;
 }
 
+float decodeSrgb(float v) {
+  v = std::clamp(v, 0.0f, 1.0f);
+  return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+}
+
+bool unlitSurface(const MaterialDesc &m, const MeshData &mesh) {
+  return m.model == MaterialModel::Unlit ||
+         (mesh.topology != Topology::Triangles &&
+          !(mesh.hasNormals && mesh.normals.size() == mesh.positions.size()));
+}
+
 int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
                         const MeshAccessors &acc, const X3DNode *source) {
   // A material an animation drives gets glTF materials of its own, so a
@@ -213,11 +224,7 @@ int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
   if (source && !animatedFields_.count(source)) source = nullptr;
   using Slot = TextureRef::Slot;
   if (m.backMaterial) ++report_.droppedBackMaterials;
-  // §11.2.2.5: lines and points without normals are unlit and take the
-  // emissive colour.
-  const bool unlit =
-      m.model == MaterialModel::Unlit ||
-      (mesh.topology != Topology::Triangles && acc.normal < 0);
+  const bool unlit = unlitSurface(m, mesh);
   SFColorRGBA base = unlit ? m.unlitGeometryRGBA() : m.toRGBA();
   // A per-vertex Color replaces the material colour (COLOR_0 multiplies
   // baseColorFactor, so the factor's RGB goes to white).
@@ -232,6 +239,7 @@ int Writer::materialFor(const MaterialDesc &m, const MeshData &mesh,
   // authored colours (validateRanges reports them).
   auto unit = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
   base = {unit(base.r), unit(base.g), unit(base.b), unit(base.a)};
+  if (unlit) base = {decodeSrgb(base.r), decodeSrgb(base.g), decodeSrgb(base.b), base.a};
   double metallic = 0.0, roughness = 1.0;
   if (m.model == MaterialModel::Physical) {
     metallic = unit(m.physical.metallic);

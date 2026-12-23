@@ -226,7 +226,7 @@ An exception from a resolver comes out of the call that ran it.
 | Name | Content |
 |---|---|
 | `X3DError` | A failed native call. `status` is a `Status` and `message` the library's text. |
-| `Status` | The [C status codes](c-api/index.md#status-codes-and-version) without `X3D_` and `ERR_`, such as `Status.NOT_FOUND`. |
+| `Status` | The [C status codes](c-api/calling-rules.md#status-codes) without `X3D_` and `ERR_`, such as `Status.NOT_FOUND`. |
 | `RuntimeError` | A closed session, or a node of one, was used, or a resolver called its own session. |
 
 ## 3D Tiles

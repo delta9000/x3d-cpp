@@ -83,17 +83,17 @@ the scene content listed below.
 
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
-| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
-| Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points, [SPZ-compressed](extract-splats.md#capture-files) ones included | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing`; `KHR_node_visibility` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
+| Geometry | triangles, strips, fans, lines, points; positions, normals (flat facets when missing), `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points, [SPZ-compressed](extract-splats.md#capture-files) ones included | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
 | Feature metadata | `EXT_mesh_features` attribute, implicit and texture IDs, `EXT_structural_metadata` property tables, per-vertex property attributes, property texture descriptors and legacy `_BATCHID` on X3D Shapes. See [3D Tiles](3d-tiles.md#metadata-and-feature-picking). | — | — |
-| Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
+| Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, volume of a transmissive material, pbrSpecularGlossiness); white, fully metallic and rough when a primitive names none | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
 | Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
 | Skins | skins with inverse bind matrices and [HAnim identity extras](gltf-export.md#hanim-identity) | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
-| Animation | TRS, weights, `KHR_animation_pointer` (material, light and camera fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, SkelAnimation joints and blend-shape weights |
+| Animation | TRS, weights, `KHR_animation_pointer` (material, light, camera and visibility fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, SkelAnimation joints and blend-shape weights |
 
 glTF reads `EXT_meshopt_compression` and `KHR_meshopt_compression` in
 `ATTRIBUTES`, `TRIANGLES`, and `INDICES` modes, with `NONE`,
@@ -122,15 +122,19 @@ See [KTX2 decoding](system-texture-decode.md#ktx2-images).
 
 Each backend reports what it does not read in `ImportReport::warnings`. glTF
 refuses a file that requires an extension outside the list above, as the glTF
-specification asks. It also refuses, before cgltf validates the file, a buffer
+specification asks, except a `KHR_materials_*` extension, which changes only
+the look of a surface: the file imports with a warning. It also refuses, before cgltf validates the file, a buffer
 view that runs past its buffer, an accessor whose offsets or view stride are
 not multiples of its component size (§3.6.2.4), an unaligned GLB chunk, and an
 accessor without a buffer view (zeros plus sparse values) whose components
 exceed the file's buffer bytes (or decoded splats) or 64 Ki, whichever is larger. It warns for
 every used extension it leaves unread (WebP, material variants,
 `KHR_materials_specular`, `sheen`,
-`volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
-factor is read), and for files with several scenes. Assimp warns for
+`iridescence`, `anisotropy`, ...), for a transmission texture (the material
+is imported opaque, since X3D has no per-texel transmission), and for files with
+several scenes. A volume is read as a tint of the transmissive surface: the
+thickness is scaled by the first node that shows the material, and a thickness
+texture counts as half the factor. Assimp warns for
 height, opacity, displacement and reflection maps. USD warns for texture
 scale/bias and channel layouts it cannot map, and drops DomeLight. Assimp
 walks the node tree with an explicit stack, so any depth is read; USD stops
@@ -147,12 +151,15 @@ warning in the report.
 | ImportScene | X3D |
 |---|---|
 | Node | `Transform` (translation, rotation, scale; a sheared matrix is approximated) |
+| Hidden node | `Transform.visible FALSE`; lights below it get `on FALSE`, and skinned meshes `Shape.visible FALSE` |
+| Animated visibility | `BooleanSequencer` routed to the same fields |
+| Triangles without normals | `normalPerVertex FALSE` (glTF only) |
 | Mesh | `Shape` with `IndexedTriangleSet`, `IndexedLineSet` or `PointSet`; `Coordinate`, `Normal`, `ColorRGBA` |
 | `KHR_gaussian_splatting` points, splat captures | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
 | UV sets | `TextureCoordinate`, or `MultiTextureCoordinate` with `mapping` `uv<n>` when a material uses more than one set |
 | Metallic-roughness material | `PhysicalMaterial` with base, metallic-roughness, normal, emissive and occlusion textures |
 | Phong material | `Material` with diffuse, specular, shininess, ambient, normal, emissive and occlusion textures |
-| Unlit material | `UnlitMaterial` (base colour as emissive) |
+| Unlit material, lines and points | `UnlitMaterial` (base colour as emissive). Linear colours, vertex colours and colour animation are sRGB-encoded, because X3D shows an UnlitMaterial colour as it is ([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)) |
 | Alpha mode, cutoff | `Appearance.alphaMode`, `alphaCutoff` |
 | Double-sided | `solid FALSE` |
 | Texture | `ImageTexture` with `TextureProperties` for filters and wrap modes; DEF/USE shared |
@@ -197,7 +204,8 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Light or emissive colour outside [0,1] | clamped |
 | Field of view outside (0, π) | replaced by π/4 |
 | Animated value outside its X3D range | clamped |
-| `KHR_materials_transmission` factor | `PhysicalMaterial.transparency` (the larger of it and 1 − base alpha), with `alphaMode BLEND` |
+| `KHR_materials_transmission` factor | `PhysicalMaterial.transparency` with `alphaMode BLEND`. The share let through is factor × (1 − r²)² × luminance of the tint, where r = (ior − 1)/(ior + 1) and the tint is the base colour times the volume's absorption. The background is not refracted or blurred. A MASK material stays a cut-out |
+| Animated visibility of a light or skinned mesh with several hidden or animated ancestors | keeps its static state |
 | Texture on a set the mesh lacks; Phong-only slot on a PBR material and the reverse | texture dropped |
 | Triangles with out-of-range indices | dropped |
 | Node or joint matrix with shear | approximated by translation, rotation and scale |

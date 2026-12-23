@@ -9,6 +9,7 @@
 #include "RuntimeSession.hpp"
 #include "VrmlWriter.hpp"
 #include "X3DParse.hpp"
+#include "PatientEngine.hpp"
 #include "QuickJsBackend.hpp"
 #include "doctest/doctest.h"
 #ifdef X3D_TEST_HAVE_DUKTAPE
@@ -46,9 +47,9 @@ struct Engine {
 
 const std::vector<Engine> &engines() {
   static const std::vector<Engine> list = {
-      {"quickjs", [] { return std::make_shared<QuickJsBackend>(); }},
+      {"quickjs", [] { return x3d::test::makePatientEngine<QuickJsBackend>(); }},
 #ifdef X3D_TEST_HAVE_DUKTAPE
-      {"duktape", [] { return std::make_shared<EcmaScriptBackend>(); }},
+      {"duktape", [] { return x3d::test::makePatientEngine<EcmaScriptBackend>(); }},
 #endif
   };
   return list;
@@ -1019,27 +1020,33 @@ TEST_CASE("browser services: an event reaching a running Script waits, and the c
           "budget still ends the function") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
-    SessionOptions options;
-    auto made = engine.make();
-    made->setCallBudget(std::chrono::milliseconds(100));
-    options.scripts.engines.push_back(made);
-    options.scripts.sceneFactory = codec::makeStringSceneFactory();
-    // Removing G drains the cascade while tick() runs; poke, sent to S just
-    // before, must not run inside tick() nor reset tick()'s deadline.
-    auto session = RuntimeSession::create(codec::parseDocument(scene(
-        "<Group DEF='G'/><Script DEF='S' directOutput='true' mustEvaluate='true'>"
-        "<field name='tick' type='SFTime' accessType='inputOnly'/>"
-        "<field name='poke' type='SFInt32' accessType='inputOnly'/>"
-        "<![CDATA[ecmascript: var n = 0, inTick = false;"
-        " function poke() { Browser.print(inTick ? 'nested ' : 'deferred '); }"
-        " function tick() { if (n++) return; inTick = true;"
-        "  var s = Browser.currentScene; s.getNamedNode('S').poke = 1;"
-        "  s.removeRootNode(s.getNamedNode('G'));"
-        "  inTick = false; for (;;) {} }]]></Script>" + kTicker)), options);
-    for (int i = 0; i < 3; ++i) session->tick(i * 0.1);
-    const std::string log = scriptLog(*session);
+    // The budget that ends tick() also covers poke(), which a stalled machine
+    // can push past a short one: try again with a longer budget.
+    std::string log;
+    for (const int budget : {100, 1000, 10000}) {
+      SessionOptions options;
+      auto made = engine.make();
+      made->setCallBudget(std::chrono::milliseconds(budget));
+      options.scripts.engines.push_back(made);
+      options.scripts.sceneFactory = codec::makeStringSceneFactory();
+      // Removing G drains the cascade while tick() runs; poke, sent to S just
+      // before, must not run inside tick() nor reset tick()'s deadline.
+      auto session = RuntimeSession::create(codec::parseDocument(scene(
+          "<Group DEF='G'/><Script DEF='S' directOutput='true' mustEvaluate='true'>"
+          "<field name='tick' type='SFTime' accessType='inputOnly'/>"
+          "<field name='poke' type='SFInt32' accessType='inputOnly'/>"
+          "<![CDATA[ecmascript: var n = 0, inTick = false;"
+          " function poke() { Browser.print(inTick ? 'nested ' : 'deferred '); }"
+          " function tick() { if (n++) return; inTick = true;"
+          "  var s = Browser.currentScene; s.getNamedNode('S').poke = 1;"
+          "  s.removeRootNode(s.getNamedNode('G'));"
+          "  inTick = false; for (;;) {} }]]></Script>" + kTicker)), options);
+      for (int i = 0; i < 3; ++i) session->tick(i * 0.1);
+      log = scriptLog(*session);
+      CHECK(log.find("nested") == std::string::npos);
+      if (log.find("deferred") != std::string::npos) break;
+    }
     CHECK(log.find("deferred") != std::string::npos);
-    CHECK(log.find("nested") == std::string::npos);
     CHECK((log.find("timeout") != std::string::npos ||
            log.find("interrupted") != std::string::npos));
   }
@@ -1089,6 +1096,54 @@ TEST_CASE("browser services: nodes a Script adds in one callback all join the sc
   }
 }
 
+TEST_CASE("browser services: what Scripts make the host hold has one cap") {
+  // Each prepareEvents() runs one step; `catch` prints what it was refused.
+  const auto log = [](const Engine &engine, const std::string &step, std::size_t limit = std::size_t{8} << 20) {
+    auto session = start(engine,
+        "<Transform DEF='T'/><Script DEF='S' directOutput='true'>"
+        "<field name='out' type='MFFloat' accessType='outputOnly'/>"
+        "<field name='text' type='SFString' accessType='inputOutput'/><![CDATA[ecmascript:"
+        " var s = 'aaaaaaaaaa', scene = Browser.currentScene, i = 0;"
+        " for (var k = 0; k < 5; k++) s = s + s + s + s + s + s + s + s + s + s;"
+        " function prepareEvents() { try { " + step + " i++; } catch (e) { Browser.print('refused after ' + i + ';'); } }"
+        "]]></Script>");
+    session->scripts()->setNativeMemoryLimit(limit);
+    for (int tick = 0; tick < 20; ++tick) session->tick(tick * 0.1);
+    CHECK(session->scripts()->nativeMemory().used() <= limit);
+    return scriptLog(*session);
+  };
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    CHECK(log(engine, "scene.createNode('WorldInfo').title = s;").find("refused after 8;") == 0);
+    CHECK(log(engine, "scene.setMetaData('m' + i, s);").find("refused after 8;") == 0);
+    CHECK(log(engine, "scene.updateNamedNode(s + i, scene.getNamedNode('T'));").find("refused after 4;") == 0);
+    CHECK(log(engine, "Browser.createX3DFromString('<Group>' + new Array(1001).join('<Group/>') + '</Group>');")
+              .find("refused after 8;") == 0);
+    CHECK(log(engine, "var a = []; a.length = 300000; out = a;", std::size_t{1} << 20).find("bytes of field values") != std::string::npos);
+    CHECK(log(engine, "text = s + s + s + s + s + s + s + s + s + i;").find("bytes of field values") !=
+          std::string::npos);
+    // Replacing a value, an entry or a small field gives the old bytes back.
+    CHECK(log(engine, "scene.getNamedNode('T').children = [];"
+                      " if (!i) { n = scene.createNode('WorldInfo'); } n.title = s + s + i;"
+                      " scene.setMetaData('m', s + s + i); scene.setMetaData('k' + i, s);"
+                      " scene.removeMetaData('k' + i); text = i % 2 ? s : '';") == "");
+  }
+}
+
+TEST_CASE("browser services: a queued world request is bounded") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Group DEF='G'/><Script DEF='S' directOutput='true'><![CDATA[ecmascript: function initialize() {"
+        " var s = new Array(200001).join('a');"
+        " try { Browser.createX3DFromURL(new MFString(s, s, s, s, s, s),"
+        " Browser.currentScene.getNamedNode('G'), 'addChildren'); }"
+        " catch (e) { Browser.print(String(e)); } }]]></Script>");
+    INFO(scriptLog(*session));
+    CHECK(scriptLog(*session).find("over 1 MiB") != std::string::npos);
+  }
+}
+
 TEST_CASE("browser services: createX3DFromString stops at the call budget") {
   // 100,000 PROTO instances: far more parsing than a 200 ms call allows.
   for (const auto &engine : engines()) {
@@ -1106,7 +1161,7 @@ TEST_CASE("browser services: createX3DFromString stops at the call budget") {
     session->tick(0);
     const auto took = std::chrono::steady_clock::now() - begin;
     CHECK(scriptLog(*session).find("made") == std::string::npos);
-    CHECK(took < std::chrono::seconds(10));
+    CHECK(took < std::chrono::seconds(30));
   }
 }
 

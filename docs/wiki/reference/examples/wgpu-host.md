@@ -112,6 +112,12 @@ every material holding it is gone, which frees the texture. Entries belong to
 one session. Backgrounds, projectors, EnvironmentLights and volume items
 decode their own images.
 
+Meshes with equal packed vertices and indices share one vertex buffer, one
+index buffer and one CPU copy per device, freed with the last mesh that uses
+them. wgpu does work in every pass for every live buffer, so a buffer pair per
+placement would add CPU time to each eye. Skinned and particle meshes keep
+buffers of their own.
+
 For a layer with a shadow-enabled projector and a receiver, frame binding 9
 holds the [tree of caster triangles](webgpu.md#projectors-and-cube-maps) in
 eye space, scaled by the inverse layer diagonal. Blended shapes and casters
@@ -134,7 +140,7 @@ sorting use the full list before the host skips draws.
 
 `--cave` renders two eyes per wall of a 2 m cube at 1024 × 1024, 12 views per
 frame. The room starts at the bound viewpoint except for the
-[generated benchmarks](../../how-to/measure-tick-phases.md#12-view-cave-frame),
+[generated benchmarks](../benchmarks.md#12-view-cave-frame),
 which use a tilted room near the grid center. A tracked head sways and yaws.
 The eyes sit 64 mm apart along its x axis.
 
@@ -428,6 +434,7 @@ each frame with an independent snapshot.
 `undrawn_frames` applies 40 deltas between two draws.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
+`shared_meshes` checks the same for the buffers of three equal boxes.
 `retained_cave_views` requires exact
 equality with the full renderer for every eye of three generated benchmark
 scenes. `shadowed_cave_views` compares all twelve eyes of `tests/shadows.x3d`
@@ -477,7 +484,8 @@ the 23 models in the gate then. All of them matched the CPU at every one of the 
 at both settings. The complete images contain 18,841,600 pixels per setting.
 Of those, 48 differed across 35 images at 1× and 59 across 45 images at 4×.
 All these differences are outside the model checks. `ProjectedIntensity` was
-measured on 2026-12-23 with Mesa 25.2.8 and is not in these totals.
+measured on 2026-12-23 with Mesa 25.2.8 and is not in these totals, nor are
+the seven volume models after it.
 
 The table gives the number of differing pixels in the complete images and
 the number of affected images in parentheses. A checked pixel is one for
@@ -508,7 +516,19 @@ which the model supplies a colour.
 | `IsoContour` | 600 | 0 (0) | 0 (0) | — |
 | `VolumeNormals` | 600 | 0 (0) | 0 (0) | — |
 | `ProjectedIntensity` | 400 | 0 (0) | 0 (0) | — |
+| `EdgeAndSilhouette` | 400 | 0 (0) | 0 (0) | — |
+| `BlendedVolumes` | 400 | 0 (0) | 0 (0) | — |
+| `WeightTables` | 400 | 0 (0) | 0 (0) | — |
+| `BoundaryOpacity` | 400 | 0 (0) | 0 (0) | — |
+| `ComposedStyles` | 400 | 0 (0) | 0 (0) | — |
+| `IsoContours` | 400 | 0 (0) | 0 (0) | — |
+| `ShadedVoxel` | 400 | 0 (0) | 0 (0) | — |
 | `GaussianSplats` | 6,000 | 0 (0) | 0 (0) | — |
+
+`BackgroundPanorama` runs in the browser gate only: the native check wants the
+CPU's byte at every checked pixel, and a gradient that ends near a half step
+rounds either way. In 200 images it had no mismatch with the model and 53 such
+pixels of 5,037.
 
 The equation check found zero mismatches at 1×. At 4× the
 `LayoutRectangles` equation missed 65 of 15,984 checked pixels. All 65

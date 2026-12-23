@@ -1,6 +1,7 @@
 // SessionOptions::scripts: a session runs its Scripts, those an Inline brings
 // in later, and Script urls its asset resolver answers Pending at first.
 #include "AssetDocumentResolvers.hpp"
+#include "PatientEngine.hpp"
 #include "QuickJsBackend.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
@@ -40,7 +41,7 @@ core::SFVec3f translation(RuntimeSession &session, const std::string &def) {
 
 ScriptOptions ecmascript() {
   ScriptOptions options;
-  options.engines.push_back(std::make_shared<QuickJsBackend>());
+  options.engines.push_back(x3d::test::makePatientEngine<QuickJsBackend>());
   options.sceneFactory = codec::makeStringSceneFactory();
   return options;
 }

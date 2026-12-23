@@ -3,6 +3,8 @@
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <numbers>
 using namespace x3d::runtime;
 using x3d::test::feq;
@@ -66,4 +68,33 @@ TEST_CASE("rotationFromMatrix preserves the transformed basis") {
     // The inputs have unit-length basis vectors; 1e-6 allows float rounding.
     CHECK_MESSAGE(maxDelta <= 1e-6f, "axis: ", axis.x, ", ", axis.y, ", ", axis.z);
   }
+}
+
+TEST_CASE("mat4: transformMatrix without scaleOrientation equals the general product bit for bit") {
+  std::uint32_t state = 12345;
+  const auto pick = [&] { return state = state * 1664525u + 1013904223u; };
+  // Ordinary values, both zeros, and exact ones.
+  const auto value = [&](float range) {
+    const auto kind = pick() >> 28;
+    if (kind == 0) return 0.0f;
+    if (kind == 1) return -0.0f;
+    if (kind == 2) return 1.0f;
+    return (float(pick() >> 8) / float(1 << 23) - 1.0f) * range;
+  };
+  const auto vector = [&](float range) { return SFVec3f{value(range), value(range), value(range)}; };
+  const auto same = [](const Mat4 &a, const Mat4 &b) {
+    return std::memcmp(a.m.data(), b.m.data(), sizeof a.m) == 0;
+  };
+  int differing = 0;
+  for (int i = 0; i < 20000; ++i) {
+    const SFVec3f t = vector(100), s = vector(3), c = vector(10), axis = vector(1);
+    const SFRotation r{axis.x, axis.y, axis.z, value(7)};
+    const SFRotation orientation{0, 0, 1, i % 2 ? 0.0f : -0.0f};
+    const Mat4 general = Mat4::translation(t) * Mat4::translation(c) * Mat4::rotation(r) *
+                         Mat4::rotation(orientation) * Mat4::scale(s) *
+                         Mat4::rotation({0, 0, 1, -orientation.angle}) *
+                         Mat4::translation({-c.x, -c.y, -c.z});
+    differing += !same(transformMatrix(t, r, s, c, orientation), general);
+  }
+  CHECK(differing == 0);
 }
