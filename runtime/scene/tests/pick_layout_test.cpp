@@ -196,6 +196,37 @@ TEST_CASE("a pick works out a layout frame only after something moves it") {
   CHECK(picks.lastLiveFrames() == 200);
 }
 
+TEST_CASE("a layout frame follows a transform before the tick, and in a layer that a pick left out") {
+  const std::string shape = "<ScreenGroup><Shape><Rectangle2D size='40 40'/></Shape></ScreenGroup></Transform>";
+  auto session = loadLayout("<LayerSet order='0 1'><Layer DEF='Other'><Viewpoint position='0 0 10'/><Transform DEF='OT'>" +
+                            shape + "</Layer></LayerSet><Viewpoint position='0 0 10'/><Transform DEF='T'>" + shape);
+  auto &ctx = session->context();
+  const X3DNode *other = session->scene().resolve("Other").get();
+  const auto move = [&](const char *def, float x) {
+    REQUIRE(ctx.writeField(session->scene().resolve(def).get(), "translation", std::any(SFVec3f{x, 0, 0})) ==
+            FieldWriteResult::Ok);
+  };
+  const auto hitAt = [&](float x, const X3DNode *layer) {
+    return ctx.pick(Ray{{x, 0, 10}, {0, 0, -1}}, layer).hit;
+  };
+  CHECK(hitAt(0, nullptr));
+  CHECK(hitAt(0, other));
+  move("T", 3);
+  CHECK(hitAt(3, nullptr));
+  CHECK_FALSE(hitAt(0, nullptr));
+  move("T", 0); // undone before any propagation
+  CHECK(hitAt(0, nullptr));
+  CHECK_FALSE(hitAt(3, nullptr));
+  move("OT", 3);
+  // These read the change, until nothing reports it any more, and leave out the layer it is in.
+  for (int i = 1; i < 4; ++i) {
+    session->tick(i);
+    CHECK(hitAt(0, nullptr));
+  }
+  CHECK(hitAt(3, other));
+  CHECK_FALSE(hitAt(0, other));
+}
+
 // A node that starts or stops being a layout changes how its content is placed.
 TEST_CASE("a layout, viewport or screen font style can be set and taken away") {
   auto session = loadLayout("<Viewpoint position='0 0 10'/><LayoutGroup DEF='G'><Shape><Rectangle2D/></Shape></LayoutGroup>"
