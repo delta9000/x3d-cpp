@@ -57,7 +57,8 @@ inline float vlen(const SFVec3f &a) {
  * @brief §19.2.4 Hermite spline interpolation for Spline{Scalar,Position,
  *        Position2D}Interpolator.
  * @param key monotonic key times (size N).
- * @param keyValue one value per key (size >= N).
+ * @param keyValue one value per key. Keys past the last value are ignored, so
+ *        a short list holds its last value, as the linear interpolators do.
  * @param keyVelocity empty (auto tangents), size 2 (first/last key velocity), or
  *        size N (per-key velocity); any other size is ignored.
  * @param closed wrap key/keyValue for continuous-velocity closed loops.
@@ -68,11 +69,11 @@ template <typename T>
 T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
                 const std::vector<T> &keyVelocity, bool closed,
                 bool normalizeVelocity, float fraction) {
-  const std::size_t N = key.size();
-  if (N == 0 || keyValue.size() < N) return T{};
+  const std::size_t N = std::min(key.size(), keyValue.size());
+  if (N == 0) return T{};
   if (N == 1) return keyValue[0];
   if (fraction <= key.front()) return keyValue[0];
-  if (fraction >= key.back()) return keyValue[N - 1];
+  if (fraction >= key[N - 1]) return keyValue[N - 1];
 
   std::size_t i = 0;
   for (std::size_t k = 1; k < N; ++k) {
@@ -202,11 +203,11 @@ inline Quat squadIntermediate(const Quat &qprev, const Quat &qi, const Quat &qne
 inline SFRotation squadOrientation(const MFFloat &key,
                                    const std::vector<SFRotation> &keyValue,
                                    float fraction, bool normalizeVelocity = false) {
-  const std::size_t N = key.size();
-  if (N == 0 || keyValue.size() < N) return SFRotation{0.0f, 0.0f, 1.0f, 0.0f};
+  const std::size_t N = std::min(key.size(), keyValue.size());
+  if (N == 0) return SFRotation{0.0f, 0.0f, 1.0f, 0.0f};
   if (N == 1) return keyValue[0];
   if (fraction <= key.front()) return keyValue[0];
-  if (fraction >= key.back()) return keyValue[N - 1];
+  if (fraction >= key[N - 1]) return keyValue[N - 1];
 
   std::size_t i = 0;
   for (std::size_t k = 1; k < N; ++k) {

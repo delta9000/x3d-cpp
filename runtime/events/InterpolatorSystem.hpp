@@ -40,7 +40,8 @@ public:
         ctx.guardCallback(*this, [&ctx, interp, lerp](const SFFloat &fraction) {
           // §19.3.1: an interpolator with no keys shall produce no events
           //. Checked live so a later non-empty key re-enables it.
-          if (interp->getKey().empty()) return;
+          // Without a keyValue there is no value to send either.
+          if (interp->getKey().empty() || interp->getKeyValue().empty()) return;
           auto value = interpolateValue(interp->getKey(), interp->getKeyValue(), fraction, lerp);
           if constexpr (std::is_same_v<ValueT, SFVec3f> || std::is_same_v<ValueT, SFRotation>)
             ctx.postInterpolatorOutput(interp, value);
@@ -80,8 +81,10 @@ public:
     LerpFn lerp = lerp_;
     interp->setOnSet_fractionHandler(
         ctx.guardCallback(*this, [&ctx, interp, lerp](const SFFloat &fraction) {
-          // §19.3.1: no keys -> no events.
-          if (interp->getKey().empty()) return;
+          // §19.3.1: no keys -> no events. Fewer values than keys make no row:
+          // an empty value_changed would erase the points it is routed to.
+          if (interp->getKey().empty() ||
+              interp->getKeyValue().size() < interp->getKey().size()) return;
           ctx.postOutputEvent(interp, "value_changed",
                         std::any(interpolateMulti(interp->getKey(),
                                                   interp->getKeyValue(),

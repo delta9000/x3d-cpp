@@ -159,7 +159,8 @@ on edits and compiles nonmatching headers without it. The `build-ci` task builds
 corresponding CTest labels. `cmake/x3d/test-suites.cmake` owns these lists.
 
 `cmake/x3d/compiler-flags.cmake` defines the warning and instrumentation flags.
-The `ci` preset enables `X3D_CPP_WERROR`; the `dev` preset leaves it disabled.
+The `ci` preset and `scripts/validate-examples.sh` (for the CPU rasterizer) enable
+`X3D_CPP_WERROR`; the `dev` preset leaves it disabled.
 
 <a id="sanitizer-and-fuzz-gates-bld-2"></a>
 ## Sanitizer and fuzz gates
