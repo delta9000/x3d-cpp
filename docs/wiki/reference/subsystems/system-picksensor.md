@@ -27,7 +27,7 @@ sensor or a target (by ROUTE, script or host write) is enough.
 | File | Role |
 |---|---|
 | `runtime/events/PickSensorSystem.hpp`, `runtime/events/PickSensorSystem.cpp` | The System: target placement, PickableGroup and layer filtering, the four sensors' tests, sort order and outputs |
-| `runtime/scene/ConvexOverlap.hpp` | `convex::Volume` (sphere, box, cylinder, cone, convex hull under an affine matrix), GJK `intersects()`, `contains()` |
+| `runtime/scene/ConvexOverlap.hpp` | `convex::Volume` (sphere, box, cylinder, cone, convex hull under an affine matrix), GJK `intersects()`, `contains()`; tolerances scale with the shapes, so small ones resolve like large ones |
 | `runtime/scene/PickSystem.cpp` | `intersectGeometryHit()`: the analytic narrow phase with normal and texture coordinate |
 | `runtime/events/X3DSceneBridge.cpp` | Registers the System in `attachStandardRuntime` |
 
@@ -68,7 +68,7 @@ Transforms, including non-uniform scale, apply to sensor and target alike.
 |---|---|
 | `pickedGeometry` | The picked geometry nodes (or Inlines), by `sortOrder`: `ANY` the first in pickTarget order, `CLOSEST` (default, and any unknown value) the nearest, `ALL` all in pickTarget order, `ALL_SORTED` all nearest first |
 | `pickedPoint` (Line) | Every crossing of the picked geometry, nearest the segment start first, in the sensor's local frame |
-| `pickedNormal` (Line) | The surface normal at each crossing, in the sensor's local frame |
+| `pickedNormal` (Line) | The surface normal at each crossing, in the sensor's local frame; BOUNDS on a flat target gives the side facing the segment's start |
 | `pickedTextureCoordinate` (Line) | The texture coordinate at each crossing: (s, t, r) from a TextureCoordinate3D or 4D, else the first 2D set with r = 0 |
 | `pickedPoint` (Point) | The picking points inside the picked geometry, in the sensor's local frame |
 | `isActive` | TRUE while anything is picked |
@@ -82,6 +82,8 @@ Each output is posted when its value changes. Disabling a sensor posts
 |---|---|
 | `runtime/events/tests/pick_sensor_test.cpp` | LinePickSensor wiring, `enabled`, sensor `objectType` NONE |
 | `runtime/events/tests/pick_sensor_component_test.cpp` | Every sensor in GEOMETRY and BOUNDS, sortOrder, PickableGroup and layer rules, nested sensors, frames, scaled volumes, an interpolated target |
+| `runtime/events/tests/pick_sensor_surface_test.cpp` | Crossing points, normals and texture coordinates against the shapes' equations, flat BOUNDS targets, millimetre shapes, PickableGroup scope |
+| `runtime/scene/tests/convex_overlap_test.cpp` | Overlap and point tests against exact answers, from tiny to huge shapes |
 
 ## Related
 
