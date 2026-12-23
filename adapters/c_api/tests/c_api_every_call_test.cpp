@@ -2,14 +2,16 @@
 // x3d_c.map, so a call added to the ABI is covered here without an edit.
 #include "c_api_feed_test_detail.hpp"
 
-#include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
 using c_api_feed_test_detail::Session;
 
@@ -22,9 +24,11 @@ constexpr const char *kScene = R"(<X3D profile='Full' version='4.0'><Scene>
   <Shape><Text string='"A"'/></Shape>
 </Scene></X3D>)";
 
-// Room for any one output struct and for kCount elements of any output array.
+// For each argument, room for any one output struct and for kCount elements of
+// any output array.
 constexpr size_t kCount = 64;
-alignas(std::max_align_t) unsigned char scratch[1 << 16];
+constexpr size_t kMaxArguments = 16;
+alignas(std::max_align_t) unsigned char scratch[kMaxArguments][1 << 14];
 
 template <class T>
 constexpr bool isSession = std::is_same_v<std::remove_const_t<std::remove_pointer_t<T>>, x3d_session>;
@@ -34,11 +38,11 @@ template <class T> T zero() { return T{}; }
 
 // `session` where the call takes one; other pointers are NULL or, with
 // `outputs`, zeroed memory, and sizes and capacities match it.
-template <class T> T argument(x3d_session *session, bool outputs) {
+template <class T> T argument(x3d_session *session, bool outputs, size_t index) {
   if constexpr (std::is_pointer_v<T>) {
     if constexpr (isSession<T>) return session;
     else if constexpr (std::is_function_v<std::remove_pointer_t<T>>) return nullptr;
-    else return outputs ? reinterpret_cast<T>(scratch) : nullptr;
+    else return outputs ? reinterpret_cast<T>(scratch[index]) : nullptr;
   } else if constexpr (std::is_same_v<T, size_t>) {
     return outputs ? kCount : 0;
   } else {
@@ -48,10 +52,33 @@ template <class T> T argument(x3d_session *session, bool outputs) {
 
 template <class R, class... Args> R callWithZeros(R (*call)(Args...)) { return call(zero<Args>()...); }
 
-template <class First, class... Args>
-x3d_status callOn(x3d_session *session, bool outputs, x3d_status (*call)(First, Args...)) {
-  std::fill(std::begin(scratch), std::end(scratch), static_cast<unsigned char>(0));
-  return call(argument<First>(session, outputs), argument<Args>(session, outputs)...);
+// Frees what a call handed over through the argument at `index`: a buffer, or
+// objects whose type has an x3d_*_free function.
+template <class T> void release(size_t index) {
+  if constexpr (std::is_same_v<T, x3d_buffer *>) {
+    x3d_buffer_free(reinterpret_cast<x3d_buffer *>(scratch[index]));
+  } else if constexpr (std::is_pointer_v<T> && std::is_pointer_v<std::remove_pointer_t<T>>) {
+    using Owned = std::remove_pointer_t<T>;
+    const auto offer = [&]<class R, class... Args>(std::string_view name, R (*call)(Args...)) {
+      if constexpr (std::is_same_v<R(Args...), void(Owned)>)
+        if (name.ends_with("_free"))
+          for (size_t i = 0; i < kCount; ++i) call(reinterpret_cast<T>(scratch[index])[i]);
+    };
+#define X3D_C_CALL(name) offer(#name, &name);
+#include "c_api_calls.inc"
+#undef X3D_C_CALL
+  }
+}
+
+template <class... Args>
+x3d_status callOn(x3d_session *session, bool outputs, x3d_status (*call)(Args...)) {
+  static_assert(sizeof...(Args) <= kMaxArguments);
+  std::memset(scratch, 0, sizeof scratch);
+  return [&]<size_t... I>(std::index_sequence<I...>) {
+    const x3d_status status = call(argument<Args>(session, outputs, I)...);
+    (release<Args>(I), ...);
+    return status;
+  }(std::index_sequence_for<Args...>{});
 }
 
 // Hands `visit` every call whose first argument is a session.
