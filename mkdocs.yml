@@ -147,6 +147,7 @@ nav:
           - SDK capabilities: reference/capabilities.md
           - C API:
               - reference/c-api/index.md
+              - Calling rules: reference/c-api/calling-rules.md
               - Documents: reference/c-api/documents.md
               - Sessions: reference/c-api/sessions.md
               - Views and visibility: reference/c-api/views.md

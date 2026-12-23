@@ -16,6 +16,7 @@ takes.
 | Whether x3d-cpp does something | [SDK capabilities](capabilities.md) |
 | One X3D node or field | [Node reference](nodes/index.md) |
 | A C function | [C API](c-api/index.md#host-feature-coverage) |
+| Who frees a C result, which thread may call, or what a status means | [Calling rules](c-api/calling-rules.md) |
 | A session method or option | [RuntimeSession and SessionOptions](runtime-session.md) |
 | The code behind a subsystem | [Source map](source-map.md#subsystem-sources) |
 
