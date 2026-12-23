@@ -53,6 +53,17 @@ class FakeTransport:
         self.drop()
 
 
+def empty_scene(msg):
+    if msg["method"] == "scene.query":
+        return {"jsonrpc": "2.0", "id": msg["id"], "result": {"nodes": [], "next": None}}
+    return None
+
+
+def tool_error(reply: dict) -> dict:
+    assert reply["result"]["isError"], reply
+    return json.loads(reply["result"]["content"][0]["text"])["error"]
+
+
 def submit_answer(msg):
     if msg["method"] == "update.submit":
         return {"jsonrpc": "2.0", "id": msg["id"], "result": {"submission": "s-1"}}
@@ -323,6 +334,18 @@ class Handshake(unittest.TestCase):
         with self.assertRaisesRegex(ConnectionClosed, "Sec-WebSocket-Accept"):
             WebSocketTransport(f"ws://127.0.0.1:{port}/x3drc")
 
+    def test_a_refused_upgrade_says_why(self):
+        for answer, message in (
+                ("HTTP/1.1 403 Forbidden\r\nContent-Length: 20\r\n\r\nhost is not allowed\n",
+                 "connection closed: upgrade refused: HTTP/1.1 403 Forbidden: host is not allowed"),
+                ("HTTP/1.1 200 OK\r\n\r\n<!doctype html>", "connection closed: upgrade refused: HTTP/1.1 200 OK"),
+                ("SSH-2.0-OpenSSH_9.6\r\n", "connection closed: the server's answer is not a WebSocket upgrade")):
+            with self.subTest(answer=answer):
+                port, _ = fake_upgrade_server(socket.AF_INET, "127.0.0.1", lambda r, k: answer)
+                with self.assertRaises(ConnectionClosed) as e:
+                    WebSocketTransport(f"ws://127.0.0.1:{port}/x3drc")
+                self.assertEqual(str(e.exception), message)
+
     def test_a_missing_subprotocol_is_refused(self):
         port, _ = fake_upgrade_server(socket.AF_INET, "127.0.0.1",
                                       lambda r, k: upgrade(accept_of(k), protocol=None))
@@ -425,32 +448,75 @@ class McpRobustness(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 6, "method": "ping"},
         ])
         self.assertEqual([r["id"] for r in replies], [1, 2, 3, 4, 5, 6])
-        for r in replies[:5]:
-            self.assertEqual(r["error"]["code"], -32602, r)
+        for r in replies[:4]:
+            self.assertEqual(tool_error(r)["kind"], "invalid_arguments", r)
+        self.assertEqual(replies[4]["error"]["code"], -32602)
         self.assertEqual(replies[5]["result"], {})
 
-    def test_argument_type_errors_are_invalid_params_before_any_wire_call(self):
+    def test_argument_errors_are_tool_errors_before_any_wire_call(self):
         sent = []
         c = Client(FakeTransport(lambda msg: sent.append(msg)), hello=False)
-        call = lambda i, name, args: {"jsonrpc": "2.0", "id": i, "method": "tools/call",
-                                      "params": {"name": name, "arguments": args}}
+        cases = [
+            ("x3d_describe", {"at": 5}, "arguments.at must be a string"),
+            ("x3d_watch", {"fields": ["A#x"], "seconds": "2"}, "arguments.seconds must be a number"),
+            ("x3d_watch", {"fields": ["A#x"], "policy": 5}, "arguments.policy must be one of latest, every"),
+            ("x3d_watch", {"fields": ["A#x"], "seconds": 31}, "arguments.seconds must be at most 30"),
+            ("x3d_query", {"limit": "3"}, "arguments.limit must be an integer"),
+            ("x3d_query", {"exposed": 1}, "arguments.exposed must be a boolean"),
+            ("x3d_query", {"nmae": "Lamp"}, "arguments: unknown member nmae"),
+            ("x3d_write", {"ops": [{"op": "set"}]}, "arguments.ops[0].at is required"),
+            ("x3d_write", {"ops": [{"op": "move", "at": "A#x"}]},
+             "arguments.ops[0].op must be one of set, setIndex, append, removeIndex, clear"),
+            ("x3d_describe", {}, "arguments.at is required"),
+        ]
         replies = self.run_lines(c, [
-            call(1, "x3d_describe", {"at": 5}),
-            call(2, "x3d_watch", {"fields": ["A#x"], "seconds": "2"}),
-            call(3, "x3d_watch", {"fields": ["A#x"], "policy": 5}),
-            call(4, "x3d_watch", {"fields": ["A#x"], "seconds": 31}),
-            call(5, "x3d_query", {"limit": "3"}),
-            call(6, "x3d_query", {"exposed": 1}),
-            call(7, "x3d_query", {"nmae": "Lamp"}),
-            call(8, "x3d_write", {"ops": [{"op": "set"}]}),
-            call(9, "x3d_write", {"ops": [{"op": "move", "at": "A#x"}]}),
-            call(10, "x3d_describe", {}),
-            call(11, "x3d_nope", {}),
-        ])
-        self.assertEqual([r["id"] for r in replies], list(range(1, 12)))
-        for r in replies:
-            self.assertEqual(r.get("error", {}).get("code"), -32602, r)
+            {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}
+            for i, (name, args, _) in enumerate(cases)])
+        for (_, _, message), r in zip(cases, replies, strict=True):
+            self.assertEqual(tool_error(r), {"kind": "invalid_arguments", "message": message})
         self.assertEqual(sent, [])
+
+    def test_an_unknown_tool_is_a_protocol_error(self):
+        c = Client(FakeTransport(), hello=False)
+        reply, = self.run_lines(c, [{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                     "params": {"name": "x3d_nope", "arguments": {}}}])
+        self.assertEqual(reply["error"]["code"], -32602)
+        self.assertIn("x3d_query", reply["error"]["message"])
+
+    def test_initialize_answers_a_version_it_speaks(self):
+        c = Client(FakeTransport(empty_scene), hello=False)
+        replies = self.run_lines(c, [
+            {"jsonrpc": "2.0", "id": i, "method": "initialize", "params": {"protocolVersion": v}}
+            for i, v in enumerate(("2025-06-18", "2025-11-25", "2024-11-05"))])
+        self.assertEqual([r["result"]["protocolVersion"] for r in replies],
+                         ["2025-06-18", "2025-11-25", "2025-11-25"])
+        self.assertNotIn("resultType", replies[0]["result"])
+        self.assertIn("exposes none", replies[0]["result"]["instructions"])
+
+    def test_requests_that_carry_their_version_need_no_handshake(self):
+        c = Client(FakeTransport(empty_scene), hello=False)
+
+        def ask(i, method, version="2026-07-28", **params):
+            return {"jsonrpc": "2.0", "id": i, "method": method, "params": {**params, "_meta": {
+                "io.modelcontextprotocol/protocolVersion": version,
+                "io.modelcontextprotocol/clientCapabilities": {}}}}
+        discover, tools, query, old, removed, bare = self.run_lines(c, [
+            ask(1, "server/discover"), ask(2, "tools/list"), ask(3, "tools/call", name="x3d_query"),
+            ask(4, "tools/list", version="1900-01-01"), ask(5, "ping"),
+            {"jsonrpc": "2.0", "id": 6, "method": "server/discover"}])
+        self.assertEqual(discover["result"]["supportedVersions"], ["2026-07-28"])
+        self.assertEqual(discover["result"]["capabilities"], {"tools": {"listChanged": False}})
+        for r in (discover, tools, query):
+            self.assertEqual(r["result"]["resultType"], "complete")
+            self.assertEqual(r["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "x3drc-mcp")
+        for r in (discover, tools):
+            self.assertIn("ttlMs", r["result"])
+            self.assertEqual(r["result"]["cacheScope"], "private")
+        self.assertFalse(query["result"]["isError"])
+        self.assertEqual(old["error"]["code"], -32022)
+        self.assertEqual(old["error"]["data"], {"supported": ["2026-07-28"], "requested": "1900-01-01"})
+        self.assertEqual(removed["error"]["code"], -32601)
+        self.assertEqual(bare["error"]["code"], -32602)
 
     def test_unreadable_lines_do_not_end_the_server(self):
         out = io.StringIO()

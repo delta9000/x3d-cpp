@@ -2,7 +2,7 @@
 title: X3DRC server
 summary: The X3DRC 0.1 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -111,7 +111,7 @@ A host exception in a tick with no submission is rethrown to the host.
 | Test | Covers |
 |---|---|
 | `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure (including a frame larger than the soft cap), 4008 (outgoing and inbound), stdio shutdown against a stalled reader, liveness, faults, capture cost, field growth by append; over real sockets, a server that outlives its WebSocket listener and a non-reading peer dropped after `closeTimeout` |
-| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods and the pending-upgrade cap) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments) and the console page |
+| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods and the pending-upgrade cap) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments, both protocol generations) and the console page |
 | `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
 | `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
 
