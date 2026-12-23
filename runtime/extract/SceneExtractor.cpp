@@ -1202,6 +1202,17 @@ void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::siz
   lightScopes_.along(lights_, path, indices);
 }
 
+bool SceneExtractor::Impl::setLights(std::vector<LightDesc> lights) {
+  const bool retag = !std::equal(lights.begin(), lights.end(), lights_.begin(), lights_.end(),
+                                 [](const LightDesc &a, const LightDesc &b) {
+    return a.node == b.node && a.global == b.global && a.scopeRoot == b.scopeRoot &&
+           a.path == b.path && a.scopePath == b.scopePath;
+  });
+  lights_ = std::move(lights);
+  lightScopes_.assign(lights_);
+  return retag;
+}
+
 void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {
   rec.localFog = selectionTags_ ? selectionTags_->localFog
                                 : localFogAlong(path, rec.renderedTexture != nullptr);
