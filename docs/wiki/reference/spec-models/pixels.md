@@ -68,7 +68,7 @@ in these CTests (label `gl_pixel_models`):
 | `x3d_poc_spec_clip_fog_pixels_gl` | ClipPlanes, ScopedFog, AuthoredFogDepth | 1.02 |
 | `x3d_poc_spec_pbr_pixels_gl` | PhysicallyLitFace | 1.52 |
 | `x3d_poc_spec_curved_pixels_gl` | SpherePixels, CylinderPixels, ConePixels, CreasePixels | 1.02 |
-| `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals | 1.02 |
+| `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, ProjectedIntensity | 1.02 |
 | `x3d_poc_spec_image_and_shader_pixels_gl` | PngTextureFormats, ShaderProgramSources | 1.52 |
 
 The [WebGPU renderer](../examples/webgpu.md#pixel-models) runs through
@@ -231,6 +231,12 @@ gradient tolerance (§41.4.6). `VolumeNormals` uses a directional light
 with the tone mapping equation to check the RGB to XYZ mapping, ignored
 alpha and fallback on insufficient components. The signed encoding is
 a stated reading (§41.2.2.2.2, §41.4.12).
+
+`BlendedVolumes`, `CartoonBands` and `EdgeAndSilhouette` predict the colours of
+the blended, cartoon, edge and silhouette styles (§41.4.1, §41.4.3, §41.4.5,
+§41.4.11). `ProjectedIntensity` stacks slabs of equal voxels and predicts MAX,
+MIN and AVERAGE; under an `intensityThreshold` the first maximum is the first
+value the ray falls from (§41.4.8, finding `VOL-LMIP-LEVEL-STRETCH`).
 
 ## ShadowedFace and GaussianSplats
 

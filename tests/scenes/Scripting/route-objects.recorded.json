@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Router.count", "1"], ["Router.routeSource", "translation"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Source.translation", "1 0 0"], ["Target.translation", "1 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Router.count", "0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Source.translation", "0 1 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

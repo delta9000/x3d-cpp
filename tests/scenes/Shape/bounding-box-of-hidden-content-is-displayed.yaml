@@ -1,0 +1,43 @@
+title: bboxDisplay draws the box of content whether or not the content is visible
+component: Shape
+spec:
+  - "§10.3.1 X3DBoundedObject"
+  - "§12.4.8 Shape"
+covers: [Shape]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Pair.bboxDisplay, value: true}
+  - {at: 0.4, send: Hidden.bboxDisplay, value: false}
+expect:
+  - feed: boundingBoxes
+    at: 0
+    keys: [Hidden]
+    why: "§10.3.1: only Hidden has bboxDisplay TRUE, and its box is displayed although its content is not visible."
+  - feed: boundingBoxes.Hidden.worldMin
+    at: 0
+    equals: [1.5, -1, -1.5]
+    why: "§10.3.1: without a bboxSize the box is calculated from the content, a 1 2 3 Box moved by (2 0 0)."
+  - feed: boundingBoxes.Hidden.worldMax
+    at: 0
+    equals: [2.5, 1, 1.5]
+    why: "§10.3.1: without a bboxSize the box is calculated from the content, a 1 2 3 Box moved by (2 0 0)."
+  - feed: items.Shown.boundsMax
+    at: 0
+    equals: [1, 1, 1]
+    why: "§13.3.1: the visible Box is drawn with its default size of 2."
+  - feed: boundingBoxes
+    at: 0.2
+    keys: [Hidden, Pair]
+    why: "§10.3.1: bboxDisplay is inputOutput, so the event adds the group's box."
+  - feed: boundingBoxes.Pair.worldMin
+    at: 0.2
+    equals: [-1, -1, -1]
+    why: "§10.2.2: the box encloses the union of the children's boxes; the lower corner is the Box's."
+  - feed: boundingBoxes.Pair.worldMax
+    at: 0.2
+    equals: [1, 5.5, 1]
+    why: "§10.2.2: the union reaches the top of the sphere of radius 0.5 at (0 5 0)."
+  - feed: boundingBoxes
+    at: 0.4
+    keys: [Pair]
+    why: "§10.3.1: with bboxDisplay FALSE again the shape's box is no longer displayed."

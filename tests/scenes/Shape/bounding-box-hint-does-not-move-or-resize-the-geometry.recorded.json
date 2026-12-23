@@ -630,7 +630,32 @@
           "type": "LINEAR",
           "visibilityRange": 0
         },
-        "layers": 1
+        "layers": 1,
+        "boundingBoxes": {
+          "Hinted": {
+            "node": "Hinted",
+            "center": [
+              2,
+              0,
+              0
+            ],
+            "size": [
+              10,
+              10,
+              10
+            ],
+            "worldMin": [
+              -3,
+              -5,
+              -5
+            ],
+            "worldMax": [
+              7,
+              5,
+              5
+            ]
+          }
+        }
       }
     }
   ]

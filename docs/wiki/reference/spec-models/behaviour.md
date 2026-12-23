@@ -44,6 +44,19 @@ stop, and pause and resume transitions. `AudioGraphActivation` checks timed
 oscillator activation and routing to a processor and terminal destination.
 Both enable the offline audio backend in the runner.
 
+The signal models compare the 64 rendered frames of a tick with samples computed
+from the formulas of the W3C Web Audio API, to which the clause refers.
+
+| Model | Checks |
+|---|---|
+| `BiquadFilterSignal` | The eight filter types, `detune`, a disabled filter |
+| `ProcessorSignal` | Delay and its tail, WaveShaper, Convolver, Gain |
+| `CompressorSignal` | Threshold, ratio, attack, release and `reduction` |
+| `OscillatorSignal` | Built-in and PeriodicWave waveforms, `detune` |
+| `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
+| `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
+| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning |
+
 Four Sound scenes sample the audio graph with the same backend.
 They check the focus-based Sound ellipsoid, the three SpatialSound distance
 equations, the recommended one-voice priority algorithm, and a ChannelSelector
@@ -105,7 +118,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | NormalInterpolator | Key normals more than about 143 degrees apart |
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |
 | Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
-| TimeSensor | `pauseTime` and `resumeTime` (in TimeSensorPause); `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the X3D 4.1 cycle outputs |
+| TimeSensor | `pauseTime` and `resumeTime` (in TimeSensorPause); `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the cycle outputs a sensor sends when it is activated in a later cycle (open) |
 | Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
 | TouchSensor | What disabling an active TouchSensor sends |
 | Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
@@ -137,6 +150,16 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
 | PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; `pickedGeometry`; BOUNDS; non-Box targets; non-uniform scale |
 | PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); `pickedGeometry` and `sortOrder`; BOUNDS; non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
+| HAnimPose | `center` (finding `V41-HANIM-POSE-CENTER`) and `translation`; `loa`; two poses at once; FALSE to `commencePose`; a start time already past; what `isActive` sends for a zero transition (open) |
+| HAnimMotionChannels | `frameIncrement` other than 0 and 1; two joints with one name; channel or joint lists changed at run time |
+| LookatNavigation | The distance and roll the browser chooses; ANIMATE; scaled frames; GeoViewpoint; a click over a pointing sensor; the tick of the click (open) |
+| PolylineParticles | A zero `direction`; `variation` above 0; the distribution of births along the line |
+| TouchPrimitive | A face first met from behind; hits within 5% of the axis or on the texture seam; bearings nearly edge-on |
+| GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
+| PrototypeTree | Node-valued fields; several outputs with an IS to one interface output; IMPORT in a body |
+| Sound signals | HRTF; Doppler; Analyser data; mixing quad or 5.1 down to mono; compressor `knee`; alias rejection of `oversample` |
+| ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
+| ScriptValues, ScriptSceneServices | createX3DFromURL, loadURL, replaceWorld, imported and exported nodes, print |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 
 ## Related

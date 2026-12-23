@@ -53,12 +53,33 @@ class Primitive:
 
 @dataclass
 class Check:
-    """A mesh-level value: a flag, or with want None a stream that must be absent."""
+    """An item-level value: a flag, or with want None a stream that must be absent.
+
+    A dotted name reads inside the item: `material.line.linetype`, or
+    `textures.0.url` for a list entry. `pick` computes the value from the
+    dumped item instead, and `name` then only labels it."""
 
     name: str
     ftype: str
     want: Want | None
     rule: str
+    pick: Callable[[dict], object] | None = field(default=None, repr=False)
+
+    def read(self, item: dict):
+        if self.pick is not None:
+            try:
+                return self.pick(item)
+            except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                return None              # the output lacks the form the value has
+        value = item
+        for step in self.name.split("."):
+            if isinstance(value, list):
+                value = value[int(step)] if int(step) < len(value) else None
+            elif isinstance(value, dict):
+                value = value.get(step)
+            else:
+                return None
+        return value
 
 
 @dataclass
@@ -70,6 +91,8 @@ class MeshPrediction:
     extra_rule: str = ""
     # The whole mesh is undefined: nothing is compared.
     open_rule: str = ""
+    # The model is about the item's descriptors: only `checks` are compared.
+    checks_only: bool = False
     # For a node whose tessellation the clause leaves to the browser: the parts
     # of its surface. Triangles are then checked against the parts, not matched.
     surface: list[SurfacePart] = field(default_factory=list)
@@ -248,6 +271,9 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
             rule = p.curve.rule if p.curve is not None else p.surface[0].rule
             settled(rule, p.surface[0].also if p.surface else ())
             out.append(GeoMismatch(rule, "mesh", "drawn", "no mesh"))
+        elif p.checks_only:
+            settled(p.checks[0].rule)
+            out.append(GeoMismatch(p.checks[0].rule, "item", "drawn", "missing"))
         elif p.extra_rule:
             settled(p.extra_rule)
         return out, hits
@@ -256,12 +282,15 @@ def compare_mesh(model: MeshModel, p: MeshPrediction, item: dict | None
         snap_positions(seen, p, model.position_tol)
     for c in p.checks:
         settled(c.rule)
-        actual = seen.raw.get(c.name)
+        actual = c.read(seen.raw)
         if c.want is None:
             if actual is not None:
                 out.append(GeoMismatch(c.rule, c.name, "absent", "present"))
-        elif actual is None or not c.want.accepts(c.ftype, actual):
+        elif (actual is None or (isinstance(actual, list) and None in actual)
+              or not c.want.accepts(c.ftype, actual)):
             out.append(GeoMismatch(c.rule, c.name, c.want.show(c.ftype), repr(actual)))
+    if p.checks_only:
+        return out, hits
     if p.surface:
         compare_surface(model, p, seen, out, hits, settled)
         return out, hits
@@ -658,7 +687,7 @@ def break_mesh_rule(model: MeshModel, p: MeshPrediction, rule: str) -> int:
                         corner.values[attr] = (broken, r, also)
                         changed += 1
     for part in p.surface:
-        if part.rule == rule:
+        if part.rule == rule or rule in part.also:
             part.on = lambda q: False             # every triangle leaves the surface
             changed += 1
         if rule in part.value_rules:

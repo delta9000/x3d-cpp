@@ -236,7 +236,9 @@ fn projectSample(s : i32, pr : ptr<function, Proj>, voxel : vec4f) {
   let better = !(*pr).found || select((I < (*pr).best), (I > (*pr).best), isMax);
   if (thr > 0.0) {
     let past = select(((*pr).best < thr), ((*pr).best > thr), isMax);
-    if ((*pr).found && past && !better) { (*pr).settled = true; return; }
+    // A level stretch is no maximum yet; interpolation noise is not a fall.
+    let turned = select(I > (*pr).best + 1e-4, I < (*pr).best - 1e-4, isMax);
+    if ((*pr).found && past && turned) { (*pr).settled = true; return; }
   }
   if (better) { (*pr).best = I; (*pr).alpha = a; (*pr).found = true; }
 }

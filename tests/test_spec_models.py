@@ -18,10 +18,13 @@ from tests._spec_model_animation import (  # noqa: F401
     test_a_paused_time_sensor_freezes_its_clock_8_2_4_4,
     test_color_interpolates_in_hsv_19_4_1,
     test_ease_in_ease_out_19_4_4,
+    test_hanim_channels_skip_ignored_and_disabled_values,
     test_hanim_displacers_sum_on_the_base_coordinate,
     test_hanim_motion_wraps_and_applies_named_channels,
     test_hanim_nested_pose_applies_child_then_joint_then_humanoid,
     test_hanim_placement_check_reads_its_own_shape,
+    test_hanim_pose_blends_named_joints_and_leaves_the_rest,
+    test_hanim_rotation_channels_compose_in_listed_order,
     test_hsv_round_trip_and_slerp_endpoints,
     test_linear_interpolation_19_2_2,
     test_normals_follow_the_arc_19_4_5,
@@ -30,6 +33,7 @@ from tests._spec_model_animation import (  # noqa: F401
     test_sequencer_selection_30_2_4,
     test_spline_with_given_velocities_is_the_hermite_cubic_19_2_4,
     test_time_sensor_fraction_8_4_1,
+    test_time_sensor_reports_each_completed_cycle_8_4_1,
 )
 from tests._spec_model_comparison import (  # noqa: F401
     test_a_string_is_the_runner_s_text,
@@ -61,6 +65,9 @@ from tests._spec_model_events_and_networking import (  # noqa: F401
     test_inline_length_unit_shows_enter_and_leave,
     test_inline_routes_through_its_import_until_unloaded_9_4_2,
     test_loadsensor_reports_all_loaded_or_one_failed_9_4_3,
+    test_nested_prototype_instances_take_values_and_events_4_4_4,
+    test_script_scene_services_follow_the_edits_19777_1,
+    test_script_values_colour_and_vector_results_19777_1,
 )
 from tests._spec_model_geometry import (  # noqa: F401
     test_box_texture_coordinates_13_3_1,
@@ -73,6 +80,8 @@ from tests._spec_model_geometry import (  # noqa: F401
     test_volume_placement_models_scaled_and_translated_bounds,
 )
 from tests._spec_model_navigation import (  # noqa: F401
+    test_a_hit_point_converts_back_to_its_geo_system_25_3_9,
+    test_a_linear_motion_carried_on_from_half_way,
     test_a_navigation_model_installs_navigation,
     test_billboard_turns_local_x_with_its_z_23_4_1,
     test_binding_stack_7_2_2,
@@ -81,6 +90,7 @@ from tests._spec_model_navigation import (  # noqa: F401
     test_geo_value_is_local_to_the_geo_origin_25_2_5,
     test_geodetic_conversions_25_2_4,
     test_linear_transition_from_the_bind_23_4_4,
+    test_lookat_ends_facing_the_picked_box_23_4_4,
     test_switch_traverses_only_its_choice_10_4_3,
     test_viewpoint_navigation_info_follows_its_viewpoint_23_3_1,
 )
@@ -88,9 +98,12 @@ from tests._spec_model_particles import (  # noqa: F401
     test_particle_acceleration_cannot_exceed_the_steady_wind_speed,
     test_particle_ramp_interpolates_hsv_and_holds_the_last_key,
     test_particle_source_support_is_tighter_than_a_bounding_box,
+    test_polyline_births_are_traced_back_to_the_line_40_4_7,
 )
 from tests._spec_model_physics import (  # noqa: F401
     test_physics_auto_disable_waits_for_the_quiet_interval,
+    test_physics_contact_friction_stays_in_its_cone,
+    test_physics_contact_impulse_off_the_centre_of_mass,
     test_physics_contact_trace_retains_node_names,
 )
 from tests._spec_model_runner import (  # noqa: F401
@@ -107,24 +120,35 @@ from tests._spec_model_runner import (  # noqa: F401
 )
 from tests._spec_model_sensors import (  # noqa: F401
     test_a_line_pick_reports_each_crossing_in_sensor_coordinates_38_4_1,
+    test_a_primitive_s_transform_turns_and_scales_about_its_centre_10_4_4,
     test_a_proximity_sensor_times_its_edges_along_the_motion_22_4_1,
     test_a_string_sensor_builds_deletes_and_terminates_21_4_2,
     test_a_transform_sensor_reports_its_target_in_its_own_frame_22_4_2,
     test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3,
     test_enabling_a_key_sensor_hands_the_keyboard_over_21_2,
+    test_hits_on_round_primitives_have_their_surface_values_20_4_4,
     test_pick_object_type_and_geometry_38,
     test_rays_pick_the_nearest_box_20_2_3,
 )
 from tests._spec_model_sound import (  # noqa: F401
+    test_a_loop_runs_to_its_end_and_returns_to_its_start,
+    test_biquad_first_samples_of_an_impulse,
+    test_biquad_gain_at_the_ends_of_the_spectrum,
     test_clip_cycle_uses_pitch_and_ignores_changes_while_active,
+    test_compressor_gain_moves_ten_decibels_in_its_attack_and_release_times,
+    test_oscillator_series,
+    test_pan_cone_and_intensity,
+    test_processors_on_a_few_samples,
     test_sound_ray_from_focus_and_decibel_attenuation,
     test_spatial_sound_distance_curves_at_three_reference_distances,
+    test_speaker_mixes,
 )
 from tests._spec_test_detail import CLOCK, MODELS, instance
 from tests.spec_models import framework as fw
 from tests.spec_models import (
     interpolation,
 )
+from x3d_cpp_gen.conformance.errata import FIELD_ADDITIONS
 
 REPO = Path(__file__).resolve().parent.parent
 UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
@@ -132,12 +156,17 @@ UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
 
 @pytest.fixture(scope="module")
 def node_fields() -> dict[str, dict[str, tuple[str, str]]]:
-    """node -> field -> (type, accessType), from the object model the bindings come from."""
-    return {
+    """node -> field -> (type, accessType), from the object model the bindings come from,
+    with the fields it omits."""
+    fields = {
         node.get("name"): {f.get("name"): (f.get("type"), f.get("accessType"))
                            for f in node.findall("InterfaceDefinition/field")}
         for node in ET.parse(UOM).findall(".//ConcreteNodes/ConcreteNode")
     }
+    for added in FIELD_ADDITIONS:
+        for node in added["nodes"]:
+            fields[node].setdefault(added["field"], (added["type"], added["accessType"]))
+    return fields
 
 
 def field_of(fields: dict[str, tuple[str, str]], name: str) -> tuple[str, str] | None:
@@ -162,7 +191,7 @@ def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str]
 
 
 # A model of the event model itself tests a statement, not a node.
-STATEMENTS = {"ROUTE", "ExternProtoDeclare"}
+STATEMENTS = {"ROUTE", "ProtoDeclare", "ExternProtoDeclare"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))

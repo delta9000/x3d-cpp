@@ -1,0 +1,81 @@
+title: An active EnvironmentLight gives the renderer its light, origin and environment
+component: Lighting
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §17.4.2 EnvironmentLight"
+  - "ISO/IEC 19775-1 4.1 draft §17.3.1 X3DLightNode"
+covers: [EnvironmentLight]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Sky.global, value: false}
+  - {at: 0.2, send: Sky.origin, value: "0 5 0"}
+  - {at: 0.4, send: Sky.on, value: false}
+  - {at: 0.4, send: Lamp.on, value: true}
+expect:
+  - feed: environmentLights
+    at: 0
+    keys: [Sky]
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: a light with on FALSE gives no light, so Sky is the only source."
+  - feed: environmentLights.Sky.color
+    at: 0
+    equals: [0.5, 0.75, 1]
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: color is the light's colour."
+  - feed: environmentLights.Sky.intensity
+    at: 0
+    equals: 0.5
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: intensity is the light's brightness."
+  - feed: environmentLights.Sky.ambientIntensity
+    at: 0
+    equals: 0.25
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: ambientIntensity is the light's ambient part."
+  - feed: environmentLights.Sky.shadows
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: shadows TRUE asks for shadows from this light."
+  - feed: environmentLights.Sky.shadowIntensity
+    at: 0
+    equals: 0.5
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: shadowIntensity is how dark they are."
+  - feed: environmentLights.Sky.global
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: an EnvironmentLight is global by default."
+  - feed: environmentLights.Sky.origin
+    at: 0
+    equals: [1, 2, 3]
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: origin is the position the surroundings are observed from."
+  - feed: environmentLights.Sky.xAxis
+    at: 0
+    equals: [0, 0, -1]
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2, ISO/IEC 19775-1 4.1 draft §5.3.13: rotation turns the environment a quarter turn about +Y, which carries +X to -Z."
+  - feed: environmentLights.Sky.zAxis
+    at: 0
+    equals: [1, 0, 0]
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: the same quarter turn carries +Z to +X."
+  - feed: environmentLights.Sky.diffuseCoefficients
+    at: 0
+    equals: [1, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 0, 0, 0.25, 0, 0, 0, 0]
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: the 3 x 9 coefficients describe the diffuse part."
+  - feed: environmentLights.Sky.specular
+    at: 0
+    equals: CUBE
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: specularTexture is an environment texture, a cube map."
+  - feed: environmentLights.Sky.global
+    at: 0.2
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: global is inputOutput and now scopes the light."
+  - feed: environmentLights.Sky.origin
+    at: 0.2
+    equals: [0, 5, 0]
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: origin is inputOutput, so the point of observation moves."
+  - feed: environmentLights
+    at: 0.4
+    keys: [Lamp]
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: on turns the first light off and the second on."
+  - feed: environmentLights.Lamp.color
+    at: 0.4
+    equals: [1, 1, 1]
+    why: "ISO/IEC 19775-1 4.1 draft §17.3.1: color is white by default."
+  - feed: environmentLights.Lamp.xAxis
+    at: 0.4
+    equals: [1, 0, 0]
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2: the default rotation leaves the environment unturned."

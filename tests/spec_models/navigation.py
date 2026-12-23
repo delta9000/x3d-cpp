@@ -8,16 +8,33 @@ and an LOD inside a Transform that moves, turns and scales it.
 23.4.4 gives the NavigationInfo type list, speed and its scaling by the bound
 viewpoint's transformation. FlyNavigation drives the runner's SDK navigation
 and reads the viewer's position from a ProximitySensor that encloses the
-world (22.4.1).
+world (22.4.1). LookatNavigation clicks a box under LOOKAT, from a Viewpoint in
+a moved and turned Transform, and reads where the view ends the same way.
 """
 
 from __future__ import annotations
 
 import math
 import random
+from dataclasses import dataclass
 
 from . import x3dmath as xm
-from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, Send, act, encode, exact
+from .framework import (
+    ANY,
+    MAY,
+    MUST,
+    NEVER,
+    OPEN,
+    Model,
+    Prediction,
+    Relative,
+    Rule,
+    Send,
+    Want,
+    act,
+    encode,
+    exact,
+)
 
 
 class LodLevels(Model):
@@ -734,4 +751,182 @@ class WalkTerrain(Model):
         return p
 
 
-MODELS = [LodLevels, FlyNavigation, CollisionEvents, ViewpointTransition, WalkTerrain]
+def turn_to(direction) -> tuple:
+    """The shortest turn from the local -Z axis to a unit direction, as a quaternion."""
+    x, y, z = direction
+    if z > 1 - 1e-9:
+        return (0.0, 0.0, 1.0, 0.0)
+    return xm.normalize((1.0 - z, y, -x, 0.0))
+
+
+def carried_on(eye, start, s: float, position, orientation) -> tuple:
+    """The pose that a motion at an even pace from (eye, start) reaches at its end, given
+    its pose a fraction s of the way."""
+    turned = xm.quat_mul(xm.quat_conj(start), xm.quat(orientation))
+    x, y, z, angle = rotation_of(turned if turned[0] >= 0 else xm.scale(turned, -1.0))
+    return (xm.add(eye, xm.scale(xm.sub(position, eye), 1 / s)),
+            xm.quat_mul(start, xm.quat((x, y, z, angle / s))))
+
+
+SEEN = ("P.position_changed", "SFVec3f")
+
+
+@dataclass(frozen=True)
+class Aims:
+    """An orientation, read beside the position it was sent with, a fraction s of the way to
+    a view (the local -Z axis) that passes through `center`. The roll about it is not stated."""
+
+    center: tuple
+    eye: tuple
+    start: tuple
+    s: float
+
+    def __call__(self, position, orientation) -> Want:
+        end, q = carried_on(self.eye, self.start, self.s, position, orientation)
+        to = xm.normalize(xm.sub(self.center, end))
+        if xm.norm(xm.sub(xm.rotate(q, (0.0, 0.0, -1.0)), to)) <= 1e-3:
+            return exact(orientation)
+        return exact(rotation_of(xm.quat_slerp(self.start, turn_to(to), self.s)))
+
+
+@dataclass(frozen=True)
+class StandsOff:
+    """A position a fraction s of the way to one outside the sphere about the object, and
+    near enough to see it well."""
+
+    center: tuple
+    radius: float
+    eye: tuple
+    s: float
+
+    def __call__(self, position) -> Want:
+        end = xm.add(self.eye, xm.scale(xm.sub(position, self.eye), 1 / self.s))
+        away = xm.sub(end, self.center)
+        d = xm.norm(away)
+        if self.radius <= d <= 20 * self.radius:
+            return exact(position)
+        side = xm.scale(away, 1 / d) if d else (0.0, 0.0, 1.0)
+        return exact(xm.lerp(self.eye, xm.add(self.center, xm.scale(side, 3 * self.radius)),
+                             self.s))
+
+
+class LookatNavigation(Model):
+    """A click on one of two boxes under LOOKAT, seen from a Viewpoint in a moved frame."""
+
+    node = "NavigationInfo"
+    root = "Group"
+    parts = {"N": "NavigationInfo", "T": "Transform", "V": "Viewpoint", "P": "ProximitySensor"}
+    outputs = {"P.position_changed": "SFVec3f", "P.orientation_changed": "SFRotation",
+               "N.transitionComplete": "SFBool"}
+    stored = {"V.centerOfRotation": "SFVec3f"}
+    covers = ("N.type", "N.transitionType", "N.transitionTime", "N.transitionComplete",
+              "V.centerOfRotation")
+    rules = {
+        "aim": Rule("23.4.4", "LOOKAT ends with the view aimed at the centre of the selected "
+                    "object's bounding box."),
+        "distance": Rule("23.4.4", "The view ends at a convenient distance: clear of the object, "
+                         "and within twenty of its radii.", "reading"),
+        "pivot": Rule("23.4.4", "LOOKAT sets the bound Viewpoint's centerOfRotation to the "
+                      "object's approximate centre, in the Viewpoint's coordinates."),
+        "keep-pivot": Rule("23.4.4", "Until an object is selected centerOfRotation keeps its value."),
+        "teleport": Rule("23.4.4", "Under TELEPORT the view is there at once and "
+                         "transitionComplete is sent in the same tick."),
+        "duration": Rule("23.4.4", "Under LINEAR the transition lasts transitionTime, and "
+                         "transitionComplete is sent when it ends and not before."),
+        "linear": Rule("23.4.4", "Under LINEAR the position and orientation change at an even "
+                       "pace, so a pose on the way tells the end it leads to, and that end "
+                       "stands clear of the object and faces its centre.", "reading"),
+        "press": Rule("23.4.4", "What is sent in the tick of the click, before any time has "
+                      "passed, is not stated.", "open"),
+        "miss": Rule("23.4.4", "A click that selects no object moves nothing."),
+        "still": Rule("22.4.1", "A viewer that does not move sends no position_changed, "
+                      "orientation_changed or transitionComplete."),
+        "entry": Rule("22.4.1", "The first tick reports the viewer's pose; whether binding at "
+                      "load completes a transition is not stated.", "open"),
+    }
+    solo = True
+    navigation = True
+    ticks = 24
+    clocks = [(8, 0.0), (16, 0.0)]
+
+    def configure(self, rng: random.Random) -> None:
+        self.types = rng.choice((["LOOKAT"], ["LOOKAT", "EXAMINE"], ["none", "LOOKAT", "ANY"]))
+        self.transition = rng.choice(("TELEPORT", "LINEAR", "LINEAR"))
+        self.steps = rng.choice((2, 4, 8))
+        self.shift = tuple(float(rng.randint(-4, 4)) for _ in range(3))
+        self.turn = rng.choice((0.0, 0.5, -1.0, 2.0))
+        # The Viewpoint's own place and turn, within that frame.
+        self.place = tuple(float(rng.randint(-3, 3)) for _ in range(3))
+        self.face = rng.choice((0.0, 0.75, -1.5))
+        self.eye = xm.add(self.shift, xm.rotate(xm.quat((0.0, 1.0, 0.0, self.turn)), self.place))
+        # Two boxes in different directions from the viewer, never in line with it.
+        self.boxes = []
+        for side in (-1, 1):
+            at = (side * float(rng.randint(8, 14)), float(rng.randint(-5, 5)),
+                  float(rng.randint(-14, 14)))
+            size = tuple(rng.choice((1.0, 2.0, 4.0)) for _ in range(3))
+            self.boxes.append((xm.add(self.eye, at), size))
+        self.picked = rng.randrange(2)
+        self.press = rng.randint(6, 9)
+
+        def click(tick: int, toward) -> None:
+            ray = (*self.eye, *toward)
+            self.sends += [act(tick, "pointer " + " ".join(xm.fmt32(c) for c in ray)),
+                           act(tick, "button down"), act(tick + 1, "button up")]
+
+        click(2, (0.0, 1.0, 0.0))
+        click(self.press, xm.sub(self.boxes[self.picked][0], self.eye))
+
+    def xml(self, name: str) -> str:
+        shapes = "".join(f'<Transform translation="{encode("SFVec3f", at)}"><Shape><Box size='
+                         f'"{encode("SFVec3f", size)}"/></Shape></Transform>'
+                         for at, size in self.boxes)
+        types = " ".join(f'"{t}"' for t in self.types)
+        return (f'<Group DEF="{name}"><NavigationInfo DEF="{name}_N" type=\'{types}\' '
+                f'transitionType=\'"{self.transition}"\' '
+                f'transitionTime="{encode("SFTime", self.steps / self.clock.fps)}"/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.shift)}" '
+                f'rotation="0 1 0 {xm.fmt32(self.turn)}">'
+                f'<Viewpoint DEF="{name}_V" position="{encode("SFVec3f", self.place)}" '
+                f'orientation="0 1 0 {xm.fmt32(self.face)}" centerOfRotation="1 2 3"/></Transform>'
+                f'<ProximitySensor DEF="{name}_P" size="100000 100000 100000"/>{shapes}</Group>')
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        center, size = self.boxes[self.picked]
+        clicked = [s.tick for s in sends if s.field == "button" and s.value == "button down"]
+        press = self.press if self.press in clicked else self.clock.ticks
+        end = press + (0 if self.transition == "TELEPORT" else self.steps)
+        rule = "teleport" if self.transition == "TELEPORT" else "duration"
+        pivot = xm.rotate(xm.quat_conj(xm.quat((0.0, 1.0, 0.0, self.turn))),
+                          xm.sub(center, self.shift))
+        start = xm.quat((0.0, 1.0, 0.0, self.turn + self.face))
+        for k in range(self.clock.ticks):
+            if k == 0:
+                for f in self.outputs:
+                    p.emit(k, f, ANY, "entry", OPEN)
+            elif k == press < end:
+                p.emit(k, "P.position_changed", ANY, "press", OPEN)
+                p.emit(k, "P.orientation_changed", ANY, "press", OPEN)
+                p.emit(k, "N.transitionComplete", ANY, rule, NEVER)
+            elif press <= k <= end:
+                s = (k - press) / (end - press) if k < end else 1.0
+                place = Relative((SEEN,), StandsOff(center, xm.norm(size) / 2, self.eye, s))
+                aim = Relative((SEEN, ("P.orientation_changed", "SFRotation")),
+                               Aims(center, self.eye, start, s))
+                p.emit(k, "P.position_changed", place, "distance" if k == end else "linear")
+                p.emit(k, "P.orientation_changed", aim, "aim" if k == end else "linear")
+                p.emit(k, "N.transitionComplete", exact(True) if k == end else ANY, rule,
+                       MUST if k == end else NEVER)
+            else:
+                for f in self.outputs:
+                    p.emit(k, f, ANY, "miss" if k in clicked else "still", NEVER)
+            if k < press:
+                p.store(k, "V.centerOfRotation", exact((1.0, 2.0, 3.0)), "keep-pivot")
+            elif k >= end:
+                p.store(k, "V.centerOfRotation", exact(pivot, scale=16.0), "pivot")
+        return p
+
+
+MODELS = [LodLevels, FlyNavigation, CollisionEvents, ViewpointTransition, WalkTerrain,
+          LookatNavigation]

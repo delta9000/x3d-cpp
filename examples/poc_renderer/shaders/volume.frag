@@ -340,7 +340,9 @@ Proj projSample(int s, Proj pr, vec4 voxel) {
   bool better = !pr.found || (isMax ? I > pr.best : I < pr.best);
   if (thr > 0.0) {
     bool past = isMax ? pr.best > thr : pr.best < thr;
-    if (pr.found && past && !better) { pr.settled = true; return pr; }
+    // A level stretch is no maximum yet; interpolation noise is not a fall.
+    bool turned = isMax ? I < pr.best - 1e-4 : I > pr.best + 1e-4;
+    if (pr.found && past && turned) { pr.settled = true; return pr; }
   }
   if (better) { pr.best = I; pr.alpha = a; pr.found = true; }
   return pr;

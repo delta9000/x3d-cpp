@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="CubeMapTexturing" level="2"/>
+    <meta name="description" content="A generated cube map is drawn from the place of the shape that shows it, at its size, when update asks."/>
+  </head>
+  <Scene>
+    <Transform DEF="Place" translation="1 0 -2" scale="2 2 2">
+      <Transform translation="0 0.5 0">
+        <Shape DEF="Mirror">
+          <Appearance><Material/><GeneratedCubeMapTexture DEF="Views" size="64"/></Appearance>
+          <Sphere/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Transform translation="-3 0 0">
+      <Shape DEF="Neighbour"><Appearance><Material diffuseColor="1 0 0"/></Appearance><Box/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

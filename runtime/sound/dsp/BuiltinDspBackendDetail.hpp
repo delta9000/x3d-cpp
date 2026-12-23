@@ -208,6 +208,9 @@ struct BuiltinDspBackend::Impl {
 
   static bool hasProcessingTail(NodeKind kind);
   static double tailDuration(float seconds);
+  /// `seconds` as frames at `rate`. A single-precision time lies slightly off the
+  /// whole frame its author meant, so a result within that rounding is the frame.
+  static double framesAt(float seconds, double rate);
   void renderWithTail(Node &n, Voice &voice, const Pull &pull);
   void processBlock(Node &n, Voice &voice, const Pull &pull);
 

@@ -406,6 +406,12 @@ double BuiltinDspBackend::Impl::tailDuration(float seconds) {
   return std::isfinite(seconds) && seconds > 0.0f ? double(seconds) : 0.0;
 }
 
+double BuiltinDspBackend::Impl::framesAt(float seconds, double rate) {
+  const double frames = seconds * rate, whole = std::round(frames);
+  const double rounding = std::numeric_limits<float>::epsilon() * std::abs(frames);
+  return std::abs(frames - whole) <= rounding ? whole : frames;
+}
+
 void BuiltinDspBackend::Impl::renderWithTail(Node &n, Voice &voice, const Pull &pull) {
   AudioBlock &out = voice.block;
   if (n.timeState == 2) {
@@ -422,12 +428,12 @@ void BuiltinDspBackend::Impl::renderWithTail(Node &n, Voice &voice, const Pull &
     out.clear(pull.frames, out.channels);
     if (voice.stopEpoch != n.stopEpoch) {
       voice.stopEpoch = n.stopEpoch;
-      const double stopFrames = n.stopTail * pull.sampleRate;
+      const double stopFrames = framesAt(static_cast<float>(n.stopTail), pull.sampleRate);
       voice.tailFrames = voice.upstreamEnded ? std::min(voice.tailFrames, stopFrames) : stopFrames;
     }
   } else {
     if (out.providedFrames > 0)
-      voice.tailFrames = tailDuration(n.params.tailTime) * pull.sampleRate;
+      voice.tailFrames = framesAt(static_cast<float>(tailDuration(n.params.tailTime)), pull.sampleRate);
     voice.upstreamEnded = out.providedFrames < pull.frames;
   }
 

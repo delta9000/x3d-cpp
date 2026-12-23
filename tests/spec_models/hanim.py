@@ -1,4 +1,9 @@
-"""HAnim pose, displacements and motion from clauses 26 and ISO/IEC 19774."""
+"""HAnim pose, displacements and motion from clauses 26 and ISO/IEC 19774.
+
+HAnimPose places one pose of two joints, nested or side by side, in a humanoid of
+three, and starts it by event, time or fraction; joint centres and translations,
+loa and two poses at once are not modelled. HAnimMotionChannels plays turned and
+moved joints beside an IGNORED one over part of the frames."""
 
 from __future__ import annotations
 
@@ -6,15 +11,40 @@ import math
 from dataclasses import dataclass, replace
 
 from . import x3dmath as xm
-from .framework import MAY, FrameCheck, Model, Prediction, Rule, Send, encode, exact
+from .framework import (
+    ANY,
+    MAY,
+    OPEN,
+    FrameCheck,
+    Model,
+    Prediction,
+    Rule,
+    Send,
+    encode,
+    exact,
+    one_of,
+)
 
 ZERO = (0.0, 0.0, 0.0)
 UNIT = (1.0, 1.0, 1.0)
+# HAnimPose is new in the 4.1 draft (its 26.3.5), and rules cite the 4.0 clause of the
+# humanoid whose skeleton it poses. The fields' meaning is in ISO/IEC 19774-1 2.1 WD 6.6.
+POSE = "26.3.2"
 FEED_TOLERANCE = 8e-6  # feed vectors are printed with six significant digits
 
 
 def attributes(fields):
     return " ".join(f'{name}="{encode(ftype, value)}"' for name, ftype, value in fields)
+
+
+def axis_angle(q):
+    """The SFRotation of a unit quaternion (w, x, y, z)."""
+    if q[0] < 0:
+        q = xm.scale(q, -1.0)
+    s = xm.norm(q[1:])
+    if s < 1e-12:
+        return (0.0, 0.0, 1.0, 0.0)
+    return (q[1] / s, q[2] / s, q[3] / s, 2 * math.atan2(s, q[0]))
 
 
 @dataclass(frozen=True)
@@ -269,4 +299,299 @@ class HAnimMotion(Model):
         return p
 
 
-MODELS = [HAnimRig, HAnimMotion]
+class HAnimPose(Model):
+    """One pose drives two named joints of a humanoid whose third joint it leaves out."""
+
+    node = "HAnimPose"
+    root = "HAnimHumanoid"
+    parts = {"Pose": "HAnimPose", "Root": "HAnimJoint", "Knee": "HAnimJoint",
+             "Free": "HAnimJoint", "PoseKnee": "HAnimJoint"}
+    outputs = {"Pose.isActive": "SFBool"}
+    stored = {"Pose.isActive": "SFBool", "PoseKnee.rotation": "SFRotation",
+              **{f"{joint}.{name}": kind for joint in ("Root", "Knee", "Free")
+                 for name, kind in (("rotation", "SFRotation"), ("scale", "SFVec3f"))}}
+    covers = ("children", "Pose.children", "Pose.commencePose", "Pose.set_startTime",
+              "Pose.set_fraction", "Pose.resetAllJoints", "Pose.transitionDuration",
+              "Pose.enabled", "Pose.isActive")
+    rules = {
+        "match": Rule(POSE, "When the transition ends, the skeleton joint named like a pose joint "
+                      "has that joint's rotation and scale."),
+        "unmatched": Rule(POSE, "Skeleton joints the pose does not name, and all joints before a "
+                          "pose starts, keep their values."),
+        "source": Rule(POSE, "The pose's own joints do not change during the animation."),
+        "duration": Rule(POSE, "transitionDuration is the time taken from the current values to "
+                         "the pose, for every joint; zero applies the pose at once."),
+        "between": Rule(POSE, "Between its ends a transition moves in proportion to the elapsed "
+                        "time, along the shortest arc for rotations; the draft names no method.",
+                        "reading"),
+        "start": Rule(POSE, "commencePose TRUE starts the transition at its timestamp and "
+                      "set_startTime at the time it carries."),
+        "active": Rule(POSE, "isActive reports TRUE when a transition starts and FALSE when it "
+                       "finishes or is stopped."),
+        "instant-active": Rule(POSE, "What isActive sends for a transition of zero seconds is not "
+                               "stated.", "open"),
+        "fraction-ends": Rule(POSE, "set_fraction 0 leaves the joints unchanged and 1 applies the "
+                              "pose fully."),
+        "fraction": Rule(POSE, "A fraction between 0 and 1 blends in proportion from the values "
+                         "the joints had at the first fraction.", "reading"),
+        "stop": Rule(POSE, "enabled FALSE stops a running transition, and the joints stay where "
+                     "they were.", "reading"),
+        "disabled": Rule(POSE, "A disabled pose cannot be started, and enabling it does not start "
+                         "one."),
+        "reset": Rule(POSE, "resetAllJoints returns every skeleton joint, named by the pose or "
+                      "not, to the default pose."),
+    }
+    ticks = 26
+    clocks = [(8, 0), (8, 3), (16, 1024)]
+    JOINTS = {"Root": "humanoid_root", "Knee": "l_knee", "Free": "r_knee"}
+
+    def configure(self, rng):
+        def rotation():
+            axis = rng.choice(((1, 0, 0), (0, 1, 0), (0, 0, 1), (0.6, 0, 0.8), (0, -0.6, 0.8)))
+            return (*axis, rng.choice((-1.25, -0.5, 0.25, 0.75, 1.5)))
+
+        def scale():
+            return tuple(rng.choice((0.5, 1.0, 1.5, 2.0)) for _ in range(3))
+
+        self.initial = {joint: (rotation(), scale()) for joint in self.JOINTS}
+        self.pose = {joint: (rotation(), scale()) for joint in ("Root", "Knee")}
+        self.nested = rng.choice((True, False))
+        self.kind = rng.choice(("commence", "commence", "schedule", "fraction", "stop", "disabled"))
+        self.steps = rng.choice((0, 2, 4, 8)) if self.kind in ("commence", "schedule") else 8
+        when = rng.randint(2, 6)
+        if self.kind == "commence":
+            self.sends = [Send(when, "Pose.commencePose", "SFBool", True)]
+        elif self.kind == "schedule":
+            begin = self.clock.time(when + rng.randint(1, 5))
+            self.sends = [Send(when, "Pose.set_startTime", "SFTime", begin)]
+        elif self.kind == "fraction":
+            values = (0.0, *rng.sample((0.25, 0.5, 0.75), 2), 1.0)
+            if rng.random() < 0.5:
+                values = values[1:]
+            self.sends = [Send(when + 2 * i, "Pose.set_fraction", "SFFloat", f)
+                          for i, f in enumerate(values)]
+        elif self.kind == "stop":
+            self.sends = [Send(when, "Pose.commencePose", "SFBool", True),
+                          Send(when + rng.randint(2, 6), "Pose.enabled", "SFBool", False),
+                          Send(17, "Pose.enabled", "SFBool", True)]
+        else:
+            trigger = rng.choice((("Pose.commencePose", "SFBool", True),
+                                  ("Pose.set_fraction", "SFFloat", 1.0)))
+            self.sends = [Send(1, "Pose.enabled", "SFBool", False), Send(when, *trigger),
+                          Send(12, "Pose.enabled", "SFBool", True)]
+        self.sends.append(Send(22, "Pose.resetAllJoints", "SFBool", True))
+
+    def xml(self, name):
+        def joint(part, values, inner="", field="children"):
+            attrs = attributes((("rotation", "SFRotation", values[0]), ("scale", "SFVec3f", values[1])))
+            return (f'<HAnimJoint DEF="{name}_{part}" name="{self.JOINTS[part.removeprefix("Pose")]}" '
+                    f'containerField="{field}" {attrs}>{inner}</HAnimJoint>')
+
+        limbs = joint("Knee", self.initial["Knee"]) + joint("Free", self.initial["Free"])
+        knee = joint("PoseKnee", self.pose["Knee"])
+        posed = (joint("PoseRoot", self.pose["Root"], knee) if self.nested
+                 else joint("PoseRoot", self.pose["Root"]) + knee)
+        return (f'<HAnimHumanoid DEF="{name}" name="PoseModel">'
+                f'{joint("Root", self.initial["Root"], limbs, "skeleton")}'
+                f'<HAnimPose DEF="{name}_Pose" name="posed" containerField="children" '
+                f'transitionDuration="{encode("SFTime", self.steps / self.clock.fps)}">{posed}'
+                '<HAnimJoint name="r_wrist" rotation="1 0 0 1"/></HAnimPose></HAnimHumanoid>')
+
+    def blend(self, joint, s):
+        """The joint's rotation and scale a fraction s of the way to the pose."""
+        (r0, s0), (r1, s1) = self.initial[joint], self.pose[joint]
+        return axis_angle(xm.quat_slerp(xm.quat(r0), xm.quat(r1), s)), xm.lerp(s0, s1, s)
+
+    def predict(self, sends):
+        p = Prediction()
+        enabled, running, reset = True, False, False
+        start = None            # the tick a transition began or will begin
+        places = (0.0,)         # how far the joints are towards the pose
+        rule = "unmatched"
+        by_tick = {}
+        for s in sends:
+            by_tick.setdefault(s.tick, []).append(s)
+        p.emit(0, "Pose.isActive", exact(False), "active", MAY)
+        for tick in range(self.clock.ticks):
+            running = running or (enabled and tick == start)
+            for s in by_tick.get(tick, ()):
+                if s.field == "Pose.resetAllJoints":
+                    reset = True
+                elif s.field == "Pose.enabled":
+                    enabled = s.value
+                    if not enabled and running:
+                        # The stop comes before or after this tick's step.
+                        places = tuple((t - start) / self.steps for t in (tick - 1, tick))
+                        running, start, rule = False, None, "stop"
+                        p.emit(tick, "Pose.isActive", exact(False), "active")
+                elif not enabled:
+                    rule = "disabled"
+                elif s.field == "Pose.commencePose":
+                    start, running = tick, True
+                elif s.field == "Pose.set_startTime":
+                    start = round((s.value - self.clock.t0) * self.clock.fps)
+                else:
+                    places = (s.value,)
+                    rule = "fraction-ends" if s.value in (0.0, 1.0) else "fraction"
+            if running:
+                done = (tick - start) / self.steps if self.steps else 1.0
+                if tick == start:
+                    p.note("start")
+                    if self.steps:
+                        p.emit(tick, "Pose.isActive", exact(True), "active")
+                    else:
+                        p.emit(tick, "Pose.isActive", ANY, "instant-active", OPEN)
+                elif done == 1.0:
+                    p.note("duration")
+                    p.emit(tick, "Pose.isActive", exact(False), "active")
+                places, rule = (done,), "match" if done == 1.0 else "between"
+                if done == 1.0:
+                    running, start = False, None
+            p.store(tick, "Pose.isActive", exact(running), "active")
+            p.store(tick, "PoseKnee.rotation", exact(self.pose["Knee"][0]), "source")
+            for joint in self.JOINTS:
+                if reset:
+                    values, why = [((0, 0, 1, 0), UNIT)], "reset"
+                elif joint == "Free":
+                    values, why = [self.initial[joint]], "unmatched"
+                else:
+                    values, why = [self.blend(joint, f) for f in places], rule
+                p.store(tick, f"{joint}.rotation", one_of(*(v[0] for v in values)), why)
+                p.store(tick, f"{joint}.scale", one_of(*(v[1] for v in values)), why)
+        return p
+
+
+ROTATIONS = {"Xrotation": (1, 0, 0), "Yrotation": (0, 1, 0), "Zrotation": (0, 0, 1)}
+
+
+def compose(channels):
+    """The turn made by (rotation type, degrees) pairs, each about the axes the last left."""
+    q = (1.0, 0.0, 0.0, 0.0)
+    for kind, degrees in channels:
+        q = xm.quat_mul(q, xm.quat((*ROTATIONS[kind], math.radians(degrees))))
+    return axis_angle(q)
+
+
+class HAnimMotionChannels(Model):
+    """Rotation and position channels, an ignored joint and a frame range within the data."""
+
+    node = "HAnimMotion"
+    root = "HAnimHumanoid"
+    solo = True             # a second model of HAnimMotion, in scenes of its own
+    parts = {"Motion": "HAnimMotion", "Root": "HAnimJoint", "Hip": "HAnimJoint"}
+    outputs = {"Motion.cycleTime": "SFTime"}
+    stored = {"Motion.frameCount": "SFInt32", "Motion.frameIndex": "SFInt32",
+              "Root.translation": "SFVec3f", "Root.rotation": "SFRotation",
+              "Hip.translation": "SFVec3f", "Hip.rotation": "SFRotation"}
+    covers = ("Motion.channels", "Motion.joints", "Motion.values", "Motion.channelsEnabled",
+              "Motion.startFrame", "Motion.endFrame", "Motion.cycleTime", "Motion.frameCount",
+              "Motion.next", "Motion.previous", "Motion.frameIndex")
+    rules = {
+        "rotation": Rule("26.3.4", "A joint's rotation channels, in degrees, form one rotation "
+                         "taken in the order the channels are listed, each about the joint's own "
+                         "axes as the ones before it left them.", "reading"),
+        "position": Rule("26.3.4", "Position channels set the named components of the translation."),
+        "ignored": Rule("26.3.4", "The channels of the joint name IGNORED take their place in the "
+                        "values and move no joint."),
+        "mask": Rule("26.3.4", "A channel whose channelsEnabled entry is FALSE is not applied; "
+                     "one past the end of the list is, and further entries are ignored."),
+        "count": Rule("26.3.4", "frameCount is the number of whole sets of channel values."),
+        "range": Rule("26.3.4", "Playback runs from startFrame through endFrame and, looping, "
+                      "begins again at startFrame."),
+        "cycle": Rule("26.3.4", "cycleTime is sent at the initial start and at the beginning of "
+                      "each new cycle, with that time."),
+        "step": Rule("26.3.4", "next past endFrame returns to startFrame, and previous before "
+                     "startFrame goes to endFrame."),
+        "select": Rule("26.3.4", "frameIndex chooses the frame, and a value past the data "
+                       "is held to its last frame."),
+    }
+    ticks = 18
+    clocks = [(8, 0), (8, 3)]
+
+    def configure(self, rng):
+        kinds = list(ROTATIONS)
+        self.hip = rng.sample(kinds, rng.choice((2, 3, 3)))
+        if rng.random() < 0.5:
+            self.hip = ["Zposition", "Xposition", *self.hip]
+        self.skip = rng.sample(["Xposition", *kinds], rng.randint(1, 3))
+        self.top = ["Xposition", "Yposition", "Zposition", *rng.sample(kinds, 3)]
+        width = len(self.hip) + len(self.skip) + len(self.top)
+        self.enabled = [rng.random() < 0.8 for _ in range(rng.choice((0, 2, width, width + 2)))]
+        self.count = rng.randint(4, 6)
+        spare = rng.choice((0, 0, 1, 2))        # values of a set that is not whole
+        self.values = [float(rng.randint(-85, 85)) for _ in range(self.count * width + spare)]
+        self.separator = rng.choice((" ", ", ", ","))
+        self.start = rng.randint(0, 1)
+        self.end = rng.randint(self.start + 1, self.count - 1)
+        self.manual = rng.random() < 0.4
+        if self.manual:
+            self.sends = [Send(1, "Motion.previous", "SFBool", True),
+                          Send(3, "Motion.next", "SFBool", True),
+                          Send(5, "Motion.next", "SFBool", True)]
+            if self.start == 0 and self.end == self.count - 1:
+                self.sends += [Send(8, "Motion.frameIndex", "SFInt32", self.count + 2),
+                               Send(10, "Motion.frameIndex", "SFInt32", 1)]
+
+    def xml(self, name):
+        groups = (self.hip, self.skip, self.top)
+        channels = self.separator.join(str(t) for g in groups for t in (len(g), *g))
+        attrs = attributes((
+            ("frameDuration", "SFTime", 0.25), ("frameIncrement", "SFInt32", 0 if self.manual else 1),
+            ("startFrame", "SFInt32", self.start), ("endFrame", "SFInt32", self.end),
+            ("loop", "SFBool", True), ("channelsEnabled", "MFBool", self.enabled),
+            ("values", "MFFloat", self.values)))
+        return (f'<HAnimHumanoid DEF="{name}" name="ChannelModel">'
+                f'<HAnimJoint DEF="{name}_Root" name="humanoid_root" containerField="skeleton">'
+                f'<HAnimJoint DEF="{name}_Hip" name="l_hip"/></HAnimJoint>'
+                f'<HAnimMotion DEF="{name}_Motion" name="clip" containerField="motions" '
+                f'joints="{self.separator.join(("l_hip", "IGNORED", "humanoid_root"))}" '
+                f'channels="{channels}" {attrs}/></HAnimHumanoid>')
+
+    def frame(self, index):
+        """Each named joint's translation and rotation in one frame."""
+        at = index * (len(self.hip) + len(self.skip) + len(self.top))
+        slot, out = 0, {}
+        for joint, kinds in (("Hip", self.hip), (None, self.skip), ("Root", self.top)):
+            place, turns = [0.0, 0.0, 0.0], []
+            for kind in kinds:
+                if slot >= len(self.enabled) or self.enabled[slot]:
+                    if kind in ROTATIONS:
+                        turns.append((kind, self.values[at + slot]))
+                    else:
+                        place["XYZ".index(kind[0])] = self.values[at + slot]
+                slot += 1
+            if joint:
+                out[joint] = tuple(place), compose(turns)
+        return out
+
+    def predict(self, sends):
+        p = Prediction()
+        by_tick = {s.tick: s for s in sends}
+        index, rule = self.start, "range"
+        span = self.end - self.start + 1
+        for tick in range(self.clock.ticks):
+            begins = tick == 0
+            if self.manual:
+                event = by_tick.get(tick)
+                if event and event.field == "Motion.frameIndex":
+                    index, rule = min(event.value, self.count - 1), "select"
+                elif event:
+                    step = 1 if event.field == "Motion.next" else -1
+                    index, rule = self.start + (index - self.start + step) % span, "step"
+            else:
+                steps, partial = divmod(tick, 2)
+                index = self.start + steps % span
+                begins = not partial and steps % span == 0
+            if begins:
+                p.emit(tick, "Motion.cycleTime", exact(self.clock.time(tick), atol=1e-9), "cycle")
+            p.store(tick, "Motion.frameCount", exact(self.count), "count")
+            p.store(tick, "Motion.frameIndex", exact(index), rule)
+            for joint, (place, turn) in self.frame(index).items():
+                masked = joint == "Hip" and not all(self.enabled[:len(self.hip)])
+                p.store(tick, f"{joint}.translation", exact(place), "mask" if masked else "position")
+                p.store(tick, f"{joint}.rotation", exact(turn), "mask" if masked else
+                        "ignored" if joint == "Root" else "rotation")
+        return p
+
+
+MODELS = [HAnimRig, HAnimMotion, HAnimPose, HAnimMotionChannels]
