@@ -444,8 +444,10 @@ void emitSwungSurface(MeshData &m, const std::vector<SFVec2f> &profile,
 } // namespace
 
 std::optional<std::pair<SFVec2d, SFVec2d>> contourSegmentEnds(const X3DNode &segment) {
-  const auto points = trimSegment(segment, 1, nurbs::NurbsWeightMode::Premultiplied);
-  if (points.size() < 2) return std::nullopt;
+  bool overLimit = false;
+  const auto points =
+      trimSegment(segment, 1, nurbs::NurbsWeightMode::Premultiplied, overLimit);
+  if (overLimit || points.size() < 2) return std::nullopt;
   return std::pair{points.front(), points.back()};
 }
 
