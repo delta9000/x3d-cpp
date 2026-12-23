@@ -2,7 +2,7 @@
 title: Documentation conventions
 summary: Choose a page's purpose, write for its reader, and follow the documentation build and review rules.
 tags: [reference, conventions, meta]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - subsystems/_template.md
   - ../explanation/decisions/0000-template.md
@@ -15,8 +15,8 @@ The main documentation lives in `docs/wiki/`, organised by
 completing a task, looking up a contract, or understanding a design.
 
 `mkdocs build --strict` (`mise run docs-build`) rejects broken internal page
-and heading links and pages omitted from navigation. Frontmatter and prose
-conventions below require review; the build does not enforce them.
+and heading links, pages omitted from navigation, and frontmatter that is
+invalid or incomplete. The prose conventions below require review.
 
 ## Where a page goes
 
@@ -36,8 +36,8 @@ for a sequence, and paragraphs to develop an explanation.
 
 When adding or revising a page:
 
-- New material goes into the matching directory, the `mkdocs.yml` nav, and the
-  landing page (`index.md`).
+- New material goes into the matching directory and the `mkdocs.yml` nav. The
+  build lists it on the [section's landing page](#landing-pages).
 - Keep authoritative behavior and detailed contracts in reference, and link
   to them from tutorials, how-to guides, and explanation.
 - If a page takes on a second purpose, split that material into a linked page.
@@ -91,7 +91,8 @@ Write an entry for someone who uses the SDK, the tools or the C ABI:
 
 ## Frontmatter
 
-Every page starts with this block. All fields are required.
+Every page starts with this block. All fields are required, and the block must
+be valid YAML: quote a `title` or `summary` that contains a colon.
 
 ```yaml
 ---
@@ -107,18 +108,17 @@ related:                    # paths relative to this file; may be []
 | Field | Rule |
 |---|---|
 | `title` | Matches the `# H1` that follows the frontmatter |
-| `summary` | One sentence describing what the reader can learn or do on the page |
-| `tags` | Lowercase and hyphenated; include the page kind (`tutorial`, `how-to`, `reference`, `explanation`, `adr`, `subsystem`) |
+| `summary` | One short sentence describing what the reader can learn or do on the page. Landing pages show it beside the page's link |
+| `tags` | Search ranks a match on a tag below one on the title and above one on the text. Lowercase and hyphenated; include the page kind (`tutorial`, `how-to`, `reference`, `explanation`, `adr`, `subsystem`) |
 | `updated` | The date the content changed, not the git date |
-| `related` | Pages a reader should also visit. Every entry also appears as an in-page link |
+| `related` | Pages a reader should also visit. The build adds each one the text does not link to the page's Related section |
 
 Generated pages (`reference/nodes/`, `reference/conformance-status.md`,
 `reference/errata.md` and
 `reference/spec-models/rules.md`) carry no
 `updated` field; every wiki build renders them from their sources.
 
-The theme does not display `related` metadata. Add the links to the page body
-so readers can follow them and the build can validate them.
+Write a `## Related` list by hand only when a link needs an explanation.
 
 ## Links
 
@@ -138,14 +138,27 @@ Check incoming anchors before renaming a heading.
 
 The `nav:` section of `mkdocs.yml` is the single source of truth for
 navigation. A page omitted from nav raises a warning, which fails a strict
-build.
+build. Two sections are filled from their directories, so their pages need no
+nav entry: the decision records and the node reference.
 
 To add a page:
 
 1. Create the `.md` file in the matching directory.
 2. Add it to the matching `nav:` section in `mkdocs.yml`.
-3. Add it to the landing page list.
-4. Run `mise run docs-build`.
+3. Run `mise run docs-build`.
+
+### Landing pages
+
+Each section has an `index.md`, listed first in its nav section without a
+title. `scripts/mkdocs_hooks.py` replaces these comments when it builds the
+wiki:
+
+| Comment | Becomes |
+|---|---|
+| `<!-- section-pages -->` | A table of the section's pages with their summaries, one per nav group |
+| `<!-- decision-table -->` | Every decision record with its status |
+
+Groups nested below another landing page are listed on that page only.
 
 ## Commands in pages
 
@@ -154,9 +167,35 @@ whose pattern contains `x3d_` against the CTest registrations in the CMake
 sources. Doctest case names are not CTest targets; to select a case, run the
 test binary with `--test-case`.
 
+## C++ examples in reference pages
+
+Put the code of a C++ SDK example in
+`include/x3d/tests/sdk_reference_examples_test.cpp`, between two marker
+comments, and include it by file and section name:
+
+```cpp
+// ;--8<-- [start:frame-loop]
+session->tick(now);
+// ;--8<-- [end:frame-loop]
+```
+
+The page names the file and the section inside a `cpp` fence:
+
+```text
+;--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:frame-loop"
+```
+
+The `x3d_sdk_reference_examples` CTest compiles and runs it, so an API change
+that breaks the example fails the gate. `mise run docs-build` fails on a missing
+file or section. Signature listings stay in the page.
+
 ## ADRs
 
-Number ADRs sequentially (`0001-`, `0002-`) with a short hyphenated slug.
+Number ADRs sequentially (`0001-`, `0002-`) with a short hyphenated slug. The
+`## Status` section starts with Accepted, Proposed, Superseded or Deprecated,
+and a superseded record continues with `by [ADR-NNNN](NNNN-slug.md)`, or `in
+part by` when some of it still holds. The
+[decision table](../explanation/decisions/index.md) shows that status.
 Write one only when you make a binding design decision. Behavior goes in
 subsystem pages, not ADRs.
 

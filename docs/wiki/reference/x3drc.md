@@ -1,8 +1,8 @@
 ---
 title: X3DRC 0.1 wire protocol
-summary: Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits.
+summary: "Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
@@ -21,25 +21,51 @@ with JSON Schema for params and results, is [x3drc-registry.yaml](x3drc-registry
 server is described in [X3DRC server](subsystems/x3drc-server.md), the standalone executable in
 [x3drc-serve](x3drc-serve.md), the reference clients in
 [Python client and MCP adapter](x3drc-python.md), and the design in
-[Why X3DRC](../explanation/x3drc.md).
+[Why X3DRC](../explanation/x3drc.md). To see whole messages, start with
+[Write your own X3DRC client](../how-to/x3drc-write-a-client.md).
 
 ## Messages and transports
 
 | Item | Rule |
 |---|---|
-| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. Every message the server sends is valid UTF-8. |
-| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` or over 1024 frames with 1009, a frame length with the reserved top bit set with 1002, a message that is not valid UTF-8 with 1007. At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. Once a connection starts closing (a refused upgrade, a protocol error or the server ending the session), the peer has 5 seconds to read what is queued before the socket is dropped. |
-| stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. |
+| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. A message without an `id` gets no answer, and an `update.submit` without one is dropped. Every message the server sends is valid UTF-8. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). The server answers a request it will not upgrade with an HTTP status and ends a connection with a [close code](#refused-upgrades-and-close-codes). At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. Once a connection starts closing (a refused upgrade, a protocol error or the server ending the session), the peer has 5 seconds to read what is queued before the socket is dropped. |
+| stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. A line over `maxMessageBytes` gets `resource_limit` with `"id": null`. |
 | Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Names compare in any letter case. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
 | Binding | Loopback by default; another interface needs an explicit opt-in and a TLS-terminating proxy, since the server speaks `ws://` only. |
 | Unknown members | Ignored, except in `update.submit` and its ops, where they fail with `-32602`. |
 
+### Refused upgrades and close codes
+
+The body of a refused upgrade is one line of text that says why.
+
+| HTTP status | When |
+|---|---|
+| 400 | Not a WebSocket upgrade, or no `x3drc.0` subprotocol |
+| 401 | An `Authorization: Bearer` token the policy does not have |
+| 403 | The Host or Origin check failed |
+| 404 | A path other than `/x3drc` |
+| 405 | A method other than GET |
+| 431 | Request headers over 16 KiB |
+| 503 | As many sessions as the server takes are open |
+
+| Close code | When |
+|---|---|
+| 1000 | `session.close`. A close the client starts is answered with its own code |
+| 1002 | A WebSocket protocol error, such as an unmasked frame or a frame length with the reserved top bit set |
+| 1003 | A binary frame |
+| 1007 | A message that is not valid UTF-8 |
+| 1009 | A message over `maxMessageBytes` or 1024 frames |
+| 4001 | No `session.hello` in time, or too much data before it |
+| 4003 | `session.hello` failed with `auth_failed` |
+| 4008 | The peer read too slowly, so an answer did not fit under the hard outgoing cap; or it sent too fast, so its unserviced messages passed `maxInboundBytes` |
+
 ## Session
 
 The first request must be `session.hello`; anything else gets `-32002 not_initialized`. A
 connection that sends no `session.hello` within 5 seconds, or more than 64 KiB before it, is
-closed with code 4001. A session lives as long as its connection.
+closed with code 4001. A second `session.hello` gets `-32600`. A session lives as long as its connection.
 
 ### `session.hello`
 
@@ -123,7 +149,7 @@ error. An outputOnly field that was never sent reads as `null`. A value larger t
 
 ### `update.submit`
 
-Ops write **inputOutput** fields that are not node-valued, as input events.
+Ops write **inputOutput** fields that are not node-valued and that no Script declares, as input events.
 
 | Op | Members | Applies to |
 |---|---|---|
@@ -219,22 +245,22 @@ intersection, which `scene.describe` reports).
 
 | Code | `data.kind` | When |
 |---|---|---|
-| -32700, -32600, -32601, -32602, -32603 | — | Parse error; bad request or batch; unknown method; bad params or unknown member in a submission; internal |
+| -32700, -32600, -32601, -32602, -32603 | — | Parse error; bad request or batch; unknown method; bad params, address or cursor, or an unknown member in a submission; internal |
 | -32002 | `not_initialized` | A request before `session.hello` |
 | -32010 | `auth_failed` | Missing or unknown token |
 | -32011 | `version_mismatch` | No common protocol version |
 | -32012 | `denied` | Role, exposure, capability or denylist; a hidden node in a value |
-| -32013 | `not_found` | No such node, field, handle, subscription or cursor target |
+| -32013 | `not_found` | No such node, field, handle or subscription |
 | -32014 | `stale_handle` | The node was deleted |
 | -32015 | `invalid_value` | Type, shape, integer, float range, enum token or range violation (`pointer`, `range`, `tokens`) |
 | -32016 | `type_mismatch` | An MF op on an SF field |
-| -32017 | `access` | A write to anything but a non-node inputOutput field; a read or subscription of an inputOnly field |
+| -32017 | `access` | A write to anything but a non-node inputOutput field, or to a field a Script declares; a read or subscription of an inputOnly field |
 | -32018 | `index_out_of_range` | An MF index at admission or preflight |
 | -32021 | `cancelled` | A queued submission cancelled |
 | -32022 | `resource_limit` | A budget; `data.limit` names it |
 | -32024 | `faulted` | The world faulted after a partial failure |
 
-Submission errors carry `data.op`, the index of the failing op; subscription errors carry
+The `kind` is stable; the `message` is for people and may change. Submission errors carry `data.op`, the index of the failing op; subscription errors carry
 `data.select`.
 
 ## Limits

@@ -112,6 +112,44 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C feed: the item order places a late placement where a snapshot lists it") {
+  x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
+    <Switch DEF="S" whichChoice="-1"><Shape><Box/></Shape></Switch>
+    <Shape><Sphere/></Shape><Shape><Cone/></Shape></Scene></X3D>)");
+  size_t count = 9;
+  REQUIRE(x3d_session_item_order(session, nullptr, 0, &count) == X3D_OK);
+  CHECK(count == 0); // nothing extracted yet
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  auto frame = changes(session, delta);
+  REQUIRE(frame.added.count == 2);
+  const std::vector<uint32_t> before(frame.added.data, frame.added.data + 2);
+  x3d_delta_free(delta);
+  uint32_t order[4] = {99, 99, 99, 99};
+  REQUIRE(x3d_session_item_order(session, order, 4, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  CHECK(std::vector<uint32_t>(order, order + 2) == before);
+
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(session, "S", &node) == X3D_OK);
+  const int32_t choice = 0;
+  const x3d_value value{X3D_SFINT32, 1, &choice};
+  REQUIRE(x3d_session_set_field(session, node, "whichChoice", &value) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  frame = changes(session, delta);
+  REQUIRE(frame.added.count == 1);
+  const uint32_t late = frame.added.data[0];
+  x3d_delta_free(delta);
+  REQUIRE(x3d_session_item_order(session, order, 1, &count) == X3D_OK);
+  CHECK(count == 3); // a short buffer gets what fits
+  CHECK(order[0] == late);
+  CHECK(order[1] == before[1]);
+  REQUIRE(x3d_session_item_order(session, order, 4, &count) == X3D_OK);
+  CHECK(std::vector<uint32_t>(order, order + 3) == std::vector<uint32_t>{late, before[0], before[1]});
+  CHECK(x3d_session_item_order(session, nullptr, 1, &count) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API adds and removes ROUTEs, and created text keeps its own") {
   x3d_session *session = start(kWorld);
   const x3d_node *clock = nullptr, *mover = nullptr, *root = nullptr;

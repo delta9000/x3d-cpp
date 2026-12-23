@@ -4,6 +4,7 @@
 // the scene file back (PUT /x3d-view/scene).
 #include "view.hpp"
 
+#include "../cli_args.hpp"
 #include "../install_layout.hpp"
 
 #include <iostream>
@@ -72,7 +73,10 @@ const char *const kUsage =
     "  Only 127.0.0.1 is served. The page reads files under the scene's "
     "folder\n"
     "  and the site folder and nothing else, and writes nothing but <scene>.\n"
-    "  Stop with Ctrl-C.\n";
+    "  Stop with Ctrl-C.\n"
+    "\n"
+    "  Exit codes: 0 stopped, 1 usage error or no viewer site, 2 the scene cannot\n"
+    "  be read or the port cannot be opened.\n";
 
 constexpr std::size_t kMaxRequestBytes = 16 * 1024; // request line + headers
 constexpr std::size_t kMaxSaveBytes = 32u * 1024 * 1024;
@@ -446,58 +450,39 @@ int x3d::view::run(const std::vector<std::string> &args,
   std::string scenePath, siteOption;
   int port = 8040;
   bool open = false, edit = false;
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string &a = args[i];
-    if (a == "--help" || a == "-h") {
-      std::cout << kUsage;
-      return 0;
-    }
-  }
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::string &a = args[i];
-    if (a == "--port" && i + 1 < args.size()) {
-      try {
-        std::size_t used = 0;
-        port = std::stoi(args[++i], &used);
-        if (used != args[i].size() || port < 0 || port > 65535)
-          throw std::out_of_range("port");
-      } catch (const std::exception &) {
-        std::cerr << "error: --port must be an integer in 0..65535\n";
-        return 1;
-      }
-    } else if (a == "--site" && i + 1 < args.size()) {
-      siteOption = args[++i];
-    } else if (a == "--open") {
-      open = true;
-    } else if (a == "--edit") {
-      edit = true;
-    } else if (!a.empty() && a[0] == '-') {
-      std::cerr << "error: unknown or incomplete option: " << a << "\n"
-                << kUsage;
-      return 1;
-    } else if (scenePath.empty()) {
-      scenePath = a;
-    } else {
-      std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
-      return 1;
-    }
-  }
-  if (scenePath.empty()) {
-    std::cerr << "error: missing scene file\n" << kUsage;
+  if (args.empty()) {
+    std::cerr << kUsage;
     return 1;
   }
+  cli::Args a(args);
+  if (a.wantsHelp()) {
+    std::cout << kUsage;
+    return 0;
+  }
+  for (std::string v; a.next();) {
+    if (a.value("--port", v))
+      port = cli::parseInteger("--port", v, 0, 65535);
+    else if (a.flag("--open"))
+      open = true;
+    else if (a.flag("--edit"))
+      edit = true;
+    else if (!a.value("--site", siteOption))
+      a.input(scenePath);
+  }
+  if (scenePath.empty())
+    throw cli::UsageError("missing scene file");
 
   std::error_code ec;
   const fs::path scene = fs::canonical(scenePath, ec);
   if (ec || !fs::is_regular_file(scene, ec)) {
-    std::cerr << "error: cannot read '" << scenePath << "'\n";
+    std::cerr << "error: cannot read '" << scenePath << "': "
+              << (ec ? ec.message() : "not a regular file") << "\n";
     return 2;
   }
   const fs::path sceneDir = scene.parent_path();
   const std::string sceneName = scene.filename().string();
   if (edit && !editableScene(scene)) {
-    std::cerr << "error: --edit saves .x3d, .x3dv and .json scenes only\n";
-    return 1;
+    throw cli::UsageError("--edit saves .x3d, .x3dv and .json scenes only");
   }
 
   std::vector<std::string> tried;

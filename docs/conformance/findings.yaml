@@ -2265,7 +2265,7 @@
   severity: major
   status: closed
   summary: GeoElevationGrid added geoGridOrigin altitude to absolute height samples.
-  note: "gridCoordinate now uses each scaled height as the absolute elevation; mesh and bounds share that conversion. Regression: GeoElevationGrid heights are absolute elevations regardless of geoGridOrigin altitude."
+  note: "The grid lattice uses each scaled height as the absolute elevation; mesh and bounds share that conversion. Regression: GeoElevationGrid heights are absolute elevations regardless of geoGridOrigin altitude."
 - id: GEO-AUDIT-2
   nodes: [GeoMetadata]
   component: Geospatial
@@ -8704,7 +8704,7 @@
   status: fixed
   fields: [CartoonVolumeStyle.orthogonalColor, CartoonVolumeStyle.parallelColor]
   summary: "CartoonVolumeStyle ignored the alpha of its interpolated colour."
-  note: "The clause interpolates alpha without saying how it meets the voxel's opacity. The CPU tracer, the GL shader and the WebGPU shader multiply the two, which leaves the default colours as they were. Checked by the CartoonBands pixel model."
+  note: "The clause interpolates alpha without saying how it meets the voxel's opacity. The CPU tracer, the GL shader and the WebGPU shader multiply the two, which leaves the default colours as they were. Checked on all three by the CartoonBands pixel model."
 
 - id: V41-HANIM-POSE-CENTER
   nodes: [HAnimPose]

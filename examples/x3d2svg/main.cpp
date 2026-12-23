@@ -9,9 +9,7 @@
 // emits one SMIL-keyed <g> per frame, so an animated X3D world becomes a single
 // self-contained animated SVG.
 //
-// Scope (see README.md): Text renders nothing (glyph geometry needs a
-// FontMetrics backend this tool does not wire), and triangles crossing the near
-// plane are culled rather than clipped.
+// What it leaves out is listed in docs/wiki/reference/examples/x3d2svg.md.
 #include "x3d2svg.hpp"
 
 #include <cmath>
@@ -101,14 +99,9 @@ int main(int argc, char **argv) {
   const bool hasVP = session->context().boundViewpoint() != nullptr;
   const double fov = ex.camera().fieldOfView;
 
-  x3d2svg::Camera cam;
   bool usingFit = o.forceFit || !hasVP;
-  if (usingFit) {
-    cam = x3d2svg::fitCamera(bounds, fov);
-  } else {
-        cam.view = ex.camera().viewMatrix;
-    cam.fov = fov;
-  }
+  x3d2svg::Camera cam = usingFit ? x3d2svg::fitCamera(bounds, fov)
+                                 : x3d2svg::sceneCamera(ex.camera());
 
   std::vector<x3d2svg::Facet> frame0 = x3d2svg::collect(ex, live, cam, o.W, o.H);
   bool autoFit = false;
@@ -129,13 +122,14 @@ int main(int argc, char **argv) {
 
   std::ostringstream svg;
   x3d2svg::emitSvgHeader(svg, o.W, o.H);
-  long long totalFacets = frame0.size();
+  long long totalFacets = static_cast<long long>(frame0.size());
   x3d2svg::emitGroup(svg, frame0, 0, o.frames, o.fps);
   for (int f = 1; f < o.frames; ++f) {
     session->tick(f / o.fps);
     x3d2svg::applyDelta(live, session->delta());
+    if (!usingFit) cam = x3d2svg::sceneCamera(ex.camera()); // follow an animated Viewpoint
     std::vector<x3d2svg::Facet> facets = x3d2svg::collect(ex, live, cam, o.W, o.H);
-    totalFacets += (long long)facets.size();
+    totalFacets += static_cast<long long>(facets.size());
     x3d2svg::emitGroup(svg, facets, f, o.frames, o.fps);
   }
   svg << "</svg>\n";

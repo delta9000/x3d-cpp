@@ -2,6 +2,7 @@
   "title": "2 · Transforms",
   "scene": "02-transforms.x3d",
   "solution": "02-transforms.solution.x3d",
+  "next": { "title": "3 · Your own geometry", "page": "../03-geometry/" },
   "exercises": [
     { "task": "Lift the sphere 1.5 metres: give `Middle` a `translation` of `0 1.5 0`.",
       "hint": "`translation` is x y z. +Y is up.",

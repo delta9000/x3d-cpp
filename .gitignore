@@ -15,15 +15,12 @@ bench-scenes/
 *.egg-info/
 
 # Compiler scratch
-test_exec
 *.o
 *.os
 
 # generated_cpp_bindings/ is golden and tracked; ignore only the generator's smoke-test output.
 generated_cpp_bindings/test.cpp
-generated_cpp_bindings/test_exec
 generated_cpp_bindings/x3d/nodes/test.cpp
-generated_cpp_bindings/x3d/nodes/test_exec
 
 # Real X3D 4.1 bindings come from the 2.6 MB UOM fixture and are not golden.
 generated_cpp_bindings_v41/

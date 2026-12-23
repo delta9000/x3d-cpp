@@ -550,6 +550,9 @@ pub fn apply_delta(
         drop(held);
         if !discard.is_empty() {
             scene.items.sort_unstable_by_key(|it| it.id);
+            if !changed.is_empty() {
+                scene.session.rank(&mut scene.items)?;
+            }
             for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
                 c.reindex();
             }

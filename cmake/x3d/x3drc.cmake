@@ -85,6 +85,14 @@ if(X3D_CPP_BUILD_X3DRC)
         add_dependencies(x3drc_serve x3drc_java_host)
         target_compile_definitions(x3drc_serve PRIVATE
             X3DRC_HAVE_JAVA=1 X3DRC_JAVA_HOST_JAR="${X3DRC_JAVA_HOST_JAR}")
+        # The API pages of org.web3d.x3d.sai: cmake --build build --target x3drc_java_docs
+        set(_x3drc_javadoc "${Java_JAVADOC_EXECUTABLE}" -quiet -Xdoclint:all -Werror
+            -sourcepath "${_x3drc}/java" org.web3d.x3d.sai)
+        if(Java_JAVADOC_EXECUTABLE)
+            add_custom_target(x3drc_java_docs
+                COMMAND ${_x3drc_javadoc} -d "${CMAKE_CURRENT_BINARY_DIR}/x3drc-javadoc"
+                COMMENT "Building the Java Script API pages in x3drc-javadoc/")
+        endif()
         # The installed tools find the jar through tools/install_layout.hpp.
         install(FILES "${X3DRC_JAVA_HOST_JAR}" DESTINATION "${CMAKE_INSTALL_DATADIR}/x3d_cpp")
     endif()
@@ -97,12 +105,20 @@ if(X3D_CPP_BUILD_X3DRC)
         target_link_libraries(x3drc_server_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)
 
+        # A public member of the Java API without a complete Javadoc comment fails.
+        if(TARGET x3drc_java_docs)
+            add_test(NAME x3drc_java_docs
+                COMMAND ${_x3drc_javadoc} -d "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/javadoc-test")
+            set_tests_properties(x3drc_java_docs PROPERTIES LABELS java)
+        endif()
+
         # External Script hosts: a real JVM runs the test Script programs.
         if(TARGET x3drc_java_host AND TARGET x3d_quickjs)
             set(_x3drc_test_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-host")
             set(_x3drc_scene_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene")
             file(GLOB_RECURSE _x3drc_test_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/host/*.java")
-            file(GLOB_RECURSE _x3drc_scene_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/scene/*.java")
+            file(GLOB_RECURSE _x3drc_scene_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/scene/*.java"
+                "${CMAKE_CURRENT_SOURCE_DIR}/examples/java_script/*.java")
             add_custom_command(
                 OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-stamp"
                 COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_x3drc_test_classes}" "${_x3drc_scene_classes}"

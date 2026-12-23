@@ -7,6 +7,10 @@ With --serve the adapter starts `x3drc-serve SCENE --stdio` itself, with the
 policy's stdio role (operator without one) unless --role says otherwise. Writes go through update.submit and
 the tool waits for the terminal status, so an agent sees applied, superseded,
 filtered or the failure. The adapter never retries a submission.
+
+It serves both kinds of MCP client: those that open with an `initialize`
+handshake (2025-06-18, 2025-11-25) and those that send their version in each
+request's `_meta` (2026-07-28).
 """
 
 from __future__ import annotations
@@ -21,13 +25,25 @@ from typing import Any
 
 from .client import Client, ConnectionClosed, RpcError
 
-MCP_VERSION = "2025-06-18"
+# Newest first. A client that asks `initialize` for another version gets the first.
+HANDSHAKE_VERSIONS = ("2025-11-25", "2025-06-18")
+# Versions a request names in its own _meta.
+REQUEST_VERSIONS = ("2026-07-28",)
+META = "io.modelcontextprotocol/"
+SERVER_INFO = {"name": "x3drc-mcp", "version": "0.1"}
+CAPABILITIES = {"tools": {"listChanged": False}}
+
+READ_ONLY = {"readOnlyHint": True, "openWorldHint": False}
 
 TOOLS: list[dict] = [
     {
         "name": "x3d_query",
-        "description": "Find scene nodes by DEF name, node type or EXPORT. Returns handles "
-                       "(n-…), paths and types. Use a handle as $n-… in other tools.",
+        "title": "Find scene nodes",
+        "annotations": READ_ONLY,
+        "description": "Find scene nodes by DEF name, node type or EXPORT; with no arguments, "
+                       "list them. Returns handles (n-…), paths and types, one page at a time: "
+                       "pass next as cursor for more. Use a path, or $ and the handle ($n-1), "
+                       "as the node in other tools.",
         "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
             "name": {"type": "string", "description": "DEF or IMPORT AS name (Inline::Name)"},
             "type": {"type": "string", "description": "X3D node type, e.g. PointLight"},
@@ -38,6 +54,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "x3d_describe",
+        "title": "Describe a node",
+        "annotations": READ_ONLY,
         "description": "List a node's fields: name, type, access, whether readable and "
                        "writable, enum tokens, allowed range and label.",
         "inputSchema": {"type": "object", "required": ["at"], "additionalProperties": False, "properties": {
@@ -45,16 +63,23 @@ TOOLS: list[dict] = [
     },
     {
         "name": "x3d_read",
-        "description": "Read field values at one tick boundary. Addresses are node#field.",
+        "title": "Read fields",
+        "annotations": READ_ONLY,
+        "description": "Read field values at one tick boundary. Addresses are node#field, such "
+                       "as Lamp#intensity or $n-1#translation. Each field has its own value or error.",
         "inputSchema": {"type": "object", "required": ["fields"], "additionalProperties": False, "properties": {
             "fields": {"type": "array", "items": {"type": "string"}}}},
     },
     {
         "name": "x3d_write",
+        "title": "Change fields",
+        "annotations": {"readOnlyHint": False, "openWorldHint": False},
         "description": "Apply ops in one tick and wait for the outcome. Ops: set "
                        "{at, value}, setIndex {at, index, value}, append {at, value}, "
-                       "removeIndex {at, index}, clear {at}. Values use X3D JSON forms: "
-                       "numbers, flat arrays for vectors and colors, strings for enums.",
+                       "removeIndex {at, index}, clear {at}; at is node#field. Values use X3D "
+                       "JSON forms: numbers, strings for enums, and flat arrays for vectors, "
+                       "colors and lists of them ([0,0,0, 1,0,0] is two MFVec3f points). "
+                       "If one op is invalid, none is applied.",
         "inputSchema": {"type": "object", "required": ["ops"], "additionalProperties": False, "properties": {
             "ops": {"type": "array", "items": {"type": "object", "required": ["op", "at"],
                                                "properties": {
@@ -66,6 +91,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "x3d_watch",
+        "title": "Watch fields",
+        "annotations": READ_ONLY,
         "description": "Subscribe to fields for a few seconds and return the changes seen, "
                        "with the initial values.",
         "inputSchema": {"type": "object", "required": ["fields"], "additionalProperties": False, "properties": {
@@ -75,6 +102,8 @@ TOOLS: list[dict] = [
     },
     {
         "name": "x3d_status",
+        "title": "World clock",
+        "annotations": READ_ONLY,
         "description": "The world clock: tick, time and whether the host is ticking.",
         "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}},
     },
@@ -117,6 +146,16 @@ def check_arguments(schema: dict, value: Any, where: str = "arguments") -> None:
             check_arguments(schema["items"], item, f"{where}[{i}]")
 
 
+class ProtocolError(Exception):
+    """A JSON-RPC error answer."""
+
+    def __init__(self, code: int, message: str, data: dict | None = None):
+        super().__init__(message)
+        self.error: dict = {"code": code, "message": message}
+        if data is not None:
+            self.error["data"] = data
+
+
 class Adapter:
     def __init__(self, client: Client):
         self.client = client
@@ -154,47 +193,92 @@ class Adapter:
             return c.ping()
         raise KeyError(name)
 
+    def instructions(self) -> str:
+        role = (self.client.session or {}).get("role", "operator")
+        text = (f"Tools act on a live X3D world through X3DRC as the {role} role. Start with x3d_query to "
+                "find nodes, then x3d_describe for a node's fields. A field's address is node#field, such as "
+                "Lamp#intensity.")
+        if role in ("observer", "operator"):
+            text += " You see only the nodes and fields the server's policy exposes"
+            try:
+                if not self.client.query(limit=1)["nodes"]:
+                    text += "; it exposes none, so ask the user to add expose rules or give a higher role"
+            except (RpcError, ConnectionClosed, TimeoutError):
+                pass
+            text += "."
+        if role == "observer":
+            text += " You cannot write."
+        return text
+
     def handle(self, msg: dict) -> dict | None:
-        method, mid = msg.get("method"), msg.get("id")
+        mid = msg.get("id")
         if mid is None:
             return None  # notifications such as notifications/initialized
-        if method == "initialize":
-            session = self.client.session or {}
-            result = {"protocolVersion": MCP_VERSION,
-                      "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "x3drc-mcp", "version": "0.1"},
-                      "instructions": "Tools act on a live X3D world through X3DRC as the "
-                                      f"{session.get('role', 'operator')} role."}
-            return {"jsonrpc": "2.0", "id": mid, "result": result}
-        if method == "ping":
-            return {"jsonrpc": "2.0", "id": mid, "result": {}}
+        try:
+            return {"jsonrpc": "2.0", "id": mid, "result": self._result(msg.get("method"), msg.get("params"))}
+        except ProtocolError as e:
+            return {"jsonrpc": "2.0", "id": mid, "error": e.error}
+
+    def _result(self, method: Any, params: Any) -> dict:
+        params = {} if params is None else params
+        if not isinstance(params, dict):
+            raise ProtocolError(-32602, "params must be an object")
+        meta = params.get("_meta")
+        meta = meta if isinstance(meta, dict) else {}
+        # The version in a request's own _meta marks a client that never sends initialize.
+        stateless = META + "protocolVersion" in meta or method == "server/discover"
+        if stateless:
+            version = meta.get(META + "protocolVersion")
+            if not isinstance(version, str) or not isinstance(meta.get(META + "clientCapabilities"), dict):
+                raise ProtocolError(-32602, f"params._meta needs {META}protocolVersion and "
+                                            f"{META}clientCapabilities")
+            if version not in REQUEST_VERSIONS:
+                raise ProtocolError(-32022, "Unsupported protocol version",
+                                    {"supported": list(REQUEST_VERSIONS), "requested": version})
         if method == "tools/list":
-            return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
-        if method == "tools/call":
-            p = msg.get("params") or {}
-            name, args = (p.get("name", ""), p.get("arguments") or {}) if isinstance(p, dict) else ("", None)
-            if not isinstance(name, str) or not isinstance(args, dict):
-                return {"jsonrpc": "2.0", "id": mid,
-                        "error": {"code": -32602, "message": "params need a tool name and an arguments object"}}
-            try:
-                out = self.call_tool(name, args)
-                text, is_error = json.dumps(out, separators=(",", ":")), False
-            except KeyError as e:
-                return {"jsonrpc": "2.0", "id": mid,
-                        "error": {"code": -32602, "message": f"unknown tool or argument {e}"}}
-            except (TypeError, ValueError) as e:
-                return {"jsonrpc": "2.0", "id": mid,
-                        "error": {"code": -32602, "message": f"invalid arguments: {e}"}}
-            except RpcError as e:
-                text, is_error = json.dumps({"error": {"code": e.code, "kind": e.kind,
-                                                       "message": e.message, "data": e.data}}), True
-            except (ConnectionClosed, TimeoutError) as e:
-                text, is_error = json.dumps({"error": {"kind": "unavailable", "message": str(e)}}), True
-            except Exception as e:  # one failing tool call never ends the server
-                text, is_error = json.dumps({"error": {"kind": "internal", "message": repr(e)}}), True
-            return {"jsonrpc": "2.0", "id": mid,
-                    "result": {"content": [{"type": "text", "text": text}], "isError": is_error}}
-        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
+            result: dict = {"tools": TOOLS}
+        elif method == "tools/call":
+            result = self._call(params)
+        elif method == "server/discover":
+            result = {"supportedVersions": list(REQUEST_VERSIONS), "capabilities": CAPABILITIES,
+                      "instructions": self.instructions()}
+        elif method == "initialize" and not stateless:
+            asked = params.get("protocolVersion")
+            result = {"protocolVersion": asked if asked in HANDSHAKE_VERSIONS else HANDSHAKE_VERSIONS[0],
+                      "capabilities": CAPABILITIES, "serverInfo": SERVER_INFO,
+                      "instructions": self.instructions()}
+        elif method == "ping" and not stateless:
+            result = {}
+        else:
+            raise ProtocolError(-32601, f"unknown method {method}")
+        if stateless:
+            result = {"resultType": "complete", **result, "_meta": {META + "serverInfo": SERVER_INFO}}
+            if method != "tools/call":
+                result.update(ttlMs=3600000, cacheScope="private")
+        return result
+
+    def _call(self, params: dict) -> dict:
+        name, args = params.get("name"), params.get("arguments")
+        args = {} if args is None else args
+        if not isinstance(name, str) or not isinstance(args, dict):
+            raise ProtocolError(-32602, "params need a tool name and an arguments object")
+        if name not in (t["name"] for t in TOOLS):
+            raise ProtocolError(-32602, f"unknown tool {name}; the tools are " + ", ".join(t["name"] for t in TOOLS))
+        # Everything past here is a tool result: an agent reads those and can correct itself.
+        error: dict | None = None
+        out: Any = None
+        try:
+            out = self.call_tool(name, args)
+        except ValueError as e:
+            error = {"kind": "invalid_arguments", "message": str(e)}
+        except RpcError as e:
+            error = {"code": e.code, "kind": e.kind, "message": e.message, "data": e.data}
+        except (ConnectionClosed, TimeoutError) as e:
+            error = {"kind": "unavailable", "message": str(e)}
+        except Exception as e:  # one failing tool call never ends the server
+            error = {"kind": "internal", "message": repr(e)}
+        text = json.dumps({"error": error} if error else out, separators=(",", ":"))
+        return {"content": [{"type": "text", "text": text}], "isError": error is not None}
 
 
 def serve(adapter: Adapter, stdin=None, stdout=None) -> None:
@@ -225,7 +309,8 @@ def serve(adapter: Adapter, stdin=None, stdout=None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m x3drc.mcp", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="x3drc-mcp", description="An MCP server on stdin and stdout whose tools read, "
+                                 "write and watch a running X3D scene over X3DRC.")
     target = ap.add_mutually_exclusive_group(required=True)
     target.add_argument("--connect", metavar="URL", help="ws:// URL of a running X3DRC server")
     target.add_argument("--serve", metavar="SCENE", help="start x3drc-serve on SCENE over stdio")
@@ -233,7 +318,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--policy", help="policy file for --serve")
     ap.add_argument("--role", help="stdio role for --serve (default: the policy's stdio role, else operator)")
     ap.add_argument("--server-binary", default=os.environ.get("X3DRC_SERVE") or shutil.which("x3drc-serve")
-                    or "x3drc-serve")
+                    or "x3drc-serve",
+                    help="the x3drc-serve binary for --serve (default: $X3DRC_SERVE, else x3drc-serve on PATH)")
     args = ap.parse_args(argv)
     if args.serve and args.token:
         ap.error("--token goes with --connect; --serve takes --role")
@@ -256,7 +342,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(f"x3drc-mcp: {args.server_binary} stopped before the session opened; its message is above"
                  if args.serve else f"x3drc-mcp: cannot open {args.connect}: {e}")
     except (OSError, ValueError, RpcError) as e:
-        sys.exit(f"x3drc-mcp: cannot open {args.connect or args.serve}: {e}")
+        hint = "; pass one with --token" if getattr(e, "kind", "") == "auth_failed" else ""
+        sys.exit(f"x3drc-mcp: cannot open {args.connect or args.serve}: {e}{hint}")
     try:
         serve(Adapter(client))
     finally:

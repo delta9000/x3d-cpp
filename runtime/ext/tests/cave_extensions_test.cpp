@@ -566,7 +566,9 @@ TEST_CASE("cave extensions: GeoLOD tiles enroll and retire RoomGroups" * doctest
   REQUIRE_MESSAGE((!retired.expired()), "test did not locate GeoLOD RoomGroup");
   ctx.postEvent(lod.get(), "range", SFFloat{0});
   ctx.tick(2);
-  REQUIRE_MESSAGE((retired.expired() && system->warnings().empty()), "GeoLOD retirement retained warning");
+  REQUIRE_MESSAGE((system->warnings().empty()), "GeoLOD retirement retained warning");
+  ctx.tick(2.5);
+  REQUIRE_MESSAGE((retired.expired()), "the tick after GeoLOD retirement did not release the tile");
   ctx.postEvent(lod.get(), "range", SFFloat{1000000});
   ctx.tick(3);
   REQUIRE_MESSAGE((loads == 2 && system->warnings().size() == 1), "GeoLOD tile reload did not rebuild placement warnings");

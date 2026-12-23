@@ -52,7 +52,7 @@ on exit.
 |---|---|
 | `session` | The hello result (`role`, `granted`, `x3d`, `clock`, `limits`, …) |
 | `notifications` | `queue.Queue` of every notification, and of error responses with `"id": null`; past `max_notifications` the oldest is dropped |
-| `closed`, `close_code` | Whether the transport closed, and its WebSocket close code |
+| `closed`, `close_code`, `close_reason` | Whether the transport closed, its WebSocket close code, and why |
 
 ## `Submission`
 
@@ -97,7 +97,7 @@ writes to the same address before the next submission merge, the last value winn
 | `WebSocketTransport(url, *, bearer, origin, fragment_size, ssl_context)` | RFC 6455 client, subprotocol `x3drc.0`, text messages, masking and fragmentation. `ws://` or `wss://` (through a TLS-terminating proxy; `ssl_context` defaults to the system trust store). Checks `Sec-WebSocket-Accept` and the chosen subprotocol; brackets an IPv6 literal in `Host` |
 | `StdioTransport(argv, *, stderr)` | Starts `argv` and exchanges one message per line |
 | `RpcError` | `code`, `message`, `data`, and `kind` (from `data.kind`) |
-| `ConnectionClosed` | `code` (WebSocket close code when known) and `reason` |
+| `ConnectionClosed` | `code` (WebSocket close code when known) and `reason`: what the server said when it refused the upgrade or closed, or how the child process ended |
 | `PROTOCOL`, `SUBPROTOCOL` | `"0.1"`, `"x3drc.0"` |
 
 The client never retries a request or a submission; only `Writer` re-sends a batch that got no answer, with its next write.
@@ -105,12 +105,22 @@ The client never retries a request or a submission; only `Writer` re-sends a bat
 ## MCP adapter
 
 ```text
-python -m x3drc.mcp (--connect URL [--token TOKEN] | --serve SCENE [--policy FILE] [--role ROLE])
-                    [--server-binary PATH]
+x3drc-mcp (--connect URL [--token TOKEN] | --serve SCENE [--policy FILE] [--role ROLE])
+          [--server-binary PATH]
 ```
 
-An MCP server (protocol `2025-06-18`) on stdin and stdout, one message per line. It answers
-`initialize`, `ping`, `tools/list` and `tools/call`.
+An MCP server on stdin and stdout, one message per line.
+
+| Client | Protocol versions | Methods |
+|---|---|---|
+| Opens with an `initialize` handshake | `2025-11-25`, `2025-06-18` | `initialize`, `ping`, `tools/list`, `tools/call` |
+| Names its version in each request's `_meta` | `2026-07-28` | `server/discover`, `tools/list`, `tools/call` |
+
+A handshake that asks for another version is answered with `2025-11-25`; a request whose
+`_meta` names another version gets error `-32022` with the supported ones. The `instructions`
+of `initialize` and `server/discover` tell the agent its role, how to find and address fields,
+and whether the policy exposes nothing to it. Every tool but `x3d_write` is annotated
+`readOnlyHint`.
 
 | Option | Default | Effect |
 |---|---|---|
@@ -132,8 +142,8 @@ An MCP server (protocol `2025-06-18`) on stdin and stdout, one message per line.
 
 A tool result is JSON text. An X3DRC error gives `isError: true` with
 `{"error": {code, kind, message, data}}`; a dropped connection or timeout gives kind
-`unavailable`; any other failure inside a tool gives kind `internal`. An unknown tool, or
-arguments that do not match the tool's `inputSchema` (a wrong type, a missing or unknown
-member, `seconds` outside 0 to 30, an `op` outside the enum), are a JSON-RPC error `-32602`,
-before any X3DRC request. A line that is not UTF-8 or not JSON is error `-32700`.
+`unavailable`; any other failure inside a tool gives kind `internal`. Arguments that do not match
+the tool's `inputSchema` (a wrong type, a missing or unknown member, `seconds` outside 0 to 30, an
+`op` outside the enum) give kind `invalid_arguments` before any X3DRC request, so the agent can
+read the message and correct the call. An unknown tool is a JSON-RPC error `-32602`. A line that is not UTF-8 or not JSON is error `-32700`.
 No request ends the adapter.

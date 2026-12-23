@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -50,9 +51,7 @@ public:
       if (tile.group && tile.scene) visit(tile.group.get(), *tile.scene);
     };
     for (const auto &[node, state] : geoLods_) {
-      if (state.displayed == 0) emit(state.root);
-      else if (state.displayed == 1)
-        for (const auto &tile : state.children) emit(tile);
+      for (const auto &tile : state.shown()) emit(tile);
     }
   }
 
@@ -71,16 +70,28 @@ private:
     std::optional<Scene::InlineFallbackCursor> fallback;
     std::set<std::pair<std::string, std::string>> reportedRejections;
     std::uint64_t lastAttempt = 0;
-    bool everAttached = false;
+    // What a displayed tile adds to the lists of the live Scene, kept here
+    // while the tile is hidden.
+    std::vector<SFNode> peers;
+    std::vector<Scene::ProtoPeerPlacement> placements;
+    std::vector<ResolvedProtoRoute> routes;
   };
   struct GeoLodState {
     std::string baseUrl;
-    // Authored rootNode content has no child Scene to retain its field entries.
-    // Keep only that subgraph's entries while a URL tile is displayed.
-    DynamicFieldStore authoredRootFields;
     Tile root;
     Tile children[4];
     int displayed = -1;
+
+    std::span<const Tile> shown() const {
+      if (displayed == 0) return {&root, 1};
+      return displayed == 1 ? std::span<const Tile>(children) : std::span<const Tile>();
+    }
+  };
+  // A released tile. It keeps its nodes until every system has let go of them.
+  struct Released {
+    Tile tile;
+    std::vector<std::shared_ptr<Scene>> inlineScenes;
+    std::vector<std::weak_ptr<X3DNode>> nodes; // whose author fields go
   };
 
   struct Loaded {
@@ -96,9 +107,14 @@ private:
 
   void expandSite(const SFNode &node, const auto &expanded);
   void loadTile(Tile &state, const MFString &urls, const char *field,
-                const x3d::nodes::GeoLOD &lod, const Scene &source,
-                const std::string &base, std::uint64_t generation);
-  void retireTile(Tile &tile, X3DExecutionContext &ctx);
+                const x3d::nodes::GeoLOD &lod, const std::string &base, X3DExecutionContext &ctx);
+  const Scene &tileSource(const SFNode &lod) const;
+  std::unordered_set<const X3DNode *> tileContent(const Tile &tile, const X3DExecutionContext &ctx) const;
+  void addToScene(Tile &tile);
+  void takeFromScene(Tile &tile, const X3DExecutionContext &ctx);
+  void releaseTile(Tile &tile, X3DExecutionContext &ctx);
+  void finishReleases(X3DExecutionContext &ctx);
+  void enrollInlineGeometry(X3DExecutionContext &ctx);
   void showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,
                   X3DExecutionContext &ctx);
   void updateGeoLod(X3DNode *node, GeoLodState &state, X3DExecutionContext &ctx);
@@ -117,6 +133,8 @@ private:
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
   OrderedNodeMap<X3DNode, Loaded> loaded_;
   OrderedNodeMap<X3DNode, GeoLodState> geoLods_;
+  std::vector<Tile> departed_; // displayed tiles of GeoLODs that left the scene
+  std::vector<Released> released_;
 };
 
 } // namespace x3d::runtime

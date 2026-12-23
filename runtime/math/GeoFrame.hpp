@@ -78,7 +78,10 @@ inline bool toGeodetic(const GeoSystem &s, const SFVec3d &c, double &lat, double
 /// Authored coordinate -> earth-fixed geocentric metres.
 inline bool toGeocentric(const GeoSystem &s, const SFVec3d &c, SFVec3d &gc,
                          const GeoProjection &p) {
-  if (s.frame == GeoSystem::Frame::GC) { gc = c; return true; }
+  if (s.frame == GeoSystem::Frame::GC) {
+    gc = c;
+    return std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z);
+  }
   double lat, lon, h;
   if (!toGeodetic(s, c, lat, lon, h, p)) return false;
   return p.geodeticToGeocentric(s.ellipsoid, lat, lon, h, gc);

@@ -601,6 +601,8 @@ private:
   bool removedNode(const X3DNode *node);
 
   void retireResourceNodes(const NodeSet &nodes, const X3DNode *mount);
+  /// Follow a change of the nodes that loaded resources place in the scene.
+  void resourceNodesChanged(Scene &scene);
   void detachNodes(const NodeSet &nodes, bool eraseAuthorFields, const X3DNode *mount);
   std::vector<const X3DNode *> detachOrder(const NodeSet &nodes,
                                           const X3DNode *mount = nullptr) const;
