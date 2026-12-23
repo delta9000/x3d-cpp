@@ -84,12 +84,13 @@ namespace {
 //     the scalar value itself.
 //   * Lighting (Shaded, ToneMapped) is evaluated in the volume's local frame
 //     (§41.2.1 defines V there); light falloff (attenuation, radius, spot)
-//     uses the world position through VolumeTraceOptions::world. Fog is the
-//     renderer's (f0 = 1 here).
+//     uses the world position through VolumeTraceOptions::world. Only a lit
+//     ShadedVolumeStyle has fog in its equation, so no other style is fogged.
 //   * Shaded shadows attenuate each light by the opacity of the voxels
 //     between the sample and the light, taken through the first enabled
-//     OpacityMapVolumeStyle of the style chain (the default ramp when there
-//     is none). The node has no Henyey-Greenstein asymmetry parameter, so
+//     OpacityMapVolumeStyle of the style chain, else the voxels' own alpha
+//     (on an iso-surface, the default ramp of the data around it).
+//     The node has no Henyey-Greenstein asymmetry parameter, so
 //     that phase function is the isotropic one and both phaseFunction values
 //     give the same result.
 //   * IsoSurfaceVolumeData without render styles draws its surfaces in the
@@ -381,7 +382,7 @@ float Tracer::shadowTransmittance(const LightDesc &L, const SFVec3f &p) const {
     const Rgba voxel = sample(*voxels_, stp);
     Rgba c = voxel;
     if (density_) opacityMap(*density_, voxel, c);
-    else defaultOpacityMap(voxel, c);
+    else if (d_.kind == VolumeDesc::Kind::IsoSurface) defaultOpacityMap(voxel, c);
     trans *= std::pow(1.0f - clamp01(c.a), m.step / refStep_);
   }
   return trans;
@@ -412,12 +413,14 @@ void Tracer::apply(const VolumeStyle &s, const Point &pt, Rgba &c) const {
     if (!v2) return;
     const Rgba voxel2 = sample(*v2, pt.stp);
     Rgba b = voxel2;
-    if (!s.styles.empty() && s.styles.front().enabled) {
+    if (s.styles.empty()) {
+      defaultOpacityMap(voxel2, b);
+    } else if (s.styles.front().enabled) {
       Point pt2 = pt;
       pt2.voxel = voxel2;
       apply(s.styles.front(), pt2, b);
     } else {
-      defaultOpacityMap(voxel2, b);
+      b = {}; // §41.3.3: as though the second data set were not provided
     }
     const float w1 = weight(p_, s.weightFunction1, s.weightConstant1, s.weightTransferFunction1, c.a, b.a);
     const float w2 = weight(p_, s.weightFunction2, s.weightConstant2, s.weightTransferFunction2, c.a, b.a);
@@ -521,6 +524,11 @@ void Tracer::apply(const VolumeStyle &s, const Point &pt, Rgba &c) const {
                         L.intensity * col.z * (cd.z * ndl + cs.z * spec)};
       sum = add(sum, mul(add(amb, mul(lit, shadow)), fall));
     }
+    const SFVec3f away = opt_.fog.worldToFogDistance.transformDirection(sub(world, opt_.eye));
+    const float f0 = fogInterpolant(opt_.fog.fogType == FogDesc::Type::Exponential,
+                                    opt_.fog.visibilityRange, length(away));
+    const SFVec3f fog{opt_.fog.color.r, opt_.fog.color.g, opt_.fog.color.b};
+    sum = add(mul(fog, 1 - f0), mul(sum, f0));
     c.r = clamp01(sum.x);
     c.g = clamp01(sum.y);
     c.b = clamp01(sum.z);
@@ -610,14 +618,15 @@ SFColorRGBA Tracer::composite(float t0, float t1) {
       if (!d_.segmentOn(id)) continue;
       style = d_.segmentStyle(id);
       if (!style) style = &kDefault;
-      if (style->kind == VolumeStyle::Kind::Projection && style->enabled) {
+      if (!style->enabled) continue; // §41.3.3: this part is not rendered
+      if (style->kind == VolumeStyle::Kind::Projection) {
         projectSample(*style, projected[id], pt.voxel);
         continue;
       }
     }
     density_ = densityStyle(style);
     Rgba c = pt.voxel;
-    apply(style->enabled ? *style : kDefault, pt, c); // a disabled style is absent
+    apply(*style, pt, c);
     over(acc, c, 1.0f - std::pow(1.0f - clamp01(c.a), m.step / refStep_));
   }
   for (const auto &[id, pr] : projected) {
@@ -651,9 +660,11 @@ SFColorRGBA Tracer::isoSurfaces(float t0, float t1) {
       Point pt = at(h.t);
       const SFVec3f g = gradient(pt.stp);
       if (!(length(g) > d_.surfaceTolerance)) continue;
+      const VolumeStyle *s = d_.isoStyleFor(h.value);
+      if (s && !s->enabled) continue; // §41.3.3: this part is not rendered
       pt.voxel.a = 1.0f; // Ov = 1 on an iso-surface
       Rgba c = pt.voxel;
-      if (const VolumeStyle *s = d_.isoStyleFor(h.value)) {
+      if (s) {
         density_ = densityStyle(s);
         apply(*s, pt, c);
       }

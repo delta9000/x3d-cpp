@@ -178,6 +178,12 @@ export const frameMethods = {
     this._ensureItemBuffer(items.length * passes.size);
   },
 
+  // §24.4.3: an item's LocalFog, else the layer's bound Fog.
+  _fogOf(it) {
+    const { fogColor: color, fogType: fog_type, fogVisibilityRange: visibility_range } = this.env;
+    return this.localFogs[it.localFog] ?? { color, fog_type, visibility_range };
+  },
+
   _writeItem(slot, it, height, blend) {
     // sync replaces the material snapshot, model or mesh when its inputs change.
     const cached = this.itemSlots[slot] ??= {
@@ -213,9 +219,8 @@ export const frameMethods = {
     u[64] = unlit || (!triangles && !it.mesh.hasNormals) ? 1 : phys ? 2 : 0;
     u[65] = it.mesh.hasColors;
     u[66] = it.lightStart; u[67] = it.mesh.hasNormals ? 1 : 0;
-    const fog = it.localFog >= 0 ? fogSource
-      : { color: this.env.fogColor, fog_type: this.env.fogType, visibility_range: this.env.fogVisibilityRange };
-    if (fog && fog.visibility_range > 0) { f.set(fog.color, 68); f[71] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[72] = fog.visibility_range; }
+    const fog = this._fogOf(it);
+    if (fog.visibility_range > 0) { f.set(fog.color, 68); f[71] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[72] = fog.visibility_range; }
     u[73] = triangles ? it.clipCount : 0;
     u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
     u[76] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[77] = it.projectorMask || 0;

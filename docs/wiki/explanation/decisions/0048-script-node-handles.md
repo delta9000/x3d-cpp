@@ -56,8 +56,11 @@ is compiled to raise C++ exceptions, so C++ objects on the stack are destroyed.
 | Time per call into a script, including loading | 2 s | `ScriptEngine::setCallBudget` |
 | Memory per script | 256 MiB | `ScriptEngine::setMemoryLimit` |
 | Memory for all scripts of one engine | 1 GiB | `ScriptEngine::setTotalMemoryLimit` |
+| Memory for field values scripts write and nodes they create, per scene | 512 MiB | `ScriptSystem::setNativeMemoryLimit` |
 
-Zero turns a limit off. A script cannot catch its way out of the time limit.
+Zero turns a limit off. A script cannot catch its way out of the time limit. The
+vendored engines also check the time inside long built-in calls, such as one over an
+array-like with a huge `length`.
 Reaching any limit is an ordinary script error, and the script stays loaded unless
 it was still loading.
 

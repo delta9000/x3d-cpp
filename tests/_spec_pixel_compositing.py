@@ -210,3 +210,51 @@ def test_edge_blend_and_projection_styles_41_4() -> None:
     assert ray.colour(32, 32) == (1.0, 1.0, 1.0)
     ray.type = "AVERAGE"
     assert ray.colour(32, 32) == pytest.approx((0.55,) * 3)
+
+
+def test_background_rings_faces_and_turned_ancestors_24_2_1() -> None:
+    from tests.spec_models.background import BackgroundPanorama
+
+    model = BackgroundPanorama(random.Random(0))
+    model.node, model.eye, model.half = "Background", (0.0, 1.0, 0.0, 0.0), 1.0
+    model.fog, model.below, model.transparency, model.faces, model.ground = None, None, 0.0, {}, None
+    model.frames = []
+    # Black at the zenith to white at the horizon and below.
+    model.sky = ([math.pi / 2], [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)])
+    assert model.colour(32, 40) == pytest.approx((1.0, 1.0, 1.0))
+    x, y = 1 / 64, 1 - 2 * 8.5 / 64
+    up = math.acos(y / math.sqrt(1 + x * x + y * y))
+    assert model.colour(32, 8) == pytest.approx((up / (math.pi / 2),) * 3)
+    # A quarter turn about X inside a stretched parent puts the zenith ahead of the viewer.
+    model.frames = [((0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0), (4.0, 1.0, 1.0)),
+                    ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0, -math.pi / 2), (1.0, 1.0, 1.0))]
+    ahead = math.atan(math.hypot(1 / 64, 1 / 64))
+    assert model.colour(32, 32) == pytest.approx((ahead / (math.pi / 2),) * 3, abs=1e-3)
+
+
+def test_volume_fog_shadow_and_disabled_styles_41_4() -> None:
+    from tests.spec_models.volume_styles import SKY, IsoContours, ShadedVoxel, WeightTables
+
+    shaded = ShadedVoxel(random.Random(0))
+    shaded.voxel, shaded.normal, shaded.material = (0, 0, 255), (128, 128, 255), None
+    shaded.lighting, shaded.shadows = True, False
+    shaded.lights = [{"color": (1.0, 1.0, 1.0), "intensity": 1.0, "ambientIntensity": 1.0,
+                      "direction": (0.0, 0.0, -1.0), "reach": "on"}]
+    # The face stands at 3.5 of a range of 14: a quarter of the fog's colour.
+    shaded.fog = ((1.0, 0.0, 0.0), 14.0)
+    assert shaded.colour(32, 32) == pytest.approx((0.25, 0.0, 0.75), abs=1e-3)
+    shaded.shadows, shaded.fog = True, None
+    shaded.lights[0]["direction"], shaded.normal = (0.6, 0.0, 0.8), (128, 128, 0)
+    assert shaded.colour(32, 32) == (0.0, 0.0, 0.0)
+
+    iso = IsoContours(random.Random(0))
+    iso.contours, iso.values, iso.gradients = False, [0.25, 0.75], "none"
+    iso.styles, iso.enabled = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [True, False]
+    assert iso.colour(32, 32) == (1.0, 0.0, 0.0)
+    iso.enabled = [False, False]
+    assert iso.colour(32, 32) == SKY
+
+    blend = WeightTables(random.Random(0))
+    blend.first, blend.styled, blend.enabled, blend.opaque = (255, 0, 0), (0.0, 1.0, 0.0), False, False
+    blend.which, blend.null, blend.constant = 0, True, 1.0
+    assert blend.colour(32, 32) == pytest.approx((1.0, 0.0, 0.0))
