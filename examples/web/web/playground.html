@@ -14,7 +14,7 @@
   --ok: #5fb87a; --warn: #e0b04a; --err: #e86a5f; --code: #0e0f12; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; height: 100dvh; }
 header { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 header h1 { font-size: 13px; font-weight: 650; margin: 0 4px 0 0; }
 .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
@@ -27,28 +27,32 @@ button, a.button, select { font: inherit; color: var(--ink); background: var(--p
   padding: 3px 9px; cursor: pointer; text-decoration: none; }
 button:hover, a.button:hover, select:hover { border-color: #555b66; }
 button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 2px solid #8fc3ff; outline-offset: 1px; }
+canvas:focus-visible { outline-offset: -2px; }
+canvas[data-pressed] { outline: none; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
-@media (max-width: 720px) { main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } }
 .code { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; background: var(--code);
   border-right: 1px solid var(--line); overflow: hidden; }
 .gutter, .code pre, .code textarea { font: 12.5px/1.5 var(--mono); tab-size: 2; margin: 0; padding: 8px 10px; white-space: pre; }
-.gutter { color: #4d535d; text-align: right; padding-right: 8px; border-right: 1px solid var(--line); overflow: hidden; user-select: none; }
+.gutter { color: #6b727d; text-align: right; padding-right: 8px; border-right: 1px solid var(--line); overflow: hidden; user-select: none; }
 .gutter div.bad { color: var(--err); background: rgba(232, 106, 95, .12); }
 .pane { position: relative; min-width: 0; overflow: hidden; }
 .code pre { position: absolute; inset: 0; pointer-events: none; color: var(--ink); will-change: transform; }
 .code textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; background: transparent;
   color: transparent; caret-color: #fff; overflow: auto; }
 .code textarea::selection { background: rgba(120, 160, 255, .35); color: transparent; }
-.t-tag { color: #8fc3ff; } .t-attr { color: #d7b8ff; } .t-str { color: #a8d88d; } .t-com { color: #6b727d; font-style: italic; }
+.t-tag { color: #8fc3ff; } .t-attr { color: #d7b8ff; } .t-str { color: #a8d88d; } .t-com { color: #858d99; font-style: italic; }
 .t-kw { color: #ff9f7a; } .t-num { color: #f0c674; } .t-punc { color: #7f8792; }
 .view { position: relative; min-height: 0; }
-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #message { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; text-align: center; padding: 1em; }
 #message[hidden] { display: none; }
 footer { border-top: 1px solid var(--line); max-height: 42vh; overflow: auto; }
 #report { margin: 0; padding: 4px 10px; list-style: none; font: 12px/1.45 var(--mono); }
 #report:empty { display: none; }
-#report li { white-space: pre-wrap; }
+#report li { white-space: pre-wrap; overflow-wrap: anywhere; }
+#report button { all: unset; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+#report button:focus-visible { outline: 2px solid #8fc3ff; }
 #report .error { color: var(--err); } #report .warning { color: var(--warn); }
 #console { margin: 0; padding: 4px 10px; font: 12px/1.45 var(--mono); color: #c9d1d9; white-space: pre-wrap; max-height: 9em; overflow: auto;
   border-bottom: 1px solid var(--line); }
@@ -56,17 +60,47 @@ footer { border-top: 1px solid var(--line); max-height: 42vh; overflow: auto; }
 #exercises { padding: 6px 10px 8px; }
 #exercises[hidden] { display: none; }
 #exercises h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
-#exercises ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
-#exercises li { display: grid; grid-template-columns: 1.4em 1fr; }
+#exercises ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+#exercises li { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); line-height: 1.5; }
 #exercises li::before { content: "○"; color: var(--muted); }
 #exercises li.done::before { content: "✓"; color: var(--ok); font-weight: 700; }
-#exercises li.done > span { color: var(--muted); }
-#exercises details { grid-column: 2; color: var(--muted); }
-#exercises summary { cursor: pointer; width: max-content; font-size: 12px; }
-code { font: 12px var(--mono); background: #23262b; border-radius: 3px; padding: 0 3px; }
+#exercises li.done > .task { color: var(--muted); }
+#exercises .hint-button { margin-left: 6px; padding: 0 7px; font-size: 11px; color: var(--muted); }
+#exercises .hint-button[aria-expanded="true"] { color: var(--ink); border-color: #555b66; }
+#exercises .hint { grid-column: 2; margin: 2px 0; padding-left: 8px; border-left: 2px solid var(--line); color: #b9bec7; }
+#next { margin: 6px 0 0; color: var(--ok); }
+#next a { color: #8fc3ff; }
+code { font: 12px var(--mono); background: #23262b; border-radius: 3px; padding: 0 3px; display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.short, #tabs { display: none; }
+/* Narrow: the world stays on top, with the code or the exercises under it. */
+@media (max-width: 720px) {
+  .long { display: none; } .short { display: inline; }
+  .embedded h1, #renderer[data-state="ok"] { display: none; }
+  header { gap: 6px; padding: 6px; }
+  header button, header a.button, header select, header .chip { padding: 6px 9px; }
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 4fr) auto minmax(0, 5fr); }
+  .view { order: 0; } #tabs { order: 1; } .code { order: 2; border-right: 0; }
+  #tabs { display: flex; border: solid var(--line); border-width: 1px 0; }
+  #tabs button { flex: 1; border: 0; border-radius: 0; padding: 9px; color: var(--muted); background: var(--panel); }
+  #tabs button[aria-pressed="true"] { color: var(--ink); background: var(--code); box-shadow: inset 0 -2px #8fc3ff; }
+  footer { border-top: 0; }
+  #report, #console { max-height: 6em; overflow: auto; }
+  #exercises h2 { display: none; }
+  #exercises li { font-size: 14px; }
+  #exercises .hint-button { padding: 2px 10px; font-size: 13px; }
+  body[data-pane="code"] #exercises { display: none; }
+  body[data-pane="exercises"] { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr); }
+  body[data-pane="exercises"] main { grid-template-rows: minmax(0, 1fr) auto; }
+  body[data-pane="exercises"] .code { display: none; }
+  body[data-pane="exercises"] footer { max-height: none; }
+  body:not([data-lesson]) #tabs { display: none; }
+  body:not([data-lesson]) main { grid-template-rows: minmax(0, 4fr) minmax(0, 5fr); }
+}
+/* iOS zooms the page into a focused field whose text is under 16px. */
+@media (max-width: 720px) and (pointer: coarse) { .gutter, .code pre, .code textarea { font-size: 16px; } }
 </style>
 </head>
-<body>
+<body data-pane="code">
 <header>
   <h1 id="title">X3D playground</h1>
   <span class="chip status" id="status" data-state="">Loading…</span>
@@ -76,20 +110,24 @@ code { font: 12px var(--mono); background: #23262b; border-radius: 3px; padding:
   <button id="solution" title="Show a scene that completes every exercise" hidden>Solution</button>
   <select id="viewpoints" aria-label="Viewpoint" hidden></select>
   <button id="all" title="View the whole world">View all</button>
-  <a class="button" id="window" target="_blank" rel="noopener" hidden>Open in a window</a>
+  <a class="button" id="window" target="_blank" rel="noopener" aria-label="Open in a window" hidden><span class="long">Open in a window</span><span class="short">↗</span></a>
 </header>
 <main>
   <div class="code">
     <div class="gutter" id="gutter" aria-hidden="true"></div>
     <div class="pane">
       <pre id="highlight" aria-hidden="true"></pre>
-      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="X3D source"></textarea>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="X3D source" title="Tab indents; press Esc then Tab to leave the editor"></textarea>
     </div>
   </div>
   <div class="view">
     <canvas id="view" tabindex="0" aria-label="The running world"></canvas>
     <div id="message">Loading the runtime…</div>
   </div>
+  <nav id="tabs" aria-label="Pane under the world">
+    <button data-pane="code">Code</button>
+    <button data-pane="exercises" id="exercises-tab">Exercises</button>
+  </nav>
 </main>
 <footer>
   <ul id="report" aria-live="polite"></ul>
@@ -97,6 +135,7 @@ code { font: 12px var(--mono); background: #23262b; border-radius: 3px; padding:
   <section id="exercises" hidden aria-label="Exercises">
     <h2 id="progress">Exercises</h2>
     <ol id="tasks"></ol>
+    <p id="next" hidden></p>
   </section>
 </footer>
 <script type="module" src="./playground.js"></script>
