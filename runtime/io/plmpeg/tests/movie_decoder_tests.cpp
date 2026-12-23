@@ -165,6 +165,11 @@ TEST_CASE("pl_mpeg decodes a movie MP2 track to mono PCM") {
   CHECK(audio.duration() < 0.5);
   CHECK_FALSE(audio.samples.empty());
   CHECK_FALSE(decode(readFixture(PLMPEG_FIXTURES_DIR, "redsquare.m1v")).ok);
+
+  using x3d::runtime::io::plmpeg::makePlMpegMovieAudioDecoder;
+  const auto bytes = readFixture(PLMPEG_FIXTURES_DIR, "red_tone.mpg");
+  CHECK(makePlMpegMovieAudioDecoder(audio.samples.size())(bytes).ok);
+  CHECK_FALSE(makePlMpegMovieAudioDecoder(audio.samples.size() - 1)(bytes).ok);
 }
 
 

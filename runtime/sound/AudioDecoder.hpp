@@ -6,12 +6,17 @@
 #ifndef X3D_RUNTIME_AUDIO_DECODER_HPP
 #define X3D_RUNTIME_AUDIO_DECODER_HPP
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <utility>
 #include <vector>
 
 namespace x3d::runtime {
+
+/// Samples (frames times channels) a compressed file may decode to by default:
+/// 1 GiB of PCM, about 50 minutes of 44.1 kHz stereo.
+inline constexpr std::size_t kMaxDecodedAudioSamples = std::size_t{1} << 28;
 
 /// Decoded audio at `sampleRate` in consecutive channel planes of equal length.
 /// Existing mono decoders can omit `channels`. `ok` is false on unsupported

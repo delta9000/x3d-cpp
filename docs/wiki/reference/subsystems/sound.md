@@ -293,7 +293,8 @@ Buffer in once it is Ready. A BufferAudioSource refresh tries its selected
 URL first, then falls back to the other entries in order.
 `io::wav::makeWavDecoder()` decodes WAV integer PCM or float samples into separate
 channel planes. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
-program streams. `firstAudioDecoderOf({...})` tries several decoders in order.
+program streams. A track longer than its `maxSamples` argument (default
+`kMaxDecodedAudioSamples`, 1 GiB of PCM) fails to decode. `firstAudioDecoderOf({...})` tries several decoders in order.
 
 `io::mpg123::makeMpg123AudioDecoder()` decodes MP3 with the system libmpg123, an
 optional library that no default build needs. Build it with
