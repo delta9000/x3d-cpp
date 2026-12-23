@@ -19,6 +19,7 @@
 #ifndef X3D_RUNTIME_IMPORT_IMPORT_SCENE_HPP
 #define X3D_RUNTIME_IMPORT_IMPORT_SCENE_HPP
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -71,11 +72,13 @@ enum class TextureFilter {
   LinearMipmapLinear
 };
 
-/// A texture image: an external path (relative to the model's directory) or
-/// an index into ImportScene::embedded. Exactly one is set.
+/// A texture image: an external path (relative to the model's directory), an
+/// index into ImportScene::embedded, or an index into ImportScene::packed.
+/// Exactly one is set.
 struct TextureRef {
-  std::optional<std::string> externalPath;
+  std::optional<std::string> externalPath; ///< percent-encoded, as in a url
   std::optional<int> embeddedIndex;
+  std::optional<int> packedIndex;
   /// Index into ImportMesh::uvSets of every mesh using this material. A
   /// backend that applies a texture transform bakes it into a uv set of its
   /// own and points here.
@@ -84,6 +87,41 @@ struct TextureRef {
   TextureWrap wrapT = TextureWrap::Repeat;
   TextureFilter minFilter = TextureFilter::Default;
   TextureFilter magFilter = TextureFilter::Default;
+};
+
+/// A file name as TextureRef::externalPath.
+inline std::string encodedPath(const std::string &file) {
+  std::string out;
+  for (const char c : file) {
+    if (c == '%') out += "%25";
+    else out += c;
+  }
+  return out;
+}
+
+inline bool sameImage(const TextureRef &a, const TextureRef &b) {
+  return a.externalPath == b.externalPath && a.embeddedIndex == b.embeddedIndex && a.packedIndex == b.packedIndex;
+}
+
+/// One channel of a PackedTexture: `value * scale + bias`, where `value` in
+/// [0,1] is a channel of `image`, or 0 without an image.
+struct PackedChannel {
+  /// Alpha when the image has any, red otherwise (an opacity map).
+  static constexpr int kCoverage = 4;
+  std::optional<TextureRef> image; ///< external or embedded
+  int channel = 0;                 ///< 0-3: red, green, blue, alpha; or kCoverage
+  float scale = 1.0f;
+  float bias = 0.0f;
+  static PackedChannel constant(float v) { return {std::nullopt, 0, 1.0f, v}; }
+};
+
+/// An image assembled from channels of others, for a format that keeps in
+/// separate images what an X3D material reads from one: roughness and metallic
+/// (green and blue), or base colour and opacity (alpha).
+struct PackedTexture {
+  std::array<PackedChannel, 4> channels;
+  /// Used as it is when the images cannot be decoded.
+  std::optional<TextureRef> fallback;
 };
 
 struct TextureSlots {
@@ -352,6 +390,7 @@ struct ImportScene {
   std::vector<ImportCamera> cameras;
   std::vector<ImportLight> lights;
   std::vector<EmbeddedTexture> embedded;
+  std::vector<PackedTexture> packed;
   std::vector<ImportSkin> skins;
   std::vector<ImportAnimation> animations;
   /// Things the backend read but could not carry, as one line each.
@@ -361,6 +400,24 @@ struct ImportScene {
   std::vector<ImportFog> localFogs; ///< scene-wide LocalFog nodes
   std::optional<ImportBvh> bvh;
 };
+
+/// A reference to `pack`, added to the scene unless an equal one is there,
+/// with the uv set, wrap and filters of `sampling`.
+inline TextureRef addPacked(ImportScene &scene, const PackedTexture &pack, const TextureRef &sampling) {
+  const auto sameChannel = [](const PackedChannel &a, const PackedChannel &b) {
+    return a.image.has_value() == b.image.has_value() && (!a.image || sameImage(*a.image, *b.image)) &&
+           a.channel == b.channel && a.scale == b.scale && a.bias == b.bias;
+  };
+  const auto same = std::find_if(scene.packed.begin(), scene.packed.end(), [&](const PackedTexture &p) {
+    return std::equal(p.channels.begin(), p.channels.end(), pack.channels.begin(), sameChannel);
+  });
+  TextureRef ref = sampling;
+  ref.externalPath.reset();
+  ref.embeddedIndex.reset();
+  ref.packedIndex = static_cast<int>(same - scene.packed.begin());
+  if (same == scene.packed.end()) scene.packed.push_back(pack);
+  return ref;
+}
 
 } // namespace x3d::runtime::importer
 
