@@ -6,6 +6,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ## [Unreleased]
 
+### Added
+
+- C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB
+  bound on what PROTO instances copy. `x3d_session_options` sets the physics
+  clock, body capacity and worker threads, the Script time and memory limits,
+  the `Browser` name and version, extraction limits, tessellation and
+  `max_voices`. New calls: `x3d_session_invalidate_text` and
+  `x3d_session_set_layer_rays`.
+- `SessionOptions::parseLimits` bounds each document a session loads while it
+  runs. A C session takes the limits of its document. The defaults applied
+  before, whatever the host had asked for.
+
 ### Changed
 
 - Ray picking searches a tree of world boxes in place of testing every object
@@ -43,6 +55,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   single precision lies just past a whole frame.
 - Scripts: `addRoute` returns an X3DRoute that `deleteRoute` accepts, and
   SFImage has `width` and `height`.
+- The node and copied-byte limits hold for the PROTO instances of an
+  EXTERNPROTO that arrives after the session starts. They were not counted.
+- `x3d_doc_load_file` with `extensions` set reads gzip-compressed files.
+- `JoltOptions::maxBodiesPerWorld` below 4 no longer gives Jolt a contact cache
+  smaller than it accepts.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a

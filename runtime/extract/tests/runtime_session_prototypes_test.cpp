@@ -53,6 +53,39 @@ TEST_CASE("validate reports HAnim joint placement after deferred EXTERNPROTO res
   CHECK(placementErrors() == 1);
 }
 
+TEST_CASE("SessionOptions::parseLimits bounds a deferred EXTERNPROTO and created text") {
+  using namespace x3d::codec;
+  const auto library = parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <ProtoDeclare name="Pair"><ProtoBody>
+      <Group><Transform/><Transform/></Group></ProtoBody></ProtoDeclare>
+  </Scene></X3D>)", Encoding::XML);
+  bool ready = false;
+  const ProtoDeclarationResolver resolver = [&](const auto &, const auto &) {
+    if (!ready) throw ProtoPendingError("library.x3d#Pair");
+    return library.scene.protoDeclarations.front();
+  };
+  auto doc = parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <ExternProtoDeclare name="Pair" url='"library.x3d#Pair"'/>
+    <Group><ProtoInstance name="Pair" DEF="Late"/></Group>
+  </Scene></X3D>)", Encoding::XML, "", resolver);
+  REQUIRE(doc.scene.pendingExternInstances.size() == 1);
+  SessionOptions options;
+  options.protoResolver = resolver;
+  bool fits = false;
+  SUBCASE("past the limit") { options.parseLimits.maxNodes = 1; }
+  SUBCASE("default limits") { fits = true; }
+  auto session = RuntimeSession::create(std::move(doc), options);
+  ready = true;
+  session->tick(1);
+  const auto late = session->scene().resolve("Late");
+  CHECK((late && late->nodeTypeName() == "Group") == fits);
+  const std::string text = "<Group><Transform/><Transform/></Group>";
+  if (fits)
+    CHECK(session->createNodes(text).size() == 1);
+  else
+    CHECK_THROWS_AS(session->createNodes(text), x3d::ParseResourceLimitError);
+}
+
 TEST_CASE("StaticGroup suppresses private PROTO peer events only for frozen instances") {
   auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
     <ProtoDeclare name="Clock">

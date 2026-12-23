@@ -14,6 +14,7 @@
 #include "DisSystem.hpp"
 #include "MeshBuilder.hpp"
 #include "NodePath.hpp"
+#include "ParseLimits.hpp"
 #include "PhysicsSystem.hpp"
 #include "PickSystem.hpp"
 #include "ProfileFit.hpp"
@@ -36,8 +37,6 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-
-namespace x3d::codec { struct ParseLimits; }
 
 namespace x3d::runtime {
 
@@ -121,6 +120,13 @@ struct SessionOptions {
   /// tick changes anything; a stop throws OperationCancelled. It also governs
   /// the extractor when `meshOptions.budget` is empty.
   Budget budget;
+
+  /// Limits of each document the session loads while it runs: an Inline, a
+  /// GeoLOD tile, a pending EXTERNPROTO and the PROTO instances it expands,
+  /// and createNodes(text). `parseLimits.budget` is ignored: `budget` above
+  /// governs the session. An Inline or EXTERNPROTO past a limit stays unloaded
+  /// and is reported; it does not fail the tick.
+  codec::ParseLimits parseLimits;
 
   /// §37 rigid-body physics. With a backend, create() attaches one
   /// PhysicsSystem for the scene's RigidBodyCollections after the standard
@@ -360,7 +366,8 @@ public:
   /// profile and components) into new root nodes outside the scene. The
   /// text's PROTO instances, ROUTEs and author fields (Script, shader) work in
   /// this session once the nodes are placed with insertNode; its DEF names stay
-  /// local to the text. `limits` bounds the parse as for a scene file.
+  /// local to the text. `limits` (SessionOptions::parseLimits when omitted)
+  /// bounds the parse as for a scene file.
   /// Text with more than `maxRoots` root nodes is refused (Kind::TooManyRoots)
   /// before anything joins the session.
   MFNode createNodes(const std::string &text);
@@ -407,6 +414,7 @@ private:
 
   X3DDocument doc_;
   Budget budget_; // SessionOptions::budget
+  codec::ParseLimits parseLimits_; // SessionOptions::parseLimits without its budget
   X3DExecutionContext ctx_;
   BridgeResult bridge_;
   std::shared_ptr<NavigationSystem> nav_;

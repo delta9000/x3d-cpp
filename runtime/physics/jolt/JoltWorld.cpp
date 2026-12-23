@@ -180,8 +180,9 @@ JoltBackend::~JoltBackend() {
 WorldHandle JoltBackend::createWorld(const SFVec3f &gravity) {
   const uint cMaxBodies = impl_->maxBodies;
   const uint cNumBodyMutexes = 0;
-  const uint cMaxBodyPairs = impl_->maxBodies;
-  const uint cMaxContactConstraints = impl_->maxBodies;
+  // Jolt's contact caches need at least four entries.
+  const uint cMaxBodyPairs = std::max(4u, impl_->maxBodies);
+  const uint cMaxContactConstraints = cMaxBodyPairs;
 
   JoltWorld world;
   world.physics = std::make_unique<PhysicsSystem>();

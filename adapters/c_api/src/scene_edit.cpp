@@ -109,7 +109,7 @@ x3d_status x3d_session_create_nodes(x3d_session *pointer, const char *text, cons
     std::vector<std::shared_ptr<sdk::X3DNode>> roots;
     edit(session, [&] {
       try {
-        roots = session.runtime->createNodes(text, x3d::codec::ParseLimits{}, capacity);
+        roots = session.runtime->createNodes(text, session.loadLimits, capacity);
       } catch (const x3d::ParseResourceLimitError &e) {
         throw OwnedError{X3D_ERR_LIMIT, e.what()};
       } catch (const std::invalid_argument &e) { // content beyond the scene's profile

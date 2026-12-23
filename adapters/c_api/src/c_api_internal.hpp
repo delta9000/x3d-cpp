@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <limits>
 #include <memory>
 #include <new>
 #include <optional>
@@ -69,6 +70,7 @@ struct x3d_doc {
   x3d::c_api::TextPool text{};
   // PROTO instances out of the scene whose body peers and ROUTEs were dropped.
   std::unordered_set<const sdk::X3DNode *> retired{};
+  x3d::codec::ParseLimits limits{}; // of the load; a session inherits them
 
   sdk::X3DDocument &doc() { return editor ? editor->document() : document; }
   const sdk::X3DDocument &doc() const { return editor ? editor->document() : document; }
@@ -147,6 +149,7 @@ struct x3d_session {
   const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;
   void *browserUser = nullptr;
+  x3d::codec::ParseLimits loadLimits; // the document's, without its cancel and deadline
   // How a replaceWorld document loads its Inline and EXTERNPROTO urls: the
   // session's resource handler, else the local file system.
   runtime::extract::AssetResolver worldAssets;
@@ -402,6 +405,11 @@ template <class V> const float *floatsOf(const std::vector<V> &values) {
   return values.empty() ? nullptr : reinterpret_cast<const float *>(values.data());
 }
 
+// A caller's limit: 0 keeps the default in `target`.
+template <class T> void limit(T &target, uint64_t value) {
+  if (value) target = static_cast<T>(std::min<uint64_t>(value, std::numeric_limits<T>::max()));
+}
+
 // A Budget from a caller's cancel flag and timeout (seconds; <= 0: none).
 x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout);
 
@@ -420,7 +428,7 @@ x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler,
 void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &opts);
 #endif
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
-                 runtime::extract::AssetResolver &&resolveAsset);
+                 runtime::extract::AssetResolver &&resolveAsset, uint32_t maxVoices);
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options &opts);
 void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
                                const x3d_session_options &opts);

@@ -2,7 +2,7 @@
 title: Parse readers
 summary: Parse frontend — XML, VRML97, Classic VRML, and JSON readers; node builder; encoding sniffing; version-inference ladder.
 tags: [subsystem, parse, readers, xml, vrml, json, version-inference]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - proto-expand.md
@@ -95,6 +95,10 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   | `maxClonedFieldBytes` | 512 MiB | MF element and string bytes PROTO expansion copies, summed over every instance |
   | `budget` | none | caller cancel flag and deadline (`x3d::Budget`, `runtime/ResourceBudget.hpp`) |
 
+- A `LoadLimitsScope` (`runtime/parse/ParseLimits.hpp`) sets the limits that a
+  thread's resolver-driven loads use outside a parse. `RuntimeSession` opens one
+  from [`SessionOptions::parseLimits`](../runtime-session.md#resource-resolution)
+  around its construction and each tick.
 - A set cancel flag or a passed deadline throws `x3d::OperationCancelled` (a
   `ParseResourceLimitError`) at the next node, instance or Inline charge;
   `loadFile`/`loadDocument` report it as `LoadResult::Status::Cancelled`.
