@@ -18,8 +18,8 @@ Choose a starting point:
 |---|---|
 | Learn X3D itself, in the browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
-| Embed the runtime in a C program | [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
+| Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | See a scene in the browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
 | Check whether a feature or node is supported | [SDK capabilities](reference/capabilities.md), [Node reference](reference/nodes/index.md) |

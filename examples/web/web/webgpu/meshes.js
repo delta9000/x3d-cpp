@@ -1,6 +1,6 @@
 import { C } from '../x3d_c.js';
 import { STRIDE } from './layout.js';
-import { mul } from './math.js';
+import { f32, mul } from './math.js';
 
 // Sharing equal meshes keeps a CPU copy of each distinct one to compare against.
 const SHARED_MESH_BYTES = 1 << 20, SHARED_TOTAL_BYTES = 64 << 20;
@@ -16,6 +16,16 @@ function sameWords(a, b) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
+}
+
+/** Box and mean of packed positions. The mean is a blended item's sort key, so it
+ *  is summed in float32 like the reference renderer's. */
+function extent(p) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], sum = [0, 0, 0];
+  for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
+    lo[k] = Math.min(lo[k], p[i + k]); hi[k] = Math.max(hi[k], p[i + k]); sum[k] = f32(sum[k] + p[i + k]);
+  }
+  return { lo, hi, centroid: p.length ? sum.map(s => f32(s / (p.length / 3))) : sum };
 }
 
 export const meshMethods = {
@@ -138,12 +148,7 @@ export const meshMethods = {
       const { lo, hi, centroid } = previousPose || shared;
       Object.assign(g, { lo, hi, centroid });
     } else {
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], centroid = [0, 0, 0];
-      const p = base.positions || [], n = p.length / 3;
-      for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
-        lo[k] = Math.min(lo[k], p[i + k]); hi[k] = Math.max(hi[k], p[i + k]); centroid[k] += p[i + k] / n;
-      }
-      Object.assign(g, { lo, hi, centroid });
+      Object.assign(g, extent(base.positions || []));
     }
     this.meshes.set(key, g);
     return g;
@@ -157,12 +162,7 @@ export const meshMethods = {
       const m = this._readMesh(id, null, null, null, true);
       g = this._uploadMesh(m, this.meshes.get(`pose:${id}`));
       this._releaseSkin(this.meshes.get(`pose:${id}`)?.skin);
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], centroid = [0, 0, 0];
-      const p = base.positions || [], n = p.length / 3;
-      for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) {
-        lo[k] = Math.min(lo[k], p[i + k]); hi[k] = Math.max(hi[k], p[i + k]); centroid[k] += p[i + k] / n;
-      }
-      Object.assign(g, { lo, hi, centroid, skin, basePositions: base.positions, atRest: false });
+      Object.assign(g, { ...extent(base.positions || []), skin, basePositions: base.positions, atRest: false });
       this.meshes.set(`pose:${id}`, g);
     }
     const positions = this._poseSkin(id, g, g.basePositions);

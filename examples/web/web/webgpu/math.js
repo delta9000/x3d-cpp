@@ -89,5 +89,7 @@ function rowDot3(m, r, v, i = 0) {
 function pointCoord32(m, r, v, i = 0) {
   return f32(rowDot3(m, r, v, i) + m[12 + r]);
 }
+/** Eye-space z of a placement's local point `p`, the sort key of blended items. */
+const eyeDepth = (view, model, p) => pointCoord32(view, 2, [0, 1, 2].map(r => pointCoord32(model, r, p)));
 
-export { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32, mirrored };
+export { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32, eyeDepth, mirrored };
