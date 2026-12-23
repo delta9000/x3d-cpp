@@ -2,6 +2,7 @@
   "title": "9 · Scripts",
   "scene": "09-scripts.x3d",
   "solution": "09-scripts.solution.x3d",
+  "next": { "title": "10 · Inlines and reuse", "page": "../10-inlines/" },
   "exercises": [
     { "task": "Paint the box a random colour on every click: give `Counter` an `outputOnly` SFColor field `color`, set it in `touched`, and route it to `Paint.set_diffuseColor`.",
       "hint": "`<field name=\"color\" type=\"SFColor\" accessType=\"outputOnly\"/>`, and in `touched`: `color = new SFColor(Math.random(), Math.random(), Math.random());`",

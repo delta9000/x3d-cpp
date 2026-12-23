@@ -7,95 +7,37 @@
 #include "ProtoNameMaps.hpp"
 #include "JsonLite.hpp"
 #include "NodeBuilder.hpp"
+#include "NumberRun.hpp"
 #include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
-#include "ResourceBudget.hpp"
 
-#include <charconv>
 #include <cmath>
 #include <limits>
 #include <optional>
-#include <type_traits>
 
 namespace x3d::codec {
 namespace {
 
-template <class Number>
-bool readJsonNumber(const json::Value &value, Number &out) {
-  if (!value.isNumber()) return false;
-  const auto lexeme = value.numberLexeme();
-  const char *end = lexeme.data() + lexeme.size();
-  const auto result = std::from_chars(lexeme.data(), end, out);
-  if (result.ec != std::errc{} || result.ptr != end) return false;
-  if constexpr (std::is_same_v<Number, float>) {
-    // The shared decoder checks float range in double precision. A value at
-    // either rounded float limit can still need a diagnostic.
-    constexpr float max = std::numeric_limits<float>::max();
-    return out > -max && out < max;
-  }
-  return true;
+// The value of numeric `type` held by a JSON number or an array of numbers;
+// empty when the wire-text path must read it.
+std::any readNumericValue(const json::Value &value, X3DFieldType type) {
+  // A different count for an SF type is padded or cut by the wire-text path.
+  const std::size_t count = value.isNumber() ? 1 : value.numberCount();
+  if (count == 0) return {};
+  const std::string_view text = value.isNumber() ? value.numberLexeme() : value.numberList();
+  std::size_t pos = 0;
+  std::any result = readNumbers(type, text, pos, count);
+  if (text.find_first_not_of(" \t\n\r", pos) != std::string_view::npos) return {};
+  return result;
 }
 
-template <class Triple>
-bool readJsonTriple(const json::Value *items, Triple &value) {
-  float x, y, z;
-  if (!readJsonNumber(items[0], x) || !readJsonNumber(items[1], y) ||
-      !readJsonNumber(items[2], z))
-    return false;
-  value = Triple{x, y, z};
+bool applyNumericField(X3DNode &node, const FieldInfo &field, const json::Value &value) {
+  // PixelTexture3D.image uses a packed-texel decoder.
+  if (field.x3dName == "image") return false;
+  const std::any result = readNumericValue(value, field.type);
+  if (!result.has_value()) return false;
+  field.set(node, result);
   return true;
-}
-
-template <class Triple>
-bool applyJsonTriples(X3DNode &node, const FieldInfo &field,
-                      json::View<json::Value> items, bool multiple) {
-  if (!multiple) {
-    Triple value;
-    if (items.size() != 3 || !readJsonTriple(items.begin(), value)) return false;
-    field.set(node, std::any(value));
-    return true;
-  }
-  if (items.size() % 3 != 0) return false;
-  std::vector<Triple> values;
-  values.reserve(items.size() / 3);
-  for (std::size_t i = 0; i < items.size(); i += 3) {
-    Triple value;
-    if (!readJsonTriple(items.begin() + i, value)) return false;
-    values.push_back(value);
-  }
-  field.set(node, std::any(std::move(values)));
-  return true;
-}
-
-bool applyJsonNumericArray(X3DNode &node, const FieldInfo &field,
-                           const json::Value &value) {
-  if (!value.isArray()) return false;
-  const auto items = value.array();
-  // Fall back before allocating if the array exceeds the field budget.
-  // Non-number entries may contribute a different number of wire tokens.
-  const auto *meter = parse_meter::active();
-  if (meter && items.size() > meter->limits.maxFieldElements) return false;
-  using T = X3DFieldType;
-  switch (field.type) {
-  case T::SFVec3f: return applyJsonTriples<SFVec3f>(node, field, items, false);
-  case T::MFVec3f: return applyJsonTriples<SFVec3f>(node, field, items, true);
-  case T::SFColor: return applyJsonTriples<SFColor>(node, field, items, false);
-  case T::MFColor: return applyJsonTriples<SFColor>(node, field, items, true);
-  case T::MFInt32: {
-    // PixelTexture3D.image uses a packed-texel decoder.
-    if (field.x3dName == "image") return false;
-    MFInt32 values;
-    values.reserve(items.size());
-    for (const auto &item : items) {
-      int component;
-      if (!readJsonNumber(item, component)) return false;
-      values.push_back(component);
-    }
-    field.set(node, std::any(std::move(values)));
-    return true;
-  }
-  default: return false;
-  }
 }
 
 // Source lines joined with newlines; a lone string is tolerated.
@@ -132,6 +74,9 @@ std::string opaqueText(const json::Value &value) {
   opaque::Value out;
   if (value.isArray()) {
     out.list = true;
+    value.forEachNumber([&](std::string_view number) {
+      out.atoms.push_back({std::string(number), false});
+    });
     for (const auto &item : value.array())
       if (auto a = atom(item)) out.atoms.push_back(std::move(*a));
   } else if (auto a = atom(value)) {
@@ -562,9 +507,11 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
         }
       });
     } else {
-      if (const json::Value *v = f.member("@value"))
-        pf.value = parseCheckedValue("field", pf.name, pf.type,
-                                     v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
+      if (const json::Value *v = f.member("@value")) {
+        if (pf.value = readNumericValue(*v, pf.type); !pf.value.has_value())
+          pf.value = parseCheckedValue("field", pf.name, pf.type,
+                                       v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
+      }
     }
     out.push_back(std::move(pf));
   });
@@ -757,11 +704,13 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
     if (pv.nodeValue.empty()) {
       if (const json::Value *v = fv.member("@value")) {
         if (decl) {
-          const std::string wire = v->isString() ? std::string(v->str()) : jsonToWire(*v, decl->type);
-          noteValueSyntax(inst.name, pv.name, decl->type, wire);
-          pv.value = parseValue(decl->type, wire);
-        }
-        else
+          pv.value = readNumericValue(*v, decl->type);
+          if (!pv.value.has_value()) {
+            const std::string wire = v->isString() ? std::string(v->str()) : jsonToWire(*v, decl->type);
+            noteValueSyntax(inst.name, pv.name, decl->type, wire);
+            pv.value = parseValue(decl->type, wire);
+          }
+        } else
           pv.value = opaqueText(*v); // undeclared: kept as attribute text
       }
     }
@@ -796,7 +745,7 @@ std::shared_ptr<X3DNode> JsonReader::readJsonInstanceTemplate(
 bool JsonReader::applyJsonField(X3DNode &node, const FieldInfo &field,
                                 const json::Value &val) {
   if (!field.isWritable()) return false;
-  if (applyJsonNumericArray(node, field, val)) return true;
+  if (applyNumericField(node, field, val)) return true;
   if (field.x3dName == "sourceCode" && val.isArray())
     return build::applyField(node, field.x3dName, joinLines(val));
   const auto wireType = field.type == X3DFieldType::MFEnum &&
@@ -822,6 +771,10 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
       out += build::requote(e.isString() ? std::string(e.str()) : scalarToken(e));
     };
     if (val.isArray()) {
+      val.forEachNumber([&](std::string_view number) {
+        if (!out.empty()) out += ' ';
+        out += build::requote(std::string(number));
+      });
       for (const auto &e : val.array())
         emit(e);
     } else {
@@ -835,6 +788,10 @@ std::string JsonReader::jsonToWire(const json::Value &val, X3DFieldType type) {
   // JsonWriter never nests numeric arrays).
   if (val.isArray()) {
     std::string out;
+    val.forEachNumber([&](std::string_view number) {
+      if (!out.empty()) out += ' ';
+      out += number;
+    });
     for (const auto &e : val.array()) {
       if (!out.empty())
         out += ' ';

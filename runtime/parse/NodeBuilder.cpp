@@ -538,7 +538,7 @@ std::string collectFieldValue(VrmlTokenizer &tok, X3DFieldType type) {
   // back the token's already-unescaped contents — no surrounding quotes. (Only
   // MFString needs per-element quotes preserved, handled below.)
   if (type == X3DFieldType::SFString)
-    return tok.next().text;
+    return std::string(tok.next().text);
   if (isMF(type)) {
     std::string out;
     bool stringMF = (type == X3DFieldType::MFString);
@@ -546,7 +546,7 @@ std::string collectFieldValue(VrmlTokenizer &tok, X3DFieldType type) {
       if (!out.empty())
         out += ' ';
       if (stringMF && t.kind == VrmlToken::Kind::String)
-        out += requote(t.text);
+        out += requote(std::string(t.text));
       else
         out += t.text;
     };
@@ -581,7 +581,7 @@ std::string collectFieldValue(VrmlTokenizer &tok, X3DFieldType type) {
     for (int i = 0; i < 3 && !tok.atEnd() && !tok.peek().isPunct('}') &&
                     !tok.peek().isPunct(']');
          ++i) {
-      const std::string t = tok.next().text;
+      const std::string t(tok.next().text);
       if (i == 0)
         w = std::any_cast<SFInt32>(parseValue(X3DFieldType::SFInt32, t));
       else if (i == 1)

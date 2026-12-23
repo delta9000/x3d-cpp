@@ -5,7 +5,10 @@
 #include "MeshBuilder.hpp"
 
 #include <algorithm>
+#include <array>
 #include <span>
+#include <string>
+#include <vector>
 
 namespace x3d::nodes { class GaussianSplats; }
 
@@ -23,6 +26,22 @@ void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> points);
 void reserveLatticeCorners(MeshData &m, std::size_t count);
 void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh);
 bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t);
+
+// Cuts polygons into triangles, reusing its buffers from one to the next.
+class EarClipper {
+public:
+  // As earClipPolygon. The result holds until the next call.
+  const std::vector<std::array<int, 3>> &clip(const std::vector<SFVec3f> &poly);
+
+private:
+  struct P2 {
+    double x, y;
+  };
+  std::vector<SFVec3d> rel; // corners relative to the first
+  std::vector<P2> pp;       // corners in the polygon's plane
+  std::vector<int> rem;     // corners not yet clipped
+  std::vector<std::array<int, 3>> tris;
+};
 
 // A family returns true for a handled type, including a degenerate empty mesh.
 struct Builder {

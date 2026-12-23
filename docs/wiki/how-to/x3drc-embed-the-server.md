@@ -1,6 +1,6 @@
 ---
 title: Embed the X3DRC server
-summary: Serve X3DRC from your own host loop: construct a Server over your RuntimeSession, open transports, and tick through the server.
+summary: "Serve X3DRC from your own host loop: construct a Server over your RuntimeSession, open transports, and tick through the server."
 tags: [how-to, x3drc, embedding, host]
 updated: 2026-12-16
 related:

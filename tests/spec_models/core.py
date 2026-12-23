@@ -11,9 +11,11 @@ sometimes routed to the second.
 from __future__ import annotations
 
 import random
+from html import escape
 
 from .framework import Model, Prediction, Rule, Send, encode, exact
 
+LABELS = ("name", "reference")
 RULES = {
     "initial": Rule("4.4.2.2", "value holds the value the file gives, or its default, the empty "
                     "list."),
@@ -23,6 +25,8 @@ RULES = {
                       "sent."),
     "route": Rule("7.2.4.3", "A metadata node's fields can be accessed using routing: a routed "
                   "value_changed sets the destination's value in the same timestamp."),
+    "label": Rule("4.4.2.2", "name and reference hold the file's text, or the empty string, and an "
+                  "event to either stores it and sends it on in the same timestamp."),
 }
 
 
@@ -32,13 +36,14 @@ class MetadataValue(Model):
     root = "WorldInfo"
     value_type = ""
     rules = RULES
-    covers = ("M.value",)
+    covers = ("M.value", "M.name", "M.reference")
     ticks = 24
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         cls.parts = {"S": "MetadataSet", "M": cls.node, "R": cls.node}
-        cls.outputs = {"M.value": cls.value_type, "R.value": cls.value_type}
+        cls.outputs = {"M.value": cls.value_type, "R.value": cls.value_type,
+                       "M.name": "SFString", "M.reference": "SFString"}
         cls.stored = dict(cls.outputs)
 
     def item(self, rng: random.Random):
@@ -50,6 +55,7 @@ class MetadataValue(Model):
     def configure(self, rng: random.Random) -> None:
         self.initial = {"M": self.values(rng), "R": self.values(rng)}
         self.explicit = {sub: bool(v) or rng.random() < 0.5 for sub, v in self.initial.items()}
+        self.labels = {f: rng.choice(("", "https://example.org/a", "a b")) for f in LABELS}
         self.routed = rng.random() < 0.6
         held = list(self.initial["M"])
         for k in range(self.clock.ticks):
@@ -64,11 +70,16 @@ class MetadataValue(Model):
                 continue
             held = value
             self.sends.append(Send(k, "M.set_value", self.value_type, value))
+            if rng.random() < 0.3:
+                self.sends.append(Send(k, f"M.{rng.choice(LABELS)}", "SFString",
+                                       f"{rng.choice(('unit', 'made by'))} {rng.randint(0, 99)}"))
 
     def xml(self, name: str) -> str:
         def meta(sub: str, container: str) -> str:
-            attr = (f' value="{encode(self.value_type, self.initial[sub])}"'
+            attr = (f' value="{escape(encode(self.value_type, self.initial[sub]))}"'
                     if self.explicit[sub] else "")
+            if sub == "M":
+                attr += "".join(f' {f}="{self.labels[f]}"' for f in LABELS if self.labels[f])
             return f'<{self.node} DEF="{name}_{sub}" containerField="{container}"{attr}/>'
 
         route = (f'<ROUTE fromNode="{name}_M" fromField="value_changed" toNode="{name}_R" '
@@ -81,12 +92,18 @@ class MetadataValue(Model):
         held = {sub: list(v) for sub, v in self.initial.items()}
         for sub in held:
             p.initial[f"{sub}.value"] = (exact(held[sub]), "initial")
+        for f in LABELS:
+            p.initial[f"M.{f}"] = (exact(self.labels[f]), "label")
         by_tick: dict[int, list[Send]] = {}
         for s in sends:
             by_tick.setdefault(s.tick, []).append(s)
         for k, group in sorted(by_tick.items()):
             for s in group:
-                sub = s.field.split(".")[0]
+                sub, fname = s.field.split(".")
+                if fname in LABELS:
+                    p.emit(k, s.field, exact(s.value), "label")
+                    p.store(k, s.field, exact(s.value), "label")
+                    continue
                 if s.value == held[sub]:
                     p.note("unchanged")
                 held[sub] = list(s.value)
@@ -127,4 +144,12 @@ class MetadataIntegerValue(MetadataValue):
         return rng.choice([0, -1, 2147483647, -2147483648, rng.randint(-1000, 1000)])
 
 
-MODELS = [MetadataBooleanValue, MetadataDoubleValue, MetadataFloatValue, MetadataIntegerValue]
+class MetadataStringValue(MetadataValue):
+    node, value_type = "MetadataString", "MFString"
+
+    def item(self, rng):
+        return rng.choice(("", "one", "two words", 'a "quoted" word', "back\\slash", "\u00e9"))
+
+
+MODELS = [MetadataBooleanValue, MetadataDoubleValue, MetadataFloatValue, MetadataIntegerValue,
+          MetadataStringValue]

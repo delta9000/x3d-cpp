@@ -8,6 +8,10 @@
 
 namespace c_api_test {
 
+// script_call_budget_ms for tests that do not test the budget. The default is
+// 2 s of wall-clock time, so a machine that stalls can end a correct Script.
+inline constexpr uint32_t kPatientScriptBudgetMs = 60000;
+
 // One x3d_view per column-major matrix in `matrices`.
 inline std::vector<x3d_view> viewsOf(const float *matrices, uint32_t count,
                                      x3d_clip_depth depth = X3D_CLIP_GL,

@@ -191,16 +191,16 @@ private:
       // A key must be a bare word; a stray `{`/`[`/value is skipped
       // defensively.
       if (tok.peek().kind != VrmlToken::Kind::Identifier) {
-        note(runtime::ReaderWarning::Kind::Syntax, "unexpected '" + tok.peek().text +
+        note(runtime::ReaderWarning::Kind::Syntax, "unexpected '" + std::string(tok.peek().text) +
              "' in IMPORT/EXPORT block at line " +
              std::to_string(tok.peek().line) + " (skipped)");
         tok.next();
         continue;
       }
-      std::string key = tok.next().text;
+      std::string key(tok.next().text);
       if (tok.atEnd() || tok.peek().isPunct('}'))
         break; // dangling key with no value
-      std::string value = tok.next().text;
+      std::string value(tok.next().text);
       sink(key, value);
     }
     expectPunct(tok, '}', "IMPORT/EXPORT block close");
@@ -299,15 +299,15 @@ private:
   static std::runtime_error error(const VrmlToken &t, const std::string &msg);
 
   // Consume a word, number, or string token; reject punctuation and EOF.
-  static std::string expectWord(VrmlTokenizer &tok, const std::string &what);
+  static std::string expectWord(VrmlTokenizer &tok, std::string_view what);
 
-  static void expectPunct(VrmlTokenizer &tok, char c, const std::string &what);
+  static void expectPunct(VrmlTokenizer &tok, char c, std::string_view what);
 
   // True if the next token plausibly begins a default value (not a closing
   // bracket and not the start of the next interface declaration's accessType).
   static bool hasDefaultValueAhead(VrmlTokenizer &tok);
 
-  static bool isAccessTypeWord(const std::string &w);
+  static bool isAccessTypeWord(std::string_view w);
 
   static std::shared_ptr<runtime::ExternProtoDeclaration>
   findExternProto(const runtime::Scene &scene, const std::string &name);

@@ -26,7 +26,8 @@ schedules on `main` (nightly at 07:17 UTC, and 01:17, 13:17 and 19:17 UTC) and
 on manual dispatch. Pull requests and merges run the fast gate; the heavy jobs
 run only on the schedules and on dispatch. On pull requests, the change
 classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
-changes, `physics` for the physics backend and its scenes, `examples` for the
+changes, `cpp_tests` (the gcc `cpp` job alone) for the spec models and the
+scripts that CTest runs against the runtime, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
 adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`,
@@ -42,7 +43,8 @@ class, as do pushes, schedules and dispatch.
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
+| `cpp` | on `cpp` or `cpp_tests` | yes | yes |
+| `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
 | `cpp-clang` (current Clang, `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
@@ -94,6 +96,19 @@ same cases its shards select. The extraction capacity entries also divide the
 profile fixtures by case. Use `ctest --preset ci -L behavior -j4` to include
 all behavior shards. To inspect a single entry, run its command from
 `ctest --preset ci -N -V` with `--list-test-cases` appended.
+
+### Wall-clock limits in tests
+
+A CI machine can stop a process for seconds. A test must pass anyway:
+
+| The limit is there to | Use |
+|---|---|
+| bound work that must finish (a Script call budget, a reply) | tens of seconds: `makePatientEngine()` in `runtime/script/tests/PatientEngine.hpp`, `kPatientScriptBudgetMs` in the C ABI tests |
+| end work that never finishes | a short budget, set only around that call |
+| tell "it ended" from "it hung" | 30 s |
+
+A Script's default call budget is 2 s of wall-clock time, so a test that keeps
+it fails on a machine that stalls longer than that.
 
 ### GCC build
 
@@ -208,9 +223,11 @@ existing tier-2 baseline with empty results.
 
 `mise run docs-build` invokes MkDocs with `--strict`. The configuration makes
 missing heading anchors and pages omitted from `mkdocs.yml` warnings, alongside
-broken internal page links; warnings fail the build. Keep pages in navigation
-and check incoming anchors before changing headings. The build does not check
-external URLs, frontmatter conventions, API accuracy, or tutorial output.
+broken internal page links; `scripts/mkdocs_hooks.py` adds warnings for invalid
+or incomplete frontmatter, missing `related` pages and decision records without
+a status. Warnings fail the build. Keep pages in navigation and check incoming
+anchors before changing headings. The build does not check external URLs, API
+accuracy, or tutorial output.
 
 The GitHub checks job runs this build. The local `ci` aggregate includes the
 CTest documentation check below; run `mise run docs-build` separately for wiki

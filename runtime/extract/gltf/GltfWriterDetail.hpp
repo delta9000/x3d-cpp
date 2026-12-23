@@ -88,6 +88,12 @@ struct LightStatic {
   float intensity = 1, radius = 0, beamWidth = 0, cutOffAngle = 0;
 };
 
+/// sRGB to linear. UnlitMaterial colours are display-space (ADR-0027); glTF's
+/// factors and COLOR_0 are linear. The importer applies the inverse.
+float decodeSrgb(float v);
+/// §11.2.2.5: lines and points without normals are unlit and take the emissive colour.
+bool unlitSurface(const MaterialDesc &m, const MeshData &mesh);
+
 struct MeshAccessors {
   int position = -1, normal = -1, tangent = -1, color = -1, indices = -1;
   std::vector<int> texcoords;
@@ -130,7 +136,8 @@ private:
                                              const MeshAccessors &acc);
   int floatAccessor(std::span<const float> data, int components,
                     const char *type, bool bounds, int target = kArrayBuffer);
-  const MeshAccessors &accessorsFor(const MeshRef &ref);
+  /// `unlit`: the vertex colours are display-space and are decoded to linear.
+  const MeshAccessors &accessorsFor(const MeshRef &ref, bool unlit = false);
 
   const std::unordered_map<const X3DNode *, PathKey> &
   skeletonOf(const X3DNode *humanoid);
@@ -205,7 +212,7 @@ private:
       targetInstances_;
   std::unordered_map<std::string, int> embedded_, fileImages_;
   std::unordered_map<const TexturePixels *, int> decodedImages_;
-  std::unordered_map<const MeshData *, MeshAccessors> meshAccessors_;
+  std::map<std::pair<const MeshData *, bool>, MeshAccessors> meshAccessors_;
   std::map<std::tuple<const MeshData *, int, const X3DNode *, const GltfMorph *>, int>
       meshIndex_;
   std::map<std::pair<std::string, const X3DNode *>, int> materialIndex_;

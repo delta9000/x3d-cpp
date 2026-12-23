@@ -20,11 +20,13 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/Text.hpp"
+#include "x3d/nodes/X3DFontStyleNode.hpp"
 
 #include <algorithm>
 #include <any>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -53,18 +55,23 @@ public:
     if (!hasNodeKind(node, kKindText)) return;
     if (texts_.try_emplace(node).second) order_.push_back(node);
     texts_[node].redraw = true;
-    ctx.addFieldWriteListener(
+    ctx.addNodeFieldWriteListener(
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) {
           auto found = texts_.find(node);
           if (found == texts_.end()) return;
-          if (a.node == node) {
-            if (a.field == "string" || a.field == "fontStyle" || a.field == "length" ||
-                a.field == "maxExtent")
-              found->second.redraw = true;
-          } else if (a.node && a.node == fontStyleOf(*node)) {
+          if (a.field == "string" || a.field == "fontStyle" || a.field == "length" ||
+              a.field == "maxExtent")
             found->second.redraw = true;
-          }
         }));
+    // One listener for every FontStyle, matched to the Texts that use it in
+    // update(): a scene-wide listener per Text would make every field write
+    // cost the number of Texts.
+    if (std::exchange(styleListener_, true)) return;
+    ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
+      if (hasNodeKind(a.node, kKindPickMeshSource) && // cheap; true of every font style
+          dynamic_cast<const x3d::nodes::X3DFontStyleNode *>(a.node))
+        writtenStyles_.insert(a.node);
+    }));
   }
 
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
@@ -77,10 +84,12 @@ public:
     const bool newTick = !ticked_ || now != lastTick_;
     ticked_ = true;
     lastTick_ = now;
+    const auto writtenStyles = std::exchange(writtenStyles_, {});
     // In the order the nodes were attached, so the order of the events does
     // not depend on where the nodes are in memory.
     for (X3DNode *node : order_) {
       State &state = texts_.at(node);
+      if (!writtenStyles.empty() && writtenStyles.contains(fontStyleOf(*node))) state.redraw = true;
       // A Text whose glyphs were loading is laid out again once per tick.
       if (!state.redraw && !state.recheck && !(state.pending && newTick)) continue;
       const bool redraw = state.redraw;
@@ -129,6 +138,8 @@ private:
   extract::FontShaper shaper_;
   std::unordered_map<X3DNode *, State> texts_;
   std::vector<X3DNode *> order_; // texts_' keys, in attach order
+  std::unordered_set<const X3DNode *> writtenStyles_; // since the last update(); compared, not read
+  bool styleListener_ = false;
   double lastTick_ = 0;
   bool ticked_ = false;
 };

@@ -1,0 +1,24 @@
+- id: CONF-URL-PERCENT-ESCAPES
+  component: Networking
+  nodes: [Inline]
+  clause: "9.2.1"
+  severity: minor
+  status: fixed
+  fields: [Inline.url]
+  summary: "The default local file resolvers read a relative url as a file name, so an Inline or EXTERNPROTO url with percent escapes (my%20box.x3d) loaded nothing."
+  note: >-
+    A relative url that names no file is percent-decoded, then confined as before. An encoded
+    separator or NUL is refused. Tests: path_confine_test.
+
+- id: GLTF-APPEARANCE-IMPORT
+  component: Shape
+  nodes: [PhysicalMaterial, UnlitMaterial, IndexedTriangleSet, Transform, Shape]
+  clause: "glTF 2.0 §3.7.2.1, §3.9; KHR_materials_transmission; KHR_materials_volume; KHR_node_visibility"
+  severity: major
+  status: fixed
+  fields: [PhysicalMaterial.transparency, UnlitMaterial.emissiveColor, IndexedTriangleSet.normalPerVertex, Transform.visible]
+  summary: "glTF glass imported fully transparent, node visibility was refused, a required material extension refused the whole file, unlit colours were shown without their sRGB encoding, primitives without a material got no material and triangles without normals were smooth shaded."
+  note: >-
+    Not imported: transmission textures (the material is opaque), refraction, sheen, specular,
+    iridescence, anisotropy and animated texture transforms. A thickness texture counts as half its
+    factor. Tests: cgltf_source_test, emit_test, gltf_writer_materials_test.

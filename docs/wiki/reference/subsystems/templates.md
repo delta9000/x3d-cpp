@@ -2,7 +2,7 @@
 title: Jinja2 emit templates
 summary: "Jinja2 templates that produce per-node C++ class headers, implementations, and test scaffolding from precomputed FieldDescriptor objects."
 tags: [subsystem, templates, jinja2, codegen]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -35,7 +35,7 @@ This boundary is the design invariant: when a C++ API changes (e.g., adding a mo
 | `src/x3d_cpp_gen/templates/class_template.cpp.jinja` | Emits the definitions of `validate<Name>(value)` and `acceptable<Name>NodeTypes()` in `<Node>.cpp`. Each list of permitted node types is a function-local static vector. The template also emits field defaults, event dispatch, the `fields()` table and its thunks, `accept()`, `validateRanges()` and `checkRanges<Name>`. |
 | `src/x3d_cpp_gen/templates/test_template.cpp.jinja` | Single aggregate test file covering all concrete nodes: default-constructs each node, asserts every getter-with-default matches the static `getDefault<Name>()` using the generated equality operators, and runs a set of well-known explicit literal pins (e.g. `Box.size == {2,2,2}`). |
 | `src/x3d_cpp_gen/backends/cpp_header.py` | `CppHeaderBackend`: loads both class templates into a Jinja2 `Environment`, runs the per-node render loop, calls clang-format in place. Resolves the packaged templates directory as `TEMPLATES_DIR` relative to the package file, never the CWD. |
-| `src/x3d_cpp_gen/generator.py` | `generate_test_file()`: loads the test template into a separate `Environment`, builds per-node context from concrete nodes only, renders `test.cpp`. |
+| `src/x3d_cpp_gen/smoke_test.py` | `generate_test_file()`: loads the test template into a separate `Environment`, builds per-node context from concrete nodes only, renders `test.cpp`. |
 
 ## Interfaces and seams
 
@@ -63,7 +63,7 @@ class CppHeaderBackend:
 ```
 
 ```python
-# src/x3d_cpp_gen/generator.py
+# src/x3d_cpp_gen/smoke_test.py
 
 def generate_test_file(
     nodes: Dict[str, X3DNode],
