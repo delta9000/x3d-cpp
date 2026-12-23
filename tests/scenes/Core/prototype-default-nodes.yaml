@@ -1,0 +1,54 @@
+title: Node-valued PROTO fields keep default nodes apart and share given ones
+component: Core
+spec:
+  - "§4.4.4.2 PROTO interface declaration semantics"
+  - "§4.4.4.3 PROTO definition semantics"
+  - "§4.4.3 DEF/USE semantics"
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Control.fade, value: 0.75}
+  - {at: 0.4, send: Control.give, value: true}
+  - {at: 0.6, send: Shared.transparency, value: 0.125}
+expect:
+  - feed: items.First.material.transparency
+    at: 0
+    equals: 0.25
+    why: "§4.4.4.2: an instance that gives the field no value starts with the interface's default node."
+  - feed: items.Third.material.transparency
+    at: 0
+    equals: 0.5
+    why: "§4.4.4.2: the node an instance gives takes the place of the default."
+  - feed: items.First.material.transparency
+    at: 0.2
+    equals: 0.75
+    why: "§4.4.4.3: the Script's field and the Appearance's both have an IS to paint, so the Script writes the node that is drawn."
+  - feed: items.Second.material.transparency
+    at: 0.2
+    equals: 0.25
+    why: "§4.4.4.2: each instance is a complete copy, so the first one's default material is not the second one's."
+  - feed: items.Second.material.transparency
+    at: 0.4
+    equals: 0.5
+    why: "§4.4.4.3: an event to the interface field reaches the body field its IS names; the box takes the node sent."
+  - feed: items.First.material.transparency
+    at: 0.4
+    equals: 0.75
+    why: "§4.4.4.2: the event went to the other instance only."
+  - feed: items.Second.material.transparency
+    at: 0.6
+    equals: 0.125
+    why: "§4.4.3: the node sent is the scene's own, so its new value shows here."
+  - feed: items.Third.material.transparency
+    at: 0.6
+    equals: 0.125
+    why: "§4.4.3: USE hands over the scene's own node, so its new value shows here."
+  - feed: items.Scene.material.transparency
+    at: 0.6
+    equals: 0.125
+    why: "§4.4.3: the scene's box wears the same node."
+  - feed: items.First.material.transparency
+    at: 0.6
+    equals: 0.75
+    why: "§4.4.4.2: this instance still holds its own default node."

@@ -19,6 +19,7 @@
 #include "SkinBindings.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Contour2D.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/NurbsCurve.hpp"
 
@@ -425,8 +426,11 @@ struct SceneExtractor::Impl {
             visit(segment.get());
         });
     });
-    // Only the owner whose displacers deform this geometry (its coord) is a source.
-    if (const X3DNode *ancestor = displacingCoordOwner(geom, path)) {
+    // Only the owner that changes this geometry's points (its coord) is a source.
+    const X3DNode *ancestor = displacingCoordOwner(geom, path);
+    if (dynamic_cast<const x3d::nodes::HAnimHumanoid *>(ancestor) != nullptr) {
+      visit(geombounds::getNode(*ancestor, "skinBindingCoords").get());
+    } else if (ancestor) {
       forEachChildNode(*ancestor, [&](const FieldInfo &field,
                                       const std::shared_ptr<X3DNode> &c) {
         if (field.x3dName == "displacers")

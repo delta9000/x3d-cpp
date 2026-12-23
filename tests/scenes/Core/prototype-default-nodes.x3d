@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="description" content="Two PROTO instances with node-valued fields: one keeps its own default material, one takes a scene material and then another."/>
+  </head>
+  <Scene>
+    <ProtoDeclare name="Painted">
+      <ProtoInterface>
+        <field name="paint" type="SFNode" accessType="inputOutput"><Material transparency="0.25"/></field>
+        <field name="fade" type="SFFloat" accessType="inputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group>
+          <Shape>
+            <Appearance><IS><connect nodeField="material" protoField="paint"/></IS></Appearance>
+            <Box/>
+          </Shape>
+          <Script directOutput="true">
+            <field name="held" type="SFNode" accessType="inputOutput"/>
+            <field name="fade" type="SFFloat" accessType="inputOnly"/>
+            <IS><connect nodeField="held" protoField="paint"/><connect nodeField="fade" protoField="fade"/></IS>
+            <![CDATA[ecmascript: function fade(value) { held.transparency = value; }]]>
+          </Script>
+        </Group>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Transform DEF="Scene" translation="0 4 0">
+      <Shape><Appearance><Material DEF="Shared" transparency="0.5"/></Appearance><Box/></Shape>
+    </Transform>
+    <Transform translation="-6 0 0"><ProtoInstance name="Painted" DEF="First"/></Transform>
+    <Transform translation="-2 0 0"><ProtoInstance name="Painted" DEF="Second"/></Transform>
+    <Transform translation="2 0 0">
+      <ProtoInstance name="Painted" DEF="Third"><fieldValue name="paint"><Material USE="Shared"/></fieldValue></ProtoInstance>
+    </Transform>
+    <Script DEF="Control">
+      <field name="fade" type="SFFloat" accessType="inputOnly"/>
+      <field name="give" type="SFBool" accessType="inputOnly"/>
+      <field name="shared" type="SFNode" accessType="initializeOnly"><Material USE="Shared"/></field>
+      <field name="faded" type="SFFloat" accessType="outputOnly"/>
+      <field name="given" type="SFNode" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function fade(value) { faded = value; }
+        function give(value) { given = shared; }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Control" fromField="faded" toNode="First" toField="fade"/>
+    <ROUTE fromNode="Control" fromField="given" toNode="Second" toField="set_paint"/>
+  </Scene>
+</X3D>

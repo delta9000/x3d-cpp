@@ -897,6 +897,8 @@ private:
           if (r.pending()) { pending = true; break; }
           if (!r.ready()) continue;
           MFNode nodes = e->sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()));
+          e->sai.clearCreatedNames();
+          if (nodes.empty()) throw std::runtime_error("the file contains no nodes");
           e->sai.setField(node, c.field, std::move(nodes));
           done = true;
         } catch (const std::bad_alloc &) {

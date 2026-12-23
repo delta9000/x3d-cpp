@@ -1,4 +1,4 @@
-// Displacers of an HAnimSegment or HAnimSite applied to its Coordinate's points.
+// Points an HAnimSegment, HAnimSite or HAnimHumanoid gives a Coordinate it owns.
 #ifndef X3D_RUNTIME_GEOMETRY_COORD_DISPLACERS_HPP
 #define X3D_RUNTIME_GEOMETRY_COORD_DISPLACERS_HPP
 
@@ -11,10 +11,11 @@ namespace x3d::runtime::extract {
 /// Segment and Site displacers (§26.3.1 HAnimDisplacer on an HAnimSegment, or
 /// on an X3D 4.1 HAnimSite): when `coordNode` is `owner`'s coord, add every
 /// displacer of `owner`, weighted by its current weight, to `points` (that
-/// Coordinate's points, in the owner's coordinates). Returns false when `owner`
-/// is neither node, `coordNode` is not its coord, or no displacer applies
-/// (points untouched). Extraction calls this when building a mesh under a
-/// Segment or Site; the authored Coordinate is never modified.
+/// Coordinate's points, in the owner's coordinates). An HAnimHumanoid replaces the
+/// points of its skinCoord by its skinBindingCoords (ISO/IEC 19774-1 §6.2).
+/// Returns false when `owner` is none of these, `coordNode` is not its coord, or
+/// nothing applies (points untouched). Extraction calls this when building a
+/// mesh under a Segment, Site or skin; the authored Coordinate is never modified.
 bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,
                               std::vector<SFVec3f> &points);
 

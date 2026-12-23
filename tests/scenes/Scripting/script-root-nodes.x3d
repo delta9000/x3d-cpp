@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="description" content="A Script assigns the scene's root nodes; the browser draws the new ones."/>
+  </head>
+  <Scene>
+    <Transform DEF="Old" translation="-3 0 0"><Shape><Appearance><Material/></Appearance><Box/></Shape></Transform>
+    <Transform DEF="Kept" translation="3 0 0"><Shape><Appearance><Material/></Appearance><Box/></Shape></Transform>
+    <Script DEF="Control" directOutput="true">
+      <field name="change" type="SFBool" accessType="inputOnly"/>
+      <field name="kept" type="SFNode" accessType="initializeOnly"><Transform USE="Kept"/></field>
+      <field name="same" type="SFBool" accessType="outputOnly"/>
+      <field name="count" type="SFInt32" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function change(value) {
+          var scene = Browser.currentScene;
+          var roots = scene.rootNodes;
+          var made = Browser.createX3DFromString('<X3D profile="Full" version="4.0"><Scene><Transform DEF="Made"><Shape><Appearance><Material/></Appearance><Box/></Shape></Transform></Scene></X3D>');
+          made.getNamedNode('Made').translation = new SFVec3f(0, 2, 0);
+          scene.rootNodes = new MFNode(roots[2], roots[1], made.rootNodes[0]);
+          same = scene.rootNodes[1].equals(kept);
+          count = scene.rootNodes.length;
+        }
+      ]]>
+    </Script>
+  </Scene>
+</X3D>

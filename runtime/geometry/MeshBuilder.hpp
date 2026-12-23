@@ -71,7 +71,8 @@ struct MeshBuildOptions {
 
   // The HAnimSegment or HAnimSite (X3D 4.1) enclosing the geometry being
   // built, or null. When the geometry's coord is that node's coord, its
-  // displacers are applied to the points (§26.3.1; ADR-0055). Set per build by
+  // displacers are applied to the points (§26.3.1; ADR-0055). An HAnimHumanoid
+  // here builds its skin in the pose of its skinBindingCoords. Set per build by
   // SceneExtractor; the authored Coordinate is never modified.
   const X3DNode *hanimCoordOwner = nullptr;
 

@@ -1,0 +1,2960 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [4, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 0,
+      "t": 0.0,
+      "feed": {
+        "items": {
+          "Left": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Right": {
+            "origin": [
+              4,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              4,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              3,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              5,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Slow": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Slow",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Fast": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Fast",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            10
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1,
+        "renderedTextures": {
+          "Fast": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          },
+          "Slow": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          }
+        }
+      }
+    },
+    {
+      "tick": 1,
+      "t": 0.25,
+      "feed": {
+        "items": {
+          "Left": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Right": {
+            "origin": [
+              4,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              4,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              3,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              5,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Slow": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Slow",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Fast": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Fast",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            10
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1,
+        "renderedTextures": {
+          "Fast": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          },
+          "Slow": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": false,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          }
+        }
+      }
+    },
+    {
+      "tick": 2,
+      "t": 0.5,
+      "feed": {
+        "items": {
+          "Left": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Right": {
+            "origin": [
+              4,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              4,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              3,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              5,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Slow": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Slow",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Fast": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Fast",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            10
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1,
+        "renderedTextures": {
+          "Fast": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          },
+          "Slow": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          }
+        }
+      }
+    },
+    {
+      "tick": 3,
+      "t": 0.75,
+      "feed": {
+        "items": {
+          "Left": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Right": {
+            "origin": [
+              4,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              4,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              3,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              5,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Slow": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Slow",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Fast": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Fast",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            10
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1,
+        "renderedTextures": {
+          "Fast": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          },
+          "Slow": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": false,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          }
+        }
+      }
+    },
+    {
+      "tick": 4,
+      "t": 1.0,
+      "feed": {
+        "items": {
+          "Left": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Right": {
+            "origin": [
+              4,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              4,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              3,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              5,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Slow": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Slow",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Fast": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Fast",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            10
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1,
+        "renderedTextures": {
+          "Fast": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          },
+          "Slow": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          }
+        }
+      }
+    },
+    {
+      "tick": 5,
+      "t": 1.25,
+      "feed": {
+        "items": {
+          "Left": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Right": {
+            "origin": [
+              4,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              4,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              3,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              5,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 1
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Slow": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Slow",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Fast": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "renderedTexture": "Fast",
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            10
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1,
+        "renderedTextures": {
+          "Fast": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": true,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          },
+          "Slow": {
+            "width": 16,
+            "height": 16,
+            "colorDepth": 4,
+            "depthMap": false,
+            "render": false,
+            "camera": {
+              "position": [
+                0,
+                0,
+                10
+              ],
+              "direction": [
+                0,
+                0,
+                -1
+              ],
+              "up": [
+                0,
+                1,
+                0
+              ],
+              "fieldOfView": 0.7854,
+              "nearPlane": 0.1,
+              "farPlane": 10000,
+              "ortho": false,
+              "orthoFieldOfView": []
+            },
+            "skyColor": [],
+            "fog": {
+              "color": [
+                1,
+                1,
+                1
+              ],
+              "type": "LINEAR",
+              "visibilityRange": 0
+            },
+            "headlight": true,
+            "write": false,
+            "frame": 0,
+            "urls": []
+          }
+        }
+      }
+    }
+  ]
+}

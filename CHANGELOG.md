@@ -17,9 +17,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `SessionOptions::parseLimits` bounds each document a session loads while it
   runs. A C session takes the limits of its document. The defaults applied
   before, whatever the host had asked for.
+- Scripts can assign `currentScene.rootNodes`, compare nodes with `equals()`,
+  and use `getNamedNode`, `updateNamedNode` and `removeNamedNode` on a scene
+  from `createX3DFromString`.
+- `x3d run`: the `dis` directive connects the scene to an in-process DIS
+  network, `at T pdu` delivers a PDU, and each tick lists the PDUs the scene
+  sent. Mesh output adds a skin's streams in the current pose, and a Script's
+  `loadURL` and `replaceWorld` show as events.
 
 ### Changed
 
+- A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
+  (default 0.1 s; 0 for every frame) instead of every tick.
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.
@@ -50,6 +59,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- `enabled` FALSE stops an EspduTransform, TransmitterPdu, ReceiverPdu or
+  SignalPdu from sending and reading PDUs. The field had no effect.
+- An entity turned by half a turn keeps its rotation axis, so an EspduTransform
+  writer sends the right angular velocity for it. Two components of the axis
+  could have the wrong sign.
+- TransmitterPdu `antennaLocation` and `relativeAntennaLocation` go to and from
+  the network as they are. The node defines them in DIS axes, and they were
+  converted as if they were in X3D axes.
+- A skin without normals takes its generated normals from `skinBindingCoords`
+  when the humanoid has them. They came from `skinCoord`, whose points may be in
+  another pose.
+- A skin geometry with a Normal node of its own keeps it. The humanoid's
+  `skinNormal` replaced it, in meshes and in glTF export.
+- RenderedTexture `update` NEXT_FRAME_ONLY goes back to NONE at the next tick
+  and sends the event.
+- `createX3DFromString` throws `InvalidX3DException` for invalid text and
+  returns an empty scene for valid text without nodes.
 - A write to a GeoOrigin moves the pick surface of still content under a
   GeoLocation, GeoTransform or EspduTransform.
 - TouchSensor `hitTexCoord_changed` on a Cone's side runs from 0 at the base to

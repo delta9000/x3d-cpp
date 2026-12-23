@@ -102,6 +102,14 @@ void DisSystem::update(double now, X3DExecutionContext &ctx) {
     if (!s.attached) continue; // created by a manager, not yet in the scene
     announceMode(node, s, ctx);
     if (s.kind == Kind::Manager) manage(node, s, now, ctx);
+    else if (!enabled(node)) {
+      // A disabled sensor hears and sends nothing until it is enabled again.
+      if (s.created && s.kind == Kind::Espdu) retire(*s.espdu(node), s, ctx);
+      s.created = s.channelOpen = s.consumes = false;
+      s.detonationPending = s.collisionPending = false;
+      s.state.reset();
+      setActive(node, s, false, ctx);
+    }
     else if (s.mode == Mode::Reader) {
       if (s.created && s.kind == Kind::Espdu) { // was a writer: retire its entity
         retire(*s.espdu(node), s, ctx);
@@ -148,6 +156,12 @@ void DisSystem::withPduNode(X3DNode *n, F &&f) {
   else if (auto *r = dynamic_cast<x3d::nodes::ReceiverPdu *>(n)) f(*r);
   else if (auto *s = dynamic_cast<x3d::nodes::SignalPdu *>(n)) f(*s);
   else if (auto *t = dynamic_cast<x3d::nodes::TransmitterPdu *>(n)) f(*t);
+}
+
+bool DisSystem::enabled(X3DNode *n) {
+  bool on = true;
+  withPduNode(n, [&](auto &p) { on = p.getEnabled(); });
+  return on;
 }
 
 DisSystem::Mode DisSystem::modeOf(X3DNode *n) {
@@ -538,8 +552,8 @@ void DisSystem::applyTransmitter(const dis::TransmitterPdu &b, X3DExecutionConte
   post(ctx, n, "radioEntityTypeNomenclature", std::any(SFInt32{b.radioType.specific}));
   post(ctx, n, "transmitState", std::any(SFInt32{b.transmitState}));
   post(ctx, n, "inputSource", std::any(SFInt32{b.inputSource}));
-  post(ctx, n, "antennaLocation", std::any(x3dOf(b.antennaLocation)));
-  post(ctx, n, "relativeAntennaLocation", std::any(x3dOf(b.relativeAntennaLocation)));
+  post(ctx, n, "antennaLocation", std::any(Frame::f3(b.antennaLocation)));
+  post(ctx, n, "relativeAntennaLocation", std::any(Frame::f3(dis::toD(b.relativeAntennaLocation))));
   post(ctx, n, "antennaPatternType", std::any(SFInt32{b.antennaPatternType}));
   post(ctx, n, "antennaPatternLength", std::any(SFInt32{b.antennaPatternLength}));
   // frequency is SFInt32 in X3D: hertz above 2^31 - 1 saturate.
@@ -697,8 +711,10 @@ dis::TransmitterPdu DisSystem::transmitter(x3d::nodes::TransmitterPdu &t) {
                  t.getRadioEntityTypeNomenclature(), 0};
   b.transmitState = t.getTransmitState();
   b.inputSource = t.getInputSource();
-  b.antennaLocation = disOf(t.getAntennaLocation());
-  b.relativeAntennaLocation = disOfF(t.getRelativeAntennaLocation());
+  // Both fields are in DIS axes already (§28.3.6).
+  const SFVec3f &antenna = t.getAntennaLocation(), &offset = t.getRelativeAntennaLocation();
+  b.antennaLocation = {antenna.x, antenna.y, antenna.z};
+  b.relativeAntennaLocation = {offset.x, offset.y, offset.z};
   b.antennaPatternType = t.getAntennaPatternType();
   b.antennaPatternLength = t.getAntennaPatternLength();
   b.frequency = t.getFrequency();

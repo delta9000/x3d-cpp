@@ -3,7 +3,8 @@
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [4, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Live.enabled", "true"]], "delta": [0, 0, 0, 0, 1, 0]},
-    {"t": 0.5, "changes": [], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.5, "changes": [["Once.update", "NEXT_FRAME_ONLY"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.6, "changes": [["Once.update", "NONE"]], "delta": [0, 0, 0, 0, 1, 0]},
     {"t": 0.7, "changes": [["Live.enabled", "false"]], "delta": [0, 0, 0, 0, 1, 0]}
   ],
   "feeds": [

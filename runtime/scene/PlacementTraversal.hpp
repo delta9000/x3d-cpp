@@ -26,7 +26,9 @@ void visitPlacementChildren(const X3DNode &n, const Mat4 &world, const extract::
 bool zeroScale(const X3DNode *n);
 
 /// The nearest HAnimSegment or HAnimSite on `path` when `geom`'s coord is that
-/// node's coord (the only case its displacers apply, §26.3.1), else null.
+/// node's coord (the only case its displacers apply, §26.3.1), or the
+/// HAnimHumanoid whose skinBindingCoords replace the points of a skin that uses
+/// its skinCoord (ISO/IEC 19774-1 §6.2), else null.
 const X3DNode *displacingCoordOwner(const X3DNode *geom, const extract::PathKey &path);
 
 } // namespace x3d::runtime

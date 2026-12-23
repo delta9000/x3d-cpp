@@ -2,6 +2,7 @@
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"
 #include "HAnimSkin.hpp"
+#include "HAnimSkinImpl.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderPlacement.hpp"
 #include "TransformSystem.hpp"
@@ -135,7 +136,8 @@ bool Writer::addSkinned(const RenderItem &item) {
     for (std::size_t i = 0; i < n; ++i)
       bind->positions[i] = b.bindPositions[mesh.sourceCoordIndex[i]];
     if (!b.bindNormals.empty() && mesh.sourceNormalIndex.size() == n &&
-        bind->normals.size() == n)
+        bind->normals.size() == n && item.geometry.node &&
+        hanim::detail::usesSkinNormal(*b.humanoid, *item.geometry.node))
       for (std::size_t i = 0; i < n; ++i)
         if (mesh.sourceNormalIndex[i] < b.bindNormals.size())
           bind->normals[i] = b.bindNormals[mesh.sourceNormalIndex[i]];

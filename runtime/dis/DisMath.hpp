@@ -70,22 +70,28 @@ inline Mat3 axisAngle(double ax, double ay, double az, double angle) {
 
 /** @brief Axis and angle of a rotation matrix: {x, y, z, angle}. */
 inline std::array<double, 4> toAxisAngle(const Mat3 &r) {
+  // Through the quaternion's largest component, which keeps its digits near a half turn.
   const double trace = r.m[0][0] + r.m[1][1] + r.m[2][2];
-  const double angle = std::acos(std::clamp((trace - 1) / 2, -1.0, 1.0));
-  if (angle < 1e-9) return {0, 0, 1, 0};
-  double x = r.m[2][1] - r.m[1][2], y = r.m[0][2] - r.m[2][0], z = r.m[1][0] - r.m[0][1];
-  if (angle > 3.14159265358979 - 1e-6) {
-    // Near pi the antisymmetric part vanishes: read the axis off the diagonal.
-    x = std::sqrt(std::max(0.0, (r.m[0][0] + 1) / 2));
-    y = std::sqrt(std::max(0.0, (r.m[1][1] + 1) / 2));
-    z = std::sqrt(std::max(0.0, (r.m[2][2] + 1) / 2));
-    if (r.m[0][1] < 0) y = -y;
-    if (r.m[0][2] < 0) z = -z;
-    if (x < 1e-6 && r.m[1][2] < 0) z = -z;
+  const double skew[3] = {r.m[2][1] - r.m[1][2], r.m[0][2] - r.m[2][0], r.m[1][0] - r.m[0][1]};
+  int i = 0;
+  if (r.m[1][1] > r.m[i][i]) i = 1;
+  if (r.m[2][2] > r.m[i][i]) i = 2;
+  double q[3], w; // scaled by the same factor
+  if (trace > r.m[i][i]) {
+    w = 1 + trace;
+    for (int j = 0; j < 3; ++j) q[j] = skew[j];
+  } else {
+    w = skew[i];
+    for (int j = 0; j < 3; ++j) q[j] = j == i ? 1 + 2 * r.m[i][i] - trace : r.m[i][j] + r.m[j][i];
   }
-  const double len = std::sqrt(x * x + y * y + z * z);
-  if (len < 1e-12) return {0, 0, 1, 0};
-  return {x / len, y / len, z / len, angle};
+  if (w < 0) {
+    w = -w;
+    for (double &c : q) c = -c;
+  }
+  const double len = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+  const double angle = 2 * std::atan2(len, w);
+  if (angle < 1e-9) return {0, 0, 1, 0};
+  return {q[0] / len, q[1] / len, q[2] / len, angle};
 }
 
 /** @brief DIS Euler angles: R = Rz(psi) Ry(theta) Rx(phi), body-to-world. */

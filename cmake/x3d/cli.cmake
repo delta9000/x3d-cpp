@@ -4,6 +4,7 @@
 set(_x3d_scene_run_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_batch.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_dis.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_json.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_single.cpp")
 if(TARGET x3d_quickjs)

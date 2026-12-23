@@ -114,6 +114,11 @@ expect:
     at: 0.5
     equals: true
     why: "ISO/IEC 19775-1 4.1 draft §18.4.7: NEXT_FRAME_ONLY asks for one more image."
+  - event: Once.update
+    at: 0.6
+    count: 1
+    equals: NONE
+    why: "ISO/IEC 19775-1 4.1 draft §34.4.2: at the start of the frame after the drawing the field goes back to NONE, a change that sends an event."
   - field: Once.update
     at: 0.6
     equals: NONE

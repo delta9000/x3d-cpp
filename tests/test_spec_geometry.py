@@ -18,6 +18,7 @@ from tests.spec_models import geometry2d
 from tests.spec_models import geometry3d_extrusion as extrusion
 from tests.spec_models import geometry3d_indexed_faces as indexed_faces
 from tests.spec_models import geometry3d_primitives as primitives
+from tests.spec_models import nurbs_closed
 from tests.spec_models import nurbs_surfaces as nrb
 from tests.spec_models import rendering
 from tests.spec_models import shader_fields, shape, texture_sampling
@@ -53,7 +54,7 @@ def test_every_geometry_model_is_registered_once() -> None:
     listed = [cls.__name__ for module in spec_models.GEOMETRY_MODULES for cls in module.MODELS]
     assert len(listed) == len(set(listed)) == len(MODELS)
     assert not set(MODELS) & set(spec_models.all_models())
-    nodes = [cls.node for cls in MODELS.values()]
+    nodes = [cls.node for cls in MODELS.values() if not cls.further]
     assert len(nodes) == len(set(nodes)), "two models for one node"
 
 
@@ -477,6 +478,31 @@ def test_nurbs_rational_graph_and_patch_at_midpoint():
     surface, normal = patch.at(0.5, 0.25)
     assert surface == pytest.approx((0.5, 0.5, 11 / 24))
     assert normal == pytest.approx(xm.normalize((4 / 9, -0.5, 2)))
+
+
+def ring(kind: str, order: int) -> nurbs_closed.Ring:
+    rings = (nurbs_closed.Ring(random.Random(seed), True) for seed in range(1000))
+    return next(r for r in rings if r.kind == kind and r.order == order)
+
+
+def test_closed_quadratic_spline_starts_and_ends_halfway_along_its_first_side():
+    # On uniform knots a quadratic spline passes the midpoint of each side of its
+    # control polygon, along that side: C = (P0 + P1) / 2 and C' = P1 - P0 per knot.
+    r = ring("closed-default", 3)
+    first, second = r.points[:2]
+    sides = len(r.points) - 1
+    for t in (0.0, 1.0):
+        point, slope = r.at(t)
+        assert point == pytest.approx(xm.scale(xm.add(first, second), 0.5))
+        assert slope == pytest.approx(xm.scale(xm.sub(second, first), sides))
+    assert r.joined and r.smooth
+
+
+def test_unclosed_spline_on_the_same_points_does_not_meet_itself():
+    r = ring("not-asked", 3)
+    assert r.points[0] == r.points[-1] and not r.joined
+    assert xm.norm(xm.sub(r.at(0.0)[0], r.at(1.0)[0])) > 0.1
+    assert ring("clamped", 3).at(0.0)[0] == pytest.approx(ring("clamped", 3).points[0])
 
 
 def test_trimmed_patch_rejects_a_triangle_bridging_its_hole():

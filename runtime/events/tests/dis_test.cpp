@@ -314,7 +314,7 @@ TEST_CASE("DIS: TransmitterPdu, ReceiverPdu and SignalPdu") {
   REQUIRE(!tx.empty());
   CHECK(tx[0].frequency == doctest::Approx(121500000.0));
   CHECK(tx[0].transmitState == 2);
-  CHECK(tx[0].antennaLocation == dis::Vec3d{1, -3, 2});
+  CHECK(tx[0].antennaLocation == dis::Vec3d{1, 2, 3}); // the field is in DIS axes (§28.3.6)
   auto &txr = w.def<x3d::nodes::TransmitterPdu>("TXR");
   CHECK(txr.getIsActive());
   CHECK(txr.getTransmitState() == 2);
@@ -669,6 +669,53 @@ TEST_CASE("DIS: a writer that turns reader retires its entity") {
   const auto removed = w.sent<dis::RemoveEntityPdu>();
   REQUIRE(removed.size() == 1);
   CHECK(removed.front().receiving == dis::EntityId{1, 2, 3});
+}
+
+TEST_CASE("DIS: a half turn keeps its axis") {
+  for (const auto &axis : {dis::Vec3d{0, 0.6, 0.8}, dis::Vec3d{0, 0.6, -0.8}, dis::Vec3d{0.6, -0.8, 0},
+                           dis::Vec3d{-0.48, 0.6, 0.64}})
+    for (const double angle : {3.14159265358979, 3.1415926}) {
+      const dis::Mat3 turn = dis::axisAngle(axis.x, axis.y, axis.z, angle);
+      const auto a = dis::toAxisAngle(turn);
+      const dis::Mat3 back = dis::axisAngle(a[0], a[1], a[2], a[3]);
+      CHECK(a[3] == doctest::Approx(angle));
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) CHECK(std::fabs(back.m[i][j] - turn.m[i][j]) < 1e-9);
+    }
+}
+
+TEST_CASE("DIS: a disabled node neither sends nor reads until it is enabled") {
+  World w("<EspduTransform DEF='W' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='1' entityID='5' writeInterval='0.05'/>"
+          "<EspduTransform DEF='R' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='1' entityID='6' readInterval='0.05'/>");
+  w.run(0.2);
+  dis::EntityStatePdu es;
+  es.entity = {1, 1, 6};
+  es.location = {1, 0, 0};
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.1);
+  auto &writer = w.def<x3d::nodes::EspduTransform>("W"), &reader = w.def<x3d::nodes::EspduTransform>("R");
+  CHECK(reader.getIsActive());
+  w.s->context().postEvent(&writer, "enabled", std::any(false));
+  w.s->context().postEvent(&reader, "enabled", std::any(false));
+  w.run(0.1);
+  CHECK_FALSE(reader.getIsActive());
+  const auto sent = w.net->sent(kEndpoint).size();
+  es.location = {2, 0, 0};
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.3);
+  CHECK(w.net->sent(kEndpoint).size() == sent);
+  CHECK(reader.getTranslation().x == 1.0f);
+  w.s->context().postEvent(&writer, "enabled", std::any(true));
+  w.s->context().postEvent(&reader, "enabled", std::any(true));
+  w.run(0.2);
+  CHECK(w.net->sent(kEndpoint).size() > sent);
+  CHECK(reader.getTranslation().x == 1.0f); // what it missed stays missed
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.1);
+  CHECK(reader.getIsActive());
+  CHECK(reader.getTranslation().x == 2.0f);
 }
 
 TEST_CASE("DIS: a writer sends at most 255 articulation parameters") {

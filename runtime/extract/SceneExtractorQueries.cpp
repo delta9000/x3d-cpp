@@ -190,7 +190,9 @@ SceneExtractor::SkinNormals SceneExtractor::skinNormalsOf(const RenderItem &rec)
   const auto &binding = *rec.skin->binding;
   SkinNormals result;
   result.authored = !binding.bindNormals.empty() &&
-                    mesh.sourceNormalIndex.size() == mesh.positions.size();
+                    mesh.sourceNormalIndex.size() == mesh.positions.size() &&
+                    binding.humanoid && rec.geometry.node &&
+                    hanim::detail::usesSkinNormal(*binding.humanoid, *rec.geometry.node);
   result.skin = mesh.normals.size() == mesh.positions.size() &&
                 mesh.sourceCoordIndex.size() == mesh.positions.size() &&
                 (result.authored || mesh.hasNormals);
