@@ -151,7 +151,7 @@ public:
     - It returns the address of the member (through the field's `const T&` getter) and `&typeid(T)`, so `fieldPtr<T>` can hand out a type-checked `const T*` with no `std::any`, no copy and no accessor call.
     - It is null for `inputOnly` fields and for fields with no stored member: synthesized author fields (`DynamicFieldStore`) and the hand-written `ExternalGeometry` table.
     - `FieldRef<T>` falls back to `get` there.
-    - A borrowed pointer is valid while the node lives, and it reads the new value after a write (ADR-0049).
+    - A borrowed pointer is valid while the node lives and nothing writes the field (ADR-0049, ADR-0132).
 
 - `FieldDescriptor::inherited_from` — when a field is inherited through a diamond base (`X3DNode`, `X3DGeometryNode`, etc.), `descriptors.py` records the ancestor in `inherited_from`. The thunk generator emits base-qualified calls (`X3DNode::getMetadata()`) to resolve the ambiguity, making the generated `.cpp` compile cleanly despite `public virtual` multiple inheritance.
 

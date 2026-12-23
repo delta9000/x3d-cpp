@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec2f;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -35,7 +36,7 @@ public:
    * MFVec2f; access: inputOutput. Borrows the stored value.
    * @details 2D coordinates of vertices.
    */
-  const MFVec2f &getPoint() const { return _point; }
+  const MFVec2f &getPoint() const { return _point.get(); }
 
   /**
    * Access: inputOutput.
@@ -44,6 +45,12 @@ public:
   void setPoint(const MFVec2f &value);
 
   void setPoint(MFVec2f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePoint(const Polypoint2D &source) { _point = source._point; }
 
   std::string nodeTypeName() const override;
 
@@ -65,7 +72,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _point;
+  SharedField<MFVec2f> _point;
 };
 
 } // namespace x3d::nodes

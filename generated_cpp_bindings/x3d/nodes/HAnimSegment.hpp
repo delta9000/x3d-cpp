@@ -16,6 +16,7 @@ using x3d::core::SFFloat;
 using x3d::core::SFNode;
 using x3d::core::SFString;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -146,7 +147,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details 3x3 moments of inertia matrix.
    */
-  const MFFloat &getMomentsOfInertia() const { return _momentsOfInertia; }
+  const MFFloat &getMomentsOfInertia() const { return _momentsOfInertia.get(); }
 
   /**
    * Access: inputOutput.
@@ -162,6 +163,14 @@ public:
    */
 
   void setMomentsOfInertiaUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareMomentsOfInertia(const HAnimSegment &source) {
+    _momentsOfInertia = source._momentsOfInertia;
+  }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -233,7 +242,7 @@ private:
 
   SFFloat _mass;
 
-  MFFloat _momentsOfInertia;
+  SharedField<MFFloat> _momentsOfInertia;
 
   SFString _name;
 };

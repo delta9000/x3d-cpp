@@ -14,6 +14,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::PickSensorMatchCriterionChoices;
 using x3d::core::SFNode;
 using x3d::core::SFString;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -80,7 +81,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFString &getObjectType() const { return _objectType; }
+  const MFString &getObjectType() const { return _objectType.get(); }
 
   /**
    * Access: inputOutput.
@@ -89,6 +90,14 @@ public:
   void setObjectType(const MFString &value);
 
   void setObjectType(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareObjectType(const X3DPickSensorNode &source) {
+    _objectType = source._objectType;
+  }
 
   /**
    * MFNode; access: outputOnly. Borrows the stored value.
@@ -184,7 +193,7 @@ private:
   PickSensorMatchCriterionChoices _matchCriterion{
       PickSensorMatchCriterionChoices::MATCH_ANY};
 
-  MFString _objectType;
+  SharedField<MFString> _objectType;
 
   MFNode _pickedGeometry;
 

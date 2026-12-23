@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -41,7 +42,9 @@ public:
    * MFVec3f; access: initializeOnly. Borrows the stored value.
    * @details Initial destination value for this node.
    */
-  const MFVec3f &getInitialDestination() const { return _initialDestination; }
+  const MFVec3f &getInitialDestination() const {
+    return _initialDestination.get();
+  }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -51,10 +54,18 @@ public:
   void setInitialDestinationUnchecked(const MFVec3f &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareInitialDestination(const CoordinateDamper &source) {
+    _initialDestination = source._initialDestination;
+  }
+
+  /**
    * MFVec3f; access: initializeOnly. Borrows the stored value.
    * @details Initial starting value for this node.
    */
-  const MFVec3f &getInitialValue() const { return _initialValue; }
+  const MFVec3f &getInitialValue() const { return _initialValue.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -62,6 +73,14 @@ public:
    */
 
   void setInitialValueUnchecked(const MFVec3f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareInitialValue(const CoordinateDamper &source) {
+    _initialValue = source._initialValue;
+  }
 
   /**
    * MFVec3f; access: inputOnly.
@@ -95,7 +114,7 @@ public:
    * @details Computed output value that approaches within tolerance of
    * destination value, as determined by elapsed time, order and tau.
    */
-  const MFVec3f &getValue_changed() const { return _value_changed; }
+  const MFVec3f &getValue_changed() const { return _value_changed.get(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -103,6 +122,14 @@ public:
    * destination value, as determined by elapsed time, order and tau.
    */
   void emitValue_changed(const MFVec3f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareValue_changed(const CoordinateDamper &source) {
+    _value_changed = source._value_changed;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -126,9 +153,9 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFVec3f _initialDestination;
+  SharedField<MFVec3f> _initialDestination;
 
-  MFVec3f _initialValue;
+  SharedField<MFVec3f> _initialValue;
 
   /**
    * Empty callbacks leave input events unhandled.
@@ -140,7 +167,7 @@ private:
    */
   std::function<void(const MFVec3f &)> _onSet_valueHandler;
 
-  MFVec3f _value_changed;
+  SharedField<MFVec3f> _value_changed;
 };
 
 } // namespace x3d::nodes

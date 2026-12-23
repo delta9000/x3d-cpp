@@ -16,6 +16,7 @@ using x3d::core::SFFloat;
 using x3d::core::SFInt32;
 using x3d::core::SFNode;
 using x3d::core::SFVec3d;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -66,7 +67,7 @@ public:
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
-  const MFString &getChild1Url() const { return _child1Url; }
+  const MFString &getChild1Url() const { return _child1Url.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -76,10 +77,16 @@ public:
   void setChild1UrlUnchecked(const MFString &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareChild1Url(const GeoLOD &source) { _child1Url = source._child1Url; }
+
+  /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
-  const MFString &getChild2Url() const { return _child2Url; }
+  const MFString &getChild2Url() const { return _child2Url.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -89,10 +96,16 @@ public:
   void setChild2UrlUnchecked(const MFString &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareChild2Url(const GeoLOD &source) { _child2Url = source._child2Url; }
+
+  /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
-  const MFString &getChild3Url() const { return _child3Url; }
+  const MFString &getChild3Url() const { return _child3Url.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -102,10 +115,16 @@ public:
   void setChild3UrlUnchecked(const MFString &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareChild3Url(const GeoLOD &source) { _child3Url = source._child3Url; }
+
+  /**
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details quadtree geometry loaded when viewer is within range.
    */
-  const MFString &getChild4Url() const { return _child4Url; }
+  const MFString &getChild4Url() const { return _child4Url.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -113,6 +132,12 @@ public:
    */
 
   void setChild4UrlUnchecked(const MFString &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareChild4Url(const GeoLOD &source) { _child4Url = source._child4Url; }
 
   /**
    * MFNode; access: outputOnly. Borrows the stored value.
@@ -157,7 +182,7 @@ public:
    * @details Identifies spatial reference frame: Geodetic (GD), Geocentric
    * (GC), Universal Transverse Mercator (UTM).
    */
-  const MFString &getGeoSystem() const { return _geoSystem; }
+  const MFString &getGeoSystem() const { return _geoSystem.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -165,6 +190,12 @@ public:
    */
 
   void setGeoSystemUnchecked(const MFString &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGeoSystem(const GeoLOD &source) { _geoSystem = source._geoSystem; }
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -220,7 +251,7 @@ public:
    * MFString; access: initializeOnly. Borrows the stored value.
    * @details url for scene providing geometry for the root tile.
    */
-  const MFString &getRootUrl() const { return _rootUrl; }
+  const MFString &getRootUrl() const { return _rootUrl.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -228,6 +259,12 @@ public:
    */
 
   void setRootUrlUnchecked(const MFString &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareRootUrl(const GeoLOD &source) { _rootUrl = source._rootUrl; }
 
   std::string nodeTypeName() const override;
 
@@ -263,19 +300,19 @@ protected:
 private:
   SFVec3d _center;
 
-  MFString _child1Url;
+  SharedField<MFString> _child1Url;
 
-  MFString _child2Url;
+  SharedField<MFString> _child2Url;
 
-  MFString _child3Url;
+  SharedField<MFString> _child3Url;
 
-  MFString _child4Url;
+  SharedField<MFString> _child4Url;
 
   MFNode _children;
 
   SFNode _geoOrigin;
 
-  MFString _geoSystem;
+  SharedField<MFString> _geoSystem;
 
   SFInt32 _level_changed;
 
@@ -283,7 +320,7 @@ private:
 
   MFNode _rootNode;
 
-  MFString _rootUrl;
+  SharedField<MFString> _rootUrl;
 };
 
 } // namespace x3d::nodes

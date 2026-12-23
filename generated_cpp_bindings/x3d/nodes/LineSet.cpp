@@ -432,7 +432,7 @@ static void cloneFields(const LineSet &src, LineSet &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setNormal(remap(src.getNormal()));
-  dst.setVertexCountUnchecked(src.getVertexCount());
+  dst.shareVertexCount(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

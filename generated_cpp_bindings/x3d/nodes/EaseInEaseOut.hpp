@@ -11,6 +11,7 @@ using x3d::core::MFFloat;
 using x3d::core::MFVec2f;
 using x3d::core::NodeVisitor;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -39,7 +40,7 @@ public:
    * @details Array of paired values for easeOut fraction and easeIn fraction
    * within each key interval.
    */
-  const MFVec2f &getEaseInEaseOut() const { return _easeInEaseOut; }
+  const MFVec2f &getEaseInEaseOut() const { return _easeInEaseOut.get(); }
 
   /**
    * Access: inputOutput.
@@ -51,12 +52,20 @@ public:
   void setEaseInEaseOut(MFVec2f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareEaseInEaseOut(const EaseInEaseOut &source) {
+    _easeInEaseOut = source._easeInEaseOut;
+  }
+
+  /**
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details Definition values for linear-interpolation function input
    * intervals, listed in non-decreasing order and corresponding to
    * easeInEaseOut array.
    */
-  const MFFloat &getKey() const { return _key; }
+  const MFFloat &getKey() const { return _key.get(); }
 
   /**
    * Access: inputOutput.
@@ -67,6 +76,12 @@ public:
   void setKey(const MFFloat &value);
 
   void setKey(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKey(const EaseInEaseOut &source) { _key = source._key; }
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -122,9 +137,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _easeInEaseOut;
+  SharedField<MFVec2f> _easeInEaseOut;
 
-  MFFloat _key;
+  SharedField<MFFloat> _key;
 
   SFFloat _modifiedFraction_changed;
 

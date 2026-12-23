@@ -15,6 +15,7 @@ using x3d::core::SFFloat;
 using x3d::core::SFInt32;
 using x3d::core::SFNode;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -68,7 +69,7 @@ public:
    * @details knot vector, where size = number of control points + order of
    * curve.
    */
-  const MFDouble &getKnot() const { return _knot; }
+  const MFDouble &getKnot() const { return _knot.get(); }
 
   /**
    * Access: inputOutput.
@@ -78,6 +79,14 @@ public:
   void setKnot(const MFDouble &value);
 
   void setKnot(MFDouble &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKnot(const NurbsPositionInterpolator &source) {
+    _knot = source._knot;
+  }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -131,7 +140,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to
    * knots.
    */
-  const MFDouble &getWeight() const { return _weight; }
+  const MFDouble &getWeight() const { return _weight.get(); }
 
   /**
    * Access: inputOutput.
@@ -141,6 +150,14 @@ public:
   void setWeight(const MFDouble &value);
 
   void setWeight(MFDouble &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareWeight(const NurbsPositionInterpolator &source) {
+    _weight = source._weight;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -178,7 +195,7 @@ private:
 
   SFNode _controlPoint;
 
-  MFDouble _knot;
+  SharedField<MFDouble> _knot;
 
   SFInt32 _order;
 
@@ -189,7 +206,7 @@ private:
 
   SFVec3f _value_changed;
 
-  MFDouble _weight;
+  SharedField<MFDouble> _weight;
 };
 
 } // namespace x3d::nodes

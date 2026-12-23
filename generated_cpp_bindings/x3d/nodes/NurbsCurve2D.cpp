@@ -403,14 +403,13 @@ std::shared_ptr<X3DNode> createNurbsCurve2D() {
 static void cloneFields(const NurbsCurve2D &src, NurbsCurve2D &dst,
                         Remap &remap) {
   dst.setClosedUnchecked(src.getClosed());
-  dst.X3DNurbsControlCurveNode::setControlPoint(
-      src.X3DNurbsControlCurveNode::getControlPoint());
+  dst.X3DNurbsControlCurveNode::shareControlPoint(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.setKnotUnchecked(src.getKnot());
+  dst.shareKnot(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setOrderUnchecked(src.getOrder());
   dst.setTessellation(src.getTessellation());
-  dst.setWeightUnchecked(src.getWeight());
+  dst.shareWeight(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

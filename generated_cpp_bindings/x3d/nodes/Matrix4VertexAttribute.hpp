@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFMatrix4f;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details value specifies an arbitrary collection of matrix values that will
    * be passed to the shader as per-vertex information.
    */
-  const MFMatrix4f &getValue() const { return _value; }
+  const MFMatrix4f &getValue() const { return _value.get(); }
 
   /**
    * Access: inputOutput.
@@ -46,6 +47,14 @@ public:
   void setValue(const MFMatrix4f &value);
 
   void setValue(MFMatrix4f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareValue(const Matrix4VertexAttribute &source) {
+    _value = source._value;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -67,7 +76,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFMatrix4f _value;
+  SharedField<MFMatrix4f> _value;
 };
 
 } // namespace x3d::nodes

@@ -100,6 +100,30 @@ class FieldDescriptor:
         return self.emitter_name
 
     @property
+    def shares_storage(self) -> bool:
+        """Copies of a node share this field's value until one of them writes it.
+
+        These values can be large. Node lists are not data: every copy needs
+        its own child nodes.
+        """
+        t = self.x3d_type
+        return self.has_member and t is not None and (
+            t is X3DType.SFImage or (t.value.startswith("MF") and t is not X3DType.MFNode))
+
+    @property
+    def member_type(self) -> str:
+        return f"SharedField<{self.cpp_type}>" if self.shares_storage else self.cpp_type
+
+    @property
+    def share_name(self) -> str:
+        return f"share{self.name_pascal}"
+
+    @property
+    def share_call(self) -> str:
+        """The sharing copy ``cloneFields`` calls, base-qualified if needed."""
+        return f"{self.inherited_from}::{self.share_name}" if self.inherited_from else self.share_name
+
+    @property
     def setter_unchecked_name(self) -> str:
         """Non-validating writer for a constrained field: set<Name>Unchecked().
 

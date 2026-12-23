@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec3d;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -35,7 +36,7 @@ public:
    * MFVec3d; access: inputOutput. Borrows the stored value.
    * @details point contains a set of 3D coordinate (triplet) point values.
    */
-  const MFVec3d &getPoint() const { return _point; }
+  const MFVec3d &getPoint() const { return _point.get(); }
 
   /**
    * Access: inputOutput.
@@ -44,6 +45,12 @@ public:
   void setPoint(const MFVec3d &value);
 
   void setPoint(MFVec3d &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePoint(const CoordinateDouble &source) { _point = source._point; }
 
   std::string nodeTypeName() const override;
 
@@ -65,7 +72,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3d _point;
+  SharedField<MFVec3d> _point;
 };
 
 } // namespace x3d::nodes

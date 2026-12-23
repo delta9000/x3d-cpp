@@ -11,6 +11,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFInt32;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -39,7 +40,7 @@ public:
    * MFInt32; access: initializeOnly. Borrows the stored value.
    * @details index list specifies triangles by connecting Coordinate vertices.
    */
-  const MFInt32 &getIndex() const { return _index; }
+  const MFInt32 &getIndex() const { return _index.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -47,6 +48,12 @@ public:
    */
 
   void setIndexUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareIndex(const IndexedTriangleSet &source) { _index = source._index; }
 
   /**
    * MFInt32; access: inputOnly.
@@ -93,7 +100,7 @@ protected:
                                std::vector<RangeDiagnostic> &out);
 
 private:
-  MFInt32 _index;
+  SharedField<MFInt32> _index;
 
   /**
    * Empty callbacks leave input events unhandled.

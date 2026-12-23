@@ -138,11 +138,11 @@ TEST_CASE("convex overlap: non-finite volumes do not overlap") {
 
 TEST_CASE("intersect: a round shape is hit whatever the length of the direction") {
   // A frame scaled by 1e7 makes the local direction 1e-7 long.
-  const auto t = [](const auto &hit, float length) {
-    if (!hit) return -1.0f;
-    if constexpr (requires { hit->t; }) return hit->t * length;
-    else return *hit * length;
+  struct Scaled {
+    float operator()(const std::optional<float> &hit, float length) const { return hit ? *hit * length : -1.0f; }
+    float operator()(const std::optional<SolidHit> &hit, float length) const { return hit ? hit->t * length : -1.0f; }
   };
+  const Scaled t;
   for (const float length : {1.0f, 1e-6f, 1e-7f, 1e-11f, 1e7f}) {
     CAPTURE(length);
     const Ray across{{0, 0, 10}, {0, 0, -length}}, down{{0.5f, 10, 0}, {0, -length, 0}};

@@ -592,12 +592,12 @@ static void cloneFields(const NurbsSurfaceInterpolator &src,
   dst.emitNormal_changed(src.getNormal_changed());
   dst.emitPosition_changed(src.getPosition_changed());
   dst.setUDimensionUnchecked(src.getUDimension());
-  dst.setUKnotUnchecked(src.getUKnot());
+  dst.shareUKnot(src);
   dst.setUOrderUnchecked(src.getUOrder());
   dst.setVDimensionUnchecked(src.getVDimension());
-  dst.setVKnotUnchecked(src.getVKnot());
+  dst.shareVKnot(src);
   dst.setVOrderUnchecked(src.getVOrder());
-  dst.setWeight(src.getWeight());
+  dst.shareWeight(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

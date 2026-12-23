@@ -14,6 +14,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -97,7 +98,7 @@ public:
    * are applied to polygons (or vertices), interspersed by -1 if
    * colorlPerVertex=true.
    */
-  const MFInt32 &getColorIndex() const { return _colorIndex; }
+  const MFInt32 &getColorIndex() const { return _colorIndex.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -105,6 +106,14 @@ public:
    */
 
   void setColorIndexUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareColorIndex(const IndexedLineSet &source) {
+    _colorIndex = source._colorIndex;
+  }
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -148,7 +157,7 @@ public:
    * @details coordIndex indices provide the order in which coordinates are
    * applied to construct each polygon face.
    */
-  const MFInt32 &getCoordIndex() const { return _coordIndex; }
+  const MFInt32 &getCoordIndex() const { return _coordIndex.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -156,6 +165,14 @@ public:
    */
 
   void setCoordIndexUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareCoordIndex(const IndexedLineSet &source) {
+    _coordIndex = source._coordIndex;
+  }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -273,13 +290,13 @@ private:
 
   SFNode _color;
 
-  MFInt32 _colorIndex;
+  SharedField<MFInt32> _colorIndex;
 
   SFBool _colorPerVertex;
 
   SFNode _coord;
 
-  MFInt32 _coordIndex;
+  SharedField<MFInt32> _coordIndex;
 
   SFNode _fogCoord;
 

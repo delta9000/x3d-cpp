@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec2f;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -35,7 +36,7 @@ public:
    * MFVec2f; access: initializeOnly. Borrows the stored value.
    * @details Coordinates of vertices connected into contiguous Polyline2D.
    */
-  const MFVec2f &getLineSegments() const { return _lineSegments; }
+  const MFVec2f &getLineSegments() const { return _lineSegments.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -43,6 +44,14 @@ public:
    */
 
   void setLineSegmentsUnchecked(const MFVec2f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareLineSegments(const Polyline2D &source) {
+    _lineSegments = source._lineSegments;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -64,7 +73,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _lineSegments;
+  SharedField<MFVec2f> _lineSegments;
 };
 
 } // namespace x3d::nodes

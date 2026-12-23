@@ -15,6 +15,7 @@ using x3d::core::SFBool;
 using x3d::core::SFNode;
 using x3d::core::SFString;
 using x3d::core::SFTime;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -158,7 +159,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFString &getUrl() const { return _url; }
+  const MFString &getUrl() const { return _url.get(); }
 
   /**
    * Access: inputOutput.
@@ -167,6 +168,12 @@ public:
   void setUrl(const MFString &value);
 
   void setUrl(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareUrl(const X3DScriptNode &source) { _url = source._url; }
 
   std::string nodeTypeName() const override;
 
@@ -224,7 +231,7 @@ private:
 
   SFNode _metadata;
 
-  MFString _url;
+  SharedField<MFString> _url;
 };
 
 } // namespace x3d::nodes

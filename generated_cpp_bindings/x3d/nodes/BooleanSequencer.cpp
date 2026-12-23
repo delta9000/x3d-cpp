@@ -344,8 +344,8 @@ std::shared_ptr<X3DNode> createBooleanSequencer() {
 static void cloneFields(const BooleanSequencer &src, BooleanSequencer &dst,
                         Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.X3DSequencerNode::setKey(src.X3DSequencerNode::getKey());
-  dst.setKeyValue(src.getKeyValue());
+  dst.X3DSequencerNode::shareKey(src);
+  dst.shareKeyValue(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.emitValue_changed(src.getValue_changed());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

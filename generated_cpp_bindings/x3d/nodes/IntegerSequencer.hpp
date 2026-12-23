@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFInt32;
 using x3d::core::NodeVisitor;
 using x3d::core::SFInt32;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details Output values for linear sequencing, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFInt32 &getKeyValue() const { return _keyValue; }
+  const MFInt32 &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -46,6 +47,14 @@ public:
   void setKeyValue(const MFInt32 &value);
 
   void setKeyValue(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const IntegerSequencer &source) {
+    _keyValue = source._keyValue;
+  }
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -81,7 +90,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFInt32 _keyValue;
+  SharedField<MFInt32> _keyValue;
 
   SFInt32 _value_changed;
 };

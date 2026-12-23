@@ -10,6 +10,7 @@ using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -55,7 +56,7 @@ public:
    * @details Output values for nonlinear interpolation, each corresponding to
    * an input-fraction value in the key array.
    */
-  const MFFloat &getKeyValue() const { return _keyValue; }
+  const MFFloat &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -67,11 +68,19 @@ public:
   void setKeyValue(MFFloat &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const SplineScalarInterpolator &source) {
+    _keyValue = source._keyValue;
+  }
+
+  /**
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details Output values for nonlinear interpolation, each corresponding to
    * an input-fraction value in the key array.
    */
-  const MFFloat &getKeyVelocity() const { return _keyVelocity; }
+  const MFFloat &getKeyVelocity() const { return _keyVelocity.get(); }
 
   /**
    * Access: inputOutput.
@@ -81,6 +90,14 @@ public:
   void setKeyVelocity(const MFFloat &value);
 
   void setKeyVelocity(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyVelocity(const SplineScalarInterpolator &source) {
+    _keyVelocity = source._keyVelocity;
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -136,9 +153,9 @@ public:
 private:
   SFBool _closed;
 
-  MFFloat _keyValue;
+  SharedField<MFFloat> _keyValue;
 
-  MFFloat _keyVelocity;
+  SharedField<MFFloat> _keyVelocity;
 
   SFBool _normalizeVelocity;
 

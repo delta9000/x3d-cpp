@@ -419,12 +419,12 @@ std::shared_ptr<X3DNode> createCoordinateChaser() {
 static void cloneFields(const CoordinateChaser &src, CoordinateChaser &dst,
                         Remap &remap) {
   dst.X3DChaserNode::setDurationUnchecked(src.X3DChaserNode::getDuration());
-  dst.setInitialDestinationUnchecked(src.getInitialDestination());
-  dst.setInitialValueUnchecked(src.getInitialValue());
+  dst.shareInitialDestination(src);
+  dst.shareInitialValue(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DFollowerNode::emitIsActive(src.X3DFollowerNode::getIsActive());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.emitValue_changed(src.getValue_changed());
+  dst.shareValue_changed(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

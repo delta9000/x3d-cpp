@@ -11,6 +11,7 @@ using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
 using x3d::core::SFVec3d;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -62,7 +63,7 @@ public:
    * @details Identifies spatial reference frame: Geodetic (GD), Geocentric
    * (GC), Universal Transverse Mercator (UTM).
    */
-  const MFString &getGeoSystem() const { return _geoSystem; }
+  const MFString &getGeoSystem() const { return _geoSystem.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -70,6 +71,14 @@ public:
    */
 
   void setGeoSystemUnchecked(const MFString &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGeoSystem(const GeoOrigin &source) {
+    _geoSystem = source._geoSystem;
+  }
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -109,7 +118,7 @@ public:
 private:
   SFVec3d _geoCoords;
 
-  MFString _geoSystem;
+  SharedField<MFString> _geoSystem;
 
   SFBool _rotateYUp;
 };

@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFFloat &getKeyValue() const { return _keyValue; }
+  const MFFloat &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -46,6 +47,14 @@ public:
   void setKeyValue(const MFFloat &value);
 
   void setKeyValue(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const ScalarInterpolator &source) {
+    _keyValue = source._keyValue;
+  }
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -81,7 +90,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFFloat _keyValue;
+  SharedField<MFFloat> _keyValue;
 
   SFFloat _value_changed;
 };

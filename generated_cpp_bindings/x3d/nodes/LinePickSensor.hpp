@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details Output event containing surface normal vectors computed by the
    * picking intersection computations.
    */
-  const MFVec3f &getPickedNormal() const { return _pickedNormal; }
+  const MFVec3f &getPickedNormal() const { return _pickedNormal.get(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -46,12 +47,20 @@ public:
   void emitPickedNormal(const MFVec3f &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePickedNormal(const LinePickSensor &source) {
+    _pickedNormal = source._pickedNormal;
+  }
+
+  /**
    * MFVec3f; access: outputOnly. Borrows the stored value.
    * @details Output event containing 3D points on surface of underlying
    * pickingGeometry computed by the picking intersection computations, given in
    * the local coordinate system.
    */
-  const MFVec3f &getPickedPoint() const { return _pickedPoint; }
+  const MFVec3f &getPickedPoint() const { return _pickedPoint.get(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -62,12 +71,20 @@ public:
   void emitPickedPoint(const MFVec3f &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePickedPoint(const LinePickSensor &source) {
+    _pickedPoint = source._pickedPoint;
+  }
+
+  /**
    * MFVec3f; access: outputOnly. Borrows the stored value.
    * @details Output event containing 3D texture coordinates of surfaces
    * computed by the picking intersection computations.
    */
   const MFVec3f &getPickedTextureCoordinate() const {
-    return _pickedTextureCoordinate;
+    return _pickedTextureCoordinate.get();
   }
 
   /**
@@ -76,6 +93,14 @@ public:
    * computed by the picking intersection computations.
    */
   void emitPickedTextureCoordinate(const MFVec3f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePickedTextureCoordinate(const LinePickSensor &source) {
+    _pickedTextureCoordinate = source._pickedTextureCoordinate;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -97,11 +122,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3f _pickedNormal;
+  SharedField<MFVec3f> _pickedNormal;
 
-  MFVec3f _pickedPoint;
+  SharedField<MFVec3f> _pickedPoint;
 
-  MFVec3f _pickedTextureCoordinate;
+  SharedField<MFVec3f> _pickedTextureCoordinate;
 };
 
 } // namespace x3d::nodes

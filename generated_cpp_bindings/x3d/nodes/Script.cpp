@@ -446,7 +446,7 @@ static void cloneFields(const Script &src, Script &dst, Remap &remap) {
   dst.X3DScriptNode::setMetadata(remap(src.X3DScriptNode::getMetadata()));
   dst.setMustEvaluateUnchecked(src.getMustEvaluate());
   dst.setSourceCode(src.getSourceCode());
-  dst.X3DScriptNode::setUrl(src.X3DScriptNode::getUrl());
+  dst.X3DScriptNode::shareUrl(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

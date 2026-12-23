@@ -12,6 +12,7 @@ using x3d::core::MFVec2f;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFInt32;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -49,7 +50,7 @@ public:
    * uDimension by vDimension, and defines a mesh where the points do not have
    * uniform spacing.
    */
-  const MFVec2f &getControlPoint() const { return _controlPoint; }
+  const MFVec2f &getControlPoint() const { return _controlPoint.get(); }
 
   /**
    * Access: inputOutput.
@@ -60,6 +61,14 @@ public:
   void setControlPoint(const MFVec2f &value);
 
   void setControlPoint(MFVec2f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareControlPoint(const NurbsTextureCoordinate &source) {
+    _controlPoint = source._controlPoint;
+  }
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -79,7 +88,7 @@ public:
    * @details Knot vector, where size = number of control points + order of
    * curve.
    */
-  const MFDouble &getUKnot() const { return _uKnot; }
+  const MFDouble &getUKnot() const { return _uKnot.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -87,6 +96,14 @@ public:
    */
 
   void setUKnotUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareUKnot(const NurbsTextureCoordinate &source) {
+    _uKnot = source._uKnot;
+  }
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -119,7 +136,7 @@ public:
    * @details Knot vector, where size = number of control points + order of
    * curve.
    */
-  const MFDouble &getVKnot() const { return _vKnot; }
+  const MFDouble &getVKnot() const { return _vKnot.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -127,6 +144,14 @@ public:
    */
 
   void setVKnotUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareVKnot(const NurbsTextureCoordinate &source) {
+    _vKnot = source._vKnot;
+  }
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -146,7 +171,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to
    * knots.
    */
-  const MFDouble &getWeight() const { return _weight; }
+  const MFDouble &getWeight() const { return _weight.get(); }
 
   /**
    * Access: inputOutput.
@@ -163,6 +188,14 @@ public:
    */
 
   void setWeightUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareWeight(const NurbsTextureCoordinate &source) {
+    _weight = source._weight;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -234,21 +267,21 @@ protected:
 private:
   static void validateWeight(const MFDouble &value);
 
-  MFVec2f _controlPoint;
+  SharedField<MFVec2f> _controlPoint;
 
   SFInt32 _uDimension;
 
-  MFDouble _uKnot;
+  SharedField<MFDouble> _uKnot;
 
   SFInt32 _uOrder;
 
   SFInt32 _vDimension;
 
-  MFDouble _vKnot;
+  SharedField<MFDouble> _vKnot;
 
   SFInt32 _vOrder;
 
-  MFDouble _weight;
+  SharedField<MFDouble> _weight;
 };
 
 } // namespace x3d::nodes

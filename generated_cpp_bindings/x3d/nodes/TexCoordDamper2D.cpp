@@ -461,15 +461,15 @@ std::shared_ptr<X3DNode> createTexCoordDamper2D() {
 
 static void cloneFields(const TexCoordDamper2D &src, TexCoordDamper2D &dst,
                         Remap &remap) {
-  dst.setInitialDestinationUnchecked(src.getInitialDestination());
-  dst.setInitialValueUnchecked(src.getInitialValue());
+  dst.shareInitialDestination(src);
+  dst.shareInitialValue(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DFollowerNode::emitIsActive(src.X3DFollowerNode::getIsActive());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DDamperNode::setOrderUnchecked(src.X3DDamperNode::getOrder());
   dst.X3DDamperNode::setTauUnchecked(src.X3DDamperNode::getTau());
   dst.X3DDamperNode::setTolerance(src.X3DDamperNode::getTolerance());
-  dst.emitValue_changed(src.getValue_changed());
+  dst.shareValue_changed(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());
