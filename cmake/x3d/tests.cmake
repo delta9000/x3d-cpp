@@ -326,16 +326,13 @@ if(X3D_CPP_BUILD_TESTS)
         X3D_PARSE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data")
     add_test(NAME x3d_codec_roundtrip_audit COMMAND x3d_codec_roundtrip_audit)
 
-    # Script / shader author-field capture, one test per reader. Reader tests
-    # take their source-tree fixture dir as argv[1]; the end-to-end runtime test
-    # links the EcmaScript backend and is registered with it, below.
+    # Script / shader author-field capture, one test per reader. The
+    # end-to-end runtime test links the EcmaScript backend and is registered with it, below.
     #   A. XML capture
     add_executable(x3d_xml_script_field
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/xml_script_field_test.cpp")
     target_link_libraries(x3d_xml_script_field PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_xml_script_field
-        COMMAND x3d_xml_script_field
-                "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/data")
+    add_test(NAME x3d_xml_script_field COMMAND x3d_xml_script_field)
     #   A'. XML ComposedShader capture (author <field>s + ShaderPart source)
     add_executable(x3d_xml_composed_shader
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/xml_composed_shader_test.cpp")
@@ -345,16 +342,12 @@ if(X3D_CPP_BUILD_TESTS)
     add_executable(x3d_vrml_script_field
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/vrml_script_field_test.cpp")
     target_link_libraries(x3d_vrml_script_field PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_vrml_script_field
-        COMMAND x3d_vrml_script_field
-                "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data")
+    add_test(NAME x3d_vrml_script_field COMMAND x3d_vrml_script_field)
     #   C. JSON capture
     add_executable(x3d_json_script_field
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/json_script_field_test.cpp")
     target_link_libraries(x3d_json_script_field PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
-    add_test(NAME x3d_json_script_field
-        COMMAND x3d_json_script_field
-                "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data")
+    add_test(NAME x3d_json_script_field COMMAND x3d_json_script_field)
 
     # §37 contact reporting: ContactReporter translates resolved collisions into
     # CollisionSensor.contacts/intersections/isActive events. Ungated —

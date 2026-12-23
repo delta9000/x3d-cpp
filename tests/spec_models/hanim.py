@@ -3,11 +3,14 @@
 HAnimPose places one pose of two joints, nested or side by side, in a humanoid of
 three, and starts it by event, time or fraction; joint centres and translations,
 loa and two poses at once are not modelled. HAnimMotionChannels plays turned and
-moved joints beside an IGNORED one over part of the frames."""
+moved joints beside an IGNORED one over part of the frames. HAnimAttachment draws a
+triangle in an HAnimSegment and one in an HAnimSite inside it, under a humanoid, and
+changes both transforms and both child lists."""
 
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass, replace
 
 from . import x3dmath as xm
@@ -20,6 +23,7 @@ from .framework import (
     Prediction,
     Rule,
     Send,
+    act,
     encode,
     exact,
     one_of,
@@ -94,7 +98,7 @@ class HAnimRig(Model):
     parts = {"Root": "HAnimJoint", "Child": "HAnimJoint", "Segment": "HAnimSegment",
              "Face": "Shape", "Marker": "Shape", "Coord": "Coordinate",
              "First": "HAnimDisplacer", "Second": "HAnimDisplacer"}
-    covers = ("translation", "rotation", "scale", "skeleton", "Root.translation",
+    covers = ("translation", "rotation", "scale", "center", "skeleton", "Root.translation",
               "Child.rotation", "Child.center", "Segment.displacers", "First.weight",
               "First.coordIndex", "First.displacements")
     rules = {
@@ -594,4 +598,119 @@ class HAnimMotionChannels(Model):
         return p
 
 
-MODELS = [HAnimRig, HAnimMotion, HAnimPose, HAnimMotionChannels]
+TRANSFORM = {"translation": "SFVec3f", "rotation": "SFRotation", "center": "SFVec3f",
+             "scale": "SFVec3f", "scaleOrientation": "SFRotation"}
+
+
+def placed(point, fields):
+    """10.4.4: P' = T x C x R x SR x S x -SR x -C x P."""
+    turn, tilt = xm.quat(fields["rotation"]), xm.quat(fields["scaleOrientation"])
+    q = xm.rotate(xm.quat_conj(tilt), xm.sub(point, fields["center"]))
+    q = tuple(x * s for x, s in zip(q, fields["scale"]))
+    q = xm.rotate(turn, xm.rotate(tilt, q))
+    return xm.add(xm.add(q, fields["center"]), fields["translation"])
+
+
+class HAnimAttachment(Model):
+    """Shapes attached to a segment and to a site in it, moved, taken off and put back."""
+
+    node = "HAnimSite"
+    root = "HAnimHumanoid"
+    parts = {"Segment": "HAnimSegment", "Site": "HAnimSite", "Skin": "Shape", "Hat": "Shape"}
+    covers = (*TRANSFORM, *(f"Site.{f}" for f in TRANSFORM),
+              *(f"{part}.{f}" for part in ("Segment", "Site")
+                for f in ("children", "addChildren", "removeChildren")))
+    rules = {
+        "humanoid": Rule("26.3.2", "The humanoid's transform, scaleOrientation and centre included, "
+                                   "places the shapes of its segments."),
+        "site": Rule("26.3.6", "The site's transform places its children in the frame of its segment."),
+        "detached": Rule("10.2.1", "A child taken out by removeChildren, or left out of a new children "
+                                   "list, is no longer drawn."),
+        "attached": Rule("10.2.1", "A child put back by addChildren or children is drawn again."),
+    }
+    ticks = 16
+    feed_ticks = tuple(range(ticks))
+    clocks = [(8, 0), (8, 3)]
+    CORNERS = ((0.0, 0.0, 0.0), (2.0, 0.0, 0.5), (0.0, 1.0, -1.0))
+
+    @staticmethod
+    def draw(rng: random.Random, name: str):
+        def turn():
+            axis = rng.choice(((1, 0, 0), (0, 1, 0), (0, 0.6, 0.8), (0.6, 0, -0.8)))
+            return (*axis, rng.choice((-2.0, -0.5, 0.75, 1.5)))
+
+        if name == "scale":
+            return tuple(rng.choice((0.5, 1.0, 2.0)) for _ in range(3))
+        return turn() if TRANSFORM[name] == "SFRotation" else tuple(rng.randint(-4, 4) / 4 for _ in range(3))
+
+    def configure(self, rng: random.Random) -> None:
+        self.body = {f: self.draw(rng, f) for f in TRANSFORM}
+        self.site = {f: self.draw(rng, f) for f in TRANSFORM}
+        for k in range(1, self.ticks):
+            part = rng.choice(("Segment", "Site"))
+            child = "Skin" if part == "Segment" else "Hat"
+            pick = rng.random()
+            if pick < 0.5:
+                name = rng.choice(list(TRANSFORM))
+                sub = rng.choice(("", "Site."))
+                self.sends.append(Send(k, sub + name, TRANSFORM[name], self.draw(rng, name)))
+            elif pick < 0.8:
+                verb = rng.choice(("removeChildren", "removeChildren", "addChildren"))
+                self.sends.append(act(k, f"send {{name}}_{part}.{verb} {{name}}_{child}"))
+            elif pick < 0.9:
+                # The whole list of the segment: its site always, its shape perhaps.
+                shape = rng.choice((" {name}_Skin", ""))
+                self.sends.append(act(k, "send {name}_Segment.children {name}_Site" + shape))
+
+    def xml(self, name: str) -> str:
+        def shape(part):
+            return (f'<Shape DEF="{name}_{part}"><TriangleSet solid="false"><Coordinate '
+                    f'point="{encode("MFVec3f", self.CORNERS)}"/></TriangleSet></Shape>')
+
+        def attrs(fields):
+            return attributes((f, TRANSFORM[f], v) for f, v in fields.items())
+
+        return (f'<HAnimHumanoid DEF="{name}" name="Wearer" {attrs(self.body)}>'
+                '<HAnimJoint name="humanoid_root" containerField="skeleton">'
+                f'<HAnimSegment DEF="{name}_Segment" name="sacrum">'
+                f'<HAnimSite DEF="{name}_Site" name="sacrum_pt" {attrs(self.site)}>{shape("Hat")}</HAnimSite>'
+                f'{shape("Skin")}</HAnimSegment></HAnimJoint></HAnimHumanoid>')
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        body, site = dict(self.body), dict(self.site)
+        shown = {"Skin": True, "Hat": True}
+        edited: set[str] = set()
+        by_tick = {s.tick: s for s in sends}
+        for tick in range(self.clock.ticks):
+            s = by_tick.get(tick)
+            if s is not None and s.field == "send":
+                verb, _, children = s.value.partition(".")[2].partition(" ")
+                part = "Hat" if "_Site." in s.value else "Skin"
+                shown[part] = verb == "addChildren" or (verb == "children" and "_Skin" in children)
+                edited.add(part)
+            elif s is not None:
+                fields = site if s.field.startswith("Site.") else body
+                fields[s.field.rpartition(".")[2]] = s.value
+            p.frames[tick] = []
+            for part in shown:
+                if not shown[part]:
+                    p.frames[tick].append(FrameCheck(part, "detached", "not drawn", lambda item: not item))
+                    continue
+
+                def world(q, hat=part == "Hat"):
+                    return placed(placed(q, site) if hat else q, body)
+
+                corners = [world(q) for q in self.CORNERS]
+                rule = "site" if part == "Hat" else "humanoid"
+                if part in edited:
+                    p.frames[tick].append(FrameCheck(part, "attached", "drawn", bool))
+                p.frames[tick] += [
+                    feed_vector(part, "origin", world(ZERO), rule),
+                    feed_vector(part, "worldMin", tuple(map(min, zip(*corners))), rule),
+                    feed_vector(part, "worldMax", tuple(map(max, zip(*corners))), rule),
+                ]
+        return p
+
+
+MODELS = [HAnimRig, HAnimMotion, HAnimPose, HAnimMotionChannels, HAnimAttachment]

@@ -1,7 +1,7 @@
 """The X3D type model: a single enum of every X3D field type plus a registry
 mapping each enum member to its C++ type.
 
-This is the spine of the IR refactor: every per-field decision (default literal,
+Every per-field decision (default literal,
 constraint emission, move-overload eligibility, ...) keys on :class:`X3DType`
 rather than on scattered raw type-name string comparisons.
 

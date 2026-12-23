@@ -192,8 +192,8 @@ int main() {
 
   // 13. usd_preview_surface.frag alpha wire contract (MASK==1, BLEND==2)
   // The portable shader reads the raw enum int(alphaMode) as its uAlphaMode, so
-  // the canonical mapping (Opaque=0, Mask=1, Blend=2) must land on it. Guards the
-  // historical transposition where the shader discarded on == 2 (old "Mask").
+  // the canonical mapping (Opaque=0, Mask=1, Blend=2) must land on it:
+  // the shader discards on == 1, not on == 2.
   {
     std::ifstream in(std::string(X3D_IMPORT_SHADER_DIR) +
                          "/usd_preview_surface.frag",
