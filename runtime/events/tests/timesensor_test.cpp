@@ -496,3 +496,40 @@ TEST_CASE("continuous clock samples pass each output through the input filters i
   CHECK(r.ts->getTime() == 0.0);
   CHECK(r.ts->getFraction_changed() == 0.25f);
 }
+
+// Past cycles must not scale the new phase origin: at an epoch clock they would
+// put it so far back that a double no longer resolves a frame.
+TEST_CASE("timesensor: a longer cycleInterval after many cycles keeps its resolution") {
+  Rig r;
+  const double t0 = 1.7e9;
+  r.ts->setCycleInterval(1e-6);
+  r.ts->setStartTime(0.0);
+  r.ts->setLoop(true);
+  r.ctx.tick(t0);
+  r.ts->setCycleInterval(1000.0);
+  for (int i = 1; i <= 5; ++i) {
+    r.ctx.tick(t0 + i);
+    CHECK(std::fabs(r.ts->getFraction_changed() - i / 1000.0) < 2e-6);
+  }
+  CHECK(std::fabs(r.ts->getCycleTime() - t0) < 0.01);
+  // The next boundary and the end of the run follow the new interval.
+  r.ctx.tick(t0 + 1001.0);
+  CHECK(std::fabs(r.ts->getCycleTime() - (t0 + 1000.0)) < 0.01);
+  r.ts->setLoop(false);
+  r.ctx.tick(t0 + 1999.0);
+  CHECK(active(r.ts));
+  r.ctx.tick(t0 + 2000.5);
+  CHECK_FALSE(active(r.ts));
+}
+
+TEST_CASE("timesensor: a denormal cycleInterval still sends a finite fraction") {
+  Rig r;
+  r.ts->setCycleInterval(1e-310);
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  r.ctx.tick(1.0);
+  CHECK(r.ts->getFraction_changed() == 1.0f);
+  r.ts->setCycleInterval(4.0);
+  r.ctx.tick(2.0);
+  CHECK(r.ts->getFraction_changed() == 0.25f);
+}
