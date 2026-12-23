@@ -7,7 +7,7 @@ Skipping is legitimate only when the caller explicitly asked for it (--no-test).
 import subprocess
 import sys
 
-from x3d_cpp_gen.cli import compile_and_run_test
+from x3d_cpp_gen.smoke_test import compile_and_run_test
 
 
 def test_missing_compiler_fails_closed(tmp_path):
@@ -15,7 +15,8 @@ def test_missing_compiler_fails_closed(tmp_path):
     (tmp_path / "x3d" / "nodes").mkdir(parents=True)
     (tmp_path / "x3d" / "nodes" / "test.cpp").write_text("int main() { return 0; }\n")
     ok = compile_and_run_test(
-        str(tmp_path), compiler="definitely-not-a-real-compiler-xyz",
+        str(tmp_path),
+        compiler="definitely-not-a-real-compiler-xyz",
     )
     assert ok is False, "a missing compiler must fail closed"
 
@@ -23,14 +24,18 @@ def test_missing_compiler_fails_closed(tmp_path):
 def test_missing_generated_main_fails_closed(tmp_path):
     """A missing test.cpp is a codegen regression -- never report success."""
     (tmp_path / "x3d" / "nodes").mkdir(parents=True)
-    ok = compile_and_run_test(str(tmp_path), compiler="g++")
+    ok = compile_and_run_test(
+        str(tmp_path), compiler="g++",
+    )
     assert ok is False, "a dropped smoke-test main must fail closed"
 
 
 def test_empty_compiler_fails_closed(tmp_path):
     (tmp_path / "x3d" / "nodes").mkdir(parents=True)
     (tmp_path / "x3d" / "nodes" / "test.cpp").write_text("int main() { return 0; }\n")
-    ok = compile_and_run_test(str(tmp_path), compiler="")
+    ok = compile_and_run_test(
+        str(tmp_path), compiler="",
+    )
     assert ok is False, "--compiler '' must fail closed; use --no-test to skip"
 
 

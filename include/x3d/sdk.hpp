@@ -1,19 +1,25 @@
-// Include this header and link x3d_cpp::sdk for the headless SDK surface.
-// Simulation and extraction perform no resource I/O; embedders supply callbacks.
-// Optional source-tree backends provide file/HTTP/FTP, stb fonts, and pl_mpeg;
-// the AudioBackend seam has a dependency-free BuiltinDspBackend implementation.
-// parseFile() and the default Inline/EXTERNPROTO resolvers can read local files.
-// Inject both parse resolvers for a fully host-controlled resource boundary.
-// See docs/wiki/reference/seam-matrix.md for interface stability.
+// The whole headless SDK in one header. Link x3d_cpp::sdk.
 //
-// Usage (RuntimeSession, see x3d/session.hpp; the low-level path is in
-// docs/wiki/how-to/use-the-low-level-api.md):
 //   #include "x3d/sdk.hpp"
 //   namespace sdk = x3d::sdk;
 //   auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3dv"));
-//   sdk::RenderDelta f0 = session->fullSnapshot();    // upload f0.added
-//   // each frame, with `now` = seconds since start (any monotonic clock):
-//   while (running) { session->tick(now); auto d = session->delta(); /* apply d */ }
+//   sdk::RenderDelta first = session->fullSnapshot();  // upload first.added
+//   while (running) {
+//     session->tick(now);                              // seconds, any monotonic clock
+//     sdk::RenderDelta changes = session->delta();     // apply to the renderer
+//   }
+//
+// To compile less, include one of the smaller headers: x3d/document.hpp (load,
+// validate, write), x3d/extract.hpp (run and extract), x3d/session.hpp
+// (RuntimeSession) or x3d/import.hpp (glTF and other model files).
+//
+// Ticking and extraction do no I/O of their own: the host supplies callbacks.
+// Loading does: parseFile() and the default Inline and EXTERNPROTO resolvers
+// read local files, so pass your own resolvers to control every read.
+//
+// Reference: docs/wiki/reference/runtime-session.md and
+// docs/wiki/reference/subsystems/sdk-facade.md. Interface stability:
+// docs/wiki/reference/seam-matrix.md.
 #ifndef X3D_SDK_HPP
 #define X3D_SDK_HPP
 

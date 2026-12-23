@@ -134,7 +134,8 @@ PY
 # Compile the test Script against the installed jar and run it with both tools.
 check_java() {
   local jar="$moved/share/x3d_cpp/x3drc-script-host.jar" classes="$work_dir/java-classes"
-  javac --release 17 -cp "$jar" -d "$classes" "$repo_root/adapters/x3drc/tests/java/scene/Bump.java"
+  javac --release 17 -cp "$jar" -d "$classes" "$repo_root/adapters/x3drc/tests/java/scene/Bump.java" \
+    "$repo_root/examples/java_script/BoxTower.java"
   X3D_CLI="$moved/bin/x3d" X3DRC_SERVE="$moved/bin/x3drc-serve" X3DRC_SCENE_CLASSES="$classes" \
     PYTHONPATH="$repo_root/adapters/x3drc/python" \
     python3 -m unittest discover -s "$repo_root/adapters/x3drc/tests/java_hosts"

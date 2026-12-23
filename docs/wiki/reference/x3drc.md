@@ -1,6 +1,6 @@
 ---
 title: X3DRC 0.1 wire protocol
-summary: Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits.
+summary: "Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
 updated: 2026-12-23
 related:

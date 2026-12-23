@@ -2,8 +2,8 @@
 
 Six-face cube panoramas for exercising the X3D `Background` skybox path in the
 headless CPU rasterizer (see [Headless CPU rasterizer](../../../../docs/wiki/reference/examples/cpu-raster.md)).
-Faces are **PNG**, decoded via the rasterizer's opt-in stb decode seam
-(`-DX3D_CPP_BUILD_STB=ON`).
+Faces are **PNG**, decoded by the SDK's stb texture backend, which the
+rasterizer build includes.
 
 ## suburban_garden/
 

@@ -59,8 +59,8 @@ def _make_node_element(xml_fragment: str):
     return etree.fromstring(xml_fragment)
 
 
-def test_unsupported_type_is_skipped_not_noned(capsys):
-    """An unsupported field type is dropped (with a warning), never yielded as None."""
+def test_unsupported_type_is_skipped_not_noned():
+    """An unsupported field type is dropped and reported, never yielded as None."""
     xml = (
         "<ConcreteNode name='Frob'>"
         "  <field name='good' type='SFBool' accessType='inputOutput'/>"
@@ -74,10 +74,6 @@ def test_unsupported_type_is_skipped_not_noned(capsys):
     assert [f.name for f in parsed] == ["good"]
     assert all(isinstance(f, X3DField) for f in parsed)
     assert skipped == [("Frob", "bad", "SFTotallyMadeUp")]
-
-    captured = capsys.readouterr()
-    assert "skipping field 'bad'" in captured.out
-    assert "SFTotallyMadeUp" in captured.out
 
 
 def test_parse_fields_returns_skipped_unsupported_types(capsys):

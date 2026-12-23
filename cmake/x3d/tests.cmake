@@ -573,6 +573,11 @@ if(X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/tests/sdk_node_inspection_test.cpp")
     target_link_libraries(x3d_sdk_node_inspection PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_sdk_node_inspection COMMAND x3d_sdk_node_inspection)
+    # The examples that docs/wiki/reference pages include.
+    add_executable(x3d_sdk_reference_examples
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/tests/sdk_reference_examples_test.cpp")
+    target_link_libraries(x3d_sdk_reference_examples PRIVATE x3d_cpp::sdk)
+    add_test(NAME x3d_sdk_reference_examples COMMAND x3d_sdk_reference_examples)
     add_executable(x3d_authoring_link_contract
         "${CMAKE_CURRENT_SOURCE_DIR}/examples/embed_minimal/authoring.cpp")
     target_link_libraries(x3d_authoring_link_contract PRIVATE

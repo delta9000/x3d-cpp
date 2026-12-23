@@ -51,7 +51,7 @@ def test_format_stops_cleanly_when_clang_format_is_missing(monkeypatch, capsys):
     result = CppHeaderBackend._format(["out/A.hpp"], "clang-format")
 
     assert result is None
-    assert "skipping formatting" in capsys.readouterr().out
+    assert "skipping formatting" in capsys.readouterr().err
 
 
 def test_format_skips_when_formatter_is_disabled(monkeypatch):

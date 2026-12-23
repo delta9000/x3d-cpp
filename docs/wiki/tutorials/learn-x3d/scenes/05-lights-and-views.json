@@ -2,6 +2,7 @@
   "title": "5 · Lights, viewpoints and the sky",
   "scene": "05-lights-and-views.x3d",
   "solution": "05-lights-and-views.solution.x3d",
+  "next": { "title": "6 · Animation with ROUTEs", "page": "../06-animation/" },
   "exercises": [
     { "task": "Turn off the headlight, the light that follows the camera.",
       "hint": "It is a field of `NavigationInfo`: `headlight=\"false\"`. The scene goes dim; only `Sun` lights it.",
@@ -10,7 +11,7 @@
       "hint": "`<PointLight DEF=\"Lamp\" location=\"0 3 2\" color=\"1 0.8 0.5\"/>`. A point light shines in every direction from its location.",
       "check": { "def": "Lamp", "field": "location", "equals": [0, 3, 2] } },
     { "task": "Add a second Viewpoint, `DEF=\"Top\"`, 12 metres up at `0 12 0`, looking straight down.",
-      "hint": "Looking down is a turn of −90° about X: `orientation=\"1 0 0 -1.5708\"`. Press Page Down in the view to switch viewpoints.",
+      "hint": "Looking down is a turn of −90° about X: `orientation=\"1 0 0 -1.5708\"`. Then pick Top in the viewpoint menu, or press Page Down in the view.",
       "check": { "all": [{ "def": "Top", "field": "position", "equals": [0, 12, 0] },
                          { "def": "Top", "field": "orientation", "equals": [1, 0, 0, -1.5708] }] } },
     { "task": "Make the sky blue: set `Sky`'s `skyColor` to `0.3 0.5 0.9`.",

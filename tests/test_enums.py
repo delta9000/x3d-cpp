@@ -9,7 +9,7 @@ from lxml import etree
 from x3d_cpp_gen.model.enums import attach_legacy_tokens, parse_enum_defs, _sanitize_enum_member
 from x3d_cpp_gen.emit.descriptors import build_descriptor
 from x3d_cpp_gen.emit.defaults import enum_default_expr
-from x3d_cpp_gen.generator import gen_enums_header
+from x3d_cpp_gen.emit.enums import gen_enums_header
 
 
 def _root(xml: str):

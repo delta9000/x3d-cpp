@@ -3,7 +3,7 @@
 <X3D profile="Interchange" version="4.0" xmlns:xsd="http://www.w3.org/2001/XMLSchema-instance">
   <head>
     <meta name="title" content="triangle.x3d"/>
-    <meta name="description" content="One IndexedFaceSet, one Viewpoint, a visible Background."/>
+    <meta name="description" content="The smallest scene for the PoC renderer. One IndexedFaceSet, one Viewpoint, a visible Background."/>
   </head>
   <Scene>
     <!-- Pulled back on +Z looking down -Z (X3D default view direction). -->
