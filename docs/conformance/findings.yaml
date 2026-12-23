@@ -4502,6 +4502,14 @@
     createX3DFromURL are read as a world is, with the problems logged. Model
     ScriptScenes, browser_services_test.cpp.
 
+- id: SCRIPT-PAGE-ENGINE-FIELD-EXCEPTIONS
+  nodes: [Script]
+  clause: "29.2.10; ISO/IEC 19777-1 6.4"
+  severity: minor
+  status: fixed
+  summary: "On the browser's own engine, a write to an unknown or read-only field of a node threw a TypeError instead of InvalidFieldException."
+  note: "Tests: the shared script-engine cases, on QuickJS, Duktape and the Node host."
+
 - id: SCRIPT-EXTERNAL-HOST-SILENT-STOP
   nodes: [Script]
   clause: "29.2.7"

@@ -138,7 +138,7 @@ neither read nor forge ([ADR-0048](../explanation/decisions/0048-script-node-han
 |---|---|
 | `node.field` | Reads the field; the value carries the field-type methods. An unknown name reads as `undefined` |
 | `node.field = v`, `node.set_field = v` | Writes the field. On the Script itself: posts an event. On another node: requires `directOutput`; sent as an input event when the function returns, carrying the last value written to that field, so the node's handlers and the ROUTEs from the field fire. A read before then gives the previous value ([ADR-0107](../explanation/decisions/0107-directoutput-writes-are-input-events.md)) |
-| Write to an unknown, `outputOnly` or `initializeOnly` field | Throws `TypeError` |
+| Write to an unknown, `outputOnly` or `initializeOnly` field | Throws `InvalidFieldException` |
 | Write without `directOutput` to another node | Throws |
 | Assign a handle to an SFNode or MFNode field | The field shares ownership of the node, as with DEF/USE |
 | `a == b`, `a === b`, `indexOf` | Two references to one node are equal |
