@@ -7,6 +7,8 @@
 #include "MovieDecoder.hpp"  // x3d::runtime::extract::MovieDecoder
 #include "AudioDecoder.hpp" // x3d::runtime::AudioDecoder
 
+#include <cstddef>
+
 namespace x3d::runtime::io::plmpeg {
 
 /// Returns a MovieDecoder that decodes MPEG-1 video via pl_mpeg.
@@ -21,8 +23,10 @@ x3d::runtime::extract::MovieDecoder
 makePlMpegMovieDecoder(x3d::runtime::extract::AssetResolver resolver);
 
 /// Decode the first MPEG-1 program-stream MP2 audio track to mono PCM.
-/// Raw elementary video and files without audio return an unsuccessful result.
-x3d::runtime::AudioDecoder makePlMpegMovieAudioDecoder();
+/// Raw elementary video, files without audio and tracks of more than
+/// `maxSamples` mono samples return an unsuccessful result.
+x3d::runtime::AudioDecoder
+makePlMpegMovieAudioDecoder(std::size_t maxSamples = x3d::runtime::kMaxDecodedAudioSamples);
 
 } // namespace x3d::runtime::io::plmpeg
 

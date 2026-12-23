@@ -115,8 +115,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `CollisionCollection.minBounceSpeed` acts on the engine's contacts.
 - Particles no longer escape BoundedPhysicsModel and VolumeEmitter boundaries,
   and a ParticleSystem stays full at low frame rates and after a pause.
+- A moving classic `Sound` shifts in pitch when the active `ListenerPointSource`
+  has `dopplerEnabled`. Only `SpatialSound` did before.
+- `x3d validate` reports a `Contour2D` whose segments do not join or close, which
+  rendering ignores, and a `CADFace` whose LOD or Transform holds a node other
+  than the shapes §32.4.2 allows.
+- The browser viewer opens `world.x3d#Name` at the viewpoint with that DEF.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
+- `Tileset::tick` called from one of the tileset's own resolvers throws
+  `std::logic_error`. The nested tick freed the tile being fetched. The C ABI
+  already refused it.
+- The MP2 decoder for movie sound (`makePlMpegMovieAudioDecoder`) refuses a
+  track of more than 1 GiB of PCM. It had no limit.
+- USD import opens the model's path as written. Shell variables in it were
+  expanded, and a path over 2048 bytes was cut short.
+- `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
+  `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
