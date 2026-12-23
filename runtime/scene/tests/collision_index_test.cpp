@@ -8,6 +8,7 @@
 #include "TransformSystem.hpp"
 #include "X3DScene.hpp"
 #include "scene_test_helpers.hpp"
+#include "x3d/nodes/LOD.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
@@ -97,6 +98,8 @@ struct World {
     } else if (type == "Switch") {
       setF(node, "whichChoice", std::any(int(random() % 3)));
       switches.push_back(node);
+    } else if (type == "LOD") {
+      setF(node, "range", std::any(std::vector<float>{2 + number(1), 6 + number(1)}));
     }
     if (type == "GeoLocation") {
       auto origin = createX3DNode("GeoOrigin");
@@ -184,10 +187,11 @@ struct World {
       for (const AvatarSweep *avatar : {static_cast<const AvatarSweep *>(nullptr), &std::as_const(sweep)}) {
         const float reach = avatar ? avatar->travel : i % 2 ? 100.0f : 3.0f;
         const auto layer = i % 4 ? std::optional<const X3DNode *>(nullptr) : std::nullopt;
+        const CollisionViewer viewer{vector(4)};
         std::vector<X3DNode *> groups, expected;
-        const auto a = picks.castCollidable(ray, reach, &groups, x3d::kMaxGraphWalkVisits, layer, avatar,
+        const auto a = picks.castCollidable(ray, reach, viewer, &groups, x3d::kMaxGraphWalkVisits, layer, avatar,
                                             &transforms, unsettled);
-        const auto b = reference.castCollidable(ray, reach, &expected, x3d::kMaxGraphWalkVisits, layer, avatar);
+        const auto b = reference.castCollidable(ray, reach, viewer, &expected, x3d::kMaxGraphWalkVisits, layer, avatar);
         REQUIRE(a.hit == b.hit);
         hits += a.hit;
         CHECK(a.node == b.node);
@@ -197,6 +201,9 @@ struct World {
         CHECK(a.distance == b.distance);
         CHECK(a.point == b.point);
         CHECK(a.normal == b.normal);
+        for (std::size_t n = 0; a.hit && n + 1 < a.path.size(); ++n)
+          if (const auto *lod = dynamic_cast<const LOD *>(a.path[n]))
+            coarse += lod->getChildren().front().get() != a.path[n + 1];
       }
     }
   }
@@ -213,13 +220,14 @@ struct World {
   DirtyTracker dirty;
   PickSystem picks, reference;
   int hits = 0;
+  int coarse = 0; // hits on an LOD level past the first
 };
 
 } // namespace
 
 // Returns how many rays hit something, so a caller can tell the worlds were not empty.
 static int compareThroughEdits(unsigned firstSeed, unsigned lastSeed) {
-  int hits = 0;
+  int hits = 0, coarse = 0;
   for (unsigned seed = firstSeed; seed <= lastSeed; ++seed) {
     CAPTURE(seed);
     World world(seed);
@@ -231,7 +239,9 @@ static int compareThroughEdits(unsigned firstSeed, unsigned lastSeed) {
       if (round % 3) world.compare();
     }
     hits += world.hits;
+    coarse += world.coarse;
   }
+  CHECK(coarse > 20);
   return hits;
 }
 
@@ -264,8 +274,8 @@ TEST_CASE("collision index keeps to one layer") {
   picks.build(scene);
   const Ray ray{{0, 0, 5}, {0, 0, -1}};
   for (const X3DNode *active : {static_cast<const X3DNode *>(nullptr), static_cast<const X3DNode *>(layer.get())}) {
-    const auto walked = picks.castCollidable(ray, 10, nullptr, x3d::kMaxGraphWalkVisits, active);
-    const auto found = picks.castCollidable(ray, 10, nullptr, x3d::kMaxGraphWalkVisits, active, nullptr, &transforms);
+    const auto walked = picks.castCollidable(ray, 10, {}, nullptr, x3d::kMaxGraphWalkVisits, active);
+    const auto found = picks.castCollidable(ray, 10, {}, nullptr, x3d::kMaxGraphWalkVisits, active, nullptr, &transforms);
     REQUIRE(found.hit);
     CHECK(found.node == (active ? inside : outside).get());
     CHECK(found.path == walked.path);
@@ -284,7 +294,7 @@ TEST_CASE("collision query over the visit budget falls back to the walk") {
   PickSystem picks;
   picks.build(scene);
   for (int i = 0; i < 2; ++i) {
-    const auto hit = picks.castCollidable({{0, 0, 5}, {0, 0, -1}}, 10, nullptr, 5, std::nullopt, nullptr, &transforms);
+    const auto hit = picks.castCollidable({{0, 0, 5}, {0, 0, -1}}, 10, {}, nullptr, 5, std::nullopt, nullptr, &transforms);
     CHECK(hit.hit);
     CHECK(hit.budgetExceeded);
   }
@@ -304,7 +314,7 @@ TEST_CASE("collision index and picks reach all of a Text laid out without font m
   PickSystem picks;
   picks.build(scene);
   const Ray ray{{10.5f, 0.3f, 5}, {0, 0, -1}}; // the last glyph
-  CHECK(picks.castCollidable(ray, 10).hit);
-  CHECK(picks.castCollidable(ray, 10, nullptr, x3d::kMaxGraphWalkVisits, std::nullopt, nullptr, &transforms).hit);
+  CHECK(picks.castCollidable(ray, 10, {}).hit);
+  CHECK(picks.castCollidable(ray, 10, {}, nullptr, x3d::kMaxGraphWalkVisits, std::nullopt, nullptr, &transforms).hit);
   CHECK(picks.pickClosest(ray, bounds).hit);
 }

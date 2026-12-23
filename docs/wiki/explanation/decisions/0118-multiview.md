@@ -45,7 +45,7 @@ events, picking sensors, navigation, ViewpointGroup range tests, viewAll,
 and sound use the same viewer so interaction and simulation do not change
 between draws. Pixel rays use the selected wall projection. Navigation measures
 pivot pans and framing against the union of walls in the viewer frame.
-Avatar collision retains its most detailed LOD and treats
+Avatar collision uses the LOD level displayed to that viewer and treats
 Billboard as a group (§23.4.2).
 
 Lights, projectors, clip planes and local fog below an indexed LOD or

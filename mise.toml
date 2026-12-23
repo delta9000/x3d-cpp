@@ -245,7 +245,7 @@ run = """
 set -euo pipefail
 oracle() { uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds "${X3D_WEBGPU_SEEDS:-8}" --models "$1"; }
 X3D_WEBGPU_PORT=8791 oracle IsoContour > build-web/isocontour.log 2>&1 & iso=$!
-oracle LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,VolumeNormals,ProjectedIntensity,GaussianSplats || rest=$?
+oracle LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,VolumeNormals,CartoonBands,ProjectedIntensity,GaussianSplats || rest=$?
 wait "$iso" || iso_status=$?
 cat build-web/isocontour.log
 exit $(( ${rest:-0} || ${iso_status:-0} ))
