@@ -33,7 +33,8 @@ TEST_CASE("intersect: ray against cone and cylinder") {
   SUBCASE("rayCone (§13.3.2)") {
     auto hc = rayCone(Ray{{0,0,10},{0,0,-1}}, 1.0f, 2.0f);
     // lateral surface at y=0 has r=0.5 -> hit z=0.5, t = 10-0.5 = 9.5
-    CHECK((hc && feq(*hc, 9.5f)));
+    CHECK((hc && feq(hc->t, 9.5f)));
+    CHECK(hc->surface == SolidSurface::Side);
 
     // At y=0.9 the cone radius is 0.05; x=0.9 stays outside it while crossing the AABB.
     auto cone_corner_miss = rayCone(Ray{{0.9f,0.9f,10},{0,0,-1}}, 1.0f, 2.0f);
@@ -44,16 +45,18 @@ TEST_CASE("intersect: ray against cone and cylinder") {
     // (t=10) where cone radius at y=0 is 0.5, x=0.5 is on the surface. Then
     // hits the base cap at y=-1 (t=11). So best is the lateral hit t=10.
     auto hcap = rayCone(Ray{{0.5f,10,0},{0,-1,0}}, 1.0f, 2.0f);
-    CHECK((hcap && feq(*hcap, 10.0f))); // lateral hit at t=10 beats cap at t=11
+    CHECK((hcap && feq(hcap->t, 10.0f))); // lateral hit at t=10 beats cap at t=11
+    CHECK(hcap->surface == SolidSurface::Side);
 
     // Ray parallel to axis from outside but inside AABB x-range — hits only cap
     // if x is within base radius (side=false, bottom=true).
     // Same ray, but only the bottom cap: t = (−1 − 10)/(−1) = 11.
     auto hcap2 = rayCone(Ray{{0.5f,10,0},{0,-1,0}}, 1.0f, 2.0f, /*side=*/false, /*bottom=*/true);
-    CHECK((hcap2 && feq(*hcap2, 11.0f)));
+    CHECK((hcap2 && feq(hcap2->t, 11.0f)));
+    CHECK(hcap2->surface == SolidSurface::Bottom);
     // side=true, bottom=false: ray through y=0 laterally from above
     auto hlat = rayCone(Ray{{0,0,10},{0,0,-1}}, 1.0f, 2.0f, /*side=*/true, /*bottom=*/false);
-    CHECK((hlat && feq(*hlat, 9.5f)));
+    CHECK((hlat && feq(hlat->t, 9.5f)));
     // both false -> nullopt
     CHECK((!rayCone(Ray{{0,0,10},{0,0,-1}}, 1.0f, 2.0f, false, false)));
     // degenerate
@@ -66,7 +69,8 @@ TEST_CASE("intersect: ray against cone and cylinder") {
   // Ray from +z at (0,0,10) going -z hits lateral surface at z=1, t=9.
   SUBCASE("rayCylinder (§13.3.3)") {
     auto hcyl = rayCylinder(Ray{{0,0,10},{0,0,-1}}, 1.0f, 2.0f);
-    CHECK((hcyl && feq(*hcyl, 9.0f)));
+    CHECK((hcyl && feq(hcyl->t, 9.0f)));
+    CHECK(hcyl->surface == SolidSurface::Side);
 
     // y stays at 1.1, outside the cylinder height [-1,1]; dy=0 also misses the caps.
     auto cyl_height_miss = rayCylinder(Ray{{0.9f,1.1f,10},{0,0,-1}}, 1.0f, 2.0f);
@@ -78,16 +82,18 @@ TEST_CASE("intersect: ray against cone and cylinder") {
 
     // Caps:
     auto htopcap = rayCylinder(Ray{{0.5f,10,0},{0,-1,0}}, 1.0f, 2.0f);
-    CHECK((htopcap && feq(*htopcap, 9.0f))); // top cap at y=1, t=10-1=9
+    CHECK((htopcap && feq(htopcap->t, 9.0f))); // top cap at y=1, t=10-1=9
+    CHECK(htopcap->surface == SolidSurface::Top);
 
     auto hbtmcap = rayCylinder(Ray{{0.5f,-10,0},{0,1,0}}, 1.0f, 2.0f);
-    CHECK((hbtmcap && feq(*hbtmcap, 9.0f))); // bottom cap at y=-1, t=10-1=9
+    CHECK((hbtmcap && feq(hbtmcap->t, 9.0f))); // bottom cap at y=-1, t=10-1=9
+    CHECK(hbtmcap->surface == SolidSurface::Bottom);
 
     // Flags: side=false, top/bottom=false -> no hit
     CHECK((!rayCylinder(Ray{{0,0,10},{0,0,-1}}, 1.0f, 2.0f, false, false, false)));
     // side only
     auto side_only = rayCylinder(Ray{{0,0,10},{0,0,-1}}, 1.0f, 2.0f, true, false, false);
-    CHECK((side_only && feq(*side_only, 9.0f)));
+    CHECK((side_only && feq(side_only->t, 9.0f)));
     // degenerate
     CHECK((!rayCylinder(Ray{{0,0,10},{0,0,-1}}, 0.0f, 2.0f)));
     CHECK((!rayCylinder(Ray{{0,0,10},{0,0,-1}}, 1.0f, 0.0f)));
@@ -102,8 +108,11 @@ TEST_CASE("intersect: a small shape far from the origin keeps its surface") {
     return t && std::fabs(100 - *t - z) < 2e-5f;
   };
   CHECK(near(raySphere(far, 0.05f), 0.04f));
-  CHECK(near(rayCylinder(far, 0.05f, 1.0f), 0.04f));
-  CHECK(near(rayCone(far, 0.1f, 1.0f), 0.04f)); // radius 0.05 halfway up
+  const auto distance = [](std::optional<SolidHit> hit) {
+    return hit ? std::optional<float>(hit->t) : std::nullopt;
+  };
+  CHECK(near(distance(rayCylinder(far, 0.05f, 1.0f)), 0.04f));
+  CHECK(near(distance(rayCone(far, 0.1f, 1.0f)), 0.04f)); // radius 0.05 halfway up
 }
 
 TEST_CASE("intersect: NaN in the ray or the box is a miss") {

@@ -177,6 +177,8 @@ QuickJS; the suite and the spec models then check that host.
 | `ticks[].changes` | `[Node.field, value]` for each traced field whose stored value differs from the previous tick |
 | `ticks[].delta` | Counts from `RenderDelta`: added, removed, updatedTransform, updatedGeometry, updatedMaterial, updatedSkinPose |
 | `feeds[].feed` | A feed snapshot: `items`, `lights`, `camera`, `background`, `fog`, `layers` |
+| `feeds[].feed` | A mapping by node name for each of `boundingBoxes`, `renderedTextures`, `generatedCubeMaps` and `environmentLights` that the scene has |
+| `feeds[].feed.items.<destination>` | Only when the scenario has `audio` and `at T samples`: the 64 frames at 8 kHz of that tick in `left` and `right`, for each sound destination |
 | `meshes[].items` | Only when the scenario has `at T mesh`: each item's streams after that tick, keyed like feed items |
 
 A node is named by its DEF, else `<Type>#<index>` in document order. A feed
@@ -190,9 +192,11 @@ Each `items` entry carries `origin`, `world` (column-major), `layer`,
 `solid`, `ccw`, `boundsMin`, `boundsMax`, `worldMin`, `worldMax`, `material`
 (`model`, `emissive`, `transparency`, `diffuse`, `specular`,
 `ambientIntensity`, `shininess`, `baseColor`, `metallic`, `roughness`,
-`textures`), `lights`, `castShadow`, `shader`, `volume` and, for a
+`textures`), `lights`, `castShadow`, `shader`, `volume`,
+`renderedTexture`, `localFog`, `program` (`language`, `stages`, `fields`) and, for a
 ParticleSystem, `particles` (`type`, `count`, `maxAge`, `maxSpeed`,
-`boundsMin`, `boundsMax`).
+`boundsMin`, `boundsMax`). Line, point, fill, acoustic, back-face and sampler
+values under `material` appear when the scene sets them.
 
 Each `meshes[].items` entry carries `world`, `topology`, `solid`, `ccw`,
 `glyph`, `dropped`, and the expanded streams: `positions`, `indices`,

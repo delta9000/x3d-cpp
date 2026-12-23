@@ -562,10 +562,10 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
     const bool side   = geombounds::getField<bool>(*geom, "side",   true);
     const bool bottom = geombounds::getField<bool>(*geom, "bottom", true);
     if (auto hh = rayCone(local, r, h, side, bottom)) {
-      hit.t = *hh;
-      const SFVec3f p = local.pointAt(*hh);
+      hit.t = hh->t;
+      const SFVec3f p = local.pointAt(hh->t);
       const float halfH = h * 0.5f;
-      if (bottom && std::fabs(p.y - (-halfH)) < 1e-4f && (p.x*p.x + p.z*p.z) <= r*r + 1e-4f) {
+      if (hh->surface == SolidSurface::Bottom) {
         // Bottom cap (§13.3.2): right-side-up toward -Z; +x→+s, +z→+t.
         hit.normal = {0,-1,0};
         hit.texCoord = SFVec2f{p.x/(2*r) + 0.5f, p.z/(2*r) + 0.5f};
@@ -575,12 +575,12 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
         const float rad = std::sqrt(p.x*p.x + p.z*p.z);
         const float k = (h > 0) ? r / h : 0.0f; // slope
         SFVec3f nrm{0, 1, 0};
-        if (rad > 1e-6f) { nrm = {p.x/rad, k, p.z/rad}; }
+        if (rad > 0.0f) { nrm = {p.x/rad, k, p.z/rad}; }
         const float nl = std::sqrt(nrm.x*nrm.x + nrm.y*nrm.y + nrm.z*nrm.z);
         if (nl > 1e-12f) nrm = {nrm.x/nl, nrm.y/nl, nrm.z/nl};
         hit.normal = nrm;
         const float s = lonToS(p.x, p.z);
-        const float tc = (h > 0) ? (halfH - p.y) / h : 0.0f;
+        const float tc = (h > 0) ? (p.y + halfH) / h : 0.0f;
         hit.texCoord = SFVec2f{s, tc};
       }
       return hit;
@@ -595,21 +595,21 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
     const bool top    = geombounds::getField<bool>(*geom, "top",    true);
     const bool bottom = geombounds::getField<bool>(*geom, "bottom", true);
     if (auto hh = rayCylinder(local, r, h, side, top, bottom)) {
-      hit.t = *hh;
-      const SFVec3f p = local.pointAt(*hh);
+      hit.t = hh->t;
+      const SFVec3f p = local.pointAt(hh->t);
       const float halfH = h * 0.5f;
-      if (std::fabs(p.y - halfH) < 1e-4f && (p.x*p.x + p.z*p.z) <= r*r + 1e-4f) {
+      if (hh->surface == SolidSurface::Top) {
         // Top cap (§13.3.3): right-side-up toward +Z; +x→+s, -z→+t.
         hit.normal = {0,1,0};
         hit.texCoord = SFVec2f{p.x/(2*r) + 0.5f, -p.z/(2*r) + 0.5f};
-      } else if (std::fabs(p.y - (-halfH)) < 1e-4f && (p.x*p.x + p.z*p.z) <= r*r + 1e-4f) {
+      } else if (hh->surface == SolidSurface::Bottom) {
         // Bottom cap (§13.3.3): right-side-up toward -Z; +x→+s, +z→+t.
         hit.normal = {0,-1,0};
         hit.texCoord = SFVec2f{p.x/(2*r) + 0.5f, p.z/(2*r) + 0.5f};
       } else {
         // Lateral surface (§13.3.3): radial normal; seam at X=0,Z<0.
         const float rad = std::sqrt(p.x*p.x + p.z*p.z);
-        SFVec3f nrm = (rad > 1e-6f) ? SFVec3f{p.x/rad, 0, p.z/rad} : SFVec3f{1,0,0};
+        SFVec3f nrm = (rad > 0.0f) ? SFVec3f{p.x/rad, 0, p.z/rad} : SFVec3f{1,0,0};
         hit.normal = nrm;
         const float s = lonToS(p.x, p.z);
         const float tc = (h > 0) ? (p.y + halfH) / h : 0.0f;

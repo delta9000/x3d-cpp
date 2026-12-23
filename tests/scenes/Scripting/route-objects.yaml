@@ -1,0 +1,34 @@
+title: addRoute returns the X3DRoute that deleteRoute takes
+component: Scripting
+spec:
+  - "ISO/IEC 19777-1 §7.4 X3DExecutionContext"
+  - "§29.2.6 Scripts with direct outputs"
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Router.add, value: true}
+  - {at: 0.2, send: Source.translation, value: "1 0 0"}
+  - {at: 0.3, send: Router.remove, value: true}
+  - {at: 0.4, send: Source.translation, value: "0 1 0"}
+expect:
+  - field: Router.count
+    at: 0.1
+    equals: 1
+    why: "ISO/IEC 19777-1 §7.4, Table 7.5: routes lists the routes of the scene, which has the added one."
+  - field: Router.routeSource
+    at: 0.1
+    equals: "translation"
+    why: "ISO/IEC 19777-1 §7.4, Table 7.6: addRoute returns an X3DRoute, whose sourceField names the field in the source node."
+  - field: Target.translation
+    at: 0.2
+    equals: "1 0 0"
+    why: "§4.4.8.2: an event on the source field passes along the added route."
+  - field: Router.count
+    at: 0.3
+    equals: 0
+    why: "ISO/IEC 19777-1 §7.4, Table 7.6: deleteRoute takes an X3DRoute and removes that route."
+  - field: Target.translation
+    at: 0.4
+    equals: "1 0 0"
+    why: "§4.4.8.2: the route is gone, so the second source event does not reach the target."

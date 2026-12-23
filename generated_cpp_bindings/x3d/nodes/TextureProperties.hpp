@@ -349,13 +349,13 @@ private:
   SFBool _generateMipMaps;
 
   TextureMagnificationModeChoices _magnificationFilter{
-      TextureMagnificationModeChoices::FASTEST};
+      TextureMagnificationModeChoices::DEFAULT};
 
   TextureMinificationModeChoices _minificationFilter{
-      TextureMinificationModeChoices::FASTEST};
+      TextureMinificationModeChoices::DEFAULT};
 
   TextureCompressionModeChoices _textureCompression{
-      TextureCompressionModeChoices::FASTEST};
+      TextureCompressionModeChoices::DEFAULT};
 
   SFFloat _texturePriority;
 };

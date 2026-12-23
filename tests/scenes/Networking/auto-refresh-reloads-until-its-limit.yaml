@@ -1,0 +1,30 @@
+title: autoRefresh reloads an Inline's content until autoRefreshTimeLimit has passed
+component: Networking
+spec: ["§9.3.2 X3DUrlObject", "§9.4.2 Inline"]
+covers: [Inline]
+run: {fps: 10, duration: 2.5}
+inputs:
+  - {at: 0.4, send: Driver.set_translation, value: "4 0 0"}
+  - {at: 0.4, send: KeptDriver.set_translation, value: "4 0 0"}
+  - {at: 1.4, send: Driver.set_translation, value: "4 -1 0"}
+expect:
+  - feed: items.Marker.origin
+    at: 0.8
+    equals: [4, 0, 0]
+    why: "§9.3.2: autoRefresh is the number of seconds before the reload, so at 0.8 s of 1 s the moved content is still the one loaded first."
+  - feed: items.Marker.origin
+    at: 1.2
+    equals: [0, 0, 0]
+    why: "§9.3.2: after 1 second the content is loaded again from its url, and a new copy has its authored translation 0 0 0."
+  - feed: items.Marker@2.origin
+    at: 1.2
+    equals: [4, 0, 0]
+    why: "§9.3.2: an autoRefresh of 0, the default, never reloads, so the other Inline keeps its moved content."
+  - feed: items.Marker.origin
+    at: 1.6
+    equals: [4, -1, 0]
+    why: "§9.4.2: the reloaded content takes the place of the old one, so an event through the IMPORT moves it."
+  - feed: items.Marker.origin
+    at: 2.4
+    equals: [4, -1, 0]
+    why: "§9.3.2: the second interval ends at 2 s, past the limit of 1.5 s on automatic refreshing, so the content is not loaded again."

@@ -12,6 +12,7 @@ import pytest
 from scripts import scene_suite as suite
 from tests import spec_models
 from tests.spec_models import framework as fw
+from tests.spec_models import bounding_boxes
 from tests.spec_models import geometry as geo
 from tests.spec_models import geometry2d
 from tests.spec_models import geometry3d_extrusion as extrusion
@@ -19,6 +20,7 @@ from tests.spec_models import geometry3d_indexed_faces as indexed_faces
 from tests.spec_models import geometry3d_primitives as primitives
 from tests.spec_models import nurbs_surfaces as nrb
 from tests.spec_models import rendering
+from tests.spec_models import shader_fields, shape, texture_sampling
 from tests.spec_models import x3dmath as xm
 
 REPO = Path(__file__).resolve().parent.parent
@@ -493,3 +495,114 @@ def test_missing_parametric_mesh_is_a_difference(name):
     out, _ = geo.compare_mesh(model, model.predict(), None)
     rule = "homogeneous" if name == "NurbsCurve" and model.graph.weights else "spline"
     assert [(m.rule, m.what, m.actual) for m in out] == [(rule, "mesh", "no mesh")]
+
+
+def wants(p: geo.MeshPrediction) -> dict:
+    """The value each check demands, None for a value that must be absent."""
+    return {c.name: c.want.values[0] if c.want is not None else None for c in p.checks}
+
+
+def test_a_check_reads_a_dotted_path_and_a_missing_item_is_a_difference() -> None:
+    item = {"material": {"line": {"linetype": 3}}, "textures": [{"url": ["a"]}]}
+    want = fw.exact(3)
+    assert geo.Check("material.line.linetype", "SFInt32", want, "r").read(item) == 3
+    assert geo.Check("textures.0.url", "MFString", want, "r").read(item) == ["a"]
+    assert geo.Check("textures.1.url", "MFString", want, "r").read(item) is None
+    assert geo.Check("material.back.model", "SFString", None, "r").read(item) is None
+    model = shape.LineProperties(random.Random(0))
+    out, _ = geo.compare_mesh(model, model.predict(), None)
+    assert [(m.what, m.actual) for m in out] == [("item", "missing")]
+
+
+def test_an_unauthored_line_property_keeps_its_default() -> None:
+    model = shape.LineProperties(random.Random(0))
+    model.fields = {"linetype": 4}
+    assert wants(model.predict()) == {
+        "material.line.applied": True, "material.line.linetype": 4,
+        "material.line.linewidthScaleFactor": 0.0}
+
+
+def test_appearance_texture_stands_in_for_a_missing_main_texture_alone() -> None:
+    model = shape.Appearance(random.Random(0))
+    model.kind, model.front, model.back = "Material", {"shininess": 0.5}, None
+    model.legacy, model.alpha = True, {}
+    model.slots = {"emissive": "uv"}
+    got = wants(model.predict())
+    assert got["diffuseTexture"] == "legacy.png"
+    assert (got["emissiveTexture"], got["emissiveTextureMapping"]) == ("emissive.png", "uv")
+    assert got["specularTexture"] == ""
+    assert (got["material.alphaMode"], got["material.alphaCutoff"]) == ("AUTO", 0.5)
+    assert (got["material.shininess"], got["material.ambientIntensity"]) == (0.5, 0.2)
+    assert got["material.back"] is None
+    model.slots = {"diffuse": ""}
+    assert wants(model.predict())["diffuseTexture"] == "diffuse.png"
+
+
+def test_back_colours_count_only_when_separate() -> None:
+    model = shape.TwoSidedMaterial(random.Random(0))
+    model.front, model.back = {}, {"transparency": 0.25}
+    model.separate = None
+    assert wants(model.predict())["material.back"] is None
+    model.separate = True
+    got = wants(model.predict())
+    assert (got["material.transparency"], got["material.back.transparency"]) == (0.0, 0.25)
+    assert got["material.back.diffuse"] == (0.8, 0.8, 0.8)
+
+
+def test_boundary_modes_override_repeat_flags_and_volumes_clamp_by_default() -> None:
+    model = texture_sampling.TextureProperties(random.Random(0))
+    model.present, model.volume, model.place = True, False, "appearance"
+    model.fields, model.repeats = {"boundaryModeS": "CLAMP"}, {"repeatT": False}
+    got = wants(model.predict())
+    assert (got["textures.0.sampler.boundaryModeS"], got["textures.0.repeatS"]) == ("CLAMP", False)
+    assert (got["textures.0.sampler.boundaryModeT"], got["textures.0.repeatT"]) == ("REPEAT", True)
+    assert got["textures.0.sampler.minificationFilter"] == "DEFAULT"
+    assert "textures.0.sampler.boundaryModeR" not in got
+    model.present, model.volume, model.repeats = False, True, {"repeatS": True}
+    got = wants(model.predict())
+    assert [got[f"textures.0.repeat{a}"] for a in "STR"] == [True, False, False]
+
+
+def test_coordinate_sets_are_compared_by_vertex_position() -> None:
+    pick = texture_sampling.coordinates_by_place(0)
+    item = {"positions": [1, 0, 0, 0, 0, 0, 1, 0, 0], "texcoordSets": [[5, 6, 7, 8, 5, 6]]}
+    assert pick(item) == [7, 8, 5, 6]
+    item["texcoordSets"] = [[5, 6, 7, 8, 9, 6]]          # one vertex, two coordinates
+    assert pick(item) == [7, 8, 5, 6, 9, 6]
+    assert texture_sampling.coordinates_by_place(1)(item) == []
+
+
+def test_a_displayed_box_is_scaled_and_moved_with_its_transform() -> None:
+    model = bounding_boxes.BoundingBoxDisplay(random.Random(0))
+    model.display = True
+    model.own, model.outer = ((1, 0, 0), (2, 1, 1)), ((0, 10, 0), (1, 1, 3))
+    model.box = ((1, 0, 0), (2, 4, 2))
+    # x: [0, 2] * 2 + 1; y: [-2, 2] + 10; z: [-1, 1] * 3.
+    assert wants(model.predict()) == {"worldMin": (1, 8, -3), "worldMax": (5, 12, 3)}
+    # A hidden child still counts: [-1, 1] joined with [4, 6] along x.
+    model.box = None
+    model.children = [((0, 0, 0), (2, 2, 2), True), ((5, 0, 0), (2, 2, 2), False)]
+    assert wants(model.predict()) == {"worldMin": (-1, 9, -3), "worldMax": (13, 11, 3)}
+
+
+def test_shader_selection_and_uniform_forms() -> None:
+    model = shader_fields.ComposedShader(random.Random(0))
+    model.languages, model.forms = ["CG", "GLSL", "GLSL"], [(0, 0)] * 3
+    model.fields = [("MFVec2f", "", "array", ("SFVec2f", [(1.0, 2.0), (3.0, 4.0)]))]
+    got = wants(model.predict())
+    assert got["program"] == 1
+    assert "// 1 100%" in got["program.stages.VERTEX"]
+    assert got["program.fields.f0.elements"] == [1.0, 2.0, 3.0, 4.0]
+    model.languages = ["HLSL", "CG", "CG"]
+    assert wants(model.predict()) == {"program": None}
+    text, ints = shader_fields.image(random.Random(1))
+    width, height, components = ints[:3]
+    assert len(ints) == 3 + width * height and len(text.split()) == len(ints)
+    assert all(0 <= p < 256 ** components for p in ints[3:])
+
+
+def test_nurbs_texture_coordinates_blend_the_corners() -> None:
+    patch = nrb.NurbsPatchSurface(random.Random(0))
+    patch.corners = ((0, 0), (2, 0), (0, 4), (2, 8))
+    assert patch.mapped(0.5, 0) == (1, 0)
+    assert patch.mapped(0.5, 0.5) == (1, 3)              # halfway between (1, 0) and (1, 6)

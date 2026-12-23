@@ -1,5 +1,6 @@
 #include "scene_run_detail.hpp"
 
+#include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
 #include "sim_tracer.hpp"
 #include "x3d/nodes/Shape.hpp"
@@ -12,6 +13,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 using namespace x3d::core;
@@ -190,6 +193,58 @@ const char *genModeName(extract::TexCoordGenMode m) {
   return "";
 }
 
+const char *yes(bool v) { return v ? "true" : "false"; }
+
+template <class T, std::size_t N>
+const char *token(const std::pair<T, const char *> (&names)[N], T value) {
+  for (const auto &[key, name] : names)
+    if (key == value) return name;
+  return "";
+}
+
+// §18.4.9 Tables 18.7 to 18.10.
+std::string samplerJson(const extract::ExtendedSamplerParams &s) {
+  using B = extract::BoundaryMode;
+  using G = extract::MagFilter;
+  using N = extract::MinFilter;
+  using C = extract::TextureCompression;
+  static constexpr std::pair<B, const char *> kBoundary[] = {
+      {B::Repeat, "REPEAT"}, {B::Clamp, "CLAMP"}, {B::ClampToEdge, "CLAMP_TO_EDGE"},
+      {B::ClampToBoundary, "CLAMP_TO_BOUNDARY"}, {B::MirroredRepeat, "MIRRORED_REPEAT"}};
+  static constexpr std::pair<G, const char *> kMag[] = {
+      {G::Default, "DEFAULT"}, {G::AvgPixel, "AVG_PIXEL"}, {G::NearestPixel, "NEAREST_PIXEL"},
+      {G::Fastest, "FASTEST"}, {G::Nicest, "NICEST"}};
+  static constexpr std::pair<N, const char *> kMin[] = {
+      {N::Default, "DEFAULT"}, {N::AvgPixel, "AVG_PIXEL"},
+      {N::AvgPixelAvgMipmap, "AVG_PIXEL_AVG_MIPMAP"},
+      {N::AvgPixelNearestMipmap, "AVG_PIXEL_NEAREST_MIPMAP"},
+      {N::NearestPixel, "NEAREST_PIXEL"},
+      {N::NearestPixelAvgMipmap, "NEAREST_PIXEL_AVG_MIPMAP"},
+      {N::NearestPixelNearestMipmap, "NEAREST_PIXEL_NEAREST_MIPMAP"},
+      {N::Fastest, "FASTEST"}, {N::Nicest, "NICEST"}};
+  static constexpr std::pair<C, const char *> kCompression[] = {
+      {C::Default, "DEFAULT"}, {C::Fastest, "FASTEST"}, {C::High, "HIGH"},
+      {C::Low, "LOW"}, {C::Medium, "MEDIUM"}, {C::Nicest, "NICEST"}};
+  return "{\"boundaryModeS\": " + jstr(token(kBoundary, s.boundaryModeS)) +
+         ", \"boundaryModeT\": " + jstr(token(kBoundary, s.boundaryModeT)) +
+         ", \"boundaryModeR\": " + jstr(token(kBoundary, s.boundaryModeR)) +
+         ", \"magnificationFilter\": " + jstr(token(kMag, s.magnificationFilter)) +
+         ", \"minificationFilter\": " + jstr(token(kMin, s.minificationFilter)) +
+         ", \"generateMipMaps\": " + yes(s.generateMipmaps) +
+         ", \"anisotropicDegree\": " + full(s.anisotropicDegree) +
+         ", \"borderColor\": " +
+         nums({s.borderColor.r, s.borderColor.g, s.borderColor.b, s.borderColor.a}) +
+         ", \"borderWidth\": " + std::to_string(s.borderWidth) +
+         ", \"texturePriority\": " + full(s.texturePriority) +
+         ", \"textureCompression\": " + jstr(token(kCompression, s.textureCompression)) + "}";
+}
+
+std::string strings(const std::vector<std::string> &v) {
+  std::string out = "[";
+  for (std::size_t i = 0; i < v.size(); ++i) out += (i ? ", " : "") + jstr(v[i]);
+  return out + "]";
+}
+
 std::string textureJson(const extract::TextureRef &t) {
   std::string out = "{\"slot\": " + jstr(slotName(t.slot));
   out += ", \"source\": " + jstr(sourceName(t.source));
@@ -198,6 +253,17 @@ std::string textureJson(const extract::TextureRef &t) {
   out += std::string(", \"repeatS\": ") + (t.repeatS ? "true" : "false");
   out += std::string(", \"repeatT\": ") + (t.repeatT ? "true" : "false");
   out += std::string(", \"repeatR\": ") + (t.repeatR ? "true" : "false");
+  out += ", \"url\": " + strings(t.url);
+  out += ", \"sampler\": " + samplerJson(t.extSampler);
+  out += ", \"simpleSampler\": {\"generateMipMaps\": " + std::string(yes(t.sampler.generateMipmaps)) +
+         ", \"anisotropicDegree\": " + full(t.sampler.anisotropicDegree) + "}";
+  if (t.source == extract::TextureRef::Source::Rendered)
+    out += ", \"rendered\": {\"width\": " + std::to_string(t.rendered.width) +
+           ", \"height\": " + std::to_string(t.rendered.height) +
+           ", \"depthMap\": " + yes(t.rendered.depthMap) + "}";
+  if (t.generatedCube.node)
+    out += ", \"generatedCube\": {\"update\": " + jstr(t.generatedCube.update) +
+           ", \"size\": " + std::to_string(t.generatedCube.size) + "}";
   if (t.multiStage)
     out += ", \"multi\": {\"mode\": " + jstr(t.multiMode) + ", \"source\": " +
            jstr(t.multiSource) + ", \"function\": " + jstr(t.multiFunction) +
@@ -217,6 +283,14 @@ std::string textureJson(const extract::TextureRef &t) {
   out += "}, \"matrix3d\": " + flat(t.texture3DMatrix.matrix, [](const auto &row) {
            return std::vector<double>(std::begin(row), std::end(row));
          });
+  const auto list = [&](const char *key, const std::vector<extract::TextureRef> &refs) {
+    if (refs.empty()) return;
+    out += std::string(", \"") + key + "\": [";
+    for (std::size_t i = 0; i < refs.size(); ++i) out += (i ? ", " : "") + textureJson(refs[i]);
+    out += "]";
+  };
+  list("faces", t.cubeFaces);
+  list("slices", t.tex3dSlices);
   if (!t.multiStages.empty()) {
     out += ", \"stages\": [";
     for (std::size_t i = 0; i < t.multiStages.size(); ++i)
@@ -224,6 +298,155 @@ std::string textureJson(const extract::TextureRef &t) {
     out += "]";
   }
   return out + "}";
+}
+
+// Appearance fields a host reads beside the material colours: §12.4.1 to
+// §12.4.7. With `changed`, only those that differ from an Appearance without
+// them, each with a leading comma.
+std::string appearanceJson(const extract::MaterialDesc &m, bool changed) {
+  using A = extract::AlphaMode;
+  static constexpr std::pair<A, const char *> kAlpha[] = {
+      {A::Opaque, "OPAQUE"}, {A::Mask, "MASK"}, {A::Blend, "BLEND"}, {A::Auto, "AUTO"}};
+  const extract::MaterialDesc plain;
+  std::string out;
+  const auto put = [&](bool differs, const char *key, const std::string &value) {
+    if (differs || !changed) out += std::string(", \"") + key + "\": " + value;
+  };
+  put(m.alphaMode != plain.alphaMode, "alphaMode", jstr(token(kAlpha, m.alphaMode)));
+  put(m.alphaCutoff != plain.alphaCutoff, "alphaCutoff", full(m.alphaCutoff));
+  put(m.normalScale != plain.normalScale, "normalScale", full(m.normalScale));
+  const float occlusion = m.model == extract::MaterialModel::Physical
+                              ? m.physical.occlusionStrength : m.phong.occlusionStrength;
+  put(occlusion != 1.0f, "occlusionStrength", full(occlusion));
+  put(!(m.line == plain.line), "line",
+      std::string("{\"applied\": ") + yes(m.line.applied) + ", \"linetype\": " +
+          std::to_string(m.line.linetype) + ", \"linewidthScaleFactor\": " +
+          full(m.line.linewidthScaleFactor) + "}");
+  put(!(m.point == plain.point), "point",
+      "{\"attenuation\": " +
+          nums({m.point.attenuation.x, m.point.attenuation.y, m.point.attenuation.z}) +
+          ", \"pointSizeScaleFactor\": " + full(m.point.pointSizeScaleFactor) +
+          ", \"pointSizeMinValue\": " + full(m.point.pointSizeMinValue) +
+          ", \"pointSizeMaxValue\": " + full(m.point.pointSizeMaxValue) +
+          ", \"sprite\": " + yes(m.point.sprite) + "}");
+  put(!(m.fill == plain.fill), "fill",
+      std::string("{\"filled\": ") + yes(m.fill.filled) + ", \"hatched\": " +
+          yes(m.fill.hatched) + ", \"hatchColor\": " +
+          nums({m.fill.hatchColor.r, m.fill.hatchColor.g, m.fill.hatchColor.b}) +
+          ", \"hatchStyle\": " + std::to_string(m.fill.hatchStyle) + "}");
+  if (const auto &a = m.acoustic)
+    out += std::string(", \"acoustic\": {\"enabled\": ") + yes(a->enabled) +
+           ", \"absorption\": " + full(a->absorption) + ", \"diffuse\": " + full(a->diffuse) +
+           ", \"refraction\": " + full(a->refraction) + ", \"specular\": " + full(a->specular) +
+           ", \"description\": " + jstr(a->description) + "}";
+  return out;
+}
+
+const char *modelName(extract::MaterialModel m) {
+  return m == extract::MaterialModel::Phong      ? "PHONG"
+         : m == extract::MaterialModel::Physical ? "PHYSICAL"
+                                                 : "UNLIT";
+}
+
+std::string materialJson(const extract::MaterialDesc &m) {
+  const auto rgb = [](const SFColor &c) { return nums({c.r, c.g, c.b}); };
+  std::string out = "{\"model\": " + jstr(modelName(m.model));
+  out += ", \"emissive\": " + rgb(m.emissive) + ", \"transparency\": " + full(m.transparency);
+  if (m.model == extract::MaterialModel::Phong)
+    out += ", \"diffuse\": " + rgb(m.phong.diffuse) + ", \"specular\": " + rgb(m.phong.specular) +
+           ", \"ambientIntensity\": " + full(m.phong.ambientIntensity) +
+           ", \"shininess\": " + full(m.phong.shininess);
+  if (m.model == extract::MaterialModel::Physical)
+    out += ", \"baseColor\": " + rgb(m.physical.baseColor) + ", \"metallic\": " +
+           full(m.physical.metallic) + ", \"roughness\": " + full(m.physical.roughness);
+  out += appearanceJson(m, false);
+  out += ", \"back\": " + (m.backMaterial ? materialJson(*m.backMaterial) : std::string("null"));
+  return out + "}";
+}
+
+// A shader field's value as numbers, a matrix row by row as authored.
+std::string uniformJson(const extract::X3DFieldValue &v) {
+  struct Visitor {
+    std::string operator()(std::monostate) const { return "null"; }
+    std::string operator()(float x) const { return full(x); }
+    std::string operator()(int x) const { return std::to_string(x); }
+    std::string operator()(bool x) const { return yes(x); }
+    std::string operator()(const SFColor &c) const { return nums({c.r, c.g, c.b}); }
+    std::string operator()(const SFColorRGBA &c) const { return nums({c.r, c.g, c.b, c.a}); }
+    std::string operator()(const SFVec2f &p) const { return nums({p.x, p.y}); }
+    std::string operator()(const SFVec3f &p) const { return nums({p.x, p.y, p.z}); }
+    std::string operator()(const SFVec4f &p) const { return nums({p.x, p.y, p.z, p.w}); }
+    std::string operator()(const SFMatrix3f &m) const {
+      return flat(m.matrix, [](const auto &r) { return std::vector<double>(std::begin(r), std::end(r)); });
+    }
+    std::string operator()(const SFMatrix4f &m) const {
+      return flat(m.matrix, [](const auto &r) { return std::vector<double>(std::begin(r), std::end(r)); });
+    }
+    std::string operator()(const SFString &s) const { return jstr(s); }
+  };
+  return std::visit(Visitor{}, v.value);
+}
+
+std::string programJson(const extract::ShaderProgramDesc &p) {
+  using S = extract::ShaderStageDesc::Stage;
+  static constexpr std::pair<S, const char *> kStage[] = {
+      {S::Vertex, "VERTEX"}, {S::Fragment, "FRAGMENT"}, {S::Geometry, "GEOMETRY"},
+      {S::TessControl, "TESS_CONTROL"}, {S::TessEval, "TESS_EVALUATION"}};
+  std::string out = "{\"language\": " + jstr(p.language) + ", \"stages\": {";
+  for (std::size_t i = 0; i < p.stages.size(); ++i)
+    out += (i ? ", " : "") + jstr(token(kStage, p.stages[i].stage)) + ": " + jstr(p.stages[i].source);
+  out += "}, \"fields\": {";
+  for (std::size_t i = 0; i < p.fields.size(); ++i) {
+    const auto &f = p.fields[i];
+    out += (i ? ", " : "") + jstr(f.name) + ": {\"type\": " +
+           jstr(x3d::codec::fieldTypeName(f.type)) + ", \"value\": " + uniformJson(f.value);
+    out += ", \"elements\": [";
+    for (std::size_t k = 0; k < f.elements.size(); ++k)
+      out += (k ? ", " : "") + uniformJson(f.elements[k]);
+    out += "], \"textures\": [";
+    for (std::size_t k = 0; k < f.textures.size(); ++k)
+      out += (k ? ", " : "") + jstr(sourceName(f.textures[k].source));
+    out += "]}";
+  }
+  return out + "}}";
+}
+
+std::string cameraJson(const extract::CameraDesc &cam) {
+  const auto camWorld = cam.viewMatrix.inverse();
+  std::string out = "{\"position\": " + arr(camWorld.m[12], camWorld.m[13], camWorld.m[14]);
+  // The view direction is the camera's local -Z axis in world space.
+  out += ", \"direction\": " + arr(-camWorld.m[8], -camWorld.m[9], -camWorld.m[10]);
+  out += ", \"up\": " + arr(camWorld.m[4], camWorld.m[5], camWorld.m[6]);
+  out += ", \"fieldOfView\": " + num(cam.fieldOfView);
+  out += ", \"nearPlane\": " + num(cam.nearPlane);
+  out += ", \"farPlane\": " + num(cam.farPlane);
+  out += std::string(", \"ortho\": ") + yes(cam.ortho);
+  out += ", \"orthoFieldOfView\": " + floats(cam.orthoFieldOfView);
+  return out + "}";
+}
+
+template <class Fog> std::string fogJson(const Fog &fog) {
+  return "{\"color\": " + arr(fog.color.r, fog.color.g, fog.color.b) + ", \"type\": " +
+         jstr(fog.fogType == extract::FogDesc::Type::Linear ? "LINEAR" : "EXPONENTIAL") +
+         ", \"visibilityRange\": " + num(fog.visibilityRange) + "}";
+}
+
+bool isPrefix(const extract::PathKey &head, const extract::PathKey &path) {
+  return head.size() <= path.size() && std::equal(head.begin(), head.end(), path.begin());
+}
+
+std::string boxJson(const extract::BoundingBoxDisplayDesc &box,
+                    const x3d::sim::FieldTracer &tracer) {
+  std::string out = "{\"node\": " + jstr(tracer.nameOf(box.node));
+  out += ", \"center\": " + arr(box.center.x, box.center.y, box.center.z);
+  out += ", \"size\": " + arr(box.size.x, box.size.y, box.size.z);
+  Bounds world;
+  for (int i = 0; i < 8; ++i)
+    world.add(transformPoint(box.world, {box.center.x + (i & 1 ? 0.5f : -0.5f) * box.size.x,
+                                         box.center.y + (i & 2 ? 0.5f : -0.5f) * box.size.y,
+                                         box.center.z + (i & 4 ? 0.5f : -0.5f) * box.size.z}));
+  out += ", \"worldMin\": " + arr(world.lo.x, world.lo.y, world.lo.z);
+  return out + ", \"worldMax\": " + arr(world.hi.x, world.hi.y, world.hi.z) + "}";
 }
 
 // The name a scene author gives a placement: the DEF nearest the leaf of its
@@ -274,6 +497,7 @@ std::string meshJson(runtime::RuntimeSession &session,
                      const std::set<std::string> &defs) {
   const auto &ex = session.extractor();
   const InlineDefs inlineDefs = inlineDefNames(session.document().scene);
+  const auto boxes = ex.boundingBoxDisplays();
   std::string out = "{";
   std::map<std::string, int> used;
   bool first = true;
@@ -331,7 +555,16 @@ std::string meshJson(runtime::RuntimeSession &session,
     out += ", \"textures\": [";
     for (std::size_t i = 0; i < item.material.textures.size(); ++i)
       out += (i ? ", " : "") + textureJson(item.material.textures[i]);
-    out += "]}";
+    out += "], \"material\": " + materialJson(item.material);
+    if (item.shaderProgram) out += ", \"program\": " + programJson(*item.shaderProgram);
+    out += ", \"boxes\": {";
+    bool firstBox = true;
+    for (const auto &box : boxes)
+      if (isPrefix(box.path, item.path)) {
+        out += (firstBox ? "" : ", ") + jstr(tracer.nameOf(box.node)) + ": " + boxJson(box, tracer);
+        firstBox = false;
+      }
+    out += "}}";
   }
   return out + "}";
 }
@@ -340,8 +573,9 @@ std::string feedJson(runtime::RuntimeSession &session,
                      const std::set<extract::RenderItemId> &live,
                      const x3d::sim::FieldTracer &tracer,
                      const std::set<std::string> &defs) {
-  const auto &ex = session.extractor();
+  auto &ex = session.extractor();
   const InlineDefs inlineDefs = inlineDefNames(session.document().scene);
+  std::map<extract::RenderItemId, std::string> names;
   std::string out = "{\"items\": {";
   std::map<std::string, int> used;
   bool first = true;
@@ -349,6 +583,7 @@ std::string feedJson(runtime::RuntimeSession &session,
     const auto &item = ex.item(id);
     std::string name = placementName(item.path, tracer, defs, inlineDefs);
     if (const int n = ++used[name]; n > 1) name += "@" + std::to_string(n);
+    names[id] = name;
     out += (first ? "" : ", ") + jstr(name) + ": {";
     first = false;
 
@@ -388,10 +623,7 @@ std::string feedJson(runtime::RuntimeSession &session,
     }
 
     const auto &mat = item.material;
-    const char *model = mat.model == extract::MaterialModel::Phong      ? "PHONG"
-                        : mat.model == extract::MaterialModel::Physical ? "PHYSICAL"
-                                                                        : "UNLIT";
-    out += ", \"material\": {\"model\": " + jstr(model);
+    out += ", \"material\": {\"model\": " + jstr(modelName(mat.model));
     out += ", \"emissive\": " + arr(mat.emissive.r, mat.emissive.g, mat.emissive.b);
     out += ", \"transparency\": " + num(mat.transparency);
     out += ", \"diffuse\": " +
@@ -405,11 +637,17 @@ std::string feedJson(runtime::RuntimeSession &session,
     out += ", \"metallic\": " + num(mat.physical.metallic);
     out += ", \"roughness\": " + num(mat.physical.roughness);
     out += ", \"textures\": " + std::to_string(mat.textures.size());
-    out += "}";
+    out += appearanceJson(mat, true) + "}";
+    if (item.renderedTexture)
+      out += ", \"renderedTexture\": " + jstr(tracer.nameOf(item.renderedTexture));
+    if (item.localFog >= 0)
+      out += ", \"localFog\": " +
+             fogJson(ex.snapshotLocalFogs()[static_cast<std::size_t>(item.localFog)]);
 
     out += ", \"lights\": " + std::to_string(item.lights.size());
     out += std::string(", \"castShadow\": ") + (item.castShadow ? "true" : "false");
     out += std::string(", \"shader\": ") + (item.shaderProgram ? "true" : "false");
+    if (item.shaderProgram) out += ", \"program\": " + programJson(*item.shaderProgram);
     out += std::string(", \"volume\": ") + (item.volume ? "true" : "false");
 
     if (item.particles) {
@@ -463,19 +701,7 @@ std::string feedJson(runtime::RuntimeSession &session,
   }
   out += "]";
 
-  const auto cam = ex.camera();
-  const auto camWorld = cam.viewMatrix.inverse();
-  out += ", \"camera\": {\"position\": " +
-         arr(camWorld.m[12], camWorld.m[13], camWorld.m[14]);
-  // The view direction is the camera's local -Z axis in world space.
-  out += ", \"direction\": " + arr(-camWorld.m[8], -camWorld.m[9], -camWorld.m[10]);
-  out += ", \"up\": " + arr(camWorld.m[4], camWorld.m[5], camWorld.m[6]);
-  out += ", \"fieldOfView\": " + num(cam.fieldOfView);
-  out += ", \"nearPlane\": " + num(cam.nearPlane);
-  out += ", \"farPlane\": " + num(cam.farPlane);
-  out += std::string(", \"ortho\": ") + (cam.ortho ? "true" : "false");
-  out += ", \"orthoFieldOfView\": " + floats(cam.orthoFieldOfView);
-  out += "}";
+  out += ", \"camera\": " + cameraJson(ex.camera());
 
   const auto bg = ex.background();
   out += ", \"background\": {\"node\": " + jstr(tracer.nameOf(bg.node));
@@ -487,14 +713,66 @@ std::string feedJson(runtime::RuntimeSession &session,
   out += std::string(", \"panorama\": ") + (bg.hasPanorama() ? "true" : "false");
   out += "}";
 
-  const auto fog = ex.fog();
-  out += ", \"fog\": {\"color\": " + arr(fog.color.r, fog.color.g, fog.color.b);
-  out += ", \"type\": " +
-         jstr(fog.fogType == extract::FogDesc::Type::Linear ? "LINEAR" : "EXPONENTIAL");
-  out += ", \"visibilityRange\": " + num(fog.visibilityRange);
-  out += "}";
-
+  out += ", \"fog\": " + fogJson(ex.fog());
   out += ", \"layers\": " + std::to_string(ex.layers().size());
+
+  // Descriptors few scenes have: each key appears only when it holds an entry,
+  // an object keyed by node name.
+  const auto section = [&](const char *key, const std::vector<std::pair<std::string, std::string>> &v) {
+    if (v.empty()) return;
+    out += std::string(", \"") + key + "\": {";
+    for (std::size_t i = 0; i < v.size(); ++i)
+      out += (i ? ", " : "") + jstr(v[i].first) + ": " + v[i].second;
+    out += "}";
+  };
+  std::vector<std::pair<std::string, std::string>> entries;
+  for (const auto &box : ex.boundingBoxDisplays())
+    entries.emplace_back(tracer.nameOf(box.node), boxJson(box, tracer));
+  section("boundingBoxes", entries);
+
+  entries.clear();
+  for (const auto &cube : ex.generatedCubeMaps()) {
+    std::vector<std::string> users;
+    for (const auto id : cube.users) users.push_back(names[id]);
+    entries.emplace_back(
+        tracer.nameOf(cube.node),
+        "{\"update\": " + jstr(cube.update) + ", \"size\": " + std::to_string(cube.size) +
+            ", \"render\": " + yes(cube.render) + ", \"origin\": " +
+            arr(cube.worldOrigin.x, cube.worldOrigin.y, cube.worldOrigin.z) +
+            ", \"users\": " + strings(users) + "}");
+  }
+  section("generatedCubeMaps", entries);
+
+  entries.clear();
+  for (const auto &t : ex.renderedTextures())
+    entries.emplace_back(
+        tracer.nameOf(t.node),
+        "{\"width\": " + std::to_string(t.width) + ", \"height\": " + std::to_string(t.height) +
+            ", \"colorDepth\": " + std::to_string(t.colorDepth) + ", \"depthMap\": " +
+            yes(t.depthMap) + ", \"render\": " + yes(t.render) + ", \"camera\": " +
+            cameraJson(t.camera) + ", \"skyColor\": " + colors(t.background.skyColor) +
+            ", \"fog\": " + fogJson(t.fog) + ", \"headlight\": " + yes(t.headlight) +
+            ", \"write\": " + yes(t.output.write) + ", \"frame\": " +
+            std::to_string(t.output.frame) + ", \"urls\": " + strings(t.output.urls) + "}");
+  section("renderedTextures", entries);
+
+  entries.clear();
+  for (const auto &l : ex.environmentLights()) {
+    const auto &e = l.environmentToWorld.m;
+    entries.emplace_back(
+        tracer.nameOf(l.node),
+        "{\"color\": " + arr(l.color.r, l.color.g, l.color.b) + ", \"intensity\": " +
+            num(l.intensity) + ", \"ambientIntensity\": " + num(l.ambientIntensity) +
+            ", \"global\": " + yes(l.global) + ", \"shadows\": " + yes(l.shadows) +
+            ", \"shadowIntensity\": " + num(l.shadowIntensity) + ", \"origin\": " +
+            arr(l.worldOrigin.x, l.worldOrigin.y, l.worldOrigin.z) + ", \"xAxis\": " +
+            arr(e[0], e[1], e[2]) + ", \"yAxis\": " + arr(e[4], e[5], e[6]) +
+            ", \"zAxis\": " + arr(e[8], e[9], e[10]) + ", \"diffuseCoefficients\": " +
+            floats(l.diffuseCoefficients) + ", \"diffuse\": " +
+            jstr(sourceName(l.diffuseTexture.source)) + ", \"specular\": " +
+            jstr(sourceName(l.specularTexture.source)) + "}");
+  }
+  section("environmentLights", entries);
   return out + "}";
 }
 

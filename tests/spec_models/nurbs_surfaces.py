@@ -148,13 +148,20 @@ PATCH_RULES = {
     "normals": Rule("27.3.2", "A regular surface's normal follows the cross product of its parameter derivatives.", "reading"),
     "uv": Rule("27.3.2", "Default texture coordinates subdivide the parametric domain into the unit square."),
     "solid": Rule("27.3.2", "The solid field determines whether the reverse side of the surface is visible."),
+    "nurbs-uv": Rule("27.4.12", "A NurbsTextureCoordinate gives the texture coordinate of a surface "
+                     "point as its own 2D surface at the point's u and v."),
+    "point-uv": Rule("27.3.2", "A TextureCoordinate with a point per control point is blended over "
+                     "the surface as the control points are.", "reading"),
+    "open": Rule("27.3.2", "A closed flag is ignored when the first and last control points of "
+                 "its direction differ."),
 }
 
 
 class NurbsPatchSurface(MeshModel):
     node = "NurbsPatchSurface"
     covers = ("controlPoint", "weight", "uKnot", "vKnot", "uDimension", "vDimension",
-              "uOrder", "vOrder", "uTessellation", "vTessellation", "solid")
+              "uOrder", "vOrder", "uTessellation", "vTessellation", "solid", "texCoord",
+              "uClosed", "vClosed")
     rules = PATCH_RULES
     position_tol = EPS
 
@@ -166,6 +173,11 @@ class NurbsPatchSurface(MeshModel):
         self.solid = rng.choice((False, True))
         self.vlo = grid(rng, -4, 0, 2)
         self.vhi = self.vlo + grid(rng, 1, 8, 2)
+        # The surface is a graph over the unit square, so its ends never meet.
+        self.closed = rng.choice(((), (), ("uClosed",), ("vClosed",), ("uClosed", "vClosed")))
+        self.mapping = rng.choice(("", "nurbs", "nurbs" if self.graph.weights else "points"))
+        # Texture coordinates at the corners (0,0), (1,0), (0,1), (1,1) of the domain.
+        self.corners = tuple((grid(rng, -8, 8, 4), grid(rng, -8, 8, 4)) for _ in range(4))
 
     def geometry_xml(self):
         graph = self.graph
@@ -174,14 +186,34 @@ class NurbsPatchSurface(MeshModel):
         points = [(p[0], v * self.depth * w, p[2] + v * self.slope * w)
                   for v in (0, 1) for p, w in zip(graph.points, weights)]
         return (
-            f'<{self.node} solid="{flag(self.solid)}" uOrder="{graph.order}" vOrder="2"'
+            f'<{self.node} solid="{flag(self.solid)}"'
+            f'{"".join(f" {name}={chr(34)}true{chr(34)}" for name in self.closed)} uOrder="{graph.order}" vOrder="2"'
             f' uDimension="{len(graph.points)}" vDimension="2"'
             f' uTessellation="{self.steps[0]}" vTessellation="{self.steps[1]}"'
             f' uKnot="{encode("MFDouble", graph.knots)}" vKnot="{self.vlo} {self.vlo} {self.vhi} {self.vhi}"'
             f' weight="{encode("MFDouble", graph.weights * 2)}">'
             f'<Coordinate containerField="controlPoint" point="{encode("MFVec3f", points)}"/>'
-            f'{self.trim_xml()}</{self.node}>'
+            f'{self.mapping_xml()}{self.trim_xml()}</{self.node}>'
         )
+
+    def mapped(self, u, v):
+        """The bilinear blend of `corners`."""
+        a, b, c, d = self.corners
+        return tuple((1 - v) * ((1 - u) * p + u * q) + v * ((1 - u) * r + u * s)
+                     for p, q, r, s in zip(a, b, c, d))
+
+    def mapping_xml(self):
+        if self.mapping == "nurbs":
+            ulo, uhi = self.graph.knots[0], self.graph.knots[-1]
+            return ('<NurbsTextureCoordinate containerField="texCoord" uDimension="2" vDimension="2"'
+                    f' uOrder="2" vOrder="2" uKnot="{ulo} {ulo} {uhi} {uhi}"'
+                    f' vKnot="{self.vlo} {self.vlo} {self.vhi} {self.vhi}"'
+                    f' controlPoint="{encode("MFVec2f", self.corners)}"/>')
+        if self.mapping == "points":
+            # The basis that turns the control points' x into u turns these into mapped(u, v).
+            points = [self.mapped(p[0], v) for v in (0, 1) for p in self.graph.points]
+            return f'<TextureCoordinate point="{encode("MFVec2f", points)}"/>'
+        return ""
 
     def trim_xml(self):
         return ""
@@ -221,12 +253,16 @@ class NurbsPatchSurface(MeshModel):
             return (0, 0, 1)
 
         weights = ("homogeneous",) if self.graph.weights else ()
+        uv_rule = {"": "uv", "nurbs": "nurbs-uv", "points": "point-uv"}[self.mapping]
+        # The tolerance follows the steepest slope of the mapping.
+        steep = 1 if not self.mapping else 1 + 2 * max(abs(c) for p in self.corners for c in p)
 
         def values(q):
             u, v = param(q)
+            expected = self.mapped(u, v) if self.mapping else (u, v)
             return {
                 "normal": (exact(at(u, v)[1], atol=2e-4), "normals", weights),
-                "texcoord": (exact((u, v), atol=EPS), "uv", weights),
+                "texcoord": (exact(expected, atol=EPS * steep), uv_rule, weights),
             }
 
         rule = "trim" if len(self.edges()) > 1 else "spline"
@@ -234,7 +270,8 @@ class NurbsPatchSurface(MeshModel):
             return self.contains_triangle([param(q) for q in points])
 
         part = SurfacePart(self.node, rule, on, rim, outward, values,
-                           ("normals", "uv", *weights), triangle, weights)
+                           ("normals", uv_rule, *weights), triangle,
+                           (*weights, *(("open",) if self.closed else ())))
         return MeshPrediction(extra_rule="homogeneous" if weights else "spline", surface=[part],
                               checks=[Check("solid", "SFBool", exact(self.solid), "solid")])
 

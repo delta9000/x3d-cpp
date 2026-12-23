@@ -1,0 +1,64 @@
+title: A changed shader source takes effect when activate asks for a relink
+component: Shaders
+spec:
+  - "§31.2.2.3 Selecting an appropriate shader"
+  - "§31.2.2.5 Per-object attributes"
+  - "§31.4.1 ComposedShader"
+  - "§31.4.7 ShaderPart"
+covers: [ComposedShader, ShaderPart]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Program.gain, value: 0.75}
+  - {at: 0.3, send: Paint.url, value: '"data:text/plain,f2"'}
+  - {at: 0.5, send: Program.activate, value: false}
+  - {at: 0.7, send: Program.activate, value: true}
+expect:
+  - feed: items.Mesh.program.stages.VERTEX
+    at: 0
+    equals: v1
+    why: "§31.2.2.3: the first shader in a supported language runs, so Program is chosen after the CG one is passed over."
+  - feed: items.Mesh.program.stages.FRAGMENT
+    at: 0
+    equals: f1
+    why: "§31.4.7: the FRAGMENT part's url gives the fragment stage's source. Annex I.4: values set at load time link by themselves."
+  - event: Program.isSelected
+    count: 1
+    equals: true
+    why: "§31.2.2.3: isSelected becomes TRUE for the shader the browser runs, and the choice does not change after that."
+  - event: Foreign.isSelected
+    count: 1
+    equals: false
+    why: "§31.2.2.3: isSelected is FALSE for a shader in an unsupported language."
+  - event: Program.isValid
+    at: 0
+    count: 1
+    equals: true
+    why: "§31.2.2.3: isValid tells that the parts can run as a program."
+  - feed: items.Mesh.program.fields.gain.value
+    at: 0
+    equals: 0.5
+    why: "§31.2.2.5: the field's value goes to the uniform of its name."
+  - feed: items.Mesh.program.fields.gain.value
+    at: 0.2
+    equals: 0.75
+    why: "§31.2.2.5: an event to the field changes the uniform; no relink is needed for a value."
+  - feed: items.Mesh.program.stages.FRAGMENT
+    at: 0.3
+    equals: f1
+    why: "§31.4.1, Annex I.4: a changed url is compiled but not linked by itself, and the running shader goes on."
+  - feed: items.Mesh.program.stages.FRAGMENT
+    at: 0.5
+    equals: f1
+    why: "§31.4.1: only activate TRUE forces the shader to activate its objects."
+  - feed: items.Mesh.program.stages.FRAGMENT
+    at: 0.7
+    equals: f2
+    why: "§31.4.1, Annex I.4: activate TRUE relinks the program with the new source."
+  - feed: items.Mesh.program.stages.VERTEX
+    at: 0.7
+    equals: v1
+    why: "§31.4.1: the part that did not change is linked again as it was."
+  - feed: items.Mesh.program.fields.gain.value
+    at: 0.7
+    equals: 0.75
+    why: "§31.2.2.5: the uniform keeps the field's current value over the relink."

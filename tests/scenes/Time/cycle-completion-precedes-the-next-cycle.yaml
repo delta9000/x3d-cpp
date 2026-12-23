@@ -1,0 +1,36 @@
+title: A TimeSensor reports a completed cycle before the next cycle's start
+component: Time
+spec: ["ISO/IEC 19775-1 4.1 draft §8.4.1 TimeSensor"]
+covers: [TimeSensor]
+run: {fps: 8, duration: 1.25}
+inputs:
+  - {at: 0.875, send: Clock.set_enabled, value: false}
+expect:
+  - event: Clock.cycleCount
+    at: 0
+    count: 1
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: cycleCount sends 0 when a series of cycles begins, at startTime 0."
+  - order: [Clock.cycleComplete, Clock.cycleTime]
+    at: 0.375
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: the first cycle ends at 0.3125 s, seen at 0.375 s; cycleComplete comes before the cycleTime of the next cycle."
+  - order: [Clock.cycleCompleteTime, Clock.cycleTime]
+    at: 0.375
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: cycleCompleteTime comes before the next cycleTime."
+  - order: [Clock.cycleCount, Clock.cycleTime]
+    at: 0.375
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: cycleCount comes before the next cycleTime."
+  - event: Clock.cycleCompleteTime
+    at: 0.375
+    count: 1
+    equals: 0.3125
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: the cycle that began at 0 with cycleInterval 0.3125 completes at 0.3125 s."
+  - event: Clock.cycleCount
+    at: 0.625
+    count: 1
+    equals: 2
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: the second cycle ends at 0.625 s, so two cycles are complete."
+  - event: Clock.cycleComplete
+    count: 2
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §8.4.1: only the end of a cycle sends cycleComplete, and disabling the sensor at 0.875 s leaves the third cycle unfinished."

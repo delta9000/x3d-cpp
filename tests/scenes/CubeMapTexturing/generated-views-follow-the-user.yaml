@@ -1,0 +1,56 @@
+title: A generated cube map is drawn at its size from its user's place, only when update asks
+component: CubeMapTexturing
+spec:
+  - "§34.4.2 GeneratedCubeMapTexture"
+covers: [GeneratedCubeMapTexture]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Views.update, value: NEXT_FRAME_ONLY}
+  - {at: 0.5, send: Views.update, value: ALWAYS}
+  - {at: 0.6, send: Place.translation, value: "4 1 0"}
+  - {at: 0.8, send: Views.update, value: NONE}
+expect:
+  - feed: generatedCubeMaps
+    at: 0
+    keys: [Views]
+    why: "§34.4.2: the scene has one GeneratedCubeMapTexture, whose images are made inside the scene."
+  - feed: generatedCubeMaps.Views.size
+    at: 0
+    equals: 64
+    why: "§34.4.2: size gives the resolution of the generated faces in pixels per side."
+  - feed: generatedCubeMaps.Views.origin
+    at: 0
+    equals: [1, 1, -2]
+    why: "§34.4.2: the viewpoint is the world location of the geometry the texture is on: (0 0.5 0) scaled by 2 and moved by (1 0 -2)."
+  - feed: generatedCubeMaps.Views.users
+    at: 0
+    equals: ["Mirror"]
+    why: "§34.4.2: an object may not be drawn into its own texture; Mirror is the one that shows it, and Neighbour is not left out of the views."
+  - feed: generatedCubeMaps.Views.render
+    at: 0
+    equals: false
+    why: "§34.4.2: with update NONE, the default, no images are made."
+  - feed: generatedCubeMaps.Views.render
+    at: 0.2
+    equals: true
+    why: "§34.4.2: NEXT_FRAME_ONLY asks for one drawing in this frame."
+  - feed: generatedCubeMaps.Views.render
+    at: 0.3
+    equals: false
+    why: "§34.4.2: update is back at NONE from the start of the next frame, so no second drawing is made."
+  - feed: generatedCubeMaps.Views.render
+    at: 0.5
+    equals: true
+    why: "§34.4.2: ALWAYS asks for a drawing every frame."
+  - feed: generatedCubeMaps.Views.render
+    at: 0.6
+    equals: true
+    why: "§34.4.2: ALWAYS asks for a drawing every frame, so the frame after the first draws again."
+  - feed: generatedCubeMaps.Views.origin
+    at: 0.6
+    equals: [4, 2, 0]
+    why: "§34.4.2: the viewpoint stays with the geometry the texture is on, now moved to (4 1 0): (0 0.5 0) scaled by 2 plus the translation."
+  - feed: generatedCubeMaps.Views.render
+    at: 0.8
+    equals: false
+    why: "§34.4.2: NONE stops further drawing."

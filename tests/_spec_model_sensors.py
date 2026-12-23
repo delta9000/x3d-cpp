@@ -10,6 +10,7 @@ from tests.spec_models import (
     envsensors,
     keys,
     picking,
+    pointing_touch,
 )
 from tests.spec_models import framework as fw
 from tests.spec_models import x3dmath as xm
@@ -207,3 +208,37 @@ def test_pick_object_type_and_geometry_38() -> None:
     vol.sensor_obj, vol.pg_obj, vol.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
     assert vol.hits([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is True
     assert vol.hits([(3.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is False
+
+
+def test_hits_on_round_primitives_have_their_surface_values_20_4_4() -> None:
+    place = pointing.IDENTITY
+    toward = (0.0, 0.0, -1.0)
+    # At y = 0.5 a cone of radius 1 and height 2 has radius 1/4, and its side rises 2 for 1 in.
+    cone = pointing_touch.Round("Cone", 1.0, 2.0, ("side", "bottom"), place)
+    _, face, p = cone.hit((0.0, 0.5, 5.0), toward)
+    assert (face, p) == ("side", pytest.approx((0.0, 0.5, 0.25)))
+    assert cone.normal(p, face) == pytest.approx((0.0, 1 / math.sqrt(5), 2 / math.sqrt(5)))
+    assert cone.texcoord(p, face)[0] == pytest.approx((0.5, 0.75))
+    _, face, p = cone.hit((0.5, -5.0, 0.25), (0.0, 1.0, 0.0))
+    assert face == "bottom" and cone.texcoord(p, face)[0] == pytest.approx((0.75, 0.625))
+    cylinder = pointing_touch.Round("Cylinder", 1.0, 2.0, ("side", "top", "bottom"), place)
+    _, face, p = cylinder.hit((0.5, 5.0, 0.5), (0.0, -1.0, 0.0))
+    assert face == "top" and cylinder.texcoord(p, face)[0] == pytest.approx((0.75, 0.25))
+    _, face, p = cylinder.hit((5.0, -0.5, 0.0), (-1.0, 0.0, 0.0))
+    assert face == "side" and cylinder.texcoord(p, face)[0] == pytest.approx((0.75, 0.25))
+    # Without its top cap the ray first meets the bottom cap, from behind.
+    tube = pointing_touch.Round("Cylinder", 1.0, 2.0, ("side", "bottom"), place)
+    assert tube.hit((0.5, 5.0, 0.5), (0.0, -1.0, 0.0))[1] == pointing_touch.BACK
+    sphere = pointing_touch.Round("Sphere", 2.0, 4.0, ("side",), place)
+    _, face, p = sphere.hit((5.0, 1.0, 0.0), (-1.0, 0.0, 0.0))
+    assert p == pytest.approx((math.sqrt(3), 1.0, 0.0))
+    assert sphere.texcoord(p, face)[0] == pytest.approx((0.75, 0.5 + 1 / 6))
+
+
+def test_a_primitive_s_transform_turns_and_scales_about_its_centre_10_4_4() -> None:
+    model = instance(pointing_touch.TouchPrimitive)
+    model.child = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0, math.pi / 2), (2.0, 1.0, 1.0))
+    model.centre, model.scale_orientation = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0, math.pi / 2)
+    # (3, 1, 0) is (2, 1, 0) from the centre; the turned scale doubles Y: (2, 2, 0); a
+    # quarter turn gives (-2, 2, 0); centre and translation add (2, 0, 0).
+    assert pointing.point(model.child_map(), (3.0, 1.0, 0.0)) == pytest.approx((0.0, 2.0, 0.0))

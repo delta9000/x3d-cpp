@@ -113,7 +113,7 @@ class Text(Model):
     covers = ("Text.string", "Text.fontStyle", "Text.length", "Text.maxExtent", *outputs,
               "Style.horizontal", "Style.leftToRight", "Style.topToBottom", "Style.justify",
               "Style.size", "Style.spacing")
-    ticks = 8
+    ticks = 11
     rules = {
         "measure": Rule("15.4.2", "Text reports one size per rendered string."),
         "redraw": Rule("15.4.2", "With default length and maxExtent, first drawing and redrawing "
@@ -157,6 +157,8 @@ class Text(Model):
         self.sends = [
             Send(2, "Text.set_string", "MFString", replacement),
             act(5, "send {name}_Text.set_fontStyle {name}_Alternate"),
+            Send(7, "Text.set_maxExtent", "SFFloat", 0.0),
+            Send(9, "Text.set_length", "MFFloat", ()),
         ]
 
     def xml(self, name: str) -> str:
@@ -180,6 +182,7 @@ class Text(Model):
         p = Prediction()
         texts = self.strings
         font = self.font
+        lengths, max_extent = self.lengths, self.max_extent
         for tick in range(self.clock.ticks):
             redraw = tick == 0
             for send in sends:
@@ -188,27 +191,34 @@ class Text(Model):
                 if send.field == "Text.set_string":
                     texts = send.value
                     redraw = True
+                if send.field == "Text.set_maxExtent":
+                    max_extent = send.value
+                    redraw = True
+                if send.field == "Text.set_length":
+                    lengths = send.value
+                    redraw = True
                 if send.type == ACT and "{name}_Text.set_fontStyle" in send.value:
                     font = self.alternate
                     redraw = True
             if not redraw:
                 continue
-            self.measure(p, tick, font, len(texts))
+            self.measure(p, tick, font, len(texts), lengths, max_extent)
         return p
 
-    def measure(self, p: Prediction, tick: int, font: Font, count: int) -> None:
-        constrained = self.max_extent > 0 or any(self.lengths)
+    def measure(self, p: Prediction, tick: int, font: Font, count: int,
+                lengths: tuple, max_extent: float) -> None:
+        constrained = max_extent > 0 or any(lengths)
         presence = MAY if constrained else MUST
         line_check = Relative((("Reference.lineBounds", "MFVec2f"), ("Text.lineBounds", "MFVec2f")),
-                              ExpectedLines(font.major, count, self.lengths, self.max_extent))
+                              ExpectedLines(font.major, count, lengths, max_extent))
         block_check = Relative((("Text.lineBounds", "MFVec2f"),), ExpectedBlock(font))
         origin_check = Relative((("Text.textBounds", "SFVec2f"), ("Text.origin", "SFVec3f")),
                                 ExpectedOrigin(font))
         if not constrained:
             p.note("redraw")
-        if any(self.lengths):
+        if any(lengths):
             p.note("length")
-        if self.max_extent > 0:
+        if max_extent > 0:
             p.note("max-extent")
         p.emit(tick, "Text.lineBounds", line_check, "measure", presence)
         p.note("spacing")

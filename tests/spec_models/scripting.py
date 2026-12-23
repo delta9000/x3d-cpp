@@ -4,13 +4,17 @@
 29.2.6 direct outputs and 29.2.9 the handler a received event calls. A case is
 a Group holding an IntegerTrigger and an ECMAScript Script whose SFNode field
 names it, with directOutput TRUE so the script can set and read its fields.
+Field values and scene services in a script follow the ECMAScript binding,
+ISO/IEC 19777-1.
 """
 
 from __future__ import annotations
 
 import itertools
+import math
 import random
 
+from . import x3dmath as xm
 from .framework import ANY, MAY, NEVER, Model, Prediction, Rule, Send, encode, exact, one_of
 
 # Author fields of the Script: name -> (type, access).
@@ -265,4 +269,287 @@ class ScriptNodeElements(Model):
         return p
 
 
-MODELS = [ScriptEvents, ScriptNodeElements]
+# ------------------------------------------------------------- field values
+
+VALUE_FIELDS = {"put": ("MFFloat", "inputOnly"), "echo": ("MFFloat", "outputOnly"),
+                "report": ("MFFloat", "outputOnly"), "copied": ("MFFloat", "inputOnly")}
+
+
+def hue_colour(hue: float, saturation: float, value: float) -> tuple[float, float, float]:
+    """The HSV hexcone, with the hue in degrees."""
+    def channel(n: int) -> float:
+        k = (n + hue / 60) % 6
+        return value - value * saturation * max(0.0, min(k, 4 - k, 1.0))
+    return channel(5), channel(3), channel(1)
+
+
+class ScriptValues(Model):
+    """One value goes into a script, is taken apart, and is sent on rebuilt.
+
+    The script reports the numbers it reads from the value it received, and
+    sends a value of the same type. The harness reads every value as a flat
+    list of numbers, so a case can use any numeric field type.
+    """
+
+    node = "Script"
+    root = "Group"
+    solo = True
+    parts = {"S": "Script"}
+    script_fields = {"S": VALUE_FIELDS}
+    outputs = {"S.echo": "MFFloat", "S.report": "MFFloat"}
+    covers = ("S.url",)
+    ticks = 6
+    rules = {
+        "components": Rule("29.2.10", "A structured value has its components as named and indexed properties."),
+        "construct": Rule("29.2.10", "A value built by its constructor is sent with those components."),
+        "elements": Rule("29.2.10", "An MF value has a length and its elements by index, in field order."),
+        "matrix": Rule("5.3.1", "A matrix value keeps its elements when a script passes it on."),
+        "image": Rule("29.2.10", "An SFImage has x, y and comp, and an array of one number per pixel with the "
+                                     "first component in its highest byte."),
+        "arithmetic": Rule("29.2.10", "Vector methods return the sum, difference, scaled value, dot and cross "
+                                          "product, length and unit vector."),
+        "rotation": Rule("29.2.10", "SFRotation turns a vector by the right-hand rule, inverts, interpolates, "
+                                        "and is built from an axis and angle or from two directions."),
+        "colour": Rule("29.2.10", "SFColor converts from and to hue in degrees, saturation and value.", "reading"),
+    }
+    STRUCTURED = {"SFVec2f": "xy", "SFVec2d": "xy", "SFVec3f": "xyz", "SFVec3d": "xyz", "SFVec4f": "xyzw",
+                  "SFVec4d": "xyzw", "SFColor": "rgb", "SFColorRGBA": "rgba"}
+    MATRICES = {"SFMatrix3f": 9, "SFMatrix3d": 9, "SFMatrix4f": 16, "SFMatrix4d": 16}
+    SCALARS = ("Int32", "Float", "Double", "Time")
+
+    def configure(self, rng: random.Random) -> None:
+        self.rule = rng.choice([r for r in self.rules if r != "components"])
+        self.type = {"matrix": rng.choice(sorted(self.MATRICES)), "image": "SFImage",
+                     "arithmetic": rng.choice(("SFVec3f", "SFVec3d")), "rotation": "SFVec3f",
+                     "colour": "SFColor"}.get(self.rule) or rng.choice(sorted(self.STRUCTURED))
+        width = len(self.STRUCTURED.get(self.type, "")) or self.MATRICES.get(self.type, 0)
+        scalar = self.rule == "elements" and rng.random() < 0.5
+        if scalar:
+            self.type = "SF" + rng.choice(self.SCALARS)
+            width = 1
+        colour = "Color" in self.type
+        self.width = width
+        for tick in (1, 3):
+            count = rng.randint(2, 4) if self.rule == "elements" else 1
+            if self.type == "SFImage":
+                value = self.draw_image(rng)
+            elif self.rule == "colour":
+                value = [rng.choice((0, 30, 90, 150, 210, 270, 330)), rng.choice((0.25, 0.5, 1)),
+                         rng.choice((0.5, 1))]
+            else:
+                value = [(rng.randint(1, 9)
+                          if self.type in ("SFInt32", "SFTime") else rng.randint(0, 8) / 8 if colour
+                          else rng.randint(1, 20) / 4 * rng.choice((1, -1))) for _ in range(count * width)]
+            self.sends.append(Send(tick, "S.put", "MFFloat", value))
+
+    @staticmethod
+    def draw_image(rng: random.Random) -> list[int]:
+        x, y, comp = rng.randint(1, 3), rng.randint(1, 2), rng.randint(1, 4)
+        # MFInt32 carries the pixels in the harness, so none reaches its sign bit.
+        return [x, y, comp] + [rng.randrange(256 ** min(comp, 3)) for _ in range(x * y)]
+
+    def handlers(self) -> tuple[str, str, str]:
+        """The type of `put`, the type of `echo` and the functions."""
+        names = self.STRUCTURED.get(self.type, "")
+        if self.rule == "construct":
+            read = ", ".join([f"v.{n}" for n in names] + [f"v[{i}]" for i in range(len(names))])
+            # The components in reverse order, so that a mere copy differs.
+            args = ", ".join(f"v.{n}" for n in reversed(names))
+            return self.type, self.type, (f"function put(v) {{ report = [{read}]; "
+                                          f"echo = new {self.type}({args}); }}")
+        if self.rule == "elements":
+            many = "M" + self.type[1:]
+            each = "".join(f"r.push(v[i].{n});" for n in names) or "r.push(Number(v[i]));"
+            return many, many, ("function put(v) { var r = [v.length], back = []; "
+                                f"for (var i = 0; i < v.length; ++i) {{ {each} back.unshift(v[i]); }} "
+                                "report = r; echo = back; }")
+        if self.rule == "matrix":
+            return self.type, self.type, "function put(v) { echo = v; }"
+        if self.rule == "image":
+            # The image leaves the script and comes back through a ROUTE.
+            return "MFInt32", "SFImage", (
+                "function put(v) { echo = new SFImage(v[0], v[1], v[2], v.slice(3)); } "
+                "function copied(i) { report = [i.x, i.y, i.comp].concat(i.array); }")
+        if self.rule == "arithmetic":
+            return self.type, "MFFloat", (
+                f"function put(v) {{ var o = new {self.type}(1, 2, -2); function f(a) {{ return [a.x, a.y, a.z]; }} "
+                "report = [v.dot(o), o.length()].concat(f(o.normalize())); "
+                "echo = f(v.add(o)).concat(f(v.subtract(o)), f(v.multiply(4)), f(v.divide(2)), "
+                "f(v.negate()), f(v.cross(o))); }")
+        if self.rule == "rotation":
+            return "SFVec3f", "MFFloat", (
+                "function put(v) { function f(a) { return [a.x, a.y, a.z]; } "
+                f"var r = new SFRotation(new SFVec3f(0, 0, 1), {math.pi / 2}), "
+                "s = new SFRotation(new SFVec3f(0, 1, 0), new SFVec3f(0, 0, 2)); "
+                "report = [s.x, s.y, s.z, s.angle].concat(f(r.getAxis())); "
+                "echo = f(r.multVec(v)).concat(f(r.inverse().multVec(v)), f(s.multVec(v)), "
+                f"f(new SFRotation(0, 0, 1, 0).slerp(new SFRotation(0, 0, 1, {math.pi}), 0.5).multVec(v))); }}")
+        return "SFVec3f", "SFColor", (
+            "function put(v) { var c = new SFColor(0, 0, 0); c.setHSV(v.x, v.y, v.z); "
+            "echo = c; report = c.getHSV(); }")
+
+    def xml(self, name: str) -> str:
+        put, echo, code = self.handlers()
+        types = {"put": put, "echo": echo, "report": "MFFloat", "copied": "SFImage"}
+        fields = "".join(f'<field name="{f}" type="{types[f]}" accessType="{access}"/>'
+                         for f, (_, access) in VALUE_FIELDS.items())
+        script = (f'<Group DEF="{name}"><Script DEF="{name}_S" mustEvaluate="true">{fields}'
+                  f"<![CDATA[ecmascript:\n{code}\n]]></Script></Group>")
+        if self.rule == "image":
+            script += (f'<ROUTE fromNode="{name}_S" fromField="echo" toNode="{name}_S" toField="copied"/>')
+        return script
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        for s in sends:
+            v, w = list(s.value), self.width
+            report, reads = None, self.rule
+            if self.rule == "construct":
+                report, echo, reads = v + v, v[::-1], "components"
+            elif self.rule == "elements":
+                rows = [v[i:i + w] for i in range(0, len(v), w)]
+                report, echo = [len(rows), *v], [c for row in reversed(rows) for c in row]
+            elif self.rule == "matrix":
+                echo = v
+            elif self.rule == "image":
+                report, echo = v, v
+            elif self.rule == "arithmetic":
+                o = (1.0, 2.0, -2.0)
+                report = [xm.dot(v, o), 3.0, 1 / 3, 2 / 3, -2 / 3]
+                echo = [*xm.add(v, o), *xm.sub(v, o), *(4 * c for c in v), *(c / 2 for c in v),
+                        *(-c for c in v), v[1] * o[2] - v[2] * o[1],
+                        v[2] * o[0] - v[0] * o[2], v[0] * o[1] - v[1] * o[0]]
+            elif self.rule == "rotation":
+                x, y, z = v
+                report = [1.0, 0.0, 0.0, math.pi / 2, 0.0, 0.0, 1.0]
+                echo = [-y, x, z, y, -x, z, x, -z, y, -y, x, z]
+            else:
+                report, echo = v if v[1] else [0.0, *v[1:]], list(hue_colour(*v))
+            p.emit(s.tick, "S.echo", exact(echo, scale=10.0), self.rule)
+            if report is not None:
+                p.emit(s.tick, "S.report", exact(report, scale=10.0), reads)
+        return p
+
+
+# ------------------------------------------------------------ scene services
+
+SERVICE_FIELDS = {"op": ("MFInt32", "inputOnly"), "seen": ("MFInt32", "outputOnly"),
+                  "a": ("SFNode", "initializeOnly"), "b": ("SFNode", "initializeOnly"),
+                  "group": ("SFNode", "initializeOnly")}
+
+
+class ScriptSceneServices(Model):
+    """A script edits routes, names and children of the running scene."""
+
+    node = "Script"
+    root = "Group"
+    solo = True
+    parts = {"S": "Script", "A": "Transform", "B": "Transform"}
+    script_fields = {"S": SERVICE_FIELDS}
+    outputs = {"S.seen": "MFInt32", "B.translation": "SFVec3f"}
+    stored = {"B.translation": "SFVec3f"}
+    covers = ("S.directOutput",)
+    ticks = 24
+    ADD, DROP, NAME, UNNAME, LOOK, CREATE, CHILD, PARSE = range(8)
+    rules = {
+        "routed": Rule("29.2.6", "A route added by addRoute carries later events."),
+        "unrouted": Rule("29.2.6", "A route removed by deleteRoute carries none."),
+        "routes": Rule("29.2.6", "routes lists each route once with its nodes and fields."),
+        "named": Rule("29.2.10", "getNamedNode returns the node updateNamedNode gave the name."),
+        "unnamed": Rule("29.2.10", "getNamedNode throws for a name removeNamedNode took away.", "reading"),
+        "create": Rule("29.2.10", "createNode returns a new node that can become a child."),
+        "parse": Rule("29.2.10", "createX3DFromString returns the root nodes of the text."),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        for tick in range(1, self.clock.ticks):
+            if tick % 2:
+                self.sends.append(Send(tick, "S.op", "MFInt32", [rng.randrange(8), rng.randint(1, 9)]))
+            else:
+                self.sends.append(Send(tick, "A.set_translation", "SFVec3f", (rng.randint(1, 99), 0, 0)))
+
+    def xml(self, name: str) -> str:
+        fields = "".join(
+            f'<field name="{f}" type="{t}" accessType="{access}">' + {
+                "a": f'<Transform USE="{name}_A"/>', "b": f'<Transform USE="{name}_B"/>',
+                "group": f'<Group USE="{name}_Kids"/>'}.get(f, "") + "</field>"
+            for f, (t, access) in SERVICE_FIELDS.items())
+        text = '<X3D profile="Full" version="4.0"><Scene>%s</Scene></X3D>'
+        # The scale tells the nodes of every case in the scene apart.
+        tag = int(name.strip("N") or 0) + 1
+        return f"""<Group DEF="{name}"><Transform DEF="{name}_A" scale="{tag} 1 1"/>
+          <Transform DEF="{name}_B" scale="{tag} 2 1"/><Group DEF="{name}_Kids"/>
+          <Script DEF="{name}_S" directOutput="true" mustEvaluate="true">{fields}
+          <![CDATA[ecmascript:
+          function which(n) {{ return n.scale && n.scale.x == {tag} ? n.scale.y : 0; }}
+          function mine() {{
+            var all = Browser.currentScene.routes, n = 0;
+            for (var i = 0; i < all.length; ++i)
+              if (which(all[i].sourceNode) == 1 && which(all[i].destinationNode) == 2 &&
+                  all[i].sourceField.indexOf('translation') == 0 &&
+                  all[i].destinationField.indexOf('translation') >= 0) ++n;
+            return n;
+          }}
+          function look() {{
+            try {{ return which(Browser.currentScene.getNamedNode('{name}_Alias')); }}
+            catch (e) {{ return 0; }}
+          }}
+          function op(v) {{
+            var scene = Browser.currentScene, out = 0;
+            if (v[0] == {self.ADD}) {{ Browser.addRoute(a, 'translation_changed', b, 'set_translation'); out = mine(); }}
+            if (v[0] == {self.DROP}) {{
+              if (mine()) Browser.deleteRoute(a, 'translation_changed', b, 'set_translation');
+              out = mine();
+            }}
+            if (v[0] == {self.NAME}) {{ scene.updateNamedNode('{name}_Alias', v[1] % 2 ? a : b); out = look(); }}
+            if (v[0] == {self.UNNAME}) {{ if (look()) scene.removeNamedNode('{name}_Alias'); out = look(); }}
+            if (v[0] == {self.LOOK}) out = look();
+            if (v[0] == {self.CREATE}) {{
+              var t = scene.createNode('IntegerTrigger');
+              t.integerKey = v[1];
+              group.children = [t];
+              out = 1;
+            }}
+            if (v[0] == {self.CHILD} && group.children.length)
+              out = group.children.length * 100 + group.children[0].integerKey;
+            if (v[0] == {self.PARSE}) {{
+              var body = '';
+              for (var i = 0; i < v[1]; ++i) body += '<IntegerTrigger integerKey="' + (i + 5) + '"/>';
+              var nodes = Browser.createX3DFromString('{text}'.replace('%s', body)).rootNodes;
+              out = nodes.length * 100 + nodes[v[1] - 1].integerKey;
+            }}
+            seen = [v[0], out];
+          }}
+          ]]></Script></Group>"""
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        routed, alias, child, place = False, 0, 0, (0.0, 0.0, 0.0)
+        for tick in range(self.clock.ticks):
+            for s in (s for s in sends if s.tick == tick):
+                if s.field == "A.set_translation":
+                    if routed:
+                        place = s.value
+                        p.emit(tick, "B.translation", exact(place), "routed")
+                    else:
+                        p.emit(tick, "B.translation", ANY, "unrouted", NEVER)
+                    continue
+                kind, n = s.value
+                if kind in (self.ADD, self.DROP):
+                    routed, rule = kind == self.ADD, "routes"
+                    out = int(routed)
+                elif kind in (self.NAME, self.UNNAME, self.LOOK):
+                    if kind != self.LOOK:
+                        alias = 0 if kind == self.UNNAME else 1 if n % 2 else 2
+                    out, rule = alias, "named" if alias else "unnamed"
+                elif kind == self.PARSE:
+                    out, rule = 100 * n + n + 4, "parse"
+                else:
+                    child = 100 + n if kind == self.CREATE else child
+                    out, rule = 1 if kind == self.CREATE else child, "create"
+                p.emit(tick, "S.seen", exact([kind, out]), rule)
+            p.store(tick, "B.translation", exact(place), "routed" if routed else "unrouted")
+        return p
+
+
+MODELS = [ScriptEvents, ScriptNodeElements, ScriptValues, ScriptSceneServices]
