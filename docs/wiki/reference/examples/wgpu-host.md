@@ -134,7 +134,7 @@ sorting use the full list before the host skips draws.
 
 `--cave` renders two eyes per wall of a 2 m cube at 1024 × 1024, 12 views per
 frame. The room starts at the bound viewpoint except for the
-[generated benchmarks](../../how-to/measure-tick-phases.md#12-view-cave-frame),
+[generated benchmarks](../benchmarks.md#12-view-cave-frame),
 which use a tilted room near the grid center. A tracked head sways and yaws.
 The eyes sit 64 mm apart along its x axis.
 

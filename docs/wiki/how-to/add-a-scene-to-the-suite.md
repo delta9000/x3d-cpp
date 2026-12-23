@@ -2,18 +2,19 @@
 title: Add a scene to the suite
 summary: Write a behaviour scene and its assertions from the specification, then run and settle it.
 tags: [how-to, testing, conformance, scene-suite]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - ../reference/scene-suite.md
-  - ../reference/gates.md
   - audit-a-requirement.md
   - ../explanation/decisions/0096-scene-suite-spec-assertions.md
 ---
 
 # Add a scene to the suite
 
-A scene tests one clause of node behaviour. Format and comparators:
-[Scene suite](../reference/scene-suite.md).
+A scene tests one clause of node behaviour. The format and comparators are in
+[Scene suite](../reference/scene-suite.md), and the reason for writing
+assertions blind in
+[ADR-0096](../explanation/decisions/0096-scene-suite-spec-assertions.md).
 
 ## Write the scene and its assertions
 
@@ -23,7 +24,8 @@ reading what the runtime does: its source, the subsystem pages, the ADRs,
 written with the runtime's answer in view checks nothing.
 
 1. Pick the node and the clause. `uv run python scripts/scene_suite.py coverage -v`
-   lists nodes with no scene.
+   lists every node with the scenes that use it; look for a clause none of them
+   tests.
 2. Write `tests/scenes/<Component>/<name>.x3d`. Keep it minimal and give a DEF
    to every node an assertion reads.
 3. Write `<name>.yaml` beside it. Drive the node with `send` inputs where a
@@ -50,7 +52,7 @@ wrong.
 | Verdict | Action |
 |---|---|
 | The assertion misread the clause | Correct it and quote the deciding sentence in `why` |
-| The runtime differs from the clause | Add a finding to `docs/conformance/findings.yaml`, run `mise run conformance-gate`, and add `finding: ID` to the assertion |
+| The runtime differs from the clause | [Record a finding](audit-a-requirement.md#record-a-finding) and add `finding: ID` to the assertion |
 | The clause does not determine the value | Remove the assertion |
 
 Never change an expected value only to match the output.

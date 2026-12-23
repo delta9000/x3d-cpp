@@ -2,7 +2,7 @@
 title: Register a native extension node
 summary: Bind a host-defined C++ node to an EXTERNPROTO URN and use it across nested asset documents.
 tags: [how-to, embedding, externproto, ext-firewall]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - build-and-install.md
   - ../reference/subsystems/ext-firewall.md
@@ -12,8 +12,9 @@ related:
 
 # Register a native extension node
 
-Build or install the SDK with `X3D_CPP_BUILD_EXT=ON` and link your C++20 host
-against `x3d_cpp::sdk` and `x3d_cpp::ext`. [Build, embed and install x3d-cpp](build-and-install.md)
+Add x3d-cpp to your C++20 host's build with `X3D_CPP_BUILD_EXT` on, and link
+`x3d_cpp::sdk` and `x3d_cpp::ext`
+([Build, embed and install x3d-cpp](build-and-install.md#embed-it-in-a-c-project)).
 
 ## Define and register the node
 
