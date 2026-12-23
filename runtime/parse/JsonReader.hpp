@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -45,6 +46,11 @@ private:
   std::string documentVersion_;
   bool capturingProtoFieldValue_ = false;
   std::uint32_t lineOf(const json::Value &object) const;
+  /// Call `visit` for each object of a member that holds an array of objects or
+  /// one bare object; anything else in it is dropped with a warning. Warnings
+  /// from `visit` get the line of its object.
+  template <class F>
+  void forEachObject(const json::Value *value, std::string_view key, F &&visit);
   void readHead(const json::Value &head, runtime::Head &out);
   void readScene(const json::Value &scene, runtime::Scene &out);
 

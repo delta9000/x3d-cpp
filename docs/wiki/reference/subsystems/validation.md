@@ -91,7 +91,7 @@ declaration.
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
 | `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
 | `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size, a token an enumerated field does not allow), PROTO and Script default values included; an error for field values that contradict each other, such as an index past the coordinates |
-| `Syntax` (`syntax`) | warning or error | always | A warning for ClassicVRML and VRML97 recovery (a stray token, a missing `}`, a skipped value), a USE of a name no earlier node has, a field declaration with an unknown type or access type, and a recovered XML quote; an error for a malformed statement |
+| `Syntax` (`syntax`) | warning or error | always | A warning for text the reader recovered from (a stray token, a missing `}`, a USE of an unknown name; [full list](parse-readers.md)); an error for a malformed statement |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
 | `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
 | `Syntax`, `Version`, `ProfileToken` | error | `fileHeader` | A missing or malformed file header, unsupported version, or missing profile in an X3D file |

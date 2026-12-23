@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="4.0">
+  <head>
+    <component name="Scripting" level="1"/>
+    <component name="Networking" level="3"/>
+    <unit category="length" name="ft" conversionFactor="0.3048"/>
+    <unit category="angle" name="degree" conversionFactor="0.017453"/>
+    <meta name="title" content="A &amp; &quot;B&quot;"/>
+    <meta name="creator" content="me" dir="ltr" http-equiv="h" lang="en" scheme="s"/>
+  </head>
+  <Scene>
+    <ExternProtoDeclare name="Ext" appinfo="ai" documentation="dd" url="&quot;a.x3d#Ext&quot; &quot;b.x3d#Ext&quot;">
+      <field name="x" type="SFFloat" accessType="inputOutput" appinfo="fa" documentation="fd"/>
+      <field name="y" type="MFNode" accessType="inputOnly"/>
+    </ExternProtoDeclare>
+    <ProtoDeclare name="P" appinfo="pa" documentation="pd">
+      <ProtoInterface>
+        <field name="size" type="SFVec3f" accessType="initializeOnly" appinfo="xa" documentation="xd" value="1 2 3"/>
+        <field name="label" type="SFString" accessType="inputOutput" value="hi &quot;x&quot;"/>
+        <field name="in" type="SFBool" accessType="inputOnly"/>
+        <field name="out" type="SFTime" accessType="outputOnly"/>
+        <field name="kids" type="MFNode" accessType="inputOutput">
+          <Shape DEF="K">
+            <Box size="1 1 1" containerField="geometry"/>
+          </Shape>
+          <Group/>
+        </field>
+        <field name="one" type="SFNode" accessType="initializeOnly">
+          <Material DEF="M" diffuseColor="1 0 0"/>
+        </field>
+        <field name="none" type="SFNode" accessType="initializeOnly"/>
+        <field name="empty" type="MFNode" accessType="initializeOnly"/>
+        <field name="names" type="MFString" accessType="initializeOnly" value="&quot;a&quot; &quot;b&quot;"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <ProtoDeclare name="Inner">
+          <ProtoInterface>
+            <field name="s" type="SFVec3f" accessType="inputOutput" value="0 0 0"/>
+            <field name="t" type="SFString" accessType="inputOutput" value=""/>
+          </ProtoInterface>
+          <ProtoBody>
+            <Group/>
+            <Transform/>
+          </ProtoBody>
+        </ProtoDeclare>
+        <ExternProtoDeclare name="Ext2" url="&quot;c.x3d&quot;"/>
+        <Transform DEF="T">
+          <Shape containerField="children">
+            <Box containerField="geometry">
+              <IS>
+                <connect nodeField="size" protoField="size"/>
+              </IS>
+            </Box>
+          </Shape>
+          <ProtoInstance name="Inner" DEF="N" containerField="children">
+            <IS>
+              <connect nodeField="s" protoField="size"/>
+              <connect nodeField="t" protoField="label"/>
+            </IS>
+          </ProtoInstance>
+          <ProtoInstance name="Inner" containerField="children"/>
+        </Transform>
+        <TimeSensor DEF="TS">
+          <IS>
+            <connect nodeField="enabled" protoField="in"/>
+            <connect nodeField="cycleTime" protoField="out"/>
+          </IS>
+        </TimeSensor>
+        <ProtoInstance name="Inner"/>
+        <Group>
+          <IS>
+            <connect nodeField="children" protoField="kids"/>
+          </IS>
+        </Group>
+        <Script DEF="PS">
+          <IS>
+            <connect nodeField="z" protoField="size"/>
+          </IS>
+          <field name="z" type="SFVec3f" accessType="inputOutput"/>
+        </Script>
+        <ROUTE fromNode="TS" fromField="isActive" toNode="T" toField="visible"/>
+        <ROUTE fromNode="TS" fromField="isPaused" toNode="T" toField="visible"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P" DEF="I1">
+      <fieldValue name="size" value="4 5 6"/>
+      <fieldValue name="label" value="yo"/>
+      <fieldValue name="kids">
+        <Group DEF="G"/>
+        <Transform/>
+      </fieldValue>
+      <fieldValue name="one">
+        <Group USE="G"/>
+      </fieldValue>
+    </ProtoInstance>
+    <Group DEF="G3">
+      <ProtoInstance name="P" containerField="children"/>
+      <ProtoInstance name="Ext" DEF="E" containerField="children">
+        <fieldValue name="x" value="2.5"/>
+      </ProtoInstance>
+    </Group>
+    <ProtoInstance USE="I1"/>
+    <Script DEF="S" directOutput="true" url="&quot;s.js&quot; &quot;t.js&quot;">
+      <field name="n" type="SFNode" accessType="initializeOnly">
+        <Group USE="G3"/>
+      </field>
+      <field name="ns" type="MFNode" accessType="initializeOnly">
+        <Shape/>
+        <Group USE="G"/>
+      </field>
+      <field name="v" type="SFVec3f" accessType="initializeOnly" value="1 2 3"/>
+      <field name="i" type="SFTime" accessType="inputOnly"/>
+      <field name="o" type="SFBool" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function f() { return "]"; }]]>
+    </Script>
+    <Transform DEF="X" rotation="0 1 0 90" translation="1 0 0">
+      <MetadataString name="it&apos;s" value="&quot;a&quot;" containerField="metadata"/>
+    </Transform>
+    <Transform DEF="X2" translation="1 0 0">
+      <Shape containerField="children">
+        <Appearance containerField="appearance">
+          <Material diffuseColor="0.5 0.25 1" containerField="material"/>
+        </Appearance>
+        <IndexedFaceSet coordIndex="0 1 2 -1" solid="false" containerField="geometry">
+          <Coordinate point="0 0 0 1 0 0 0 1 0" containerField="coord"/>
+        </IndexedFaceSet>
+      </Shape>
+      <Vendor DEF="V" a="1 2" b="text" c="&quot;p&quot; &quot;q&quot;" d="true">
+        <Group/>
+        <Shape containerField="extra"/>
+      </Vendor>
+    </Transform>
+    <Inline DEF="IL" load="false" url="&quot;q.x3d&quot;"/>
+    <TimeSensor DEF="Z" loop="true"/>
+    <ROUTE fromNode="Z" fromField="isActive" toNode="X" toField="visible"/>
+    <ROUTE fromNode="Z" fromField="time" toNode="S" toField="i"/>
+    <IMPORT inlineDEF="IL" importedDEF="A" AS="B"/>
+    <IMPORT inlineDEF="IL" importedDEF="C"/>
+    <EXPORT localDEF="X" AS="Y"/>
+    <EXPORT localDEF="G3"/>
+  </Scene>
+</X3D>

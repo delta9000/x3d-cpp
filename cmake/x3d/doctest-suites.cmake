@@ -139,11 +139,14 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/metadata_container_default_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/codec_string_hardening_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/encoding_interop_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/version_header_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/version_header_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/writer_text_test.cpp")
     target_link_libraries(x3d_codecs_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main)
     target_include_directories(x3d_codecs_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
+    target_compile_definitions(x3d_codecs_tests PRIVATE
+        "X3D_WRITER_TEXT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/tests/data/writer_text\"")
     add_test(NAME x3d_codecs_tests COMMAND x3d_codecs_tests)
     set_tests_properties(x3d_codecs_tests PROPERTIES TIMEOUT 180)
 endif()
@@ -178,11 +181,14 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/asset_proto_resolver_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/asset_loader_policy_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/message_lines_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/core_diagnostics_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/core_diagnostics_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/reader_text_test.cpp")
     target_link_libraries(x3d_parse_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main)
     target_include_directories(x3d_parse_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
+    target_compile_definitions(x3d_parse_tests PRIVATE
+        "X3D_READER_TEXT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data/reader_text\"")
     _x3d_doctest_shards(_parse_filters x3d_parse_tests 180 SHARDS
         x3d_parse_tests_wide 2 "readers attach many children to one parent in order"
         x3d_parse_tests_dom 2 "JsonLite DOM stays within a fixed multiple of its input")
@@ -267,6 +273,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_hanim_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/light_system_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_light_scope_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_moving_objects_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_audit_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/render_feed_audit_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/packed_mesh_test.cpp"

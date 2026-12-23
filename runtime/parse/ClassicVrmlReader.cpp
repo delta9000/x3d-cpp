@@ -46,15 +46,14 @@ bool applyNumericField(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field
   return true;
 }
 
-// A PROTO or author field value of a non-node, non-enum type.
-// The value of a declared field; one that does not parse is noted as `owner`.`name`.
+// A PROTO or author field value of a non-node, non-enum type. One that does
+// not parse is noted as `owner`.`name`.
 std::any readFieldValue(VrmlTokenizer &tok, X3DFieldType type, const std::string &owner,
                         const std::string &name) {
   std::any value = readNumericValue(tok, type);
-  if (value.has_value()) return value;
-  const std::string wire = build::collectFieldValue(tok, type);
-  noteValueSyntax(owner, name, type, wire);
-  return parseValue(type, wire);
+  if (!value.has_value())
+    value = parseCheckedValue(owner, name, type, build::collectFieldValue(tok, type));
+  return value;
 }
 
 std::optional<HeaderStatement> headerStatement(const VrmlToken &token) {
@@ -469,7 +468,7 @@ bool ClassicVrmlReader::startsNodeList(VrmlTokenizer &tok) {
   if (!tok.peek().isPunct('[')) return false;
   const VrmlToken &t = tok.peek2();
   return t.kind == VrmlToken::Kind::Identifier && !t.isString && !t.isWord("TRUE") &&
-         !t.isWord("FALSE") && !t.isWord("NULL");
+         !t.isWord("FALSE");
 }
 
 std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
@@ -601,31 +600,12 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
     skipFieldValue(tok);
     return;
   }
-  // A value: a bracketed list, or a run of numbers, booleans and strings.
-  opaque::Value value;
-  const auto isAtom = [](const VrmlToken &t) {
-    return t.kind == VrmlToken::Kind::Number || t.kind == VrmlToken::Kind::String ||
-           t.isWord("TRUE") || t.isWord("FALSE");
-  };
-  if (tok.peek().isPunct('[')) {
-    tok.next();
-    value.list = true;
-    while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-      const VrmlToken t = tok.next();
-      value.atoms.push_back({std::string(t.text), t.kind == VrmlToken::Kind::String});
-    }
-    expectPunct(tok, ']', "value list close");
-  } else {
-    while (isAtom(tok.peek())) {
-      const VrmlToken t = tok.next();
-      value.atoms.push_back({std::string(t.text), t.kind == VrmlToken::Kind::String});
-    }
-    if (value.atoms.empty()) {
-      note(runtime::ReaderWarning::Kind::Syntax, "unreadable value for field '" + field + "' on unknown node '" +
-           opaque->typeName + "' skipped");
-      skipFieldValue(tok);
-      return;
-    }
+  const opaque::Value value = readUntypedValue(tok);
+  if (value.atoms.empty() && !value.list) {
+    note(runtime::ReaderWarning::Kind::Syntax, "unreadable value for field '" + field + "' on unknown node '" +
+         opaque->typeName + "' skipped");
+    skipFieldValue(tok);
+    return;
   }
   // Character data (an XML CDATA body) travels as a sourceCode string, as it
   // does for Script.
@@ -635,6 +615,27 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
     return;
   }
   opaque->attributes.emplace_back(field, opaque::toWire(value));
+}
+
+opaque::Value ClassicVrmlReader::readUntypedValue(VrmlTokenizer &tok) {
+  opaque::Value value;
+  const auto take = [&] {
+    const VrmlToken t = tok.next();
+    value.atoms.push_back({std::string(t.text), t.kind == VrmlToken::Kind::String});
+  };
+  if (tok.peek().isPunct('[')) {
+    tok.next();
+    value.list = true;
+    while (!tok.atEnd() && !tok.peek().isPunct(']')) take();
+    expectPunct(tok, ']', "value list close");
+    return value;
+  }
+  const auto isAtom = [](const VrmlToken &t) {
+    return t.kind == VrmlToken::Kind::Number || t.kind == VrmlToken::Kind::String ||
+           t.isWord("TRUE") || t.isWord("FALSE");
+  };
+  while (isAtom(tok.peek())) take();
+  return value;
 }
 
 void ClassicVrmlReader::parseNodeBody(
@@ -727,7 +728,9 @@ void ClassicVrmlReader::parseNodeBody(
       continue;
     }
 
-    const FieldInfo *f = build::findField(table, canonicalName);
+    // DEF and USE are fields to the reflection table but statements here.
+    const FieldInfo *f = rawName == "DEF" || rawName == "USE"
+                             ? nullptr : build::findField(table, canonicalName);
     if (!f && (startsNodeValue(tok) || startsNodeList(tok))) {
       // Unknown field holding nodes: an unknown-type node is kept beside the
       // parent (Scene::opaqueChildren); anything else is dropped.
@@ -777,11 +780,8 @@ void ClassicVrmlReader::applyNodeField(
     // for what this (newer) model exposes as an SFNode field (e.g. X3D 3.x
     // NurbsPatchSurface.controlPoint as a raw `[ ... ]` coordinate list).
     // That is not a node; skip the value rather than mis-parsing it.
-    if (tok.peek().isPunct('[') || tok.peek().kind == VrmlToken::Kind::Number ||
-        tok.peek().kind == VrmlToken::Kind::String) {
-      skipFieldValue(tok);
+    if (skipLiteralNodeValue(tok, f.x3dName))
       return;
-    }
     // An inline EXTERNPROTO/PROTO declaration (or ROUTE) may precede the node
     // value in this field slot (corpus: `geometry EXTERNPROTO X[...][url] X
     // {...}`). Parse those declarations in place, then capture the node.
@@ -832,6 +832,16 @@ void ClassicVrmlReader::applyNodeField(
         currentProtoBody->recordChildNode(parentShared, slot, child);
     }
   }
+}
+
+bool ClassicVrmlReader::skipLiteralNodeValue(VrmlTokenizer &tok, const std::string &field) {
+  const VrmlToken &t = tok.peek();
+  if (!t.isPunct('[') && t.kind != VrmlToken::Kind::Number && t.kind != VrmlToken::Kind::String)
+    return false;
+  note(runtime::ReaderWarning::Kind::Syntax,
+       "the value of node field '" + field + "' is not a node and was skipped");
+  skipFieldValue(tok);
+  return true;
 }
 
 bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
@@ -1144,28 +1154,22 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
         noteValueSyntax(inst.name, fname, decl->type, wire);
         fv.value = parseValue(decl->type, wire);
       }
-    } else if (nextIsNodeValue(tok)) {
-      // Unknown (or enum) declaration but the value is plainly a node
-      // (`DEF`/`USE`/`NULL`/`[`/`Type {`): capture it structurally as a node
-      // value so the `{ ... }` body is consumed balanced instead of leaking a
-      // stray `{` to the field-name position next iteration.
-      captureInstanceNodeValue(tok, scene, fv, X3DFieldType::MFNode, body);
+    } else if (tok.peek().isWord("NULL") || startsNodeValue(tok) || startsNodeList(tok)) {
+      // A field the interface does not declare, holding nodes.
+      captureInstanceNodeValue(tok, scene, fv,
+                               tok.peek().isPunct('[') ? X3DFieldType::MFNode
+                                                       : X3DFieldType::SFNode,
+                               body);
+    } else if (auto value = readUntypedValue(tok); value.list || !value.atoms.empty()) {
+      // Kept as XML attribute text, which is how the XML and JSON readers keep it.
+      fv.value = std::any(opaque::toWire(value));
+    } else if (tok.peek().isPunct('}')) {
+      note(runtime::ReaderWarning::Kind::Syntax, "no value for field '" + fname +
+           "' of prototype instance '" + typeName + "' at line " +
+           std::to_string(tok.peek().line));
+      continue;
     } else {
-      // Unknown declaration or enum scalar: store the raw token / list text.
-      if (tok.peek().isPunct('[')) {
-        tok.next();
-        std::string raw;
-        while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-          if (!raw.empty())
-            raw += ' ';
-          raw += tok.next().text;
-        }
-        if (tok.peek().isPunct(']'))
-          tok.next();
-        fv.value = std::any(raw);
-      } else {
-        fv.value = std::any(std::string(tok.next().text));
-      }
+      fv.value = std::any(std::string(tok.next().text));
     }
     inst.fieldValues.push_back(std::move(fv));
   }
@@ -1229,7 +1233,7 @@ void ClassicVrmlReader::consumeInterfaceDeclaration(
       tok.next();
     } else {
       // Gather the value tokens and box them so the author field carries a
-      // real default (parseValue produces the boxed C++ field type).
+      // real default (readFieldValue produces the boxed C++ field type).
       if (captureAuthor)
         initialValue = readFieldValue(tok, type, nodeType, fieldName);
       else
@@ -1249,13 +1253,6 @@ void ClassicVrmlReader::captureAuthorField(
   decl.access = access;
   decl.initialValue = std::move(initialValue);
   scene.authorFields->addAuthorField(node, decl);
-}
-
-bool ClassicVrmlReader::nextIsNodeValue(VrmlTokenizer &tok) {
-  const VrmlToken &t = tok.peek();
-  if (t.isWord("DEF") || t.isWord("USE") || t.isWord("NULL") || t.isPunct('['))
-    return true;
-  return t.kind == VrmlToken::Kind::Identifier && tok.peek2().isPunct('{');
 }
 
 bool ClassicVrmlReader::skipNonNodeListItem(
@@ -1440,11 +1437,8 @@ void ClassicVrmlReader::captureNodeDefault(VrmlTokenizer &tok,
     }
     // A raw `[ ... ]`/scalar default for an SFNode field (older encoding):
     // skip the value rather than mis-parsing it as a node.
-    if (tok.peek().isPunct('[') || tok.peek().kind == VrmlToken::Kind::Number ||
-        tok.peek().kind == VrmlToken::Kind::String) {
-      skipFieldValue(tok);
+    if (skipLiteralNodeValue(tok, field.name))
       return;
-    }
     if (!drainLeadingDeclarations(tok, local, body))
       return;
     auto n = parseDefaultNode();
@@ -1495,11 +1489,8 @@ void ClassicVrmlReader::captureInstanceNodeValue(VrmlTokenizer &tok,
     // A raw `[ ... ]`/scalar value assigned to an SFNode proto field (an
     // X3D-3.x controlPoint coordinate list, etc.): skip the value rather than
     // calling parseNode on `[`/a number (which would throw).
-    if (tok.peek().isPunct('[') || tok.peek().kind == VrmlToken::Kind::Number ||
-        tok.peek().kind == VrmlToken::Kind::String) {
-      skipFieldValue(tok);
+    if (skipLiteralNodeValue(tok, fv.name))
       return;
-    }
     if (!drainLeadingDeclarations(tok, scene))
       return;
     pushNodeValue(fv.nodeValue, parseNode(tok, scene, body), readerWarnings_);

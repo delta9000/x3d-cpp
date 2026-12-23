@@ -74,7 +74,13 @@ void AuthoredNames::captureImport(runtime::Import statement, std::size_t offset,
                 statement.inlineDEF, "inlineDEF"}});
     return;
   }
-  if (!statement.inlineDEF.empty() && !statement.importedDEF.empty()) {
+  if (statement.inlineDEF.empty() || statement.importedDEF.empty()) {
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "IMPORT names no " + std::string(statement.inlineDEF.empty() ? "inlineDEF" : "importedDEF") +
+            " and imports nothing", true,
+        {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "IMPORT",
+         statement.inlineDEF, "importedDEF"}});
+  } else {
     const auto [entry, inserted] = names_.imports.try_emplace(statement.alias(), offset);
     if (!inserted) entry->second = std::min(entry->second, offset);
   }
@@ -302,16 +308,17 @@ bool applyField(x3d::nodes::X3DNode &node, const FieldInfo &field,
                 const std::string &wire) {
   if (field.isEnum()) {
     if (!field.isWritable() || !field.setEnumString) return false;
-    if (node.nodeTypeName() == "Layout") noteLayoutEnumSyntax(field, wire);
+    const bool layout = node.nodeTypeName() == "Layout";
+    if (layout) noteLayoutEnumSyntax(field, wire);
     const std::string token = enumInputTokens(wire, node.nodeTypeName(), field.x3dName);
     field.setEnumString(node, token);
     // Generated enum setters silently reject unknown tokens. A read-back
     // checks that an equal-to-default authored token was actually accepted.
     // An earlier version's spelling (SPHERE-LOCAL) reads back respelled.
-    if (!field.getEnumString) return false;
-    if (field.getEnumString(node) == x3d::core::canonicalEnumTokens(token)) return true;
-    if (node.nodeTypeName() != "Layout") noteEnumValue(node.nodeTypeName(), field, wire);
-    return false;
+    const bool accepted = field.getEnumString &&
+                          field.getEnumString(node) == x3d::core::canonicalEnumTokens(token);
+    if (!accepted && !layout) noteEnumValue(node.nodeTypeName(), field, wire);
+    return accepted;
   }
   if (!field.isWritable())
     return false; // Skip outputOnly/inputOnly; initializeOnly has a reflection setter.
@@ -406,6 +413,15 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
                          true});
 
   if (target->type == X3DFieldType::SFNode) {
+    if (warnings && target->isReadable()) {
+      const std::any held = target->get(parent);
+      const auto *previous = std::any_cast<SFNode>(&held);
+      if (previous && *previous && *previous != child)
+        warnings->push_back({runtime::ReaderWarning::Kind::Syntax,
+                             (*previous)->nodeTypeName() + " in '" + target->x3dName +
+                                 "' dropped: " + parent.nodeTypeName() + " holds one node there and a later " +
+                                 child->nodeTypeName() + " replaces it"});
+    }
     target->set(parent, std::any(child));
   } else if (!ChildBatch::append(parent, *target, child)) { // MFNode: append
     auto value = target->get(parent);

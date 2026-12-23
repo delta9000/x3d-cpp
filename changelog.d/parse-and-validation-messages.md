@@ -10,9 +10,6 @@
 
 ### Fixed
 
-- The readers report what they used to drop without a word: a USE of an unknown
-  name, a token an enumerated field does not allow, a PROTO field value the
-  interface does not declare, an unparsable PROTO or Script default value, and a
-  ROUTE without a node name.
-- A recovered XML attribute quote is a reader warning instead of a line on
-  standard error.
+- `x3d validate` reports a PROTO field value the interface does not declare, an
+  interface field with an unknown type or access type, and a ROUTE without a
+  node name. They were dropped or replaced without a word.

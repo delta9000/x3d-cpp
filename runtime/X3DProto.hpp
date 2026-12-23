@@ -143,7 +143,8 @@ struct ReaderWarning {
   // hold a node (an input-only MFNode such as addChildren).
   // Syntax: a reader recovery (a stray token, a missing '}', a quote inside an
   // attribute value, a header the reader had to assume), a USE of an unknown
-  // name, or an unknown type or access keyword in an interface field;
+  // name, an unknown type or access keyword in an interface field, or a node
+  // replaced by a later one in the same SFNode field;
   // `preserved` says whether content was kept.
   enum class Kind {
     UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax, NameConflict

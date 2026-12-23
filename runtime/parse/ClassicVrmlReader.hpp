@@ -29,6 +29,9 @@ namespace x3d::codec {
 namespace build {
 class ScriptFieldNames;
 } // namespace build
+namespace opaque {
+struct Value;
+} // namespace opaque
 
 class ClassicVrmlReader : public X3DReader {
 public:
@@ -132,6 +135,14 @@ private:
   // whose first item is one.
   static bool startsNodeValue(VrmlTokenizer &tok);
   static bool startsNodeList(VrmlTokenizer &tok);
+
+  // The value of a field with no known type: a bracketed list, or a run of
+  // numbers, booleans and strings. Empty when neither is ahead.
+  static opaque::Value readUntypedValue(VrmlTokenizer &tok);
+
+  /// Skip a number, string or list standing where `field` takes a node, with a
+  /// warning. False when the next token starts something else.
+  bool skipLiteralNodeValue(VrmlTokenizer &tok, const std::string &field);
 
   // Node body: field / nested-node / interface-decl / IS / route statements.
   // `currentProtoBody` is non-null when this body sits inside a PROTO body: a
@@ -248,14 +259,6 @@ private:
                                  X3DFieldType type, AccessType access,
                                  std::any initialValue);
   // Node-list recovery helpers.
-
-  // True when the upcoming tokens begin a node value rather than a scalar:
-  //   DEF / USE / NULL / `[`  -> always a node value, or
-  //   Identifier immediately followed by `{`  -> a `Type { ... }` node body.
-  // Used where the grammar is otherwise ambiguous (an unknown proto-instance
-  // field, an MFNode list element) so a node body is captured structurally
-  // instead of mis-read as a scalar token (which would desync the parser).
-  static bool nextIsNodeValue(VrmlTokenizer &tok);
 
   // Inside an MFNode list (or a bare-node field position), the corpus mixes in
   // statements and stray tokens that are not node type names: ROUTE/PROTO/...

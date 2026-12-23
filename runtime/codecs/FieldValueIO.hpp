@@ -180,10 +180,10 @@ void setValueDiagnosticLine(std::uint32_t line) noexcept;
 // Record that a closed enumeration field kept its value because it does not
 // have the authored `wire` token.
 void noteEnumValue(const std::string &node, const FieldInfo &field, const std::string &wire);
+void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 
 // Check `wire` for `node.field` and record a diagnostic into the active scope.
 // No-op (and no parsing cost) when no scope is active.
-void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);
 // noteValueSyntax followed by parseValue, with the same diagnostics and value.
