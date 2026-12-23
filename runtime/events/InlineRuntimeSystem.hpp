@@ -114,6 +114,7 @@ private:
   void takeFromScene(Tile &tile, const X3DExecutionContext &ctx);
   void releaseTile(Tile &tile, X3DExecutionContext &ctx);
   void finishReleases(X3DExecutionContext &ctx);
+  void releaseRemoved(X3DExecutionContext &ctx);
   void enrollInlineGeometry(X3DExecutionContext &ctx);
   void showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,
                   X3DExecutionContext &ctx);
@@ -132,6 +133,9 @@ private:
   std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
   OrderedNodeMap<X3DNode, Loaded> loaded_;
+  // Inlines that left the scene with their content, and the scene topology
+  // for which that content was last found in use.
+  std::unordered_map<X3DNode *, std::uint64_t> removed_;
   OrderedNodeMap<X3DNode, GeoLodState> geoLods_;
   std::vector<Tile> departed_; // displayed tiles of GeoLODs that left the scene
   std::vector<Released> released_;

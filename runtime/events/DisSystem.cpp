@@ -80,6 +80,9 @@ void DisSystem::detach(X3DNode *node, X3DExecutionContext &ctx) {
   auto it = nodes_.find(node);
   if (it == nodes_.end()) return;
   if (it->second.created && it->second.mode == Mode::Writer) retire(*it->second.espdu(node), it->second, ctx);
+  // Entities the scene never took in are freed with their manager.
+  for (const auto &[id, entity] : it->second.entities)
+    if (auto e = nodes_.find(entity.get()); e != nodes_.end() && !e->second.attached) nodes_.erase(entity.get());
   if (it->second.kind == Kind::Espdu) {
     ctx.removeFieldWriteListeners(node);
     auto *e = dynamic_cast<x3d::nodes::EspduTransform *>(node);
@@ -223,13 +226,36 @@ DisSystem::EndpointState *DisSystem::channelFor(NodeState &s, X3DNode *n) {
 void DisSystem::pump(double now) {
   for (auto &[e, ep] : endpoints_) {
     if (!ep.channel) continue;
-    for (auto &r : ep.channel->receive()) {
+    auto received = ep.channel->receive();
+    if (received.empty()) continue;
+    // Keep only what a node here reads, so that a flood for other entities
+    // neither fills the log nor pushes out the PDUs of this scene.
+    std::vector<ReaderKey> readers;
+    std::vector<std::pair<const x3d::nodes::DISEntityManager *, const NodeState *>> managers;
+    for (const auto &[node, s] : nodes_) {
+      if (!s.channelOpen || !s.consumes || s.mode != Mode::Reader || !(s.endpoint == e)) continue;
+      if (s.kind == Kind::Manager) managers.emplace_back(dynamic_cast<x3d::nodes::DISEntityManager *>(node), &s);
+      else readers.push_back(readerKey(node, s.kind));
+    }
+    std::ranges::sort(readers);
+    const std::size_t before = ep.log.size();
+    for (auto &r : received) {
       if (options_.filterExercise && r.pdu.exercise != options_.exercise) continue;
+      if (!std::ranges::binary_search(readers, readerKey(r.pdu)) &&
+          std::ranges::none_of(managers, [&](const auto &m) { return managerReads(*m.first, *m.second, r.pdu); }))
+        continue;
       dis::sanitize(r.pdu);
+      if (auto *t = std::get_if<dis::TransmitterPdu>(&r.pdu.body)) {
+        // No X3D field carries these octets, up to 64 KB in each PDU.
+        t->antennaPattern = {};
+        t->modulationParameters = {};
+      }
       r.arrival = now;
       r.pduTime = dis::pduSceneTime(r.pdu.timestamp, now);
       ep.log.push_back({ep.nextSeq++, std::move(r)});
     }
+    if (ep.log.size() == before) continue;
+    ep.index.clear();
     // A slow reader loses the oldest PDUs rather than growing the log.
     if (ep.log.size() > options_.maxLog)
       ep.log.erase(ep.log.begin(), ep.log.begin() + static_cast<std::ptrdiff_t>(ep.log.size() - options_.maxLog));
@@ -238,19 +264,62 @@ void DisSystem::pump(double now) {
 
 void DisSystem::trimLogs() {
   for (auto &[e, ep] : endpoints_) {
+    if (ep.log.empty()) continue;
     std::uint64_t keepFrom = ep.nextSeq;
     for (const auto &[n, s] : nodes_)
       if (s.channelOpen && s.endpoint == e && s.mode == Mode::Reader && s.consumes)
         keepFrom = std::min(keepFrom, s.readSeq + 1);
-    std::erase_if(ep.log, [&](const LogEntry &l) { return l.seq < keepFrom; });
+    if (std::erase_if(ep.log, [&](const LogEntry &l) { return l.seq < keepFrom; })) ep.index.clear();
   }
 }
 
+/// The reader a PDU is for, by the entity that sent it; Kind::None for the PDUs only a manager reads.
+DisSystem::ReaderKey DisSystem::readerKey(const dis::Pdu &pdu) {
+  return std::visit([](const auto &b) -> ReaderKey {
+    using T = std::decay_t<decltype(b)>;
+    if constexpr (std::is_same_v<T, dis::EntityStatePdu>) return {Kind::Espdu, b.entity};
+    else if constexpr (std::is_same_v<T, dis::FirePdu> || std::is_same_v<T, dis::DetonationPdu>)
+      return {Kind::Espdu, b.firing};
+    else if constexpr (std::is_same_v<T, dis::CollisionPdu>) return {Kind::Espdu, b.issuing};
+    else if constexpr (std::is_same_v<T, dis::TransmitterPdu>) return {Kind::Transmitter, b.entity, b.radioId};
+    else if constexpr (std::is_same_v<T, dis::ReceiverPdu>) return {Kind::Receiver, b.entity, b.radioId};
+    else if constexpr (std::is_same_v<T, dis::SignalPdu>) return {Kind::Signal, b.entity, b.radioId};
+    else return {};
+  }, pdu.body);
+}
+
+DisSystem::ReaderKey DisSystem::readerKey(X3DNode *n, Kind kind) {
+  ReaderKey key{kind, idOf(n)};
+  if (auto *r = dynamic_cast<x3d::nodes::ReceiverPdu *>(n)) key.radio = r->getRadioID();
+  if (auto *g = dynamic_cast<x3d::nodes::SignalPdu *>(n)) key.radio = g->getRadioID();
+  if (auto *t = dynamic_cast<x3d::nodes::TransmitterPdu *>(n)) key.radio = t->getRadioID();
+  return key;
+}
+
+/// A manager hears the Entity States of its site and application, and the removal of its entities.
+bool DisSystem::managerReads(const x3d::nodes::DISEntityManager &m, const NodeState &s, const dis::Pdu &pdu) {
+  const auto accepts = [&](const dis::EntityId &id) {
+    return (m.getSiteID() == 0 || m.getSiteID() == id.site) &&
+           (m.getApplicationID() == 0 || m.getApplicationID() == id.application);
+  };
+  if (const auto *es = std::get_if<dis::EntityStatePdu>(&pdu.body)) return accepts(es->entity);
+  if (const auto *rm = std::get_if<dis::RemoveEntityPdu>(&pdu.body))
+    return accepts(rm->receiving) || s.entities.contains(rm->receiving);
+  return false;
+}
+
+/// Pass `f` each PDU for `key` that `s` has not read, oldest first.
 template <class F>
-void DisSystem::consume(NodeState &s, EndpointState &ep, F &&f) {
-  for (const LogEntry &l : ep.log)
-    if (l.seq > s.readSeq) f(l.received);
-  if (!ep.log.empty()) s.readSeq = std::max(s.readSeq, ep.log.back().seq);
+void DisSystem::consume(NodeState &s, EndpointState &ep, const ReaderKey &key, F &&f) {
+  if (ep.index.empty() && !ep.log.empty()) {
+    ep.index.reserve(ep.log.size());
+    for (std::size_t i = 0; i < ep.log.size(); ++i) ep.index.emplace_back(readerKey(ep.log[i].received.pdu), i);
+    std::ranges::sort(ep.index);
+  }
+  for (auto it = std::ranges::lower_bound(ep.index, std::pair{key, std::size_t{0}});
+       it != ep.index.end() && it->first == key; ++it)
+    if (const LogEntry &l = ep.log[it->second]; l.seq > s.readSeq) f(l.received);
+  s.readSeq = ep.nextSeq - 1;
 }
 
 void DisSystem::announceMode(X3DNode *n, NodeState &s, X3DExecutionContext &ctx) {
@@ -282,11 +351,6 @@ void DisSystem::read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &
   s.consumes = interval > 0;
   if (ep && interval > 0 && now - s.lastRead >= interval - 1e-9) {
     s.lastRead = now;
-    const dis::EntityId id = idOf(n);
-    int radio = 0;
-    if (auto *r = dynamic_cast<x3d::nodes::ReceiverPdu *>(n)) radio = r->getRadioID();
-    if (auto *g = dynamic_cast<x3d::nodes::SignalPdu *>(n)) radio = g->getRadioID();
-    if (auto *t = dynamic_cast<x3d::nodes::TransmitterPdu *>(n)) radio = t->getRadioID();
     // Discrete PDUs apply in order; of the Entity States only the newest.
     const dis::Received *latest = nullptr;
     const auto heard = [&](const dis::Received &r) {
@@ -294,8 +358,7 @@ void DisSystem::read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &
       post(ctx, n, "timestamp", std::any(SFTime{r.pduTime}));
       if (r.rtpHeader) post(ctx, n, "isRtpHeaderHeard", std::any(SFBool{true}));
     };
-    consume(s, *ep, [&](const dis::Received &r) {
-      if (!applies(r.pdu, id, radio, s.kind)) return;
+    consume(s, *ep, readerKey(n, s.kind), [&](const dis::Received &r) {
       if (std::holds_alternative<dis::EntityStatePdu>(r.pdu.body)) {
         latest = &r;
         return;
@@ -319,34 +382,6 @@ void DisSystem::read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &
     auto &e = *s.espdu(n);
     placeEntity(e, frameOf(e, ctx), dis::deadReckon(*s.state, now - s.stateTime), ctx, n);
   }
-}
-
-bool DisSystem::applies(const dis::Pdu &pdu, const dis::EntityId &id, int radio, Kind kind) {
-  using dis::CollisionPdu;
-  using dis::CreateEntityPdu;
-  using dis::DetonationPdu;
-  using dis::EntityStatePdu;
-  using dis::FirePdu;
-  using dis::ReceiverPdu;
-  using dis::RemoveEntityPdu;
-  using dis::SignalPdu;
-  using dis::TransmitterPdu;
-  return std::visit([&](const auto &b) -> bool {
-    using T = std::decay_t<decltype(b)>;
-    if constexpr (std::is_same_v<T, EntityStatePdu>) return kind == Kind::Espdu && b.entity == id;
-    else if constexpr (std::is_same_v<T, FirePdu> || std::is_same_v<T, DetonationPdu>)
-      return kind == Kind::Espdu && b.firing == id;
-    else if constexpr (std::is_same_v<T, CollisionPdu>) return kind == Kind::Espdu && b.issuing == id;
-    else if constexpr (std::is_same_v<T, CreateEntityPdu> || std::is_same_v<T, RemoveEntityPdu>)
-      return false;
-    else if constexpr (std::is_same_v<T, TransmitterPdu>)
-      return kind == Kind::Transmitter && b.entity == id && b.radioId == radio;
-    else if constexpr (std::is_same_v<T, ReceiverPdu>)
-      return kind == Kind::Receiver && b.entity == id && b.radioId == radio;
-    else if constexpr (std::is_same_v<T, SignalPdu>)
-      return kind == Kind::Signal && b.entity == id && b.radioId == radio;
-    return false;
-  }, pdu.body);
 }
 
 SFVec3f DisSystem::x3dOf(const dis::Vec3d &v) {
@@ -837,6 +872,11 @@ DisSystem::mappingFor(const nodes::DISEntityManager &m, const dis::EntityType &t
 }
 
 void DisSystem::manage(X3DNode *n, NodeState &s, double now, X3DExecutionContext &ctx) {
+  // Once per tick. A tick updates the systems until no event is left, so PDUs
+  // that keep arriving could hold it open, and addedEntities sends only one
+  // event per timestamp (4.4.8.3): entities added by a later pass would be lost.
+  if (s.managedTick == ctx.tickGeneration()) return;
+  s.managedTick = ctx.tickGeneration();
   auto &m = *dynamic_cast<x3d::nodes::DISEntityManager *>(n);
   EndpointState *ep = channelFor(s, n);
   MFNode added, removed;
@@ -849,44 +889,43 @@ void DisSystem::manage(X3DNode *n, NodeState &s, double now, X3DExecutionContext
     s.entities.erase(it);
     s.entityHeard.erase(id);
   };
+  s.consumes = ep != nullptr;
   if (ep) {
-    const auto accepts = [&](const dis::EntityId &id) {
-      return (m.getSiteID() == 0 || m.getSiteID() == id.site) &&
-             (m.getApplicationID() == 0 || m.getApplicationID() == id.application);
-    };
-    std::vector<dis::EntityId> gone;
-    std::map<dis::EntityId, const dis::Received *> born; // the log outlives this read
-    consume(s, *ep, [&](const dis::Received &r) {
-      if (const auto *es = std::get_if<dis::EntityStatePdu>(&r.pdu.body); es && accepts(es->entity)) {
-        if (es->appearance & dis::kAppearanceDeactivated) {
-          born.erase(es->entity);
-          gone.push_back(es->entity); // retired by its simulation
-          return;
-        }
-        if (s.entities.contains(es->entity)) {
-          s.entityHeard[es->entity] = r.arrival;
-        } else if (born.contains(es->entity) || s.entities.size() + born.size() < options_.maxEntities) {
-          born[es->entity] = &r;
-        } else {
-          ++s.refused;
-        }
-      } else if (const auto *rm = std::get_if<dis::RemoveEntityPdu>(&r.pdu.body)) {
-        born.erase(rm->receiving);
-        gone.push_back(rm->receiving);
+    // In the order heard: an entity can be removed and heard again in one read.
+    for (const LogEntry &l : ep->log) {
+      if (l.seq <= s.readSeq || !managerReads(m, s, l.received.pdu)) continue;
+      const dis::Received &r = l.received;
+      if (const auto *rm = std::get_if<dis::RemoveEntityPdu>(&r.pdu.body)) {
+        s.waiting.erase(rm->receiving);
+        remove(rm->receiving);
+        continue;
       }
-    });
-    for (const auto &[id, r] : born) {
-      auto node = createEntity(m, std::get<dis::EntityStatePdu>(r->pdu.body), r->arrival, r->pduTime, ctx);
-      s.entities[id] = node;
-      s.entityHeard[id] = r->arrival;
-      added.push_back(node);
+      const auto &es = std::get<dis::EntityStatePdu>(r.pdu.body);
+      if (es.appearance & dis::kAppearanceDeactivated) { // retired by its simulation
+        s.waiting.erase(es.entity);
+        remove(es.entity);
+      } else if (s.entities.contains(es.entity)) {
+        s.entityHeard[es.entity] = r.arrival;
+      } else if (s.waiting.contains(es.entity) || s.entities.size() + s.waiting.size() < options_.maxEntities) {
+        s.waiting.insert_or_assign(es.entity, r);
+      }
     }
-    for (const auto &id : gone) remove(id);
+    s.readSeq = ep->nextSeq - 1;
   }
   std::vector<dis::EntityId> stale;
   for (const auto &[id, heard] : s.entityHeard)
     if (now - heard > options_.entityTimeout) stale.push_back(id);
   for (const auto &id : stale) remove(id);
+  std::erase_if(s.waiting, [&](const auto &w) { return now - w.second.arrival > options_.entityTimeout; });
+  // Each creation can load a model, so a flood of new entities is spread over ticks.
+  for (std::size_t i = 0; i < options_.maxNewEntities && !s.waiting.empty(); ++i) {
+    const auto born = s.waiting.extract(s.waiting.begin());
+    const dis::Received &r = born.mapped();
+    auto node = createEntity(m, std::get<dis::EntityStatePdu>(r.pdu.body), r.arrival, r.pduTime, ctx);
+    s.entities[born.key()] = node;
+    s.entityHeard[born.key()] = r.arrival;
+    added.push_back(node);
+  }
   if (!added.empty()) post(ctx, n, "addedEntities", std::any(added));
   if (!removed.empty()) post(ctx, n, "removedEntities", std::any(removed));
 }

@@ -16,12 +16,13 @@ cd "$(dirname "$0")/.."
 secs="${1:-60}"
 shift || true
 harnesses=("$@")
-[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode draco media tiles tileset x3drc)
+[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode draco media tiles tileset dis x3drc)
 
 configure_args=()
 for h in "${harnesses[@]}"; do
   if [ "$h" = ktx2 ]; then configure_args+=(-DX3D_CPP_BUILD_KTX2=ON); fi
   if [ "$h" = media ]; then configure_args+=(-DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_PLMPEG=ON); fi
+  if [ "$h" = dis ]; then configure_args+=(-DX3D_CPP_BUILD_DIS=ON); fi
 done
 cmake --preset fuzz "${configure_args[@]}" >/dev/null
 targets=()
@@ -69,6 +70,29 @@ PY
       ;;
     tileset)
       cp runtime/import/tiles/tests/fuzz_corpus/* "$dir"/ ;;
+    dis)
+      # Datagrams, each after a control byte and its length (see runtime/io/dis/tests/dis_fuzz.cpp):
+      # one PDU of each type the DIS nodes read, all from or about entity 1/1/1.
+      python3 - "$dir" <<'PY'
+import pathlib, struct, sys
+ID = struct.pack(">3H", 1, 1, 1)
+def pdu(kind, body, size):
+    return (struct.pack(">BBBBIHH", 6, 1, kind, 1, 0, size, 0) + body).ljust(size, b"\0")
+state = pdu(1, ID + bytes([1, 2, 1]), 144 + 32)
+moving = bytearray(state); moving[88] = 0; moving[92] = 4  # marking and dead reckoning fields
+seeds = {
+    "entity-state": [state, bytes(moving)],
+    "fire": [pdu(2, ID * 4, 96)], "detonation": [state, pdu(3, ID * 4, 104)],
+    "collision": [pdu(4, ID * 2, 60)], "create": [pdu(11, ID * 2, 28)],
+    "remove": [state, pdu(12, ID * 2, 28), state],
+    "transmitter": [pdu(25, ID + b"\0\1", 104)], "receiver": [pdu(27, ID + b"\0\1", 36)],
+    "signal": [pdu(26, ID + b"\0\0" + bytes(8) + b"\0\x20", 36)],
+}
+for name, datagrams in seeds.items():
+    data = b"".join(b"\1" + struct.pack("<H", len(d)) + d for d in datagrams)
+    (pathlib.Path(sys.argv[1]) / name).write_bytes(data)
+PY
+      ;;
     x3drc)
       cp adapters/x3drc/tests/fuzz_corpus/* "$dir"/ ;;
   esac

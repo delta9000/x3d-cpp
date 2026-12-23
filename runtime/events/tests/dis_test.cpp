@@ -736,3 +736,157 @@ TEST_CASE("DIS: a writer sends at most 255 articulation parameters") {
   REQUIRE_FALSE(states.empty());
   CHECK(states.back().articulation.size() == 255);
 }
+
+namespace {
+
+const std::string kManaged = "<Group DEF='G'/><DISEntityManager DEF='M' " + kNet + "/>"
+                             "<ROUTE fromNode='M' fromField='addedEntities' toNode='G' toField='addChildren'/>"
+                             "<ROUTE fromNode='M' fromField='removedEntities' toNode='G' toField='removeChildren'/>";
+
+dis::Pdu stateOf(int application, int entity) {
+  dis::EntityStatePdu es;
+  es.entity = {1, application, entity};
+  return pdu(es);
+}
+dis::Pdu removalOf(int application, int entity) {
+  dis::RemoveEntityPdu rm;
+  rm.receiving = {1, application, entity};
+  return pdu(rm);
+}
+
+} // namespace
+
+TEST_CASE("DIS: a manager creates a flood of entities over several ticks, and loses none") {
+  World w(kManaged);
+  auto &g = w.def<x3d::nodes::Group>("G");
+  const std::size_t perTick = w.s->context().findSystem<DisSystem>()->options().maxNewEntities;
+  for (int i = 0; i < 50; ++i) w.net->inject(kEndpoint, stateOf(1, i));
+  // One that leaves before its turn is never created.
+  w.net->inject(kEndpoint, removalOf(1, 49));
+  std::vector<std::size_t> counts;
+  for (int i = 0; i < 5; ++i) {
+    w.s->tick(w.t += 0.05);
+    counts.push_back(g.getChildren().size());
+  }
+  REQUIRE(perTick == 16);
+  CHECK(counts == std::vector<std::size_t>{16, 32, 48, 49, 49});
+  // A waiting entity starts from the newest state heard before its creation.
+  for (int i = 0; i < 20; ++i) w.net->inject(kEndpoint, stateOf(2, i));
+  w.s->tick(w.t += 0.05);
+  dis::EntityStatePdu moved;
+  moved.entity = {1, 2, 19};
+  moved.location = {7, 0, 0};
+  w.net->inject(kEndpoint, pdu(moved));
+  w.s->tick(w.t += 0.05);
+  REQUIRE(g.getChildren().size() == 69);
+  CHECK(near(dynamic_cast<x3d::nodes::EspduTransform &>(*g.getChildren().back()).getTranslation(), {7, 0, 0}));
+}
+
+TEST_CASE("DIS: an entity removed and heard again in one read is in the scene") {
+  World w(kManaged);
+  auto &g = w.def<x3d::nodes::Group>("G");
+  // New to the scene: the removal is of an earlier entity with this ID.
+  w.net->inject(kEndpoint, removalOf(1, 1));
+  w.net->inject(kEndpoint, stateOf(1, 1));
+  w.run(0.1);
+  REQUIRE(g.getChildren().size() == 1);
+  const auto first = g.getChildren().front();
+  w.net->inject(kEndpoint, removalOf(1, 1));
+  w.net->inject(kEndpoint, stateOf(1, 1));
+  w.run(0.1);
+  REQUIRE(g.getChildren().size() == 1);
+  CHECK(g.getChildren().front() != first);
+  // The other order removes it.
+  w.net->inject(kEndpoint, stateOf(1, 1));
+  w.net->inject(kEndpoint, removalOf(1, 1));
+  w.run(0.1);
+  CHECK(g.getChildren().empty());
+}
+
+TEST_CASE("DIS: PDUs for other entities neither fill the buffer nor push out a reader's own") {
+  World w("<EspduTransform DEF='Slow' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' readInterval='5'/>"
+          "<TransmitterPdu networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' radioID='4' readInterval='1000'/>");
+  const auto dis = w.s->context().findSystem<DisSystem>();
+  dis::FirePdu fire;
+  fire.firing = {1, 2, 3};
+  fire.fireMissionIndex = 42;
+  w.net->inject(kEndpoint, pdu(fire));
+  for (std::size_t i = 0; i < dis->options().maxLog + 10; ++i) w.net->inject(kEndpoint, stateOf(9, static_cast<int>(i)));
+  dis::TransmitterPdu radio; // another radio of the entity
+  radio.entity = {1, 2, 3};
+  radio.radioId = 5;
+  w.net->inject(kEndpoint, pdu(radio));
+  w.run(0.1);
+  CHECK(dis->bufferedPdus() == 1);
+  w.run(5);
+  const auto &slow = w.def<x3d::nodes::EspduTransform>("Slow");
+  CHECK(slow.getFired1());
+  CHECK(slow.getFireMissionIndex() == 42);
+}
+
+TEST_CASE("DIS: huge numbers from the network stay finite in the scene") {
+  World w(kManaged + "<EspduTransform DEF='R' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='1' entityID='1'/>"
+          "<EspduTransform DEF='Geo' networkMode='networkReader' geoCoords='10 20 100' " + kNet +
+          " siteID='1' applicationID='1' entityID='1'/>"
+          "<TransmitterPdu DEF='T' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='1' entityID='1'/>");
+  const auto finite = [](const auto &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+  const auto &g = w.def<x3d::nodes::Group>("G");
+  const auto &r = w.def<x3d::nodes::EspduTransform>("R"), &geo = w.def<x3d::nodes::EspduTransform>("Geo");
+  for (const double location : {0.0, 1e39, 1e300})
+    for (int algorithm = 1; algorithm <= 9; ++algorithm) {
+      CAPTURE(location);
+      CAPTURE(algorithm);
+      dis::EntityStatePdu es;
+      es.entity = {1, 1, 1};
+      es.location = {location, -location, location};
+      es.deadReckoning = algorithm;
+      es.linearVelocity = es.linearAcceleration = es.angularVelocity = {3e38f, -3e38f, 3e38f};
+      w.net->inject(kEndpoint, removalOf(1, 1));
+      w.net->inject(kEndpoint, pdu(es));
+      w.run(1);
+      CHECK(finite(r.getTranslation()));
+      CHECK(finite(r.getRotation()));
+      CHECK(finite(geo.getTranslation()));
+      REQUIRE(g.getChildren().size() == 1);
+      const auto &managed = dynamic_cast<const x3d::nodes::EspduTransform &>(*g.getChildren().front());
+      CHECK(finite(managed.getTranslation()));
+      CHECK(finite(managed.getGeoCoords()));
+    }
+  dis::FirePdu fire;
+  fire.firing = {1, 1, 1};
+  fire.location = {1e300, 0, 0};
+  fire.velocity = {1e-30f, 0, 0};
+  fire.range = 3e38f;
+  w.net->inject(kEndpoint, pdu(fire));
+  dis::TransmitterPdu radio;
+  radio.entity = {1, 1, 1};
+  radio.antennaLocation = {1e300, 0, 0};
+  w.net->inject(kEndpoint, pdu(radio));
+  w.run(0.3);
+  CHECK(r.getFired1());
+  CHECK(finite(r.getMunitionStartPoint()));
+  CHECK(finite(r.getMunitionEndPoint()));
+  CHECK(finite(w.def<x3d::nodes::TransmitterPdu>("T").getAntennaLocation()));
+}
+
+TEST_CASE("DIS: entities outside the scene are freed with their manager") {
+  // Without the ROUTE nothing takes the entities in.
+  World w("<Group DEF='G'><DISEntityManager DEF='M' " + kNet + "/></Group>");
+  w.net->inject(kEndpoint, stateOf(1, 1));
+  w.run(0.1);
+  std::weak_ptr<x3d::nodes::X3DNode> entity;
+  {
+    const auto &added = w.def<x3d::nodes::DISEntityManager>("M").getAddedEntities();
+    REQUIRE(added.size() == 1);
+    entity = added.front();
+  }
+  w.s->document().getScene().defs.erase("M");
+  REQUIRE(w.s->context().writeField(&w.def<x3d::nodes::Group>("G"), "children", std::any(x3d::core::MFNode{})) ==
+          FieldWriteResult::Ok);
+  w.run(0.2);
+  CHECK(entity.expired());
+}

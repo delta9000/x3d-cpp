@@ -263,6 +263,20 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   return {};
 }
 
+long X3DExecutionContext::inlineSnapshotOwners(const X3DNode *inl) const {
+  long owners = 0;
+  for (const Scene::InlineScenes *scenes : {&inlineScenes_, &transforms_.inlineScenes_, &bounds_.inlineScenes_,
+                                            &std::as_const(state_->pick_).inlineScenes_})
+    if (scenes->contains(inl)) ++owners;
+  return owners;
+}
+
+void X3DExecutionContext::dropInlineSnapshots(const X3DNode *inl) {
+  for (auto *scenes : {&inlineScenes_, &state_->transforms_.inlineScenes_, &state_->bounds_.inlineScenes_,
+                       &state_->pick_.inlineScenes_})
+    if (const auto it = scenes->find(inl); it != scenes->end()) scenes->erase(it);
+}
+
 bool X3DExecutionContext::removeInlineGraph(
     Scene &scene, const SFNode &mount, const std::unordered_set<const X3DNode *> &nodes) {
   if (!canEditInlineGraph(scene) || !sceneNodes_.contains(mount.get()) || isStaticDescendant(mount.get()) ||

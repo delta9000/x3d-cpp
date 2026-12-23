@@ -240,18 +240,29 @@ inline double pduSceneTime(std::uint32_t timestamp, double arrival) {
 /// Appearance bit 23: the entity is deactivated (IEEE 1278.1 appearance "state").
 inline constexpr std::uint32_t kAppearanceDeactivated = 1u << 23;
 
+/// The largest location or distance taken from the network, in metres (over six astronomical units).
+inline constexpr double kMaxNetworkDistance = 1e12;
+/// The largest velocity, acceleration or angular velocity taken from the network, in SI units.
+inline constexpr double kMaxNetworkRate = 1e9;
+
 /**
- * @brief Replace non-finite numbers in a PDU with 0, so network input cannot
- *        carry NaN or infinity into transforms and dead reckoning.
+ * @brief Make a PDU's numbers safe for transforms and dead reckoning:
+ *        non-finite ones become 0, and distances and rates are clamped to
+ *        kMaxNetworkDistance and kMaxNetworkRate, so that no float field
+ *        computed from them overflows to infinity.
  */
 inline void sanitize(Pdu &pdu) {
   const auto f = [](auto &v) {
     if (!std::isfinite(v)) v = 0;
   };
-  const auto v3 = [&](auto &v) {
-    f(v.x);
-    f(v.y);
-    f(v.z);
+  const auto within = [&](auto &v, double limit) {
+    f(v);
+    v = static_cast<std::decay_t<decltype(v)>>(std::clamp<double>(v, -limit, limit));
+  };
+  const auto v3 = [&](auto &v, double limit) {
+    within(v.x, limit);
+    within(v.y, limit);
+    within(v.z, limit);
   };
   // An articulated part's float; an attached part's value is an entity type, not a number.
   const auto articulation = [](std::vector<ArticulationParameter> &records) {
@@ -263,30 +274,30 @@ inline void sanitize(Pdu &pdu) {
       [&](auto &b) {
         using T = std::decay_t<decltype(b)>;
         if constexpr (std::is_same_v<T, EntityStatePdu>) {
-          v3(b.linearVelocity);
-          v3(b.location);
+          v3(b.linearVelocity, kMaxNetworkRate);
+          v3(b.location, kMaxNetworkDistance);
           f(b.orientation.psi);
           f(b.orientation.theta);
           f(b.orientation.phi);
-          v3(b.linearAcceleration);
-          v3(b.angularVelocity);
+          v3(b.linearAcceleration, kMaxNetworkRate);
+          v3(b.angularVelocity, kMaxNetworkRate);
           articulation(b.articulation);
         } else if constexpr (std::is_same_v<T, FirePdu>) {
-          v3(b.location);
-          v3(b.velocity);
-          f(b.range);
+          v3(b.location, kMaxNetworkDistance);
+          v3(b.velocity, kMaxNetworkRate);
+          within(b.range, kMaxNetworkDistance);
         } else if constexpr (std::is_same_v<T, DetonationPdu>) {
-          v3(b.velocity);
-          v3(b.location);
-          v3(b.relativeLocation);
+          v3(b.velocity, kMaxNetworkRate);
+          v3(b.location, kMaxNetworkDistance);
+          v3(b.relativeLocation, kMaxNetworkDistance);
           articulation(b.articulation);
         } else if constexpr (std::is_same_v<T, CollisionPdu>) {
-          v3(b.velocity);
+          v3(b.velocity, kMaxNetworkRate);
           f(b.mass);
-          v3(b.location);
+          v3(b.location, kMaxNetworkDistance);
         } else if constexpr (std::is_same_v<T, TransmitterPdu>) {
-          v3(b.antennaLocation);
-          v3(b.relativeAntennaLocation);
+          v3(b.antennaLocation, kMaxNetworkDistance);
+          v3(b.relativeAntennaLocation, kMaxNetworkDistance);
           f(b.frequency);
           f(b.transmitFrequencyBandwidth);
           f(b.power);

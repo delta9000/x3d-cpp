@@ -601,6 +601,10 @@ private:
   bool removedNode(const X3DNode *node);
 
   void retireResourceNodes(const NodeSet &nodes, const X3DNode *mount);
+  /// How many of this context's traversal snapshots own a loaded Inline, and
+  /// drop one that left the scene from them.
+  long inlineSnapshotOwners(const X3DNode *inl) const;
+  void dropInlineSnapshots(const X3DNode *inl);
   /// Follow a change of the nodes that loaded resources place in the scene.
   void resourceNodesChanged(Scene &scene);
   void detachNodes(const NodeSet &nodes, bool eraseAuthorFields, const X3DNode *mount);
