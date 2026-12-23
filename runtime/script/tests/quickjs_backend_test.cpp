@@ -11,6 +11,7 @@ using x3d::runtime::QuickJsBackend;
 TEST_CASE("quickjs backend: shared script-engine cases") {
   QuickJsBackend backend;
   runSharedCases(backend, "T18: ");
+  runInProcessCases(backend);
 }
 
 // syntaxError() compiles without running: it reports the error and accepts a
@@ -183,6 +184,7 @@ TEST_CASE("quickjs backend: ES2015 Date subclassing") {
 }
 
 TEST_CASE("quickjs backend: tuple values have their own components and prototype") {
+  using namespace x3d::core;
   Fixture fix;
   QuickJsBackend backend;
   fix.ctx.authorFields().addAuthorField(

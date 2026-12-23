@@ -13,6 +13,7 @@ namespace ecmascript = x3d::runtime::ecmascript;
 TEST_CASE("ecmascript backend: shared script-engine cases") {
   EcmaScriptBackend backend;
   runSharedCases(backend, "T17: ");
+  runInProcessCases(backend);
 }
 
 // syntaxError() compiles without running: it reports the error and accepts a
