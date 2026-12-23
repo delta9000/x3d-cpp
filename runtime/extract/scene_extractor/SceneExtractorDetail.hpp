@@ -36,6 +36,9 @@ namespace x3d::nodes { class Transform; }
 
 namespace x3d::runtime::extract {
 
+// The scope half of lightApplies(): the light and path share scene and layer.
+bool lightScopeCovers(const LightDesc &L, const PathKey &path);
+
 class LocalFogSystem;
 
 struct SceneExtractor::Impl {
@@ -384,6 +387,9 @@ struct SceneExtractor::Impl {
   // before emit() is first called (fullSnapshot() does this).
   void tagLights(RenderItem &rec, const PathKey &path);
   void lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const;
+  // Replace lights_. True when some placement's index list can differ: the
+  // same light placements in the same order with the same scopes keep them all.
+  bool setLights(std::vector<LightDesc> lights);
 
   // §24.4.4: the nearest enabled LocalFog whose scopePath is a prefix of the
   // item's path wins (nested LocalFogs: the innermost grouping node's fog). A
@@ -580,6 +586,11 @@ struct SceneExtractor::Impl {
   // Populated before each snapshot or selection walk and refreshed by
   // advancing delta() calls.
   std::vector<LightDesc> lights_;
+  // The rendered scene and the layer of each of lights_, for lightsAlong().
+  struct LightHome {
+    const X3DNode *renderedTexture, *layer;
+  };
+  std::vector<LightHome> lightHomes_;
   std::vector<LocalFogDesc> localFogs_;
 
   // enabled ClipPlanes currently in scope during the DFS walk — an
@@ -600,10 +611,11 @@ struct SceneExtractor::Impl {
   std::unordered_map<PathKey, SelectionPlacement, PathKeyHash, PathKeyEqual> selectionPlacements_;
   // Same order as selectionPlacements_. Entries borrow the map's stable
   // records so scoped updates to the selected child are immediately visible.
-  // A null lod marks a placement that needs the general walk.
+  // A placement with neither lod nor switchNode needs the general walk.
   struct LodFrame {
     const decltype(selectionPlacements_)::value_type *placement;
     const nodes::LOD *lod;
+    const nodes::Switch *switchNode;
     Mat4 inverse;
   };
   std::vector<LodFrame> lodFrames_;
@@ -618,10 +630,12 @@ struct SceneExtractor::Impl {
   ProjectedLightRevisions projectedLightRevisions_;
   std::vector<LightDesc> publishedLights_;
   // lightFrame(): the last published frame, its revision counter, and whether
-  // lights_ or any live placement's tagging may have changed since.
+  // any live placement's tagging, or only the values in lights_, may have
+  // changed since.
   std::shared_ptr<const LightFrame> lightFrame_;
   std::uint64_t lightFrameRevision_ = 0;
   bool lightFrameDirty_ = true;
+  bool lightValuesDirty_ = false;
   DepMap geomDeps_;
   DepMap materialDeps_;
   struct ShaderMemo {

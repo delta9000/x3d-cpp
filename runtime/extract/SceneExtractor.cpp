@@ -324,11 +324,11 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   // tag each RenderItem with the lights whose scope covers its PathKey.
   if (census_.lights) {
     LightSystem ls = lightSystem();
-    lights_ = ls.collect(scene_, ctx_.geoProjection(), lightBudget,
+    setLights(ls.collect(scene_, ctx_.geoProjection(), lightBudget,
                          eyeWorld(), &lightDeps_,
-                         upWorld());
+                         upWorld()));
   } else {
-    lights_.clear(); // no light node is reachable: nothing to collect or track
+    setLights({}); // no light node is reachable: nothing to collect or track
     lightDeps_.eye = eyeWorld();
     lightDeps_.up = upWorld();
   }
@@ -1202,8 +1202,29 @@ void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
 
 void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
   indices.clear();
+  if (lights_.empty()) return;
+  // lightApplies(), with what depends on one side only read once.
+  const X3DNode *scene = rendered::sceneOfPath(path);
+  const X3DNode *layer = layering::layerOfPath(path);
   for (std::size_t i = 0; i < lights_.size(); ++i)
-    if (lightApplies(lights_[i], path)) indices.push_back(i);
+    if (lightHomes_[i].renderedTexture == scene && lightHomes_[i].layer == layer &&
+        lightScopeCovers(lights_[i], path))
+      indices.push_back(i);
+}
+
+bool SceneExtractor::Impl::setLights(std::vector<LightDesc> lights) {
+  const bool retag = !std::equal(lights.begin(), lights.end(), lights_.begin(), lights_.end(),
+                                 [](const LightDesc &a, const LightDesc &b) {
+    return a.node == b.node && a.global == b.global && a.scopeRoot == b.scopeRoot &&
+           a.path == b.path && a.scopePath == b.scopePath;
+  });
+  std::vector<LightHome> homes;
+  homes.reserve(lights.size());
+  for (const auto &light : lights)
+    homes.push_back({rendered::sceneOfPath(light.path), layering::layerOfPath(light.path)});
+  lights_ = std::move(lights);
+  lightHomes_ = std::move(homes);
+  return retag;
 }
 
 void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {

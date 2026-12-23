@@ -4,11 +4,15 @@
 #include "TextSystem.hpp"
 #include "TextureExtract.hpp"
 #include "TransformSystem.hpp"
+#include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Billboard.hpp"
+#include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/StaticGroup.hpp"
+#include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/Transform.hpp"
 
@@ -92,7 +96,7 @@ void SceneExtractor::Impl::indexWorldSources() {
   // The context stores only the first world frame for each transform. Count
   // *all* incoming references, including inactive, invisible and non-visual
   // paths which the geometry walk never entered. Only a chain of unique
-  // plain Transform/Group/Inline placements can borrow its last Transform's frame.
+  // plain grouping placements can borrow its last Transform's frame.
   std::unordered_set<const X3DNode *> seen, shared;
   seen.insert(roots.begin(), roots.end());
   if (seen.size() != roots.size()) return;
@@ -120,7 +124,9 @@ void SceneExtractor::Impl::indexWorldSources() {
       const auto &type = typeid(*ancestor);
       if (!ctx_.sceneNodes().contains(ancestor) || shared.contains(ancestor) ||
           (type != typeid(nodes::Transform) && type != typeid(nodes::Group) &&
-           type != typeid(nodes::Inline))) {
+           type != typeid(nodes::Inline) && type != typeid(nodes::Switch) &&
+           type != typeid(nodes::Collision) && type != typeid(nodes::Anchor) &&
+           type != typeid(nodes::StaticGroup))) {
         frame = nullptr;
         break;
       }
@@ -131,8 +137,8 @@ void SceneExtractor::Impl::indexWorldSources() {
 }
 
 // An LOD under plain grouping nodes has no per-view transform or layer
-// override, so its inverse frame is cached across head motion. Switches,
-// nested selectors and Billboard/Layout frames use the general walk.
+// override, so its inverse frame is cached across head motion. Nested
+// selectors and Billboard/Layout frames use the general walk.
 void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
   if (lodFrames_.size() == selectionPlacements_.size()) return;
   lodFrames_.clear();
@@ -150,11 +156,16 @@ void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
       }
       return true;
     };
-    if (plain()) {
-      lodFrames_.push_back({&entry, &core::nodeCast<const nodes::LOD>(*path.back()),
+    if (const auto &leaf = *path.back(); typeid(leaf) == typeid(nodes::Switch)) {
+      // The choice is a field: no frame or viewer decides it.
+      lodFrames_.push_back({&entry, nullptr, &core::nodeCast<const nodes::Switch>(leaf),
+                            Mat4::identity()});
+      lodFramesPlain_ = false;
+    } else if (plain()) {
+      lodFrames_.push_back({&entry, &core::nodeCast<const nodes::LOD>(*path.back()), nullptr,
                             worldAlongPath(path, cache).inverse()});
     } else {
-      lodFrames_.push_back({&entry, nullptr, Mat4::identity()});
+      lodFrames_.push_back({&entry, nullptr, nullptr, Mat4::identity()});
       lodFramesPlain_ = false;
     }
   }
@@ -254,7 +265,12 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   for (const auto &frame : lodFrames_) {
     const auto &[path, previous] = *frame.placement;
     const X3DNode *selected = nullptr;
-    if (!frame.lod) {
+    if (frame.switchNode) {
+      const auto &children = frame.switchNode->getChildren();
+      const int choice = frame.switchNode->getWhichChoice();
+      if (choice >= 0 && static_cast<std::size_t>(choice) < children.size())
+        selected = children[choice].get();
+    } else if (!frame.lod) {
       selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
                                 eyeWorld(path), &levels, path).get();
     } else if (frame.lod->getForceTransitions()) {
@@ -520,21 +536,27 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   if (census_.lights && !refreshLights && !rewalked)
     refreshLights = std::any_of(dirty.changedNodes().begin(), dirty.changedNodes().end(),
                                 [](const X3DNode *n) { return hasNodeKind(n, kKindLight); });
+  bool retag = false;
   if (refreshLights) {
     if (lightVisits && *lightVisits <= std::min(meshOptions_.maxWalkVisits, kMaxGraphWalkVisits)) {
       // The comparison above walked the same graph within this budget.
-      lights_ = publishedLights_;
+      retag = setLights(publishedLights_);
       collectTruncated_ = false;
     } else {
       WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
-      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
-                                    eyeWorld(), nullptr,
-                                    upWorld());
+      retag = setLights(lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
+                                              eyeWorld(), nullptr,
+                                              upWorld()));
       collectTruncated_ = lightBudget.tripped;
     }
-    for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
+    // A light that only moved or changed color still reaches the same
+    // placements. An edit can also change the paths, so it tags them again.
+    retag = retag || structural;
+    if (retag)
+      for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
+    lightValuesDirty_ = true;
   }
-  if (refreshLights || selectionChanged)
+  if (retag || selectionChanged)
     lightFrameDirty_ = true;
   if (liveIds_.size() == items_.size() && delta.added.empty()) return delta;
   const std::unordered_set<RenderItemId> added(delta.added.begin(), delta.added.end());
