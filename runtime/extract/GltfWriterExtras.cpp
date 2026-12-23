@@ -473,6 +473,41 @@ Destination destinationOf(const X3DNode &to, const std::string &field) {
 
 } // namespace
 
+namespace {
+
+// Every ROUTE of the scene between the nodes that run: the scene's own, with
+// a PROTO instance's interface field replaced by the fields its IS connections
+// name, and those inside PROTO instances and Inlines.
+std::vector<ResolvedProtoRoute> physicalRoutes(const Scene &scene,
+                                               const X3DExecutionContext &ctx) {
+  std::vector<ResolvedProtoRoute> out;
+  for (const auto *resolved : {&scene.resolvedProtoRoutes, &scene.resolvedInlineRoutes})
+    for (const ResolvedProtoRoute &route : *resolved)
+      if (route.from && route.to) out.push_back(route);
+  // The scene owns the nodes, so a target needs no owner of its own.
+  const auto targets = [&](const std::shared_ptr<X3DNode> &node, const std::string &field,
+                           bool asSource) {
+    std::vector<std::pair<std::shared_ptr<X3DNode>, std::string>> ends;
+    if (const auto end = ctx.routeEndpoint(*node, field, asSource))
+      for (const FieldAddress &at : end->targets)
+        if (at.node) ends.emplace_back(std::shared_ptr<X3DNode>(node, at.node), at.field);
+    return ends;
+  };
+  for (const Route &route : scene.routes) {
+    auto from = route.from.lock(), to = route.to.lock();
+    if (!from) from = scene.resolve(route.fromNode);
+    if (!to) to = scene.resolve(route.toNode);
+    if (!from || !to) continue;
+    const auto sinks = targets(to, route.toField, false);
+    for (const auto &source : targets(from, route.fromField, true))
+      for (const auto &sink : sinks)
+        out.push_back({source.first, source.second, sink.first, sink.second});
+  }
+  return out;
+}
+
+} // namespace
+
 GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
                                GltfWriteReport *report) {
   GltfSceneExtras extras;
@@ -540,11 +575,6 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
 
   // ---- animations: TimeSensor -> interpolator -> Transform/viewpoint/light ----
   const Scene &scene = extractor.scene();
-  auto endpoint = [&](const std::weak_ptr<X3DNode> &resolved,
-                      const std::string &def) {
-    auto node = resolved.lock();
-    return node ? node : scene.resolve(def);
-  };
   // "set_x" and "x_changed" both name field x.
   auto fieldName = [](std::string f) {
     if (f.rfind("set_", 0) == 0) f.erase(0, 4);
@@ -564,17 +594,23 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     return false;
   };
 
-  // The TimeSensor driving an interpolator sets its time scale.
-  auto clockOf = [&](const std::shared_ptr<X3DNode> &interpolator) {
-    for (const Route &drive : scene.routes) {
-      const auto sink = endpoint(drive.to, drive.toNode);
-      if (sink != interpolator || fieldName(drive.toField) != "fraction") continue;
-      const auto source = endpoint(drive.from, drive.fromNode);
-      if (source && source->nodeTypeName() == "TimeSensor" &&
+  const std::vector<ResolvedProtoRoute> routes = physicalRoutes(scene, ctx);
+  // The TimeSensor driving an interpolator sets its time scale. An
+  // interpolator nothing drives plays over one second (a null clock). One
+  // driven only by another kind of node (a Script, a sensor, an
+  // EaseInEaseOut) has no timeline to export.
+  auto clockOf = [&](const std::shared_ptr<X3DNode> &interpolator)
+      -> std::optional<const X3DNode *> {
+    bool driven = false;
+    for (const ResolvedProtoRoute &drive : routes) {
+      if (drive.to != interpolator || fieldName(drive.toField) != "fraction") continue;
+      if (drive.from->nodeTypeName() == "TimeSensor" &&
           fieldName(drive.fromField) == "fraction")
-        return static_cast<const X3DNode *>(source.get());
+        return drive.from.get();
+      driven = true;
     }
-    return static_cast<const X3DNode *>(nullptr);
+    if (driven) return std::nullopt;
+    return nullptr;
   };
   auto durationOf = [](const X3DNode *clock) {
     double duration = 1.0;
@@ -666,10 +702,9 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     }
     return found->second;
   };
-  for (const Route &route : scene.routes) {
-    const auto from = endpoint(route.from, route.fromNode);
-    const auto to = endpoint(route.to, route.toNode);
-    if (!from || !to || !isInterpolator(*from)) continue;
+  for (const ResolvedProtoRoute &route : routes) {
+    const auto &from = route.from, &to = route.to;
+    if (!isInterpolator(*from)) continue;
     const std::string output = fieldName(route.fromField);
     if (output != "value") {
       if (output == "geovalue" && to->nodeTypeName() == "GeoViewpoint" &&
@@ -677,6 +712,12 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
       continue;
     }
 
+    const auto driver = clockOf(from);
+    if (!driver) {
+      ++skippedRoutes;
+      continue;
+    }
+    const X3DNode *clock = *driver;
     const std::string type = from->nodeTypeName();
     const std::string toType = to->nodeTypeName();
     if (toType == "TextureTransform" || toType == "TextureTransform2D") {
@@ -689,7 +730,6 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
         ++skippedRoutes;
         continue;
       }
-      const X3DNode *clock = clockOf(from);
       for (const auto &geometry : geometries->second) {
         const auto key = std::make_pair(static_cast<const X3DNode *>(geometry.get()), clock);
         auto &sources = bySurface[key];
@@ -706,7 +746,6 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
         ++skippedRoutes;
         continue;
       }
-      const X3DNode *clock = clockOf(from);
       for (const auto &geometry : geometries->second) {
         const auto key = std::make_pair(static_cast<const X3DNode *>(geometry.get()), clock);
         auto &sources = bySurface[key];
@@ -727,7 +766,6 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
           ++skippedRoutes;
           continue;
         }
-        const X3DNode *clock = clockOf(from);
         if (owner->second->nodeTypeName() == "HAnimSegment" ||
             owner->second->nodeTypeName() == "HAnimSite") {
           // Segment and Site displacers move their own coord's meshes: morph targets.
@@ -773,7 +811,6 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     } else {
       channel.values = std::move(samples.values);
     }
-    const X3DNode *clock = clockOf(from);
     const double duration = durationOf(clock);
     for (float key : samples.fractions)
       channel.times.push_back(float(key * duration));

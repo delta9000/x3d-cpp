@@ -84,6 +84,7 @@ class JointModel(Model):
     clocks = PHYSICS_CLOCKS
     joint_outputs: dict[str, str] = {}
     motions: tuple[str, ...] = ("rest",)
+    motion_rule = "holds"       # the rule that decides body 2's motion
     common_rules = {
         "gate": Rule("37.3.3", "An output not selected by forceOutput is not sent: \"NONE\" or an "
                      "empty list selects none, \"ALL\" selects every output, other values select "
@@ -118,11 +119,12 @@ class JointModel(Model):
     optional_rules = ("on-change", "local", "sign")
 
     @classmethod
-    def all_rules(cls, own: dict[str, Rule], uses: tuple[str, ...] = ("on-change",)
-                  ) -> dict[str, Rule]:
-        """The shared rules, of the optional ones only those the model `uses`, and its own."""
+    def all_rules(cls, own: dict[str, Rule], uses: tuple[str, ...] = ("on-change",),
+                  holds: bool = True) -> dict[str, Rule]:
+        """The shared rules, of the optional ones only those the model `uses`, and its own.
+        `holds` is False for a model whose own rule decides body 2's motion."""
         common = {r: rule for r, rule in cls.common_rules.items()
-                  if r not in cls.optional_rules or r in uses}
+                  if (r not in cls.optional_rules or r in uses) and (holds or r != "holds")}
         return {**common, **own}
 
     def configure(self, rng: random.Random) -> None:
@@ -221,6 +223,10 @@ class JointModel(Model):
             return xm.add(self.anchor, r), xm.normalize(xm.quat_mul(turn_q, q2))
         return self.p2, q2
 
+    def poses_at(self, tau: float) -> list[tuple]:
+        """The poses the clause allows body 2 at tau: one, unless it leaves a sense open."""
+        return [self.body2_at(tau)]
+
     def tolerance(self, tau: float) -> float:
         return 2e-3 + 0.01 * abs(self.rate) * tau * (1 + self.radius)
 
@@ -241,7 +247,7 @@ class JointModel(Model):
         for s in sends:
             if s.field == "J.set_forceOutput":
                 switched |= {s.tick, s.tick + 1}
-        by_tick = {s.tick: s for s in sends}
+        by_tick = {s.tick: s for s in sends if s.field == "J.set_forceOutput"}
         for k in range(clock.ticks):
             if k in by_tick:
                 current = by_tick[k].value
@@ -250,13 +256,12 @@ class JointModel(Model):
             # Body state, now: the plans' elapsed times bound it.
             eps = self.tolerance(max(taus))
             p.store(k, "B1.position", within(self.p1, 2e-3), "fixed-body")
-            positions = [self.body2_at(t)[0] for t in taus]
-            rule = "holds"
+            poses = [pose for t in taus for pose in self.poses_at(t)]
+            rule = self.motion_rule
             soft = any(self.soft_after_stop(t) for t in taus + prev[0])
             if not soft and not any(self.hit_window(t) for t in taus + prev[0]):
-                p.store(k, "B2.position", within_all(positions, eps), rule)
-                p.store(k, "B2.orientation",
-                        rot_want([self.body2_at(t)[1] for t in taus], eps), rule)
+                p.store(k, "B2.position", within_all([q for q, _ in poses], eps), rule)
+                p.store(k, "B2.orientation", rot_want([q for _, q in poses], eps), rule)
             # Outputs.
             chosen = self.selected(current)
             for short in self.joint_outputs:

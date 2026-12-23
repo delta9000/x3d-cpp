@@ -18,7 +18,7 @@ _MODULE_GROUPS = {
         "geometry3d_indexed_faces", "geometry3d_elevation_grid",
         "geometry3d_extrusion", "geometry3d_primitives",
     ),
-    "physics": ("physics_motion", "physics_joints", "physics_collisions", "physics_sleep",
+    "physics": ("physics_motion", "physics_joints", "physics_motors", "physics_collisions", "physics_sleep",
                 "physics_drives"),
     "pointing": ("pointing_touch", "pointing_drag"),
 }
@@ -78,4 +78,7 @@ def field_coverage() -> dict[str, dict[str, list[str]]]:
     for name, cls in all_geometry_models().items():
         for fname in cls.covers:
             out.setdefault(cls.node, {}).setdefault(fname, []).append(name)
+        for node, fields in cls.also_covers.items():
+            for fname in fields:
+                out.setdefault(node, {}).setdefault(fname, []).append(name)
     return out

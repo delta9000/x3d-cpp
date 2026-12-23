@@ -113,6 +113,9 @@ from tests._spec_model_particles import (  # noqa: F401
     test_polyline_births_are_traced_back_to_the_line_40_4_7,
 )
 from tests._spec_model_physics import (  # noqa: F401
+    test_a_hinge_motor_reaches_its_rate_and_keeps_it_37_4_8,
+    test_a_hinge_turns_back_from_its_stop_37_4_12,
+    test_a_motor_torque_speeds_the_body_up_37_4_9,
     test_physics_auto_disable_waits_for_the_quiet_interval,
     test_physics_contact_friction_stays_in_its_cone,
     test_physics_contact_impulse_off_the_centre_of_mass,
@@ -133,6 +136,7 @@ from tests._spec_model_runner import (  # noqa: F401
     test_requires_selects_the_models_that_need_a_backend,
 )
 from tests._spec_model_sensors import (  # noqa: F401
+    test_a_geo_proximity_sensor_reports_world_positions_25_3_8,
     test_a_line_pick_reports_each_crossing_in_sensor_coordinates_38_4_1,
     test_a_primitive_s_transform_turns_and_scales_about_its_centre_10_4_4,
     test_a_proximity_sensor_times_its_edges_along_the_motion_22_4_1,
@@ -251,7 +255,7 @@ def test_every_model_is_registered_once() -> None:
     assert len(listed) == len(set(listed)) == len(MODELS)
     # A solo model drives the one viewer or pointer of its scene and tests how its
     # parts behave together, so it may share its node with another model.
-    nodes = [cls.node for cls in MODELS.values() if not cls.solo]
+    nodes = [cls.node for cls in MODELS.values() if not cls.solo and not cls.further]
     assert len(nodes) == len(set(nodes)), "two models for one node"
 
 

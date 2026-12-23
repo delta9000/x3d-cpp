@@ -161,7 +161,10 @@ class ProximitySensor(Model):
 
     # ---- generation
 
-    def configure(self, rng: random.Random) -> None:
+    fixed_center = False        # True for a sensor whose box stays where it was read
+
+    def draw_frame(self, rng: random.Random) -> None:
+        """The sensor's coordinate system and the box's centre in it."""
         s = rng.choice([1.0, 1.0, 0.5, 2.0, xm.f32(rng.uniform(0.5, 2.0))])
         self.frame_t = f32v([rng.uniform(-3, 3) for _ in range(3)])
         self.frame_r = draw_rotation(rng, 0.4)
@@ -169,6 +172,9 @@ class ProximitySensor(Model):
         self.frame = transform(self.frame_t, self.frame_r, self.frame_s)
         self.to_sensor = invert(self.frame)
         self.center = f32v([rng.uniform(-1, 1) for _ in range(3)])
+
+    def configure(self, rng: random.Random) -> None:
+        self.draw_frame(rng)
         self.size = f32v([rng.uniform(0.6, 3.0) for _ in range(3)])
         if rng.random() < 0.06:
             sizes = list(self.size)
@@ -198,7 +204,7 @@ class ProximitySensor(Model):
                 self.sends.append(Send(k, "set_enabled", "SFBool", rng.random() < 0.6))
             elif pick < 0.66:
                 for _ in range(20):
-                    if rng.random() < 0.5:
+                    if rng.random() < 0.5 and not self.fixed_center:
                         c2, z2 = f32v([rng.uniform(-1, 1) for _ in range(3)]), size
                     else:
                         c2, z2 = center, f32v([rng.uniform(0.6, 3.0) for _ in range(3)])
