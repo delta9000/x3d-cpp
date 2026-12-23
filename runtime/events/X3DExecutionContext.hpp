@@ -225,6 +225,10 @@ public:
   /// Whether this context was built from this very Scene object.
   bool isSceneOf(const Scene &scene) const { return scene_ == &scene; }
 
+  /// Whether the file `node` was read from declares X3D `version` or later.
+  /// False for a node of a scene without a declared version.
+  bool declaresVersion(const X3DNode &node, core::X3DVersion version) const;
+
   void clearRoutes();
 
   /// Systems update in registration order. Post-cascade hooks run in phase order.

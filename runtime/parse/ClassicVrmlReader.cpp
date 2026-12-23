@@ -965,6 +965,8 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
             imp.importedDEF = value;
           else if (key == "AS" || key == "as")
             imp.as = value;
+          else if (key == "DESCRIPTION" || key == "description")
+            imp.description = value;
           // unknown key: ignore the value (already consumed)
         });
     authoredNames_.captureImport(std::move(imp), offset, scene.imports, readerWarnings_);
@@ -981,6 +983,10 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
   if (tok.peek().isWord("AS")) {
     tok.next();
     imp.as = expectWord(tok, "IMPORT AS name");
+  }
+  if (tok.peek().isWord("DESCRIPTION")) {
+    tok.next();
+    imp.description = expectWord(tok, "IMPORT DESCRIPTION string");
   }
   // Defensive recovery: a malformed file may bleed an inline node body (`{`)
   // into the IMPORT slot. Skip it balanced rather than aborting the document;
@@ -1004,6 +1010,8 @@ void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
             exp.localDEF = value;
           else if (key == "AS" || key == "as")
             exp.as = value;
+          else if (key == "DESCRIPTION" || key == "description")
+            exp.description = value;
           // unknown key: ignore the value (already consumed)
         });
     scene.exports.push_back(std::move(exp));
@@ -1013,6 +1021,10 @@ void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
   if (tok.peek().isWord("AS")) {
     tok.next();
     exp.as = expectWord(tok, "EXPORT AS name");
+  }
+  if (tok.peek().isWord("DESCRIPTION")) {
+    tok.next();
+    exp.description = expectWord(tok, "EXPORT DESCRIPTION string");
   }
   if (tok.peek().isPunct('{')) {
     note(runtime::ReaderWarning::Kind::Syntax, "unexpected '{' after EXPORT at line " +

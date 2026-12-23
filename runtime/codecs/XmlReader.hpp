@@ -375,7 +375,8 @@ private:
     if (el.name == "IMPORT") {
       auto &imports = body ? body->imports : scene.imports;
       authoredNames_.captureImport(
-          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", "")},
+          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", ""),
+           false, el.attrOr("description", "")},
           el.sourceOffset, imports, readerWarnings_);
       return true;
     }
@@ -383,6 +384,7 @@ private:
       runtime::Export exp;
       exp.localDEF = el.attrOr("localDEF", "");
       exp.as = el.attrOr("AS", "");
+      exp.description = el.attrOr("description", "");
       scene.exports.push_back(std::move(exp));
       return true;
     }

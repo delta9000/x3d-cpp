@@ -13,7 +13,8 @@
 //     with pressure 0.64615 * speed^2 (10^(2 log10 speed) x 0.64615) times
 //     surfaceArea, the speed varied once per step by gustiness and the
 //     direction per particle by turbulence; massless particles feel neither.
-//   - colorKey and texCoordKey are particle ages in seconds.
+//   - colorKey and texCoordKey are particle ages in seconds, and fractions of
+//     the particle's lifetime in a file that declares X3D 4.1.
 //   - maxParticles above kMaxParticlesPerSystem (2^20) acts as that cap, so an
 //     authored 2000000000 cannot allocate tens of GB in one tick.
 #ifndef X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
@@ -109,6 +110,7 @@ private:
     double last = std::numeric_limits<double>::quiet_NaN();
     double carry = 0.0;
     bool exploded = false;
+    bool keysAreFractions = false; // colorKey and texCoordKey (X3D 4.1 §40.4.5)
     std::weak_ptr<const X3DNode> emitter; // the one `exploded` is about
     extract::ParticleFrame frame;
     mutable std::shared_ptr<const extract::MeshData> pickMesh;

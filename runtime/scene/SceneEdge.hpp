@@ -27,7 +27,7 @@ enum class SceneEdge : std::uint8_t {
   /// Names nodes the scene places elsewhere: what a TransformSensor, pick
   /// sensor or LoadSensor watches (§22.4.2, §38.3.2, §9.4.3) and
   /// HAnimHumanoid's fields other than skeleton and skin (§26.3.2), including
-  /// the HAnimPose definitions in its children.
+  /// the HAnimPose definitions in its children and poses.
   Named,
   /// An outputOnly field reporting nodes placed elsewhere, such as a pick
   /// sensor's pickedGeometry. GeoLOD.children holds the displayed tiles and is

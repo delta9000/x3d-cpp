@@ -297,3 +297,26 @@ TEST_CASE("the largest float reads back without a range warning") {
 }
 
 } // namespace
+
+// X3D 4.1 gives IMPORT and EXPORT an optional description.
+TEST_CASE("IMPORT and EXPORT descriptions survive every encoding") {
+  const std::string note = "the \"front\" door";
+  auto docs = everyEncoding(
+      "<Group DEF='G'/><Inline DEF='I'/>"
+      "<IMPORT inlineDEF='I' importedDEF='A' AS='B' description='the &quot;front&quot; door'/>"
+      "<EXPORT localDEF='G' description='the &quot;front&quot; door'/>"
+      "<EXPORT localDEF='G' AS='H'/>");
+  docs.push_back(codec::ClassicVrmlReader().readDocument(
+      "#X3D V4.1 utf8\nPROFILE Immersive\nDEF G Group {} DEF I Inline {}\n"
+      "IMPORT I.A AS B DESCRIPTION \"the \\\"front\\\" door\"\n"
+      "EXPORT G DESCRIPTION \"the \\\"front\\\" door\"\nEXPORT G AS H\n"));
+  for (const auto &doc : docs) {
+    REQUIRE(doc.scene.imports.size() == 1);
+    CHECK(doc.scene.imports[0].as == "B");
+    CHECK(doc.scene.imports[0].description == note);
+    REQUIRE(doc.scene.exports.size() == 2);
+    CHECK(doc.scene.exports[0].description == note);
+    CHECK(doc.scene.exports[1].as == "H");
+    CHECK(doc.scene.exports[1].description.empty());
+  }
+}

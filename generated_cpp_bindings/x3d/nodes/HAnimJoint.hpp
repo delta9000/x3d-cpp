@@ -14,6 +14,7 @@ using x3d::core::MFInt32;
 using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SFFloat;
 using x3d::core::SFRotation;
 using x3d::core::SFString;
 using x3d::core::SFVec3f;
@@ -38,6 +39,10 @@ public:
   static SFRotation getDefaultLimitOrientation();
 
   static MFFloat getDefaultLlimit();
+
+  static SFFloat getDefaultMaxAngle();
+
+  static SFFloat getDefaultMinAngle();
 
   static SFRotation getDefaultRotation();
 
@@ -149,6 +154,34 @@ public:
    * until either writes the field.
    */
   void shareLlimit(const HAnimJoint &source) { _llimit = source._llimit; }
+
+  /**
+   * SFFloat; access: inputOutput. Borrows the stored value.
+   * @details The maxAngle field is an informational upper limit of the joint
+   * angle.
+   */
+  const SFFloat &getMaxAngle() const { return _maxAngle; }
+
+  /**
+   * Access: inputOutput.
+   * @details The maxAngle field is an informational upper limit of the joint
+   * angle.
+   */
+  void setMaxAngle(const SFFloat &value) { _maxAngle = value; }
+
+  /**
+   * SFFloat; access: inputOutput. Borrows the stored value.
+   * @details The minAngle field is an informational lower limit of the joint
+   * angle.
+   */
+  const SFFloat &getMinAngle() const { return _minAngle; }
+
+  /**
+   * Access: inputOutput.
+   * @details The minAngle field is an informational lower limit of the joint
+   * angle.
+   */
+  void setMinAngle(const SFFloat &value) { _minAngle = value; }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -410,6 +443,10 @@ private:
   SFRotation _limitOrientation;
 
   SharedField<MFFloat> _llimit;
+
+  SFFloat _maxAngle;
+
+  SFFloat _minAngle;
 
   SFString _name;
 

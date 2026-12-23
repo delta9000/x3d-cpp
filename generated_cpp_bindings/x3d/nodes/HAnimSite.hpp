@@ -11,6 +11,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SFInt32;
 using x3d::core::SFNode;
 using x3d::core::SFRotation;
 using x3d::core::SFString;
@@ -37,6 +38,8 @@ public:
   static SFVec3f getDefaultCenter();
 
   static SFNode getDefaultCoord();
+
+  static SFInt32 getDefaultMeshVertexIndex();
 
   static SFRotation getDefaultRotation();
 
@@ -129,6 +132,27 @@ public:
   void setDisplacers(MFNode &&value);
 
   /**
+   * SFInt32; access: inputOutput. Borrows the stored value.
+   * @details The meshVertexIndex field is the index of the mesh vertex at the
+   * site, or -1 for none.
+   */
+  const SFInt32 &getMeshVertexIndex() const { return _meshVertexIndex; }
+
+  /**
+   * Access: inputOutput.
+   * @details The meshVertexIndex field is the index of the mesh vertex at the
+   * site, or -1 for none.
+   */
+  void setMeshVertexIndex(const SFInt32 &value);
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setMeshVertexIndex() for range validation.
+   */
+
+  void setMeshVertexIndexUnchecked(const SFInt32 &value);
+
+  /**
    * SFString; access: inputOutput. Borrows the stored value.
    * @details Unique name attribute must be defined so that HAnimSite node can
    * be identified at run time for animation purposes.
@@ -143,6 +167,22 @@ public:
   void setName(const SFString &value);
 
   void setName(SFString &&value);
+
+  /**
+   * SFString; access: inputOutput. Borrows the stored value.
+   * @details The purpose field states what the site is for. It takes precedence
+   * over a suffix of the site's name.
+   */
+  const SFString &getPurpose() const { return _purpose; }
+
+  /**
+   * Access: inputOutput.
+   * @details The purpose field states what the site is for. It takes precedence
+   * over a suffix of the site's name.
+   */
+  void setPurpose(const SFString &value);
+
+  void setPurpose(SFString &&value);
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -241,12 +281,23 @@ protected:
    * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
    *        component. Used by validateRanges() to surface lenient-read values.
    */
+  static void checkRangesMeshVertexIndex(const SFInt32 &value,
+                                         const std::string &nodeType,
+                                         const std::string &defName,
+                                         std::vector<RangeDiagnostic> &out);
+
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
   static void checkRangesScale(const SFVec3f &value,
                                const std::string &nodeType,
                                const std::string &defName,
                                std::vector<RangeDiagnostic> &out);
 
 private:
+  static void validateMeshVertexIndex(const SFInt32 &value);
+
   static void validateScale(const SFVec3f &value);
 
   SFVec3f _center;
@@ -257,7 +308,11 @@ private:
 
   MFNode _displacers;
 
+  SFInt32 _meshVertexIndex;
+
   SFString _name;
+
+  SFString _purpose;
 
   SFRotation _rotation;
 

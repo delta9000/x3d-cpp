@@ -337,6 +337,14 @@ TEST_CASE("Volume: BoundaryEnhancement scales opacity by the local gradient") {
   CHECK(traceDown(*e, -0.5f).a == doctest::Approx(0.7).epsilon(0.03));
 }
 
+// X3D 4.1 §41.4.2 adds surfaceNormals to the style's fields, not to its equation.
+TEST_CASE("Volume: BoundaryEnhancement reaches hosts with its surface normals") {
+  auto s = session("<VolumeData dimensions='1 1 1'><PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>"
+                   "<BoundaryEnhancementVolumeStyle><PixelTexture3D containerField='surfaceNormals' "
+                   "image='3 1 1 1 0x8080FF'/></BoundaryEnhancementVolumeStyle></VolumeData>");
+  CHECK(volumeItem(*s)->volume->styles.at(0).surfaceNormals >= 0);
+}
+
 TEST_CASE("Volume: BlendedVolumeStyle mixes a second volume by its weights") {
   auto s = session("<VolumeData dimensions='1 1 1'><PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>"
                    "<BlendedVolumeStyle><PixelTexture3D containerField='voxels' image='1 1 1 1 0'/>"

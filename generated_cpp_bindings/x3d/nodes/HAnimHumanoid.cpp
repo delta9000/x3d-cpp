@@ -12,7 +12,7 @@ HAnimHumanoid::HAnimHumanoid()
     : _center{getDefaultCenter()}, _children{}, _description{}, _displacers{},
       _info{}, _jointBindingPositions{}, _jointBindingRotations{},
       _jointBindingScales{}, _joints{}, _loa{getDefaultLoa()}, _motions{},
-      _motionsEnabled{}, _name{}, _rotation{getDefaultRotation()},
+      _motionsEnabled{}, _name{}, _poses{}, _rotation{getDefaultRotation()},
       _scale{getDefaultScale()},
       _scaleOrientation{getDefaultScaleOrientation()}, _segments{}, _sites{},
       _skeletalConfiguration{getDefaultSkeletalConfiguration()}, _skeleton{},
@@ -26,6 +26,7 @@ HAnimHumanoid::~HAnimHumanoid() {
   releaseNodeRefs(_displacers);
   releaseNodeRefs(_joints);
   releaseNodeRefs(_motions);
+  releaseNodeRefs(_poses);
   releaseNodeRefs(_segments);
   releaseNodeRefs(_sites);
   releaseNodeRefs(_skeleton);
@@ -144,6 +145,15 @@ void HAnimHumanoid::setMotionsEnabled(MFBool &&value) {
 void HAnimHumanoid::setName(const SFString &value) { _name = value; }
 
 void HAnimHumanoid::setName(SFString &&value) { _name = std::move(value); }
+
+const std::vector<std::string> &HAnimHumanoid::acceptablePosesNodeTypes() {
+  static const std::vector<std::string> types = {"HAnimPose"};
+  return types;
+}
+
+void HAnimHumanoid::setPoses(const MFNode &value) { _poses = value; }
+
+void HAnimHumanoid::setPoses(MFNode &&value) { _poses = std::move(value); }
 
 SFRotation HAnimHumanoid::getDefaultRotation() {
   return SFRotation{0, 0, 1, 0};
@@ -732,6 +742,28 @@ const FieldTable &HAnimHumanoid::fields() const {
         X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
+        "poses", X3DFieldType::MFNode, AccessType::InputOutput, "poses",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const HAnimHumanoid>(n).getPoses());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<HAnimHumanoid>(n).setPoses(std::any_cast<MFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const HAnimHumanoid>(n).getPoses(),
+                  &typeid(MFNode)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
@@ -1300,6 +1332,7 @@ static void cloneFields(const HAnimHumanoid &src, HAnimHumanoid &dst,
   dst.setMotions(remap(src.getMotions()));
   dst.shareMotionsEnabled(src);
   dst.setName(src.getName());
+  dst.setPoses(remap(src.getPoses()));
   dst.setRotation(src.getRotation());
   dst.setScaleUnchecked(src.getScale());
   dst.setScaleOrientation(src.getScaleOrientation());

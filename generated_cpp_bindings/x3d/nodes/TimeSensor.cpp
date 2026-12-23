@@ -11,7 +11,8 @@ using namespace x3d::core;
 TimeSensor::TimeSensor() noexcept
     : _cycleComplete{}, _cycleCompleteTime{-1.0}, _cycleCount{},
       _cycleInterval{getDefaultCycleInterval()}, _cycleTime{-1.0},
-      _fraction_changed{}, _loop{getDefaultLoop()}, _time{-1.0} {}
+      _fraction_changed{}, _loop{getDefaultLoop()},
+      _reverse{getDefaultReverse()}, _time{-1.0} {}
 
 TimeSensor::~TimeSensor() = default;
 
@@ -39,6 +40,8 @@ void TimeSensor::setCycleInterval(SFTime &&value) {
 }
 
 SFBool TimeSensor::getDefaultLoop() { return false; }
+
+SFBool TimeSensor::getDefaultReverse() { return false; }
 
 std::string TimeSensor::nodeTypeName() const { return "TimeSensor"; }
 
@@ -478,6 +481,27 @@ const FieldTable &TimeSensor::fields() const {
                   X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
+        "reverse", X3DFieldType::SFBool, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const TimeSensor>(n).getReverse());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<TimeSensor>(n).setReverse(std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const TimeSensor>(n).getReverse(), &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "time", X3DFieldType::SFTime, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
@@ -667,6 +691,7 @@ static void cloneFields(const TimeSensor &src, TimeSensor &dst, Remap &remap) {
       src.X3DTimeDependentNode::getStartTime());
   dst.X3DTimeDependentNode::setStopTime(
       src.X3DTimeDependentNode::getStopTime());
+  dst.setReverse(src.getReverse());
   dst.emitTime(src.getTime());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

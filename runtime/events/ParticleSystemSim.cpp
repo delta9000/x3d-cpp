@@ -28,6 +28,7 @@
 #include <any>
 #include <array>
 #include <cmath>
+#include <utility>
 #include <functional>
 #include <queue>
 
@@ -546,6 +547,7 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
     rebuildFrame(ps, s);
     return;
   }
+  if (std::isnan(s.last)) s.keysAreFractions = ctx.declaresVersion(ps, {4, 1});
   double dt = std::isnan(s.last) ? 0.0 : std::max(0.0, now - s.last);
   s.last = now;
   if (s.emitter.lock() != ps.getEmitter()) {
@@ -672,6 +674,7 @@ void ParticleSystemSim::rebuildFrame(const x3d::nodes::ParticleSystem &ps, State
   f.lifetimes.resize(count);
   f.colors.resize(colorKeys ? count : 0);
   f.texCoords.resize(texKeys ? count : 0);
+  float lastKey = 0.0f;
   for (std::size_t i = 0; i < count; ++i) {
     const Particle &p = s.particles[i];
     f.positions[i] = p.position;
@@ -680,16 +683,18 @@ void ParticleSystemSim::rebuildFrame(const x3d::nodes::ParticleSystem &ps, State
     f.ages[i] = p.age;
     f.lifetimes[i] = p.lifetime;
     // Particles born in a burst share an age. Both ramps depend only on
-    // that age and this frame's keys and values.
-    if (i && p.age == f.ages[i - 1]) {
+    // that key value and this frame's keys and values.
+    const float at = !s.keysAreFractions ? p.age : p.lifetime > 0 ? p.age / p.lifetime : 0.0f;
+    const float previous = std::exchange(lastKey, at);
+    if (i && at == previous) {
       if (colorKeys) f.colors[i] = f.colors[i - 1];
       if (texKeys) f.texCoords[i] = f.texCoords[i - 1];
       continue;
     }
-    if (colorKeys > 0) f.colors[i] = rampColor(colorKey, ramp, colorSegments, colorKeys, p.age);
+    if (colorKeys > 0) f.colors[i] = rampColor(colorKey, ramp, colorSegments, colorKeys, at);
     if (texKeys > 0) {
       std::size_t key = 0;
-      while (key + 1 < texKeys && texKey[key + 1] <= p.age) ++key;
+      while (key + 1 < texKeys && texKey[key + 1] <= at) ++key;
       std::array<SFVec2f, 4> corners{};
       for (std::size_t k = 0; k < perKey; ++k) corners[k] = texPoints[key * perKey + k];
       f.texCoords[i] = corners;

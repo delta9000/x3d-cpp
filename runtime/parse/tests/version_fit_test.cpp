@@ -317,3 +317,16 @@ TEST_CASE("a TextureProjector without upVector keeps the default of its version"
   CHECK(x3d::codec::XmlWriter().writeDocument(doc).find("upVector=\"0 0 1\"") !=
         std::string::npos);
 }
+
+TEST_CASE("statement descriptions and unbounded sensors need X3D 4.1") {
+  const std::string body = "<Scene><Group DEF='G'/><ProximitySensor size='-1 -1 -1'/>"
+                           "<EXPORT localDEF='G' description='d'/></Scene></X3D>";
+  auto doc = read("<X3D profile='Full' version='4.0'>" + body, Encoding::XML);
+  const auto warnings = versionWarnings(doc);
+  REQUIRE(warnings.size() == 2);
+  CHECK(warnings[0] == "EXPORT.description needs X3D 4.1 but the document declares 4.0");
+  CHECK(warnings[1] ==
+        "ProximitySensor.size -1 -1 -1 needs X3D 4.1 but the document declares 4.0");
+  auto ok = read("<X3D profile='Full' version='4.1'>" + body, Encoding::XML);
+  CHECK(versionWarnings(ok).empty());
+}

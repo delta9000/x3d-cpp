@@ -7,6 +7,7 @@
 #include "X3DFieldAddress.hpp"
 #include "X3DSceneBridge.hpp"
 #include "doctest/doctest.h"
+#include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
 
 #include <cmath>
 #include <vector>
@@ -39,6 +40,28 @@ TEST_CASE("view dependent: proximity sensor") {
   // exitTime is the interpolated boundary crossing between t=2 (eye z=1)
   // and t=5 (eye z=5): 2 + 3*(2-1)/(5-1) = 2.75, not the tick time.
   CHECK((!active && feq((float)exit, 2.75f)));        // exited mid-flight at t=2.75
+}
+
+// X3D 4.1 §22.3.1: a size of -1 -1 -1 is unbounded.
+TEST_CASE("view dependent: an unbounded proximity sensor is always active") {
+  auto ps = createX3DNode("ProximitySensor");
+  dynamic_cast<X3DEnvironmentalSensorNode &>(*ps).setSize({-1, -1, -1}); // passes validation
+  auto vp = createX3DNode("Viewpoint");
+  setF(vp, "position", std::any(SFVec3f{1e6f, 0, 0}));
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(ps);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  auto vds = std::make_shared<ViewDependentSystem>();
+  vds->attach(ps.get(), ctx); ctx.addSystem(vds);
+  ctx.tick(2.0);
+  CHECK(getF<SFBool>(ps, "isActive"));
+  CHECK(getF<SFTime>(ps, "enterTime") == 2.0);
+  setF(vp, "position", std::any(SFVec3f{0, -1e6f, 0}));
+  ctx.tick(3.0);
+  CHECK(getF<SFBool>(ps, "isActive"));
+  // Only -1 in every component is the unbounded value.
+  setF(ps, "size", std::any(SFVec3f{-1, 4, 4}));
+  ctx.tick(4.0);
+  CHECK_FALSE(getF<SFBool>(ps, "isActive"));
 }
 
 TEST_CASE("proximity_sensor_half_turn_orientation_preserves_camera_basis") {

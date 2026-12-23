@@ -19,6 +19,8 @@
 
 #include "TimeSensorSystem.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DParse.hpp"
+#include "X3DSceneBridge.hpp"
 
 #include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
@@ -532,4 +534,79 @@ TEST_CASE("timesensor: a denormal cycleInterval still sends a finite fraction") 
   r.ts->setCycleInterval(4.0);
   r.ctx.tick(2.0);
   CHECK(r.ts->getFraction_changed() == 0.25f);
+}
+
+// X3D 4.1 §8.4.1: fraction_changed is 1 minus the fraction of the cycle.
+TEST_CASE("timesensor: reverse sends one minus the fraction") {
+  Rig r;
+  r.ts->setCycleInterval(4.0);
+  r.ts->setReverse(true);
+  r.ctx.tick(0.0);
+  CHECK(r.ts->getFraction_changed() == 1.0f);
+  r.ctx.tick(1.0);
+  CHECK(r.ts->getFraction_changed() == 0.75f);
+  r.ts->setReverse(false); // takes effect on the next sample
+  r.ctx.tick(2.0);
+  CHECK(r.ts->getFraction_changed() == 0.5f);
+  r.ts->setReverse(true);
+  r.ctx.tick(5.0);
+  CHECK(r.ts->getFraction_changed() == 0.0f); // the end of a reversed run
+  CHECK_FALSE(active(r.ts));
+}
+
+namespace {
+struct Loaded {
+  X3DDocument doc;
+  X3DExecutionContext ctx;
+  std::vector<double> starts;
+  Loaded(const std::string &version, const std::string &fields)
+      : doc(codec::parseDocument("<X3D profile='Full' version='" + version + "'><Scene><TimeSensor " +
+                                 fields + "/></Scene></X3D>")) {
+    ctx.buildSceneGraph(doc.scene);
+    attachStandardRuntime(doc.scene, ctx);
+    ctx.addFieldWriteListener([this](const FieldAddress &a) {
+      if (a.field == "startTime") starts.push_back(sensor().getStartTime());
+    });
+  }
+  TimeSensor &sensor() { return dynamic_cast<TimeSensor &>(*doc.scene.rootNodes.at(0)); }
+};
+} // namespace
+
+// X3D 4.1 §8.2.4: a node activated with loop TRUE starts at its activation time.
+TEST_CASE("timesensor: a looping sensor in a 4.1 file starts its first cycle on activation") {
+  Loaded s("4.1", "loop='true' cycleInterval='4'");
+  s.ctx.tick(1001.0);
+  CHECK(s.sensor().getStartTime() == 1001.0);
+  CHECK(s.starts == std::vector<double>{1001.0});
+  CHECK(s.sensor().getFraction_changed() == 0.0f);
+  CHECK(s.sensor().getCycleTime() == 1001.0);
+  s.ctx.tick(1002.0);
+  CHECK(s.sensor().getFraction_changed() == 0.25f);
+  CHECK(s.sensor().getElapsedTime() == doctest::Approx(1.0));
+  // An active sensor still ignores a startTime it did not send.
+  s.ctx.postEvent(&s.sensor(), "startTime", std::any(SFTime{1001.5}));
+  s.ctx.tick(1003.0);
+  CHECK(s.sensor().getStartTime() == 1001.0);
+  CHECK(s.sensor().getFraction_changed() == 0.5f);
+}
+
+TEST_CASE("timesensor: the 4.1 start rule leaves other sensors alone") {
+  SUBCASE("a 4.0 file keeps its startTime") {
+    Loaded s("4.0", "loop='true' cycleInterval='4'");
+    s.ctx.tick(1001.0);
+    CHECK(s.starts.empty());
+    CHECK(s.sensor().getFraction_changed() == 0.25f);
+  }
+  SUBCASE("a start that comes due later keeps its time") {
+    Loaded s("4.1", "loop='true' cycleInterval='4' startTime='10'");
+    s.ctx.tick(0.0);
+    s.ctx.tick(11.0);
+    CHECK(s.starts.empty());
+    CHECK(s.sensor().getFraction_changed() == 0.25f);
+  }
+  SUBCASE("a sensor that does not loop never starts from a past time") {
+    Loaded s("4.1", "cycleInterval='4'");
+    s.ctx.tick(1001.0);
+    CHECK(s.starts.empty());
+  }
 }

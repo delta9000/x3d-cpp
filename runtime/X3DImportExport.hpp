@@ -17,6 +17,7 @@ struct Import {
   std::string importedDEF;  // DEF inside that scene to bring into this one
   std::string as;           // local alias (optional)
   bool aliasConflict = false; // retained for round trips, excluded from binding
+  std::string description{}; // author's note (optional, X3D 4.1)
 
   const std::string &alias() const { return as.empty() ? importedDEF : as; }
 };
@@ -29,6 +30,7 @@ struct Export {
   std::string localDEF;  // DEF in this scene to expose
   std::string as;        // exported alias (optional)
   bool aliasConflict = false;
+  std::string description{}; // author's note (optional, X3D 4.1)
 
   const std::string &alias() const { return as.empty() ? localDEF : as; }
 };

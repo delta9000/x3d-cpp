@@ -112,6 +112,7 @@ textures with fewer than three components use the implicit voxel gradient.
 |---|---|
 | Scalar field and normal | The voxels' first component; its central-difference gradient per voxel step; normal = −normalised gradient. An iso `gradients` texture is the gradient, a style's `surfaceNormals` the normal (RGB mapped to [−1, 1]) |
 | No gradient (homogeneous region) | The normal-based styles (Cartoon, EdgeEnhancement, SilhouetteEnhancement, lit Shaded, ToneMapped) leave colour and opacity unchanged |
+| BoundaryEnhancementVolumeStyle `surfaceNormals` (X3D 4.1) | In the feed; the style's equation has no normal term, so the shared evaluation does not read it |
 | Lighting frame | The volume's local frame (§41 defines V there); falloff uses the world position. Fog is the renderer's |
 | Shadow opacity | Through the first enabled OpacityMap of the chain, else the alpha ramp |
 | phaseFunction | The node has no Henyey-Greenstein asymmetry parameter, so that phase function is isotropic and both values give the same result |

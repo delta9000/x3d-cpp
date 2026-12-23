@@ -11,7 +11,8 @@ using namespace x3d::core;
 HAnimJoint::HAnimJoint()
     : _center{getDefaultCenter()}, _description{}, _displacers{},
       _limitOrientation{getDefaultLimitOrientation()},
-      _llimit{getDefaultLlimit()}, _name{}, _rotation{getDefaultRotation()},
+      _llimit{getDefaultLlimit()}, _maxAngle{getDefaultMaxAngle()},
+      _minAngle{getDefaultMinAngle()}, _name{}, _rotation{getDefaultRotation()},
       _scale{getDefaultScale()},
       _scaleOrientation{getDefaultScaleOrientation()}, _skinCoordIndex{},
       _skinCoordWeight{}, _stiffness{getDefaultStiffness()},
@@ -51,6 +52,10 @@ MFFloat HAnimJoint::getDefaultLlimit() { return std::vector<float>{0, 0, 0}; }
 void HAnimJoint::setLlimit(const MFFloat &value) { _llimit = value; }
 
 void HAnimJoint::setLlimit(MFFloat &&value) { _llimit = std::move(value); }
+
+SFFloat HAnimJoint::getDefaultMaxAngle() { return 0; }
+
+SFFloat HAnimJoint::getDefaultMinAngle() { return 0; }
 
 void HAnimJoint::setName(const SFString &value) { _name = value; }
 
@@ -437,6 +442,50 @@ const FieldTable &HAnimJoint::fields() const {
         },
 
         X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "maxAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const HAnimJoint>(n).getMaxAngle());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<HAnimJoint>(n).setMaxAngle(std::any_cast<SFFloat>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const HAnimJoint>(n).getMaxAngle(),
+                  &typeid(SFFloat)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
+        "minAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const HAnimJoint>(n).getMinAngle());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<HAnimJoint>(n).setMinAngle(std::any_cast<SFFloat>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const HAnimJoint>(n).getMinAngle(),
+                  &typeid(SFFloat)};
+        },
+
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "name", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -874,6 +923,8 @@ static void cloneFields(const HAnimJoint &src, HAnimJoint &dst, Remap &remap) {
   dst.setLimitOrientation(src.getLimitOrientation());
   dst.shareLlimit(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMaxAngle(src.getMaxAngle());
+  dst.setMinAngle(src.getMinAngle());
   dst.setName(src.getName());
   dst.setRotation(src.getRotation());
   dst.setScaleUnchecked(src.getScale());

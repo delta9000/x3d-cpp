@@ -68,8 +68,8 @@ struct VolumeStyle {
   Kind kind = Kind::OpacityMap;
   /// X3DVolumeRenderStyleNode.enabled (§41.3.3).
   bool enabled = true;
-  /// surfaceNormals (Cartoon, EdgeEnhancement, SilhouetteEnhancement, Shaded,
-  /// ToneMapped): a 3D texture whose RGB is the normal's XYZ.
+  /// surfaceNormals (BoundaryEnhancement, Cartoon, EdgeEnhancement,
+  /// SilhouetteEnhancement, Shaded, ToneMapped): a 3D texture whose RGB is the normal's XYZ.
   int surfaceNormals = -1;
 
   // OpacityMapVolumeStyle
@@ -268,6 +268,7 @@ inline VolumeStyle styleOf(VolumeDesc &d, const std::shared_ptr<X3DNode> &n, int
     s.retainedOpacity = getField<float>(*n, "retainedOpacity", 0.2f);
     s.boundaryOpacity = getField<float>(*n, "boundaryOpacity", 0.9f);
     s.opacityFactor = getField<float>(*n, "opacityFactor", 2.0f);
+    normals(); // X3D 4.1; the style's opacity equation has no normal term
   } else if (t == "CartoonVolumeStyle") {
     s.kind = VolumeStyle::Kind::Cartoon;
     s.colorSteps = std::clamp<int>(getField<SFInt32>(*n, "colorSteps", 4), 1, 64);
