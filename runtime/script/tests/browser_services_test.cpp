@@ -1096,7 +1096,8 @@ TEST_CASE("browser services: what Scripts make the host hold has one cap") {
         "<Transform DEF='T'/><Script DEF='S' directOutput='true'>"
         "<field name='out' type='MFFloat' accessType='outputOnly'/>"
         "<field name='text' type='SFString' accessType='inputOutput'/><![CDATA[ecmascript:"
-        " var s = new Array(1000001).join('a'), scene = Browser.currentScene, i = 0;"
+        " var s = 'aaaaaaaaaa', scene = Browser.currentScene, i = 0;"
+        " for (var k = 0; k < 5; k++) s = s + s + s + s + s + s + s + s + s + s;"
         " function prepareEvents() { try { " + step + " i++; } catch (e) { Browser.print('refused after ' + i + ';'); } }"
         "]]></Script>");
     session->scripts()->setNativeMemoryLimit(limit);

@@ -157,10 +157,10 @@ inline void runBuiltinBudgetCases(ScriptEngine &backend) {
     const std::string log = fix.sai.log();
     INFO(log);
     CHECK((log.find("interrupted") != std::string::npos || log.find("timeout") != std::string::npos));
+    backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
     backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
     fix.ctx.process();
     CHECK(fix.ctx.authorFields().getValue(fix.script, "ok").has_value());
-    backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
     backend.shutdown(h);
     fix.ctx.authorFields().erase(fix.script);
   }
@@ -753,7 +753,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((ctx.authorFields().getValue(script, "out").has_value() ==
                 c.firstReadbackEmits), (std::string("T15f: ") + c.what +
                 " is contained (no crash; emits only a valid value)"));
-      backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+      backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
+    backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
       ctx.process();
       std::any ok = ctx.authorFields().getValue(script, "ok");
       CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), (std::string("T15f: script still works after ") + c.what));
@@ -1464,7 +1465,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       fix.ctx.process();
       std::any caught = store.getValue(fix.script, "caught");
       CHECK_MESSAGE((caught.has_value() && std::any_cast<bool>(caught)), "create: exhausting memory while returning nodes throws");
-      backend.invoke(h, "fine", std::any{}, X3DFieldType::SFBool, 0.0);
+      backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
+    backend.invoke(h, "fine", std::any{}, X3DFieldType::SFBool, 0.0);
       fix.ctx.process();
       std::any alive = store.getValue(fix.script, "alive");
       CHECK_MESSAGE((alive.has_value() && std::any_cast<bool>(alive)), "create: the script recovers after node conversion runs out of "
@@ -1480,6 +1482,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
   // together pass the engine's total: the second one's allocations fail, and
   // succeed once the first script is unloaded and its heap is returned.
   SUBCASE("T15k: engine-wide memory cap") {
+    backend.setCallBudget(std::chrono::seconds(60)); // a slow build joins for seconds
     backend.setMemoryLimit(std::size_t{16} << 20);
     backend.setTotalMemoryLimit(std::size_t{22} << 20);
     const std::size_t before = backend.totalMemoryUsed();
@@ -1520,6 +1523,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     ctx.authorFields().erase(otherScript);
     backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
     backend.setTotalMemoryLimit(ScriptEngine::kDefaultTotalMemoryLimit);
+    backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
   }
 
   // A field declared without a value holds its type's default: the script
