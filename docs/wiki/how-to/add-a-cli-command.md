@@ -2,7 +2,7 @@
 title: Add a CLI command
 summary: Extend CLI dispatch, argument handling, and observable tests.
 tags: [how-to, cli]
-updated: 2026-12-12
+updated: 2026-12-23
 related: []
 ---
 
@@ -20,27 +20,48 @@ Declare `int cmdName(const std::vector<std::string> &args)` in the
 Add the source file to the `x3d_cli` target in `cmake/x3d/cli.cmake`.
 `main` passes the arguments after the subcommand name.
 
-Handle help before opening input. Reject missing option values, unknown flags,
-and surplus positional arguments. Use the existing conventions:
+Walk the arguments with `Args` from `tools/cli_args.hpp`:
 
-| Exit code | Meaning |
-|---|---|
-| `0` | Success, including help and successfully processed empty results |
-| `1` | Usage error |
-| `2` | Parse, IO, or serialization failure |
-| `3` | Reported validation issues |
+```cpp
+if (args.empty()) {
+    std::cerr << kUsage;
+    return 1;
+}
+Args a(args);
+if (a.wantsHelp()) {
+    std::cout << kUsage;
+    return 0;
+}
+std::string inPath, outPath, v;
+int count = 1;
+bool quiet = false;
+while (a.next()) {
+    if (a.output("-o", outPath)) continue;
+    if (a.value("--count", v)) count = parseInteger("--count", v, 1, 100);
+    else if (a.flag("--quiet")) quiet = true;
+    else a.input(inPath);  // the one input path; rejects unknown options
+}
+if (inPath.empty()) throw UsageError("missing input file");
+```
 
-Use `detail::parseInput(path)` for scene input and `detail::surfaceWarnings(doc)`
-for reader, range, and PROTO notices. Report failures on stderr. For string
-output, use `detail::writeOutput(destination, content)`. An empty destination
-writes to stdout. These helpers are defined in `tools/x3d_cli/detail.cpp`.
+`Args` reports missing values, unknown options and surplus arguments by
+throwing `UsageError`; throw it for the command's own checks too, before
+opening any file. `main` prints the message with a pointer to the command's help
+and exits 1. Any other exception is printed as `error: <what>` and exits 2.
+[Exit codes](../reference/subsystems/cli-suite.md#commands) are shared by all
+commands.
+
+Use `detail::loadInput(path)` for scene input and `printWarnings(doc, std::cerr)`
+from `tools/cli_report.hpp` for its reader, range, PROTO and Inline warnings;
+print other scene text through `printable()`. For string output, use
+`detail::writeOutput(destination, content)`; an empty destination is stdout.
 
 ## Register dispatch and help
 
-Update the dispatch table and top-level help in `tools/x3d_cli.cpp`.
-Add `{name, brief, x3d::cli::cmdName}` to `kCmds` and a corresponding line
-to `kTopUsage`. Verify that top-level and command help agree with the
-accepted options.
+Add `{name, brief, x3d::cli::cmdName}` to `kCmds` in `tools/x3d_cli.cpp`; the
+top-level help lists that table. Verify that the command's help agrees with the
+options it accepts, and add them to the
+[options table](../reference/subsystems/cli-suite.md#options).
 
 ## Add observable checks
 
