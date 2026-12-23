@@ -71,6 +71,8 @@ struct AssetResult {
 };
 
 // Caller-owned, copyable callback with the render-time and parse-time contracts above.
+// Runs on the thread inside the session call that needs the asset, so one shared by
+// sessions on different threads must allow concurrent calls.
 using AssetResolver =
     std::function<AssetResult(const std::string &url, AssetKind kind)>;
 
