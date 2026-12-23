@@ -4,7 +4,6 @@ summary: Hosts can visit every node and read fields by name through the public S
 tags: [adr, sdk, reflection]
 updated: 2026-12-23
 related:
-  - sdk::X3DNode *node
   - ../../reference/subsystems/execution-context.md
   - 0049-zero-copy-field-reads.md
   - ../../reference/subsystems/sdk-facade.md

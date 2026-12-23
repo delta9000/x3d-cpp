@@ -1,5 +1,5 @@
 // Route by sniffed movie format and cache the decision per URL. Decode failure
-// does not select another backend.
+// does not select another backend. See ADR-0024 §7.
 #ifndef X3D_RUNTIME_EXTRACT_MULTI_FORMAT_MOVIE_DECODER_HPP
 #define X3D_RUNTIME_EXTRACT_MULTI_FORMAT_MOVIE_DECODER_HPP
 

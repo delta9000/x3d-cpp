@@ -1,3 +1,5 @@
+#include "../cli_args.hpp"
+#include "../cli_report.hpp"
 #include "detail.hpp"
 
 #include "io/file/FileResolver.hpp"
@@ -18,8 +20,8 @@ namespace x3d::cli {
 namespace fs = std::filesystem;
 
 using detail::flushStdout;
+using detail::loadInput;
 using detail::parseInput;
-using detail::printable;
 
 namespace {
 
@@ -98,8 +100,12 @@ int cmdValidate(const std::vector<std::string> &args) {
         "usage: x3d validate <input> [--json] [--assets]\n"
         "\n"
         "  Validate an X3D file, including its header, and report diagnostics.\n"
-        "  --assets checks local files: texture, movie and Script urls that resolve\n"
-        "  to nothing, and AudioClip files for the Immersive and Full profiles.\n"
+        "\n"
+        "  Options:\n"
+        "    --json      print the report as JSON\n"
+        "    --assets    also check local files: texture, movie and Script urls that\n"
+        "                resolve to nothing, and AudioClip files for the Immersive and\n"
+        "                Full profiles\n"
         "\n"
         "  Diagnostic categories:\n"
         "    value     a malformed value the reader coerced (bad number, wrong\n"
@@ -134,56 +140,31 @@ int cmdValidate(const std::vector<std::string> &args) {
         "  The report also gives the profile fit (the smallest profile that covers\n"
         "  the scene) and the version fit (the lowest X3D version that does).\n"
         "\n"
-        "  Output: human-readable report by default; --json for machine-readable JSON.\n"
-        "\n"
-        "  Exit codes:\n"
-        "    0  no diagnostics found (clean)\n"
-        "    1  usage error\n"
-        "    2  parse / IO failure\n"
-        "    3  validation issues found (diagnostics or profile exceedance)\n";
+        "  Exit codes: 0 no diagnostics, 1 usage error, 2 parse or IO failure, 3 any\n"
+        "  diagnostic, warnings included.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
         return 1;
     }
+    Args a(args);
+    if (a.wantsHelp()) {
+        std::cout << kUsage;
+        return 0;
+    }
 
     std::string inPath;
     bool jsonMode = false;
     bool checkAssets = false;
-
-    for (int i = 0; i < static_cast<int>(args.size()); ++i) {
-        const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "--help" || a == "-h") {
-            std::cout << kUsage;
-            return 0;
-        } else if (a == "--json") {
-            jsonMode = true;
-        } else if (a == "--assets") {
-            checkAssets = true;
-        } else if (!a.empty() && a[0] == '-') {
-            std::cerr << "error: unknown option: " << a << "\n" << kUsage;
-            return 1;
-        } else if (inPath.empty()) {
-            inPath = a;
-        } else {
-            std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
-            return 1;
-        }
+    while (a.next()) {
+        if (a.flag("--json")) jsonMode = true;
+        else if (a.flag("--assets")) checkAssets = true;
+        else a.input(inPath);
     }
-
-    if (inPath.empty()) {
-        std::cerr << "error: missing input file\n" << kUsage;
-        return 1;
-    }
+    if (inPath.empty()) throw UsageError("missing input file");
 
     // Parse
-    sdk::X3DDocument doc;
-    try {
-        doc = parseInput(inPath);
-    } catch (const std::exception &e) {
-        std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
-        return 2;
-    }
+    sdk::X3DDocument doc = loadInput(inPath);
 
     sdk::ValidateOptions options;
     options.fileHeader = true;

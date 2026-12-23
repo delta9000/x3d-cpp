@@ -1,5 +1,5 @@
 // Route by URL scheme before fetching; unknown schemes fail without calling a
-// backend. Scheme-less URLs use the optional fallback.
+// backend. Scheme-less URLs use the optional fallback. See ADR-0024 §7.
 #ifndef X3D_RUNTIME_EXTRACT_SCHEME_ROUTER_HPP
 #define X3D_RUNTIME_EXTRACT_SCHEME_ROUTER_HPP
 

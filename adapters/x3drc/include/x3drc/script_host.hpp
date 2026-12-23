@@ -7,7 +7,7 @@
 // writes, route edits, class bytes), which run against the Script's
 // SaiContext at once. Framing (one JSON-RPC 2.0 message per line), values (the
 // X3DRC codec) and addresses are X3DRC 0.1's. The wire is described in
-// docs/wiki/reference/script-host-wire.md. A ScriptHostLink carries
+// docs/wiki/explanation/external-script-hosts.md. A ScriptHostLink carries
 // the bytes: a child process on POSIX, or whatever the embedder supplies (the
 // C ABI's x3d_script_host, which the browser build backs with Workers).
 #ifndef X3DRC_SCRIPT_HOST_HPP
