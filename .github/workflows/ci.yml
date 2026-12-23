@@ -696,7 +696,9 @@ jobs:
           key: cargo-wgpu-${{ hashFiles('examples/wgpu_host/Cargo.lock') }}
 
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
-  # run all of it, on the schedules and on dispatch. macOS keeps a ccache;
+  # run all of it, on the schedules and on dispatch. macOS builds the full
+  # preset and Homebrew's Assimp, then checks an install built for the oldest
+  # supported macOS. macOS keeps a ccache;
   # these runs are never pull requests, so they always save it. ccache refuses
   # every MSVC compile of this tree ("unsupported compiler option"), so
   # Windows builds cold, in about 22 minutes.
@@ -716,9 +718,9 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: (macOS) Install Ninja + ccache
+      - name: (macOS) Install Ninja, ccache and Assimp
         if: runner.os == 'macOS'
-        run: brew install ninja ccache
+        run: brew install ninja ccache assimp
       # The scene-suite and spec-model runners read YAML.
       - name: Install PyYAML
         shell: bash
@@ -740,8 +742,14 @@ jobs:
       - name: (macOS) Configure + build
         if: runner.os == 'macOS'
         run: |
-          cmake --preset dev
-          cmake --build --preset dev --target x3d_behavior_tests -- -k 0
+          cmake --preset full -DX3D_CPP_BUILD_ASSIMP=ON
+          cmake --build --preset full -- -k 0
+      - name: (macOS) Install build for macOS 13.3
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          cmake --preset install -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          cmake --build --preset install
+          bash scripts/verify_install_embed.sh build-install build-install/smoke
       # Windows: native MSVC (cl) via the VS Developer environment (vswhere +
       # VsDevCmd, no third-party action). Ninja ships with Visual Studio.
       - name: (Windows) Configure + build (MSVC)
@@ -764,9 +772,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/ccache
           key: ccache-xplat-${{ runner.os }}-${{ github.sha }}
-      - name: (macOS) Behavior suite
-        if: runner.os == 'macOS'
-        run: ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
+      - name: (macOS) Behavior suite and backend tests
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: ctest --preset full -j 4 --timeout 600
       # The installed-consumer smoke test configures its own projects, so it
       # needs cl on PATH too.
       - name: (Windows) Behavior suite
@@ -779,9 +787,11 @@ jobs:
 
   # Current Clang with warnings as errors. Pull requests and merges only build:
   # Clang rejects code that GCC accepts, and Apple Clang and Clang 14 run on the
-  # schedules alone. The nightly run and dispatch also run the tests.
+  # schedules alone. It uses libc++, as macOS does: libstdc++ headers include
+  # others that libc++ and MSVC do not, which hides a missing #include. The
+  # nightly run and dispatch also run the tests.
   cpp-clang:
-    name: C++ build (clang, -Werror)
+    name: C++ build (clang + libc++, -Werror)
     needs: changes
     if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
@@ -789,20 +799,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install Clang + cmake + ninja + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang mold
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang libc++-dev libc++abi-dev mold
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-clang-default-${{ github.sha }}
-          restore-keys: ccache-clang-default-
+          key: ccache-clang-libcxx-${{ github.sha }}
+          restore-keys: ccache-clang-libcxx-
       - name: Zero ccache statistics
         run: ccache --zero-stats
       - name: Configure
         env:
           CC: clang
           CXX: clang++
-        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
+        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON -DCMAKE_CXX_FLAGS=-stdlib=libc++
       # Keep going, so one run lists every error.
       - name: Build
         run: cmake --build build -- -k 0
@@ -815,7 +825,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-clang-default-${{ github.sha }}
+          key: ccache-clang-libcxx-${{ github.sha }}
       - name: Test
         if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
         run: ctest --test-dir build --output-on-failure -j "$(nproc)"

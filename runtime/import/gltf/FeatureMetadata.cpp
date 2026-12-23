@@ -84,7 +84,7 @@ void elements(cgltf_accessor base,F read) {
 
 Node ids(const cgltf_accessor *a,std::size_t vertices,std::size_t rows,
          std::optional<std::uint32_t> null,MetadataBudget &budget) {
-  budget.consume(vertices,sizeof(std::int32_t));
+  budget.chargeIds(vertices);
   if (a) {
     validateAttribute(*a,vertices,cgltf_type_scalar);
     if (a->normalized) invalid("normalized feature ID accessor");
@@ -328,8 +328,8 @@ void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string 
       externalSchema_=readJson(*bytes,limits_);
     } else {
       auto dir=std::filesystem::path(path).parent_path().string();
-      auto local=codec::confineLocalIncludePath(uri(field(*document_,"schemaUri")),dir,dir);
-      if (!local) invalid("external schema outside model directory");
+      auto local=codec::confineLocalFile(uri(field(*document_,"schemaUri")),dir,dir);
+      if (!local) invalid("external schema is not a file in the model directory");
       std::ifstream input(*local,std::ios::binary|std::ios::ate);
       auto size=input.tellg();
       if (size<=0 || static_cast<std::uintmax_t>(size)>limits_.jsonBytes) invalid("external schema size");

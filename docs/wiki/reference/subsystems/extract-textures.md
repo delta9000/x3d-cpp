@@ -92,7 +92,8 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
   resolves each `ComposedTexture3D` slice.
 - `TextureRef::texture3DMatrix` is the appearance's §33.4.4
   TextureTransform3D (`-C x S x R x C x T`) or §33.4.5
-  TextureTransformMatrix3D, picked from a MultiTextureTransform by the ref's
+  TextureTransformMatrix3D (its field transposed: the translation is in the
+  fourth row), picked from a MultiTextureTransform by the ref's
   channel (else its first 3D child); identity without one.
   `enrichTextureRefs()` sets it on Tex3D refs and stages.
 - `MeshData::texcoords3` holds the authored TextureCoordinate3D (or
@@ -106,6 +107,7 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 |---|---|
 | `volumeOf(ref)` | The RGBA8 `Volume3D` (width x height x depth, x fastest) of a PixelTexture3D, ImageTexture3D or ComposedTexture3D ref; nullopt while a file or slice is pending, or when the texels present are fewer than the size claims (the count is checked before it can wrap). A slice of another size is sampled (nearest) to the first slice's size. |
 | `sampleVolume(v, s, t, r, repeatS, repeatT, repeatR, linear)` | Trilinear or nearest sample, each axis repeating or clamped. A non-finite coordinate samples 0. |
+| `volumeLookup(v, c, sampler, linear)` | Where the boundary modes of `ExtendedSamplerParams` make `sampleVolume` read: the coordinate, the repeat flags and the weight of `borderColor` in the result. |
 | `texcoordSetCount(mesh)` | The mesh's 2D coordinate sets that have one coordinate per position. A glyph mesh's atlas coordinates are not a set. |
 | `clampTextureChannels(material, sets)` | §18.4.3: every texture whose `channel` is past the last of `sets` coordinate sets uses the last one, in MultiTexture stages, cube faces, 3D slices and the back material. The C API reports channels after this clamp. |
 | `texture3DBoxDefault(textures)` | True when Appearance.texture is a 3D texture or a MultiTexture whose first stage is one (`TextureRef::appearanceTexture`, channel 0): the only case §33.2.4's 3D default applies. |
@@ -266,8 +268,9 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
   per active projector: colour, intensity, ambientIntensity, location,
   direction, up vector, view and projection matrices, near/far and parallel
   extents scaled by the local frame, `aspectRatio` from the resolved image,
-  the texture as a resolved `TextureRef`, and `global`/`scopeRoot`
-  (`projectorApplies(desc, item)`).
+  the texture as a resolved `TextureRef`, and `global`/`scopeRoot`.
+  `projectorApplies(desc, item)` tests the scope; a projector reaches only
+  items of its own layer.
 - `ProjectorDesc::project(world, s, t)` returns the texture coordinates of a
   point inside the volume.
 - Both hosts light the scene through a projector as an unattenuated light
@@ -329,7 +332,7 @@ their nodes ([light walk](extract.md)).
 | `diffuseTexture`, `specularTexture` | `TextureRef` (`Source::Cube`); a GeneratedCubeMapTexture carries `generatedCube` and is drawn by the renderer from `worldOrigin` along the world axes. |
 | `worldOrigin` | The `origin` field, world-resolved. |
 | `environmentToWorld` | The light's world rotation times its `rotation` field (orthonormal). |
-| `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's scene, or for items under the light's enclosing grouping placement. |
+| `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's layer or RenderedTexture scene, or for items under the light's enclosing grouping placement. |
 | `environmentDirection(desc, worldDir, texture)` | A world direction in the frame of `texture`: the world axes for a generated cube, else the environment frame. |
 | `irradianceDirection(desc, worldDir)` | The frame of the irradiance coefficients: the environment frame for authored ones, else that of `diffuseTexture`. |
 | `irradianceCoefficients(desc)` | Coefficients of irradiance / π: `diffuseCoefficients` divided by π, or those projected from `diffuseTexture`'s six faces (`projectIrradiance`, solid-angle weighted at 16 or more points along each side of a face, sRGB-decoded, cosine-lobe convolved); nullopt while a face is pending. |

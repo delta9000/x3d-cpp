@@ -68,12 +68,14 @@ export function bindFullscreen(button, element) {
 }
 
 /** Where an `anchor` or `loadurl` event leads: {url, world, target}, with `world` true for an X3D
- *  file, or null when it names nothing outside the world. */
+ *  file, or null when it names nothing outside the world. The url is the scene's own text, so only
+ *  http and https lead anywhere: a javascript: url opened in this window would run in this page. */
 export function linkOf({ urls, parameters, baseURL }, fallbackBase) {
   const name = urls.find(u => u && !u.startsWith('#'));
   if (!name) return null;
   let url;
   try { url = new URL(name, baseURL || fallbackBase || document.baseURI); } catch { return null; }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   return { url: url.href, world: /\.(x3d|x3dv|x3dj|json|wrl)$/i.test(url.pathname),
     target: parameters.find(p => p.startsWith('target='))?.slice(7) || '_blank' };
 }

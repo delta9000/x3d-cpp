@@ -228,6 +228,10 @@ public:
   /// Whether this context was built from this very Scene object.
   bool isSceneOf(const Scene &scene) const { return scene_ == &scene; }
 
+  /// Whether the file `node` was read from declares X3D `version` or later.
+  /// False for a node of a scene without a declared version.
+  bool declaresVersion(const X3DNode &node, core::X3DVersion version) const;
+
   void clearRoutes();
 
   /// Systems update in registration order. Post-cascade hooks run in phase order.
@@ -259,6 +263,10 @@ public:
 
   /// Ok means queued. Filters run on delivery.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value);
+  /// Queue the event and keep `node` alive until it is delivered or dropped. Scripts post to
+  /// nodes they made, whose only other owner can be the Script itself.
+  FieldWriteResult postEvent(const std::shared_ptr<X3DNode> &node, const std::string &field,
+                             std::any value);
   FieldWriteResult postPhysicalEvent(X3DNode *node, const std::string &field, std::any value);
   std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const;
   /// Typed values must match the declared field type.
@@ -477,6 +485,8 @@ public:
       std::function<std::shared_ptr<const extract::MeshData>(const X3DNode *)> source);
   std::shared_ptr<const extract::MeshData> particlePickMesh(const X3DNode *system) const;
   void setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {});
+  /// PickSystem::setMeshLimit() for this scene.
+  void setPickMeshLimit(std::size_t positions);
   void setParticleBoundsSource(std::function<Aabb(const X3DNode *)> source);
   /// Schedule a bounds update without a field write.
   void markBoundsChanged(X3DNode *n);

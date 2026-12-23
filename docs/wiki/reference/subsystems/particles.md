@@ -54,11 +54,11 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 | `enabled` | FALSE removes every particle; TRUE again restarts the system (ExplosionEmitter fires again), also when both are written between two ticks |
 | `isActive` | TRUE while enabled with an emitter. A one-shot explosion becomes inactive when its last particle expires unless creation is suspended. |
 | `createParticles` | FALSE stops births; live particles keep ageing and moving |
-| `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20 |
+| `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20, and all systems of a scene together hold at most 2^22 (`kMaxParticlesPerScene`): past that a system emits only as others' particles die |
 | `particleLifetime`, `lifetimeVariation` | A particle's lifetime is `particleLifetime · (1 + lifetimeVariation · U(−1, 1))`; it dies when its age reaches it |
 | `particleSize` | Read at birth into `ParticleFrame::sizes` |
-| `colorRamp`, `colorKey` | Color or ColorRGBA keyed by age in seconds, interpolated in HSV (alpha linearly), held after the last key |
-| `texCoordRamp`, `texCoordKey` | TextureCoordinate keyed by age in seconds, stepping at each key: four coordinates per key for QUAD and TRIANGLE, two for LINE |
+| `colorRamp`, `colorKey` | Color or ColorRGBA keyed by [particle age](#simulation), interpolated in HSV (alpha linearly), held after the last key |
+| `texCoordRamp`, `texCoordKey` | TextureCoordinate keyed by [particle age](#simulation), stepping at each key: four coordinates per key for QUAD and TRIANGLE, two for LINE |
 | `emitter` | Births (below); NULL emits nothing |
 | `physics` | Every enabled model, each sub-step; several models of one type add up |
 | `geometryType`, `geometry` | How the renderer expands particles (`particleMesh`); `geometry` is the template for GEOMETRY |
@@ -121,7 +121,7 @@ velocity leaves float range is removed.
 | Emission rate | `maxParticles / particleLifetime` per second |
 | What `variation` scales | `speed`, `mass` and `surfaceArea` |
 | Wind pressure | `10^(2 log10 speed) · 0.64615` |
-| Ramp keys | Particle age in seconds |
+| Ramp keys (`colorKey`, `texCoordKey`) | Particle age in seconds; in a file that declares X3D 4.1 or later, the fraction of the particle's lifetime that has passed (4.1 §40.4.5) |
 
 ## The render feed
 

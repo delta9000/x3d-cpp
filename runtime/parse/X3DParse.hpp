@@ -98,18 +98,19 @@ runtime::X3DDocument parseDocument(
 /// accepted: XML without an <X3D> element is wrapped in one, and ClassicVRML
 /// without a header line receives a header. Fragments inherit `containing`'s
 /// declarations, and with them content must fit those declarations. PROTOs
-/// declared in the text are expanded; Inline and EXTERNPROTO urls are not
-/// fetched. Throws std::runtime_error when the text yields no nodes,
+/// declared in the text are expanded, and EXTERNPROTOs load through
+/// `references`; those still pending wait in Scene::pendingExternInstances.
+/// Inline urls are not fetched. Throws std::runtime_error when the text yields no nodes,
 /// std::invalid_argument for content beyond `containing`, and whatever
 /// parseDocument throws (OperationCancelled once `limits.budget` stops).
 runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &limits,
-                                    runtime::ModelCapabilities containing = {});
+                                    runtime::ModelCapabilities containing = {},
+                                    const runtime::SceneTextFactory::References &references = {});
 
 /// A parser for the SAI Browser.createX3DFromString / createVrmlFromString
 /// services (pass it to ScriptSystem::setSceneFactory): parseSceneText with the
-/// calling Script's deadline, returning the root nodes. The text's ROUTEs,
-/// IMPORT/EXPORT and Script author fields are not carried over
-/// (RuntimeSession::createNodes keeps them).
+/// calling Script's deadline. SceneTextFactory::content gives the whole scene of
+/// the text; the plain call gives its root nodes alone.
 runtime::SceneTextFactory::Simple makeStringSceneFactory();
 
 /// The world SAI Browser.replaceWorld names (ISO/IEC 19777-1 clause 6):

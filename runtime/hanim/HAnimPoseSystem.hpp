@@ -1,5 +1,5 @@
-// HAnimPose (X3D 4.1 §26.3.5): poses in an HAnimHumanoid's `children` field
-// set the humanoid's skeleton joints to the pose's joint values.
+// HAnimPose (X3D 4.1 §26.3.5): poses in an HAnimHumanoid's `children` or
+// `poses` field set the humanoid's skeleton joints to the pose's joint values.
 //
 //   commencePose TRUE      starts a transition now.
 //   set_startTime t        starts a transition at t (now when t has passed).
@@ -223,14 +223,32 @@ private:
     pose->setOnResetAllJointsHandler({});
   }
 
-  // Bring the poses of `humanoid` in line with its `children` list: keep the
-  // state of poses still listed, add new ones, drop (and unwire) the rest.
+  // The draft types both `children` and `poses` [HAnimPose].
+  static std::vector<std::shared_ptr<X3DNode>> listed(const HAnimHumanoid &humanoid) {
+    auto nodes = humanoid.getChildren();
+    const auto &poses = humanoid.getPoses();
+    nodes.insert(nodes.end(), poses.begin(), poses.end());
+    return nodes;
+  }
+  static bool unchanged(const HAnimHumanoid &humanoid,
+                        const std::vector<std::shared_ptr<X3DNode>> &list) {
+    const auto &children = humanoid.getChildren();
+    const auto &poses = humanoid.getPoses();
+    return list.size() == children.size() + poses.size() &&
+           std::equal(children.begin(), children.end(), list.begin()) &&
+           std::equal(poses.begin(), poses.end(),
+                      list.begin() + static_cast<std::ptrdiff_t>(children.size()));
+  }
+
+  // Bring the poses of `humanoid` in line with its lists: keep the state of
+  // poses still listed, add new ones, drop (and unwire) the rest.
   void sync(HAnimHumanoid *humanoid, X3DExecutionContext &ctx) {
-    const auto &children = humanoid->getChildren();
+    auto nodes = listed(*humanoid);
     std::vector<Pose> kept;
-    for (const auto &child : children) {
+    for (const auto &child : nodes) {
       auto *pose = dynamic_cast<HAnimPose *>(child.get());
-      if (!pose) continue;
+      if (!pose || std::ranges::any_of(kept, [pose](const Pose &p) { return p.pose == pose; }))
+        continue;
       auto it = std::find_if(poses_.begin(), poses_.end(), [&](const Pose &p) {
         return p.humanoid == humanoid && p.pose == pose;
       });
@@ -249,7 +267,7 @@ private:
       if (p.humanoid == humanoid) unwire(p.pose);
     std::erase_if(poses_, [humanoid](const Pose &p) { return p.humanoid == humanoid; });
     for (Pose &p : kept) poses_.push_back(std::move(p));
-    lists_[humanoid] = children;
+    lists_[humanoid] = std::move(nodes);
   }
 
 public:
@@ -287,7 +305,7 @@ public:
   }
   void update(double now, X3DExecutionContext &ctx) override {
     for (auto &[humanoid, list] : lists_)
-      if (humanoid->getChildren() != list) sync(humanoid, ctx);
+      if (!unchanged(*humanoid, list)) sync(humanoid, ctx);
     for (Pose &p : poses_) {
       if (p.tick == ctx.tickGeneration()) continue;
       p.tick = ctx.tickGeneration();

@@ -23,3 +23,7 @@ expect:
     at: 0.1
     equals: [7, 0, 0, 9]
     why: "§29.2.8 (ISO/IEC 19777-1 §7.6.16): all elements not explicitly initialized are set to 0"
+  - field: Grow.read
+    at: 0.1
+    equals: ["0", "[]", "0", "1", "1", "undefined"]
+    why: "§29.2.8 (ISO/IEC 19777-1 clause 7.6): the Script itself reads the default value of each element that is not explicitly initialized; there is no element at or past length"

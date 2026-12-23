@@ -34,7 +34,8 @@ The codec writers serialize an in-memory `x3d::runtime::X3DDocument`.
 - Declaration and field `appinfo`/`documentation` are stored on
   `ProtoDeclaration`, `ExternProtoDeclaration`, and `ProtoField`, and
   preserved in XML, canonical XML, and JSON.
-- ClassicVRML carries them in the versioned x3d-cpp comment convention from
+- ClassicVRML carries them, and the `dir`, `http-equiv`, `lang` and `scheme`
+  of a `meta`, in the versioned x3d-cpp comments from
   [ADR-0062](../../explanation/decisions/0062-classic-prototype-metadata-comments.md).
 - Standard-only consumers may discard those comments; this is an SDK
   round-trip convention, not an ISO metadata production.
@@ -132,6 +133,7 @@ throw `std::runtime_error` naming the field type when a value holds one.
 | `runtime/codecs/FieldValueIO.hpp` | Bidirectional field-value IO: `formatValue` (`std::any` → wire string) and `parseValue` (wire string → `std::any`), all type-switched on `X3DFieldType`; also low-level helpers (`fmtFloat`, `parseFloat`, `tokenize`, `parseMFString`, …). Floats/doubles serialize in shortest round-trip form (`std::to_chars`): authored digits like `0.9` survive a round-trip verbatim instead of expanding to `0.899999976`, and `parse(format(v)) == v` bit-exactly, negative zero included (`-0`; pinned by `fval_extended_test`). `parseFloat`/`parseDouble` read `inf`, `nan` and out-of-range tokens as 0, the value the `value` diagnostic reports. `CanonicalXmlWriter`'s `canonFmtFloat` is deliberately separate — X3DC14N owns its own pinned formatting contract. |
 | `runtime/codecs/JsonString.hpp` | Shared JSON string escaping for JsonWriter and the two metadata strings in ClassicVRML comments; control characters never create extra comment lines |
 | `runtime/codecs/ProtoNameMaps.hpp` | `fieldTypeName()` and `accessTypeName()` — enum → string helpers shared by the writers; `fieldTypeFromName()` inverts `fieldTypeName()` for the XML, ClassicVRML and JSON readers; `accessTypeFromName()` accepts canonical names and VRML97 aliases |
+| `runtime/codecs/FromChars.hpp` / `.cpp` | `codec::fromChars`: `std::from_chars`, with a `strtod` conversion for `float` and `double` where the C++ library has none (libc++ before LLVM 20, macOS before 26). Readers and importers call it for every floating-point number |
 | `runtime/codecs/Utf8.hpp` / `.cpp` | UTF-8 well-formedness (RFC 3629): the JSON, XML, canonical XML and glTF escapers write U+FFFD for each malformed byte, and `parseDocument` records a `value` reader warning for input that is not UTF-8 |
 | `runtime/codecs/XmlLite.hpp` | Lightweight hand-written XML element tree and renderer used by `XmlWriter`, `CanonicalXmlWriter`, and `XmlReader`. `parse` can report the malformed text it read anyway (`xml::Recovery`); `XmlReader` records those as reader warnings. |
 | `runtime/codecs/XmlReader.hpp` | X3D-XML → runtime model (counterpart reader; out of scope for this page — see [Codec Readers](parse-readers.md)) |
@@ -290,6 +292,7 @@ VrmlWriter:
 - `SFBool`/`MFBool` tokens are uppercased to `TRUE`/`FALSE` (VRML convention, not XML/JSON).
 - `SFString` values are double-quoted with `\"` / `\\` escaping; `MFString` self-quotes via `fmtMFString`.
 - Author Script field declarations (from the `DynamicFieldStore`) are re-emitted as `accessType FieldType name [default]` interface lines inside the node body.
+- A node placed directly inside a Script or shader, which X3D does not allow, is written as `field [ ... ]`. Our reader takes `field` before a `[` as that node list and not as a declaration.
 - Inline source goes in front of the other `url` entries, because ClassicVRML has no field for it (ISO/IEC 19776-2). A `Script` gets an `ecmascript:` entry, or keeps the scheme its text starts with; a `ShaderPart` or `ShaderProgram` gets a percent-encoded `data:text/plain,` entry. Read back, the program is in `url`, not in `sourceCode`.
 - An instance of an undeclared prototype keeps its field values as numbers, booleans, strings or lists (`codecs/OpaqueValue.hpp`).
 - `IS` connections are emitted as `nodeField IS protoField` lines inside the body node's braces.
@@ -318,7 +321,7 @@ CanonicalXmlWriter (X3DC14N):
 - `runtime::X3DDocument` / `runtime::Scene` — the root input type; writers read `rootNodes`, `protoDeclarations`, `externProtoDeclarations`, `protoInstances`, `expandedSources`, `expandedInlines`, `routes`, `imports`, `exports`, `head`.
 - `X3DNode::fields()` → `FieldTable` — the reflection table that drives field iteration; writers call `FieldInfo::get`, `FieldInfo::isNode()`, `FieldInfo::isEnum()`, `FieldInfo::getEnumString`, `FieldInfo::isReadable()`.
 - `X3DNodeFactory::create(typeName)` — instantiates a fresh default node for default-elision comparison; cached in `defaults_`; for the XML writers, the cache belongs to the per-serialization graph builder.
-- `runtime::effectiveFields(script, store)` — used by `XmlWriter` and `CanonicalXmlWriter` to obtain the merged static + dynamic field list for `Script` nodes, so author `<field>` declarations are included in the emit.
+- `DynamicFieldStore::authorFields(node)` — the author `<field>` declarations of a Script, shader or unknown node, which every writer emits after the built-in fields.
 - Scene/declaration author owner — the VRML and JSON writers retrieve declarations from the current `Scene::authorFields` or `ProtoDeclaration::authorFields` store. Writers use the declaration owner for prototype bodies. Bare-node XML writing accepts an optional explicit store; without one it emits generated fields and Script source only. See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
 - `codec::inlineSource(node)` (`codecs/InlineSource.hpp`) — the inline source of a `Script`, `ShaderPart` or `ShaderProgram`; every writer uses it.
 - `formatFieldValue` / `parseFieldValue` (`FieldValueIO.hpp`) — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.

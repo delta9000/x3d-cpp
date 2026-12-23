@@ -180,6 +180,7 @@ final class Browsers {
     private final Map<String, X3DNode> named = new LinkedHashMap<>();
     private final Map<String, Proto> protos = new LinkedHashMap<>(), externs = new LinkedHashMap<>();
     private final Map<String, String> exports = new LinkedHashMap<>();
+    private final Map<String, Imported> imports = new LinkedHashMap<>();
     private final Map<String, String> meta = new LinkedHashMap<>();
 
     Detached(ScriptHost.Instance.BrowserImpl live, ProfileInfo profile, ComponentInfo[] components, X3DNode[] roots) {
@@ -244,11 +245,27 @@ final class Browsers {
       if (named.remove(name) == null) throw new InvalidNodeException("no node named " + name);
     }
 
-    public X3DNode getImportedNode(String name) { throw new InvalidNodeException("a scene built by a Script imports nothing"); }
-    public void removeImportedNode(String name) { throw new InvalidNodeException("a scene built by a Script imports nothing"); }
+    /** A name the scene imports: the Inline, and the name its scene exports. */
+    private record Imported(X3DNode inline, String exportedName) {}
+
+    void declareImport(String name, X3DNode inline, String exportedName) {
+      imports.put(name, new Imported(inline, exportedName));
+    }
+
+    /** The imported node, once its Inline has loaded in the running scene. */
+    public X3DNode getImportedNode(String name) {
+      Imported from = imports.get(name);
+      if (from == null) throw new InvalidNodeException("no imported node " + name);
+      return live.exportedByInline(from.inline(), from.exportedName());
+    }
+
+    public void removeImportedNode(String name) {
+      if (imports.remove(name) == null) throw new InvalidNodeException("no imported node " + name);
+    }
 
     public void updateImportedNode(String exportedName, String importedName, X3DNode inline) {
-      throw new NotSupportedException("imports need a loaded Inline of the running scene");
+      live.exportedByInline(inline, exportedName);
+      declareImport(importedName, inline, exportedName);
     }
 
     public X3DNode[] getRootNodes() { return roots.toArray(new X3DNode[0]); }

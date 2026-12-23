@@ -30,6 +30,8 @@ void appendImport(xml::Element &parent, const runtime::Import &imp) {
   element->setAttr("importedDEF", imp.importedDEF);
   if (!imp.as.empty())
     element->setAttr("AS", imp.as);
+  if (!imp.description.empty())
+    element->setAttr("description", imp.description);
 }
 } // namespace
 
@@ -74,6 +76,8 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
     e->setAttr("localDEF", exp.localDEF);
     if (!exp.as.empty())
       e->setAttr("AS", exp.as);
+    if (!exp.description.empty())
+      e->setAttr("description", exp.description);
   }
 }
 
@@ -337,12 +341,9 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
 }
 
 void XmlGraphBuilder::writeAuthorFields(xml::Element &el, const X3DNode &node) {
-  const std::size_t staticCount = node.fields().size();
-  FieldTable eff = authorFields_
-                       ? runtime::effectiveFields(node, *authorFields_)
-                       : node.fields();
-  for (std::size_t i = staticCount; i < eff.size(); ++i) {
-    const FieldInfo &f = eff[i];
+  const std::vector<FieldInfo> declared =
+      authorFields_ ? authorFields_->authorFields(node) : std::vector<FieldInfo>{};
+  for (const FieldInfo &f : declared) {
     xml::Element *fe = el.addChild("field");
     fe->setAttr("name", f.x3dName);
     fe->setAttr("type", fieldTypeName(f.type));

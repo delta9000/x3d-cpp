@@ -53,7 +53,7 @@ is in [Run Scripts in your host](../../how-to/run-scripts-in-your-host.md).
 | `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine (ES5, opt-in), one heap per script; the header hides Duktape behind a pImpl |
 | `runtime/script/EcmaScriptMarshal.hpp` | Duktape value marshalling and per-heap state; private to the backend and its tests, not installed |
 | `runtime/script/vendor/quickjs/` | Vendored quickjs-ng 0.15.1, with local changes marked `x3d-cpp` that let the call budget stop built-in functions |
-| `runtime/script/vendor/duktape/` | Vendored Duktape 2.7.0, with local changes marked `x3d-cpp` for the call budget |
+| `runtime/script/vendor/duktape/` | Vendored Duktape 2.7.0, with local changes marked `x3d-cpp`: the call budget, and a property read that honours a Proxy in the prototype chain, as the MF arrays need |
 | `runtime/script/tests/MockScriptEngine.hpp` | Recording engine for language-free lifecycle tests |
 
 ## Build targets
@@ -101,7 +101,7 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `forEachScript(f)` | Calls `f(script, sai)` for each enrolled Script in enrolment order; `f` must not run script code or change the scene |
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
-| `shutdown()` | Unloads every script while the context is alive |
+| `shutdown()` | Unloads every script while the context is alive. An engine that throws does not stop the rest |
 
 ### Engine selection
 
@@ -159,7 +159,7 @@ handler would run twice.
 | `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch. Passes each endpoint's owner to `X3DExecutionContext::addRoute`, so a ROUTE to a created node ends with that node |
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
-| `createX3DFromString(text, lenient = false)` | Forwards to the scene factory. Throws `INVALID_X3D` for text with `SceneTextFactory::Content::problems`; `lenient`, which `createX3DFromURL` passes, logs them instead. Keeps the created roots alive for the script's lifetime. The text's ROUTEs, author fields and PROTO bodies join the running scene through [`adoptFragment`](event-cascade.md#key-files) |
+| `createX3DFromString(text, lenient = false)` | Forwards to the scene factory. Throws `INVALID_X3D` for text with `SceneTextFactory::Content::problems`; `lenient`, which `createX3DFromURL` passes, logs them instead. Keeps the created roots alive for the script's lifetime. The text's EXTERNPROTOs load through the `setProtoResolver` resolver; those that fail are logged. Its ROUTEs, author fields and PROTO bodies join the running scene through [`adoptFragment`](event-cascade.md#key-files) |
 | `holdDeclaration(declaration)`, `createInstance(id)`, `loadDeclaration(id)`, `declarationState(id)` | Number a PROTO or EXTERNPROTO declaration for the script; make an instance, start a load and read the load state by that number. Expansion stops at the deadline of the script call that asked |
 | `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
 | `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
@@ -237,6 +237,10 @@ three quarters of the stack left on the entering thread when that is smaller
 (512 KiB secondary threads on macOS, for one). The limit is measured again
 whenever a different thread enters the runtime ([ADR-0125](../../explanation/decisions/0125-caller-synchronized-sessions.md)).
 
+SFImage pixels a script writes convert as ECMAScript's ToUint32 does, so a
+pixel built with bitwise operators, such as `(0xFF << 24) | 0x11`, keeps its
+bits although JavaScript holds it as a negative number.
+
 `EcmaScriptBackend::pushValue` and `toValue` are public static marshalling
 functions for unit tests.
 
@@ -249,7 +253,7 @@ functions for unit tests.
 | `Script.sourceCode` | Readers store CDATA and JSON source members here; `scriptSource()` prefers it over the url. An inline `ecmascript:`/`javascript:` url body stays in the url (no reader copies it here), so a later `set_url` replaces the program |
 | External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()`. When every entry fails, the Script's log gets one `Script.url: no entry could be loaded: ...` line, which marks an entry every engine skips `(no engine in this host runs it)`; a url change starts over |
 | `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit) |
-| Scene factory | `SaiContext::SceneFactory` accepts a factory taking `(text, Budget)` or `(text, Budget, ModelCapabilities)`. `codec::makeStringSceneFactory()` uses the containing document's capabilities when installed in a Script. `createX3DFromString` passes the deadline of the outermost script call in progress (`ScriptEngine::callBudget()` from its start, also for top-level code and `createX3DFromURL` parsing), so native parsing stops with the call budget |
+| Scene factory | `SaiContext::SceneFactory` accepts a factory taking `(text, Budget)` or `(text, Budget, ModelCapabilities)`; one made with `SceneTextFactory::withNames` also takes the `References` of the text. `codec::makeStringSceneFactory()` uses the containing document's capabilities when installed in a Script. `createX3DFromString` passes the deadline of the outermost script call in progress (`ScriptEngine::callBudget()` from its start, also for top-level code and `createX3DFromURL` parsing), so native parsing stops with the call budget |
 | Node handles | Scripts hold table ids, never pointers. An id resolves to the node's owning `shared_ptr`; a dropped or unknown id resolves to null ([ADR-0048](../../explanation/decisions/0048-script-node-handles.md)) |
 
 ### Limits

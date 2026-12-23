@@ -100,6 +100,12 @@ bool X3DTimeDependentSystem::acceptTimingInput(const FieldAddress &addr, const s
   State &st = it->second;
   // §8.2.4.3: active nodes ignore startTime and stopTime <= startTime.
   if (addr.field == "startTime") {
+    // The activation time that activate() itself sent.
+    if (const auto *start = std::any_cast<SFTime>(&value);
+        st.startTimePosted && start && *start == st.activeStartTime) {
+      st.startTimePosted = false;
+      return true;
+    }
     if (!st.restartAllowed || st.stopInputAt != now) return false;
     st.restartAllowed = false;
   } else if (addr.field == "stopTime") {
@@ -229,7 +235,16 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
         st.completedStartTime = startTime;
         return;
       }
-      activate(node, st, startTime, now, cycle, ctx);
+      // X3D 4.1 §8.2.4: a node "initialized and activated" with loop TRUE first
+      // sets startTime to the activation time, so its first cycle begins when
+      // the scene does. A start that comes due later keeps its own time.
+      const bool startsNow = fresh && !st.activatedOnce && startTime < now && readLoop(node) &&
+                             ctx.declaresVersion(*node, {4, 1});
+      if (startsNow) {
+        st.startTimePosted = true;
+        emit<SFTime>(ctx, node, "startTime", static_cast<SFTime>(now));
+      }
+      activate(node, st, startsNow ? now : startTime, now, cycle, ctx);
       // fall through to emit this tick's outputs
     } else {
       return; // still idle
@@ -303,6 +318,7 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
 void X3DTimeDependentSystem::activate(x3d::nodes::X3DTimeDependentNode *node, State &st, double startTime,
                                       double now, double cycle, X3DExecutionContext &ctx) {
   st.active = true;
+  st.activatedOnce = true;
   st.paused = false;
   st.timeBase = startTime;
   st.cycleBase = startTime;

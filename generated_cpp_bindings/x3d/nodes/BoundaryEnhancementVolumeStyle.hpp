@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFFloat;
+using x3d::core::SFNode;
 using x3d::core::X3DVersion;
 
 /**
@@ -31,6 +32,8 @@ public:
   static SFFloat getDefaultOpacityFactor();
 
   static SFFloat getDefaultRetainedOpacity();
+
+  static SFNode getDefaultSurfaceNormals();
 
   static std::string getContainerFieldType();
 
@@ -103,6 +106,27 @@ public:
 
   void setRetainedOpacityUnchecked(const SFFloat &value);
 
+  /**
+   * SFNode; access: inputOutput. Borrows the stored value.
+   * @details The surfaceNormals field contains a 3D texture with at least three
+   * component values giving each voxel's surface normal.
+   */
+  const SFNode &getSurfaceNormals() const { return _surfaceNormals; }
+
+  /**
+   * @details Permitted X3D node types: "X3DTexture3DNode"
+   */
+  static const std::vector<std::string> &acceptableSurfaceNormalsNodeTypes();
+
+  /**
+   * Access: inputOutput.
+   * @details The surfaceNormals field contains a 3D texture with at least three
+   * component values giving each voxel's surface normal.
+   */
+  void setSurfaceNormals(const SFNode &value);
+
+  void setSurfaceNormals(SFNode &&value);
+
   std::string nodeTypeName() const override;
 
   /**
@@ -164,6 +188,8 @@ private:
   SFFloat _opacityFactor;
 
   SFFloat _retainedOpacity;
+
+  SFNode _surfaceNormals;
 };
 
 } // namespace x3d::nodes

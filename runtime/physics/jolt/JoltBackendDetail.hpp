@@ -82,6 +82,8 @@ public:
   // Set by setContactResponse from §37 CollisionCollection.frictionCoefficients/bounce.
   float combinedFriction = -1.0f;
   float combinedRestitution = -1.0f;
+  // Set by setContactSurface, within limits the solver holds.
+  ContactSurface surface;
 
   // §37 contact softness (setContactSoftness): ODE's constraint force mixing
   // and error reduction, as the spring every contact's non-penetration
@@ -95,7 +97,8 @@ public:
   void drain(std::vector<ContactPoint> &out);
 
 private:
-  void applyResponse(const JPH::Body &b1, const JPH::Body &b2, JPH::ContactSettings &ioSettings) const;
+  void applyResponse(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold,
+                     JPH::ContactSettings &ioSettings) const;
   void record(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold);
   std::vector<ContactPoint> buffer_;
   std::mutex mutex_;
@@ -126,6 +129,8 @@ inline constexpr float kMaxDistance = 1.0e9f;       // m
 inline constexpr float kMaxLinearSpeed = 1.0e5f;    // m/s
 inline constexpr float kMaxAngularSpeed = 1.0e4f;   // rad/s
 inline constexpr float kMaxAcceleration = 1.0e9f;   // m/s^2, rad/s^2
+inline constexpr float kMaxSlip = 1.0e9f;           // m/s per N
+inline constexpr float kMaxFriction = 1.0e9f;
 inline constexpr float kMaxMass = 1.0e12f, kMinMass = 1.0e-12f; // kg
 inline float bounded(float v, float limit) {
   return v != v ? 0.0f : std::clamp(v, -limit, limit);

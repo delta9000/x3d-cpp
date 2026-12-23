@@ -1,6 +1,7 @@
 // scene_extractor_layers_test.cpp — §35 layer membership, LayerSet ordinals and
 // §35.4.3 viewport regions in the render feed (SceneExtractor::layers(),
 // RenderItem.layer / RenderItem.viewport, viewportRegion()).
+#include "EnvironmentLight.hpp"
 #include "RuntimeSession.hpp"
 #include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
@@ -241,4 +242,23 @@ TEST_CASE("LayoutGroup.viewport clips its subtree") {
   REQUIRE(items.size() == 2);
   CHECK(find(items, "Clipped")->viewport == ViewportFractions{0.0f, 0.25f, 0.0f, 1.0f});
   CHECK(find(items, "Free")->viewport.full());
+}
+
+TEST_CASE("projectors and EnvironmentLights reach only their own layer") {
+  auto s = session("<LayerSet activeLayer='1' order='0 1 2'><Layer><EnvironmentLight/><TextureProjector/>" + shape("A") +
+                   "</Layer><Layer>" + shape("B") + "</Layer></LayerSet><EnvironmentLight/><TextureProjector/>" + shape("C"));
+  const auto items = liveItems(*s);
+  const auto environments = s->extractor().environmentLights();
+  const auto projectors = s->extractor().projectors();
+  REQUIRE(environments.size() == 2);
+  REQUIRE(projectors.size() == 2);
+  const auto reach = [&](const char *def) {
+    std::string out;
+    for (const auto &light : environments) out += environmentLightApplies(light, *find(items, def)) ? '1' : '0';
+    for (const auto &projector : projectors) out += projectorApplies(projector, *find(items, def)) ? '1' : '0';
+    return out;
+  };
+  CHECK(reach("A") == "1010");
+  CHECK(reach("B") == "0000");
+  CHECK(reach("C") == "0101");
 }

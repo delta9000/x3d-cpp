@@ -1,0 +1,158 @@
+diff --git a/Jolt/Physics/Collision/ContactListener.h b/Jolt/Physics/Collision/ContactListener.h
+index 5197458..7dc7f42 100644
+--- a/Jolt/Physics/Collision/ContactListener.h
++++ b/Jolt/Physics/Collision/ContactListener.h
+@@ -42,6 +42,10 @@ class ContactSettings
+ {
+ public:
+ 	float					mCombinedFriction;					///< Combined friction for the body pair (see: PhysicsSystem::SetCombineFriction)
++	float					mCombinedFriction2 = -1.0f;			///< Friction along the second friction direction, mCombinedFriction then acts along mFrictionDirection only. Negative: mCombinedFriction acts in every direction.
++	Vec3					mFrictionDirection = Vec3::sZero();	///< First friction direction (world space, normalized, perpendicular to the contact normal); the second is perpendicular to it and the normal. Zero: any direction.
++	float					mFrictionSlip1 = 0.0f;				///< Sliding velocity per unit of friction force along the first friction direction (m/(s N))
++	float					mFrictionSlip2 = 0.0f;				///< Sliding velocity per unit of friction force along the second friction direction (m/(s N))
+ 	float					mCombinedRestitution;				///< Combined restitution for the body pair (see: PhysicsSystem::SetCombineRestitution)
+ 	float					mInvMassScale1 = 1.0f;				///< Scale factor for the inverse mass of body 1 (0 = infinite mass, 1 = use original mass, 2 = body has half the mass). For the same contact pair, you should strive to keep the value the same over time.
+ 	float					mInvInertiaScale1 = 1.0f;			///< Scale factor for the inverse inertia of body 1 (usually same as mInvMassScale1)
+diff --git a/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h b/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h
+index e4e9627..843c78d 100644
+--- a/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h
++++ b/Jolt/Physics/Constraints/ConstraintPart/AxisConstraintPart.h
+@@ -239,6 +239,13 @@ public:
+ 		JPH_DET_LOG("TemplatedCalculateConstraintProperties: invM1: " << inInvMass1 << " invI1: " << inInvI1 << " r1PlusU: " << inR1PlusU << " invM2: " << inInvMass2 << " invI2: " << inInvI2 << " r2: " << inR2 << " bias: " << inBias << " r1PlusUxAxis: " << mR1PlusUxAxis << " r2xAxis: " << mR2xAxis << " invI1_R1PlusUxAxis: " << mInvI1_R1PlusUxAxis << " invI2_R2xAxis: " << mInvI2_R2xAxis << " effectiveMass: " << mEffectiveMass << " totalLambda: " << mTotalLambda);
+ 	}
+ 
++	/// Turn a rigid constraint just calculated into one that slips by inSlip times the force it applies
++	JPH_INLINE void				SetSlip(float inDeltaTime, float inBias, float inSlip)
++	{
++		if (IsActive() && inSlip > 0.0f)
++			mSpringPart.CalculateSpringPropertiesWithSlip(inDeltaTime, inBias, inSlip, mEffectiveMass);
++	}
++
+ 	/// Templated form of CalculateConstraintPropertiesWithSettings with the motion types baked in
+ 	template <EMotionType Type1, EMotionType Type2>
+ 	JPH_INLINE void				TemplatedCalculateConstraintPropertiesWithSettings(float inDeltaTime, float inInvMass1, Mat44Arg inInvI1, Vec3Arg inR1PlusU, float inInvMass2, Mat44Arg inInvI2, Vec3Arg inR2, Vec3Arg inWorldSpaceAxis, float inBias, float inC, const SpringSettings &inSpringSettings)
+diff --git a/Jolt/Physics/Constraints/ConstraintPart/SpringPart.h b/Jolt/Physics/Constraints/ConstraintPart/SpringPart.h
+index 0a8a4a9..02b2a8e 100644
+--- a/Jolt/Physics/Constraints/ConstraintPart/SpringPart.h
++++ b/Jolt/Physics/Constraints/ConstraintPart/SpringPart.h
+@@ -74,6 +74,19 @@ public:
+ 		mBias = inBias;
+ 	}
+ 
++	/// Let the constraint slip: its velocity error is inSlip times the force it applies
++	///
++	/// @param inDeltaTime Time step
++	/// @param inBias Bias term (b) for the constraint impulse: lambda = J v + b
++	/// @param inSlip Velocity per unit of force
++	/// @param ioEffectiveMass The effective mass of the rigid constraint; on return that of the slipping one
++	inline void					CalculateSpringPropertiesWithSlip(float inDeltaTime, float inBias, float inSlip, float &ioEffectiveMass)
++	{
++		mSoftness = inSlip / inDeltaTime;
++		mBias = inBias;
++		ioEffectiveMass /= 1.0f + mSoftness * ioEffectiveMass;
++	}
++
+ 	/// Calculate spring properties based on frequency and damping ratio
+ 	///
+ 	/// @param inDeltaTime Time step
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.cpp b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+index d30081d..c89c5df 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.cpp
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+@@ -138,7 +138,7 @@ JPH_INLINE void ContactConstraintManager::WorldContactPoint::TemplatedCalculateF
+ 		mNonPenetrationConstraint.TemplatedCalculateConstraintProperties<Type1, Type2>(inInvM1, inInvI1, r1, inInvM2, inInvI2, r2, inWorldSpaceNormal, normal_velocity_bias);
+ 
+ 	// Calculate friction part
+-	if (inSettings.mCombinedFriction > 0.0f)
++	if (max(inSettings.mCombinedFriction, inSettings.mCombinedFriction2) > 0.0f)
+ 	{
+ 		// Get surface velocity relative to tangents
+ 		Vec3 ws_surface_velocity = inSettings.mRelativeLinearSurfaceVelocity + inSettings.mRelativeAngularSurfaceVelocity.Cross(r1);
+@@ -148,6 +148,8 @@ JPH_INLINE void ContactConstraintManager::WorldContactPoint::TemplatedCalculateF
+ 		// Implement friction as 2 AxisConstraintParts
+ 		mFrictionConstraint1.TemplatedCalculateConstraintProperties<Type1, Type2>(inInvM1, inInvI1, r1, inInvM2, inInvI2, r2, inWorldSpaceTangent1, surface_velocity1);
+ 		mFrictionConstraint2.TemplatedCalculateConstraintProperties<Type1, Type2>(inInvM1, inInvI1, r1, inInvM2, inInvI2, r2, inWorldSpaceTangent2, surface_velocity2);
++		mFrictionConstraint1.SetSlip(inDeltaTime, surface_velocity1, inSettings.mFrictionSlip1);
++		mFrictionConstraint2.SetSlip(inDeltaTime, surface_velocity2, inSettings.mFrictionSlip2);
+ 	}
+ 	else
+ 	{
+@@ -960,6 +962,8 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
+ 			constraint.mSortKey = input_hash;
+ 			world_space_normal.StoreFloat3(&constraint.mWorldSpaceNormal);
+ 			constraint.mCombinedFriction = settings.mCombinedFriction;
++			constraint.mCombinedFriction2 = settings.mCombinedFriction2 < 0.0f? settings.mCombinedFriction : settings.mCombinedFriction2;
++			settings.mFrictionDirection.StoreFloat3(&constraint.mFrictionDirection);
+ 			constraint.mInvMass1 = body1->GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale1 * body1->GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+ 			constraint.mInvInertiaScale1 = settings.mInvInertiaScale1;
+ 			constraint.mInvMass2 = body2->GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale2 * body2->GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+@@ -1143,6 +1147,8 @@ bool ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
+ 		constraint.mSortKey = key_hash;
+ 		inManifold.mWorldSpaceNormal.StoreFloat3(&constraint.mWorldSpaceNormal);
+ 		constraint.mCombinedFriction = settings.mCombinedFriction;
++		constraint.mCombinedFriction2 = settings.mCombinedFriction2 < 0.0f? settings.mCombinedFriction : settings.mCombinedFriction2;
++		settings.mFrictionDirection.StoreFloat3(&constraint.mFrictionDirection);
+ 		constraint.mInvMass1 = inBody1.GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale1 * inBody1.GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+ 		constraint.mInvInertiaScale1 = settings.mInvInertiaScale1;
+ 		constraint.mInvMass2 = inBody2.GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale2 * inBody2.GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+@@ -1614,15 +1620,35 @@ JPH_INLINE bool ContactConstraintManager::sSolveVelocityConstraint(ContactConstr
+ 			// Calculate impulse to stop motion in tangential direction
+ 			float lambda1 = wcp.mFrictionConstraint1.TemplatedSolveVelocityConstraintGetTotalLambda<Type1, Type2>(ioMotionProperties1, ioMotionProperties2, t1);
+ 			float lambda2 = wcp.mFrictionConstraint2.TemplatedSolveVelocityConstraintGetTotalLambda<Type1, Type2>(ioMotionProperties1, ioMotionProperties2, t2);
+-			float total_lambda_sq = Square(lambda1) + Square(lambda2);
+ 
+ 			// Calculate max impulse that can be applied. Note that we're using the non-penetration impulse from the previous iteration here.
+ 			// We do this because non-penetration is more important so is solved last (the last things that are solved in an iterative solver
+ 			// contribute the most).
+ 			float max_lambda_f = ioConstraint.mCombinedFriction * wcp.mNonPenetrationConstraint.GetTotalLambda();
+ 
++			if (ioConstraint.mCombinedFriction2 != ioConstraint.mCombinedFriction)
++			{
++				// The friction directions have their own coefficients: the limit is an ellipse. Scale both directions so that it becomes the unit circle.
++				float max_lambda_f2 = ioConstraint.mCombinedFriction2 * wcp.mNonPenetrationConstraint.GetTotalLambda();
++				if (max_lambda_f <= 0.0f || max_lambda_f2 <= 0.0f)
++				{
++					// Friction in one direction only
++					lambda1 = Clamp(lambda1, -max_lambda_f, max_lambda_f);
++					lambda2 = Clamp(lambda2, -max_lambda_f2, max_lambda_f2);
++				}
++				else
++				{
++					float ratio_sq = Square(lambda1 / max_lambda_f) + Square(lambda2 / max_lambda_f2);
++					if (ratio_sq > 1.0f)
++					{
++						float scale = 1.0f / sqrt(ratio_sq);
++						lambda1 *= scale;
++						lambda2 *= scale;
++					}
++				}
++			}
+ 			// If the total lambda that we will apply is too large, scale it back
+-			if (total_lambda_sq > Square(max_lambda_f))
++			else if (float total_lambda_sq = Square(lambda1) + Square(lambda2); total_lambda_sq > Square(max_lambda_f))
+ 			{
+ 				float scale = max_lambda_f / sqrt(total_lambda_sq);
+ 				lambda1 *= scale;
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.h b/Jolt/Physics/Constraints/ContactConstraintManager.h
+index fc65c57..a5a9c16 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.h
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.h
+@@ -459,7 +459,8 @@ private:
+ 		JPH_INLINE void			GetTangents(Vec3 &outTangent1, Vec3 &outTangent2) const
+ 		{
+ 			Vec3 ws_normal = GetWorldSpaceNormal();
+-			outTangent1 = ws_normal.GetNormalizedPerpendicular();
++			Vec3 direction = Vec3::sLoadFloat3Unsafe(mFrictionDirection);
++			outTangent1 = direction == Vec3::sZero()? ws_normal.GetNormalizedPerpendicular() : direction;
+ 			outTangent2 = ws_normal.Cross(outTangent1);
+ 		}
+ 
+@@ -468,6 +469,8 @@ private:
+ 		uint64					mSortKey;
+ 		Float3					mWorldSpaceNormal;
+ 		float					mCombinedFriction;
++		float					mCombinedFriction2;					///< ContactSettings::mCombinedFriction2, or mCombinedFriction when that is negative
++		Float3					mFrictionDirection;					///< ContactSettings::mFrictionDirection
+ 		float					mInvMass1;
+ 		float					mInvInertiaScale1;
+ 		float					mInvMass2;

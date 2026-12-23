@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -238,6 +239,105 @@ TEST_CASE("per-contact bounce raises the rebound") {
   CHECK_MESSAGE((bouncy > 1.0f), "restitution 0.8 sphere rebounds high (>1)");
   CHECK_MESSAGE((dead < 0.85f), "default-restitution sphere does not bounce (settles)");  // Jolt leaves a small impulse residual (~0.79) even at restitution 0; 0.85 is above it, well below a real bounce.
   CHECK_MESSAGE((bouncy > dead + 0.4f), "authored restitution clearly increases rebound");
+}
+
+namespace {
+
+// The velocity of a 1 kg cube on a fixed floor after a steady push.
+SFVec3f pushedCube(const ContactSurface &surface, const SFVec3f &force, float friction = 1.0f,
+                   bool floorFirst = true, double seconds = 2.0) {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -10.0f, 0});
+  backend.setContactResponse(world, friction, 0.0f);
+  backend.setContactSurface(world, surface);
+  auto addFloor = [&] {
+    backend.addBody(world, ShapeDesc::box(SFVec3f{100, 0.1f, 100}), MassProperties{0.0f}, true,
+                    SFVec3f{0, -0.1f, 0}, kNoRot, kZero, kZero);
+  };
+  if (floorFirst) addFloor();
+  BodyHandle cube = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                                    MassProperties{1.0f}, false, SFVec3f{0, 0.5f, 0}, kNoRot,
+                                    kZero, kZero);
+  if (!floorFirst) addFloor();
+  for (int i = 0; i < static_cast<int>(seconds * 60.0); ++i) {
+    backend.applyForce(world, cube, force, kZero);
+    backend.step(world, 1.0 / 60.0);
+  }
+  SFVec3f lin, ang;
+  backend.getBodyVelocity(world, cube, lin, ang);
+  return lin;
+}
+
+} // namespace
+
+TEST_CASE("surface speed makes a conveyor belt") {
+  for (const bool floorFirst : {true, false}) {
+    CAPTURE(floorFirst);
+    const SFVec3f v = pushedCube(ContactSurface{{2.0f, -1.5f}, {0, 0}, -1.0f}, kZero, 1.0f,
+                                 floorFirst);
+    CHECK(v.x == doctest::Approx(2.0f).epsilon(0.01));
+    CHECK(v.z == doctest::Approx(-1.5f).epsilon(0.01));
+  }
+  // The belt acts through friction: mu g along the belt until it has the speed.
+  const SFVec3f early = pushedCube(ContactSurface{{8.0f, 0}, {0, 0}, -1.0f}, kZero, 0.2f, true, 1.0);
+  CHECK(early.x == doctest::Approx(2.0f).epsilon(0.05));
+  const SFVec3f ice = pushedCube(ContactSurface{{8.0f, 0}, {0, 0}, -1.0f}, kZero, 0.0f);
+  CHECK(std::abs(ice.x) < 1e-3f);
+}
+
+TEST_CASE("a belt carries one free body on another") {
+  // The body added first is the belt: the one on top moves over it.
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -10.0f, 0});
+  backend.setContactResponse(world, 1.0f, 0.0f);
+  backend.setContactSurface(world, ContactSurface{{1.0f, 0}, {0, 0}, -1.0f});
+  BodyHandle bottom = backend.addBody(world, ShapeDesc::box(SFVec3f{5, 0.5f, 5}),
+                                      MassProperties{1000.0f}, false, kZero, kNoRot, kZero, kZero);
+  BodyHandle top = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                                   MassProperties{1.0f}, false, SFVec3f{0, 1.0f, 0}, kNoRot, kZero,
+                                   kZero);
+  backend.setGravityFactor(world, bottom, 0.0f);
+  for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
+  SFVec3f below, above, ang;
+  backend.getBodyVelocity(world, bottom, below, ang);
+  backend.getBodyVelocity(world, top, above, ang);
+  CHECK(above.x - below.x == doctest::Approx(1.0f).epsilon(0.02));
+}
+
+TEST_CASE("slip lets a loaded contact slide in proportion to the force") {
+  // Four contact points share the 3 N push, each sliding at slip times its part.
+  const SFVec3f along1 = pushedCube(ContactSurface{{0, 0}, {0.4f, 0}, -1.0f}, SFVec3f{3, 0, 0});
+  CHECK(along1.x == doctest::Approx(0.3f).epsilon(0.03));
+  const SFVec3f along2 = pushedCube(ContactSurface{{0, 0}, {0, 0.4f}, -1.0f}, SFVec3f{0, 0, 3});
+  CHECK(along2.z == doctest::Approx(0.3f).epsilon(0.03));
+  // The other direction holds.
+  const SFVec3f across = pushedCube(ContactSurface{{0, 0}, {0.4f, 0}, -1.0f}, SFVec3f{0, 0, 3});
+  CHECK(std::abs(across.z) < 1e-3f);
+  // Friction still gives way at its limit.
+  const SFVec3f over = pushedCube(ContactSurface{{0, 0}, {0.4f, 0}, -1.0f}, SFVec3f{6, 0, 0}, 0.2f);
+  CHECK(over.x > 6.0f);
+}
+
+TEST_CASE("each friction direction has its own coefficient") {
+  const ContactSurface skate{{0, 0}, {0, 0}, 0.0f};
+  CHECK(std::abs(pushedCube(skate, SFVec3f{3, 0, 0}).x) < 1e-3f);
+  CHECK(pushedCube(skate, SFVec3f{0, 0, 3}).z == doctest::Approx(6.0f).epsilon(0.02));
+  // mu 0.5 along X, 0.1 along Z: a 3 N push slides only along Z.
+  const ContactSurface grain{{0, 0}, {0, 0}, 0.1f};
+  CHECK(std::abs(pushedCube(grain, SFVec3f{3, 0, 0}, 0.5f).x) < 1e-3f);
+  CHECK(pushedCube(grain, SFVec3f{0, 0, 3}, 0.5f).z == doctest::Approx(4.0f).epsilon(0.05));
+  // None along X, all along Z.
+  const ContactSurface rail{{0, 0}, {0, 0}, 1.0f};
+  CHECK(pushedCube(rail, SFVec3f{3, 0, 0}, 0.0f).x == doctest::Approx(6.0f).epsilon(0.02));
+}
+
+TEST_CASE("extreme surface values leave the pose finite") {
+  const float inf = std::numeric_limits<float>::infinity(), nan = std::nanf("");
+  for (const float v : {inf, -inf, nan, 3e38f, 1e-38f, -1.0f}) {
+    CAPTURE(v);
+    const SFVec3f out = pushedCube(ContactSurface{{v, v}, {v, v}, v}, SFVec3f{3, 0, 0});
+    CHECK((std::isfinite(out.x) && std::isfinite(out.y) && std::isfinite(out.z)));
+  }
 }
 
 TEST_CASE("a body sleeps only when told to, and a contact wakes it") {

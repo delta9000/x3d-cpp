@@ -167,6 +167,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Discarded with a warning (`preserved` false): a ProtoInstance or PROTO declaration under an unknown node inside a PROTO body, which the body has no statement slot for. Outside a PROTO body a declaration under one is read into the scene and written at scene scope.
     - A Classic unknown type with no `{` body (an EXTERNPROTO name declared later) is still skipped.
     - `ROUTE`, `IMPORT` and `EXPORT` stand wherever a field may (§4.4.8.2, §9.2.5, §9.2.6). Nested among a node's XML children or in a ClassicVRML node body, they are added to the enclosing scene's (or PROTO body's) routes, imports and exports. An `EXPORT` in a PROTO body is discarded with a `Syntax` warning (§9.2.6). A nested `<IS>` is skipped there because the IS pass reads it.
+    - `IMPORT` and `EXPORT` keep the optional X3D 4.1 `description` (`Import::description`, `Export::description`): an XML attribute, `@description` in JSON, and `DESCRIPTION "text"` after the names in ClassicVRML.
 - Child placement — a child element goes to the parent field whose containerField matches its `containerField` attribute, else the field of that name; with no attribute, the child type's default containerField is the slot.
     - A metadata node's default is `value`, which names a slot only on a MetadataSet; under any other parent it fills `metadata` (containerFieldChoicesMetadata). `SceneBuilder::attach` and PROTO primary splicing apply the same rule.
     - When no field matches, the child goes to `children`, else the first storage node field (writable, readable if MFNode, not `IS` or `metadata`): a Shape under CADFace fills `shape`. The reader notes a preserved `UnknownField` warning, since other browsers drop such a child.
@@ -194,7 +195,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     |---|---|
     | `X3DNode::introducedIn()`, `FieldInfo::since` | Earliest X3D version (3.0 to 4.1) that defines the node type, or the field on that node type. Generated. |
     | `X3DDocument::versionDeclared` | False when a reader found no version and read the document as 3.0. A `#VRML V2.0` file declares no X3D version. |
-    | `versionUsesAbove(scene, v)` | Authored node types, fields and values newer than `v`, one per distinct use, sorted. Walks the scene graph and every PROTO declaration body. A field counts when the reader recorded it (`Scene::authoredScalarFields`, or `ProtoDeclaration::authoredScalarFields` in a body), when a node-valued field holds a node, or when a ROUTE or IS connection names it (`set_`/`_changed` aliases resolved); a generated default never counts. One value is version-checked: HAnim `loa` 5 needs 4.1. |
+    | `versionUsesAbove(scene, v)` | Authored node types, fields and values newer than `v`, one per distinct use, sorted. Walks the scene graph and every PROTO declaration body. A field counts when the reader recorded it (`Scene::authoredScalarFields`, or `ProtoDeclaration::authoredScalarFields` in a body), when a node-valued field holds a node, or when a ROUTE or IS connection names it (`set_`/`_changed` aliases resolved); a generated default never counts. Three uses outside the field table are version-checked, all needing 4.1: HAnim `loa` 5, an environmental sensor `size` of -1 -1 -1, and a `description` on IMPORT or EXPORT. |
     | `applyVersionDefaults(doc)` | Run after `collectVersionWarnings`. Gives a field whose default changed between versions the declared version's default when the document leaves it out: a `TextureProjector` without `upVector` in a document declaring a version below 4.1 (or undeclared, the 3.0 floor) gets `0 0 1`, the 4.0 default, instead of the generated 4.1 default `0 1 0`, and a `SpotLight` without `beamWidth` below 4.0 gets pi/4 instead of 3 pi/16. The X3D writers always write these two fields (`defaultVariesByVersion`), so the value survives a conversion. |
     | `requiredVersion(scene)` | The lowest version covering the authored content; `x3d validate` prints it as `version fit`. |
     | `collectVersionWarnings(doc)` | One `ReaderWarning{Kind::Version}` per entry of `versionUsesAbove(scene, declared)`, e.g. `IndexedFaceSet.tangent needs X3D 4.1 but the document declares 4.0`. Silent for an undeclared or non-`MAJOR.MINOR` version. The node is still read and typed. |
@@ -251,15 +252,17 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
 ## Scene text created at run time
 
-`codec::parseSceneText(text, limits, containing)` parses scene text made at
+`codec::parseSceneText(text, limits, containing, references)` parses scene text made at
 run time into a document. It accepts a full document or a fragment in any
 encoding, expands PROTOs declared in the text, holds the content to the
-containing scene's declared profile and components, and never opens a file:
-its PROTO and Inline resolvers decline every url.
+containing scene's declared profile and components, and reads nothing itself.
+`SceneTextFactory::References` names what it may load: `protos` loads its
+EXTERNPROTOs (null: none), and `baseUrl` is the directory of its relative urls.
+Its Inlines load after they join a running scene.
 
 | Caller | Use |
 |---|---|
-| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes, the DEF names, the parsed scene (`Content::scene`: ROUTEs, author fields, PROTO declarations) and what makes the text invalid X3D (`problems`). Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
+| `codec::makeStringSceneFactory()` | The parser behind the script services `Browser.createX3DFromString` and `createVrmlFromString`; returns the root nodes, the DEF names, the parsed scene (`Content::scene`: ROUTEs, author fields, PROTO declarations, IMPORT and EXPORT statements), what makes the text invalid X3D (`problems`) and the EXTERNPROTOs that did not load (`unresolved`). Each call takes a `Budget`; `SaiContext` passes the deadline of the script call that asked, so parsing (a PROTO bomb included) stops with `OperationCancelled` once that call's budget is spent. See [Script execution](system-script.md). |
 | `RuntimeSession::createNodes` | Host node creation; keeps the text's ROUTEs, PROTO interfaces and author fields. See [Live scene edits](../runtime-session.md#live-scene-edits). |
 
 ## Fetched-source diagnostics

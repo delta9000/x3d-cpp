@@ -28,9 +28,9 @@ using x3d::core::SFVec3f;
 
 namespace {
 
-std::unique_ptr<RuntimeSession> session(const std::string &body) {
+std::unique_ptr<RuntimeSession> session(const std::string &body, const std::string &version = "4.0") {
   auto s = RuntimeSession::create(x3d::codec::parseDocument(
-      "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>"));
+      "<X3D profile='Full' version='" + version + "'><Scene>" + body + "</Scene></X3D>"));
   s->fullSnapshot();
   return s;
 }
@@ -141,6 +141,25 @@ TEST_CASE("Particles: maxParticles caps the live count") {
   systemOf(*s).setMaxParticles(3);
   run(*s, 2.02, 2.1);
   CHECK(frameOf(*s).size() <= 3);
+}
+
+TEST_CASE("Particles: all systems of a scene share one cap") {
+  std::string body;
+  for (int i = 0; i < 3; ++i)
+    body += "<ParticleSystem maxParticles='40' particleLifetime='2'>"
+            "<ExplosionEmitter containerField='emitter'/></ParticleSystem>";
+  auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>");
+  X3DExecutionContext ctx;
+  const auto sim = std::make_shared<ParticleSystemSim>(1u, std::size_t{100});
+  installParticleSystems(sim, ctx);
+  ctx.buildSceneGraph(doc.scene);
+  for (const auto &root : doc.scene.rootNodes) sim->attach(root.get(), ctx);
+  ctx.tick(0.0);
+  ctx.tick(0.1);
+  const auto live = [&](std::size_t i) { return sim->frame(doc.scene.rootNodes[i].get())->size(); };
+  CHECK(live(0) == 40);
+  CHECK(live(1) == 40);
+  CHECK(live(2) == 20);
 }
 
 TEST_CASE("Particles: ExplosionEmitter emits everything once") {
@@ -414,6 +433,27 @@ TEST_CASE("Particles: colour and texture coordinate ramps") {
     }
     const float u0 = f.texCoords[i][0].x;
     CHECK(u0 == doctest::Approx(age < 0.5f ? 0.0f : 0.5f));
+  }
+}
+
+// X3D 4.0 §40.4.5 keys the ramps by age in seconds, 4.1 by fraction of particleLifetime.
+TEST_CASE("Particles: a 4.1 file's ramp keys are fractions of the lifetime") {
+  auto s = session(
+      "<ParticleSystem maxParticles='100' particleLifetime='4' lifetimeVariation='0' "
+      "colorKey='0 1' texCoordKey='0 0.5'>"
+      "<PointEmitter containerField='emitter' speed='0'/>"
+      "<ColorRGBA containerField='color' color='1 0 0 1 0 0 1 0'/>"
+      "<TextureCoordinate containerField='texCoord' "
+      "point='0 0 0.5 0 0.5 0.5 0 0.5 0.5 0.5 1 0.5 1 1 0.5 1'/>"
+      "</ParticleSystem>", "4.1");
+  run(*s, 0.0, 3.0);
+  const auto &f = frameOf(*s);
+  REQUIRE(f.size() > 0);
+  REQUIRE(f.colors.size() == f.size());
+  REQUIRE(f.texCoords.size() == f.size());
+  for (std::size_t i = 0; i < f.size(); ++i) {
+    CHECK(f.colors[i].a == doctest::Approx(1.0f - f.ages[i] / 4.0f).epsilon(0.01));
+    CHECK(f.texCoords[i][0].x == doctest::Approx(f.ages[i] < 2.0f ? 0.0f : 0.5f));
   }
 }
 

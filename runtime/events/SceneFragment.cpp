@@ -151,6 +151,52 @@ void dropDeadInstances(X3DExecutionContext &ctx, Scene &scene) {
   if (!dead.empty()) ctx.removeProtoInterfaces(dead);
 }
 
+// The IMPORT statements of a text. Their names belong to the text, so they
+// never enter the running scene's DEF names.
+class ImportedNames {
+public:
+  explicit ImportedNames(const Scene &fragment) {
+    for (const Import &import : fragment.imports) {
+      if (import.aliasConflict || fragment.defs.contains(import.alias())) continue;
+      if (const auto inlined = fragment.resolve(import.inlineDEF))
+        names_.try_emplace(import.alias(), inlined, &import);
+    }
+  }
+  const std::pair<SFNode, const Import *> *find(const std::string &name) const {
+    const auto found = names_.find(name);
+    return found == names_.end() ? nullptr : &found->second;
+  }
+
+private:
+  std::unordered_map<std::string, std::pair<SFNode, const Import *>> names_;
+};
+
+// A ROUTE to or from an imported node binds when the Inline it names loads
+// (wireInlineImports), as a ROUTE of a PROTO body does.
+void deferRoute(X3DExecutionContext &ctx, Scene &scene, const Scene &fragment, const ImportedNames &imported,
+                const Route &route, const NodeOwnerOf &ownerOf) {
+  DeferredProtoRoute deferred;
+  const auto endpoint = [&](const std::string &name, const std::string &field, bool asSource) {
+    DeferredProtoEndpoint out;
+    if (const auto *from = imported.find(name)) {
+      out.inlineNode = from->first;
+      out.exportedName = from->second->importedDEF;
+      out.field = field;
+      deferred.owner = from->first;
+    } else if (const auto node = fragment.resolve(name)) {
+      const auto local = ctx.routeEndpoint(*node, field, asSource);
+      if (!local || !(asSource ? isSource(local->access) : isSink(local->access))) return out;
+      out.nominalType = local->type;
+      for (const auto &target : local->targets)
+        out.targets.emplace_back(ownerOf(target.node), target.field);
+    }
+    return out;
+  };
+  deferred.source = endpoint(route.fromNode, route.fromField, true);
+  deferred.sink = endpoint(route.toNode, route.toField, false);
+  scene.deferredProtoRoutes.push_back(std::move(deferred));
+}
+
 } // namespace
 
 void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
@@ -182,6 +228,15 @@ void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
     return found == owners.end() ? ctx.sceneNodeRef(node) : found->second;
   };
 
+  // Instances whose EXTERNPROTO is still loading resume once they are placed.
+  for (auto &pending : fragment.pendingExternInstances) {
+    pending.unplaced = true;
+    if (std::ranges::find(scene.pendingExternProtos, pending.pendingUrl) == scene.pendingExternProtos.end())
+      scene.pendingExternProtos.push_back(pending.pendingUrl);
+    scene.pendingExternInstances.push_back(std::move(pending));
+  }
+  fragment.pendingExternInstances.clear();
+
   // The nodes are new, so no entry is replaced.
   scene.authorFields->importFrom(*fragment.authorFields);
   scene.nodeBaseUrls.insert(fragment.nodeBaseUrls.begin(), fragment.nodeBaseUrls.end());
@@ -211,8 +266,16 @@ void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
         sameWireType(source->type, sink->type))
       ctx.addRoute({r.from.get(), source->x3dName}, {r.to.get(), sink->x3dName}, r.from, r.to);
   }
+  std::erase_if(scene.deferredProtoRoutes, [](const auto &route) { return route.owner.expired(); });
+  scene.deferredProtoRoutes.insert(scene.deferredProtoRoutes.end(), fragment.deferredProtoRoutes.begin(),
+                                   fragment.deferredProtoRoutes.end());
   fragment.resolveRoutes();
+  const ImportedNames imported(fragment);
   for (const Route &r : fragment.routes) {
+    if (imported.find(r.fromNode) || imported.find(r.toNode)) {
+      deferRoute(ctx, scene, fragment, imported, r, ownerOf);
+      continue;
+    }
     auto from = r.from.lock(), to = r.to.lock();
     if (!from || !to) continue;
     try {

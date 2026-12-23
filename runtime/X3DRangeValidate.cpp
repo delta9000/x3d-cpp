@@ -1,5 +1,7 @@
 #include "X3DRangeValidate.hpp"
 
+#include <numbers>
+
 namespace x3d::runtime {
 
 namespace range_detail {

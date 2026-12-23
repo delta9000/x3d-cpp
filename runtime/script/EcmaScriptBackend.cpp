@@ -478,23 +478,24 @@ SFRotation toSFRotation(duk_context *c, duk_idx_t i) {
 // Generic MF push/pop via element functors.
 
 template <typename Vec, typename PushElem>
-void pushMF(duk_context *c, const Vec &v, PushElem pushElem) {
+void pushMF(duk_context *c, const char *type, const Vec &v, PushElem pushElem) {
   duk_push_array(c);
   for (std::size_t i = 0; i < v.size(); ++i) {
     pushElem(c, v[i]);
     duk_put_prop_index(c, -2, (duk_uarridx_t)i);
   }
+  adopt(c, type);
 }
 
 void pushMFVec3f(duk_context *c, const MFVec3f &points) {
   if (points.empty() || !pushFieldPrototype(c, "SFVec3f")) {
-    pushMF(c, points, pushSFVec3f);
+    pushMF(c, "MFVec3f", points, pushSFVec3f);
     return;
   }
   // All elements use the same prototype. Keep it on the stack for the loop
   // and attach it after writing the components, as for a standalone SFVec3f.
   const duk_idx_t prototype = duk_get_top_index(c);
-  pushMF(c, points, [prototype](duk_context *ctx, const SFVec3f &v) {
+  pushMF(c, "MFVec3f", points, [prototype](duk_context *ctx, const SFVec3f &v) {
     pushSFVec3fObject(ctx, v);
     duk_dup(ctx, prototype);
     duk_set_prototype(ctx, -2);
@@ -630,7 +631,9 @@ SFImage toSFImage(duk_context *c, duk_idx_t idx, std::size_t &pixelBudget) {
     img.data.reserve(count * static_cast<std::size_t>(nc));
     for (duk_uarridx_t p = 0; p < count; ++p) {
       duk_get_prop_index(c, arr, p);
-      unsigned long packed = static_cast<unsigned long>(duk_get_uint(c, -1));
+      // Bitwise operators make a pixel with a high red byte negative: wrap it,
+      // which duk_get_uint would clamp to 0.
+      const duk_uint32_t packed = duk_is_number(c, -1) ? duk_to_uint32(c, -1) : 0;
       duk_pop(c);
       for (int b = nc - 1; b >= 0; --b) {
         img.data.push_back(
@@ -697,51 +700,51 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType
     // MF
     case X3DFieldType::MFBool: {
       MFBool d = has ? std::any_cast<MFBool>(v) : MFBool{};
-      pushMF(ctx, d, [](duk_context *c, bool b) { duk_push_boolean(c, b); });
+      pushMF(ctx, "MFBool", d, [](duk_context *c, bool b) { duk_push_boolean(c, b); });
       return;
     }
     case X3DFieldType::MFInt32: {
       MFInt32 d = has ? std::any_cast<MFInt32>(v) : MFInt32{};
-      pushMF(ctx, d, [](duk_context *c, int x) { duk_push_int(c, x); });
+      pushMF(ctx, "MFInt32", d, [](duk_context *c, int x) { duk_push_int(c, x); });
       return;
     }
     case X3DFieldType::MFFloat: {
       MFFloat d = has ? std::any_cast<MFFloat>(v) : MFFloat{};
-      pushMF(ctx, d, [](duk_context *c, float x) { duk_push_number(c, x); });
+      pushMF(ctx, "MFFloat", d, [](duk_context *c, float x) { duk_push_number(c, x); });
       return;
     }
     case X3DFieldType::MFDouble: {
       MFDouble d = has ? std::any_cast<MFDouble>(v) : MFDouble{};
-      pushMF(ctx, d, [](duk_context *c, double x) { duk_push_number(c, x); });
+      pushMF(ctx, "MFDouble", d, [](duk_context *c, double x) { duk_push_number(c, x); });
       return;
     }
     case X3DFieldType::MFTime: {
       MFTime d = has ? std::any_cast<MFTime>(v) : MFTime{};
-      pushMF(ctx, d, [](duk_context *c, double x) { duk_push_number(c, x); });
+      pushMF(ctx, "MFTime", d, [](duk_context *c, double x) { duk_push_number(c, x); });
       return;
     }
     case X3DFieldType::MFString: {
       MFString d = has ? std::any_cast<MFString>(v) : MFString{};
-      pushMF(ctx, d, [](duk_context *c, const std::string &s) {
+      pushMF(ctx, "MFString", d, [](duk_context *c, const std::string &s) {
         duk_push_lstring(c, s.data(), s.size());
       });
       return;
     }
     case X3DFieldType::MFColor: {
       MFColor d = has ? std::any_cast<MFColor>(v) : MFColor{};
-      pushMF(ctx, d, pushSFColor); return;
+      pushMF(ctx, "MFColor", d, pushSFColor); return;
     }
     case X3DFieldType::MFColorRGBA: {
       MFColorRGBA d = has ? std::any_cast<MFColorRGBA>(v) : MFColorRGBA{};
-      pushMF(ctx, d, pushSFColorRGBA); return;
+      pushMF(ctx, "MFColorRGBA", d, pushSFColorRGBA); return;
     }
     case X3DFieldType::MFVec2f: {
       MFVec2f d = has ? std::any_cast<MFVec2f>(v) : MFVec2f{};
-      pushMF(ctx, d, pushSFVec2f); return;
+      pushMF(ctx, "MFVec2f", d, pushSFVec2f); return;
     }
     case X3DFieldType::MFVec2d: {
       MFVec2d d = has ? std::any_cast<MFVec2d>(v) : MFVec2d{};
-      pushMF(ctx, d, pushSFVec2d); return;
+      pushMF(ctx, "MFVec2d", d, pushSFVec2d); return;
     }
     case X3DFieldType::MFVec3f: {
       if (has) pushMFVec3f(ctx, std::any_cast<const MFVec3f &>(v));
@@ -750,27 +753,27 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType
     }
     case X3DFieldType::MFVec3d: {
       MFVec3d d = has ? std::any_cast<MFVec3d>(v) : MFVec3d{};
-      pushMF(ctx, d, pushSFVec3d); return;
+      pushMF(ctx, "MFVec3d", d, pushSFVec3d); return;
     }
     case X3DFieldType::MFVec4f: {
       MFVec4f d = has ? std::any_cast<MFVec4f>(v) : MFVec4f{};
-      pushMF(ctx, d, pushSFVec4f); return;
+      pushMF(ctx, "MFVec4f", d, pushSFVec4f); return;
     }
     case X3DFieldType::MFVec4d: {
       MFVec4d d = has ? std::any_cast<MFVec4d>(v) : MFVec4d{};
-      pushMF(ctx, d, pushSFVec4d); return;
+      pushMF(ctx, "MFVec4d", d, pushSFVec4d); return;
     }
     case X3DFieldType::MFQuaternion: {
       MFQuaternion d = has ? std::any_cast<MFQuaternion>(v) : MFQuaternion{};
-      pushMF(ctx, d, pushSFQuaternion); return;
+      pushMF(ctx, "MFQuaternion", d, pushSFQuaternion); return;
     }
     case X3DFieldType::MFRotation: {
       MFRotation d = has ? std::any_cast<MFRotation>(v) : MFRotation{};
-      pushMF(ctx, d, pushSFRotation); return;
+      pushMF(ctx, "MFRotation", d, pushSFRotation); return;
     }
     case X3DFieldType::MFNode: {
       MFNode d = has ? std::any_cast<MFNode>(v) : MFNode{};
-      pushMF(ctx, d, pushNode); return;
+      pushMF(ctx, "MFNode", d, pushNode); return;
     }
     // matrices: flat row-major arrays
     case X3DFieldType::SFMatrix3f:
@@ -795,33 +798,33 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType
       return;
     case X3DFieldType::MFImage: {
       MFImage d = has ? std::any_cast<MFImage>(v) : MFImage{};
-      pushMF(ctx, d, pushSFImage); return;
+      pushMF(ctx, "MFImage", d, pushSFImage); return;
     }
     // MF matrices: arrays of flat row-major matrices
     case X3DFieldType::MFMatrix3f: {
       MFMatrix3f d = has ? std::any_cast<MFMatrix3f>(v) : MFMatrix3f{};
-      pushMF(ctx, d, [](duk_context *c, const SFMatrix3f &m) {
+      pushMF(ctx, "MFMatrix3f", d, [](duk_context *c, const SFMatrix3f &m) {
         pushSFMatrix<SFMatrix3f, 3>(c, m);
       });
       return;
     }
     case X3DFieldType::MFMatrix4f: {
       MFMatrix4f d = has ? std::any_cast<MFMatrix4f>(v) : MFMatrix4f{};
-      pushMF(ctx, d, [](duk_context *c, const SFMatrix4f &m) {
+      pushMF(ctx, "MFMatrix4f", d, [](duk_context *c, const SFMatrix4f &m) {
         pushSFMatrix<SFMatrix4f, 4>(c, m);
       });
       return;
     }
     case X3DFieldType::MFMatrix3d: {
       MFMatrix3d d = has ? std::any_cast<MFMatrix3d>(v) : MFMatrix3d{};
-      pushMF(ctx, d, [](duk_context *c, const SFMatrix3d &m) {
+      pushMF(ctx, "MFMatrix3d", d, [](duk_context *c, const SFMatrix3d &m) {
         pushSFMatrix<SFMatrix3d, 3>(c, m);
       });
       return;
     }
     case X3DFieldType::MFMatrix4d: {
       MFMatrix4d d = has ? std::any_cast<MFMatrix4d>(v) : MFMatrix4d{};
-      pushMF(ctx, d, [](duk_context *c, const SFMatrix4d &m) {
+      pushMF(ctx, "MFMatrix4d", d, [](duk_context *c, const SFMatrix4d &m) {
         pushSFMatrix<SFMatrix4d, 4>(c, m);
       });
       return;

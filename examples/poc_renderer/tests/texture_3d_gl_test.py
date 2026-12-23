@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as directory:
                      '<PixelTexture image="2 1 3 0x0000FF 0xFFFF00"/>'
                      '<PixelTexture image="2 1 3 0xFF0000 0x00FF00"/>'
                      '</ComposedTexture3D>', '', 'by'),
-        ('image', f'<ImageTexture3D url=\'"{nrrd}"\'/>', '', 'rg'),
+        ('image', f'<ImageTexture3D url=\'"{nrrd.name}"\'/>', '', 'rg'),
     ]
     for name, appearance, tex_coord, want in cases:
         texel = render(tmp, name, appearance, tex_coord)

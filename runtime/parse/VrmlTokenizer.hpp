@@ -62,9 +62,10 @@ struct VrmlToken {
   bool isString = false; // true only for Kind::String
   std::size_t line = 0;
   std::size_t col = 0;
-  // Payload of the last x3d-cpp metadata comment preceding this token. Ordinary
-  // comments stay trivia. Only PROTO/EXTERNPROTO/interface parsers consume it.
-  std::string_view prototypeMetadata{};
+  // The last x3d-cpp metadata comment preceding this token (one with a prefix
+  // of VrmlTokenizer). Ordinary comments stay trivia. Only the parsers of
+  // PROTO, EXTERNPROTO, interface and META statements consume it.
+  std::string_view annotation{};
   std::size_t sourceOffset = 0;
 
   bool isPunct(char c) const {
@@ -75,6 +76,13 @@ struct VrmlToken {
            kind != Kind::End && text == w;
   }
   bool atEnd() const { return kind == Kind::End; }
+
+  /// The payload of the metadata comment when it is of the `prefix` kind,
+  /// otherwise empty.
+  std::string_view annotationAfter(std::string_view prefix) const {
+    return annotation.starts_with(prefix) ? annotation.substr(prefix.size())
+                                          : std::string_view{};
+  }
 };
 
 /// Streaming tokenizer with one-token lookahead (peek). Constructed over the
@@ -84,6 +92,8 @@ class VrmlTokenizer {
 public:
   static constexpr std::string_view prototypeMetadataPrefix =
       "# x3d-cpp:proto-metadata-v1 ";
+  static constexpr std::string_view metaAttributesPrefix =
+      "# x3d-cpp:meta-attributes-v1 ";
   explicit VrmlTokenizer(std::string_view src, bool firstLineIsHeader = false)
       : src_(src) {
     if (firstLineIsHeader)
@@ -150,7 +160,7 @@ private:
     pos_ = end;
   }
 
-  // Skip whitespace and comments. Returns the last metadata comment's payload.
+  // Skip whitespace and comments. Returns the last metadata comment.
   std::string_view skipTrivia() {
     std::string_view metadata;
     for (; pos_ < src_.size(); ++pos_) {
@@ -158,8 +168,8 @@ private:
       if (c == '#') {
         const auto end = std::min(src_.find('\n', pos_), src_.size());
         const auto comment = src_.substr(pos_, end - pos_);
-        if (comment.starts_with(prototypeMetadataPrefix))
-          metadata = comment.substr(prototypeMetadataPrefix.size());
+        for (const auto prefix : {prototypeMetadataPrefix, metaAttributesPrefix})
+          if (comment.starts_with(prefix)) metadata = comment;
         pos_ = end;
         if (pos_ == src_.size())
           break;

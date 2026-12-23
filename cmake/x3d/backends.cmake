@@ -78,24 +78,32 @@ if(X3D_CPP_BUILD_PHYSICS)
         SOURCE_SUBDIR x3d-populate-only)
     x3d_announce_fetch(X3D_CPP_BUILD_PHYSICS JoltPhysics "Jolt Physics 5.5.0")
     FetchContent_MakeAvailable(JoltPhysics)
-    # Vendored patches (see the physics subsystem page): a normal spring in
-    # Jolt's ContactSettings, so a contact can be soft (§37 constantForceMix),
-    # and bodies that stay finite when the solver overflows.
-    foreach(_x3d_jolt_patch IN ITEMS jolt-soft-contacts jolt-finite-bodies)
+    # Vendored patches (see the physics subsystem page), in the order they
+    # apply: a normal spring in Jolt's ContactSettings, so a contact can be soft
+    # (§37 constantForceMix); bodies that stay finite when the solver overflows;
+    # and, on top of the first, friction with its own direction, a second
+    # coefficient and slip (§37 frictionCoefficients, slipFactors). The newest
+    # patch already in the tree tells which ones a populated source still needs.
+    set(_x3d_jolt_missing "")
+    foreach(_x3d_jolt_patch IN ITEMS jolt-contact-friction jolt-finite-bodies jolt-soft-contacts)
         set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/${_x3d_jolt_patch}.patch")
         execute_process(
             COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${_x3d_jolt_patch}"
             WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
             RESULT_VARIABLE _x3d_jolt_patched
             OUTPUT_QUIET ERROR_QUIET)
-        if(NOT _x3d_jolt_patched EQUAL 0)
-            execute_process(
-                COMMAND "${GIT_EXECUTABLE}" apply "${_x3d_jolt_patch}"
-                WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
-                RESULT_VARIABLE _x3d_jolt_apply)
-            if(NOT _x3d_jolt_apply EQUAL 0)
-                message(FATAL_ERROR "could not apply ${_x3d_jolt_patch} to ${joltphysics_SOURCE_DIR}")
-            endif()
+        if(_x3d_jolt_patched EQUAL 0)
+            break()
+        endif()
+        list(PREPEND _x3d_jolt_missing "${_x3d_jolt_patch}")
+    endforeach()
+    foreach(_x3d_jolt_patch IN LISTS _x3d_jolt_missing)
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" apply "${_x3d_jolt_patch}"
+            WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
+            RESULT_VARIABLE _x3d_jolt_apply)
+        if(NOT _x3d_jolt_apply EQUAL 0)
+            message(FATAL_ERROR "could not apply ${_x3d_jolt_patch} to ${joltphysics_SOURCE_DIR}")
         endif()
     endforeach()
     add_subdirectory("${joltphysics_SOURCE_DIR}/Build" "${joltphysics_BINARY_DIR}")

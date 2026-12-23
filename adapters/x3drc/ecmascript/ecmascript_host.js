@@ -118,14 +118,15 @@
       if (type === 'SFEnum' || type === 'MFEnum') return undefined;
       if (type.charAt(0) !== 'M') return decodeSF(type, v);
       var sf = sfOf(type), out = [];
-      if (!v || typeof v.length !== 'number') return out;
+      // The prototype goes on last: the engine appends faster to a plain array.
+      if (!v || typeof v.length !== 'number') return adopt(out, type);
       var width = flatWidth(sf);
       if (width) {
         for (var i = 0; i + width <= v.length; i += width) out.push(decodeSF(sf, v.slice(i, i + width)));
-        return out;
+        return adopt(out, type);
       }
       for (var j = 0; j < v.length; ++j) out.push(decodeSF(sf, v[j]));
-      return out;
+      return adopt(out, type);
     }
 
     // ---- values: script -> wire (QuickJsBackend toValue, case for case) -----
@@ -162,9 +163,9 @@
         budget.left -= count;
         var mask = c >= 4 ? 0xFFFFFFFF : (1 << (8 * c)) - 1;
         for (var p = 0; p < count; ++p) {
-          var d = toNum(arr[p]);
-          var packed = d >= 0 && d < 18446744073709551616 ? (Math.floor(d) % 4294967296) : 0;
-          out.push(c >= 4 ? packed >>> 0 : packed & mask);
+          // Bitwise operators make a pixel with a high red byte negative: wrap it.
+          var packed = toNum(arr[p]) >>> 0;
+          out.push(c >= 4 ? packed : packed & mask);
         }
       }
       return out;

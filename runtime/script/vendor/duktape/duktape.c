@@ -61028,6 +61028,27 @@ lookup:
 			DUK_WO_NORETURN(return 0;);
 		}
 		curr = DUK_HOBJECT_GET_PROTOTYPE(thr->heap, curr);
+#if defined(DUK_USE_ES6_PROXY)
+		/* x3d-cpp: a Proxy in the prototype chain handles the lookup, as in
+		 * ES2015 (upstream ignores it). MF array prototypes use this.
+		 */
+		if (curr != NULL && DUK_UNLIKELY(DUK_HOBJECT_IS_PROXY(curr))) {
+			duk_hobject *h_target;
+			duk_tval tv_key_str;
+
+			DUK_TVAL_SET_STRING(&tv_key_str, key);
+			if (duk__proxy_check_prop(thr, curr, DUK_STRIDX_GET, &tv_key_str, &h_target)) {
+				/* [key trap handler] */
+				duk_push_hobject(thr, h_target); /* target */
+				duk_push_tval(thr, &tv_key_str); /* P */
+				duk_push_tval(thr, tv_obj); /* Receiver: the original base */
+				duk_call_method(thr, 3 /*nargs*/);
+				duk_remove_m2(thr); /* [key result] -> [result] */
+				return !duk_is_undefined(thr, -1);
+			}
+			curr = h_target; /* no trap: look it up in the target */
+		}
+#endif /* DUK_USE_ES6_PROXY */
 	} while (curr != NULL);
 
 	/*

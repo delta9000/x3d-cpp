@@ -305,6 +305,16 @@ def _cmp_literal(bound: str, x3d_type: X3DType) -> str:
     return bound + ("f" if has_point else ".0f")
 
 
+# Values outside a field's stated range that the standard gives a meaning:
+# X3D 4.1 section 22.3.1 makes an environmental sensor's size of -1 -1 -1 unbounded.
+def _is_unbounded_size(name: str, x3d_type: Optional[X3DType], lo: Optional[str]) -> bool:
+    return name == "size" and x3d_type == X3DType.SFVec3f and lo == "0"
+
+
+_UNBOUNDED_SIZE_CHECK = ("if (value.x == -1.0f && value.y == -1.0f && value.z == -1.0f) "
+                         "return; // unbounded")
+
+
 def _render_constraints(name: str, x3d_type: X3DType,
                         lo: Optional[str], hi: Optional[str],
                         lo_ex: Optional[str] = None,
@@ -347,6 +357,8 @@ def _render_constraints(name: str, x3d_type: X3DType,
         # A blank line separates consecutive component groups.
         return "\n\n".join(groups)
 
+    if _is_unbounded_size(name, x3d_type, lo):
+        return _UNBOUNDED_SIZE_CHECK + "\n\n" + body("value")
     if TypeRegistry.is_multi(x3d_type):
         # The for-loop opens with a blank line before its first check, mirroring
         # the original template's per-iteration whitespace.
@@ -392,6 +404,8 @@ def _render_range_collect(name: str, x3d_type: X3DType,
             groups = [group(prefix, name)]
         return "\n\n".join(groups)
 
+    if _is_unbounded_size(name, x3d_type, lo):
+        return _UNBOUNDED_SIZE_CHECK + "\n\n" + body("value")
     if TypeRegistry.is_multi(x3d_type):
         return ("for (const auto& v : value) {\n\n" + body("v") + "\n}")
     return body("value")

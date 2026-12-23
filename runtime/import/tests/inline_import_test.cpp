@@ -209,3 +209,16 @@ TEST_CASE("assetResolversWithGltf: a redirected model reads its buffer beside th
   CHECK(asked == std::vector<std::string>{"https://example.org/latest.gltf", "https://cdn.example.org/v2/tri.bin"});
   CHECK(textureUrls(*scene).back() == "https://cdn.example.org/v2/tex/base.png");
 }
+
+TEST_CASE("meshInlineResolver: a document loaded after the parse keeps the limits in force") {
+  const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_limits";
+  fs::create_directories(dir);
+  write(dir / "child.x3d", document("<Group/><Group/><Group/>"));
+  const InlineResolver load = importer::meshInlineResolver();
+  CHECK(load({"child.x3d"}, dir.string()));
+  x3d::codec::ParseLimits limits;
+  limits.maxNodes = 2;
+  const x3d::codec::LoadLimitsScope scope(limits);
+  CHECK_THROWS_AS(load({"child.x3d"}, dir.string()), x3d::ParseResourceLimitError);
+  fs::remove_all(dir);
+}

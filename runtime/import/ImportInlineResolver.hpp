@@ -45,7 +45,7 @@ struct MeshInlineLoader {
       if (url.empty() || url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ||
           url.rfind("urn:", 0) == 0 || url.rfind("data:", 0) == 0)
         continue;
-      const auto path = x3d::codec::confineLocalIncludePath(
+      const auto path = x3d::codec::confineLocalFile(
           url, baseUrl, x3d::codec::detail::activeConfineRoot());
       if (!path || std::find(active.begin(), active.end(), *path) != active.end()) continue;
       active.push_back(*path);
@@ -59,8 +59,8 @@ struct MeshInlineLoader {
           ImportResult result = importFile(*path, options, *registry);
           return std::make_shared<Scene>(std::move(result.document.scene));
         }
-        auto doc = x3d::codec::parseFile(*path, "", {}, x3d::codec::localFileProtoResolver,
-                                         InlineResolver(*this));
+        auto doc = x3d::codec::parseFile(*path, "", x3d::codec::LoadLimitsScope::current(),
+                                         x3d::codec::localFileProtoResolver, InlineResolver(*this));
         return std::make_shared<Scene>(std::move(doc.scene));
       } catch (const ::x3d::ParseResourceLimitError &) {
         throw;

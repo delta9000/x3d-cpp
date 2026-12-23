@@ -39,6 +39,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/jolt/HookeConstraint.cpp` | Universal and DoubleAxisHinge axis row and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `runtime/physics/jolt/jolt-finite-bodies.patch` | Bodies of the fetched Jolt source that stay finite when the solver overflows |
+| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source; applied last, on top of the soft contacts |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
 
@@ -238,6 +239,7 @@ change made in a tick that takes no step applies at the next step.
 | RigidBodyCollection `gravity` | `setGravity` | The world's gravity |
 | RigidBodyCollection `iterations`, `errorCorrection`, `contactSurfaceThickness`, `maxCorrectionSpeed`, `preferAccuracy` | `setSolverSettings` | The whole solver setting again; a field back at its default restores the engine's value |
 | CollisionCollection `appliedParameters`, `bounce`, `frictionCoefficients` | `setContactResponse` | The world's contact friction and restitution |
+| CollisionCollection `appliedParameters`, `surfaceSpeed`, `slipFactors`, `frictionCoefficients` with two different values | `setContactSurface` | [Moving and slipping surfaces](#moving-and-slipping-surfaces); bodies at rest wake |
 | CollisionCollection `minBounceSpeed`, with `BOUNCE` selected and `bounce` above 0 | `setSolverSettings` | The approach speed below which a contact does not bounce |
 
 A body authored with `enabled FALSE` is added to the engine and taken out of
@@ -246,6 +248,29 @@ the simulation at once, so a joint on it holds nothing until it is enabled.
 empty for a disabled body. A rebuilt shape places each of the body's
 collidables at its authored offset, not at the world placement the step writes
 back to it (§37.3.1).
+
+## Moving and slipping surfaces
+
+A CollisionCollection's `appliedParameters` selects these for the engine's own
+contacts (§37.4.4). [Contacts from the scene](#contacts-from-the-scene) carry
+their own.
+
+| Field | Selected by | Effect |
+|---|---|---|
+| `surfaceSpeed` | `SPEED-1`, `SPEED-2` | The surface of the carrying body moves at this speed (m/s) along friction direction 1, 2, and friction takes the other body along: a conveyor belt |
+| `slipFactors` | `SLIP-1`, `SLIP-2` | The bodies slide at this speed per newton of friction force along direction 1, 2, at each contact point |
+| `frictionCoefficients` | `FRICTION_COEFFICIENT-2` | The Coulomb coefficients along directions 1 and 2 |
+
+§37.4.4 names no directions, and leaves open which of the two bodies has the
+moving surface. The runtime reads them as follows.
+
+| Term | Meaning |
+|---|---|
+| Carrying body | The `fixed` one; of two free bodies, the one that joined the collection first |
+| Direction 1 | The world X axis projected onto the contact plane; Y where the contact faces along X |
+| Direction 2 | Direction 1 × the normal pointing away from the carrying body: on a floor, +Z |
+
+Speed and slip act through friction, so without friction they do nothing.
 
 ## Constraint force mixing
 
@@ -284,6 +309,10 @@ adds `ContactSettings::mNormalSpringSettings` and `mNormalSpringMaxPenetration`,
 which the non-penetration constraint uses in the velocity solver, and leaves a
 soft contact out of the position solver; the build applies the patch to the
 fetched source ([ADR-0109](../../explanation/decisions/0109-constraint-force-mixing-on-jolt.md)).
+Jolt also has one friction coefficient per contact, no slip, and friction axes
+of its own choice. `runtime/physics/jolt/jolt-contact-friction.patch` adds
+`mFrictionDirection`, `mCombinedFriction2`, `mFrictionSlip1` and
+`mFrictionSlip2` to `ContactSettings`, on top of the first patch.
 
 ## Sleeping
 
@@ -441,6 +470,7 @@ all but the first.
 | `centerOfMass` | 32 times the shape's extent |
 | Forces and torques | An acceleration of 1e9 m/s² or rad/s² |
 | Constraint force mixing | 1e-12 to 1e9 when above 0 |
+| Friction coefficients, `slipFactors` | 0 to 1e9 |
 
 Values within these limits can still overflow the solver when they are combined.
 A body whose solved velocity is not finite is stopped for that step, and a

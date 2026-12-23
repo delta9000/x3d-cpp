@@ -10,6 +10,7 @@
 
 #include "BuiltinDspBackend.hpp"
 #include "FieldValueIO.hpp"
+#include "FromChars.hpp"
 #include "NavigationSystem.hpp"
 #include "SoundSystem.hpp"
 #include "WavDecoder.hpp"
@@ -26,7 +27,9 @@
 #include <any>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -73,9 +76,25 @@ struct ScenarioError : std::runtime_error {
   throw ScenarioError("error: scenario line " + std::to_string(line) + ": " + what);
 }
 
+/// The next word as a finite number, or NaN when it does not start with one.
+/// Stream extraction would swallow the 'x' of "2x" on macOS.
+double readNumber(std::istream &words, int line, const std::string &verb) {
+  std::string word;
+  words >> word;
+  const char *begin = word.data(), *end = begin + word.size();
+  if (word.starts_with('+') && !word.starts_with("+-")) ++begin;
+  double value = 0;
+  const auto [rest, error] = x3d::codec::fromChars(begin, end, value);
+  if (error != std::errc{} || !std::isfinite(value)) return std::numeric_limits<double>::quiet_NaN();
+  if (rest != end) scenarioError(line, "unexpected '" + std::string(rest, end) + "' after " + verb);
+  return value;
+}
+
 Scenario readScenario(const std::string &path) {
   std::ifstream in(path);
-  if (!in) throw ScenarioError("error: cannot read scenario: " + path);
+  // libc++ opens a directory and reads it as an empty file.
+  if (std::error_code ec; !in || std::filesystem::is_directory(path, ec))
+    throw ScenarioError("error: cannot read scenario: " + path);
   Scenario sc;
   std::string text;
   for (int line = 1; std::getline(in, text); ++line) {
@@ -84,16 +103,16 @@ Scenario readScenario(const std::string &path) {
     if (!(ls >> verb) || verb[0] == '#') continue;
     try {
       if (verb == "fps") {
-        ls >> sc.fps;
+        sc.fps = readNumber(ls, line, verb);
         // 1/fps must be finite too: a subnormal fps makes every tick time inf.
-        if (!ls || !(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
+        if (!(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
           scenarioError(line, "fps must be a finite number > 0");
       } else if (verb == "ticks") {
         ls >> sc.ticks;
         if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
       } else if (verb == "t0") {
-        ls >> sc.t0;
-        if (!ls || !std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
+        sc.t0 = readNumber(ls, line, verb);
+        if (!std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
       } else if (verb == "frozen") {
         sc.frozen = true;
       } else if (verb == "navigation") {
@@ -119,8 +138,8 @@ Scenario readScenario(const std::string &path) {
       } else if (verb == "at") {
         Action a;
         a.line = line;
-        ls >> a.t;
-        if (!ls || !std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
+        a.t = readNumber(ls, line, verb);
+        if (!std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
         std::string word;
         while (ls >> word) {
           a.words.push_back(word);

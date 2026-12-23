@@ -129,8 +129,14 @@ SFVec3d combine(double s, const SFVec3d &a, double t, const SFVec3d &b) {
   return {s*a.x+t*b.x, s*a.y+t*b.y, s*a.z+t*b.z};
 }
 
+// The three-argument std::hypot of libc++ before LLVM 19 squares its arguments,
+// which overflows or underflows at extreme scales.
+double norm(double x, double y, double z) {
+  return std::hypot(std::hypot(x,y),z);
+}
+
 double length(const SFVec3d &v) {
-  return std::hypot(v.x,v.y,v.z);
+  return norm(v.x,v.y,v.z);
 }
 
 SFVec3d unit(const SFVec3d &v, double n) {
@@ -167,7 +173,7 @@ double distanceTo(const Box &box, const SFVec3d &eye) {
     auto outside = [&](int i) {
       return std::max(0.,std::abs(dot(p,direction[i]))-box.lengths[i]);
     };
-    return boundaryDistance(std::hypot(outside(0),outside(1),outside(2)),length(p));
+    return boundaryDistance(norm(outside(0),outside(1),outside(2)),length(p));
   }
 
   // A closest point outside a full-rank box lies on a face. For a singular
@@ -271,7 +277,7 @@ double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
     if (r[i] == 0) perpendicular = std::hypot(perpendicular,p[i]);
     else ratio[i] = p[i]/r[i];
   }
-  if (std::hypot(ratio[0],ratio[1],ratio[2]) <= 1)
+  if (norm(ratio[0],ratio[1],ratio[2]) <= 1)
     return boundaryDistance(perpendicular,length(delta));
 
   // Outside, x_i/r_i = r_i*p_i/(r_i^2 + lambda). Its norm decreases
@@ -287,7 +293,7 @@ double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
     product[i] = radius*(p[i]/scale);
     if (squared[i] > 0) smallest = std::min(smallest,squared[i]);
   }
-  double low = 0, high = std::hypot(product[0],product[1],product[2]);
+  double low = 0, high = norm(product[0],product[1],product[2]);
   if (high == 0) return length(delta);
   for (int step=0; step<80; ++step) {
     const double base = std::max(smallest,low);
@@ -302,12 +308,12 @@ double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
     else high = mid;
   }
   for (int i=0; i<3; ++i) p[i] *= high/(squared[i]+high);
-  return boundaryDistance(std::hypot(p[0],p[1],p[2]),length(delta));
+  return boundaryDistance(norm(p[0],p[1],p[2]),length(delta));
 }
 
 double support(const Ellipsoid &e, const SFVec3d &normal) {
   auto axis = [&](int i) { return e.radii[i]*dot(normal,e.directions[i]); };
-  return dot(normal,e.center) + std::hypot(axis(0),axis(1),axis(2));
+  return dot(normal,e.center) + norm(axis(0),axis(1),axis(2));
 }
 
 // Regions are absolute ECEF coordinates, independent of the tile transform.
@@ -467,23 +473,31 @@ struct TreeReader {
   std::string schemaUri;
   MemberIndex &index;
 
-  Tile tile(const Value &v, std::size_t depth, const Matrix &parent, bool add) {
-    if (depth >= limits.depth || depth >= 64 || !remaining) invalid("tile hierarchy limit");
+  // inheritedError stands in for a missing geometricError. 3D Tiles requires the
+  // property; exporters leave it out, and other readers take the parent's.
+  Tile tile(const Value &v, std::size_t depth, const Matrix &parent, bool add, double inheritedError) {
+    if (depth >= limits.depth || depth >= 64) invalid("tile hierarchy limit");
+    if (!remaining) throw BudgetExceeded("tile hierarchy limit");
     --remaining;
     Tile t;
     t.tilesetMetadata=tilesetMetadata;
     const auto *tileMetadata=v.member("metadata");
     t.metadata=entity(tileMetadata ? tileMetadata : metadataExtension(v),"tile",metadataBudget,schema.get(),index);
     t.transform = parent;
-    if (auto *tr = v.member("transform")) {
+    if (auto *tr = v.member("transform"); tr && !tr->isNull()) {
       const auto m = numbers<16>(*tr);
       if (m[3] || m[7] || m[11] || m[15] != 1) invalid("non-affine transform");
       t.transform = product(parent,m);
     }
     auto bound = [&](const Value &b) { return volume(b,relative(t.transform,origin),origin); };
+    auto shared = [&](const Value &b) {
+      metadataBudget.charge(sizeof(Bound));
+      return std::make_shared<const Bound>(bound(b));
+    };
     t.bound = bound(field(v,"boundingVolume"));
-    if (auto *request = v.member("viewerRequestVolume")) t.requestVolume = bound(*request);
-    const double error = numeric(field(v,"geometricError"));
+    if (auto *request = v.member("viewerRequestVolume")) t.requestVolume = shared(*request);
+    const auto *authoredError = v.member("geometricError");
+    const double error = authoredError ? numeric(*authoredError) : inheritedError;
     t.error = error * scaleOf(t.transform);
     if (error < 0 || !std::isfinite(t.error)) invalid("invalid geometric error");
     t.add = add;
@@ -510,10 +524,13 @@ struct TreeReader {
         source.groupMetadata=groups[*source.group];
       }
       source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget,schema.get(),index);
-      if (auto *b = c.member("boundingVolume")) source.bound = bound(*b);
+      // A bound that holds only extensions leaves the tile's own in charge.
+      if (auto *b = c.member("boundingVolume"); b && (b->member("box") || b->member("region") || b->member("sphere")))
+        source.bound = shared(*b);
       t.sources.push_back(std::move(source));
     };
     auto *single = v.member("content");
+    if (single && single->isNull()) single = nullptr;
     if (single) content(*single);
     if (auto *many = v.member("contents")) {
       if (single || !many->isArray() || many->array().empty() || many->array().size()>limits.children)
@@ -552,9 +569,10 @@ struct TreeReader {
     }
     if (auto *children = v.member("children")) {
       auto n = children->array().size();
-      if (!children->isArray() || n > limits.children || n > remaining) invalid("tile child limit");
+      if (!children->isArray() || n > limits.children) invalid("tile child limit");
+      if (n > remaining) throw BudgetExceeded("tile child limit");
       t.children.reserve(n);
-      for (const auto &c : children->array()) t.children.push_back(tile(c,depth+1,t.transform,t.add));
+      for (const auto &c : children->array()) t.children.push_back(tile(c,depth+1,t.transform,t.add,error));
     }
     return t;
   }
@@ -592,6 +610,15 @@ Bound implicitBound(const Implicit &spec, Address a, const runtime::geo::OriginF
   return box(m);
 }
 
+Matrix legacyUpAxis(const Value &doc) {
+  const auto *asset = doc.member("asset");
+  const auto *axis = asset ? asset->member("gltfUpAxis") : nullptr;
+  if (!axis || !axis->isString() || axis->str()=="Y" || axis->str()=="y") return identity;
+  if (axis->str()=="Z" || axis->str()=="z") return {1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1};
+  if (axis->str()=="X" || axis->str()=="x") return {0,1,0,0, 0,0,-1,0, -1,0,0,0, 0,0,0,1};
+  invalid("unknown glTF up axis");
+}
+
 Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
               std::size_t &remaining, const Matrix &parent, const runtime::geo::OriginFrame &origin,
               std::shared_ptr<const Value> schema, std::size_t *hierarchyBytes, bool *entities) {
@@ -600,9 +627,13 @@ Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
   if (auto *r = doc.member("extensionsRequired")) {
     if (!r->isArray()) invalid("invalid required extensions");
     for (const auto &ext:r->array())
-      if (ext.str()!="3DTILES_metadata" && ext.str()!="3DTILES_batch_table_hierarchy") invalid("unsupported required tileset extension");
+      if (ext.str()!="3DTILES_metadata" && ext.str()!="3DTILES_batch_table_hierarchy" &&
+          ext.str()!="3DTILES_content_gltf") invalid("unsupported required tileset extension");
   }
-  if (numeric(field(doc,"geometricError")) < 0) invalid("negative tileset error");
+  // The tileset's own error matters only to a root tile without one.
+  const auto *authoredError = doc.member("geometricError");
+  const double error = authoredError ? numeric(*authoredError) : 0;
+  if (error < 0) invalid("negative tileset error");
   auto *ext=metadataExtension(doc);
   auto *meta=doc.member("metadata");
   if (!meta && ext) meta=ext->member("tileset");
@@ -624,7 +655,7 @@ Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
       reader.groups.push_back(entity(&g,"group",budget,reader.schema.get(),index));
     }
   }
-  auto root=reader.tile(field(doc,"root"),depth,parent,false);
+  auto root=reader.tile(field(doc,"root"),depth,parent,false,error);
   if (hierarchyBytes) *hierarchyBytes=limits.residentBytes-budget.bytes;
   if (entities) *entities=budget.values!=limits.metadataValues;
   return root;

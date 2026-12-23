@@ -118,6 +118,10 @@ void X3DExecutionContext::setTextBoundsMetrics(extract::FontMetrics metrics, ext
   state_->bounds_.setFontMetrics(std::move(metrics), std::move(shaper));
 }
 
+void X3DExecutionContext::setPickMeshLimit(std::size_t positions) {
+  state_->pick_.setMeshLimit(positions);
+}
+
 void X3DExecutionContext::setParticleBoundsSource(BoundsSystem::ParticleSource source) {
   state_->bounds_.setParticleSource(std::move(source));
 }

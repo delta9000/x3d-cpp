@@ -602,23 +602,38 @@ void PhysicsSystem::syncCollectionSettings() {
     // FRICTION_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce
     // (default ["BOUNCE"]). A selected param overrides the engine default
     // even when its value is 0 (an explicit author choice); an unselected
-    // param stays -1 (engine default left untouched). Scalar friction uses
-    // .x; anisotropic .y is unsupported.
+    // param stays -1 (engine default left untouched). SPEED-1 / SPEED-2 and
+    // SLIP-1 / SLIP-2 gate the components of surfaceSpeed and slipFactors.
     float friction = -1.0f, restitution = -1.0f, minBounceSpeed = -1.0f;
+    ContactSurface surface;
     if (auto *cc =
             dynamic_cast<xn::CollisionCollection *>(collection->getCollider().get())) {
       const auto ap = cc->getAppliedParameters();
       auto selected = [&](AppliedParametersChoices c) {
         return std::find(ap.begin(), ap.end(), c) != ap.end();
       };
-      if (selected(AppliedParametersChoices::FRICTION_COEFFICIENT_2))
-        friction = cc->getFrictionCoefficients().x;
+      if (selected(AppliedParametersChoices::FRICTION_COEFFICIENT_2)) {
+        const SFVec2f mu = cc->getFrictionCoefficients();
+        friction = mu.x;
+        if (mu.y != mu.x) surface.friction2 = std::max(0.0f, mu.y);
+      }
+      auto number = [](float v) { return v == v ? v : 0.0f; };
+      const SFVec2f speed = cc->getSurfaceSpeed(), slip = cc->getSlipFactors();
+      if (selected(AppliedParametersChoices::SPEED_1)) surface.speed.x = number(speed.x);
+      if (selected(AppliedParametersChoices::SPEED_2)) surface.speed.y = number(speed.y);
+      if (selected(AppliedParametersChoices::SLIP_1)) surface.slip.x = number(slip.x);
+      if (selected(AppliedParametersChoices::SLIP_2)) surface.slip.y = number(slip.y);
       if (selected(AppliedParametersChoices::BOUNCE)) restitution = cc->getBounce();
       if (restitution > 0.0f) minBounceSpeed = std::max(0.0f, cc->getMinBounceSpeed());
     }
     if (state.response != std::pair{friction, restitution}) {
       state.response = std::pair{friction, restitution};
       backend_->setContactResponse(state.world, friction, restitution);
+    }
+    if (state.surface != surface) {
+      state.surface = surface;
+      backend_->setContactSurface(state.world, surface);
+      state.wake = true; // a belt that starts moves what rests on it
     }
     // constantForceMix reaches the joints through their ConstraintDesc and
     // the contacts through syncContactSoftness.

@@ -68,15 +68,35 @@ std::optional<HeaderStatement> headerStatement(const VrmlToken &token) {
 // ignored as comments; metadata is attached only to the immediately next token.
 template <typename Declaration>
 void applyPrototypeMetadata(const VrmlToken &token, Declaration &declaration) {
-  if (token.prototypeMetadata.empty()) return;
+  const auto payload = token.annotationAfter(VrmlTokenizer::prototypeMetadataPrefix);
+  if (payload.empty()) return;
   try {
-    auto values = json::parseComplete(std::string(token.prototypeMetadata));
+    auto values = json::parseComplete(std::string(payload));
     if (!values->isArray() || values->array().size() != 2 ||
         !values->array()[0].isString() || !values->array()[1].isString()) return;
     declaration.appinfo = values->array()[0].str();
     declaration.documentation = values->array()[1].str();
   } catch (const std::runtime_error &) {
     // Comments must not make an otherwise valid scene fail to parse.
+  }
+}
+
+// The attributes of <meta> that META has no place for, in the same kind of comment.
+void applyMetaAttributes(const VrmlToken &token, runtime::Meta &meta) {
+  const auto payload = token.annotationAfter(VrmlTokenizer::metaAttributesPrefix);
+  if (payload.empty()) return;
+  try {
+    auto values = json::parseComplete(std::string(payload));
+    if (!values->isObject()) return;
+    for (const auto &[name, value] : values->object()) {
+      if (!value.isString()) continue;
+      if (name == "dir") meta.dir = value.str();
+      else if (name == "http-equiv") meta.httpEquiv = value.str();
+      else if (name == "lang") meta.lang = value.str();
+      else if (name == "scheme") meta.scheme = value.str();
+    }
+  } catch (const std::runtime_error &) {
+    // As above.
   }
 }
 } // namespace
@@ -263,8 +283,8 @@ void ClassicVrmlReader::parseHeaderStatements(VrmlTokenizer &tok,
       u.conversionFactor = parseUnitConversionFactor(expectWord(tok, "UNIT factor"));
       doc.head.units.push_back(std::move(u));
     } else {
-      tok.next();
       runtime::Meta m;
+      applyMetaAttributes(tok.next(), m);
       m.name = expectWord(tok, "META name");
       m.content = expectWord(tok, "META content");
       doc.head.meta.push_back(std::move(m));
@@ -702,7 +722,10 @@ void ClassicVrmlReader::parseNodeBody(
     // visible to the runtime (ROUTE wiring, SAI get/set): capture them into
     // the DynamicFieldStore as AuthorFieldDecls. On any other node the
     // model has no slot for them, so they are consumed/skipped as before.
-    if (isAccessTypeWord(t.text) && !t.isString) {
+    // `field [` is no declaration: it is the bindings' `field` node list, which
+    // VrmlWriter writes for a node placed directly inside a Script or shader.
+    if (isAccessTypeWord(t.text) && !t.isString &&
+        !(t.isWord("field") && tok.peek2().isPunct('['))) {
       consumeInterfaceDeclaration(tok, scene, nodeShared, currentProtoBody, &names);
       continue;
     }
@@ -925,6 +948,8 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
             imp.importedDEF = value;
           else if (key == "AS" || key == "as")
             imp.as = value;
+          else if (key == "DESCRIPTION" || key == "description")
+            imp.description = value;
           // unknown key: ignore the value (already consumed)
         });
     authoredNames_.captureImport(std::move(imp), offset, scene.imports, readerWarnings_);
@@ -941,6 +966,10 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
   if (tok.peek().isWord("AS")) {
     tok.next();
     imp.as = expectWord(tok, "IMPORT AS name");
+  }
+  if (tok.peek().isWord("DESCRIPTION")) {
+    tok.next();
+    imp.description = expectWord(tok, "IMPORT DESCRIPTION string");
   }
   // Defensive recovery: a malformed file may bleed an inline node body (`{`)
   // into the IMPORT slot. Skip it balanced rather than aborting the document;
@@ -965,6 +994,8 @@ void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
             exp.localDEF = value;
           else if (key == "AS" || key == "as")
             exp.as = value;
+          else if (key == "DESCRIPTION" || key == "description")
+            exp.description = value;
           // unknown key: ignore the value (already consumed)
         });
     scene.exports.push_back(std::move(exp));
@@ -974,6 +1005,10 @@ void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
   if (tok.peek().isWord("AS")) {
     tok.next();
     exp.as = expectWord(tok, "EXPORT AS name");
+  }
+  if (tok.peek().isWord("DESCRIPTION")) {
+    tok.next();
+    exp.description = expectWord(tok, "EXPORT DESCRIPTION string");
   }
   if (tok.peek().isPunct('{')) {
     note(runtime::ReaderWarning::Kind::Syntax, "unexpected '{' block after EXPORT skipped");

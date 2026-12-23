@@ -27,9 +27,14 @@
 
 namespace x3d::runtime::extract {
 
+// §35.2.3: a light illuminates only its own layer, global or not.
+static bool sameLayer(const PathKey &light, const RenderItem &item) {
+  return layering::layerOfPath(light) == layering::layerOfPath(item.path);
+}
+
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
   // §18.4.7: a projector lights only the scene (main or RenderedTexture) it is in.
-  if (p.renderedScene != item.renderedTexture) return false;
+  if (p.renderedScene != item.renderedTexture || !sameLayer(p.scopePath, item)) return false;
   if (p.global || !p.scopeRoot) return true;
   return p.scopePath.size() <= item.path.size() &&
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
@@ -67,7 +72,7 @@ bool lightApplies(const LightDesc &L, const RenderItem &item) {
 }
 
 bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &item) {
-  if (L.renderedScene != item.renderedTexture) return false;
+  if (L.renderedScene != item.renderedTexture || !sameLayer(L.path, item)) return false;
   if (L.global || !L.scopeRoot) return true;
   return L.scopePath.size() <= item.path.size() &&
          std::equal(L.scopePath.begin(), L.scopePath.end(), item.path.begin());
@@ -102,7 +107,7 @@ const std::vector<RenderItemId> &SceneExtractor::materialDepsOf(const X3DNode *n
 }
 
 const std::vector<std::size_t> &SceneExtractor::lightsOf(RenderItemId id) const {
-  return impl_->items_.at(id).lights;
+  return impl_->items_.at(id).lights.indices();
 }
 
 const std::vector<LightDesc> &SceneExtractor::snapshotLights() const { return impl_->lights_; }
@@ -367,15 +372,22 @@ std::shared_ptr<const LightFrame> SceneExtractor::Impl::lightFrame() {
   frame->lights = lights_;
   frame->setOf.assign(items_.size(), LightFrame::kNoSet);
   std::map<std::vector<std::uint32_t>, std::uint32_t> index;
+  std::unordered_map<const void *, std::uint32_t> seen; // by shared set
   for (RenderItemId id = 0; id < items_.size(); ++id) {
     if (!liveIds_.count(id)) continue;
+    const auto &indices = items_[id].lights.indices();
+    const auto [known, first] = seen.try_emplace(&indices);
+    if (!first) {
+      frame->setOf[id] = known->second;
+      continue;
+    }
     std::vector<std::uint32_t> set;
-    set.reserve(items_[id].lights.size());
-    for (std::size_t li : items_[id].lights) set.push_back(static_cast<std::uint32_t>(li));
+    set.reserve(indices.size());
+    for (std::size_t li : indices) set.push_back(static_cast<std::uint32_t>(li));
     auto [it, inserted] =
         index.try_emplace(std::move(set), static_cast<std::uint32_t>(frame->sets.size()));
     if (inserted) frame->sets.push_back(it->first);
-    frame->setOf[id] = it->second;
+    frame->setOf[id] = known->second = it->second;
   }
   if (lightFrame_ && lightFrame_->lights == frame->lights &&
       lightFrame_->sets == frame->sets && lightFrame_->setOf == frame->setOf)
@@ -725,11 +737,11 @@ Mat4 SceneExtractor::Impl::rotationAlong(const PathKey &path) const {
 LightSystem SceneExtractor::Impl::lightSystem() const {
   LightSystem ls;
   ls.forcedLodLevels = &ctx_.forcedLodLevels(viewIndex_);
-  ls.renderedView = [this](const X3DNode *texture) {
-    return std::make_pair(eyeWorld(texture), upWorld(texture));
+  ls.placementEye = [this](const PathKey &path) { return eyeWorld(path); };
+  ls.placementFrame = [this](const X3DNode &n, const Mat4 &above, const PathKey &path) {
+    Mat4 local;
+    return placementFrame(&n, above, path, local);
   };
-  if (selectedEye_ && ctx_.layerIndex().layerSet())
-    ls.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
   if (censusCurrent()) {
     ls.lightPaths = &census_.lightPaths.nodes;
     ls.environmentPaths = &census_.environmentPaths.nodes;
@@ -741,10 +753,12 @@ LightSystem SceneExtractor::Impl::lightSystem() const {
 
 LocalFogSystem SceneExtractor::Impl::localFogSystem() const {
   LocalFogSystem fog;
-  fog.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
   fog.forcedLodLevels = &ctx_.forcedLodLevels(viewIndex_);
-  if (selectedEye_)
-    fog.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
+  fog.placementEye = [this](const PathKey &path) { return eyeWorld(path); };
+  fog.placementFrame = [this](const X3DNode &n, const Mat4 &above, const PathKey &path) {
+    Mat4 local;
+    return placementFrame(&n, above, path, local);
+  };
   return fog;
 }
 

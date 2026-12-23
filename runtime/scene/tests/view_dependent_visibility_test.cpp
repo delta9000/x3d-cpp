@@ -45,6 +45,22 @@ TEST_CASE("view dependent: fallback visibility expands only the longer viewport 
   CHECK_FALSE(getF<bool>(vs, "isActive"));
 }
 
+// X3D 4.1 §22.3.1: a size of -1 -1 -1 is unbounded.
+TEST_CASE("view dependent: an unbounded visibility sensor is visible from anywhere") {
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(SFVec3f{-1, -1, -1}));
+  setF(vs, "center", std::any(SFVec3f{0, 0, 50})); // behind the camera
+  auto vp = createX3DNode("Viewpoint");
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  ctx.tick(1);
+  CHECK(getF<bool>(vs, "isActive"));
+  setF(vs, "enabled", std::any(false));
+  ctx.tick(2);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+}
+
 TEST_CASE("view dependent: empty view volumes preserve visibility events") {
   auto vs = createX3DNode("VisibilitySensor");
   setF(vs, "size", std::any(SFVec3f{2, 2, 2}));

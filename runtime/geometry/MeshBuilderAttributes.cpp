@@ -522,33 +522,6 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
     }
   }
 
-  // §31.4.2 attrib values are per coordinate vertex; coordIndex therefore
-  // selects the same source value for every expanded corner.
-  for (const auto &node : getField<MFNode>(geom, "attrib", {})) {
-    if (!node) continue;
-    const std::string type = node->nodeTypeName();
-    MeshData::VertexAttribute attr;
-    attr.name = getField<SFString>(*node, "name", {});
-    std::vector<float> values;
-    if (type == "FloatVertexAttribute") {
-      const int components = getField<SFInt32>(*node, "numComponents", 4);
-      if (components < 1 || components > 4) continue;
-      attr.components = static_cast<std::uint32_t>(components);
-      values = getField<std::vector<float>>(*node, "value", {});
-    } else if (type == "Matrix3VertexAttribute") {
-      attr.components = 9;
-      for (const auto &m : getField<MFMatrix3f>(*node, "value", {}))
-        for (const auto &row : m.matrix) values.insert(values.end(), row, row + 3);
-    } else if (type == "Matrix4VertexAttribute") {
-      attr.components = 16;
-      for (const auto &m : getField<MFMatrix4f>(*node, "value", {}))
-        for (const auto &row : m.matrix) values.insert(values.end(), row, row + 4);
-    } else continue;
-    if (a.vertexAttributes.size() == kMaxVertexAttributes) break;
-    a.vertexAttributes.push_back(std::move(attr));
-    a.vertexAttributeValues.push_back(std::move(values));
-  }
-
   a.normalIndex = getField<std::vector<int>>(geom, "normalIndex", {});
   a.colorIndex = getField<std::vector<int>>(geom, "colorIndex", {});
   a.texCoordIndex = getField<std::vector<int>>(geom, "texCoordIndex", {});

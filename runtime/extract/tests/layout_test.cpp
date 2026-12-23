@@ -3,6 +3,8 @@
 // scaleMode in FRACTION and PIXEL units, WORLD inheritance, nested layouts,
 // LayoutGroup.viewport, ScreenGroup and ScreenFontStyle, surface and camera
 // changes through delta(), and pointing-sensor hit points under a layout.
+#include "EnvironmentLight.hpp"
+#include "LocalFogSystem.hpp"
 #include "RuntimeSession.hpp"
 #include "RenderPlacement.hpp"
 #include "X3DParse.hpp"
@@ -727,4 +729,39 @@ TEST_CASE("A ProximitySensor sized in HUD pixels sits in the layout frame") {
   const Mat4 frame = ctx.frameOf(ps.get());
   CHECK(frame.m[0] == doctest::Approx(kMpp));
   CHECK(frame.m[12] == doctest::Approx(-(kWidth - 100 * kMpp) / 2));
+}
+
+TEST_CASE("lights, projectors and fogs share the layout frame of the content beside them") {
+  for (const std::string open : {"<LayoutGroup><Layout containerField='layout' align='\"LEFT\" \"BOTTOM\"' offset='.25 0' size='.5 .5'/>",
+                                 "<Transform translation='3 0 0'><ScreenGroup>"}) {
+    CAPTURE(open);
+    const bool screen = open.starts_with("<Transform");
+    auto s = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.1'><Scene><LayerSet activeLayer='1' order='1'><LayoutLayer><Layout containerField='layout'/>" +
+        open + "<PointLight location='1 0 0'/><EnvironmentLight/><TextureProjector location='1 0 0'/>"
+        "<LocalFog visibilityRange='1'/><Shape><Box/></Shape>" + (screen ? "</ScreenGroup></Transform>" : "</LayoutGroup>") +
+        "</LayoutLayer></LayerSet></Scene></X3D>"));
+    s->tick(0);
+    const auto &extractor = s->extractor();
+    const auto check = [&] {
+      REQUIRE(extractor.placementOrder().size() == 1);
+      const Mat4 world = extractor.item(extractor.placementOrder()[0]).worldTransform;
+      const SFVec3f at = world.transformPoint({1, 0, 0}), origin = world.transformPoint({0, 0, 0});
+      REQUIRE(extractor.snapshotLights().size() == 1);
+      CHECK(extractor.snapshotLights()[0].worldLocation == at);
+      CHECK(s->extractor().environmentLights().at(0).worldOrigin == origin);
+      CHECK(s->extractor().projectors().at(0).worldLocation == at);
+      REQUIRE(extractor.snapshotLocalFogs().size() == 1);
+      CHECK(extractor.snapshotLocalFogs()[0].visibilityRange ==
+            doctest::Approx(LocalFogSystem::worldScale(world)));
+      return at;
+    };
+    s->fullSnapshot();
+    const SFVec3f before = check();
+    // A new surface size moves the content, and its lights with it.
+    s->context().setSurface({400, 200});
+    s->tick(1);
+    CHECK(s->delta().lightsChanged);
+    CHECK_FALSE(check() == before);
+  }
 }

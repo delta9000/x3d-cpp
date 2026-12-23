@@ -35,6 +35,8 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
   var eyeToWorld = transpose(mat3x3f(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz));
   if (shadowPass) { eyeToWorld = F.eyeToWorld; }
   var texels : array<vec4f, SLOTS>;
+  let nc = min(T.t[4].channel, 3u);
+  var duvx = dxs[nc]; var duvy = dys[nc];         // of the normal texture's coordinates
   for (var k = 0u; k < SLOTS; k++) {
     let c = min(T.t[k].channel, 3u);
     let mode = T.t[k].genMode;
@@ -64,6 +66,7 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
         uy = genUv(k, v.posEye + dPy, v.normalEye + dNy, v.posLocal + dLy, v.normalLocal + dMy, front) - uv;
       }
       texels[k] = sampleTex(k, uv, ux, uy);
+      if (k == 4u) { duvx = ux; duvy = uy; }
     }
   }
 
@@ -86,9 +89,11 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
     if (st.source == 1u) { a2 = vec4f(base, initial.w); }
     else if (st.source == 2u) { a2 = vec4f(select(m.specular, vec3f(1.0), I.shading != 0u), initial.w); }
     else if (st.source == 3u) { a2 = st.factor; }
-    let rgb = combine(st.modeRGB, st.func, texels[k], a2, initial.w, st.factor.w);
-    let al = combine(st.modeA, st.func, texels[k], a2, initial.w, st.factor.w);
+    let rgb = combine(st.modeRGB, texels[k], a2, acc, initial.w, st.factor.w);
+    let al = combine(st.modeA, texels[k], a2, acc, initial.w, st.factor.w);
     acc = vec4f(rgb.xyz, al.w);
+    // The function applies to what the colour and alpha modes gave together.
+    if (st.func == 1u) { acc = vec4f(1.0) - acc; } else if (st.func == 2u) { acc = vec4f(acc.w); }
   }
   base = acc.rgb; alpha = acc.a;
   if (I.alphaMode == 2u && alpha < I.alphaCutoff) { discard; }    // §12.4.2 MASK
@@ -101,10 +106,8 @@ fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {
   if (!front) { Ngeo = -Ngeo; }
   var N = Ngeo;
   if (T.t[4].bound != 0u) {                     // tangent-space normal map, derivative TBN
-    let c = min(T.t[4].channel, 3u);
     var tsN = texels[4].xyz * 2.0 - vec3f(1.0);
     tsN = normalize(vec3f(tsN.xy * m.normalScale, tsN.z));
-    let duvx = dxs[c]; let duvy = dys[c];
     let det = duvx.x * duvy.y - duvx.y * duvy.x;
     if (abs(det) > 1e-6) {
       var Tg = normalize((dPx * duvy.y - dPy * duvx.y) / det);

@@ -1,6 +1,7 @@
 // x3drc-serve: load a scene, tick it at a fixed rate and serve X3DRC 0.1 over
 // WebSocket and/or stdio. SIGUSR1 pauses and resumes the clock; SIGINT and
 // SIGTERM stop the server.
+#include "FromChars.hpp"
 #include "x3drc/server.hpp"
 #include "x3drc/transport.hpp"
 #include <AssetProtoResolver.hpp>
@@ -110,7 +111,7 @@ int main(int argc, char **argv) {
         // The whole argument is the number; the bounds keep the tick period
         // within what the clock's duration type holds.
         const auto text = next();
-        const auto r = std::from_chars(text.data(), text.data() + text.size(), rate);
+        const auto r = x3d::codec::fromChars(text.data(), text.data() + text.size(), rate);
         if (r.ec != std::errc{} || r.ptr != text.data() + text.size() || !(rate >= 0.001 && rate <= 1000))
           throw std::runtime_error("--rate takes ticks per second from 0.001 to 1000");
       }

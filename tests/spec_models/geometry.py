@@ -24,7 +24,9 @@ from . import framework as fw
 from . import x3dmath as xm
 from .framework import READING, Rule, Want, encode
 
-ATTRIBUTES = {"normal": "SFVec3f", "color": "SFColorRGBA", "texcoord": "SFVec2f"}
+ATTRIBUTES = {"normal": "SFVec3f", "color": "SFColorRGBA", "texcoord": "SFVec2f",
+              "tangent": "SFVec4f", "fog": "SFFloat",
+              "attrib": "MFFloat"}      # every attribute node's values, in attrib order
 
 
 @dataclass
@@ -172,6 +174,10 @@ class MeshModel:
     def xml(self, name: str) -> str:
         return f'<Shape DEF="{name}">{self.appearance_xml()}{self.geometry_xml()}</Shape>'
 
+    def events(self, name: str) -> list[tuple[int, str]]:
+        """Actions sent before the mesh is read, as (tick from 1 to 3, scenario action)."""
+        return []
+
     def predict(self) -> MeshPrediction:
         raise NotImplementedError
 
@@ -201,6 +207,9 @@ def observe_mesh(item: dict) -> ObservedMesh:
     colors = _chunks(item.get("colors"), 4)
     sets = item.get("texcoordSets") or []
     tex = _chunks(sets[0] if sets else item.get("texcoords") or [], 2)
+    tangents = _chunks(item.get("tangents"), 4)
+    fog = item.get("fogDepths")
+    attributes = [_chunks(a["values"], a["components"]) for a in item.get("attributes") or []]
     corners = []
     for i, p in enumerate(positions):
         corners.append({
@@ -208,6 +217,9 @@ def observe_mesh(item: dict) -> ObservedMesh:
             "normal": normals[i] if normals and i < len(normals) else None,
             "color": colors[i] if colors and i < len(colors) else None,
             "texcoord": tex[i] if tex and i < len(tex) else None,
+            "tangent": tangents[i] if tangents and i < len(tangents) else None,
+            "fog": fog[i] if fog and i < len(fog) else None,
+            "attrib": [x for a in attributes for x in (a[i] if i < len(a) else ())],
         })
     width = {"TRIANGLES": 3, "LINES": 2, "POINTS": 1}[item["topology"]]
     idx = [int(i) for i in item["indices"]]
@@ -747,6 +759,16 @@ def scene_text(cases: list[tuple[str, MeshModel]]) -> str:
 SCENARIO = "fps 8\nticks 1\nat 0 mesh\n"
 
 
+def scenario_text(cases: list[tuple[str, MeshModel]]) -> str:
+    """One tick, or with events four ticks of them before the one the mesh is read at."""
+    events = sorted(((tick, action) for name, model in cases
+                     for tick, action in model.events(name)), key=lambda e: e[0])
+    if not events:
+        return SCENARIO
+    return ("fps 8\nticks 5\n" + "".join(f"at {tick / 8} {action}\n" for tick, action in events)
+            + "at 0.5 mesh\n")
+
+
 def build_cases(model_cls: type[MeshModel], seed: int, batch: int) -> list[MeshModel]:
     return [model_cls(random.Random(f"{model_cls.__name__}:{seed}:{i}")) for i in range(batch)]
 
@@ -768,7 +790,7 @@ def run_seed(runner: str, model_cls: type[MeshModel], seed: int, batch: int, wor
              ) -> tuple[list[GeoCase], collections.Counter]:
     models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m) for i, m in enumerate(models)]
-    result = fw.run_runner(runner, scene_text(cases), SCENARIO, workdir,
+    result = fw.run_runner(runner, scene_text(cases), scenario_text(cases), workdir,
                            f"{model_cls.__name__}-{seed}")
     items = items_of(result)
     failures: list[GeoCase] = []
@@ -781,16 +803,17 @@ def run_seed(runner: str, model_cls: type[MeshModel], seed: int, batch: int, wor
     return failures, hits
 
 
-def repro(model_cls: type[MeshModel], seed: int, batch: int, index: int) -> str:
-    model = build_cases(model_cls, seed, batch)[index]
-    return scene_text([("N", model)])
+def repro(model_cls: type[MeshModel], seed: int, batch: int, index: int) -> tuple[str, str]:
+    """One case alone: its scene and its scenario."""
+    case = [("N", build_cases(model_cls, seed, batch)[index])]
+    return scene_text(case), scenario_text(case)
 
 
 def selfcheck_seed(runner: str, model_cls: type[MeshModel], seed: int, batch: int,
                    workdir: Path) -> tuple[set[str], set[str]]:
     models = build_cases(model_cls, seed, batch)
     cases = [(f"N{i}", m) for i, m in enumerate(models)]
-    result = fw.run_runner(runner, scene_text(cases), SCENARIO, workdir,
+    result = fw.run_runner(runner, scene_text(cases), scenario_text(cases), workdir,
                            f"{model_cls.__name__}-self-{seed}")
     items = items_of(result)
     caught: set[str] = set()

@@ -395,7 +395,7 @@ The gate also compares off-axis renders with the CPU using
 `examples/web/webgpu/off_axis.py`. The comparison writes JSON and scene images under `build-wgpu/pixels/`.
 `X3D_WGPU_OUT` overrides that directory.
 
-The 25 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
+The 37 [browser gate models](webgpu.md#pixel-models) render at 64 × 64.
 The report counts mismatches against each model’s predicted colours with
 the spec oracle’s 1.02-step tolerance. It separately counts exact RGB
 differences against `x3d_cpu_raster` at the checked pixels and across the

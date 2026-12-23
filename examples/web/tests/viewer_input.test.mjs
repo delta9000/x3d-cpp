@@ -135,4 +135,6 @@ test('an Anchor leads to a world, a page or nowhere', () => {
   assert.deepEqual(link(['b.x3d?v=1#Door']), { url: `${BASE}a/b.x3d?v=1#Door`, world: true, target: '_blank' });
   assert.deepEqual(link(['#Here', 'page.html?from=a.x3d'], ['target=_self']), { url: `${BASE}a/page.html?from=a.x3d`, world: false, target: '_self' });
   assert.equal(link(['#Here']), null);
+  for (const url of ['javascript:alert(1)', ' JaVa\tscript:alert(1)//b.x3d', 'data:text/html,x', 'blob:https://a.test/1', 'file:///etc/passwd'])
+    assert.equal(link([url], ['target=_self']), null, url);
 });
