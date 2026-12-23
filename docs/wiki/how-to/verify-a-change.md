@@ -27,7 +27,7 @@ pull request. Without mise, run the commands of `mise run build` yourself:
 ```sh
 cmake --preset dev
 cmake --build --preset dev
-ctest --preset dev -j "$(nproc)"
+ctest --preset dev -j "$(getconf _NPROCESSORS_ONLN)"
 ```
 
 ## 2. Add the checks `ci` does not cover

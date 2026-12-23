@@ -24,6 +24,7 @@ verification boundaries.
 | `git` | Any | Configure patches vendored sources with `git apply`, also in a source archive |
 
 On Debian and Ubuntu: `sudo apt-get install g++ cmake ninja-build git`.
+On macOS: `xcode-select --install`, then `brew install cmake ninja`.
 
 The default options need nothing else and no network access.
 [Optional dependencies](#optional-dependencies) lists what each option adds.
@@ -44,6 +45,18 @@ for Python commands, so you don't need to activate a virtual environment.
 | Processor architectures | x86-64 and arm64, 64-bit little-endian | `cpp-matrix` on Linux for both; `cross-platform` on macOS (arm64) and Windows (x86-64) |
 
 [Gate system](gates.md) says when each job runs.
+
+### macOS
+
+- The oldest supported target is macOS 13.3; configure stops on an older
+  `CMAKE_OSX_DEPLOYMENT_TARGET`.
+- A build runs on the macOS version of the Mac that made it, and later. For
+  older ones, pass `-DCMAKE_OSX_DEPLOYMENT_TARGET=13.3` in a new build directory.
+- Before macOS 26 the system C++ library cannot read floating-point numbers with
+  `std::from_chars`. Builds for those versions use `strtod` and give the same
+  values (`runtime/codecs/FromChars.hpp`).
+- For Apple silicon and Intel in one binary, pass
+  `"-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"`.
 
 ## Build presets
 
@@ -196,7 +209,7 @@ built and tested by the `import` preset). See the [seam matrix](seam-matrix.md).
 ## Developer tooling
 
 `cmake/x3d/dev-tooling.cmake` enables ccache when found and prefers mold, then
-lld, when available. It applies this tooling by default only in a top-level
+lld, when available (on macOS it keeps Apple's linker). It applies this tooling by default only in a top-level
 build. An `add_subdirectory` consumer can opt in with
 `X3D_CPP_ENABLE_DEV_TOOLING`.
 

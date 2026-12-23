@@ -15,6 +15,7 @@
 #endif
 #ifdef X3DRC_HAVE_JAVA
 #include "../../../tools/install_layout.hpp"
+#include "FromChars.hpp"
 #include "x3drc/script_host.hpp"
 #include <io/file/FileResolver.hpp>
 #endif
@@ -110,7 +111,7 @@ int main(int argc, char **argv) {
         // The whole argument is the number; the bounds keep the tick period
         // within what the clock's duration type holds.
         const auto text = next();
-        const auto r = std::from_chars(text.data(), text.data() + text.size(), rate);
+        const auto r = x3d::codec::fromChars(text.data(), text.data() + text.size(), rate);
         if (r.ec != std::errc{} || r.ptr != text.data() + text.size() || !(rate >= 0.001 && rate <= 1000))
           throw std::runtime_error("--rate takes ticks per second from 0.001 to 1000");
       }

@@ -96,7 +96,7 @@ static archive `x3d_cpp::c_api_static` instead; enable the C++ linker with
 To pin the release, write `find_package(x3d_cpp 0.1 CONFIG REQUIRED)`. This
 accepts any 0.1 release and refuses 0.2.
 
-Configure with the absolute path to the installation prefix. On Linux,
+Configure with the absolute path to the installation prefix. On Linux and macOS,
 build and run the program with the following commands.
 
 ```sh
