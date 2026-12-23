@@ -7,21 +7,29 @@
 
 #include <cstdint>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 
 namespace x3d::runtime {
 
 class ViewpointMarks {
 public:
-  /// The last binding change that ViewpointBindSystem has not applied yet.
-  BindTransition pendingBind() const { return pendingBind_; }
-  void setPendingBind(BindTransition transition) { pendingBind_ = transition; }
+  /// The last binding change in a layer's Viewpoint stack that
+  /// ViewpointBindSystem has not applied yet.
+  void setPendingBind(const X3DNode *layer, BindTransition transition) { pendingBinds_[layer] = transition; }
+  /// Consume every pending change.
+  std::unordered_map<const X3DNode *, BindTransition> takePendingBinds() {
+    return std::exchange(pendingBinds_, {});
+  }
 
-  /// The active layer's viewer jumped to another place in this tick.
-  void markJump(std::uint64_t tick) { jumpTick_ = tick; }
-  bool jumped(std::uint64_t tick) const { return jumpTick_ == tick; }
+  /// This layer's viewer jumped to another place in this tick.
+  void markJump(const X3DNode *layer, std::uint64_t tick) { jumpTicks_[layer] = tick; }
+  bool jumped(const X3DNode *layer, std::uint64_t tick) const {
+    const auto jump = jumpTicks_.find(layer);
+    return jump != jumpTicks_.end() && jump->second == tick;
+  }
 
-  /// The viewer arrived where a bind or a finished transition put it.
+  /// The active layer's viewer arrived where a bind or a finished transition put it.
   void markLanding() { ++landings_; }
   std::uint64_t landings() const { return landings_; }
 
@@ -32,8 +40,8 @@ public:
   }
 
 private:
-  BindTransition pendingBind_ = BindTransition::None;
-  std::optional<std::uint64_t> jumpTick_;
+  std::unordered_map<const X3DNode *, BindTransition> pendingBinds_;
+  std::unordered_map<const X3DNode *, std::uint64_t> jumpTicks_;
   std::uint64_t landings_ = 0;
   std::optional<std::pair<const X3DNode *, std::uint64_t>> framed_;
 };

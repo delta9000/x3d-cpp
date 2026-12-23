@@ -530,7 +530,7 @@ TEST_CASE("Runtime retirement: standalone binding captures cannot reenter destro
     BindingSystem::Poster poster = [&](X3DNode *, const std::string &, const std::any &) { ++posted; };
     BindingSystem::Clock clock = [] { return 0.0; };
     BindingSystem::TransitionSink sink;
-    if (slot == 0) sink = [capture](BindTransition) {};
+    if (slot == 0) sink = [capture](const X3DNode *, BindTransition) {};
     if (slot == 1) clock = [capture] { return 0.0; };
     if (slot == 2)
       poster = [capture, &posted](X3DNode *, const std::string &, const std::any &) { ++posted; };
@@ -637,7 +637,7 @@ TEST_CASE("Runtime retirement: standalone owner deletion inside its handler fail
         scene.rootNodes = {node};
         auto owner = std::make_unique<BindingSystem>();
         owner->enrollScene(scene, [](X3DNode *, const std::string &, const std::any &) {},
-                           [] { return 0.0; }, [&](BindTransition) { owner.reset(); });
+                           [] { return 0.0; }, [&](const X3DNode *, BindTransition) { owner.reset(); });
         node->onSet_bind(true);
       } else {
         X3DExecutionContext context;
