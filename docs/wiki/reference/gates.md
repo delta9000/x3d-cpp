@@ -208,9 +208,11 @@ existing tier-2 baseline with empty results.
 
 `mise run docs-build` invokes MkDocs with `--strict`. The configuration makes
 missing heading anchors and pages omitted from `mkdocs.yml` warnings, alongside
-broken internal page links; warnings fail the build. Keep pages in navigation
-and check incoming anchors before changing headings. The build does not check
-external URLs, frontmatter conventions, API accuracy, or tutorial output.
+broken internal page links; `scripts/mkdocs_hooks.py` adds warnings for invalid
+or incomplete frontmatter, missing `related` pages and decision records without
+a status. Warnings fail the build. Keep pages in navigation and check incoming
+anchors before changing headings. The build does not check external URLs, API
+accuracy, or tutorial output.
 
 The GitHub checks job runs this build. The local `ci` aggregate includes the
 CTest documentation check below; run `mise run docs-build` separately for wiki

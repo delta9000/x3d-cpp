@@ -1,6 +1,6 @@
 ---
 title: x3drc-serve
-summary: Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes.
+summary: "Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes."
 tags: [reference, x3drc, cli, server]
 updated: 2026-12-21
 related:
