@@ -503,3 +503,67 @@ TEST_CASE("interpolator conformance: a closed spline wraps key times by the loop
   CHECK(hermiteSpline<float>(key, values, {}, true, false, 0.05f) ==
         doctest::Approx(expected).epsilon(1e-4));
 }
+
+TEST_CASE("linear interpolators send exactly keyValue[i] at key[i]") {
+  X3DExecutionContext ctx;
+  ScalarInterpolator scalar;
+  scalar.setKey({0, 0.5f, 1});
+  scalar.setKeyValue({1e8f, 1, 0});
+  InterpolatorSystem<ScalarInterpolator, float> scalars(lerpf);
+  scalars.attach(&scalar, ctx);
+  post(ctx, &scalar, 0.5f);
+  CHECK(scalar.getValue_changed() == 1.0f);
+
+  OrientationInterpolator turn;
+  turn.setKey({0, 0.5f, 1});
+  turn.setKeyValue({{0, 1, 0, 0}, {0, 1, 0, 4}, {0, 1, 0, 6}});
+  InterpolatorSystem<OrientationInterpolator, SFRotation> rotations(slerpRotation);
+  rotations.attach(&turn, ctx);
+  post(ctx, &turn, 0.5f);
+  CHECK((turn.getValue_changed() == SFRotation{0, 1, 0, 4}));
+
+  CoordinateInterpolator points;
+  points.setKey({0, 0.5f, 1});
+  points.setKeyValue({{1e8f, 0, 0}, {1, 0, 0}, {0, 0, 0}});
+  MultiInterpolatorSystem<CoordinateInterpolator, SFVec3f> rows(lerpVec3);
+  rows.attach(&points, ctx);
+  post(ctx, &points, 0.5f);
+  CHECK((points.getValue_changed() == MFVec3f{{1, 0, 0}}));
+}
+
+TEST_CASE("interpolators with too few keyValues never send a made-up value") {
+  X3DExecutionContext ctx;
+  int events = 0;
+  ctx.addFieldWriteListener([&](const FieldAddress &a) { events += a.field == "value_changed"; });
+
+  PositionInterpolator none;
+  none.setKey({0, 1});
+  InterpolatorSystem<PositionInterpolator, SFVec3f> positions(lerpVec3);
+  positions.attach(&none, ctx);
+  post(ctx, &none, 0.5f);
+  CoordinateInterpolator shortRow;
+  shortRow.setKey({0, 0.5f, 1});
+  shortRow.setKeyValue({{1, 1, 1}});
+  MultiInterpolatorSystem<CoordinateInterpolator, SFVec3f> rows(lerpVec3);
+  rows.attach(&shortRow, ctx);
+  post(ctx, &shortRow, 0.5f);
+  CHECK(events == 0);
+
+  // The values that exist are used, and the last one holds.
+  SplineScalarInterpolator spline;
+  spline.setKey({0, 0.5f, 1});
+  spline.setKeyValue({4, 6});
+  SplineInterpolatorSystem<SplineScalarInterpolator, float> splines;
+  splines.attach(&spline, ctx);
+  post(ctx, &spline, 0.25f);
+  CHECK(feq(spline.getValue_changed(), 5.0f));
+  post(ctx, &spline, 0.9f);
+  CHECK(spline.getValue_changed() == 6.0f);
+  SquadOrientationInterpolator squad;
+  squad.setKey({0, 0.5f, 1});
+  squad.setKeyValue({{0, 1, 0, 1}, {0, 1, 0, 2}});
+  SquadOrientationInterpolatorSystem squads;
+  squads.attach(&squad, ctx);
+  post(ctx, &squad, 0.9f);
+  CHECK((squad.getValue_changed() == SFRotation{0, 1, 0, 2}));
+}
