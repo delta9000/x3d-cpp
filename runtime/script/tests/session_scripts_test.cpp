@@ -386,7 +386,8 @@ TEST_CASE("session scripts: a program whose shutdown() removes its Script can be
       "function shutdown() { Browser.currentScene.removeRootNode(self); }")), scripted());
   session->tick(0);
   const auto script = session->scene().resolve("S");
-  session->context().writeField(script.get(), "url", std::any(core::MFString{"ecmascript:Browser.print(1);"}));
+  REQUIRE(session->context().writeField(script.get(), "url", std::any(core::MFString{"ecmascript:Browser.print(1);"})) ==
+          FieldWriteResult::Ok);
   session->tick(1);
   CHECK(session->scene().rootNodes.size() == 1);
   CHECK_FALSE(session->scripts()->saiFor(dynamic_cast<nodes::Script *>(script.get())));
