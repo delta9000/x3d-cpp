@@ -120,6 +120,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   LocalFog list. Hosts that read the list on the flag kept the old fog.
 - An external geometry that turns Ready while a delta places another USE of it
   also appears at the placements that waited for it.
+- Native wgpu host: the CAVE path draws an edited or moved TextureProjector or
+  EnvironmentLight, and an edited Background or Fog of a layer that is not
+  active. They stayed as they were until another edit rebuilt the lights.
+- Native wgpu host: the CAVE path takes any number of deltas between two draws.
+  Moved items could outgrow an upload buffer and stop the host with a panic.
+- Browser WebGPU viewer: shapes under a mirroring Transform show their front
+  faces. The viewer culled those and drew the inside.
+- Browser WebGPU viewer: an edited or moved TextureProjector, and a Fog or
+  Background edit in a layer that is not active, are drawn at the next delta.
+- Browser WebGPU viewer: `destroy()` no longer throws after a dashed line that
+  followed another item.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.
