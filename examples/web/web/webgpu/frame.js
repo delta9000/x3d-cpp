@@ -122,10 +122,10 @@ export const frameMethods = {
     return fitted;
   },
 
-  _writeFrame(view, cameraToWorld, region, target, headlight, lighting, splatDepth = false, tile = 0) {
+  _writeFrame(view, cameraToWorld, region, target, headlight, lighting, splatDepth = false) {
     const { f, u } = this._stage(target);
     f.set(view, 0); f.set(this._projection(region.width / region.height), 16);
-    u[35] = splatDepth ? 1 : tile;
+    u[35] = splatDepth ? 1 : 0;
     u[32] = this.lights.length; u[33] = headlight ? 1 : 0; u[34] = this.projectors.length; f.set([region.width, region.height, region.x, region.y], 36);
     lighting?.faces.forEach((face, i) => f.set(face.eyeToClip, SHADOW_OFF / 4 + i * 16));
     this.projectors.forEach((P, i) => {
@@ -414,13 +414,8 @@ export const frameMethods = {
           const fb = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
           // Fragment positions are relative to the target's top left.
           const viewport = { ...region, y: h - region.y - region.height };
-          // Coarsen the mask for large clouds to bound its storage.
-          let tile = 16;
-          const words = Math.ceil(count / 32);
-          while (Math.ceil(region.width / tile) * Math.ceil(region.height / tile) * words * 4 >
-                 this.device.limits.maxStorageBufferBindingSize) tile *= 2;
-          this._writeFrame(view, cameraToWorld, viewport, fb, L.headlight, null, false, tile);
-          step.splats = { count, frame: fb, inputs, tile };
+          this._writeFrame(view, cameraToWorld, viewport, fb, L.headlight, null);
+          step.splats = { count, frame: fb, inputs };
         }
       }
       const depthOf = it => xformPoint(view, xformPoint(it.model, it.particles ? [0, 0, 0] : it.mesh.centroid))[2];

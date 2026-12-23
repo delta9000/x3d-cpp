@@ -13,12 +13,11 @@ function splatSortPipelines(device) {
   return pipelines;
 }
 
-function gpuSplatSort(device, pipelines, count, buffers, storage) {
+function gpuSplatSort(device, pipelines, count, [order, centres], storage, buffers) {
   const tiles = Math.ceil(count / 128), capacity = Math.ceil(count / 1024), depth = 2 * (31 - Math.clz32(count));
   // At most capacity disjoint large ranges at any depth, each producing
   // at most two terminal jobs. Only adjacent levels need separate queues.
   const leaves = Math.min(count, 1 + 2 * capacity * depth);
-  const [order, centres] = buffers;
   const tmp = storage(8 * count), offsets = storage(16 * tiles * 4), scratch = storage(8 * count);
   const jobs = storage((1 + 2 * capacity + leaves) * 16);
   const init = new Uint32Array(3 * Math.max(1, depth));
