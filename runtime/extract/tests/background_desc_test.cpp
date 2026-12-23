@@ -12,6 +12,7 @@
 #include "scene_test_helpers.hpp"
 
 #include <any>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -249,6 +250,52 @@ TEST_CASE("BackgroundDesc: identity, orientation and revision track the bound va
   auto d4 = ex.background();
   CHECK(d4.node == nullptr);
   CHECK(d4.revision == r1 + 3);
+}
+
+TEST_CASE("BackgroundDesc: orientation is the ancestors' rotations, whatever their scales") {
+  auto bg = createX3DNode("Background");
+  auto inner = createX3DNode("Transform");
+  setF(inner, "rotation", std::any(SFRotation{0, 0, 1, 0.7f}));
+  x3d::test::addChild(inner, bg);
+  auto outer = createX3DNode("Transform");
+  setF(outer, "rotation", std::any(SFRotation{1, 0, 0, 0.4f}));
+  setF(outer, "scale", std::any(SFVec3f{4, 1, 0.5f}));
+  x3d::test::addChild(outer, inner);
+  Scene scene;
+  scene.addRootNode(outer);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.tick(0.0);
+  extract::SceneExtractor ex(ctx, scene);
+  const Mat4 want = Mat4::rotation({1, 0, 0, 0.4f}) * Mat4::rotation({0, 0, 1, 0.7f});
+  const Mat4 got = ex.background().orientation;
+  for (int i = 0; i < 16; ++i) CHECK(got.m[i] == doctest::Approx(want.m[i]));
+}
+
+TEST_CASE("BackgroundDesc: a geographic frame turns the background, its scale does not") {
+  auto oriented = [](SFVec3f scale) {
+    auto bg = createX3DNode("Background");
+    auto place = createX3DNode("GeoTransform");
+    setF(place, "geoCenter", std::any(SFVec3d{0, 90, 0}));
+    setF(place, "rotation", std::any(SFRotation{0, 1, 0, 0.5f}));
+    setF(place, "scale", std::any(scale));
+    setF(place, "scaleOrientation", std::any(SFRotation{0, 0, 1, 0.3f}));
+    x3d::test::addChild(place, bg);
+    Scene scene;
+    scene.addRootNode(place);
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    ctx.tick(0.0);
+    extract::SceneExtractor ex(ctx, scene);
+    return ex.background().orientation;
+  };
+  const Mat4 plain = oriented({1, 1, 1});
+  // The turn is about up at longitude 90 on the equator, geocentric +Y.
+  const SFVec3f up = plain.transformDirection({0, 1, 0});
+  CHECK(up.y == doctest::Approx(1));
+  CHECK(plain.transformDirection({1, 0, 0}).x == doctest::Approx(std::cos(0.5)));
+  const Mat4 scaled = oriented({4, 1, 0.5f});
+  for (int i = 0; i < 16; ++i) CHECK(scaled.m[i] == doctest::Approx(plain.m[i]).epsilon(1e-3));
 }
 
 TEST_CASE("BackgroundDesc: a face turning Ready advances the revision") {

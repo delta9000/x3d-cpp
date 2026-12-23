@@ -875,7 +875,29 @@ static int unicode_get_cc(uint32_t c)
     }
 }
 
-static void sort_cc(int *buf, int len)
+/* x3d-cpp: the insertion sort below is quadratic in the length of a run of
+   combining marks. Long runs take this stable counting sort instead. Return
+   false on allocation failure. */
+static bool sort_cc_run(int *buf, int len, void *opaque, DynBufReallocFunc *realloc_func)
+{
+    int count[257] = { 0 };
+    int i, *tmp;
+
+    tmp = realloc_func(opaque, NULL, len * sizeof(*tmp));
+    if (!tmp)
+        return false;
+    memcpy(tmp, buf, len * sizeof(*tmp));
+    for(i = 0; i < len; i++)
+        count[unicode_get_cc(tmp[i]) + 1]++;
+    for(i = 0; i < 256; i++)
+        count[i + 1] += count[i];
+    for(i = 0; i < len; i++)
+        buf[count[unicode_get_cc(tmp[i])]++] = tmp[i];
+    realloc_func(opaque, tmp, 0);
+    return true;
+}
+
+static bool sort_cc(int *buf, int len, void *opaque, DynBufReallocFunc *realloc_func)
 {
     int i, j, k, cc, cc1, start, ch1;
 
@@ -883,6 +905,17 @@ static void sort_cc(int *buf, int len)
         cc = unicode_get_cc(buf[i]);
         if (cc != 0) {
             start = i;
+            j = i + 1;
+            while (j < len && j - start <= 64 && unicode_get_cc(buf[j]) != 0)
+                j++;
+            if (j - start > 64) {
+                while (j < len && unicode_get_cc(buf[j]) != 0)
+                    j++;
+                if (!sort_cc_run(buf + start, j - start, opaque, realloc_func))
+                    return false;
+                i = j;
+                continue;
+            }
             j = i + 1;
             while (j < len) {
                 ch1 = buf[j];
@@ -902,6 +935,7 @@ static void sort_cc(int *buf, int len)
             i = j;
         }
     }
+    return true;
 }
 
 static void to_nfd_rec(DynBuf *dbuf,
@@ -978,13 +1012,15 @@ int unicode_normalize(uint32_t **pdst, const uint32_t *src, int src_len,
     to_nfd_rec(dbuf, (const int *)src, src_len, is_compat);
     if (dbuf_error(dbuf)) {
     fail:
+        dbuf_free(dbuf);
         *pdst = NULL;
         return -1;
     }
     buf = (int *)dbuf->buf;
     buf_len = dbuf->size / sizeof(int);
 
-    sort_cc(buf, buf_len);
+    if (!sort_cc(buf, buf_len, opaque, realloc_func))
+        goto fail;
 
     if (buf_len <= 1 || (n_type & 1) != 0) {
         /* NFD / NFKD */

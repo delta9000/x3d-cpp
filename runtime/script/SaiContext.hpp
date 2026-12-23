@@ -31,10 +31,12 @@
 #include "DynamicField.hpp"
 #include "FieldValue.hpp"
 #include "FieldTypeMatch.hpp"
+#include "NativeMemory.hpp"
 #include "NodeHandleTable.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DFieldAddress.hpp"
+#include "X3DSceneBridge.hpp"
 #include "FieldRead.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneTextFactory.hpp"
@@ -87,6 +89,20 @@ public:
              std::string version)
       : ctx_(ctx), script_(scriptNode), name_(std::move(name)),
         version_(std::move(version)), active_(ctx.callbackLease()) {}
+
+  /// The account of the values, nodes and names Scripts make the host hold.
+  /// ScriptSystem shares one between its Scripts, set before the Script runs.
+  void setNativeMemory(std::shared_ptr<NativeMemory> memory) {
+    createdNodeCharge_.setMemory(std::move(memory));
+  }
+  NativeMemory &nativeMemory() const { return createdNodeCharge_.memory(); }
+
+  /// Charge a value this Script's own field is about to hold. setField does so
+  /// too; a backend that stores the value first calls this before.
+  /// Throws std::length_error when the scene's Scripts hold too much.
+  void chargeOwnField(const std::string &field, const std::any &value) {
+    chargeWrite(&script_, nullptr, field, value);
+  }
 
   // Native resources are separate from the backend's JavaScript heap quota.
   // These per-context lifetime limits do not reset between event callbacks.
@@ -171,6 +187,7 @@ private:
           "field '" + fieldName + "' on another node");
     }
     if (self) {
+      chargeWrite(node, owner, fieldName, value);
       // The Script's own field write is its output channel: post it as a
       // cascade seed so it fans out along ROUTEs (§29.2.4). A write to an
       // inputOutput field comes back to the Script as an event on that field;
@@ -199,6 +216,7 @@ private:
     // node whose owner is known (a scene node, one this script created) is
     // held weakly. Any other node's lifetime is the caller's.
     if (!owner) owner = ownerOf(node);
+    chargeWrite(node, owner, field, value);
     // Repeated writes to one field send only the last value (§4.3.5.2.2).
     const auto [slot, fresh] =
         directWriteIndex_.try_emplace(FieldAddress{node, field}, directWrites_.size());
@@ -357,7 +375,7 @@ public:
       if (!lenient) throw std::runtime_error("INVALID_X3D: " + made.problems.front());
       for (const auto &problem : made.problems) printError("createX3DFromURL: " + problem + "\n");
     }
-    retainCreated(made.roots);
+    retainCreated(made.roots, made.scene ? nodeCount(*made.scene) : made.roots.size());
     createdNames_ = std::move(made.names);
     if (made.scene) {
       createdDeclarations_ = proto_declarations::of(*made.scene, false);
@@ -411,7 +429,7 @@ public:
     auto made = instantiateHeld(id);
     if (!made.node)
       throw std::runtime_error("newInstance: INVALID_NODE '" + heldDeclaration(id).declaration.name() + "': " + made.problem);
-    retainCreated({made.node});
+    retainCreated({made.node}, nodeCount(*made.scene));
     if (hooks_.adopt) hooks_.adopt(*made.scene);
     return made.node;
   }
@@ -455,9 +473,11 @@ public:
   /**
    * @brief Keep nodes the script created alive for its lifetime (see
    *        createX3DFromString), charged to the created-root quota.
-   * @throws std::length_error when the quota cannot hold them; nothing is kept.
+   * @param made How many nodes `nodes` and their descendants are, charged to
+   *        nativeMemory() while the script lives.
+   * @throws std::length_error when a quota cannot hold them; nothing is kept.
    */
-  void retainCreated(const MFNode &nodes) {
+  void retainCreated(const MFNode &nodes, std::size_t made) {
     requireActive();
     const auto count = static_cast<std::size_t>(std::count_if(
         nodes.begin(), nodes.end(), [](const auto &node) { return bool(node); }));
@@ -470,6 +490,7 @@ public:
                                    limits_.createdRoots - required);
       createdNodes_.reserve(required + growth);
     }
+    createdNodeCharge_.add(made * NativeMemory::kNodeBytes);
     for (const auto &node : nodes)
       if (node) createdNodes_.push_back(node);
   }
@@ -557,6 +578,15 @@ public:
 private:
   void requireActive() const {
     if (!active_()) throw std::logic_error("SaiContext: execution context retired");
+  }
+
+  void chargeWrite(X3DNode *node, const SFNode &owner, const std::string &field, const std::any &value) {
+    nativeMemory().chargeField(node, owner ? owner : ctx_.sceneNodeRef(node), field, NativeMemory::bytesOf(value));
+  }
+  static std::size_t nodeCount(const Scene &scene) {
+    std::size_t count = 0;
+    detail::forEachNode(scene, [&](X3DNode *) { ++count; });
+    return count;
   }
 
   void requireDirectOutput(const char *op) const {
@@ -692,6 +722,7 @@ private:
   std::string version_;
   double frameRate_ = 0.0;
   ResourceLimits limits_;
+  NativeCharge createdNodeCharge_;
   std::size_t sceneSourceBytes_ = 0;
   std::size_t sceneCalls_ = 0;
   bool logTruncated_ = false;

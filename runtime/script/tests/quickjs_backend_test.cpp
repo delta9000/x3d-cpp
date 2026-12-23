@@ -1,4 +1,5 @@
 // QuickJS-specific ECMAScript backend checks.
+#include "PatientEngine.hpp"
 #include "QuickJsBackend.hpp"
 #include "ScriptBackendTestCases.hpp"
 
@@ -10,8 +11,19 @@ using x3d::runtime::QuickJsBackend;
 
 TEST_CASE("quickjs backend: shared script-engine cases") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   runSharedCases(backend, "T18: ");
   runInProcessCases(backend);
+}
+
+TEST_CASE("quickjs backend: the call budget stops built-in functions") {
+  QuickJsBackend backend;
+  runBuiltinBudgetCases(backend);
+}
+
+TEST_CASE("quickjs backend: an MFString of one long string repeated is refused") {
+  QuickJsBackend backend;
+  runLongMFStringCase(backend);
 }
 
 // syntaxError() compiles without running: it reports the error and accepts a
@@ -30,10 +42,10 @@ TEST_CASE("quickjs backend: syntaxError compiles without running") {
 //       and the script keeps working afterwards.
 TEST_CASE("quickjs backend: the call budget stops a script that never returns") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   using Clock = std::chrono::steady_clock;
   const auto budget = std::chrono::milliseconds(200);
-  const auto limit = std::chrono::seconds(5); // generous: sanitizer builds
-  backend.setCallBudget(budget);
+  const auto limit = x3d::test::kPatientCallBudget / 2; // a machine may stall for seconds
 
   struct LoopCase {
     const char *what;
@@ -47,6 +59,24 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
       // Bounded by the engine's own recursion limit, not the budget.
       {"unbounded recursion",
        "function go(v, t) { (function r() { r(); })(); }"},
+      // Work inside one built-in call or operator (ES2015 and later; the
+      // shared backend cases have the ES5 ones).
+      {"indexOf over a huge length", "function go(v, t) { [].indexOf.call({length: 2 ** 53 - 1}, 1); }"},
+      {"typed-array sort", "function go(v, t) { var a = new Uint32Array(3e7);"
+                           " for (var i = 0; i < a.length; i += 7) a[i] = i * 7919; for (;;) a.sort(); }"},
+      {"flat over shared arrays", "function go(v, t) { var a = []; for (var i = 0; i < 12; i++)"
+                                  " a = new Array(100).fill(a); a.flat(Infinity); }"},
+      {"sort of long equal strings", "function go(v, t) { var s = 'a'.repeat(1 << 24);"
+                                     " new Array(1e6).fill(s).sort(); }"},
+      {"BigInt products", "function go(v, t) { var a = (1n << 500000n) - 1n; for (;;) a * a; }"},
+      {"BigInt to text", "function go(v, t) { var a = (1n << 1000000n) - 1n; for (;;) String(a); }"},
+      {"spread of a large array", "function go(v, t) { var a = new Array(1e6).fill(1); for (;;) [...a]; }"},
+      {"a long prototype chain", "function go(v, t) { var o = {};"
+                                 " for (var i = 0; i < 3e5; i++) o = Object.create(o); for (;;) o.none; }"},
+      {"parsing deeply nested arrays", "function go(v, t) {"
+                                       " eval('['.repeat(400) + '1,'.repeat(1e6) + ']'.repeat(400)); }"},
+      {"normalizing a long run of marks", "function go(v, t) {"
+                                          " ('a' + '\\u0301\\u0327'.repeat(300000)).normalize('NFD'); }"},
   };
   for (const LoopCase &c : cases) {
     X3DExecutionContext ctx;
@@ -61,7 +91,9 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
     CHECK_MESSAGE((h != kInvalidScriptHandle), (std::string("T15g: load script (") + c.what + ")"));
     backend.initialize(h);
     const auto start = Clock::now();
+    backend.setCallBudget(budget);
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    backend.setCallBudget(x3d::test::kPatientCallBudget);
     CHECK_MESSAGE((Clock::now() - start < limit), (std::string("T15g: ") + c.what + " is interrupted"));
     backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
     ctx.process();
@@ -75,11 +107,77 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
     X3DExecutionContext ctx;
     Script script;
     SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+    backend.setCallBudget(budget);
     const auto start = Clock::now();
     ScriptHandle h = backend.load(script, "for (;;) {}", sai);
     CHECK_MESSAGE((h == kInvalidScriptHandle && Clock::now() - start < limit), "T15g: a top-level infinite loop fails the load instead of hanging");
   }
-  backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
+}
+
+TEST_CASE("quickjs backend: a long run of combining marks normalizes as a short one does") {
+  QuickJsBackend backend;
+  X3DExecutionContext ctx;
+  Script script;
+  SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+  ctx.authorFields().addAuthorField(
+      script, AuthorFieldDecl{"ok", X3DFieldType::SFBool, AccessType::OutputOnly, {}});
+  // Marks of classes 230, 202 and 220: sorted by class, in order within one.
+  const ScriptHandle h = backend.load(script,
+      "function check(n) { var u = '\\u0301\\u0327\\u0300\\u0323';"
+      " return ('q' + u.repeat(n)).normalize('NFD') =="
+      "   'q' + '\\u0327'.repeat(n) + '\\u0323'.repeat(n) + '\\u0301\\u0300'.repeat(n); }"
+      "function go(v, t) { ok = check(3) && check(16) && check(17) && check(500); }", sai);
+  REQUIRE(h != kInvalidScriptHandle);
+  backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  ctx.process();
+  const auto ok = ctx.authorFields().getValue(script, "ok");
+  CHECK((ok.has_value() && std::any_cast<bool>(ok)));
+  backend.shutdown(h);
+}
+
+TEST_CASE("quickjs backend: a string built by concatenation equals the same text") {
+  QuickJsBackend backend;
+  X3DExecutionContext ctx;
+  Script script;
+  SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+  ctx.authorFields().addAuthorField(
+      script, AuthorFieldDecl{"ok", X3DFieldType::SFBool, AccessType::OutputOnly, {}});
+  // Past 8192 characters QuickJS keeps a concatenation as a tree of its parts.
+  const ScriptHandle h = backend.load(script,
+      "function go(v, t) { var a = 'x'.repeat(6000), b = 'y'.repeat(9000);"
+      " var flat = (a + b + 'z').slice(0, 15000);"
+      " ok = a + b == flat && flat == a + b && !(a + b != flat) && a + b === flat && a + b != flat + 'z'; }", sai);
+  REQUIRE(h != kInvalidScriptHandle);
+  backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  ctx.process();
+  const auto ok = ctx.authorFields().getValue(script, "ok");
+  CHECK((ok.has_value() && std::any_cast<bool>(ok)));
+  backend.shutdown(h);
+}
+
+TEST_CASE("quickjs backend: string searches find what they did before they polled") {
+  QuickJsBackend backend;
+  X3DExecutionContext ctx;
+  Script script;
+  SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+  ctx.authorFields().addAuthorField(
+      script, AuthorFieldDecl{"out", X3DFieldType::SFString, AccessType::OutputOnly, {}});
+  const ScriptHandle h = backend.load(script,
+      "function go(v, t) { var s = 'abcabczz', w = '\\u0101b\\u0101c'; out = ["
+      " s.indexOf('zz'), s.indexOf('c', 3), s.indexOf('q'), s.indexOf(''), s.indexOf('', 99),"
+      " s.indexOf('zz', 7), s.indexOf('abcabczzz'), w.indexOf('\\u0101c'), s.indexOf('\\u0161'),"
+      " s.lastIndexOf('ab'), s.lastIndexOf('ab', 2), s.includes('cz'), s.includes('z', 7), s.includes('zz', 7),"
+      " s.includes(''), s.startsWith('abc'), s.startsWith('bc', 1), s.startsWith('b'), s.endsWith('zz'),"
+      " s.endsWith('z', 7), s.endsWith('c'), ''.includes('a'), s.split('ca').length, s.replaceAll('ab', '-')"
+      "].join(); }", sai);
+  REQUIRE(h != kInvalidScriptHandle);
+  backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  ctx.process();
+  const auto out = ctx.authorFields().getValue(script, "out");
+  REQUIRE(out.has_value());
+  CHECK(std::any_cast<std::string>(out) ==
+        "6,5,-1,0,8,-1,-1,2,-1,3,0,true,true,false,true,true,true,false,true,true,false,false,2,-c-czz");
+  backend.shutdown(h);
 }
 
 // memory limit. A handler that allocates without bound is stopped by
@@ -91,7 +189,7 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
 TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
   QuickJsBackend backend;
   using Clock = std::chrono::steady_clock;
-  const auto budget = std::chrono::seconds(60);
+  const auto budget = x3d::test::kPatientCallBudget;
   backend.setCallBudget(budget);
   backend.setMemoryLimit(std::size_t{16} << 20);
 
@@ -118,7 +216,6 @@ TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
   CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), "T15h: script still works after hitting the memory limit");
   backend.shutdown(h);
   ctx.authorFields().erase(script);
-  backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
   backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
 }
 
@@ -127,6 +224,7 @@ TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
 //       allocating: each script has its own runtime and its own cap.
 TEST_CASE("quickjs backend: one script at its memory cap leaves others their budget") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   backend.setMemoryLimit(std::size_t{16} << 20);
   X3DExecutionContext ctx;
   Script hogScript, otherScript;
@@ -162,6 +260,7 @@ TEST_CASE("quickjs backend: one script at its memory cap leaves others their bud
 // QuickJS supports ES2015 Date subclassing; Duktape supports ES5.
 TEST_CASE("quickjs backend: ES2015 Date subclassing") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   Fixture fix;
   fix.ctx.tick(12.5);
   fix.ctx.authorFields().addAuthorField(
@@ -233,6 +332,7 @@ TEST_CASE("quickjs backend: tuple values have their own components and prototype
 TEST_CASE("quickjs backend: MFVec3f preserves vector and array property semantics") {
   Fixture fix;
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   fix.ctx.authorFields().addAuthorField(
       fix.script, AuthorFieldDecl{"ok", X3DFieldType::SFBool,
                                   AccessType::OutputOnly, {}});

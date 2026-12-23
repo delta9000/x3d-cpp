@@ -103,6 +103,11 @@ Script source comes from the document, so this is the same exposure as above.
   until the deadline is disarmed, so a `try`/`catch` loop cannot outlast it.
 - QuickJS uses `JS_SetInterruptHandler` on the script's runtime, which raises
   an uncatchable "interrupted" error.
+- Both engines poll that check from bytecode, so one built-in call over an
+  array-like that claims a huge `length`, or a loop of slow built-ins on long
+  strings, ran for minutes or without end. The vendored sources now poll inside
+  the built-in loops and charge long string, BigInt and enumeration work to the
+  poll counter (amended 2026-12-23).
 - An interrupted call is a script error: it is logged, and the script stays
   loaded. A load whose top level times out fails. T15g covers a plain infinite
   loop, a catch-and-continue loop, unbounded recursion (stopped by each
@@ -124,6 +129,10 @@ Script source comes from the document, so this is the same exposure as above.
     allocator and QuickJS's allocator functions (`JS_NewRuntime2`) charge
     every block to the engine's account as well as to the script's.
     - Either way the out-of-memory error is contained like any script error.
+    - What a script writes to a field, and the nodes it creates, live outside
+    both heaps. `NativeMemory` counts them for the whole scene, 512 MiB by
+    default, and refuses the write or creation that passes it (amended
+    2026-12-23).
     T15h stops an allocate-forever handler at a 16 MiB cap (peak process RSS
     28 MB) well inside a 10 s budget, and the script keeps working.
 
