@@ -52,6 +52,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `x3d_doc_load_file` with `extensions` set reads gzip-compressed files.
 - `JoltOptions::maxBodiesPerWorld` below 4 no longer gives Jolt a contact cache
   smaller than it accepts.
+- A pick between the removal of a Shape held by a field other than `children`
+  (`CADFace.shape`, `HAnimHumanoid.skin`) and the next tick read freed memory. So
+  did a world transform asked for a shared node after its first ancestor was
+  destroyed.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a

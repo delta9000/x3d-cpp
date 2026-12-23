@@ -41,7 +41,9 @@ Mat4 TransformSystem::worldTransform(const X3DNode *n) const {
 
 Mat4 TransformSystem::worldTransformAny(const X3DNode *n, const DirtyTracker *dirty) const {
   if (!n) return Mat4::identity();
-  const auto local = [&](const X3DNode *a) {
+  const auto local = [&](const X3DNode *a, const Placement &placement) {
+    // Until the next propagate() a frame in the index can be gone already.
+    if (placement.lifetime.expired()) return placement.local;
     if (dirty && !(dirty->flags(a) & (DirtyLocalTransform | DirtyField)) &&
         !hasNodeKind(a, kKindGeoLocation | kKindGeoTransform))
       if (const Mat4 *cached = cachedLocal(a)) return *cached;
@@ -50,10 +52,13 @@ Mat4 TransformSystem::worldTransformAny(const X3DNode *n, const DirtyTracker *di
   // Only non-Transform nodes have a nearestTransform_ entry. Every
   // indexed Transform has a world_ entry, including roots with no parent.
   if (auto it = nearestTransform_.find(n); it != nearestTransform_.end()) n = it->second;
-  auto parent = world_.find(n);
-  if (parent == world_.end()) return Mat4::identity();
-  Mat4 m = local(n);
-  for (const X3DNode *a = parent->second.parent; a; a = parentOf(a)) m = local(a) * m;
+  auto placed = world_.find(n);
+  if (placed == world_.end()) return Mat4::identity();
+  Mat4 m = local(n, placed->second);
+  while (const X3DNode *a = placed->second.parent) {
+    if ((placed = world_.find(a)) == world_.end()) break;
+    m = local(a, placed->second) * m;
+  }
   return m;
 }
 
