@@ -316,6 +316,8 @@ T interpolateValue(const MFFloat &key, const std::vector<T> &keyValue,
   KeySpan s = locateKeySpan(key, fraction);
   if (s.clamped || s.hi >= keyValue.size())
     return keyValue[std::min(s.lo, keyValue.size() - 1)];
+  // §19.2.2: exactly keyValue[i] at key[i]; a + (b - a) * 1 can round away from b.
+  if (s.t >= 1.0f) return keyValue[s.hi];
   return lerp(keyValue[s.lo], keyValue[s.hi], s.t);
 }
 
@@ -333,8 +335,8 @@ std::vector<T> interpolateMulti(const MFFloat &key,
   KeySpan s = locateKeySpan(key, fraction);
   std::vector<T> out;
   out.reserve(numPoints);
-  if (s.clamped) {
-    std::size_t base = s.lo * numPoints;
+  if (s.clamped || s.t >= 1.0f) {
+    std::size_t base = (s.clamped ? s.lo : s.hi) * numPoints;
     for (std::size_t p = 0; p < numPoints; ++p) out.push_back(keyValue[base + p]);
     return out;
   }
