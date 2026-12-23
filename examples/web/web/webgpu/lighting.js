@@ -100,6 +100,7 @@ export const lightingMethods = {
   },
 
   // §42 projectors, the images they project (one atlas) and the items each reaches.
+  // No delta flag covers projectors, so every sync reads them.
   _readProjectors() {
     const br = this.browser, b = br.b, M = br.M;
     const gen = (this.projectorGen = (this.projectorGen || 0) + 1);
@@ -109,6 +110,7 @@ export const lightingMethods = {
       try {
         const cnt = a.out(); br._check(b.fn.x3d_projectors_count(pp, cnt));
         const n = Math.min(MAX_PROJECTORS, b.u32(cnt)), list = [];
+        if (!n && !this.projectors.length) return null;
         for (let i = 0; i < n; i++) {
           const P = br._read('x3d_projector_data', b.fn.x3d_projectors_at, pp, i);
           let img = null;
@@ -131,6 +133,7 @@ export const lightingMethods = {
         return { list, masks };
       } finally { b.fn.x3d_projectors_free(pp); }
     });
+    if (!read) return;
     this.projectors = read.list;
     for (const [id, mask] of read.masks) this.items.get(id).projectorMask = mask;
     this._whenImages(this.projectors.map(P => P.img), imgs => {

@@ -429,7 +429,7 @@ export class X3DWebGPUView {
     });
     this._readCaptures();
     this._readEnvironmentLights();
-    if (d.lights || full || touched.size) this._readProjectors();
+    this._readProjectors();
     if (d.background || d.fog || full) {
       this.localFogs = br.b.scoped(a => {
         const n = a.out(); br._check(br.b.fn.x3d_session_local_fog_count(br.session, n));

@@ -253,6 +253,19 @@ test('an item leaving the frustum leaves the others\' uniforms alone', async () 
   } finally { s.close(); }
 });
 
+test('a TextureProjector edit alone reaches the view', async () => {
+  const s = await open(scene(`<TextureProjector DEF='P' location='0 0 6' direction='0 0 -1'>${PIXELS}</TextureProjector>` + textured(0)));
+  try {
+    s.browser.node('P').set('location', [1, 0, 6]);
+    s.tick(1);
+    assert.deepEqual(Array.from(s.view.projectors[0].location), [1, 0, 6]);
+    s.browser.node('P').set('on', false);
+    s.tick(2);
+    assert.equal(s.view.projectors.length, 0);
+    assert.ok([...s.view.items.values()].every(it => !it.projectorMask));
+  } finally { s.close(); }
+});
+
 test('a view that drew a dashed line after another item can be destroyed', async () => {
   const s = await open(scene(textured(0) + `<Shape><Appearance><UnlitMaterial/><LineProperties linetype='2'/></Appearance>
     <IndexedLineSet coordIndex='0 1 -1'><Coordinate point='0 0 0 1 0 0'/></IndexedLineSet></Shape>`));
