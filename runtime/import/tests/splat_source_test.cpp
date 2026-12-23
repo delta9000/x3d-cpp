@@ -37,7 +37,7 @@ Bytes read(const fs::path &path) {
   REQUIRE(in);
   return {std::istreambuf_iterator<char>(in), {}};
 }
-Bytes bytesOf(const std::string &s) { return {s.begin(), s.end()}; }
+Bytes rawBytes(const std::string &s) { return {s.begin(), s.end()}; }
 std::string le(std::uint32_t v) {
   std::string s;
   for (int i = 0; i < 4; ++i) s += static_cast<char>(v >> 8 * i & 255);
@@ -191,7 +191,7 @@ TEST_CASE("splats: a compressed .ply uses the bounds of each splat's chunk") {
   for (const float x : {1.0f, 5.0f})
     for (int axis = 0; axis < 6; ++axis) ply += le(x) + le(x + 1);
   for (int i = 0; i < 257; ++i) ply += le(0u) + le(0x1FF7FDFFu) + le(0xFFFFFFFFu) + le(0xFF000080u);
-  const auto scene = imp::SplatSource::loadMemory(bytesOf(ply), "two.ply");
+  const auto scene = imp::SplatSource::loadMemory(rawBytes(ply), "two.ply");
   const auto &m = scene.meshes.at(0);
   REQUIRE(m.positions.size() == 257);
   CHECK(m.positions[255].x == 1);
@@ -230,7 +230,7 @@ std::string errorOf(const Bytes &b, const char *name) {
 TEST_CASE("splats: flat splats, values that are not finite and damaged .ply files") {
   const float nan = std::numeric_limits<float>::quiet_NaN();
   const auto scene = imp::SplatSource::loadMemory(
-      bytesOf(plyHeader("binary_little_endian", "3") + plyRow(1) + plyRow(nan) + plyRow(4)), "flat.ply");
+      rawBytes(plyHeader("binary_little_endian", "3") + plyRow(1) + plyRow(nan) + plyRow(4)), "flat.ply");
   const auto &m = scene.meshes.at(0);
   REQUIRE(m.positions.size() == 2);
   CHECK(m.positions[1].x == 4);
@@ -244,7 +244,7 @@ TEST_CASE("splats: flat splats, values that are not finite and damaged .ply file
   const std::string row = plyRow(1);
   const auto fails = [&](const std::string &file, const char *why) {
     CAPTURE(file.substr(0, 80));
-    CHECK(errorOf(bytesOf(file), "bad.ply").find(why) != std::string::npos);
+    CHECK(errorOf(rawBytes(file), "bad.ply").find(why) != std::string::npos);
   };
   fails(plyHeader("ascii", "1") + "1 2 3", "ascii");
   fails(plyHeader("binary_big_endian", "1") + row, "binary_big_endian");
@@ -282,7 +282,7 @@ TEST_CASE("splats: a file is a splat capture or a mesh by its content") {
   CHECK(registry.select("missing.SPZ")->name == "splats");
 
   // The start of a long file is enough.
-  CHECK(imp::isSplatBytes(bytesOf(plyHeader("binary_little_endian", "6000000"))));
+  CHECK(imp::isSplatBytes(rawBytes(plyHeader("binary_little_endian", "6000000"))));
 
   const fs::path mesh = fs::temp_directory_path() / "x3d_splat_source_test_mesh.ply";
   std::ofstream(mesh, std::ios::binary) << "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\n"
@@ -341,7 +341,7 @@ TEST_CASE("splats: importFile, importSplats and Inline build GaussianSplats") {
     if (url == "https://example.org/a.spz") return ex::AssetResult::makeReady(read(spz));
     if (url == "https://example.org/b.ply?v=2") return ex::AssetResult::makeReady(read(kDir / "degree3.ply"));
     if (url == "https://example.org/x3d.ply")
-      return ex::AssetResult::makeReady(bytesOf("<X3D version='4.0' profile='Full'><Scene><Group/></Scene></X3D>"));
+      return ex::AssetResult::makeReady(rawBytes("<X3D version='4.0' profile='Full'><Scene><Group/></Scene></X3D>"));
     if (url == "https://example.org/slow.spz") return ex::AssetResult::makePending();
     return ex::AssetResult::makeFailed();
   });
@@ -373,7 +373,7 @@ std::string spzGltf(const Bytes &payload, const std::string &extension, const st
   return s;
 }
 imp::ImportResult importSpzGltf(const std::string &json, const Bytes &payload) {
-  return imp::importGltf(bytesOf(json), "t.gltf", "https://example.org/", [&](const std::string &, ex::AssetKind) {
+  return imp::importGltf(rawBytes(json), "t.gltf", "https://example.org/", [&](const std::string &, ex::AssetKind) {
     return ex::AssetResult::makeReady(payload);
   });
 }
