@@ -21,14 +21,18 @@ namespace x3d::runtime {
 class TriangleSegmentIndex {
 public:
   struct Hit {
-    float t;        ///< Fraction of the segment, in (1e-5, 1].
+    float t;        ///< Fraction of the segment, in (the query's `after`, 1].
     SFVec3f normal; ///< Unit normal by the triangle's winding.
   };
 
   explicit TriangleSegmentIndex(const extract::MeshData &mesh);
 
-  /** @brief The nearest hit past the segment's start; the earlier triangle wins a tie. */
-  std::optional<Hit> firstHit(const SFVec3f &p0, const SFVec3f &p1) const;
+  /**
+   * @brief The nearest hit past the fraction `after` of the segment; the
+   *        earlier triangle wins a tie. The default ignores the surface a
+   *        segment starts on.
+   */
+  std::optional<Hit> firstHit(const SFVec3f &p0, const SFVec3f &p1, float after = 1e-5f) const;
 
 private:
   struct Triangle {

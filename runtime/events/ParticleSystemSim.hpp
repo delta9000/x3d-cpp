@@ -43,6 +43,7 @@ class X3DParticleEmitterNode;
 
 namespace x3d::runtime {
 
+struct FieldAddress;
 namespace geo { class GeoProjection; }
 
 /// The most live particles one ParticleSystem holds, whatever its maxParticles.
@@ -108,6 +109,7 @@ private:
     double last = std::numeric_limits<double>::quiet_NaN();
     double carry = 0.0;
     bool exploded = false;
+    std::weak_ptr<const X3DNode> emitter; // the one `exploded` is about
     extract::ParticleFrame frame;
     mutable std::shared_ptr<const extract::MeshData> pickMesh;
     mutable std::optional<Aabb> box;
@@ -126,7 +128,8 @@ private:
     const TriangleSegmentIndex &triangles;
     SFVec3f interior{0, 0, 0};
 
-    bool inside(const SFVec3f &p) const;
+    // Whether p is at least `margin` inside a Box; false for other geometry.
+    bool inside(const SFVec3f &p, float margin) const;
   };
 
   struct ParticleMesh {
@@ -184,13 +187,19 @@ private:
     float turbulence = 0.0f;
   };
 
-  // Reflect a particle's step off a surface: the same angle to the normal,
-  // the remaining travel continuing from the impact (§40.4.1).
-  static void bounce(const Boundary &boundary, Particle &p, SFVec3f start);
+  // Reflect a particle's step off the surfaces it meets, nearest first: the same
+  // angle to the normal, the remaining travel continuing from the impact (§40.4.1).
+  static void bounce(const std::vector<Boundary> &bounds, Particle &p, SFVec3f start);
 
   void integrate(const x3d::nodes::ParticleSystem &ps, State &s, float h,
                  const std::vector<Wind> &winds,
                  const std::vector<Boundary> &bounds) const;
+
+  void emit(const x3d::nodes::ParticleSystem &ps, const x3d::nodes::X3DParticleEmitterNode &emitter,
+            State &s, double dt, double window, std::size_t maxParticles) const;
+
+  void onWrite(const FieldAddress &a);
+  static void restart(State &s);
 
   void advance(x3d::nodes::ParticleSystem &ps, State &s, double now, X3DExecutionContext &ctx);
 

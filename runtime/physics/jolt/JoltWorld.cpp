@@ -78,6 +78,8 @@ bool ObjectLayerPairFilterImpl::ShouldCollide(ObjectLayer inObject1,
 SpringSettings odeSpring(float erp, float cfm, float h) {
   SpringSettings s; // frequency 0: hard
   if (!(cfm > 0.0f) || !(h > 0.0f) || !std::isfinite(cfm)) return s;
+  // Outside these bounds Jolt's softness, the inverse of the spring, leaves float range.
+  cfm = std::clamp(cfm, 1e-12f, 1e9f);
   erp = std::clamp(erp, 1e-6f, 1.0f);
   s.mMode = ESpringMode::StiffnessAndDamping;
   s.mStiffness = erp / (h * cfm);
@@ -155,6 +157,7 @@ static void clearWorld(JoltWorld &world) {
   world.constraintDescs.clear();
   world.stops.clear();
   world.hookes.clear();
+  world.freeConstraints.clear();
   BodyInterface &bi = world.physics->GetBodyInterface();
   for (BodyID id : world.bodies) {
     if (!id.IsInvalid()) {
@@ -190,16 +193,13 @@ WorldHandle JoltBackend::createWorld(const SFVec3f &gravity) {
                       cMaxContactConstraints, impl_->broadPhaseLayerInterface,
                       impl_->objectVsBroadPhaseLayerFilter,
                       impl_->objectVsObjectLayerFilter);
-  world.physics->SetGravity(Vec3(gravity.x, gravity.y, gravity.z));
+  world.physics->SetGravity(boundedLength(gravity, kMaxAcceleration));
 
   world.contacts = std::make_unique<ContactCollector>();
   world.physics->SetContactListener(world.contacts.get());
 
   WorldHandle h = impl_->nextWorld++;
-  auto [it, ok] = impl_->worlds.emplace(h, std::move(world));
-  // The collector resolves BodyID -> handle via the world's bodies vector;
-  // bind it after the world and its bodies vector have stable addresses in the map.
-  it->second.contacts->bodies = &it->second.bodies;
+  impl_->worlds.emplace(h, std::move(world));
   return h;
 }
 
@@ -213,7 +213,7 @@ void JoltBackend::destroyWorld(WorldHandle world) {
 void JoltBackend::setGravity(WorldHandle world, const SFVec3f &gravity) {
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end() || !it->second.physics) return;
-  it->second.physics->SetGravity(Vec3(gravity.x, gravity.y, gravity.z));
+  it->second.physics->SetGravity(boundedLength(gravity, kMaxAcceleration));
 }
 
 void JoltBackend::setSolverSettings(WorldHandle world,
@@ -230,7 +230,8 @@ void JoltBackend::setSolverSettings(WorldHandle world,
   if (settings.velocityIterations > 0) {
     // §37 iterations -> Jolt's velocity-solver iteration count. Jolt's default
     // (10) equals the §37 default, so the spec default is a no-op.
-    js.mNumVelocitySteps = static_cast<uint>(settings.velocityIterations);
+    js.mNumVelocitySteps =
+        static_cast<uint>(std::min(settings.velocityIterations, kMaxSolverIterations));
   }
   if (settings.errorCorrection >= 0.0f) {
     // §37 errorCorrection [0,1] -> Jolt's Baumgarte stabilization factor, the
@@ -241,15 +242,17 @@ void JoltBackend::setSolverSettings(WorldHandle world,
     // §37 contactSurfaceThickness (allowed interpenetration, m) -> Jolt's
     // penetration slop (how far bodies may sink into each other, m). The
     // closest equivalent: both are the post-contact allowed overlap.
-    js.mPenetrationSlop = settings.contactSurfaceThickness;
+    js.mPenetrationSlop = bounded(settings.contactSurfaceThickness, kMaxDistance);
   }
   if (settings.maxCorrectionSpeed >= 0.0f) {
     // §37 maxCorrectionSpeed (>=0) -> Jolt's max penetration distance corrected
     // per position iteration (the closest real setting capping how aggressively
     // position error is resolved). Jolt's value is a per-iteration
     // distance (m); §37's is a speed (m/s) — Jolt has no speed-based cap.
-    js.mMaxPenetrationDistance = settings.maxCorrectionSpeed;
+    js.mMaxPenetrationDistance = bounded(settings.maxCorrectionSpeed, kMaxDistance);
   }
+  if (settings.minBounceSpeed >= 0.0f)
+    js.mMinVelocityForRestitution = bounded(settings.minBounceSpeed, kMaxLinearSpeed);
   if (settings.preferAccuracy) {
     // §37 preferAccuracy: twice the solver iterations, velocity and position.
     js.mNumVelocitySteps *= 2;

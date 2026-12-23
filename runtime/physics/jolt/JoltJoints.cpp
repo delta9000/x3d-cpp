@@ -32,15 +32,28 @@ namespace {
 using Axis = SixDOFConstraintSettings::EAxis;
 
 constexpr float kFreeAngle = 3.14159f; // |limit| at or past pi leaves an angle free
+constexpr float kMaxLever = 1.0e5f;       // m, from a joint's first body to its anchor
 
-Vec3 toVec3(const SFVec3f &v) { return Vec3(v.x, v.y, v.z); }
+// `d` with every number finite and small enough to solve in single precision.
+ConstraintDesc boundedDesc(ConstraintDesc d) {
+  for (SFVec3f *v : {&d.anchor, &d.axis, &d.axis2})
+    for (float *c : {&v->x, &v->y, &v->z}) *c = bounded(*c, kMaxDistance);
+  for (float *v : {&d.minLimit, &d.maxLimit}) *v = bounded(*v, kMaxDistance);
+  for (float *v : {&d.motor1Velocity, &d.motor2Velocity}) *v = bounded(*v, kMaxAngularSpeed);
+  for (float *v : {&d.motor1MaxTorque, &d.motor2MaxTorque, &d.suspensionForce})
+    *v = bounded(*v, 1.0e12f);
+  for (float *v : {&d.stopConstantForceMix, &d.constantForceMix, &d.stopBounce,
+                   &d.stopErrorCorrection, &d.suspensionErrorCorrection, &d.errorCorrection})
+    *v = bounded(*v, 1.0e9f);
+  return d;
+}
 
 Vec3 unitOr(const SFVec3f &v, Vec3 fallback) {
-  const Vec3 a = toVec3(v);
+  const Vec3 a(v.x, v.y, v.z);
   return a.LengthSq() < 1e-12f ? fallback : a.Normalized();
 }
 
-bool isZero(const SFVec3f &v) { return v.x * v.x + v.y * v.y + v.z * v.z < 1e-12f; }
+bool isZero(const SFVec3f &v) { return Vec3(v.x, v.y, v.z).LengthSq() < 1e-12f; }
 
 // The constraint frame of a joint: X and Y in world space (Z = X x Y).
 // Hinge and Slider: X is the axis. Universal: X is axis1 x axis2 (locked),
@@ -374,7 +387,11 @@ void applyStop(BodyInterface &bi, SixDOFConstraint &c, const jolt::HookeConstrai
 Ref<Constraint> createConstraint(Body &bodyA, Body &b2, const ConstraintDesc &desc, float h) {
   SixDOFConstraintSettings ss;
   ss.mSpace = EConstraintSpace::WorldSpace;
-  ss.mPosition1 = ss.mPosition2 = RVec3(desc.anchor.x, desc.anchor.y, desc.anchor.z);
+  Vec3 anchor(desc.anchor.x, desc.anchor.y, desc.anchor.z);
+  const Vec3 com(bodyA.GetCenterOfMassPosition());
+  if (const float lever = (anchor - com).Length(); lever > kMaxLever)
+    anchor = com + (anchor - com) * (kMaxLever / lever);
+  ss.mPosition1 = ss.mPosition2 = RVec3(anchor);
   const SixDofFrame f = sixDofFrame(desc);
   ss.mAxisX1 = ss.mAxisX2 = f.x;
   ss.mAxisY1 = ss.mAxisY2 = f.y;
@@ -437,7 +454,8 @@ void jolt::applyJointStops(JoltWorld &w, float h) {
 }
 
 ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
-                                            const ConstraintDesc &desc) {
+                                            const ConstraintDesc &authored) {
+  const ConstraintDesc desc = boundedDesc(authored);
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end()) return kInvalidConstraintHandle;
   JoltWorld &w = it->second;
@@ -451,6 +469,15 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
   if (c == nullptr) return kInvalidConstraintHandle;
   Ref<jolt::HookeConstraint> hooke = createHooke(*bodyA, b2, desc, w.springStep);
   addJoint(w, *c, hooke.GetPtr());
+  if (!w.freeConstraints.empty()) {
+    const std::size_t i = w.freeConstraints.back();
+    w.freeConstraints.pop_back();
+    w.constraints[i] = c;
+    w.constraintDescs[i] = desc;
+    w.stops[i] = jointStop(desc);
+    w.hookes[i] = hooke;
+    return static_cast<ConstraintHandle>(i + 1);
+  }
   w.constraints.push_back(c);  // keep the Ref alive for the world's lifetime
   w.constraintDescs.push_back(desc);
   w.stops.push_back(jointStop(desc));
@@ -459,7 +486,8 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
 }
 
 bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
-                                   const ConstraintDesc &desc) {
+                                   const ConstraintDesc &authored) {
+  const ConstraintDesc desc = boundedDesc(authored);
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end()) return false;
   JoltWorld &w = it->second;
@@ -490,8 +518,29 @@ bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
   return true;
 }
 
+void JoltBackend::removeConstraint(WorldHandle world, ConstraintHandle handle) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (handle == kInvalidConstraintHandle || handle > w.constraints.size()) return;
+  const std::size_t i = static_cast<std::size_t>(handle) - 1;
+  if (Constraint *c = w.constraints[i].GetPtr()) {
+    BodyInterface &bi = w.physics->GetBodyInterface();
+    for (Body *b : {static_cast<TwoBodyConstraint *>(c)->GetBody1(),
+                    static_cast<TwoBodyConstraint *>(c)->GetBody2()})
+      if (b != &Body::sFixedToWorld && !b->IsStatic() && bi.IsAdded(b->GetID()))
+        bi.ActivateBody(b->GetID());
+    w.physics->RemoveConstraint(c);
+  }
+  if (w.hookes[i] != nullptr) w.physics->RemoveConstraint(w.hookes[i].GetPtr());
+  w.constraints[i] = nullptr;
+  w.hookes[i] = nullptr;
+  w.freeConstraints.push_back(i);
+}
+
 bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
-                                    const ConstraintDesc &desc) {
+                                    const ConstraintDesc &authored) {
+  const ConstraintDesc desc = boundedDesc(authored);
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end()) return false;
   JoltWorld &w = it->second;

@@ -2,7 +2,7 @@
 title: Particle systems
 summary: How X3D §40 ParticleSystem nodes are simulated each tick and how renderers read the live particles.
 tags: [subsystem, events, extract, particle-systems]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - extract.md
   - event-cascade.md
@@ -51,7 +51,7 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 
 | ParticleSystem field | Behaviour |
 |---|---|
-| `enabled` | FALSE removes every particle; TRUE again restarts the system (ExplosionEmitter fires again) |
+| `enabled` | FALSE removes every particle; TRUE again restarts the system (ExplosionEmitter fires again), also when both are written between two ticks |
 | `isActive` | TRUE while enabled with an emitter. A one-shot explosion becomes inactive when its last particle expires unless creation is suspended. |
 | `createParticles` | FALSE stops births; live particles keep ageing and moving |
 | `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20 |
@@ -65,7 +65,8 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 
 Emitters other than ExplosionEmitter emit `maxParticles / particleLifetime`
 particles per second, with the fraction carried to the next step. Births are
-spread over the step. Each particle starts at the sampled emitter position
+spread over the step, and a particle that dies within the step makes room for
+the next. Each particle starts at the sampled emitter position
 and integrates physics from its birth time to the frame time. An emitter
 whose `on` is FALSE emits nothing.
 
@@ -73,7 +74,7 @@ whose `on` is FALSE emits nothing.
 |---|---|
 | PointEmitter | `position`; `direction`, or a uniformly random direction when it is zero |
 | ConeEmitter | `position`; uniform over the solid angle within `angle` of `direction` |
-| ExplosionEmitter | `position`, uniformly random directions; `maxParticles` at once, once until the system restarts |
+| ExplosionEmitter | `position`, uniformly random directions; `maxParticles` at once, once until the system restarts or gets another emitter |
 | PolylineEmitter | A uniformly random point on the polyline of `coord` and `coordIndex` (the points in order without an index; the origin without coordinates); `direction`, random when zero |
 | SurfaceEmitter | An area-weighted random point on `surface`, moving along the interpolated normal; a surface that is not `solid` emits from a random side |
 | VolumeEmitter | A random point on the closed mesh of `coord` and `coordIndex`; `direction` (random when zero), reflected to point inward when `internal` is TRUE and outward when FALSE |
@@ -90,16 +91,26 @@ Every emitter's `speed`, `mass` and `surfaceArea` are scaled per particle by
 Massless particles (`mass` 0) feel neither force nor wind. VolumeEmitter keeps
 `internal` particles inside its volume by the same reflection.
 
+Reflection takes the nearest surface of all the boundaries first and goes on
+with the rest of the step, up to eight times in one sub-step; a particle that
+has bounced eight times waits at the last surface for the next sub-step. A
+particle reflects from slightly before a surface (1e-5 m, or more far from the
+origin and for a long step), so rounding never puts it on the other side.
+
 For a Box boundary, the simulation skips triangle tests when both endpoints
-of a step lie inside the box by a small margin. The margin accounts for
-rounding near a face. Very large boxes, where the intersection calculation
-could overflow, and all other boundary geometries always use the triangle
-mesh.
+of a step lie inside the box by that margin. Very large boxes, where the
+intersection calculation could overflow, and all other boundary geometries
+always use the triangle mesh.
 
 A particle's step is tested only against the boundary triangles whose bounds
-it meets (`TriangleSegmentIndex`, built once per boundary mesh), so a detailed
-volume costs about as much per particle as a simple one. Of two triangles hit
-at the same point, the earlier in the mesh decides the reflection.
+it meets (`TriangleSegmentIndex`, built once per boundary mesh and again when
+its geometry is edited), so a detailed volume costs about as much per particle
+as a simple one. Of two triangles hit at the same point, the earlier in the
+mesh decides the reflection.
+
+After a pause longer than any particle lives, only the last lifetime is
+simulated: nothing older could still be alive. A particle whose position or
+velocity leaves float range is removed.
 
 | Choice §40 leaves open | Behaviour |
 |---|---|
@@ -166,7 +177,7 @@ whole texture.
 
 ## How it is tested
 
-- `ctest -R x3d_extract_tests` (`particles_test.cpp`): emission rate and `isActive`, `enabled` and `createParticles`, the cap, ExplosionEmitter, every emitter's placement and direction, force, massless particles and wind, BoundedPhysicsModel and VolumeEmitter containment, the triangle index against a test of every triangle, both ramps, every `geometryType` expansion, extraction, pointer picking, pick sensors, viewer collision and bounds.
+- `ctest -R x3d_extract_tests` (`particles_test.cpp`): emission rate and `isActive`, `enabled` and `createParticles`, the cap, ExplosionEmitter, every emitter's placement and direction, force, massless particles and wind, BoundedPhysicsModel and VolumeEmitter containment, fast particles and long runs against boundaries near and far from the origin, two boundaries meeting in a corner, coarse frame steps, run-time boundary and `enabled` writes, out-of-range values, the triangle index against a test of every triangle, both ramps, every `geometryType` expansion, extraction, pointer picking, pick sensors, viewer collision and bounds.
 - `examples/cpu_raster/tests/particle_render_test.cpp` and `examples/poc_renderer/tests/particle_gl_test.py` (the example renderers' ctest suites): QUAD particles in the material colour, SPRITE particles facing a side camera where QUAD particles are edge-on, the colour ramp without a Material, and in CPU a Material overriding the ramp and a disabled system.
 
 ## Related specs and ADRs

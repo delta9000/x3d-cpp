@@ -8,7 +8,10 @@
 #include "CoreTypes.hpp"
 
 #include <cstddef>
+#include <memory>
+#include <optional>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::nodes {
@@ -54,9 +57,12 @@ struct BodyShape {
 /// centre. The step moves each such collidable to its world placement
 /// (§37.3.1), so a shape built later takes the offset from here.
 struct PlacedCollidable {
-  nodes::X3DNBodyCollidableNode *node = nullptr;
+  std::shared_ptr<nodes::X3DNBodyCollidableNode> node;
   SFVec3f translation{0, 0, 0};
   SFRotation rotation{0, 0, 1, 0};
+  /// The world placement the step last wrote to the node, once it has. A node
+  /// that still holds it has no offset of its own to read.
+  std::optional<std::pair<SFVec3f, SFRotation>> written;
 };
 
 /// How a RigidBodyCollection's collider CollisionCollection shapes the
@@ -105,6 +111,13 @@ bool buildBodyShape(const nodes::RigidBody &body, const geo::GeoProjection &proj
  */
 ColliderFilter colliderFilter(const nodes::RigidBodyCollection &collection,
                               std::vector<const nodes::X3DNode *> *spaces = nullptr);
+
+/**
+ * @brief Every node the shape of `body` is built from: its collidables, their
+ *        Shapes, and each geometry with the nodes below it that place its
+ *        surface. Colours, normals and texture coordinates are left out.
+ */
+std::vector<const nodes::X3DNode *> shapeSources(const nodes::RigidBody &body);
 
 /// §37.4.10 massDensityModel as a shape: a Box, Sphere or Cylinder; anything
 /// else is a unit sphere.

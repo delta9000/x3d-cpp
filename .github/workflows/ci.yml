@@ -401,7 +401,7 @@ jobs:
       - name: Build physics tests and scene runner
         run: >-
           cmake --build build-phys -j4 --target x3d_physics_jolt_test x3d_physics_system_test
-          x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cli
+          x3d_physics_joint_engine_test x3d_physics_session_test x3d_physics_edit_test x3d_scene_run x3d_cli
       - name: Trim ccache
         run: ccache --evict-older-than 3600s
       - name: Save ccache
@@ -411,7 +411,7 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-physics-${{ github.sha }}
       - name: Physics tests
-        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_cli_test$'
+        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session|edit)$|x3d_cli_test$'
       - name: Scene suite with physics
         run: uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
       - name: Scene relations with physics
