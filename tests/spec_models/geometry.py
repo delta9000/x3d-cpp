@@ -147,8 +147,9 @@ class MeshModel:
 
     node = ""
     rules: dict[str, Rule] = {}
-    # The node's fields the model decides; "Type.field" names a property node's.
     covers: tuple[str, ...] = ()
+    # Fields of other nodes in the scene whose effect on the mesh the model decides.
+    also_covers: dict[str, tuple[str, ...]] = {}
     # True for a further model of a node, about cases its first model leaves out.
     further = False
     # Observed positions within this distance of a predicted one are taken as

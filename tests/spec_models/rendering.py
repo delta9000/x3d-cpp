@@ -9,7 +9,6 @@ which 11.3.2 refers.
 
 from __future__ import annotations
 
-import math
 import random
 
 from . import x3dmath as xm
@@ -103,7 +102,6 @@ def default_texcoords(points: list[tuple]) -> dict[tuple, tuple] | None:
 class TriangleModel(MeshModel):
     """A composed triangle geometry: subclasses say how the fields form triangles."""
 
-    indexed = False
     covers = ("coord", "color", "normal", "texCoord", "ccw", "solid", "normalPerVertex",
               "colorPerVertex")
 
@@ -298,7 +296,6 @@ class TriangleSet(TriangleModel):
 class IndexedTriangleSet(TriangleModel):
     node = "IndexedTriangleSet"
     rules = triangle_rules("11.4.8")
-    indexed = True
     covers = TriangleModel.covers + ("index",)
 
     def draw_topology(self, rng):
@@ -393,7 +390,6 @@ class TriangleStripSet(CountedModel):
 class IndexedGroupModel(TriangleModel):
     """IndexedTriangleFanSet and IndexedTriangleStripSet: -1 ends a fan or strip."""
 
-    indexed = True
     covers = TriangleModel.covers + ("index",)
 
     def draw_topology(self, rng):
@@ -490,7 +486,7 @@ class PointsAndLines(MeshModel):
     texture = False
     topology = "LINES"
 
-    def configure_attributes(self, rng: random.Random, n: int, per_line: int | None) -> None:
+    def configure_attributes(self, rng: random.Random, n: int) -> None:
         pick = rng.random()
         self.color_kind = "none" if pick < 0.35 else ("Color" if pick < 0.7 else "ColorRGBA")
         count = n if rng.random() < 0.94 else max(0, n - 1)
@@ -599,7 +595,7 @@ class IndexedLineSet(PointsAndLines):
         if rng.random() < 0.03:
             self.coord_index[0] = n
         self.cpv = rng.random() < 0.6
-        self.configure_attributes(rng, n, None)
+        self.configure_attributes(rng, n)
         self.color_index = []
         polylines = len(self.polylines())
         if rng.random() < 0.5:
@@ -691,7 +687,7 @@ class LineSet(PointsAndLines):
         if rng.random() < 0.04:
             n -= 1
         self.points = random_points(rng, n)
-        self.configure_attributes(rng, n, None)
+        self.configure_attributes(rng, n)
 
     def geometry_xml(self):
         return (f'<LineSet vertexCount="{encode("MFInt32", self.counts)}">'
@@ -735,7 +731,7 @@ class PointSet(PointsAndLines):
     def configure(self, rng):
         n = rng.randint(1, 10)
         self.points = random_points(rng, n)
-        self.configure_attributes(rng, n, None)
+        self.configure_attributes(rng, n)
 
     def geometry_xml(self):
         return f"<PointSet>{self.property_xml()}</PointSet>"

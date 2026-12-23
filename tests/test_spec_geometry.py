@@ -12,12 +12,13 @@ import pytest
 from scripts import scene_suite as suite
 from tests import spec_models
 from tests.spec_models import framework as fw
-from tests.spec_models import bounding_boxes
+from tests.spec_models import bounding_boxes, cad_structure, geospatial
 from tests.spec_models import geometry as geo
 from tests.spec_models import geometry2d
 from tests.spec_models import geometry3d_extrusion as extrusion
 from tests.spec_models import geometry3d_indexed_faces as indexed_faces
 from tests.spec_models import geometry3d_primitives as primitives
+from tests.spec_models import geospatial_placement as placement
 from tests.spec_models import nurbs_closed
 from tests.spec_models import nurbs_surfaces as nrb
 from tests.spec_models import rendering
@@ -42,8 +43,10 @@ def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     cls = MODELS[name]
     assert cls.node in node_fields, name
     for fname in cls.covers:
-        node, _, bare = fname.rpartition(".")
-        assert bare in node_fields[node or cls.node], f"{name}: covers unknown field {fname}"
+        assert fname in node_fields[cls.node], f"{name}: covers unknown field {fname}"
+    for node, fields in cls.also_covers.items():
+        for fname in fields:
+            assert fname in node_fields[node], f"{name}: covers unknown field {node}.{fname}"
     assert cls.rules, name
     for rid, rule in cls.rules.items():
         assert rule.clause in suite.known_clauses(), f"{name}.{rid}: no clause {rule.clause}"
@@ -633,3 +636,52 @@ def test_nurbs_texture_coordinates_blend_the_corners() -> None:
     patch.corners = ((0, 0), (2, 0), (0, 4), (2, 8))
     assert patch.mapped(0.5, 0) == (1, 0)
     assert patch.mapped(0.5, 0.5) == (1, 3)              # halfway between (1, 0) and (1, 6)
+
+
+def at_the_equator(system=("GC", ("GC",))) -> placement.Place:
+    """Latitude 0, longitude 0: east is +Y, up is +X and south is -Z."""
+    origin = geospatial.GeoSystem("GC", ("GC",)), (6378137.0, 0.0, 0.0)
+    return placement.Place(0.0, 0.0, geospatial.GeoSystem(*system), origin)
+
+
+def test_geographic_places_at_the_equator() -> None:
+    place = at_the_equator(("GD", ("GD",)))
+    assert place.local((0.0, 0.0, 25.0)) == pytest.approx((25, 0, 0), abs=1e-6)
+    # A thousandth of a degree of longitude on the equator: 111.3195 m.
+    assert place.local((0.0, 0.001, 0.0)) == pytest.approx((0, 111.3195, 0), abs=2e-3)
+    east, up, south = place.tangent((0.0, 0.0, 0.0))
+    assert (*east, *up, *south) == pytest.approx((0, 1, 0, 1, 0, 0, 0, 0, -1), abs=1e-9)
+
+
+def test_a_geo_elevation_grid_runs_east_then_north() -> None:
+    model = placement.GeoElevationGrid(random.Random(0))
+    model.place, model.corner = at_the_equator(("GD", ("GD",))), (0.0, 0.0, 0.0)
+    model.x_dim, model.x_spacing, model.z_spacing = 2, 0.001, 0.001
+    model.heights, model.y_scale = [0.0, 10.0, 20.0, 30.0], 2.0
+    assert model.point(0, 0) == pytest.approx((0, 0, 0), abs=1e-6)
+    assert model.point(1, 0) == pytest.approx((20, 111.32, 0), abs=1e-2)
+    assert model.point(0, 1) == pytest.approx((40, 0, 110.575), abs=1e-2)
+    assert model.placed_normal((1, 2, 3), 0) == pytest.approx((2, 1, -3), abs=1e-9)
+
+
+def test_a_transform_scales_then_turns_then_moves_about_its_centre() -> None:
+    moves = placement.Placement(random.Random(0))
+    moves.scale, moves.scale_orientation = (2.0, 1.0, 1.0), None
+    moves.rotation, moves.translation = (0, 0, 1, math.pi / 2), (0.0, 0.0, 5.0)
+    assert moves.about((1, 0, 0)) == pytest.approx((0, 2, 5))
+    moves.scale_orientation = (0, 0, 1, math.pi / 2)        # now it stretches along Y
+    assert moves.about((1, 0, 0)) == pytest.approx((0, 1, 5))
+    assert moves.about((0, 1, 0)) == pytest.approx((-2, 0, 5))
+
+
+def test_a_cad_part_turns_about_its_centre_and_hides_its_faces() -> None:
+    model = cad_structure.CADProductStructure(random.Random(0))
+    part = cad_structure.Group(random.Random(0), "CADPart")
+    part.visible, part.centre = True, (1.0, 0.0, 0.0)
+    part.placement.scale = part.placement.scale_orientation = part.placement.translation = None
+    part.placement.rotation = (0, 0, 1, math.pi)
+    assert part.parent((0, 0, 0)) == pytest.approx((2, 0, 0), abs=1e-9)
+    model.groups, model.face_visible = [part], True
+    assert model.predict().checks
+    part.visible = False
+    assert not model.predict().checks and model.predict().extra_rule == "hidden"

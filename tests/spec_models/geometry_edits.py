@@ -179,12 +179,12 @@ def _edits(base: type[MeshModel], *sent: str) -> type[MeshModel]:
     fields = [f for c in base.__mro__ for f in vars(c).get("covers", ())]
     properties = tuple(dict.fromkeys(f for f in fields if f in NODE_FIELDS))
     # A property node's list is covered by the model of the node that holds it.
-    lists = [f"{tag}.{data}" for tag, (f, data, _) in PROPERTIES.items() if f in properties]
+    lists = {tag: (data,) for tag, (f, data, _) in PROPERTIES.items() if f in properties}
     return type(f"{base.node}Edits", (EditModel, base), {
         "__module__": __name__, "sent": sent, "properties": properties,
         "rules": {**base.rules, "event": EVENT_RULE},
-        "covers": tuple(f if f in PLAIN else f"set_{f}" for f in sent) + properties
-        + tuple(lists)})
+        "covers": tuple(f if f in PLAIN else f"set_{f}" for f in sent) + properties,
+        "also_covers": lists})
 
 
 _INDEXED = {"IndexedTriangleSet", "IndexedTriangleFanSet", "IndexedTriangleStripSet"}

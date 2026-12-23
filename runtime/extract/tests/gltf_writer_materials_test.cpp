@@ -211,4 +211,51 @@ TEST_CASE("glb: TextureProperties boundary modes govern the sampler wrap") {
   CHECK(has(g.json, "\"samplers\":[{\"wrapS\":33071,\"wrapT\":33648}"));
 }
 
+TEST_CASE("glb: a black emissiveColor keeps its emissiveTexture dark") {
+  // The texture multiplies the colour, in X3D as in glTF, and both default to black.
+  auto shape = [](const char *color) {
+    return exportScene(std::string("<Shape><Appearance><Material ") + color +
+                       "><ImageTexture containerField='emissiveTexture' url='\"glow.png\"'/>"
+                       "</Material></Appearance><Box/></Shape>");
+  };
+  const Glb black = shape("");
+  CHECK(has(black.json, "\"emissiveTexture\""));
+  CHECK(!has(black.json, "\"emissiveFactor\""));
+  CHECK(has(shape("emissiveColor='1 1 1'").json, "\"emissiveFactor\":[1,1,1]"));
+}
+
+TEST_CASE("glb: TextureProperties filters become the sampler's") {
+  auto sampler = [](const std::string &properties) {
+    return exportScene("<Shape><Appearance><ImageTexture url='\"a.png\"'>" + properties +
+                       "</ImageTexture></Appearance><Box/></Shape>").json;
+  };
+  CHECK(has(sampler("<TextureProperties magnificationFilter='NEAREST_PIXEL' "
+                    "minificationFilter='AVG_PIXEL_NEAREST_MIPMAP'/>"),
+            "\"samplers\":[{\"magFilter\":9728,\"minFilter\":9985,\"wrapS\":"));
+  CHECK(has(sampler("<TextureProperties magnificationFilter='AVG_PIXEL' "
+                    "minificationFilter='NEAREST_PIXEL_AVG_MIPMAP'/>"),
+            "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9986,\"wrapS\":"));
+  // DEFAULT and FASTEST are left to the viewer.
+  CHECK(has(sampler("<TextureProperties minificationFilter='FASTEST'/>"),
+            "\"samplers\":[{\"wrapS\":"));
+  CHECK(has(sampler(""), "\"samplers\":[{\"wrapS\":"));
+}
+
+TEST_CASE("glb: an external image url is written as a valid URI") {
+  const Glb g = exportScene(
+      "<Shape><Appearance><ImageTexture url='\"my tex%20100%.png\"'/></Appearance><Box/></Shape>");
+  CHECK(has(g.json, "{\"uri\":\"my%20tex%20100%25.png\"}"));
+}
+
+TEST_CASE("glb: materials and meshes keep their DEF names") {
+  const Glb g = exportScene(
+      "<Shape><Appearance><Material DEF='Red'/></Appearance><Box DEF='Crate'/></Shape>"
+      "<Transform translation='3 0 0'><Shape><Appearance><Material USE='Red'/></Appearance>"
+      "<Box USE='Crate'/></Shape></Transform>");
+  CHECK(g.report.materials == 1);
+  CHECK(g.report.meshes == 1);
+  CHECK(has(g.json, "\"name\":\"Red\"}]"));
+  CHECK(has(g.json, "\"name\":\"Crate\"}]"));
+}
+
 TEST_SUITE_END();

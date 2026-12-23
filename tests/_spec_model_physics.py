@@ -59,3 +59,31 @@ def test_physics_contact_friction_stays_in_its_cone() -> None:
     kept = model.predict(model.sends).stored[6]
     assert kept["Two.linearVelocity"][0].values == (pytest.approx((2.5, 0, 0.05)),)
     assert kept["One.linearVelocity"][0].values == (pytest.approx((0.5, -2, 0.05)),)
+
+
+def test_a_motor_torque_speeds_the_body_up_37_4_9() -> None:
+    from tests.spec_models.physics_motors import MotorJointTorque
+
+    model = instance(MotorJointTorque)
+    model.accel, model.off_tick = 0.5, model.clock.fps      # 0.5 rad/s^2 for one second
+    assert model.turned(1.0) == pytest.approx((0.25, 0.5))
+    assert model.turned(3.0) == pytest.approx((1.25, 0.5))
+
+
+def test_a_hinge_motor_reaches_its_rate_and_keeps_it_37_4_8() -> None:
+    from tests.spec_models.physics_motors import approach
+
+    assert approach(0.0, 1.0, 0.5, 1.0) == pytest.approx((0.25, 0.5))
+    assert approach(0.0, 1.0, 0.5, 4.0) == pytest.approx((3.0, 1.0))    # 1 rad in 2 s, then 2 s
+    assert approach(1.0, -1.0, 0.0, 4.0) == pytest.approx((4.0, 1.0))   # no torque, no change
+
+
+def test_a_hinge_turns_back_from_its_stop_37_4_12() -> None:
+    from tests.spec_models.physics_motors import SingleAxisHingeStops
+
+    model = instance(SingleAxisHingeStops)
+    model.rate, model.stop_bounce = 0.5, 0.5
+    assert model.swing((0.5, -0.25), 0.5)[:2] == pytest.approx((0.25, 0.5))
+    assert model.swing((0.5, -0.25), 2.0)[:2] == pytest.approx((0.25, -0.25))
+    model.stop_bounce = 0.0
+    assert model.swing((0.5, -0.25), 9.0)[:2] == (0.5, 0.0)

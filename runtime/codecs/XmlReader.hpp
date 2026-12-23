@@ -44,7 +44,11 @@ public:
     readerWarnings_.clear();
     protoWarnings_.clear();
     authoredNames_.clear();
-    auto root = xml::parse(xmlText);
+    std::vector<xml::Recovery> recovered;
+    auto root = xml::parse(xmlText, &recovered);
+    for (auto &note : recovered)
+      readerWarnings_.push_back({runtime::ReaderWarning::Kind::Syntax, std::move(note.detail),
+                                 note.preserved});
     runtime::X3DDocument doc;
     // An unversioned document reads as 3.0. Set here, not
     // via the X3DDocument member default (that is the 4.0 authoring default).
@@ -175,7 +179,7 @@ private:
           if (auto alias = out.resolve(*use))
             out.addRootNode(alias);
           else
-            noteUnresolvedInstanceUse(readerWarnings_, *use);
+            noteUnresolvedUse(readerWarnings_, "ProtoInstance", *use);
         } else {
           readProtoInstance(*c, out, /*parent=*/nullptr, /*parentSlot=*/"");
           auto &inst = out.protoInstances.back();
@@ -203,7 +207,9 @@ private:
     }
     // USE: resolve to the existing shared node; ignore this element's fields.
     if (const std::string *use = el.attr("USE")) {
-      return scene.resolve(*use);
+      auto shared = scene.resolve(*use);
+      if (!shared) noteUnresolvedUse(readerWarnings_, el.name, *use);
+      return shared;
     }
 
     auto node = X3DNodeFactory::create(el.name);
@@ -285,7 +291,7 @@ private:
         const std::string slot =
             childEl->attrOr("containerField", "children");
         if (childEl->attr("USE")) {
-          noteUnresolvedInstanceUse(readerWarnings_, *childEl->attr("USE"));
+          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *childEl->attr("USE"));
           continue;
         }
         // In a PROTO body a DEF'd instance is a template node, so that a USE
@@ -447,7 +453,7 @@ private:
           !capturingProtoFieldValue_ &&
           !(childEl->attr("USE") && scene.resolve(*childEl->attr("USE")))) {
         if (childEl->attr("USE")) {
-          noteUnresolvedInstanceUse(readerWarnings_, *childEl->attr("USE"));
+          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *childEl->attr("USE"));
           continue;
         }
         const std::string slot = childEl->attrOr("containerField", "");
@@ -511,7 +517,7 @@ private:
           else
             d.initialValue = SFNode(nodes.empty() ? nullptr : nodes.front());
         } else if (const std::string *v = c->attr("value")) {
-          d.initialValue = parseValue(d.type, *v);
+          d.initialValue = parseCheckedValue("field", d.x3dName, d.type, *v);
         }
       }
       decls.push_back(std::move(d));
@@ -591,7 +597,7 @@ private:
 
   /// Read every direct <field> child of `el` into `out` (shared by Proto and
   /// ExternProto). For scalar fields a `value` attribute is boxed via
-  /// parseValue(type, value); for SF/MFNode fields any child node elements are
+  /// parseCheckedValue; for SF/MFNode fields any child node elements are
   /// read into nodeDefault.
   void readInterfaceFields(const xml::Element &el, runtime::Scene &scene,
                            std::vector<runtime::ProtoField> &out,
@@ -611,7 +617,7 @@ private:
           if (auto n = readValueNode(*nc, scene, body))
             f.nodeDefault.push_back(std::move(n));
       } else if (const std::string *v = c->attr("value")) {
-        f.value = parseValue(f.type, *v);
+        f.value = parseCheckedValue("field", f.name, f.type, *v);
       }
       out.push_back(std::move(f));
     }
@@ -642,7 +648,7 @@ private:
       if (c->name == "ProtoInstance" &&
           !(c->attr("USE") && local.resolve(*c->attr("USE")))) {
         if (c->attr("USE")) {
-          noteUnresolvedInstanceUse(readerWarnings_, *c->attr("USE"));
+          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *c->attr("USE"));
           continue;
         }
         if (c->attr("DEF")) { // a template node a USE in this body can share

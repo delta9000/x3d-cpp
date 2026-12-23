@@ -336,8 +336,8 @@ void smoothHeightGrid(MeshData &m, int xDim, int zDim, float creaseAngle,
 // when viewed from above. The emitter expands each corner (three fresh
 // positions per triangle) BUT also records, per expanded corner, the id of the
 // source lattice vertex (row*xDim+col) into MeshData.latticeIndex. That
-// retained map is what  needs to weld creaseAngle-smooth normals in source
-// space without re-indexing.
+// map lets creaseAngle-smooth normals weld in source space without
+// re-indexing.
 //
 // `pos(i,j)` supplies the local-frame position of lattice vertex (col=i,
 // row=j); GeoElevationGrid also reverses the triangle winding because its

@@ -165,4 +165,63 @@ TEST_CASE("glb: a non-finite transform is written as a decomposable identity mat
   }
 }
 
+TEST_CASE("glb: vertex colours are clamped to 0..1") {
+  const Glb g = exportScene(
+      "<Shape><IndexedTriangleSet index='0 1 2'><Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+      "<Color color='2 0 0 0 -1 0 0 0 1'/></IndexedTriangleSet></Shape>");
+  const auto color = morphAttribute(g, 0, -1, "COLOR_0");
+  CHECK(color[0][0] == 1.0f);
+  CHECK(color[1][1] == 0.0f);
+}
+
+TEST_CASE("glb: a placement with shear is two nodes that compose to it") {
+  // A rotation below a non-uniform scale: no glTF matrix may hold it.
+  for (const std::string scale : {"1 3 1", "-2 0.5 1", "2 1 0.001"}) {
+    CAPTURE(scale);
+    const Glb g = exportScene("<Transform translation='1 2 3' scale='" + scale +
+                              "'><Transform rotation='0 0.6 0.8 0.7'><Shape><Box/></Shape>"
+                              "</Transform></Transform>");
+    CHECK(!has(g.json, "\"matrix\""));
+    const auto json = x3d::json::parse(g.json);
+    REQUIRE(json);
+    const auto &nodes = member(*json, "nodes");
+    const auto numbers = [](const x3d::json::Value &v) {
+      std::vector<float> out;
+      for (const auto &n : v.array()) out.push_back(float(n.number));
+      return out;
+    };
+    // glTF: T * R * S, R from the unit quaternion.
+    const auto local = [&](const x3d::json::Value &node) {
+      sdk::Mat4 m = sdk::Mat4::identity();
+      if (const auto *t = node.member("translation")) {
+        const auto v = numbers(*t);
+        m = sdk::Mat4::translation({v[0], v[1], v[2]});
+      }
+      const auto q = numbers(member(node, "rotation"));
+      const float s = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+      CHECK(s * s + q[3] * q[3] == doctest::Approx(1.0f));
+      if (s > 0) m = m * sdk::Mat4::rotation({q[0] / s, q[1] / s, q[2] / s, 2 * std::atan2(s, q[3])});
+      if (const auto *k = node.member("scale")) {
+        const auto v = numbers(*k);
+        m = m * sdk::Mat4::scale({v[0], v[1], v[2]});
+      }
+      return m;
+    };
+    const auto &outer = nodes.at(std::size_t(member(member(*json, "scenes").at(0), "nodes").at(0).number));
+    const auto &inner = nodes.at(std::size_t(member(outer, "children").at(0).number));
+    REQUIRE(inner.member("mesh"));
+    const sdk::Mat4 written = local(outer) * local(inner);
+    std::istringstream in(scale);
+    x3d::core::SFVec3f k{};
+    in >> k.x >> k.y >> k.z;
+    const sdk::Mat4 expected = sdk::Mat4::translation({1, 2, 3}) * sdk::Mat4::scale(k) *
+                               sdk::Mat4::rotation({0, 0.6f, 0.8f, 0.7f});
+    for (std::size_t i = 0; i < 16; ++i)
+      CHECK(written.m[i] == doctest::Approx(expected.m[i]).epsilon(1e-5));
+  }
+  // A rotated non-uniform scale without shear stays one matrix.
+  const Glb plain = exportScene("<Transform rotation='0 0 1 0.7' scale='1 3 1'><Shape><Box/></Shape></Transform>");
+  CHECK(has(plain.json, "\"matrix\""));
+}
+
 TEST_SUITE_END();

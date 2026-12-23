@@ -175,15 +175,17 @@ def _streams(base: type[MeshModel], tangent: bool, mixed: type | None = None) ->
     cls = mixed or type(f"{base.__name__}Streams", (StreamModel, base),
                         {"__module__": __name__, "tangent_field": tangent})
     cls.rules = {**base.rules, **STREAM_RULES}
-    cls.covers = ("fogCoord", "attrib", "FogCoordinate.depth", "FloatVertexAttribute.name",
-                  "FloatVertexAttribute.numComponents", "FloatVertexAttribute.value",
-                  "Matrix3VertexAttribute.name", "Matrix3VertexAttribute.value",
-                  "Matrix4VertexAttribute.name", "Matrix4VertexAttribute.value")
+    cls.covers = ("fogCoord", "attrib")
+    cls.also_covers = {
+        "FogCoordinate": ("depth",),
+        "FloatVertexAttribute": ("name", "numComponents", "value"),
+        "Matrix3VertexAttribute": ("name", "value"), "Matrix4VertexAttribute": ("name", "value")}
     if "coord" in base.covers:
-        cls.covers += ("CoordinateDouble.point",)
+        cls.also_covers["CoordinateDouble"] = ("point",)
     if tangent:
         cls.rules.update(TANGENT_RULES)
-        cls.covers += ("tangent", "Tangent.vector")
+        cls.covers += ("tangent",)
+        cls.also_covers["Tangent"] = ("vector",)
     if mixed is IndexedFaceSetStreams:
         cls.rules.update(TANGENT_FACE_RULES)
     return cls

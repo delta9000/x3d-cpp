@@ -1,0 +1,143 @@
+#VRML V2.0 utf8
+
+EXTERNPROTO Ext [
+  exposedField SFFloat x
+  eventIn MFNode y
+] ["a.x3d#Ext", "b.x3d#Ext"]
+
+PROTO P [
+  field SFVec3f size 1 2 3
+  exposedField SFString label "hi \"x\""
+  eventIn SFBool in
+  eventOut SFTime out
+  exposedField MFNode kids [
+DEF K Shape {
+      geometry Box {
+          size 1 1 1
+        }
+    }
+Group {
+    }
+  ]
+  field SFNode one DEF M Material {
+    diffuseColor 1 0 0
+  }
+
+  field SFNode none NULL
+  field MFNode empty [  ]
+  field MFString names [ "a" "b" ]
+] {
+PROTO Inner [
+  exposedField SFVec3f s 0 0 0
+  exposedField SFString t ""
+] {
+  Group {
+  }
+  Transform {
+  }
+}
+
+EXTERNPROTO Ext2 [
+] ["c.x3d"]
+
+  DEF T Transform {
+    children [
+      Shape {
+        geometry Box {
+            size IS size
+          }
+      }
+            DEF N Inner {
+        s IS size
+        t IS label
+      }
+      Inner {
+      }
+    ]
+  }
+  DEF TS TimeSensor {
+    enabled IS in
+    cycleTime IS out
+  }
+  Inner {
+  }
+  Group {
+    children IS kids
+  }
+  DEF PS Script {
+  }
+}
+
+DEF I1 P {
+  size 4 5 6
+  label "yo"
+  kids [
+    DEF G Group {
+    }
+    Transform {
+    }
+  ]
+  one USE G
+}
+
+DEF G3 Group {
+  children [
+        P {
+    }
+        DEF E Ext {
+      x 2.5
+    }
+  ]
+}
+
+USE I1
+DEF S Script {
+  directOutput TRUE
+  url [ "ecmascript:
+function f() { return \"]\"; }" "s.js" "t.js" ]
+  field SFNode n USE G3
+  field MFNode ns [
+    Shape {
+    }
+    USE G
+  ]
+  field SFVec3f v 1 2 3
+  eventIn SFTime i
+  eventOut SFBool o
+}
+
+DEF X Transform {
+  rotation 0 1 0 90
+  translation 1 0 0
+}
+
+DEF X2 Transform {
+  translation 1 0 0
+  children [
+    Shape {
+      appearance Appearance {
+        material Material {
+          diffuseColor 0.5 0.25 1
+        }
+      }
+      geometry IndexedFaceSet {
+        coordIndex [ 0 1 2 -1 ]
+        solid FALSE
+        coord Coordinate {
+          point [ 0 0 0 1 0 0 0 1 0 ]
+        }
+      }
+    }
+    
+  ]
+}
+
+DEF IL Inline {
+  url [ "q.x3d" ]
+}
+
+DEF Z TimeSensor {
+  loop TRUE
+}
+
+ROUTE Z.time TO S.i

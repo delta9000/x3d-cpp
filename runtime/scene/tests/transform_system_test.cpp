@@ -152,7 +152,7 @@ TEST_CASE("transform_system_defuse_two_parents") {
   CHECK((feq(ts.worldTransform(T.get()).transformPoint({0,0,0}).x, 1)));
 }
 
-// regression — a shared Transform moved from one parent Transform to
+// A shared Transform moved from one parent Transform to
 // another within a single tick must resolve to the same world regardless of
 // which grouping node is marked DirtyChildren first. During processing both
 // parents keep it (refCount_ stays > 1), so the canonical parent must be
@@ -189,7 +189,7 @@ TEST_CASE("transform_system_move_between_parents_dirty_order") {
   CHECK((feq(run(false), 10)));
 }
 
-// regression — removing a shared Transform from its canonical parent while
+// Removing a shared Transform from its canonical parent while
 // another parent still reaches it re-points the canonical parent/world.
 TEST_CASE("transform_system_remove_canonical_parent_repoints") {
   auto P1 = createX3DNode("Transform");

@@ -2,9 +2,7 @@
 // @appinfo / @documentation on ProtoDeclare and ExternProtoDeclare must
 // survive a JSON read -> write -> re-read cycle. The XmlReader/XmlWriter pair is
 // the ground truth (XmlReader populates decl->appinfo/documentation from the
-// attributes; XmlWriter re-emits them). Previously the JSON reader dropped both
-// on ProtoDeclare and ExternProtoDeclare, and the JSON writer never emitted them
-// for ExternProtoDeclare, so the metadata was lost across a JSON round trip.
+// attributes; XmlWriter re-emits them).
 //
 // The oracle is a full read(XML) -> write(JSON) -> re-read(JSON) cycle: both the
 // appinfo and documentation strings must reappear on the re-read declarations.

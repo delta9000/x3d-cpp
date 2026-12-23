@@ -231,7 +231,6 @@ class PointingModel(Model):
 
     solo = True
     hover_outputs: tuple[str, ...] = ()   # outputs that follow the pointer while over
-    over_kind = "determined"
     drag = False
 
     COMMON = {
