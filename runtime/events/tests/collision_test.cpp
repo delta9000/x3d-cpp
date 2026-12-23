@@ -309,6 +309,27 @@ TEST_CASE("collision: the avatar only collides with geometry in its navigation l
   CHECK(hiddenHit.distance == doctest::Approx(4.0f));
 }
 
+TEST_CASE("collision: an LOD collides with the level it displays") {
+  auto lod = createX3DNode("LOD");
+  setF(lod, "range", std::any(std::vector<float>{4, 20}));
+  addChild(lod, boxAt({2, 2, 2}, {0, 0, 0})); // front face at z = 1
+  addChild(lod, boxAt({6, 6, 6}, {0, 0, 0})); // front face at z = 3
+  addChild(lod, createX3DNode("Group"));      // nothing from 20 m on
+  auto view = createX3DNode("Viewpoint");
+  setF(view, "position", std::any(SFVec3f{0, 0, 10}));
+  Scene scene;
+  scene.addRootNode(view);
+  scene.addRootNode(lod);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  const Ray ahead{{0, 0, 10}, {0, 0, -1}};
+  CHECK(ctx.collide(ahead, 100).distance == doctest::Approx(7));
+  ctx.setHeadPose({0, 0, -7}, {0, 0, 1, 0}); // 3 m from the centre
+  CHECK(ctx.collide(ahead, 100).distance == doctest::Approx(9));
+  ctx.setHeadPose({0, 0, 20}, {0, 0, 1, 0});
+  CHECK_FALSE(ctx.collide(ahead, 100).hit);
+}
+
 TEST_CASE("collision: FLY into a wall inside a Collision group") {
   auto group = createX3DNode("Collision");
   addChild(group, boxAt({2, 2, 2}, {0, 0, 0})); // front face at z = 1

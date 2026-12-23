@@ -57,6 +57,10 @@ public:
     return slots_[id - 1].lock();
   }
 
+  bool alive(Id id) const {
+    return id != kNull && id <= slots_.size() && !slots_[id - 1].expired();
+  }
+
 private:
   std::vector<std::weak_ptr<x3d::nodes::X3DNode>> slots_; ///< id-1 -> node
   std::unordered_map<const x3d::nodes::X3DNode *, Id> ids_;

@@ -1341,7 +1341,9 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     backend.setCallBudget(std::chrono::seconds(60));
     Fixture fix;
     fix.sai.setSceneFactory([](const std::string &, const Budget &) {
-      return MFNode(32768, std::make_shared<Transform>());
+      MFNode nodes(32768); // distinct: a node has one handle
+      for (auto &node : nodes) node = std::make_shared<Transform>();
+      return nodes;
     });
     auto &store = fix.ctx.authorFields();
     store.addAuthorField(fix.script, AuthorFieldDecl{"caught",

@@ -1360,6 +1360,56 @@ TEST_CASE("browser services: metadata edits need directOutput") {
   }
 }
 
+TEST_CASE("browser services: references to one node are equal, and only those") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "var kept;"
+        "function initialize() {"
+        " var s = Browser.currentScene, g = s.getNamedNode('G'), a = s.getNamedNode('A');"
+        " kept = a;"
+        " out = [g == s.getNamedNode('G'), g === s.getNamedNode('G'), g.children[0] === a,"
+        "        g.children[1] === g.children[2], g.children.indexOf(a), a == g.children[1],"
+        "        s.rootNodes.indexOf(g) >= 0].join(); }"
+        "function prepareEvents() {"
+        " var s = Browser.currentScene; ticks = ticks + 1;"
+        " if (ticks == 2) out = String(kept === s.getNamedNode('A'));"
+        // Garbage handles and dead nodes leave the live reference alone.
+        " if (ticks == 3) for (var i = 0; i < 3000; i++) { var n = s.createNode('Group');"
+        "   n = s.getNamedNode('G').children[1]; }"
+        " if (ticks == 4) out = [kept === s.getNamedNode('G').children[0], String(kept)].join(); }",
+        "<Group DEF='G'><Group DEF='A'/><Group DEF='B'/><Group USE='B'/></Group>"));
+    session->tick(0);
+    CHECK(title(*session) == "true,true,true,true,0,false,true");
+    session->tick(0.1);
+    CHECK(title(*session) == "true");
+    session->tick(0.2);
+    session->tick(0.3);
+    CHECK(title(*session) == "true,[SFNode Group]");
+  }
+}
+
+TEST_CASE("browser services: a handle does not stand for a later node") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "var old, seen = 0;"
+        "function prepareEvents() {"
+        " var g = Browser.currentScene.getNamedNode('G'); ticks = ticks + 1;"
+        " if (g.children.length && g.children[0] === old) seen++;"
+        " if (g.children.length) old = g.children[0];"
+        " out = [seen, String(old)].join(); }",
+        "<Group DEF='G'/>"));
+    const auto group = session->scene().resolve("G");
+    for (int i = 0; i < 1000; ++i) {
+      session->context().postEvent(group.get(), "children",
+                                   core::MFNode{std::make_shared<nodes::Transform>()});
+      session->tick(0.1 * i);
+    }
+    CHECK(title(*session) == "0,[SFNode Transform]");
+  }
+}
+
 TEST_CASE("browser services: rootNodes is writable and a made scene knows its DEF names") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);

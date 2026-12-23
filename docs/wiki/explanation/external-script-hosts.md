@@ -104,7 +104,7 @@ other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
 | `getNodeType` and `X3DProtoInstance.getImplementationTypes` throw `NotSupportedException`; nodes have no per-type Java interfaces | The binding has no node type constant table. `getNodeName` and `getFieldDefinitions` describe a node. |
 | `getRenderingProperties` is empty | The runtime does not render. |
 | Profile and component titles are their names; `getProviderURL` is empty | The runtime keeps no other text for them. |
-| A scene from `createX3DFromString`, `createX3DFromStream` or `importDocument` holds the text's root nodes only; its `getProfile` is null | The runtime's text parser keeps no DEF names, ROUTEs, IMPORT/EXPORT or header from Script text (as for ECMAScript); Inline and EXTERNPROTO urls in it are not fetched, so `fileParent` has no use. Names, exports and metadata added to such a scene stay with it. |
+| A scene from `createX3DFromString`, `createX3DFromStream` or `importDocument` holds the text's root nodes and DEF names; its `getProfile` is null | The runtime's text parser keeps no ROUTEs, IMPORT/EXPORT or header from Script text (as for ECMAScript); Inline and EXTERNPROTO urls in it are not fetched, so `fileParent` has no use. Its names, and exports and metadata added to it, stay with it. |
 | `getRoutes` names fields by their canonical names (`translation`, not `translation_changed`) | The event graph stores ROUTEs that way. |
 | A flat `MFImage` edit (`append(int)`, `set1Value(int, int)`, …) must leave whole images | The field holds whole images only; an edit that leaves part of one throws `InvalidFieldValueException`. |
 | `getEncoding` comes from the world url's extension; `JSON_ENCODING` (128) is added | The runtime does not keep the encoding a world was read from; Xj3D's constants predate JSON. |
@@ -148,6 +148,8 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 | `getNamedNode`, `createNode` | name | node |
 | `addRootNode`, `removeRootNode` | node | null (directOutput) |
 | `createX3DFromString` | text | node array |
+| `created.names`, `created.nodes` | none | the DEF names in the last `createX3DFromString` text; their nodes, in the same order |
+| `roots.set` | node array | null (directOutput) |
 | `createX3DFromURL` | urls, node, MFNode input | null |
 | `loadURL` | urls, parameters | null |
 | `replaceWorld` | node array | null |

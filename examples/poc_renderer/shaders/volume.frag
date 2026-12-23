@@ -232,7 +232,7 @@ vec4 applyBasic(int s, vec3 p, vec3 stp, vec4 voxel, vec4 c) {
       float w = i == 0 ? 1.0 : i == steps - 1 ? 0.0 : 1.0 - (float(i) + 0.5) / float(steps);
       col = cartoonMix(uSP1[s], uSP0[s], w);
     }
-    return vec4(col.rgb, c.a);
+    return vec4(col.rgb, c.a * col.a);
   }
   if (kind == 4) {  // Edge: P0 edge colour, P1.x threshold
     float a = abs(nv);

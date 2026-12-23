@@ -601,7 +601,11 @@ public final class ScriptHost {
       }
 
       public X3DScene createX3DFromString(String x3d) {
-        return new Browsers.Detached(this, null, new ComponentInfo[0], nodeArray(call("createX3DFromString", x3d)));
+        var scene = new Browsers.Detached(this, null, new ComponentInfo[0], nodeArray(call("createX3DFromString", x3d)));
+        String[] names = strings(call("created.names"));
+        X3DNode[] nodes = nodeArray(call("created.nodes"));
+        for (int i = 0; i < names.length; ++i) scene.updateNamedNode(names[i], nodes[i]);
+        return scene;
       }
 
       public X3DScene createX3DFromStream(String fileParent, java.io.InputStream is) {

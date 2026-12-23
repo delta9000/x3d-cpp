@@ -254,6 +254,12 @@ TEST_CASE("Volume: EdgeEnhancement, SilhouetteEnhancement and Cartoon use n.V") 
   const std::string grey = "<CartoonVolumeStyle colorSteps='4'>";
   auto ci = session(oneVoxel(255, grey + normals(192, 128, 238) + "</CartoonVolumeStyle>"));
   CHECK(traceDown(*ci).r == doctest::Approx(0.625).epsilon(0.03));
+  // The interval's alpha, interpolated linearly, scales the voxel's opacity.
+  const std::string fading = "<CartoonVolumeStyle colorSteps='4' orthogonalColor='1 1 1 0.8' parallelColor='0 0 0 0'>";
+  auto fa = session(oneVoxel(255, fading + normals(192, 128, 238) + "</CartoonVolumeStyle>"));
+  CHECK(traceDown(*fa).a == doctest::Approx(0.5).epsilon(0.02));
+  auto fe = session(oneVoxel(255, fading + normals(128, 128, 255) + "</CartoonVolumeStyle>"));
+  CHECK(traceDown(*fe).a == doctest::Approx(0.8).epsilon(0.02));
 }
 
 TEST_CASE("Volume: Shaded applies the §41.4.10 lighting equation") {
