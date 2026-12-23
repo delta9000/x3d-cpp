@@ -102,6 +102,9 @@ with the `ci` build preset. Both presets use `build-ci/` and treat warnings as
 errors. On GCC, `ci-backends` enables `X3D_CPP_CI_BATCHES` by default.
 This option adds unity batches for the runtime, adapters,
 tools and large test suites. Configuring `ci` again restores the usual batches.
+Test files that declare the same helper name go into different batches
+(`_x3d_test_batches` in `cmake/x3d/ci-batches.cmake`), so two tests can use the
+same name for a local helper.
 
 With `X3D_CPP_TEST_PCH` on, the doctest suites share a precompiled header for
 the execution context and parser. The suites that exercise sessions share a
