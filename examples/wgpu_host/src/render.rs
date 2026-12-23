@@ -552,7 +552,8 @@ impl Scene {
         Ok(view.context("the layer has an empty viewport")?.camera)
     }
 
-    // Draw the RenderedTexture and generated cube targets into `images`.
+    // Draw the RenderedTexture and generated cube targets into `images`, or
+    // only those in `wanted`.
     // True when cube maps were drawn, which EnvironmentLights may sample.
     fn captures_into(
         &self,
@@ -561,9 +562,11 @@ impl Scene {
         images: &mut Captures,
         illum: &Illumination,
         layers: &[View],
+        wanted: Option<&Requests>,
     ) -> Result<bool> {
+        let wants = |target| wanted.is_none_or(|w| w.contains(&target));
         // RenderedTexture descriptors already arrive in dependency order.
-        for t in &self.rendered {
+        for t in self.rendered.iter().filter(|t| wants(t.target)) {
             let [width, height] = t.size;
             let mut camera = Camera::from(t.layer.camera);
             let items = self
@@ -601,7 +604,7 @@ impl Scene {
         }
         // All generated cubes see the previous set of cube images.
         let mut cubes = Vec::new();
-        for c in &self.cubes {
+        for c in self.cubes.iter().filter(|c| wants(c.target)) {
             let Some(base) = layers
                 .iter()
                 .find(|l| self.lights.uses(c.target, l.layer.data.ordinal))
@@ -645,7 +648,7 @@ impl Scene {
         Ok(drawn)
     }
 
-    /// RenderedTexture and cube passes of one host eye, for retained drawing.
+    /// The RenderedTexture and cube passes in `wanted`, for retained drawing.
     /// True when cube maps were drawn.
     pub(crate) fn draw_captures(
         &self,
@@ -655,12 +658,13 @@ impl Scene {
         illum: &Illumination,
         host: (Mat4, Mat4),
         size: [u32; 2],
+        wanted: &Requests,
     ) -> Result<bool> {
         let mut layers = Vec::new();
         for layer in &self.layers {
             layers.extend(self.layer_view(g, layer, size, 1, Some(host))?);
         }
-        self.captures_into(g, enc, images, illum, &layers)
+        self.captures_into(g, enc, images, illum, &layers, Some(wanted))
     }
 
     /// Finish a retained eye: the first layer's volumes and splats over its
@@ -766,7 +770,7 @@ impl Scene {
             layers.extend(self.layer_view(g, layer, [w, h], n, host)?);
         }
         let mut illum = self.lights.prepare(g, &mut enc, images)?;
-        if self.captures_into(g, &mut enc, images, &illum, &layers)? {
+        if self.captures_into(g, &mut enc, images, &illum, &layers, None)? {
             illum = self.lights.prepare(g, &mut enc, images)?;
         }
         let color_tex = texture(&g.device, [w, h, 1], TARGET, n, 1);

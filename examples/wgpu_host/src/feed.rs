@@ -4,7 +4,7 @@ use crate::{
     ffi::*,
     gpu::Gpu,
     lighting::{Environment, Lights},
-    material::Material,
+    material::{Material, Requests},
     mesh::Mesh,
     splats::{Lod, Splats},
     volume::Volume,
@@ -285,12 +285,16 @@ impl Layer {
 }
 pub struct Rendered {
     pub target: u64,
+    /// The runtime asks for the image in this tick.
+    pub due: bool,
     pub size: [u32; 2],
     pub channels: u32,
     pub layer: Layer,
 }
 pub struct Cube {
     pub target: u64,
+    /// The runtime asks for the image in this tick.
+    pub due: bool,
     pub side: u32,
     pub origin: Vec3,
     pub users: Vec<u32>,
@@ -591,7 +595,7 @@ impl Session {
                     env: Environment::read(g, self, e, false)?,
                 });
             }
-            let (rendered, cubes, has_captures) = self.captures(g)?;
+            let (rendered, cubes, has_captures) = self.captures(g, &Requests::new())?;
             Ok(Scene {
                 session: self.clone(),
                 items,
@@ -615,15 +619,20 @@ impl Session {
         }
     }
 
-    // Capture cameras, origins and render flags belong to the last extraction.
-    pub(crate) fn captures(&self, g: &Gpu) -> Result<(Vec<Rendered>, Vec<Cube>, bool)> {
+    // The passes that are due, or that `pending` still waits for. Capture
+    // cameras, origins and render flags belong to the last extraction.
+    pub(crate) fn captures(
+        &self,
+        g: &Gpu,
+        pending: &Requests,
+    ) -> Result<(Vec<Rendered>, Vec<Cube>, bool)> {
         let s = self.raw;
         unsafe {
             let mut rendered = Vec::new();
             let count = out(|p| x3d_session_rendered_texture_count(s, p))?;
             for i in 0..count {
                 let t = sized(|p, n| x3d_session_rendered_texture_at(s, i, p, n))?;
-                if t.render == 0 {
+                if t.render == 0 && !pending.contains(&t.target) {
                     continue;
                 }
                 let e = Owned(
@@ -637,6 +646,7 @@ impl Session {
                 };
                 rendered.push(Rendered {
                     target: t.target,
+                    due: t.render != 0,
                     size: [t.width, t.height].map(|x| x.clamp(1, 4096)),
                     channels: if t.depth_map != 0 { 0 } else { t.color_depth },
                     layer: Layer {
@@ -655,12 +665,13 @@ impl Session {
             let maps_count = out(|p| x3d_generated_cube_maps_count(maps.0, p))?;
             for i in 0..maps_count {
                 let t = sized(|p, n| x3d_generated_cube_maps_at(maps.0, i, p, n))?;
-                if t.render == 0 {
+                if t.render == 0 && !pending.contains(&t.target) {
                     continue;
                 }
                 let users = indices(|p, n, c| x3d_generated_cube_maps_users(maps.0, i, p, n, c))?;
                 cubes.push(Cube {
                     target: t.target,
+                    due: t.render != 0,
                     side: t.size.clamp(1, 4096),
                     origin: t.origin.into(),
                     users,

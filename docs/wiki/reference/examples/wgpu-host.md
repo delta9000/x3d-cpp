@@ -183,7 +183,7 @@ kept surfaces and against their depth, in the order it would use alone:
 | Surfaces sampling a RenderedTexture or GeneratedCubeMapTexture | As above | Item and texture bindings |
 | Volumes, Gaussian splats | After the surfaces | Snapshot renderer |
 | Later layers of a LayerSet | After the first layer, each with its own depth clear and background | Snapshot renderer |
-| RenderedTexture and generated cube passes | Once per room frame and target, before the first eye | Snapshot renderer |
+| RenderedTexture and generated cube passes | Before the first eye of a target after the runtime asks for the image. A request holds until the target is drawn, so an image wanted once (`update` NONE or NEXT_FRAME_ONLY) also appears when the host does not draw that tick | Snapshot renderer |
 
 Particles and capture consumers cast the same shadows as in the full
 renderer; with any present, a shadowed target redraws its maps for each eye.
@@ -279,7 +279,10 @@ multiple devices, use the same operations separately.
 `Apply::Applied` and `Apply::BackgroundRefreshed` are ready to draw. On
 `Apply::SnapshotRequired` (truncation, or a change to the layer count,
 order, active layer or viewports), take one full snapshot at the
-current time and replace all scenes and targets **without another tick**.
+current time and replace all scenes and targets **without another tick**:
+`cave::replace(g, &mut scene, &mut targets, &images, &full, mode)`, once per
+device, also keeps the images drawn earlier for RenderedTextures and generated
+cube maps. A new `Cache` alone would lose those that the runtime wants once.
 On an error discard all replicas together. A missing cache alone needs no
 new snapshot. Continue to apply deltas even while drawing in full.
 
@@ -393,7 +396,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs sixteen CAVE tests, including `draw_into_host_targets`
+The task also runs eighteen CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,

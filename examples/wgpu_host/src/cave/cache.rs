@@ -20,7 +20,7 @@ use crate::{
     ffi::*,
     gpu::*,
     lighting::Illumination,
-    material::Captures,
+    material::{Captures, Requests},
     mesh::Mesh,
     render::{Draw, FOG_WORD, SKY, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
@@ -146,9 +146,9 @@ fn find(items: &[Item], id: u32) -> usize {
     }
 }
 
-pub(super) fn capture_targets(s: &Scene) -> Vec<u64> {
-    let rendered = s.rendered.iter().map(|t| t.target);
-    rendered.chain(s.cubes.iter().map(|c| c.target)).collect()
+fn due_targets(s: &Scene) -> impl Iterator<Item = u64> {
+    let rendered = s.rendered.iter().filter(|t| t.due).map(|t| t.target);
+    rendered.chain(s.cubes.iter().filter(|c| c.due).map(|c| c.target))
 }
 
 thread_local! { static WRITES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
@@ -266,7 +266,8 @@ pub struct Cache {
     dynamic: BTreeSet<u32>,
     overlaid: BTreeSet<u32>,
     later_layers: bool,
-    captures: bool,
+    // Images the runtime asked for since this cache last drew them.
+    requested: Requests,
     captured: Captures,
     // Live drawing needs a float target under the full renderer's passes.
     live_color: Option<TextureView>,
@@ -400,7 +401,7 @@ impl Cache {
             dynamic: BTreeSet::new(),
             overlaid: BTreeSet::new(),
             later_layers,
-            captures: !capture_targets(s).is_empty(),
+            requested: due_targets(s).collect(),
             captured: images.clone(),
             live_color: None,
             float_color: None,
@@ -495,13 +496,28 @@ impl Cache {
     /// or needs the session for the camera of an inactive first layer.
     pub fn needs_scene(&self) -> bool {
         self.later_layers
-            || self.captures
+            || !self.requested.is_empty()
             || self.inactive
             || !self.dynamic.is_empty()
             || !self.overlaid.is_empty()
     }
-    pub(super) fn take_captured(self) -> Captures {
-        self.captured
+    pub(super) fn requested(&self) -> &Requests {
+        &self.requested
+    }
+    /// Add the images due in this tick. `scene` lists every image still wanted.
+    pub(super) fn request(&mut self, scene: &Scene) {
+        let rendered = scene.rendered.iter().map(|t| t.target);
+        let live: Requests = rendered
+            .chain(scene.cubes.iter().map(|c| c.target))
+            .collect();
+        self.requested.retain(|t| live.contains(t));
+        self.requested.extend(due_targets(scene));
+    }
+    pub(super) fn into_captures(self) -> (Captures, Requests) {
+        (self.captured, self.requested)
+    }
+    pub(super) fn keep_requests(&mut self, requested: Requests) {
+        self.requested = requested;
     }
     pub fn insert(&mut self, g: &Gpu, s: &Scene, it: &Item, images: &Captures) -> bool {
         // Capture targets and later layers belong to the full passes.
@@ -1066,8 +1082,7 @@ impl Cache {
         let [w, h] = eye.size;
         // RenderedTexture and cube passes do not depend on the eye.
         if let Some(scene) = scene
-            && new_frame
-            && self.captures
+            && !self.requested.is_empty()
         {
             // Cube passes see the illumination of the previous images.
             let cubes = scene.draw_captures(
@@ -1077,6 +1092,7 @@ impl Cache {
                 &self.illumination,
                 host,
                 [w, h],
+                &std::mem::take(&mut self.requested),
             )?;
             if cubes && s.lights.samples_captures() {
                 self.illumination = s.lights.prepare(g, &mut enc, &self.captured)?;
@@ -2270,7 +2286,7 @@ fn mixed_cave_views() -> Result<()> {
             .cache
             .as_ref()
             .expect("expected retained surfaces");
-        assert!(c.needs_scene() && c.captures && c.later_layers);
+        assert!(c.needs_scene() && !c.requested.is_empty() && c.later_layers);
         assert!(!c.dynamic.is_empty() && c.overlaid.len() == 2);
         assert!(c.placements.len() >= 3);
         for t in [0.5, 1., 1.5] {
@@ -2567,7 +2583,11 @@ fn compare_edits(
     super::set_views(&session, &eyes)?;
     super::set_views(&reference, &eyes)?;
     let mut scene = session.tick(&g, 0., false)?;
-    reference.tick(&g, 0., false)?;
+    // The reference draws every frame and keeps its captured images.
+    let mut kept = Captures::new();
+    let camera = Some(eyes[0].camera());
+    let mut render = |s: &Scene| s.pixels(&g, side, side, 1, camera, &mut kept, None);
+    render(&reference.tick(&g, 0., false)?)?;
     let images = Captures::new();
     let mut targets = [super::Target {
         size: [side; 2],
@@ -2593,6 +2613,8 @@ fn compare_edits(
             times,
         )?;
         let mut snapshot = reference.tick(&g, t, false)?;
+        snapshot.lights.head = scene.lights.head;
+        let expected = render(&snapshot)?;
         if !drawn(i) {
             continue;
         }
@@ -2603,9 +2625,6 @@ fn compare_edits(
             g.device.create_command_encoder(&Default::default()),
             c.outputs.as_ref().unwrap().0.texture(),
         )?;
-        snapshot.lights.head = scene.lights.head;
-        let camera = Some(eyes[0].camera());
-        let expected = snapshot.pixels(&g, side, side, 1, camera, &mut Captures::new(), None)?;
         let differ = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
         assert_eq!(differ, 0, "{name} frame {i}");
         check(i, expected, c.items != items);
@@ -2625,7 +2644,10 @@ fn set(
         let data = value.as_ptr().cast();
         let value = x3d_value {
             type_,
-            count: 1,
+            count: match type_ {
+                X3D_MFFLOAT | X3D_MFINT32 => value.len(),
+                _ => 1,
+            },
             data,
         };
         check(x3d_session_set_field(s.raw, node, field.as_ptr(), &value))
@@ -2685,6 +2707,43 @@ fn undrawn_frames() -> Result<()> {
         |i| i == 39,
         |_, _, rebuilt| assert!(!rebuilt),
     )
+}
+
+// Images that the runtime wants once, asked for in ticks that are not drawn:
+// on load and after edits. A new viewport replaces the scene and the cache,
+// at first with nothing to draw and then while a request waits.
+#[test]
+#[ignore = "requires Vulkan"]
+fn undrawn_captures() -> Result<()> {
+    // Any write to a RenderedTexture asks for its image again.
+    let repaint = |s: &Session, color: [f32; 3]| {
+        let dimensions = [32, 32, 4].map(f32::from_bits);
+        set(s, c"Inner", c"skyColor", X3D_MFCOLOR, &color)?;
+        set(s, c"Picture", c"dimensions", X3D_MFINT32, &dimensions)
+    };
+    let crop = |s: &Session, right| {
+        let bounds = [0., right, 0., 1.];
+        set(s, c"Frame", c"clipBoundary", X3D_MFFLOAT, &bounds)
+    };
+    let edit = |i: usize, s: &Session| match i {
+        2 => repaint(s, [0.2, 0.1, 0.9]),
+        4 => crop(s, 0.75),
+        6 => repaint(s, [0.9, 0.1, 0.2]),
+        7 => crop(s, 1.),
+        _ => Ok(()),
+    };
+    let mut pictures = Vec::new();
+    compare_edits(
+        "one-shot",
+        8,
+        edit,
+        |i| i % 2 == 1 || i == 4,
+        |_, picture, _| pictures.push(picture),
+    )?;
+    // Frames 1, 3, 4, 5 and 7.
+    assert_ne!(pictures[0], pictures[1], "the edited image never showed");
+    assert_ne!(pictures[0], pictures[4], "the edited image never showed");
+    Ok(())
 }
 
 #[test]

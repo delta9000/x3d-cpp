@@ -321,14 +321,39 @@ pub fn frame(
                 x3d_delta_free,
             )
         };
-        *scene = scene.session.snapshot(g, &full)?;
-        rebuild(g, scene, targets, images, mode)?;
+        replace(g, scene, targets, images, &full, mode)?;
     }
     scene.lights.head = Some(head.transform_vector3(Vec3::NEG_Z));
     let start = cpu();
     let visibility = Visibility::query(scene, eyes, targets.iter())?;
     times.visible += cpu() - start;
     Ok(visibility)
+}
+
+/// Replace one replica and all its targets after `Apply::SnapshotRequired`.
+/// `full` is a snapshot of the current tick. Images drawn earlier are kept.
+pub fn replace(
+    g: &Gpu,
+    scene: &mut Scene,
+    targets: &mut [Target],
+    images: &Captures,
+    full: &Owned<x3d_delta>,
+    mode: Mode,
+) -> Result<()> {
+    *scene = scene.session.snapshot(g, full)?;
+    read_captures(g, scene, targets)?;
+    rebuild(g, scene, targets, images, mode)
+}
+
+// Read the capture passes due now or still wanted by a target.
+fn read_captures(g: &Gpu, scene: &mut Scene, targets: &mut [Target]) -> Result<()> {
+    let caches = || targets.iter().filter_map(|t| t.cache.as_ref());
+    let pending = caches().flat_map(|c| c.requested()).copied().collect();
+    (scene.rendered, scene.cubes, scene.has_captures) = scene.session.captures(g, &pending)?;
+    for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
+        c.request(scene);
+    }
+    Ok(())
 }
 
 fn rebuild(
@@ -342,10 +367,15 @@ fn rebuild(
         // A target with update NONE keeps its last captured image, which an
         // EnvironmentLight may sample.
         let mut images = images.clone();
-        if let Some(cache) = target.cache.take() {
-            images.extend(cache.take_captured());
-        }
+        let requested = target.cache.take().map(|cache| {
+            let (captured, requested) = cache.into_captures();
+            images.extend(captured);
+            requested
+        });
         target.cache = Cache::new(g, scene, &images, mode, target.size, target.format)?;
+        if let (Some(cache), Some(requested)) = (&mut target.cache, requested) {
+            cache.keep_requests(requested);
+        }
     }
     Ok(())
 }
@@ -553,8 +583,7 @@ pub fn apply_delta(
         }
         // An EnvironmentLight can bring its cubes with no change to an item.
         let had_captures = scene.has_captures;
-        let targets_before = cache::capture_targets(scene);
-        (scene.rendered, scene.cubes, scene.has_captures) = scene.session.captures(g)?;
+        read_captures(g, scene, targets)?;
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
         let repack =
             d.lights_changed != 0 && !scene.lights.refresh(&scene.session, &mut scene.items)?;
@@ -577,8 +606,7 @@ pub fn apply_delta(
                 layer.env = crate::lighting::Environment::read(g, &scene.session, env, false)?;
             }
         }
-        let recapture =
-            scene.has_captures != had_captures || cache::capture_targets(scene) != targets_before;
+        let recapture = scene.has_captures != had_captures;
         if retry || relight || background || recapture {
             rebuild(g, scene, targets, images, mode)?;
         }
