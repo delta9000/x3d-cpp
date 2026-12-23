@@ -178,6 +178,22 @@ TEST_CASE("C API imports glTF and BVH models as documents") {
   CHECK(countNodes(doc, "Shape") == 2);
   x3d_doc_free(doc);
 
+  // A splat capture, by file and as bytes.
+  REQUIRE(x3d_doc_import_file(X3D_C_TEST_SPZ, nullptr, &doc, nullptr) == X3D_OK);
+  CHECK(countNodes(doc, "GaussianSplats") == 1);
+  x3d_doc_free(doc);
+  std::ifstream capture(X3D_C_TEST_SPZ, std::ios::binary);
+  const std::vector<uint8_t> spz((std::istreambuf_iterator<char>(capture)), {});
+  REQUIRE(x3d_doc_import_splats(spz.data(), spz.size(), "a.spz", &doc, &warnings) == X3D_OK);
+  CHECK(countNodes(doc, "GaussianSplats") == 1);
+  size_t warned = 0;
+  REQUIRE(x3d_diagnostics_count(warnings, &warned) == X3D_OK);
+  CHECK(warned == 1); // degree 4 coefficients
+  x3d_diagnostics_free(warnings);
+  x3d_doc_free(doc);
+  CHECK(x3d_doc_import_splats(spz.data(), 40, nullptr, &doc, nullptr) == X3D_ERR_PARSE);
+  CHECK(x3d_doc_import_splats(nullptr, 1, nullptr, &doc, nullptr) == X3D_ERR_ARGUMENT);
+
   // Failures.
   CHECK(x3d_doc_import_file("/nonexistent/model.glb", nullptr, &doc, nullptr) == X3D_ERR_IO);
   CHECK(doc == nullptr);

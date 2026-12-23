@@ -3,10 +3,12 @@
 
 #include "bvh/BvhSource.hpp"
 #include "gltf/CgltfSource.hpp"
+#include "splats/SplatSource.hpp"
 #include "AssetDocumentResolvers.hpp"
 #include "InlineResolver.hpp"
 
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -21,6 +23,20 @@ void addGltfBackend(BackendRegistry &registry) {
                 [] { return std::unique_ptr<ImportSource>(std::make_unique<CgltfSource>()); }});
 }
 
+namespace {
+// A .ply is a mesh or a splat capture; its header says which. Splats win over
+// Assimp, which also claims the extension and would read only the points.
+int splatPriority(const std::string &path) {
+  if (hasExtension(path, {".spz"})) return 100;
+  if (!hasExtension(path, {".ply"})) return -1;
+  std::vector<std::uint8_t> head(kSplatSniffBytes);
+  std::ifstream in(path, std::ios::binary);
+  in.read(reinterpret_cast<char *>(head.data()), static_cast<std::streamsize>(head.size()));
+  head.resize(static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0)));
+  return isSplatBytes(head) ? 110 : -1;
+}
+} // namespace
+
 BackendRegistry builtinBackends() {
   BackendRegistry r;
   addGltfBackend(r);
@@ -28,6 +44,7 @@ BackendRegistry builtinBackends() {
          {".bvh"},
          [](const std::string &p) { return hasExtension(p, {".bvh"}) ? 100 : -1; },
          [] { return std::make_unique<BvhSource>(); }});
+  r.add({"splats", {".spz", ".ply"}, splatPriority, [] { return std::make_unique<SplatSource>(); }});
   return r;
 }
 
@@ -83,6 +100,14 @@ ImportResult importGltf(std::span<const std::uint8_t> bytes, const std::string &
   e.hanim = opts.hanim;
   out.document = emitDocument(scene, e, &out.report.emit);
   out.scene = std::move(scene);
+  return out;
+}
+
+ImportResult importSplats(std::span<const std::uint8_t> bytes, const std::string &name) {
+  ImportOptions opts;
+  opts.textures = false;
+  ImportResult out = importScene(SplatSource::loadMemory(bytes, name), "", opts);
+  out.report.backend = "splats";
   return out;
 }
 

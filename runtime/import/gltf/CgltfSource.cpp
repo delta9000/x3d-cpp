@@ -36,6 +36,7 @@
 #undef CGLTF_IMPLEMENTATION
 #include "CgltfSource.hpp"
 #include "FeatureMetadata.hpp"
+#include "../splats/SplatSource.hpp"
 #ifdef X3D_CPP_BUILD_KTX2
 #include "../../io/ktx2/Ktx2Input.hpp"
 #endif
@@ -150,9 +151,87 @@ bool supportedRequired(const std::string &ext) {
       "KHR_materials_ior",         "KHR_materials_clearcoat",
       "KHR_materials_pbrSpecularGlossiness",
       "EXT_mesh_features",         "EXT_structural_metadata",
-      "KHR_gaussian_splatting",    "EXT_mesh_gpu_instancing",
+      "KHR_gaussian_splatting",    "KHR_gaussian_splatting_compression_spz_2",
+      "EXT_mesh_gpu_instancing",   "KHR_gaussian_splatting_compression_spz",
       "EXT_meshopt_compression",   "KHR_meshopt_compression"};
   return kSupported.count(ext) > 0;
+}
+
+const cgltf_extension *splatExtension(const cgltf_primitive &prim) {
+  for (cgltf_size e = 0; e < prim.extensions_count; ++e)
+    if (str(prim.extensions[e].name) == "KHR_gaussian_splatting") return &prim.extensions[e];
+  return nullptr;
+}
+bool linearSplats(const cgltf_extension &ext) {
+  return str(ext.data).find("lin_rec709_display") != std::string::npos;
+}
+
+/// Meshes of the primitives whose splats are an SPZ payload.
+using SpzMeshes = std::unordered_map<const cgltf_primitive *, ImportMesh>;
+
+/// KHR_gaussian_splatting_compression_spz_2 (a draft; its first form had no
+/// suffix): the primitive's splats are one .spz file in a buffer view. Values
+/// are used as stored, like CesiumJS does for 3D Tiles. A writer that kept .spz
+/// axes shows in the POSITION bounds: when they are the payload's only with X
+/// and Z negated, it is turned. Cesium ion writes placeholder bounds of -1 to 1.
+SpzMeshes decodeSpzPrimitives(const cgltf_data &data, std::size_t budget,
+                              std::vector<std::string> &warnings, std::size_t &splats) {
+  SpzMeshes out;
+  for (cgltf_size m = 0; m < data.meshes_count; ++m)
+    for (cgltf_size p = 0; p < data.meshes[m].primitives_count; ++p) {
+      const cgltf_primitive &prim = data.meshes[m].primitives[p];
+      const cgltf_extension *ext = splatExtension(prim);
+      if (!ext || str(ext->data).find("KHR_gaussian_splatting_compression_spz") == std::string::npos) continue;
+      const auto fail = [&](const std::string &why) {
+        throw std::runtime_error("glTF: SPZ splats of mesh " + std::to_string(m) + ": " + why);
+      };
+      const auto doc = json::parseComplete(ext->data);
+      const auto *nested = doc.root().member("extensions");
+      const auto *spz = nested ? nested->member("KHR_gaussian_splatting_compression_spz_2") : nullptr;
+      if (nested && !spz) spz = nested->member("KHR_gaussian_splatting_compression_spz");
+      if (!spz) continue;
+      const auto *field = spz->member("bufferView");
+      cgltf_size index = data.buffer_views_count;
+      if (field && field->isNumber()) {
+        const auto token = field->numberLexeme();
+        std::from_chars(token.data(), token.data() + token.size(), index);
+      }
+      if (index >= data.buffer_views_count) fail("invalid bufferView");
+      const cgltf_buffer_view &view = data.buffer_views[index];
+      const std::uint8_t *bytes = cgltf_buffer_view_data(&view);
+      if (!bytes) fail("bufferView has no data");
+      ImportMesh mesh;
+      unsigned axes = 0;
+      try {
+        mesh = decodeSpz({bytes, view.size}, budget, warnings, axes);
+      } catch (const ::x3d::ParseResourceLimitError &) {
+        throw;
+      } catch (const std::runtime_error &e) {
+        fail(e.what());
+      }
+      mesh.splats->linearColor = linearSplats(*ext);
+      splats += mesh.positions.size();
+      const cgltf_accessor *a = nullptr;
+      for (cgltf_size i = 0; i < prim.attributes_count; ++i)
+        if (prim.attributes[i].type == cgltf_attribute_type_position) a = prim.attributes[i].data;
+      if (a) {
+        if (a->count != mesh.positions.size()) fail("the payload does not have POSITION's count");
+        if (a->type == cgltf_type_vec3 && a->has_min && a->has_max) {
+          Vec3 lo = mesh.positions[0], hi = lo;
+          for (const Vec3 &v : mesh.positions) {
+            lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)};
+            hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)};
+          }
+          const auto fits = [&](float x0, float x1, float z0, float z1) {
+            return std::abs(x0 - a->min[0]) + std::abs(x1 - a->max[0]) + std::abs(z0 - a->min[2]) +
+                       std::abs(z1 - a->max[2]) <= 0.01f * (x1 - x0 + z1 - z0);
+          };
+          if (fits(-hi.x, -lo.x, -hi.z, -lo.z) && !fits(lo.x, hi.x, lo.z, hi.z)) mirrorSplats(mesh, 5);
+        }
+      }
+      out.emplace(&prim, std::move(mesh));
+    }
+  return out;
 }
 
 struct MeshoptView {
@@ -700,7 +779,7 @@ struct UvSpec {
 
 class Reader {
 public:
-  Reader(const cgltf_data *d, ImportScene &s) : d_(d), s_(s) {}
+  Reader(const cgltf_data *d, ImportScene &s, SpzMeshes spz) : d_(d), s_(s), spz_(std::move(spz)) {}
 
   void run(const std::string &path, const GltfReader *read) {
     for (cgltf_size i = 0; i < d_->extensions_required_count; ++i) {
@@ -745,6 +824,7 @@ private:
   /// Per material: the distinct uv specs its textures use, in set order.
   std::vector<std::vector<std::pair<UvSpec, int>>> materialUvs_;
   std::unordered_map<const cgltf_mesh *, std::vector<int>> meshPrims_;
+  SpzMeshes spz_;
 
   template <class T> int indexOf(const T *base, const T *p) const {
     return p ? static_cast<int>(p - base) : -1;
@@ -1007,11 +1087,7 @@ private:
   // and the spherical-harmonic coefficients of every complete degree. None
   // when the extension is absent or a required attribute is missing or short.
   static std::optional<ImportSplats> readSplats(const cgltf_primitive &prim, std::size_t nv) {
-    const cgltf_extension *ext = nullptr;
-    for (cgltf_size e = 0; e < prim.extensions_count; ++e)
-      if (prim.extensions[e].name &&
-          std::string(prim.extensions[e].name) == "KHR_gaussian_splatting")
-        ext = &prim.extensions[e];
+    const cgltf_extension *ext = splatExtension(prim);
     if (!ext || nv == 0) return std::nullopt;
     const std::string prefix = "KHR_gaussian_splatting:";
     auto find = [&](const std::string &semantic) -> const cgltf_accessor * {
@@ -1021,7 +1097,7 @@ private:
       return nullptr;
     };
     ImportSplats out;
-    out.linearColor = ext->data && std::string(ext->data).find("lin_rec709_display") != std::string::npos;
+    out.linearColor = linearSplats(*ext);
     const cgltf_accessor *scale = find("SCALE"), *rotation = find("ROTATION"),
                          *opacity = find("OPACITY");
     if (!scale || !rotation || !opacity) return std::nullopt;
@@ -1063,6 +1139,15 @@ private:
                                    " is Draco-compressed (KHR_draco_mesh_compression), which is not supported");
 #endif
         ImportMesh mesh;
+        if (const auto spz = spz_.find(&prim); spz != spz_.end()) {
+          mesh = std::move(spz->second);
+          mesh.name = meshName;
+          mesh.materialIndex = indexOf(d_->materials, prim.material);
+          mesh.featureMetadata = features_.primitive(*d_, prim, mesh.positions.size());
+          meshPrims_[&gmesh].push_back(static_cast<int>(s_.meshes.size()));
+          s_.meshes.push_back(std::move(mesh));
+          continue;
+        }
         mesh.name = meshName;
         mesh.materialIndex = indexOf(d_->materials, prim.material);
         std::vector<std::vector<Vec2>> raw;
@@ -1672,6 +1757,10 @@ static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &
     }
   zeroCap = std::max(zeroCap, kMaxDecompressedBytes - remaining);
 #endif
+  std::vector<std::string> warnings;
+  std::size_t splats = 0;
+  SpzMeshes spz = decodeSpzPrimitives(*d, spzDecodeBudget(bufferBytes), warnings, splats);
+  zeroCap = std::max<cgltf_size>(zeroCap, splats * 4); // their accessors hold no bytes
   if (cgltf_validate(d) != cgltf_result_success)
     throw std::runtime_error("glTF: invalid accessor or buffer data in " + path);
   // cgltf_validate checks accessors against their buffer views. An accessor
@@ -1689,7 +1778,8 @@ static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &
                                " elements, more than the file's buffer data backs: " + path);
   }
   ImportScene scene;
-  Reader(d, scene).run(path, files ? files->read : nullptr);
+  scene.warnings = std::move(warnings);
+  Reader(d, scene, std::move(spz)).run(path, files ? files->read : nullptr);
   return scene;
 }
 
