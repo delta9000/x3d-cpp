@@ -12,6 +12,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFInt32;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -59,7 +60,7 @@ public:
    * @details knot vector, where size = number of control points + order of
    * curve.
    */
-  const MFDouble &getKnot() const { return _knot; }
+  const MFDouble &getKnot() const { return _knot.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -67,6 +68,12 @@ public:
    */
 
   void setKnotUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKnot(const NurbsCurve2D &source) { _knot = source._knot; }
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -97,7 +104,7 @@ public:
    * MFDouble; access: inputOutput. Borrows the stored value.
    * @details Vector assigning relative weight value to each control point.
    */
-  const MFDouble &getWeight() const { return _weight; }
+  const MFDouble &getWeight() const { return _weight.get(); }
 
   /**
    * Access: inputOutput.
@@ -113,6 +120,12 @@ public:
    */
 
   void setWeightUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareWeight(const NurbsCurve2D &source) { _weight = source._weight; }
 
   std::string nodeTypeName() const override;
 
@@ -159,13 +172,13 @@ private:
 
   SFBool _closed;
 
-  MFDouble _knot;
+  SharedField<MFDouble> _knot;
 
   SFInt32 _order;
 
   SFInt32 _tessellation;
 
-  MFDouble _weight;
+  SharedField<MFDouble> _weight;
 };
 
 } // namespace x3d::nodes

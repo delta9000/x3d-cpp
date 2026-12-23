@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -37,7 +38,7 @@ public:
    * @details If provided, parameter tells the X3D player where to to redirect
    * the loaded url.
    */
-  const MFString &getParameter() const { return _parameter; }
+  const MFString &getParameter() const { return _parameter.get(); }
 
   /**
    * Access: inputOutput.
@@ -47,6 +48,12 @@ public:
   void setParameter(const MFString &value);
 
   void setParameter(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareParameter(const Anchor &source) { _parameter = source._parameter; }
 
   std::string nodeTypeName() const override;
 
@@ -70,7 +77,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFString _parameter;
+  SharedField<MFString> _parameter;
 };
 
 } // namespace x3d::nodes

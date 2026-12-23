@@ -894,7 +894,7 @@ static void cloneFields(const MovieTexture &src, MovieTexture &dst,
   dst.X3DTimeDependentNode::setStopTime(
       src.X3DTimeDependentNode::getStopTime());
   dst.setTexturePropertiesUnchecked(remap(src.getTextureProperties()));
-  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DUrlObject::shareUrl(src);
   dst.emitWidth(src.getWidth());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

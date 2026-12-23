@@ -4,6 +4,9 @@
 #include "X3DProtoClone.hpp"
 #include "X3DParse.hpp"
 #include "FieldRead.hpp"
+#include "x3d/nodes/Convolver.hpp"
+#include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/core/X3DReflection.hpp"
 #include <any>
@@ -36,6 +39,56 @@ TEST_CASE("proto clone: deepClone keeps USE sharing and DEF names") {
   CHECK((out[0].get() == out[1].get()));      // USE sharing preserved
   CHECK((out[0].get() != shape.get()));        // a distinct clone
   CHECK((out[0]->getDEF() == "S"));            // DEF copied
+}
+
+TEST_CASE("proto clone: a copy stores a field's data once until either node writes it") {
+  const MFVec3f points{{0, 0, 0}, {1, 0, 0}}, moved{{5, 5, 5}};
+  auto source = std::make_shared<Coordinate>();
+  source->setPoint(points);
+  auto copy = std::dynamic_pointer_cast<Coordinate>(deepClone(source));
+  auto second = std::dynamic_pointer_cast<Coordinate>(deepClone(copy));
+  REQUIRE((copy && second));
+  CHECK(copy->getPoint().data() == source->getPoint().data());
+  CHECK(second->getPoint().data() == source->getPoint().data());
+
+  SUBCASE("writing the copy") {
+    copy->setPoint(moved);
+    CHECK(copy->getPoint() == moved);
+    CHECK(source->getPoint() == points);
+  }
+  SUBCASE("writing the source, through reflection") {
+    fieldByName(*source, "point")->set(*source, std::any(moved));
+    CHECK(source->getPoint() == moved);
+    CHECK(copy->getPoint() == points);
+  }
+  SUBCASE("writing a node its own shared value") {
+    copy->setPoint(copy->getPoint());
+    CHECK(copy->getPoint() == points);
+    CHECK(source->getPoint() == points);
+  }
+  SUBCASE("destroying the source") {
+    source.reset();
+    CHECK(copy->getPoint() == points);
+  }
+  CHECK(second->getPoint() == points);
+}
+
+TEST_CASE("proto clone: images are shared, and a shared Convolver buffer counts as written") {
+  auto texture = std::make_shared<PixelTexture>();
+  SFImage image;
+  image.width = image.height = image.numComponents = 1;
+  image.data = {7};
+  texture->setImage(image);
+  auto texels = std::dynamic_pointer_cast<PixelTexture>(deepClone(texture));
+  REQUIRE(texels);
+  CHECK(texels->getImage().data.data() == texture->getImage().data.data());
+
+  auto convolver = std::make_shared<Convolver>();
+  convolver->setBuffer(MFFloat{1, 2, 3});
+  auto copy = std::dynamic_pointer_cast<Convolver>(deepClone(convolver));
+  REQUIRE(copy);
+  CHECK(copy->getBuffer().data() == convolver->getBuffer().data());
+  CHECK(copy->bufferRevision() == 1);
 }
 
 TEST_CASE("proto clone: proto bookkeeping types default empty") {

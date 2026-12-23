@@ -18,6 +18,7 @@ using x3d::core::SFFloat;
 using x3d::core::SFInt32;
 using x3d::core::SFNode;
 using x3d::core::SFVec3d;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -183,7 +184,7 @@ public:
    * @details Identifies spatial reference frame: Geodetic (GD), Geocentric
    * (GC), Universal Transverse Mercator (UTM).
    */
-  const MFString &getGeoSystem() const { return _geoSystem; }
+  const MFString &getGeoSystem() const { return _geoSystem.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -193,11 +194,19 @@ public:
   void setGeoSystemUnchecked(const MFString &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGeoSystem(const GeoElevationGrid &source) {
+    _geoSystem = source._geoSystem;
+  }
+
+  /**
    * MFDouble; access: initializeOnly. Borrows the stored value.
    * @details Contains xDimension rows * zDimension columns floating-point
    * values for elevation above ellipsoid.
    */
-  const MFDouble &getHeight() const { return _height; }
+  const MFDouble &getHeight() const { return _height.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -205,6 +214,12 @@ public:
    */
 
   void setHeightUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareHeight(const GeoElevationGrid &source) { _height = source._height; }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -463,9 +478,9 @@ private:
 
   SFNode _geoOrigin;
 
-  MFString _geoSystem;
+  SharedField<MFString> _geoSystem;
 
-  MFDouble _height;
+  SharedField<MFDouble> _height;
 
   SFNode _normal;
 

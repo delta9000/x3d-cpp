@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFInt32;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -38,7 +39,7 @@ public:
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details fanCount array provides number of vertices in each fan.
    */
-  const MFInt32 &getFanCount() const { return _fanCount; }
+  const MFInt32 &getFanCount() const { return _fanCount.get(); }
 
   /**
    * Access: inputOutput.
@@ -54,6 +55,14 @@ public:
    */
 
   void setFanCountUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareFanCount(const TriangleFanSet &source) {
+    _fanCount = source._fanCount;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -89,7 +98,7 @@ protected:
 private:
   static void validateFanCount(const MFInt32 &value);
 
-  MFInt32 _fanCount;
+  SharedField<MFInt32> _fanCount;
 };
 
 } // namespace x3d::nodes

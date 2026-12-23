@@ -542,7 +542,7 @@ std::shared_ptr<X3DNode> createPolylineEmitter() {
 static void cloneFields(const PolylineEmitter &src, PolylineEmitter &dst,
                         Remap &remap) {
   dst.setCoord(remap(src.getCoord()));
-  dst.setCoordIndexUnchecked(src.getCoordIndex());
+  dst.shareCoordIndex(src);
   dst.setDirectionUnchecked(src.getDirection());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DParticleEmitterNode::setMassUnchecked(

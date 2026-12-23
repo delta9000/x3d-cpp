@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -39,7 +40,7 @@ public:
    * @details clipBoundary is specified in fractions of the normal render
    * surface in the sequence left/right/bottom/top.
    */
-  const MFFloat &getClipBoundary() const { return _clipBoundary; }
+  const MFFloat &getClipBoundary() const { return _clipBoundary.get(); }
 
   /**
    * Access: inputOutput.
@@ -56,6 +57,14 @@ public:
    */
 
   void setClipBoundaryUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareClipBoundary(const Viewport &source) {
+    _clipBoundary = source._clipBoundary;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -91,7 +100,7 @@ protected:
 private:
   static void validateClipBoundary(const MFFloat &value);
 
-  MFFloat _clipBoundary;
+  SharedField<MFFloat> _clipBoundary;
 };
 
 } // namespace x3d::nodes

@@ -953,7 +953,7 @@ static void cloneFields(const ParticleSystem &src, ParticleSystem &dst,
   dst.X3DShapeNode::setBboxSizeUnchecked(src.X3DShapeNode::getBboxSize());
   dst.X3DShapeNode::setCastShadow(src.X3DShapeNode::getCastShadow());
   dst.setColorUnchecked(remap(src.getColor()));
-  dst.setColorKeyUnchecked(src.getColorKey());
+  dst.shareColorKey(src);
   dst.setCreateParticles(src.getCreateParticles());
   dst.setEmitterUnchecked(remap(src.getEmitter()));
   dst.setEnabled(src.getEnabled());
@@ -968,7 +968,7 @@ static void cloneFields(const ParticleSystem &src, ParticleSystem &dst,
   dst.setParticleSizeUnchecked(src.getParticleSize());
   dst.setPhysicsUnchecked(remap(src.getPhysics()));
   dst.setTexCoordUnchecked(remap(src.getTexCoord()));
-  dst.setTexCoordKeyUnchecked(src.getTexCoordKey());
+  dst.shareTexCoordKey(src);
   dst.X3DShapeNode::setVisible(src.X3DShapeNode::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

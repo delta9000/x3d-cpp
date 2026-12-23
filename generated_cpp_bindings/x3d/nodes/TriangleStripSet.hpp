@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFInt32;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -38,7 +39,7 @@ public:
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details stripCount array provides number of vertices in each strip.
    */
-  const MFInt32 &getStripCount() const { return _stripCount; }
+  const MFInt32 &getStripCount() const { return _stripCount.get(); }
 
   /**
    * Access: inputOutput.
@@ -54,6 +55,14 @@ public:
    */
 
   void setStripCountUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareStripCount(const TriangleStripSet &source) {
+    _stripCount = source._stripCount;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -89,7 +98,7 @@ protected:
 private:
   static void validateStripCount(const MFInt32 &value);
 
-  MFInt32 _stripCount;
+  SharedField<MFInt32> _stripCount;
 };
 
 } // namespace x3d::nodes

@@ -568,7 +568,7 @@ static void cloneFields(const OrthoViewpoint &src, OrthoViewpoint &dst,
   dst.setCenterOfRotation(src.getCenterOfRotation());
   dst.X3DViewpointNode::setDescription(src.X3DViewpointNode::getDescription());
   dst.X3DViewpointNode::setFarDistance(src.X3DViewpointNode::getFarDistance());
-  dst.setFieldOfView(src.getFieldOfView());
+  dst.shareFieldOfView(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DBindableNode::emitIsBound(src.X3DBindableNode::getIsBound());
   dst.X3DViewpointNode::setJump(src.X3DViewpointNode::getJump());

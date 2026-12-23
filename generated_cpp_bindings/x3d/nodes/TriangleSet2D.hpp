@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFVec2f;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -53,7 +54,7 @@ public:
    * MFVec2f; access: inputOutput. Borrows the stored value.
    * @details 2D coordinates of TriangleSet2D vertices.
    */
-  const MFVec2f &getVertices() const { return _vertices; }
+  const MFVec2f &getVertices() const { return _vertices.get(); }
 
   /**
    * Access: inputOutput.
@@ -62,6 +63,14 @@ public:
   void setVertices(const MFVec2f &value);
 
   void setVertices(MFVec2f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareVertices(const TriangleSet2D &source) {
+    _vertices = source._vertices;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -85,7 +94,7 @@ public:
 private:
   SFBool _solid;
 
-  MFVec2f _vertices;
+  SharedField<MFVec2f> _vertices;
 };
 
 } // namespace x3d::nodes

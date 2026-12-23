@@ -1,5 +1,4 @@
 #include "extract/scene_extractor/MeshCache.hpp"
-#include "extract/scene_extractor/GeometryContent.hpp"
 #include "TextExtract.hpp"
 #include "TextureExtract.hpp"
 #include "x3d/nodes/Box.hpp"
@@ -109,7 +108,7 @@ const MeshCache::Entry &MeshCache::raw(const X3DNode *geom, const X3DNode *owner
       if (entries.size() < SnapshotMemo::maxPrimitives) entries.emplace(*key, entry);
     }
   } else if (const auto hash = memo && !inputs.nurbsSets.count(geom)
-                                   ? geometry_content::hash(*geom)
+                                   ? geometry_content::hash(*geom, memo->valueHashes_)
                                    : std::nullopt) {
     // Equal geometry (PROTO instances, Inline copies) shares one mesh. A
     // later write evicts only the written node's entry and rebuilds it.
@@ -149,12 +148,18 @@ static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan
 }
 
 MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
-                         const std::vector<TextureCoordinateBake> &plan) {
+                         const std::vector<TextureCoordinateBake> &plan, SnapshotMemo *memo) {
   if (plan.empty()) return raw;
   auto &variants = baked_[geom][raw.get()];
   auto key = textureBakeKey(plan);
   auto it = variants.find(key);
-  if (it == variants.end()) {
+  if (it != variants.end()) return it->second;
+
+  MeshRef mesh;
+  const auto shared = memo ? memo->bakes_.find({raw.get(), key}) : decltype(memo->bakes_.end()){};
+  if (memo && shared != memo->bakes_.end()) {
+    mesh = shared->second.baked;
+  } else {
     // A baked variant needs the final normals and UVs before any raw item read.
     const auto entry = raw_.find(geom);
     if (entry != raw_.end() && entry->second.mesh == raw && entry->second.publication &&
@@ -162,10 +167,10 @@ MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
       entry->second.publication->finish(raw);
     MeshData baked = *raw; // the one deliberate copy: one per distinct bake.
     bakeTextureCoordinates(baked, plan);
-    it = variants.emplace(std::move(key),
-                          std::make_shared<const MeshData>(std::move(baked))).first;
+    mesh = std::make_shared<const MeshData>(std::move(baked));
+    if (memo) memo->bakes_.emplace(std::pair{raw.get(), key}, SnapshotMemo::Bake{raw, mesh});
   }
-  return it->second;
+  return variants.emplace(std::move(key), std::move(mesh)).first->second;
 }
 
 std::shared_ptr<MeshPublication> MeshCache::publish(const X3DNode *geom, MeshRef &mesh) const {

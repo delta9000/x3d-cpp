@@ -484,11 +484,11 @@ static void cloneFields(const MultiTexture &src, MultiTexture &dst,
   dst.setAlphaUnchecked(src.getAlpha());
   dst.setColorUnchecked(src.getColor());
   dst.X3DTextureNode::setDescription(src.X3DTextureNode::getDescription());
-  dst.setFunction(src.getFunction());
+  dst.shareFunction(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setMode(src.getMode());
-  dst.setSource(src.getSource());
+  dst.shareMode(src);
+  dst.shareSource(src);
   dst.setTexture(remap(src.getTexture()));
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

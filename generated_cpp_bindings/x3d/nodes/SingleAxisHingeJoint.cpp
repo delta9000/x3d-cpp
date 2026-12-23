@@ -561,8 +561,7 @@ static void cloneFields(const SingleAxisHingeJoint &src,
   dst.emitBody1AnchorPoint(src.getBody1AnchorPoint());
   dst.X3DRigidJointNode::setBody2(remap(src.X3DRigidJointNode::getBody2()));
   dst.emitBody2AnchorPoint(src.getBody2AnchorPoint());
-  dst.X3DRigidJointNode::setForceOutput(
-      src.X3DRigidJointNode::getForceOutput());
+  dst.X3DRigidJointNode::shareForceOutput(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.setMaxAngle(src.getMaxAngle());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));

@@ -454,7 +454,7 @@ static void cloneFields(const Inline &src, Inline &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DUrlObject::shareUrl(src);
   dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

@@ -548,7 +548,7 @@ static void cloneFields(const ImageTexture3D &src, ImageTexture3D &dst,
   dst.X3DTexture3DNode::setRepeatTUnchecked(src.X3DTexture3DNode::getRepeatT());
   dst.X3DTexture3DNode::setTexturePropertiesUnchecked(
       remap(src.X3DTexture3DNode::getTextureProperties()));
-  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DUrlObject::shareUrl(src);
   dst.emitWidth(src.getWidth());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

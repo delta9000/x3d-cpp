@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -37,7 +38,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details depth contains a set of 3D coordinate (triplet) point values.
    */
-  const MFFloat &getDepth() const { return _depth; }
+  const MFFloat &getDepth() const { return _depth.get(); }
 
   /**
    * Access: inputOutput.
@@ -53,6 +54,12 @@ public:
    */
 
   void setDepthUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareDepth(const FogCoordinate &source) { _depth = source._depth; }
 
   std::string nodeTypeName() const override;
 
@@ -88,7 +95,7 @@ protected:
 private:
   static void validateDepth(const MFFloat &value);
 
-  MFFloat _depth;
+  SharedField<MFFloat> _depth;
 };
 
 } // namespace x3d::nodes

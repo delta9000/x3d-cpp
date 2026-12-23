@@ -583,7 +583,7 @@ static void cloneFields(const IndexedTriangleFanSet &src,
       remap(src.X3DComposedGeometryNode::getCoord()));
   dst.X3DComposedGeometryNode::setFogCoord(
       remap(src.X3DComposedGeometryNode::getFogCoord()));
-  dst.setIndexUnchecked(src.getIndex());
+  dst.shareIndex(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DComposedGeometryNode::setNormal(

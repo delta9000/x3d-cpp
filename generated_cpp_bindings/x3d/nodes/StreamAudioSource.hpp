@@ -12,6 +12,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::SFInt32;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -94,7 +95,9 @@ public:
    * @details Stream identification TBD Hint: W3C Media Capture and Streams
    * https://www.
    */
-  const MFString &getStreamIdentifier() const { return _streamIdentifier; }
+  const MFString &getStreamIdentifier() const {
+    return _streamIdentifier.get();
+  }
 
   /**
    * Access: inputOutput.
@@ -104,6 +107,14 @@ public:
   void setStreamIdentifier(const MFString &value);
 
   void setStreamIdentifier(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareStreamIdentifier(const StreamAudioSource &source) {
+    _streamIdentifier = source._streamIdentifier;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -132,7 +143,7 @@ private:
   ChannelInterpretationChoices _channelInterpretation{
       ChannelInterpretationChoices::SPEAKERS};
 
-  MFString _streamIdentifier;
+  SharedField<MFString> _streamIdentifier;
 };
 
 } // namespace x3d::nodes

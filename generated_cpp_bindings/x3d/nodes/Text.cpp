@@ -447,13 +447,13 @@ std::shared_ptr<X3DNode> createText() { return std::make_shared<Text>(); }
 static void cloneFields(const Text &src, Text &dst, Remap &remap) {
   dst.setFontStyle(remap(src.getFontStyle()));
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.setLengthUnchecked(src.getLength());
-  dst.emitLineBounds(src.getLineBounds());
+  dst.shareLength(src);
+  dst.shareLineBounds(src);
   dst.setMaxExtentUnchecked(src.getMaxExtent());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.emitOrigin(src.getOrigin());
   dst.setSolidUnchecked(src.getSolid());
-  dst.setString(src.getString());
+  dst.shareString(src);
   dst.emitTextBounds(src.getTextBounds());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
