@@ -8,6 +8,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- ECMAScript node handles have `getNodeName`, `getNodeType`,
+  `getFieldDefinitions`, `toXMLString` and `toVRMLString`, with the
+  `X3DConstants` object. `Browser.createX3DFromURL` also takes a callback, and
+  with a url alone returns the scene.
 - Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
   3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
   `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.
@@ -55,6 +59,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   a tree of the casters instead of testing every triangle per fragment. A moved
   projector or a dimmed EnvironmentLight no longer rebuilds the native host's
   retained targets.
+- `Browser.createX3DFromString` throws `InvalidX3DException` for text with an
+  unknown node type or field, a malformed value, or a ProtoInstance without a
+  declaration.
+- A Script on the browser's engine or in a JVM that is stopped for running too
+  long says so in its log, so the web viewer's console shows it.
 - A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
   (default 0.1 s; 0 for every frame) instead of every tick.
 - `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
@@ -113,6 +122,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- Dampers of large values, or with tolerance 0, reach their destination and
+  end. Before, a damper at Earth radius stopped 13 m short and stayed active.
+- Followers run on a host clock below zero. A damper destination sent before the
+  first tick no longer jumps on an epoch clock.
+- CoordinateChaser and TexCoordChaser2D move points that a longer destination
+  adds from the old last point, not from 0.
+- Raising a TimeSensor's `cycleInterval` after very many short cycles no longer
+  makes `fraction_changed` coarse.
+- Linear interpolators send exactly `keyValue[i]` at `key[i]`. With fewer
+  keyValues than keys, interpolators no longer send zeros or an empty array.
 - A moving classic `Sound` shifts in pitch when the active `ListenerPointSource`
   has `dopplerEnabled`. Only `SpatialSound` did before.
 - `x3d validate` reports a `Contour2D` whose segments do not join or close, which
@@ -121,6 +140,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - The browser viewer opens `world.x3d#Name` at the viewpoint with that DEF.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
+- `Tileset::tick` called from one of the tileset's own resolvers throws
+  `std::logic_error`. The nested tick freed the tile being fetched. The C ABI
+  already refused it.
+- The MP2 decoder for movie sound (`makePlMpegMovieAudioDecoder`) refuses a
+  track of more than 1 GiB of PCM. It had no limit.
+- USD import opens the model's path as written. Shell variables in it were
+  expanded, and a path over 2048 bytes was cut short.
+- `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
+  `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

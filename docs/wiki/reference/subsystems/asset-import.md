@@ -48,7 +48,8 @@ The tinyusdz patch adds USD composition (references, payloads, inherits,
 variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 ...) on every light type, and lets Tydra read a SkelAnimation whose
 `blendShapeWeights` carry only time samples. It also bounds the reader on
-malformed files.
+malformed files and opens a model's path as written, without expanding shell
+variables in it.
 
 The glTF, Assimp and USD backends open only the model and regular files in its
 directory tree (in the document's tree when a scene inlines the model):

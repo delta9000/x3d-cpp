@@ -1007,6 +1007,59 @@
   status: fixed
   summary: Damper tolerance-based settle (isActive→FALSE when output within tolerance of destination) unimplemented.
   note: "Followers runtime shipped — DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp."
+- id: FOL-DAMPER-FLOAT-STALL
+  interfaces: [X3DDamperNode]
+  clause: "39.3.2"
+  severity: major
+  status: fixed
+  summary: "A damper of large values, or with tolerance 0, stopped short of its destination and stayed active for ever."
+  note: >-
+    The filters were floats: near the destination a frame's step rounded to nothing (a PositionDamper
+    at Earth radius ended 13.5 m short at 60 Hz). They are doubles now, and a transition also ends
+    when no float output can show the difference. Test: "Dampers of large values reach the
+    destination" in follower_conformance_test.cpp.
+- id: FOL-CLOCK-ORIGIN
+  interfaces: [X3DFollowerNode]
+  clause: "39.3.1, 39.3.2"
+  severity: minor
+  status: fixed
+  summary: "Dampers never moved while the host clock was below zero, a chaser started at -1 lost a frame, and a damper destination sent before the first tick jumped on an epoch clock."
+  note: "The 'not started' time is no longer a time a clock can have. Tests in follower_conformance_test.cpp."
+- id: FOL-CHASER-GROW
+  nodes: [CoordinateChaser, TexCoordChaser2D]
+  clause: "39.3.1"
+  severity: minor
+  status: fixed
+  summary: "Points that a longer destination added ran from 0 during the transition and jumped at its end."
+  note: "They start at the last point of the old value, as their deltas are taken. Test: \"CoordinateChaser moves the points a longer destination adds\"."
+- id: TIME-INTERVAL-REBASE
+  nodes: [TimeSensor]
+  clause: "8.4.1"
+  severity: minor
+  status: fixed
+  fields: [TimeSensor.cycleInterval]
+  summary: "Raising cycleInterval after very many short cycles made fraction_changed coarse or stuck."
+  note: >-
+    The phase origin moved back by past cycles times the new interval, beyond the resolution of a
+    double. It is now the start of the current cycle. Tests in timesensor_test.cpp.
+- id: INTERP-EXACT-KEY
+  interfaces: [X3DInterpolatorNode]
+  clause: "19.2.2"
+  severity: minor
+  status: fixed
+  summary: "At a fraction equal to an interior key, the linear interpolators sent a rounded blend instead of keyValue[i]."
+  note: "Test: \"linear interpolators send exactly keyValue[i] at key[i]\" in interpolator_conformance_test.cpp."
+- id: INTERP-SHORT-KEYVALUE
+  interfaces: [X3DInterpolatorNode]
+  clause: "19.3.1"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  summary: "With fewer keyValues than keys, interpolators sent a zero value or an empty array that no author wrote."
+  note: >-
+    The standard requires equal lengths and does not say what a mismatch does. A node with no
+    keyValue, or a multi-value node with fewer values than keys, now sends nothing; the splines and
+    Squad use the pairs that exist, as the linear interpolators do.
 - id: FOL-9
   nodes: [CoordinateChaser, CoordinateDamper, TexCoordChaser2D, TexCoordDamper2D]
   clause: "39.4.3, 39.4.4"
@@ -4466,9 +4519,59 @@
     QuickJS exotic hooks), routed through SaiContext::getField/setField, so the
     directOutput gate and ADR-0029 write semantics apply. set_/_changed aliases
     accepted. Unknown names read as undefined; writes to unknown or non-input
-    fields throw. Not covered: the SFNode methods (getNodeName, getNodeType,
-    getFieldDefinitions, toVRMLString, toXMLString). Tests: ecmascript/quickjs
-    backend "node fields" cases.
+    fields throw. Tests: ecmascript/quickjs backend "node fields" cases.
+
+- id: SCRIPT-SFNODE-FUNCTIONS
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19777-1 7.6.5, 7.9.13; ISO/IEC 19775-2 6.6"
+  severity: major
+  status: fixed
+  summary: "Node handles had no getNodeName, getNodeType, getFieldDefinitions, toXMLString or toVRMLString, and there was no X3DConstants object."
+  note: >-
+    getNodeName gives the node type name (19775-2 6.6.2), and a PROTO instance's
+    declaration name. X3DConstants values are assigned by the runtime; the
+    standard fixes the names only. A PROTO instance's text has its present field
+    values and no declaration. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-CREATE-FROM-URL-FORMS
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19777-1 7.3.2; ISO/IEC 19775-2 6.3.18"
+  severity: minor
+  status: fixed
+  summary: "Browser.createX3DFromURL had only the node-and-field form; the forms that return the scene and that call a function were missing."
+  note: >-
+    The returning form does not wait for a fetch: SAI_URL_UNAVAILABLE while the
+    resolver has not got the file. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-CREATE-FROM-STRING-INVALID
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19775-2 6.3.16"
+  severity: minor
+  status: fixed
+  summary: "createX3DFromString accepted text with unknown node types, unknown fields or malformed values instead of throwing SAI_INVALID_X3D."
+  note: >-
+    A misplaced child and a missing header are still accepted. Files from
+    createX3DFromURL are read as a world is, with the problems logged. Model
+    ScriptScenes, browser_services_test.cpp.
+
+- id: SCRIPT-PAGE-ENGINE-FIELD-EXCEPTIONS
+  nodes: [Script]
+  clause: "29.2.10; ISO/IEC 19777-1 6.4"
+  severity: minor
+  status: fixed
+  summary: "On the browser's own engine, a write to an unknown or read-only field of a node threw a TypeError instead of InvalidFieldException."
+  note: "Tests: the shared script-engine cases, on QuickJS, Duktape and the Node host."
+
+- id: SCRIPT-EXTERNAL-HOST-SILENT-STOP
+  nodes: [Script]
+  clause: "29.2.7"
+  severity: minor
+  status: fixed
+  summary: "A Script on an external engine (the browser's, or Java) that never returned was stopped with nothing in its log."
+  note: >-
+    The Script's log now says that a call was interrupted, that its host ended or
+    that it stays stopped. Tests: x3drc_ecmascript_host_test, web-scripts.
 
 - id: FOL-10
   interfaces: [X3DFollowerNode]

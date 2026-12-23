@@ -1,6 +1,7 @@
 #include "SceneInfo.hpp"
 #include "DynamicField.hpp"
 #include "FieldRead.hpp"
+#include "NodeTypes.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
@@ -35,18 +36,11 @@ std::vector<std::pair<FieldAddress, FieldAddress>> routes(X3DExecutionContext &c
 }
 
 FieldTable fields(const X3DExecutionContext &ctx, const Scene *scene, const X3DNode &node) {
-  auto *key = const_cast<X3DNode *>(&node);
-  const auto declaration = [key](const Scene &scope) -> const std::vector<ProtoField> * {
-    const auto found = scope.expandedSources.find(key);
-    if (found == scope.expandedSources.end()) return nullptr;
-    const auto &instance = found->second;
-    if (instance.externDeclaration) return &instance.externDeclaration->interface;
-    return instance.declaration ? &instance.declaration->interface : nullptr;
-  };
-  const auto *interface = scene ? declaration(*scene) : nullptr;
-  if (scene && !interface)
-    for (const auto &[_, child] : scene->expandedInlineScenes)
-      if (child && (interface = declaration(*child))) break;
+  const std::vector<ProtoField> *interface = nullptr;
+  if (const auto *instance = node_types::protoInstanceOf(scene, node)) {
+    if (instance->externDeclaration) interface = &instance->externDeclaration->interface;
+    else if (instance->declaration) interface = &instance->declaration->interface;
+  }
   if (!interface) return effectiveFields(node, ctx.authorFields());
 
   FieldTable out;
