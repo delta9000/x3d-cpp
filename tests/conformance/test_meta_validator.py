@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 import pytest
 from x3d_cpp_gen.conformance.manifest import extract_manifest

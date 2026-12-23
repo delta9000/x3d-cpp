@@ -506,7 +506,7 @@ public:
 
   /**
    * @brief The script's IO-free body: sourceCode if non-empty, else inline url.
-   * @details §3.3 of the design (file-authored x3d::nodes::Script un-tabling): readers write
+   * @details Readers write
    *          an inline `<![CDATA[...]]>` block / JSON source member / VRML body
    *          into x3d::nodes::Script.sourceCode, so prefer it. When sourceCode is empty (the
    *          programmatic / inline-url path) fall back to the url inline scheme

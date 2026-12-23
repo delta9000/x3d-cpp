@@ -174,7 +174,8 @@ class HrtfSignal(SignalModel):
     clocks = [(125, 0.0)]
     ticks = 6
     atol = 2e-4
-    covers = ("enableHRTF", "spatialize", "Ear.interauralDistance", "location")
+    covers = ("enableHRTF", "spatialize", "Ear.interauralDistance", "Ear.orientation",
+              "location")
     rules = {
         "source-start": START,
         "median": Rule("16.4.18", "A source in the plane midway between the ears sounds the same at "

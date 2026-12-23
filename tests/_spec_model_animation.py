@@ -361,3 +361,27 @@ def test_time_sensor_reports_each_completed_cycle_8_4_1():
             if o.field == "cycleCompleteTime"}
     assert counts == {1: 0, 4: 1, 7: 2}
     assert ends == {4: 0.5, 7: 0.875}
+
+
+def test_squad_eases_through_turns_about_one_axis_19_4_13() -> None:
+    m = instance(interpolation.SquadOrientationInterpolator)
+    m.key = [0.0, 0.25, 0.5, 0.75]
+    # About one axis the angles add. The inner angles of the middle keys are
+    # 0 - (0 + 1) / 4 and 1 - (-1 + 0) / 4.
+    m.value = [(0.0, 1.0, 0.0, angle) for angle in (0.0, 0.0, 1.0, 1.0)]
+    assert m.evaluate(0.25) == ((0.0, 1.0, 0.0, 0.0), "at-key")
+    assert m.evaluate(2.0) == ((0.0, 1.0, 0.0, 1.0), "clamp")
+    middle, rule = m.evaluate(0.375)
+    assert rule == "between"
+    assert middle == pytest.approx((0, 1, 0, 0.5))
+    # A quarter on: 0.25 from the keys, 0.125 from the inner angles, weighed 5 to 3.
+    assert m.evaluate(0.3125)[0] == pytest.approx((0, 1, 0, 0.203125))
+    assert m.evaluate(0.625)[1] == "ends"
+
+
+def test_an_hanim_site_scales_along_its_scale_orientation() -> None:
+    quarter = math.pi / 2
+    fields = {"translation": (10, 0, 0), "rotation": (0, 0, 1, quarter), "center": (1, 0, 0),
+              "scale": (2, 1, 1), "scaleOrientation": (0, 0, 1, quarter)}
+    # From the centre (2, 3, 0). The stretch is along y: (2, 6, 0). Turned: (-6, 2, 0).
+    assert hanim.placed((3, 3, 0), fields) == pytest.approx((5, 2, 0))

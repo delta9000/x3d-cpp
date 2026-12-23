@@ -13,6 +13,7 @@ from tests.spec_models import (
     sound_motion,
     sound_signals,
     sound_spatial,
+    sound_timeline,
 )
 
 AUDIO_CLOCK = fw.Clock(125, 0.0, 6)
@@ -170,3 +171,43 @@ def test_ear_delay_round_a_sphere() -> None:
     assert sound_motion.ear_delay(0, 0.0875) == 0
     # To the side: the radius, and a quarter of the way round.
     assert sound_motion.ear_delay(1, 0.343) == pytest.approx(0.001 * (1 + math.pi / 2))
+
+
+def test_an_audio_node_leaves_its_pauses_out_of_elapsed_time_8_2_4() -> None:
+    model = sound_timeline.AudioNodeTimeline(random.Random(0), fw.Clock(8, 0.0, 16))
+    for times in model.first.values():
+        times.update(startTime=0.25, stopTime=1.5, pauseTime=0.5, resumeTime=0.0)
+    p = model.predict([fw.Send(5, "Level.resumeTime", "SFTime", 1.0),
+                       fw.Send(9, "Level.startTime", "SFTime", 9.0)])
+    assert outs_at(p, 2, "Level.isActive") == [((True,), "activate", fw.MUST)]
+    assert outs_at(p, 3, "Level.elapsedTime") == [((0.125, 0.125), "elapsed", fw.MUST)]
+    assert outs_at(p, 4, "Level.isPaused") == [((True,), "pause", fw.MUST)]
+    assert outs_at(p, 6, "Level.elapsedTime") == []
+    assert outs_at(p, 8, "Level.isPaused") == [((False,), "resume", fw.MUST)]
+    # Ran from 0.25 to 0.5 and from 1.0 on; the startTime sent meanwhile is not stored.
+    assert outs_at(p, 9, "Level.elapsedTime") == [((0.375, 0.375), "elapsed", fw.MUST)]
+    assert p.stored[9]["Level.startTime"][0].values == (0.25,)
+    assert outs_at(p, 12, "Level.isActive") == [((False,), "stop", fw.MUST)]
+
+
+def test_a_stopped_processor_and_its_tail() -> None:
+    model = sound_timeline.StoppedProcessorSignal(random.Random(0), AUDIO_CLOCK)
+    model.stop, model.tail, model.delay, model.gain = 2, 30, 10, -2.0
+    ones = [1.0] * model.length             # 64 of them are heard before the stop
+    model.sub = "Echo"
+    assert model.process(ones) == [0.0] * 10 + [1.0] * 64 + [0.0] * (model.length - 74)
+    model.sub, model.curve = "Shape", [0.5, 0.25, -0.5]
+    assert model.process(ones) == [-0.5] * 64 + [0.25] * 30 + [0.0] * (model.length - 94)
+    model.sub = "Level"
+    assert model.process(ones) == [-2.0] * 64 + [0.0] * (model.length - 64)
+    model.sub = "Meter"
+    assert model.process(ones) == ones
+
+
+def test_a_processor_mixes_two_inputs_to_one_width() -> None:
+    model = sound_timeline.ProcessorMixSignal(random.Random(0), AUDIO_CLOCK)
+    model.sub, model.inputs, model.width, model.pick = "Echo", [[0.25], [0.125, 0.5]], 2, 1
+    model.discrete = False
+    assert model.signal([])[0][0] == 0.75       # a mono input reaches both sides
+    model.discrete = True
+    assert model.signal([])[0][0] == 0.5        # or the first channel alone

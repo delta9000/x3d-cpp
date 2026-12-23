@@ -1,11 +1,11 @@
-"""Generation-fidelity checks — the NON-CIRCULAR moat pillar.
+"""Generation-fidelity checks, independent of the generated bindings.
 
 The structural L2 validator compares documents against the UOM-derived manifest,
 which is partly circular (the parser populates UOM-generated bindings). This module
 checks a property that the circular path cannot fake: that every default the UOM
 DECLARES actually MATERIALIZES into a C++ default expression via the generator. It
 crosses the boundary UOM-data (manifest) -> generator-output (default_expr_for), so
-a dropped/mangled default (the audit's #1 historical bug class) is caught here, not
+a dropped or mangled default is caught here, not
 hidden by a reflection tautology.
 """
 from __future__ import annotations
