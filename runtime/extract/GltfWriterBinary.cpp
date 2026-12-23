@@ -60,6 +60,10 @@ std::string array(std::initializer_list<double> values) {
   return "[" + join(parts) + "]";
 }
 
+std::string nameMember(const X3DNode *node) {
+  return node && !node->getDEF().empty() ? ",\"name\":" + quote(node->getDEF()) : std::string();
+}
+
 /// Bytes of the binary chunk so far.
 std::size_t Writer::binaryBytes() const { return binBytes_; }
 

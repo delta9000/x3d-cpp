@@ -175,7 +175,7 @@ bool Writer::addSkinned(const RenderItem &item) {
                       "},\"indices\":" + std::to_string(acc.indices) +
                       ",\"material\":" + std::to_string(material) +
                       ",\"mode\":" + std::to_string(mode) + targets + "}]" +
-                      weights + "}");
+                      weights + nameMember(geometryNodeOf(item)) + "}");
     found = skinMeshIndex_.emplace(key, static_cast<int>(meshes_.size()) - 1).first;
   }
 
