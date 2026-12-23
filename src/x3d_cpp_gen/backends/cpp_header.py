@@ -7,15 +7,23 @@ template walks precomputed
 
 import os
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from jinja2 import Environment, FileSystemLoader
 
+from x3d_cpp_gen.conformance.node_floor import X3D_VERSIONS
 from x3d_cpp_gen.emit.core_names import core_names, used_core_names
+from x3d_cpp_gen.emit.core_types import gen_types_header
 from x3d_cpp_gen.emit.descriptors import build_descriptors, build_reflection_descriptors
-from x3d_cpp_gen.emit.naming import pascal
+from x3d_cpp_gen.emit.enums import gen_enums_header, gen_enums_source
+from x3d_cpp_gen.emit.naming import cpp_comment, cpp_str, pascal
+from x3d_cpp_gen.emit.reflection import gen_reflection_header
+from x3d_cpp_gen.emit.versions import VersionFloors
+from x3d_cpp_gen.output import write_text
+from x3d_cpp_gen.parser import X3DNode, get_own_fields
 
 # The repo's committed style, resolved absolutely and passed explicitly.
 # clang-format otherwise searches upward from each output file, which finds
@@ -30,7 +38,6 @@ _STYLE_FILE = Path(__file__).resolve().parents[3] / ".clang-format"
 # Fewest files per concurrent clang-format process: below this, process startup
 # outweighs the parallelism, so small batches stay a single call.
 _MIN_FORMAT_BATCH = 64
-from x3d_cpp_gen.parser import X3DNode, get_own_fields
 
 # Packaged templates directory, resolved relative to this package (never CWD).
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
@@ -41,8 +48,6 @@ class CppHeaderBackend:
 
     def __init__(self, templates_dir=None, clang_format: str = "clang-format",
                  enum_defs=None, spec_version: Optional[str] = None):
-        from x3d_cpp_gen.conformance.node_floor import X3D_VERSIONS
-        from x3d_cpp_gen.emit.versions import VersionFloors
         # Version tags (ADR-0077): earliest X3D version defining each node/field.
         self.floors = VersionFloors(spec_version or X3D_VERSIONS[-1])
         self.templates_dir = str(templates_dir) if templates_dir else str(TEMPLATES_DIR)
@@ -52,7 +57,6 @@ class CppHeaderBackend:
             loader=FileSystemLoader(self.templates_dir),
             extensions=['jinja2.ext.loopcontrols'],
         )
-        from x3d_cpp_gen.emit.naming import cpp_comment, cpp_str
         env.filters['pascal'] = pascal
         env.filters['cpp_str'] = cpp_str
         env.filters['cpp_comment'] = cpp_comment
@@ -100,7 +104,6 @@ class CppHeaderBackend:
         # uniform in-tree and installed ("x3d/nodes/<Name>.hpp"); the core
         # vocabulary headers live alongside under x3d/core/ (written by the CLI).
         nodes_dir = os.path.join(out_dir, "x3d", "nodes")
-        os.makedirs(nodes_dir, exist_ok=True)
         emitted_files: List[str] = []
         available_core = self._core_names()
 
@@ -201,9 +204,7 @@ class CppHeaderBackend:
             rendered_code = self._template.render(core_usings=core_usings, **context)
 
             output_file = os.path.join(nodes_dir, f"{node.name}.hpp")
-            with open(output_file, 'w') as f:
-                f.write(rendered_code)
-            print(f"Generated {output_file}")
+            write_text(output_file, rendered_code)
             emitted_files.append(output_file)
 
             source_code = self._source_template.render(
@@ -213,23 +214,18 @@ class CppHeaderBackend:
                 since=since,
             )
             source_file = os.path.join(nodes_dir, f"{node.name}.cpp")
-            with open(source_file, 'w') as f:
-                f.write(source_code)
-            print(f"Generated {source_file}")
+            write_text(source_file, source_code)
             emitted_files.append(source_file)
 
         # Both the node library and the standalone smoke test compile nodes/*.cpp.
         if self.enum_defs:
-            from x3d_cpp_gen.generator import gen_enums_source
-            enum_source = Path(nodes_dir) / "X3Denums.cpp"
-            enum_source.write_text(gen_enums_source(self.enum_defs), encoding="utf-8")
-            emitted_files.append(str(enum_source))
+            enum_source = os.path.join(nodes_dir, "X3Denums.cpp")
+            write_text(enum_source, gen_enums_source(self.enum_defs))
+            emitted_files.append(enum_source)
         self._format(emitted_files, self.clang_format)
 
     def _core_names(self) -> set:
         """Type names the generated x3d/core headers declare."""
-        from x3d_cpp_gen.emit.reflection import gen_reflection_header
-        from x3d_cpp_gen.generator import gen_enums_header, gen_types_header
         return core_names([gen_types_header(), gen_enums_header(self.enum_defs),
                            gen_reflection_header()])
 
@@ -265,9 +261,10 @@ class CppHeaderBackend:
                 with ThreadPoolExecutor(max_workers=workers) as pool:
                     results = list(pool.map(run, batches))
         except FileNotFoundError:
-            print(f"WARNING: '{clang_format}' not found; skipping formatting. "
-                  f"Output will not match the clang-formatted golden baseline.")
-            return None  # stop retrying for remaining files
+            print(f"WARNING: clang-format {clang_format!r} not found; skipping "
+                  "formatting. The output will differ from formatted output.",
+                  file=sys.stderr)
+            return None
         failed = [(batch, result) for batch, result in zip(batches, results)
                   if result.returncode != 0]
         if failed:
