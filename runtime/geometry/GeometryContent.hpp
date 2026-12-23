@@ -27,8 +27,9 @@ struct ValueAddressHash {
 using ValueHashes = std::unordered_map<ValueAddress, std::size_t, ValueAddressHash>;
 
 /// A hash of every field of `geometry` and its attribute nodes, or nullopt when
-/// the mesh could depend on anything else: only the listed polygonal, line and
-/// point geometry with listed attribute nodes and no metadata is eligible.
+/// the mesh could depend on anything else: only listed standard geometry with
+/// listed attribute nodes is eligible. DEF names, metadata and the other
+/// annotations are ignored. The mesh of a Text also depends on the host's glyphs.
 std::optional<std::size_t> hash(const x3d::nodes::X3DNode &geometry, ValueHashes &values);
 
 /// Whether two nodes hash() accepted have bitwise equal mesh inputs.

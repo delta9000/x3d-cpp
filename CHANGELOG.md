@@ -96,6 +96,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   placement uploads only its own splats, the native host keeps splat buffers
   between frames, and the browser keeps a level-of-detail cut until the view
   changes and computes a new one about four times faster.
+- Copies of one geometry share its render mesh in more cases: after equal
+  writes, when an Inline arrives late, when a Switch or LOD selects a branch,
+  and for Text, NURBS, 2D and geospatial geometry, Gaussian splats and
+  primitives. Different DEF names or metadata no longer keep copies apart. 200
+  copies of a 6,400-point mesh that all change each frame hold 2 MB of meshes,
+  down from 406 MB, and extract in 7 ms, down from 330 ms.
 - PROTO instances and repeated Inlines with equal geometry also share the mesh
   that picking and avatar collision search. Picking each of 400 instances of a
   6,400-point mesh adds 2 MB, down from 420 MB.
@@ -135,6 +141,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
   gives too much light, a PhysicalMaterial no longer reflects more than its
   environment holds, and a Material keeps irradiance above 1.
+- A slanted straight Extrusion no longer twists at random, and a finely stepped
+  bend a few centimetres long keeps its shape. An authored empty `spine` or
+  `crossSection` draws nothing.
+- Concave faces with a hole reached through a bridge, or with a corner authored
+  twice, are drawn in full.
+- NURBS spheres and other surfaces with poles have proper normals there, and
+  NurbsSwungSurface normals are exact at its ends and seam.
+- Bounds hold weighted NURBS curves, an ElevationGrid that leaves out one
+  dimension, and vertical or stretched Text measured without a font.
+- Smoothing a vertex shared by thousands of triangles no longer costs the square
+  of their number. NURBS orders above 128 draw nothing, and a mesh keeps at most
+  32 texture coordinate sets and 32 vertex attributes.
+- Primitives with a negative size are no longer inside out.
 - An entity that a DISEntityManager creates has the acceleration and
   articulation parameters of its first Entity State PDU at once.
 - A pick hits a line or a point within 3 pixels, or as wide as LineProperties and
@@ -174,19 +193,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   expanded, and a path over 2048 bytes was cut short.
 - `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
   `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
-- A slanted straight Extrusion no longer twists at random, and a finely stepped
-  bend a few centimetres long keeps its shape. An authored empty `spine` or
-  `crossSection` draws nothing.
-- Concave faces with a hole reached through a bridge, or with a corner authored
-  twice, are drawn in full.
-- NURBS spheres and other surfaces with poles have proper normals there, and
-  NurbsSwungSurface normals are exact at its ends and seam.
-- Bounds hold weighted NURBS curves, an ElevationGrid that leaves out one
-  dimension, and vertical or stretched Text measured without a font.
-- Smoothing a vertex shared by thousands of triangles no longer costs the square
-  of their number. NURBS orders above 128 draw nothing, and a mesh keeps at most
-  32 texture coordinate sets and 32 vertex attributes.
-- Primitives with a negative size are no longer inside out.
 - An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
   gives too much light, a PhysicalMaterial no longer reflects more than its
   environment holds, and a Material keeps irradiance above 1.

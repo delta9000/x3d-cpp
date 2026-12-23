@@ -327,8 +327,10 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         list(APPEND _x3d_runtime_session_test_sources
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/${_suite}_test.cpp")
     endforeach()
-    # Last, so that it does not move the other files between unity batches.
-    target_sources(x3d_extract_tests PRIVATE ${_x3d_runtime_session_test_sources}
+    target_sources(x3d_extract_tests PRIVATE ${_x3d_runtime_session_test_sources})
+    # Last, so that the CI batches of the other sources stay as they are.
+    target_sources(x3d_extract_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_shared_content_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp")
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_extract_tests PRIVATE
