@@ -184,14 +184,14 @@ def test_struct_arity_row_size_matches_sqrt_of_count():
 
 
 def test_every_matrix_shaped_special_struct_has_a_struct_arity_entry():
-    # generator.py's SPECIAL_STRUCTS defines the actual C++ struct shapes
+    # emit/core_types.py's SPECIAL_STRUCTS defines the actual C++ struct shapes
     # (which ones wrap a nested 2D array vs. flat scalars). _STRUCT_ARITY
     # must have an entry for every one of them, or default_expr_for silently
     # falls through to a bare unbraced token-string fallback for the missing
     # type -- not just a Clang warning, but invalid C++ in the initializer
     # position. This test is the coverage safety net: it fails loudly at
     # test time instead of failing obscurely at C++ compile time.
-    from x3d_cpp_gen import generator
+    from x3d_cpp_gen.emit.core_types import SPECIAL_STRUCTS
     from x3d_cpp_gen.emit.defaults import _STRUCT_ARITY
 
     covered_struct_names = {arity[0] for arity in _STRUCT_ARITY.values()}
@@ -200,7 +200,7 @@ def test_every_matrix_shaped_special_struct_has_a_struct_arity_entry():
     # no meaningful literal default), so it's an expected, documented gap.
     expected_gap = {"SFImage"}
     missing = [
-        name for name in generator.SPECIAL_STRUCTS
+        name for name in SPECIAL_STRUCTS
         if name not in covered_struct_names and name not in expected_gap
     ]
     assert not missing, (
@@ -211,7 +211,7 @@ def test_every_matrix_shaped_special_struct_has_a_struct_arity_entry():
     )
     # Cross-check the other direction too: every _STRUCT_ARITY struct name
     # must actually be a real SPECIAL_STRUCTS entry (catches typos).
-    extra = covered_struct_names - set(generator.SPECIAL_STRUCTS)
+    extra = covered_struct_names - set(SPECIAL_STRUCTS)
     assert not extra, f"_STRUCT_ARITY names a struct SPECIAL_STRUCTS doesn't define: {extra}"
 
 

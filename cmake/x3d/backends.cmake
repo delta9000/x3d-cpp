@@ -25,7 +25,10 @@ endmacro()
 # §25.2.3 ellipsoid projections and optional WGS84 geoid (ADR-0053).
 option(X3D_CPP_BUILD_PROJ "Build PROJ GeoProjection backend (OFF default)" OFF)
 if(X3D_CPP_BUILD_PROJ)
-    find_package(PROJ REQUIRED)
+    find_package(PROJ QUIET)
+    if(NOT PROJ_FOUND)
+        x3d_missing_package(X3D_CPP_BUILD_PROJ "PROJ" libproj-dev proj-devel proj)
+    endif()
     add_library(x3d_proj STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/proj/ProjGeoProjection.cpp")
     target_link_libraries(x3d_proj PUBLIC x3d_cpp::x3d_cpp PRIVATE PROJ::proj)
@@ -73,18 +76,19 @@ if(X3D_CPP_BUILD_PHYSICS)
         GIT_TAG v5.5.0
         GIT_SHALLOW TRUE
         SOURCE_SUBDIR x3d-populate-only)
+    x3d_announce_fetch(X3D_CPP_BUILD_PHYSICS JoltPhysics "Jolt Physics 5.5.0")
     FetchContent_MakeAvailable(JoltPhysics)
     # The vendored patch gives Jolt's ContactSettings a normal spring, so a
     # contact can be soft (§37 constantForceMix; see the physics subsystem page).
     set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/jolt-soft-contacts.patch")
     execute_process(
-        COMMAND git apply --reverse --check "${_x3d_jolt_patch}"
+        COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${_x3d_jolt_patch}"
         WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
         RESULT_VARIABLE _x3d_jolt_patched
         OUTPUT_QUIET ERROR_QUIET)
     if(NOT _x3d_jolt_patched EQUAL 0)
         execute_process(
-            COMMAND git apply "${_x3d_jolt_patch}"
+            COMMAND "${GIT_EXECUTABLE}" apply "${_x3d_jolt_patch}"
             WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
             RESULT_VARIABLE _x3d_jolt_apply)
         if(NOT _x3d_jolt_apply EQUAL 0)
@@ -182,6 +186,8 @@ if(X3D_CPP_BUILD_DIS)
         GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
         GIT_TAG 231cb29bab30f82712fcd54faaea42424cc6e710 # asio-1-36-0
         SOURCE_SUBDIR no-cmake-project)
+    x3d_announce_fetch(X3D_CPP_BUILD_DIS open_dis_cpp "open-dis-cpp 1.2.0")
+    x3d_announce_fetch(X3D_CPP_BUILD_DIS asio_standalone "asio 1.36.0")
     FetchContent_MakeAvailable(open_dis_cpp asio_standalone)
 
     file(GLOB _x3d_opendis6_sources CONFIGURE_DEPENDS
@@ -234,7 +240,11 @@ endif()
 option(X3D_CPP_BUILD_CURL "Build libcurl HTTP AssetResolver backend (OFF default)" OFF)
 
 if(X3D_CPP_BUILD_CURL)
-    find_package(CURL REQUIRED)
+    find_package(CURL QUIET)
+    if(NOT CURL_FOUND)
+        x3d_missing_package(X3D_CPP_BUILD_CURL "the libcurl development files"
+            libcurl4-openssl-dev libcurl-devel curl)
+    endif()
     add_library(x3d_curl STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/curl/HttpResolver.cpp")
     target_link_libraries(x3d_curl PUBLIC x3d_cpp::x3d_cpp)
@@ -286,13 +296,11 @@ endif()
 option(X3D_CPP_BUILD_KTX2 "Build the Basis Universal KTX2 texture decoder" OFF)
 if(X3D_CPP_BUILD_KTX2)
     include(FetchContent)
-    if(POLICY CMP0135)
-        cmake_policy(SET CMP0135 NEW)
-    endif()
     FetchContent_Declare(basis_universal
         URL https://codeload.github.com/BinomialLLC/basis_universal/tar.gz/refs/tags/v2_50
         URL_HASH SHA256=216e49e1f4213d4bfa4afaa07527e16bac28533dddd444197d3aa19230ac130c
         SOURCE_SUBDIR x3d-populate-only)
+    x3d_announce_fetch(X3D_CPP_BUILD_KTX2 basis_universal "Basis Universal 2.50")
     FetchContent_MakeAvailable(basis_universal)
     add_library(x3d_basisu STATIC
         "${basis_universal_SOURCE_DIR}/transcoder/basisu_transcoder.cpp"
@@ -375,7 +383,7 @@ function(x3d_patched_header out vendor_dir header patch)
     set(_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/vendor/${header}.d")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${vendor_dir}/${patch}")
     configure_file("${vendor_dir}/${header}" "${_dir}/${header}" COPYONLY)
-    execute_process(COMMAND git --git-dir=. --work-tree=. apply "${vendor_dir}/${patch}"
+    execute_process(COMMAND "${GIT_EXECUTABLE}" --git-dir=. --work-tree=. apply "${vendor_dir}/${patch}"
         WORKING_DIRECTORY "${_dir}" COMMAND_ERROR_IS_FATAL ANY)
     set(${out} "${_dir}" PARENT_SCOPE)
 endfunction()
@@ -426,8 +434,14 @@ endif()
 # Optional pl_mpeg MPEG-1 decoder (ADR-0041).
 option(X3D_CPP_BUILD_MPG123 "Build libmpg123 MP3 AudioDecoder backend (OFF default)" OFF)
 if(X3D_CPP_BUILD_MPG123)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(MPG123 REQUIRED IMPORTED_TARGET libmpg123)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(MPG123 QUIET IMPORTED_TARGET libmpg123)
+    endif()
+    if(NOT MPG123_FOUND)
+        x3d_missing_package(X3D_CPP_BUILD_MPG123 "pkg-config and libmpg123"
+            "pkg-config libmpg123-dev" "pkgconf-pkg-config mpg123-devel" "pkgconf mpg123")
+    endif()
     add_library(x3d_mpg123 STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/mpg123/Mpg123AudioDecoder.cpp")
     set_target_properties(x3d_mpg123 PROPERTIES POSITION_INDEPENDENT_CODE ON)

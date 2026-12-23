@@ -2,7 +2,7 @@
 title: Build, embed and install x3d-cpp
 summary: Add x3d-cpp to a C++ project's build, or install the C library and the tools to a prefix.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
@@ -12,8 +12,14 @@ related:
 
 # Build, embed and install x3d-cpp
 
-You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja and `git`
-([prerequisites](../reference/build-and-tasks.md#prerequisites)).
+You need a C++20 compiler (GCC 11, Clang 14, or later), a C compiler, CMake 3.21
+or later, Ninja and `git`
+([prerequisites](../reference/build-and-tasks.md#prerequisites)). On Debian and
+Ubuntu:
+
+```sh
+sudo apt-get install g++ cmake ninja-build git
+```
 
 | You are writing | Use |
 |---|---|
@@ -50,9 +56,13 @@ In your C++ source, include the SDK header:
 namespace sdk = x3d::sdk;
 ```
 
+- Pass `CMAKE_BUILD_TYPE`. Without one, CMake builds your project and the
+  runtime unoptimized.
 - Inside another project the runtime links statically and x3d-cpp's tests are
-  off. Set x3d-cpp options such as `X3D_CPP_BUILD_PHYSICS` before
-  `add_subdirectory`.
+  off. Your build compiles only the x3d-cpp targets you link, and your
+  project's `cmake --install` installs nothing from x3d-cpp.
+- Set x3d-cpp options before `add_subdirectory` or `FetchContent_MakeAvailable`,
+  for example `set(X3D_CPP_BUILD_PHYSICS ON)`.
 - The C++ SDK carries no compatibility promise between commits; pin a commit.
 
 ## Choose a target
@@ -75,7 +85,16 @@ cmake --preset install
 cmake --build --preset install
 x3d_prefix="$PWD/install"
 cmake --install build-install --prefix "$x3d_prefix"
+"$x3d_prefix/bin/x3d" --help
 ```
+
+The build takes about ten minutes on four cores. A compile uses up to about 1 GB
+of memory; on a machine with less than that per core, add `--parallel 2` to the
+build command.
+
+`cmake --preset install` ends with a summary of what the build will hold.
+Without `--prefix`, `cmake --install` writes to `/usr/local`, which usually
+needs `sudo`. The prefix can be moved after installing.
 
 | Installed | Path under the prefix |
 |---|---|
@@ -107,13 +126,13 @@ cmake --install build-install --prefix "$x3d_prefix"
   ([View a scene while you edit it](view-a-scene-live.md)).
 - [Use x3d-cpp from C](use-x3d-cpp-from-c.md) links a C program against the
   prefix.
-- Check the tool with `"$x3d_prefix/bin/x3d" --help`.
 
 ## Turn on optional backends
 
 Choose the CMake options for the backends you need from the
-[option table](../reference/build-and-tasks.md#cmake-options). Configure each backend
-combination in its own build directory.
+[option table](../reference/build-and-tasks.md#cmake-options). Some need a
+[system package or a download](../reference/build-and-tasks.md#optional-dependencies).
+Configure each backend combination in its own build directory (`-B <directory>`).
 
 See [Supply resources through the seams](supply-resources.md) for wiring
 backends into a host.
@@ -132,6 +151,18 @@ cmake --preset full
 cmake --build --preset full
 ctest --preset full
 ```
+
+## When it does not build
+
+| Message | Do this |
+|---|---|
+| `CMake was unable to find a build program corresponding to "Ninja"` | Install Ninja (`ninja-build` on Debian, Ubuntu and Fedora), or add `-G "Unix Makefiles"` after the preset name |
+| `X3D_CPP_BUILD_…=ON needs …` | Install the package the message names, or turn the option off |
+| `Failed to clone repository`, or a download error under `_deps` | The option fetches sources at configure time. Restore network access and configure again, or [pass a local copy](../reference/build-and-tasks.md#optional-dependencies) |
+| `Killed signal terminated program cc1plus` | The machine ran out of memory. Build fewer files at a time: `cmake --build --preset install --parallel 2` |
+| `is configured but not built` from `cmake --install` | Run `cmake --build` on that directory first |
+| `cmake --install needs a build configured with -DX3D_CPP_SHARED_NODES=OFF` | Install from the `install` preset's `build-install/`. The `dev` and `full` builds link the runtime as shared libraries |
+| `Could not find a package configuration file provided by "x3d_cpp"` in your own project | Pass `-DCMAKE_PREFIX_PATH=<prefix>`, as an absolute path |
 
 ## Try the example host
 
