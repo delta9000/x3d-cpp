@@ -5,6 +5,10 @@
 #include "io/file/FileResolver.hpp"
 
 #include <fstream>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace x3d::runtime;
 using x3d::runtime::extract::AssetKind;
@@ -67,3 +71,30 @@ TEST_CASE("FileResolver: UTF-8 names open the files they spell on every platform
   CHECK(resolve("\xff\xfe.x3d", AssetKind::Inline).failed());
   fs::remove_all(dir);
 }
+
+TEST_CASE("FileResolver: a file over the limit is Failed, not read") {
+  const auto size = std::filesystem::file_size(std::filesystem::path(FIXTURES_DIR) / "f1.bin");
+  CHECK(io::file::makeFileResolver(FIXTURES_DIR, size)("f1.bin", AssetKind::Texture).bytes.size() == size);
+  CHECK(io::file::makeFileResolver(FIXTURES_DIR, size - 1)("f1.bin", AssetKind::Texture).failed());
+  CHECK(io::file::makeFileDocumentResolver(FIXTURES_DIR, size - 1)(
+            std::string(FIXTURES_DIR) + "/f1.bin", AssetKind::Inline).failed());
+  extract::ResourceRequest request;
+  request.url = "f1.bin";
+  CHECK(io::file::makeFileResourceResolver(FIXTURES_DIR)(request).ready());
+  CHECK(io::file::makeFileResourceResolver(FIXTURES_DIR, size - 1)(request).failed());
+}
+
+#ifndef _WIN32
+TEST_CASE("Local urls skip a named pipe instead of waiting for a writer") {
+  const auto dir = std::filesystem::temp_directory_path() / ("x3d_pipe_" + std::to_string(::getpid()));
+  std::filesystem::create_directories(dir);
+  REQUIRE(::mkfifo((dir / "pipe.x3d").c_str(), 0600) == 0);
+  CHECK(io::file::makeFileResolver(dir.string())("pipe.x3d", AssetKind::Script).failed());
+  std::ofstream(dir / "scene.x3d") << "<X3D profile='Full' version='4.0'><Scene>"
+      "<ExternProtoDeclare name='P' url='\"pipe.x3d#P\"'/><Inline url='\"pipe.x3d\"'/>"
+      "<ProtoInstance name='P'/></Scene></X3D>";
+  const auto doc = x3d::codec::parseFile((dir / "scene.x3d").string());
+  CHECK(doc.inlineWarnings.size() == 1);
+  std::filesystem::remove_all(dir);
+}
+#endif

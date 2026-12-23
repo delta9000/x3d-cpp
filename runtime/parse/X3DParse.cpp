@@ -633,9 +633,9 @@ localFileProtoResolver(const std::vector<std::string> &urls,
     // Reject absolute paths and root escapes; canonical paths give stable cycle keys.
     // See docs/wiki/explanation/decisions/0038-local-resolver-path-confinement.md (ADR-0038).
     auto confined =
-        confineLocalIncludePath(url, baseUrl, detail::activeConfineRoot());
+        confineLocalFile(url, baseUrl, detail::activeConfineRoot());
     if (!confined)
-      continue; // absolute / escaping / unresolvable -> skip this candidate
+      continue; // absolute / escaping / not a regular file -> skip this candidate
     const std::string path = std::move(*confined);
     if (std::find(activeFiles.begin(), activeFiles.end(), path) !=
         activeFiles.end())
@@ -715,9 +715,9 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
         url.rfind("urn:", 0) == 0)
       continue;
     auto confined =
-        confineLocalIncludePath(url, baseUrl, confineRoot);
+        confineLocalFile(url, baseUrl, confineRoot);
     if (!confined)
-      continue; // absolute / escaping / unresolvable -> skip this candidate
+      continue; // absolute / escaping / not a regular file -> skip this candidate
     const std::string path = std::move(*confined);
     if (std::find(activeFiles.begin(), activeFiles.end(), path) !=
         activeFiles.end())

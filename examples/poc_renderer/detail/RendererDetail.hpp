@@ -122,8 +122,8 @@ void updateSkinPose(GpuSkin &s, const ex::RenderItem &item,
                     const x3d::runtime::geo::GeoProjection &projection);
 
 std::string dirOf(const std::string &path);
-ex::AssetResolver makeLocalFileResolver(const std::string &sceneDir);
-ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir);
+ex::AssetResolver makeLocalFileResolver(const std::string &sceneDir, const std::string &base);
+ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir, const std::string &base);
 
 // A GL texture cache. Source::Url entries key on the URL string (upload-once
 // across every material that references it); Source::Inline entries key on the

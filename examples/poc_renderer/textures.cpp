@@ -11,6 +11,7 @@
 #include "Texture3D.hpp"
 #include "VolDecode.hpp"
 #include "X3DExecutionContext.hpp"
+#include "io/file/FileResolver.hpp"
 #include "x3d/nodes/MovieTexture.hpp"
 
 #include <algorithm>
@@ -38,39 +39,26 @@ std::string dirOf(const std::string &path) {
   return (slash == std::string::npos) ? std::string(".") : path.substr(0, slash);
 }
 
-// Missing files fail resolution so the draw uses the material fallback.
-ex::AssetResolver makeLocalFileResolver(const std::string &sceneDir) {
-  return [sceneDir](const std::string &url, ex::AssetKind /*kind*/) -> ex::AssetResult {
-    // data: URIs and absolute http(s) are out of PoC scope -> Failed (flat color).
-    if (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ||
-        url.rfind("data:", 0) == 0)
-      return ex::AssetResult::makeFailed();
-    // Resolve relative to the scene dir unless the URL is already absolute.
-    const std::string path =
-        (!url.empty() && (url[0] == '/' )) ? url : (sceneDir + "/" + url);
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return ex::AssetResult::makeFailed();
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
-                                    std::istreambuf_iterator<char>());
-    if (bytes.empty()) return ex::AssetResult::makeFailed();
-    return ex::AssetResult::makeReady(std::move(bytes));
+// Files in the scene's folder (ADR-0038), relative to the document in `base`.
+// Any other url fails resolution so the draw uses the material fallback.
+ex::AssetResolver makeLocalFileResolver(const std::string &sceneDir, const std::string &base) {
+  return [read = x3d::runtime::io::file::makeFileResourceResolver(sceneDir), base](
+             const std::string &url, ex::AssetKind kind) {
+    ex::ResourceRequest request;
+    request.url = url;
+    request.baseUrl = base;
+    request.kind = kind;
+    return read(request);
   };
 }
 
 // Resolve scene-relative files to tightly packed RGBA8 pixels with bottom-left origin.
 // stb_image decodes top-first, so flip rows to match the TextureResolver contract.
 // Unsupported URLs and missing files fail resolution; the draw falls back to white.
-ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir) {
-  return [sceneDir](const std::string &url) -> ex::TexturePixelResult {
-    if (url.empty() || url.rfind("http://", 0) == 0 ||
-        url.rfind("https://", 0) == 0 || url.rfind("data:", 0) == 0)
-      return ex::TexturePixelResult::makeFailed();
-    const std::string path =
-        (url[0] == '/') ? url : (sceneDir + "/" + url);
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return ex::TexturePixelResult::makeFailed();
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
-                                    std::istreambuf_iterator<char>());
+ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir, const std::string &base) {
+  return [read = makeLocalFileResolver(sceneDir, base)](const std::string &url) -> ex::TexturePixelResult {
+    const auto file = read(url, ex::AssetKind::Texture);
+    const auto &bytes = file.bytes;
     if (bytes.empty()) return ex::TexturePixelResult::makeFailed();
     if (x3d::runtime::io::dds::isDds(bytes.data(), bytes.size())) {
       auto px = x3d::runtime::io::dds::decodeDds(bytes.data(), bytes.size());
@@ -410,7 +398,8 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
     auto [entry, inserted] = movie->directories.try_emplace(base);
     auto &directory = entry->second;
     if (inserted)
-      directory.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(makeLocalFileResolver(base));
+      directory.decoder = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(
+          makeLocalFileResolver(movie->rootBase, base));
     const auto owner = pick->sourceNode.lock();
     auto *node = dynamic_cast<x3d::nodes::MovieTexture *>(owner.get());
     const double time = node && movie->timing ? movie->timing->movieFrameTime(*node) : 0.0;

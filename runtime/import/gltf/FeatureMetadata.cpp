@@ -329,8 +329,8 @@ void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string 
       externalSchema_=readJson(*bytes,limits_);
     } else {
       auto dir=pathText(utf8Path(path).parent_path());
-      auto local=codec::confineLocalIncludePath(uri(field(*document_,"schemaUri")),dir,dir);
-      if (!local) invalid("external schema outside model directory");
+      auto local=codec::confineLocalFile(uri(field(*document_,"schemaUri")),dir,dir);
+      if (!local) invalid("external schema is not a file in the model directory");
       std::ifstream input(utf8Path(*local),std::ios::binary|std::ios::ate);
       auto size=input.tellg();
       if (size<=0 || static_cast<std::uintmax_t>(size)>limits_.jsonBytes) invalid("external schema size");

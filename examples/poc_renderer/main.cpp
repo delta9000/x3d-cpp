@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
   // A url is relative to its own document, which may be an Inline elsewhere.
   const std::string sceneDir = dirOf(scenePath);
   const auto resolveTexture = [&sceneDir](const std::string &url, const std::string &base) {
-    return makeLocalTextureResolver(base.empty() ? sceneDir : base)(url);
+    return makeLocalTextureResolver(sceneDir, base)(url);
   };
 
   // bake a glyph atlas (stb_truetype, via the SDK's x3d_stbtt io module)
@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
       resolveFontFaces(),
       ex::resourceResolverFrom(ex::AssetResolverWithBase(
           [sceneDir](const std::string &url, ex::AssetKind kind, const std::string &base) {
-            return makeLocalFileResolver(base.empty() ? sceneDir : base)(url, kind);
+            return makeLocalFileResolver(sceneDir, base)(url, kind);
           })),
       64);
   ex::MeshBuildOptions meshOptions;
