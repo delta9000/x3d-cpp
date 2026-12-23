@@ -3,7 +3,7 @@
   "ticks": [
     {"t": 0.2, "changes": [["Maker.exported", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Maker.seen", "0 0 0"], ["Echo.translation", "1 2 3"]], "delta": [0, 0, 1, 0, 0, 0]}
+    {"t": 0.6, "changes": [["Echo.translation", "1 2 3"], ["Maker.seen", "0 0 0"]], "delta": [0, 0, 1, 0, 0, 0]}
   ],
   "feeds": []
 }
