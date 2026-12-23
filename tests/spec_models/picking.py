@@ -5,13 +5,13 @@ in a moved, turned and uniformly scaled Transform, and three Box
 targets in Transforms of their own. Picking is set up in one frame and
 reported at the start of the next (38.2.2); every face crossing is a picked
 point, with the face's outward normal, in the sensor's coordinate system
-(38.2.3); sort order follows the segment from its first vertex (38.4.1).
+(38.2.3), and its texture coordinate; sort order follows the segment from its first vertex (38.4.1).
 
 Not modelled: a segment that starts or ends inside a box or within 0.1% of a
 face, a hit within 0.1% of a box edge, a segment parallel to a face it
-touches (coplanar cases are in the scene suite); pickedGeometry (an MFNode)
-and pickedTextureCoordinate; sortOrder ANY; intersectionType BOUNDS;
-objectType, matchCriterion and enabled; other picking geometry and sensors.
+touches (coplanar cases are in the scene suite); sortOrder ANY and
+intersectionType BOUNDS for the points. Which objects are picked, and
+pickedGeometry, are in picking_targets.py.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import random
 
 from . import x3dmath as xm
 from .framework import ANY, MAY, OPEN, Model, Prediction, Rule, Send, encode, exact, one_of
-from ._pointing_detail import direction, invert, point, transform, transform_attrs
+from ._pointing_detail import box_texcoord, direction, invert, point, transform, transform_attrs
 
 MARGIN = 1e-3
 OBJECT_LABELS = ("TERRAIN", "WATER", "WALL")
@@ -87,9 +87,10 @@ class LinePickSensor(Model):
     root = "Group"
     parts = {"S": "LinePickSensor", "T1": "Transform", "T2": "Transform", "T3": "Transform",
              "Line": "Coordinate"}
-    outputs = {"S.isActive": "SFBool", "S.pickedPoint": "MFVec3f", "S.pickedNormal": "MFVec3f"}
+    outputs = {"S.isActive": "SFBool", "S.pickedPoint": "MFVec3f", "S.pickedNormal": "MFVec3f",
+               "S.pickedTextureCoordinate": "MFVec3f"}
     covers = ("S.pickingGeometry", "S.pickTarget", "S.sortOrder", "S.intersectionType",
-              "S.isActive", "S.pickedPoint", "S.pickedNormal")
+              "S.isActive", "S.pickedPoint", "S.pickedNormal", "S.pickedTextureCoordinate")
     rules = {
         "next-frame": Rule(
             "38.2.2", "What a frame sets up is reported at the start of the next frame; the scene "
@@ -104,6 +105,9 @@ class LinePickSensor(Model):
         "normal": Rule(
             "38.4.1", "Each picked point's normal is the outward unit normal of the face it lies "
             "on, in the sensor's coordinate system.", "reading"),
+        "texture": Rule(
+            "38.4.1", "Each picked point's texture coordinate is that of the Box face there "
+            "(13.3.1), with a zero third component.", "reading"),
         "closest": Rule(
             "38.3.2", "CLOSEST reports only the box whose first crossing is nearest the segment's "
             "first vertex, its crossings nearest first.", "reading"),
@@ -174,8 +178,8 @@ class LinePickSensor(Model):
                 f'</IndexedLineSet>{uses}</LinePickSensor></Transform></Group>')
 
     def hits(self, line, pos):
-        """Per picked box, its crossings [(t, local point, local normal)], nearest
-        box first; None when undecided."""
+        """Per picked box, its crossings [(t, local point, local normal, texture
+        coordinate)], nearest box first; None when undecided."""
         frame = self.frame()
         to_local = invert(frame)
         p0, p1 = point(frame, line[0]), point(frame, line[1])
@@ -192,7 +196,8 @@ class LinePickSensor(Model):
                 n = [0.0, 0.0, 0.0]
                 n[axis] = sign
                 box.append((t, point(to_local, world),
-                            xm.normalize(direction(to_local, tuple(n)))))
+                            xm.normalize(direction(to_local, tuple(n))),
+                            (*box_texcoord(xm.sub(world, c), h, (axis, sign)), 0.0)))
             out.append(box)
         out.sort(key=lambda b: b[0][0])
         return out
@@ -214,7 +219,7 @@ class LinePickSensor(Model):
         by_tick = {s.tick: s for s in sends}
         p.initial["S.isActive"] = (exact(False), "active")
         active = False
-        last = ((), ())    # the last result sent
+        last = ((), (), ())    # the last result sent
         unknown = False    # an undecided frame hides what was last sent
         for k in range(self.clock.ticks):
             # Report what the previous frame (or the file) set up.
@@ -238,17 +243,21 @@ class LinePickSensor(Model):
             active = now_active
             pts = tuple(c[1] for box in found for c in box)
             nrm = tuple(c[2] for box in found for c in box)
-            result = (pts, nrm)
+            tex = tuple(c[3] for box in found for c in box)
+            result = (pts, nrm, tex)
             if self.sort == "ALL" and len(found) > 1:
                 perms = list(itertools.permutations(found))
                 want_p = one_of(*[[c[1] for box in perm for c in box] for perm in perms], atol=2e-4)
                 want_n = one_of(*[[c[2] for box in perm for c in box] for perm in perms], atol=2e-4)
+                want_t = one_of(*[[c[3] for box in perm for c in box] for perm in perms], atol=2e-4)
             else:
                 want_p, want_n = exact(list(pts), atol=2e-4), exact(list(nrm), atol=2e-4)
+                want_t = exact(list(tex), atol=2e-4)
             unordered = self.sort == "ALL"
             for field, want, values, before, rule in (
                     ("S.pickedPoint", want_p, pts, last[0], "point"),
-                    ("S.pickedNormal", want_n, nrm, last[1], "normal")):
+                    ("S.pickedNormal", want_n, nrm, last[1], "normal"),
+                    ("S.pickedTextureCoordinate", want_t, tex, last[2], "texture")):
                 changed = not same_values(values, before, unordered)
                 if found:
                     p.note(order)

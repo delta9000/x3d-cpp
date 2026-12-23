@@ -138,6 +138,7 @@ from tests._spec_model_sensors import (  # noqa: F401
     test_enabling_a_key_sensor_hands_the_keyboard_over_21_2,
     test_hits_on_round_primitives_have_their_surface_values_20_4_4,
     test_pick_object_type_and_geometry_38,
+    test_pick_targets_are_ordered_and_filtered_38_3_2,
     test_rays_pick_the_nearest_box_20_2_3,
 )
 from tests._spec_model_sound import (  # noqa: F401
