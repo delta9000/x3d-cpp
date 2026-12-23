@@ -52,6 +52,9 @@ nested clockwise hole. It checks that the emitted triangles stay within
 the outer boundary and that none cross the hole's interior. It also checks
 the untrimmed case with the same rules as a patch.
 
+Both patch models also check authored texture coordinates and that `uClosed`
+and `vClosed` leave a patch open whose edges do not meet.
+
 `NurbsSweptSurface` traces a linear section along a straight trajectory.
 The clause calls the node the NURBS equivalent of Extrusion, so the model
 places the section in the Extrusion SCP: along a +X trajectory the section's
@@ -59,6 +62,20 @@ x runs along -Y and its y along +Z. `NurbsSwungSurface` scales an XZ
 trajectory by the profile's radius at each Y height. The model reads the profile components as radius
 and height. Both models predict front-facing normals and check `solid`.
 The clauses and findings record the readings for normals and local frames.
+
+## Values beside the mesh
+
+These models compare what the feed reports with an item in place of its
+triangles.
+
+| Model | Checks |
+|---|---|
+| `Appearance`, `TwoSidedMaterial` | Material values, texture slots, alpha mode and the back faces' material |
+| `LineProperties`, `PointProperties`, `FillProperties`, `AcousticProperties` | Each field and its default |
+| `TextureProperties` | Each sampler field and its default |
+| `MovieTexture`, `MultiTextureCoordinate` | The texture source, and the coordinate set of each channel |
+| `ComposedShader` | The part chosen, its source, and the uniform each author field becomes |
+| `BoundingBoxDisplay` | The box shown under `bboxDisplay`, authored or computed, with nested and hidden children |
 
 ## Not modelled
 

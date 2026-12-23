@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Clock.cycleTime", "0"], ["Clock.elapsedTime", "0"], ["Clock.isActive", "true"], ["Clock.time", "0"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.125, "changes": [["Clock.elapsedTime", "0.125"], ["Clock.fraction_changed", "0.4"], ["Clock.time", "0.125"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.25, "changes": [["Clock.elapsedTime", "0.25"], ["Clock.fraction_changed", "0.8"], ["Clock.time", "0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.375, "changes": [["Clock.cycleComplete", "true"], ["Clock.cycleCompleteTime", "0.3125"], ["Clock.cycleCount", "1"], ["Clock.cycleTime", "0.3125"], ["Clock.elapsedTime", "0.375"], ["Clock.fraction_changed", "0.2"], ["Clock.time", "0.375"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Clock.elapsedTime", "0.5"], ["Clock.fraction_changed", "0.6"], ["Clock.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.625, "changes": [["Clock.cycleCompleteTime", "0.625"], ["Clock.cycleCount", "2"], ["Clock.cycleTime", "0.625"], ["Clock.elapsedTime", "0.625"], ["Clock.fraction_changed", "1"], ["Clock.time", "0.625"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.75, "changes": [["Clock.elapsedTime", "0.75"], ["Clock.fraction_changed", "0.4"], ["Clock.time", "0.75"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.875, "changes": [["Clock.elapsedTime", "0.875"], ["Clock.enabled", "false"], ["Clock.fraction_changed", "0.8"], ["Clock.isActive", "false"], ["Clock.time", "0.875"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

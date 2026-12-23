@@ -12,6 +12,7 @@ from __future__ import annotations
 import colorsys
 import random
 
+from . import x3dmath as xm
 from .framework import ANY, MAY, MUST, OPEN, FrameCheck, Model, Prediction, Rule, Send, encode, exact
 
 TOL = 2e-5
@@ -365,4 +366,104 @@ class Particles(Model):
         return all(v >= -TOL for v in p["boundsMin"]) and all(v <= 1 + TOL for v in p["boundsMax"])
 
 
-MODELS = [Particles]
+def off_segment(q, a, b) -> float:
+    """The distance from q to the segment from a to b."""
+    along = xm.sub(b, a)
+    s = xm.dot(xm.sub(q, a), along) / xm.dot(along, along)
+    return xm.norm(xm.sub(q, xm.lerp(a, b, min(1.0, max(0.0, s)))))
+
+
+class PolylineParticles(Model):
+    """Births along two polylines, and from a PolylineEmitter without coordinates."""
+
+    node, root = "PolylineEmitter", "Group"
+    parts = {"Line": "ParticleSystem", "Bare": "ParticleSystem",
+             "LineEmitter": "PolylineEmitter", "BareEmitter": "PolylineEmitter"}
+    covers = ("LineEmitter.coord", "LineEmitter.coordIndex", "LineEmitter.direction",
+              "LineEmitter.speed", "BareEmitter.coord")
+    rules = {
+        "on-line": Rule("40.4.7", "Each particle starts on a segment between consecutive indices "
+                        "of one polyline, and -1 ends a polyline."),
+        "spread": Rule("40.4.7", "The start is a random point along the line, so many births "
+                       "leave no segment out.", "reading"),
+        "velocity": Rule("40.4.7", "With zero variation every particle leaves in the emitter's "
+                         "direction at its speed."),
+        "no-coord": Rule("40.4.7", "Without coordinates the emitter is a point source at the "
+                         "local origin."),
+    }
+    ticks = 18
+    clocks = [(8, 0.0), (16, 0.0), (8, 3.0)]
+    mesh_ticks = (4, 17)
+    DIRECTIONS = ((1.0, 0.0, 0.0), (0.0, -2.0, 0.0), (0.0, 0.6, 0.8), (-3.0, 0.0, 4.0))
+
+    def configure(self, rng: random.Random) -> None:
+        # The points step to the right, so no segment is short and none meets another's end.
+        n = rng.randint(4, 6)
+        self.points = [(2.0 * i, float(rng.randint(-3, 3)), float(rng.randint(-3, 3)))
+                       for i in range(n)]
+        order = list(range(n))
+        if rng.random() < 0.5:
+            order.reverse()
+        cut = rng.randint(2, n - 2)
+        self.lines = (order[:cut], order[cut:])
+        self.closed = rng.random() < 0.5        # whether -1 also follows the last index
+        self.direction = rng.choice(self.DIRECTIONS)
+        self.speed = rng.choice((0.0, 1.0, 2.5))
+        self.velocity = xm.scale(xm.normalize(self.direction), self.speed)
+        self.segments = [(self.points[a], self.points[b]) for line in self.lines
+                         for a, b in zip(line, line[1:])]
+
+    def xml(self, name: str) -> str:
+        index = " -1 ".join(" ".join(map(str, line)) for line in self.lines)
+        index += " -1" if self.closed else ""
+        coord = f'<Coordinate point="{encode("MFVec3f", self.points)}"/>'
+        parts = []
+        for part, attrs, body in (("Line", f' coordIndex="{index}"', coord), ("Bare", "", "")):
+            parts.append(
+                f'<ParticleSystem DEF="{name}_{part}" geometryType="POINT" maxParticles="120" '
+                f'particleLifetime="{16 / self.clock.fps}" lifetimeVariation="0">'
+                f'<PolylineEmitter DEF="{name}_{part}Emitter"{attrs} variation="0" '
+                f'direction="{encode("SFVec3f", self.direction)}" speed="{self.speed}">{body}'
+                '</PolylineEmitter></ParticleSystem>')
+        return f'<Group DEF="{name}">' + "".join(parts) + "</Group>"
+
+    def starts(self, item: dict) -> list[tuple]:
+        """Where each live particle was born: its position less its travel."""
+        info = particle_info(item)
+        at = info.get("positions", ())
+        return [xm.sub(tuple(at[3 * i:3 * i + 3]), xm.scale(self.velocity, age))
+                for i, age in enumerate(info.get("ages", ()))]
+
+    def on_line(self, item: dict) -> bool | None:
+        starts = self.starts(item)
+        return all(min(off_segment(q, a, b) for a, b in self.segments) < 1e-4
+                   for q in starts) if starts else None
+
+    def spread(self, item: dict) -> bool | None:
+        starts = self.starts(item)
+        if len(starts) < 20 * len(self.segments):
+            return None
+        return all(any(off_segment(q, a, b) < 1e-4 for q in starts) for a, b in self.segments)
+
+    def leaves(self, item: dict) -> bool | None:
+        v = particle_info(item).get("velocities", ())
+        return all(near(v[i:i + 3], self.velocity) for i in range(0, len(v), 3)) if v else None
+
+    def at_origin(self, item: dict) -> bool | None:
+        starts = self.starts(item)
+        return all(xm.norm(q) < 1e-4 for q in starts) if starts else None
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        for tick in self.mesh_ticks:
+            p.frames[tick] = [
+                FrameCheck("Line", "on-line", "births on the polylines", self.on_line, "mesh"),
+                FrameCheck("Line", "spread", "births on every segment", self.spread, "mesh"),
+                FrameCheck("Line", "velocity", "velocity is direction times speed", self.leaves,
+                           "mesh"),
+                FrameCheck("Bare", "no-coord", "births at the origin", self.at_origin, "mesh"),
+            ]
+        return p
+
+
+MODELS = [Particles, PolylineParticles]

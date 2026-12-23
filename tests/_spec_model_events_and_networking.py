@@ -4,6 +4,8 @@ from tests._spec_test_detail import CLOCK, instance
 from tests.spec_models import (
     cascade,
     networking,
+    prototypes,
+    scripting,
 )
 from tests.spec_models import framework as fw
 
@@ -142,3 +144,45 @@ def test_dis_mode_transition_flips_only_the_old_and_new_roles() -> None:
     assert events["isNetworkReader"].want.values == (True,)
     assert events["isNetworkWriter"].presence == fw.MAY
     assert prediction.stored[3]["isActive"][0].values == (False,)
+
+
+def test_script_values_colour_and_vector_results_19777_1() -> None:
+    assert scripting.hue_colour(120, 1, 0.5) == (0, 0.5, 0)
+    assert scripting.hue_colour(30, 1, 1) == (1, 0.5, 0)
+    m = instance(scripting.ScriptValues)
+    m.rule, m.type, m.width = "arithmetic", "SFVec3f", 3
+    got = _outs(m.predict([fw.Send(1, "S.put", "MFFloat", [3, 0, 1])]), 1)
+    assert got["S.report"][0][1][0][:2] == [1, 3]
+    # The cross product of (3, 0, 1) and (1, 2, -2).
+    assert got["S.echo"][0][1][0][-3:] == [-2, 7, 6]
+
+
+def test_script_scene_services_follow_the_edits_19777_1() -> None:
+    m = instance(scripting.ScriptSceneServices)
+    move = [fw.Send(k, "A.set_translation", "SFVec3f", (k, 0, 0)) for k in (2, 4)]
+    p = m.predict([fw.Send(1, "S.op", "MFInt32", [m.ADD, 1]), fw.Send(3, "S.op", "MFInt32", [m.DROP, 1]),
+                   *move, fw.Send(5, "S.op", "MFInt32", [m.LOOK, 1])])
+    assert _outs(p, 1)["S.seen"] == [(fw.MUST, ([m.ADD, 1],), "routes")]
+    assert _outs(p, 2)["B.translation"] == [(fw.MUST, ((2, 0, 0),), "routed")]
+    assert _outs(p, 4)["B.translation"] == [(fw.NEVER, (), "unrouted")]
+    assert _outs(p, 5)["S.seen"] == [(fw.MUST, ([m.LOOK, 0],), "unnamed")]
+
+
+def test_nested_prototype_instances_take_values_and_events_4_4_4() -> None:
+    m = instance(prototypes.PrototypeTree)
+    default, own, is_ = (prototypes.DEFAULT, None), (prototypes.OWN, 3), (prototypes.IS, None)
+    m.decls = (
+        prototypes.Declaration(2, 5, "inputOutput"),
+        prototypes.Declaration(4, 7, "inputOutput", (
+            prototypes.Inner(is_, default, False), prototypes.Inner(own, is_, True)), 1),
+    )
+    m.own = ((None, None), (3, -1))
+    # A: (4v + 5) into 3x + 7. B: (3v + 5) into 3x - 1. The offset set on A is the second's.
+    p = m.predict([fw.Send(3, "V.set_integerKey", "SFInt32", 1),
+                   fw.Send(4, "OA.set_integerKey", "SFInt32", 0),
+                   fw.Send(5, "V.set_integerKey", "SFInt32", 1)])
+    assert _outs(p, 3)["RA.integerKey"] == [(fw.MUST, (34,), "definition")]
+    assert _outs(p, 3)["RB.integerKey"] == [(fw.MUST, (23,), "definition")]
+    assert _outs(p, 4)["EA.integerKey"] == [(fw.MUST, (0,), "changed")]
+    assert _outs(p, 5)["RA.integerKey"] == [(fw.MUST, (27,), "definition")]
+    assert _outs(p, 5)["RB.integerKey"] == [(fw.MUST, (23,), "definition")]

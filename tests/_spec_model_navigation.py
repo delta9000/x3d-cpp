@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
-from tests._spec_test_detail import CLOCK, instance
+from tests._spec_test_detail import CLOCK, instance, value
 from tests.spec_models import (
     binding,
     geospatial,
@@ -165,3 +167,48 @@ def test_billboard_turns_local_x_with_its_z_23_4_1() -> None:
     # 0 0 0: Z at the viewer, Y the viewer's up; a viewer on +X gives X = -Z.
     assert grouping.billboard_x((0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (0.0, 1.0, 0.0)) == \
         pytest.approx((0.0, 0.0, -1.0))
+
+
+def test_a_hit_point_converts_back_to_its_geo_system_25_3_9() -> None:
+    for ell in ("WE", "IN"):
+        for at in ((0.0, 3.0, 10.0), (64.1, -21.9, 2500.0), (-33.9, 151.2, -40.0)):
+            back = geospatial.gc_to_gd(geospatial.gd_to_gc(*at, ell), ell)
+            assert back == pytest.approx(at, abs=1e-8)
+    a = geospatial.ELLIPSOIDS["WE"][0]
+    lon = math.radians(3.0)
+    up = ((a + 10.0) * math.cos(lon), (a + 10.0) * math.sin(lon), 0.0)
+    utm = geospatial.GeoSystem("UTM", ("UTM", "Z31", "easting_first"), zone=31, easting_first=True)
+    assert utm.from_gc(up) == pytest.approx((500000.0, 0.0, 10.0), abs=1e-6)
+    assert geospatial.GeoSystem("GC", ("GC",)).from_gc(up) == up
+
+
+def test_lookat_ends_facing_the_picked_box_23_4_4() -> None:
+    m = instance(navigation.LookatNavigation)
+    m.shift = m.eye = (2.0, 0.0, 0.0)
+    m.place, m.face = (0.0, 0.0, 0.0), 0.0
+    m.turn, m.transition, m.steps, m.press, m.picked = math.pi / 2, "LINEAR", 4, 6, 0
+    m.boxes = [((12.0, 0.0, 0.0), (2.0, 2.0, 1.0)), ((-9.0, 0.0, 0.0), (1.0, 1.0, 1.0))]
+    p = m.predict([fw.act(6, "button down")])
+    # The Viewpoint's frame is turned a quarter about +Y: world +X, 10 away, is its +Z.
+    assert value(p.stored[10]["V.centerOfRotation"][0]) == pytest.approx((0.0, 0.0, 10.0))
+    assert value(p.stored[5]["V.centerOfRotation"][0]) == (1.0, 2.0, 3.0)
+    done = [k for k, outs in p.events.items() for o in outs
+            if o.field == "N.transitionComplete" and o.presence == fw.MUST]
+    assert done == [10]
+    place = next(o.want for o in p.events[10] if o.field == "P.position_changed")
+    aim = next(o.want for o in p.events[10] if o.field == "P.orientation_changed")
+    # From (6, 0, 0) the box, of radius 1.5, is 6 ahead along +X: a quarter turn about -Y.
+    assert value(place.calculate((6.0, 0.0, 0.0))) == (6.0, 0.0, 0.0)
+    assert value(place.calculate((11.0, 0.0, 0.0))) != (11.0, 0.0, 0.0)
+    right = (0.0, -1.0, 0.0, math.pi / 2)
+    assert value(aim.calculate((6.0, 0.0, 0.0), right)) == right
+    left = (0.0, 1.0, 0.0, math.pi / 2)
+    assert fw.same("SFRotation", value(aim.calculate((6.0, 0.0, 0.0), left)), right, 2e-5, 1.0)
+
+
+def test_a_linear_motion_carried_on_from_half_way() -> None:
+    quarter = (0.0, 1.0, 0.0, math.pi / 4)
+    end, turn = navigation.carried_on((0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0), 0.5,
+                                      (1.0, 0.0, 2.0), quarter)
+    assert end == (2.0, 0.0, 4.0)
+    assert xm.rotate(turn, (0.0, 0.0, -1.0)) == pytest.approx((-1.0, 0.0, 0.0))

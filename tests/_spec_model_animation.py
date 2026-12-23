@@ -278,3 +278,65 @@ def test_hanim_placement_check_reads_its_own_shape():
     check = hanim.feed_vector("Face", "origin", (1, 2, 3), "joint-hierarchy")
     assert check.check(actual.frames["feed", 0]["Face"])
     assert not check.check({})
+
+
+def test_hanim_pose_blends_named_joints_and_leaves_the_rest():
+    model = hanim.HAnimPose(random.Random(0), fw.Clock(8, 0, 26))
+    model.initial = {"Root": ((0, 0, 1, 0), (1, 1, 1)), "Knee": ((1, 0, 0, 0.5), (1, 1, 1)),
+                     "Free": ((0, 1, 0, 0.25), (2, 1, 1))}
+    model.pose = {"Root": ((0, 0, 1, 1.0), (2, 1, 1)), "Knee": ((1, 0, 0, 1.5), (1, 1, 1))}
+    model.steps = 4
+    p = model.predict([fw.Send(2, "Pose.commencePose", "SFBool", True),
+                       fw.Send(9, "Pose.resetAllJoints", "SFBool", True)])
+    at = {tick: {name: want.values for name, (want, _) in fields.items()}
+          for tick, fields in p.stored.items()}
+    assert at[1]["Root.rotation"][0][3] == pytest.approx(0)
+    # One of four steps: a quarter of the way; the fourth reaches the pose.
+    assert at[3]["Root.rotation"] == (pytest.approx((0, 0, 1, 0.25)),)
+    assert at[3]["Root.scale"] == (pytest.approx((1.25, 1, 1)),)
+    assert at[4]["Knee.rotation"] == (pytest.approx((1, 0, 0, 1.0)),)
+    assert at[6]["Knee.rotation"] == (pytest.approx((1, 0, 0, 1.5)),)
+    assert [at[k]["Pose.isActive"] for k in (1, 2, 5, 6)] == [(False,), (True,), (True,), (False,)]
+    assert at[8]["Free.rotation"] == ((0, 1, 0, 0.25),)
+    assert at[9]["Free.scale"] == ((1.0, 1.0, 1.0),)
+
+    model.steps = 8
+    stopped = model.predict([fw.Send(2, "Pose.commencePose", "SFBool", True),
+                             fw.Send(6, "Pose.enabled", "SFBool", False)])
+    # Three or four of eight steps were taken when the pose was disabled.
+    assert [r[3] for r in stopped.stored[20]["Root.rotation"][0].values] == pytest.approx([0.375, 0.5])
+
+
+def test_hanim_rotation_channels_compose_in_listed_order():
+    # A quarter turn about X, then one about the turned Y: local Z ends on world X.
+    turn = xm.quat(hanim.compose([("Xrotation", 90.0), ("Yrotation", 90.0)]))
+    assert xm.rotate(turn, (0, 0, 1)) == pytest.approx((1, 0, 0), abs=1e-12)
+    assert xm.rotate(turn, (1, 0, 0)) == pytest.approx((0, 1, 0), abs=1e-12)
+    other = xm.quat(hanim.compose([("Yrotation", 90.0), ("Xrotation", 90.0)]))
+    assert xm.rotate(other, (0, 0, 1)) == pytest.approx((0, -1, 0), abs=1e-12)
+
+
+def test_hanim_channels_skip_ignored_and_disabled_values():
+    model = hanim.HAnimMotionChannels(random.Random(0), fw.Clock(8, 0, 18))
+    model.hip, model.skip = ["Zposition", "Xrotation"], ["Yrotation"]
+    model.top = ["Xposition", "Yposition"]
+    model.values = [1.0, 90.0, 45.0, 2.0, 3.0, 4.0, 0.0, 45.0, 5.0, 6.0]
+    model.enabled = [True, True, True, False]       # the list ends before the last channel
+    assert model.frame(0)["Hip"][0] == (0.0, 0.0, 1.0)
+    assert model.frame(0)["Hip"][1] == pytest.approx((1, 0, 0, math.pi / 2))
+    assert model.frame(0)["Root"] == ((0.0, 3.0, 0.0), (0.0, 0.0, 1.0, 0.0))
+    assert model.frame(1)["Root"][0] == (0.0, 6.0, 0.0)
+
+
+def test_time_sensor_reports_each_completed_cycle_8_4_1():
+    model = time_models.TimeSensor(random.Random(0), fw.Clock(8, 0.0, 12))
+    model.start, model.stop, model.interval = 0.125, 0.0, 0.375
+    model.loop = model.enabled = True
+    p = model.predict([fw.Send(9, "set_enabled", "SFBool", False)])
+    # Cycles end at 0.5, 0.875 and 1.25 s; the sensor is disabled at 1.125.
+    counts = {k: value(o.want) for k, outs in p.events.items() for o in outs
+              if o.field == "cycleCount"}
+    ends = {k: value(o.want) for k, outs in p.events.items() for o in outs
+            if o.field == "cycleCompleteTime"}
+    assert counts == {1: 0, 4: 1, 7: 2}
+    assert ends == {4: 0.5, 7: 0.875}

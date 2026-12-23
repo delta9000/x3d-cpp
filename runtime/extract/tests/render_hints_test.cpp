@@ -148,7 +148,7 @@ TEST_CASE("TextureProperties borderWidth, texturePriority and textureCompression
   ExtendedSamplerParams defaults = extendedSamplerOf(tex);
   CHECK(defaults.borderWidth == 0);
   CHECK(defaults.texturePriority == 0.0f);
-  CHECK(defaults.textureCompression == TextureCompression::Fastest);
+  CHECK(defaults.textureCompression == TextureCompression::Default);
 
   setF(props, "borderWidth", std::any(SFInt32{1}));
   setF(props, "texturePriority", std::any(SFFloat{0.75f}));

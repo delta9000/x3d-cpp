@@ -19,6 +19,7 @@ import random
 from .framework import (
     ANY,
     MAY,
+    MUST,
     OPEN,
     Model,
     Prediction,
@@ -40,11 +41,13 @@ def fraction_at(t: float, start: float, interval: float) -> float:
 class TimeSensor(Model):
     node = "TimeSensor"
     outputs = {"isActive": "SFBool", "cycleTime": "SFTime", "time": "SFTime",
-               "fraction_changed": "SFFloat", "elapsedTime": "SFTime"}
+               "fraction_changed": "SFFloat", "elapsedTime": "SFTime",
+               "cycleCount": "SFInt32", "cycleComplete": "SFBool", "cycleCompleteTime": "SFTime"}
     stored = {"isActive": "SFBool", "startTime": "SFTime", "stopTime": "SFTime",
               "loop": "SFBool", "enabled": "SFBool", "cycleInterval": "SFTime"}
     covers = ("startTime", "stopTime", "loop", "enabled", "cycleInterval", "isActive",
-              "cycleTime", "time", "fraction_changed", "elapsedTime")
+              "cycleTime", "time", "fraction_changed", "elapsedTime",
+              "cycleCount", "cycleComplete", "cycleCompleteTime")
     rules = {
         "activate": Rule(
             "8.2.4.3", "An enabled sensor becomes active at the first tick at or after startTime "
@@ -59,6 +62,15 @@ class TimeSensor(Model):
         "cycle-time": Rule(
             "8.4.1", "cycleTime is sent when the sensor starts and when a new cycle begins; its "
             "value is the time the current cycle began."),
+        "count-start": Rule(
+            "8.4.1", "cycleCount 0 is sent when a series of cycles begins (4.1 draft)."),
+        "cycle-complete": Rule(
+            "8.4.1", "At the end of every cycle, and at no other time, the sensor sends "
+            "cycleComplete TRUE, cycleCompleteTime with that time and cycleCount with the number "
+            "of cycles completed (4.1 draft)."),
+        "count-from": Rule(
+            "8.4.1", "A sensor activated in a later cycle counts from startTime or from its "
+            "activation; the 4.1 draft does not say which.", "reading"),
         "cycle-end": Rule(
             "8.2.4.3", "With loop FALSE at the end of a cycle the sensor becomes inactive: the "
             "final time is startTime + N * cycleInterval, the final fraction 1, then isActive "
@@ -166,6 +178,7 @@ class TimeSensor(Model):
         over_for: float | None = None     # the startTime whose run is over
         activated_at = 0.0                # the tick that made it active
         cycle = 0                         # index of the cycle in progress
+        first_cycle = 0                   # index of the cycle it became active in
         prev = 0.0                        # the previous tick's time
         late_cycle_time: float | None = None
         loop_set = False                  # a set_loop arrived during this run
@@ -178,6 +191,18 @@ class TimeSensor(Model):
         def elapsed(t: float):
             return one_of(t - start, t - activated_at)
 
+        def complete(k: int, end: float, presence: str = MUST) -> None:
+            """A cycle ends at `end`: the 4.1 outputs of its completion."""
+            # An SFInt32 holds no more than its largest value, however old the start.
+            done = min(round((end - start) / interval), 2**31 - 1)
+            count = exact(done)
+            if first_cycle:
+                p.note("count-from")
+                count = one_of(done, round((end - start) / interval) - first_cycle)
+            p.emit(k, "cycleCount", count, "cycle-complete", presence)
+            p.emit(k, "cycleComplete", exact(True), "cycle-complete", presence)
+            p.emit(k, "cycleCompleteTime", exact(end), "cycle-complete", presence)
+
         def ended(now: float) -> bool:
             return (stop > start and now >= stop) or (not loop and now >= start + interval)
 
@@ -186,11 +211,17 @@ class TimeSensor(Model):
             return now == stop or (not loop and now == start + interval)
 
         def activate(k: int, now: float, rule: str) -> None:
-            nonlocal active, activated_at, cycle, late_cycle_time, loop_set
+            nonlocal active, activated_at, cycle, late_cycle_time, loop_set, first_cycle
             active, activated_at, loop_set = True, now, False
             cycle = math.floor((now - start) / interval)
             began = start + cycle * interval
             p.emit(k, "isActive", exact(True), rule)
+            first_cycle = cycle
+            if cycle:
+                for name in ("cycleCount", "cycleComplete", "cycleCompleteTime"):
+                    p.emit(k, name, ANY, "boundary-tick", OPEN)
+            else:
+                p.emit(k, "cycleCount", exact(0), "count-start")
             if began == now and cycle >= 1:     # exactly at the end of a cycle
                 p.emit(k, "cycleTime", one_of(began, began - interval), "boundary-tick")
             else:
@@ -234,6 +265,8 @@ class TimeSensor(Model):
                     t, rule = min(ends, key=lambda e: e[0])
                     if boundary < t:         # a new cycle began before the end
                         p.emit(k, "cycleTime", exact(boundary), "cycle-time", MAY)
+                    if boundary <= t:
+                        complete(k, boundary, MUST if rule == "cycle-end" else MAY)
                     if by_loop:
                         p.note("loop")
                     p.emit(k, "time", exact(t), rule)
@@ -245,6 +278,7 @@ class TimeSensor(Model):
                     index = math.floor((now - start) / interval)
                     if index > cycle:
                         began = start + index * interval
+                        complete(k, began)
                         if began == now:
                             p.emit(k, "cycleTime", exact(began), "boundary-tick", MAY)
                             late_cycle_time = began

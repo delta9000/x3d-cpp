@@ -44,6 +44,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- TouchSensor `hitTexCoord_changed` on a Cone's side runs from 0 at the base to
+  1 at the apex, as the drawn texture does. It was upside down.
+- Picking a Cone or Cylinder tells its caps from its side at any scale. With
+  dimensions in the hundreds or in the ten-thousandths, some hits returned the
+  normal and texture coordinate of the wrong surface.
+- An unauthored `TextureProperties.magnificationFilter`, `minificationFilter`
+  or `textureCompression` is `DEFAULT`, as in the standard's field table, in
+  place of the `FASTEST` the object model gives.
+- ProjectionVolumeStyle MAX with an `intensityThreshold` shows the first maximum
+  past the threshold. It stopped on a level stretch that went on to rise. The
+  CPU, OpenGL and WebGPU renderers share the rule.
+- A looping BufferAudioSource no longer plays the frame at `loopEnd`, and a
+  processing node's `tailTime` no longer runs one sample long, when the time in
+  single precision lies just past a whole frame.
+- Scripts: `addRoute` returns an X3DRoute that `deleteRoute` accepts, and
+  SFImage has `width` and `height`.
 - Native wgpu host: the CAVE path draws the cube maps of an EnvironmentLight
   that is switched on after the scene has loaded. It drew none until another
   edit replaced an item or a material.
@@ -80,6 +96,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   a material edit no longer decodes its image files again.
 
 ### Added
+
+- [Spec models](docs/wiki/reference/spec-models/index.md) check rendered audio
+  samples (filters, delay, wave shaping, convolution, compression, oscillators,
+  buffer playback, channel mixing, spatial sound), contact response, Script
+  value types and scene services, HAnimPose, HAnimMotion channels, LOOKAT
+  navigation, PolylineEmitter, touch hits on curved primitives, GeoTouchSensor,
+  nested PROTOs, ComposedShader fields, Appearance children, TextureProperties,
+  displayed bounding boxes and four more volume styles.
+- `x3d run`: the scenario action `at T samples` reports the audio at each sound
+  destination, and feeds carry samplers, material properties, shader programs,
+  bounding boxes, rendered textures, generated cube maps and environment lights.
 
 - The browser WebGPU viewer draws opaque items with equal meshes and textures
   as [instances](docs/wiki/reference/examples/webgpu.md#instanced-drawing), and

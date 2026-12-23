@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head>
+    <meta name="description" content="A looping TimeSensor is disabled in its third cycle."/>
+  </head>
+  <Scene>
+    <TimeSensor DEF="Clock" cycleInterval="0.3125" loop="true"/>
+    <Shape><Appearance><Material diffuseColor="0.2 0.6 0.4"/></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

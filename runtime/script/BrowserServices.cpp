@@ -512,8 +512,24 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   scene.createNode = function (type) { return call('createNode', String(type)); };
   scene.addRootNode = function (node) { call('addRootNode', node); };
   scene.removeRootNode = function (node) { call('removeRootNode', node); };
-  scene.addRoute = function (a, b, c, d) { return B.addRoute(a, b, c, d); };
-  scene.deleteRoute = function (a, b, c, d) { return B.deleteRoute(a, b, c, d); };
+  // An X3DRoute (19777-1 7.4): what addRoute returns and deleteRoute accepts.
+  function route(from, fromField, to, toField) {
+    return { sourceNode: from, sourceField: fromField,
+             destinationNode: to, destinationField: toField };
+  }
+  var addRoute = B.addRoute, deleteRoute = B.deleteRoute;
+  B.addRoute = function (from, fromField, to, toField) {
+    addRoute(from, fromField, to, toField);
+    return route(from, String(fromField), to, String(toField));
+  };
+  B.deleteRoute = function (from, fromField, to, toField) {
+    if (arguments.length === 1 && from && from.sourceField !== undefined)
+      deleteRoute(from.sourceNode, from.sourceField, from.destinationNode, from.destinationField);
+    else
+      deleteRoute(from, fromField, to, toField);
+  };
+  scene.addRoute = B.addRoute;
+  scene.deleteRoute = B.deleteRoute;
   function component(text) {
     var at = text.lastIndexOf(':');
     return { name: text.substring(0, at), level: Number(text.substring(at + 1)),
@@ -557,8 +573,7 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   getter(scene, 'routes', function () {
     var n = call('routes.nodes'), f = call('routes.fields'), out = [];
     for (var i = 0; i + 1 < n.length; i += 2)
-      out.push({ sourceNode: n[i], sourceField: f[i],
-                 destinationNode: n[i + 1], destinationField: f[i + 1] });
+      out.push(route(n[i], f[i], n[i + 1], f[i + 1]));
     return out;
   });
   scene.getMetaData = function (name) {

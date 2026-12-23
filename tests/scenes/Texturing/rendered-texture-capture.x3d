@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.1//EN" "https://www.web3d.org/specifications/x3d-4.1.dtd">
+<X3D profile="Full" version="4.1">
+  <head>
+    <meta name="description" content="When a RenderedTexture draws, how large, and from which viewpoint, background, fog and headlight."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 12" description="main"/>
+    <Shape DEF="Screen">
+      <Appearance>
+        <Material/>
+        <RenderedTexture DEF="Once" width="96" height="48" colorDepth="3">
+          <Viewpoint position="3 2 5" orientation="0 1 0 1.5707963" fieldOfView="0.5"/>
+          <Background skyColor="0.25 0.5 0.75"/>
+          <Fog color="0.5 0.25 0" fogType="EXPONENTIAL" visibilityRange="30"/>
+          <NavigationInfo headlight="false"/>
+          <Transform translation="1 0 0"><Shape DEF="Inside"><Appearance><Material/></Appearance><Sphere/></Shape></Transform>
+        </RenderedTexture>
+      </Appearance>
+      <Box/>
+    </Shape>
+    <Transform translation="4 0 0">
+      <Shape DEF="Monitor">
+        <Appearance>
+          <Material/>
+          <RenderedTexture DEF="Live" enabled="false" update="ALWAYS" updateInterval="0" depthMap="true" dimensions="32 16 1">
+            <Shape DEF="Seen"><Appearance><Material/></Appearance><Box/></Shape>
+          </RenderedTexture>
+        </Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

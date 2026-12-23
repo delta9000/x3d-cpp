@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Shape DEF="Mesh"><Appearance>
+      <Material/>
+      <ComposedShader DEF="Foreign" language="CG">
+        <ShaderPart type="VERTEX" url='"data:text/plain,foreign"'/>
+        <ShaderPart type="FRAGMENT" url='"data:text/plain,foreign"'/>
+      </ComposedShader>
+      <ComposedShader DEF="Program" language="GLSL">
+        <field name="gain" type="SFFloat" accessType="inputOutput" value="0.5"/>
+        <ShaderPart type="VERTEX" url='"data:text/plain,v1"'/>
+        <ShaderPart DEF="Paint" type="FRAGMENT" url='"data:text/plain,f1"'/>
+      </ComposedShader>
+      <ComposedShader DEF="Spare" language="GLSL">
+        <ShaderPart type="VERTEX" url='"data:text/plain,spare"'/>
+        <ShaderPart type="FRAGMENT" url='"data:text/plain,spare"'/>
+      </ComposedShader>
+    </Appearance><Box/></Shape>
+  </Scene>
+</X3D>

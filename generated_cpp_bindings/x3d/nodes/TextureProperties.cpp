@@ -107,17 +107,17 @@ SFBool TextureProperties::getDefaultGenerateMipMaps() { return false; }
 
 TextureMagnificationModeChoices
 TextureProperties::getDefaultMagnificationFilter() {
-  return TextureMagnificationModeChoices::FASTEST;
+  return TextureMagnificationModeChoices::DEFAULT;
 }
 
 TextureMinificationModeChoices
 TextureProperties::getDefaultMinificationFilter() {
-  return TextureMinificationModeChoices::FASTEST;
+  return TextureMinificationModeChoices::DEFAULT;
 }
 
 TextureCompressionModeChoices
 TextureProperties::getDefaultTextureCompression() {
-  return TextureCompressionModeChoices::FASTEST;
+  return TextureCompressionModeChoices::DEFAULT;
 }
 
 SFFloat TextureProperties::getDefaultTexturePriority() { return 0; }

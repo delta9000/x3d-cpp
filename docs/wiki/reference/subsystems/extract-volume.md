@@ -98,7 +98,7 @@ fit, and the opacity correction uses the widened step.
 | Cartoon | n·V split into `colorSteps` intervals over [0, π/2]: the first is `orthogonalColor`, the last `parallelColor`, the others the HSV interpolation at the interval's midpoint angle (alpha linear). n·V < 0 is not drawn. Opacity kept |
 | Composed | Its styles in order |
 | EdgeEnhancement | `Cg = Cv` if `|n·V| ≥ cos(gradientThreshold)`, else `Cv |n·V| + edgeColor (1 − |n·V|)` |
-| Projection | MAX or MIN of the intensity (mean of the colour components) along the ray, AVERAGE its mean. With `intensityThreshold` > 0, MAX and MIN take the first local extremum past the threshold (LMIP). RGB = intensity; alpha from the data, 1 without an alpha channel |
+| Projection | MAX or MIN of the intensity (mean of the colour components) along the ray, AVERAGE its mean. With `intensityThreshold` > 0, MAX and MIN take the first local extremum past the threshold (LMIP); a level stretch counts only once the intensity turns back. RGB = intensity; alpha from the data, 1 without an alpha channel |
 | SilhouetteEnhancement | `Og = Ov (silhouetteRetainedOpacity + silhouetteBoundaryOpacity (1 − |n·V|)^silhouetteSharpness)` |
 | Shaded | lighting TRUE: `Cg = CE + Σ falloff (ambient + diffuse + specular)` with ambient `Iia CD Ca`, diffuse `Ii CD (N·L)`, specular `Ii CS (N·H)^(shininess·128)`, falloff the light's attenuation, radius and spot factor (`lightFalloff`); `Og = Ov (1 − transparency)`. No material: CD is the voxel colour, CS = CE = 0, Ca = 0. lighting FALSE: `Cg = CD`. `shadows` attenuates each light by the opacity between the sample and the light |
 | ToneMapped | `Cg = Σ (cc warmColor + (1 − cc) coolColor)`, `cc = (1 + L·n) / 2`; opacity kept |

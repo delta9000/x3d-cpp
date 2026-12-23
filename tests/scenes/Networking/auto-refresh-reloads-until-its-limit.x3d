@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Two Inlines load the same content and a Transform moves it in each. Only the first refreshes, and only within its time limit."/>
+  </head>
+  <Scene>
+    <Viewpoint position="2 1 12"/>
+    <Inline DEF="Refreshed" url='"url-fallback-and-replacement.x3d"' autoRefresh="1" autoRefreshTimeLimit="1.5"/>
+    <Inline DEF="Kept" url='"url-fallback-and-replacement.x3d"'/>
+    <IMPORT inlineDEF="Refreshed" importedDEF="Placement" AS="First"/>
+    <IMPORT inlineDEF="Kept" importedDEF="Placement" AS="Second"/>
+    <Transform DEF="Driver"/>
+    <Transform DEF="KeptDriver"/>
+    <ROUTE fromNode="Driver" fromField="translation_changed" toNode="First" toField="set_translation"/>
+    <ROUTE fromNode="KeptDriver" fromField="translation_changed" toNode="Second" toField="set_translation"/>
+  </Scene>
+</X3D>

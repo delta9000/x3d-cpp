@@ -216,6 +216,11 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     this.x = num(x, 0); this.y = num(y, 0); this.comp = num(comp, 0);
     this.array = array instanceof Array ? array : [];
   }
+  // 19777-1 names the size width and height; x and y are the ISO/IEC 14772 names.
+  Object.defineProperty(SFImage.prototype, 'width', {
+    get: function () { return this.x; }, set: function (v) { this.x = v; }, configurable: true });
+  Object.defineProperty(SFImage.prototype, 'height', {
+    get: function () { return this.y; }, set: function (v) { this.y = v; }, configurable: true });
   protos.SFImage = SFImage.prototype;
   global.SFImage = SFImage;
 

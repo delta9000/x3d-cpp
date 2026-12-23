@@ -172,11 +172,11 @@ void BuiltinDspBackend::Impl::renderBuffer(Node &n, Voice &voice, const Pull &pu
   if (!std::isfinite(step)) return;
   const double length = static_cast<double>(sourceFrames);
   // A start at or past the buffer end loops the final playable sample.
-  const bool loopAtEnd = p.loop && double(p.loopStart) * p.sampleRate >= length;
+  const bool loopAtEnd = p.loop && framesAt(p.loopStart, p.sampleRate) >= length;
   double lo = loopAtEnd ? length - 1.0 : 0.0, hi = length;
   if (p.loop) {
-    const double start = std::max(0.0, double(p.loopStart)) * p.sampleRate;
-    const double end = p.loopEnd > 0.0f ? double(p.loopEnd) * p.sampleRate : length;
+    const double start = framesAt(std::max(0.0f, p.loopStart), p.sampleRate);
+    const double end = p.loopEnd > 0.0f ? framesAt(p.loopEnd, p.sampleRate) : length;
     if (start < end && start < length) {
       lo = start;
       hi = std::min(end, length);

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import random
 
 import pytest
@@ -165,3 +166,47 @@ def test_volume_disabled_style_contributes_no_colour() -> None:
     model.mode = "disabled"
     assert model.colour(32, 32) == SKY
     assert model.colour(32, 32, "style-off") != SKY
+
+
+def test_cartoon_bands_take_the_midpoint_colour_41_4_3() -> None:
+    from tests.spec_models.volume_pixels import SKY, CartoonBands
+
+    model = CartoonBands(random.Random(0))
+    # White to black in four bands: white, 0.625, 0.375 and black, as the clause's example.
+    model.hsv, model.steps = [(0.0, 0.0, 1.0), (0.0, 0.0, 0.0)], 4
+    for degrees, grey in ((10, 1.0), (30, 0.625), (60, 0.375), (80, 0.0)):
+        model.facing = math.cos(math.radians(degrees))
+        assert model.colour(32, 32) == pytest.approx((grey,) * 3)
+    model.facing = -0.5
+    assert model.colour(32, 32) == SKY
+    # Red to blue goes by magenta, the shorter way.
+    model.hsv, model.steps, model.facing = [(0.0, 1.0, 1.0), (2 / 3, 1.0, 1.0)], 3, math.cos(0.8)
+    assert model.colour(32, 32) == pytest.approx((1.0, 0.0, 1.0))
+
+
+def test_edge_blend_and_projection_styles_41_4() -> None:
+    from tests.spec_models.volume_pixels import (
+        BlendedVolumes,
+        EdgeAndSilhouette,
+        ProjectedIntensity,
+    )
+
+    edge = EdgeAndSilhouette(random.Random(0))
+    edge.mode, edge.voxel, edge.edge, edge.facing = "edge", (255, 0, 0), (0, 0, 255), -0.25
+    edge.threshold = 0.4
+    assert edge.colour(32, 32) == pytest.approx((0.25, 0.0, 0.75))
+    edge.threshold = 1.5
+    assert edge.colour(32, 32) == (1.0, 0.0, 0.0)
+
+    blend = BlendedVolumes(random.Random(0))
+    blend.first, blend.second = (255, 0, 51, 255), (0, 255, 102, 0)
+    blend.functions, blend.constants = ("ONE_MINUS_ALPHA2", "CONSTANT"), (0.0, 0.5)
+    assert blend.colour(32, 32) == pytest.approx((1.0, 0.5, 0.4))
+
+    ray = ProjectedIntensity(random.Random(0))
+    ray.slabs, ray.type, ray.threshold = [255, 51, 153, 102], "MAX", 0.3    # 102 is nearest
+    assert ray.colour(32, 32) == pytest.approx((0.6,) * 3)
+    ray.threshold = 0.0
+    assert ray.colour(32, 32) == (1.0, 1.0, 1.0)
+    ray.type = "AVERAGE"
+    assert ray.colour(32, 32) == pytest.approx((0.55,) * 3)

@@ -1,0 +1,128 @@
+title: RenderedTexture draws its children on schedule from their own viewpoint
+component: Texturing
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §18.4.7 RenderedTexture"
+  - "ISO/IEC 19775-1 4.1 draft §34.4.2 GeneratedCubeMapTexture"
+covers: [RenderedTexture]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Live.enabled, value: true}
+  - {at: 0.5, send: Once.update, value: NEXT_FRAME_ONLY}
+  - {at: 0.7, send: Live.enabled, value: false}
+expect:
+  - feed: renderedTextures.Once.width
+    at: 0
+    equals: 96
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: width sets the image's width."
+  - feed: renderedTextures.Once.height
+    at: 0
+    equals: 48
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: height sets the image's height."
+  - feed: renderedTextures.Once.colorDepth
+    at: 0
+    equals: 3
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: colorDepth is the number of colour components of a pixel."
+  - feed: renderedTextures.Once.depthMap
+    at: 0
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: depthMap is FALSE by default, so the image holds colour."
+  - feed: renderedTextures.Live.depthMap
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: with depthMap TRUE the image holds depth."
+  - feed: renderedTextures.Live.width
+    at: 0
+    equals: 32
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the first value of dimensions is the width."
+  - feed: renderedTextures.Live.height
+    at: 0
+    equals: 16
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the second value of dimensions is the height."
+  - feed: renderedTextures.Live.colorDepth
+    at: 0
+    equals: 1
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the third value of dimensions is the number of components."
+  - feed: renderedTextures.Once.camera.position
+    at: 0
+    equals: [3, 2, 5]
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the viewpoint among the children is the one the image is drawn from."
+  - feed: renderedTextures.Once.camera.direction
+    at: 0
+    equals: [-1, 0, 0]
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7, ISO/IEC 19775-1 4.1 draft §23.3.1: a viewpoint looks along -Z, which its quarter turn about +Y carries to -X."
+  - feed: renderedTextures.Once.camera.fieldOfView
+    at: 0
+    equals: 0.5
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the image is drawn with the child viewpoint's field of view."
+  - feed: renderedTextures.Live.camera.position
+    at: 0
+    equals: [0, 0, 12]
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: without a viewpoint among the children the bound viewpoint is used, at (0 0 12)."
+  - feed: camera.position
+    at: 0
+    equals: [0, 0, 12]
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the viewpoint among the children is for the image and does not bind in the scene."
+  - feed: renderedTextures.Once.skyColor
+    at: 0
+    equals: [[0.25, 0.5, 0.75]]
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the background among the children is the image's background."
+  - feed: renderedTextures.Once.fog.color
+    at: 0
+    equals: [0.5, 0.25, 0]
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the fog among the children is the image's fog."
+  - feed: renderedTextures.Once.fog.type
+    at: 0
+    equals: EXPONENTIAL
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the fog among the children is the image's fog, with its fogType."
+  - feed: renderedTextures.Once.fog.visibilityRange
+    at: 0
+    equals: 30
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the fog among the children is the image's fog, with its range."
+  - feed: fog.visibilityRange
+    at: 0
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: that fog belongs to the image; the scene itself has none."
+  - feed: items.Inside.renderedTexture
+    at: 0
+    equals: Once
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the children are drawn into the texture's image, not into the scene."
+  - feed: items.Seen.renderedTexture
+    at: 0
+    equals: Live
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: the children are drawn into the texture's image, not into the scene."
+  - feed: renderedTextures.Once.render
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: with singleFrame TRUE, the default, one image is captured, at initialization."
+  - feed: renderedTextures.Once.render
+    at: 0.1
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: with singleFrame TRUE and update NONE there is only that one image."
+  - feed: renderedTextures.Live.render
+    at: 0.1
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: enabled FALSE disables the node, whatever update says."
+  - feed: renderedTextures.Live.render
+    at: 0.3
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: once enabled, update ALWAYS captures."
+  - feed: renderedTextures.Live.render
+    at: 0.4
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: ALWAYS with updateInterval 0 captures at full frame rate, so the next frame captures too."
+  - feed: renderedTextures.Once.render
+    at: 0.5
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: NEXT_FRAME_ONLY asks for one more image."
+  - field: Once.update
+    at: 0.6
+    equals: NONE
+    why: "ISO/IEC 19775-1 4.1 draft §34.4.2, to which §18.4.7 refers for update: after its one drawing NEXT_FRAME_ONLY goes back to NONE."
+  - feed: renderedTextures.Once.render
+    at: 0.6
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: NEXT_FRAME_ONLY is a single update."
+  - feed: renderedTextures.Live.render
+    at: 0.7
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: enabled FALSE stops the captures."
