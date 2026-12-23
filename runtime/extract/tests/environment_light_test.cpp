@@ -31,7 +31,7 @@ std::string uniformCoefficients(float r, float g, float b) {
   // Only the l = 0 term: a uniform environment; Y00 = 0.282095.
   std::string s;
   for (int k = 0; k < 9; ++k) {
-    const float f = k == 0 ? 1.0f / 0.282095f : 0.0f;
+    const float f = k == 0 ? 3.14159265f / 0.282095f : 0.0f;
     s += std::to_string(r * f) + " " + std::to_string(g * f) + " " + std::to_string(b * f) + " ";
   }
   return s;
@@ -105,6 +105,17 @@ TEST_CASE("EnvironmentLight: irradiance projected from a diffuse cube map") {
   for (SFVec3f n : {SFVec3f{0, 1, 0}, SFVec3f{0.6f, 0, 0.8f}, SFVec3f{0, -1, 0}}) {
     const SFVec3f e = evalIrradiance(uniform, n);
     CHECK(e.x == doctest::Approx(128.0f / 255.0f).epsilon(0.01));
+  }
+  // The size of the faces does not matter, down to one texel each.
+  for (int size : {1, 2, 3, 32}) {
+    std::array<TexturePixels, 6> grey;
+    for (auto &face : grey) {
+      face.width = face.height = size;
+      face.rgba.assign(static_cast<std::size_t>(size * size * 4), 255);
+    }
+    const auto c = projectIrradiance(grey, false);
+    CHECK(evalIrradiance(c, {0, 1, 0}).x == doctest::Approx(1.0f).epsilon(0.005));
+    CHECK(evalIrradiance(c, {0.6f, 0, 0.8f}).x == doctest::Approx(1.0f).epsilon(0.005));
   }
   // Only the top face lit (radiance 1): straight up receives most, straight
   // down almost none, and a side normal sits between. The exact cosine-weighted

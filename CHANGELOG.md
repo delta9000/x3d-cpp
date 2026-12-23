@@ -52,6 +52,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- EnvironmentLight `diffuseCoefficients` are coefficients of irradiance, as in
+  glTF: the example renderers and `irradianceCoefficients()` divide them by π.
+  The descriptor and the C ABI still give them as authored.
 - `Browser.createX3DFromString` throws `InvalidX3DException` for text with an
   unknown node type or field, a malformed value, or a ProtoInstance without a
   declaration.
@@ -59,6 +62,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   long says so in its log, so the web viewer's console shows it.
 - A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
   (default 0.1 s; 0 for every frame) instead of every tick.
+- EnvironmentLight `diffuseCoefficients` are coefficients of irradiance, as in
+  glTF: the example renderers and `irradianceCoefficients()` divide them by π.
+  The descriptor and the C ABI still give them as authored.
 - `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
   take the execution context as their first argument.
 - `x3d extract` without `-o` refuses to write binary to a terminal.
@@ -124,6 +130,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `CollisionCollection.minBounceSpeed` acts on the engine's contacts.
 - Particles no longer escape BoundedPhysicsModel and VolumeEmitter boundaries,
   and a ParticleSystem stays full at low frame rates and after a pause.
+- An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
+  gives too much light, a PhysicalMaterial no longer reflects more than its
+  environment holds, and a Material keeps irradiance above 1.
+- An entity that a DISEntityManager creates has the acceleration and
+  articulation parameters of its first Entity State PDU at once.
 - A pick hits a line or a point within 3 pixels, or as wide as LineProperties and
   PointProperties draw it. Before, anywhere in the bounding box counted, which
   hid what was behind, and an axis-aligned line or a single point was all but
@@ -161,6 +172,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   expanded, and a path over 2048 bytes was cut short.
 - `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
   `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
+- An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
+  gives too much light, a PhysicalMaterial no longer reflects more than its
+  environment holds, and a Material keeps irradiance above 1.
+- An entity that a DISEntityManager creates has the acceleration and
+  articulation parameters of its first Entity State PDU at once.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

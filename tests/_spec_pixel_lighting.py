@@ -325,3 +325,38 @@ def test_shadowed_face_at_the_origin_and_the_foot_of_the_light(kind) -> None:
     if kind != "DirectionalLight":
         face.case = "outside"
         assert face.colour(*centre) == (0.8, 0.4, 0.2)
+
+
+def environment(**changes):
+    from tests.spec_models.environment_light import Environment
+
+    fields = dict(place="root", frame=Frame(), rotation=(0.0, 0.0, 1.0, 0.0), color=(1.0, 1.0, 1.0),
+                  intensity=1.0, ambient=0.0, on=True, is_global=True, coefficients=None, cube=None,
+                  specular=None)
+    return Environment(**{**fields, **changes})
+
+
+def test_environment_coefficients_are_of_irradiance_17_4_2() -> None:
+    # Radiance 1 from everywhere is the irradiance pi: its only coefficient is pi / Y00.
+    none = (0.0, 0.0, 0.0)
+    uniform = environment(coefficients=((math.pi / 0.282095,) * 3, *[none] * 8))
+    assert uniform.irradiance((0.6, 0.0, 0.8), None) == approx((1.0, 1.0, 1.0))
+    # The third triple is l = 1, m = 0: it grows with z, and adds nothing below zero.
+    upright = environment(coefficients=(none, none, (math.pi / 0.488603,) * 3, *[none] * 6))
+    assert upright.irradiance((0.0, 0.6, 0.8), None) == approx((0.8, 0.8, 0.8))
+    assert upright.irradiance((0.0, 0.6, -0.8), None) == approx(none)
+    turned = environment(coefficients=upright.coefficients, rotation=(0.0, 1.0, 0.0, math.pi / 2))
+    assert turned.irradiance((1.0, 0.0, 0.0), None) == approx((1.0, 1.0, 1.0)), "z turned to x"
+
+
+def test_environment_map_of_one_colour_gives_that_colour_17_4_2() -> None:
+    for size in (1, 2, 3):
+        white = environment(cube=(((255, 255, 255),) * size ** 2,) * 6)
+        assert white.irradiance((0.0, 1.0, 0.0), None) == pytest.approx((1.0,) * 3, abs=2e-3)
+    # Only the top face lit. Its form factor from the centre is 0.5541 (a 2 x 2 square seen
+    # from a distance of 1), and the l = 1 term is half of that at the pole.
+    black, lit = ((0, 0, 0),), ((255, 255, 255),)
+    top = environment(cube=(black, black, black, black, lit, black))
+    up, side, down = (top.irradiance(n, None)[0] for n in ((0, 1, 0), (1, 0, 0), (0, -1, 0)))
+    assert (up - down) / 2 == pytest.approx(0.5541 / 2, abs=1e-3)
+    assert up > side > down
