@@ -199,7 +199,7 @@ bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
                       std::span<const int> idx, const AttrResolvers &attrs,
                       std::size_t limit, bool deferNormals) {
   if (attrs.hasNormal || attrs.hasTangent || attrs.hasTexCoord ||
-      !attrs.vertexAttributes.empty() || (idx.size() % 4 != 0 && idx.size() % 4 != 3))
+      (idx.size() % 4 != 0 && idx.size() % 4 != 3))
     return false;
   for (std::size_t p = 0; p < idx.size(); p += 4) {
     for (std::size_t k = 0; k < 3; ++k)
@@ -278,7 +278,7 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
   const bool trackFaces = !attrs.hasNormal && attrs.normalPerVertex &&
                           (t == "IndexedFaceSet" || t == "IndexedQuadSet");
   const bool hasCornerAttributes = attrs.hasNormal || attrs.hasTangent || attrs.hasColor ||
-                                   attrs.hasTexCoord || !attrs.vertexAttributes.empty();
+                                   attrs.hasTexCoord;
   bool tangentGap = false; // a corner's tangent did not resolve.
 
   // Each triangle expands to three independent corners. Reserve only for
@@ -315,25 +315,7 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
   TriangleBatch batch;
   const auto addAttributes = [&](const Corner &ca, const Corner &cb,
                                  const Corner &cc, const SFVec3f &flat) {
-    if (mesh.vertexAttributes.empty() && !attrs.vertexAttributes.empty()) {
-      mesh.vertexAttributes = attrs.vertexAttributes;
-      for (auto &attribute : mesh.vertexAttributes)
-        attribute.values.clear();
-    }
     const Corner corners[] = {ca, cb, cc};
-    for (std::size_t ai = 0; ai < attrs.vertexAttributes.size(); ++ai) {
-      auto &out = mesh.vertexAttributes[ai].values;
-      const auto &src = attrs.vertexAttributeValues[ai];
-      const auto components = attrs.vertexAttributes[ai].components;
-      for (const Corner &corner : corners) {
-        const std::size_t offset = static_cast<std::size_t>(corner.coord) * components;
-        if (offset + components <= src.size())
-          out.insert(out.end(), src.begin() + offset, src.begin() + offset + components);
-        else
-          out.insert(out.end(), components, 0.0f);
-      }
-    }
-
     if (attrs.hasNormal) {
       // Authored normals fall back to the unflipped face normal for missing corners.
       for (std::size_t k = 0; k < 3; ++k) {

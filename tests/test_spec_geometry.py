@@ -42,7 +42,8 @@ def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     cls = MODELS[name]
     assert cls.node in node_fields, name
     for fname in cls.covers:
-        assert fname in node_fields[cls.node], f"{name}: covers unknown field {fname}"
+        node, _, bare = fname.rpartition(".")
+        assert bare in node_fields[node or cls.node], f"{name}: covers unknown field {fname}"
     assert cls.rules, name
     for rid, rule in cls.rules.items():
         assert rule.clause in suite.known_clauses(), f"{name}.{rid}: no clause {rule.clause}"

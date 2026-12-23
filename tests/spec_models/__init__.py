@@ -62,7 +62,8 @@ def field_coverage() -> dict[str, dict[str, list[str]]]:
     """Node type -> field or event name -> the models whose `covers` names it.
 
     A name is spelled as the model spells it (set_fraction, value_changed); a
-    behaviour model's "Sub.field" belongs to the node type its `parts` gives.
+    behaviour model's "Sub.field" belongs to the node type its `parts` gives, a
+    geometry model's "Type.field" to that property node type.
     """
     out: dict[str, dict[str, list[str]]] = {}
     for name, cls in all_models().items():
@@ -76,5 +77,6 @@ def field_coverage() -> dict[str, dict[str, list[str]]]:
                 out.setdefault(node, {}).setdefault(fname, []).append(name)
     for name, cls in all_geometry_models().items():
         for fname in cls.covers:
-            out.setdefault(cls.node, {}).setdefault(fname, []).append(name)
+            node, _, bare = fname.rpartition(".")
+            out.setdefault(node or cls.node, {}).setdefault(bare, []).append(name)
     return out
