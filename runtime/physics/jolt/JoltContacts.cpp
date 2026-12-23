@@ -62,19 +62,11 @@ void ContactCollector::applyResponse(const Body &b1, const Body &b2,
   }
 }
 
-BodyHandle ContactCollector::handleFor(const BodyID &id) const {
-  if (!bodies) return kInvalidBodyHandle;
-  for (std::size_t i = 0; i < bodies->size(); ++i)
-    if ((*bodies)[i] == id)
-      return static_cast<BodyHandle>(i + 1);
-  return kInvalidBodyHandle;
-}
-
 void ContactCollector::record(const Body &b1, const Body &b2,
                               const ContactManifold &manifold) {
   ContactPoint cp;
-  cp.bodyA = handleFor(b1.GetID());
-  cp.bodyB = handleFor(b2.GetID());
+  cp.bodyA = b1.GetUserData();
+  cp.bodyB = b2.GetUserData();
   if (cp.bodyA == kInvalidBodyHandle || cp.bodyB == kInvalidBodyHandle)
     return;
   // Each leaf shape carries its Compound part index as user data; the

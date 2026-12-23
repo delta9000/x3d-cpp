@@ -1,6 +1,7 @@
 // BodyShape.cpp — the collision and mass shape of a §37 RigidBody.
 #include "BodyShape.hpp"
 
+#include "FieldRead.hpp"
 #include "Interpolation.hpp"
 #include "MeshBuilder.hpp"
 
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -157,7 +159,7 @@ struct Walker {
     SFRotation rotation = collidable->getRotation();
     if (depth == 0 && placed != nullptr)
       for (const PlacedCollidable &p : *placed)
-        if (p.node == collidable) {
+        if (p.node.get() == collidable) {
           translation = p.translation;
           rotation = p.rotation;
           break;
@@ -255,6 +257,33 @@ ColliderFilter colliderFilter(const xn::RigidBodyCollection &collection,
   out.allOff = !cc->getEnabled();
   for (const SFNode &c : cc->getCollidables())
     collectFilter(c, false, false, 0, out, visited, spaces);
+  return out;
+}
+
+std::vector<const X3DNode *> shapeSources(const xn::RigidBody &body) {
+  std::vector<const X3DNode *> out;
+  std::unordered_set<const X3DNode *> seen;
+  auto add = [&](const X3DNode *n) {
+    if (n != nullptr && seen.insert(n).second) out.push_back(n);
+  };
+  for (const SFNode &g : body.getGeometry()) add(g.get());
+  // `out` grows as it is walked, so nesting needs no recursion.
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    if (auto *offset = dynamic_cast<const xn::CollidableOffset *>(out[i])) {
+      add(offset->getCollidable().get());
+    } else if (auto *cs = dynamic_cast<const xn::CollidableShape *>(out[i])) {
+      add(cs->getShape().get());
+    } else if (auto *shape = dynamic_cast<const xn::Shape *>(out[i])) {
+      add(shape->getGeometry().get());
+    } else {
+      forEachChildNode(*out[i], [&](const x3d::core::FieldInfo &f, const SFNode &child) {
+        const std::string_view name = f.x3dName;
+        if (name != "metadata" && name != "color" && name != "normal" && name != "texCoord" &&
+            name != "tangent" && name != "fogCoord" && name != "attrib")
+          add(child.get());
+      });
+    }
+  }
   return out;
 }
 

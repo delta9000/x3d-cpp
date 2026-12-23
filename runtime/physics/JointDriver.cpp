@@ -14,8 +14,10 @@
 
 #include <algorithm>
 #include <any>
+#include <array>
 #include <cmath>
 #include <iostream>
+#include <unordered_set>
 
 namespace x3d::runtime {
 
@@ -84,8 +86,16 @@ double twistAngle(const Q &q, V axis) {
 } // namespace
 } // namespace joint_math
 
+namespace {
+std::array<SFVec3f, 3> motorAxesOf(const x3d::nodes::MotorJoint &joint) {
+  return {joint.getMotor1Axis(), joint.getMotor2Axis(), joint.getMotor3Axis()};
+}
+} // namespace
+
 struct JointDriver::Rec {
   x3d::nodes::X3DRigidJointNode *node = nullptr;
+  x3d::core::SFNode owner; // keeps `node` until its record goes
+  bool held = false;       // resolved, with its constraint and frame built
   std::string kind;
   WorldHandle world = kInvalidWorldHandle;
   const x3d::nodes::RigidBodyCollection *collection = nullptr; // solver fields
@@ -99,6 +109,7 @@ struct JointDriver::Rec {
   joint_math::V axisL1, axisL2;     // axis / axis1 in body1's and body2's frames
   joint_math::V axis2L2;            // axis2 in body2's frame
   joint_math::V motorL[3];          // MotorJoint axes (1, 2 in body1; 3 in body2)
+  std::array<SFVec3f, 3> motorAxes; // MotorJoint's fields when the frame was taken
   joint_math::V offset0;            // SliderJoint: p2 - p1 at frame time
   std::map<std::string, std::any> last; // last posted output values
 };
@@ -109,12 +120,57 @@ JointDriver::JointDriver(const JointDriver &) = default;
 JointDriver::JointDriver(JointDriver &&) noexcept = default;
 JointDriver::~JointDriver() = default;
 
-void JointDriver::attach(const x3d::nodes::RigidBodyCollection &collection, WorldHandle world,
-                         const HandleMap &handles) {
-  handles_[world] = handles;
-  for (const auto &jointNode : collection.getJoints()) {
+JointDriver::Collection &JointDriver::collectionOf(WorldHandle world) {
+  for (Collection &c : collections_)
+    if (c.world == world) return c;
+  return collections_.emplace_back(Collection{nullptr, world, {}, {}});
+}
+
+const JointDriver::Collection *JointDriver::findCollection(WorldHandle world) const {
+  for (const Collection &c : collections_)
+    if (c.world == world) return &c;
+  return nullptr;
+}
+
+void JointDriver::addBody(WorldHandle world, const x3d::nodes::RigidBody *body, BodyHandle handle) {
+  collectionOf(world).handles.insert_or_assign(body, handle);
+}
+
+void JointDriver::removeBody(WorldHandle world, const x3d::nodes::RigidBody *body) {
+  Collection &c = collectionOf(world);
+  c.handles.erase(body);
+  for (Rec &rec : recs_)
+    if (rec.world == world && rec.held && !resolve(rec)) letGo(rec);
+}
+
+void JointDriver::attach(const x3d::nodes::RigidBodyCollection &collection, WorldHandle world) {
+  Collection &c = collectionOf(world);
+  c.node = &collection;
+  syncJoints(c, true);
+}
+
+void JointDriver::syncJoints(Collection &c, bool initial) {
+  if (!c.node) return;
+  const auto &joints = c.node->getJoints();
+  if (std::equal(joints.begin(), joints.end(), c.listed.begin(), c.listed.end(),
+                 [](const auto &a, const auto *b) { return a.get() == b; }))
+    return;
+  c.listed.clear();
+  for (const auto &joint : joints) c.listed.push_back(joint.get());
+  std::unordered_set<const x3d::nodes::X3DNode *> known;
+  const std::unordered_set<const x3d::nodes::X3DNode *> listed(c.listed.begin(), c.listed.end());
+  std::erase_if(recs_, [&](Rec &rec) {
+    if (rec.world != c.world) return false;
+    if (listed.contains(rec.owner.get())) {
+      known.insert(rec.owner.get());
+      return false;
+    }
+    if (rec.held) letGo(rec);
+    return true;
+  });
+  for (const auto &jointNode : joints) {
     auto *joint = dynamic_cast<x3d::nodes::X3DRigidJointNode *>(jointNode.get());
-    if (!joint) continue;
+    if (!joint || !known.insert(jointNode.get()).second) continue;
     const std::string &kind = joint->nodeTypeName();
     if (kind != "BallJoint" && kind != "SingleAxisHingeJoint" && kind != "SliderJoint" &&
         kind != "UniversalJoint" && kind != "DoubleAxisHingeJoint" && kind != "MotorJoint") {
@@ -123,39 +179,60 @@ void JointDriver::attach(const x3d::nodes::RigidBodyCollection &collection, Worl
     }
     Rec rec;
     rec.node = joint;
+    rec.owner = jointNode;
     rec.kind = kind;
-    rec.world = world;
-    rec.collection = &collection;
-    if (!resolve(rec)) {
-      std::cerr << "[PhysicsSystem] joint has no resolvable body; skipping\n";
-      continue;
-    }
-    // The initial pose is the authored one: nothing has stepped yet.
-    rec.pose1 = authoredPose(rec.node->getBody1(), rec.h1);
-    rec.pose2 = authoredPose(rec.node->getBody2(), rec.h2);
-    captureFrame(rec);
-    if (rec.kind != "MotorJoint") { // MotorJoint: torques only, no engine constraint
-      rec.desc = describe(rec);
-      rec.constraint = backend_.addConstraint(world, rec.desc);
+    rec.world = c.world;
+    rec.collection = c.node;
+    if (initial && resolve(rec)) {
+      rec.pose1 = authoredPose(joint->getBody1(), rec.h1);
+      rec.pose2 = authoredPose(joint->getBody2(), rec.h2);
+      hold(rec);
     }
     recs_.push_back(std::move(rec));
   }
 }
 
+void JointDriver::hold(Rec &rec) {
+  captureFrame(rec);
+  if (rec.kind != "MotorJoint") { // MotorJoint: torques only, no engine constraint
+    rec.desc = describe(rec);
+    rec.constraint = backend_.addConstraint(rec.world, rec.desc);
+  }
+  rec.held = true;
+}
+
+void JointDriver::letGo(Rec &rec) {
+  if (rec.constraint != kInvalidConstraintHandle)
+    backend_.removeConstraint(rec.world, rec.constraint);
+  rec.constraint = kInvalidConstraintHandle;
+  rec.held = false;
+}
+
 void JointDriver::detachWorld(WorldHandle world) {
-  recs_.erase(std::remove_if(recs_.begin(), recs_.end(),
-                             [&](const Rec &r) { return r.world == world; }),
-              recs_.end());
-  handles_.erase(world);
+  std::erase_if(recs_, [&](const Rec &r) { return r.world == world; });
+  std::erase_if(collections_, [&](const Collection &c) { return c.world == world; });
 }
 
 void JointDriver::syncParameters() {
+  for (Collection &c : collections_) syncJoints(c, false);
   for (Rec &rec : recs_) {
     const BodyHandle oldH1 = rec.h1, oldH2 = rec.h2;
-    if (!resolve(rec)) continue; // a body went away: keep the last constraint
+    if (!resolve(rec)) {
+      if (rec.held) letGo(rec);
+      continue;
+    }
+    if (!rec.held) {
+      // Angles and separations are measured from where the bodies are now.
+      captureCurrentPoses(rec);
+      hold(rec);
+      continue;
+    }
     const bool bodiesChanged = rec.h1 != oldH1 || rec.h2 != oldH2;
-    if (rec.kind == "MotorJoint") {
-      if (bodiesChanged) captureFrame(rec);
+    if (auto *motor = dynamic_cast<const x3d::nodes::MotorJoint *>(rec.node)) {
+      if (bodiesChanged || rec.motorAxes != motorAxesOf(*motor)) {
+        captureCurrentPoses(rec);
+        captureFrame(rec);
+      }
       continue;
     }
     ConstraintDesc desc = describe(rec);
@@ -187,7 +264,14 @@ void JointDriver::applyForces() {
   using joint_math::len;
   using joint_math::rotate;
   using joint_math::scale;
+  // A joint on a body that is out of the simulation holds nothing, and
+  // neither pulls nor turns the other body.
+  auto running = [](const x3d::core::SFNode &n) {
+    auto *body = dynamic_cast<const x3d::nodes::RigidBody *>(n.get());
+    return !body || body->getEnabled();
+  };
   for (const Rec &rec : recs_) {
+    if (!rec.held || !running(rec.node->getBody1()) || !running(rec.node->getBody2())) continue;
     if (auto *sj = dynamic_cast<x3d::nodes::SliderJoint *>(rec.node)) {
       const float f = sj->getSliderForce();
       if (f == 0.0f) continue;
@@ -224,7 +308,7 @@ void JointDriver::postOutputs(X3DExecutionContext &ctx) {
   using joint_math::sub;
   using joint_math::twistAngle;
   for (Rec &rec : recs_) {
-    if (!wantsAny(rec)) continue;
+    if (!rec.held || !wantsAny(rec)) continue;
     const Pose b1 = currentPose(rec.h1, rec.world);
     const Pose b2 = currentPose(rec.h2, rec.world);
     const V relAng = sub(b1.ang, b2.ang);
@@ -301,20 +385,25 @@ bool JointDriver::take(WorldHandle world, BodyHandle body, x3d::core::SFVec3f &f
 
 void JointDriver::clearPushes() { pushes_.clear(); }
 
-std::size_t JointDriver::jointCount() const { return recs_.size(); }
+std::size_t JointDriver::jointCount() const {
+  return static_cast<std::size_t>(
+      std::count_if(recs_.begin(), recs_.end(), [](const Rec &r) { return r.held; }));
+}
 
-bool JointDriver::resolve(Rec &rec) {
-  const HandleMap &hm = handles_[rec.world];
+bool JointDriver::resolve(Rec &rec) const {
+  const Collection *c = findCollection(rec.world);
+  bool simulated = c != nullptr;
   auto look = [&](const x3d::core::SFNode &n) {
-    auto *rb = dynamic_cast<const x3d::nodes::RigidBody *>(n.get());
-    if (!rb) return kInvalidBodyHandle;
-    auto it = hm.find(rb);
-    return it == hm.end() ? kInvalidBodyHandle : it->second;
+    if (!n || !c) return kInvalidBodyHandle; // NULL: the immovable world
+    const auto it = c->handles.find(dynamic_cast<const x3d::nodes::RigidBody *>(n.get()));
+    if (it != c->handles.end()) return it->second;
+    simulated = false;
+    return kInvalidBodyHandle;
   };
   rec.h1 = look(rec.node->getBody1());
   rec.h2 = look(rec.node->getBody2());
   rec.swapped = rec.h1 == kInvalidBodyHandle && rec.h2 != kInvalidBodyHandle;
-  return rec.h1 != kInvalidBodyHandle || rec.h2 != kInvalidBodyHandle;
+  return simulated && (rec.h1 != kInvalidBodyHandle || rec.h2 != kInvalidBodyHandle);
 }
 
 ConstraintDesc JointDriver::describe(const Rec &rec) const {
@@ -419,6 +508,7 @@ void JointDriver::captureFrame(Rec &rec) {
     axis1 = unit(v(dj->getAxis1()));
     axis2 = unit(v(dj->getAxis2()));
   } else if (auto *mj = dynamic_cast<xn::MotorJoint *>(rec.node)) {
+    rec.motorAxes = motorAxesOf(*mj);
     rec.motorL[0] = rotate(inv1, unit(v(mj->getMotor1Axis())));
     rec.motorL[1] = rotate(inv1, unit(v(mj->getMotor2Axis())));
     rec.motorL[2] = rotate(inv2, unit(v(mj->getMotor3Axis())));

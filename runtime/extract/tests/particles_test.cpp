@@ -559,3 +559,137 @@ TEST_CASE("Particles: an enormous wind speed keeps particle state finite") {
     CHECK(std::isfinite(f.positions[i].x));
   }
 }
+
+namespace {
+
+x3d::nodes::X3DNode *named(RuntimeSession &s, const char *def) { return s.scene().resolve(def).get(); }
+
+std::string bounded(const std::string &emitter, const std::string &geometry, int count = 200) {
+  return "<ParticleSystem maxParticles='" + std::to_string(count) +
+         "' particleLifetime='100' lifetimeVariation='0'>" + emitter +
+         "<BoundedPhysicsModel containerField='physics'>" + geometry +
+         "</BoundedPhysicsModel></ParticleSystem>";
+}
+
+} // namespace
+
+TEST_CASE("Particles: a fast particle stays inside a small box") {
+  auto s = session(bounded("<ExplosionEmitter containerField='emitter' speed='200'/>",
+                           "<Box size='0.2 0.2 0.2'/>"));
+  run(*s, 0.0, 2.0);
+  REQUIRE(frameOf(*s).size() == 200);
+  for (const SFVec3f &p : frameOf(*s).positions)
+    CHECK(std::max({std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)}) <= 0.1f);
+}
+
+TEST_CASE("Particles: many bounces leak nothing, near the origin or far from it") {
+  for (const float x : {0.0f, 1000.0f, 50000.0f}) {
+    CAPTURE(x);
+    // The box as a face set, so every step is tested against its triangles.
+    const auto at = [&](float dx) { return std::to_string(x + dx); };
+    std::string points;
+    for (const char *yz : {"-1 -1", "1 -1", "1 1", "-1 1"})
+      for (const float dx : {-1.0f, 1.0f}) points += at(dx) + " " + yz + " ";
+    auto s = session(bounded(
+        "<ExplosionEmitter containerField='emitter' position='" + at(0) + " 0 0' speed='20'/>",
+        "<IndexedFaceSet solid='false' coordIndex='0 1 3 2 -1 4 5 7 6 -1 0 1 7 6 -1 2 3 5 4 -1 "
+        "0 2 4 6 -1 1 3 5 7 -1'><Coordinate point='" + points + "'/></IndexedFaceSet>", 2000));
+    run(*s, 0.0, 10.0);
+    REQUIRE(frameOf(*s).size() == 2000);
+    int outside = 0;
+    for (const SFVec3f &p : frameOf(*s).positions)
+      outside += std::fabs(p.x - x) > 1.0f || std::fabs(p.y) > 1.0f || std::fabs(p.z) > 1.0f;
+    CHECK(outside == 0);
+  }
+}
+
+TEST_CASE("Particles: two boundaries that meet in a corner both hold") {
+  // Each model is one slope of a V-shaped trough; gravity presses the particles into it.
+  const auto slope = [](const char *points) {
+    return std::string("<BoundedPhysicsModel containerField='physics'><IndexedFaceSet solid='false' "
+                       "coordIndex='0 1 2 3 -1'><Coordinate point='") + points +
+           "'/></IndexedFaceSet></BoundedPhysicsModel>";
+  };
+  auto s = session("<ParticleSystem maxParticles='300' particleLifetime='100' lifetimeVariation='0'>"
+                   "<ConeEmitter containerField='emitter' position='0 1 0' direction='0 -1 0' "
+                   "angle='0.4' speed='3' mass='1'/>"
+                   "<ForcePhysicsModel containerField='physics' force='0 -9.8 0'/>" +
+                   slope("0 0 -50 0 0 50 20 20 50 20 20 -50") +
+                   slope("0 0 -50 0 0 50 -20 20 50 -20 20 -50") + "</ParticleSystem>");
+  run(*s, 0.0, 10.0);
+  REQUIRE(frameOf(*s).size() > 25);
+  for (const SFVec3f &p : frameOf(*s).positions) CHECK(p.y >= std::fabs(p.x) - 1e-4f);
+}
+
+TEST_CASE("Particles: a coarse frame step keeps the system full") {
+  for (const double step : {0.02, 0.5, 1.0, 5.0, 3600.0}) {
+    CAPTURE(step);
+    auto s = session("<ParticleSystem maxParticles='100' particleLifetime='1' lifetimeVariation='0'>"
+                     "<PointEmitter containerField='emitter' direction='0 1 0'/></ParticleSystem>");
+    for (double t = 0; t <= 4 * std::max(1.0, step); t += step) s->tick(t);
+    s->delta();
+    CHECK(frameOf(*s).size() >= 97);
+    CHECK(frameOf(*s).size() <= 100);
+  }
+}
+
+TEST_CASE("Particles: a vanishing lifetime, and one written back, keep the rate finite") {
+  auto s = session("<ParticleSystem DEF='P' maxParticles='100' particleLifetime='1e-38' "
+                   "lifetimeVariation='0'><PointEmitter containerField='emitter'/></ParticleSystem>");
+  run(*s, 0.0, 0.5);
+  REQUIRE(s->context().writeField(named(*s, "P"), "particleLifetime", 10.0f) == FieldWriteResult::Ok);
+  run(*s, 0.52, 1.52);
+  CHECK(frameOf(*s).size() >= 8);
+  CHECK(frameOf(*s).size() <= 12);
+}
+
+TEST_CASE("Particles: enabled written FALSE and TRUE between two ticks restarts an explosion") {
+  auto s = session("<ParticleSystem DEF='P' maxParticles='50' particleLifetime='1' "
+                   "lifetimeVariation='0'><ExplosionEmitter containerField='emitter'/></ParticleSystem>");
+  run(*s, 0.0, 2.0);
+  CHECK(s->extractor().particleFrame(particleItem(*s))->size() == 0);
+  for (const bool on : {false, true})
+    REQUIRE(s->context().writeField(named(*s, "P"), "enabled", on) == FieldWriteResult::Ok);
+  s->tick(2.1);
+  s->delta();
+  CHECK(frameOf(*s).size() == 50);
+}
+
+TEST_CASE("Particles: a boundary edited at run time holds the particles from then on") {
+  auto s = session(bounded("<ExplosionEmitter containerField='emitter' speed='1'/>",
+                           "<Box DEF='B' size='2 2 2'/>"));
+  run(*s, 0.0, 0.5);
+  REQUIRE(s->context().writeField(named(*s, "B"), "size", SFVec3f{4, 4, 4}) == FieldWriteResult::Ok);
+  run(*s, 0.52, 10.0);
+  float reach = 0;
+  for (const SFVec3f &p : frameOf(*s).positions)
+    reach = std::max({reach, std::fabs(p.x), std::fabs(p.y), std::fabs(p.z)});
+  CHECK(reach > 1.5f);
+  CHECK(reach <= 2.0f);
+}
+
+TEST_CASE("Particles: values out of float range remove the particle, not the frame") {
+  for (const char *emitter :
+       {"speed='3e38' direction='1 1 0'", "speed='1' mass='1e-38'", "speed='1' position='3e38 0 0'"}) {
+    CAPTURE(std::string(emitter));
+    auto s = session("<ParticleSystem maxParticles='50' particleLifetime='5'>"
+                     "<PointEmitter containerField='emitter' " + std::string(emitter) + "/>"
+                     "<ForcePhysicsModel containerField='physics' force='3e38 -9.8 0'/>"
+                     "<BoundedPhysicsModel containerField='physics'><Box size='3e38 3e38 1'/></BoundedPhysicsModel>"
+                     "</ParticleSystem>");
+    run(*s, 0.0, 1.0);
+    for (const SFVec3f &p : frameOf(*s).positions) CHECK(std::isfinite(p.x + p.y + p.z));
+  }
+}
+
+TEST_CASE("Particles: a PolylineEmitter without an index uses every point") {
+  std::string points;
+  for (int i = 0; i <= 5000; ++i) points += std::to_string(i) + " 0 0 ";
+  auto s = session("<ParticleSystem maxParticles='2000' particleLifetime='5'>"
+                   "<PolylineEmitter containerField='emitter' speed='0' coordIndex=''>"
+                   "<Coordinate point='" + points + "'/></PolylineEmitter></ParticleSystem>");
+  run(*s, 0.0, 3.0);
+  float far = 0;
+  for (const SFVec3f &p : frameOf(*s).positions) far = std::max(far, p.x);
+  CHECK(far > 4500.0f);
+}

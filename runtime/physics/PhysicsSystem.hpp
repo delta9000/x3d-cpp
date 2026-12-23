@@ -6,6 +6,7 @@
 #include "BodyShape.hpp"
 #include "ContactReporter.hpp"
 #include "CoreTypes.hpp"
+#include "OrderedNodeMap.hpp"
 #include "PhysicsBackend.hpp"
 #include "X3DSystem.hpp"
 
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -73,6 +75,7 @@ private:
   void enroll(xn::RigidBodyCollection *collection, X3DExecutionContext &ctx);
   void retire(X3DNode *node);
   void applyEnabledWrites(X3DExecutionContext &ctx);
+  void syncMembers(X3DExecutionContext &ctx);
 
 public:
   /** Clamp long frame gaps and integrate fixed substeps; the first update does not step.
@@ -100,8 +103,8 @@ public:
   /// Integrator steps the last tick took (0 when it took none).
   int lastSubstepCount() const;
 
-  /** Count bodies skipped: unsupported collision geometry, or the engine
-   *  refused them (world capacity). */
+  /** Count the bodies left out now: their collidables have no surface, or the
+   *  engine refused them (world capacity). */
   std::size_t droppedBodyCount() const;
 
   /** Count enabled CollidableShapes left out of an enrolled body's shape:
@@ -146,6 +149,8 @@ private:
     SFVec3f lin{0, 0, 0};
     SFVec3f ang{0, 0, 0};
     std::vector<PlacedCollidable> collidables; // the body's geometry and authored offsets
+    std::vector<const X3DNode *> sources;      // the nodes its shape was built from
+    std::size_t skippedParts = 0;              // collidables left out of its shape
     bool fixed = false;
     // A host pose write on a fixed body, applied kinematically on the next step.
     std::optional<std::pair<SFVec3f, SFRotation>> target;
@@ -162,6 +167,14 @@ private:
     /// The CollisionSpaces under the collider, watched for useGeometry.
     std::vector<const X3DNode *> spaces;
     bool shapesDirty = false;
+    /// The bodies field as last enrolled. Compared before each step.
+    std::vector<const X3DNode *> listed;
+    /// Listed bodies the engine does not hold (droppedBodyCount).
+    std::unordered_set<const X3DNode *> dropped;
+    /// A dropped body may have a surface now: enroll it again.
+    bool retryDropped = false;
+    /// What a sleeping body rests on may have changed: wake the collection.
+    bool wake = false;
     /// The latest set_contacts value, applied on each step of the next tick.
     MFNode contacts;
     /// The contact softness last sent to the backend; empty until the first send.
@@ -181,13 +194,24 @@ private:
   static bool shapeOf(const xn::RigidBody &body, X3DExecutionContext &ctx,
                       const ColliderFilter &filter, const std::vector<PlacedCollidable> &placed,
                       BodyShape &out);
-  static std::vector<PlacedCollidable> placedCollidables(
-      const xn::RigidBody &body, const std::vector<PlacedCollidable> &known);
+  std::vector<PlacedCollidable> placedCollidables(
+      const xn::RigidBody &body, const std::vector<PlacedCollidable> &known) const;
   static bool same(const SFVec3f &a, const SFVec3f &b);
   void applyContacts(const xn::RigidBodyCollection &collection, int planned, bool first);
   void rebuildShapes(X3DExecutionContext &ctx);
+  void enrollBody(xn::RigidBodyCollection &collection, CollectionState &state,
+                  const SFNode &bodyNode, const ColliderFilter &filter, X3DExecutionContext &ctx);
+  void enrollBodies(xn::RigidBodyCollection &collection, CollectionState &state,
+                    const ColliderFilter &filter, X3DExecutionContext &ctx);
+  void release(const Mapped &m);
+  void drop(const std::vector<const xn::RigidBody *> &bodies, const xn::RigidBodyCollection &from);
+  void park(const std::vector<PlacedCollidable> &collidables);
+  void reindex();
+  void wakeCollections();
   static bool same(const SFRotation &a, const SFRotation &b);
   void onBodyWrite(const FieldAddress &a);
+  void noteShapeWrite(const X3DNode *node, std::string_view field);
+  bool topLevel(const X3DNode *collidable) const;
   void autoDisable(Mapped &m, const SFVec3f &lin, const SFVec3f &ang, double elapsed);
   void applyBodyForces(const Mapped &m);
   static bool isIdentity3x3(const SFMatrix3f &m);
@@ -207,12 +231,24 @@ private:
   std::unordered_set<xn::RigidBodyCollection *> members_;
   /// Collections whose enabled was written since the last step, in write order.
   std::vector<xn::RigidBodyCollection *> enabledWrites_;
-  std::unordered_map<const xn::RigidBodyCollection *, CollectionState> collections_;
+  // In enrollment order, so a run does not depend on node addresses.
+  OrderedNodeMap<xn::RigidBodyCollection, CollectionState> collections_;
+  /// The union of every body's shape sources. An address may outlive its node:
+  /// a match only makes the step look again.
+  std::unordered_set<const X3DNode *> sources_;
+  /// Shape sources and bodies written since the last step.
+  std::unordered_set<const X3DNode *> touched_;
+  /// Offsets of collidables whose body left the engine, for when it returns.
+  struct Parked {
+    std::weak_ptr<X3DNode> owner;
+    SFVec3f translation;
+    SFRotation rotation;
+    std::pair<SFVec3f, SFRotation> written;
+  };
+  std::unordered_map<const X3DNode *, Parked> parked_;
   std::size_t appliedThisTick_ = 0;
   std::size_t lastAppliedContacts_ = 0;
   std::size_t ignoredContacts_ = 0;
-  std::size_t droppedBodies_ = 0;  // excluded for unsupported collidable geometry
-  std::size_t skippedParts_ = 0;   // collidables left out of their body's shape
   bool haveLast_ = false;
   double lastNow_ = 0.0;
   double accumulator_ = 0.0;  // leftover sub-fixedStep time carried to next frame
@@ -230,6 +266,9 @@ private:
     SFNode part(std::uint32_t i) const;
   };
   std::unordered_map<WorldHandle, std::unordered_map<BodyHandle, BodyRef>> bodyRefs_;
+  /// Each world's contacts of the last step, kept while a CollisionSensor
+  /// listens: the engine does not report those of sleeping bodies again.
+  std::unordered_map<WorldHandle, std::vector<ContactPoint>> resting_;
   std::uint32_t nextOrdinal_ = 0;
   ContactReporter reporter_;
   std::size_t unmappedContacts_ = 0;  // contacts whose body wasn't enrolled
@@ -237,8 +276,9 @@ private:
 
 /// §37: attach a PhysicsSystem for every RigidBodyCollection in
 /// `scene` (CollisionSensors first, so contact reporting is ready for the first
-/// step) and add it to `ctx`. Returns null, attaching nothing, when
-/// `options.backend` is null or the scene has no RigidBodyCollection.
+/// step) and add it to `ctx`, so a RigidBodyCollection that joins the scene
+/// later is simulated too. Returns null, attaching nothing, when
+/// `options.backend` is null.
 /// RuntimeSession calls this for SessionOptions::physics.
 std::shared_ptr<PhysicsSystem> attachPhysics(Scene &scene, X3DExecutionContext &ctx,
                                              PhysicsOptions options);

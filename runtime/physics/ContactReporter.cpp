@@ -44,7 +44,7 @@ void ContactReporter::reportSensor(x3d::nodes::CollisionSensor *sensor,
       sensor->getEnabled()
           ? dynamic_cast<x3d::nodes::CollisionCollection *>(sensor->getCollider().get())
           : nullptr;
-  if (!collection || !collection->getEnabled()) {
+  if (contacts.empty() || !collection || !collection->getEnabled()) {
     setActive(sensor, false, ctx);
     return;
   }
@@ -141,7 +141,8 @@ SFNode ContactReporter::makeContact(const ResolvedContact &c,
 
 void ContactReporter::setActive(x3d::nodes::CollisionSensor *sensor, bool active,
                                 X3DExecutionContext &ctx) {
-  bool &prev = active_[sensor];  // value-initialises to false on first lookup
+  // A sensor that rejoins the scene still holds the state it left with.
+  bool &prev = active_.try_emplace(sensor, sensor->getIsActive()).first->second;
   if (prev == active) return;
   prev = active;
   ctx.postPhysicalEvent(sensor, "isActive", std::any(SFBool(active)));

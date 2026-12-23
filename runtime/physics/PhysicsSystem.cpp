@@ -12,6 +12,7 @@
 #include "x3d/nodes/Contact.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
+#include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/X3DNBodyCollidableNode.hpp"
 
 #include <algorithm>
@@ -21,6 +22,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace x3d::runtime {
 
@@ -40,7 +42,10 @@ PhysicsSystem::~PhysicsSystem() = default;
 
 void PhysicsSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
   if (!backend_) return;
-  if (!writeListener_) {
+  auto *sensor = dynamic_cast<xn::CollisionSensor *>(node);
+  auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node);
+  if (!sensor && !collection) return;
+  if (!writeListener_) { // a scene without physics pays for neither callback
     writeListener_ = true;
     ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
       onBodyWrite(a);
@@ -53,12 +58,10 @@ void PhysicsSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
       c.process();
     }), X3DExecutionContext::PostCascadePhase::Physics);
   }
-  if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node)) {
+  if (sensor) {
     reporter_.addSensor(sensor);
     return;
   }
-  auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node);
-  if (!collection) return;
   // §37.4.11: enabled says whether this collection runs for each frame, so a
   // disabled one stays a member and starts once it is enabled.
   members_.insert(collection);
@@ -93,98 +96,189 @@ void PhysicsSystem::enroll(xn::RigidBodyCollection *collection, X3DExecutionCont
           it->second.contacts = contacts;
       }));
 
-  // RigidBody* -> BodyHandle, for resolving joints' body1/body2 below. Scoped
-  // to this collection (each world owns its own bodies + joints).
-  std::unordered_map<const xn::RigidBody *, BodyHandle> handleFor;
-
-  for (const auto &bodyNode : collection->getBodies()) {
-    auto *body = dynamic_cast<xn::RigidBody *>(bodyNode.get());
-    if (!body) continue;
-
-    std::vector<PlacedCollidable> placed = placedCollidables(*body, {});
-    BodyShape bodyShape;
-    if (!shapeOf(*body, ctx, filter, placed, bodyShape)) {
-      // Every enabled collidable has geometry with no surface (lines,
-      // points, empty) or past the triangle budget.
-      ++droppedBodies_;
-      std::cerr << "[PhysicsSystem] RigidBody collidables have no surface to "
-                   "collide with; excluding body from simulation "
-                   "(droppedBodyCount="
-                << droppedBodies_ << ")\n";
-      continue;
-    }
-    skippedParts_ += bodyShape.skippedParts;
-
-    BodyHandle handle = backend_->addBody(
-        world, bodyShape.shape, massOf(*body), body->getFixed(), body->getPosition(),
-        body->getOrientation(), body->getLinearVelocity(),
-        body->getAngularVelocity());
-    if (handle == kInvalidBodyHandle) {
-      // The engine refused it (its world is full).
-      ++droppedBodies_;
-      std::cerr << "[PhysicsSystem] the physics engine did not accept a RigidBody "
-                   "(world capacity reached?); excluding body from simulation "
-                   "(droppedBodyCount="
-                << droppedBodies_ << ")\n";
-      continue;
-    }
-    // §37 useGlobalGravity: FALSE -> the body ignores the collection's gravity.
-    backend_->setGravityFactor(world, handle,
-                               body->getUseGlobalGravity() ? 1.0f : 0.0f);
-    // §37: a RigidBody with enabled=FALSE "is not part of the calculations".
-    // It stays in the world, out of the simulation, until it is enabled, and
-    // before the joints are built so that a joint on it holds nothing.
-    if (!body->getEnabled()) backend_->setBodyEnabled(world, handle, false);
-    Mapped mapped{body, world, handle, body->getPosition(), body->getOrientation(),
-                  body->getLinearVelocity(), body->getAngularVelocity(), std::move(placed),
-                  body->getFixed(), std::nullopt, false};
-    mapped.collection = collection;
-    mapped.config = configOf(*body);
-    bodies_.push_back(std::move(mapped));
-    firstBodyIndex_.try_emplace(body, bodies_.size() - 1);
-    handleFor.emplace(body, handle);
-    // Record the resolution so drained contacts (world,handle) map back to the
-    // scene nodes, with a stable ordinal for deterministic contact ordering.
-    bodyRefs_[world][handle] =
-        BodyRef{bodyNode, std::move(bodyShape.partNodes), nextOrdinal_++};
-  }
+  enrollBodies(*collection, state, filter, ctx);
 
   // Joints require every body in the collection to exist.
-  joints_->attach(*collection, world, handleFor);
+  joints_->attach(*collection, world);
 
   state.gravity = collection->getGravity();
   syncCollectionSettings();
   syncContactSoftness();
 }
 
-// Take `node` out of the engine: a collection's world, or one body.
-void PhysicsSystem::retire(X3DNode *node) {
-  if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node);
-      collection && collections_.erase(collection))
-    collection->setOnSet_contactsHandler({});
-  WorldHandle world = kInvalidWorldHandle;
-  if (auto it = worlds_.find(node); it != worlds_.end()) {
-    world = it->second;
-    worlds_.erase(it);
-    if (joints_) joints_->detachWorld(world);
-    if (backend_) backend_->destroyWorld(world);
+// Bring the engine's bodies in line with the bodies field: each listed body is
+// simulated once, however often it is listed.
+void PhysicsSystem::enrollBodies(xn::RigidBodyCollection &collection, CollectionState &state,
+                                 const ColliderFilter &filter, X3DExecutionContext &ctx) {
+  std::unordered_set<const X3DNode *> held;
+  for (const Mapped &m : bodies_)
+    if (m.collection == &collection) held.insert(m.body);
+  state.listed.clear();
+  state.retryDropped = false;
+  const auto dropped = std::exchange(state.dropped, {});
+  for (const SFNode &node : collection.getBodies()) {
+    state.listed.push_back(node.get());
+    if (!dynamic_cast<const xn::RigidBody *>(node.get()) || !held.insert(node.get()).second) continue;
+    enrollBody(collection, state, node, filter, ctx);
+    if (state.dropped.contains(node.get()) && !dropped.contains(node.get()))
+      std::cerr << "[PhysicsSystem] excluding a RigidBody from the simulation: its collidables have "
+                   "no surface to collide with, or the engine's world is full\n";
   }
-  if (world == kInvalidWorldHandle && !firstBodyIndex_.contains(node)) return;
-  const auto removed = std::erase_if(bodies_, [&](const Mapped &m) {
-    if (world != kInvalidWorldHandle && m.world == world) return true;
-    if (m.body != node) return false;
-    // The collection stays: take the body out of the engine too, so it no
-    // longer moves or collides (§37: only bodies in the scene are simulated).
-    if (backend_) backend_->removeBody(m.world, m.handle);
-    bodyRefs_.at(m.world).erase(m.handle);
+}
+
+void PhysicsSystem::enrollBody(xn::RigidBodyCollection &collection, CollectionState &state,
+                               const SFNode &bodyNode, const ColliderFilter &filter,
+                               X3DExecutionContext &ctx) {
+  auto *body = dynamic_cast<xn::RigidBody *>(bodyNode.get());
+  const WorldHandle world = state.world;
+  Mapped mapped{body, world};
+  mapped.sources = shapeSources(*body);
+  sources_.insert(mapped.sources.begin(), mapped.sources.end());
+  mapped.collidables = placedCollidables(*body, {});
+  BodyShape bodyShape;
+  if (!shapeOf(*body, ctx, filter, mapped.collidables, bodyShape)) {
+    // Every enabled collidable has geometry with no surface (lines, points,
+    // empty) or past the triangle budget.
+    state.dropped.insert(body);
+    return;
+  }
+  const BodyHandle handle = backend_->addBody(
+      world, bodyShape.shape, massOf(*body), body->getFixed(), body->getPosition(),
+      body->getOrientation(), body->getLinearVelocity(), body->getAngularVelocity());
+  if (handle == kInvalidBodyHandle) { // the engine's world is full
+    state.dropped.insert(body);
+    return;
+  }
+  // §37 useGlobalGravity: FALSE -> the body ignores the collection's gravity.
+  backend_->setGravityFactor(world, handle, body->getUseGlobalGravity() ? 1.0f : 0.0f);
+  // §37: a RigidBody with enabled=FALSE "is not part of the calculations".
+  // It stays in the world, out of the simulation, until it is enabled, and
+  // before the joints are built so that a joint on it holds nothing.
+  if (!body->getEnabled()) backend_->setBodyEnabled(world, handle, false);
+  mapped.handle = handle;
+  mapped.pos = body->getPosition();
+  mapped.ori = body->getOrientation();
+  mapped.lin = body->getLinearVelocity();
+  mapped.ang = body->getAngularVelocity();
+  mapped.fixed = body->getFixed();
+  mapped.collection = &collection;
+  mapped.config = configOf(*body);
+  mapped.skippedParts = bodyShape.skippedParts;
+  // Record the resolution so drained contacts (world,handle) map back to the
+  // scene nodes, with a stable ordinal for deterministic contact ordering.
+  bodyRefs_[world][handle] = BodyRef{bodyNode, std::move(bodyShape.partNodes), nextOrdinal_++};
+  joints_->addBody(world, body, handle);
+  // The step takes bodies_ world by world, so a world's bodies stay together.
+  const auto last = std::find_if(bodies_.rbegin(), bodies_.rend(),
+                                 [&](const Mapped &m) { return m.world == world; });
+  if (last == bodies_.rbegin() || last == bodies_.rend()) {
+    bodies_.push_back(std::move(mapped));
+    firstBodyIndex_.try_emplace(body, bodies_.size() - 1);
+  } else {
+    bodies_.insert(last.base(), std::move(mapped));
+    reindex();
+  }
+}
+
+// §37.4.11: bodies is an inputOutput field. Before a step, take out the bodies
+// it no longer lists and enroll the ones it gained.
+void PhysicsSystem::syncMembers(X3DExecutionContext &ctx) {
+  for (auto &[collection, state] : collections_) {
+    const MFNode &now = collection->getBodies();
+    if (!state.retryDropped &&
+        std::equal(now.begin(), now.end(), state.listed.begin(), state.listed.end(),
+                   [](const SFNode &a, const X3DNode *b) { return a.get() == b; }))
+      continue;
+    std::unordered_set<const X3DNode *> listed;
+    for (const SFNode &n : now) listed.insert(n.get());
+    std::vector<const xn::RigidBody *> gone;
+    for (const Mapped &m : bodies_)
+      if (m.collection == collection && !listed.contains(m.body)) gone.push_back(m.body);
+    drop(gone, *collection);
+    enrollBodies(*collection, state, colliderFilter(*collection, nullptr), ctx);
+  }
+}
+
+// Take bodies out of one collection's world.
+void PhysicsSystem::drop(const std::vector<const xn::RigidBody *> &bodies,
+                         const xn::RigidBodyCollection &from) {
+  if (bodies.empty()) return;
+  std::erase_if(bodies_, [&](const Mapped &m) {
+    if (m.collection != &from || std::find(bodies.begin(), bodies.end(), m.body) == bodies.end())
+      return false;
+    release(m);
     return true;
   });
-  if (removed != 0) {
-    firstBodyIndex_.clear();
-    for (std::size_t i = 0; i < bodies_.size(); ++i)
-      firstBodyIndex_.try_emplace(bodies_[i].body, i);
+  reindex();
+}
+
+// Take one body out of an engine world that stays, so it no longer moves or
+// collides (§37: only the collection's bodies are simulated).
+void PhysicsSystem::release(const Mapped &m) {
+  park(m.collidables);
+  backend_->removeBody(m.world, m.handle);
+  joints_->removeBody(m.world, m.body);
+  if (auto it = collections_.find(const_cast<xn::RigidBodyCollection *>(m.collection));
+      it != collections_.end())
+    it->second.wake = true;
+  // Last: this may hold the only reference to the node.
+  bodyRefs_.at(m.world).erase(m.handle);
+}
+
+// Remember the authored offset of each collidable the step has moved.
+void PhysicsSystem::park(const std::vector<PlacedCollidable> &collidables) {
+  std::erase_if(parked_, [](const auto &entry) { return entry.second.owner.expired(); });
+  for (const PlacedCollidable &p : collidables)
+    if (p.written)
+      parked_.insert_or_assign(p.node.get(), Parked{p.node, p.translation, p.rotation, *p.written});
+}
+
+void PhysicsSystem::reindex() {
+  firstBodyIndex_.clear();
+  sources_.clear();
+  for (std::size_t i = 0; i < bodies_.size(); ++i) {
+    firstBodyIndex_.try_emplace(bodies_[i].body, i);
+    sources_.insert(bodies_[i].sources.begin(), bodies_[i].sources.end());
   }
-  if (world != kInvalidWorldHandle) bodyRefs_.erase(world);
+  for (auto &[collection, state] : collections_)
+    if (!state.dropped.empty())
+      for (const SFNode &n : collection->getBodies())
+        if (auto *body = dynamic_cast<const xn::RigidBody *>(n.get());
+            body && state.dropped.contains(body)) {
+          const auto sources = shapeSources(*body);
+          sources_.insert(sources.begin(), sources.end());
+        }
+}
+
+// Take `node` out of the engine: a collection's world, or one body.
+void PhysicsSystem::retire(X3DNode *node) {
+  if (!backend_) return;
+  if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node)) {
+    if (collections_.erase(collection)) collection->setOnSet_contactsHandler({});
+    const auto it = worlds_.find(node);
+    if (it == worlds_.end()) return;
+    const WorldHandle world = it->second;
+    worlds_.erase(it);
+    joints_->detachWorld(world);
+    backend_->destroyWorld(world);
+    std::erase_if(bodies_, [&](const Mapped &m) {
+      if (m.world == world) park(m.collidables);
+      return m.world == world;
+    });
+    reindex();
+    resting_.erase(world);
+    bodyRefs_.erase(world);
+    return;
+  }
+  auto *body = dynamic_cast<const xn::RigidBody *>(node);
+  if (!body || !firstBodyIndex_.contains(body)) return;
+  // The collections stay, so each loses the body and the joints on it.
+  if (std::erase_if(bodies_, [&](const Mapped &m) {
+        if (m.body != body) return false;
+        release(m);
+        return true;
+      }))
+    reindex();
 }
 
 // §37.4.11: start a collection enabled since the last step and stop one
@@ -205,9 +299,13 @@ void PhysicsSystem::applyEnabledWrites(X3DExecutionContext &ctx) {
 void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
   if (!backend_) return;
   applyEnabledWrites(ctx);
+  if (bodies_.empty()) syncMembers(ctx);
   if (bodies_.empty()) {
     // Nothing runs, but the clock keeps going: a collection enabled later
-    // starts from that frame, not from the last step before it stopped.
+    // starts from that frame, not from the last step before it stopped. No
+    // body touches another, and Contacts sent now have nothing to act on.
+    reporter_.report({}, ctx);
+    for (auto &[collection, state] : collections_) state.contacts.clear();
     haveLast_ = true;
     lastNow_ = now;
     accumulator_ = 0.0;
@@ -248,10 +346,12 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
   for (double left = accumulator_; left >= due && planned < maxSubsteps_; left -= fixedStep_)
     ++planned;
   if (planned > 0) {
+    syncMembers(ctx);
     rebuildShapes(ctx);
     syncBodies(ctx);
     syncCollectionSettings();
     syncContactSoftness();
+    wakeCollections();
   }
   // A host-moved fixed body reaches its new pose over this tick's steps.
   if (planned > 0)
@@ -318,15 +418,16 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
     // §37.3.1: each collidable sits at its authored offset from the body's
     // centre, so the rendered geometry follows the body.
     const Quat q = quatFromRotation(ori);
-    for (const auto &c : m.collidables) {
+    for (auto &c : m.collidables) {
       const Quat v = quatMul(quatMul(q, Quat{c.translation.x, c.translation.y, c.translation.z, 0}),
                              Quat{-q.x, -q.y, -q.z, q.w});
       const SFVec3f at{pos.x + float(v.x), pos.y + float(v.y), pos.z + float(v.z)};
       const SFRotation turn = rotationFromQuat(quatMul(q, quatFromRotation(c.rotation)));
       if (!same(at, c.node->getTranslation()))
-        ctx.postPhysicalEvent(c.node, "translation", std::any(at));
+        ctx.postPhysicalEvent(c.node.get(), "translation", std::any(at));
       if (!same(turn, c.node->getRotation()))
-        ctx.postPhysicalEvent(c.node, "rotation", std::any(turn));
+        ctx.postPhysicalEvent(c.node.get(), "rotation", std::any(turn));
+      c.written.emplace(at, turn);
     }
   }
   // A kinematic body stops at its target until the host moves it again.
@@ -356,6 +457,28 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
     buf.clear();
     backend_->drainContacts(m.world, buf);
     const auto &refs = bodyRefs_.at(m.world);
+    if (reportContacts) {
+      // Bodies at rest together still touch, though the engine skips a pair
+      // that is not awake.
+      std::vector<ContactPoint> &before = resting_[m.world];
+      auto still = [&](BodyHandle h) {
+        const auto ref = refs.find(h);
+        if (ref == refs.end() || backend_->isBodyActive(m.world, h)) return false;
+        auto *body = dynamic_cast<const xn::RigidBody *>(ref->second.bodyNode.get());
+        return body && body->getEnabled();
+      };
+      const auto fresh = static_cast<std::ptrdiff_t>(buf.size());
+      for (const ContactPoint &cp : before)
+        if (still(cp.bodyA) && still(cp.bodyB) &&
+            std::none_of(buf.begin(), buf.begin() + fresh, [&](const ContactPoint &n) {
+              return (n.bodyA == cp.bodyA && n.bodyB == cp.bodyB) ||
+                     (n.bodyA == cp.bodyB && n.bodyB == cp.bodyA);
+            }))
+          buf.push_back(cp);
+      before = buf;
+    } else {
+      resting_.erase(m.world);
+    }
     for (const ContactPoint &cp : buf) {
       const auto a = refs.find(cp.bodyA);
       const auto b = refs.find(cp.bodyB);
@@ -416,9 +539,17 @@ double PhysicsSystem::maxFrame() const { return maxFrame_; }
 
 int PhysicsSystem::lastSubstepCount() const { return lastSubsteps_; }
 
-std::size_t PhysicsSystem::droppedBodyCount() const { return droppedBodies_; }
+std::size_t PhysicsSystem::droppedBodyCount() const {
+  std::size_t count = 0;
+  for (const auto &[collection, state] : collections_) count += state.dropped.size();
+  return count;
+}
 
-std::size_t PhysicsSystem::skippedCollidableCount() const { return skippedParts_; }
+std::size_t PhysicsSystem::skippedCollidableCount() const {
+  std::size_t count = 0;
+  for (const Mapped &m : bodies_) count += m.skippedParts;
+  return count;
+}
 
 std::size_t PhysicsSystem::unmappedContactCount() const { return unmappedContacts_; }
 
@@ -463,6 +594,7 @@ void PhysicsSystem::syncCollectionSettings() {
     if (!same(collection->getGravity(), state.gravity)) {
       state.gravity = collection->getGravity();
       backend_->setGravity(state.world, state.gravity);
+      state.wake = true;
     }
     // appliedParameters selects which response params the solver applies:
     // FRICTION_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce
@@ -470,7 +602,7 @@ void PhysicsSystem::syncCollectionSettings() {
     // even when its value is 0 (an explicit author choice); an unselected
     // param stays -1 (engine default left untouched). Scalar friction uses
     // .x; anisotropic .y is unsupported.
-    float friction = -1.0f, restitution = -1.0f;
+    float friction = -1.0f, restitution = -1.0f, minBounceSpeed = -1.0f;
     if (auto *cc =
             dynamic_cast<xn::CollisionCollection *>(collection->getCollider().get())) {
       const auto ap = cc->getAppliedParameters();
@@ -480,6 +612,7 @@ void PhysicsSystem::syncCollectionSettings() {
       if (selected(AppliedParametersChoices::FRICTION_COEFFICIENT_2))
         friction = cc->getFrictionCoefficients().x;
       if (selected(AppliedParametersChoices::BOUNCE)) restitution = cc->getBounce();
+      if (restitution > 0.0f) minBounceSpeed = std::max(0.0f, cc->getMinBounceSpeed());
     }
     if (state.response != std::pair{friction, restitution}) {
       state.response = std::pair{friction, restitution};
@@ -489,7 +622,7 @@ void PhysicsSystem::syncCollectionSettings() {
     // the contacts through syncContactSoftness.
     SolverSettings solver;
     if (collection->getIterations() != xn::RigidBodyCollection::getDefaultIterations())
-      solver.velocityIterations = collection->getIterations();
+      solver.velocityIterations = std::clamp(collection->getIterations(), 1, kMaxSolverIterations);
     if (collection->getErrorCorrection() !=
         xn::RigidBodyCollection::getDefaultErrorCorrection())
       solver.errorCorrection = collection->getErrorCorrection();
@@ -500,6 +633,7 @@ void PhysicsSystem::syncCollectionSettings() {
         xn::RigidBodyCollection::getDefaultMaxCorrectionSpeed())
       solver.maxCorrectionSpeed = collection->getMaxCorrectionSpeed();
     solver.preferAccuracy = collection->getPreferAccuracy();
+    solver.minBounceSpeed = minBounceSpeed;
     if (state.solver != solver) {
       state.solver = solver;
       backend_->setSolverSettings(state.world, solver);
@@ -512,9 +646,16 @@ void PhysicsSystem::syncCollectionSettings() {
 // from the next step. A body enabled again, or made free, starts from its
 // position, orientation and velocity fields.
 void PhysicsSystem::syncBodies(X3DExecutionContext &ctx) {
+  std::vector<std::pair<const xn::RigidBody *, const xn::RigidBodyCollection *>> surfaceless;
+  const auto touched = std::exchange(touched_, {});
   for (Mapped &m : bodies_) {
     BodyConfig now = configOf(*m.body);
-    if (now == m.config) continue;
+    const bool reshaped = !touched.empty() &&
+        (touched.contains(m.body) ||
+         std::any_of(m.sources.begin(), m.sources.end(),
+                     [&](const X3DNode *n) { return touched.contains(n); }));
+    if (!reshaped && now == m.config) continue;
+    collections_.find(const_cast<xn::RigidBodyCollection *>(m.collection))->second.wake = true;
     const BodyConfig was = std::exchange(m.config, std::move(now));
     const BodyConfig &is = m.config;
     if (is.useGlobalGravity != was.useGlobalGravity)
@@ -522,11 +663,23 @@ void PhysicsSystem::syncBodies(X3DExecutionContext &ctx) {
     bool fromFields = false;
     if (is.fixed != was.fixed || is.mass != was.mass || !(is.inertia == was.inertia) ||
         !same(is.centerOfMass, was.centerOfMass) ||
-        is.massDensityModel != was.massDensityModel || is.geometry != was.geometry) {
+        is.massDensityModel != was.massDensityModel || is.geometry != was.geometry || reshaped) {
+      m.sources = shapeSources(*m.body);
+      sources_.insert(m.sources.begin(), m.sources.end());
       std::vector<PlacedCollidable> placed = placedCollidables(*m.body, m.collidables);
       BodyShape shape;
-      if (shapeOf(*m.body, ctx, colliderFilter(*m.collection), placed, shape) &&
-          backend_->rebuildBody(m.world, m.handle, shape.shape, massOf(*m.body), is.fixed)) {
+      if (!shapeOf(*m.body, ctx, colliderFilter(*m.collection), placed, shape)) {
+        // As when a collection is built: a body without a surface is left out.
+        surfaceless.emplace_back(m.body, m.collection);
+        continue;
+      }
+      if (backend_->rebuildBody(m.world, m.handle, shape.shape, massOf(*m.body), is.fixed)) {
+        std::erase_if(m.collidables, [&](const PlacedCollidable &old) {
+          return std::any_of(placed.begin(), placed.end(),
+                             [&](const PlacedCollidable &p) { return p.node == old.node; });
+        });
+        park(m.collidables);
+        m.skippedParts = shape.skippedParts;
         fromFields = m.fixed && !is.fixed;
         m.fixed = is.fixed;
         m.collidables = std::move(placed);
@@ -550,6 +703,24 @@ void PhysicsSystem::syncBodies(X3DExecutionContext &ctx) {
       m.ang = m.body->getAngularVelocity();
       backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
       backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
+    }
+  }
+  for (const auto &[body, collection] : surfaceless) {
+    drop({body}, *collection);
+    collections_.find(const_cast<xn::RigidBodyCollection *>(collection))->second.dropped.insert(body);
+  }
+}
+
+// A sleeping body is held up by what it touched when it fell asleep. When a
+// body, shape, joint or gravity of its collection changes, it wakes and settles again.
+void PhysicsSystem::wakeCollections() {
+  for (auto &[collection, state] : collections_) {
+    if (!std::exchange(state.wake, false)) continue;
+    for (Mapped &m : bodies_) {
+      if (m.collection != collection) continue;
+      if (m.asleep) backend_->setBodyActive(m.world, m.handle, true);
+      m.asleep = false;
+      m.still = 0.0;
     }
   }
 }
@@ -604,18 +775,31 @@ bool PhysicsSystem::shapeOf(const xn::RigidBody &body, X3DExecutionContext &ctx,
 }
 
 // The body's top-level collidables at their authored offsets: one in
-// `known` keeps the offset recorded there; a new one takes its own
-// translation and rotation now.
+// `known` keeps the offset recorded there. Another takes its own translation
+// and rotation now, unless they are still the world placement a step wrote
+// before its body last left the engine.
 std::vector<PlacedCollidable> PhysicsSystem::placedCollidables(
-    const xn::RigidBody &body, const std::vector<PlacedCollidable> &known) {
+    const xn::RigidBody &body, const std::vector<PlacedCollidable> &known) const {
   std::vector<PlacedCollidable> out;
   for (const auto &g : body.getGeometry()) {
-    auto *c = dynamic_cast<xn::X3DNBodyCollidableNode *>(g.get());
+    auto c = std::dynamic_pointer_cast<xn::X3DNBodyCollidableNode>(g);
     if (c == nullptr) continue;
     auto it = std::find_if(known.begin(), known.end(),
                            [&](const PlacedCollidable &p) { return p.node == c; });
-    out.push_back(it != known.end() ? *it
-                                    : PlacedCollidable{c, c->getTranslation(), c->getRotation()});
+    if (it != known.end()) {
+      out.push_back(*it);
+      continue;
+    }
+    PlacedCollidable placed{c, c->getTranslation(), c->getRotation(), std::nullopt};
+    if (const auto was = parked_.find(c.get());
+        was != parked_.end() && was->second.owner.lock() == g &&
+        same(was->second.written.first, placed.translation) &&
+        same(was->second.written.second, placed.rotation)) {
+      placed.translation = was->second.translation;
+      placed.rotation = was->second.rotation;
+      placed.written = was->second.written;
+    }
+    out.push_back(std::move(placed));
   }
   return out;
 }
@@ -628,7 +812,7 @@ bool PhysicsSystem::same(const SFVec3f &a, const SFVec3f &b) {
 // apply them as impulses before this step. A body outside the collection
 // (or none) is the immovable world.
 void PhysicsSystem::applyContacts(const xn::RigidBodyCollection &collection, int planned, bool first) {
-  auto it = collections_.find(&collection);
+  auto it = collections_.find(const_cast<xn::RigidBodyCollection *>(&collection));
   if (it == collections_.end() || it->second.contacts.empty()) return;
   const CollectionState &state = it->second;
   auto handleOf = [&](const SFNode &node) {
@@ -668,15 +852,23 @@ void PhysicsSystem::rebuildShapes(X3DExecutionContext &ctx) {
     if (!state.shapesDirty) continue;
     state.shapesDirty = false;
     state.spaces.clear();
+    state.wake = true;
+    state.retryDropped = state.retryDropped || !state.dropped.empty();
     const ColliderFilter filter = colliderFilter(*collection, &state.spaces);
-    for (const Mapped &m : bodies_) {
+    std::vector<const xn::RigidBody *> surfaceless;
+    for (Mapped &m : bodies_) {
       if (m.collection != collection) continue;
       BodyShape shape;
-      if (!shapeOf(*m.body, ctx, filter, m.collidables, shape))
-        continue; // no surface: keep the old shape
+      if (!shapeOf(*m.body, ctx, filter, m.collidables, shape)) {
+        surfaceless.push_back(m.body); // only surfaceless collidables are left
+        continue;
+      }
       if (!backend_->setBodyShape(m.world, m.handle, shape.shape)) continue;
       bodyRefs_.at(m.world).at(m.handle).partNodes = std::move(shape.partNodes);
+      m.skippedParts = shape.skippedParts;
     }
+    drop(surfaceless, *collection);
+    state.dropped.insert(surfaceless.begin(), surfaceless.end());
   }
 }
 
@@ -684,13 +876,48 @@ bool PhysicsSystem::same(const SFRotation &a, const SFRotation &b) {
   return a.x == b.x && a.y == b.y && a.z == b.z && a.angle == b.angle;
 }
 
+// §37.4.10, §37.4.11: note a write that changes what a body's shape is built
+// from, or which collidables the collider lists.
+void PhysicsSystem::noteShapeWrite(const X3DNode *node, std::string_view field) {
+  if (field == "collidables" || field == "collider") {
+    for (auto &[collection, state] : collections_)
+      if (collection == node || collection->getCollider().get() == node ||
+          std::find(state.spaces.begin(), state.spaces.end(), node) != state.spaces.end())
+        state.shapesDirty = true;
+    return;
+  }
+  bool shape = false;
+  if (field == "geometry" || field == "massDensityModel")
+    shape = sources_.contains(node) || dynamic_cast<const xn::RigidBody *>(node) != nullptr;
+  else if (sources_.contains(node))
+    // A collidable's enabled has its own rule below. A top-level one's
+    // translation and rotation are the step's to write; a nested one's place
+    // it in its CollidableOffset.
+    shape = dynamic_cast<const xn::X3DNBodyCollidableNode *>(node)
+                ? (field == "translation" || field == "rotation") && !topLevel(node)
+                : dynamic_cast<const xn::Shape *>(node) == nullptr;
+  if (!shape) return;
+  touched_.insert(node);
+  for (auto &[collection, state] : collections_)
+    if (!state.dropped.empty()) state.retryDropped = true;
+}
+
+bool PhysicsSystem::topLevel(const X3DNode *collidable) const {
+  return std::any_of(bodies_.begin(), bodies_.end(), [&](const Mapped &m) {
+    return std::any_of(m.collidables.begin(), m.collidables.end(), [&](const PlacedCollidable &p) {
+      return static_cast<const X3DNode *>(p.node.get()) == collidable;
+    });
+  });
+}
+
 // §37.4.10: "Setting new values will cause the objects to be moved to the new
 // location and orientation for the start of the next evaluation cycle", and
 // a new velocity "will reset the body's velocity for the next presentation
 // frame". A write equal to the last reported value is the body's own report.
 void PhysicsSystem::onBodyWrite(const FieldAddress &a) {
-  std::string field = a.field;
-  if (field.rfind("set_", 0) == 0) field = field.substr(4);
+  std::string_view field = a.field;
+  if (field.starts_with("set_")) field.remove_prefix(4);
+  noteShapeWrite(a.node, field);
   if (field == "enabled") {
     if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(a.node)) {
       if (members_.contains(collection) &&
@@ -760,6 +987,10 @@ void PhysicsSystem::onBodyWrite(const FieldAddress &a) {
 // moving.
 void PhysicsSystem::autoDisable(Mapped &m, const SFVec3f &lin, const SFVec3f &ang, double elapsed) {
   if (m.fixed) return;
+  if (m.asleep && !(m.body->getAutoDisable() && m.collection->getAutoDisable())) {
+    backend_->setBodyActive(m.world, m.handle, true);
+    m.asleep = false;
+  }
   if (m.asleep) {
     if (!backend_->isBodyActive(m.world, m.handle)) return;
     m.asleep = false; // woken
@@ -810,8 +1041,18 @@ void PhysicsSystem::applyBodyForces(const Mapped &m) {
   if (m.body->getAutoDamp()) {
     SFVec3f lin{0, 0, 0}, ang{0, 0, 0};
     backend_->getBodyVelocity(m.world, m.handle, lin, ang);
-    const float kl = m.body->getLinearDampingFactor();
-    const float ka = m.body->getAngularDampingFactor();
+    float kl = m.body->getLinearDampingFactor();
+    float ka = m.body->getAngularDampingFactor();
+    // The force acts for a whole step. Past the factor that stops the body in
+    // one, it would throw a light body back faster than it came.
+    if (BodyDynamics d; backend_->getBodyDynamics(m.world, m.handle, d)) {
+      const auto h = static_cast<float>(fixedStep_);
+      float turn = 0.0f; // at least the largest eigenvalue of the inverse inertia
+      for (const auto &row : d.inverseInertia.matrix)
+        turn = std::max(turn, std::fabs(row[0]) + std::fabs(row[1]) + std::fabs(row[2]));
+      if (kl * d.inverseMass * h > 1.0f) kl = 1.0f / (d.inverseMass * h);
+      if (ka * turn * h > 1.0f) ka = 1.0f / (turn * h);
+    }
     force.x -= kl * lin.x;
     force.y -= kl * lin.y;
     force.z -= kl * lin.z;
@@ -855,7 +1096,6 @@ std::shared_ptr<PhysicsSystem> attachPhysics(Scene &scene, X3DExecutionContext &
     if (dynamic_cast<const xn::RigidBodyCollection *>(n)) collections.push_back(n);
     else if (dynamic_cast<const xn::CollisionSensor *>(n)) sensors.push_back(n);
   });
-  if (collections.empty()) return nullptr;
   auto physics = std::make_shared<PhysicsSystem>(std::move(options));
   for (X3DNode *n : sensors) physics->attach(n, ctx);
   for (X3DNode *n : collections) physics->attach(n, ctx);

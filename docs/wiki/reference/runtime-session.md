@@ -211,7 +211,7 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction and later runtime Inline loads, including `routesAdded` and `rejected`; not a live route inventory |
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
 | `scripts() const` | `const std::shared_ptr<runtime::ScriptSystem> &` | Null unless `SessionOptions::scripts` named an engine |
-| `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend and the scene has a RigidBodyCollection. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |
+| `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |
 | `pickAll(ray, capacity, view) const` | `PickHits` | One surface per placement, nearest first. Omit the ray to use the present pointer. An optional view index selects the navigation layer. |
 | `pickPixel(view, x, y, capacity) const` | `PickHits` | Pick through a lower-left pixel of a [registered view](subsystems/system-viewdependent.md#multiple-views). Both pick methods default to `kMaxGraphWalkVisits` hits. |
 | `pointingSensors(const PickResult &) const` | `std::vector<X3DNode *>` | Enabled sensors at a current pick's lowest applicable scope; a geometric query that does not require installed sensor systems or alter pointer/grab state |

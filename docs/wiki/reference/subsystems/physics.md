@@ -2,7 +2,7 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
@@ -44,8 +44,9 @@ The implementation is split at the engine boundary.
 ## In a session
 
 Set `SessionOptions::physics` and `RuntimeSession::create` attaches the system;
-`RuntimeSession::physics()` returns it, or null when there is no backend or no
-RigidBodyCollection.
+`RuntimeSession::physics()` returns it, or null without a backend. The system is
+attached to a scene without a RigidBodyCollection too, so one inserted later
+is simulated.
 
 ```cpp
 #include "x3d/physics.hpp" // link x3d_cpp::physics_jolt
@@ -107,7 +108,8 @@ A write to a fixed body's `linearVelocity` or `angularVelocity` moves nothing,
 and the next step reports its velocities as zero.
 
 Jolt bounds body speeds at 1e5 m/s and 1e4 rad/s, far above its own defaults
-(500 m/s and 47 rad/s), only to keep a hostile scene's motion finite.
+(500 m/s and 47 rad/s), only to keep a hostile scene's motion finite. See
+[Value limits](#value-limits) for the others.
 
 ## Jolt backend
 
@@ -184,9 +186,8 @@ hold their last pose and report nothing; setting it TRUE builds the world again
 from the bodies' current field values and steps it from that frame. A
 collection authored with `enabled FALSE` starts the first time it is enabled.
 
-Removing a RigidBodyCollection destroys its backend world (`destroyWorld`).
-Removing a RigidBody from a collection that stays removes it from the engine
-(`removeBody`), with any joint on it, so it no longer moves or collides.
+Removing a RigidBodyCollection destroys its backend world (`destroyWorld`), and
+its CollisionSensors report no contact from the next tick.
 
 Joints are described under [Joints](#joints).
 
@@ -202,6 +203,26 @@ leaving backend defaults intact otherwise, and again whenever one changes.
 | `preferAccuracy` | Twice the velocity- and position-solver steps |
 | `constantForceMix` | See [Constraint force mixing](#constraint-force-mixing) |
 
+## Run-time membership changes
+
+`bodies` and `joints` are read before each step, so a scene edit takes part in
+the simulation from the next one.
+
+| Change | Effect |
+|---|---|
+| RigidBody added to `bodies` | It joins the world at its position, orientation and velocity fields. A body listed twice is one body |
+| RigidBody taken out of `bodies` | It leaves the engine (`removeBody`), even while a joint still names it. It holds its last pose |
+| Joint added to `joints` | It holds its bodies from their current poses |
+| Joint taken out, or `joints` cleared | Its constraint goes (`removeConstraint`) and its bodies wake |
+| A joint's body1 or body2 is not simulated | The joint holds nothing until that body is; only a NULL body stands for the world |
+| CollidableShape or CollidableOffset moved between CollisionSpaces | The body's shape follows the space it is in now |
+| The geometry below a collidable is edited (a Box `size`, a Coordinate `point`) or replaced | The shapes of the bodies using it are rebuilt |
+| A body's geometry loses its last surface, or gets one back | The body is dropped and counted by `droppedBodyCount()`, or returns |
+
+A sleeping body wakes when something that could hold it changes: a body or
+joint of its collection added, removed, enabled, disabled, moved or reshaped, or
+the collection's gravity. Setting `autoDisable` FALSE wakes it too.
+
 ## Run-time field changes
 
 Before each step the system compares every body's and collection's fields with
@@ -216,6 +237,7 @@ change made in a tick that takes no step applies at the next step.
 | RigidBodyCollection `gravity` | `setGravity` | The world's gravity |
 | RigidBodyCollection `iterations`, `errorCorrection`, `contactSurfaceThickness`, `maxCorrectionSpeed`, `preferAccuracy` | `setSolverSettings` | The whole solver setting again; a field back at its default restores the engine's value |
 | CollisionCollection `appliedParameters`, `bounce`, `frictionCoefficients` | `setContactResponse` | The world's contact friction and restitution |
+| CollisionCollection `minBounceSpeed`, with `BOUNCE` selected and `bounce` above 0 | `setSolverSettings` | The approach speed below which a contact does not bounce |
 
 A body authored with `enabled FALSE` is added to the engine and taken out of
 the simulation at once, so a joint on it holds nothing until it is enabled.
@@ -274,10 +296,14 @@ speed at the top of a throw keeps moving. `PhysicsBackend::setBodyActive`
 puts it to sleep; a contact, joint, force or author write wakes it, and its
 still time starts again.
 
+A sleeping body keeps its contacts: a CollisionSensor stays active while the
+bodies rest on each other. autoDamp takes at most the whole velocity away in a
+step, whatever the damping factor.
+
 ## Joints
 
-`JointDriver` builds one record per joint in a collection. A joint with only
-one resolvable body binds that body to the world. Angles, rates and limits are
+`JointDriver` builds one record per joint in a collection. A joint with one
+NULL body binds the other to the world. Angles, rates and limits are
 body1's rotation relative to body2, and separations are body2's displacement
 relative to body1 along the axis.
 
@@ -397,6 +423,23 @@ them twice (§37.4.5 leaves that undefined).
 
 The engine boundary is recorded in
 [ADR-0019](../../explanation/decisions/0019-physics-seam.md).
+
+## Value limits
+
+Values outside these limits are clamped, and a value that is not a number reads
+as 0, so that one body or joint cannot stop the others. `JoltBackend` applies
+all but the first.
+
+| Value | Limit |
+|---|---|
+| `iterations` | 1000 (`kMaxSolverIterations`) |
+| Positions and anchors | 1e9 m per axis; an anchor stays within 1e5 m of body1's centre of mass |
+| Shape dimensions | 1e-4 m up to 1e6 m from the shape's origin on a moving body, 1e7 m on a fixed one |
+| `mass` | 1e-12 to 1e12 kg |
+| `inertia` | Used while finite and positive definite in single precision, with its symmetric part; otherwise derived from the shape |
+| `centerOfMass` | 32 times the shape's extent |
+| Forces and torques | An acceleration of 1e9 m/s² or rad/s² |
+| Constraint force mixing | 1e-12 to 1e9 when above 0 |
 
 ## Related
 
