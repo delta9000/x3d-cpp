@@ -210,6 +210,7 @@ void JsonWriter::writeStatements(std::ostringstream &os,
     os << "\"@inlineDEF\": " << jstr(im.inlineDEF)
        << ", \"@importedDEF\": " << jstr(im.importedDEF);
     if (!im.as.empty()) os << ", \"@AS\": " << jstr(im.as);
+    if (!im.description.empty()) os << ", \"@description\": " << jstr(im.description);
     os << " } }";
   }
   for (const auto &r : routes) {
@@ -223,6 +224,7 @@ void JsonWriter::writeStatements(std::ostringstream &os,
     begin("EXPORT");
     os << "\"@localDEF\": " << jstr(ex.localDEF);
     if (!ex.as.empty()) os << ", \"@AS\": " << jstr(ex.as);
+    if (!ex.description.empty()) os << ", \"@description\": " << jstr(ex.description);
     os << " } }";
   }
 }

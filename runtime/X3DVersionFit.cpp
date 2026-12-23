@@ -4,6 +4,7 @@
 #include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/SpotLight.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
+#include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -85,6 +86,11 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
       loa = m->getLoa();
     if (loa > 4) uses.insert({n->nodeTypeName(), "loa " + std::to_string(loa),
                               X3DVersion{4, 1}, n->sourceLine()});
+    if (const auto *sensor = type.as<nodes::X3DEnvironmentalSensorNode>()) {
+      const auto size = sensor->getSize();
+      if (size.x == -1 && size.y == -1 && size.z == -1)
+        uses.insert({n->nodeTypeName(), "size -1 -1 -1", X3DVersion{4, 1}, n->sourceLine()});
+    }
   }
   forEachChildNode(*n, [&](const core::FieldInfo &f,
                            const std::shared_ptr<nodes::X3DNode> &child) {
@@ -98,6 +104,16 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
 std::vector<VersionUse> versionUsesAbove(const Scene &scene,
                                          X3DVersion floor) {
   version_fit_detail::Collector c{floor, {}, {}, {}};
+  const auto described = [&](const char *statement, const auto &entries) {
+    constexpr X3DVersion since{4, 1};
+    if (!(floor < since)) return;
+    const auto first = std::find_if(entries.begin(), entries.end(),
+                                    [](const auto &e) { return !e.description.empty(); });
+    if (first != entries.end())
+      c.uses.insert({statement, "description", since, first->sourceLine});
+  };
+  described("IMPORT", scene.imports);
+  described("EXPORT", scene.exports);
   for (const auto &root : scene.rootNodes) c.node(root, scene.authoredScalarFields);
   for (const auto &r : scene.routes) {
     auto from = r.from.lock(), to = r.to.lock();
@@ -108,6 +124,7 @@ std::vector<VersionUse> versionUsesAbove(const Scene &scene,
   }
   for (const auto &decl : scene.protoDeclarations) {
     if (!decl) continue;
+    described("IMPORT", decl->body.imports);
     for (const auto &n : decl->body.nodes) c.node(n, decl->authoredScalarFields);
     for (const auto &r : decl->body.routes) {
       c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.fromNode), r.fromField,

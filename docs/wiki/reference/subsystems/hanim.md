@@ -345,8 +345,8 @@ Euler units follow
 
 `HAnimPoseSystem` (`runtime/hanim/HAnimPoseSystem.hpp`, registered by
 `attachStandardRuntime`) runs the X3D 4.1 HAnimPose nodes in an
-HAnimHumanoid's `children` field (the 4.1 object model types that field
-`[HAnimPose]`; the extractor does not render it). The draft standard defers
+HAnimHumanoid's `poses` and `children` fields (the 4.1 draft types both
+`[HAnimPose]`; the extractor renders neither). A pose in both runs once. The draft standard defers
 the field semantics to ISO/IEC 19774; the behaviour follows the object
 model's field descriptions.
 
@@ -363,7 +363,11 @@ model's field descriptions.
 | `loa` | -1 applies every pose joint; otherwise only joints whose standard name's level of articulation is at most `loa`. |
 
 Starting a pose (by any input) stops the other poses of the same humanoid.
-When the `children` list changes, the system re-syncs on the next tick.
+When either list changes, the system re-syncs on the next tick.
+
+These X3D 4.1 fields are typed and round-trip, and the runtime does not act on
+them: `HAnimJoint.minAngle` and `maxAngle` (the draft calls them informational),
+`HAnimSite.meshVertexIndex` and `HAnimSite.purpose`.
 
 ## Conformance
 

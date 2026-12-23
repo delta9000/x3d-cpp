@@ -225,6 +225,7 @@ void JsonReader::readImports(const json::Value *v, runtime::Scene &out, bool gro
     imp.inlineDEF = strMember(im, "@inlineDEF");
     imp.importedDEF = strMember(im, "@importedDEF");
     imp.as = strMember(im, "@AS");
+    imp.description = strMember(im, "@description");
     imp.sourceLine = lineOf(im);
     const auto offset = grouped ? std::numeric_limits<std::size_t>::max() - 1 : im.objectOffset;
     authoredNames_.captureImport(std::move(imp), offset, out.imports, readerWarnings_);
@@ -236,6 +237,7 @@ void JsonReader::readExports(const json::Value *v, runtime::Scene &out) {
     runtime::Export exp;
     exp.localDEF = strMember(ex, "@localDEF");
     exp.as = strMember(ex, "@AS");
+    exp.description = strMember(ex, "@description");
     exp.sourceLine = lineOf(ex);
     out.exports.push_back(std::move(exp));
   });

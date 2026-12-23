@@ -77,6 +77,9 @@ sys->attach(timeSensorNode, ctx);
 | A stop or disable once a later cycle has begun | The final `fraction_changed` is the cycle fraction, whatever `loop` is then | §8.4.1 |
 | A node paused with its clock at `startTime` | On resume `fraction_changed` is 0: the end-of-cycle 1 applies only once the node's own time, without paused spans, has passed `startTime` | §8.2.4.4, §8.4.1 |
 
+| A looping node whose `startTime` has passed when it first runs, in a file that declares X3D 4.1 or later | `startTime` is sent with the activation time, so the first cycle begins then. Earlier or undeclared versions keep the authored `startTime`; so does a start that comes due while the node waits | 4.1 §8.2.4 |
+| `TimeSensor.reverse` TRUE (X3D 4.1) | `fraction_changed` is 1 minus the fraction in the rows above, so a reversed run ends at 0 | 4.1 §8.4.1 |
+
 State lives in the system, never on the node — the node and its reflection `FieldTable` remain the source of truth; outputs flow back onto the node's `outputOnly` fields through the cascade.
 
 ### Seam points
@@ -116,6 +119,9 @@ chooses the origin:
 - Absolute epoch (strict conformance). A consumer that needs literal spec
   semantics — e.g. a file authoring an absolute `startTime` as a real wall-clock
   instant — feeds Unix-epoch `now`. The SDK honours whatever it is given.
+
+A looping node in a file that declares X3D 4.1 starts its first cycle on
+activation under either origin.
 
 Strict-conformance nuance: because the origin is the consumer's choice, a file
 that authors an absolute `startTime` will *phase differently* under application-relative

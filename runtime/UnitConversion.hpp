@@ -313,8 +313,9 @@ inline bool rescale(const X3DNode &node, const FieldInfo &field, std::any &value
       tolerance && field.x3dName == "tolerance" && *tolerance < 0)
     return false; // damper "browser chooses" sentinel
   if (auto *box = std::any_cast<SFVec3f>(&value);
-      box && field.x3dName == "bboxSize" && box->x == -1 && box->y == -1 && box->z == -1)
-    return false; // "not specified" sentinel, not a length
+      box && (field.x3dName == "bboxSize" || field.x3dName == "size") &&
+      box->x == -1 && box->y == -1 && box->z == -1)
+    return false; // "not specified" bounds or an unbounded sensor, not a length
   return convert<float>(value, f) || convert<double>(value, f) ||
          convert<SFVec2f>(value, f) || convert<SFVec2d>(value, f) ||
          convert<SFVec3f>(value, f) || convert<SFVec3d>(value, f) ||

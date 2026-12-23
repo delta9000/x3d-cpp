@@ -33,6 +33,8 @@ public:
 
   static SFBool getDefaultLoop();
 
+  static SFBool getDefaultReverse();
+
   static std::string getContainerFieldType();
 
   static std::string getDefaultContainerField() { return "children"; }
@@ -153,6 +155,20 @@ public:
   void setLoop(const SFBool &value) { _loop = value; }
 
   /**
+   * SFBool; access: inputOutput. Borrows the stored value.
+   * @details The reverse field, when true, makes fraction_changed 1 minus the
+   * fraction of the current cycle.
+   */
+  const SFBool &getReverse() const { return _reverse; }
+
+  /**
+   * Access: inputOutput.
+   * @details The reverse field, when true, makes fraction_changed 1 minus the
+   * fraction of the current cycle.
+   */
+  void setReverse(const SFBool &value) { _reverse = value; }
+
+  /**
    * SFTime; access: outputOnly. Borrows the stored value.
    * @details Time continuously sends the absolute time (value 0.
    */
@@ -211,6 +227,8 @@ private:
   SFFloat _fraction_changed;
 
   SFBool _loop;
+
+  SFBool _reverse;
 
   SFTime _time;
 };

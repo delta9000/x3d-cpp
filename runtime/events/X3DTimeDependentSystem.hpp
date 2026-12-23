@@ -88,6 +88,10 @@ protected:
     // No enabled evaluation has seen this node yet: it was just read, or it is
     // disabled. A run that ended before then generates no events (§8.2.4.3).
     bool fresh = true;
+    // The node has been active since it was read.
+    bool activatedOnce = false;
+    // activate() moved startTime, and that event is still to be delivered.
+    bool startTimePosted = false;
     // The tick whose continuous outputs were last sent. A tick re-runs update()
     // until its cascade settles (§4.4.8.3); the outputs go out once per tick.
     std::uint64_t outputsTick = ~std::uint64_t{0};

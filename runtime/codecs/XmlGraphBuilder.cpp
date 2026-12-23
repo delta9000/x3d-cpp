@@ -30,6 +30,8 @@ void appendImport(xml::Element &parent, const runtime::Import &imp) {
   element->setAttr("importedDEF", imp.importedDEF);
   if (!imp.as.empty())
     element->setAttr("AS", imp.as);
+  if (!imp.description.empty())
+    element->setAttr("description", imp.description);
 }
 } // namespace
 
@@ -74,6 +76,8 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
     e->setAttr("localDEF", exp.localDEF);
     if (!exp.as.empty())
       e->setAttr("AS", exp.as);
+    if (!exp.description.empty())
+      e->setAttr("description", exp.description);
   }
 }
 

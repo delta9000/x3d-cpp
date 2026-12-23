@@ -87,6 +87,7 @@ private:
                     X3DExecutionContext &ctx, const X3DNode *layer) const;
   static bool vecEq(const SFVec3f &a, const SFVec3f &b);
   static bool rotEq(const SFRotation &a, const SFRotation &b);
+  static bool unboundedSize(const SFVec3f &size);
   static bool insideBox(const SFVec3f &p, const SFVec3f &center, const SFVec3f &size);
   static SFRotation lookAtRotation(const SFVec3f &fwd, const SFVec3f &up);
   void updateProximity(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx);

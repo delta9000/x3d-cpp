@@ -37,7 +37,7 @@ def test_41_has_nine_more_nodes_than_40():
     # The manifest extracts all UOM node types (concrete + abstract). 4.1 adds the
     # 7 new concrete nodes (EnvironmentLight, FontLibrary, GaussianSplats, HAnimPose,
     # InlineGeometry, RenderedTexture, Tangent) plus 2 new abstract node types
-    # (X3DTangentNode, X3DUrlOutputObject) — confirmed against the 2026-11-08 UOM,
+    # (X3DTangentNode, X3DUrlOutputObject) — confirmed against the 2026-12-20 UOM,
     # so the real extracted delta is 9.
     n40 = json.loads(extract_manifest(UOM["4.0"]).to_json())["provenance"]["nodeCount"]
     n41 = json.loads(extract_manifest(UOM["4.1"]).to_json())["provenance"]["nodeCount"]
