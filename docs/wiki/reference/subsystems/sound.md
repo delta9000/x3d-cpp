@@ -2,7 +2,7 @@
 title: Sound
 summary: X3D Sound graphs, supported fields, and the AudioBackend interface.
 tags: [reference, subsystem, sound, audio, seam]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
@@ -207,6 +207,7 @@ outer angle. Setting `spatialize` to false centres the output.
 | Doppler input | Behavior |
 |---|---|
 | `SpatialSound.dopplerEnabled`, `ListenerPointSource.dopplerEnabled` | Either flag enables pitch shift from source and listener motion. |
+| Classic `Sound` | Shifts while its listener source (the table above) has `dopplerEnabled`. The motion is between the Sound and the view it plays to. In the mix of a connected `ListenerPointSource` it is between the Sound and that listener. |
 | Successive scene ticks | The runtime divides each world-space position change by the time between ticks. The first sample and non-increasing timestamps yield zero velocity. |
 | Jumps | A step implying 343 m/s or more (a teleporting `Transform`, a viewpoint jump, a write to a position) yields zero velocity for that endpoint and tick. Binding another viewpoint while the listener has `trackCurrentView` yields zero velocity for that tick. |
 | Speed of sound | 343 m/s. The backend projects both velocities along the listener-to-source line, clamps each projection to ±95% of the speed of sound, and applies `(343 + listenerRadialSpeed) / (343 + sourceRadialSpeed)` to oscillator frequency or PCM playback rate. |

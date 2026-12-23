@@ -377,6 +377,19 @@ void emitSurfaceGrid(MeshData &m, const std::vector<SFVec3f> &grid, int rows,
 
 } // namespace
 
+std::optional<std::pair<SFVec2d, SFVec2d>> contourSegmentEnds(const X3DNode &segment) {
+  const auto points = trimSegment(segment, 1, nurbs::NurbsWeightMode::Premultiplied);
+  if (points.size() < 2) return std::nullopt;
+  return std::pair{points.front(), points.back()};
+}
+
+bool contourPointsJoin(const SFVec2d &a, const SFVec2d &b) {
+  const auto near = [](double x, double y) {
+    return std::abs(x - y) <= 1e-12 * std::max({1.0, std::abs(x), std::abs(y)});
+  };
+  return near(a.x, b.x) && near(a.y, b.y);
+}
+
 int nurbsSetSegments(const X3DNode &set) {
   if (set.nodeTypeName() != "NurbsSet") return 0;
   int widest = 0;
