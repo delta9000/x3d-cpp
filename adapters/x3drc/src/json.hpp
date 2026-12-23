@@ -162,6 +162,8 @@ public:
   }
   std::string done() const { return first_ ? "[]" : text_ + "]"; }
   bool empty() const { return first_; }
+  /// The length of done().
+  std::size_t size() const { return first_ ? 2 : text_.size() + 1; }
 
 private:
   std::string text_;

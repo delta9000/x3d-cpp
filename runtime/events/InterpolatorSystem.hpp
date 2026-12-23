@@ -15,7 +15,6 @@
 
 #include <any>
 #include <functional>
-#include <type_traits>
 #include <utility>
 
 namespace x3d::runtime {
@@ -42,11 +41,8 @@ public:
           //. Checked live so a later non-empty key re-enables it.
           // Without a keyValue there is no value to send either.
           if (interp->getKey().empty() || interp->getKeyValue().empty()) return;
-          auto value = interpolateValue(interp->getKey(), interp->getKeyValue(), fraction, lerp);
-          if constexpr (std::is_same_v<ValueT, SFVec3f> || std::is_same_v<ValueT, SFRotation>)
-            ctx.postInterpolatorOutput(interp, value);
-          else
-            ctx.postOutputEvent(interp, "value_changed", std::any(std::move(value)));
+          ctx.postInterpolatorOutput(interp, "value_changed",
+              interpolateValue(interp->getKey(), interp->getKeyValue(), fraction, lerp));
         }));
   }
 

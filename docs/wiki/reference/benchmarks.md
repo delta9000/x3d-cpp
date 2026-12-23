@@ -73,7 +73,7 @@ one scripted head pose per frame, disables the wand and always picks one
 pixel. These settings override the rate, wand and pick options. The walk
 moves the whole room while sway and yaw move the eyes inside it.
 
-For the six [generated scenes](#generated-scenes) (also `b10.x3d`), both CAVE tools
+For every [generated scene](#generated-scenes) except `tracks50`, both CAVE tools
 start near the grid center with a cube diagonal normal to the grid. This
 lets even a flat grid cross all six walls. Other filenames use the bound
 Viewpoint. Leave walk at zero for the comparison since walking along the
@@ -100,7 +100,7 @@ latency are outside this measurement.
 
 ## Generated scenes
 
-`scripts/gen_bench_scenes.py` writes six scenes deterministically: the same
+`scripts/gen_bench_scenes.py` writes seven scenes deterministically: the same
 arguments give byte-identical files, so timings from two revisions on the same
 files compare directly. They measure loading and steady ticking, not a late
 Inline mount or a structural edit.
@@ -110,6 +110,7 @@ Inline mount or a structural edit.
 | `city100` | 10,000 primitive Shapes on a 100 x 100 grid, no ROUTEs | `--frames 600 --no-wand --no-pick` |
 | `lodfield60` | 3,600 three-level LODs on a 60 x 60 grid along the walk | `--frames 600 --no-wand --no-pick --walk 180` |
 | `b10` | 2,500 Boxes, each animated by its own looping TimeSensor (cycle 2 + 0.01 i seconds) and five-key Position and Orientation interpolators | `--frames 600 --no-wand --no-pick` |
+| `tracks50` | 2,500 Boxes in turn animated by scalar, color, spline, eased and scale tracks on 20 clocks, with 250 IntegerSequencer and IntegerTrigger pairs | `--frames 600 --no-wand --no-pick` |
 | `cad300` | 300 IndexedFaceSets of 20k-60k triangles, creaseAngle 0.5, half with per-vertex colour indices, every third a USE, Groups six deep; about 240 MB | `--frames 60 --no-wand --no-pick` |
 | `deep6x5` | Six Transform levels with five branches each, alternating X and Y offsets, 15,625 Box leaves | `--frames 600 --cave` |
 | `inline80` | 80 Inlines over 20 child files of 50-200 Shapes, each child with Viewpoints and an animated ROUTE | `--frames 600 --no-wand --no-pick` |

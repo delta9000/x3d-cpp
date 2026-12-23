@@ -218,7 +218,11 @@ struct Walk {
   SpecialChecks checks;
   std::unordered_set<const nodes::X3DNode *> seen;
   std::vector<core::SFNode> stack;
-  std::vector<core::SFNode> children;
+  struct Child {
+    core::SFNode node;
+    bool shared;
+  };
+  std::vector<Child> children;
 };
 
 /// Range diagnostics carry no path, so each node is checked once however many
