@@ -319,7 +319,9 @@ void main() {
         reflected += diffColor * uEnvAmbient[e];
         vec3 radiance = envIrradiance(e, R);
         if (envHasSpecular(e)) radiance = mix(envSpecular(e, R, true), radiance, roughness);
-        reflected += (diffColor * envIrradiance(e, N) + radiance * envBRDFApprox(F0, roughness, NdV)) *
+        // The dielectric's specular layer takes its share before the diffuse base.
+        float diffuseShare = 1.0 - envBRDFApprox(vec3(0.04), roughness, NdV).x;
+        reflected += (diffColor * diffuseShare * envIrradiance(e, N) + radiance * envBRDFApprox(F0, roughness, NdV)) *
                      uEnvColor[e];
     }
 

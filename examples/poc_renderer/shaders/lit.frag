@@ -292,7 +292,7 @@ void main() {
     for (int e = 0; e < uNumEnv && e < kMaxEnvLights; ++e) {
         lit += ambient * uEnvAmbient[e];
         vec3 E = envIrradiance(e, N);
-        lit += base * (linearShading ? E : linearToSRGB(E)) * uEnvColor[e];
+        lit += base * (linearShading ? E : envEncode(E)) * uEnvColor[e];
         if (envHasSpecular(e))
             lit += specCol * envSpecular(e, R, linearShading) * uEnvColor[e];
     }

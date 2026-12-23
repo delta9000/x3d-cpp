@@ -239,10 +239,10 @@ The Phong/PBR programs (GLSL and their cpu_raster CPU ports, `cpuraster/Material
 | Term | Phong (`lit.frag`) | Physical (`pbr.frag`) |
 |---|---|---|
 | Ambient | `color × ambientIntensity × material.ambientIntensity × base` | `color × ambientIntensity × diffColor × ao` |
-| Diffuse | `base × E(N) × color × intensity`, E sRGB-encoded (display space) | `diffColor × E(N) × color × intensity × ao` |
+| Diffuse | `base × E(N) × color × intensity`, E sRGB-encoded (display space), not clamped at 1 | `diffColor × (1 − envBRDFApprox(0.04, roughness, N·V)) × E(N) × color × intensity × ao` |
 | Specular | `specularColor × specularCube(R) × color × intensity` | `mix(specularCube(R), E(R), roughness) × envBRDFApprox(F0, roughness, N·V) × color × intensity × ao` |
 
-`E(d)` evaluates the nine irradiance coefficients (`irradianceCoefficients`, irradiance / pi) in their frame (`irradianceDirection`: the environment frame, or the world axes for a generated diffuse cube); the specular cube is read in its frame (`environmentDirection`); `R` is the reflection vector; `envBRDFApprox` is Karis' analytic split-sum fit. The specular cube's base level is sampled (no prefiltered mip chain). The GL PoC takes up to two EnvironmentLights per draw, with specular cubes on units 21-22 (none in a four-stage context).
+`E(d)` evaluates the nine irradiance coefficients (`irradianceCoefficients`, irradiance / pi) in their frame (`irradianceDirection`: the environment frame, or the world axes for a generated diffuse cube); the specular cube is read in its frame (`environmentDirection`); `R` is the reflection vector; `envBRDFApprox` is Karis' analytic split-sum fit. The diffuse term leaves out the share the dielectric specular layer reflects, so a surface never outshines a uniform environment. The specular cube's base level is sampled (no prefiltered mip chain). The GL PoC takes up to two EnvironmentLights per draw, with specular cubes on units 21-22 (none in a four-stage context).
 
 The vocabulary's `envDiffuse`, `envSpecular`, `envSH`, `envIntensity` and `envRotation` name these inputs for author shaders; `brdfLUT` is consumer-managed. The PoC does not bind them to author programs.
 
