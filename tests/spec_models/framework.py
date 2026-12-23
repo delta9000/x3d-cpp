@@ -349,6 +349,8 @@ class Model:
     # True when the inputs act on the whole scene (pointer, viewer, keys), so
     # that each case runs in a scene of its own.
     solo = False
+    # True for a further model of a node, about cases its first model leaves out.
+    further = False
     # True to install the runner's SDK navigation (scenario line "navigation");
     # such a model is solo, since navigation moves the one viewer.
     navigation = False
