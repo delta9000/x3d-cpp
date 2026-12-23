@@ -2,7 +2,7 @@
 title: "C API: render feed"
 summary: "Read placements, meshes, materials, textures, lights, layers and the other per-frame data a renderer draws, plus shader programs, Text glyphs and external geometry, through the C ABI."
 tags: [reference, c-api, sdk, rendering]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - index.md
   - views.md
@@ -253,7 +253,9 @@ A Text whose textured glyphs come from more than one atlas gets no quads.
 `x3d_mesh_data.glyph_atlas` and `glyph_atlas_revision` name a glyph mesh's
 atlas and the revision its texture coordinates were built against. After drawing new glyphs into an
 atlas, call `x3d_session_invalidate_glyphs`: the next delta lists the Text
-placements using it in `updated_geometry`, even without a tick.
+placements using it in `updated_geometry`, even without a tick. When the set of
+fonts changes, call `x3d_session_invalidate_text`: the next delta asks for every
+glyph again, FAILED ones included, and lays out every Text.
 
 ## External geometry
 

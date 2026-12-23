@@ -14,7 +14,7 @@ using namespace x3d::c_api;
 namespace x3d::c_api {
 
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
-                 runtime::extract::AssetResolver &&resolveAsset) {
+                 runtime::extract::AssetResolver &&resolveAsset, uint32_t maxVoices) {
   session.sound = std::make_shared<runtime::SoundSystem>(
       std::make_shared<runtime::BuiltinDspBackend>());
   session.sound->setAssetResolver(std::move(resolveAsset));
@@ -24,6 +24,7 @@ void enableAudio(x3d_session &session, sdk::SessionOptions &options,
       runtime::io::mpg123::makeMpg123AudioDecoder(),
 #endif
   }));
+  session.sound->setMaxVoices(maxVoices);
   options.systems.push_back(session.sound);
 }
 

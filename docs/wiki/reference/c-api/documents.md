@@ -2,7 +2,7 @@
 title: "C API: documents"
 summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
 tags: [reference, c-api, sdk]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - index.md
   - ../subsystems/validation.md
@@ -92,9 +92,11 @@ node field that a Script or shader declares is `ERR_UNSUPPORTED`.
 ## Load options and cancel
 
 `x3d_load_options` bounds the work one load may do. `struct_size` is the
-caller's `sizeof`, and it must cover `encoding`. A zero field, or one past
-`struct_size`, keeps the default limit. The work counts cover every nested
-Inline and EXTERNPROTO document and every PROTO expansion.
+caller's `sizeof`. A zero field, or one past `struct_size`, keeps the default,
+which for a limit is that of
+[`ParseLimits`](../subsystems/parse-readers.md#exposed-interface). The work
+counts cover every nested Inline and EXTERNPROTO document and every PROTO
+expansion.
 
 | Field | Effect |
 |---|---|
@@ -102,7 +104,13 @@ Inline and EXTERNPROTO document and every PROTO expansion.
 | `defer_extern_protos` | Memory loads may accept a pending EXTERNPROTO and attach it on a subsequent session tick. Keep the load resource callback and its user data valid until the document is freed or its session is destroyed. The default reports `X3D_PENDING` from the load. |
 | `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
 | `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
-| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. |
+| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements`, `max_cloned_field_bytes` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. Raise `max_cloned_field_bytes` (512 MiB) for a PROTO with large arrays that is instanced many times. |
+
+A session keeps the limits of its document. They apply afresh to each document
+it loads while it runs (an Inline, a GeoLOD tile, a deferred EXTERNPROTO with
+the instances it expands, `x3d_world_document`), and to the text of
+`x3d_session_create_nodes`. An Inline or EXTERNPROTO past a limit stays
+unloaded and is reported in the diagnostics; the tick succeeds.
 
 `x3d_session_options.cancel` governs a session. It stops
 `x3d_session_create`. It is checked before each tick, which then changes

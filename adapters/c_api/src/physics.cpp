@@ -3,13 +3,31 @@
 #include "PhysicsSystem.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 
+#include <cmath>
+
 #if defined(X3D_HAVE_PHYSICS)
 #include "x3d/physics.hpp"
 
 namespace x3d::c_api {
 
 void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &opts) {
-  if (!opts.disable_physics) options.physics.backend = sdk::makeJoltBackend();
+  if (opts.disable_physics) return;
+  const auto seconds = [](double &target, double value) {
+    require(std::isfinite(value) && value >= 0, X3D_ERR_ARGUMENT,
+            "physics times must be finite and not negative");
+    if (value > 0) target = value;
+  };
+  seconds(options.physics.fixedStep, opts.physics_fixed_step);
+  seconds(options.physics.maxFrame, opts.physics_max_frame);
+  limit(options.physics.maxSubsteps, opts.physics_max_substeps);
+  require(opts.physics_max_bodies <= 400000, X3D_ERR_ARGUMENT,
+          "physics_max_bodies is more than 400000");
+  require(opts.physics_worker_threads <= 256, X3D_ERR_ARGUMENT,
+          "physics_worker_threads is more than 256");
+  sdk::JoltOptions jolt;
+  limit(jolt.maxBodiesPerWorld, opts.physics_max_bodies);
+  jolt.workerThreads = opts.physics_worker_threads;
+  options.physics.backend = sdk::makeJoltBackend(jolt);
 }
 
 } // namespace x3d::c_api

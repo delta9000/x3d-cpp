@@ -90,9 +90,10 @@ class x3d_load_options(C.Structure):
         ("max_field_elements", C.c_uint64),
         ("defer_extern_protos", C.c_uint8),
         ("extensions", C.c_uint8),
+        ("max_cloned_field_bytes", C.c_uint64),
     ]
 
-_verify(x3d_load_options, 104, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 97))
+_verify(x3d_load_options, 112, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 97, 104))
 
 
 class x3d_session_options(C.Structure):
@@ -122,9 +123,25 @@ class x3d_session_options(C.Structure):
         ("external_geometry_user", C.c_void_p),
         ("texture_decoder", C.c_void_p),
         ("texture_decoder_user", C.c_void_p),
+        ("script_call_budget_ms", C.c_uint32),
+        ("physics_max_substeps", C.c_uint32),
+        ("script_memory_bytes", C.c_uint64),
+        ("script_total_memory_bytes", C.c_uint64),
+        ("browser_name", C.POINTER(C.c_char)),
+        ("browser_version", C.POINTER(C.c_char)),
+        ("physics_fixed_step", C.c_double),
+        ("physics_max_frame", C.c_double),
+        ("physics_max_bodies", C.c_uint32),
+        ("physics_worker_threads", C.c_uint32),
+        ("max_walk_visits", C.c_uint64),
+        ("max_mesh_vertices", C.c_uint64),
+        ("sphere_rings", C.c_uint32),
+        ("sphere_segments", C.c_uint32),
+        ("radial_slices", C.c_uint32),
+        ("max_voices", C.c_uint32),
     ]
 
-_verify(x3d_session_options, 184, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176))
+_verify(x3d_session_options, 280, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276))
 
 
 class x3d_tileset_options(C.Structure):
@@ -579,7 +596,9 @@ FUNCTIONS = {
     "x3d_session_hanim_ik": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_int32, C.c_float, C.POINTER(C.c_float)]),
     "x3d_session_body_state": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_session_invalidate_glyphs": (C.c_int32, [C.c_void_p, C.c_uint64]),
+    "x3d_session_invalidate_text": (C.c_int32, [C.c_void_p]),
     "x3d_session_set_pointer": (C.c_int32, [C.c_void_p, C.c_void_p]),
+    "x3d_session_set_layer_rays": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_session_set_nav_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
     "x3d_session_key_character": (C.c_int32, [C.c_void_p, C.c_char_p, C.c_uint8]),
     "x3d_session_action_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),

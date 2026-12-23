@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 1,
+ "minor": 2,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -125,6 +125,7 @@
   "x3d_session_inline_diagnostics",
   "x3d_session_insert",
   "x3d_session_invalidate_glyphs",
+  "x3d_session_invalidate_text",
   "x3d_session_item_count",
   "x3d_session_item_deformed_mesh",
   "x3d_session_item_info",
@@ -179,6 +180,7 @@
   "x3d_session_route_report",
   "x3d_session_script_log",
   "x3d_session_set_field",
+  "x3d_session_set_layer_rays",
   "x3d_session_set_nav_key",
   "x3d_session_set_nav_mode",
   "x3d_session_set_pointer",
@@ -298,7 +300,7 @@
   },
   "x3d_load_options": {
    "growth": "struct_size",
-   "size": 104,
+   "size": 112,
    "align": 8,
    "members": [
     [
@@ -360,6 +362,10 @@
     [
      "extensions",
      97
+    ],
+    [
+     "max_cloned_field_bytes",
+     104
     ]
    ]
   },
@@ -2624,7 +2630,7 @@
   },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 184,
+   "size": 280,
    "align": 8,
    "members": [
     [
@@ -2726,6 +2732,70 @@
     [
      "texture_decoder_user",
      176
+    ],
+    [
+     "script_call_budget_ms",
+     184
+    ],
+    [
+     "physics_max_substeps",
+     188
+    ],
+    [
+     "script_memory_bytes",
+     192
+    ],
+    [
+     "script_total_memory_bytes",
+     200
+    ],
+    [
+     "browser_name",
+     208
+    ],
+    [
+     "browser_version",
+     216
+    ],
+    [
+     "physics_fixed_step",
+     224
+    ],
+    [
+     "physics_max_frame",
+     232
+    ],
+    [
+     "physics_max_bodies",
+     240
+    ],
+    [
+     "physics_worker_threads",
+     244
+    ],
+    [
+     "max_walk_visits",
+     248
+    ],
+    [
+     "max_mesh_vertices",
+     256
+    ],
+    [
+     "sphere_rings",
+     264
+    ],
+    [
+     "sphere_segments",
+     268
+    ],
+    [
+     "radial_slices",
+     272
+    ],
+    [
+     "max_voices",
+     276
     ]
    ]
   },
@@ -2834,6 +2904,33 @@
     [
      "modifiers",
      40
+    ]
+   ]
+  },
+  "x3d_layer_ray": {
+   "growth": "struct_size",
+   "size": 36,
+   "align": 4,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "layer",
+     4
+    ],
+    [
+     "ray_origin",
+     8
+    ],
+    [
+     "ray_direction",
+     20
+    ],
+    [
+     "pick_distance",
+     32
     ]
    ]
   },

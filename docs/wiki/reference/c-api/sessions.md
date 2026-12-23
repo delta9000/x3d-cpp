@@ -2,7 +2,7 @@
 title: "C API: sessions"
 summary: "Create and tick a session through the C ABI, read and write fields, listen for changes, drive interaction and pick placements."
 tags: [reference, c-api, sdk]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - index.md
   - views.md
@@ -42,8 +42,8 @@ value layouts are on [C API](index.md); host views are on
 
 ### Session options
 
-`struct_size` is the caller's `sizeof(x3d_session_options)`; fields past it keep
-their zero value. Each callback has a `*_user` pointer passed back to it.
+`struct_size` is the caller's `sizeof(x3d_session_options)`. A zero field, or one
+past it, keeps the default. Each callback has a `*_user` pointer passed back to it.
 
 | Field | Effect |
 |---|---|
@@ -55,8 +55,11 @@ their zero value. Each callback has a `*_user` pointer passed back to it.
 | `scripts`, `script_host`, `world_url`, `browser_handler` | Run Script nodes on the linked engine or an embedder's host ([Scripts](services.md#scripts)) |
 | `shader_validator`, `shader_stage_compiler` | Check shader programs ([Shader programs](render-feed.md#shader-programs)) |
 | `glyph_handler` | Supplies Text glyph metrics ([Text glyphs](render-feed.md#text-glyphs)) |
-| `disable_physics` | Opts out of [rigid-body physics](services.md#rigid-body-physics) |
-| `enable_audio` | Attaches the built-in DSP backend ([Audio](services.md#audio)) |
+| `script_call_budget_ms`, `script_memory_bytes`, `script_total_memory_bytes`, `browser_name`, `browser_version` | Limits of the linked engine and what `Browser` reports ([Scripts](services.md#scripts)) |
+| `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |
+| `enable_audio`, `max_voices` | Attaches the built-in DSP backend, and how many sounds it plays at once ([Audio](services.md#audio)) |
+| `max_walk_visits`, `max_mesh_vertices` | Node visits of one extraction walk (1,000,000), past which `x3d_render_changes.truncated` is set, and vertices of one geometry (64,000,000), past which its mesh is empty |
+| `sphere_rings`, `sphere_segments`, `radial_slices` | Tessellation of Sphere (16 bands by 16 segments) and of Cone and Cylinder (24 segments). More than 4096 is `X3D_ERR_ARGUMENT` |
 | `external_geometry` | Decodes geometry the session does not tessellate ([External geometry](render-feed.md#external-geometry)) |
 | `texture_decoder` | Decodes url textures for the feed, the 4.1 texture outputs and LoadSensor ([Texture decoding](render-feed.md#texture-decoding)) |
 
@@ -164,6 +167,7 @@ as a tracked room, leaves `X3D_INTERACTION_NAVIGATION` out.
 | Function | Behavior |
 |---|---|
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
+| `x3d_session_set_layer_rays` | In a LayerSet scene, one world ray and pick distance per layer for the same cursor position, set before `x3d_session_set_pointer`. Each layer has its own camera; without these the pointer's ray serves every layer. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
 | `x3d_session_pick` | [Select placements](#selecting-placements) under the pointer, along a world ray or through a pixel of a view. Works without installed sensors and leaves pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |

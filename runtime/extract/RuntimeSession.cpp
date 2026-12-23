@@ -82,6 +82,8 @@ private:
     const auto scopeRoutes = scope.resolvedProtoRoutes.size();
     const auto scopePeers = scope.protoPeerNodes.size();
     const auto scopePlacements = scope.protoPeerPlacements.size();
+    // The instances expand outside any parse, so they need a meter of their own.
+    const parse_meter::MeterScope meter(codec::meterFor(codec::LoadLimitsScope::current()));
     auto splices = retryPendingExterns(scope, resolver, base_, document_.protoWarnings,
                                       [&](const auto *node) { return ctx.sceneNodes().contains(node); });
     if (splices.empty()) return;
@@ -132,6 +134,7 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
                           const std::vector<X3DExecutionContext::RetainedInput> &ingress,
                           std::vector<X3DExecutionContext::IngressOutcome> *outcomes) {
   budget_.check("RuntimeSession::tick");
+  const codec::LoadLimitsScope loadLimits(parseLimits_);
   ctx_.tick(now, timings, ingress, outcomes);
   if (auto *inlines = ctx_.findSystem<InlineRuntimeSystem>()) {
     auto late = inlines->takeLateRoutes();
@@ -369,6 +372,9 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                      ? extract::resourceResolverFrom(options.assetResolverWithBase)
                      : extract::resourceResolverFrom(options.assetResolver)) {
   budget_ = options.budget;
+  parseLimits_ = options.parseLimits;
+  parseLimits_.budget = {};
+  const codec::LoadLimitsScope loadLimits(parseLimits_);
   // The standard runtime and interaction take these by move; Scripts fetch
   // through the same host callbacks.
   extract::AssetResolver scriptResolver =

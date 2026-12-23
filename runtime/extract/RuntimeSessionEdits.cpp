@@ -128,7 +128,7 @@ MFNode RuntimeSession::childNodes(const X3DNode *parent, const std::string &fiel
 }
 
 MFNode RuntimeSession::createNodes(const std::string &text) {
-  return createNodes(text, codec::ParseLimits{});
+  return createNodes(text, parseLimits_);
 }
 
 MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLimits &limits,

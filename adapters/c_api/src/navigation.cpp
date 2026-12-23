@@ -57,18 +57,43 @@ bool oneCodePoint(const char *text) {
          (cp < 0xD800 || cp > 0xDFFF);
 }
 
+bool finite(const float *v, std::size_t n) {
+  return std::all_of(v, v + n, [](float x) { return std::isfinite(x); });
+}
+
 } // namespace
 
 extern "C" {
+
+x3d_status x3d_session_set_layer_rays(x3d_session *pointer, const x3d_layer_ray *rays, size_t count) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    require(session.interaction != 0, X3D_ERR_UNSUPPORTED, "session was created without interaction");
+    require(rays || !count, X3D_ERR_ARGUMENT, "layer rays are null");
+    std::vector<runtime::PointerState::LayerRay> layerRays;
+    const auto layers = count ? session.runtime->extractor().layers()
+                              : std::vector<runtime::extract::LayerDesc>{};
+    for (size_t i = 0; i < count; ++i) {
+      const auto in = givenAt(rays, i);
+      const auto layer = std::ranges::find(layers, in.layer, &runtime::extract::LayerDesc::ordinal);
+      require(layer != layers.end(), X3D_ERR_ARGUMENT, "no layer has this ordinal");
+      require(finite(in.ray_origin, 3) && finite(in.ray_direction, 3) &&
+                  in.pick_distance >= 0, // refuses NaN
+              X3D_ERR_ARGUMENT, "a layer ray must be finite and its pick distance not negative");
+      layerRays.push_back({layer->node,
+                           {{in.ray_origin[0], in.ray_origin[1], in.ray_origin[2]},
+                            {in.ray_direction[0], in.ray_direction[1], in.ray_direction[2]}},
+                           in.pick_distance});
+    }
+    session.runtime->context().setPointerLayerRays(std::move(layerRays));
+  });
+}
 
 x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *input) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
     const auto in = given(&required(input));
     require(session.interaction != 0, X3D_ERR_UNSUPPORTED, "session was created without interaction");
-    const auto finite = [](const float *v, std::size_t n) {
-      return std::all_of(v, v + n, [](float x) { return std::isfinite(x); });
-    };
     require(std::isfinite(in.screen_x) && std::isfinite(in.screen_y) &&
                 finite(in.ray_origin, 3) && finite(in.ray_direction, 3),
             X3D_ERR_ARGUMENT, "pointer position and ray must be finite");

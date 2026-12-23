@@ -2,7 +2,7 @@
 title: "C API: physics, H-Anim, audio and Scripts"
 summary: "Enable and query rigid-body physics, H-Anim tables, mass and IK, pull audio, and run Scripts on the linked engine or an embedder's host through the C ABI."
 tags: [reference, c-api, sdk]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - index.md
   - ../subsystems/physics.md
@@ -18,9 +18,20 @@ related:
 
 With `X3D_CPP_BUILD_PHYSICS=ON`, sessions attach Jolt by default.
 `x3d_session_tick` advances rigid bodies, joints and collision sensors using
-the SDK's default fixed-step clock. Set `x3d_session_options.disable_physics`
+a fixed-step clock. Set `x3d_session_options.disable_physics`
 to a nonzero value to disable physics for that session. Zero, an older
 `struct_size` that ends before the field, or omitted options keep the default.
+
+| `x3d_session_options` member | Default | Meaning |
+|---|---|---|
+| `physics_fixed_step` | 1/60 | Seconds of one step |
+| `physics_max_substeps` | 16 | The most steps one tick takes; time past them is dropped |
+| `physics_max_frame` | 0.25 | The longest elapsed time, in seconds, one tick integrates |
+| `physics_max_bodies` | 1024 | Bodies one RigidBodyCollection holds, at most 400,000. A body past it is dropped |
+| `physics_worker_threads` | 0 | Jolt worker threads, at most 256. Results with 0 do not depend on the machine; with N they are repeatable only for the same N |
+
+A negative or non-finite time, or a count past its maximum, is
+`X3D_ERR_ARGUMENT`.
 
 `x3d_build_info.physics_backend` is `"jolt"` when the library includes Jolt and
 NULL otherwise. `x3d_session_body_state` reads a RigidBody's engine state in
@@ -58,6 +69,9 @@ Audio samples are computed only when the host calls
 | `X3D_ERR_ARGUMENT` | A required pointer is NULL, or a frame count, channel count or rate is out of range. |
 | `X3D_ERR_UNSUPPORTED` | Audio was disabled at session creation. |
 
+`x3d_session_options.max_voices` bounds how many Sound and SpatialSound nodes play
+at once, ranked as §16.2.2 gives (`SoundSystem::setMaxVoices`). 0 plays all.
+
 Each pull advances DSP state, including oscillator phase, even when several
 pulls use the same scene timestamp. `x3d_session_tick` advances the scene clock
 and delivers queued events. Spatialization follows the destination's graph and
@@ -91,8 +105,18 @@ including those in Inlines loaded later, and `Browser.createX3DFromString`
 parses with the SDK's string scene factory. External Script urls go to the
 `resource_handler` as `X3D_RESOURCE_SCRIPT`, or are read from the document's
 directory without a handler. Without an engine, `scripts` makes
-`x3d_session_create` return `X3D_ERR_UNSUPPORTED`. Engine and
-limits are in [Script execution](../subsystems/system-script.md).
+`x3d_session_create` return `X3D_ERR_UNSUPPORTED`. Engines are in
+[Script execution](../subsystems/system-script.md).
+
+| `x3d_session_options` member | Default | Meaning |
+|---|---|---|
+| `script_call_budget_ms` | 2000 | Wall-clock time of one call into script code. A call past it is interrupted and logged as a script error |
+| `script_memory_bytes` | 256 MiB | Heap of one Script |
+| `script_total_memory_bytes` | 1 GiB | Heaps of all Scripts together |
+| `browser_name`, `browser_version` | `x3d-cpp`, `4.1` | `Browser.getName()` and `getVersion()` |
+
+`UINT32_MAX` or `UINT64_MAX` removes a limit. The limits apply to the linked
+engine; a `script_host` has its own `call_budget_ms`.
 
 `x3d_session_script_log(session, &buffer)` returns what the session's Scripts
 wrote since the previous call: `Browser.print` output and the errors their
@@ -113,7 +137,7 @@ It needs a library built with X3DRC (`X3D_CPP_BUILD_X3DRC`) or the web build's
 
 | `x3d_script_host` member | Meaning |
 |---|---|
-| `struct_size` | `sizeof(x3d_script_host)` the caller was built with; at least through `user` |
+| `struct_size` | `sizeof(x3d_script_host)` the caller was built with |
 | `open(user, &link)` | Start a host and name it in `link`; nonzero when it cannot start |
 | `write(user, link, data, size, timeout_ms)` | Send all of `data`: `X3D_SCRIPT_IO_OK`, `TIMEOUT` (nothing sent), `BROKEN` (part sent) or `CLOSED` |
 | `read(user, link, buffer, capacity, &size, timeout_ms)` | Copy at most `capacity` bytes that arrive within the timeout; `OK` with `size` > 0, or `TIMEOUT`, `BROKEN`, `CLOSED` |

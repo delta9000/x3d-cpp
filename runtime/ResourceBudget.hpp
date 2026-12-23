@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 
 namespace x3d {
 
@@ -44,6 +45,19 @@ inline Meter *&active() {
   static thread_local Meter *meter = nullptr;
   return meter;
 }
+
+/// Charges this thread's work to a meter of its own while alive.
+class MeterScope {
+public:
+  explicit MeterScope(Meter meter) : meter_(std::move(meter)), previous_(std::exchange(active(), &meter_)) {}
+  ~MeterScope() { active() = previous_; }
+  MeterScope(const MeterScope &) = delete;
+  MeterScope &operator=(const MeterScope &) = delete;
+
+private:
+  Meter meter_;
+  Meter *previous_;
+};
 
 inline void charge(std::size_t &count, std::size_t limit, const char *name) {
   auto *meter = active();
