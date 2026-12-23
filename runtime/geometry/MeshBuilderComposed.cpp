@@ -18,29 +18,35 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   if (n < 3)
     return tris;
 
+  // Work in double, relative to the first corner, so that a face far from the
+  // origin keeps its normal.
+  std::vector<SFVec3d> rel(n);
+  for (int i = 0; i < n; ++i)
+    rel[i] = {double(poly[i].x) - poly[0].x, double(poly[i].y) - poly[0].y,
+              double(poly[i].z) - poly[0].z};
   // Newell normal of the ring (robust for non-planar / concave polygons).
-  SFVec3f nrm{0, 0, 0};
+  SFVec3d nrm{0, 0, 0};
   for (int i = 0; i < n; ++i) {
-    const SFVec3f &a = poly[i];
-    const SFVec3f &b = poly[(i + 1) % n];
+    const SFVec3d &a = rel[i];
+    const SFVec3d &b = rel[(i + 1) % n];
     nrm.x += (a.y - b.y) * (a.z + b.z);
     nrm.y += (a.z - b.z) * (a.x + b.x);
     nrm.z += (a.x - b.x) * (a.y + b.y);
   }
-  const float nl = std::sqrt(nrm.x * nrm.x + nrm.y * nrm.y + nrm.z * nrm.z);
-  if (nl <= 0.0f)
+  const double nl = std::hypot(nrm.x, nrm.y, nrm.z);
+  if (!(nl > 0) || !std::isfinite(nl))
     return tris; // fully degenerate ring.
-  nrm = SFVec3f{nrm.x / nl, nrm.y / nl, nrm.z / nl};
+  nrm = SFVec3d{nrm.x / nl, nrm.y / nl, nrm.z / nl};
 
   // Build an in-plane orthonormal basis (u,v) so v = nrm x u; a (u,v)
   // coordinate pair preserves the polygon's CCW orientation about nrm.
-  SFVec3f ref = (std::fabs(nrm.x) < 0.9f) ? SFVec3f{1, 0, 0} : SFVec3f{0, 1, 0};
-  SFVec3f u{ref.y * nrm.z - ref.z * nrm.y, ref.z * nrm.x - ref.x * nrm.z,
+  const SFVec3d ref = (std::fabs(nrm.x) < 0.9) ? SFVec3d{1, 0, 0} : SFVec3d{0, 1, 0};
+  SFVec3d u{ref.y * nrm.z - ref.z * nrm.y, ref.z * nrm.x - ref.x * nrm.z,
             ref.x * nrm.y - ref.y * nrm.x};
-  const float ul = std::sqrt(u.x * u.x + u.y * u.y + u.z * u.z);
-  u = SFVec3f{u.x / ul, u.y / ul, u.z / ul};
-  SFVec3f v{nrm.y * u.z - nrm.z * u.y, nrm.z * u.x - nrm.x * u.z,
-            nrm.x * u.y - nrm.y * u.x};
+  const double ul = std::hypot(u.x, u.y, u.z);
+  u = SFVec3d{u.x / ul, u.y / ul, u.z / ul};
+  const SFVec3d v{nrm.y * u.z - nrm.z * u.y, nrm.z * u.x - nrm.x * u.z,
+                  nrm.x * u.y - nrm.y * u.x};
 
   // Project in double: a vertex on an ear's edge must not drift outside it.
   struct P2 {
@@ -49,9 +55,8 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   std::vector<P2> pp(n);
   double minX = 0, maxX = 0, minY = 0, maxY = 0;
   for (int i = 0; i < n; ++i) {
-    const SFVec3f &q = poly[i];
-    pp[i] = P2{double(q.x) * u.x + double(q.y) * u.y + double(q.z) * u.z,
-               double(q.x) * v.x + double(q.y) * v.y + double(q.z) * v.z};
+    const SFVec3d &q = rel[i];
+    pp[i] = P2{q.x * u.x + q.y * u.y + q.z * u.z, q.x * v.x + q.y * v.y + q.z * v.z};
     minX = i ? std::min(minX, pp[i].x) : pp[i].x;
     maxX = i ? std::max(maxX, pp[i].x) : pp[i].x;
     minY = i ? std::min(minY, pp[i].y) : pp[i].y;
@@ -71,18 +76,32 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   auto inTri = [&](const P2 &p, const P2 &a, const P2 &b, const P2 &c) {
     return onLeft(a, b, p) && onLeft(b, c, p) && onLeft(c, a, p);
   };
+  auto samePoint = [&](int i, int j) { return poly[i] == poly[j]; };
 
-  std::vector<int> rem(n);
+  // A repeated corner bounds nothing: keep the first of each run.
+  std::vector<int> rem;
+  rem.reserve(n);
   for (int i = 0; i < n; ++i)
-    rem[i] = i;
+    if (rem.empty() || !samePoint(rem.back(), i))
+      rem.push_back(i);
+  while (rem.size() > 1 && samePoint(rem.front(), rem.back()))
+    rem.pop_back();
+
+  // A ring that reaches a hole through a bridge passes the bridge's ends twice,
+  // so a vertex of the ring can share the position of an ear's corner. It
+  // blocks the ear only if the ring runs from there into the ear: `w` is a ring
+  // neighbour of the vertex at corner q, whose ear edges go to `next` and `prev`.
+  auto entersCorner = [&](const P2 &q, const P2 &next, const P2 &prev, const P2 &w) {
+    const double reach = tol * std::hypot(w.x - q.x, w.y - q.y);
+    return crossZ(q, next, w) > reach && crossZ(q, w, prev) > reach;
+  };
 
   // Ear clipping is O(n^2)..O(n^3) in the ring size, and the ring comes from
   // untrusted coordIndex/crossSection data. Spend at most kEarClipWork corner
   // and containment tests per polygon; past that, fan the remaining ring.
   constexpr std::size_t kEarClipWork = std::size_t{1} << 22;
   std::size_t work = 0;
-  int guard = 0;
-  while (static_cast<int>(rem.size()) > 3 && guard++ < 4 * n) {
+  while (static_cast<int>(rem.size()) > 3) {
     bool clipped = false;
     const int m = static_cast<int>(rem.size());
     if (work > kEarClipWork) {
@@ -99,14 +118,22 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
         continue;
       // No other remaining vertex may lie inside the candidate ear.
       bool ear = true;
-      for (int j = 0; j < m; ++j) {
+      for (int j = 0; j < m && ear; ++j) {
         const int vj = rem[j];
-        if (vj == ia || vj == ib || vj == ic)
+        if (vj == ia || vj == ib || vj == ic || !inTri(pp[vj], a, b, c))
           continue;
-        if (inTri(pp[vj], a, b, c)) {
+        const P2 &before = pp[rem[(j + m - 1) % m]], &after = pp[rem[(j + 1) % m]];
+        const auto enters = [&](const P2 &q, const P2 &next, const P2 &prev) {
+          return entersCorner(q, next, prev, before) || entersCorner(q, next, prev, after);
+        };
+        if (samePoint(vj, ia))
+          ear = !enters(a, b, c);
+        else if (samePoint(vj, ib))
+          ear = !enters(b, c, a);
+        else if (samePoint(vj, ic))
+          ear = !enters(c, a, b);
+        else
           ear = false;
-          break;
-        }
       }
       if (!ear)
         continue;
@@ -114,6 +141,17 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
       rem.erase(rem.begin() + i);
       clipped = true;
       break;
+    }
+    // Clipping can leave a corner without area, such as the end of a spent
+    // bridge, in the way of every ear. Dropping it loses nothing.
+    for (int i = 0; i < m && !clipped; ++i) {
+      const P2 &a = pp[rem[(i + m - 1) % m]], &b = pp[rem[i]], &c = pp[rem[(i + 1) % m]];
+      const double longest = std::max(std::hypot(b.x - a.x, b.y - a.y),
+                                      std::hypot(c.x - b.x, c.y - b.y));
+      if (std::abs(crossZ(a, b, c)) <= tol * longest) {
+        rem.erase(rem.begin() + i);
+        clipped = true;
+      }
     }
     if (!clipped)
       break; // numerically stuck — bail with what we have.

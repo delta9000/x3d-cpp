@@ -322,10 +322,13 @@ void X3DExecutionContext::applyViewpointProjection(extract::CameraDesc &cam, con
 }
 
 Mat4 X3DExecutionContext::cameraPose(const X3DNode *layer) const {
-  if (layer == activeLayer()) return cameraPose();
-  X3DNode *vp = boundViewpoint(layer);
-  if (!vp) return defaultNavigationPose(layer);
-  return viewpointOffset(vp).worldEye(pick_.worldOf(vp) * viewpointLocalPose(*vp));
+  return layer == activeLayer() ? cameraPose() : viewerBasePose(layer);
+}
+
+Mat4 X3DExecutionContext::viewerBasePose(const X3DNode *layer) const {
+  const X3DNode *vp = boundViewpoint(layer);
+  return vp ? viewpointOffset(vp).worldEye(boundViewpointWorldPose(layer))
+            : defaultNavigationPose(layer);
 }
 
 Mat4 X3DExecutionContext::cameraPose() const {
@@ -335,14 +338,13 @@ Mat4 X3DExecutionContext::cameraPose() const {
 }
 
 Mat4 X3DExecutionContext::viewerBasePose() const {
-  X3DNode *vp = boundViewpoint();
-  return vp ? viewpointOffset(vp).worldEye(boundViewpointWorldPose())
-            : defaultNavigationPose(activeLayer());
+  return viewerBasePose(activeLayer());
 }
 
-X3DNode *X3DExecutionContext::navigationViewpoint() {
-  if (auto *vp = boundViewpoint()) return vp;
-  const auto *layer = activeLayer();
+X3DNode *X3DExecutionContext::navigationViewpoint() { return navigationViewpoint(activeLayer()); }
+
+X3DNode *X3DExecutionContext::navigationViewpoint(const X3DNode *layer) {
+  if (auto *vp = boundViewpoint(layer)) return vp;
   if (const auto found = state_->defaultViewpoints_.find(layer); found != state_->defaultViewpoints_.end())
     return found->second.get();
   std::unique_ptr<X3DNode> implicit;

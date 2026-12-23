@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <any>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -517,12 +518,24 @@ bool ViewDependentSystem::boxInFrustum(const Mat4 &w, const SFVec3f &center, con
   const SFVec3f u = vec3::normalizeOrZero(ctx.cameraWorldUp(layer), 1e-9f);
   SFVec3f r = vec3::normalizeOrZero(vec3::cross(f, u), 1e-9f);
   if (vec3::length(r) < 1e-6f) r = vec3::normalizeOrZero(vec3::cross(f, SFVec3f{0, 0, 1}), 1e-9f);
-  X3DNode *vp = ctx.boundViewpoint(layer);
-  const float fov = vp ? geombounds::getField<float>(*vp, "fieldOfView", 0.7854f) : 0.7854f;
-  // Viewpoint.fieldOfView spans the smaller viewport dimension.
   const auto &surface = ctx.surface();
   const float aspect = surface.width > 0 && surface.height > 0
       ? static_cast<float>(surface.width) / static_cast<float>(surface.height) : 1.0f;
+  const auto camera = ctx.cameraOf(layer);
+  if (camera.ortho) {
+    // §23.4.5: the volume is a box along the view direction.
+    const auto view = extract::orthoExtents(camera, aspect);
+    const auto outside = [&](const SFVec3f &axis, double low, double high) {
+      const auto along = [&](const SFVec3f &corner) { return vec3::dot(vec3::sub(corner, eye), axis); };
+      return std::ranges::all_of(corners, [&](const SFVec3f &corner) { return along(corner) < low; }) ||
+             std::ranges::all_of(corners, [&](const SFVec3f &corner) { return along(corner) > high; });
+    };
+    return !outside(f, 0.0, std::numeric_limits<double>::infinity()) &&
+           !outside(r, view.centerX - view.halfWidth, view.centerX + view.halfWidth) &&
+           !outside(u, view.centerY - view.halfHeight, view.centerY + view.halfHeight);
+  }
+  // Viewpoint.fieldOfView spans the smaller viewport dimension.
+  const float fov = camera.fieldOfView;
   const float slope = std::tan(fov * 0.5f);
   const float slopeX = aspect >= 1.0f ? slope * aspect : slope;
   const float slopeY = aspect >= 1.0f ? slope : slope / aspect;
@@ -689,7 +702,7 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
   auto &ms = motion_[node];
   if (inside != last) {
     double edge = now;
-    const bool jumped = layer == ctx.activeLayer() && ctx.viewpointMarks().jumped(ctx.tickGeneration());
+    const bool jumped = ctx.viewpointMarks().jumped(layer, ctx.tickGeneration());
     if (ms.has && now > ms.t && !jumped)
       edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, inv, center, size, inside) *
                         (now - ms.t);

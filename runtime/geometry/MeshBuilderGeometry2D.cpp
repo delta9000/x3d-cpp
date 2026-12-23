@@ -142,7 +142,8 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
   }
   if (t == "Rectangle2D") {
     const SFVec2f sz = getField<SFVec2f>(geom, "size", SFVec2f{2.0f, 2.0f});
-    const float hx = sz.x * 0.5f, hy = sz.y * 0.5f;
+    // A negative size, outside the field's range, reads as its magnitude.
+    const float hx = std::fabs(sz.x) * 0.5f, hy = std::fabs(sz.y) * 0.5f;
     const SFVec3f v0{-hx, -hy, 0}, v1{hx, -hy, 0}, v2{hx, hy, 0},
         v3{-hx, hy, 0};
     push2DTriangle(m, v0, v1, v2);
