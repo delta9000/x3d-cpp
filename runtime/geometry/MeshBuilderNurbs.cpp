@@ -9,6 +9,7 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <utility>
 
 namespace x3d::runtime::extract {
 
@@ -99,8 +100,10 @@ std::optional<nurbs::SurfaceDef> textureSurface(const X3DNode &texCoord,
   return texture;
 }
 
+// `overLimit` is set when the curve alone has more edges than the triangulation
+// accepts.
 std::vector<SFVec2d> trimSegment(const X3DNode &node, int density,
-                                 nurbs::NurbsWeightMode weightMode) {
+                                 nurbs::NurbsWeightMode weightMode, bool &overLimit) {
   using namespace geombounds;
   if (node.nodeTypeName() == "ContourPolyline2D")
     return getField<MFVec2d>(node, "controlPoint", {});
@@ -110,7 +113,7 @@ std::vector<SFVec2d> trimSegment(const X3DNode &node, int density,
 
   nurbs::BasicCurveDef<SFVec3d> c;
   c.order = getField<SFInt32>(node, "order", 3);
-  if (c.order < 2 || points.size() < std::size_t(c.order))
+  if (!nurbs::detail::validOrder(c.order, points.size()))
     return {};
   for (const auto &p : points)
     c.cp.push_back({p.x, p.y, 0});
@@ -145,13 +148,17 @@ std::vector<SFVec2d> trimSegment(const X3DNode &node, int density,
     const int count = std::max(1, int(std::ceil(steps * fraction)));
     for (int j = 0; j < count; ++j)
       append(std::lerp(a, b, double(j) / count));
+    if (points.size() > triangulation::kMaxTriangulationEdges) {
+      overLimit = true;
+      return {};
+    }
   }
   append(c.knot[n]);
   return points;
 }
 
 triangulation::Loop trimLoop(const X3DNode &contour, const nurbs::SurfaceDef &s,
-                             int density) {
+                             int density, bool &overLimit) {
   const double u0 = s.uKnot[s.uOrder - 1], v0 = s.vKnot[s.vOrder - 1];
   auto joins = [](triangulation::Point a, triangulation::Point b) {
     constexpr double tolerance = 1e-12;
@@ -162,7 +169,7 @@ triangulation::Loop trimLoop(const X3DNode &contour, const nurbs::SurfaceDef &s,
        geombounds::getField<MFNode>(contour, "children", {})) {
     if (!segment)
       return {};
-    const auto points = trimSegment(*segment, density, s.weightMode);
+    const auto points = trimSegment(*segment, density, s.weightMode, overLimit);
     if (points.size() < 2)
       return {};
     for (std::size_t i = 0; i < points.size(); ++i) {
@@ -203,6 +210,36 @@ bool isNurbsSetMember(const X3DNode &geom) {
   return t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface";
 }
 
+// The surface at (u,v), with the normal its neighbourhood approaches where the
+// point itself has none: a pole, where a row of the control net collapses, or
+// a corner whose two edges run in line.
+nurbs::SurfaceSample sampleWithNormal(const nurbs::SurfaceDef &s, double u, double v) {
+  auto sample = nurbs::detail::sampleSurface(s, u, v);
+  const auto absent = [&] { return sample.n == SFVec3f{}; };
+  if (!absent()) return sample;
+  constexpr double kStep = 1e-3;
+  const double du = u < 0.5 ? kStep : -kStep, dv = v < 0.5 ? kStep : -kStep;
+  for (const auto &[a, b] : {std::pair{0.0, dv}, {du, 0.0}, {du, dv}}) {
+    sample.n = nurbs::detail::sampleSurface(s, u + a, v + b).n;
+    if (!absent()) break;
+  }
+  return sample;
+}
+
+// A point where the surface folds or shrinks to a curve has no normal of its
+// own, nor one its neighbourhood agrees on: take that of a triangle using it.
+void fillMissingNormals(MeshData &mesh) {
+  for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+    const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
+    for (auto corner : {a, b, c})
+      if (mesh.normals[corner] == SFVec3f{}) {
+        const auto n = mesh_detail::faceNormal(mesh.positions[a], mesh.positions[b],
+                                               mesh.positions[c]);
+        mesh.normals[corner] = mesh.ccw ? n : SFVec3f{-n.x, -n.y, -n.z};
+      }
+  }
+}
+
 void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
                      const geo::GeoProjection &projection,
                      nurbs::NurbsWeightMode weightMode, int setSegments) {
@@ -218,34 +255,48 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
   const auto s = nurbs::detail::prepareSurface(std::move(definition));
   if (!nurbs::detail::validSurfaceDomain(s))
     return;
-  const int uSeg = setSegments > 0 ? setSegments
+  int uSeg = setSegments > 0 ? setSegments
                                    : nurbs::tessellationToSegments(
                                          getField<SFInt32>(geom, "uTessellation", 0), uDim);
-  const int vSeg = setSegments > 0 ? setSegments
+  int vSeg = setSegments > 0 ? setSegments
                                    : nurbs::tessellationToSegments(
                                          getField<SFInt32>(geom, "vTessellation", 0), vDim);
   std::vector<std::optional<nurbs::SurfaceDef>> textures;
   if (const auto tc = getNode(geom, "texCoord")) {
     if (tc->nodeTypeName() == "MultiTextureCoordinate") {
-      for (const auto &child : getField<MFNode>(*tc, "texCoord", {}))
+      for (const auto &child : getField<MFNode>(*tc, "texCoord", {})) {
+        if (textures.size() == mesh_detail::kMaxTextureCoordinateSets) break;
         textures.push_back(child ? textureSurface(*child, s, uDim, vDim)
                                  : std::nullopt);
+      }
     } else {
       textures.push_back(textureSurface(*tc, s, uDim, vDim));
     }
   }
+  double perSample = double(s.uOrder) * s.vOrder;
+  for (const auto &texture : textures)
+    if (texture) perSample += double(texture->uOrder) * texture->vOrder;
+  nurbs::fitSurfaceWork(uSeg, vSeg, perSample);
   std::vector<triangulation::Loop> loops;
+  // More trim edges than the triangulation accepts draw nothing.
+  std::size_t trimEdges = 0;
   bool hasOuter = false;
   for (const auto &contour : getField<MFNode>(geom, "trimmingContour", {})) {
     if (!contour || contour->nodeTypeName() != "Contour2D")
       continue;
-    auto loop = trimLoop(*contour, s, std::max(uSeg, vSeg));
+    bool overLimit = false;
+    auto loop = trimLoop(*contour, s, std::max(uSeg, vSeg), overLimit);
+    if (overLimit)
+      return;
     if (loop.empty())
       continue;
     const auto area = trimArea(loop);
     if (area == 0)
       continue;
     hasOuter |= area > 0;
+    trimEdges += loop.size();
+    if (trimEdges > triangulation::kMaxTriangulationEdges)
+      return;
     loops.push_back(std::move(loop));
   }
 
@@ -273,7 +324,7 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
   for (auto &uv : domainMesh.vertices) {
     uv.x = std::clamp(uv.x, 0.0, 1.0);
     uv.y = std::clamp(uv.y, 0.0, 1.0);
-    samples.push_back(nurbs::detail::sampleSurface(s, uv.x, uv.y));
+    samples.push_back(sampleWithNormal(s, uv.x, uv.y));
   }
 
   std::vector<std::uint32_t> sources;
@@ -307,6 +358,7 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
     mesh.normals.push_back(samples[index].n);
     mesh.texcoords.push_back(samples[index].uv);
   }
+  fillMissingNormals(mesh);
   for (const auto &texture : textures) {
     auto &set = mesh.texcoordSets.emplace_back();
     if (!texture) {
@@ -329,34 +381,47 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
   mesh.hasNormals = !mesh.indices.empty();
 }
 
-// Emit a row-major (rows x cols) position grid as a triangle mesh with
-// per-vertex normals from central differences and unit-square texcoords. The
-// cell winding follows (du x dv). ccw controls the front face and normal.
-void emitSurfaceGrid(MeshData &m, const std::vector<SFVec3f> &grid, int rows,
-                     int cols) {
-  if (rows < 2 || cols < 2 || (int)grid.size() < rows * cols) return;
+// Emit the surface S = (px*tx, py, px*ty) of a profile (rows) swung along a
+// trajectory (columns), with normals from the two curves' tangents and
+// unit-square texcoords. The cell winding follows (du x dv). ccw controls the
+// front face and normal.
+void emitSwungSurface(MeshData &m, const std::vector<SFVec2f> &profile,
+                      const std::vector<SFVec2f> &profileTangents,
+                      const std::vector<SFVec2f> &traj,
+                      const std::vector<SFVec2f> &trajTangents) {
+  const int rows = static_cast<int>(profile.size()), cols = static_cast<int>(traj.size());
+  if (rows < 2 || cols < 2 || profileTangents.size() != profile.size() ||
+      trajTangents.size() != traj.size())
+    return;
+  const auto grid = nurbs::swungSurfaceGrid(profile, traj);
   auto at = [&](int r, int c) -> const SFVec3f & {
     return grid[(std::size_t)r * cols + c];
   };
+  // dS/du = px * (Tx, 0, Ty), so the side px lies on turns the normal. At a
+  // pole px vanishes and the side is that of the nearest row beside it.
+  float reach = 0;
+  for (const auto &p : profile) reach = std::max(reach, std::fabs(p.x));
+  std::vector<float> side(rows, 0.0f);
+  for (int r = 0; r < rows; ++r)
+    if (std::fabs(profile[r].x) > 1e-6f * reach)
+      side[r] = profile[r].x > 0 ? 1.0f : -1.0f;
+  for (int r = 1; r < rows; ++r)
+    if (side[r] == 0) side[r] = side[r - 1];
+  for (int r = rows - 1; r-- > 0;)
+    if (side[r] == 0) side[r] = side[r + 1];
   std::vector<SFVec3f> normals(grid.size());
   for (int r = 0; r < rows; ++r)
     for (int c = 0; c < cols; ++c) {
-      const SFVec3f &pl = at(r, c > 0 ? c - 1 : c);
-      const SFVec3f &pr = at(r, c + 1 < cols ? c + 1 : c);
-      const SFVec3f &pd = at(r > 0 ? r - 1 : r, c);
-      const SFVec3f &pu = at(r + 1 < rows ? r + 1 : r, c);
-      const SFVec3f du{pr.x - pl.x, pr.y - pl.y, pr.z - pl.z};
-      const SFVec3f dv{pu.x - pd.x, pu.y - pd.y, pu.z - pd.z};
-      SFVec3f nrm{du.y * dv.z - du.z * dv.y, du.z * dv.x - du.x * dv.z,
-                  du.x * dv.y - du.y * dv.x};
-      const float l = std::sqrt(nrm.x * nrm.x + nrm.y * nrm.y + nrm.z * nrm.z);
-      if (l > 1e-20f) {
-        const float scale = (m.ccw ? 1.0f : -1.0f) / l;
-        nrm.x *= scale;
-        nrm.y *= scale;
-        nrm.z *= scale;
+      const SFVec2f &t = traj[c], &T = trajTangents[c], &P = profileTangents[r];
+      const SFVec3d n{-double(T.y) * P.y,
+                      double(P.x) * (double(T.y) * t.x - double(T.x) * t.y),
+                      double(T.x) * P.y};
+      const double l = std::hypot(n.x, n.y, n.z);
+      if (l > 0) {
+        const double scale = (m.ccw ? side[r] : -side[r]) / l;
+        normals[(std::size_t)r * cols + c] = {float(n.x * scale), float(n.y * scale),
+                                              float(n.z * scale)};
       }
-      normals[(std::size_t)r * cols + c] = nrm;
     }
   auto push = [&](int r, int c) {
     m.positions.push_back(at(r, c));
@@ -371,6 +436,7 @@ void emitSurfaceGrid(MeshData &m, const std::vector<SFVec3f> &grid, int rows,
     }
   m.indices.resize(m.positions.size());
   for (std::uint32_t k = 0; k < m.indices.size(); ++k) m.indices[k] = k;
+  fillMissingNormals(m);
   m.topology = Topology::Triangles;
   m.hasNormals = true;
 }
@@ -378,8 +444,10 @@ void emitSurfaceGrid(MeshData &m, const std::vector<SFVec3f> &grid, int rows,
 } // namespace
 
 std::optional<std::pair<SFVec2d, SFVec2d>> contourSegmentEnds(const X3DNode &segment) {
-  const auto points = trimSegment(segment, 1, nurbs::NurbsWeightMode::Premultiplied);
-  if (points.size() < 2) return std::nullopt;
+  bool overLimit = false;
+  const auto points =
+      trimSegment(segment, 1, nurbs::NurbsWeightMode::Premultiplied, overLimit);
+  if (overLimit || points.size() < 2) return std::nullopt;
   return std::pair{points.front(), points.back()};
 }
 
@@ -503,8 +571,8 @@ bool mesh_detail::Builder::buildNurbs() {
     auto traj = nurbs::tessellateCurve2D(tj, tSeg);
     if (prof.size() < 2 || traj.size() < 2)
       return true;
-    emitSurfaceGrid(mesh, nurbs::swungSurfaceGrid(prof, traj),
-                    (int)prof.size(), (int)traj.size());
+    emitSwungSurface(mesh, prof, nurbs::curveTangents2D(pf, pSeg), traj,
+                     nurbs::curveTangents2D(tj, tSeg));
     return true;
   }
   return false;
