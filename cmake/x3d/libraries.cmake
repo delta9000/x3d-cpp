@@ -77,6 +77,7 @@ target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 set(_x3d_scene_extractor_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBoxes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementVisibility.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightScopes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementOrder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshCache.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PublishedViewState.cpp"
@@ -118,6 +119,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/ClassicVrmlReader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/JsonReader.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NumberRun.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/Vrml97Reader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
@@ -231,6 +233,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
         ${_x3d_scene_extractor_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NumberRun.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"

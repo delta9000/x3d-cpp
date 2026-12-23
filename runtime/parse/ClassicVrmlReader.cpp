@@ -8,108 +8,53 @@
 #include "JsonLite.hpp"
 #include "ProtoNameMaps.hpp"
 #include "NodeBuilder.hpp"
+#include "NumberRun.hpp"
 #include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
 #include "RecursionLimits.hpp"
-#include "ResourceBudget.hpp"
 
-#include <array>
 #include <charconv>
-#include <limits>
 #include <optional>
 
 namespace x3d::codec {
 namespace {
 enum class HeaderStatement { Profile, Component, Unit, Meta };
 
-std::size_t fieldElementLimit() {
-  const auto *meter = parse_meter::active();
-  return meter ? meter->limits.maxFieldElements
-               : std::numeric_limits<std::size_t>::max();
-}
-
-// Try direct conversion against a copy of the cursor. On failure the shared
-// decoder sees the entire value, including tokens needed for diagnostics.
-bool applyDecimalIntegerList(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field) {
-  // PixelTexture3D.image has a separate packed-texel decoder.
-  if (field.x3dName == "image" || !tok.peek().isPunct('[')) return false;
-
-  VrmlTokenizer input = tok;
-  input.next();
-  MFInt32 values;
-  const auto limit = fieldElementLimit();
-  while (!input.peek().isPunct(']')) {
-    const auto &token = input.peek();
-    if (token.kind != VrmlToken::Kind::Number) return false;
-    const char *end = token.text.data() + token.text.size();
-    int value = 0;
-    const auto result = std::from_chars(token.text.data(), end, value);
-    if (result.ec != std::errc{} || result.ptr != end) return false;
-    if (values.size() == limit) parse_meter::checkFieldElements(values.size() + 1);
-    values.push_back(value);
-    input.next();
+// The numeric value ahead, decoded from the source text and consumed; empty,
+// with nothing consumed, when collectFieldValue must read it. A bare MF element
+// is left to collectFieldValue.
+std::any readNumericValue(VrmlTokenizer &tok, X3DFieldType type) {
+  const VrmlToken &first = tok.peek();
+  std::size_t pos = first.sourceOffset;
+  if (isMF(type)) {
+    if (!first.isPunct('[')) return {};
+    ++pos;
+  } else if (first.kind != VrmlToken::Kind::Number) {
+    return {};
   }
-  input.next();
-  field.set(node, std::any(std::move(values)));
-  tok = std::move(input);
-  return true;
-}
-
-bool readFloatTriple(VrmlTokenizer &input, std::array<float, 3> &values) {
-  constexpr float max = std::numeric_limits<float>::max();
-  for (float &value : values) {
-    const auto &token = input.peek();
-    if (token.kind != VrmlToken::Kind::Number) return false;
-    const char *end = token.text.data() + token.text.size();
-    const auto result = std::from_chars(token.text.data(), end, value);
-    // A spelling that rounds to +/-max can still be outside float range
-    // when checked as a double. Leave those boundary cases to the codec.
-    if (result.ec != std::errc{} || result.ptr != end ||
-        !(value > -max && value < max))
-      return false;
-    input.next();
-  }
-  return true;
-}
-
-template <typename Triple>
-bool applyFloatTriples(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field,
-                       bool multiple) {
-  if (multiple && !tok.peek().isPunct('[')) return false;
-
-  VrmlTokenizer input = tok;
-  std::array<float, 3> v{};
-  if (multiple) {
-    input.next();
-    std::vector<Triple> values;
-    const auto limit = fieldElementLimit() / v.size();
-    while (!input.peek().isPunct(']')) {
-      if (!readFloatTriple(input, v)) return false;
-      if (values.size() == limit) parse_meter::checkFieldElements((values.size() + 1) * v.size());
-      values.push_back({v[0], v[1], v[2]});
-    }
-    input.next();
-    field.set(node, std::any(std::move(values)));
-  } else {
-    if (!readFloatTriple(input, v)) return false;
-    parse_meter::checkFieldElements(v.size());
-    field.set(node, std::any(Triple{v[0], v[1], v[2]}));
-  }
-  tok = std::move(input);
-  return true;
+  std::any value = readNumbers(type, tok.source(), pos);
+  if (value.has_value()) tok.skipTo(pos);
+  return value;
 }
 
 bool applyNumericField(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field) {
-  if (!field.isWritable()) return false;
-  using T = X3DFieldType;
-  switch (field.type) {
-  case T::MFInt32: return applyDecimalIntegerList(tok, node, field);
-  case T::SFVec3f: return applyFloatTriples<SFVec3f>(tok, node, field, false);
-  case T::MFVec3f: return applyFloatTriples<SFVec3f>(tok, node, field, true);
-  case T::SFColor: return applyFloatTriples<SFColor>(tok, node, field, false);
-  case T::MFColor: return applyFloatTriples<SFColor>(tok, node, field, true);
-  default: return false;
-  }
+  // PixelTexture3D.image has a separate packed-texel decoder.
+  if (!field.isWritable() || field.x3dName == "image") return false;
+  const std::any value = readNumericValue(tok, field.type);
+  if (!value.has_value()) return false;
+  field.set(node, value);
+  return true;
+}
+
+// A PROTO or author field value of a non-node, non-enum type.
+// The value of a declared field; one that does not parse is noted as `owner`.`name`.
+std::any readFieldValue(VrmlTokenizer &tok, X3DFieldType type, const std::string &owner,
+                        const std::string &name) {
+  std::any value = readNumericValue(tok, type);
+  if (value.has_value()) return value;
+  const std::string wire = build::collectFieldValue(tok, type);
+  noteValueSyntax(owner, name, type, wire);
+  return parseValue(type, wire);
 }
 
 std::optional<HeaderStatement> headerStatement(const VrmlToken &token) {
@@ -126,7 +71,7 @@ template <typename Declaration>
 void applyPrototypeMetadata(const VrmlToken &token, Declaration &declaration) {
   if (token.prototypeMetadata.empty()) return;
   try {
-    auto values = json::parseComplete(token.prototypeMetadata);
+    auto values = json::parseComplete(std::string(token.prototypeMetadata));
     if (!values->isArray() || values->array().size() != 2 ||
         !values->array()[0].isString() || !values->array()[1].isString()) return;
     declaration.appinfo = values->array()[0].str();
@@ -287,7 +232,7 @@ void ClassicVrmlReader::parseHeaderStatements(VrmlTokenizer &tok,
       if (last && (*statement < *last || *statement == HeaderStatement::Profile)) {
         const std::string detail = *statement == HeaderStatement::Profile
             ? "PROFILE must appear once, immediately after the ClassicVRML header"
-            : t.text + " is out of order in the ClassicVRML header";
+            : std::string(t.text) + " is out of order in the ClassicVRML header";
         const bool preserved = *statement != HeaderStatement::Profile || doc.profileRaw.empty();
         readerWarnings_.push_back(headerDiagnostic(detail, preserved));
       }
@@ -354,7 +299,7 @@ void ClassicVrmlReader::parseSceneBody(VrmlTokenizer &tok,
     } else {
       if (interfaceIdentifierSyntax_ == build::InterfaceIdentifierSyntax::Classic4 && headerStatement(t)) {
         readerWarnings_.push_back(headerDiagnostic(
-            t.text + " must precede the ClassicVRML scene statements", false));
+            std::string(t.text) + " must precede the ClassicVRML scene statements", false));
       }
       // A node statement (DEF/USE/<TypeName>). A proto-instance is detected
       // inside parseNode by checking the scene proto table first. At scene
@@ -582,7 +527,7 @@ std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
     if (t.isWord("PROTO") || t.isWord("EXTERNPROTO")) {
       if (currentProtoBody)
         readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownNode,
-                                   "'" + t.text + "' statement inside unknown node '" +
+                                   "'" + std::string(t.text) + "' statement inside unknown node '" +
                                        typeName + "' discarded"});
       if (t.isWord("PROTO"))
         parseProto(tok, scene);
@@ -667,13 +612,13 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
     value.list = true;
     while (!tok.atEnd() && !tok.peek().isPunct(']')) {
       const VrmlToken t = tok.next();
-      value.atoms.push_back({t.text, t.kind == VrmlToken::Kind::String});
+      value.atoms.push_back({std::string(t.text), t.kind == VrmlToken::Kind::String});
     }
     expectPunct(tok, ']', "value list close");
   } else {
     while (isAtom(tok.peek())) {
       const VrmlToken t = tok.next();
-      value.atoms.push_back({t.text, t.kind == VrmlToken::Kind::String});
+      value.atoms.push_back({std::string(t.text), t.kind == VrmlToken::Kind::String});
     }
     if (value.atoms.empty()) {
       note(runtime::ReaderWarning::Kind::Syntax, "unreadable value for field '" + field + "' on unknown node '" +
@@ -896,9 +841,9 @@ bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
   auto append = [&](const VrmlToken &token) {
     if (!wire.empty()) wire += ' ';
     if (layout && token.isString)
-      wire += build::requote(token.text);
+      wire += build::requote(std::string(token.text));
     else
-      wire += token.isString && token.text.empty() ? "\"\"" : token.text;
+      wire += token.isString && token.text.empty() ? std::string_view("\"\"") : token.text;
   };
   if (tok.peek().isPunct('[')) {
     tok.next();
@@ -1089,7 +1034,7 @@ ClassicVrmlReader::parseExternProto(VrmlTokenizer &tok,
   if (tok.peek().isPunct('[')) {
     tok.next();
     while (!tok.atEnd() && !tok.peek().isPunct(']'))
-      decl->url.push_back(tok.next().text);
+      decl->url.emplace_back(tok.next().text);
     expectPunct(tok, ']', "EXTERNPROTO url list close");
   } else {
     decl->url.push_back(expectWord(tok, "EXTERNPROTO url"));
@@ -1129,11 +1074,9 @@ ClassicVrmlReader::parseInterface(
       } else if (field.type == X3DFieldType::SFEnum ||
                  field.type == X3DFieldType::MFEnum) {
         // Enum default is a bare token (no concrete enum type at this level).
-        field.value = std::any(tok.next().text);
+        field.value = std::any(std::string(tok.next().text));
       } else {
-        std::string wire = build::collectFieldValue(tok, field.type);
-        noteValueSyntax(prototype, field.name, field.type, wire);
-        field.value = parseValue(field.type, wire);
+        field.value = readFieldValue(tok, field.type, prototype, field.name);
       }
     }
     out.push_back(std::move(field));
@@ -1169,11 +1112,11 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
     if (tok.peek().kind != VrmlToken::Kind::Identifier &&
         tok.peek().kind != VrmlToken::Kind::Number) {
       note(runtime::ReaderWarning::Kind::Syntax,
-           "unexpected '" + tok.peek().text + "' in the " + typeName + " instance skipped");
+           "unexpected '" + std::string(tok.peek().text) + "' in the " + typeName + " instance skipped");
       tok.next();
       continue;
     }
-    std::string fname = tok.next().text;
+    std::string fname(tok.next().text);
     // `name IS protoField` inside a proto instance/body: capture-and-skip.
     if (tok.peek().isWord("IS")) {
       tok.next();
@@ -1195,9 +1138,12 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
       captureInstanceNodeValue(tok, scene, fv, decl->type, body);
     } else if (decl && decl->type != X3DFieldType::SFEnum &&
                decl->type != X3DFieldType::MFEnum) {
-      std::string wire = build::collectFieldValue(tok, decl->type);
-      noteValueSyntax(inst.name, fname, decl->type, wire);
-      fv.value = parseValue(decl->type, wire);
+      fv.value = readNumericValue(tok, decl->type);
+      if (!fv.value.has_value()) {
+        std::string wire = build::collectFieldValue(tok, decl->type);
+        noteValueSyntax(inst.name, fname, decl->type, wire);
+        fv.value = parseValue(decl->type, wire);
+      }
     } else if (nextIsNodeValue(tok)) {
       // Unknown (or enum) declaration but the value is plainly a node
       // (`DEF`/`USE`/`NULL`/`[`/`Type {`): capture it structurally as a node
@@ -1218,7 +1164,7 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
           tok.next();
         fv.value = std::any(raw);
       } else {
-        fv.value = std::any(tok.next().text);
+        fv.value = std::any(std::string(tok.next().text));
       }
     }
     inst.fieldValues.push_back(std::move(fv));
@@ -1284,11 +1230,10 @@ void ClassicVrmlReader::consumeInterfaceDeclaration(
     } else {
       // Gather the value tokens and box them so the author field carries a
       // real default (parseValue produces the boxed C++ field type).
-      std::string wire = build::collectFieldValue(tok, type);
-      if (captureAuthor) {
-        noteValueSyntax(nodeType, fieldName, type, wire);
-        initialValue = parseValue(type, wire);
-      }
+      if (captureAuthor)
+        initialValue = readFieldValue(tok, type, nodeType, fieldName);
+      else
+        build::collectFieldValue(tok, type);
     }
   }
   if (captureAuthor)
@@ -1354,7 +1299,7 @@ bool ClassicVrmlReader::skipNonNodeListItem(
   if (t.kind == VrmlToken::Kind::Number || t.kind == VrmlToken::Kind::String ||
       t.isPunct('[')) {
     note(runtime::ReaderWarning::Kind::Syntax,
-         "'" + t.text.substr(0, 40) + "' in a node list is not a node; the value is skipped");
+         "'" + std::string(t.text.substr(0, 40)) + "' in a node list is not a node; the value is skipped");
     skipFieldValue(tok);
     return true;
   }
@@ -1586,22 +1531,20 @@ std::runtime_error ClassicVrmlReader::error(const VrmlToken &t,
                             ", column " + std::to_string(t.col));
 }
 
-std::string ClassicVrmlReader::expectWord(VrmlTokenizer &tok,
-                                          const std::string &what) {
+std::string ClassicVrmlReader::expectWord(VrmlTokenizer &tok, std::string_view what) {
   const VrmlToken &t = tok.peek();
   if (t.atEnd())
-    throw error(t, "expected " + what + ", got end of file");
+    throw error(t, "expected " + std::string(what) + ", got end of file");
   if (t.kind == VrmlToken::Kind::Punct)
-    throw error(t, "expected " + what + ", got '" + t.text + "'");
-  return tok.next().text;
+    throw error(t, "expected " + std::string(what) + ", got '" + std::string(t.text) + "'");
+  return std::string(tok.next().text);
 }
 
-void ClassicVrmlReader::expectPunct(VrmlTokenizer &tok, char c,
-                                    const std::string &what) {
+void ClassicVrmlReader::expectPunct(VrmlTokenizer &tok, char c, std::string_view what) {
   const VrmlToken &t = tok.peek();
   if (!t.isPunct(c))
-    throw error(t, std::string("expected '") + c + "' (" + what + "), got " +
-                       (t.atEnd() ? "end of file" : "'" + t.text.substr(0, 40) + "'"));
+    throw error(t, std::string("expected '") + c + "' (" + std::string(what) + "), got " +
+                       (t.atEnd() ? "end of file" : "'" + std::string(t.text.substr(0, 40)) + "'"));
   tok.next();
 }
 
@@ -1615,7 +1558,7 @@ bool ClassicVrmlReader::hasDefaultValueAhead(VrmlTokenizer &tok) {
   return true;
 }
 
-bool ClassicVrmlReader::isAccessTypeWord(const std::string &w) {
+bool ClassicVrmlReader::isAccessTypeWord(std::string_view w) {
   return w == "inputOnly" || w == "outputOnly" || w == "initializeOnly" ||
          w == "inputOutput" || w == "eventIn" || w == "eventOut" ||
          w == "field" || w == "exposedField";

@@ -206,6 +206,7 @@ struct ProxyScriptEngine::Impl {
     double diedAt = 0;
     std::deque<Clock::time_point> restartTimes;
     bool gaveUp = false; ///< the restart allowance is spent and the Scripts were told
+    std::string startFailure; ///< why the last start failed
     std::string inbuf;
     bool running() const { return link != nullptr; }
   };
@@ -379,6 +380,7 @@ struct ProxyScriptEngine::Impl {
 
   bool fail(Host &host, const std::string &why) {
     note(why);
+    host.startFailure = why;
     stop(host, true);
     return false;
   }
@@ -574,6 +576,9 @@ struct ProxyScriptEngine::Impl {
     if (!ensureHost(host, allowRestart, sceneTime)) {
       ++stats.dropped;
       reply.error = host.busy ? "script host busy" : "script host not running";
+      // A Script whose host never starts has no program to report anything.
+      if (method == "script.load" && !host.running() && !host.startFailure.empty())
+        tell(script, "Script", host.startFailure);
       return reply;
     }
     const std::int64_t id = nextId++;

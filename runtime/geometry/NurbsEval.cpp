@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -112,8 +113,41 @@ bool validKnotDomain(const std::vector<double>& knot, int n, int order) {
   return start < end;
 }
 
-// Rational surface point + analytic normal at (u,v). Homogeneous accumulation
-// then quotient rule: dP = (dS.xyz - dS.w * P) / S.w ; normal = dP/du x dP/dv.
+// The point and unit normal of a homogeneous sum and its two derivatives, by
+// the quotient rule: dP = (dS.xyz - dS.w * P) / S.w ; normal = dP/du x dP/dv.
+static SurfaceSample projectSurface(const HomogeneousPoint &s, const HomogeneousPoint &du,
+                                    const HomogeneousPoint &dv) {
+  if (s.w == 0)
+    return {};
+  const double x = s.x / s.w, y = s.y / s.w, z = s.z / s.w;
+  SFVec3f Pt{float(x), float(y), float(z)};
+  // A tangent that cancels to the rounding of the float control points (at a
+  // collapsed row, such as a pole) has no direction, only noise.
+  const auto noise = [&](const HomogeneousPoint &d) {
+    constexpr double kUlp = std::numeric_limits<float>::epsilon();
+    return 2 * kUlp *
+           (std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)}) +
+            std::abs(d.w) * std::max({std::abs(x), std::abs(y), std::abs(z)}));
+  };
+  // The common denominator does not affect the normal direction. Scale both
+  // tangents before the cross product to keep small and large patches alike.
+  const double ux = du.x - du.w * x, uy = du.y - du.w * y, uz = du.z - du.w * z;
+  const double vx = dv.x - dv.w * x, vy = dv.y - dv.w * y, vz = dv.z - dv.w * z;
+  const double us = std::max({std::abs(ux), std::abs(uy), std::abs(uz)});
+  const double vs = std::max({std::abs(vx), std::abs(vy), std::abs(vz)});
+  SFVec3f nrm{};
+  if (us > noise(du) && vs > noise(dv)) {
+    const double nx = (uy / us) * (vz / vs) - (uz / us) * (vy / vs);
+    const double ny = (uz / us) * (vx / vs) - (ux / us) * (vz / vs);
+    const double nz = (ux / us) * (vy / vs) - (uy / us) * (vx / vs);
+    const double length = std::hypot(nx, ny, nz);
+    if (length > 1e-9)
+      nrm = {float(nx / length), float(ny / length), float(nz / length)};
+  }
+  return SurfaceSample{ Pt, nrm, SFVec2f{0,0} };
+}
+
+// Rational surface point + analytic normal at (u,v).
 SurfaceSample evalSurface(const std::vector<SFVec3f>& cp,
                           const std::vector<double>& w,
                           const std::vector<double>& uKnot,
@@ -127,9 +161,6 @@ SurfaceSample evalSurface(const std::vector<SFVec3f>& cp,
   std::vector<double> Nu(uOrder), dNu(uOrder), Nv(vOrder), dNv(vOrder);
   basisFuns(su, u, uOrder, uKnot, Nu.data(), dNu.data());
   basisFuns(sv, v, vOrder, vKnot, Nv.data(), dNv.data());
-  struct HomogeneousPoint {
-    double x = 0, y = 0, z = 0, w = 0;
-  };
   // Accumulate each of S, dS/du and dS/dv in its own pass to keep fewer
   // long-double values live. Each sum visits the control points in the same order.
   const auto sum = [&]<bool euclidean>(const double *uBasis, const double *vBasis) {
@@ -163,34 +194,7 @@ SurfaceSample evalSurface(const std::vector<SFVec3f>& cp,
   const auto [s, du, dv] = mode == NurbsWeightMode::Euclidean
                               ? evaluate.template operator()<true>()
                               : evaluate.template operator()<false>();
-  if (s.w == 0)
-    return {};
-  const double x = s.x / s.w, y = s.y / s.w, z = s.z / s.w;
-  SFVec3f Pt{float(x), float(y), float(z)};
-  // A tangent that cancels to the rounding of the float control points (at a
-  // collapsed row, such as a pole) has no direction, only noise.
-  const auto noise = [&](const HomogeneousPoint &d) {
-    constexpr double kUlp = std::numeric_limits<float>::epsilon();
-    return 2 * kUlp *
-           (std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)}) +
-            std::abs(d.w) * std::max({std::abs(x), std::abs(y), std::abs(z)}));
-  };
-  // The common denominator does not affect the normal direction. Scale both
-  // tangents before the cross product to keep small and large patches alike.
-  const double ux = du.x - du.w * x, uy = du.y - du.w * y, uz = du.z - du.w * z;
-  const double vx = dv.x - dv.w * x, vy = dv.y - dv.w * y, vz = dv.z - dv.w * z;
-  const double us = std::max({std::abs(ux), std::abs(uy), std::abs(uz)});
-  const double vs = std::max({std::abs(vx), std::abs(vy), std::abs(vz)});
-  SFVec3f nrm{};
-  if (us > noise(du) && vs > noise(dv)) {
-    const double nx = (uy / us) * (vz / vs) - (uz / us) * (vy / vs);
-    const double ny = (uz / us) * (vx / vs) - (ux / us) * (vz / vs);
-    const double nz = (ux / us) * (vy / vs) - (uy / us) * (vx / vs);
-    const double length = std::hypot(nx, ny, nz);
-    if (length > 1e-9)
-      nrm = {float(nx / length), float(ny / length), float(nz / length)};
-  }
-  return SurfaceSample{ Pt, nrm, SFVec2f{0,0} };
+  return projectSurface(s, du, dv);
 }
 
 bool hasSurfaceNet(const SurfaceDef &s) {
@@ -255,6 +259,109 @@ SurfaceSample sampleSurface(const SurfaceDef& s, double u, double v) {
                             std::lerp(s.uKnot[s.uOrder - 1], s.uKnot[s.uDim], u),
                             std::lerp(s.vKnot[s.vOrder - 1], s.vKnot[s.vDim], v),
                             s.weightMode);
+  sample.uv = SFVec2f{(float)u, (float)v};
+  return sample;
+}
+
+// The most control points of an isocurve kept at once. A sample blends at most
+// kMaxOrder consecutive ones, which land in different slots.
+static constexpr int kIsocurveSlots = 1024;
+static_assert(kIsocurveSlots >= kMaxOrder);
+
+SurfaceSampler::SurfaceSampler(const SurfaceDef &s, Fixed axis, int cells)
+    : surface_(s), uFixed_(axis == Fixed::U), cells_(std::max(cells, 1)) {
+  const Axis u{s.uDim, s.uOrder, 1, &s.uKnot, s.uKnot[s.uOrder - 1], s.uKnot[s.uDim]};
+  const Axis v{s.vDim, s.vOrder, std::size_t(s.uDim), &s.vKnot, s.vKnot[s.vOrder - 1],
+               s.vKnot[s.vDim]};
+  fixed_ = uFixed_ ? u : v;
+  running_ = uFixed_ ? v : u;
+  bases_.resize(std::size_t(cells_) + 1);
+  baseValues_.resize(bases_.size() * 2 * running_.order);
+  const auto slots = std::bit_ceil(unsigned(std::min(running_.dim, kIsocurveSlots)));
+  for (auto &curve : curves_) {
+    curve.values.resize(2 * std::size_t(fixed_.order));
+    curve.tags.resize(slots);
+    curve.points.resize(slots);
+    curve.derivatives.resize(slots);
+  }
+}
+
+// `values` receives the basis, then its derivative.
+void SurfaceSampler::evaluate(const Axis &axis, double t, Basis &basis, double *values) {
+  if (basis.t == t)
+    return;
+  const double parameter = std::lerp(axis.lo, axis.hi, t);
+  const int span = findSpan(axis.dim, axis.order, parameter, *axis.knot);
+  basisFuns(span, parameter, axis.order, *axis.knot, values, values + axis.order);
+  basis = {t, span - axis.order + 1};
+}
+
+SurfaceSampler::Isocurve &SurfaceSampler::isocurve(double t) {
+  if (curves_[recent_].basis.t != t) {
+    recent_ ^= 1;
+    auto &curve = curves_[recent_];
+    if (curve.basis.t != t) {
+      evaluate(fixed_, t, curve.basis, curve.values.data());
+      std::fill(curve.tags.begin(), curve.tags.end(), -1);
+    }
+  }
+  return curves_[recent_];
+}
+
+std::size_t SurfaceSampler::control(Isocurve &curve, int index) const {
+  const auto slot = std::size_t(index) & (curve.tags.size() - 1);
+  if (curve.tags[slot] == index)
+    return slot;
+  curve.tags[slot] = index;
+  HomogeneousPoint point, derivative;
+  const bool euclidean = surface_.weightMode == NurbsWeightMode::Euclidean;
+  for (int k = 0; k < fixed_.order; ++k) {
+    const auto source = std::size_t(curve.basis.first + k) * fixed_.stride +
+                        std::size_t(index) * running_.stride;
+    const SFVec3f &cp = surface_.cp[source];
+    const double w = surface_.w[source], scale = euclidean ? w : 1.0;
+    const HomogeneousPoint h{scale * cp.x, scale * cp.y, scale * cp.z, w};
+    const double n = curve.values[k], d = curve.values[fixed_.order + k];
+    point.x += n * h.x;
+    point.y += n * h.y;
+    point.z += n * h.z;
+    point.w += n * h.w;
+    derivative.x += d * h.x;
+    derivative.y += d * h.y;
+    derivative.z += d * h.z;
+    derivative.w += d * h.w;
+  }
+  curve.points[slot] = point;
+  curve.derivatives[slot] = derivative;
+  return slot;
+}
+
+SurfaceSample SurfaceSampler::operator()(double u, double v) {
+  const double along = uFixed_ ? v : u;
+  auto &curve = isocurve(uFixed_ ? u : v);
+  const auto cell = static_cast<std::size_t>(std::clamp(along, 0.0, 1.0) * cells_ + 0.5);
+  double *values = baseValues_.data() + cell * 2 * running_.order;
+  evaluate(running_, along, bases_[cell], values);
+  HomogeneousPoint s, across, alongside;
+  for (int k = 0; k < running_.order; ++k) {
+    const auto slot = control(curve, bases_[cell].first + k);
+    const HomogeneousPoint &p = curve.points[slot], &q = curve.derivatives[slot];
+    const double n = values[k], d = values[running_.order + k];
+    s.x += n * p.x;
+    s.y += n * p.y;
+    s.z += n * p.z;
+    s.w += n * p.w;
+    across.x += n * q.x;
+    across.y += n * q.y;
+    across.z += n * q.z;
+    across.w += n * q.w;
+    alongside.x += d * p.x;
+    alongside.y += d * p.y;
+    alongside.z += d * p.z;
+    alongside.w += d * p.w;
+  }
+  auto sample = uFixed_ ? projectSurface(s, across, alongside)
+                        : projectSurface(s, alongside, across);
   sample.uv = SFVec2f{(float)u, (float)v};
   return sample;
 }
@@ -359,10 +466,10 @@ std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,
   if (rows > samples.max_size() / cols)
     return {};
   samples.reserve(rows * cols);
+  detail::SurfaceSampler sample(s, detail::SurfaceSampler::Fixed::V, uSeg);
   for (std::size_t j = 0; j < rows; ++j)
     for (std::size_t i = 0; i < cols; ++i)
-      samples.push_back(
-          detail::sampleSurface(s, double(i) / uSeg, double(j) / vSeg));
+      samples.push_back(sample(double(i) / uSeg, double(j) / vSeg));
   return samples;
 }
 
