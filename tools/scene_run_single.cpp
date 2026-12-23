@@ -27,6 +27,7 @@
 #include <any>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -91,7 +92,9 @@ double readNumber(std::istream &words, int line, const std::string &verb) {
 
 Scenario readScenario(const std::string &path) {
   std::ifstream in(path);
-  if (!in) throw ScenarioError("error: cannot read scenario: " + path);
+  // libc++ opens a directory and reads it as an empty file.
+  if (std::error_code ec; !in || std::filesystem::is_directory(path, ec))
+    throw ScenarioError("error: cannot read scenario: " + path);
   Scenario sc;
   std::string text;
   for (int line = 1; std::getline(in, text); ++line) {
