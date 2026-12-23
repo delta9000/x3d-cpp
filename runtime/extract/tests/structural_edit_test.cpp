@@ -136,8 +136,8 @@ struct World {
     static const char *const lods[] = {
         "<Transform translation='%0 0 0'><GeoLOD geoSystem='\"GC\"' range='6' rootUrl='\"plain.x3d\"' child1Url='\"peers.x3d\"' child2Url='\"nested.x3d\"'/></Transform>",
         "<Group><GeoLOD geoSystem='\"GC\"' center='%0 0 0' range='6' rootUrl='\"peers.x3d\"' child1Url='\"tiles.x3d\"' child4Url='\"lit.x3d\"'/></Group>",
-        "<Group><GeoLOD geoSystem='\"GC\"' center='%0 0 0' range='6' child1Url='\"twice.x3d\"' child2Url='\"geometry.x3d\"'>"
-        "<Group containerField='rootNode'><Shape><Cone/></Shape></Group></GeoLOD></Group>",
+        ("<Group><GeoLOD geoSystem='\"GC\"' center='%0 0 0' range='6' child1Url='\"twice.x3d\"' child2Url='\"geometry.x3d\"'>"
+         "<Group containerField='rootNode'><Shape><Cone/></Shape></Group></GeoLOD></Group>"),
         "<Group><GeoLOD geoSystem='\"GC\"' range='6' rootUrl='\"tiles.x3d\"' child1Url='\"shared.x3d\"' child2Url='\"environment.x3d\"'/></Group>"};
     std::string text = eye && below(3) == 0 ? lods[below(std::size(lods))] : kinds[below(std::size(kinds))];
     for (auto at = text.find("%0"); at != std::string::npos; at = text.find("%0")) text.replace(at, 2, offset);
