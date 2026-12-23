@@ -3029,6 +3029,8 @@ fn skinned_poses() -> Result<()> {
         let eyes = super::walls(room, head, &[SIDE; 12])?;
         super::set_views(&session, &eyes)?;
         let mut scene = session.tick(&g, 0., false)?;
+        // A looping clock of a 4.1 file starts at the session's first tick.
+        reference.tick(&g, 0., false)?;
         let mut images = Captures::new();
         let mut targets = [super::Target {
             size: [SIDE; 2],
