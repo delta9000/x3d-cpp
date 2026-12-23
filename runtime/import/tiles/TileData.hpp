@@ -36,6 +36,9 @@ template<std::size_t N> std::array<double,N> numbers(const Value &v) {
 Matrix product(const Matrix &a, const Matrix &b);
 Matrix translation(const SFVec3d &t);
 SFVec3d point(const Matrix &m, const SFVec3d &v);
+inline SFVec3d cross(const SFVec3d &a, const SFVec3d &b) {
+  return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x};
+}
 inline constexpr Matrix yToZ{1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1};
 
 struct Box {
