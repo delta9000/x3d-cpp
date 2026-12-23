@@ -10,6 +10,7 @@
 #include "LODSelection.hpp"
 #include "MeshBoxes.hpp"
 #include "MeshCache.hpp"
+#include "PlacementOrder.hpp"
 #include "PlacementTraversal.hpp"
 #include "PlacementVisibility.hpp"
 #include "PublishedViewState.hpp"
@@ -135,6 +136,8 @@ struct SceneExtractor::Impl {
   FogDesc currentFog(const X3DNode *layer) const;
 
   void updateLiveGeometry(const RenderDelta &delta);
+  // The nodes a full walk enters below `parent` in its order, or the roots.
+  void walkedChildren(const X3DNode *parent, std::vector<const X3DNode *> &out) const;
 
   // The scene's LayerSet (§35.4.2: a root node), or null.
   const X3DNode *rootLayerSet() const;
@@ -559,7 +562,8 @@ struct SceneExtractor::Impl {
   std::vector<RenderItemId> freeIds_; // detached Inline paths only
   bool setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh);
   std::unordered_set<RenderItemId> liveIds_;
-  // Items whose material or shader samples a generated cube map, in id order.
+  PlacementOrder order_; // liveIds_ in scene order
+  // Items whose material or shader samples a generated cube map.
   // An item that leaves the selection stays, so readers check liveIds_.
   std::set<RenderItemId> cubeUsers_;
   using PathIndex = std::unordered_multimap<std::size_t, RenderItemId>;

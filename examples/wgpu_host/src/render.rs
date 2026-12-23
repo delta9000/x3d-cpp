@@ -298,7 +298,7 @@ impl View<'_> {
             stats.groups += cpu() - begin - (stats.visible - previous);
             stats.prepared += draws.len();
         }
-        let z = |it: &Item, p| point(view, point(it.model, p)).z;
+        let z = |it: &Item, p| eye_depth(view, it.model, p);
         let sort_key = |d: &Draw| {
             if d.blend {
                 z(
@@ -503,6 +503,14 @@ impl Scene {
         Ok(())
     }
 
+    // The items to draw, in scene order. It decides coplanar surfaces and
+    // blended surfaces at one distance.
+    fn drawn(&self, keep: impl Fn(&Item) -> bool) -> Vec<&Item> {
+        let mut items: Vec<_> = self.items.iter().filter(|it| keep(it)).collect();
+        items.sort_by_key(|it| it.rank);
+        items
+    }
+
     // One layer as the surface shows it. The host camera replaces the
     // viewpoint of the active layer. None for an empty viewport.
     fn layer_view<'a>(
@@ -518,11 +526,8 @@ impl Scene {
             return Ok(None);
         }
         let mut camera = Camera::from(layer.camera);
-        let items = self
-            .items
-            .iter()
-            .filter(|it| it.info.render_target == 0 && it.info.layer == layer.data.ordinal)
-            .collect::<Vec<_>>();
+        let items =
+            self.drawn(|it| it.info.render_target == 0 && it.info.layer == layer.data.ordinal);
         if let Some((view, projection)) = host.filter(|_| layer.data.active != 0) {
             camera.view = view;
             camera.host_projection = Some(projection);
@@ -569,11 +574,7 @@ impl Scene {
         for t in self.rendered.iter().filter(|t| wants(t.target)) {
             let [width, height] = t.size;
             let mut camera = Camera::from(t.layer.camera);
-            let items = self
-                .items
-                .iter()
-                .filter(|it| it.info.render_target == t.target)
-                .collect::<Vec<_>>();
+            let items = self.drawn(|it| it.info.render_target == t.target);
             self.fit_depth(g, &mut camera, &items, t.channels == 0)?;
             let view = View {
                 scene: self,

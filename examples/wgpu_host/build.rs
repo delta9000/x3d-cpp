@@ -417,11 +417,13 @@ fn surface(code: &str) -> String {
             return vec4f((snapped / grid - 1.) * c.w, c.zw);
         }",
     );
-    // On Mesa 26.0.8 a partial discard in the clip loop before derivatives
-    // faults inside llvmpipe. Run the same test after evaluating the colour.
+    // llvmpipe faults on a partial discard before derivatives (Mesa 25.2 and
+    // 26.0). Run the clip plane and glyph coverage tests after evaluating the
+    // colour.
     let start = snapped.find("for (var k = 0u; k < I.clipCount;").unwrap();
-    let end = snapped.find("if (I.glyph != 0u && glyphCoverage").unwrap();
+    let end = snapped.find("if (shadowPass && I.alphaMode != 2u)").unwrap();
     let test = &snapped[start..end];
+    assert!(test.contains("I.glyph != 0u && glyphCoverage"));
     let signature = "fn shade(v : VOut, front : bool, sprite : bool) -> vec4f {";
     replace_once(
         &replace_once(&snapped, test, ""),

@@ -44,7 +44,7 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE] [--splat-lod PX COUNT]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
 | `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
-| `webgpu/scenes/` | Comparison scenes for shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
+| `webgpu/scenes/` | Comparison scenes for textured Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
 
 ## View
 
@@ -105,6 +105,8 @@ holds each instance's slot.
 | Every item, on a device with fewer than 6 storage buffers per fragment stage, none in the vertex stage, or a `maxStorageBufferBindingSize` below the item buffer | No room for the item array. The buffer holds 512 bytes per item and grows by doubling |
 
 An equal depth keeps the first writer, so drawing order decides coplanar faces.
+The view keeps its items in `x3d_session_item_order`, so an edited scene draws
+like a fresh load of it.
 A batch takes an item ahead of earlier ones only when it cannot tie with them:
 their world boxes must be apart after growing each by 1/8 pixel at its eye
 distance plus a rounding allowance. Items that touch, lines, points, particles

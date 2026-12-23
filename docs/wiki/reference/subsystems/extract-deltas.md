@@ -245,6 +245,15 @@ nor the bucket order determines a slot. IDs remain local to the baseline.
 Apply removals before additions and discard old slots on a fresh snapshot.
 A different edit or selection history can allocate different slots.
 
+IDs follow the traversal only until a delta adds a placement: a Switch that
+shows its child late gives it the next free slot. `placementOrder()` returns the
+live IDs in the order a fresh snapshot would list them, after every
+`fullSnapshot()` and `delta()`. A renderer that draws in this order gets the
+picture of a fresh load, because drawing order decides which of two coplanar
+surfaces shows and how blended surfaces at one distance stack. The extractor
+sorts only the added placements and merges them, and a delta that adds and
+removes nothing does no work.
+
 The `x3d_placement_ids` CTest compares the ID lists and their placements
 across two processes, including a simultaneous LOD change and return.
 

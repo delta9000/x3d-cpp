@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 5u
+#define X3D_C_API_MINOR 6u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -619,6 +619,14 @@ typedef struct x3d_mesh_data {
 /* The count is for live placements in the last extracted feed. Get IDs from
  * the snapshot or by applying deltas. IDs can have gaps and can be reused. */
 X3D_C_API x3d_status x3d_session_item_count(const x3d_session *session, size_t *out);
+/* The live ids in the order a fresh snapshot lists their placements. Ids follow
+ * it after a snapshot, but not once a delta has added placements. Draw in this
+ * order: it decides which of two coplanar surfaces shows and how blended
+ * surfaces at one distance stack. Read it again after a delta with `added` or
+ * `replacement`; one that only removes keeps the order of the rest. Sized as
+ * x3d_session_item_lights. Minor 6. */
+X3D_C_API x3d_status x3d_session_item_order(const x3d_session *session, uint32_t *ids,
+                                            size_t capacity, size_t *count);
 X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint32_t id,
                                                float world[16]); /* Column-major. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
@@ -1279,9 +1287,9 @@ X3D_C_API x3d_status x3d_generated_cube_maps_count(const x3d_generated_cube_maps
 X3D_C_API x3d_status x3d_generated_cube_maps_at(const x3d_generated_cube_maps *maps,
                                                 size_t index,
                                                 x3d_generated_cube_map_data *out, size_t out_size);
-/* The live item ids sampling cube `index`, ascending; the first one's local
- * origin is `origin` unless an EnvironmentLight draws the cube. Sized as
- * x3d_session_item_lights. */
+/* The live item ids sampling cube `index`, in x3d_session_item_order; the
+ * first one's local origin is `origin` unless an EnvironmentLight draws the
+ * cube. Sized as x3d_session_item_lights. */
 X3D_C_API x3d_status x3d_generated_cube_maps_users(const x3d_generated_cube_maps *maps,
                                                   size_t index, uint32_t *ids,
                                                   size_t capacity, size_t *count);

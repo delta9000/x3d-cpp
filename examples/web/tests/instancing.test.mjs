@@ -105,8 +105,23 @@ test('moving, recolouring, removing and adding one instance reaches the draw', (
     assert.deepEqual(s.render().flatMap(d => d.x), [-5, 0, 4]);
     s.browser.node('S').set('whichChoice', 0);
     s.tick(4);
-    assert.deepEqual(s.render().flatMap(d => d.x).sort((a, b) => a - b), [-8, -5, 0, 4]);
+    assert.deepEqual(s.render().flatMap(d => d.x), [-8, -5, 0, 4], 'the shape returns to its place in the scene');
   }));
+
+test('surfaces that enter the scene draw where a fresh load draws them', async () => {
+  const clear = { material: "diffuseColor='1 0 0' transparency='0.5'" };
+  const world = choice => scene(shape(-20) + `<Switch DEF='S' whichChoice='${choice}'>` +
+    `<Group>${shape(-12, { geometry: '<Sphere/>' })}${shape(-8, clear)}</Group></Switch>` + shape(-4, clear) + shape(0, { geometry: '<Cone/>' }));
+  let loaded;
+  await using(world(0), s => { loaded = s.render().flatMap(d => d.x); });
+  assert.deepEqual(loaded, [-20, -12, 0, -8, -4], 'blended surfaces at one depth keep the scene order');
+  await using(world(-1), s => {
+    s.render();
+    s.browser.node('S').set('whichChoice', 0);
+    s.tick(1);
+    assert.deepEqual(s.render().flatMap(d => d.x), loaded);
+  });
+});
 
 test('a mirrored instance keeps its front faces', () => using(scene(shape(-4) + shape(0) + shape(4, { scale: '-1 1 1' })), s => {
   const windings = [], pipeline = s.view._pipeline;

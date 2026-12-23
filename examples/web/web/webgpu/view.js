@@ -412,6 +412,12 @@ export class X3DWebGPUView {
         lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.render_target, viewport: info.viewport, clip: info.clip,
         ...this._clipPlanes(info) });
     }
+    // Coplanar surfaces and blended surfaces at one distance follow the order of this.items.
+    if (d.added.length && !full) {
+      const items = this.items;
+      this.items = new Map();
+      for (const id of br.itemOrder()) if (items.has(id)) this.items.set(id, items.get(id));
+    }
     if (full || d.removed.length || touched.size) this.itemsChanged = true;
     if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
     // A morph can publish a new geometry version every tick.
