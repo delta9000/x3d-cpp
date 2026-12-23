@@ -8,6 +8,7 @@
 #include "InlineExpand.hpp" // inline_detail::isInlineLike
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/DISEntityTypeMapping.hpp"
+#include "x3d/nodes/GeoLOD.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -333,6 +334,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       for (const auto &[node, base] : doc.scene.nodeBaseUrls)
         if (auto owned = node.lock(); owned &&
             (runtime::inline_detail::isInlineLike(owned.get()) ||
+             dynamic_cast<nodes::GeoLOD *>(owned.get()) ||
              dynamic_cast<nodes::DISEntityTypeMapping *>(owned.get())))
           doc.scene.deferredInlineResolvers.try_emplace(node, deferred);
       if (auto selected = select(std::move(doc), fragment)) {

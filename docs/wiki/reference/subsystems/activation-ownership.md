@@ -106,12 +106,11 @@ the tick has returned. See [Anchor activation](../runtime-session.md#anchor-acti
 - Never replace a Scene's owner while it is active.
 - Inline adoption shares author-field entries for its imported nodes,
   preserving one value identity without sharing the entire store.
-- Detachment drops only the parent view: a retained child Scene or cached
-  GeoLOD tile keeps its author data.
-- Redisplaying a cached tile imports those entries again before system
-  attachment.
-- Authored GeoLOD rootNode fields use a per-LOD retained entry view while
-  inactive, then return to the active Scene on redisplay.
+- Detachment drops only the parent view: a retained child Scene keeps its
+  author data.
+- A GeoLOD tile's entries are imported when it is displayed and dropped when it
+  is released. Authored `rootNode` content stays attached while tiles are
+  displayed, so its entries stay in the active Scene.
 - Conflicting live entries for one imported node are rejected.
 - Copied FieldInfo thunks are inert after their tracked node expires, even
   before any store lookup sweeps the entry; they also reject calls on a

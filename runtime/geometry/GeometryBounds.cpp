@@ -467,12 +467,12 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     const auto heights = getField<std::vector<double>>(*geom, "height", {});
     const float scale = getField<float>(*geom, "yScale", 1.0f);
     if (xd <= 0 || zd <= 0 || heights.size() < static_cast<std::size_t>(xd) * zd) return r;
+    const geo::GridLattice lattice(*geom, projection);
     for (int j = 0; j < zd; ++j)
       for (int i = 0; i < xd; ++i) {
         SFVec3f p;
         const double h = heights[static_cast<std::size_t>(j) * xd + i] * scale;
-        if (geo::toWorld(*geom, geo::gridCoordinate(*geom, i, j, h), p, projection))
-          r.expand(p);
+        if (lattice.toWorld(i, j, h, p)) r.expand(p);
       }
     return r;
   }

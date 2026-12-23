@@ -2,6 +2,7 @@
 // the render feed that the edits kept up to date must equal fresh builds.
 #include "BoundsSystem.hpp"
 #include "EnvironmentLight.hpp"
+#include "GeoNodes.hpp"
 #include "LightSystem.hpp"
 #include "PickSystem.hpp"
 #include "RuntimeSession.hpp"
@@ -43,6 +44,7 @@ struct World {
   std::vector<Node> groups; // every group made so far, in the scene or not
   std::vector<Node> loose;  // nodes with no parent now
   std::vector<Node> sites;  // Inlines
+  std::vector<Node> terrain; // GeoLODs
   std::vector<Node> fields; // nodes whose own fields edit() writes
   std::mt19937 random;
   double time = 0;
@@ -53,6 +55,8 @@ struct World {
   std::size_t projectors = 0;
   bool scoped = false; // the last delta kept its baseline
   int scopedEnvironments = 0, scopedProjectors = 0;
+  Node eye;                 // the viewer that edit() moves in a scene with GeoLODs
+  std::shared_ptr<std::set<std::string>> pending = std::make_shared<std::set<std::string>>(); // still loading
 
   explicit World(unsigned seed, const std::string &extra) : random(seed) {
     std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
@@ -61,13 +65,18 @@ struct World {
                " 0 0'><Shape><Box/></Shape><Group><Transform translation='0 2 0'><Shape><Sphere/></Shape>"
                "</Transform></Group></Transform>";
     SessionOptions options;
-    options.inlineResolver = [](const MFString &urls, const std::string &) -> std::shared_ptr<Scene> {
+    options.inlineResolver = [waiting = pending](const MFString &urls, const std::string &) -> std::shared_ptr<Scene> {
+      if (waiting->contains(urls.at(0))) throw InlinePendingError(urls.at(0));
       static const std::map<std::string, std::string> files{
           {"plain.x3d", "<Transform translation='0 5 0'><Shape><Box/></Shape></Transform>"},
           {"shared.x3d", "<Group><Shape DEF='S'><Sphere/></Shape><Transform translation='0 6 0'><Shape USE='S'/></Transform></Group>"},
           {"lit.x3d", "<Group><DirectionalLight/><Shape><Box/></Shape></Group><PointLight/>"},
           {"environment.x3d", "<Group><EnvironmentLight/><Transform translation='0 2 0'><TextureProjector/></Transform></Group>"},
           {"twice.x3d", "<Group DEF='G'><Group><PointLight/></Group></Group><Transform translation='5 0 0'><Group USE='G'/></Transform>"},
+          {"peers.x3d", "<ProtoDeclare name='P'><ProtoBody><Group><Shape><Box/></Shape></Group><Group DEF='Peer'><PointLight/></Group>"
+                        "</ProtoBody></ProtoDeclare><Transform translation='0 3 0'><ProtoInstance name='P'/></Transform>"},
+          {"geometry.x3d", "<Shape><InlineGeometry url='\"plain.x3d\"'/></Shape>"},
+          {"tiles.x3d", "<Group><GeoLOD geoSystem='\"GC\"' range='3' rootUrl='\"plain.x3d\"' child1Url='\"peers.x3d\"' child3Url='\"nested.x3d\"'/></Group>"},
           {"nested.x3d", "<Transform translation='1 0 0'><Inline url='\"plain.x3d\"'/><Shape><Cone/></Shape></Transform>"}};
       const auto document = "<X3D profile='Full' version='4.0'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
       return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(document).scene));
@@ -77,6 +86,7 @@ struct World {
       if (auto site = session->scene().resolve("I" + std::to_string(i))) sites.push_back(site);
     if (auto holder = session->scene().resolve("H")) groups.push_back(holder);
     for (int i = 0; i < 4; ++i) groups.push_back(session->scene().resolve("G" + std::to_string(i)));
+    eye = session->scene().resolve("Eye");
     session->tick(time);
     apply(session->fullSnapshot());
   }
@@ -94,6 +104,7 @@ struct World {
     const auto type = node->nodeTypeName();
     if (type == "Switch" || type == "HAnimJoint" || type == "Coordinate") fields.push_back(node);
     if (type == "HAnimSegment") groups.push_back(node);
+    if (type == "GeoLOD") terrain.push_back(node);
     forEachChildNode(*node, [&](const FieldInfo &, const Node &child) {
       if (child) collect(child);
     });
@@ -122,7 +133,13 @@ struct World {
         "<HAnimSegment/></HAnimJoint><Coordinate DEF='C' containerField='skinCoord' point='0 0 0 1 0 0 0 1 %0'/>"
         "<Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='C'/></IndexedFaceSet></Shape></HAnimHumanoid></Group>",
         "<HAnimJoint translation='0 0 %0' name='n' skinCoordIndex='1' skinCoordWeight='2'/>"};
-    std::string text = kinds[below(std::size(kinds))];
+    static const char *const lods[] = {
+        "<Transform translation='%0 0 0'><GeoLOD geoSystem='\"GC\"' range='6' rootUrl='\"plain.x3d\"' child1Url='\"peers.x3d\"' child2Url='\"nested.x3d\"'/></Transform>",
+        "<Group><GeoLOD geoSystem='\"GC\"' center='%0 0 0' range='6' rootUrl='\"peers.x3d\"' child1Url='\"tiles.x3d\"' child4Url='\"lit.x3d\"'/></Group>",
+        "<Group><GeoLOD geoSystem='\"GC\"' center='%0 0 0' range='6' child1Url='\"twice.x3d\"' child2Url='\"geometry.x3d\"'>"
+        "<Group containerField='rootNode'><Shape><Cone/></Shape></Group></GeoLOD></Group>",
+        "<Group><GeoLOD geoSystem='\"GC\"' range='6' rootUrl='\"tiles.x3d\"' child1Url='\"shared.x3d\"' child2Url='\"environment.x3d\"'/></Group>"};
+    std::string text = eye && below(3) == 0 ? lods[below(std::size(lods))] : kinds[below(std::size(kinds))];
     for (auto at = text.find("%0"); at != std::string::npos; at = text.find("%0")) text.replace(at, 2, offset);
     const auto node = session->createNodes(text)[0];
     collect(node);
@@ -136,6 +153,26 @@ struct World {
       static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "environment.x3d"};
       if (below(3) == 0) send(site, "url", MFString{urls[below(6)]});
       else send(site, "load", bool(below(2)));
+      return;
+    }
+    if (eye && below(3) == 0) {
+      static const char *const files[] = {"plain.x3d", "peers.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "tiles.x3d"};
+      switch (below(3)) {
+      case 0:
+        send(eye, "position", SFVec3f{float(below(20)), 0, 2});
+        break;
+      case 1:
+        if (const auto *file = files[below(6)]; !pending->erase(file)) pending->insert(file);
+        break;
+      default: // an edit of a loaded tile
+        if (terrain.empty()) break;
+        if (const auto tiles = children(terrain[below(terrain.size())]); !tiles.empty()) {
+          const auto &tile = tiles[below(tiles.size())];
+          const auto kids = children(tile);
+          if (kids.empty() || below(2)) send(tile, "addChildren", MFNode{make()});
+          else send(tile, "removeChildren", MFNode{kids[below(kids.size())]});
+        }
+      }
       return;
     }
     if (!fields.empty() && below(4) == 0) {
@@ -215,6 +252,7 @@ struct World {
       if (item.localFog >= 0) fog = fogs.at(item.localFog);
       std::vector<SFVec3f> skin;
       if (item.geometry.node->nodeTypeName() == "IndexedFaceSet") skin = extractor.deformedMesh(id).positions;
+      else if (item.geometry.node->nodeTypeName() != "Text") skin = item.mesh->positions;
       feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size(), reached,
                          fog, item.clipPlanes.size, skin};
     }
@@ -386,6 +424,104 @@ TEST_CASE("random edits from the callbacks of a system keep the scene whole") {
       CHECK(meddler->nodes() == std::set<const X3DNode *>(ctx.sceneNodes().begin(), ctx.sceneNodes().end()));
     }
     meddler->edits = 0;
+  }
+}
+
+TEST_CASE("GeoLOD tiles that load, swap and leave keep the scene whole") {
+  const std::string scene = "<Viewpoint DEF='Eye' position='30 0 2'/><Inline DEF='I0' url='\"tiles.x3d\"'/>";
+  for (unsigned seed = 1; seed <= 80; ++seed) {
+    CAPTURE(seed);
+    World world(seed, scene);
+    auto &ctx = world.session->context();
+    const auto meddler = std::make_shared<Meddler>();
+    meddler->world = &world;
+    ctx.addSystem(meddler);
+    for (const auto *node : ctx.sceneNodes()) meddler->attached[node] = 1;
+    const unsigned where = seed % 8;
+    meddler->inAttach = where & 1;
+    meddler->inBefore = where & 2;
+    meddler->inDetach = where & 4;
+    for (int step = 1; step <= 15; ++step) {
+      CAPTURE(step);
+      meddler->edits = 4;
+      for (std::size_t i = 0, n = 1 + world.below(3); i < n; ++i) world.edit();
+      if (world.below(4) == 0) world.loose.clear();
+      world.session->tick(world.time += 1);
+      world.apply(world.session->delta());
+      world.check();
+      // An InlineGeometry stays attached while its geometry stands in its place.
+      auto attached = meddler->nodes();
+      std::erase_if(attached, [&](const X3DNode *node) {
+        return node->nodeTypeName() == "InlineGeometry" && !ctx.sceneNodes().contains(node);
+      });
+      CHECK(attached == std::set<const X3DNode *>(ctx.sceneNodes().begin(), ctx.sceneNodes().end()));
+    }
+    meddler->edits = 0;
+  }
+}
+
+TEST_CASE("GeoOrigin and geographic writes give the feed of a fresh build") {
+  const std::string origin = "<GeoOrigin DEF='O' geoSystem='\"GC\"' geoCoords='6378137 0 0' containerField='geoOrigin'/>";
+  const std::string use = "<GeoOrigin USE='O' containerField='geoOrigin'/>";
+  const std::string scene =
+      "<GeoViewpoint DEF='V' geoSystem='\"GC\"' position='6378167 0 0' orientation='0 1 0 1'>" + origin + "</GeoViewpoint>"
+      "<GeoOrigin DEF='P' geoSystem='\"GD\"' geoCoords='0 0 10' rotateYUp='true'/>"
+      "<Transform DEF='T'><GeoLocation DEF='L' geoCoords='0.0001 0 5'>" + use + "<Shape><Box/></Shape><PointLight/>"
+      "<Transform translation='0 3 0'><Shape><Sphere/></Shape></Transform></GeoLocation></Transform>"
+      "<GeoTransform DEF='F' geoCenter='0 0.0001 2' rotation='0 1 0 .5' scale='2 1 1'>" + use + "<Shape><Cone/></Shape>"
+      "<LocalFog/><ClipPlane/></GeoTransform>"
+      "<GeoLocation DEF='R' geoCoords='0.0002 0 5'><GeoOrigin USE='P' containerField='geoOrigin'/><Shape><Box/></Shape></GeoLocation>"
+      "<Shape><IndexedFaceSet coordIndex='0 1 2 -1'><GeoCoordinate DEF='C' geoSystem='\"GC\"' point='6378137 0 0 6378137 1 0 6378137 0 1'>" +
+      use + "</GeoCoordinate></IndexedFaceSet></Shape><Shape><PointSet><GeoCoordinate USE='C'/></PointSet></Shape>"
+      "<Shape><GeoElevationGrid xDimension='3' zDimension='3' xSpacing='.0001' zSpacing='.0001' height='0 1 0 1 0 1 0 1 0'>" + use +
+      "</GeoElevationGrid></Shape>"
+      "<EspduTransform DEF='E' geoCoords='0 0.0003 4'>" + use + "<Shape><Box/></Shape></EspduTransform>"
+      "<LOD range='20' center='0 0 0'><GeoLocation geoCoords='0 0 1'>" + use + "<Shape><Box/></Shape></GeoLocation><Shape><Sphere/></Shape></LOD>"
+      "<Switch DEF='W' whichChoice='0'><GeoLocation geoCoords='0 0 3'>" + use + "<Shape><Cylinder/></Shape><SpotLight/></GeoLocation></Switch>"
+      "<GeoLOD geoSystem='\"GC\"' center='6378137 0 0' range='25'>" + use + "<Group containerField='rootNode'><Shape><Box/></Shape></Group></GeoLOD>"
+      "<GeoLOD geoSystem='\"GC\"' center='6378137 0 0' range='25' rootUrl='\"plain.x3d\"' child1Url='\"shared.x3d\"'>" + use + "</GeoLOD>";
+  for (unsigned seed = 1; seed <= 40; ++seed) {
+    CAPTURE(seed);
+    World world(seed, scene);
+    REQUIRE(world.live.size() > 15);
+    auto &ctx = world.session->context();
+    const auto named = [&](const char *name) { return world.session->scene().resolve(name); };
+    const auto small = [&] { return double(world.below(9)) * 1e-4; };
+    for (int step = 1; step <= 15; ++step) {
+      CAPTURE(step);
+      for (std::size_t i = 0, n = 1 + world.below(3); i < n; ++i)
+        switch (world.below(11)) {
+        case 0:
+        case 1: world.send(named("O"), "geoCoords", SFVec3d{6378137 + double(world.below(40)), double(world.below(9)), 0}); break;
+        case 2: world.send(named("P"), "geoCoords", SFVec3d{small(), small(), double(world.below(9))}); break;
+        case 3: world.send(named("L"), "geoCoords", SFVec3d{small(), small(), double(world.below(9))}); break;
+        case 4: world.send(named("F"), "geoCenter", SFVec3d{small(), small(), double(world.below(9))}); break;
+        case 5: world.send(named("F"), "translation", SFVec3f{float(world.below(9)), 0, 0}); break;
+        case 6: world.send(named("E"), "geoCoords", SFVec3d{small(), small(), double(world.below(9))}); break;
+        case 7: world.send(named("C"), "point", MFVec3d{{6378137, double(world.below(9)), 0}, {6378137, 1, 9}, {6378138, 9, 1}}); break;
+        case 8: world.send(named("T"), "translation", SFVec3f{0, float(world.below(9)), 0}); break;
+        case 9: world.send(named("W"), "whichChoice", SFInt32(int(world.below(2)) - 1)); break;
+        default: world.send(named("V"), "position", SFVec3d{6378137 + double(world.below(60)), 0, 0}); break;
+        }
+      world.session->tick(world.time += 1);
+      world.apply(world.session->delta());
+      world.check();
+      // The viewer stands at its geographic position from the origin of now.
+      SFVec3f eye;
+      const auto view = named("V");
+      REQUIRE(geo::toWorld(*view, geo::fieldOf<SFVec3d>(*view, "position", {}), eye, ctx.geoProjection()));
+      const auto got = ctx.cameraWorldPosition();
+      CHECK(got.x == doctest::Approx(eye.x));
+      CHECK(got.y == doctest::Approx(eye.y));
+      CHECK(got.z == doctest::Approx(eye.z));
+      for (const auto *node : ctx.sceneNodes())
+        if (TransformSystem::isTransform(node)) {
+          CAPTURE(node->nodeTypeName());
+          TransformSystem fresh;
+          fresh.buildIndex(world.session->scene());
+          CHECK(ctx.worldTransform(node).m == fresh.worldTransform(node).m);
+        }
+    }
   }
 }
 
