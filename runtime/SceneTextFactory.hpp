@@ -6,6 +6,9 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -21,12 +24,23 @@ public:
   SceneTextFactory(std::nullptr_t) {}
 
   using Roots = x3d::core::MFNode;
+  /// The nodes of a text and its DEF names.
+  struct Content {
+    Roots roots;
+    std::map<std::string, std::shared_ptr<x3d::nodes::X3DNode>> names;
+  };
+  /// Valid text that holds no nodes. A Script gets a scene with no root nodes.
+  struct NoNodes : std::runtime_error {
+    using std::runtime_error::runtime_error;
+  };
   using Simple = std::function<Roots(const std::string &, const Budget &)>;
   using Contextual = std::function<Roots(const std::string &, const Budget &, ModelCapabilities)>;
+  using Named = std::function<Content(const std::string &, const Budget &, ModelCapabilities)>;
 
   // Keep a parser callable through the original two-argument API. When it is
   // installed in a Script, the same callable also accepts the containing scope.
-  static Simple withContext(Contextual factory) { return BoundParser{std::move(factory)}; }
+  static Simple withContext(Contextual factory) { return BoundParser{unnamed(std::move(factory))}; }
+  static Simple withNames(Named factory) { return BoundParser{std::move(factory)}; }
 
   // Existing host factories can still supply roots directly. They own the
   // policy for the content they create.
@@ -35,13 +49,14 @@ public:
               (std::is_constructible_v<Contextual, F> || std::is_constructible_v<Simple, F>))
   SceneTextFactory(F &&factory) {
     if constexpr (std::is_constructible_v<Contextual, F>) {
-      factory_ = std::forward<F>(factory);
+      if (Contextual contextual(std::forward<F>(factory)); contextual)
+        factory_ = unnamed(std::move(contextual));
     } else if (Simple simple(std::forward<F>(factory)); simple) {
       if (auto *parser = simple.target<BoundParser>()) {
         factory_ = std::move(parser->parse);
       } else {
         factory_ = [simple = std::move(simple)](const auto &text, const auto &budget, ModelCapabilities) {
-          return simple(text, budget);
+          return Content{simple(text, budget), {}};
         };
       }
     }
@@ -51,18 +66,29 @@ public:
 
   Roots operator()(const std::string &text, const Budget &budget,
                    ModelCapabilities containing = {}) const {
+    return content(text, budget, containing).roots;
+  }
+  Content content(const std::string &text, const Budget &budget,
+                  ModelCapabilities containing = {}) const {
     return factory_(text, budget, containing);
   }
 
 private:
+  static Named unnamed(Contextual factory) {
+    return [factory = std::move(factory)](const std::string &text, const Budget &budget,
+                                          ModelCapabilities containing) {
+      return Content{factory(text, budget, containing), {}};
+    };
+  }
+
   struct BoundParser {
-    Contextual parse;
+    Named parse;
     Roots operator()(const std::string &text, const Budget &budget) const {
-      return parse(text, budget, {});
+      return parse(text, budget, {}).roots;
     }
   };
 
-  Contextual factory_;
+  Named factory_;
 };
 
 } // namespace x3d::runtime

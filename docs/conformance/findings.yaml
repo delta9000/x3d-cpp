@@ -4811,8 +4811,8 @@
     ERRATA and FIELD_ADDITIONS in src/x3d_cpp_gen/conformance/errata.py carry the four changes.
     A changed InlineGeometry.smooth reloads the geometry so its normals follow the new value.
     RenderedTexture.dimensions replaces width, height and colorDepth once it differs from its
-    default [128 128 4]. update ALWAYS draws every tick; NEXT_FRAME_ONLY draws once and sets update
-    back to NONE; NONE leaves the schedule to singleFrame and updateInterval. Scenes:
+    default [128 128 4]. update ALWAYS draws once per updateInterval; NEXT_FRAME_ONLY draws once and
+    goes back to NONE at the next tick; NONE leaves the schedule to singleFrame and updateInterval. Scenes:
     GaussianSplats/gaussian-splats, Networking/inline-geometry, Texturing/rendered-texture.
 - id: SCRIPT-DIRECT-WRITE-NO-EVENT
   nodes: [Script]
@@ -8382,11 +8382,11 @@
 
 - id: SCRIPT-SFNODE-IDENTITY
   nodes: [Script]
-  clause: "29.2.4; ISO/IEC 19777-1 7.5"
+  clause: "ISO/IEC 19777-1 4.3.3.1"
   severity: minor
   status: fixed
   summary: "Two references to one node in a script did not compare equal."
-  note: "Each engine keeps one object per live node (ADR-0048). Checked by browser_services_test."
+  note: "The clause allows that, but indexOf and == on nodes then fail without a message. Each engine keeps one object per live node (ADR-0048). Checked by browser_services_test."
 
 - id: LOD-COLLISION-LEVEL
   nodes: [LOD, Collision, NavigationInfo]
@@ -8419,6 +8419,105 @@
     pose sets. A pose joint written without a center has the default 0 0 0, which
     would move every skeleton joint's center to the origin, so the runtime leaves
     centers alone until the draft settles.
+
+- id: DIS-ENABLED
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  component: DIS
+  clause: "28.2.3"
+  severity: major
+  status: fixed
+  fields: [EspduTransform.enabled, ReceiverPdu.enabled, SignalPdu.enabled, TransmitterPdu.enabled]
+  summary: "enabled had no effect on the PDU nodes: a disabled writer kept sending and a disabled reader kept reading."
+  note: >-
+    A disabled node sends and reads nothing and is inactive. A disabled entity writer
+    retires its entity as when it stops writing, and creates it again when enabled.
+    Models EntityWriter, EntityReader and the radio models; dis_test.cpp.
+
+- id: DIS-HALF-TURN-AXIS
+  nodes: [EspduTransform]
+  component: DIS
+  clause: "28.3.3"
+  severity: minor
+  status: fixed
+  fields: [EspduTransform.rotation]
+  summary: "Near a half turn the rotation axis lost the relative signs of its components, so a reader's rotation and a writer's angular velocity could be about another axis."
+  note: "dis::toAxisAngle goes through the quaternion's largest component. Models EntityWriter and EntityReader; dis_test.cpp."
+
+- id: DIS-ANTENNA-AXES
+  nodes: [TransmitterPdu]
+  component: DIS
+  clause: "28.3.6"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [TransmitterPdu.antennaLocation, TransmitterPdu.relativeAntennaLocation]
+  summary: "antennaLocation was converted between X3D and DIS axes, although the clause gives it in the DIS coordinate system."
+  note: >-
+    Both fields pass to and from the PDU unchanged. The clause names the coordinate
+    system for antennaLocation only; relativeAntennaLocation is read the same way.
+    Model TransmitterRadio; dis_test.cpp.
+
+- id: HANIM-GENERATED-NORMALS-BINDING-POSE
+  nodes: [HAnimHumanoid]
+  clause: "26.3.2; ISO/IEC 19774-1:2019 6.2"
+  severity: major
+  status: fixed
+  fields: [HAnimHumanoid.skinBindingCoords]
+  summary: "Normals generated for a skin came from skinCoord even when skinBindingCoords gives the points of the binding pose, so they did not fit the deformed surface."
+  note: "The mesh of such a skin is built from skinBindingCoords. Model HAnimSkin (rule generated); scene_extractor_hanim_test.cpp."
+
+- id: HANIM-SKIN-OWN-NORMAL
+  nodes: [HAnimHumanoid]
+  clause: "26.3.2, 11.2.3"
+  severity: minor
+  status: fixed
+  fields: [HAnimHumanoid.skinNormal]
+  summary: "skinNormal replaced the vectors of a skin geometry that has a Normal node of its own, in meshes and in glTF export."
+  note: "Only a geometry that uses the skinNormal node, or has no Normal, takes the humanoid's vectors. Model HAnimSkin (rule normal-own); scene_extractor_hanim_test.cpp."
+
+- id: HANIM-SKIN-NORMAL-FORMULA
+  nodes: [HAnimHumanoid, HAnimJoint]
+  clause: "26.3.2; ISO/IEC 19774-1:2019 4.3.3, 6.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The clauses say that the joints move skinNormal and give no formula for a point several joints hold, or for uneven scales."
+  note: >-
+    Normals follow the weighted inverse transpose of the joint matrices and tangents
+    the weighted matrices, both made length 1 (ADR-0055). Model HAnimSkin.
+
+- id: NURBS-CLOSED-COMPLETION
+  nodes: [NurbsCurve, NurbsPatchSurface]
+  clause: "27.4.3, 27.3.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [NurbsCurve.closed, NurbsPatchSurface.uClosed, NurbsPatchSurface.vClosed]
+  summary: "The clauses do not say how a closed spline continues past its last control point."
+  note: >-
+    With equal first and last control points and a periodic or missing knot vector the
+    spline runs on over its first points and meets itself smoothly; clamped knots
+    leave it on its own domain. Models NurbsClosedCurve and NurbsClosedSurface.
+
+- id: SCRIPT-ECMASCRIPT-SCENE-OBJECTS
+  nodes: [Script]
+  clause: "29.2.10; ISO/IEC 19777-1 4.3.3.1, 7.3.3, 7.3.4; ISO/IEC 19775-2 6.3.16"
+  severity: major
+  status: fixed
+  summary: "An assignment to currentScene.rootNodes was ignored, node handles had no equals(), a scene from createX3DFromString had no name functions, and invalid text did not throw InvalidX3DException."
+  note: >-
+    equals() compares the nodes. 19777-1 4.3.3.1 lets == be false for two references to
+    one node; here it is true (SCRIPT-SFNODE-IDENTITY). Models ScriptSceneServices and
+    ScriptScenes, scene Scripting/script-root-nodes, browser_services_test.cpp.
+
+- id: V41-RENDERED-TEXTURE-UPDATE
+  nodes: [RenderedTexture]
+  clause: "18.4.7, 34.4.2"
+  severity: minor
+  status: fixed
+  fields: [RenderedTexture.update, RenderedTexture.updateInterval]
+  summary: "update ALWAYS ignored updateInterval, and NEXT_FRAME_ONLY went back to NONE in the tick that drew the image."
+  note: "Model RenderedCapture, scene Texturing/rendered-texture-interval, rendered_texture_test.cpp."
 
 - id: PDS-ROOT-SENSOR
   nodes: [TouchSensor, PlaneSensor, CylinderSensor, SphereSensor, Inline]

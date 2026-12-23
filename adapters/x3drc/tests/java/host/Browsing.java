@@ -108,10 +108,11 @@ public class Browsing extends Base {
       return type;
     });
     check("fromString", () -> {
-      X3DScene made = browser.createX3DFromString("<Transform translation='1 2 3'/>");
+      X3DScene made = browser.createX3DFromString("<Transform DEF='T'><Group DEF='In'/></Transform>");
       X3DNode t = made.getRootNodes()[0];
       scene.addRootNode(t);
-      return t.getNodeName() + "|" + made.getEncoding();
+      return t.getNodeName() + "|" + made.getEncoding() + "|" + String.join(",", made.getNamedNodes()) + "|"
+          + made.getNamedNode("In").getNodeName();
     });
     check("fromStream", () -> browser.createX3DFromStream("",
         new ByteArrayInputStream("Group {}".getBytes(StandardCharsets.UTF_8))).getRootNodes()[0].getNodeName());

@@ -1,6 +1,6 @@
 import { C, STRUCTS } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
-import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection } from './math.js';
+import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection, mirrored } from './math.js';
 import { BG_BYTES } from './background.js';
 import { shadowEnabled } from './lighting.js';
 import { BatchPlan, tieMargin } from './batches.js';
@@ -22,6 +22,8 @@ function lastRegion(round) {
   };
 }
 const itemRegion = lastRegion(false), clipRegion = lastRegion(true);
+// A mirrored placement turns the winding of its mesh around, as in Rasterizer::rasterTriangle.
+const frontCCW = it => it.mesh.ccw !== mirrored(it.model);
 
 export const frameMethods = {
   // Copy out of wasm before the next allocation can grow its memory. IDs can
@@ -446,7 +448,7 @@ export const frameMethods = {
         const texGroup = samplesCapture(it) ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
         const slot = this._itemSlot(L.slotPass ?? 0, it);
         if (this._writeItem(slot, it, h, blend)) changed.push(slot);
-        draws.push({ index: i, it, blend, slot, texGroup, region: inView ? r : null, frame: null, scissor: null,
+        draws.push({ index: i, it, blend, slot, texGroup, ccw: frontCCW(it), region: inView ? r : null, frame: null, scissor: null,
           captureCoordinates: false, instanced: false, prim: null });
       }
       // Upload each contiguous run of changed slots in one queue operation.
@@ -499,7 +501,7 @@ export const frameMethods = {
       }
       const culled = i => {
         const it = opaque[i], r = itemRegion(it.viewport, w, h), scissor = !it.particles && r.width && r.height && scissorOf(it, r);
-        return scissor && { it, slot: this._itemSlot(L.slotPass ?? 0, it), texGroup: it.tex.texGroup, region: r, scissor,
+        return scissor && { it, slot: this._itemSlot(L.slotPass ?? 0, it), texGroup: it.tex.texGroup, ccw: frontCCW(it), region: r, scissor,
           instanced: instanced(it, captures(it)) };
       };
       this._batch(step, L.ordinal, opaqueCount, groups.values(), opaque, culled, cameraToWorld.subarray(12, 15), used);
@@ -539,7 +541,7 @@ export const frameMethods = {
       let lastFrame, lastPipeline, lastTexture, lastMesh, itemsBound = false, clip = step.region;
       if (step.slots) pass.setVertexBuffer(1, step.slots);
       for (const { draw, first, count } of step.calls) {
-        const { it, blend, slot: i, texGroup, captureCoordinates, frame, scissor, prim } = draw;
+        const { it, blend, slot: i, texGroup, ccw, captureCoordinates, frame, scissor, prim } = draw;
         const g = it.mesh, r = frame.region;
         if (frame !== lastFrame) {
           pass.setViewport(...flip(r), 0, 1);
@@ -551,7 +553,7 @@ export const frameMethods = {
           clip = scissor;
         }
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const pipeline = this._pipeline(g.topology, g.solid, g.ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0);
+        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0);
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
         if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }
         else if (!itemsBound) { pass.setBindGroup(1, this.itemArrayGroup); itemsBound = true; }

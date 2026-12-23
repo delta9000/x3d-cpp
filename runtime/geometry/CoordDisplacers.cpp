@@ -1,12 +1,16 @@
 #include "CoordDisplacers.hpp"
 
 #include "Vec3.hpp"
+#include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/CoordinateDouble.hpp"
 #include "x3d/nodes/HAnimDisplacer.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/HAnimSite.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 namespace x3d::runtime::extract {
 
@@ -16,6 +20,18 @@ using nodes::HAnimSite;
 
 bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,
                               std::vector<SFVec3f> &points) {
+  if (auto *humanoid=dynamic_cast<const nodes::HAnimHumanoid *>(&owner)) {
+    // The joints move the binding pose, so generated normals belong to it too.
+    if (humanoid->getSkinCoord().get()!=&coordNode) return false;
+    std::vector<SFVec3f> bind;
+    const X3DNode *source=humanoid->getSkinBindingCoords().get();
+    if (auto *c=dynamic_cast<const nodes::Coordinate *>(source)) bind=c->getPoint();
+    else if (auto *d=dynamic_cast<const nodes::CoordinateDouble *>(source))
+      for (const auto &p : d->getPoint()) bind.push_back({float(p.x),float(p.y),float(p.z)});
+    if (bind.size()!=points.size()) return false; // compileBinding reports it.
+    points=std::move(bind);
+    return true;
+  }
   const X3DNode *coord=nullptr;
   const MFNode *displacers=nullptr;
   if (auto *segment=dynamic_cast<const HAnimSegment *>(&owner)) {

@@ -394,13 +394,30 @@ pub fn apply_delta(
             layer.camera = camera;
         }
         // Items read below take their fog from here.
-        let fog = d.fog_changed != 0;
+        let mut fog = d.fog_changed != 0;
+        let mut background = d.background_changed != 0;
         if fog {
             scene.fogs = scene.session.local_fogs()?;
             if d.background_changed == 0 {
                 for (i, layer) in scene.layers.iter_mut().enumerate() {
                     let env = out(|p| x3d_session_layer_environment(s, i, p))?;
                     layer.env.refresh_fog(Owned(env, x3d_environment_free))?;
+                }
+            }
+        }
+        // The flags cover the active layer only.
+        if !background {
+            for (i, layer) in scene.layers.iter_mut().enumerate() {
+                if layer.data.active == 0 {
+                    let env = Owned(
+                        out(|p| x3d_session_layer_environment(s, i, p))?,
+                        x3d_environment_free,
+                    );
+                    let old = layer.env.fog;
+                    background |= layer.env.refresh(g, &scene.session, env)?;
+                    let new = layer.env.fog;
+                    fog |= (old.color, old.fog_type, old.visibility_range)
+                        != (new.color, new.fog_type, new.visibility_range);
                 }
             }
         }
@@ -540,14 +557,17 @@ pub fn apply_delta(
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
         let repack =
             d.lights_changed != 0 && !scene.lights.refresh(&scene.session, &mut scene.items)?;
-        let relight = repack || (stale && scene.lights.scoped());
+        let relight = repack
+            || (stale && scene.lights.scoped())
+            || scene
+                .lights
+                .projected_changed(&scene.session, &scene.items)?;
         if relight {
             let head = scene.lights.head;
             scene.lights = crate::lighting::Lights::read(g, &scene.session, &mut scene.items)?;
             scene.lights.head = head;
         }
-        let background = d.background_changed != 0;
-        if background {
+        if d.background_changed != 0 {
             for (i, layer) in scene.layers.iter_mut().enumerate() {
                 let env = Owned(
                     out(|p| x3d_session_layer_environment(s, i, p))?,

@@ -279,6 +279,67 @@ TEST_CASE("HAnim partial bind pose supplies independent coordinates and normals 
   CHECK(extractor.deformedMesh(id).positions.front() == SFVec3f{5, 0, 0});
 }
 
+TEST_CASE("HAnim generated skin normals come from the binding pose") {
+  // ISO/IEC 19774-1 §6.2: skinBindingCoords is the mesh the joints move. The
+  // binding triangle faces +X, while the skinCoord triangle faces +Z.
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid name="human" skeletalConfiguration="CUSTOM" jointBindingPositions="0 0 0">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton"
+                  skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <Coordinate DEF="Source" containerField="skinCoord" point="0 0 0 1 0 0 0 1 0"/>
+      <Coordinate DEF="Bind" containerField="skinBindingCoords" point="0 0 0 0 1 0 0 0 1"/>
+      <Shape containerField="skin"><IndexedFaceSet coordIndex="0 1 2 -1">
+        <Coordinate USE="Source"/></IndexedFaceSet></Shape>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  const auto bind = doc.scene.resolve("Bind");
+  REQUIRE(bind);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  SceneExtractor extractor(ctx, doc.scene);
+  const auto initial = extractor.fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  CHECK(extractor.deformedMesh(id).normals == MFVec3f(3, SFVec3f{1, 0, 0}));
+
+  // Edit the binding pose to face +Y: the normals follow it.
+  REQUIRE(ctx.writeField(bind.get(), "point", MFVec3f{{0, 0, 0}, {0, 0, 1}, {1, 0, 0}}) ==
+          FieldWriteResult::Ok);
+  ctx.tick(1);
+  extractor.delta();
+  CHECK(extractor.deformedMesh(id).positions[1] == SFVec3f{0, 0, 1});
+  CHECK(extractor.deformedMesh(id).normals == MFVec3f(3, SFVec3f{0, 1, 0}));
+}
+
+TEST_CASE("HAnim skin geometry with a Normal of its own keeps it") {
+  // §11.2.3: the geometry's normal field decides; only a USE of skinNormal is
+  // the humanoid's.
+  auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid name="human">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton"
+                  skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <Coordinate DEF="Source" containerField="skinCoord" point="0 0 0 1 0 0 0 1 0"/>
+      <Normal DEF="Shared" containerField="skinNormal" vector="1 0 0 1 0 0 1 0 0"/>
+      <Shape containerField="skin"><IndexedFaceSet coordIndex="0 1 2 -1">
+        <Coordinate USE="Source"/><Normal vector="0 0 1 0 0 1 0 0 1"/></IndexedFaceSet></Shape>
+      <Shape containerField="skin"><IndexedFaceSet coordIndex="0 1 2 -1">
+        <Coordinate USE="Source"/><Normal USE="Shared"/></IndexedFaceSet></Shape>
+    </HAnimHumanoid>
+  </Scene></X3D>)");
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  SceneExtractor extractor(ctx, doc.scene);
+  const auto initial = extractor.fullSnapshot();
+  REQUIRE(initial.added.size() == 2);
+  const MFVec3f own(3, SFVec3f{0, 0, 1}), shared(3, SFVec3f{1, 0, 0});
+  CHECK(extractor.deformedMesh(initial.added[0]).normals == own);
+  CHECK(extractor.skinStream(initial.added[0]).cornerNormal == own);
+  CHECK(extractor.deformedMesh(initial.added[1]).normals == shared);
+  CHECK(extractor.skinStream(initial.added[1]).cornerNormal == shared);
+}
+
 TEST_CASE("HAnim joint hints leave the applied transform and skin pose authored") {
   auto coord = std::make_shared<Coordinate>();
   coord->setPoint({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});

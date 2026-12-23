@@ -51,6 +51,7 @@ name. Scripts can construct them too (`new InvalidURLException(message)`).
 | An unknown name (`getNamedNode`, `getImportedNode`, `getExportedNode`, `createNode`'s type) | `InvalidNodeException` | `SAI_INVALID_NAME` |
 | A null or disposed node passed to a service | `InvalidNodeException` | `SAI_INVALID_NODE` |
 | A write to a disposed node handle | `InvalidNodeException` | `SAI_DISPOSED` |
+| Text that `createX3DFromString` cannot parse | `InvalidX3DException` | `SAI_INVALID_X3D` |
 | An unknown field on a node handle | `InvalidFieldException` | `SAI_INVALID_FIELD` |
 | A write to an initializeOnly or outputOnly field of another node | `InvalidFieldException` | `SAI_INVALID_ACCESS_TYPE` |
 | A profile or component level the browser lacks (`getProfile`, `getComponent`) | `InvalidInsufficientCapabilityException` | `SAI_INSUFFICIENT_CAPABILITY` |
@@ -59,7 +60,7 @@ name. Scripts can construct them too (`new InvalidURLException(message)`).
 `InvalidFieldException`. The other objects (`NoSuchBrowserException`,
 `ConnectionException`, `InvalidBrowserException`, `InvalidImportedNodeException`,
 `InvalidDocumentException`, `InvalidExecutionContextException`,
-`InvalidOperationTimingException`, `InvalidURLException`, `InvalidX3DException`,
+`InvalidOperationTimingException`, `InvalidURLException`,
 `NodeUnavailableException`, `NodeInUseException`, `BrowserNotSharedException`,
 `URLUnavailableException`) exist for scripts; no service raises them. A
 `directOutput` refusal, a host without a scene or document, and an argument of
@@ -69,7 +70,7 @@ the wrong JavaScript type stay `TypeError` or `Error`.
 
 | Member | Behavior |
 |---|---|
-| `rootNodes` | MFNode of the running scene's roots, read at each access |
+| `rootNodes` | MFNode of the running scene's roots, read at each access. Assigning an MFNode replaces the roots and requires `directOutput`; a write to one element of the array changes only that copy |
 | `worldURL` | As `Browser.getWorldURL()` |
 | `specificationVersion`, `profile`, `components` | The document's `version`, its profile as a profile object, and its `<component>` statements as component objects. Empty or null when the host gave the system no document (`ScriptSystem::setDocument`) |
 | `encoding` | From the world url's extension: `XML`, `VRML` (ClassicVRML), `ASCII` (VRML97), `BINARY`, `JSON`, else `NONE` |
@@ -144,6 +145,9 @@ neither read nor forge ([ADR-0048](../explanation/decisions/0048-script-node-han
 | `String(node)` | `[SFNode Transform]` |
 | Handle to a node the scene dropped | Resolves to null |
 
+`node.equals(other)` tells whether two handles name one node. `==` gives the same
+answer here; ISO/IEC 19777-1 4.3.3.1 lets other browsers return false.
+
 Not provided (SCRIPT-SFNODE-FIELD-ACCESS): the SFNode methods `getNodeName`,
 `getNodeType`, `getFieldDefinitions`, `toVRMLString` and `toXMLString`.
 
@@ -160,7 +164,7 @@ document exceeds the limit.
 | Aspect | Behavior |
 |---|---|
 | Accepted text | A full document in any encoding, an XML fragment without `<X3D>`, or ClassicVRML without a header line; a leading UTF-8 BOM is stripped |
-| Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works |
+| Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works. It has `getNamedNode`, `updateNamedNode` and `removeNamedNode` for the DEF names in the text. Valid text without nodes gives an empty scene |
 | `directOutput` | Not needed to create nodes; needed to insert them into another node's field |
 | Lifetime | The created roots live as long as the script |
 | PROTOs | Declarations in the text are expanded |

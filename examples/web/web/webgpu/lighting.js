@@ -100,6 +100,7 @@ export const lightingMethods = {
   },
 
   // §42 projectors, the images they project (one atlas) and the items each reaches.
+  // No delta flag covers projectors, so every sync reads them.
   _readProjectors() {
     const br = this.browser, b = br.b, M = br.M;
     const gen = (this.projectorGen = (this.projectorGen || 0) + 1);
@@ -109,6 +110,7 @@ export const lightingMethods = {
       try {
         const cnt = a.out(); br._check(b.fn.x3d_projectors_count(pp, cnt));
         const n = Math.min(MAX_PROJECTORS, b.u32(cnt)), list = [];
+        if (!n && !this.projectors.length) return null;
         for (let i = 0; i < n; i++) {
           const P = br._read('x3d_projector_data', b.fn.x3d_projectors_at, pp, i);
           let img = null;
@@ -131,6 +133,7 @@ export const lightingMethods = {
         return { list, masks };
       } finally { b.fn.x3d_projectors_free(pp); }
     });
+    if (!read) return;
     this.projectors = read.list;
     for (const [id, mask] of read.masks) this.items.get(id).projectorMask = mask;
     this._whenImages(this.projectors.map(P => P.img), imgs => {
@@ -276,11 +279,11 @@ export const lightingMethods = {
         view: lighting.depth.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1 }),
         depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' } });
       pass.setBindGroup(0, this._frameGroup(target)); // never sample the active depth attachment
-      for (const { it, slot, texGroup } of face.casters) {
+      for (const { it, slot, texGroup, ccw } of face.casters) {
         const g = it.mesh;
         const discard = it.clipCount || g.glyph || !it.material.filled || it.material.alpha_mode === C.X3D_ALPHA_MASK;
         if (discard) {
-          pass.setPipeline(this._pipeline(g.topology, false, g.ccw, false, false, 'depth32float', 1, false, false));
+          pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false));
           pass.setBindGroup(2, texGroup);
         } else pass.setPipeline(depthOnly);
         pass.setBindGroup(1, this.itemGroup, this.itemOffsets, slot, 1);

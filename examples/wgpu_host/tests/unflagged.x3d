@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- Nodes whose edits set no delta flag: a projector, an EnvironmentLight,
+       and the Background and Fog of a layer that is not active. -->
+  <Scene>
+    <LayerSet activeLayer="2" order="1 2">
+      <Layer>
+        <Viewpoint position="0 0 6"/>
+        <NavigationInfo headlight="false"/>
+        <Background DEF="Sky" skyColor="0.1 0.2 0.3"/>
+        <Fog DEF="Mist" color="0.5 0.5 0.5" visibilityRange="40"/>
+        <TextureProjector DEF="Beam" global="true" location="0 0 6" direction="0 0 -1" fieldOfView="0.8">
+          <PixelTexture containerField="texture" image="2 2 3 0xff6000 0xffc000 0x00c0ff 0xff6000"/>
+        </TextureProjector>
+        <EnvironmentLight DEF="Glow" global="true" color="1 1 1" intensity="0.5"
+                          diffuseCoefficients="1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
+        <Shape><Appearance><Material/></Appearance><Box size="3 3 0.5"/></Shape>
+      </Layer>
+      <Layer>
+        <Viewpoint position="0 0 6"/>
+        <Transform translation="1.5 1.5 0"><Shape><Appearance><Material/></Appearance><Box size="0.5 0.5 0.5"/></Shape></Transform>
+      </Layer>
+    </LayerSet>
+  </Scene>
+</X3D>

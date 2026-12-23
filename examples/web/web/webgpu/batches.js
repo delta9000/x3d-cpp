@@ -2,7 +2,7 @@ import { C } from '../x3d_c.js';
 
 // Instanced batches of a layer's opaque draws.
 //
-// Draws that share a mesh, texture group, viewport and scissor become one
+// Draws that share a mesh, texture group, winding, viewport and scissor become one
 // instanced call. The depth test keeps the first writer of an equal depth, so
 // a batch may only pull a draw ahead of earlier draws it cannot tie with:
 // those whose world boxes, grown by the depth and coverage error, are apart.
@@ -28,7 +28,7 @@ const boundsOf = mesh => mesh.topology !== C.X3D_TRIANGLES ? null : mesh.poseBou
 export const sameRect = (a, b) => a === b || (a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
 
 /** The batches of one layer, kept across frames. A draw is { it, slot, texGroup,
- *  region, scissor, instanced }; `instanced` lets it join a batch. */
+ *  region, scissor, ccw, instanced }; `instanced` lets it join a batch. */
 export class BatchPlan {
   constructor() {
     this.valid = false; this.age = MAX_WAIT; this.wait = 0; this.pause = 0;
@@ -48,7 +48,7 @@ export class BatchPlan {
     for (let i = 0; i < n; i++) {
       const draw = draws[i], m = this.bySlot[draw.slot], { it } = draw;
       if (!m || m.index <= previous || m.instanced !== draw.instanced || !sameRect(m.region, draw.region)) return false;
-      if (m.instanced && (m.mesh !== it.mesh || m.texGroup !== draw.texGroup || !sameRect(m.scissor, draw.scissor))) return false;
+      if (m.instanced && (m.mesh !== it.mesh || m.texGroup !== draw.texGroup || m.ccw !== draw.ccw || !sameRect(m.scissor, draw.scissor))) return false;
       previous = m.index;
       if (!this.ordered) continue;
       if (m.mesh !== it.mesh || m.model !== it.model || m.bounds !== it.mesh.poseBounds) {
@@ -82,7 +82,7 @@ export class BatchPlan {
     for (let i = 0; i < n; i++) {
       const draw = draws[i], last = call?.draw;
       out[i] = draw.slot;
-      if (draw.instanced && last?.instanced && last.it.mesh === draw.it.mesh && last.texGroup === draw.texGroup &&
+      if (draw.instanced && last?.instanced && last.it.mesh === draw.it.mesh && last.texGroup === draw.texGroup && last.ccw === draw.ccw &&
           sameRect(last.region, draw.region) && sameRect(last.scissor, draw.scissor)) call.count++;
       else calls.push(call = { draw, first: i, count: draw.instanced ? 1 : 0 });
     }
@@ -99,21 +99,21 @@ export class BatchPlan {
     }
     this.members.length = n; this.bySlot.length = 0;
     this.large = []; this.entries = 0; this.tests = TESTS_PER_DRAW * n;
-    // One key per mesh, texture group and scissor. The viewport splits batches below.
+    // One key per mesh, texture group, winding and scissor. The viewport splits batches below.
     let keyCount = 0, key = null;
     for (let i = 0; i < n; i++) {
-      const { it: { mesh, model }, slot, texGroup, scissor, region, instanced } = draws[i];
+      const { it: { mesh, model }, slot, texGroup, ccw, scissor, region, instanced } = draws[i];
       if (!instanced) keyCount++;
-      else if (key?.mesh !== mesh || key.texGroup !== texGroup || !sameRect(key.scissor, scissor)) {
+      else if (key?.mesh !== mesh || key.texGroup !== texGroup || key.ccw !== ccw || !sameRect(key.scissor, scissor)) {
         let groups = keys.get(mesh);
         if (!groups) keys.set(mesh, groups = new Map());
         let list = groups.get(texGroup);
         if (!list) groups.set(texGroup, list = []);
-        key = list.find(k => sameRect(k.scissor, scissor));
-        if (!key) { list.push(key = { mesh, texGroup, scissor, batches: [] }); keyCount++; }
+        key = list.find(k => k.ccw === ccw && sameRect(k.scissor, scissor));
+        if (!key) { list.push(key = { mesh, texGroup, ccw, scissor, batches: [] }); keyCount++; }
       }
       this.bySlot[slot] = this.members[i] = { index: i, key: instanced ? key : null, instanced, mesh, model, bounds: mesh.poseBounds,
-        texGroup, scissor, region, bounded: !!boundsOf(mesh), large: false };
+        texGroup, ccw, scissor, region, bounded: !!boundsOf(mesh), large: false };
     }
     this.ordered = keyCount > 1;
     if (this.ordered) this._measure(eye, margin);

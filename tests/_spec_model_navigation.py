@@ -8,6 +8,7 @@ from tests._spec_test_detail import CLOCK, instance, value
 from tests.spec_models import (
     binding,
     geospatial,
+    geospatial_lod,
     grouping,
     navigation,
 )
@@ -212,3 +213,23 @@ def test_a_linear_motion_carried_on_from_half_way() -> None:
                                       (1.0, 0.0, 2.0), quarter)
     assert end == (2.0, 0.0, 4.0)
     assert xm.rotate(turn, (0.0, 0.0, -1.0)) == pytest.approx((-1.0, 0.0, 0.0))
+
+
+def test_geo_lod_shows_children_closer_than_range_25_3_4() -> None:
+    model = instance(geospatial_lod.GeoLodTiles)
+    model.place, model.range, model.children, model.missing = (100.0, 0.0, 0.0), 25.0, [1, 3], None
+    far, near = ((70.0, 0.0, 0.0), (80.0, 0.0, 0.0))
+    turn = (0.0, 1.0, 0.0, 0.0)
+    sends = [fw.act(0, geospatial_lod.pose_text(far, turn)),
+             fw.act(2, geospatial_lod.pose_text(near, turn))]
+
+    def drawn(p, tick):
+        return [c.item for c in p.frames[tick] if c.check({"origin": [0, 0, 0]})]
+
+    p = model.predict(sends)
+    assert drawn(p, 1) == ["Root"] and drawn(p, 2) == ["C1", "C3"]
+    assert [(k, out.want.values, out.presence) for k in sorted(p.events) for out in p.events[k]] == [
+        (0, (0,), fw.MAY), (2, (1,), fw.MUST)]
+    # A child that never loads keeps the root.
+    model.missing = 3
+    assert drawn(model.predict(sends), 2) == ["Root"]

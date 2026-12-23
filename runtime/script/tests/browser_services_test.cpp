@@ -1409,3 +1409,53 @@ TEST_CASE("browser services: a handle does not stand for a later node") {
     CHECK(title(*session) == "0,[SFNode Transform]");
   }
 }
+
+TEST_CASE("browser services: rootNodes is writable and a made scene knows its DEF names") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(<WorldInfo DEF='W'/><Transform DEF='T'/><Transform DEF='U'/>
+      <Script DEF='S' directOutput='true'>
+        <field name='go' type='SFInt32' accessType='inputOnly'/>
+        <field name='t' type='SFNode' accessType='initializeOnly'><Transform USE='T'/></field>
+        <field name='w' type='SFNode' accessType='initializeOnly'><WorldInfo USE='W'/></field>
+        <![CDATA[ecmascript:
+          function code(f) { try { f(); return 0; } catch (e) { return e.code; } }
+          function go(v) {
+            var s = Browser.currentScene, r = s.rootNodes;
+            if (v == 1) {
+              var made = Browser.createX3DFromString("<Group DEF='G'><Transform DEF='In' translation='7 0 0'/></Group>");
+              var inner = made.getNamedNode('In');
+              made.updateNamedNode('Also', inner);
+              made.removeNamedNode('In');
+              w.title = [inner.translation.x, made.getNamedNode('Also').equals(inner),
+                         made.getNamedNode('G').equals(made.rootNodes[0]), inner.equals(t),
+                         t.equals(s.getNamedNode('T')), t.equals(null),
+                         code(function () { made.getNamedNode('In'); }) == X3DException.SAI_INVALID_NAME,
+                         code(function () { Browser.createX3DFromString('<X3D'); }) == X3DException.SAI_INVALID_X3D,
+                         Browser.createX3DFromString("<X3D profile='Full' version='4.0'><Scene/></X3D>").rootNodes.length].join();
+              s.rootNodes = new MFNode(r[3], made.rootNodes[0], t, r[0]);
+            }
+            if (v == 2) w.title = code(function () { s.rootNodes = new MFNode(null); }) == X3DException.SAI_INVALID_NODE;
+          }
+        ]]></Script>)");
+    session->tick(0);
+    const auto script = session->scene().resolve("S");
+    auto &roots = session->scene().rootNodes;
+    REQUIRE(roots.size() == 4);
+    const auto before = roots;
+    REQUIRE(session->context().postEvent(script.get(), "go", core::SFInt32{1}) == FieldWriteResult::Ok);
+    session->tick(1);
+    CHECK(title(*session) == "7,true,true,false,true,false,true,true,0");
+    REQUIRE(roots.size() == 4);
+    CHECK(roots[0] == before[3]);
+    CHECK(roots[1]->nodeTypeName() == "Group");
+    CHECK(roots[2] == before[1]);
+    CHECK(roots[3] == before[0]);
+    CHECK(session->context().sceneNodes().count(roots[1].get()) == 1);
+    CHECK(session->context().sceneNodes().count(before[2].get()) == 0);
+    REQUIRE(session->context().postEvent(script.get(), "go", core::SFInt32{2}) == FieldWriteResult::Ok);
+    session->tick(2);
+    CHECK(title(*session) == "true");
+    CHECK(roots.size() == 4);
+  }
+}

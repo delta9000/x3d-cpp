@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.1//EN" "https://www.web3d.org/specifications/x3d-4.1.dtd">
+<X3D profile="Full" version="4.1">
+  <head>
+    <meta name="description" content="RenderedTextures updated ALWAYS capture once per updateInterval."/>
+  </head>
+  <Scene>
+    <Shape DEF="Left">
+      <Appearance>
+        <Material/>
+        <RenderedTexture DEF="Slow" update="ALWAYS" updateInterval="0.5" singleFrame="false" width="16" height="16">
+          <Shape><Appearance><Material/></Appearance><Box/></Shape>
+        </RenderedTexture>
+      </Appearance>
+      <Box/>
+    </Shape>
+    <Transform translation="4 0 0">
+      <Shape DEF="Right">
+        <Appearance>
+          <Material/>
+          <RenderedTexture DEF="Fast" update="ALWAYS" updateInterval="0" singleFrame="false" width="16" height="16">
+            <Shape><Appearance><Material/></Appearance><Box/></Shape>
+          </RenderedTexture>
+        </Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

@@ -43,7 +43,9 @@ repeats it.
    to `self.sends`: a `Send` to a field, or `act(tick, text)` for a pointer,
    button, key, viewer or navigation action (navigation also needs
    `navigation = True`). A model with actions sets `solo = True`,
-   since they act on every node in the scene. Reach the edges on purpose: empty lists, repeated keys,
+   since they act on every node in the scene. `dis = True` connects the scene to
+   an in-process DIS network: `dis_network.py` shows how to deliver PDUs and read
+   the ones sent. Reach the edges on purpose: empty lists, repeated keys,
    values exactly on a boundary, an input the clause says is ignored, a start
    time before the clock's `t0`. Keep times on the 1/64 s grid and single
    values exactly representable.

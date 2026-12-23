@@ -27,9 +27,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `SessionOptions::parseLimits` bounds each document a session loads while it
   runs. A C session takes the limits of its document. The defaults applied
   before, whatever the host had asked for.
+- Scripts can assign `currentScene.rootNodes`, compare nodes with `equals()`,
+  and use `getNamedNode`, `updateNamedNode` and `removeNamedNode` on a scene
+  from `createX3DFromString`.
+- `x3d run`: the `dis` directive connects the scene to an in-process DIS
+  network, `at T pdu` delivers a PDU, and each tick lists the PDUs the scene
+  sent. Mesh output adds a skin's streams in the current pose, and a Script's
+  `loadURL` and `replaceWorld` show as events.
 
 ### Changed
 
+- A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
+  (default 0.1 s; 0 for every frame) instead of every tick.
 - `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
   take the execution context as their first argument.
 - `x3d extract` without `-o` refuses to write binary to a terminal.
@@ -83,6 +92,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- `enabled` FALSE stops an EspduTransform, TransmitterPdu, ReceiverPdu or
+  SignalPdu from sending and reading PDUs. The field had no effect.
+- An entity turned by half a turn keeps its rotation axis, so an EspduTransform
+  writer sends the right angular velocity for it. Two components of the axis
+  could have the wrong sign.
+- TransmitterPdu `antennaLocation` and `relativeAntennaLocation` go to and from
+  the network as they are. The node defines them in DIS axes, and they were
+  converted as if they were in X3D axes.
+- A skin without normals takes its generated normals from `skinBindingCoords`
+  when the humanoid has them. They came from `skinCoord`, whose points may be in
+  another pose.
+- A skin geometry with a Normal node of its own keeps it. The humanoid's
+  `skinNormal` replaced it, in meshes and in glTF export.
+- RenderedTexture `update` NEXT_FRAME_ONLY goes back to NONE at the next tick
+  and sends the event.
+- `createX3DFromString` throws `InvalidX3DException` for invalid text and
+  returns an empty scene for valid text without nodes.
 - A TouchSensor or drag sensor directly under `<Scene>`, or at the root of an
   inlined scene, senses the other root nodes. It never fired.
 - `x3d view` reloads on a save of the scene when its folder holds more than
@@ -106,6 +132,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   processing node's `tailTime` no longer runs one sample long, when the time in
   single precision lies just past a whole frame.
 - Scripts: two references to one node are equal under `==`, `===` and `indexOf`.
+- A scene from Java's `createX3DFromString` knows the DEF names in its text.
 - The avatar collides with the LOD level that is displayed. It always collided
   with the first level, so it met detail that was not drawn, and was stopped by
   an object whose far level is empty.
@@ -149,6 +176,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   LocalFog list. Hosts that read the list on the flag kept the old fog.
 - An external geometry that turns Ready while a delta places another USE of it
   also appears at the placements that waited for it.
+- Native wgpu host: the CAVE path draws an edited or moved TextureProjector or
+  EnvironmentLight, and an edited Background or Fog of a layer that is not
+  active. They stayed as they were until another edit rebuilt the lights.
+- Native wgpu host: the CAVE path takes any number of deltas between two draws.
+  Moved items could outgrow an upload buffer and stop the host with a panic.
+- Browser WebGPU viewer: shapes under a mirroring Transform show their front
+  faces. The viewer culled those and drew the inside.
+- Browser WebGPU viewer: an edited or moved TextureProjector, and a Fog or
+  Background edit in a layer that is not active, are drawn at the next delta.
+- Browser WebGPU viewer: `destroy()` no longer throws after a dashed line that
+  followed another item.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.

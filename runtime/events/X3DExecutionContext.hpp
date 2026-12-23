@@ -189,6 +189,9 @@ public:
   bool addRootNode(Scene &scene, std::shared_ptr<X3DNode> node,
                    std::size_t index = static_cast<std::size_t>(-1));
   bool removeRootNode(Scene &scene, const X3DNode *node);
+  /// Make `roots` the scene's root nodes, in that order. Roots that stay keep
+  /// their state; a node addRootNode refuses is left out.
+  void setRootNodes(Scene &scene, const std::vector<std::shared_ptr<X3DNode>> &roots);
   /// Call after editing Scene::rootNodes or Scene::protoPeerNodes directly.
   void rootNodesChanged(Scene &scene);
   void attachNewSubtree(X3DNode *root);
@@ -561,6 +564,7 @@ private:
   X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
   bool wouldContain(const X3DNode &node, const std::any &value) const;
+  bool mayBecomeRoot(const Scene &scene, const std::shared_ptr<X3DNode> &node) const;
   bool wouldCrossStaticGroup(const std::any &value, const NodeSet *stagedNodes = nullptr,
                              const NodeSet *stagedFrozen = nullptr) const;
 

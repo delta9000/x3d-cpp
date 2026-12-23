@@ -1228,6 +1228,12 @@ JSValue node_toString(JSContext *ctx, JSValueConst self, int, JSValueConst *) {
   return JS_NewString(ctx, text.c_str());
 }
 
+// node.equals(other): two handles name one node (ISO/IEC 19777-1 4.3.3.1).
+JSValue node_equals(JSContext *ctx, JSValueConst self, int argc, JSValueConst *argv) {
+  const SFNode node = extractNode(ctx, self);
+  return JS_NewBool(ctx, node && argc > 0 && node == extractNode(ctx, argv[0]));
+}
+
 void throwScriptError(JSContext *ctx, const std::string &message);
 
 std::optional<uint32_t> arrayIndex(std::string_view key) {
@@ -1417,6 +1423,8 @@ JSValue node_get_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
       out = pushValue(ctx, info->get(*node), info->type);
       writable = info->access == AccessType::InputOutput && info->x3dName == name &&
                  info->type != X3DFieldType::SFNode && node.get() != &sai->script();
+    } else if (!info && std::strcmp(name, "equals") == 0) {
+      out = JS_NewCFunction(ctx, node_equals, "equals", 1);
     }
   } catch (const std::exception &) {
     out = JS_UNDEFINED;  // retired context: reads as undefined

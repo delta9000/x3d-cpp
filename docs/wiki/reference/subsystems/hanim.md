@@ -137,6 +137,8 @@ deformation helpers used by mesh extraction.
   and weight sums are recorded in `diagnostics`.
 - Bind pose. Authored `skinBindingCoords` / `skinBindingNormals` replace the
   skin source arrays; `Coordinate` and `CoordinateDouble` are both accepted.
+  The skin's mesh is built from `skinBindingCoords`, so generated normals
+  belong to the binding pose.
   `jointBindingPositions` / `Rotations` / `Scales` replace each joint's own
   translation, rotation and scale in the binding pose (19774-1 §6.2), associated
   by position in the `joints` list; a single value applies to every joint. The
@@ -227,7 +229,8 @@ The shared `item.mesh` carries each expanded corner's `sourceCoordIndex` and
   the expanded corners.
 - Each corner's normal is its bind normal (the authored `skinNormal` /
   `skinBindingNormals` entry through the corner's normal index, else the
-  normal the mesh builder generated for the bind pose) skinned through the
+  normal the mesh builder generated for the bind pose; a geometry with a
+  Normal node other than `skinNormal` keeps its own vectors) skinned through the
   palette's inverse transpose with the influences of the corner's source
   *coordinate*, so `normalIndex` may differ from `coordIndex`.
 - On expanded meshes with one authored normal per coordinate and matching

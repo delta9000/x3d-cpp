@@ -143,6 +143,7 @@ private:
   template <class F>
   static void withPduNode(X3DNode *n, F &&f);
   static Mode modeOf(X3DNode *n);
+  static bool enabled(X3DNode *n);
   static dis::Endpoint endpointOf(X3DNode *n);
   static dis::EntityId idOf(X3DNode *n);
   static void post(X3DExecutionContext &ctx, X3DNode *n, const char *field, std::any value);

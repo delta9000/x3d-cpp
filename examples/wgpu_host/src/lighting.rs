@@ -15,6 +15,7 @@ use wgpu::{
 
 pub struct Environment {
     pub fog: x3d_local_fog_data,
+    key: Vec<u8>,
     background: Option<(Texture, Mat4, [f32; BG_BYTES / 4])>,
 }
 fn fog(e: &x3d_environment_data) -> x3d_local_fog_data {
@@ -24,7 +25,63 @@ fn fog(e: &x3d_environment_data) -> x3d_local_fog_data {
         visibility_range: e.fog_visibility_range,
     }
 }
+// What a background shows: its colours, and its images as `identify` names them.
+unsafe fn background_key(
+    handle: &Owned<x3d_environment>,
+    e: &x3d_environment_data,
+) -> Result<Vec<u8>> {
+    let mut key = Vec::new();
+    unsafe {
+        for (p, n) in [
+            (e.sky_color, 3 * e.sky_color_count),
+            (e.sky_angle, e.sky_angle_count),
+            (e.ground_color, 3 * e.ground_color_count),
+            (e.ground_angle, e.ground_angle_count),
+        ] {
+            field(&mut key, bytemuck::cast_slice(slice(handle, p, n)));
+        }
+        let rest = (
+            e.has_background,
+            e.background_transparency,
+            e.background_orientation,
+        );
+        field(&mut key, format!("{rest:?}").as_bytes());
+        for i in FACES {
+            let t = sized(|p, n| x3d_environment_face(handle.0, i, p, n)).unwrap_or_default();
+            field(&mut key, &[t.repeat_s, t.repeat_t]);
+            identify(&mut key, &t);
+        }
+    }
+    Ok(key)
+}
+// What a projector or EnvironmentLight samples: the image, its faces and its sampler.
+unsafe fn sampled_key(key: &mut Vec<u8>, t: &x3d_texture_data) {
+    let sampler = (
+        t.target,
+        t.stage_count,
+        wrap(t),
+        t.mag_filter,
+        t.border_color,
+    );
+    field(key, format!("{sampler:?}").as_bytes());
+    unsafe { identify(key, t) };
+}
 impl Environment {
+    /// Read a layer again that no delta flag covers. True for a new background.
+    pub fn refresh(
+        &mut self,
+        g: &Gpu,
+        s: &Session,
+        handle: Owned<x3d_environment>,
+    ) -> Result<bool> {
+        let e = unsafe { sized(|p, n| x3d_environment_view(handle.0, p, n))? };
+        if unsafe { background_key(&handle, &e)? } == self.key {
+            self.fog = fog(&e);
+            return Ok(false);
+        }
+        *self = Self::read(g, s, handle, false)?;
+        Ok(true)
+    }
     /// Take a new global fog without reading the background images again.
     pub fn refresh_fog(&mut self, handle: Owned<x3d_environment>) -> Result<()> {
         self.fog = fog(&unsafe { sized(|p, n| x3d_environment_view(handle.0, p, n))? });
@@ -39,9 +96,11 @@ impl Environment {
         unsafe {
             let e = sized(|p, n| x3d_environment_view(handle.0, p, n))?;
             let fog = fog(&e);
+            let key = background_key(&handle, &e)?;
             if e.has_background == 0 {
                 return Ok(Self {
                     fog,
+                    key,
                     background: None,
                 });
             }
@@ -110,6 +169,7 @@ impl Environment {
             );
             Ok(Self {
                 fog,
+                key,
                 background: Some((
                     tex,
                     inverse(Mat4::from_cols_array(&e.background_orientation)),
@@ -197,6 +257,8 @@ pub struct Lights {
     atlas: Texture,
     env: Vec<EnvironmentLight>,
     env_indices: Buffer,
+    // Everything about the projectors and EnvironmentLights that `read` used.
+    key: Vec<u8>,
 }
 pub struct Illumination {
     env: Buffer,
@@ -229,7 +291,69 @@ impl Lights {
         self.list = list;
         Ok(reusable)
     }
+    // Lists every projector and EnvironmentLight with the items it reaches.
+    fn projected_key(s: &Session, items: &[Item]) -> Result<Vec<u8>> {
+        let mut key = Vec::new();
+        unsafe {
+            let mut scoped = false;
+            let pp = Owned(
+                out(|p| x3d_session_projectors(s.raw, p))?,
+                x3d_projectors_free,
+            );
+            let projectors = out(|p| x3d_projectors_count(pp.0, p))?;
+            for i in 0..projectors.min(MAX_PROJECTORS) {
+                let data = sized(|p, n| x3d_projectors_at(pp.0, i, p, n))?;
+                scoped |= data.global == 0;
+                field(&mut key, format!("{data:?}").as_bytes());
+                let t = sized(|p, n| x3d_projectors_texture(pp.0, i, p, n)).unwrap_or_default();
+                sampled_key(&mut key, &t);
+            }
+            let ep = Owned(
+                out(|p| x3d_session_environment_lights(s.raw, p))?,
+                x3d_environment_lights_free,
+            );
+            let lights = out(|p| x3d_environment_lights_count(ep.0, p))?;
+            for i in 0..lights {
+                let mut e = sized(|p, n| x3d_environment_lights_at(ep.0, i, p, n))?;
+                scoped |= e.global == 0;
+                let coefficients = slice(&ep, e.diffuse_coefficients, 27);
+                field(&mut key, bytemuck::cast_slice(coefficients));
+                e.diffuse_coefficients = std::ptr::null();
+                field(&mut key, format!("{e:?}").as_bytes());
+                for which in [X3D_ENVIRONMENT_DIFFUSE, X3D_ENVIRONMENT_SPECULAR] {
+                    let t = sized(|p, n| x3d_environment_lights_texture(ep.0, i, which, p, n))
+                        .unwrap_or_default();
+                    sampled_key(&mut key, &t);
+                    for k in 0..t.stage_count.min(FACES.len()) {
+                        let face = sized(|p, n| {
+                            x3d_environment_lights_texture_stage_at(ep.0, i, which, k, p, n)
+                        });
+                        sampled_key(&mut key, &face.unwrap_or_default());
+                    }
+                }
+            }
+            if scoped {
+                for it in items {
+                    for list in [
+                        indices(|p, n, c| x3d_projectors_for_item(pp.0, s.raw, it.id, p, n, c))?,
+                        indices(|p, n, c| {
+                            x3d_environment_lights_for_item(ep.0, s.raw, it.id, p, n, c)
+                        })?,
+                    ] {
+                        field(&mut key, bytemuck::cast_slice(&list));
+                    }
+                }
+            }
+        }
+        Ok(key)
+    }
+    /// The projectors and EnvironmentLights differ from the ones read. No
+    /// delta flag covers them.
+    pub fn projected_changed(&self, s: &Session, items: &[Item]) -> Result<bool> {
+        Ok(Self::projected_key(s, items)? != self.key)
+    }
     pub fn read(g: &Gpu, s: &Session, items: &mut [Item]) -> Result<Self> {
+        let key = Self::projected_key(s, items)?;
         let limit = g.device.limits().max_texture_dimension_2d;
         let list = Self::read_list(s)?;
         unsafe {
@@ -384,6 +508,7 @@ impl Lights {
                 atlas,
                 env,
                 env_indices: g.storage(&env_ids),
+                key,
             })
         }
     }
