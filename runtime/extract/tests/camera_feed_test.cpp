@@ -31,7 +31,7 @@ std::unique_ptr<RuntimeSession> load(const std::string &body) {
       "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>",
       x3d::codec::Encoding::XML));
 }
-X3DNode *def(RuntimeSession &s, const char *name) { return s.scene().defs.at(name).get(); }
+X3DNode *feedNode(RuntimeSession &s, const char *name) { return s.scene().defs.at(name).get(); }
 bool near(float a, float b, float eps = 1e-4f) { return std::fabs(a - b) <= eps; }
 // Normalized device coordinates of world point `p` under clip matrix `m`.
 SFVec3f ndc(const Mat4 &m, const SFVec3f &p) {
@@ -52,7 +52,7 @@ TEST_CASE("camera feed: delta flags camera, background and fog only when they ch
   CHECK(full.fogChanged);
 
   // Only a Transform moves: no flag.
-  REQUIRE(ctx.writeField(def(*s, "T"), "translation", std::any(SFVec3f{1, 0, 0})) ==
+  REQUIRE(ctx.writeField(feedNode(*s, "T"), "translation", std::any(SFVec3f{1, 0, 0})) ==
           FieldWriteResult::Ok);
   s->tick(0.1);
   auto d = ex.delta();
@@ -61,7 +61,7 @@ TEST_CASE("camera feed: delta flags camera, background and fog only when they ch
   CHECK_FALSE(d.fogChanged);
 
   // A Background colour write sets backgroundChanged only.
-  REQUIRE(ctx.writeField(def(*s, "B"), "skyColor", std::any(MFColor{SFColor{0, 0, 1}})) ==
+  REQUIRE(ctx.writeField(feedNode(*s, "B"), "skyColor", std::any(MFColor{SFColor{0, 0, 1}})) ==
           FieldWriteResult::Ok);
   s->tick(0.2);
   d = ex.delta();
@@ -70,7 +70,7 @@ TEST_CASE("camera feed: delta flags camera, background and fog only when they ch
   CHECK_FALSE(d.fogChanged);
 
   // Moving the bound Viewpoint sets cameraChanged.
-  REQUIRE(ctx.writeField(def(*s, "V"), "position", std::any(SFVec3f{0, 0, 20})) ==
+  REQUIRE(ctx.writeField(feedNode(*s, "V"), "position", std::any(SFVec3f{0, 0, 20})) ==
           FieldWriteResult::Ok);
   s->tick(0.3);
   d = ex.delta();
@@ -88,7 +88,7 @@ TEST_CASE("camera feed: binding another Viewpoint sets cameraChanged") {
   auto s = load("<Viewpoint DEF='A' position='0 0 10'/><Viewpoint DEF='B' position='5 0 10'/>");
   auto &ex = s->extractor();
   ex.fullSnapshot();
-  REQUIRE(s->context().writeField(def(*s, "B"), "set_bind", std::any(SFBool(true))) ==
+  REQUIRE(s->context().writeField(feedNode(*s, "B"), "set_bind", std::any(SFBool(true))) ==
           FieldWriteResult::Ok);
   s->tick(0.1);
   CHECK(ex.delta().cameraChanged);
@@ -119,20 +119,20 @@ TEST_CASE("HAnimSite places an IK end effector and its accessory and bound camer
   const auto initial = ex.fullSnapshot();
   REQUIRE(initial.added.size() == 1);
   const auto accessory = initial.added.front();
-  REQUIRE(ctx.boundViewpoint() == def(*s, "Overview"));
-  REQUIRE(ctx.postEvent(def(*s, "Eye"), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.boundViewpoint() == feedNode(*s, "Overview"));
+  REQUIRE(ctx.postEvent(feedNode(*s, "Eye"), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
   s->tick(0.1);
-  CHECK(ctx.boundViewpoint() == def(*s, "Eye"));
+  CHECK(ctx.boundViewpoint() == feedNode(*s, "Eye"));
   CHECK(ex.delta().cameraChanged);
   auto eye = ex.camera().viewMatrix.inverse().transformPoint({});
   CHECK(near(eye.x, 5));
   CHECK(near(eye.y, 0));
   CHECK(near(eye.z, 2));
 
-  const auto *site = def(*s, "Site");
+  const auto *site = feedNode(*s, "Site");
   const auto siteOffset = TransformSystem::localMatrix(site, ctx.geoProjection()).transformPoint({});
-  auto *joint = def(*s, "Joint");
-  const auto parentWorld = ctx.worldTransformAny(def(*s, "Human"));
+  auto *joint = feedNode(*s, "Joint");
+  const auto parentWorld = ctx.worldTransformAny(feedNode(*s, "Human"));
   const SFVec3f target{4, 1, 0};
   const auto solution = hanim::solveJointChainIK({joint}, siteOffset, parentWorld, target);
   REQUIRE(solution.size() == 1);
@@ -174,19 +174,19 @@ TEST_CASE("HAnimHumanoid places cameras defined in viewpoints in the humanoid fr
   auto &ctx = s->context();
   auto &ex = s->extractor();
   ex.fullSnapshot();
-  REQUIRE(ctx.postEvent(def(*s, "Profile"), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(feedNode(*s, "Profile"), "set_bind", SFBool{true}) == FieldWriteResult::Ok);
   s->tick(0.1);
-  CHECK(ctx.boundViewpoint() == def(*s, "Profile"));
+  CHECK(ctx.boundViewpoint() == feedNode(*s, "Profile"));
   CHECK(ex.delta().cameraChanged);
   const auto eye = ex.camera().viewMatrix.inverse().transformPoint({});
   CHECK(eye == SFVec3f{5, 0, 2});
 
-  REQUIRE(ctx.postEvent(def(*s, "Joint"), "translation", SFVec3f{9, 0, 0}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(feedNode(*s, "Joint"), "translation", SFVec3f{9, 0, 0}) == FieldWriteResult::Ok);
   s->tick(0.2);
   CHECK_FALSE(ex.delta().cameraChanged);
   CHECK(ex.camera().viewMatrix.inverse().transformPoint({}) == eye);
 
-  REQUIRE(ctx.postEvent(def(*s, "Human"), "translation", SFVec3f{8, 0, 0}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.postEvent(feedNode(*s, "Human"), "translation", SFVec3f{8, 0, 0}) == FieldWriteResult::Ok);
   s->tick(0.3);
   CHECK(ex.delta().cameraChanged);
   CHECK(ex.camera().viewMatrix.inverse().transformPoint({}) == SFVec3f{9, 0, 2});
@@ -225,7 +225,7 @@ TEST_CASE("camera feed: clip overrides and fallback follow the layer's binding")
       "<OrthoViewpoint DEF='V' nearDistance='4'/>"
       "</Layer></LayerSet>");
   auto &context = s->context();
-  auto *layer = def(*s, "Overlay");
+  auto *layer = feedNode(*s, "Overlay");
   const auto checkPlanes = [&](const X3DNode *layerNode, float nearPlane, float farPlane) {
     const auto camera = s->extractor().camera(layerNode);
     CHECK(camera.nearPlane == doctest::Approx(nearPlane));
@@ -234,23 +234,23 @@ TEST_CASE("camera feed: clip overrides and fallback follow the layer's binding")
   };
   checkPlanes(nullptr, 1.0f, 80.0f);
   checkPlanes(layer, 4.0f, 40.0f);
-  context.postEvent(def(*s, "B"), "set_bind", SFBool{true});
+  context.postEvent(feedNode(*s, "B"), "set_bind", SFBool{true});
   s->tick(1);
   checkPlanes(layer, 4.0f, 60.0f);
-  context.postEvent(def(*s, "V"), "nearDistance", SFFloat{-1});
-  context.postEvent(def(*s, "V"), "farDistance", SFFloat{25});
+  context.postEvent(feedNode(*s, "V"), "nearDistance", SFFloat{-1});
+  context.postEvent(feedNode(*s, "V"), "farDistance", SFFloat{25});
   s->tick(2);
   checkPlanes(layer, 3.0f, 25.0f);
   checkPlanes(nullptr, 1.0f, 80.0f);
 
   // The tolerant runtime preserves the far clip when a live edit would invert
   // the pair. The authoring validator diagnoses incompatible authored pairs.
-  context.postEvent(def(*s, "V"), "nearDistance", SFFloat{25});
+  context.postEvent(feedNode(*s, "V"), "nearDistance", SFFloat{25});
   s->tick(3);
   checkPlanes(layer, 12.5f, 25.0f);
 
-  context.postEvent(def(*s, "V"), "nearDistance", std::numeric_limits<SFFloat>::infinity());
-  context.postEvent(def(*s, "V"), "farDistance", std::numeric_limits<SFFloat>::infinity());
+  context.postEvent(feedNode(*s, "V"), "nearDistance", std::numeric_limits<SFFloat>::infinity());
+  context.postEvent(feedNode(*s, "V"), "farDistance", std::numeric_limits<SFFloat>::infinity());
   s->tick(4);
   checkPlanes(layer, 3.0f, 60.0f);
 }
@@ -300,7 +300,7 @@ TEST_CASE("camera feed: off-center orthographic projection and picking agree in 
   // Lenient runtime loading keeps the authored data. Rendering and picking
   // both fall back to the default orthographic extent when either axis is invalid.
   for (const MFFloat &extents : {MFFloat{6, -3, 2, -1}, MFFloat{2, -1, 6, -1}}) {
-    REQUIRE(s->context().writeField(def(*s, "V"), "fieldOfView", std::any(extents)) ==
+    REQUIRE(s->context().writeField(feedNode(*s, "V"), "fieldOfView", std::any(extents)) ==
             FieldWriteResult::Ok);
     s->tick(s->context().now() + 1);
     const auto delta = ex.delta();
@@ -327,7 +327,7 @@ TEST_CASE("camera feed: viewpoints() lists every viewpoint of the layer with its
   REQUIRE(list.size() == 2);
   CHECK(list[0].description == "Front");
   CHECK(list[0].bound);
-  CHECK(list[0].id == ctx.idOf(def(*s, "Front")));
+  CHECK(list[0].id == ctx.idOf(feedNode(*s, "Front")));
   CHECK(near(list[0].worldPose.m[14], 10.0f));
   CHECK_FALSE(list[0].camera.ortho);
   CHECK(list[1].description == "Side");
@@ -382,7 +382,7 @@ TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed a
   auto &ctx = s->context();
   auto byName = [&](const std::vector<ViewpointDesc> &list, const char *name) {
     for (const auto &d : list)
-      if (d.node == def(*s, name)) return d;
+      if (d.node == feedNode(*s, name)) return d;
     FAIL("viewpoint not listed: " << name);
     return ViewpointDesc{};
   };
@@ -396,8 +396,8 @@ TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed a
 
   const auto free = byName(list, "Free");
   REQUIRE(free.groups.size() == 1);
-  CHECK(free.groups[0].node == def(*s, "Outer"));
-  CHECK(ctx.nodeById(free.groups[0].id) == def(*s, "Outer"));
+  CHECK(free.groups[0].node == feedNode(*s, "Outer"));
+  CHECK(ctx.nodeById(free.groups[0].id) == feedNode(*s, "Outer"));
   CHECK(free.groups[0].description == "Tour");
   CHECK(free.groups[0].retainUserOffsets);
   CHECK(free.groups[0].inRange); // size 0 0 0: always usable
@@ -405,8 +405,8 @@ TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed a
 
   const auto secret = byName(list, "Secret");
   REQUIRE(secret.groups.size() == 2);
-  CHECK(secret.groups[0].node == def(*s, "Outer"));
-  CHECK(secret.groups[1].node == def(*s, "Hidden"));
+  CHECK(secret.groups[0].node == feedNode(*s, "Outer"));
+  CHECK(secret.groups[1].node == feedNode(*s, "Hidden"));
   CHECK_FALSE(secret.groups[1].displayed);
   CHECK(secret.usable);
   CHECK_FALSE(secret.listed);
@@ -417,10 +417,10 @@ TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed a
   CHECK_FALSE(inside.groups[0].inRange);
   CHECK_FALSE(inside.usable);
   CHECK_FALSE(inside.listed);
-  CHECK(ctx.viewpointGroupsOf(def(*s, "Inside")).size() == 1);
+  CHECK(ctx.viewpointGroupsOf(feedNode(*s, "Inside")).size() == 1);
 
   // Move the viewer into the box: the room's viewpoint becomes usable and listed.
-  REQUIRE(ctx.writeField(def(*s, "Start"), "position", std::any(SFVec3f{101, 1, 6})) ==
+  REQUIRE(ctx.writeField(feedNode(*s, "Start"), "position", std::any(SFVec3f{101, 1, 6})) ==
           FieldWriteResult::Ok);
   s->tick(0.1);
   list = ctx.viewpoints();
@@ -452,28 +452,28 @@ TEST_CASE("camera feed: shared ViewpointGroups use a complete eligible placement
   auto checkShared = [&](bool listed, const char *group) {
     const auto views = ctx.viewpoints();
     REQUIRE(views.size() == 2);
-    CHECK(views[1].node == def(*s, "Shared"));
+    CHECK(views[1].node == feedNode(*s, "Shared"));
     CHECK(views[1].listed == listed);
     CHECK(views[1].usable); // the hidden root occurrence is always in range
     REQUIRE(views[1].groups.size() == (listed ? 2 : 1));
-    CHECK(views[1].groups[0].node == def(*s, group));
+    CHECK(views[1].groups[0].node == feedNode(*s, group));
     if (listed) {
-      CHECK(views[1].groups[1].node == def(*s, "Inner"));
+      CHECK(views[1].groups[1].node == feedNode(*s, "Inner"));
       CHECK(views[1].groups[1].retainUserOffsets);
       CHECK(views[1].groups[1].inRange);
     }
-    const auto groups = ctx.viewpointGroupsOf(def(*s, "Shared"));
+    const auto groups = ctx.viewpointGroupsOf(feedNode(*s, "Shared"));
     REQUIRE(groups.size() == views[1].groups.size());
-    CHECK(groups[0].node == def(*s, group));
+    CHECK(groups[0].node == feedNode(*s, group));
   };
   checkShared(true, "Outer"); // lower face of the transformed group's box
-  ctx.postEvent(def(*s, "Start"), "position", SFVec3f{97.99f, 0, 10});
+  ctx.postEvent(feedNode(*s, "Start"), "position", SFVec3f{97.99f, 0, 10});
   s->tick(1);
   checkShared(false, "Hidden");
-  ctx.postEvent(def(*s, "Start"), "position", SFVec3f{102, 0, 10});
+  ctx.postEvent(feedNode(*s, "Start"), "position", SFVec3f{102, 0, 10});
   s->tick(2);
   checkShared(true, "Outer"); // upper face
-  ctx.postEvent(def(*s, "Inner"), "center", SFVec3f{-100, 0, 10});
+  ctx.postEvent(feedNode(*s, "Inner"), "center", SFVec3f{-100, 0, 10});
   s->tick(3);
   checkShared(false, "Hidden"); // no single placement satisfies both boxes
 }
