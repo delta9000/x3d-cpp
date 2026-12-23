@@ -548,7 +548,7 @@ std::vector<GeneratedCubeMapDesc> SceneExtractor::Impl::generatedCubeMaps() {
     return std::pair{&out.back(), true};
   };
   // EnvironmentLights draw their cubes from their own origin.
-  if (!censusCurrent() || !census_.environmentPaths.nodes.empty()) {
+  if (!censusCurrent() || (census_.generatedCubes && !census_.environmentPaths.nodes.empty())) {
     LightSystem ls = lightSystem();
     WalkBudget budget(meshOptions_.maxWalkVisits);
     for (const EnvironmentLightDesc &L : ls.collectEnvironmentLights(
@@ -657,8 +657,9 @@ LightSystem SceneExtractor::Impl::lightSystem() const {
   if (selectedEye_ && ctx_.layerIndex().layerSet())
     ls.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
   if (censusCurrent()) {
-    if (census_.lights) ls.lightPaths = &census_.lightPaths.nodes;
-    if (census_.generatedCubes) ls.environmentPaths = &census_.environmentPaths.nodes;
+    ls.lightPaths = &census_.lightPaths.nodes;
+    ls.environmentPaths = &census_.environmentPaths.nodes;
+    ls.projectorPaths = &census_.projectorPaths.nodes;
     ls.renderedTextures = census_.renderedTextures;
   }
   return ls;
