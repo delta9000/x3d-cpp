@@ -1,6 +1,8 @@
 # X3D behavioral-conformance findings — THE SOURCE OF TRUTH for judgments.
 #
-# Edit ONLY this file to raise, update, or close a behavioral gap. The code FACTS
+# Add a new finding in a file of your own, docs/conformance/findings/<topic>.yaml
+# (a list like this one), so that parallel branches do not conflict here. Update
+# an existing finding where it stands. The code FACTS
 # (exists / extracts / wired / component / profile) are auto-derived by
 # scripts/conformance_view.py; the JUDGMENTS (does it behave per ISO prose?
 # severity? status?) live here. After editing, run `mise run conformance-gate`.
@@ -2561,6 +2563,40 @@
     records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp,
     gltf_writer_container_test.cpp, core_diagnostics_test.cpp.
 
+- id: ENC-JSON-SCHEMA-SHAPE
+  nodes: [Script, ShaderPart, ShaderProgram, Shape]
+  component: Core
+  clause: "ISO/IEC 19776-5; Web3D x3d-4.0-JSONSchema.json"
+  severity: major
+  status: fixed
+  fields: [Script.sourceCode, ShaderPart.sourceCode, ShaderProgram.sourceCode]
+  summary: "JSON source under the schema's #sourceCode was discarded, and JSON output did not validate: SFNode fields were arrays, ROUTE, IMPORT and EXPORT sat beside -children, and encoding was missing."
+  note: >-
+    The reader takes #sourceCode and the older #sourceText, for shaders too. Tests: x3d_codecs_tests
+    encoding_interop_test.
+
+- id: ENC-CLASSIC-INLINE-SOURCE
+  nodes: [Script, ShaderPart, ShaderProgram]
+  component: Scripting
+  clause: "ISO/IEC 19776-2; ISO/IEC 19777-1 4.2"
+  severity: major
+  status: fixed
+  summary: "ClassicVRML output put inline source in a sourceCode field, which the encoding does not have, so other browsers lost the program; a VRML97 url could carry two schemes."
+  note: >-
+    Source is written as the first url entry: ecmascript: for a Script, a data URL for a shader.
+    Test: encoding_interop_test.
+
+- id: PROTO-BODY-INSTANCE-REUSE
+  nodes: [Script, Group]
+  component: Core
+  clause: "4.4.3, 4.4.4"
+  severity: major
+  status: fixed
+  summary: "Inside a PROTO body, USE of an instance produced a nameless instance, and IS on a node in a nested instance's field value was lost; an instance in a Script field and its USE elsewhere became two nodes."
+  note: >-
+    An instance with a DEF is a template node of the body, and expansion replaces instances held in
+    author fields. Test: encoding_interop_test, over XML, JSON and ClassicVRML.
+
 - id: ENC-NEGATIVE-ZERO
   nodes: [Transform]
   component: Core
@@ -4186,7 +4222,7 @@
     Every reader keeps an unknown node as runtime::UnknownNode: values as XML attribute
     text (codecs/OpaqueValue.hpp reads untyped Classic and JSON values as numbers,
     booleans or strings, single or a list), child nodes with their field, character data
-    (Classic sourceCode, JSON #sourceText), author field declarations, and IS connections.
+    (Classic sourceCode, JSON #sourceCode), author field declarations, and IS connections.
     The XML, ClassicVRML and JSON writers re-emit all of it, including children parked in
     Scene::opaqueChildren and, in PROTO bodies, ProtoDeclaration::opaqueChildren. PROTO
     expansion clones unknown nodes, writes IS values into their attributes, and expands a

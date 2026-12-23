@@ -24,7 +24,7 @@ to a nonzero value to disable physics for that session. Zero, an older
 
 | `x3d_session_options` member | Default | Meaning |
 |---|---|---|
-| `physics_fixed_step` | 1/60 | Seconds of one step |
+| `physics_fixed_step` | 1/60 | Seconds of one step, at most 1 |
 | `physics_max_substeps` | 16 | The most steps one tick takes; time past them is dropped |
 | `physics_max_frame` | 0.25 | The longest elapsed time, in seconds, one tick integrates |
 | `physics_max_bodies` | 1024 | Bodies one RigidBodyCollection holds, at most 400,000. A body past it is dropped |
@@ -167,9 +167,9 @@ Script world requests reach the host through two more options:
 
 `x3d_world_document(world, &doc)` returns the requested nodes as a new
 document that shares no node with the session, keeping Script and PROTO
-interface field values; ROUTEs are not carried. Its Inline and EXTERNPROTO
-urls load through `resource_handler`, else the local file system, against
-`base_url`. Make the next session from it after the tick returns; the callback
+interface field values; ROUTEs are not carried. It keeps the session's load
+limits and `extensions`. Its Inline and EXTERNPROTO urls load through
+`resource_handler`, else the local file system, against `base_url`. Make the next session from it after the tick returns; the callback
 must not destroy the session it runs in.
 
 ## Related

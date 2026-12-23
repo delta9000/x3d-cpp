@@ -26,10 +26,12 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from scripts.findings_register import load_findings  # noqa: E402
+
 REGISTER = REPO / "docs" / "conformance" / "requirements.json"
 CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
 SCENES = REPO / "tests" / "scenes"
-FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
 
 STANDARD = "ISO/IEC 19775-1:2023 (X3D 4.0)"
 # The chapters of Part 1 that hold numbered clauses with normative text.
@@ -134,7 +136,7 @@ def scene_citations() -> dict[str, set[str]]:
 
 def finding_citations() -> dict[str, set[str]]:
     out: dict[str, set[str]] = collections.defaultdict(set)
-    for finding in yaml.safe_load(FINDINGS.read_text()):
+    for finding in load_findings():
         for clause in NUMBER.findall(str(finding.get("clause", ""))):
             out[clause].add(finding["id"])
     return out

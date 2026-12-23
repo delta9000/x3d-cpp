@@ -56,11 +56,28 @@ When adding or revising a page:
 | READMEs under `examples/*/assets/` | Asset provenance, licensing and the recipe that regenerates the assets | Stay with the assets; how to run an example goes in `reference/examples/` |
 | `README.generator.md` | The PyPI package description for `x3d-cpp-gen` | Packaged metadata; keep self-contained |
 | `docs/conformance/` | The findings register, the profile table and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; `model.json`, `reference/nodes/`, `reference/errata.md` and `reference/spec-models/rules.md` are rendered by the wiki build and not committed |
-| `CHANGELOG.md` | Release notes | |
+| `CHANGELOG.md` | Release notes | Filled from `changelog.d/` at a release |
+| `changelog.d/` | One file per change with its [changelog entries](#changelog-entries) | |
 
 The old dated specs and plans (`docs/superpowers/`, `docs/plans/`,
 `sai/docs/plans/`) were removed from the tree. Cite one as a GitHub link
 pinned to commit `db23737`, as the ADRs do. Don't recreate them.
+
+## Changelog entries
+
+A notable change adds `changelog.d/<topic>.md`. Entries in one shared file made
+every open pull request conflict after each merge. The file holds one or more of
+the headings `### Added`, `### Changed`, `### Deprecated`, `### Removed`,
+`### Fixed` and `### Security`, each with a bullet list:
+
+```markdown
+### Fixed
+
+- XML: CR LF in Script text reads as LF.
+```
+
+`python3 scripts/changelog.py fold` moves the entries into the `[Unreleased]`
+section of `CHANGELOG.md` and deletes the files.
 
 ## Frontmatter
 

@@ -26,10 +26,12 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
 
 ## Record a finding
 
-1. Add an entry to `docs/conformance/findings.yaml` with a stable identifier,
-   summary, severity, status and at least one node or interface. Include the
+1. Add an entry to a new file, `docs/conformance/findings/<topic>.yaml`, so that
+   parallel branches do not conflict at the end of `findings.yaml`. Give it a
+   stable identifier, summary, severity, status and at least one node or interface. Include the
    clause, the source evidence and the acceptance conditions. Write down any
-   ambiguous interpretation. The file header defines the schema.
+   ambiguous interpretation. The header of
+   `docs/conformance/findings.yaml` defines the schema.
    - List the affected fields as `fields: [Node.field]` so the node pages
      show the finding on those field rows.
    - Set `kind: deviation` when the runtime departs from the standard on

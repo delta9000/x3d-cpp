@@ -1,5 +1,6 @@
 {
   "X3D": {
+    "encoding": "UTF-8",
     "@profile": "Immersive",
     "@version": "3.3",
     "head": {
@@ -50,26 +51,22 @@
               "@rotation": [0,1,0,3],
               "-children": [
                 { "Shape": {
-                  "-appearance": [
+                  "-appearance":
                     { "Appearance": {
-                      "-material": [
+                      "-material":
                         { "Material": {
                           "@DEF": "MaterialOffWhite",
                           "@diffuseColor": [0.980392,0.976471,0.964706]
-                        } }
-                      ],
-                      "-texture": [
+                        } },
+                      "-texture":
                         { "ImageTexture": {
                           "@DEF": "ImageCloudlessEarth",
                           "@url": ["earth-topo.png","earth-topo.jpg","earth-topo-small.gif","https://www.web3d.org/x3d/content/examples/Basic/earth-topo.png","https://www.web3d.org/x3d/content/examples/Basic/earth-topo.jpg","https://www.web3d.org/x3d/content/examples/Basic/earth-topo-small.gif"]
                         } }
-                      ]
-                    } }
-                  ],
-                  "-geometry": [
+                    } },
+                  "-geometry":
                     { "Sphere": {
                     } }
-                  ]
                 } }
               ]
             } },
@@ -77,26 +74,22 @@
               "@translation": [0,-2,0],
               "-children": [
                 { "Shape": {
-                  "-appearance": [
+                  "-appearance":
                     { "Appearance": {
-                      "-material": [
+                      "-material":
                         { "Material": {
                           "@USE": "MaterialOffWhite"
                         } }
-                      ]
-                    } }
-                  ],
-                  "-geometry": [
+                    } },
+                  "-geometry":
                     { "Text": {
                       "@DEF": "TextMessage",
                       "@string": ["Hello","world!"],
-                      "-fontStyle": [
+                      "-fontStyle":
                         { "FontStyle": {
                           "@justify": ["MIDDLE","MIDDLE"]
                         } }
-                      ]
                     } }
-                  ]
                 } }
               ]
             } }
