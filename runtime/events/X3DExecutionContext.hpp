@@ -222,6 +222,9 @@ public:
   /// The nodes from a root down to this one. Empty if a parent is shared, the
   /// node is not in the scene, or its fields are part of a geometry.
   std::vector<const X3DNode *> uniquePlacementPath(const X3DNode *node) const;
+  /// The PROTO instances in Scene::protoPeerPlacements that left the scene. One
+  /// whose own peers still name it has left too, though it is in sceneNodes().
+  std::unordered_set<const X3DNode *> removedInstances(const Scene &scene);
   /// Whether this context was built from this very Scene object.
   bool isSceneOf(const Scene &scene) const { return scene_ == &scene; }
 

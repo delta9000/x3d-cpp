@@ -1,0 +1,11 @@
+- id: PROTO-PEERS-OUTLIVE-INSTANCE
+  interfaces: [X3DPrototypeInstance]
+  component: Core
+  clause: "4.4.4.3"
+  severity: major
+  status: fixed
+  summary: "The unrendered nodes of a PROTO instance's body stayed in the scene and kept running after the instance was removed."
+  note: >-
+    syncProtoPeers in runtime/events/SceneFragment.cpp takes them out with the instance and puts
+    them back with it, also when a body Script names its own instance. Tests: the two on removed
+    PROTO instances in runtime_session_edits_test.cpp.
