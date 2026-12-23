@@ -262,10 +262,12 @@ TextureTransform2DParams textureTransformParamsOfNode(const x3d::nodes::X3DNode 
   if (t == "TextureTransformMatrix3D") {
     const SFMatrix4f m = geombounds::getField<SFMatrix4f>(tt, "matrix", {});
     p.hasMatrix = true;
+    // The field's fourth row is the translation (§5.3.11); p.matrix maps the
+    // column vector (s, t, 1).
     p.matrix = {
-        m.matrix[0][0], m.matrix[0][1], m.matrix[0][3],
-        m.matrix[1][0], m.matrix[1][1], m.matrix[1][3],
-        m.matrix[3][0], m.matrix[3][1], m.matrix[3][3]};
+        m.matrix[0][0], m.matrix[1][0], m.matrix[3][0],
+        m.matrix[0][1], m.matrix[1][1], m.matrix[3][1],
+        m.matrix[0][3], m.matrix[1][3], m.matrix[3][3]};
     return p;
   }
 
@@ -697,12 +699,17 @@ void resolveTextureRefs(
 // §33.4.6/§33.4.7: transform the column vector (s, t, r, 1).
 // TextureTransform3D follows the numbered order in §33.4.6 and extends the
 // §18.4.10 equation, Tc' = -C x S x R x C x T x Tc, to three dimensions.
-// TextureTransformMatrix3D supplies the matrix directly.
+// TextureTransformMatrix3D's field holds the translation in its fourth row
+// (§5.3.11), so its transpose maps the column vector (s, t, r, 1).
 SFMatrix4f texture3DMatrixOf(const x3d::nodes::X3DNode &tt) {
   SFMatrix4f m{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
   const std::string t = tt.nodeTypeName();
-  if (t == "TextureTransformMatrix3D")
-    return geombounds::getField<SFMatrix4f>(tt, "matrix", m);
+  if (t == "TextureTransformMatrix3D") {
+    const SFMatrix4f field = geombounds::getField<SFMatrix4f>(tt, "matrix", m);
+    for (int i = 0; i < 4; ++i)
+      for (int j = 0; j < 4; ++j) m.matrix[i][j] = field.matrix[j][i];
+    return m;
+  }
   if (t != "TextureTransform3D") return m;
   using M = std::array<std::array<double, 4>, 4>;
   auto ident = [] {

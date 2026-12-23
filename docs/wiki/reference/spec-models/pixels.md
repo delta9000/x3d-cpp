@@ -71,6 +71,7 @@ in these CTests (label `gl_pixel_models`):
 | `x3d_poc_spec_curved_pixels_gl` | SpherePixels, CylinderPixels, ConePixels, CreasePixels | 1.02 |
 | `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, ProjectedIntensity | 1.02 |
 | `x3d_poc_spec_image_and_shader_pixels_gl` | PngTextureFormats, ShaderProgramSources | 1.52 |
+| `x3d_poc_spec_texture_nodes_pixels_gl` | MultiTextureBlending, MaterialTextureMapping, VolumeTexture, ProjectedLight | 1.52 |
 
 The [WebGPU renderer](../examples/webgpu.md#pixel-models) runs through
 `mise run web-webgpu`. Where each set runs in CI is on [Gate system](../gates.md).
@@ -104,7 +105,7 @@ the default coordinates, a TextureTransform, Color and ColorRGBA nodes,
 | Left open or not modelled | |
 |---|---|
 | No predicted colour | A filter the scene does not name, or DEFAULT, FASTEST or NICEST, unless the nearest pixel and the average of its neighbours agree and the texture is clearly enlarged; a texture neither clearly enlarged nor clearly reduced under two different filters; a nearest sample within 0.05 screen pixels of a texture pixel's edge; `alphaMode` AUTO with alpha from a texture, a border colour or a ColorRGBA node; a MASK alpha at the cutoff; a blended colour above 1; a pixel near the face's edge |
-| Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, MultiTexture and MultiTextureCoordinate, `xxxTextureMapping` names, TextureCoordinateGenerator, normal textures, PhysicalMaterial, texture colour spaces, 3D and cube map textures, more than one face |
+| Not generated | ImageTexture and MovieTexture, mipmap filters and `generateMipMaps`, anisotropy, `borderWidth`, texture colour spaces, more than one face. MultiTexture, mapping names, normal textures and 3D textures have [models of their own](#multitextureblending) |
 
 ## LayeredTransparency
 
@@ -186,6 +187,56 @@ Nearest samples very close to a texel boundary are left open. The
 projector samples use square images and a direction along negative Z.
 Cube images are solid to isolate face selection. The generated-coordinate
 cases cover flat normals and the six modes listed above.
+
+## MultiTextureBlending
+
+A quad under one to three MultiTexture stages of one texel each, with every
+mode, source and function, two-part modes, `color`, `alpha` and lists shorter
+than the stages. Half of the cases blend the result over the background, which
+shows its alpha.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A colour that depends on something §18.4.3 leaves out: the alpha of the modes that give RGB only, the alpha of source SPECULAR or of COMPLEMENT, saturation between two stages |
+| Not generated | Coordinates and transforms per stage (MultiTextureStages has them), a MultiTexture in a material field |
+
+## MaterialTextureMapping
+
+A quad with a Material, PhysicalMaterial or UnlitMaterial whose texture fields
+each hold a 2 x 2 image or none. Mapping names match one, several or none of
+up to three coordinate nodes and three transforms (§12.2.4). Normal textures
+check the tangents of the coordinates they use and `normalScale`.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A sample within 0.02 of a texel's edge |
+| Not generated | 3D and cube map textures, authored Tangents, a specular tint or back material |
+
+## VolumeTexture and NamedVolumeTexture
+
+A quad cuts through a volume of up to 4 x 4 x 4 texels in a PixelTexture3D or
+a ComposedTexture3D, at 3D, 4D or default coordinates, with a
+TextureTransform3D or TextureTransformMatrix3D, the repeat fields and the
+boundary modes of TextureProperties. `NamedVolumeTexture` draws the same scenes
+with ImageTexture3D (an NRRD file) and with mapping names that pick one of two
+coordinate nodes and transforms. Only the CPU rasterizer runs it: the other
+renderers read one set of 3D coordinates (finding `VOLUME-COORDINATE-SETS`).
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A nearest sample within 0.03 texels of a texel's edge; without a named filter, texels around the sample that differ; within half a texel outside a CLAMP_TO_BOUNDARY volume |
+| Not generated | TextureCoordinate4D whose fourth component varies over a face (finding `TEXCOORD4D-PER-VERTEX-DIVIDE`), a 3D texture as a MultiTexture stage, alpha, the row order of a volume file, default R over a solid's depth |
+
+## ProjectedLight
+
+A TextureProjector or TextureProjectorParallel lights a quad from the side,
+past a small box on its axis. The model predicts the texel, `color`,
+`intensity`, `ambientIntensity`, `shadows` and `shadowIntensity`.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | Within 0.04 units of the shadow's edge; near the edge of the projection or of a texel |
+| Not generated | Specular terms, PhysicalMaterial, the roll of a parallel projection, several projectors. ProjectedTexture has bounds, near and far distance and scope |
 
 ## LayoutRectangles
 

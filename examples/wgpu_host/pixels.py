@@ -43,6 +43,10 @@ MODELS = [
     "CartoonBands",
     "ProjectedIntensity",
     "GaussianSplats",
+    "MultiTextureBlending",
+    "MaterialTextureMapping",
+    "VolumeTexture",
+    "ProjectedLight",
 ]
 
 

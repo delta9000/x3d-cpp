@@ -808,7 +808,7 @@ GLuint whiteVolumeTex() {
 // GL_TEXTURE_3D built from ex::volumeOf. Cached by url, slice keys or the
 // ref's voxel buffer; 0 while an ImageTexture3D or a slice is still pending
 // (retried, uncached) or when the ref holds no volume. The wrap modes follow
-// repeatS/T/R and are set at each bind (bindVolumeTex).
+// boundary modes and are set at each bind (bindVolumeTex).
 GLuint resolveVolumeTex(const ex::TextureRef &ref, TextureCache &caches, bool srgb) {
   if (ref.source != ex::TextureRef::Source::Tex3D) return 0;
   TextureCacheFormat &cache = caches.format(srgb);
@@ -861,10 +861,12 @@ void bindVolumeTex(GLuint tex, const ex::TextureRef &ref, int unit) {
   glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + unit));
   glBindTexture(GL_TEXTURE_3D, tex);
   if (!tex) return;
-  auto wrap = [](bool repeat) { return repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE; };
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, wrap(ref.repeatS));
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, wrap(ref.repeatT));
-  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, wrap(ref.repeatR));
+  const ex::ExtendedSamplerParams &s = ref.extSampler;
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, glWrap(s, s.boundaryModeS));
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, glWrap(s, s.boundaryModeT));
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, glWrap(s, s.boundaryModeR));
+  const float border[4] = {s.borderColor.r, s.borderColor.g, s.borderColor.b, s.borderColor.a};
+  glTexParameterfv(GL_TEXTURE_3D, GL_TEXTURE_BORDER_COLOR, border);
   const ex::MagFilter f = ref.extSampler.magnificationFilter;
   const GLint mag =
       f == ex::MagFilter::NearestPixel || f == ex::MagFilter::Fastest ? GL_NEAREST : GL_LINEAR;

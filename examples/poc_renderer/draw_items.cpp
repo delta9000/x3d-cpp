@@ -369,6 +369,10 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
           for (int c = 0; c < 4; ++c) vm[c * 4 + r] = t.texture3DMatrix.matrix[r][c];
         glUniformMatrix4fv(glGetUniformLocation(program, "uStageVolumeMatrix"), 1,
                            GL_FALSE, vm);
+        const auto &sm = t.extSampler;
+        glUniform3i(glGetUniformLocation(program, "uStageVolumeClamp"),
+                    clampsCoordinate(sm, sm.boundaryModeS), clampsCoordinate(sm, sm.boundaryModeT),
+                    clampsCoordinate(sm, sm.boundaryModeR));
         volumeBound = true;
       }
       glUniform1i(loc("uStageIsVolume"), volumeTex ? 1 : 0);

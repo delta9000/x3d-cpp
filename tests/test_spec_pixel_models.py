@@ -69,6 +69,7 @@ from tests._spec_pixel_renderer import (  # noqa: F401
 )
 from tests._spec_pixel_textures import (  # noqa: F401
     test_a_filter_the_scene_does_not_name_is_open_unless_both_agree_18_4_9,
+    test_a_mapping_name_picks_coordinates_and_transform_12_2_4,
     test_alpha_mode_decides_what_alpha_does_12_4_2,
     test_an_average_past_a_clamped_edge_reads_the_border_or_the_edge,
     test_an_image_is_read_from_its_lower_left_pixel_5_3_6_and_18_2_3,
@@ -78,12 +79,16 @@ from tests._spec_pixel_textures import (  # noqa: F401
     test_default_coordinates_follow_the_longest_side_13_3_6,
     test_generated_sphere_coordinates_follow_the_selected_frame,
     test_multitexture_bakes_each_transform_on_shared_input,
+    test_multitexture_modes_worked_out_by_hand_18_4_3,
+    test_multitexture_source_leaves_the_current_colour_alone_18_4_3,
     test_occlusion_scales_the_light_and_not_the_emissive_term_17_2_2_3,
     test_parallel_projector_bounds_and_near_distance,
     test_pixel_values_hold_intensity_then_alpha_from_the_high_byte_5_3_6,
     test_png_key_and_palette_alpha_supply_opacity_to_both_texture_paths,
+    test_projector_light_and_its_shadow_worked_out_by_hand_42_3_1,
     test_texture_transform_is_the_matrix_of_18_4_10,
     test_the_texture_multiplies_the_colour_and_the_alpha_17_2_2_3,
+    test_volume_transform_and_boundary_worked_out_by_hand_33_4,
 )
 from tests._spec_test_detail import PIXEL_MODELS as MODELS
 from tests.spec_models import pixels as px

@@ -195,7 +195,7 @@ export class X3DWebGPUView {
               });
               if (slices.length) volume = { slices };
             }
-            if (volume) volume.repeat = [t.repeat_s, t.repeat_t, t.repeat_r];
+            if (volume) volume.wrap = [t.repeat_s, t.repeat_t, t.repeat_r].map((r, a) => t.boundary_mode[a] || (r ? 1 : 3));
           }
           const P = t.tex_coord_gen_parameter ? Array.from(M.HEAPF32.subarray(t.tex_coord_gen_parameter >> 2, (t.tex_coord_gen_parameter >> 2) + t.tex_coord_gen_parameter_count)) : [];
           list.push({ slot: t.slot, source: t.source, target: t.target, channel: t.texcoord_set, ...this._textureImage(t), components: t.components, faces, volume,
@@ -265,7 +265,7 @@ export class X3DWebGPUView {
         for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) f[o + 32 + r * 4 + c] = t.genXform[c * 3 + r];
         f.set(t.m3d, o + 44);
         if (tex.faces) tex.faces.forEach((fc, i) => f.set(fc, o + 60 + i * 4));
-        if (tex.volume) { f.set(tex.volume, o + 60); f.set([...t.volume.repeat.map(Number), t.mag === 3 || t.mag === 4 ? 1 : 0], o + 64); }
+        if (tex.volume) { f.set(tex.volume, o + 60); f.set([...t.volume.wrap, t.mag === 3 || t.mag === 4 ? 1 : 0], o + 64); }
       });
       u[SLOTS * TEX_BYTES / 4] = stages.length;
       return u;
