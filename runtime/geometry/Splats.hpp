@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -125,25 +126,33 @@ raySplat(const SplatData &s, std::size_t i, const x3d::core::SFVec3f &centre,
   const x3d::core::SFVec3f sc = s.scales[i];
   if (!(sc.x > 0 && sc.y > 0 && sc.z > 0) || !(s.opacities[i] > 0)) return std::nullopt;
   const x3d::core::SFVec4f q = s.rotations[i];
-  x3d::core::SFVec3f o = splatAxes(q, {origin.x - centre.x, origin.y - centre.y, origin.z - centre.z});
-  x3d::core::SFVec3f d = splatAxes(q, dir);
-  o = {o.x / sc.x, o.y / sc.y, o.z / sc.z};
-  d = {d.x / sc.x, d.y / sc.y, d.z / sc.z};
-  const float a = d.x * d.x + d.y * d.y + d.z * d.z;
-  const float b = o.x * d.x + o.y * d.y + o.z * d.z;
-  const float c = o.x * o.x + o.y * o.y + o.z * o.z - 1.0f;
-  const float disc = b * b - a * c;
-  if (a <= 0 || disc < 0) return std::nullopt;
-  const float root = std::sqrt(disc);
-  float t = (-b - root) / a;
+  // In double, with b² - a c as a - |o x d|²: far from a small splat the first
+  // form is a difference of two large squares, which no longer tells a hit.
+  const auto scaled = [&](double vx, double vy, double vz) {
+    const double ux = -q.x, uy = -q.y, uz = -q.z; // splatAxes()
+    const double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    return std::array<double, 3>{(vx + 2 * (q.w * cx + uy * cz - uz * cy)) / sc.x,
+                                 (vy + 2 * (q.w * cy + uz * cx - ux * cz)) / sc.y,
+                                 (vz + 2 * (q.w * cz + ux * cy - uy * cx)) / sc.z};
+  };
+  const auto o = scaled(double{origin.x} - centre.x, double{origin.y} - centre.y, double{origin.z} - centre.z);
+  const auto d = scaled(dir.x, dir.y, dir.z);
+  const double a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+  const double b = o[0] * d[0] + o[1] * d[1] + o[2] * d[2];
+  const double ex = o[1] * d[2] - o[2] * d[1], ey = o[2] * d[0] - o[0] * d[2], ez = o[0] * d[1] - o[1] * d[0];
+  const double disc = a - (ex * ex + ey * ey + ez * ez);
+  if (!(a > 0) || !(disc >= 0)) return std::nullopt;
+  const double root = std::sqrt(disc);
+  double t = (-b - root) / a;
   if (t < 0) t = (-b + root) / a; // the ray starts inside
-  if (t < 0) return std::nullopt;
+  if (!(t >= 0 && t <= std::numeric_limits<float>::max())) return std::nullopt;
   // Normal: the unit-sphere normal mapped back through S^-1, rotated by q.
-  const x3d::core::SFVec3f p{o.x + t * d.x, o.y + t * d.y, o.z + t * d.z};
+  const x3d::core::SFVec3f p{static_cast<float>(o[0] + t * d[0]), static_cast<float>(o[1] + t * d[1]),
+                             static_cast<float>(o[2] + t * d[2])};
   const x3d::core::SFVec3f n = splatAxes({-q.x, -q.y, -q.z, q.w},
                                          {p.x / sc.x, p.y / sc.y, p.z / sc.z});
   const float len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-  return std::make_pair(t, len > 0 ? x3d::core::SFVec3f{n.x / len, n.y / len, n.z / len} : n);
+  return std::make_pair(static_cast<float>(t), len > 0 ? x3d::core::SFVec3f{n.x / len, n.y / len, n.z / len} : n);
 }
 
 } // namespace x3d::runtime::extract

@@ -11,10 +11,8 @@ using namespace dsp_detail;
 
 namespace {
 
-// RBJ "Audio EQ Cookbook" biquad coefficients (normalized by a0). Implemented
-// for LOWPASS + HIGHPASS; BANDPASS + NOTCH + ALLPASS
-// included; the shelf/peaking types (which need a dB gain param the seam does
-// not yet carry) fall back to a pass-through (b0=1) — a named extension point.
+// Audio EQ Cookbook biquad coefficients, normalized by a0. The defaults pass
+// the signal through.
 struct BiquadCoeffs {
   double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
 };
@@ -216,19 +214,17 @@ void renderDelay(Voice &voice, const NodeParams &p, double sampleRate) {
   auto &block = voice.block;
   auto &history = voice.history;
   const std::size_t channels = block.channels;
-  history.resize(cap, block.channels);
+  history.reserve(block.samples.size() / channels, cap, block.channels);
   const auto whole = static_cast<std::size_t>(delay);
   const double frac = delay - static_cast<double>(whole);
   for (std::size_t i = 0; i < block.samples.size(); i += channels) {
-    const auto recent = (history.write + cap - whole) % cap;
-    const auto older = recent == 0 ? cap - 1 : recent - 1;
     for (std::size_t c = 0; c < channels; ++c) {
       history.ring.samples[history.write * channels + c] = block.samples[i + c];
-      const double a = history.ring.samples[recent * channels + c];
-      const double b = history.ring.samples[older * channels + c];
+      const double a = history.at(whole, c);
+      const double b = history.at(whole + 1, c);
       block.samples[i + c] = static_cast<float>(a + (b - a) * frac);
     }
-    history.write = (history.write + 1) % cap;
+    history.write = (history.write + 1) % history.size();
   }
 }
 
