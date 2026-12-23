@@ -19,6 +19,7 @@ struct Import {
   std::string as;           // local alias (optional)
   bool aliasConflict = false; // retained for round trips, excluded from binding
   std::uint32_t sourceLine = 0; // line in the parsed file, 0 if unknown
+  std::string description{}; // author's note (optional, X3D 4.1)
 
   const std::string &alias() const { return as.empty() ? importedDEF : as; }
 };
@@ -32,6 +33,7 @@ struct Export {
   std::string as;        // exported alias (optional)
   bool aliasConflict = false;
   std::uint32_t sourceLine = 0;
+  std::string description{}; // author's note (optional, X3D 4.1)
 
   const std::string &alias() const { return as.empty() ? localDEF : as; }
 };

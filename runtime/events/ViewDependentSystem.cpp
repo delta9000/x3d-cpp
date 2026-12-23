@@ -565,7 +565,13 @@ bool ViewDependentSystem::rotEq(const SFRotation &a, const SFRotation &b) {
          std::fabs(a.z - b.z) < 1e-6f && std::fabs(a.angle - b.angle) < 1e-6f;
 }
 
+// X3D 4.1 §22.3.1: a sensor size of -1 -1 -1 is an unbounded region.
+bool ViewDependentSystem::unboundedSize(const SFVec3f &size) {
+  return size.x == -1.0f && size.y == -1.0f && size.z == -1.0f;
+}
+
 bool ViewDependentSystem::insideBox(const SFVec3f &p, const SFVec3f &center, const SFVec3f &size) {
+  if (unboundedSize(size)) return true;
   if (size.x <= 0 || size.y <= 0 || size.z <= 0) return false; // zero-volume => inert (§22.4.1)
   return std::fabs(p.x - center.x) <= size.x * 0.5f &&
          std::fabs(p.y - center.y) <= size.y * 0.5f &&
@@ -706,7 +712,7 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
   if (inside != last) {
     double edge = now;
     const bool jumped = ctx.viewpointMarks().jumped(layer, ctx.tickGeneration());
-    if (ms.has && now > ms.t && !jumped)
+    if (ms.has && now > ms.t && !jumped && !unboundedSize(size))
       edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, box.inverse(), center, size, inside) *
                         (now - ms.t);
     last = inside;
@@ -730,7 +736,8 @@ void ViewDependentSystem::updateVisibility(X3DNode *node, bool &last, double now
     return;
   }
   const SFVec3f size = geombounds::getField<SFVec3f>(*node, "size", {0, 0, 0});
-  bool visible = false;
+  // Every view sees part of an unbounded region.
+  bool visible = unboundedSize(size) && !sensorPaths_[node].empty();
   if (size.x > 0 && size.y > 0 && size.z > 0) {
     const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
     // §22.4.3: visibility is the union of active DEF/USE instances.
@@ -758,7 +765,8 @@ void ViewDependentSystem::updateTransform(X3DNode *node, bool &last, double now,
   }
   const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
   const SFVec3f size = geombounds::getField<SFVec3f>(*node, "size", {0, 0, 0});
-  if (size.x <= 0 || size.y <= 0 || size.z <= 0) {
+  const bool unbounded = unboundedSize(size);
+  if (!unbounded && (size.x <= 0 || size.y <= 0 || size.z <= 0)) {
     deactivateIfActive(node, last, now, ctx); // zero-volume box -> inert
     return;
   }
@@ -788,9 +796,10 @@ void ViewDependentSystem::updateTransform(X3DNode *node, bool &last, double now,
       rel = relative;
       occupiedPathPresent = true;
     }
-    if (bounds.min.x <= center.x + size.x * 0.5f && bounds.max.x >= center.x - size.x * 0.5f &&
-        bounds.min.y <= center.y + size.y * 0.5f && bounds.max.y >= center.y - size.y * 0.5f &&
-        bounds.min.z <= center.z + size.z * 0.5f && bounds.max.z >= center.z - size.z * 0.5f) {
+    if (unbounded ||
+        (bounds.min.x <= center.x + size.x * 0.5f && bounds.max.x >= center.x - size.x * 0.5f &&
+         bounds.min.y <= center.y + size.y * 0.5f && bounds.max.y >= center.y - size.y * 0.5f &&
+         bounds.min.z <= center.z + size.z * 0.5f && bounds.max.z >= center.z - size.z * 0.5f)) {
       rel = relative;
       tb = bounds;
       st.path = path.nodes;

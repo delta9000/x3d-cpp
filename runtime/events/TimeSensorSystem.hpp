@@ -63,7 +63,10 @@ protected:
   void emitCycleOutputs(x3d::nodes::X3DTimeDependentNode *node, double frac, double now,
                         double elapsed, X3DExecutionContext &ctx) override {
     (void)elapsed; // elapsedTime is emitted by the base.
-    ctx.postTimeSensorOutputs(node, now, static_cast<SFFloat>(frac));
+    // X3D 4.1 §8.4.1: "if the reverse field is true, the computation of output
+    // event fraction_changed is 1 - currentFraction", at a cycle's end too.
+    const double sent = sensor(node)->getReverse() ? 1.0 - frac : frac;
+    ctx.postTimeSensorOutputs(node, now, static_cast<SFFloat>(sent));
   }
 
   void emitCycleTime(x3d::nodes::X3DTimeDependentNode *node, double cycleStart,

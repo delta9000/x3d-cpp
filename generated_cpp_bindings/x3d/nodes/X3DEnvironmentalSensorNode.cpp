@@ -17,6 +17,9 @@ SFVec3f X3DEnvironmentalSensorNode::getDefaultSize() {
 }
 
 void X3DEnvironmentalSensorNode::validateSize(const SFVec3f &value) {
+  if (value.x == -1.0f && value.y == -1.0f && value.z == -1.0f)
+    return; // unbounded
+
   if (value.x < 0.0f)
     throw std::out_of_range("size.x must be at least 0");
 
@@ -352,6 +355,9 @@ void X3DEnvironmentalSensorNode::validateRanges(
 void X3DEnvironmentalSensorNode::checkRangesSize(
     const SFVec3f &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
+  if (value.x == -1.0f && value.y == -1.0f && value.z == -1.0f)
+    return; // unbounded
+
   if (value.x < 0.0f)
     out.push_back(RangeDiagnostic{
         nodeType, defName, "size",

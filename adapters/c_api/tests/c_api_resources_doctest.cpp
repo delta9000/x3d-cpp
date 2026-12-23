@@ -986,6 +986,43 @@ TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
   CHECK(x3d_session_destroy(next) == X3D_OK);
 }
 
+TEST_CASE("C API: handlers a Script's shutdown() reaches cannot use the session being destroyed") {
+  if (!x3d_test_build().script_engine) return;
+  struct Closing {
+    x3d_session *session = nullptr;
+    std::vector<x3d_status> answers;
+  } closing;
+  const auto handler = [](void *user, const char *, x3d_resource_kind,
+                          x3d_resource_reply *) -> x3d_resource_status {
+    auto &c = *static_cast<Closing *>(user);
+    if (c.session) {
+      size_t count = 0;
+      c.answers = {x3d_session_destroy(c.session), x3d_session_tick(c.session, 9),
+                   x3d_session_child_count(c.session, nullptr, nullptr, &count)};
+    }
+    return X3D_RESOURCE_FAILED;
+  };
+  const std::string xml =
+      "<X3D profile='Full' version='4.0'><Scene><Script><![CDATA[ecmascript:"
+      " function shutdown() { Browser.createX3DFromURL(new MFString('late.x3d')); }]]>"
+      "</Script></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) ==
+          X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
+  options.resource_handler = handler;
+  options.resource_user = &closing;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  closing.session = session;
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  CHECK(closing.answers == std::vector<x3d_status>(3, X3D_ERR_BUSY));
+}
+
 TEST_CASE("C API: without a browser handler loadURL throws in script code") {
   if (!x3d_test_build().script_engine) return;
   const std::string xml =

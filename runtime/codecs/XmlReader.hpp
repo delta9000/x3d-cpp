@@ -397,7 +397,7 @@ private:
       auto &imports = body ? body->imports : scene.imports;
       authoredNames_.captureImport(
           {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", ""),
-           false, lineOf(el)},
+           false, lineOf(el), el.attrOr("description", "")},
           el.sourceOffset, imports, readerWarnings_);
       return true;
     }
@@ -405,6 +405,7 @@ private:
       runtime::Export exp;
       exp.localDEF = el.attrOr("localDEF", "");
       exp.as = el.attrOr("AS", "");
+      exp.description = el.attrOr("description", "");
       exp.sourceLine = lineOf(el);
       scene.exports.push_back(std::move(exp));
       return true;

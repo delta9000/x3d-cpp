@@ -10,8 +10,8 @@ using namespace x3d::core;
 
 HAnimSite::HAnimSite() noexcept
     : _center{getDefaultCenter()}, _coord{getDefaultCoord()}, _description{},
-      _displacers{}, _name{}, _rotation{getDefaultRotation()},
-      _scale{getDefaultScale()},
+      _displacers{}, _meshVertexIndex{getDefaultMeshVertexIndex()}, _name{},
+      _purpose{}, _rotation{getDefaultRotation()}, _scale{getDefaultScale()},
       _scaleOrientation{getDefaultScaleOrientation()},
       _translation{getDefaultTranslation()} {}
 
@@ -54,9 +54,29 @@ void HAnimSite::setDisplacers(MFNode &&value) {
   _displacers = std::move(value);
 }
 
+SFInt32 HAnimSite::getDefaultMeshVertexIndex() { return -1; }
+
+void HAnimSite::validateMeshVertexIndex(const SFInt32 &value) {
+  if (value < -1)
+    throw std::out_of_range("meshVertexIndex must be at least -1");
+}
+
+void HAnimSite::setMeshVertexIndex(const SFInt32 &value) {
+  validateMeshVertexIndex(value);
+  setMeshVertexIndexUnchecked(value);
+}
+
+void HAnimSite::setMeshVertexIndexUnchecked(const SFInt32 &value) {
+  _meshVertexIndex = value;
+}
+
 void HAnimSite::setName(const SFString &value) { _name = value; }
 
 void HAnimSite::setName(SFString &&value) { _name = std::move(value); }
+
+void HAnimSite::setPurpose(const SFString &value) { _purpose = value; }
+
+void HAnimSite::setPurpose(SFString &&value) { _purpose = std::move(value); }
 
 SFRotation HAnimSite::getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
 
@@ -352,6 +372,29 @@ const FieldTable &HAnimSite::fields() const {
         X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
+        "meshVertexIndex", X3DFieldType::SFInt32, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const HAnimSite>(n).getMeshVertexIndex());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<HAnimSite>(n).setMeshVertexIndexUnchecked(
+              std::any_cast<SFInt32>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const HAnimSite>(n).getMeshVertexIndex(),
+                  &typeid(SFInt32)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "name", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
@@ -390,6 +433,28 @@ const FieldTable &HAnimSite::fields() const {
                   nullptr,
 
                   X3DVersion{3, 0}});
+
+    t.push_back(FieldInfo{
+        "purpose", X3DFieldType::SFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(nodeCast<const HAnimSite>(n).getPurpose());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          nodeCast<HAnimSite>(n).setPurpose(std::any_cast<SFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&nodeCast<const HAnimSite>(n).getPurpose(),
+                  &typeid(SFString)};
+        },
+
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
@@ -628,7 +693,21 @@ void HAnimSite::accept(NodeVisitor &visitor) const {
 
 void HAnimSite::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
+  checkRangesMeshVertexIndex(getMeshVertexIndex(), nodeTypeName(), getDEF(),
+                             out);
+
   checkRangesScale(getScale(), nodeTypeName(), getDEF(), out);
+}
+
+void HAnimSite::checkRangesMeshVertexIndex(const SFInt32 &value,
+                                           const std::string &nodeType,
+                                           const std::string &defName,
+                                           std::vector<RangeDiagnostic> &out) {
+  if (value < -1)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "meshVertexIndex",
+                        x3d::core::rangeDetail("meshVertexIndex", value,
+                                               "must be at least -1")});
 }
 
 void HAnimSite::checkRangesScale(const SFVec3f &value,
@@ -668,7 +747,9 @@ static void cloneFields(const HAnimSite &src, HAnimSite &dst, Remap &remap) {
   dst.setDisplacers(remap(src.getDisplacers()));
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
+  dst.setMeshVertexIndexUnchecked(src.getMeshVertexIndex());
   dst.setName(src.getName());
+  dst.setPurpose(src.getPurpose());
   dst.setRotation(src.getRotation());
   dst.setScaleUnchecked(src.getScale());
   dst.setScaleOrientation(src.getScaleOrientation());

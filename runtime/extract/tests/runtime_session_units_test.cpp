@@ -326,6 +326,7 @@ TEST_CASE("UNIT runtime: Interactive-profile bounds, sensor and light fields") {
 </head><Scene>
 <Group DEF='G' bboxCenter='100 0 0' bboxSize='200 400 600'/>
 <Switch DEF='Unset' bboxCenter='0 0 0' bboxSize='-1 -1 -1'/>
+<ProximitySensor DEF='Unbounded' size='-1 -1 -1'/>
 <Anchor DEF='A' bboxSize='100 100 100'/>
 <Shape DEF='S' bboxCenter='0 50 0'><Box/></Shape>
 <Transform bboxCenter='10 0 0'><PlaneSensor DEF='P' axisRotation='0 1 0 90'
@@ -346,6 +347,7 @@ TEST_CASE("UNIT runtime: Interactive-profile bounds, sensor and light fields") {
   CHECK(vec("G", "bboxSize").z == doctest::Approx(6));
   // -1 -1 -1 means "not specified", not a length.
   CHECK(vec("Unset", "bboxSize").x == -1);
+  CHECK(vec("Unbounded", "size").x == -1);
   CHECK(vec("A", "bboxSize").y == doctest::Approx(1));
   CHECK(vec("S", "bboxCenter").y == doctest::Approx(0.5));
   CHECK(std::any_cast<SFRotation>(get("P", "axisRotation")).angle ==
