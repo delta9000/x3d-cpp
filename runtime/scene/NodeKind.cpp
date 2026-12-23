@@ -64,6 +64,7 @@
 #include "x3d/nodes/X3DFollowerNode.hpp"
 #include "x3d/nodes/X3DInterpolatorNode.hpp"
 #include "x3d/nodes/X3DKeyDeviceSensorNode.hpp"
+#include "x3d/nodes/X3DLayerNode.hpp"
 #include "x3d/nodes/X3DPickSensorNode.hpp"
 #include "x3d/nodes/X3DSequencerNode.hpp"
 #include "x3d/nodes/X3DShaderNode.hpp"
@@ -71,6 +72,7 @@
 #include "x3d/nodes/X3DTextureProjectorNode.hpp"
 #include "x3d/nodes/X3DTimeDependentNode.hpp"
 #include "x3d/nodes/X3DUrlObject.hpp"
+#include "x3d/nodes/X3DViewportNode.hpp"
 
 #include <array>
 #include <string>
@@ -118,6 +120,11 @@ std::uint64_t classify(const X3DNode &n) {
       dynamic_cast<const x3d::nodes::MovieTexture *>(&n))
     k |= kKindTextureLoad;
   if (dynamic_cast<const x3d::nodes::GeoOrigin *>(&n)) k |= kKindGeoOrigin;
+  if ((k & kKindBillboard) || t == "Layout" || t == "LayoutGroup" || t == "ScreenGroup" ||
+      dynamic_cast<const x3d::nodes::X3DLayerNode *>(&n) ||
+      dynamic_cast<const x3d::nodes::X3DViewportNode *>(&n))
+    k |= kKindLayoutFrameSource;
+  if (t == "Appearance" || t == "LineProperties" || t == "PointProperties") k |= kKindDrawnWidth;
   if (t == "DirectionalLight" || t == "PointLight" || t == "SpotLight") k |= kKindLight;
   if (t == "EnvironmentLight") k |= kKindEnvironmentLight;
   if (dynamic_cast<const x3d::nodes::LocalFog *>(&n)) k |= kKindLocalFog;

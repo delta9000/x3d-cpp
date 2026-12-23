@@ -14,6 +14,15 @@
 
 namespace x3d::runtime {
 
+/// Lines and points have no surface: a ray hits one that passes within a radius
+/// that grows with the distance, as a pointer's pixels do.
+struct RayReach {
+  double base = 0;        ///< Radius at the ray's origin.
+  double perDistance = 0; ///< What each unit of distance adds.
+  double at(double distance) const { return base + perDistance * distance; }
+  RayReach scaled(double by) const { return {base * by, perDistance * by}; }
+};
+
 /**
  * @brief Boxes 0..size()-1 and a tree over those that stay put.
  * @details A box that set() changes leaves the tree and is tested on its own,
@@ -38,7 +47,8 @@ public:
   /**
    * @brief The boxes a ray meets, nearest entry first.
    * @details Finds what a rayAabb() test of every box finds, sorted by entry
-   *          distance and then by number.
+   *          distance and then by number. With a reach, each box is first
+   *          grown by the reach at its farthest corner.
    */
   class RayQuery {
   public:
@@ -47,13 +57,15 @@ public:
       std::uint32_t box; ///< Its number.
     };
 
-    RayQuery(const BoxTree &tree, const Ray &ray);
+    RayQuery(const BoxTree &tree, const Ray &ray, const RayReach &reach = {});
 
     /// Report a box that is not in the tree as number `number`, if the ray meets it.
     bool add(const Aabb &box, std::uint32_t number);
 
     /// The next box, or nullopt when none is left.
     std::optional<Found> next();
+    /// The same box, left for next().
+    std::optional<Found> peek();
 
   private:
     struct Pending {
@@ -63,12 +75,16 @@ public:
     };
     static bool later(const Pending &a, const Pending &b);
     void push(const Pending &pending);
+    void pop();
     void addNode(std::uint32_t index);
+    Aabb reached(const SFVec3f &min, const SFVec3f &max) const;
 
     const BoxTree &tree_;
     Ray ray_;
     float length_;
     bool finite_;
+    RayReach reach_;
+    bool reaching_;
     std::vector<Pending> heap_;
   };
 

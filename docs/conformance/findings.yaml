@@ -8656,6 +8656,20 @@
   summary: "update ALWAYS ignored updateInterval, and NEXT_FRAME_ONLY went back to NONE in the tick that drew the image."
   note: "Model RenderedCapture, scene Texturing/rendered-texture-interval, rendered_texture_test.cpp."
 
+- id: PDS-LINE-POINT-PICK
+  nodes: [IndexedLineSet, LineSet, PointSet, Polyline2D, Polypoint2D, Arc2D, Circle2D, NurbsCurve, TouchSensor]
+  component: PointingDeviceSensor
+  clause: "20.2.1, 12.4.4, 12.4.7"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: "A pointer hit lines and points anywhere in their bounding box, and hardly ever hit an axis-aligned line."
+  note: >-
+    20.2.1 has the bearing intersect the geometry and does not say when it meets a line or a point,
+    which have no extent. The runtime counts a pass within 3 pixels, or within half the drawn width
+    if that is more, and reports the place on the line or point with a normal that faces the ray.
+    Tests: runtime/scene/tests/pick_thin_test.cpp.
+
 - id: PDS-ROOT-SENSOR
   nodes: [TouchSensor, PlaneSensor, CylinderSensor, SphereSensor, Inline]
   component: PointingDeviceSensor
