@@ -115,6 +115,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `CollisionCollection.minBounceSpeed` acts on the engine's contacts.
 - Particles no longer escape BoundedPhysicsModel and VolumeEmitter boundaries,
   and a ParticleSystem stays full at low frame rates and after a pause.
+- Dampers of large values, or with tolerance 0, reach their destination and
+  end. Before, a damper at Earth radius stopped 13 m short and stayed active.
+- Followers run on a host clock below zero. A damper destination sent before the
+  first tick no longer jumps on an epoch clock.
+- CoordinateChaser and TexCoordChaser2D move points that a longer destination
+  adds from the old last point, not from 0.
+- Raising a TimeSensor's `cycleInterval` after very many short cycles no longer
+  makes `fraction_changed` coarse.
+- Linear interpolators send exactly `keyValue[i]` at `key[i]`. With fewer
+  keyValues than keys, interpolators no longer send zeros or an empty array.
 - A moving classic `Sound` shifts in pitch when the active `ListenerPointSource`
   has `dopplerEnabled`. Only `SpatialSound` did before.
 - `x3d validate` reports a `Contour2D` whose segments do not join or close, which
