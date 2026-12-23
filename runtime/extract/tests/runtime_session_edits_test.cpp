@@ -177,7 +177,8 @@ TEST_CASE("a ROUTE of created text to an IMPORTed node binds when the Inline loa
       <ROUTE fromNode='P' fromField='value_changed' toNode='Arm' toField='set_translation'/>)");
   REQUIRE(made.size() == 2);
   session.tick(1);
-  world.files["http://w/scenes/part.x3d"] = R"(<X3D profile='Full' version='4.1'><Scene>
+  // Version 4.0: the clock counts from startTime 0, not from when it loads.
+  world.files["http://w/scenes/part.x3d"] = R"(<X3D profile='Full' version='4.0'><Scene>
       <Transform DEF='Joint'/><TimeSensor DEF='Clock' loop='true' cycleInterval='4'/>
       <EXPORT localDEF='Joint' AS='Elbow'/><EXPORT localDEF='Clock'/></Scene></X3D>)";
   session.tick(4);
