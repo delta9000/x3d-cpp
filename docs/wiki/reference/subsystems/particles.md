@@ -110,7 +110,9 @@ mesh decides the reflection. Edits to other geometry in the scene leave the
 emitter, boundary and template meshes in place.
 
 After a pause longer than any particle lives, only the last lifetime is
-simulated: nothing older could still be alive. A particle whose position or
+simulated: nothing older could still be alive. Steps are at most 1/60 s long,
+except that one tick does at most 2^22 particle steps per system (and 600 steps
+in all): a million particles catch up in 4 longer steps. A particle whose position or
 velocity leaves float range is removed.
 
 | Choice §40 leaves open | Behaviour |
