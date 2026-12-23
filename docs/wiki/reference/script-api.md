@@ -2,7 +2,7 @@
 title: Script ECMAScript API
 summary: What ECMAScript code in a Script node can use — the Browser object, currentScene, world requests, field-type objects, node handles and field access, scene creation, the clock and output events.
 tags: [reference, script, ecmascript]
-updated: 2026-12-05
+updated: 2026-12-23
 related:
   - subsystems/system-script.md
   - ../explanation/decisions/0107-directoutput-writes-are-input-events.md
@@ -28,7 +28,7 @@ side of these calls, and their limits, are in
 | `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE. A missing or null node throws (INVALID_NODE). Returns an X3DRoute: `sourceNode`, `sourceField`, `destinationNode`, `destinationField` |
 | `deleteRoute(route)`, `deleteRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`. `route` comes from `addRoute` or `currentScene.routes` |
 | `createX3DFromString(text)`, `createVrmlFromString(text)` | See [Scene creation](#scene-creation) |
-| `createX3DFromURL(url, node, field)`, `createVrmlFromURL` | See [Scene creation](#scene-creation) |
+| `createX3DFromURL(url[, …])`, `createVrmlFromURL` | See [Scene creation](#scene-creation) |
 | `loadURL(url, parameter)`, `replaceWorld(nodes)` | See [World requests](#world-requests) |
 | `currentScene` | See [currentScene](#currentscene) |
 | `supportedProfiles`, `getSupportedProfiles()`, `getProfile(name)` | Profile objects (`name`, `components`; `title` and `providerURL` empty) for the seven X3D profiles; `getProfile` throws for another name |
@@ -51,7 +51,8 @@ name. Scripts can construct them too (`new InvalidURLException(message)`).
 | An unknown name (`getNamedNode`, `getImportedNode`, `getExportedNode`, `createNode`'s type) | `InvalidNodeException` | `SAI_INVALID_NAME` |
 | A null or disposed node passed to a service | `InvalidNodeException` | `SAI_INVALID_NODE` |
 | A write to a disposed node handle | `InvalidNodeException` | `SAI_DISPOSED` |
-| Text that `createX3DFromString` cannot parse | `InvalidX3DException` | `SAI_INVALID_X3D` |
+| Text that `createX3DFromString` cannot parse, or that is [not valid X3D](#scene-creation) | `InvalidX3DException` | `SAI_INVALID_X3D` |
+| `createX3DFromURL(url)` when no url loads, or one is still loading | `URLUnavailableException` | `SAI_URL_UNAVAILABLE` |
 | An unknown field on a node handle | `InvalidFieldException` | `SAI_INVALID_FIELD` |
 | A write to an initializeOnly or outputOnly field of another node | `InvalidFieldException` | `SAI_INVALID_ACCESS_TYPE` |
 | A profile or component level the browser lacks (`getProfile`, `getComponent`) | `InvalidInsufficientCapabilityException` | `SAI_INSUFFICIENT_CAPABILITY` |
@@ -61,8 +62,7 @@ name. Scripts can construct them too (`new InvalidURLException(message)`).
 `ConnectionException`, `InvalidBrowserException`, `InvalidImportedNodeException`,
 `InvalidDocumentException`, `InvalidExecutionContextException`,
 `InvalidOperationTimingException`, `InvalidURLException`,
-`NodeUnavailableException`, `NodeInUseException`, `BrowserNotSharedException`,
-`URLUnavailableException`) exist for scripts; no service raises them. A
+`NodeUnavailableException`, `NodeInUseException`, `BrowserNotSharedException`) exist for scripts; no service raises them. A
 `directOutput` refusal, a host without a scene or document, and an argument of
 the wrong JavaScript type stay `TypeError` or `Error`.
 
@@ -148,8 +148,29 @@ neither read nor forge ([ADR-0048](../explanation/decisions/0048-script-node-han
 `node.equals(other)` tells whether two handles name one node. `==` gives the same
 answer here; ISO/IEC 19777-1 4.3.3.1 lets other browsers return false.
 
-Not provided (SCRIPT-SFNODE-FIELD-ACCESS): the SFNode methods `getNodeName`,
-`getNodeType`, `getFieldDefinitions`, `toVRMLString` and `toXMLString`.
+Every node handle has these functions, unless the node has a field of the same
+name. On a disposed node they throw (`SAI_DISPOSED`), except `equals`.
+
+| Function | Result |
+|---|---|
+| `getNodeName()` | The node type name. For a PROTO instance, the PROTO's name |
+| `getNodeType()` | An MFInt32 of `X3DConstants` values: each abstract type the node implements, then its own type, or `X3DProtoInstance` for a PROTO instance |
+| `getFieldDefinitions()` | An array of `{name, accessType, dataType}`, with `X3DConstants` values. Includes author fields; for a PROTO instance, the interface fields and `metadata` |
+| `toXMLString()`, `toVRMLString()` | The node and its descendants as X3D XML or ClassicVRML. Fields at their default are left out, a node used twice is DEF and USE, and a PROTO instance is written as an instance with its present field values, without the declaration. A node a writer cannot express gives an empty node and a "not reproducible" comment |
+
+### X3DConstants
+
+`X3DConstants` holds the constants of ISO/IEC 19777-1 7.9.13 (Table 7.88), as
+distinct integers. Scripts should use the names; the numbers can change between
+versions.
+
+| Names | Meaning |
+|---|---|
+| `inputOnly`, `outputOnly`, `inputOutput`, `initializeOnly` | Access types |
+| `SFBool`, `MFBool`, and so on | Field types |
+| `X3DNode`, `X3DChildNode`, and so on | Abstract node types, and `X3DProtoInstance` |
+| `Anchor`, `Appearance`, and so on | The built-in node types |
+| `INITIALIZED_EVENT`, `SHUTDOWN_EVENT`, `CONNECTION_ERROR`, `INITIALIZED_ERROR`, `NOT_STARTED_STATE`, `IN_PROGRESS_STATE`, `COMPLETE_STATE`, `FAILED_STATE` | Browser events and load states; no service here reports them |
 
 ## Scene creation
 
@@ -166,20 +187,27 @@ document exceeds the limit.
 | Accepted text | A full document in any encoding, an XML fragment without `<X3D>`, or ClassicVRML without a header line; a leading UTF-8 BOM is stripped |
 | Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works. It has `getNamedNode`, `updateNamedNode` and `removeNamedNode` for the DEF names in the text. Valid text without nodes gives an empty scene |
 | `directOutput` | Not needed to create nodes; needed to insert them into another node's field |
+| Text that is not valid X3D | Throws `InvalidX3DException`: malformed text, an unknown node type or field, a value its field type cannot hold, a node inside itself, or a ProtoInstance without a declaration. Content under a wrong containerField, and a missing header, are accepted |
 | Lifetime | The created roots live as long as the script |
 | PROTOs | Declarations in the text are expanded |
 | Not carried over | ROUTEs, IMPORT/EXPORT statements and Script author fields in the text; Inline and EXTERNPROTO urls are not fetched |
 | No factory configured by the host | Throws |
 | Over the host's resource quota | Throws a catchable error |
 
-`createX3DFromURL(url, node, field)` fetches each url in turn through the
-host's resolver (`AssetKind::Inline`, against the script's document
-directory) and sends the parsed roots to `node.field`, which must be an MFNode
-`inputOnly` or `inputOutput` field. Sending to a node other than the script
-needs `directOutput`, checked at the call. A Pending answer is asked again on
-later ticks; a Failed or unparsable entry gives way to the next url and is
-noted in the script's log. At most `ScriptSystem::kMaxQueued` fetches are in
-flight; further calls throw.
+`createX3DFromURL` fetches each url in turn through the host's resolver
+(`AssetKind::Inline`, against the script's document directory). A Failed or
+unparsable entry gives way to the next url and is noted in the script's log. A
+file is read as the browser reads a world, so what is not valid in it is noted
+in the log and the rest is used.
+
+| Form | Result |
+|---|---|
+| `createX3DFromURL(url)` | Returns the scene, as `createX3DFromString` does. It never waits: when the resolver has not got the file yet it throws `URLUnavailableException`, and a later call can succeed. The web viewer's fetches are never ready at once; use another form there |
+| `createX3DFromURL(url, callback[, data])` | Returns null. `callback(scene, data)` runs on a later tick, as a call of the script; `scene` is null when no url loads. `callback` is a function or the name of one, and `data` any value |
+| `createX3DFromURL(url, node, field)` | Returns null. The root nodes go to `node.field` on a later tick, which must be an MFNode `inputOnly` or `inputOutput` field. Sending to a node other than the script needs `directOutput`, checked at the call |
+
+The last two ask a Pending resolver again on later ticks. At most
+`ScriptSystem::kMaxQueued` of them are in flight; further calls throw.
 
 ## Clock
 

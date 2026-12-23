@@ -37,6 +37,15 @@ const std::vector<Op> &allOps();
 /// evaluates kBrowserPrelude; the prelude captures and removes it.
 inline constexpr const char *kNativeName = "__x3dBrowserCall";
 
+/// Browser member kBrowserPrelude leaves the SFNode functions in (19777-1
+/// 7.6.5.4: getNodeName and the rest). Each engine moves the object out of
+/// script reach and reads from it the names a node has no field for.
+inline constexpr const char *kNodeMethodsName = "__x3dNodeMethods";
+
+/// Global function kBrowserPrelude defines: ScriptSystem invokes it with a
+/// BrowserHooks::loadScene id once that url list has loaded or failed.
+inline constexpr const char *kSceneLoadedName = "createX3DFromURL callback";
+
 /// ISO/IEC 19777-1 6.4: an SAI error a native layer raises, by the token its
 /// message carries. `object` is the exception constructor kBrowserPrelude
 /// defines and `code` the X3DException constant it carries.
@@ -62,6 +71,7 @@ inline const SaiError *saiErrorFor(std::string_view message) {
        "SAI_INVALID_OPERATION_TIMING"},
       {"IMPORTED_NODE", "InvalidImportedNodeException", "SAI_IMPORTED_NODE"},
       {"NODE_IN_USE", "NodeInUseException", "SAI_NODE_IN_USE"},
+      {"URL_UNAVAILABLE", "URLUnavailableException", "SAI_URL_UNAVAILABLE"},
       {"NOT_SUPPORTED", "InvalidInsufficientCapabilityException", "SAI_INSUFFICIENT_CAPABILITY"},
   };
   for (const SaiError &e : kErrors)
@@ -73,7 +83,7 @@ inline const SaiError *saiErrorFor(std::string_view message) {
 /// exists. Defines X3DException and the 6.4 exception objects. Adds the
 /// name/version/currentSpeed properties, getWorldURL,
 /// getCurrentSpeed, getCurrentFrameRate, createX3DFromURL, createVrmlFromURL,
-/// loadURL, replaceWorld and currentScene.
+/// loadURL, replaceWorld, currentScene and X3DConstants.
 extern const char *const kBrowserPrelude;
 
 } // namespace x3d::runtime::browser

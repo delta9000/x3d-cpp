@@ -164,14 +164,20 @@ public:
 
     // Single-node subtree (no Scene/X3D wrapper; DEF/USE tracking reset).
     std::string writeNode(const std::shared_ptr<X3DNode> &node,
-                          const runtime::DynamicFieldStore *authorFields = nullptr);
+                          const runtime::DynamicFieldStore *authorFields = nullptr,
+                          LiveInstances instances = {});
     // Supply the owner for author fields; omitted owner means generated fields
     // plus Script source only. Full document/Scene writers select it automatically.
+    // LiveInstances (LiveInstances.hpp) names the ProtoInstance a node of a
+    // running scene is, so it is written as one; without it, its expansion is.
 };
 
 class VrmlWriter {
 public:
     std::string writeDocument(const runtime::X3DDocument &doc);
+    std::string writeNode(const std::shared_ptr<X3DNode> &node,   // as XmlWriter::writeNode
+                          const runtime::DynamicFieldStore *authorFields = nullptr,
+                          LiveInstances instances = {});
 };
 
 class Vrml97Writer {

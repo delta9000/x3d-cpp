@@ -36,6 +36,7 @@
     var ops = {};       // shared Browser services: name -> {args, result}
     var defaults = {};  // SF type -> its default, as a wire value
     var nodes = {};     // handle -> proxy
+    var nodeMethods = null; // the functions every node has (getNodeName, ...)
     var handleOf = typeof WeakMap === 'function' ? new WeakMap() : null;
     var fround = Math.fround;
 
@@ -240,7 +241,9 @@
             return function () { var n = typeName(); return n ? '[SFNode ' + n + ']' : '[SFNode]'; };
           }
           var r;
-          try { r = bridge.rpc('sai.getField', { at: at, field: name }); } catch (e) { return undefined; }
+          try { r = bridge.rpc('sai.getField', { at: at, field: name }); } catch (e) {
+            return nodeMethods ? nodeMethods[name] : undefined;
+          }
           var value = decode(r.type, r.value);
           // An inputOutput field's value writes its elements back to the
           // node (ISO/IEC 19777-1 §4.3.5.3), as the Duktape backend does.
@@ -480,6 +483,8 @@
         delete global.__x3d_field_protos;
         if (!r.ok || !protos) return false;
         if (!run('browser services', e.browserPrelude).ok) return false;
+        nodeMethods = global.Browser[e.nodeMethodsName];
+        delete global.Browser[e.nodeMethodsName];
         installOutputOnly();
         return run('eval', source).ok;
       },

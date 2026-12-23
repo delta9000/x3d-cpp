@@ -86,6 +86,8 @@ TEST_CASE("node ecmascript host: a runaway handler is killed at the budget") {
   fix.ctx.tick(1.0);
   engine.invoke(h, "spin", std::any(1.0), X3DFieldType::SFTime, 1.0);
   CHECK(engine.lastError().find("no reply within 300 ms; host killed") != std::string::npos);
+  // The Script's own log says so: a page shows it to the author.
+  CHECK(fix.sai.log() == "handler 'spin' error: interrupted after 300 ms; the Script restarts and its state is lost\n");
   // Same timestamp: the host is down and the event is dropped.
   engine.invoke(h, "bump", std::any(1.0), X3DFieldType::SFTime, 1.0);
   fix.functionReturned();
