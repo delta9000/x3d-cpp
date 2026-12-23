@@ -121,20 +121,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
-- JSON: Script and shader source is read from `#sourceCode`, the Web3D schema's
-  name, as well as `#sourceText`. Files from the Web3D converter lost their
-  programs. Written files now follow the schema: `#sourceCode`, one object for an
-  SFNode field, `encoding`, and ROUTE, IMPORT and EXPORT inside `-children`.
-- ClassicVRML: inline Script and shader source is written in `url`, where other
-  browsers read it, not in a `sourceCode` field. EXTERNPROTO urls with quotes or
-  backslashes are escaped, and field values of undeclared prototypes are kept.
-- VRML97: a Script field that refers to a node around the Script no longer stops
-  the writer.
-- XML: ShaderPart and ShaderProgram source is written as CDATA.
-- PROTO bodies: USE of an instance named in the same body shares it, and IS works
-  on nodes given as field values of a nested instance. An instance held in a
-  Script field and its USE elsewhere are one node.
-- The largest float no longer draws an out-of-range warning when read back.
 - An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
   gives too much light, a PhysicalMaterial no longer reflects more than its
   environment holds, and a Material keeps irradiance above 1.
@@ -340,6 +326,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `Retained`); a `Retained` cannot draw a cache that `needs_scene()`.
 - Native wgpu host: materials that name one image share one GPU texture, and
   a material edit no longer decodes its image files again.
+- JSON: Script and shader source is read from `#sourceCode`, the Web3D schema's
+  name, as well as `#sourceText`. Files from the Web3D converter lost their
+  programs. Written files now follow the schema: `#sourceCode`, one object for an
+  SFNode field, `encoding`, and ROUTE, IMPORT and EXPORT inside `-children`.
+- ClassicVRML: inline Script and shader source is written in `url`, where other
+  browsers read it, not in a `sourceCode` field. EXTERNPROTO urls with quotes or
+  backslashes are escaped, and field values of undeclared prototypes are kept.
+- VRML97: a Script field that refers to a node around the Script no longer stops
+  the writer.
+- XML: ShaderPart and ShaderProgram source is written as CDATA.
+- PROTO bodies: USE of an instance named in the same body shares it, and IS works
+  on nodes given as field values of a nested instance. An instance held in a
+  Script field and its USE elsewhere are one node.
+- The largest float no longer draws an out-of-range warning when read back.
 
 ### Added
 
