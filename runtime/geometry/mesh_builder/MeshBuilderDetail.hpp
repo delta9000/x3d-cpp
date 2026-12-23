@@ -11,6 +11,12 @@ namespace x3d::nodes { class GaussianSplats; }
 
 namespace x3d::runtime::extract::mesh_detail {
 
+// Every set and attribute is copied once per corner, and a file can USE one node
+// in thousands of slots. Both limits are past what a GPU pipeline binds; the
+// rest are ignored.
+inline constexpr std::size_t kMaxTextureCoordinateSets = 32;
+inline constexpr std::size_t kMaxVertexAttributes = 32;
+
 SFVec3d triangleAreaVector(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c);
 SFVec3f unitNormal(const SFVec3d &n);
 void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> points);

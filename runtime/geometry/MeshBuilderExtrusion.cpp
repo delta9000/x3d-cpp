@@ -33,14 +33,33 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   if (ns < 2 || nc < 2)
     return;
 
-  // Closed cross-section (first vertex coincides with last) per the spec.
+  // Unit vectors closer than this are parallel.
   const float eps = 1e-7f;
-  const auto coincident3 = [&](const SFVec3f &a, const SFVec3f &b) {
-    return vec3::length(vec3::sub(a, b)) < eps;
+  // Lengths are judged against the rounding of the float coordinates they come
+  // from, so an extrusion a millimetre long keeps the shape it has at a metre.
+  constexpr double kUlp = std::numeric_limits<float>::epsilon();
+  double spineReach = 0, sectionReach = 0;
+  for (const SFVec3f &p : spine)
+    spineReach = std::max({spineReach, std::fabs(double(p.x)), std::fabs(double(p.y)),
+                           std::fabs(double(p.z))});
+  for (const SFVec2f &p : crossSection)
+    sectionReach = std::max({sectionReach, std::fabs(double(p.x)), std::fabs(double(p.y))});
+  const double spineNoise = kUlp * spineReach, sectionNoise = kUlp * sectionReach;
+
+  const auto sub3 = [](const SFVec3f &a, const SFVec3f &b) {
+    return SFVec3d{double(a.x) - b.x, double(a.y) - b.y, double(a.z) - b.z};
   };
+  const auto length3 = [](const SFVec3d &a) { return std::hypot(a.x, a.y, a.z); };
+  const auto unit3 = [](const SFVec3d &a, double l) {
+    return l > 0 ? SFVec3f{float(a.x / l), float(a.y / l), float(a.z / l)} : SFVec3f{};
+  };
+  const auto coincident3 = [&](const SFVec3f &a, const SFVec3f &b) {
+    return length3(sub3(a, b)) <= spineNoise;
+  };
+  // Closed cross-section (first vertex coincides with last) per the spec.
   const bool csClosed =
-      std::fabs(crossSection[0].x - crossSection[nc - 1].x) < eps &&
-      std::fabs(crossSection[0].y - crossSection[nc - 1].y) < eps;
+      std::fabs(double(crossSection[0].x) - crossSection[nc - 1].x) <= sectionNoise &&
+      std::fabs(double(crossSection[0].y) - crossSection[nc - 1].y) <= sectionNoise;
 
   // (ADR-0031, §13.3.5.4.5): fewer than 2 distinct
   // (coincident-collapsed) spine points => nothing is rendered. The element
@@ -85,24 +104,24 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   bool haveY = false, haveZ = false;
 
   // Tangent (Y) at merged point i.
-  const auto tangentAt = [&](int i) -> SFVec3f {
+  const auto tangentAt = [&](int i) -> SFVec3d {
     if (i == 0 || i == nu - 1) {
       if (uniqClosed)
-        return vec3::sub(uniq[1], uniq[nu - 2]);
-      return i == 0 ? vec3::sub(uniq[1], uniq[0])
-                    : vec3::sub(uniq[nu - 1], uniq[nu - 2]);
+        return sub3(uniq[1], uniq[nu - 2]);
+      return i == 0 ? sub3(uniq[1], uniq[0])
+                    : sub3(uniq[nu - 1], uniq[nu - 2]);
     }
-    return vec3::sub(uniq[i + 1], uniq[i - 1]);
+    return sub3(uniq[i + 1], uniq[i - 1]);
   };
 
   // First pass: tangents (Y). Degenerate => inherit previous.
   for (int i = 0; i < nu; ++i) {
-    SFVec3f t = tangentAt(i);
-    if (vec3::length(t) < eps) {
+    const SFVec3d t = tangentAt(i);
+    const double l = length3(t);
+    if (l <= spineNoise) {
       fY[i] = haveY ? prevY : SFVec3f{0, 1, 0};
     } else {
-      const float l = vec3::length(t);
-      fY[i] = SFVec3f{t.x / l, t.y / l, t.z / l};
+      fY[i] = unit3(t, l);
       prevY = fY[i];
       haveY = true;
     }
@@ -111,20 +130,25 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   // through (prev,this,next); the ends of an open spine take the adjacent
   // interior Z; a collinear plane inherits the previous Z (the first defined
   // one before it). A Z opposing the previous one is flipped (§13.3.5.3 step 7).
+  // Points on a line that floats cannot represent exactly are collinear: the
+  // normal rounding leaves there points anywhere around the spine.
   for (int i = 0; i < nu; ++i) {
-    SFVec3f z{0, 0, 0};
-    if (i > 0 && i < nu - 1) {
-      z = vec3::cross(vec3::sub(uniq[i + 1], uniq[i]),
-                      vec3::sub(uniq[i - 1], uniq[i]));
-    } else if (uniqClosed) {
-      z = vec3::cross(vec3::sub(uniq[1], uniq[0]),
-                      vec3::sub(uniq[nu - 2], uniq[0]));
+    SFVec3d z{0, 0, 0};
+    double l = 0, collinear = 0;
+    if ((i > 0 && i < nu - 1) || uniqClosed) {
+      const bool interior = i > 0 && i < nu - 1;
+      const SFVec3f &here = interior ? uniq[i] : uniq[0];
+      const SFVec3d a = sub3(interior ? uniq[i + 1] : uniq[1], here);
+      const SFVec3d b = sub3(interior ? uniq[i - 1] : uniq[nu - 2], here);
+      z = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+      l = length3(z);
+      const double la = length3(a), lb = length3(b);
+      collinear = std::max(2 * spineNoise * (la + lb), 1e-6 * la * lb);
     }
-    if (vec3::length(z) < eps) {
+    if (l <= collinear) {
       fZ[i] = haveZ ? prevZ : SFVec3f{0, 0, 0}; // resolve below if never seen.
     } else {
-      const float l = vec3::length(z);
-      SFVec3f zn{z.x / l, z.y / l, z.z / l};
+      SFVec3f zn = unit3(z, l);
       if (haveZ && vec3::dot(zn, prevZ) < 0.0f)
         zn = SFVec3f{-zn.x, -zn.y, -zn.z}; // keep frame from inverting.
       fZ[i] = zn;
@@ -136,7 +160,8 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
     // §13.3.5.4.3: a wholly collinear spine uses, at every point, the rotation
     // taking +Y to the first segment (180 degrees about Z when that points
     // along -Y).
-    const SFVec3f d = vec3::normalizeOrZero(vec3::sub(uniq[1], uniq[0]));
+    const SFVec3d first = sub3(uniq[1], uniq[0]);
+    const SFVec3f d = unit3(first, length3(first));
     SFVec3f x{1, 0, 0}, z{0, 0, 1};
     const SFVec3f axis = vec3::cross(SFVec3f{0, 1, 0}, d);
     if (vec3::length(axis) < eps) {
@@ -459,19 +484,15 @@ bool Builder::buildExtrusion() {
   if (t == "Extrusion") {
     // X3D spec defaults: crossSection = unit square (closed), spine =
     // origin+up. The generated binding carries these full multi-point
-    // defaults, so an unauthored field already arrives complete; the .empty()
-    // fallback stays as a safety net. An authored degenerate (1-point)
-    // crossSection/spine is left as-is so tessellateExtrusion's ns>=2/nc>=2
+    // defaults, so an unauthored field already arrives complete.
+    // An authored degenerate crossSection or spine (empty or
+    // one point) is left as-is so tessellateExtrusion's ns>=2/nc>=2
     // guard culls it (the documented
     // "< 2 spine points => empty" contract).
-    std::vector<SFVec2f> crossSection =
+    const std::vector<SFVec2f> crossSection =
         geombounds::getField<std::vector<SFVec2f>>(*geom, "crossSection", {});
-    if (crossSection.empty())
-      crossSection = {{1, 1}, {1, -1}, {-1, -1}, {-1, 1}, {1, 1}};
-    std::vector<SFVec3f> spine =
+    const std::vector<SFVec3f> spine =
         geombounds::getField<std::vector<SFVec3f>>(*geom, "spine", {});
-    if (spine.empty())
-      spine = {{0, 0, 0}, {0, 1, 0}};
     const auto orientation =
         geombounds::getField<std::vector<SFRotation>>(*geom, "orientation", {});
     const auto scale =

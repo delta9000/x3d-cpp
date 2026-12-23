@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - extract.md
   - extract-topology.md
@@ -38,8 +38,8 @@ Geometry types handled:
 - Attribute resolution (T3): authored `Normal`/`Color`/`ColorRGBA`/`TextureCoordinate` resolved per corner; flat normals generated when no `Normal` is authored; `creaseAngle` smooth-normal post-pass. IndexedFaceSet smooths only with `normalPerVertex` TRUE (FALSE keeps one normal per face, §11.3.2); at a corner it sums the unit normal of each face sharing the coordinate whose normal lies within `creaseAngle` of the corner's face, each polygon once whatever its triangulation
 - Triangle and quad sets: colours always apply per vertex, whatever `colorPerVertex` says (§11.4.7 to §11.4.15, §32.4.5, §32.4.6). Without a `Normal` and with `normalPerVertex` TRUE, each corner's generated normal is the normalized sum of the unit face normals of the triangles that use its coordinate: within one fan or strip for TriangleFanSet and TriangleStripSet, across the whole node for the indexed sets, where an IndexedQuadSet quad counts once however it was split (CAD-QUAD-NORMALS). TriangleSet uses each coordinate once and QuadSet keeps its normals per face (§32.4.6), so their normals stay flat. A quad is split along the diagonal inside it, so a concave quad is drawn inside its outline (CAD-QUAD-CONCAVE-SPLIT). With an authored `Normal` and `normalPerVertex` FALSE, a fan or strip takes one normal (EXT-002)
 - X3D 4.1 `Tangent` on composed geometry: `MeshData::tangents` (xyz plus the bitangent sign in `w`, parallel to `positions`, `hasTangents`). Tangent values take the order and count of `Normal` values (§11.4.13), so they are picked with `normalIndex` and `normalPerVertex`. If any corner has no tangent, the stream is dropped. Tangents are never generated, and they are not changed by `ccw` or `creaseAngle`
-- Analytic primitives (T4): `Box`, `Sphere`, `Cone`, `Cylinder` — parametric tessellation driven by `MeshBuildOptions` density knobs
-- Extrusion: SCP-frame sweep with `beginCap`/`endCap`, implicit TC3 texcoords. Caps use the IndexedFaceSet ear clipper when `convex=FALSE`. `ccw=FALSE` keeps the vertex order and reverses the generated normals, as for the other generated geometry (`MeshData::ccw` says which winding is front). Coincident consecutive spine points share one SCP, a wholly collinear spine takes the rotation of +Y onto its first segment at every point (§13.3.5.4.3, ADR-0031), and <2 distinct spine points render nothing (§13.3.5.4.5). An orientation value rotates the cross-section within its SCP. A side quad is split along the diagonal inside it. creaseAngle smooths the sides only, across vertices that share a position (so the seam of a closed crossSection is smooth); cap normals stay along the SCP's Y axis; EXTRUSION-SCP
+- Analytic primitives (T4): `Box`, `Sphere`, `Cone`, `Cylinder` — parametric tessellation driven by `MeshBuildOptions` density knobs. A negative dimension, which the field ranges exclude, reads as its magnitude in the mesh and the bounds, as for `Rectangle2D`
+- Extrusion: SCP-frame sweep with `beginCap`/`endCap`, implicit TC3 texcoords. Caps use the IndexedFaceSet ear clipper when `convex=FALSE`. `ccw=FALSE` keeps the vertex order and reverses the generated normals, as for the other generated geometry (`MeshData::ccw` says which winding is front). Coincident consecutive spine points share one SCP, a wholly collinear spine takes the rotation of +Y onto its first segment at every point (§13.3.5.4.3, ADR-0031), and an empty or one-point spine or crossSection, or <2 distinct spine points, render nothing (§13.3.5.4.5). Spine points are coincident or collinear when they are so to within the rounding of their float coordinates, or when a bend is below 1e-6 rad, so the size of the extrusion does not matter. An orientation value rotates the cross-section within its SCP. A side quad is split along the diagonal inside it. creaseAngle smooths the sides only, across vertices that share a position (so the seam of a closed crossSection is smooth); cap normals stay along the SCP's Y axis; EXTRUSION-SCP
 - Line/point topology: `IndexedLineSet`, `LineSet`, `PointSet` — `MeshData.topology = Lines/Points`, `solid=false`. Authored `Normal` values follow expanded vertices and enable lighting (§11.2.2.5). Without normals, consumers use `MaterialDesc::unlitGeometryRGBA()` or vertex colors; the fallback uses emissiveColor.
 - Fog depths (§24.4.3): a `FogCoordinate` in `fogCoord` (composed, line and point sets, `ElevationGrid`) fills `MeshData::fogDepths`, parallel to `positions`: each corner takes the depth of its Coordinate point (`sourceCoordIndex`) or grid vertex (`latticeIndex`), a short list repeats its last depth, and depths clamp to [0,1]. Both reference renderers blend a fragment by its interpolated depth toward the applicable fog colour instead of the distance-derived interpolant.
 - Custom vertex attributes (§31.4.2): `MeshData::vertexAttributes` carries named, fixed-width `FloatVertexAttribute`, `Matrix3VertexAttribute`, and `Matrix4VertexAttribute` streams. Their vertex-major values follow emitted positions through composed-geometry expansion and indexed coordinate lookup.
@@ -59,6 +59,24 @@ each valid triangle, including a valid half of a partially invalid indexed quad.
 Indexed fans and strips use the original index stream. A negative index
 starts a new run. A skipped triangle still advances the strip winding, and
 each nonempty run consumes one per-face normal when those are authored.
+
+## Concave faces
+
+`earClipPolygon` cuts an IndexedFaceSet face with `convex` FALSE and an
+Extrusion cap. It works in double precision relative to the face's first
+corner. A corner repeated in succession counts once. A ring may reach a hole
+through a bridge, walking the same edge there and back. A ring that crosses
+itself has no defined inside and can be covered in part. Past 4,194,304 corner
+and containment tests the rest of the ring becomes a fan.
+
+## Crowded vertices and stream limits
+
+Smoothing compares each pair of triangles at a vertex. Above 1,024 triangles at
+one vertex it groups their normals by direction, at most 8 degrees across, and
+compares the groups, so the crease angle there holds to within a group's width.
+
+A mesh carries at most 32 texture coordinate sets from one
+`MultiTextureCoordinate` and 32 custom vertex attributes. The rest are ignored.
 
 ## Triangular IndexedFaceSets
 
@@ -166,16 +184,18 @@ See [ADR-0085](../../explanation/decisions/0085-checked-external-geometry.md).
 
 `NurbsEval.cpp` evaluates rational curves and surfaces over the active knot
 interval `[knot[order−1], knot[dimension]]`. Patch normals follow the cross
-product of the two surface derivatives. Positions and normals use
+product of the two surface derivatives. Where that vanishes, as at a pole whose
+row of control points coincides, a mesh vertex takes the normal the surface has
+just beside it, or that of a triangle using the vertex. Positions and normals use
 single-precision mesh storage.
 
 | Node | Mesh | Bounds |
 |---|---|---|
-| `NurbsCurve` | Expanded line pairs with `solid=false`. | Control-point AABB. |
+| `NurbsCurve` | Expanded line pairs with `solid=false`. | AABB covering stored and dehomogenized control points for positive weights. |
 | `NurbsPatchSurface` | Two triangles per grid cell with analytic normals. | AABB covering stored and dehomogenized control points for positive weights. |
 | `NurbsTrimmedSurface` | Constrained triangles with analytic normals. Clipped faces with zero area in mesh coordinates are omitted. Without usable contours, uses the patch grid. | Same local AABB as the patch. Extracted scene bounds use the emitted vertices. |
-| `NurbsSweptSurface` | The tessellated `crossSectionCurve` swept along the tessellated `trajectoryCurve` as an uncapped Extrusion: each section lies in the Extrusion SCP (13.3.5), section x along SCP x and section y along SCP z, smooth normals and Extrusion texture coordinates. | Trajectory control hull expanded by the cross-section radius. |
-| `NurbsSwungSurface` | Triangles with central-difference normals and unit-square UVs. Maps the 2D `profileCurve` and `trajectoryCurve` to `(px·tx, py, px·ty)`. | X/Z span the product of profile and trajectory radii, and Y spans the profile height. |
+| `NurbsSweptSurface` | The tessellated `crossSectionCurve` swept along the tessellated `trajectoryCurve` as an uncapped Extrusion: each section lies in the Extrusion SCP (13.3.5), section x along SCP x and section y along SCP z, smooth normals and Extrusion texture coordinates. | Trajectory control hull expanded by the radius of the cross-section's control hull, weights included as for the curve. |
+| `NurbsSwungSurface` | Triangles with normals from the tangents of both curves and unit-square UVs. A corner of either curve, and the seam of a closed one, takes the mean of its two directions. Maps the 2D `profileCurve` and `trajectoryCurve` to `(px·tx, py, px·ty)`. | X/Z span the product of the profile and trajectory control hulls, and Y spans the profile hull's height. |
 
 Surface meshes carry `solid`. Patch and trimmed triangles use counterclockwise
 winding. The `ccw` field on swept and swung surfaces selects the front face
@@ -191,11 +211,11 @@ The patch fields and contour orientation rules are defined in [X3D 4.0 §27.2.5 
 
 | Field | Behaviour |
 |---|---|
-| `uDimension`, `vDimension`, `uOrder`, `vOrder` | The point count must equal the product of the dimensions. Each order must be at least two and fit its dimension. An unusable patch produces an empty mesh. |
+| `uDimension`, `vDimension`, `uOrder`, `vOrder` | The point count must equal the product of the dimensions. Each order must be at least two, fit its dimension and not exceed 128 (`kMaxOrder`, which holds for curves too). An unusable patch produces an empty mesh. |
 | `uKnot`, `vKnot` | A missing or wrong-length vector uses uniform knots, clamped for open dimensions. An authored vector of the expected length must be finite, nondecreasing, and have a nonempty active interval. Interior knots may repeat up to `order−1` times. The runtime accepts clamped endpoints of multiplicity `order`. |
 | `weight` | A missing or wrong-length vector uses unit weights. A complete vector must contain finite positive values. |
 | `uClosed`, `vClosed`, `NurbsCurve2D.closed` | Periodic evaluation requires coincident seam controls and compatible weights. Curves require unit weights on the `order−1` controls at each end. An authored clamped knot vector keeps its endpoint interpolation. |
-| `uTessellation`, `vTessellation` | A positive value gives that many segments. A negative value multiplies its magnitude by the corresponding control-point count. Zero gives twice the count. The runtime caps each tessellation hint at 1,024 segments after conversion. |
+| `uTessellation`, `vTessellation` | A positive value gives that many segments. A negative value multiplies its magnitude by the corresponding control-point count. Zero gives twice the count. The runtime caps each tessellation hint at 1,024 segments after conversion, and reduces both counts when the samples times the control points each one blends pass 2^28 (`fitSurfaceWork`). A bicubic patch never reaches that. |
 | `trimmingContour` | X3D requires a counterclockwise outer loop. Nested loops alternate winding to cut holes and restore islands. As an extension, a set of clockwise loops alone uses the patch perimeter as its outer loop. |
 | `Contour2D.children` | Consecutive segments must join and close in the patch's knot coordinates. Open or zero-area loops are ignored. |
 | `ContourPolyline2D.controlPoint` | Supplies the piecewise-linear segment vertices directly. |
