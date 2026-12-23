@@ -121,7 +121,9 @@ void BuiltinDspBackend::Impl::renderPanner(Node &n, Voice &voice, Pull pull) {
   const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
 
   const bool classicSound = np.distanceModel == DistanceModel::Ellipsoid;
-  if (!classicSound || np.independentPannerPath) {
+  // The placements of a classic Sound share one path, so one that starts late
+  // plays in phase, until Doppler gives a placement its own pitch.
+  if (!classicSound || np.independentPannerPath || np.dopplerEnabled || voice.pannerPath != 0) {
     // Keep the same pull path when Doppler toggles so phase is continuous.
     if (voice.pannerPath == 0) voice.pannerPath = ++lastPannerPath;
     pull.path = voice.pannerPath;

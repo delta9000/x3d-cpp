@@ -115,6 +115,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Their distance is now measured in the CPU rasterizer's precision.
 - The native wgpu host no longer crashes Mesa's lavapipe driver on Text with an
   image texture.
+- A moving classic `Sound` shifts in pitch when the active `ListenerPointSource`
+  has `dopplerEnabled`. Only `SpatialSound` did before.
+- `x3d validate` reports a `Contour2D` whose segments do not join or close, which
+  rendering ignores, and a `CADFace` whose LOD or Transform holds a node other
+  than the shapes §32.4.2 allows.
+- The browser viewer opens `world.x3d#Name` at the viewpoint with that DEF.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
 - USD composition counts every kind of content it copies. Relationship targets,
