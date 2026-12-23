@@ -26,9 +26,11 @@ the full capture still costs work proportional to the source count or more.
 ## Decision
 
 LOD is opt-in. The runtime builds the hierarchy (`SplatHierarchy`) and takes
-the cut (`selectSplats`), and the C ABI exposes both as `x3d_splats_cut`, so
-every renderer draws the same merged splats. A renderer chooses the threshold
-and budget and draws the result as it draws any splats.
+the cut (`selectSplats`), and the C ABI exposes both as `x3d_splats_cut`. The
+runtime's cut is the reference. The cut is also defined so that a GPU can take
+it in a fixed number of passes, which a camera that moves every frame needs:
+the WebGPU and wgpu renderers do so in `cut.wgsl` and draw the same splats.
+A renderer chooses the threshold and budget.
 
 Cache a binary tree per immutable splat payload. Quantise
 each centre axis to 0 through 1023 within the local bounds by truncation
@@ -59,7 +61,10 @@ parents, diagonalise with up to six cyclic Jacobi sweeps in xy, yz, zx
 order. Skip terms with |Σij| ≤ 10⁻¹⁵ √|Σii Σjj|. Accumulate rotations
 from the identity quaternion, taking the positive tangent for equal
 diagonals. Store the quaternion and square roots of the nonnegative
-clamped diagonal in binary32 when the tree is built. Filtering and linear blending follow
+clamped diagonal in binary32 when the tree is built. Each parent also stores
+its extent √V and a reach in binary32: the radius about μ that holds three
+standard deviations of its own smoothed splat and the reach of both children.
+Both round up, and a value that is not finite becomes the largest float. Filtering and linear blending follow
 [ADR-0116](0116-mip-splatting.md) and [ADR-0120](0120-linear-splat-blending.md).
 
 ### Cache
@@ -78,14 +83,26 @@ Start with one root per nonempty placement in layer order, taking the
 first B if the budget B is smaller. Estimate a parent's one-sigma diameter
 in pixels as max(|P00| width, |P11| height) × s × √V / wclip, where s
 is the longest model basis column. Orthographic wclip is one. Nonpositive
-wclip gives infinite priority. The estimate excludes pixel filtering.
+wclip gives an infinite diameter. The estimate excludes pixel filtering.
 
-Split the largest parent while its diameter exceeds the threshold and
-the cut contains fewer than B entries. Each split adds one entry.
-Leaves have priority zero. Compare binary32 diameters, breaking ties by
-larger placement ordinal then larger tree index. Emit in descending
-priority within each placement before the usual global depth sort.
-No frame history or random samples enter the cut.
+A parent whose reach lies outside the left, right, bottom or top plane of the
+view, or behind the eye, has diameter zero, since refining it would spend the
+budget on splats that nobody sees. The four side planes stand three pixels
+outside the viewport for the pixel filter. A view that turns takes a new cut.
+
+`splatLodRows` folds the matrices, the viewport and s into six binary32 rows
+per placement and view. A diameter is then one dot product and one division
+in local space, and each plane test one dot product, all in binary32.
+
+A node's priority is the smallest diameter among itself and its ancestors, so
+no parent ranks below its child. Split the parents of highest priority while it
+exceeds the threshold and the cut contains fewer than B entries. Each split
+adds one entry. Ties go to the smaller placement ordinal, then the smaller tree
+index. The nodes to split are therefore the first B minus the roots in one total
+order, whether a heap yields them in turn or a radix selection finds the last.
+
+Emit by placement, then tree index. The depth sort is stable: splats at equal
+distances keep this order. No frame history or random samples enter the cut.
 
 With LOD enabled, sRGB decoding uses a binary32 reciprocal of 1.055
 and four Newton steps for the fifth root of the squared channel. The
@@ -101,4 +118,9 @@ encode. The source-over equation is unchanged.
 The budget takes precedence over the threshold. The cut bounds the
 number of inputs to projection and sorting, including invisible entries.
 Tree construction and storage still depend on the full capture.
-The cut runs on the CPU, also for the GPU renderers.
+
+A GPU cut visits every node, so its cost follows the capture and not the
+budget, and the hierarchy must fit the device's storage bindings. The GPU
+renderers fall back to the runtime's cut where it does not. WGSL leaves the last
+bit of a division open, so on some devices two nodes of nearly equal priority
+at the end of the budget may trade places.

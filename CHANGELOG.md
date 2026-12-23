@@ -19,6 +19,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `selectSplats` give a renderer merged splats within a pixel threshold and a
   budget. The CPU rasterizer and the browser renderer now share it, and the
   native wgpu host gains it (`--splat-lod`, `Session::splat_lod`).
+- The browser renderer and the native wgpu host pick the splats of a level of
+  detail on the GPU, so a moving camera no longer waits for the CPU. Splats
+  outside the view no longer use up the budget. The browser view's
+  `splatCutMs` and `splatSelected` are gone.
+- C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the
+  splat hierarchy and the per-view input for its own cut.
 - C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
 - C ABI minor 3: `x3d_doc_import_splats`.
 - C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB

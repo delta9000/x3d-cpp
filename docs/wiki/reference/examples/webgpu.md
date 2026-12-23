@@ -233,12 +233,13 @@ Set `splatLod: { pixels: 1, budget: 400000 }` for a
 [1 px diameter threshold](../../explanation/decisions/0121-splat-lod.md) and at
 most 400000 splats per layer. Use a finite positive threshold and an integer
 budget from 1 to 4294967295. Omit the option for full detail. The
-[runtime](../subsystems/extract-splats.md#level-of-detail) merges the splats:
-`x3d_splats_cut` runs in Wasm on the CPU, and the view uploads the result.
-The cut and its buffers stay until the camera, viewport, a placement or the
-option changes. `view.splatCutMs` holds the milliseconds the last cut took,
-which for the first cut of a capture includes building its hierarchy, and
-`view.splatSelected` the number of splats in it.
+[runtime](../subsystems/extract-splats.md#level-of-detail) merges the splats
+once per capture, and compute passes pick the ones to draw for each view. The
+first frame builds and uploads the hierarchy. After that a new camera or
+placement uploads only matrices, and a still view keeps its cut. Without the
+compute limits, eight storage buffers per stage or room for the hierarchy, and
+with `splatSort: 'cpu'`, `x3d_splats_cut` picks the splats in Wasm and the view
+uploads them whenever the camera moves.
 
 ### Volumes
 

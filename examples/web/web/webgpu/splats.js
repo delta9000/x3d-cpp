@@ -2,7 +2,20 @@ import { STRUCTS } from '../x3d_c.js';
 import { SHADERS } from './shaders.js';
 import { f32, rowDot3 } from './math.js';
 import { splatSortPipelines, gpuSplatSort, splatEye, cpuSplatOrder } from './splat-sort.js';
+import { PLACED, splatCutPipelines, splatCutShape, gpuSplatCut } from './splat-cut.js';
 import { splatTilePipelines, listSplatTiles } from './splat-tiles.js';
+
+// Normalised model columns, the SH degree and the transfer of a placement (project.wgsl).
+function splatAxes(m, { degree, linear }, lod) {
+  const axes = new Float32Array(12);
+  for (let c = 0; c < 3; c++) {
+    const a = 4 * c, len = Math.hypot(m[a], m[a+1], m[a+2]);
+    for (let r = 0; r < 3; r++) axes[a+r] = len > 0 ? m[a+r] / len : 0;
+  }
+  axes[3] = degree;
+  axes[7] = linear ? 1 : lod ? 2 : 0;
+  return axes;
+}
 
 // World centres with opacity, and world covariances M R S' S'^T R^T M^T with
 // the placement and the first SH coefficient of each splat.
@@ -79,15 +92,16 @@ export const splatMethods = {
       degree: d.sh_degree, per, sh: f(d.sh, 3 * per), linear: !!d.linear_color };
   },
 
+  _splatLod(a, view, projection, { width, height }) {
+    return a.struct('x3d_splat_lod', { struct_size: STRUCTS.x3d_splat_lod.size, ...this.options.splatLod, view, projection, width, height });
+  },
+
   // ADR-0121: the runtime's merged splats for one view, a set per placement.
-  _cutSplats(items, view, projection, { width, height }) {
-    const { pixels, budget } = this.options.splatLod;
-    if (!(Number.isFinite(pixels) && pixels > 0 && Number.isInteger(budget) && budget > 0 && budget <= 0xffffffff))
-      throw new RangeError('invalid splatLod pixels or budget');
+  _cutSplats(items, view, projection, region) {
     const br = this.browser, { b, M } = br, n = items.length;
     return this._withSplats(items.map(it => it.id), handles => b.scoped(a => {
       const sources = a.bytes(4 * n), worlds = a.bytes(64 * n), out = a.bytes(4 * n);
-      const lod = a.struct('x3d_splat_lod', { struct_size: STRUCTS.x3d_splat_lod.size, budget, pixels, view, projection, width, height });
+      const lod = this._splatLod(a, view, projection, region);
       M.HEAPU32.set(handles, sources >> 2);
       items.forEach(({ model }, i) => M.HEAPF32.set(model, (worlds >> 2) + 16 * i));
       br._check(b.fn.x3d_splats_cut(sources, worlds, n, lod, out));
@@ -97,25 +111,155 @@ export const splatMethods = {
     }));
   },
 
+  _splatStorage(buffers) {
+    return size => {
+      const buf = this.device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      buffers.push(buf);
+      return buf;
+    };
+  },
+
+  // Whether the device sorts this many splats. It does so in compute passes.
+  _splatCompute(encoder, count) {
+    const { device } = this, { limits } = device;
+    return this.options.splatSort !== 'cpu' && device.createComputePipeline && encoder.beginComputePass &&
+      limits.maxComputeInvocationsPerWorkgroup >= 256 && limits.maxComputeWorkgroupSizeX >= 256 &&
+      limits.maxComputeWorkgroupStorageSize >= 4096 && limits.maxStorageBuffersPerShaderStage >= 7 &&
+      limits.maxComputeWorkgroupsPerDimension >= Math.ceil(count / 256);
+  },
+
+  // The hierarchies of the payloads of `items` on the GPU, shared by every view that
+  // cuts them. Null when a buffer would exceed the device's limits.
+  _splatTrees(items) {
+    this.splatTrees ??= new Set();
+    for (const trees of this.splatTrees)
+      if (trees.splats.length === items.length && items.every((it, j) => it.splats === trees.splats[j])) return trees;
+    const { device } = this, { fn } = this.browser.b, { M } = this.browser;
+    const buffers = [], storage = this._splatStorage(buffers);
+    return this._withSplats(items.map(it => it.id), handles => {
+      // Placements of one payload share its centres.
+      const meshes = new Map(), sources = handles.map(h => this._viewSplats(h));
+      let nodes = 0, coefficients = 0;
+      const placed = sources.map((d, j) => {
+        const { count: n, sh_degree: degree } = d, width = 3 * (degree + 1) ** 2;
+        let mesh = meshes.get(d.positions);
+        if (!mesh) {
+          meshes.set(d.positions, mesh = { handle: handles[j], node: nodes, sh: coefficients, count: n, width, degree, linear: !!d.linear_color });
+          nodes += 2 * n; coefficients += 2 * n * width;
+        }
+        return mesh;
+      });
+      const { maxStorageBufferBindingSize, maxBufferSize } = device.limits;
+      if (4 * Math.max(8 * nodes, coefficients) > Math.min(maxStorageBufferBindingSize, maxBufferSize)) return null;
+      const trees = { splats: items.map(it => it.splats), placed, users: 0,
+        nodes: storage(16 * nodes), reaches: storage(4 * nodes), sources: storage(32 * nodes), sh: storage(4 * coefficients),
+        release: () => {
+          if (--trees.users) return;
+          for (const b of buffers) b.destroy();
+          this.splatTrees.delete(trees);
+        } };
+      for (const mesh of meshes.values()) if (mesh.count) {
+        const handle = this.browser.b.scoped(a => {
+          const out = a.out();
+          this.browser._check(fn.x3d_splats_parents(mesh.handle, out));
+          return this.browser.b.u32(out);
+        });
+        try { this._uploadTree(trees, mesh, this._viewSplats(mesh.handle), this._viewSplats(handle), M); }
+        finally { fn.x3d_splats_free(handle); }
+      }
+      this.splatTrees.add(trees);
+      return trees;
+    });
+  },
+
+  // Interleave the parents and then the authored splats in node order, a chunk at a time.
+  _uploadTree(trees, { node, sh, count, width }, authored, parents, { HEAPF32, HEAPU32 }) {
+    const { queue } = this.device, CHUNK = 1 << 14;
+    const extents = parents.extents >> 2, leaves = parents.leaves >> 2;
+    queue.writeBuffer(trees.reaches, 4 * node, HEAPF32, parents.reaches >> 2, count);
+    queue.writeBuffer(trees.sh, 4 * sh, HEAPF32, parents.sh >> 2, count * width);
+    for (let begin = 0; begin < 2 * count; begin += CHUNK) {
+      const n = Math.min(CHUNK, 2 * count - begin);
+      const nodes = new Float32Array(4 * n), sources = new Float32Array(8 * n), coefficients = new Float32Array(n * width);
+      for (let i = 0; i < n; i++) {
+        const leaf = begin + i >= count, d = leaf ? authored : parents, from = leaf ? HEAPU32[leaves + begin + i - count] : begin + i;
+        const copy = (out, at, p, k) => { for (let c = 0; c < k; c++) out[at + c] = HEAPF32[(p >> 2) + from * k + c]; };
+        copy(nodes, 4 * i, d.positions, 3);
+        if (!leaf) nodes[4 * i + 3] = HEAPF32[extents + from];
+        copy(sources, 8 * i, d.scales, 3);
+        copy(sources, 8 * i + 3, d.opacities, 1);
+        copy(sources, 8 * i + 4, d.rotations, 4);
+        if (leaf) copy(coefficients, i * width, d.sh, width);
+      }
+      queue.writeBuffer(trees.nodes, 16 * (node + begin), nodes);
+      queue.writeBuffer(trees.sources, 32 * (node + begin), sources);
+      const first = Math.max(0, count - begin) * width; // the parents' are written above
+      if (first < coefficients.length) queue.writeBuffer(trees.sh, 4 * (sh + begin * width + first), coefficients, first);
+    }
+  },
+
+  // The buffers that cut and sort `items` on the GPU for a view that may move
+  // every frame, or null when the device cannot.
+  _splatCutter(encoder, items) {
+    const { device } = this, { budget } = this.options.splatLod;
+    const shape = splatCutShape(device.limits, items.map(it => it.splats.count), budget);
+    if (!shape || !this._splatCompute(encoder, shape.capacity)) return null;
+    const { capacity } = shape, { maxStorageBufferBindingSize, maxBufferSize } = device.limits;
+    if (48 * capacity > Math.min(maxStorageBufferBindingSize, maxBufferSize)) return null;
+    const trees = this._splatTrees(items);
+    if (!trees) return null;
+    trees.users++;
+    const buffers = [], storage = this._splatStorage(buffers);
+    const inputs = [storage(8 * capacity), storage(16 * capacity), storage(32 * capacity), storage(48 * items.length), trees.sh];
+    const cut = gpuSplatCut(device, this.shared.splatCut ??= splatCutPipelines(device), shape, trees, inputs.slice(1, 3),
+      items.length, storage, buffers);
+    const sort = gpuSplatSort(device, this.shared.splatSort ??= splatSortPipelines(device), capacity, inputs, storage, buffers, true);
+    return { inputs, count: capacity, trees, budget,
+      update: (encoder, items, view, projection, region) => {
+        const placed = new Float32Array(PLACED * items.length), words = new Uint32Array(placed.buffer), axes = new Float32Array(12 * items.length);
+        const { b, M } = this.browser;
+        b.scoped(a => {
+          const lod = this._splatLod(a, view, projection, region), world = a.bytes(64), rows = a.bytes(96);
+          items.forEach(({ model }, j) => {
+            const mesh = trees.placed[j];
+            M.HEAPF32.set(model, world >> 2);
+            this.browser._check(b.fn.x3d_splats_lod_rows(lod, world, rows));
+            placed.set(model, PLACED * j);
+            placed.set(M.HEAPF32.subarray(rows >> 2, (rows >> 2) + 24), PLACED * j + 16);
+            words.set([shape.starts[j], mesh.node, mesh.sh, mesh.count, mesh.width], PLACED * j + 40);
+            axes.set(splatAxes(model, mesh, true), 12 * j);
+          });
+        });
+        // One encoder may cut several views with these buffers, so copy in its order.
+        const write = (buffer, data) => {
+          const from = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
+          new Uint8Array(from.getMappedRange()).set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+          from.unmap();
+          this.frameResources.push(from);
+          encoder.copyBufferToBuffer(from, 0, buffer, 0, data.byteLength);
+        };
+        const pixels = new Uint32Array(Float32Array.of(Math.min(Math.max(this.options.splatLod.pixels, 2 ** -126), (2 - 2 ** -23) * 2 ** 127)).buffer);
+        write(cut.params, Uint32Array.of(shape.splits, pixels[0], shape.blocks.length, 0));
+        write(cut.placed, placed);
+        write(inputs[3], axes);
+        cut.take(encoder);
+        sort(encoder, splatEye(view), write);
+      },
+      destroy() { for (const b of buffers) b.destroy(); trees.release(); } };
+  },
+
   // Flatten one layer in placement and mesh order, including invisible splats.
   // A camera move only changes the order buffer.
   _splatResources(encoder, items, count) {
     const device = this.device, { limits, queue } = device, buffers = [];
-    const storage = size => {
-      const buf = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-      buffers.push(buf);
-      return buf;
-    };
+    const lod = !!this.options.splatLod, storage = this._splatStorage(buffers);
     const coefficients = items.reduce((n, it) => n + it.splats.sh.length, 0);
     const sizes = [count * 8, count * 16, count * 32, items.length * 48, coefficients * 4];
     if (sizes.some(n => n > Math.min(limits.maxStorageBufferBindingSize, limits.maxBufferSize)))
       throw new RangeError('splat data exceeds storage binding limit');
     const inputs = sizes.map(storage);
     const [order, centres, shapes, placements, sh] = inputs;
-    const compute = this.options.splatSort !== 'cpu' && device.createComputePipeline && encoder.beginComputePass &&
-      limits.maxComputeInvocationsPerWorkgroup >= 256 && limits.maxComputeWorkgroupSizeX >= 256 &&
-      limits.maxComputeWorkgroupStorageSize >= 4096 && limits.maxStorageBuffersPerShaderStage >= 7 &&
-      limits.maxComputeWorkgroupsPerDimension >= Math.ceil(count / 256);
+    const compute = this._splatCompute(encoder, count);
     const cpu = compute ? null : new Float32Array(count * 4);
     const starts = [];
     let first = 0, offset = 0;
@@ -127,14 +271,7 @@ export const splatMethods = {
     // Write the placement of item j. Its splats keep their place and coefficients.
     const place = j => {
       const { model: m, splats: s } = items[j], [at, base] = starts[j];
-      const axes = new Float32Array(12);
-      for (let c = 0; c < 3; c++) {
-        const a = 4 * c, len = Math.hypot(m[a], m[a+1], m[a+2]);
-        for (let r = 0; r < 3; r++) axes[a+r] = len > 0 ? m[a+r] / len : 0;
-      }
-      axes[3] = s.degree;
-      axes[7] = s.linear ? 1 : this.options.splatLod ? 2 : 0;
-      queue.writeBuffer(placements, 48 * j, axes);
+      queue.writeBuffer(placements, 48 * j, splatAxes(m, s, lod));
       const world = placeSplats(s, m, j, base);
       queue.writeBuffer(centres, 16 * at, world.centres);
       queue.writeBuffer(shapes, 32 * at, world.shapes);
@@ -144,11 +281,11 @@ export const splatMethods = {
     let sort;
     if (compute) {
       this.shared.splatSort ??= splatSortPipelines(device);
-      sort = gpuSplatSort(device, this.shared.splatSort, count, [order, centres], storage, buffers);
+      sort = gpuSplatSort(device, this.shared.splatSort, count, [order, centres], storage, buffers, lod);
     } else {
       const pairs = new Uint32Array(count * 2);
       sort = (encoder, eye) => {
-        cpuSplatOrder(cpu, eye, pairs);
+        cpuSplatOrder(cpu, eye, pairs, lod);
         queue.writeBuffer(order, 0, pairs);
       };
     }
@@ -191,17 +328,20 @@ export const splatMethods = {
   _splatCut(encoder, { slot, items, view, camera }, region) {
     const proj = this._projection.call({ camera }, region.width / region.height);
     const { pixels, budget } = this.options.splatLod;
+    if (!(Number.isFinite(pixels) && pixels > 0 && Number.isInteger(budget) && budget > 0 && budget <= 0xffffffff))
+      throw new RangeError('invalid splatLod pixels or budget');
     const key = [...view, ...proj, region.width, region.height, pixels, budget];
-    const old = this.splatPool.get(slot);
-    if (old && old.items.length === items.length && key.every((x, i) => x === old.key[i]) &&
-        items.every((it, i) => it.splats === old.items[i].splats && it.model === old.items[i].model)) return old;
-    const start = performance.now();
-    const cut = this._cutSplats(items, view, proj, region);
-    this.splatCutMs = performance.now() - start;
-    const r = this._splatResources(encoder, cut, cut.reduce((sum, it) => sum + it.splats.count, 0));
-    r.update(encoder, cut, view);
+    const old = this.splatPool.get(slot), same = old && old.items.length === items.length && items.every((it, i) => it.splats === old.items[i].splats);
+    if (same && key.every((x, i) => x === old.key[i]) && items.every((it, i) => it.model === old.items[i].model)) return old;
+    let r = same && old.trees && old.budget === budget ? old : this._splatCutter(encoder, items);
+    if (r) r.update(encoder, items, view, proj, region);
+    else {
+      const cut = this._cutSplats(items, view, proj, region);
+      r = this._splatResources(encoder, cut, cut.reduce((sum, it) => sum + it.splats.count, 0));
+      r.update(encoder, cut, view);
+    }
     // A face of a cube replaces the cut that this encoder drew the last face with.
-    if (old) this.frameResources.push(old);
+    if (old && old !== r) this.frameResources.push(old);
     r.key = key;
     r.items = items.map(({ splats, model }) => ({ splats, model }));
     this.splatPool.set(slot, r);
@@ -225,10 +365,7 @@ export const splatMethods = {
   _compositeSplats(encoder, step, scene, depth, target, resolve, format, n) {
     const device = this.device, { frame } = step.splats;
     let { inputs, count } = step.splats;
-    if (inputs.camera) {
-      ({ inputs, count } = this._splatCut(encoder, inputs, step.region));
-      this.splatSelected = count;
-    }
+    if (inputs.camera) ({ inputs, count } = this._splatCut(encoder, inputs, step.region));
     const project = this.shared.projectSplats ??= device.createComputePipeline({ layout: 'auto',
       compute: { module: device.createShaderModule({ label: 'splat-project', code: SHADERS['splat-project'] }), entryPoint: 'project' } });
     const bind = (pipeline, buffers, views = []) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0),

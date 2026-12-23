@@ -110,10 +110,33 @@ The result holds one mesh per placement, in order, with positions and
 `SplatData`. A placement past the budget gets an empty one. Building the
 hierarchy of a million degree-3 splats takes about 0.75 s and a cut to 400,000
 about 0.13 s on one CPU core. Neither call keeps state or reads a clock.
+Splats outside the view stay merged, so the budget goes to what the view holds.
+
+A renderer whose camera moves every frame takes the same cut on the GPU
+instead. It uploads the hierarchy once (`centres`, `extents`, `reaches`,
+`parents`, `leaves`) and per view only `splatLodRows` of each placement. The
+WebGPU and wgpu renderers share `examples/web/shaders/splats/cut.wgsl`, which
+covers these steps:
+
+| Pass | Result |
+|---|---|
+| `measure`, `settle` | The priority of each parent |
+| `tally`, `refine`, seven times | The last node to split, eight bits at a time |
+| `count`, `prefix`, `emit` | The kept nodes in order, smoothed and placed in the world |
+
+A view that moves then costs the host under a millisecond, whatever the size of
+the capture. For a million degree-0 splats and a budget of 400,000, the runtime's
+cut with its upload kept a core busy for 0.2 s natively and 0.25 s in a browser.
+The passes read every node. No hardware GPU has been timed.
+
+The hierarchy takes 104 bytes per authored splat on the GPU plus 24 per RGB SH
+coefficient, 488 MB for a million splats of degree 3. The largest binding is
+then 384 MB. The renderers take the runtime's cut when the hierarchy exceeds
+the device's limits.
 
 | Consumer | Option |
 |---|---|
-| C hosts | [`x3d_splats_cut`](../c-api/render-feed.md) |
+| C hosts | [`x3d_splats_cut`, or `x3d_splats_parents` and `x3d_splats_lod_rows` for a cut on the GPU](../c-api/render-feed.md) |
 | CPU rasterizer | [`--splat-lod PX COUNT`](../examples/cpu-raster.md) |
 | Browser WebGPU | [`splatLod: { pixels, budget }`](../examples/webgpu.md#gaussian-splats) |
 | Native wgpu host | [`--splat-lod PX COUNT`, `Session::splat_lod`](../examples/wgpu-host.md) |

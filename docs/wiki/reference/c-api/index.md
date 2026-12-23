@@ -86,7 +86,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage_at` | [Render feed](render-feed.md) |
 | Shader uniform types | `uniformFieldType` | `x3d_shader_field_at` | [Render feed](render-feed.md#shader-programs) |
 | Splat attributes | `drawSplats` input in the CPU renderer | `x3d_session_item_splats`, `x3d_splats_view`; [linear blending](../../explanation/decisions/0120-linear-splat-blending.md) is renderer policy | [Render feed](render-feed.md) |
-| Splat level of detail | `SplatHierarchy`, `selectSplats` | `x3d_splats_cut` | [Render feed](render-feed.md) |
+| Splat level of detail | `SplatHierarchy`, `selectSplats`, `splatLodRows` | `x3d_splats_cut`, `x3d_splats_parents`, `x3d_splats_lod_rows` | [Render feed](render-feed.md) |
 | Host document adaptation | Asset document resolvers, `ext::install`, `MeshBuildOptions::externalGeometryResolver` | `x3d_doc_load_memory`, `resource_handler`, `extensions`, `external_geometry` | [Host document adaptation](render-feed.md#host-document-adaptation) |
 | External geometry | `ext::install`, `MeshBuildOptions::externalGeometryResolver`, `PackedMesh` | `x3d_load_options.extensions`, `x3d_session_options.external_geometry`, `x3d_session_item_mesh` | [Render feed](render-feed.md#external-geometry) |
 | glTF export | `writeGlb` | `x3d_session_write_glb` | [Render feed](render-feed.md) |

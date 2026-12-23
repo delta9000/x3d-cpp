@@ -13,13 +13,15 @@ function splatSortPipelines(device) {
   return pipelines;
 }
 
-function gpuSplatSort(device, pipelines, count, [order, centres], storage, buffers) {
+// `stable` keeps equal distances in input order. Otherwise they take the order of
+// projectSplats. The returned function sorts for an eye that `write` uploads.
+function gpuSplatSort(device, pipelines, count, [order, centres], storage, buffers, stable) {
   const tiles = Math.ceil(count / 128), capacity = Math.ceil(count / 1024), depth = 2 * (31 - Math.clz32(count));
   // At most capacity disjoint large ranges at any depth, each producing
   // at most two terminal jobs. Only adjacent levels need separate queues.
   const leaves = Math.min(count, 1 + 2 * capacity * depth);
-  const tmp = storage(8 * count), offsets = storage(16 * tiles * 4), scratch = storage(8 * count);
-  const jobs = storage((1 + 2 * capacity + leaves) * 16);
+  const tmp = storage(8 * count), offsets = storage(16 * tiles * 4), scratch = storage(stable ? 8 : 8 * count);
+  const jobs = storage(stable ? 32 : (1 + 2 * capacity + leaves) * 16);
   const init = new Uint32Array(3 * Math.max(1, depth));
   for (let i = 0; i < depth; i++) init.set([0, 1, 1], 3 * i);
   const dispatch = [0, 1].map(() => device.createBuffer({ size: init.byteLength,
@@ -35,10 +37,12 @@ function gpuSplatSort(device, pipelines, count, [order, centres], storage, buffe
   const groups = [[order, tmp, 0], [tmp, order, 0], [order, tmp, 1]].map(([a, b, out]) => device.createBindGroup({ layout: pipelines.group,
     entries: [params, camera, centres, a, b, offsets, scratch, jobs, dispatch[out]].map((buffer, binding) =>
       ({ binding, resource: { buffer, size: binding === 0 ? 16 : buffer.size } })) }));
-  return (encoder, eye) => {
-    device.queue.writeBuffer(camera, 0, eye);
-    encoder.clearBuffer(jobs, 0, 4);
-    for (const buf of dispatch) device.queue.writeBuffer(buf, 0, init);
+  return (encoder, eye, write = (buffer, data) => device.queue.writeBuffer(buffer, 0, data)) => {
+    write(camera, eye);
+    if (!stable) {
+      encoder.clearBuffer(jobs, 0, 4);
+      for (const buf of dispatch) device.queue.writeBuffer(buf, 0, init);
+    }
     const pass = encoder.beginComputePass();
     const run = (pipeline, n) => { pass.setPipeline(pipeline); pass.dispatchWorkgroups(n); };
     pass.setBindGroup(0, groups[0], [0]);
@@ -49,7 +53,7 @@ function gpuSplatSort(device, pipelines, count, [order, centres], storage, buffe
       run(pipelines.prefix, 1);
       run(pipelines.scatter, Math.ceil(tiles / 64));
     }
-    if (count > 16) {
+    if (count > 16 && !stable) {
       pass.setBindGroup(0, groups[0], [0]);
       run(pipelines.ties, Math.ceil(count / 256));
       if (count > 1024) for (let i = 0; i < depth; i++) {
@@ -86,13 +90,18 @@ function splatEye(m) {
 // SplatProjection.hpp compares squared camera distances with std::sort.
 // libstdc++ partitions before the final stable insertion sort, so ties do
 // not in general follow mesh order. Mirror its pivot and heap tie choices.
-function cpuSplatOrder(centres, eye, pairs) {
+function cpuSplatOrder(centres, eye, pairs, stable) {
   const n = pairs.length / 2;
   const distances = new Float32Array(pairs.buffer);
   for (let i = 0; i < n; i++) {
     const x = f32(centres[4*i] - eye[0]), y = f32(centres[4*i+1] - eye[1]), z = f32(centres[4*i+2] - eye[2]);
     distances[2*i] = f32(f32(x*x) + f32(y*y)) + f32(z*z);
     pairs[2*i+1] = i;
+  }
+  if (stable) {
+    const d = distances.filter((_, i) => i % 2 === 0), order = Uint32Array.from(d, (_, i) => i).sort((a, b) => d[b] - d[a] || a - b);
+    order.forEach((from, i) => { distances[2*i] = d[from]; pairs[2*i+1] = from; });
+    return;
   }
   const key = i => pairs[2*i];
   const swap = (i, j) => {

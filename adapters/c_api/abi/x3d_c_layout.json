@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 4,
+ "minor": 5,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -219,6 +219,8 @@
   "x3d_skin_view",
   "x3d_splats_cut",
   "x3d_splats_free",
+  "x3d_splats_lod_rows",
+  "x3d_splats_parents",
   "x3d_splats_view",
   "x3d_tile_selection_at",
   "x3d_tile_selection_count",
@@ -2085,7 +2087,7 @@
   },
   "x3d_splat_data": {
    "growth": "size_argument",
-   "size": 64,
+   "size": 88,
    "align": 8,
    "members": [
     [
@@ -2119,6 +2121,18 @@
     [
      "positions",
      56
+    ],
+    [
+     "extents",
+     64
+    ],
+    [
+     "reaches",
+     72
+    ],
+    [
+     "leaves",
+     80
     ]
    ]
   },

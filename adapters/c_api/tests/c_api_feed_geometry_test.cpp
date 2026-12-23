@@ -143,6 +143,32 @@ TEST_CASE("C feed: a splat level of detail merges placements within a budget") {
   x3d_splats *missing[2] = {splats[0], nullptr};
   CHECK(x3d_splats_cut(missing, worlds, 2, &lod, cut) == X3D_ERR_ARGUMENT);
 
+  // The hierarchy, for a host that takes the cut itself.
+  x3d_splats *parents = nullptr;
+  REQUIRE(x3d_splats_parents(splats[0], &parents) == X3D_OK);
+  x3d_splat_data d{};
+  REQUIRE(x3d_splats_view(splats[0], &d, sizeof d) == X3D_OK);
+  CHECK((!d.extents && !d.reaches && !d.leaves));
+  REQUIRE(x3d_splats_view(parents, &d, sizeof d) == X3D_OK);
+  REQUIRE(d.count == 2);
+  CHECK(d.positions[3] == 0.5f);
+  CHECK(d.sh[3 + 1] == 0.75f);
+  CHECK(d.opacities[1] == 0.8f);
+  const float extent = d.extents[1];
+  CHECK(extent == doctest::Approx(std::sqrt((1.75 + 1 + 1) / 3)));
+  CHECK(d.reaches[1] >= 1.5f + 3); // the farther splat and its three deviations
+  CHECK((d.leaves[0] == 0 && d.leaves[1] == 1));
+  x3d_splats *none = parents;
+  CHECK(x3d_splats_parents(parents, &none) == X3D_ERR_ARGUMENT);
+  CHECK(none == nullptr);
+  CHECK(x3d_splats_cut(&parents, nullptr, 1, &lod, &none) == X3D_ERR_ARGUMENT);
+  x3d_splats_free(parents);
+  float rows[24];
+  REQUIRE(x3d_splats_lod_rows(&lod, worlds, rows) == X3D_OK);
+  CHECK(extent / (rows[2] * -10 + rows[3]) == doctest::Approx(128 * std::sqrt(1.25) / 10));
+  CHECK(x3d_splats_lod_rows(nullptr, worlds, rows) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_splats_lod_rows(&lod, worlds, nullptr) == X3D_ERR_ARGUMENT);
+
   // Handles outlive the session, and each frees on its own.
   x3d_session_destroy(s.session);
   s.session = nullptr;

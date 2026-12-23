@@ -4,7 +4,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <functional>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 
@@ -134,6 +134,7 @@ SplatHierarchy::SplatHierarchy(const MeshData &mesh) {
   leaves_ = mortonOrder(mesh.positions);
   centres_.resize(n);
   extents_.resize(n);
+  reaches_.resize(n);
   parents_.scales.resize(n);
   parents_.rotations.resize(n);
   parents_.opacities.resize(n);
@@ -144,6 +145,18 @@ SplatHierarchy::SplatHierarchy(const MeshData &mesh) {
     const auto covariance = leafCovariance(s.scales[j], s.rotations[j]);
     nodes[n + i] = {mesh.positions[j], s.opacities[j] * splatArea(covariance), covariance};
   }
+  // Three standard deviations of the smoothed splat (ADR-0116).
+  const auto drawn = [](const SFVec3f &scale) {
+    return 3 * std::sqrt(1.2) * std::max({double{scale.x}, double{scale.y}, double{scale.z}});
+  };
+  const auto reach = [&](std::size_t i) {
+    return i < n ? double{reaches_[i]} : drawn(s.scales[leaves_[i - n]]);
+  };
+  // Values that are not finite never keep a parent from refining.
+  const auto bounded = [](double x) {
+    constexpr float most = std::numeric_limits<float>::max();
+    return x < most ? std::nextafter(static_cast<float>(x), most) : most;
+  };
   const auto coefficients = [&](std::size_t i) {
     return i < n ? parents_.sh.data() + i * per : s.sh.data() + leaves_[i - n] * per;
   };
@@ -161,27 +174,80 @@ SplatHierarchy::SplatHierarchy(const MeshData &mesh) {
     const double opacity = variance > 0 ? std::min(1., w / variance) : 0;
     m.weight = opacity * splatArea(m.covariance);
     centres_[i] = m.centre;
-    extents_[i] = std::sqrt(variance);
+    extents_[i] = bounded(std::sqrt(variance));
     parents_.opacities[i] = static_cast<float>(opacity);
     principalAxes(m.covariance, parents_.scales[i], parents_.rotations[i]);
+    double farthest = drawn(parents_.scales[i]);
+    for (const std::size_t child : {2 * i, 2 * i + 1}) {
+      const auto &c = nodes[child].centre;
+      const double x = double{c.x} - m.centre.x, y = double{c.y} - m.centre.y, z = double{c.z} - m.centre.z;
+      const double edge = std::sqrt(x * x + y * y + z * z) + reach(child);
+      if (!(edge <= farthest)) farthest = edge;
+    }
+    reaches_[i] = bounded(farthest);
     const auto *l = coefficients(2 * i), *r = coefficients(2 * i + 1);
     for (std::size_t k = 0; k < per; ++k) parents_.sh[i * per + k] = mixed(l[k], r[k], t);
   }
+}
+
+SplatLodRows splatLodRows(const Mat4 &world, const SplatLodView &view) {
+  using Row = std::array<double, 4>;
+  const auto &proj = view.projection.m;
+  double scale = 0;
+  for (std::size_t k : {0, 4, 8}) {
+    const double x = world.m[k], y = world.m[k + 1], z = world.m[k + 2];
+    scale = std::max(scale, std::sqrt(x * x + y * y + z * z));
+  }
+  const double focal = std::max(std::abs(proj[0]) * view.width, std::abs(proj[5]) * view.height);
+  // Rows x, y and w of local to clip space.
+  const auto product = [](const Row &row, const Mat4 &m) {
+    Row out{};
+    for (std::size_t c = 0; c < 4; ++c)
+      for (std::size_t k = 0; k < 4; ++k) out[c] += row[k] * m.m[4 * c + k];
+    return out;
+  };
+  const auto clip = [&](std::size_t r) {
+    return product(product({proj[r], proj[4 + r], proj[8 + r], proj[12 + r]}, view.view), world);
+  };
+  const Row x = clip(0), y = clip(1), w = clip(3);
+  constexpr float most = std::numeric_limits<float>::max();
+  const auto rounded = [](const Row &row, double divisor) {
+    std::array<float, 4> out;
+    for (std::size_t c = 0; c < 4; ++c)
+      out[c] = static_cast<float>(std::clamp(row[c] / divisor, -double{most}, double{most}));
+    return out;
+  };
+  SplatLodRows rows;
+  // Without a size on screen every parent stays below any threshold.
+  rows.depth = focal * scale > 0 ? rounded(w, focal * scale) : std::array<float, 4>{0, 0, 0, most};
+  // The filter widens a splat by up to three standard deviations of 0.3 pixels
+  // squared, rounded up to a pixel. Three pixels are 6 / width in clip units.
+  const auto side = [&](const Row &axis, double sign, double size) {
+    Row plane;
+    for (std::size_t c = 0; c < 4; ++c) plane[c] = (1 + 6 / size) * w[c] + sign * axis[c];
+    return plane;
+  };
+  const Row planes[] = {side(x, 1, view.width), side(x, -1, view.width), side(y, 1, view.height),
+                        side(y, -1, view.height), w};
+  for (std::size_t i = 0; i < rows.sides.size(); ++i) {
+    const auto &p = planes[i];
+    const double length = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+    rows.sides[i] = length > 0 ? rounded(p, length) : std::array<float, 4>{0, 0, 0, most};
+  }
+  return rows;
 }
 
 std::vector<std::shared_ptr<MeshData>> selectSplats(std::span<const SplatLodPlacement> placements,
                                                     const SplatLodView &view) {
   if (!(view.pixels > 0 && std::isfinite(view.pixels)))
     throw std::invalid_argument("splat LOD needs a finite positive pixel threshold");
-  const auto &proj = view.projection;
-  const double focal = std::max(std::abs(proj.m[0]) * view.width, std::abs(proj.m[5]) * view.height);
   std::vector<std::shared_ptr<MeshData>> result;
-  // Node i of source j is number first + i, so numbers order ties as (j, i).
+  // Node i of source j is number first + i, so numbers order nodes as (j, i).
   struct Source {
     const SplatLodPlacement *placement;
     MeshData *out;
     std::uint64_t first;
-    double scale;
+    SplatLodRows rows;
     std::size_t selected = 0;
   };
   std::vector<Source> sources;
@@ -197,13 +263,7 @@ std::vector<std::shared_ptr<MeshData>> selectSplats(std::span<const SplatLodPlac
     if (!mesh.splats->count() || sources.size() == view.budget) continue;
     if (placement.hierarchy->leafCount() != mesh.splats->count())
       throw std::invalid_argument("splat hierarchy of another mesh");
-    double scale = 0;
-    const auto &m = placement.world.m;
-    for (int k : {0, 4, 8}) {
-      const double x = m[k], y = m[k + 1], z = m[k + 2];
-      scale = std::max(scale, std::sqrt(x * x + y * y + z * z));
-    }
-    sources.push_back({&placement, &out, nodes, scale});
+    sources.push_back({&placement, &out, nodes, splatLodRows(placement.world, view)});
     nodes += 2 * std::uint64_t{mesh.splats->count()};
   }
   if (nodes > std::uint64_t{1} << 32) throw std::length_error("too many splats");
@@ -212,41 +272,52 @@ std::vector<std::shared_ptr<MeshData>> selectSplats(std::span<const SplatLodPlac
                                        [](std::uint32_t value, const Source &s) { return value < s.first; }));
   };
 
-  const auto diameter = [&](const Source &source, std::size_t i) {
+  // The diameter in pixels, in the binary32 steps of cut.wgsl.
+  const auto diameter = [](const Source &source, std::size_t i) {
     const auto &tree = *source.placement->hierarchy;
     if (i >= tree.leafCount()) return 0.0f;
-    const auto p = view.view.transformPoint(source.placement->world.transformPoint(tree.centres()[i]));
-    const double w = double{proj.m[11]} * p.z + proj.m[15];
-    const double size = w > 0 ? focal * source.scale * tree.extent(i) / w : INFINITY;
-    return std::isfinite(size) ? static_cast<float>(size) : INFINITY;
+    const auto &p = tree.centres()[i];
+    const auto along = [&](const std::array<float, 4> &row) {
+      return row[0] * p.x + row[1] * p.y + row[2] * p.z + row[3];
+    };
+    for (const auto &side : source.rows.sides)
+      if (along(side) < -tree.reaches()[i]) return 0.0f;
+    const float depth = along(source.rows.depth);
+    return depth > 0 ? tree.extents()[i] / depth : std::numeric_limits<float>::infinity();
   };
   // The bits of a nonnegative float order as the float does, so a key orders
-  // nodes by diameter, then number. The heap holds the nodes to refine.
-  std::vector<std::uint64_t> heap, kept;
-  const auto push = [&](const Source &source, std::size_t i) {
-    const float size = diameter(source, i);
-    const auto key = std::uint64_t{std::bit_cast<std::uint32_t>(size)} << 32 | (source.first + i);
-    if (!(size > view.pixels)) {
-      kept.push_back(key);
+  // nodes by diameter, then the lower number. The heap holds the nodes to
+  // refine. No node counts as wider than its parent, so parents come first.
+  const float pixels = std::clamp(static_cast<float>(view.pixels), std::numeric_limits<float>::min(),
+                                  std::numeric_limits<float>::max());
+  std::vector<std::uint64_t> heap;
+  std::vector<std::uint32_t> kept;
+  const auto push = [&](const Source &source, std::size_t i, float parent) {
+    const float size = std::min(diameter(source, i), parent);
+    const auto id = static_cast<std::uint32_t>(source.first + i);
+    if (!(size > pixels)) {
+      kept.push_back(id);
       return;
     }
-    heap.push_back(key);
+    heap.push_back(std::uint64_t{std::bit_cast<std::uint32_t>(size)} << 32 | (UINT32_MAX - id));
     std::push_heap(heap.begin(), heap.end());
   };
-  for (const auto &source : sources) push(source, 1);
+  for (const auto &source : sources) push(source, 1, std::numeric_limits<float>::infinity());
   while (!heap.empty() && heap.size() + kept.size() < view.budget) {
     std::pop_heap(heap.begin(), heap.end());
-    const auto id = static_cast<std::uint32_t>(heap.back());
+    const auto key = heap.back();
     heap.pop_back();
+    const float size = std::bit_cast<float>(static_cast<std::uint32_t>(key >> 32));
+    const auto id = UINT32_MAX - static_cast<std::uint32_t>(key);
     const auto &source = sourceOf(id);
     const std::size_t i = id - source.first;
-    push(source, 2 * i);
-    push(source, 2 * i + 1);
+    push(source, 2 * i, size);
+    push(source, 2 * i + 1, size);
   }
 
-  kept.insert(kept.end(), heap.begin(), heap.end());
-  std::sort(kept.begin(), kept.end(), std::greater<>());
-  for (const auto key : kept) ++sourceOf(static_cast<std::uint32_t>(key)).selected;
+  for (const auto key : heap) kept.push_back(UINT32_MAX - static_cast<std::uint32_t>(key));
+  std::sort(kept.begin(), kept.end());
+  for (const auto id : kept) ++sourceOf(id).selected;
   for (const auto &source : sources) {
     auto &d = *source.out->splats;
     source.out->positions.reserve(source.selected);
@@ -255,8 +326,7 @@ std::vector<std::shared_ptr<MeshData>> selectSplats(std::span<const SplatLodPlac
     d.opacities.reserve(source.selected);
     d.sh.reserve(source.selected * d.coefficientsPerSplat());
   }
-  for (const auto key : kept) {
-    const auto id = static_cast<std::uint32_t>(key);
+  for (const auto id : kept) {
     const auto &source = sourceOf(id);
     const auto &tree = *source.placement->hierarchy;
     std::size_t i = id - source.first;

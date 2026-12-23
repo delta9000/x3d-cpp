@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 4u
+#define X3D_C_API_MINOR 5u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -1438,6 +1438,10 @@ typedef struct x3d_splat_data {
   const float *sh;             /* (sh_degree + 1)^2 RGB coefficients per splat. */
   uint8_t linear_color;        /* Colours are linear, not sRGB-encoded. */
   const float *positions;      /* 3 floats per splat: the centres. Added in minor 4. */
+  /* Only for x3d_splats_parents, NULL otherwise. Added in minor 5. */
+  const float *extents;        /* Root mean square one-sigma extent, in local units. */
+  const float *reaches;        /* Radius that holds what the parent and all below it draw. */
+  const uint32_t *leaves;      /* The source splat of node count + i. */
 } x3d_splat_data;
 /* An X3D 4.1 GaussianSplats item's splat attributes, copied at the call. */
 X3D_C_API x3d_status x3d_session_item_splats(const x3d_session *session, uint32_t id,
@@ -1464,6 +1468,20 @@ typedef struct x3d_splat_lod {
  * a render thread may cut handles while the session ticks. Added in minor 4. */
 X3D_C_API x3d_status x3d_splats_cut(const x3d_splats *const *splats, const float *worlds,
                                     size_t count, const x3d_splat_lod *lod, x3d_splats **out);
+/* The merged splats of a payload's hierarchy, for a host that takes the cut
+ * itself, such as on a GPU. The result views as `count` splats like the source.
+ * Node 1 is the root, node i has children 2i and 2i + 1, and the authored
+ * splats are nodes count to 2 count - 1 in the order of `leaves`. Splat i of the
+ * result is node i, and splat 0 is unused. It has no hierarchy of its own to
+ * cut. May run on any thread like x3d_splats_cut. Added in minor 5. */
+X3D_C_API x3d_status x3d_splats_parents(const x3d_splats *splats, x3d_splats **out);
+/* The rows that x3d_splats_cut multiplies with a node's centre (x, y, z, 1) in
+ * one placement and view (ADR-0121). A parent is extent / dot(row 0) pixels
+ * wide, unbounded where that is not positive, and is not refined if one of
+ * rows 1 to 5 gives less than -reach. `world` NULL is the identity. Added in
+ * minor 5. */
+X3D_C_API x3d_status x3d_splats_lod_rows(const x3d_splat_lod *lod, const float *world,
+                                         float out[24]);
 
 /* ---- Node and field introspection ---- */
 typedef uint32_t x3d_access;

@@ -12,6 +12,7 @@
 #include "RenderPlacement.hpp"
 #include "Splats.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -32,16 +33,19 @@ public:
   std::size_t leafCount() const { return leaves_.size(); }
   // The source index of node leafCount() + i.
   std::size_t leaf(std::size_t i) const { return leaves_[i]; }
+  const std::vector<std::uint32_t> &leaves() const { return leaves_; }
   // The merged splats, at their node indices. Entry 0 is unused.
   const std::vector<SFVec3f> &centres() const { return centres_; }
   const SplatData &parents() const { return parents_; }
-  // Root mean square one-sigma extent of a parent, in local units.
-  double extent(std::size_t node) const { return extents_[node]; }
+  // Per parent, in local units: the root mean square one-sigma extent, and the
+  // radius about the centre that holds what the parent and all below it draw.
+  const std::vector<float> &extents() const { return extents_; }
+  const std::vector<float> &reaches() const { return reaches_; }
 
 private:
   std::vector<std::uint32_t> leaves_;
   std::vector<SFVec3f> centres_;
-  std::vector<double> extents_;
+  std::vector<float> extents_, reaches_;
   SplatData parents_;
 };
 
@@ -58,9 +62,20 @@ struct SplatLodView {
   std::size_t budget = 0;                                      // most splats over all placements
 };
 
+// What the cut needs of one placement and view: rows to multiply with a local
+// centre (x, y, z, 1). A parent is extent / dot(depth) pixels wide, or without
+// bound where the row is not positive. A side is the signed local distance to a
+// plane of the view, with a margin for pixel filtering. A parent whose reach
+// lies outside one is not refined.
+struct SplatLodRows {
+  std::array<float, 4> depth;
+  std::array<std::array<float, 4>, 5> sides;
+};
+SplatLodRows splatLodRows(const Mat4 &world, const SplatLodView &view);
+
 // The cut of the placements for one view, one mesh (positions and splats) per
-// placement and in the same order. Placements share the budget. One without
-// splats, or past the budget, gets an empty mesh. Throws std::invalid_argument
+// placement and in the same order, by node index. Placements share the budget. One
+// without splats, or past the budget, gets an empty mesh. Throws std::invalid_argument
 // for a threshold that is not finite and positive or a hierarchy of another mesh.
 std::vector<std::shared_ptr<MeshData>> selectSplats(std::span<const SplatLodPlacement> placements,
                                                     const SplatLodView &view);
