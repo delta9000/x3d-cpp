@@ -197,14 +197,18 @@ class Adapter:
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
 
 
-def serve(adapter: Adapter, stdin=sys.stdin, stdout=sys.stdout) -> None:
+def serve(adapter: Adapter, stdin=None, stdout=None) -> None:
+    # Bytes, so that a line in another encoding is one parse error and the
+    # locale's encoding plays no part.
+    stdin = stdin or sys.stdin.buffer
+    stdout = stdout or sys.stdout
     for line in stdin:
         line = line.strip()
         if not line:
             continue
         try:
-            msg = json.loads(line)
-        except ValueError:
+            msg = json.loads(line.decode("utf-8") if isinstance(line, bytes) else line)
+        except (ValueError, RecursionError):
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
         else:
             if not isinstance(msg, dict):

@@ -5,6 +5,8 @@
 #ifndef X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 #define X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 
+#include "ProtoDeclarations.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -62,6 +64,11 @@ struct BrowserHooks {
   /// createX3DFromURL with a callback: fetch and parse on later ticks, then
   /// invoke browser::kSceneLoadedName with the id this returns.
   std::function<std::int32_t(std::vector<std::string> url)> loadScene;
+  /// Make the content of a scene the Script created work in the running one
+  /// (adoptFragment). Null: only its nodes are used.
+  std::function<void(Scene &created)> adopt;
+  /// Load the declaration's definition and make an instance of it.
+  std::function<proto_declarations::Instance(const proto_declarations::Declaration &declaration)> instantiate;
   /// Browser.loadURL / replaceWorld, queued for the host.
   std::function<void(BrowserRequest)> request;
 };

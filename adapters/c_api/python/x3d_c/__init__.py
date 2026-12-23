@@ -4,19 +4,26 @@ from __future__ import annotations
 from array import array
 import ctypes as C
 from dataclasses import dataclass, field, fields, make_dataclass
-from operator import index
+import itertools
 import os
+import threading
 import warnings
-from typing import Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from . import _fields
 from . import _layout as abi
 from ._fields import Image
-from ._layout import PickSource, ResourceKind, ResourceStatus, X3D_C_API_VERSION
+from ._layout import FieldType, PickSource, ResourceKind, ResourceStatus, X3D_C_API_VERSION
 from ._native import open_library
+from ._records import Guard, copied, cstring as _cstring, options as _options, record
+from ._records import text as _text, texts, unsigned as _unsigned
 
 PENDING = ResourceStatus.PENDING
 Resolver = Callable[[str, ResourceKind], bytes | ResourceStatus | None]
+Options = Mapping[str, Any]
+SIZE_MAX = C.c_size_t(-1).value
+ENCODINGS = {"xml": abi.X3D_ENCODING_XML, "classic": abi.X3D_ENCODING_CLASSIC,
+             "json": abi.X3D_ENCODING_JSON}
 
 
 class X3DError(RuntimeError):
@@ -63,14 +70,51 @@ class Mesh:
     vertex_attribute_count: int
 
 
-def _material_value(value):
-    return tuple(value) if isinstance(value, C.Array) else value
+# Each has the members of the C struct of its name, documented in x3d_c.h: arrays as
+# tuples, text as str, flags as bools.
+Material = record("Material", abi.x3d_material_data, "A placement's x3d_material_data.")
+Texture = record(
+    "Texture", abi.x3d_texture_data,
+    "An x3d_texture_data. `rgba` is bytes, or None without pixels; `stages` holds the MultiTexture "
+    "stages, cube faces or 3D slices.",
+    ("repeat_s", "repeat_t", "repeat_r", "generate_mipmaps", "has_tex_coord_gen"),
+    {"urls": "urls", "url_count": None, "rgba": "rgba", "stage_count": "stages",
+     "tex_coord_gen_parameter": "tex_coord_gen_parameter", "tex_coord_gen_parameter_count": None})
+Bounds = record("Bounds", abi.x3d_bounds, "A box; `empty` when it holds nothing.", ("empty",))
+ItemInfo = record("ItemInfo", abi.x3d_item_info, "Where and how a placement is drawn.",
+                  ("cast_shadow", "beyond_visibility_limit"),
+                  {"bounds": "bounds", "clip_plane_count": None, "clip_planes": "clip_planes"})
+Camera = record("Camera", abi.x3d_camera_data, "A bound viewpoint's camera; `view` is column-major.",
+                ("ortho", "far_limited"))
+Light = record("Light", abi.x3d_light_data, "A light in world coordinates.",
+               ("shadows",), {"global": "is_global"})
+Layer = record("Layer", abi.x3d_layer_data, "One layer to draw.", ("pickable", "active", "headlight"))
+Environment = record(
+    "Environment", abi.x3d_environment_data,
+    "The bound Background, Fog and headlight. `faces` holds the front, back, left, right, top and "
+    "bottom panorama Textures, None for a face not authored.",
+    ("has_background", "headlight"),
+    {"sky_color": "sky_color", "sky_color_count": None, "sky_angle": "sky_angle",
+     "sky_angle_count": None, "ground_color": "ground_color", "ground_color_count": None,
+     "ground_angle": "ground_angle", "ground_angle_count": None}, ("faces",))
+Navigation = record("Navigation", abi.x3d_navigation_data, "The navigation state of the last tick.")
+Viewpoint = record("Viewpoint", abi.x3d_viewpoint_data, "An entry of the viewpoint list.",
+                   ("bound",), {"node": "node"})
+PointerTarget = record("PointerTarget", abi.x3d_pointer_target, "What is under the pointer.",
+                       ("hit", "sensor", "anchor"))
+Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
+                    "`category` and `severity` are X3D_DIAGNOSTIC_* values.")
+Meta = record("Meta", abi.x3d_meta_data, "One <meta> statement.")
+BuildInfo = record("BuildInfo", abi.x3d_build_info,
+                   "The loaded library. `features` holds X3D_FEATURE_* bits.")
 
 
-# Every x3d_material_data member, as copied Python values (arrays become tuples).
-Material = make_dataclass(
-    "Material", [(name, object) for name, _ in abi.x3d_material_data._fields_], frozen=True)
-Material.__doc__ = "A copy of one placement's x3d_material_data; see the C API render feed."
+@dataclass(frozen=True)
+class Field:
+    """A field of a node. `access` is an X3D_ACCESS_* value."""
+    name: str
+    type: FieldType | None      # None for a type the C API cannot carry.
+    access: int
 
 
 @dataclass(frozen=True)
@@ -129,13 +173,6 @@ class TileView:
     zero_to_one: bool = False
 
 
-def _unsigned(value, ctype=C.c_size_t):
-    value = index(value)
-    if value < 0 or value > ctype(-1).value:
-        raise OverflowError("value outside unsigned range")
-    return value
-
-
 def _view(value):
     """A registered view's index, or X3D_VIEW_NONE for the tracked viewer."""
     return abi.X3D_VIEW_NONE if value is None else _unsigned(value, C.c_uint32)
@@ -147,43 +184,36 @@ def _vector(values, count, component=C.c_double):
     return (component * count)(*values)
 
 
-def _text(view):
-    return C.string_at(view.data, view.size).decode("utf-8")
+def _floats(pointer, count, width=1):
+    if not pointer or not count:
+        return None
+    return array("f", C.string_at(pointer, count * width * 4))
 
 
-def _cstring(value):
-    if b"\0" in value:
-        raise ValueError("embedded NUL in C string")
-    return value
+def _tuples(pointer, count, width):
+    flat = tuple(pointer[:count * width]) if count else ()
+    return flat if width == 1 else tuple(flat[i:i + width] for i in range(0, len(flat), width))
 
 
-class _Resolver:
-    def __init__(self, lib, resolve):
-        self.lib = lib
-        self.resolve = resolve
-        self.error = None
-        self.active = False
+def _resource_handler(lib, guard, resolve):
+    """The native handler for a resolver; a null one without."""
+    if resolve is None:
+        return abi.x3d_resource_handler()
 
-    def fetch(self, user, url, kind, reply):
-        self.active = True
-        try:
-            if self.error is not None:
-                return ResourceStatus.FAILED
-            result = self.resolve(url.decode("utf-8"), ResourceKind(kind))
-            if result is PENDING:
-                return PENDING
-            if result is None:
-                return ResourceStatus.FAILED
-            if not isinstance(result, bytes):
-                raise TypeError("resolver must return bytes, None, or PENDING")
-            status = self.lib.x3d_resource_reply_data(reply, *_bytes(result))
-            # The library reports bytes past a limit from the call that asked for them.
-            return ResourceStatus.FAILED if status else ResourceStatus.READY
-        except BaseException as exc:
-            self.error = exc
+    def fetch(url, kind, reply):
+        result = resolve(url.decode("utf-8", "surrogateescape"), ResourceKind(kind))
+        if result is PENDING:
+            return PENDING
+        if result is None:
             return ResourceStatus.FAILED
-        finally:
-            self.active = False
+        if not isinstance(result, bytes):
+            raise TypeError("resolver must return bytes, None, or PENDING")
+        status = lib.x3d_resource_reply_data(reply, *_bytes(result))
+        # The library reports bytes past a limit from the call that asked for them.
+        return ResourceStatus.FAILED if status else ResourceStatus.READY
+
+    return abi.x3d_resource_handler(lambda user, url, kind, reply: guard.run(
+        fetch, ResourceStatus.FAILED, url, kind, reply, exclusive=True))
 
 
 def _bytes(source):
@@ -205,27 +235,78 @@ class Library:
         """The loaded library with every x3d_c.h function declared for ctypes."""
         return self._lib
 
-    def load_file(self, path: str | os.PathLike, *, resolver: Resolver | None = None) -> Session:
+    @property
+    def build_info(self) -> BuildInfo:
+        info = abi.x3d_build_info()
+        self._ok(self._lib.x3d_get_build_info(C.byref(info), C.sizeof(info)))
+        return BuildInfo._of(info)
+
+    def _ok(self, status):
+        if status:
+            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
+
+    def cancel(self) -> Cancel:
+        """A flag any thread may set to stop the work it is given to as an option."""
+        return Cancel(self)
+
+    def load_file(self, path: str | os.PathLike, *, resolver: Resolver | None = None,
+                  load: Options | None = None, session: Options | None = None) -> Session:
         """Load from disk. The optional resolver serves subsequent session requests."""
-        session = Session(self._lib, resolver)
-        doc = C.c_void_p()
-        status = self._lib.x3d_doc_load_file(_cstring(os.fsencode(path)), None, C.byref(doc))
-        return session._finish_load(doc, status)
+        with self.read_file(path, load=load) as doc:
+            return doc.open(resolver=resolver, session=session)
 
     def load_string(self, source: str | bytes, *, base_dir: str | os.PathLike | None = None,
-                    resolver: Resolver | None = None) -> Session:
+                    resolver: Resolver | None = None, load: Options | None = None,
+                    session: Options | None = None) -> Session:
         """Auto-detect the encoding. Use the resolver during both load and ticks."""
+        with self.read_string(source, base_dir=base_dir, resolver=resolver, load=load) as doc:
+            return doc.open(session=session)
+
+    def read_file(self, path: str | os.PathLike, *, load: Options | None = None) -> Document:
+        """Parse a file, and the Inline and EXTERNPROTO files it names, without running it.
+        `load` sets x3d_load_options members by name."""
+        doc = Document(self._lib)
+        options = _options(abi.x3d_load_options, load, doc._guard, ("resource_handler", "resource_user"))
+        doc._keep = options
+        doc._create(self._lib.x3d_doc_load_file, _cstring(os.fsencode(path)), C.byref(options))
+        return doc
+
+    def read_string(self, source: str | bytes, *, base_dir: str | os.PathLike | None = None,
+                    resolver: Resolver | None = None, load: Options | None = None) -> Document:
+        """Parse text or bytes. The resolver supplies its Inline and EXTERNPROTO documents."""
         data, size = _bytes(source)
-        session = Session(self._lib, resolver)
-        options = abi.x3d_load_options()
-        options.struct_size = C.sizeof(options)
+        doc = Document(self._lib, resolver)
+        options = _options(abi.x3d_load_options, load, doc._guard,
+                           ("resource_handler", "resource_user", "base_dir"))
         if base_dir is not None:
-            base = C.c_char_p(_cstring(os.fsencode(base_dir)))
-            options.base_dir = C.cast(base, C.POINTER(C.c_char))
-        options.resource_handler = session._callbacks[0]
-        doc = C.c_void_p()
-        status = self._lib.x3d_doc_load_memory(data, size, C.byref(options), C.byref(doc))
-        return session._finish_load(doc, status)
+            options.base_dir = _cstring(os.fsencode(base_dir))
+        options.resource_handler = doc._handlers[0]
+        doc._keep = options
+        doc._create(self._lib.x3d_doc_load_memory, data, size, C.byref(options))
+        return doc
+
+    def import_file(self, path: str | os.PathLike, **options) -> Document:
+        """A glTF, BVH or splat file as a document. Keywords set x3d_import_options members;
+        textures are written below its output directory unless no_textures is set."""
+        doc = Document(self._lib)
+        native = _options(abi.x3d_import_options, options, doc._guard)
+        doc._import(self._lib.x3d_doc_import_file, _cstring(os.fsencode(path)), C.byref(native))
+        return doc
+
+    def import_gltf(self, data: bytes, base_url: str = "", *, name: str | None = None,
+                    resolver: Resolver | None = None, **options) -> Document:
+        """glTF or GLB bytes as a document. The resolver supplies external buffers. Writes no files."""
+        doc = Document(self._lib, resolver)
+        native = _options(abi.x3d_import_options, options, doc._guard)
+        doc._import(self._lib.x3d_doc_import_gltf, *_bytes(data), _optional(name), _optional(base_url),
+                    doc._handlers[0], None, C.byref(native))
+        return doc
+
+    def import_splats(self, data: bytes, *, name: str | None = None) -> Document:
+        """An .spz or .ply Gaussian splat capture as a document."""
+        doc = Document(self._lib)
+        doc._import(self._lib.x3d_doc_import_splats, *_bytes(data), _optional(name))
+        return doc
 
     def load_tileset(self, source: str | bytes, document_uri: str, *, resolver: Resolver,
                      inline_resolver: Resolver | None = None, limits: TileLimits = TileLimits(),
@@ -237,7 +318,7 @@ class Library:
         tiles = Tileset(self._lib, self._lib.x3d_tileset_destroy, resolver, inline_resolver)
         options = abi.x3d_tileset_options()
         options.struct_size = C.sizeof(options)
-        options.asset_handler, options.inline_handler = tiles._callbacks
+        options.asset_handler, options.inline_handler = tiles._handlers
         options.origin = _vector(origin.origin, 3)
         if origin.basis is not None:
             options.basis = _vector(origin.basis, 9)
@@ -249,34 +330,107 @@ class Library:
         return tiles
 
 
+def _optional(value):
+    return None if value is None else _cstring(value.encode("utf-8"))
+
+
+class Cancel:
+    """An x3d_cancel. Pass it as the `cancel` member of load or session options."""
+
+    def __init__(self, library: Library):
+        self._free = library._lib.x3d_cancel_free
+        self._lib = library._lib
+        self._as_parameter_ = C.c_void_p()
+        library._ok(self._lib.x3d_cancel_create(C.byref(self._as_parameter_)))
+
+    def request(self):
+        self._lib.x3d_cancel_request(self._as_parameter_)
+
+    def reset(self):
+        """Let the work it governs run again."""
+        self._lib.x3d_cancel_reset(self._as_parameter_)
+
+    def __del__(self):
+        if getattr(self, "_as_parameter_", None):
+            self._free(self._as_parameter_)
+
+
+class _Calls:
+    """The C functions as one handle calls them. A native call runs without the GIL and takes
+    its session a moment later, so close() on another thread could free the pointer in between.
+    The calls that hold it are counted here, and take() refuses while there is one."""
+
+    def __init__(self, lib, pointer):
+        self._library = lib
+        self._pointer = pointer
+        self._lock = threading.Lock()
+        self._users = 0
+
+    def __getattr__(self, name):
+        function = getattr(self._library, name)
+
+        def call(*args):
+            if not any(arg is self._pointer for arg in args):
+                return function(*args)
+            with self._lock:
+                if not self._pointer:
+                    raise RuntimeError("the handle is closed")
+                self._users += 1
+            try:
+                return function(*args)
+            finally:
+                with self._lock:
+                    self._users -= 1
+
+        setattr(self, name, call)
+        return call
+
+    def take(self) -> C.c_void_p:
+        """Move the pointer out, null if it is gone. The handle is closed until put back."""
+        with self._lock:
+            if self._users:
+                raise X3DError(abi.X3D_ERR_BUSY, "another call is using the handle")
+            pointer = C.c_void_p(self._pointer.value)
+            self._pointer.value = None
+            return pointer
+
+    def put(self, pointer):
+        with self._lock:
+            self._pointer.value = pointer.value
+
+
 class _Handle:
     def __init__(self, lib, release, *resolvers):
-        self._lib = lib
+        lib = getattr(lib, "_library", lib)
         self._release = release
         self._ptr = C.c_void_p()
-        self._resolvers = tuple(_Resolver(lib, fn) for fn in resolvers)
-        self._callbacks = tuple(abi.ResourceHandler(r.fetch) if r.resolve is not None
-                                else abi.ResourceHandler() for r in self._resolvers)
+        self._lib = _Calls(lib, self._ptr)
+        self._guard = Guard()
+        self._guards = (self._guard,)
+        self._handlers = tuple(_resource_handler(lib, self._guard, fn) for fn in resolvers)
+        self._keep = ()
 
     def _check(self, status):
-        error = None
-        for resolver in self._resolvers:
-            if error is None:
-                error = resolver.error
-            resolver.error = None
-        if error is not None:
-            raise error
+        errors = [guard.take() for guard in self._guards]
+        for error in errors:
+            if error is not None:
+                raise error
         if status:
             raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
 
     @property
     def _handle(self):
         kind = type(self).__name__
-        if any(r.active for r in self._resolvers):
+        if any(guard.active for guard in self._guards):
             raise RuntimeError(f"{kind} call from its resolver")
         if not self._ptr:
             raise RuntimeError(f"{kind} is closed")
         return self._ptr
+
+    @property
+    def handle(self) -> C.c_void_p:
+        """The native pointer, for calls through Library.native."""
+        return self._handle
 
     def __enter__(self):
         self._handle
@@ -303,40 +457,187 @@ class _Handle:
 
     def close(self):
         if self._ptr:
-            status = self._release(self._handle)
-            if not status:
-                self._ptr = C.c_void_p()
-                self._callbacks = ()
+            self._handle  # Not from its resolver.
+        pointer = self._lib.take()
+        if pointer:
+            status = self._release(pointer)
+            if status:
+                self._lib.put(pointer)
+            else:
+                self._handlers = self._keep = ()
             self._check(status)
-            self._resolvers = ()
 
+    def _count(self, function, *args):
+        n = C.c_size_t()
+        self._check(function(self._handle, *args, C.byref(n)))
+        return n.value
 
-class Session(_Handle):
-    """Use a session returned by Library in a with block. Any thread may use it, one at a time."""
+    def _struct(self, struct, function, *args):
+        out = struct()
+        self._check(function(self._handle, *args, C.byref(out), C.sizeof(out)))
+        return out
 
-    def __init__(self, lib, resolver):
-        super().__init__(lib, lib.x3d_session_destroy, resolver)
-
-    def _finish_load(self, doc, status):
+    def _buffer(self, function, *args):
+        """The bytes of an x3d_buffer the library allocates."""
+        out = abi.x3d_buffer()
         try:
-            self._check(status)
-            options = abi.x3d_session_options()
-            options.struct_size = C.sizeof(options)
-            options.resource_handler = self._callbacks[0]
-            self._check(self._lib.x3d_session_create(
-                C.byref(doc), C.byref(options), C.byref(self._ptr)))
-            return self
+            self._check(function(self._handle, *args, C.byref(out)))
+            return C.string_at(out.data, out.size) if out.size else b""
+        finally:
+            self._lib.x3d_buffer_free(C.byref(out))
+
+    def _diagnostics(self, pointer):
+        """Copy and free an x3d_diagnostics list."""
+        lib = self._lib
+        try:
+            if not pointer:
+                return ()
+            n = C.c_size_t()
+            self._check(lib.x3d_diagnostics_count(pointer, C.byref(n)))
+            found = []
+            for i in range(n.value):
+                item = abi.x3d_diagnostic()
+                self._check(lib.x3d_diagnostics_at(pointer, i, C.byref(item), C.sizeof(item)))
+                found.append(Diagnostic._of(item))
+            return tuple(found)
+        finally:
+            lib.x3d_diagnostics_free(pointer)
+
+
+class Document(_Handle):
+    """A parsed scene that is not running: validate, write or edit it, then open() it.
+    The x3d_doc_* editing calls take its `handle`."""
+
+    def __init__(self, lib, resolver=None):
+        super().__init__(lib, lib.x3d_doc_free, resolver)
+        self.warnings: tuple[Diagnostic, ...] = ()  # What a model import could not map.
+
+    def _create(self, function, *args):
+        try:
+            self._check(function(*args, C.byref(self._ptr)))
         except BaseException:
             self.close()
             raise
+
+    def _import(self, function, *args):
+        warnings = C.c_void_p()
+        try:
+            self._create(lambda *a: function(*a, C.byref(warnings)), *args)
         finally:
-            # create clears doc once it consumes it; a refused call leaves it to free.
-            self._lib.x3d_doc_free(doc)
+            self.warnings = self._diagnostics(warnings)
+
+    def open(self, *, resolver: Resolver | None = None, session: Options | None = None) -> Session:
+        """Run the document, which becomes closed. Without a resolver of its own the session uses
+        the one the document was read with. `session` sets x3d_session_options members by name.
+        Options the library refuses leave the document open."""
+        self._handle  # Open, and not from its resolver.
+        scene = Session(self._lib, resolver)
+        # A document's own handler may still be asked for deferred EXTERNPROTOs.
+        scene._guards += (self._guard,)
+        options = _options(abi.x3d_session_options, session, scene._guard,
+                           ("resource_handler", "resource_user"))
+        options.resource_handler = scene._handlers[0] if resolver is not None else self._handlers[0]
+        scene._keep = (options, self._handlers, self._keep)
+        doc = self._lib.take()
+        try:
+            scene._check(self._lib.x3d_session_create(
+                C.byref(doc), C.byref(options), C.byref(scene._ptr)))
+        except BaseException:
+            scene.close()
+            raise
+        finally:
+            self._lib.put(doc)  # Null once the session has it.
+        return scene
+
+    def validate(self) -> tuple[Diagnostic, ...]:
+        found = C.c_void_p()
+        self._check(self._lib.x3d_doc_validate(self._handle, C.byref(found)))
+        return self._diagnostics(found)
+
+    def write(self, encoding: str = "xml") -> bytes:
+        """The document as "xml", "classic" or "json"."""
+        return self._buffer(self._lib.x3d_doc_write, ENCODINGS[encoding])
+
+    @property
+    def meta(self) -> tuple[Meta, ...]:
+        """The head's meta statements in document order."""
+        lib = self._lib
+        return tuple(Meta._of(self._struct(abi.x3d_meta_data, lib.x3d_doc_meta_at, i))
+                     for i in range(self._count(lib.x3d_doc_meta_count)))
+
+
+class Node:
+    """A node of a session, valid while the session is open."""
+
+    def __init__(self, session, node):
+        self._session = session
+        self._node = node
+
+    def __eq__(self, other):
+        return (isinstance(other, Node) and self._session is other._session
+                and self._node.value == other._node.value)
+
+    def __hash__(self):
+        return hash(self._node.value)
+
+    def __repr__(self):
+        return f"<{type(self).__name__} {self._node.value:#x}>"
 
     @property
     def handle(self) -> C.c_void_p:
-        """The x3d_session pointer for calls through Library.native."""
-        return self._handle
+        """The x3d_node pointer, for calls through Library.native."""
+        self._session._handle
+        return self._node
+
+    @property
+    def type(self) -> str:
+        scene = self._session
+        name = abi.x3d_string()
+        scene._check(scene._lib.x3d_session_node_type(scene._handle, self._node, C.byref(name)))
+        return _text(name)
+
+    @property
+    def path(self) -> str:
+        """Its path text, which Session.find_path and X3DRC addresses take."""
+        return self._session._buffer(self._session._lib.x3d_session_node_path,
+                                     self._node).decode("utf-8")
+
+    @property
+    def fields(self) -> tuple[Field, ...]:
+        scene, lib = self._session, self._session._lib
+        found = []
+        for i in range(scene._count(lib.x3d_session_field_count, self._node)):
+            desc = scene._struct(abi.x3d_field_desc, lib.x3d_session_field_at, self._node, i)
+            found.append(Field(copied(desc.name), FieldType(desc.type) if desc.type else None,
+                               desc.access))
+        return tuple(found)
+
+
+class Listener:
+    """A callback on one field; remove() ends it."""
+
+    def __init__(self, session, token, native_id):
+        self._session = session
+        self._token = token
+        self._id = native_id
+
+    def remove(self):
+        scene = self._session
+        if self._token in scene._listeners:
+            scene._check(scene._lib.x3d_session_remove_field_listener(scene._handle, self._id))
+            del scene._listeners[self._token]
+
+
+class Session(_Handle):
+    """Use a session returned by Library in a with block. Any thread may use it, one at a time.
+    Where a method takes a node, pass a Node or a DEF name."""
+
+    def __init__(self, lib, resolver):
+        super().__init__(lib, lib.x3d_session_destroy, resolver)
+        self._listeners = {}
+        self._tokens = itertools.count(1)
+        # One callback for every listener: ctypes must not free one that is running.
+        self._listener = self._guard.native(abi.x3d_field_listener, self._heard)
 
     def tick(self, now_seconds: float):
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
@@ -379,16 +680,13 @@ class Session(_Handle):
             self._check(self._lib.x3d_mesh_view(mesh, C.byref(data), C.sizeof(data)))
             n = data.vertex_count
 
-            def floats(pointer, width):
-                return array("f", pointer[:n * width]) if pointer and n else None
-
             return Mesh(
-                positions=floats(data.positions, 3) or array("f"),
-                normals=floats(data.normals, 3),
-                indices=array("I", data.indices[:data.index_count]) if data.index_count
-                else array("I"),
-                texcoords=floats(data.texcoords, 2), colors=floats(data.colors, 4),
-                tangents=floats(data.tangents, 4), fog_depths=floats(data.fog_depths, 1),
+                positions=_floats(data.positions, n, 3) or array("f"),
+                normals=_floats(data.normals, n, 3),
+                indices=array("I", C.string_at(data.indices, data.index_count * 4))
+                if data.index_count else array("I"),
+                texcoords=_floats(data.texcoords, n, 2), colors=_floats(data.colors, n, 4),
+                tangents=_floats(data.tangents, n, 4), fog_depths=_floats(data.fog_depths, n),
                 vertex_count=n, topology=data.topology, ccw=bool(data.ccw),
                 solid=bool(data.solid), glyph_mesh=bool(data.glyph_mesh),
                 color_alpha=bool(data.color_alpha),
@@ -399,16 +697,209 @@ class Session(_Handle):
 
     def item_material(self, item: int) -> Material:
         """Copy the placement's front material from the latest snapshot or delta."""
+        return self._material(item, lambda front: self._material_data(front))
+
+    def item_back_material(self, item: int) -> Material | None:
+        """Copy the placement's Appearance.backMaterial, or None without one."""
+        return self._material(item, lambda front: self._material_data(self._back(front)))
+
+    def item_textures(self, item: int, *, back: bool = False) -> tuple[Texture, ...]:
+        """Copy the textures of the placement's front or back material."""
+        lib = self._lib
+
+        def read(front):
+            material = self._back(front) if back else front
+            if not material:
+                return ()
+            return tuple(
+                self._texture(lib.x3d_material_texture_at, lib.x3d_material_texture_stage_at, material, i)
+                for i in range(self._material_data(material).texture_count))
+        return self._material(item, read)
+
+    def _material(self, item, read):
         material = C.c_void_p()
         try:
             self._check(self._lib.x3d_session_item_material(
                 self._handle, _unsigned(item, C.c_uint32), C.byref(material)))
-            data = abi.x3d_material_data()
-            self._check(self._lib.x3d_material_view(material, C.byref(data), C.sizeof(data)))
-            return Material(**{name: _material_value(getattr(data, name))
-                               for name, _ in data._fields_})
+            return read(material)
         finally:
             self._lib.x3d_material_free(material)
+
+    def _back(self, front):
+        """The back material, borrowed from `front`; null without one."""
+        if not self._material_data(front).has_back_material:
+            return C.c_void_p()
+        back = C.c_void_p()
+        self._check(self._lib.x3d_material_back(front, C.byref(back)))
+        return back
+
+    def _material_data(self, material):
+        if not material:
+            return None
+        data = abi.x3d_material_data()
+        self._check(self._lib.x3d_material_view(material, C.byref(data), C.sizeof(data)))
+        return Material._of(data)
+
+    def _texture(self, at, stage_at, *address):
+        data = abi.x3d_texture_data()
+        self._check(at(*address, C.byref(data), C.sizeof(data)))
+        stages = ()
+        if stage_at is not None:
+            stages = tuple(self._texture(stage_at, None, *address, i) for i in range(data.stage_count))
+        size = data.width * data.height * max(data.depth, 1) * 4
+        return Texture._of(
+            data, urls=texts(data.urls, data.url_count),
+            rgba=C.string_at(data.rgba, size) if data.rgba else None, stages=stages,
+            tex_coord_gen_parameter=_tuples(data.tex_coord_gen_parameter,
+                                            data.tex_coord_gen_parameter_count, 1))
+
+    def item_info(self, item: int) -> ItemInfo:
+        """The placement's kind, layer, clipping, fog, render target and shared mesh identity."""
+        data = self._struct(abi.x3d_item_info, self._lib.x3d_session_item_info,
+                            _unsigned(item, C.c_uint32))
+        return ItemInfo._of(data, bounds=Bounds._of(data.bounds),
+                            clip_planes=_tuples(data.clip_planes, data.clip_plane_count, 4))
+
+    def item_lights(self, item: int) -> tuple[int, ...]:
+        """Indices into lights() of those that light the placement."""
+        args = self._lib.x3d_session_item_lights, _unsigned(item, C.c_uint32)
+        count = self._count(*args, None, 0)
+        indices = (C.c_uint32 * count)()
+        return tuple(indices[:min(self._count(*args, indices, count), count)])
+
+    def lights(self) -> tuple[Light, ...]:
+        """The lights of the last extraction."""
+        lib, lights = self._lib, C.c_void_p()
+        try:
+            self._check(lib.x3d_session_lights(self._handle, C.byref(lights)))
+            count = C.c_size_t()
+            self._check(lib.x3d_lights_count(lights, C.byref(count)))
+            found = []
+            for i in range(count.value):
+                data = abi.x3d_light_data()
+                self._check(lib.x3d_lights_at(lights, i, C.byref(data), C.sizeof(data)))
+                found.append(Light._of(data, is_global=bool(getattr(data, "global"))))
+            return tuple(found)
+        finally:
+            lib.x3d_lights_free(lights)
+
+    def camera(self, layer: int | None = None) -> Camera:
+        """The navigation layer's camera in the last extraction, or that of layers()[layer]."""
+        if layer is None:
+            return Camera._of(self._struct(abi.x3d_camera_data, self._lib.x3d_session_camera))
+        return Camera._of(self._struct(abi.x3d_camera_data, self._lib.x3d_session_layer_camera,
+                                       _unsigned(layer)))
+
+    def layers(self) -> tuple[Layer, ...]:
+        """The layers to draw, back to front."""
+        lib = self._lib
+        return tuple(Layer._of(self._struct(abi.x3d_layer_data, lib.x3d_session_layer_at, i))
+                     for i in range(self._count(lib.x3d_session_layer_count)))
+
+    def environment(self, layer: int | None = None) -> Environment:
+        """The navigation layer's Background, Fog and headlight, or those of layers()[layer]."""
+        lib, env = self._lib, C.c_void_p()
+        try:
+            self._check(lib.x3d_session_environment(self._handle, C.byref(env)) if layer is None else
+                        lib.x3d_session_layer_environment(self._handle, _unsigned(layer), C.byref(env)))
+            data = abi.x3d_environment_data()
+            self._check(lib.x3d_environment_view(env, C.byref(data), C.sizeof(data)))
+            faces = []
+            for i in range(6):
+                try:
+                    faces.append(self._texture(lib.x3d_environment_face, None, env, i))
+                except X3DError as error:
+                    if error.status != abi.X3D_ERR_NOT_FOUND:
+                        raise
+                    faces.append(None)
+            return Environment._of(
+                data, faces=tuple(faces),
+                sky_color=_tuples(data.sky_color, data.sky_color_count, 3),
+                sky_angle=_tuples(data.sky_angle, data.sky_angle_count, 1),
+                ground_color=_tuples(data.ground_color, data.ground_color_count, 3),
+                ground_angle=_tuples(data.ground_angle, data.ground_angle_count, 1))
+        finally:
+            lib.x3d_environment_free(env)
+
+    def bounds(self) -> Bounds:
+        """The world box of every placement in the last extraction."""
+        box = abi.x3d_bounds()
+        self._check(self._lib.x3d_session_bounds(self._handle, C.byref(box)))
+        return Bounds._of(box)
+
+    def write_glb(self, *, image_resolver: Resolver | None = None, **options) -> bytes:
+        """The scene as binary glTF. The resolver supplies image bytes for texture urls; without
+        one they stay urls. Keywords set the other x3d_glb_options members."""
+        native = _options(abi.x3d_glb_options, options, self._guard, ("image_handler", "image_user"))
+        native.image_handler = _resource_handler(self._lib, self._guard, image_resolver)
+        return self._buffer(self._lib.x3d_session_write_glb, C.byref(native))
+
+    def render_audio(self, frames: int, channels: int = 2, sample_rate: float = 48000) -> array:
+        """The next `frames` of the mix, interleaved. Needs the enable_audio session option."""
+        if not 0 < frames <= 16384 or not 0 < channels <= 32:
+            raise ValueError("expected 1 to 16384 frames and 1 to 32 channels")
+        out = (C.c_float * (frames * channels))()
+        self._check(self._lib.x3d_session_render_audio(self._handle, out, frames, channels, sample_rate))
+        return array("f", bytes(out))
+
+    # Input for the next tick. The calls need the `interaction` session option.
+
+    def set_pointer(self, origin, direction, *, screen=(0.5, 0.5), button: bool = False,
+                    present: bool = True, modifiers: int = 0):
+        """Point along a world ray. `screen` is the cursor in the view, 0 to 1 from the lower left."""
+        pointer = abi.x3d_pointer(
+            screen_x=screen[0], screen_y=screen[1], ray_origin=_vector(origin, 3, C.c_float),
+            ray_direction=_vector(direction, 3, C.c_float), present=bool(present), button=bool(button),
+            modifiers=_unsigned(modifiers, C.c_uint32))
+        pointer.struct_size = C.sizeof(pointer)
+        self._check(self._lib.x3d_session_set_pointer(self._handle, C.byref(pointer)))
+
+    def pointer_target(self) -> PointerTarget:
+        return PointerTarget._of(self._struct(abi.x3d_pointer_target, self._lib.x3d_session_pointer_target))
+
+    def key(self, character: str, down: bool):
+        """Press or release a character key."""
+        self._check(self._lib.x3d_session_key_character(
+            self._handle, _cstring(character.encode("utf-8")), bool(down)))
+
+    def action_key(self, code: int, down: bool):
+        """Press or release a KeySensor action key, 1 to 20."""
+        self._check(self._lib.x3d_session_action_key(self._handle, code, bool(down)))
+
+    def modifier_key(self, which: int, down: bool):
+        """Press or release shift (1), control (2) or alt (3)."""
+        self._check(self._lib.x3d_session_modifier_key(self._handle, which, bool(down)))
+
+    def set_viewer_pose(self, camera_to_world: Sequence[float] | None):
+        """Place the viewer with a rigid column-major matrix; None returns to the viewpoint."""
+        matrix = None if camera_to_world is None else _vector(camera_to_world, 16, C.c_float)
+        self._check(self._lib.x3d_session_set_viewer_pose(self._handle, matrix))
+
+    def navigation(self) -> Navigation:
+        return Navigation._of(self._struct(abi.x3d_navigation_data, self._lib.x3d_session_navigation))
+
+    def viewpoints(self) -> tuple[Viewpoint, ...]:
+        """The scene's viewpoints in document order."""
+        lib = self._lib
+        found = []
+        for i in range(self._count(lib.x3d_session_viewpoint_count)):
+            data = self._struct(abi.x3d_viewpoint_data, lib.x3d_session_viewpoint_at, i)
+            found.append(Viewpoint._of(data, node=Node(self, C.c_void_p(data.node))))
+        return tuple(found)
+
+    def bind_viewpoint(self, index: int):
+        """Select an entry of viewpoints() on the next tick."""
+        self._check(self._lib.x3d_session_bind_viewpoint(self._handle, _unsigned(index)))
+
+    def script_log(self) -> str:
+        """What Scripts printed, and the errors they raised, since the last call."""
+        return self._buffer(self._lib.x3d_session_script_log).decode("utf-8", "replace")
+
+    def rejected_routes(self) -> tuple[Diagnostic, ...]:
+        """The authored ROUTEs the session could not bind."""
+        found = C.c_void_p()
+        self._check(self._lib.x3d_session_route_report(self._handle, None, C.byref(found)))
+        return self._diagnostics(found)
 
     def pick(self, origin, direction, view: int | None = None) -> PickHit | None:
         """Nearest hit on a world ray. An indexed ray tests the navigation layer."""
@@ -449,14 +940,29 @@ class Session(_Handle):
         finally:
             self._lib.x3d_delta_free(delta)
 
-    def _node(self, def_name):
-        node = C.c_void_p()
-        self._check(self._lib.x3d_session_find_def(
-            self._handle, _cstring(def_name.encode("utf-8")), C.byref(node)))
-        return node
+    def node(self, def_name: str) -> Node:
+        """The node a DEF name binds."""
+        return Node(self, self._node(def_name))
 
-    def get_field(self, def_name: str, field: str):
-        return self._read(self._node(def_name), field)
+    def find_path(self, path: str) -> Node:
+        """The node a path text names, such as "Inline::Name" or "/roots/0/children/1"."""
+        node = C.c_void_p()
+        self._check(self._lib.x3d_session_find_path(
+            self._handle, _cstring(path.encode("utf-8")), C.byref(node)))
+        return Node(self, node)
+
+    def _node(self, node):
+        if isinstance(node, Node):
+            if node._session is not self:
+                raise ValueError("the node belongs to another session")
+            return node._node
+        found = C.c_void_p()
+        self._check(self._lib.x3d_session_find_def(
+            self._handle, _cstring(node.encode("utf-8")), C.byref(found)))
+        return found
+
+    def get_field(self, node: str | Node, field: str):
+        return self._read(self._node(node), field)
 
     def _read(self, node, field):
         name = _cstring(field.encode("utf-8"))
@@ -469,13 +975,83 @@ class Session(_Handle):
         finally:
             self._lib.x3d_field_value_free(owned)
 
-    def set_field(self, def_name: str, field: str, value):
-        node = self._node(def_name)
+    def set_field(self, node: str | Node, field: str, value):
+        """Queue a write to an inputOutput field for the next tick."""
+        self._send(self._lib.x3d_session_set_field, node, field, value)
+
+    def post_event(self, node: str | Node, field: str, value):
+        """Queue an event to an inputOutput or inputOnly field for the next tick."""
+        self._send(self._lib.x3d_session_post_event, node, field, value)
+
+    def _send(self, send, node, field, value):
+        node = self._node(node)
         name = _cstring(field.encode("utf-8"))
-        desc = abi.x3d_field_desc()
-        self._check(self._lib.x3d_session_find_field(self._handle, node, name, C.byref(desc), C.sizeof(desc)))
+        desc = self._struct(abi.x3d_field_desc, self._lib.x3d_session_find_field, node, name)
         encoded = _fields.encode(desc.type, value)
-        self._check(self._lib.x3d_session_set_field(self._handle, node, name, C.byref(encoded)))
+        self._check(send(self._handle, node, name, C.byref(encoded)))
+
+    def listen(self, node: str | Node, field: str, callback: Callable[[Any], None]) -> Listener:
+        """Call `callback(value)` for each event of the field, inside the tick that delivers it.
+        An exception from it is raised by that tick, after the tick completes."""
+        token, native = next(self._tokens), C.c_uint64()
+        self._listeners[token] = callback
+        try:
+            self._check(self._lib.x3d_session_add_field_listener(
+                self._handle, self._node(node), _cstring(field.encode("utf-8")), self._listener,
+                token, C.byref(native)))
+        except BaseException:
+            del self._listeners[token]
+            raise
+        return Listener(self, token, native.value)
+
+    def _heard(self, token, node, field, value):
+        callback = self._listeners.get(token)
+        if callback is not None:
+            callback(_fields.decode(value[0]))
+
+    # Edits to the running scene. No parent names the root nodes, and no field the
+    # child's containerField. The render feed follows at the next tick.
+
+    def _slot(self, parent, field):
+        return (None if parent is None else self._node(parent)), _optional(field)
+
+    def children(self, parent: str | Node | None = None, field: str | None = None) -> tuple[Node, ...]:
+        """The nodes in a node field, or the scene's root nodes."""
+        slot = self._slot(parent, field)
+        found = []
+        for i in range(self._count(self._lib.x3d_session_child_count, *slot)):
+            node = C.c_void_p()
+            self._check(self._lib.x3d_session_child_at(self._handle, *slot, i, C.byref(node)))
+            found.append(Node(self, node))
+        return tuple(found)
+
+    def create_nodes(self, source: str, capacity: int = 256) -> tuple[Node, ...]:
+        """Parse X3D text into at most `capacity` new root nodes outside the scene, to insert()."""
+        nodes = (C.c_void_p * _unsigned(capacity))()
+        n = self._count(self._lib.x3d_session_create_nodes, _cstring(source.encode("utf-8")),
+                        nodes, capacity)
+        return tuple(Node(self, C.c_void_p(nodes[i])) for i in range(n))
+
+    def insert(self, child: str | Node, parent: str | Node | None = None, field: str | None = None,
+               index: int | None = None):
+        """Place a created node, or another use of one in the scene; at the end without an index."""
+        self._check(self._lib.x3d_session_insert(
+            self._handle, *self._slot(parent, field), SIZE_MAX if index is None else _unsigned(index),
+            self._node(child)))
+
+    def remove(self, parent: str | Node | None, field: str | None, index: int):
+        """Take out the node at `index` of a node field."""
+        self._check(self._lib.x3d_session_remove(self._handle, *self._slot(parent, field), _unsigned(index)))
+
+    def add_route(self, source: str | Node, output: str, target: str | Node, input: str):
+        self._route(self._lib.x3d_session_add_route, source, output, target, input)
+
+    def remove_route(self, source: str | Node, output: str, target: str | Node, input: str):
+        self._route(self._lib.x3d_session_remove_route, source, output, target, input)
+
+    def _route(self, edit, source, output, target, input):
+        self._check(edit(self._handle, self._node(source), _cstring(output.encode("utf-8")),
+                         self._node(target), _cstring(input.encode("utf-8"))))
 
     def item_metadata(self, item: int) -> tuple[Metadata, ...]:
         """Metadata along a live item's path, from the outermost group to the shape."""
@@ -493,12 +1069,8 @@ class Session(_Handle):
         return tuple(nodes)
 
 
-class Metadata:
-    """A metadata node borrowed from a live session."""
-
-    def __init__(self, session, node):
-        self._session = session
-        self._node = node
+class Metadata(Node):
+    """A metadata node of a session."""
 
     @property
     def name(self) -> str:
@@ -613,11 +1185,15 @@ class TileContent:
             result.append(tuple(matrix))
         return tuple(result)
 
-    def open_scene(self, *, resolver: Resolver | None = None) -> Session:
+    def open_scene(self, *, resolver: Resolver | None = None,
+                   session: Options | None = None) -> Session:
         """Create an independent session for this model in its local coordinates."""
+        with self.document() as doc:
+            return doc.open(resolver=resolver, session=session)
+
+    def document(self) -> Document:
+        """An independent copy of this model as a document."""
         selection = self._selection
-        session = Session(selection._lib, resolver)
-        doc = C.c_void_p()
-        status = selection._lib.x3d_tile_selection_document(
-            selection._handle, self._index, C.byref(doc))
-        return session._finish_load(doc, status)
+        doc = Document(selection._lib)
+        doc._create(selection._lib.x3d_tile_selection_document, selection._handle, self._index)
+        return doc

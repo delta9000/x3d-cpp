@@ -460,7 +460,6 @@ struct SceneExtractor::Impl {
   // Work that repeats within one snapshot walk.
   struct SnapshotMemo {
     static constexpr std::size_t maxMaterials = 256;
-    MeshCache::SnapshotMemo meshes;
     std::map<std::pair<const X3DNode *, const X3DNode *>, MaterialDesc> materials;
 
     MaterialDesc baseMaterial(const X3DNode *appearance, const X3DNode *geometry);
@@ -522,7 +521,8 @@ struct SceneExtractor::Impl {
   MeshCache meshes_;
 
   // MeshCache::raw(), noting geometry that is dropped for its size or still
-  // waits for glyphs. `recognized` may be null.
+  // waits for glyphs. `recognized` may be null. A snapshot walk (`memo`) defers
+  // crease smoothing to the first read.
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr, SnapshotMemo *memo = nullptr);
 

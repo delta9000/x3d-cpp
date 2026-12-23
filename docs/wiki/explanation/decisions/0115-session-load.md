@@ -1,8 +1,8 @@
 ---
 title: "ADR-0115: Reuse the initial scene walk and defer duplicate mesh copies"
-summary: "Session construction shares a verified preorder. Mesh publication completes duplicate primitive copies and generates triangle-list normals and texture coordinates from frozen inputs."
+summary: "Session construction shares a verified preorder. Mesh publication generates triangle-list normals and texture coordinates from frozen inputs."
 tags: [adr, execution-context, extract, performance]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/execution-context.md
   - ../../reference/subsystems/dirty-bounds-transform.md
@@ -83,10 +83,12 @@ extractor still takes a fresh census on a structural snapshot.
 
 ### Mesh publication
 
-Freeze primitive mesh bytes during extraction. When another geometry node
-matches the same primitive inputs, give its placements a shared slot for
-their own copy. Fill that slot on the first item read. Keep the internal
-mesh identity as the key for texture baking and version assignment.
+Freeze primitive mesh bytes during extraction and share them with every
+geometry node that has the same primitive inputs, as for other
+[equal geometry](../../reference/subsystems/extract-deltas.md#geometry-content-identity).
+(Until 2026-12-23 each such node got its own copy on the first item read.)
+Keep the internal mesh identity as the key for texture baking and version
+assignment.
 
 For validated triangle lists with pending crease smoothing, freeze the
 corner positions, winding, source indices and crease angle during extraction.

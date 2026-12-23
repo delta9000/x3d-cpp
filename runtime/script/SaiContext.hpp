@@ -97,13 +97,15 @@ public:
     std::size_t sceneSourceBytes = 16 * 1024 * 1024;
     std::size_t sceneCalls = 4096;
     std::size_t createdRoots = 65536;
+    std::size_t heldDeclarations = 4096;
   };
 
   void setResourceLimits(ResourceLimits limits) {
     if (limits.logBytes < log_.size() ||
         limits.sceneSourceBytes < sceneSourceBytes_ ||
         limits.sceneCalls < sceneCalls_ ||
-        limits.createdRoots < createdNodes_.size())
+        limits.createdRoots < createdNodes_.size() ||
+        limits.heldDeclarations < declarations_.size())
       throw std::invalid_argument("SaiContext: limits below resources already used");
     limits_ = limits;
   }
@@ -334,14 +336,10 @@ public:
     // Charge attempts before calling the host, including failures/empty results.
     ++sceneCalls_;
     sceneSourceBytes_ += text.size();
-    // Parsing runs native code the engine cannot interrupt, so it stops at
-    // the deadline of the script call that asked for it.
-    Budget budget;
-    budget.deadline = callDeadline_;
-    createdNames_.clear();
+    clearCreatedNames();
     SceneFactory::Content made;
     try {
-      made = sceneFactory_.content(text, budget, sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
+      made = sceneFactory_.content(text, callBudget(), sceneCapabilities_ ? sceneCapabilities_() : ModelCapabilities{});
     } catch (const SceneFactory::NoNodes &) {
       if (text.find_first_not_of(" \t\r\n") == std::string::npos)
         throw std::runtime_error("INVALID_X3D: the text is empty");
@@ -360,13 +358,79 @@ public:
     }
     retainCreated(made.roots);
     createdNames_ = std::move(made.names);
+    if (made.scene) {
+      createdDeclarations_ = proto_declarations::of(*made.scene, false);
+      auto external = proto_declarations::of(*made.scene, true);
+      createdDeclarations_.insert(createdDeclarations_.end(), external.begin(), external.end());
+      if (hooks_.adopt) hooks_.adopt(*made.scene);
+    }
     return std::move(made.roots);
   }
 
   /// The DEF names of the last createX3DFromString text.
   using CreatedNames = std::map<std::string, std::shared_ptr<X3DNode>>;
   const CreatedNames &createdNames() const { return createdNames_; }
-  void clearCreatedNames() { createdNames_.clear(); }
+  /// Its PROTO declarations, then its EXTERNPROTO declarations.
+  const std::vector<proto_declarations::Declaration> &createdDeclarations() const { return createdDeclarations_; }
+  void clearCreatedNames() {
+    createdNames_.clear();
+    createdDeclarations_.clear();
+  }
+
+  /// A PROTO or EXTERNPROTO declaration the Script holds.
+  struct HeldDeclaration {
+    proto_declarations::Declaration declaration;
+    /// The load state this Script last saw; empty before it asked for a load.
+    std::optional<proto_declarations::LoadState> state{};
+  };
+  /// The number the Script's side names a declaration by, the same each time.
+  std::int32_t holdDeclaration(const proto_declarations::Declaration &declaration) {
+    const auto found = std::find_if(declarations_.begin(), declarations_.end(),
+                                    [&](const auto &held) { return held.declaration == declaration; });
+    if (found == declarations_.end()) {
+      if (declarations_.size() >= limits_.heldDeclarations)
+        throw std::length_error("SaiContext: held-declaration limit");
+      declarations_.push_back({declaration});
+      return static_cast<std::int32_t>(declarations_.size());
+    }
+    return static_cast<std::int32_t>(found - declarations_.begin()) + 1;
+  }
+  HeldDeclaration &heldDeclaration(std::int32_t id) {
+    if (id < 1 || static_cast<std::size_t>(id) > declarations_.size())
+      throw std::invalid_argument("INVALID_NODE: not a PROTO declaration");
+    return declarations_[static_cast<std::size_t>(id) - 1];
+  }
+
+  /**
+   * @brief Make a node from a held declaration (SAI createInstance), kept
+   *        alive as the roots of createX3DFromString are.
+   * @throws INVALID_NODE when an EXTERNPROTO is still loading or cannot be loaded.
+   */
+  SFNode createInstance(std::int32_t id) {
+    auto made = instantiateHeld(id);
+    if (!made.node)
+      throw std::runtime_error("newInstance: INVALID_NODE '" + heldDeclaration(id).declaration.name() + "': " + made.problem);
+    retainCreated({made.node});
+    if (hooks_.adopt) hooks_.adopt(*made.scene);
+    return made.node;
+  }
+  /// SAI requestImmediateLoad. Does nothing for a PROTO or a loaded EXTERNPROTO.
+  void loadDeclaration(std::int32_t id) {
+    const auto &held = heldDeclaration(id);
+    if (held.declaration.external && held.state != proto_declarations::LoadState::Complete) instantiateHeld(id);
+  }
+  /// SAI checkLoadState of an EXTERNPROTO.
+  proto_declarations::LoadState declarationState(std::int32_t id) {
+    using proto_declarations::LoadState;
+    const auto &held = heldDeclaration(id);
+    if (!held.declaration.external) throw std::invalid_argument("loadState: INVALID_NODE: a PROTO is not loaded");
+    if (held.state == LoadState::InProgress) return instantiateHeld(id).state;
+    if (held.state) return *held.state;
+    const auto *scene = hooks_.scene ? hooks_.scene() : nullptr;
+    return scene ? proto_declarations::loadState(*scene, hooks_.document ? hooks_.document() : nullptr,
+                                                 *held.declaration.external)
+                 : LoadState::NotStarted;
+  }
 
   /// What the createX3DFromURL callback now running receives: the root nodes,
   /// or nothing when no url could be loaded.
@@ -378,6 +442,13 @@ public:
   /// ScriptSystem sets it around each outermost engine call.
   void setCallDeadline(std::optional<std::chrono::steady_clock::time_point> deadline) {
     callDeadline_ = deadline;
+  }
+  /// Parsing and PROTO expansion run native code the engine cannot interrupt,
+  /// so they stop at the deadline of the script call that asked.
+  Budget callBudget() const {
+    Budget budget;
+    budget.deadline = callDeadline_;
+    return budget;
   }
 
   /**
@@ -581,6 +652,15 @@ private:
     }
   };
   std::unordered_map<std::string, std::deque<SelfPost>> selfPosts_;
+  proto_declarations::Instance instantiateHeld(std::int32_t id) {
+    requireActive();
+    if (!hooks_.instantiate) throw std::logic_error("newInstance: this host provides no currentScene");
+    const auto declaration = heldDeclaration(id).declaration;
+    auto made = hooks_.instantiate(declaration);
+    if (declaration.external) heldDeclaration(id).state = made.state;
+    return made;
+  }
+
   // The owning pointer of a node this script can reach: a scene node, or a
   // node it created (a created root or a node inside one). Null otherwise.
   SFNode ownerOf(const X3DNode *node) const {
@@ -621,6 +701,8 @@ private:
   std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
   CreatedNames createdNames_;
+  std::vector<proto_declarations::Declaration> createdDeclarations_;
+  std::vector<HeldDeclaration> declarations_;
   std::optional<MFNode> loadedScene_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)
   std::function<bool()> active_;

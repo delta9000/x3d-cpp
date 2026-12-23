@@ -81,7 +81,7 @@ struct Host {
   extract::AssetResolverWithBase withBase() {
     if (resolver) return resolver;
     return [this](const std::string &url, extract::AssetKind, const std::string &base) {
-      const auto it = files.find(base + "/" + url);
+      const auto it = files.find(base.empty() ? url : base + "/" + url);
       if (it == files.end()) return extract::AssetResult::makePending();
       return extract::AssetResult::makeReady({it->second.begin(), it->second.end()});
     };
@@ -1620,6 +1620,174 @@ TEST_CASE("browser services: createX3DFromString rejects text that is not X3D") 
     session->tick(0);
     CAPTURE(scriptLog(*session));
     CHECK(title(*session) == "X,X,X,X,X,X,X,X,X,1,2");
+  }
+}
+
+namespace {
+
+// A clock-like PROTO: `on` starts a body peer, whose output comes back out.
+const std::string kPulse = R"(
+    <ProtoDeclare name='Pulse'><ProtoInterface>
+      <field name='on' type='SFBool' accessType='inputOnly'/>
+      <field name='size' type='SFVec3f' accessType='inputOutput' value='1 2 3'/>
+      <field name='label' type='SFString' accessType='initializeOnly' value='p'/>
+      <field name='off' type='SFBool' accessType='outputOnly'/>
+    </ProtoInterface><ProtoBody>
+      <Transform><IS><connect nodeField='translation' protoField='size'/></IS></Transform>
+      <BooleanFilter DEF='F'><IS><connect nodeField='set_boolean' protoField='on'/>
+        <connect nodeField='inputNegate' protoField='off'/></IS></BooleanFilter>
+    </ProtoBody></ProtoDeclare>)";
+
+} // namespace
+
+TEST_CASE("browser services: a Script lists PROTO declarations and makes instances") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(R"JS(
+        var made = [];
+        function code(f) { try { f(); return 0; } catch (e) { return e.code; } }
+        function initialize() {
+          var s = Browser.currentScene, C = X3DConstants, d = s.protos[0], X = X3DException;
+          var a = d.newInstance(), b = s.createProto('Pulse');
+          a.size = new SFVec3f(4, 5, 6);
+          s.addRootNode(a); s.addRootNode(b);
+          s.updateNamedNode('A', a); s.updateNamedNode('B', b);
+          s.addRoute(a, 'off', s.getNamedNode('Seen'), 'set_boolean');
+          s.addRoute(s.getNamedNode('Go'), 'triggerTrue', a, 'on');
+          out = [s.protos.length, s.externprotos.length, d.name, d.isExternProto, d.fields.length,
+                 d.fields[1].name, d.fields[1].dataType == C.SFVec3f, d.fields[1].accessType == C.inputOutput,
+                 d === s.getProtoDeclaration('Pulse'), a.getNodeName(), a.equals(b), b.size.y, a.label,
+                 code(function () { s.getProtoDeclaration('No'); }) == X.SAI_INVALID_NAME,
+                 code(function () { s.getExternProtoDeclaration('Pulse'); }) == X.SAI_INVALID_NAME,
+                 code(function () { s.createProto('No'); }) == X.SAI_INVALID_NAME, d.loadState].join();
+        })JS", kPulse + "<BooleanTrigger DEF='Go'/><BooleanFilter DEF='Seen'/>"));
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "1,0,Pulse,false,4,size,true,true,true,Pulse,false,2,p,true,true,true,");
+    session->tick(1);
+    auto &live = session->scene();
+    const auto place = [&](const char *def) {
+      return std::any_cast<core::SFVec3f>(findField(*live.resolve(def), "translation")->get(*live.resolve(def)));
+    };
+    CHECK(place("A").x == 4);
+    CHECK(place("B").x == 1);
+    // The ROUTEs reach the body peer of the instance.
+    bool negated = false, seen = false;
+    session->context().observe(live.resolve("Seen").get(), "inputFalse", [&](const X3DExecutionContext::FieldEvent &) { seen = true; });
+    session->context().observe(live.resolve("Seen").get(), "inputNegate", [&](const X3DExecutionContext::FieldEvent &) { negated = true; });
+    REQUIRE(session->context().postEvent(live.resolve("Go").get(), "set_triggerTime", core::SFTime{2}) == FieldWriteResult::Ok);
+    session->tick(2);
+    CHECK(seen);
+    CHECK(negated);
+  }
+}
+
+TEST_CASE("browser services: PROTO declarations move between scenes") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(R"JS(
+        function code(f) { try { f(); return 0; } catch (e) { return e.code; } }
+        function names(list) { var r = []; for (var i = 0; i < list.length; i++) r.push(list[i].name); return r.join('+'); }
+        function initialize() {
+          var s = Browser.currentScene, X = X3DException, r = [];
+          var lib = Browser.createX3DFromString("PROTO Box2 [ inputOutput SFFloat w 2 ] { Transform { } } PROTO B [ ] { Group { } }");
+          r.push(lib.rootNodes.length, names(lib.protos), lib.createProto('Box2').w);
+          s.updateProtoDeclaration('Box2', lib.getProtoDeclaration('Box2'));
+          s.updateProtoDeclaration('Crate', lib.protos[0]);
+          r.push(names(s.protos), s.createProto('Crate').getNodeName());
+          s.removeProtoDeclaration('Pulse');
+          r.push(names(s.protos), code(function () { s.removeProtoDeclaration('Pulse'); }) == X.SAI_INVALID_NAME,
+                 code(function () { s.updateProtoDeclaration('Box', lib.protos[0]); }) == X.SAI_INVALID_NAME,
+                 code(function () { s.updateExternProtoDeclaration('E', lib.protos[0]); }) == X.SAI_INVALID_NODE,
+                 code(function () { s.updateProtoDeclaration('E', {}); }) == X.SAI_INVALID_NODE);
+          s.protos = [lib.protos[1]];
+          lib.removeProtoDeclaration('B');
+          r.push(names(s.protos), names(lib.protos));
+          out = r.join();
+        })JS", kPulse));
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "0,Box2+B,2,Pulse+Box2+Crate,Crate,Box2+Crate,true,true,true,true,B,Box2");
+  }
+}
+
+TEST_CASE("browser services: an EXTERNPROTO loads when a Script asks") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    auto session = start(engine, probe(R"JS(
+        var d, r = [];
+        function state(d) {
+          var C = X3DConstants, s = d.loadState;
+          return s == C.NOT_STARTED_STATE ? 'new' : s == C.IN_PROGRESS_STATE ? 'loading' : s == C.COMPLETE_STATE ? 'ready'
+              : s == C.FAILED_STATE ? 'failed' : String(s);
+        }
+        function tryIt() {
+          try { return d.newInstance().size.z; } catch (e) { return e.name + (e.code == X3DException.SAI_INVALID_NODE); }
+        }
+        function initialize() {
+          var s = Browser.currentScene; d = s.externprotos[0];
+          r.push(s.protos.length, d.name, d.isExternProto, d.urls.length, state(d));
+          d.loadNow(); r.push(state(d), tryIt()); out = r.join();
+        }
+        function prepareEvents() { ticks = ticks + 1; if (ticks == 2) { r.push(state(d), tryIt(), state(d)); out = r.join(); } }
+        )JS", "<ExternProtoDeclare name='Pulse' url='\"lib.x3d#Pulse\"'>"
+              "<field name='size' type='SFVec3f' accessType='inputOutput'/></ExternProtoDeclare>"), &host);
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "0,Pulse,true,1,new,loading,InvalidNodeExceptiontrue");
+    host.files["lib.x3d"] = scene(kPulse); // the document has no base url
+    session->tick(1);
+    CHECK(title(*session) == "0,Pulse,true,1,new,loading,InvalidNodeExceptiontrue,ready,3,ready");
+  }
+}
+
+TEST_CASE("browser services: text a Script parses keeps its ROUTEs, Script fields and PROTO bodies") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    std::string text = R"JS(
+        function initialize() {
+          var made = Browser.createX3DFromString("PULSE" +
+            "<BooleanTrigger DEF='Go'/><ProtoInstance name='Pulse' DEF='P'/><IntegerTrigger DEF='I' integerKey='5'/>" +
+            "<Script DEF='In' directOutput='true'><field name='k' type='SFInt32' accessType='inputOutput' value='42'/>" +
+            "<field name='got' type='SFInt32' accessType='outputOnly'/>" +
+            "<![CDATA[ecmascript: function set_k(v) { got = v + 1; }]]" + "></Script><IntegerSequencer DEF='Q'/>" +
+            "<ROUTE fromNode='Go' fromField='triggerTrue' toNode='P' toField='on'/>" +
+            "<BooleanFilter DEF='N'/><ROUTE fromNode='P' fromField='off' toNode='N' toField='set_boolean'/>" +
+            "<ROUTE fromNode='N' fromField='inputNegate' toNode='I' toField='set_boolean'/>" +
+            "<ROUTE fromNode='I' fromField='triggerValue' toNode='In' toField='k'/>");
+          out = [made.length, made.getNamedNode('In').k].join();
+          for (var i = 0; i < made.length; i++) Browser.currentScene.addRootNode(made[i]);
+          Browser.currentScene.updateNamedNode('Go', made.getNamedNode('Go'));
+          Browser.currentScene.updateNamedNode('In', made.getNamedNode('In'));
+        })JS";
+    std::string pulse = kPulse;
+    std::replace(pulse.begin(), pulse.end(), '\n', ' ');
+    text.replace(text.find("PULSE"), 5, pulse);
+    auto session = start(engine, probe(text));
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "6,42");
+    auto &live = session->scene();
+    int got = 0;
+    session->context().observe(live.resolve("In").get(), "got",
+                                        [&](const X3DExecutionContext::FieldEvent &e) { got = std::any_cast<core::SFInt32>(e.value); });
+    REQUIRE(session->context().postEvent(live.resolve("Go").get(), "set_triggerTime", core::SFTime{1}) == FieldWriteResult::Ok);
+    session->tick(1);
+    CHECK(got == 6);
+  }
+}
+
+TEST_CASE("browser services: instances a Script drops leave nothing for later nodes") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<WorldInfo DEF='W'/>" + kPulse + R"(<Script DEF='S' directOutput='true'><![CDATA[ecmascript:
+          function initialize() { for (var i = 0; i < 50; i++) Browser.currentScene.createProto('Pulse'); }]]></Script>)");
+    session->tick(0);
+    auto &live = session->scene();
+    CHECK(live.runtimeInstances.size() == 50);
+    CHECK(live.pendingProtoPeers.size() == 50);
+    CHECK(live.protoPeerNodes.empty());
   }
 }
 

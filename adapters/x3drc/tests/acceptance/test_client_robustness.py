@@ -7,14 +7,20 @@ import base64
 import hashlib
 import io
 import json
+import os
 import queue
+import shutil
 import socket
+import ssl
+import subprocess
+import sys
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
 
-from x3drc.client import (Client, ConnectionClosed, Submission, WebSocketTransport, Writer,
-                          _WS_GUID)
+from x3drc.client import (Client, ConnectionClosed, RpcError, StdioTransport, Submission,
+                          WebSocketTransport, Writer, _WS_GUID)
 from x3drc.mcp import Adapter, serve
 
 
@@ -115,7 +121,7 @@ class ClientRobustness(unittest.TestCase):
                                "changes": [{"sub": "sub-1", "h": "n-1", "field": "x", "value": i}]}})
         t.drop()
         c._reader.join(5)
-        self.assertEqual(sub.changes.qsize(), 10)
+        self.assertEqual(len(sub.changes), 10)
         self.assertEqual(sub.dropped, 40)
         self.assertEqual(sub.next(timeout=1)["value"], 40)
 
@@ -128,6 +134,72 @@ class ClientRobustness(unittest.TestCase):
             sub.on_done(calls.append)
             racer.join()
         self.assertEqual(len(calls), 200)
+
+
+    def test_a_change_right_behind_the_subscribe_answer_is_kept(self):
+        t = FakeTransport()
+
+        def answer(msg):
+            t.push(submit_answer(msg))
+            t.push({"jsonrpc": "2.0", "method": "events.frame",
+                    "params": {"world": "w-1", "tick": 1, "time": 1,
+                               "changes": [{"sub": "sub-1", "h": "n-1", "field": "x", "value": 7}]}})
+        t.answer = answer
+        sub = Client(t, hello=False).subscribe(["A#x"])
+        self.assertEqual(sub.next(timeout=5)["value"], 7)
+
+    def test_next_on_a_dropped_connection_gives_what_is_left_and_then_raises(self):
+        t = FakeTransport(submit_answer)
+        c = Client(t, hello=False)
+        sub = c.subscribe(["A#x"])
+        with self.assertRaises(queue.Empty):
+            sub.next(timeout=0.01)
+        t.push({"jsonrpc": "2.0", "method": "events.frame",
+                "params": {"tick": 1, "time": 1, "changes": [{"sub": "sub-1", "value": 1}]}})
+        threading.Timer(0.05, t.drop).start()
+        self.assertEqual(sub.next(timeout=None)["value"], 1)
+        with self.assertRaises(ConnectionClosed):
+            sub.next(timeout=None)
+
+    def test_a_failing_callback_leaves_the_connection_open(self):
+        t = FakeTransport(submit_answer)
+        c = Client(t, hello=False)
+        sub = c.submit([])
+        errors = []
+
+        def request(_):
+            try:
+                c.ping()
+            except RuntimeError as e:
+                errors.append(e)
+            raise LookupError("callback")
+        sub.on_done(request)
+        with self.assertLogs("x3drc", "ERROR"):
+            t.push({"jsonrpc": "2.0", "method": "update.status",
+                    "params": {"submission": "s-1", "state": "processed"}})
+            c._reader.join(0.2)
+        self.assertIn("another thread", str(errors[0]))
+        self.assertFalse(c.closed)
+
+    def test_a_refused_hello_closes_the_transport(self):
+        code = ("import json, sys\nm = json.loads(input())\n"
+                "print(json.dumps({'jsonrpc': '2.0', 'id': m['id'], 'error': {'code': -32010}}), flush=True)\n"
+                "sys.stdin.read()")
+        t = StdioTransport([sys.executable, "-c", code])
+        with self.assertRaises(RpcError):
+            Client(t)
+        self.assertIsNotNone(t.proc.returncode)
+
+    def test_a_request_to_an_ended_process_is_a_closed_connection(self):
+        c = Client(StdioTransport([sys.executable, "-c", ""]), hello=False)
+        with self.assertRaises(ConnectionClosed):
+            c.ping()
+        c.close()
+
+    def test_long_stdio_lines(self):
+        t = StdioTransport([sys.executable, "-c", "print('x' * 3000000 + '\\ny\\n' + 'z' * 70000)"])
+        self.assertEqual([len(t.receive()) for _ in range(3)], [3000000, 1, 70000])
+        t.close()
 
 
 class TimingOutClient:
@@ -194,6 +266,19 @@ class WriterDisconnects(unittest.TestCase):
         w.wait_idle()
         self.assertEqual(client.ops[-1], [{"op": "set", "at": "A#x", "value": 1},
                                           {"op": "set", "at": "B#y", "value": 2}])
+
+
+    def test_writes_after_a_drop_say_so(self):
+        t = FakeTransport(submit_answer)
+        c = Client(t, hello=False)
+        w = Writer(c)
+        w.write("A#x", 1)
+        t.drop()
+        c._reader.join(5)
+        with self.assertRaises(ConnectionClosed):
+            w.wait_idle(timeout=5)
+        with self.assertRaises(ConnectionClosed):
+            w.write("A#x", 2)
 
 
 def fake_upgrade_server(family, host, respond):
@@ -265,6 +350,62 @@ class Handshake(unittest.TestCase):
             WebSocketTransport("http://127.0.0.1:1/x3drc")
 
 
+@unittest.skipUnless(shutil.which("openssl"), "no openssl to make a certificate")
+class Tls(unittest.TestCase):
+    def test_requests_go_out_while_the_reader_waits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cert, key = os.path.join(folder, "cert.pem"), os.path.join(folder, "key.pem")
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key,
+                            "-out", cert, "-days", "2", "-subj", "/CN=localhost",
+                            "-addext", "subjectAltName=DNS:localhost"], check=True, capture_output=True)
+            server_side = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_side.load_cert_chain(cert, key)
+            client_side = ssl.create_default_context(cafile=cert)
+        srv = socket.create_server(("127.0.0.1", 0))
+
+        def run():
+            conn = server_side.wrap_socket(srv.accept()[0], server_side=True)
+            stream = conn.makefile("rwb")
+            headers = {}
+            while line := stream.readline().strip().decode():
+                name, _, value = line.partition(":")
+                headers[name.lower()] = value.strip()
+            stream.write(upgrade(accept_of(headers["sec-websocket-key"])).encode())
+            stream.flush()
+            while (head := stream.read(2)) and head[0] & 0x0F == 1:  # until the close frame
+                n = head[1] & 0x7F
+                if n == 126:
+                    n = int.from_bytes(stream.read(2), "big")
+                mask, body = stream.read(4), stream.read(n)
+                msg = json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+                reply = json.dumps({"id": msg["id"], "result": msg["params"]}).encode()
+                stream.write(bytes([0x81, 126]) + len(reply).to_bytes(2, "big") + reply)
+                stream.flush()
+            conn.close()
+
+        threading.Thread(target=run, daemon=True).start()
+        c = Client(WebSocketTransport(f"wss://localhost:{srv.getsockname()[1]}/x3drc",
+                                      ssl_context=client_side), hello=False)
+        failures = []
+
+        def ask(i):
+            for j in range(50):
+                sent = {"v": [i, j, "x" * 200]}
+                if c.call("echo", sent) != sent:
+                    failures.append((i, j))
+        threads = [threading.Thread(target=ask, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        self.assertEqual(failures, [])
+        self.assertFalse(c.closed)
+        c.transport.close()
+        c._reader.join(5)
+        self.assertTrue(c.closed)
+        srv.close()
+
+
 class McpRobustness(unittest.TestCase):
     def run_lines(self, client, lines):
         out = io.StringIO()
@@ -310,6 +451,13 @@ class McpRobustness(unittest.TestCase):
         for r in replies:
             self.assertEqual(r.get("error", {}).get("code"), -32602, r)
         self.assertEqual(sent, [])
+
+    def test_unreadable_lines_do_not_end_the_server(self):
+        out = io.StringIO()
+        serve(Adapter(Client(FakeTransport(), hello=False)), io.BytesIO(
+            b"\xff\xfe\n" + b"[" * 200000 + b"\n" + b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n'), out)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([r.get("error", {}).get("code") for r in replies], [-32700, -32700, None])
 
     def test_a_request_timeout_is_a_tool_error(self):
         c = Client(FakeTransport(), hello=False)
