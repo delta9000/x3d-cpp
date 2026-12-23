@@ -6,7 +6,9 @@ decks, plan files, or ticket ceremony. Task runner is **mise** (`mise tasks`); t
 (`docs/wiki/`, `mise run docs`) is the knowledge home.
 
 Work is: branch off `main`, make the change, `mise run ci` green, docs updated in the same diff,
-PR. Track to-dos in plain GitHub issues and conformance gaps in `docs/conformance/findings.yaml`.
+PR. Track to-dos in plain GitHub issues and conformance gaps in the findings
+register (`docs/conformance/findings.yaml`; a new finding goes in its own file,
+`docs/conformance/findings/<topic>.yaml`).
 Write an ADR (`docs/wiki/explanation/decisions/NNNN-*.md`) only for a binding design decision.
 
 ## Core invariants
@@ -55,6 +57,8 @@ When changing `runtime/`, `tools/`, `adapters/`, or `include/x3d/`:
    - `docs/conformance/findings.yaml`, then run `mise run conformance-gate` (the node reference,
      errata page and `model.json` are rendered by the wiki build and not committed)
    - `docs/wiki/reference/capabilities.md`
+   - `changelog.d/<topic>.md` for a notable change (not `CHANGELOG.md`, where parallel branches
+     conflict)
    - root `NOTICE` when adding a third-party dependency or backend
 
 All prose docs live in one Diataxis tree under `docs/wiki/` (`tutorials/`, `how-to/`,
