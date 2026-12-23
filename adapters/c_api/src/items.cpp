@@ -44,6 +44,7 @@ struct x3d_skin_pose {
 struct x3d_splats {
   runtime::extract::MeshRef mesh;
   std::shared_ptr<SplatTree> tree;
+  bool parents = false; // views the merged splats of `tree` in place of `mesh`
 };
 
 namespace x3d::c_api {
@@ -155,6 +156,22 @@ static_assert(X3D_REPLACEMENT_VISIBILITY_HINT == x3d::runtime::extract::kReplace
 
 std::uint32_t replacementOf(std::optional<ReplacementReason> reason) {
   return reason ? static_cast<std::uint32_t>(*reason) + 1 : 0;
+}
+
+runtime::extract::SplatLodView lodView(const x3d_splat_lod *lod) {
+  require(lod, X3D_ERR_ARGUMENT, "splat LOD is missing");
+  const auto options = given(lod);
+  require(options.budget && options.pixels > 0 && std::isfinite(options.pixels) && options.width &&
+              options.height,
+          X3D_ERR_ARGUMENT, "splat LOD needs a budget, a finite pixel threshold and a viewport");
+  runtime::extract::SplatLodView view;
+  std::copy_n(options.view, 16, view.view.m.begin());
+  std::copy_n(options.projection, 16, view.projection.m.begin());
+  view.width = options.width;
+  view.height = options.height;
+  view.pixels = options.pixels;
+  view.budget = options.budget;
+  return view;
 }
 
 } // namespace
@@ -517,7 +534,9 @@ x3d_status x3d_session_item_splats(const x3d_session *pointer, uint32_t id, x3d_
 
 x3d_status x3d_splats_view(const x3d_splats *pointer, x3d_splat_data *out, size_t size) {
   return fill(out, size, [&](auto &result) {
-    const auto &s = *required(pointer).mesh->splats;
+    const auto &splats = required(pointer);
+    const auto *hierarchy = splats.parents ? &splats.tree->of(*splats.mesh) : nullptr;
+    const auto &s = hierarchy ? hierarchy->parents() : *splats.mesh->splats;
     result.count = s.count();
     result.scales = floatsOf(s.scales);
     result.rotations = floatsOf(s.rotations);
@@ -525,7 +544,33 @@ x3d_status x3d_splats_view(const x3d_splats *pointer, x3d_splat_data *out, size_
     result.sh_degree = s.shDegree;
     result.sh = floatsOf(s.sh);
     result.linear_color = s.linearColor;
-    result.positions = floatsOf(pointer->mesh->positions);
+    result.positions = floatsOf(hierarchy ? hierarchy->centres() : splats.mesh->positions);
+    if (!hierarchy) return;
+    result.extents = hierarchy->extents().data();
+    result.reaches = hierarchy->reaches().data();
+    result.leaves = hierarchy->leaves().data();
+  });
+}
+
+x3d_status x3d_splats_parents(const x3d_splats *pointer, x3d_splats **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &source = required(pointer);
+    require(!source.parents, X3D_ERR_ARGUMENT, "merged splats have no hierarchy");
+    source.tree->of(*source.mesh);
+    result = new x3d_splats{source.mesh, source.tree, true};
+  });
+}
+
+x3d_status x3d_splats_lod_rows(const x3d_splat_lod *lod, const float *world, float out[24]) {
+  return boundary([&] {
+    require(out, X3D_ERR_ARGUMENT, "the output array is missing");
+    const auto view = lodView(lod);
+    x3d::runtime::Mat4 matrix = x3d::runtime::Mat4::identity();
+    if (world) std::copy_n(world, 16, matrix.m.begin());
+    const auto rows = runtime::extract::splatLodRows(matrix, view);
+    out = std::copy(rows.depth.begin(), rows.depth.end(), out);
+    for (const auto &side : rows.sides) out = std::copy(side.begin(), side.end(), out);
   });
 }
 
@@ -535,21 +580,11 @@ x3d_status x3d_splats_cut(const x3d_splats *const *splats, const float *worlds, 
   return boundary([&] {
     require(count <= UINT32_MAX && (!count || (splats && out)), X3D_ERR_ARGUMENT,
             "splats, their count or the output array is missing");
-    require(lod, X3D_ERR_ARGUMENT, "splat LOD is missing");
-    const auto options = given(lod);
-    require(options.budget && options.pixels > 0 && std::isfinite(options.pixels) &&
-                options.width && options.height,
-            X3D_ERR_ARGUMENT, "splat LOD needs a budget, a finite pixel threshold and a viewport");
-    runtime::extract::SplatLodView view;
-    std::copy_n(options.view, 16, view.view.m.begin());
-    std::copy_n(options.projection, 16, view.projection.m.begin());
-    view.width = options.width;
-    view.height = options.height;
-    view.pixels = options.pixels;
-    view.budget = options.budget;
+    const auto view = lodView(lod);
     std::vector<runtime::extract::SplatLodPlacement> placements(count);
     for (std::size_t i = 0; i < count; ++i) {
       const auto &source = required(splats[i]);
+      require(!source.parents, X3D_ERR_ARGUMENT, "merged splats have no hierarchy");
       placements[i].mesh = source.mesh.get();
       placements[i].hierarchy = &source.tree->of(*source.mesh);
       if (worlds) std::copy_n(worlds + 16 * i, 16, placements[i].world.m.begin());

@@ -68,7 +68,9 @@ The device keeps the attributes of each set of splats while the session holds
 them: a moved placement rewrites its own, and a new eye only sorts again.
 A host sets `Session::splat_lod` to draw merged splats instead
 ([level of detail](../subsystems/extract-splats.md#level-of-detail)). The device
-then keeps one cut per eye and layer until the eye or a placement moves. A fullscreen
+then keeps the hierarchy of each set of splats and one cut per eye and layer,
+which compute passes take again when the eye or a placement moves. The runtime
+takes the cut if the hierarchy exceeds the device's limits. A fullscreen
 pass reads the layer’s RGBA8Unorm colour and Depth32Float depth per sample,
 accumulates source-over in linear light and encodes to sRGB once per layer
 ([ADR-0120](../../explanation/decisions/0120-linear-splat-blending.md)).

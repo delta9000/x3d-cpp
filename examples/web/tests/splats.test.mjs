@@ -60,21 +60,40 @@ for (const [name, limits] of Object.entries({ compute: COMPUTE, CPU: {} }))
     } finally { s.close(); }
   });
 
-test('the LOD cut is kept until the camera, a placement or the options change', async () => {
-  const s = await open(COMPUTE, { splatLod: { pixels: 1e-3, budget: 10 } });
-  try {
-    s.render();
-    assert.equal(s.view.splatSelected, 10);
-    assert.deepEqual(s.render(), []);
-    s.look(1);
-    assert.ok(s.render().length > 0);
-    s.browser.node('A').set('translation', [0, 0, 1]);
-    s.browser.tick(1);
-    s.view.sync();
-    assert.ok(s.render().length > 0);
-    s.view.options.splatLod = { pixels: 1e-3, budget: 100 };
-    s.render();
-    assert.equal(s.view.splatSelected, 47, 'every authored splat fits');
-    assert.deepEqual(s.render(), []);
-  } finally { s.close(); }
-});
+for (const [name, limits] of Object.entries({ GPU: COMPUTE, runtime: {} }))
+  test(`the LOD cut of the ${name} is kept until the camera, a placement or the options change`, async () => {
+    const s = await open(limits, { splatLod: { pixels: 1e-3, budget: 10 } });
+    const cut = () => [...s.view.splatPool.values()][0];
+    // Taken again: the GPU fills the buffers it has from a hierarchy that is uploaded once.
+    const retaken = change => {
+      const old = cut(), key = old.key;
+      change();
+      const sizes = s.render().map(([size]) => size);
+      assert.notEqual(cut().key, key);
+      assert.equal(cut() === old, name === 'GPU');
+      if (name === 'GPU') assert.deepEqual(sizes.filter(n => [94 * 16, 94 * 32, 94 * 12, 94 * 4].includes(n)), []);
+    };
+    try {
+      const sizes = s.render().map(([size]) => size);
+      if (name === 'GPU') assert.ok([94 * 16, 94 * 32, 94 * 12, 94 * 4].every(n => sizes.includes(n)));
+      assert.equal(cut().count, 10);
+      assert.deepEqual(s.render(), []);
+      retaken(() => s.look(1));
+      retaken(() => {
+        s.browser.node('A').set('translation', [0, 0, 1]);
+        s.browser.tick(1);
+        s.view.sync();
+      });
+      const { trees } = cut();
+      s.view.options.splatLod = { pixels: 1e-3, budget: 100 };
+      s.render();
+      assert.equal(cut().trees, trees);
+      if (name === 'GPU') assert.equal(cut().count, 47, 'every authored splat fits');
+      else assert.ok(cut().count > 10);
+      assert.deepEqual(s.render(), []);
+      s.view.options.splatLod = null;
+      s.render();
+      s.render();
+      assert.equal(s.view.splatTrees?.size ?? 0, 0, 'no hierarchy without LOD');
+    } finally { s.close(); }
+  });

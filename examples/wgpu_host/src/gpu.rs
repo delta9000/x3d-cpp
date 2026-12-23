@@ -73,6 +73,8 @@ pub struct Gpu {
     pub prim: BindGroupLayout,
     pub sort: BindGroupLayout,
     pub tiles: BindGroupLayout,
+    /// cut.wgsl: the group of every entry, then those of measure and emit.
+    pub cut: [BindGroupLayout; 3],
     pub white: Texture,
     pub glyphs: Texture,
     pub empty_depth: Texture,
@@ -263,6 +265,25 @@ impl Gpu {
                 (c, writable),
             ],
         );
+        let cut = [
+            layout(
+                &device,
+                "cut",
+                &[
+                    (c, uniform),
+                    (c, read),
+                    (c, read),
+                    (c, writable),
+                    (c, writable),
+                ],
+            ),
+            layout(&device, "cut nodes", &[(c, read), (c, read)]),
+            layout(
+                &device,
+                "cut splats",
+                &[(c, read), (c, read), (c, writable), (c, writable)],
+            ),
+        ];
         let upload = |w, h, data: &[u8]| {
             let tex = texture(&device, [w, h, 1], COLOR, 1, 1);
             write(&queue, &tex, [0, 0, 0], [w, h, 1], data);
@@ -296,6 +317,7 @@ impl Gpu {
             prim,
             sort,
             tiles,
+            cut,
             white,
             glyphs,
             empty_depth,
@@ -598,16 +620,20 @@ impl Gpu {
             .entry((module, entry))
             .or_insert_with(|| {
                 record_creation();
-                let shared = match module {
-                    "splat-sort" => Some(&self.sort),
-                    "splat-tiles" => Some(&self.tiles),
+                let [cut, measured, emitted] = self.cut.each_ref().map(Some);
+                let shared: Option<&[_]> = match (module, entry) {
+                    ("splat-sort", _) => Some(&[Some(&self.sort)]),
+                    ("splat-tiles", _) => Some(&[Some(&self.tiles)]),
+                    ("splat-cut", "measure") => Some(&[cut, measured]),
+                    ("splat-cut", "emit") => Some(&[cut, emitted]),
+                    ("splat-cut", _) => Some(&[cut]),
                     _ => None,
                 };
-                let layout = shared.map(|group| {
+                let layout = shared.map(|groups| {
                     record_creation();
                     self.device
                         .create_pipeline_layout(&PipelineLayoutDescriptor {
-                            bind_group_layouts: &[Some(group)],
+                            bind_group_layouts: groups,
                             ..Default::default()
                         })
                 });

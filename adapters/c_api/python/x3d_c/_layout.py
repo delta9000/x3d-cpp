@@ -549,6 +549,8 @@ FUNCTIONS = {
     "x3d_splats_view": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t]),
     "x3d_splats_free": (None, [C.c_void_p]),
     "x3d_splats_cut": (C.c_int32, [C.POINTER(C.c_void_p), C.POINTER(C.c_float), C.c_size_t, C.c_void_p, C.POINTER(C.c_void_p)]),
+    "x3d_splats_parents": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
+    "x3d_splats_lod_rows": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.POINTER(C.c_float)]),
     "x3d_session_node_type": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_string)]),
     "x3d_session_field_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(C.c_size_t)]),
     "x3d_session_field_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.POINTER(x3d_field_desc), C.c_size_t]),

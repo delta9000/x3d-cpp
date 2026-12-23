@@ -56,7 +56,8 @@ struct CallGate {
   std::atomic<std::thread::id> owner{};
 };
 
-// The LOD hierarchy of a splat mesh, built by the first x3d_splats_cut.
+// The LOD hierarchy of a splat mesh, built by the first x3d_splats_cut
+// or x3d_splats_parents.
 // Handles of one mesh share it and may be cut on different threads.
 struct SplatTree {
   std::mutex mutex;

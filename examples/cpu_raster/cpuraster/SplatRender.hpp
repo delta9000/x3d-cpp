@@ -166,7 +166,10 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
       visible.push_back(s);
     }
   }
-  std::sort(order.begin(), order.end(), [](const Entry &a, const Entry &b) { return a.distance > b.distance; });
+  std::sort(order.begin(), order.end(), [&](const Entry &a, const Entry &b) {
+    // With LOD, equal distances keep the order of the cut (ADR-0121).
+    return a.distance > b.distance || (lod.budget && a.distance == b.distance && a.index < b.index);
+  });
 }
 
 // Match the shader's x^2.4 = x² fifthRoot(x²), with one Newton step
