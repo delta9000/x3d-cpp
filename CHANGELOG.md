@@ -33,9 +33,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   detail on the GPU, so a moving camera no longer waits for the CPU. Splats
   outside the view no longer use up the budget. The browser view's
   `splatCutMs` and `splatSelected` are gone.
-- C ABI minor 7: `x3d_session_item_order` (`SceneExtractor::placementOrder()`)
-  lists the live placements in the order a fresh snapshot gives them, for a host
-  to draw in.
 - C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the
   splat hierarchy and the per-view input for its own cut.
 - C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
@@ -141,12 +138,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
-- The browser and native WebGPU renderers draw an edited scene like a fresh load
-  of it. A surface shown late used to draw after the rest of the scene, so
-  coplanar surfaces and blended surfaces at one distance came out differently.
-  Their distance is now measured in the CPU rasterizer's precision.
-- The native wgpu host no longer crashes Mesa's lavapipe driver on Text with an
-  image texture.
 - An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
   gives too much light, a PhysicalMaterial no longer reflects more than its
   environment holds, and a Material keeps irradiance above 1.
