@@ -172,7 +172,7 @@ bool loadComposedStage(const std::string &path, tu::Stage &stage, std::string &w
   SidecarReader files{&resolver, sidecarRoot(path)};
   files.attach(resolver);
   tu::SetCompositionBudget(kMaxComposedBytes);
-  tu::Layer src = root;
+  tu::Layer src = std::move(root);
   {
     tu::Layer out;
     if (tu::CompositeSublayers(resolver, src, &out, &warn, &err)) src = std::move(out);
