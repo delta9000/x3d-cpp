@@ -52,6 +52,10 @@ MODELS = [
     "IsoContours",
     "ShadedVoxel",
     "GaussianSplats",
+    "MultiTextureBlending",
+    "MaterialTextureMapping",
+    "VolumeTexture",
+    "ProjectedLight",
 ]
 
 

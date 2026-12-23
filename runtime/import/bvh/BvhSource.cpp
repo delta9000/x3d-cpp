@@ -2,6 +2,7 @@
 
 #include "AssetImport.hpp"
 #include "FilePath.hpp"
+#include "FromChars.hpp"
 #include "RecursionLimits.hpp"
 
 #include <algorithm>
@@ -114,7 +115,7 @@ private:
     const char *end = begin + text.size();
     if (text.starts_with('+') && !text.starts_with("+-")) ++begin;
     T value{};
-    const auto [at, err] = std::from_chars(begin, end, value);
+    const auto [at, err] = codec::fromChars(begin, end, value);
     if (err != std::errc{} || at != end || !std::isfinite(value))
       fail(std::string("invalid ") + what + (text.empty() ? " at end of file" : " '" + text + "'"));
     return value;

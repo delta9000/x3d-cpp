@@ -10,6 +10,7 @@
 
 #include "BuiltinDspBackend.hpp"
 #include "FieldValueIO.hpp"
+#include "FromChars.hpp"
 #include "NavigationSystem.hpp"
 #include "SoundSystem.hpp"
 #include "WavDecoder.hpp"
@@ -26,9 +27,9 @@
 #include <any>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -36,7 +37,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -76,26 +76,23 @@ struct ScenarioError : std::runtime_error {
   throw ScenarioError("error: scenario line " + std::to_string(line) + ": " + what);
 }
 
-// The number at the start of the next word; what follows it in the word stays
-// to be read. `>> double` differs: libc++ takes all of "2x" and then fails.
-void readNumber(std::istringstream &in, double &out) {
+/// The next word as a finite number, or NaN when it does not start with one.
+/// Stream extraction would swallow the 'x' of "2x" on macOS.
+double readNumber(std::istream &words, int line, const std::string &verb) {
   std::string word;
-  if (!(in >> word)) return;
-  const std::string digits = word.substr(0, word.find_first_not_of("0123456789+-.eE"));
-  char *end = nullptr;
-  out = std::strtod(digits.c_str(), &end);
-  const auto used = static_cast<std::size_t>(end - digits.c_str());
-  if (used == 0) {
-    in.setstate(std::ios::failbit);
-  } else if (used != word.size()) {
-    in.clear();
-    in.seekg(-static_cast<std::streamoff>(word.size() - used), std::ios::cur);
-  }
+  words >> word;
+  const char *begin = word.data(), *end = begin + word.size();
+  if (word.starts_with('+') && !word.starts_with("+-")) ++begin;
+  double value = 0;
+  const auto [rest, error] = x3d::codec::fromChars(begin, end, value);
+  if (error != std::errc{} || !std::isfinite(value)) return std::numeric_limits<double>::quiet_NaN();
+  if (rest != end) scenarioError(line, "unexpected '" + std::string(rest, end) + "' after " + verb);
+  return value;
 }
 
 Scenario readScenario(const std::string &path) {
   std::ifstream in(path);
-  // Where a directory opens as a file, only some libraries report the read.
+  // libc++ opens a directory and reads it as an empty file.
   if (std::error_code ec; !in || std::filesystem::is_directory(path, ec))
     throw ScenarioError("error: cannot read scenario: " + path);
   Scenario sc;
@@ -106,16 +103,16 @@ Scenario readScenario(const std::string &path) {
     if (!(ls >> verb) || verb[0] == '#') continue;
     try {
       if (verb == "fps") {
-        readNumber(ls, sc.fps);
+        sc.fps = readNumber(ls, line, verb);
         // 1/fps must be finite too: a subnormal fps makes every tick time inf.
-        if (!ls || !(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
+        if (!(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
           scenarioError(line, "fps must be a finite number > 0");
       } else if (verb == "ticks") {
         ls >> sc.ticks;
         if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
       } else if (verb == "t0") {
-        readNumber(ls, sc.t0);
-        if (!ls || !std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
+        sc.t0 = readNumber(ls, line, verb);
+        if (!std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
       } else if (verb == "frozen") {
         sc.frozen = true;
       } else if (verb == "navigation") {
@@ -141,8 +138,8 @@ Scenario readScenario(const std::string &path) {
       } else if (verb == "at") {
         Action a;
         a.line = line;
-        readNumber(ls, a.t);
-        if (!ls || !std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
+        a.t = readNumber(ls, line, verb);
+        if (!std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
         std::string word;
         while (ls >> word) {
           a.words.push_back(word);

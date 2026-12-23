@@ -271,14 +271,23 @@ set when view `i` can see the item.
 
 ## Walk limits
 
-A hostile or very large scene cannot make a snapshot run without end. Two
-`MeshBuildOptions` caps stop it, and `RenderDelta::truncated` reports either:
+A hostile or very large scene cannot make a snapshot run without end or fill
+memory with generated geometry. Three `MeshBuildOptions` caps stop it, and `RenderDelta::truncated` reports each:
 
 | Option | Default | Caps | Also reported by |
 |---|---|---|---|
 | `maxWalkVisits` | 1,000,000 | Node visits of each walk. The geometry, light and LocalFog walks each have their own count | `budgetExceeded()` |
 | `maxMeshVertices` | 64,000,000 | Positions of one geometry. A larger geometry is dropped | `droppedForSize()` |
+| `maxSceneVertices` | 64,000,000 | Positions of all the distinct meshes the extractor keeps, texture-transformed copies included, at about 40 bytes each. Picking keeps its own meshes under the same limit | `droppedForSize()` |
 
+- The first geometry that does not fit in `maxSceneVertices`, and every one built
+  after it in that snapshot or delta, is dropped. It stays out until it is edited
+  or the next `fullSnapshot()`. A texture-transformed copy that does not fit keeps
+  the untransformed coordinates instead.
+- A pick treats a geometry that does not fit as its bounding box and sets
+  `budgetExceeded`.
+- Placements that the same lights reach share one light list, so lights and
+  placements multiplied by a DEF/USE graph do not multiply each other.
 - A walk spends one visit per node on each placement path. A Transform, Shape
   and Box placement costs three, and so does each further USE of it.
 - A DEF/USE graph that fans out to `2^depth` paths gives one item per path until

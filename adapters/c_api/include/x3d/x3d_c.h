@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 7u
+#define X3D_C_API_MINOR 8u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2032,7 +2032,7 @@ typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_reques
 /* A Script host outside the library: Script programs run elsewhere (a
  * browser Worker, another process) and talk to the session over the X3DRC
  * script-host wire, one JSON-RPC 2.0 message per line in each direction
- * (docs/wiki/explanation/external-script-hosts.md). The library frames
+ * (docs/wiki/reference/script-host-wire.md). The library frames
  * messages and enforces every rule; these callbacks only start hosts and move
  * bytes. Each Script gets its own host. The callbacks run on the ticking
  * thread, inside the session call that runs the Script, and must not call the
@@ -2273,6 +2273,11 @@ typedef struct x3d_session_options {
   /* Sound and SpatialSound nodes heard at once, the highest ranked by
    * §16.2.2 first. Default: all of them. */
   uint32_t max_voices;
+  /* Added in minor 8. Vertices of all the distinct meshes the session keeps
+   * (64,000,000), at about 40 bytes each, for extraction and again for
+   * picking. Geometry that does not fit has no item and sets
+   * x3d_render_changes.truncated. */
+  uint64_t max_scene_vertices;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *

@@ -54,6 +54,13 @@ auto MeshCache::primitiveKey(const X3DNode &node) -> std::optional<PrimitiveKey>
 
 MeshCache::Entry MeshCache::build(const X3DNode *geom, const X3DNode *owner,
                                   const BuildInputs &inputs, bool deferNormals) {
+  const auto dropped = [] {
+    static const MeshRef mesh = std::make_shared<const MeshData>(droppedMesh());
+    return Entry{mesh, true};
+  };
+  if (geom && recognizedGeometryType(geom->nodeTypeName()) && budget_.refuses(geom, inputs.options))
+    return dropped();
+  MeshBudget::Charge charge;
   if (dynamic_cast<const nodes::Text *>(geom)) {
     TextLayoutResult layout;
     text_detail::GlyphDependencies glyphs;
@@ -61,15 +68,17 @@ MeshCache::Entry MeshCache::build(const X3DNode *geom, const X3DNode *owner,
     MeshData built = buildTextMesh(*geom, inputs.options.fontMetrics, &layout, &glyphs,
                                    inputs.options.fontShaper);
     if (built.positions.size() > inputs.options.maxMeshVertices) {
-      built = {};
-      built.droppedForSize = true;
+      built = droppedMesh();
     }
+    if (!budget_.charge(built.positions.size(), inputs.options.maxSceneVertices, charge))
+      return dropped();
     if (!glyphs.atlases.empty()) glyphAtlases_.emplace(geom, std::move(glyphs.atlases));
     if (built.atlas) {
       auto revision = atlasRevisions_.find(*built.atlas);
       if (revision != atlasRevisions_.end()) built.atlasRevision = revision->second;
     }
-    return {std::make_shared<const MeshData>(std::move(built)), true, glyphs.pending};
+    return {std::make_shared<const MeshData>(std::move(built)), true, glyphs.pending, {}, {},
+            std::move(charge)};
   }
 
   MeshBuildOptions options = inputs.options;
@@ -80,11 +89,15 @@ MeshCache::Entry MeshCache::build(const X3DNode *geom, const X3DNode *owner,
   float crease = 0.0f;
   MeshData built = mesh_detail::buildMesh(geom, inputs.projection, options, &recognized,
                                           deferNormals ? &crease : nullptr);
+  if (!budget_.charge(built.positions.size(), inputs.options.maxSceneVertices, charge))
+    return dropped();
   if (crease > 0.0f) {
     auto pending = std::make_shared<MeshData>(std::move(built));
-    return {pending, recognized, false, std::make_shared<MeshPublication>(pending, crease)};
+    return {pending, recognized, false, std::make_shared<MeshPublication>(pending, crease), {},
+            std::move(charge)};
   }
-  return {std::make_shared<const MeshData>(std::move(built)), recognized};
+  return {std::make_shared<const MeshData>(std::move(built)), recognized, false, {}, {},
+          std::move(charge)};
 }
 
 static bool sameContent(const X3DNode &a, const X3DNode &b) {
@@ -158,15 +171,19 @@ static std::string textureBakeKey(const std::vector<TextureCoordinateBake> &plan
 }
 
 MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
-                         const std::vector<TextureCoordinateBake> &plan) {
+                         const std::vector<TextureCoordinateBake> &plan,
+                         std::size_t maxSceneVertices) {
   if (plan.empty()) return raw;
   auto &variants = baked_[geom][raw.get()];
   auto key = textureBakeKey(plan);
   auto it = variants.find(key);
-  if (it != variants.end()) return it->second;
+  if (it != variants.end()) return it->second.mesh;
 
   auto &shared = sharedBakes_[{raw.get(), key}];
   MeshRef mesh = shared.raw.expired() ? nullptr : shared.baked.lock();
+  MeshBudget::Charge charge = mesh ? shared.charge.lock() : nullptr;
+  // A host can keep a mesh that every entry here has dropped: charge it again.
+  if (!charge && !budget_.charge(raw->positions.size(), maxSceneVertices, charge)) return raw;
   if (!mesh) {
     // A baked variant needs the final normals and UVs before any raw item read.
     const auto slot = raw_.find(geom);
@@ -176,9 +193,9 @@ MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
     MeshData baked = *raw; // the one deliberate copy: one per distinct bake.
     bakeTextureCoordinates(baked, plan);
     mesh = std::make_shared<const MeshData>(std::move(baked));
-    shared = {raw, mesh};
   }
-  mesh = variants.emplace(std::move(key), std::move(mesh)).first->second;
+  shared = {raw, mesh, charge};
+  mesh = variants.emplace(std::move(key), Bake{std::move(mesh), std::move(charge)}).first->second.mesh;
   if (sharedBakes_.size() >= sharedBakesSweep_) {
     std::erase_if(sharedBakes_, [](const auto &bake) { return bake.second.baked.expired(); });
     sharedBakesSweep_ = std::max<std::size_t>(64, 2 * sharedBakes_.size());
@@ -242,6 +259,7 @@ void MeshCache::clear() {
   baked_.clear();
   glyphAtlases_.clear();
   invalidatedAtlases_.clear();
+  budget_.startPass();
 }
 
 void MeshCache::invalidateGlyphs(GlyphAtlasId atlas) {

@@ -42,6 +42,7 @@
 #include "../../io/ktx2/Ktx2Input.hpp"
 #endif
 #include "FilePath.hpp"
+#include "FromChars.hpp"
 #include "JsonLite.hpp"
 #include "RecursionLimits.hpp"
 #include "vendor/meshoptimizer/meshoptimizer.h"
@@ -88,7 +89,7 @@ std::optional<float> numberOf(const json::Value *value) {
   if (!value || !value->isNumber()) return std::nullopt;
   const auto &token = value->numberLexeme();
   float number;
-  const auto result = std::from_chars(token.data(), token.data() + token.size(), number);
+  const auto result = codec::fromChars(token.data(), token.data() + token.size(), number);
   if (result.ec != std::errc{} || !std::isfinite(number)) return std::nullopt;
   return number;
 }

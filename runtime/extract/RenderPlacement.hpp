@@ -18,6 +18,32 @@ namespace x3d::runtime::extract {
 
 struct VolumeDesc;
 
+/// Ascending light indices, shared by every placement the same lights reach, so
+/// a scene of n placements and m lights does not hold n x m indices.
+class LightSet {
+public:
+  LightSet() = default;
+  LightSet(std::vector<std::size_t> indices)
+      : indices_(indices.empty() ? nullptr
+                                 : std::make_shared<const std::vector<std::size_t>>(std::move(indices))) {}
+
+  const std::vector<std::size_t> &indices() const {
+    static const std::vector<std::size_t> none;
+    return indices_ ? *indices_ : none;
+  }
+  bool empty() const { return !indices_; }
+  std::size_t size() const { return indices().size(); }
+  std::size_t operator[](std::size_t i) const { return indices()[i]; }
+  auto begin() const { return indices().begin(); }
+  auto end() const { return indices().end(); }
+  friend bool operator==(const LightSet &a, const LightSet &b) {
+    return a.indices_ == b.indices_ || a.indices() == b.indices();
+  }
+
+private:
+  std::shared_ptr<const std::vector<std::size_t>> indices_; // null when empty
+};
+
 struct RenderItem {
   PathKey path;                       // full root..leaf node chain (identity).
   Mat4 worldTransform = Mat4::identity(); // per-PATH world matrix (re-accumulated).
@@ -50,7 +76,7 @@ struct RenderItem {
   // illuminate this placement. Global lights (LightDesc::global==true) appear
   // for every item; scoped lights (global==false) appear only when their
   // scopeRoot is an ancestor-or-equal of this item's PathKey.
-  std::vector<std::size_t> lights;
+  LightSet lights;
 
   // §24.4.4: index into SceneExtractor::snapshotLocalFogs() for the nearest
   // enabled LocalFog whose scopePath is a prefix of this item's PathKey, or

@@ -388,6 +388,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   codec::ProtoDeclarationResolver scriptProtoResolver;
   if (options.meshOptions.fontMetrics || options.meshOptions.fontShaper)
     ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
+  ctx_.setPickMeshLimit(options.meshOptions.maxSceneVertices);
   auto build = ctx_.buildForSession(doc_.scene, options.scripts.worldUrl, budget_);
   bridge_ = std::move(build.bridge);
   // Keep the captured order only through attachment. A later full snapshot

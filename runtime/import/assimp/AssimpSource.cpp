@@ -761,19 +761,25 @@ void prepare(aiScene &s) {
 }
 
 /// Opens the model and, inside its directory tree, the files it names (an OBJ
-/// material library, for example).
-class ConfinedFiles : public Assimp::DefaultIOSystem {
+/// material library, for example). Assimp 6 made DefaultIOSystem final.
+class ConfinedFiles : public Assimp::IOSystem {
 public:
   explicit ConfinedFiles(const std::string &model) : model_(model), root_(sidecarRoot(model)) {}
 
-  bool Exists(const char *file) const override { return allowed(file) && DefaultIOSystem::Exists(file); }
+  bool Exists(const char *file) const override { return allowed(file) && files_.Exists(file); }
+  char getOsSeparator() const override { return files_.getOsSeparator(); }
   Assimp::IOStream *Open(const char *file, const char *mode = "rb") override {
-    return allowed(file) ? DefaultIOSystem::Open(file, mode) : nullptr;
+    return allowed(file) ? files_.Open(file, mode) : nullptr;
+  }
+  void Close(Assimp::IOStream *stream) override { files_.Close(stream); }
+  bool ComparePaths(const char *one, const char *second) const override {
+    return files_.ComparePaths(one, second);
   }
 
 private:
   bool allowed(const char *file) const { return file == model_ || sidecarFile(utf8Path(file), root_); }
 
+  Assimp::DefaultIOSystem files_;
   std::string model_, root_;
 };
 

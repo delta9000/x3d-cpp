@@ -1,5 +1,5 @@
 // Route by sniffed image format before decoding. Decode failure does not select
-// another backend. See ADR-0024 §7.
+// another backend.
 #ifndef X3D_RUNTIME_EXTRACT_MULTI_FORMAT_TEXTURE_RESOLVER_HPP
 #define X3D_RUNTIME_EXTRACT_MULTI_FORMAT_TEXTURE_RESOLVER_HPP
 

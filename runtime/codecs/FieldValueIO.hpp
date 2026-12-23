@@ -41,7 +41,7 @@ std::string fmtBool(bool b);
 
 std::vector<std::string> tokenize(const std::string &s);
 
-// Locale-independent numeric parsing. std::from_chars always uses '.' as the
+// Locale-independent numeric parsing. from_chars always uses '.' as the
 // decimal point (no locale involvement), unlike std::stof/std::stod which honor
 // the global C++ locale's numpunct facet. A token that is not a finite number
 // of the type (garbage, inf, nan, out of range) reads as 0.

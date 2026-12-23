@@ -201,6 +201,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     else thin.add(box, p.thin);
   };
   float limit = std::numeric_limits<float>::infinity();
+  meshDropped_ = false;
   for (;;) {
     auto found = solid.peek();
     if (auto near = thin.peek()) {
@@ -227,7 +228,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
       limit = visit(std::move(hit), p.path, found->box);
     }
   }
-  return budgetTripped_;
+  return budgetTripped_ || meshDropped_;
 }
 
 Mat4 PickSystem::liveWorld(const extract::PathKey &path, const SFVec3f &cameraPos,
@@ -272,6 +273,7 @@ void PickSystem::forgetMesh(const X3DNode *geometry) const {
       while (entry != end)
         entry = entry->second.expired() ? meshesByContent_.erase(entry) : std::next(entry);
     }
+    meshBudget_.startPass();
   }
   scanned_.erase(geometry);
 }
@@ -282,6 +284,12 @@ void PickSystem::clearMeshes() const {
   scanned_.clear();
   meshReaders_.clear();
   untrackedMeshes_.clear();
+  meshBudget_.startPass();
+}
+
+void PickSystem::setMeshLimit(std::size_t positions) {
+  meshLimit_ = positions;
+  clearMeshes();
 }
 
 void PickSystem::invalidateOrder() const {
@@ -572,11 +580,15 @@ extract::MeshBuildOptions PickSystem::meshOptions() const {
   options.nurbsWeightMode = nurbsWeightMode_;
   options.fontMetrics = fontMetrics_;
   options.fontShaper = fontShaper_;
+  options.maxSceneVertices = meshLimit_;
   return options;
 }
 
 const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
-  if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) return it->second->mesh;
+  if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) {
+    meshDropped_ |= it->second->mesh.data().droppedForSize;
+    return it->second->mesh;
+  }
   trackSources(geom);
 
   extract::geometry_content::ValueHashes values;
@@ -591,13 +603,24 @@ const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
         return meshCache_.emplace(&geom, std::move(shared)).first->second->mesh;
   }
 
-  auto triangles = indexTriangles(geom);
-  PickMesh mesh = triangles ? std::move(*triangles)
-                            : PickMesh(extract::buildLocalMesh(&geom, geoProjection(), meshOptions()));
+  const auto options = meshOptions();
+  extract::MeshBudget::Charge charge;
+  const auto build = [&] {
+    if (meshBudget_.refuses(&geom, options)) return PickMesh(extract::droppedMesh());
+    auto triangles = indexTriangles(geom);
+    PickMesh made = triangles ? std::move(*triangles)
+                              : PickMesh(extract::buildLocalMesh(&geom, geoProjection(), options));
+    const auto size = std::max(made.data().positions.size(), made.data().indices.size());
+    if (!meshBudget_.charge(size, meshLimit_, charge)) return PickMesh(extract::droppedMesh());
+    return made;
+  };
+  PickMesh mesh = build();
+  meshDropped_ |= mesh.data().droppedForSize;
   // The copy borrows `geom` only for the call and shares its field data.
   const std::shared_ptr<X3DNode> borrowed(std::shared_ptr<X3DNode>(), const_cast<X3DNode *>(&geom));
   auto built = std::make_shared<const SharedMesh>(
-      SharedMesh{std::move(mesh), hash ? deepClone(borrowed) : nullptr, hash.value_or(0)});
+      SharedMesh{std::move(mesh), hash ? deepClone(borrowed) : nullptr, hash.value_or(0),
+                 std::move(charge)});
   if (hash) meshesByContent_.emplace(*hash, built);
   return meshCache_.emplace(&geom, std::move(built)).first->second->mesh;
 }
