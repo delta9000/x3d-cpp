@@ -250,7 +250,7 @@ struct NodeParams {
   ChannelInterpretation channelInterpretation = ChannelInterpretation::Speakers;
   int channelSelection = 0;
 
-  // SpatialSound Panner motion, in metres per second.
+  // Panner motion, in metres per second.
   /** @brief Keep a separate upstream playback cursor for a listener's panner. */
   bool independentPannerPath = false;
   bool dopplerEnabled = false;

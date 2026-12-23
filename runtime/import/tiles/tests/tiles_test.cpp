@@ -398,6 +398,31 @@ TEST_CASE("tiles: request slots persist across ticks and unload drops scene owne
   CHECK(weak.expired());
 }
 
+TEST_CASE("tiles: a tick from a resolver callback is refused and the outer tick completes") {
+  auto root=document(tile("",0,",\"children\":["+tile("a")+","+tile("b")+"]"));
+  Tileset *self=nullptr;
+  int refused=0;
+  bool escape=false;
+  auto assets=[&](const std::string &,AssetKind){
+    if (escape) self->tick({});
+    // No views: a tick that ran would release the tile being fetched.
+    try { self->tick({}); } catch (const std::logic_error &) { ++refused; }
+    return AssetResult::makeReady(cloud());
+  };
+  Tileset set(root,"set",assets,{});
+  self=&set;
+  std::array views{View{}};
+  CHECK(settle(set).contents.size()==2);
+  CHECK(refused==2);
+  // The refusal ends the outer tick when the callback lets it out, and the
+  // tileset works again afterwards.
+  CHECK(set.tick({}).contents.empty());
+  escape=true;
+  CHECK_THROWS_AS(set.tick(views),std::logic_error);
+  escape=false;
+  CHECK(settle(set).contents.size()==2);
+}
+
 TEST_CASE("tiles: external group provenance, origin rotation, and bounded recursion") {
   auto child=document(tile("",0,R"(,"transform":[1,0,0,0,0,1,0,0,0,0,1,0,0.25,2,3,1],"contents":[{"uri":"p","group":0}])"),
                       "\"groups\":[{}],");
