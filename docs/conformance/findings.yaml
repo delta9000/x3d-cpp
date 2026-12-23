@@ -755,53 +755,6 @@
     response are sent again when they change. Shapes take each top-level collidable's authored
     offset. Tests: jolt_backend_test, physics_solver_settings_test; suite scenes
     body-fields-change-at-run-time, gravity-opt-out-is-per-body.
-- id: CONF-RBP-RUNTIME-MEMBERS
-  component: RigidBodyPhysics
-  nodes: [RigidBodyCollection, RigidBody, CollisionCollection, CollisionSpace]
-  clause: "37.4.4, 37.4.6, 37.4.11"
-  severity: major
-  status: fixed
-  fields: [RigidBodyCollection.bodies, RigidBodyCollection.joints, CollisionCollection.collidables, CollisionSpace.collidables]
-  summary: "bodies and joints were read once when the collection was built: a body or joint added later was ignored, a body taken out of bodies kept moving, a joint taken out kept holding, a body listed twice became two, and a scene loaded without a collection never simulated one added later. Edits to a collidable's geometry or its CollisionSpace did not reach the body."
-  note: >-
-    PhysicsSystem compares bodies, joints, and the collidable geometry of each body with what the
-    engine holds before each step. A joint to a body that is not simulated holds nothing. Tests:
-    physics_edit_test.
-- id: CONF-RBP-WAKE
-  component: RigidBodyPhysics
-  nodes: [RigidBody, RigidBodyCollection, CollisionSensor]
-  clause: "37.4.5, 37.4.10, 37.4.11"
-  severity: major
-  status: fixed
-  fields: [RigidBody.autoDisable, RigidBodyCollection.autoDisable, CollisionSensor.isActive]
-  summary: "A sleeping body stayed in the air when the body under it was removed, disabled, moved or reshaped, or gravity changed, and slept on after autoDisable FALSE. A CollisionSensor reported no contact between sleeping bodies, and stayed active after its collection was disabled or removed."
-  note: "Tests: physics_edit_test."
-- id: CONF-RBP-VALUE-LIMITS
-  component: RigidBodyPhysics
-  nodes: [RigidBody, RigidBodyCollection, BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint]
-  clause: "37.4.10, 37.4.11"
-  severity: major
-  status: fixed
-  summary: "Field values that are not finite or are extreme (a linearVelocity of 3e38, a NaN position, a singular inertia, iterations of 2e9) stopped the program on an engine check, made every body's pose NaN, or hung the tick."
-  note: "JoltBackend clamps what it is given; the limits are in the physics subsystem page. Tests: physics_edit_test."
-- id: CONF-RBP-MIN-BOUNCE-SPEED
-  component: RigidBodyPhysics
-  nodes: [CollisionCollection]
-  clause: "37.4.4"
-  severity: minor
-  status: fixed
-  fields: [CollisionCollection.minBounceSpeed]
-  summary: "minBounceSpeed was ignored by the engine's own contacts: a body approaching slower still bounced."
-  note: "Sent as SolverSettings::minBounceSpeed when BOUNCE is selected and bounce is above 0. Tests: physics_edit_test."
-- id: CONF-RBP-COLLIDER-SURFACE-FIELDS
-  component: RigidBodyPhysics
-  nodes: [CollisionCollection]
-  clause: "37.4.4"
-  severity: minor
-  status: open
-  fields: [CollisionCollection.surfaceSpeed, CollisionCollection.slipFactors]
-  summary: "surfaceSpeed and slipFactors do not act on the engine's own contacts, so a collider cannot make a conveyor belt or a slipping surface."
-  note: "The same parameters on Contact nodes sent to set_contacts are applied (RBP-SET-CONTACTS)."
 - id: CONF-RBP-FIXED-VELOCITY
   component: RigidBodyPhysics
   nodes: [RigidBody]
@@ -2017,24 +1970,6 @@
     birth time through the remaining substeps, including every physics
     model. Evidence: birth-and-burst-lifecycle and particles_test.cpp.
 
-- id: PARTICLE-BOUNDARY-LEAKS
-  component: ParticleSystems
-  nodes: [ParticleSystem, BoundedPhysicsModel, VolumeEmitter]
-  clause: "40.4.1"
-  severity: major
-  status: fixed
-  fields: [BoundedPhysicsModel.geometry]
-  summary: "Particles escaped their boundary: after four reflections in one step, where two boundaries meet, and now and then by rounding, about one in ten over ten seconds at 1000 m from the origin."
-  note: "Reflection takes the nearest surface of all boundaries and keeps particles a small margin off it. Tests: particles_test."
-- id: PARTICLE-COARSE-STEP
-  component: ParticleSystems
-  nodes: [ParticleSystem]
-  clause: "40.2.5, 40.4.5"
-  severity: minor
-  status: fixed
-  fields: [ParticleSystem.maxParticles, ParticleSystem.particleLifetime, ParticleSystem.enabled]
-  summary: "With frame steps near a particle's lifetime the system emptied every other frame, and was nearly empty after a pause. A vanishing particleLifetime stopped emission for good, also after it was corrected. enabled FALSE then TRUE between two ticks did not restart the system."
-  note: "Births count the deaths within the step. Tests: particles_test."
 - id: PARTICLE-BURST-INACTIVE
   nodes: [ParticleSystem, ExplosionEmitter]
   component: ParticleSystems
