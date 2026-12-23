@@ -2030,7 +2030,7 @@ typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_reques
 /* A Script host outside the library: Script programs run elsewhere (a
  * browser Worker, another process) and talk to the session over the X3DRC
  * script-host wire, one JSON-RPC 2.0 message per line in each direction
- * (docs/wiki/explanation/external-script-hosts.md). The library frames
+ * (docs/wiki/reference/script-host-wire.md). The library frames
  * messages and enforces every rule; these callbacks only start hosts and move
  * bytes. Each Script gets its own host. The callbacks run on the ticking
  * thread, inside the session call that runs the Script, and must not call the
