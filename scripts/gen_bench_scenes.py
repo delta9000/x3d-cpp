@@ -13,6 +13,10 @@ Scenes (all by default):
   animated50  same 50 x 50 workload as b10
   b10         2,500 Boxes, each animated by its own looping TimeSensor and
               five-key Position/Orientation interpolators
+  tracks50    2,500 Boxes in turn animated by ScalarInterpolator,
+              ColorInterpolator, SplinePositionInterpolator, EaseInEaseOut and
+              scale tracks on 20 clocks, plus 250 IntegerSequencer and
+              IntegerTrigger pairs
   cad300      300 IndexedFaceSets of 20k-60k triangles (noise-displaced
               grids), creaseAngle 0.5, half with per-vertex colorIndex
               into a 16-colour palette, every third a USE under another
@@ -98,6 +102,43 @@ def b10(n: int = 50, seed: int = 10) -> Iterator[str]:
                f"<ROUTE fromNode='C{k}' fromField='fraction_changed' toNode='O{k}' toField='set_fraction'/>\n"
                f"<ROUTE fromNode='P{k}' fromField='value_changed' toNode='T{k}' toField='set_translation'/>\n"
                f"<ROUTE fromNode='O{k}' fromField='value_changed' toNode='T{k}' toField='set_rotation'/>\n")
+    yield TAIL
+
+
+def tracks(n: int = 50, seed: int = 11) -> Iterator[str]:
+    rng = random.Random(seed)
+    yield HEAD
+    yield f"<Viewpoint position='{f(n - 1)} {f(n - 1)} {f(3 * n)}'/>\n"
+    for c in range(20):
+        yield f"<TimeSensor DEF='C{c}' loop='true' cycleInterval='{f(3 + 0.1 * c)}'/>\n"
+    keys = "0 0.25 0.5 0.75 1"
+    for k in range(n * n):
+        x, z, kind = 2 * (k % n), -2 * (k // n), k % 5
+        triples = [" ".join(f(rng.uniform(0.2, 1)) for _ in range(3)) for _ in range(4)]
+        path = ", ".join([*triples, triples[0]])
+        yield (f"<Transform translation='{f(x)} 0 {f(z)}'><Transform DEF='T{k}'>"
+               f"<Shape><Appearance><Material DEF='M{k}' diffuseColor='{colour(rng)}'/></Appearance>"
+               f"<Box size='1 1 1'/></Shape></Transform></Transform>\n")
+        source, node, sink = f"C{k % 20}' fromField='fraction_changed", "PositionInterpolator", f"T{k}' toField='translation"
+        if kind == 0:
+            node, path, sink = "ScalarInterpolator", "0 0.2 0.5 0.2 0", f"M{k}' toField='transparency"
+        elif kind == 1:
+            node, sink = "ColorInterpolator", f"M{k}' toField='diffuseColor"
+        elif kind == 2:
+            node = "SplinePositionInterpolator"
+        elif kind == 3:
+            yield (f"<EaseInEaseOut DEF='E{k}' key='0 1' easeInEaseOut='0 0.5, 0.5 0'/>\n"
+                   f"<ROUTE fromNode='{source}' toNode='E{k}' toField='set_fraction'/>\n")
+            source = f"E{k}' fromField='modifiedFraction_changed"
+        else:
+            sink = f"T{k}' toField='scale"
+        yield (f"<{node} DEF='I{k}' key='{keys}' keyValue='{path}'/>\n"
+               f"<ROUTE fromNode='{source}' toNode='I{k}' toField='set_fraction'/>\n"
+               f"<ROUTE fromNode='I{k}' fromField='value_changed' toNode='{sink}'/>\n")
+    for k in range(n * n // 10):
+        yield (f"<IntegerSequencer DEF='S{k}' key='0 0.5' keyValue='0 1'/><IntegerTrigger DEF='G{k}'/>\n"
+               f"<ROUTE fromNode='C{k % 20}' fromField='fraction_changed' toNode='S{k}' toField='set_fraction'/>\n"
+               f"<ROUTE fromNode='S{k}' fromField='value_changed' toNode='G{k}' toField='integerKey'/>\n")
     yield TAIL
 
 
@@ -225,6 +266,7 @@ SCENES: dict[str, Callable[[Path], None]] = {
     "lodfield60": lambda out: write(out / "lodfield60.x3d", lodfield()),
     "b10": lambda out: write(out / "b10.x3d", b10()),
     "animated50": lambda out: write(out / "animated50.x3d", b10()),
+    "tracks50": lambda out: write(out / "tracks50.x3d", tracks()),
     "cad300": lambda out: write(out / "cad300.x3d", cad()),
     "deep6x5": lambda out: write(out / "deep6x5.x3d", deep6x5()),
     "inline80": write_inline80,
