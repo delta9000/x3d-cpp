@@ -232,7 +232,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
   // and a URL/inline-keyed GL texture cache. Both live outside the SDK; the SDK
   // surfaced only URLs/inline-pixels. A future async/http backend would swap in
   // a resolver that returns Pending without blocking the frame.
-  MaterialTextures textures{makeLocalFileResolver(dirOf(scenePath)), {}, {}, {}, whiteTex};
+  MaterialTextures textures{makeLocalFileResolver(sceneDir, sceneDir), {}, {}, {}, whiteTex};
   background.uploadTransparentTexture();
   auto &movieState = textures.movieState;
   movieState.rootBase = sceneDir;

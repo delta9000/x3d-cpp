@@ -191,10 +191,14 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
         continue;
       }
       const fs::path p = *confined;
+      if (!fs::is_regular_file(p, ec)) {
+        rep.missing.push_back(*ref.externalPath);
+        continue;
+      }
       const bool loaded = decodeKtx2 ? io::ktx2::readTextureFile(p, bytes)
                                      : io::detail::readFile(p, bytes);
       if (!loaded) {
-        if (decodeKtx2 && fs::is_regular_file(p, ec)) rep.failed.push_back(key + ": could not read texture");
+        if (decodeKtx2) rep.failed.push_back(key + ": could not read texture");
         else rep.missing.push_back(*ref.externalPath);
         continue;
       }
