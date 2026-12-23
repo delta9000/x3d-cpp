@@ -34,7 +34,7 @@ template <typename IsLive>
 std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
                                   int width, int height, IsLive isLive) {
   std::unordered_map<const nodes::X3DNode *, std::vector<ex::RenderItemId>> itemsByLayer;
-  for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id)
+  for (ex::RenderItemId id : extractor.placementOrder())
     if (isLive(id)) {
       const auto &item = extractor.item(id);
       if (item.renderedTexture) continue;
@@ -189,7 +189,7 @@ LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
   pass.layer.headlight = texture.headlight;
   const int width = renderTargetSide(texture.width), height = renderTargetSide(texture.height);
   pass.region = {0, 0, width, height, static_cast<float>(width) / static_cast<float>(height)};
-  for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id)
+  for (ex::RenderItemId id : extractor.placementOrder())
     if (isLive(id) && extractor.item(id).renderedTexture == texture.node) pass.items.push_back(id);
   pass.lights = extractor.lights(texture.node);
   for (auto &projector : extractor.projectors())
