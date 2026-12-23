@@ -12,7 +12,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict
 
-from x3d_cpp_gen.generator import FIELD_TYPE_MAPPING, XS_TYPES
+from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES
 from x3d_cpp_gen.model.version import SpecVersion
 from x3d_cpp_gen.parser import parse_x3d_model
 
