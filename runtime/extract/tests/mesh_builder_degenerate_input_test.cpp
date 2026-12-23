@@ -147,7 +147,8 @@ TEST_CASE("a concave face with a bridged hole or repeated corners is covered") {
 
 TEST_CASE("a concave face far from the origin or very small is covered") {
   const std::vector<SFVec2d> u{{0, 0}, {4, 0}, {4, 4}, {3, 4}, {3, 1}, {1, 1}, {1, 4}, {0, 4}};
-  for (const auto &[offset, scale] : {std::pair{500000.0, 1.0}, {0.0, 1e-12}}) {
+  for (const auto &place : {std::pair{500000.0, 1.0}, {0.0, 1e-12}}) {
+    const double offset = place.first, scale = place.second; // not a structured binding: clang 14 cannot capture them
     CAPTURE(scale);
     std::vector<SFVec3f> ring;
     for (const auto &p : u)
