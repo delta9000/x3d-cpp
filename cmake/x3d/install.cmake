@@ -19,4 +19,5 @@ endif()
 install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
     "${CMAKE_CURRENT_SOURCE_DIR}/NOTICE"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/splats/vendor/ZSTD_LICENSE.txt"
     DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/x3d_cpp")

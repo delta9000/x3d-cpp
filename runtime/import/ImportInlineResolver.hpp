@@ -1,6 +1,6 @@
 // ImportInlineResolver.hpp — an Inline loader that also reads mesh files, so
-// an X3D 4.1 InlineGeometry (or an Inline) can name a glTF, OBJ, STL, PLY, USD
-// ... file directly.
+// an X3D 4.1 InlineGeometry (or an Inline) can name a glTF, OBJ, STL, PLY, SPZ,
+// USD ... file directly.
 //
 //   auto doc = x3d::codec::parseFile(path, "", {}, x3d::codec::localFileProtoResolver,
 //                                    importer::meshInlineResolver());
@@ -18,6 +18,7 @@
 #include "PathConfine.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DParse.hpp"
+#include "splats/SplatSource.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -71,12 +72,16 @@ struct MeshInlineLoader {
   }
 };
 
-inline bool isGltfUrl(const std::string &url) {
+enum class ModelUrl { None, Gltf, Splats };
+
+inline ModelUrl modelUrl(const std::string &url) {
   std::string lower = url.substr(0, url.find_first_of("?#"));
   std::transform(lower.begin(), lower.end(), lower.begin(),
                  [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  if (lower.rfind("data:", 0) == 0) return lower.rfind("data:model/gltf", 0) == 0;
-  return lower.ends_with(".glb") || lower.ends_with(".gltf");
+  if (lower.rfind("data:", 0) == 0)
+    return lower.rfind("data:model/gltf", 0) == 0 ? ModelUrl::Gltf : ModelUrl::None;
+  if (lower.ends_with(".glb") || lower.ends_with(".gltf")) return ModelUrl::Gltf;
+  return lower.ends_with(".spz") || lower.ends_with(".ply") ? ModelUrl::Splats : ModelUrl::None;
 }
 
 // GLB magic, or a JSON object whose first key is not X3D's JSON encoding root.
@@ -127,7 +132,8 @@ struct AssetGltfLoader {
       struct Pop {
         ~Pop() { active.pop_back(); }
       } pop;
-      if (!isGltfUrl(url)) {
+      const ModelUrl kind = modelUrl(url);
+      if (kind == ModelUrl::None) {
         if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
         continue;
       }
@@ -145,11 +151,13 @@ struct AssetGltfLoader {
           bytes = std::move(result.bytes);
           if (!result.finalUrl.empty()) source = std::move(result.finalUrl);
           // An X3D document served under a model name is parsed as one.
-          if (!isGltfBytes(bytes)) {
+          if (!(kind == ModelUrl::Gltf ? isGltfBytes(bytes) : isSplatBytes(bytes))) {
             if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
             continue;
           }
         }
+        if (kind == ModelUrl::Splats)
+          return std::make_shared<Scene>(std::move(importSplats(bytes, url).document.scene));
         // A data: model has no directory of its own; its relative uris use
         // the including document's.
         const std::string dir = url.rfind("data:", 0) == 0 ? baseUrl : detail::documentBaseDir(source);
@@ -186,10 +194,10 @@ inline InlineResolver meshInlineResolver(BackendRegistry registry = builtinBacke
 }
 
 /// Document loaders over a host asset policy (x3d::codec::assetResolversFrom)
-/// whose Inline loader also reads glTF: a url ending in .gltf or .glb, or a
-/// data:model/gltf url, is fetched through `assets` and imported in memory
-/// (importGltf); any other url is parsed as an X3D document whose own Inlines
-/// load the same way.
+/// whose Inline loader also reads glTF and Gaussian splats: a url ending in
+/// .gltf, .glb, .spz or .ply, or a data:model/gltf url, is fetched through
+/// `assets` and imported in memory (importGltf, importSplats); any other url is
+/// parsed as an X3D document whose own Inlines load the same way.
 inline x3d::codec::AssetDocumentResolvers assetResolversWithGltf(
     extract::AssetResolver assets, x3d::codec::Encoding hint = x3d::codec::Encoding::Unknown,
     x3d::codec::ProtoResolverDecorator decorateProto = {},

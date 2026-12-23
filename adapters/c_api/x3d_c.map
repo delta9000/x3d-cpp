@@ -26,6 +26,7 @@ X3D_C_7 {
     x3d_doc_get_field_text;
     x3d_doc_import_file;
     x3d_doc_import_gltf;
+    x3d_doc_import_splats;
     x3d_doc_insert;
     x3d_doc_load_file;
     x3d_doc_load_memory;
