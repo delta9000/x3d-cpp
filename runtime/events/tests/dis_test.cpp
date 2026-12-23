@@ -368,7 +368,7 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   es.linearVelocity = {1, 0, 0};
   es.deadReckoning = 2;
   es.linearAcceleration = {0, 0, 2};
-  es.articulation = {dis::ArticulationParameter::articulated(1, 0, 0, 4096 + 11, 0.25f)};
+  es.articulation = {dis::ArticulationParameter::articulated(0, 1, 0, 4096 + 11, 0.25f)};
   dis::Pdu first = pdu(es);
   first.timestamp = DisSystem::disTimestamp(30) | 1u; // an absolute timestamp: the low bit does not change the time
   w.net->inject(kEndpoint, first);
