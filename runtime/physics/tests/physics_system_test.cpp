@@ -760,7 +760,7 @@ TEST_CASE("a rear-wheel-drive vehicle drives forward") {
 }
 
 TEST_CASE("skid-steer vehicle dynamics") {
-  // Vehicle dynamics (backend-level, mirrors the validated spike): skid-steer
+  // Vehicle dynamics (backend-level): skid-steer
   //    pivot, incline climb, brake/reverse. Reuses the existing vehicle geometry;
   //    friction via setContactResponse. The turn is a skid-steer pivot (un-steered
   //    gripping wheels can't roll an Ackermann arc — gentle differential yaws ~1°).

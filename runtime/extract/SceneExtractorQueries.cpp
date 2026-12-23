@@ -236,42 +236,50 @@ SceneExtractor::SkinNormals SceneExtractor::skinNormalsOf(const RenderItem &rec)
 MeshData SceneExtractor::deformedMesh(RenderItemId id) const {
   const RenderItem &rec = item(id);
   const auto &mesh = *rec.mesh;
-  MeshData out = mesh;
-  if (!rec.skin) return out;
+  if (!rec.skin || rec.skin->binding->empty()) return mesh;
   const auto &binding = *rec.skin->binding;
-  if (binding.empty()) return out;
+  MeshData out = withoutSkinnedStreams(mesh);
   const auto pose = hanim::evaluatePose(binding, context().geoProjection());
   const auto [skinNormals, authored, sourceNormals] = skinNormalsOf(rec);
   std::vector<SFVec3f> positions, normals;
   if (sourceNormals) normals = *sourceNormals;
   hanim::detail::deformSources(binding, pose, positions, sourceNormals ? &normals : nullptr);
-  for (std::size_t i = 0; i < out.positions.size() && i < mesh.sourceCoordIndex.size(); ++i) {
-    const auto coord = mesh.sourceCoordIndex[i];
-    if (coord >= positions.size()) continue;
-    out.positions[i] = positions[coord];
-    if (sourceNormals) out.normals[i] = normals[coord];
-  }
+  // Corners without a skinned source keep the mesh's own vector.
+  const auto gather = [&](const std::vector<SFVec3f> &source, const std::vector<SFVec3f> &rest,
+                          std::vector<SFVec3f> &corners) {
+    corners.resize(rest.size());
+    const auto indexed = std::min(rest.size(), mesh.sourceCoordIndex.size());
+    const std::uint32_t *index = mesh.sourceCoordIndex.data();
+    const SFVec3f *from = source.data();
+    const std::size_t sources = source.size();
+    SFVec3f *to = corners.data();
+    for (std::size_t i = 0; i < indexed; ++i) to[i] = index[i] < sources ? from[index[i]] : rest[i];
+    std::copy(rest.begin() + std::ptrdiff_t(indexed), rest.end(), to + indexed);
+  };
+  gather(positions, mesh.positions, out.positions);
+  if (sourceNormals) gather(normals, mesh.normals, out.normals);
+  else out.normals = mesh.normals;
   // Remaining corner normals follow the influences of the corner's
   // coordinate, even when two corners share a normal (ADR-0055).
   if (skinNormals && !sourceNormals) {
-    std::vector<Mat4> inversePalette;
-    inversePalette.reserve(pose.palette.size());
-    for (const auto &matrix : pose.palette) inversePalette.push_back(matrix.inverse());
+    std::vector<Mat4> normalPalette;
+    normalPalette.reserve(pose.palette.size());
+    for (const auto &matrix : pose.palette)
+      normalPalette.push_back(hanim::detail::inverseTranspose(matrix));
     for (std::size_t i = 0; i < out.normals.size(); ++i) {
-      if (authored && mesh.sourceNormalIndex[i] < binding.bindNormals.size())
-        out.normals[i] = hanim::detail::deformCornerNormal(
-            binding, inversePalette, mesh.sourceCoordIndex[i], mesh.sourceNormalIndex[i]);
-      else
-        out.normals[i] = hanim::detail::deformNormalWithCoordinate(
-            binding, inversePalette, mesh.sourceCoordIndex[i], mesh.normals[i]);
+      const bool bound = authored && mesh.sourceNormalIndex[i] < binding.bindNormals.size();
+      out.normals[i] = hanim::detail::deformDirectionWithCoordinate(
+          binding, normalPalette, mesh.sourceCoordIndex[i],
+          bound ? binding.bindNormals[mesh.sourceNormalIndex[i]] : mesh.normals[i]);
     }
   }
   // Tangents (X3D 4.1) follow the surface: skinned by the palette itself,
   // keeping the authored bitangent sign in w.
+  out.tangents = mesh.tangents;
   if (out.hasTangents && mesh.sourceCoordIndex.size() == out.tangents.size()) {
     for (std::size_t i = 0; i < out.tangents.size(); ++i) {
       const SFVec4f &t = mesh.tangents[i];
-      const SFVec3f d = hanim::detail::deformTangentWithCoordinate(
+      const SFVec3f d = hanim::detail::deformDirectionWithCoordinate(
           binding, pose.palette, mesh.sourceCoordIndex[i], SFVec3f{t.x, t.y, t.z});
       out.tangents[i] = SFVec4f{d.x, d.y, d.z, t.w};
     }
@@ -312,18 +320,14 @@ SceneExtractor::SkinFrame SceneExtractor::skinFrame(RenderItemId id) const {
   const auto &binding = *rec.skin->binding;
   auto pose = hanim::evaluatePose(binding, context().geoProjection());
   out.normalPalette.reserve(pose.palette.size());
-  for (const auto &matrix : pose.palette) {
-    const Mat4 inverse = matrix.inverse();
-    Mat4 transposed;
-    for (int col = 0; col < 4; ++col)
-      for (int row = 0; row < 4; ++row) transposed.m[col * 4 + row] = inverse.m[row * 4 + col];
-    out.normalPalette.push_back(transposed);
-  }
+  for (const auto &matrix : pose.palette)
+    out.normalPalette.push_back(hanim::detail::inverseTranspose(matrix));
   if (!binding.displacers.empty()) {
     const auto count = binding.bindPositions.size();
     out.preOffset.assign(count, SFVec3f{0, 0, 0});
     out.postOffset.assign(count, SFVec3f{0, 0, 0});
     for (std::size_t d = 0; d < binding.displacers.size() && d < pose.displacerWeight.size(); ++d) {
+      if (pose.displacerWeight[d] == 0) continue;
       const auto &item = binding.displacers[d];
       const bool humanoid = item.joint == hanim::JointDisplacer::kHumanoid;
       if (!humanoid && item.joint >= pose.jointMatrix.size()) continue;

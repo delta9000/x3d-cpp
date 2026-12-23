@@ -950,11 +950,4 @@ std::shared_ptr<X3DNode> DisSystem::createEntity(const x3d::nodes::DISEntityMana
   return node;
 }
 
-std::shared_ptr<DisSystem> installDis(X3DExecutionContext &ctx,
-                                      std::shared_ptr<dis::Network> network) {
-  auto sys = std::make_shared<DisSystem>(std::move(network));
-  ctx.addSystem(sys);
-  return sys;
-}
-
 } // namespace x3d::runtime

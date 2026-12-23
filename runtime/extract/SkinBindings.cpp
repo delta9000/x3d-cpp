@@ -2,10 +2,12 @@
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"
 #include "TransformSystem.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 
 #include <algorithm>
 #include <iterator>
+#include <typeinfo>
 #include <utility>
 
 namespace x3d::runtime::extract {
@@ -29,32 +31,48 @@ static std::pair<SFVec3f, SFRotation> bindFrame(const X3DNode &node) {
           geombounds::getField<SFRotation>(node, "scaleOrientation", {0,0,1,0})};
 }
 
+// Bring a displacer's stored payload up to date, and say whether it differed.
+static bool updatePayload(const X3DNode &node, std::pair<MFInt32, MFVec3f> &payload) {
+  const auto update = [&](const MFInt32 &index, const MFVec3f &displacements) {
+    if (index == payload.first && displacements == payload.second) return false;
+    payload = {index, displacements};
+    return true;
+  };
+  if (typeid(node) == typeid(nodes::HAnimDisplacer)) {
+    const auto &displacer = x3d::core::nodeCast<const nodes::HAnimDisplacer>(node);
+    return update(displacer.getCoordIndex(), displacer.getDisplacements());
+  }
+  return update(geombounds::getField<MFInt32>(node, "coordIndex", {}),
+                geombounds::getField<MFVec3f>(node, "displacements", {}));
+}
+
 void SkinBindings::watch(const X3DNode *humanoid) {
-  auto add = [&](auto &deps, const X3DNode *node) {
+  auto add = [&](Owners Watch::*list, const X3DNode *node) {
     if (!node) return;
-    auto &owners = deps[node];
+    auto &owners = watches_[node].*list;
     if (std::find(owners.begin(), owners.end(), humanoid) == owners.end())
       owners.push_back(humanoid);
   };
   // ISO/IEC 19775-1 §26.3.1: displacer payload edits change the binding;
   // weight is evaluated as live pose state.
   auto addDisplacer = [&](const X3DNode *d) {
-    add(poseDeps_, d);
-    add(bindingDeps_, d);
-    displacerInputs_[d] = {geombounds::getField<MFInt32>(*d, "coordIndex", {}),
-                           geombounds::getField<MFVec3f>(*d, "displacements", {})};
+    if (!d) return;
+    add(&Watch::pose, d);
+    add(&Watch::binding, d);
+    watches_[d].displacer = {geombounds::getField<MFInt32>(*d, "coordIndex", {}),
+                             geombounds::getField<MFVec3f>(*d, "displacements", {})};
   };
-  add(bindingDeps_, humanoid);
+  add(&Watch::binding, humanoid);
   for (const char *field : {"skinCoord", "skinNormal", "skinBindingCoords", "skinBindingNormals"})
-    add(bindingDeps_, geombounds::getNode(*humanoid, field).get());
+    add(&Watch::binding, geombounds::getNode(*humanoid, field).get());
   std::unordered_set<const X3DNode *> visited;
   auto visit = [&](auto &&self, const X3DNode *node) -> void {
     if (!node || !visited.insert(node).second) return;
-    if (TransformSystem::isTransform(node)) add(poseDeps_, node);
+    if (TransformSystem::isTransform(node)) add(&Watch::pose, node);
     // compileBinding() finds a joint below any node that has children.
-    if (findField(*node, "children")) add(bindingDeps_, node);
+    if (findField(*node, "children")) add(&Watch::binding, node);
     if (dynamic_cast<const nodes::HAnimJoint *>(node) != nullptr)
-      bindFrames_[node] = bindFrame(*node);
+      watches_[node].bindFrame = bindFrame(*node);
     forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
       if (field.x3dName == "displacers" && dynamic_cast<const nodes::HAnimJoint *>(node) != nullptr)
         addDisplacer(child.get());
@@ -69,14 +87,11 @@ void SkinBindings::watch(const X3DNode *humanoid) {
   // X3D 4.1 HAnimHumanoid.displacers deform skinCoord like Joint displacers.
   for (const auto &d : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
            *humanoid, "displacers", {}))
-    if (d) addDisplacer(d.get());
+    addDisplacer(d.get());
 }
 
 void SkinBindings::clearWatches() {
-  poseDeps_.clear();
-  bindingDeps_.clear();
-  bindFrames_.clear();
-  displacerInputs_.clear();
+  watches_.clear();
 }
 
 void SkinBindings::dropUnwatched() {
@@ -94,34 +109,27 @@ std::unordered_set<const X3DNode *> SkinBindings::takeChanges(const X3DExecution
   // The changes of a tick that was never read are gone, so any binding can be stale.
   if (ctx.droppedDirtyGeneration() > syncedTick_) recompile();
   syncedTick_ = gen;
-  if (bindingDeps_.empty()) return changed; // watch() indexes every humanoid.
+  if (watches_.empty()) return changed; // watch() indexes every humanoid.
   const auto &dirty = ctx.dirtyTracker();
-  for (const X3DNode *node : dirty.changedNodes()) {
-    const unsigned flags = dirty.flags(node);
-    if (flags & (DirtyLocalTransform | DirtyField | DirtyChildren))
-      if (auto it = poseDeps_.find(node); it != poseDeps_.end())
-        changed.insert(it->second.begin(), it->second.end());
+  for (const auto [node, flags] : dirty.changes()) {
+    if (!(flags & (DirtyLocalTransform | DirtyField | DirtyChildren))) continue;
+    const auto it = watches_.find(node);
+    if (it == watches_.end()) continue;
+    Watch &watch = it->second;
+    changed.insert(watch.pose.begin(), watch.pose.end());
     bool bindingChanged = flags & (DirtyField | DirtyChildren);
-    if (auto frame = bindFrames_.find(node);
-        frame != bindFrames_.end() && (flags & DirtyLocalTransform)) {
+    if (watch.bindFrame && (flags & DirtyLocalTransform)) {
       const auto current = bindFrame(*node);
-      bindingChanged = bindingChanged || current != frame->second;
-      frame->second = current;
+      bindingChanged = bindingChanged || current != *watch.bindFrame;
+      *watch.bindFrame = current;
     }
-    if (auto payload = displacerInputs_.find(node);
-        payload != displacerInputs_.end() && bindingChanged) {
-      auto current = std::pair{
-          geombounds::getField<MFInt32>(*node, "coordIndex", {}),
-          geombounds::getField<MFVec3f>(*node, "displacements", {})};
-      bindingChanged = current != payload->second;
-      payload->second = std::move(current);
-    }
+    // An animated weight marks the field-level flag too: compare the payload.
+    if (watch.displacer && bindingChanged) bindingChanged = updatePayload(*node, *watch.displacer);
     if (bindingChanged)
-      if (auto it = bindingDeps_.find(node); it != bindingDeps_.end())
-        for (const X3DNode *humanoid : it->second) {
-          bindings_.erase(humanoid);
-          changed.insert(humanoid);
-        }
+      for (const X3DNode *humanoid : watch.binding) {
+        bindings_.erase(humanoid);
+        changed.insert(humanoid);
+      }
   }
   for (const X3DNode *humanoid : changed) ++versions_[humanoid];
   return changed;

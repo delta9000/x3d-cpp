@@ -322,8 +322,8 @@ std::optional<AvatarSurfaceHit> PickSystem::sweepGeometry(const AvatarSweep &swe
     return sweepAvatarBounds(sweep, bounds, world);
 
   const PickMesh &mesh = meshOf(geometry);
-  // Use the same bounds fallback as the old ray query for geometry that has
-  // no SDK surface representation. An empty trimmed surface has no contact.
+  // Geometry that has no SDK surface representation collides as its bounds.
+  // An empty trimmed surface has no contact.
   if (mesh.data().indices.empty() && type != "NurbsTrimmedSurface")
     return sweepAvatarBounds(sweep, bounds, world);
   return sweepAvatar(sweep, mesh, world);

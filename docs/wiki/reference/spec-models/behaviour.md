@@ -38,6 +38,10 @@ and leaves event frequency unspecified.
 `HAnimSkin` compares every corner of a deformed skin: positions, normals and
 tangents, for authored, indexed, binding-pose and generated normals.
 
+`HAnimAttachment` compares the world position and bounds of a shape in an
+HAnimSegment and of one in an HAnimSite inside it, under random humanoid and site
+transforms, while both transforms and both child lists change.
+
 ## Sound
 
 `AudioClipTimeline` generates a single-channel uncompressed PCM wave at
@@ -45,7 +49,11 @@ tangents, for authored, indexed, binding-pose and generated normals.
 inactive and rejection during playback, finite and looping cycles, explicit
 stop, and pause and resume transitions. `AudioGraphActivation` checks timed
 oscillator activation and routing to a processor and terminal destination.
-Both enable the offline audio backend in the runner.
+Both enable the offline audio backend in the runner. `AudioNodeTimeline` runs the
+twelve other time-dependent audio nodes with random start, stop, pause and
+resume times, set in the file and by events, and checks `isActive`, `isPaused`,
+`elapsedTime` and the stored times. `AudioCounts` checks each `channelCount` and
+the `bufferLength` and `bufferDuration` of an authored buffer.
 
 The signal models compare the 64 rendered frames of a tick with samples computed
 from the formulas of the W3C Web Audio API, to which the clause refers.
@@ -59,6 +67,9 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
 | `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
 | `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
+| `ProcessorMixSignal` | The mixing of two inputs under each `channelCountMode` and `channelInterpretation`, at all seven processors |
+| `DisabledNodeSignal` | The bypass of each disabled processor and ChannelSelector, and the silence of a disabled source |
+| `StoppedProcessorSignal` | A processor's `stopTime`, its `tailTime` and the silence after it |
 | `AnalyserSignal` | The four data arrays: window, transform, decibels, smoothing, mono mix, a new `fftSize`, a stopped node |
 | `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels |
 | `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move |
@@ -94,7 +105,7 @@ document boundary (§7.2.5.2–§7.2.5.4).
 
 ## Grouping and views
 
-`GroupingTree` builds a random tree of the ten grouping node types, with boxes
+`GroupingTree` builds a random tree of the eleven grouping node types, with boxes
 as leaves. Events add, remove and replace children, set the Transform fields,
 hide groups and choose children. It checks which boxes are drawn, their world
 matrices, and the bounding boxes shown for `bboxDisplay` (§10.2.1–§10.4.4,
@@ -181,9 +192,11 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; length changes in CoordinateDamper and TexCoordDamper2D |
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; more than 1024 overlapping events; length changes in CoordinateChaser and TexCoordChaser2D |
 | TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
-| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); `pickedGeometry` and `pickedTextureCoordinate`; sortOrder ANY; BOUNDS; `objectType`, `matchCriterion`, `enabled`; several segments; other targets and other pick sensors |
-| PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; `pickedGeometry`; BOUNDS; non-Box targets; non-uniform scale |
-| PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); `pickedGeometry` and `sortOrder`; BOUNDS; non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
+| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); the points, normals and texture coordinates for sortOrder ANY and BOUNDS; several segments; other targets |
+| PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; the points for non-Box targets; non-uniform scale |
+| PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
+| LinePickTargets, PointPickTargets, PrimitivePickTargets, VolumePickTargets | A target within 0.1% of a face or 8% of a sphere's radius of touching the picking geometry (open); which point of a target a PrimitivePickSensor measures to (every order the nearest point or the centre allows is accepted); `pickedGeometry` while disabled; rotated or scaled targets; targets other than Box, Sphere and Inline; a pick sensor or a PickableGroup inside a target |
+| SensorLabels | An event to `metadata` that repeats the node already held |
 | HAnimPose | `center` (finding `V41-HANIM-POSE-CENTER`) and `translation`; `loa`; two poses at once; FALSE to `commencePose`; a start time already past; what `isActive` sends for a zero transition (open) |
 | HAnimMotionChannels | `frameIncrement` other than 0 and 1; two joints with one name; channel or joint lists changed at run time |
 | LookatNavigation | The distance and roll the browser chooses; ANIMATE; scaled frames; GeoViewpoint; a click over a pointing sensor; the tick of the click (open) |
@@ -191,7 +204,10 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | TouchPrimitive | A face first met from behind; hits within 5% of the axis or on the texture seam; bearings nearly edge-on |
 | GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
 | PrototypeTree | Several outputs with an IS to one interface output; IMPORT in a body |
-| Sound signals | HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
+| AudioNodeTimeline | A stop while paused; activation while the pause condition holds; a transition and an input in one tick; a `stopTime` sent after the node stopped; what `enabled` does to the clock; AudioClip (in `AudioClipTimeline`) |
+| SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `normalizeVelocity`; `key` and `keyValue` changed at run time |
+| HAnimAttachment | The `joints`, `segments`, `sites` and `viewpoints` lists, which name nodes without placing them; joint limits, which are hints |
+| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); `priority`; ListenerPointSource `gain`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |

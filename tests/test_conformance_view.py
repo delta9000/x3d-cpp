@@ -384,6 +384,24 @@ def test_real_repo_node_reference():
     assert "`hasSound`" in errata
 
 
+def test_status_page_separates_gaps_readings_and_deviations():
+    model = cv.build_model(REPO)
+    page = cv.render_status(model, cv.clause_evidence(REPO))
+    known, rest = page.split("## Open questions in the standard")
+    questions, rest = rest.split("## Deliberate departures")
+    departures = rest.split("## Tests by component")[0]
+    sections = {"known": known, "questions": questions, "departures": departures}
+    for f in model["findings"]:
+        where = [name for name, text in sections.items() if f"`{f['id']}`" in text]
+        is_open = f["status"] in cv.OPEN_STATUSES
+        expected = {"known"} if is_open and cv.is_gap(f) else set()
+        expected |= {"questions"} if is_open and not cv.is_gap(f) else set()
+        expected |= {"departures"} if f.get("kind") == "deviation" else set()
+        assert set(where) == expected, f["id"]
+    assert '| Normative sentences ("shall") in a clause that a test cites |' in page
+    assert "| Normative sentences" not in cv.render_status(model, [])
+
+
 def test_support_covers_every_node():
     assert cv.classify_support("n/a", []) == "no-known-gaps"
     assert cv.classify_support("n/a", [{"status": "deferred"}]) == "gaps"

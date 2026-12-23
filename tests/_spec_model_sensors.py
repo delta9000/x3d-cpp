@@ -10,6 +10,7 @@ from tests.spec_models import (
     envsensors,
     keys,
     picking,
+    picking_targets,
     pointing_touch,
 )
 from tests.spec_models import framework as fw
@@ -208,6 +209,41 @@ def test_pick_object_type_and_geometry_38() -> None:
     vol.sensor_obj, vol.pg_obj, vol.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
     assert vol.hits([(0.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is True
     assert vol.hits([(3.0, 0.0, 0.0), (10.0, 0.0, 0.0)], True) is False
+
+
+def test_pick_targets_are_ordered_and_filtered_38_3_2() -> None:
+    m = instance(picking_targets.LinePickTargets)
+    m.placing, m.scale = ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 1.0, 1.0)), 1.0
+    m.probes = [((-5.0, 0.9, 0.0), (5.0, 0.9, 0.0))] * 2
+    m.half = {t: (1.0, 1.0, 1.0) for t in picking_targets.TARGETS}
+    m.pos = {"1": (3.0, 0.0, 0.0), "2": (0.0, 0.0, 0.0), "3": (-3.0, 0.5, 0.0), "4": (0.0, 9.0, 0.0)}
+    m.round = {"1": False, "2": False, "3": True, "4": False}
+    m.enabled, m.pickable, m.inline, m.members = True, True, False, ["3"]
+    m.wanted, m.label, m.criterion = ("ALL",), ("ALL",), "MATCH_ANY"
+    m.sort, m.bounds = "ALL_SORTED", False
+    sends = [fw.act(1, "send {name}_PG.removeChildren {name}_T3"),
+             fw.Send(3, "S.objectType", "MFString", ("NONE",))]
+    p = m.predict(sends)
+
+    def picked(tick):
+        want, rule = p.stored[tick]["S.pickedGeometry"]
+        return want.values, rule
+
+    # Nearest the segment's first vertex first; a tick reports what the tick before it set up.
+    assert picked(1)[0] == (["N0_G3", "N0_G2", "N0_G1"],)
+    assert picked(2) == ((["N0_G2", "N0_G1"],), "members")
+    assert picked(4) == (([],), "labels")
+    assert p.stored[4]["S.isActive"][0].values == (False,)
+    m.round["2"] = True
+    # A line 0.95 from the centre of a ball of radius 1 is too near its edge to decide.
+    assert m.reach(m.probes[0], (0.0, -0.05, 0.0), (1.0, 1.0, 1.0), True) is None
+    m.sort = "CLOSEST"
+    m.pos["2"] = (0.0, -0.5, 0.0)       # the ball is missed, 1.4 from its centre
+    assert m.predict([]).stored[0]["S.pickedGeometry"][0].values == (["N0_G3"],)
+    m.members, m.pos["1"] = [], (0.0, 9.0, 0.0)
+    assert m.predict([]).stored[0]["S.pickedGeometry"] == (fw.exact([]), "none")
+    m.bounds, m.pos["2"] = True, (0.0, 0.0, 0.0)
+    assert m.predict([]).stored[0]["S.pickedGeometry"][0].values == (["N0_G2"],)
 
 
 def test_hits_on_round_primitives_have_their_surface_values_20_4_4() -> None:

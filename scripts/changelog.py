@@ -40,7 +40,8 @@ def fold(changelog, entries):
             heading = re.search(rf"^### {name}\n\n?", changelog[start:end], re.M)
             if heading:
                 at = start + heading.end()
-                changelog = f"{changelog[:at]}{body}\n{changelog[at:]}"
+                gap = "\n" if changelog[at:].startswith("#") else ""
+                changelog = f"{changelog[:at]}{body}\n{gap}{changelog[at:]}"
             else:
                 changelog = f"{changelog[:end].rstrip()}\n\n### {name}\n\n{body}\n\n{changelog[end:]}"
     return changelog.rstrip("\n") + "\n"

@@ -907,10 +907,8 @@ void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &p
 
   // Cache the entry matrix (the world frame above this node) for O(subtree)
   // incremental re-walks. Keyed by node; the last-writer wins for a USE'd
-  // interior node (a documented narrowing — incremental re-walk of a USE'd
-  // grouping node resolves to its most-recently-walked placement; per-path
-  // entry-matrix keying is the BACKLOG follow-up if a USE'd group ever animates
-  // its children topology under two frames).
+  // interior node, so an incremental re-walk of a USE'd grouping node resolves
+  // to its most-recently-walked placement.
   entryMatrix_[n] = worldM;
 
   // RenderItem emission is anchored strictly on hasField("geometry") at a Shape

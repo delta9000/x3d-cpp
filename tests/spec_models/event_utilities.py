@@ -127,10 +127,11 @@ class BooleanToggle(Model):
 
 class BooleanTrigger(Model):
     node = "BooleanTrigger"
-    outputs = {"triggerTrue": "SFBool"}
-    covers = ("set_triggerTime", "triggerTrue")
+    outputs = {"triggerTrue": "SFBool", "triggerFalse": "SFBool"}
+    covers = ("set_triggerTime", "triggerTrue", "triggerFalse")
     rules = {
         "trigger": Rule("30.4.4", "Every set_triggerTime sends triggerTrue, always TRUE."),
+        "trigger-false": Rule("30.4.4", "In X3D 4.1 it sends triggerFalse too, always FALSE."),
     }
 
     def configure(self, rng: random.Random) -> None:
@@ -146,6 +147,7 @@ class BooleanTrigger(Model):
         p = Prediction()
         for s in sends:
             p.emit(s.tick, "triggerTrue", exact(True), "trigger")
+            p.emit(s.tick, "triggerFalse", exact(False), "trigger-false")
         return p
 
 
