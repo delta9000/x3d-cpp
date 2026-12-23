@@ -4,13 +4,23 @@
 // update, size) for the consumer to render, and GeneratedCubeMapSystem resets
 // update NEXT_FRAME_ONLY to none at the start of the frame after the one that
 // drew it, emitting update_changed. Live update edits reach the render feed.
+#include "EnvironmentLight.hpp"
+#include "LightSystem.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 
 #include "doctest/doctest.h"
+#include "x3d/nodes/Appearance.hpp"
+#include "x3d/nodes/GeneratedCubeMapTexture.hpp"
 
+#include <algorithm>
 #include <any>
+#include <functional>
+#include <random>
+#include <set>
 #include <string>
+#include <unordered_set>
+#include <vector>
 
 using namespace x3d::runtime;
 using extract::TextureRef;
@@ -131,6 +141,268 @@ TEST_CASE("generatedCubeMaps: an EnvironmentLight draws its cube from its origin
   CHECK(cubes[0].worldOrigin.x == doctest::Approx(1.0f));
   CHECK(cubes[0].worldOrigin.y == doctest::Approx(2.0f));
   CHECK(cubes[0].users.size() == 1);
+}
+
+namespace {
+
+// The definition of generatedCubeMaps(): every active EnvironmentLight in walk
+// order, then every live placement by id, read without any index.
+std::vector<extract::GeneratedCubeMapDesc> scannedCubes(RuntimeSession &s,
+                                                        const std::set<extract::RenderItemId> &live) {
+  std::vector<extract::GeneratedCubeMapDesc> out;
+  const auto entry = [&](const TextureRef &r, SFVec3f origin) -> auto & {
+    for (auto &d : out)
+      if (d.node == r.generatedCube.node) return d;
+    const auto &g = r.generatedCube;
+    return out.emplace_back(extract::GeneratedCubeMapDesc{g.node, g.update, g.size, g.update != "NONE", origin, {}});
+  };
+  extract::LightSystem lights;
+  const auto levels = s.context().forcedLodLevels();
+  lights.forcedLodLevels = &levels;
+  x3d::WalkBudget budget(x3d::kMaxGraphWalkVisits);
+  for (const auto &light : lights.collectEnvironmentLights(
+           s.scene(), s.context().geoProjection(), budget, s.context().cameraWorldPosition(),
+           s.context().cameraWorldUp()))
+    for (const auto *r : {&light.diffuseTexture, &light.specularTexture})
+      if (r->generatedCube.node) entry(*r, light.worldOrigin);
+  for (auto id : live) {
+    const auto &item = s.extractor().item(id);
+    const std::function<void(const std::vector<TextureRef> &)> scan = [&](const auto &refs) {
+      for (const TextureRef &r : refs) {
+        if (r.generatedCube.node) {
+          auto &users = entry(r, item.worldTransform.transformPoint({0, 0, 0})).users;
+          if (users.empty() || users.back() != id) users.push_back(id);
+        }
+        scan(r.multiStages);
+      }
+    };
+    scan(item.material.textures);
+    if (item.material.backMaterial) scan(item.material.backMaterial->textures);
+    if (item.shaderProgram)
+      for (const auto &field : item.shaderProgram->fields) scan(field.textures);
+  }
+  return out;
+}
+
+constexpr const char *kCubeScene = R"(
+<Viewpoint DEF='V' position='0 0 10'/>
+<Transform DEF='T0'><Shape><Appearance DEF='A0'><Material DEF='M0'/>
+  <GeneratedCubeMapTexture DEF='C0' update='ALWAYS'/></Appearance><Box/></Shape></Transform>
+<Transform DEF='T1' translation='1 0 0'>
+  <Shape><Appearance DEF='A1'><Material DEF='M1'/><MultiTexture><PixelTexture image='1 1 1 0xFF'/>
+    <GeneratedCubeMapTexture DEF='C1' size='32'/></MultiTexture></Appearance><Box/></Shape>
+  <Shape><Appearance><Material/><Material containerField='backMaterial'>
+    <GeneratedCubeMapTexture DEF='C2' containerField='emissiveTexture'/></Material></Appearance><Box/></Shape>
+</Transform>
+<Transform DEF='T2'><Shape><Appearance DEF='A2'><Material DEF='M2'/>
+  <ComposedShader language='GLSL'>
+    <field name='env' type='SFNode' accessType='inputOutput'><GeneratedCubeMapTexture DEF='C3'/></field>
+    <field name='stages' type='SFNode' accessType='inputOutput'><MultiTexture><PixelTexture image='1 1 1 0xFF'/>
+      <GeneratedCubeMapTexture DEF='C5'/></MultiTexture></field>
+    <ShaderPart type='VERTEX'><![CDATA[void main(){}]]></ShaderPart>
+    <ShaderPart type='FRAGMENT'><![CDATA[void main(){}]]></ShaderPart>
+  </ComposedShader></Appearance><Sphere/></Shape></Transform>
+<Switch DEF='S0' whichChoice='0'>
+  <Group><Shape><Appearance USE='A0'/><Cone/></Shape>
+    <EnvironmentLight DEF='E0' global='false'>
+      <GeneratedCubeMapTexture DEF='C4' containerField='diffuseTexture'/></EnvironmentLight></Group>
+  <Transform translation='0 7 0'><Shape><Appearance><GeneratedCubeMapTexture USE='C1'/></Appearance><Box/></Shape></Transform>
+</Switch>
+<LOD DEF='L0' range='15'>
+  <Group><Shape><Appearance USE='A1'/><Box/></Shape><EnvironmentLight>
+    <GeneratedCubeMapTexture USE='C1' containerField='specularTexture'/></EnvironmentLight></Group>
+  <Shape><Box/></Shape>
+</LOD>
+<Transform DEF='T3' translation='0 3 0'><EnvironmentLight DEF='E1' on='false' origin='1 0 0'>
+  <GeneratedCubeMapTexture USE='C0' containerField='specularTexture'/></EnvironmentLight></Transform>
+<Transform DEF='T4' translation='0 -3 0'><Transform USE='T3'/></Transform>
+<Inline DEF='I0' url='"cube.x3d"' load='false'/>
+)";
+
+// Random edits on the scene in `body`, each checked against scannedCubes().
+struct CubeWorld {
+  std::unique_ptr<RuntimeSession> s;
+  std::set<extract::RenderItemId> live;
+  std::vector<std::shared_ptr<X3DNode>> added;
+  std::mt19937 random;
+  double now = 0;
+  std::size_t withUsers = 0, lightFirst = 0, incremental = 0;
+
+  CubeWorld(unsigned seed, const std::string &body) : random(seed) {
+    const auto scene = [](const std::string &text) {
+      return x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" + text + "</Scene></X3D>");
+    };
+    SessionOptions options;
+    options.inlineResolver = [scene](const auto &, const std::string &) {
+      return std::make_shared<Scene>(std::move(scene(R"(<Shape><Appearance>
+        <GeneratedCubeMapTexture update='ALWAYS'/></Appearance><Box/></Shape><EnvironmentLight>
+        <GeneratedCubeMapTexture containerField='diffuseTexture'/></EnvironmentLight>)").scene));
+    };
+    s = RuntimeSession::create(scene(body), std::move(options));
+    s->tick(now);
+    reset();
+  }
+  std::size_t below(std::size_t n) { return random() % n; }
+  std::string name(const char *prefix, std::size_t count) { return prefix + std::to_string(below(count)); }
+  X3DNode *node(const std::string &def) { return s->scene().resolve(def).get(); }
+  void post(const std::string &def, const char *field, std::any value) {
+    if (auto *n = node(def)) s->context().postEvent(n, field, std::move(value));
+  }
+  void reset() {
+    const auto all = s->fullSnapshot().added;
+    live = {all.begin(), all.end()};
+  }
+
+  void edit() {
+    static constexpr Update updates[] = {Update::NONE, Update::NEXT_FRAME_ONLY, Update::ALWAYS};
+    const auto update = updates[below(3)];
+    const SFVec3f place{float(below(9)) - 4, float(below(5)), 0};
+    switch (below(15)) {
+    case 0: post(name("C", 6), "update", update); break;
+    case 1: { // a field write outside the event cascade
+      if (auto *n = node(name("C", 6))) (void)s->context().writeField(n, "update", std::any(update));
+      break;
+    }
+    case 2: { // a setter call the context never sees, then a material edit
+      if (auto n = std::dynamic_pointer_cast<x3d::nodes::GeneratedCubeMapTexture>(s->scene().resolve(name("C", 6))))
+        n->setUpdate(update);
+      post(name("M", 3), "transparency", float(below(4)) / 4);
+      break;
+    }
+    case 3: post(name("M", 3), "transparency", float(below(4)) / 4); break;
+    case 4:
+    case 5: post(name("T", 5), "translation", place); break;
+    case 6: post("S0", "whichChoice", int(below(3)) - 1); break;
+    case 7: post("V", "position", SFVec3f{0, 0, below(2) ? 10.0f : 30.0f}); break;
+    case 8: post(name("E", 2), "on", bool(below(2))); break;
+    case 9: post(name("E", 2), below(2) ? "origin" : "rotation", std::any(place)); break;
+    case 10: post(name("E", 2), "global", bool(below(2))); break;
+    case 11: { // a shared cube, a new one, another texture or none
+      std::shared_ptr<X3DNode> texture = s->scene().resolve(name("C", 6));
+      if (const auto kind = below(5); kind == 0) texture = nullptr;
+      else if (kind == 1) texture = s->createNodes("<GeneratedCubeMapTexture update='ALWAYS'/>")[0];
+      else if (kind == 2) texture = s->createNodes("<PixelTexture image='1 1 1 0xFF'/>")[0];
+      post(name("A", 3), "texture", texture);
+      break;
+    }
+    case 12: { // a new user, light or plain shape
+      static const char *const kinds[] = {
+          "<Transform translation='2 2 2'><Shape><Appearance><GeneratedCubeMapTexture update='ALWAYS'/>"
+          "</Appearance><Box/></Shape></Transform>",
+          "<EnvironmentLight origin='0 4 0'><GeneratedCubeMapTexture containerField='diffuseTexture'/></EnvironmentLight>",
+          "<EnvironmentLight/>", "<Shape><Box/></Shape>"};
+      const auto made = s->createNodes(kinds[below(std::size(kinds))])[0];
+      added.push_back(made);
+      post(name("T", 5), "addChildren", x3d::core::MFNode{made});
+      break;
+    }
+    case 13: {
+      if (added.empty()) break;
+      const auto at = added.begin() + below(added.size());
+      for (int i = 0; i < 5; ++i) post("T" + std::to_string(i), "removeChildren", x3d::core::MFNode{*at});
+      added.erase(at);
+      break;
+    }
+    default: post("I0", "load", bool(below(2)));
+    }
+  }
+
+  void check() {
+    const auto expected = scannedCubes(*s, live);
+    const auto got = s->extractor().generatedCubeMaps();
+    REQUIRE(got.size() == expected.size());
+    for (std::size_t i = 0; i < got.size(); ++i) {
+      CHECK(got[i].node == expected[i].node);
+      CHECK(got[i].update == expected[i].update);
+      CHECK(got[i].size == expected[i].size);
+      CHECK(got[i].render == expected[i].render);
+      CHECK((got[i].worldOrigin == expected[i].worldOrigin));
+      CHECK(got[i].users == expected[i].users);
+      withUsers += !got[i].users.empty();
+      lightFirst += i == 0 && got[i].users.empty();
+    }
+  }
+
+  void step() {
+    for (std::size_t i = 0, n = 1 + below(3); i < n; ++i) edit();
+    s->tick(now += 0.1);
+    if (below(5) == 0) check(); // the previous delta's items, the new scene's lights
+    if (below(8) == 0) s->tick(now += 0.1); // a tick no delta reads
+    if (below(10) == 0) {
+      reset();
+    } else {
+      const auto delta = s->delta();
+      for (auto id : delta.removed) live.erase(id);
+      live.insert(delta.added.begin(), delta.added.end());
+      incremental += !delta.replacement;
+    }
+    check();
+  }
+};
+
+} // namespace
+
+TEST_CASE("generatedCubeMaps equals a scan of every live placement after random edits") {
+  std::size_t withUsers = 0, lightFirst = 0, incremental = 0;
+  for (const std::string &body : {std::string(kCubeScene),
+                                  kCubeScene + std::string(R"(<Shape><Appearance><RenderedTexture><EnvironmentLight>
+                                    <GeneratedCubeMapTexture USE='C2' containerField='diffuseTexture'/></EnvironmentLight>
+                                    <Shape><Appearance USE='A0'/><Box/></Shape></RenderedTexture></Appearance><Box/></Shape>)"),
+                                  std::string("<Viewpoint DEF='V'/><Transform DEF='T0'><EnvironmentLight DEF='E0'/>"
+                                              "<Shape><Appearance DEF='A0'><Material DEF='M0'/></Appearance><Box/></Shape>"
+                                              "</Transform><Group><Transform DEF='T1'/></Group><Inline DEF='I0' url='\"cube.x3d\"' load='false'/>")})
+    for (unsigned seed = 1; seed <= 12; ++seed) {
+      CAPTURE(seed);
+      CubeWorld world(seed, body);
+      for (int step = 0; step < 60; ++step) {
+        CAPTURE(step);
+        world.step();
+      }
+      withUsers += world.withUsers;
+      lightFirst += world.lightFirst;
+      incremental += world.incremental;
+    }
+  CHECK(withUsers > 500);
+  CHECK(lightFirst > 100);
+  CHECK(incremental > 500);
+  MESSAGE(withUsers << " cubes with users, " << lightFirst << " lights first, " << incremental << " incremental deltas");
+}
+
+TEST_CASE("generatedCubeMaps follows a material that gains or loses its cube in a material update") {
+  CubeWorld world(1, "<Shape><Appearance DEF='A0'><Material DEF='M0'/></Appearance><Box/></Shape>");
+  auto &appearance = dynamic_cast<x3d::nodes::Appearance &>(*world.node("A0"));
+  const auto refresh = [&](std::shared_ptr<x3d::nodes::X3DAppearanceChildNode> texture, float transparency) {
+    // The context does not see the setter: the next material edit reads it.
+    appearance.setTexture(std::dynamic_pointer_cast<x3d::nodes::X3DTextureNode>(texture));
+    world.post("M0", "transparency", transparency);
+    world.s->tick(world.now += 0.1);
+    const auto delta = world.s->delta();
+    CHECK_FALSE(delta.replacement);
+    CHECK(delta.updatedMaterial.size() == 1);
+    world.check();
+    return world.s->extractor().generatedCubeMaps().size();
+  };
+  CHECK(refresh(nullptr, 0.1f) == 0);
+  CHECK(refresh(std::make_shared<x3d::nodes::GeneratedCubeMapTexture>(), 0.2f) == 1);
+  CHECK(refresh(nullptr, 0.3f) == 0);
+}
+
+TEST_CASE("the EnvironmentLight walk visits only the paths it is given") {
+  std::string body = "<Group DEF='G'><Transform DEF='T'><EnvironmentLight DEF='E'/></Transform>";
+  for (int i = 0; i < 500; ++i) body += "<Group><Shape><Box/></Shape></Group>";
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.1'><Scene>" + body + "</Group></Scene></X3D>"));
+  const auto visits = [&](const std::unordered_set<const X3DNode *> *paths) {
+    extract::LightSystem lights;
+    lights.environmentPaths = paths;
+    x3d::WalkBudget budget(x3d::kMaxGraphWalkVisits);
+    CHECK(lights.collectEnvironmentLights(s->scene(), s->context().geoProjection(), budget, {}).size() == 1);
+    return x3d::kMaxGraphWalkVisits - budget.remaining;
+  };
+  const std::unordered_set<const X3DNode *> paths{s->scene().resolve("G").get(), s->scene().resolve("T").get(),
+                                                 s->scene().resolve("E").get()};
+  CHECK(visits(nullptr) > 1000);
+  CHECK(visits(&paths) == 3);
 }
 
 TEST_CASE("Cube-map refs carry the 3D texture transform (REQ-CUBE)") {

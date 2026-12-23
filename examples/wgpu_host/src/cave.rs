@@ -533,8 +533,8 @@ pub fn apply_delta(
                 }
             }
         }
-        // The cube query walks every material. Skip it on ordinary motion
-        // unless the scene already has capture nodes (even when dormant).
+        // Skip the capture queries on ordinary motion unless the scene
+        // already has capture nodes (even when dormant).
         let had_captures = scene.has_captures;
         let targets_before = cache::capture_targets(scene);
         if had_captures || !discard.is_empty() || d.updated_material.count != 0 {

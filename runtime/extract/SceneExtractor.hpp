@@ -336,7 +336,8 @@ public:
   // EnvironmentLight, as of the last fullSnapshot()/delta(), with where to draw
   // it from, which placements to leave out and whether to draw it this frame
   // (GeneratedCubeMapDesc). Ordered by first use: EnvironmentLights, then
-  // placements by RenderItemId.
+  // placements by RenderItemId. Reads the sampling placements and the paths to
+  // EnvironmentLights only, so it is cheap to call every frame.
   std::vector<GeneratedCubeMapDesc> generatedCubeMaps();
 
   // fontLibraries — every FontLibrary in the scene whose `load` is TRUE, as of

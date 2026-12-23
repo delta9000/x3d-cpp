@@ -889,6 +889,7 @@ void SceneExtractor::Impl::refreshMaterial(RenderItemId id, RenderDelta &delta,
   // Authored UV transforms update the mesh; generated UV transforms update
   // the material descriptor. Both dependency channels are registered below.
   prepareMaterialTextures(rec.material, geom, appearance.get());
+  indexCubeUser(id);
   if (geom && !rec.geometry_ext.is_packed() && appearance &&
       geombounds::getNode(*appearance, "textureTransform")) {
     auto raw = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));

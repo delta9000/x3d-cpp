@@ -79,9 +79,10 @@ public:
   std::function<std::pair<SFVec3f, SFVec3f>(const PathKey &)> placementView;
   const ForcedLodLevels *forcedLodLevels = nullptr;
   // Every node on a path to a DirectionalLight, PointLight or SpotLight, when
-  // the caller knows them: collect() visits no other node. The projector and
-  // EnvironmentLight walks look for other nodes and ignore it.
+  // the caller knows them: collect() visits no other node.
   const std::unordered_set<const X3DNode *> *lightPaths = nullptr;
+  // The same for EnvironmentLights and collectEnvironmentLights().
+  const std::unordered_set<const X3DNode *> *environmentPaths = nullptr;
   // False when the caller knows that the scene has no RenderedTexture.
   bool renderedTextures = true;
 
@@ -204,6 +205,7 @@ private:
       // A child listed twice under this node has one path: walk it once.
       std::unordered_set<const X3DNode *> walkedChildren;
       forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+        if (only && !only->contains(c.get())) return;
         // A light in a proxy still lights the scene.
         const SceneEdge edge = sceneEdge(*n, f);
         if (edge != SceneEdge::Placed && edge != SceneEdge::Proxy) return;

@@ -256,7 +256,8 @@ std::vector<LightDesc> LightSystem::collect(const Scene &scene,
   };
   std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
   for (const auto &root : scene.rootNodes) {
-    if (!root || !walkedRoots.insert(root.get()).second) continue;
+    if (!root || (lightPaths && !lightPaths->contains(root.get()))) continue;
+    if (!walkedRoots.insert(root.get()).second) continue;
     // A root light has no enclosing grouping node => scopeRoot null.
     std::vector<const X3DNode *> path;
     walk(scene, root.get(), Mat4::identity(), /*scopeRoot=*/nullptr, leaf, budget,
@@ -317,12 +318,14 @@ std::vector<EnvironmentLightDesc> LightSystem::collectEnvironmentLights(
   };
   std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
   for (const auto &root : scene.rootNodes)
-    if (root && walkedRoots.insert(root.get()).second) {
+    if (root && (!environmentPaths || environmentPaths->contains(root.get())) &&
+        walkedRoots.insert(root.get()).second) {
       PathKey path;
       walk(scene, root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
-           0, nullptr, &path, upWorld);
+           0, nullptr, &path, upWorld, environmentPaths);
     }
-  walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr);
+  walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr,
+                     environmentPaths);
   return out;
 }
 

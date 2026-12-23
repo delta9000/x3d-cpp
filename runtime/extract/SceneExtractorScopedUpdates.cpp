@@ -2,12 +2,14 @@
 #include "LocalFogSystem.hpp"
 #include "NodeKind.hpp"
 #include "X3DSceneBridge.hpp"
+#include "x3d/nodes/EnvironmentLight.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
 #include <set>
 #include <span>
@@ -543,6 +545,7 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
   localFogs = localFogs || (kind & kKindLocalFog);
   renderedTextures = renderedTextures || (kind & kKindRenderedTexture);
   fontLibraries = fontLibraries || (kind & kKindFontLibrary);
+  generatedCubes = generatedCubes || (kind & kKindGeneratedCubeMap);
   if (kind & kKindNurbsSet) nurbsSets.push_back(n);
   const auto type = n->nodeTypeName();
   if (!scopedSelectionBlocked) {
@@ -553,7 +556,7 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
         type == "TransmitterPdu";
   }
   structuralScope = structuralScope ||
-      (kind & (kKindLayerSet | kKindGeoLOD | kKindText | kKindGeneratedCubeMap)) ||
+      (kind & (kKindLayerSet | kKindGeoLOD | kKindText)) || generatedCubes ||
       type == "Fog";
 }
 
@@ -606,38 +609,46 @@ void SceneExtractor::Impl::moveCensusLights(
 }
 
 void SceneExtractor::Impl::refreshCensus(bool force) {
-  const auto revision = ctx_.sceneTopologyRevision();
-  if (!force && census_.valid && census_.revision == revision) return;
+  if (!force && censusCurrent()) return;
   census_ = {};
-  std::vector<const X3DNode *> lights, fogs;
+  std::vector<const X3DNode *> nodes, lights, fogs, environments;
+  nodes.reserve(ctx_.sceneNodes().size());
   x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
     census_.include(n);
+    nodes.push_back(n);
     if (hasNodeKind(n, kKindLight)) lights.push_back(n);
     if (hasNodeKind(n, kKindLocalFog)) fogs.push_back(n);
   });
-  if (!lights.empty() || !fogs.empty()) {
+  if (census_.generatedCubes)
+    std::ranges::copy_if(nodes, std::back_inserter(environments), [](const X3DNode *n) {
+      return typeid(*n) == typeid(nodes::EnvironmentLight);
+    });
+  if (!lights.empty() || !fogs.empty() || !environments.empty()) {
     // Follow reverse containment from lights and fogs through every parent,
     // including from an Inline's loaded scene to the Inline.
     // A visited set handles shared choices and cycles without expanding paths.
-    ParentsOf parents;
-    x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
+    std::vector<std::pair<const X3DNode *, const X3DNode *>> edges; // child, parent
+    edges.reserve(nodes.size());
+    for (const X3DNode *n : nodes)
       forEachSceneChild(scene_.expandedInlineScenes, *n, [&](const FieldInfo &, const SFNode &child) {
-        parents[child.get()].push_back(n);
+        edges.emplace_back(child.get(), n);
       });
-    });
+    std::ranges::sort(edges, std::less<>{});
     const auto climb = [&](std::vector<const X3DNode *> &pending, Census::Subtrees &paths) {
       for (std::size_t i = 0; i < pending.size(); ++i) {
         const X3DNode *node = pending[i];
         if (!paths.insert(node)) continue;
-        if (const auto it = parents.find(node); it != parents.end())
-          pending.insert(pending.end(), it->second.begin(), it->second.end());
+        for (auto it = std::ranges::lower_bound(edges, node, std::less<>{}, &decltype(edges)::value_type::first);
+             it != edges.end() && it->first == node; ++it)
+          pending.push_back(it->second);
       }
     };
     climb(lights, census_.lightPaths);
     climb(fogs, census_.fogPaths);
+    climb(environments, census_.environmentPaths);
   }
   census_.valid = true;
-  census_.revision = revision;
+  census_.revision = ctx_.sceneTopologyRevision();
 }
 
 void SceneExtractor::Impl::retireReverseIndices(RenderItemId id) {

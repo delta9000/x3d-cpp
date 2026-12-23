@@ -27,6 +27,7 @@
 #include <deque>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 
 namespace x3d::nodes { class Transform; }
@@ -48,6 +49,9 @@ struct SceneExtractor::Impl {
   std::vector<EnvironmentLightDesc> environmentLights();
   std::vector<RenderedTextureDesc> renderedTextures() const;
   std::vector<GeneratedCubeMapDesc> generatedCubeMaps();
+  // Record whether an item whose material or shader was just read samples a
+  // generated cube map.
+  void indexCubeUser(RenderItemId id);
   CameraDesc renderedCamera(const X3DNode *texture) const;
   std::vector<BoundingBoxDisplayDesc> boundingBoxDisplays() const;
 
@@ -169,6 +173,9 @@ struct SceneExtractor::Impl {
   std::vector<LightDesc> collectTrackedLights(std::size_t &visits);
   // Retake census_ when forced or when the scene topology revision moved.
   void refreshCensus(bool force);
+  bool censusCurrent() const {
+    return census_.valid && census_.revision == ctx_.sceneTopologyRevision();
+  }
   // Follow the lights of a verified structural edit. `arrived` holds the new
   // lights and `parents` every node above each new node.
   using ParentsOf = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
@@ -475,6 +482,7 @@ struct SceneExtractor::Impl {
     std::uint64_t revision = 0;
     std::size_t geometries = 0;
     bool lights = false, localFogs = false, renderedTextures = false, fontLibraries = false;
+    bool generatedCubes = false;
     // Some node keeps per-path state a subtree re-walk cannot rebuild alone
     // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
@@ -489,6 +497,10 @@ struct SceneExtractor::Impl {
       bool insert(const X3DNode *node);
     };
     Subtrees lightPaths, fogPaths;
+    // The same for EnvironmentLights, filled only when the scene has a
+    // GeneratedCubeMapTexture. Such a scene takes no scoped structural edit,
+    // so nothing has to move these paths between censuses.
+    Subtrees environmentPaths;
     std::vector<const X3DNode *> nurbsSets; // forEachNode order
   };
   Census census_;
@@ -545,6 +557,9 @@ struct SceneExtractor::Impl {
   std::vector<RenderItemId> freeIds_; // detached Inline paths only
   bool setItemMesh(RenderItemId id, const X3DNode *geom, MeshRef mesh);
   std::unordered_set<RenderItemId> liveIds_;
+  // Items whose material or shader samples a generated cube map, in id order.
+  // An item that leaves the selection stays, so readers check liveIds_.
+  std::set<RenderItemId> cubeUsers_;
   using PathIndex = std::unordered_multimap<std::size_t, RenderItemId>;
   // Hash buckets only. A candidate's full path lives in items_[id] and
   // must compare equal, including for different USEs of the same node.
