@@ -2,10 +2,12 @@
 
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimMotion.hpp"
+#include "x3d/nodes/SpotLight.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
 
 #include <algorithm>
 #include <charconv>
+#include <numbers>
 #include <string_view>
 
 namespace x3d::runtime {
@@ -120,12 +122,18 @@ std::vector<VersionUse> versionUsesAbove(const Scene &scene,
 void applyVersionDefaults(X3DDocument &doc) {
   const auto declared = parseX3DVersion(doc.version);
   if (!declared || !(*declared < X3DVersion{4, 1})) return;
+  const bool beforeX3D4 = *declared < X3DVersion{4, 0};
+  const float beamWidth4 = nodes::SpotLight{}.getBeamWidth();
   std::unordered_set<const nodes::X3DNode *> seen;
   auto visit = [&](auto &&self, const std::shared_ptr<nodes::X3DNode> &n,
                    const AuthoredScalarFields &authored) -> void {
     if (!n || !seen.insert(n.get()).second) return;
     if (auto *p = dynamic_cast<nodes::TextureProjector *>(n.get()))
       if (!authored.contains(n, "upVector")) p->setUpVector(core::SFVec3f{0, 0, 1});
+    if (auto *light = beforeX3D4 ? dynamic_cast<nodes::SpotLight *>(n.get()) : nullptr)
+      // The VRML97 reader has already set that encoding's own default.
+      if (!authored.contains(n, "beamWidth") && light->getBeamWidth() == beamWidth4)
+        light->setBeamWidth(std::numbers::pi_v<float> / 4);
     forEachChildNode(*n, [&](const core::FieldInfo &,
                              const std::shared_ptr<nodes::X3DNode> &c) {
       self(self, c, authored);

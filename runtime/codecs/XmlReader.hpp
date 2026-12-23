@@ -498,7 +498,9 @@ private:
           // Node-typed default: the child element(s), USE references included.
           MFNode nodes;
           for (const auto &nc : c->children)
-            if (auto n = readNode(*nc, scene, currentProtoBody))
+            if (auto n = nc->name == "ProtoInstance" && !nc->attr("USE")
+                             ? readInstanceTemplate(*nc, scene)
+                             : readNode(*nc, scene, currentProtoBody))
               nodes.push_back(std::move(n));
           if (d.type == X3DFieldType::MFNode)
             d.initialValue = std::move(nodes);

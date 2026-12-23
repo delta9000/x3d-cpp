@@ -1,0 +1,25 @@
+title: Array elements a Script never assigned have the default of their type
+component: Scripting
+spec: ["§29.2.8 Script languages", "§5.3 Field type reference"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Grow.go, value: true}
+expect:
+  - field: Grow.points
+    at: 0.1
+    equals: [[0, 0, 0], [1, 2, 3], [0, 0, 0]]
+    why: "§29.2.8 (ISO/IEC 19777-1 §7.6.22): assigning length grows the array, and all elements not explicitly initialized are set to SFVec3f(0, 0, 0)"
+  - field: Grow.turns
+    at: 0.1
+    equals: [[0, 0, 1, 0], [1, 0, 0, 2]]
+    why: "§29.2.8 (ISO/IEC 19777-1 §7.6.18): assigning past the end grows the array, and all elements not explicitly initialized are set to SFRotation(0, 0, 1, 0)"
+  - field: Grow.words
+    at: 0.1
+    equals: ["a", ""]
+    why: "§29.2.8 (ISO/IEC 19777-1 clause 7.6): all elements not explicitly initialized are set to the empty string"
+  - field: Grow.counts
+    at: 0.1
+    equals: [7, 0, 0, 9]
+    why: "§29.2.8 (ISO/IEC 19777-1 §7.6.16): all elements not explicitly initialized are set to 0"

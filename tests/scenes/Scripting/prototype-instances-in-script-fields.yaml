@@ -1,0 +1,24 @@
+title: A Script field that holds a prototype instance gives the Script that instance
+component: Scripting
+spec: ["§29.4.1 Script", "§4.4.4.3 PROTO definition semantics", "§4.4.3 DEF/USE semantics"]
+covers: [Script, Sound]
+requires: [script]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Reader.read, value: true}
+  - {at: 0.1, send: Ask.set_boolean, value: true}
+  - {at: 0.2, send: Reader.dim, value: 1}
+  - {at: 0.3, send: Reader.read, value: true}
+expect:
+  - field: Reader.levels
+    at: 0.1
+    equals: [0.25, 0.5, 0.75, 0.5]
+    why: "§29.4.1, §4.4.4.3: each field holds an instance, whose interface fields the Script reads: the declared default, the USE'd instance's value, and an MFNode's own instance beside that USE"
+  - field: Heard.priority
+    at: 0.1
+    equals: 0.125
+    why: "§4.4.4.3: a Script inside a ProtoBody holds an instance of another prototype the same way"
+  - field: Reader.levels
+    at: 0.3
+    equals: [0.25, 1, 0.75, 1]
+    why: "§4.4.3: USE names the one instance, so a write through one reference is read through the other"

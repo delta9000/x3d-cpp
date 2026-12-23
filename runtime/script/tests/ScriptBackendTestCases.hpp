@@ -1235,6 +1235,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     out("madeX", X3DFieldType::SFFloat);
     out("badThrew", X3DFieldType::SFBool);
     out("json", X3DFieldType::SFString);
+    out("fromConstructor", X3DFieldType::SFFloat);
     ScriptHandle h = backend.load(fix.script, R"JS(
       function initialize() {
         var scene = Browser.createX3DFromString('<Transform/>');
@@ -1245,6 +1246,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
         json = '' + scene[0] + JSON.stringify(scene);
         group.children = scene.rootNodes;
         Browser.createVrmlFromString('<Transform/>\u0000<Shape/>');
+        fromConstructor = new SFNode('Transform { translation 4 5 6 }').translation.z;
         badThrew = false;
         try { Browser.createVrmlFromString('bad'); } catch (e) { badThrew = true; }
       }
@@ -1258,6 +1260,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((c.has_value() && std::any_cast<SFInt32>(c) == 1), "create: createX3DFromString returns the created nodes");
       std::any same = store.getValue(fix.script, "sameViaRootNodes");
       CHECK_MESSAGE((same.has_value() && std::any_cast<bool>(same)), "create: the result is also reachable as .rootNodes");
+      std::any made = store.getValue(fix.script, "fromConstructor");
+      CHECK_MESSAGE((made.has_value() && nearly(std::any_cast<SFFloat>(made), 6)), "create: new SFNode(text) gives the one node in the text");
       std::any mx = store.getValue(fix.script, "madeX");
       CHECK_MESSAGE((mx.has_value() && nearly(std::any_cast<SFFloat>(mx), 4)), "create: a created node's fields are readable");
       fix.functionReturned();
@@ -1271,7 +1275,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
                 std::any_cast<SFString>(js) == "[SFNode Transform][{}]"), "create: a node has a string form and the result stringifies");
       std::any bad = store.getValue(fix.script, "badThrew");
       CHECK_MESSAGE((bad.has_value() && std::any_cast<bool>(bad) && seenText == "bad"), "create: a factory error becomes a catchable script error");
-      CHECK_MESSAGE((seenSources.size() == 3 &&
+      CHECK_MESSAGE((seenSources.size() == 4 &&
                 seenSources[1] ==
                     std::string("<Transform/>") + '\0' + "<Shape/>"), "create: the factory receives the full string, including embedded "
             "NUL");
@@ -1602,6 +1606,135 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     REQUIRE(rot.has_value());
     CHECK(std::any_cast<SFRotation>(rot) == SFRotation{0, 0, 1, 1.5f});
     CHECK(!store.getValue(fix.script, "idle").has_value());
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
+  // `length` can grow an MF array past the elements the script assigned.
+  SUBCASE("unassigned MF elements read as defaults") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorFields(
+        fix.script,
+        {AuthorFieldDecl{"pts", X3DFieldType::MFVec3f, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"rots", X3DFieldType::MFRotation, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"names", X3DFieldType::MFString, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"nums", X3DFieldType::MFFloat, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"nodes", X3DFieldType::MFNode, AccessType::OutputOnly, {}}});
+    ScriptHandle h = backend.load(
+        fix.script,
+        "function go(val, ts) {"
+        "  var p = new MFVec3f(); p.length = 3; p[1] = new SFVec3f(1, 2, 3); pts = p;"
+        "  var r = new MFRotation(); r[1] = new SFRotation(1, 0, 0, 2); rots = r;"
+        "  var s = new MFString(); s.length = 2; s[0] = 'a'; names = s;"
+        "  var f = new MFFloat; f.length = 2; f[1] = 4; nums = f;"
+        "  var n = new MFNode(); n.length = 1; nodes = n;"
+        "}", fix.sai);
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
+    const auto value = [&](const char *name) { return store.getValue(fix.script, name); };
+    REQUIRE(value("pts").has_value());
+    CHECK(std::any_cast<MFVec3f>(value("pts")) == MFVec3f{{0, 0, 0}, {1, 2, 3}, {0, 0, 0}});
+    REQUIRE(value("rots").has_value());
+    CHECK(std::any_cast<x3d::core::MFRotation>(value("rots")) ==
+          x3d::core::MFRotation{{0, 0, 1, 0}, {1, 0, 0, 2}});
+    REQUIRE(value("names").has_value());
+    CHECK(std::any_cast<MFString>(value("names")) == MFString{"a", ""});
+    REQUIRE(value("nums").has_value());
+    CHECK(std::any_cast<MFFloat>(value("nums")) == MFFloat{0, 4});
+    REQUIRE(value("nodes").has_value());
+    CHECK(std::any_cast<MFNode>(value("nodes")) == MFNode{nullptr});
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
+  // VrmlMatrix, X3DMatrix4 and X3DMatrix3, and the scalar constructors. Each
+  // check adds its name to `failed` when it does not hold.
+  SUBCASE("matrix objects and scalar constructors") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorFields(
+        fix.script,
+        {AuthorFieldDecl{"failed", X3DFieldType::SFString, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"placed", X3DFieldType::SFMatrix4f, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"names", X3DFieldType::MFString, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"size", X3DFieldType::SFFloat, AccessType::OutputOnly, {}}});
+    ScriptHandle h = backend.load(fix.script, R"JS(
+      function go(val, ts) {
+        var bad = [];
+        function near(name, got, want) {
+          for (var i = 0; i < want.length; ++i)
+            if (!(Math.abs(got[i] - want[i]) < 1e-6)) { bad.push(name + '=' + got); return; }
+        }
+        var identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+        near('identity', new VrmlMatrix(), identity);
+
+        var m = new VrmlMatrix(1,2,3,4, 5,6,7,8, 9,10,11,12, 13,14,15,16);
+        near('elements', [m[1][2], m[3][0], m[4], m.transpose()[1][2]], [7, 13, 5, 10]);
+        near('text', String(m).split(' '), [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]);
+
+        // Transform: a quarter turn about z, scale 2 3 4, centre 1 0 0.
+        var quarter = new SFRotation(0, 0, 1, Math.PI / 2);
+        m.setTransform(new SFVec3f(10, 20, 30), quarter, new SFVec3f(2, 3, 4),
+                       null, new SFVec3f(1, 0, 0));
+        var p = m.multVecMatrix(new SFVec3f(2, 1, 1));
+        near('point', [p.x, p.y, p.z], [8, 22, 34]);
+        p = m.transpose().multMatrixVec(new SFVec3f(2, 1, 1));
+        near('column point', [p.x, p.y, p.z], [8, 22, 34]);
+        near('inverse', m.multRight(m.inverse()), identity);
+        near('singular', [isNaN(new VrmlMatrix(0).inverse()[5]) ? 1 : 0], [1]);
+
+        // a.multRight(b) applies a first; a.multLeft(b) applies b first.
+        var move = new VrmlMatrix(), grow = new VrmlMatrix();
+        move.setTransform(new SFVec3f(1, 0, 0));
+        grow.setTransform(null, null, new SFVec3f(2, 2, 2));
+        near('right', [move.multRight(grow)[3][0]], [2]);
+        near('left', [move.multLeft(grow)[3][0]], [1]);
+
+        var t = new SFVec3f(), r = new SFRotation(), s = new SFVec3f();
+        m.setTransform(new SFVec3f(1, 2, 3), new SFRotation(0, 1, 0, 0.5), new SFVec3f(2, 3, -4));
+        m.getTransform(t, r, s);
+        near('decomposed', [t.x, t.y, t.z, r.x, r.y, r.z, r.angle, s.x, s.y, s.z],
+             [1, 2, 3, 0, 1, 0, 0.5, 2, 3, -4]);
+        m.getTransform(null, null, s);
+
+        // A scaleOrientation turns the scaled axes: x and y trade places.
+        m.setTransform(null, null, new SFVec3f(2, 3, 4), quarter);
+        near('scale orientation', [m[0][0], m[1][1], m[2][2]], [3, 2, 4]);
+
+        var f = new X3DMatrix3(), t2 = new SFVec2f(), a = new SFVec3f(), s2 = new SFVec2f();
+        near('identity 3', f, [1,0,0, 0,1,0, 0,0,1]);
+        f.setTransform(new SFVec2f(5, 6), new SFVec3f(0, 0, 0.5), new SFVec2f(2, 3));
+        f.getTransform(t2, a, s2);
+        near('decomposed 3', [t2.x, t2.y, a.z, s2.x, s2.y], [5, 6, 0.5, 2, 3]);
+        f.setTransform(new SFVec2f(5, 6), quarter.angle);
+        p = f.multVecMatrix(new SFVec2f(1, 0));
+        near('point 3', [p.x, p.y], [5, 7]);
+
+        var out = new X3DMatrix4(1,2,3,4, 5,6,7,8, 9,10,11,12, 13,14,15,16);
+        out[2][1] = 20;
+        placed = out;
+        names = new MFString(new SFString('a' + 1), new SFString());
+        size = new SFFloat(1.5) + new SFInt32(2) + new SFDouble() + new SFTime(1);
+        failed = bad.join('; ');
+      }
+    )JS", fix.sai);
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
+    const auto value = [&](const char *name) { return store.getValue(fix.script, name); };
+    REQUIRE(value("failed").has_value());
+    CHECK(std::any_cast<SFString>(value("failed")) == "");
+    REQUIRE(value("placed").has_value());
+    const auto matrix = std::any_cast<SFMatrix4f>(value("placed"));
+    CHECK(matrix.matrix[0][3] == 4);
+    CHECK(matrix.matrix[2][1] == 20);
+    CHECK(matrix.matrix[3][0] == 13);
+    CHECK(std::any_cast<MFString>(value("names")) == MFString{"a1", ""});
+    CHECK(std::any_cast<SFFloat>(value("size")) == 4.5f);
     backend.shutdown(h);
     store.erase(fix.script);
   }

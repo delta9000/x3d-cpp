@@ -661,6 +661,7 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     const auto spelling = wireField(type, f.x3dName);
     if (const auto explicitField = runtime::hanim::explicitMotionField(*node, f.x3dName);
         explicitField ? !*explicitField : defaults && text == defText &&
+            (vrml97_ || !defaultVariesByVersion(*node, f.x3dName)) &&
             !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
     if (skipNodeField(*node, f.x3dName))

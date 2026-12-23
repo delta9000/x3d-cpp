@@ -1,0 +1,37 @@
+title: The nodes bound while the file is read send isBound TRUE to ROUTEs and Scripts
+component: Core
+spec: ["§7.2.2 Bindable children nodes", "§23.3.1 X3DViewpointNode", "§29.2.3 initialize() and shutdown()", "§30.4.6 IntegerTrigger"]
+covers: [Viewpoint, Fog, Script, Switch]
+requires: [script]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.3, send: Second.set_bind, value: true}
+expect:
+  - field: ByRoute.whichChoice
+    at: 0
+    equals: 3
+    why: "§7.2.2: the first encountered Fog sends an isBound TRUE event, which the ROUTEs carry through the filter to the trigger; §30.4.6: the trigger sends its integerKey"
+  - field: Count.calls
+    at: 0
+    equals: 1
+    why: "§7.2.2: the first encountered Viewpoint sends one isBound TRUE event"
+  - field: Count.ready
+    at: 0
+    equals: true
+    why: "§29.2.3: initialize() runs before the Script receives any event; §7.2.2: the event's value is TRUE"
+  - field: Count.calls
+    at: 0.2
+    equals: 1
+    why: "§7.2.2: isBound events are sent only when a node becomes or ceases to be the active node"
+  - field: Count.calls
+    at: 0.3
+    equals: 2
+    why: "§7.2.2: binding Second pushes First down, and First sends isBound FALSE"
+  - field: First.isBound
+    at: 0.3
+    equals: false
+    why: "§7.2.2: binding Second pushes First down from the top of the stack"
+  - field: Haze.isBound
+    during: [0, 0.6]
+    equals: true
+    why: "§7.2.2: the first encountered Fog stays bound, as nothing binds or unbinds a Fog"

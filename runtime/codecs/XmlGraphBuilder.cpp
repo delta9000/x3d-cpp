@@ -257,6 +257,7 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     // Omit fields equal to their default to keep output clean.
     if (const auto explicitField = runtime::hanim::explicitMotionField(*node, f.x3dName);
         explicitField ? !*explicitField : defaults && text == defText &&
+            !defaultVariesByVersion(*node, f.x3dName) &&
             !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
     if (auto authored = authoringValue(scene_, units_, *node, f)) {

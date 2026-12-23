@@ -1,0 +1,16 @@
+title: A SpotLight without beamWidth in an X3D 3.3 file has the 3.3 default
+component: Lighting
+spec: ["§17.4.3 SpotLight"]
+covers: [SpotLight]
+run: {fps: 10, duration: 0.2}
+expect:
+  - field: Unset.beamWidth
+    at: 0
+    equals: 0.785398
+    tol: 1.0e-5
+    why: "§17.4.3: X3D 3.3 gives beamWidth the default pi/4, and the file declares version 3.3; X3D 4.0 changed it to 3 pi/16"
+  - field: Set.beamWidth
+    at: 0
+    equals: 0.589049
+    tol: 1.0e-5
+    why: "§17.4.3: an authored value is used as it is, also when it is the X3D 4.0 default"

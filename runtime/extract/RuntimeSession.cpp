@@ -450,6 +450,9 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
     // Registered last but run first: addScriptSystem puts its §29.2.5
     // prepareEvents ahead of every other System.
     ScriptSystem::attachTo(scripts_, doc_.scene, ctx_);
+    // Without Scripts of its own the session leaves this to the first tick, as
+    // the host may still attach some.
+    ctx_.sendInitialBinds([this] { scripts_->runEventsProcessed(ctx_); });
   }
 }
 

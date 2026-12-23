@@ -12,6 +12,7 @@
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/PhysicalMaterial.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/SpotLight.hpp"
 #include "x3d/nodes/Tangent.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -243,6 +244,46 @@ TEST_CASE("HAnim level of articulation 5 needs X3D 4.1") {
                  "</Scene></X3D>",
                  Encoding::XML);
   CHECK(versionWarnings(ok).empty());
+}
+
+TEST_CASE("a SpotLight without beamWidth keeps the default of its version") {
+  auto beamOf = [](const std::string &text, Encoding encoding) {
+    auto doc = read(text, encoding);
+    auto light = std::dynamic_pointer_cast<x3d::nodes::SpotLight>(doc.scene.rootNodes.at(0));
+    REQUIRE(light);
+    return light->getBeamWidth();
+  };
+  auto xml = [&](const std::string &version, const std::string &fields = "") {
+    return beamOf("<X3D profile='Full' version='" + version + "'><Scene><SpotLight " + fields +
+                      "/></Scene></X3D>",
+                  Encoding::XML);
+  };
+  // 19775-1 17.4.3: pi/4 through X3D 3.3, 3 pi/16 in 4.0. Encodings agree.
+  CHECK(xml("3.0") == doctest::Approx(0.785398));
+  CHECK(xml("3.3") == doctest::Approx(0.785398));
+  CHECK(xml("4.0") == doctest::Approx(0.589049));
+  CHECK(xml("4.1") == doctest::Approx(0.589049));
+  CHECK(beamOf("#X3D V3.3 utf8\nPROFILE Full\nSpotLight { }\n", Encoding::ClassicVRML) ==
+        doctest::Approx(0.785398));
+  // An authored value wins, also when it is the other version's default.
+  CHECK(xml("3.3", "beamWidth='0.3'") == doctest::Approx(0.3));
+  CHECK(xml("3.3", "beamWidth='0.589049'") == doctest::Approx(0.589049));
+  // ISO/IEC 14772-1 6.42 has its own default.
+  CHECK(beamOf("#VRML V2.0 utf8\nSpotLight { }\n", Encoding::VRML97) ==
+        doctest::Approx(1.570796));
+
+  // Every writer spells the value out, so no reader's version changes it.
+  for (const std::string version : {"3.3", "4.0"})
+    for (const std::string beam : {"0.589049", "0.785398"}) {
+      const auto doc = read("<X3D profile='Full' version='" + version + "'><Scene><SpotLight beamWidth='" +
+                                beam + "'/></Scene></X3D>",
+                            Encoding::XML);
+      const float want = std::stof(beam);
+      CHECK(beamOf(x3d::codec::XmlWriter().writeDocument(doc), Encoding::XML) == doctest::Approx(want));
+      CHECK(beamOf(x3d::codec::JsonWriter().writeDocument(doc), Encoding::JSON) == doctest::Approx(want));
+      CHECK(beamOf(x3d::codec::VrmlWriter().writeDocument(doc), Encoding::ClassicVRML) ==
+            doctest::Approx(want));
+    }
 }
 
 TEST_CASE("a TextureProjector without upVector keeps the default of its version") {

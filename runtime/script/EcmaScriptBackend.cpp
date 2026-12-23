@@ -493,7 +493,7 @@ void pushMFVec3f(duk_context *c, const MFVec3f &points) {
 }
 
 template <typename Vec, typename ToElem>
-Vec toMF(duk_context *c, duk_idx_t arrIdx, ToElem toElem) {
+Vec toMF(duk_context *c, duk_idx_t arrIdx, X3DFieldType type, ToElem toElem) {
   Vec out;
   // Normalize to absolute index so element access stays valid as we push.
   duk_idx_t a = duk_normalize_index(c, arrIdx);
@@ -507,7 +507,9 @@ Vec toMF(duk_context *c, duk_idx_t arrIdx, ToElem toElem) {
   out.reserve(n);
   for (duk_uarridx_t i = 0; i < n; ++i) {
     duk_get_prop_index(c, a, i);
-    out.push_back(toElem(c, -1));
+    // `length` can grow past the assigned elements.
+    out.push_back(duk_is_undefined(c, -1) ? mfElementDefault<typename Vec::value_type>(type)
+                                          : toElem(c, -1));
     duk_pop(c);
   }
   return out;
@@ -521,7 +523,7 @@ MFVec3f toMFVec3f(duk_context *c, duk_idx_t i) {
   duk_push_literal(c, "y");
   duk_push_literal(c, "z");
   const duk_idx_t x = duk_get_top(c) - 3;
-  auto points = toMF<MFVec3f>(c, array, [x](duk_context *ctx, duk_idx_t element) {
+  auto points = toMF<MFVec3f>(c, array, X3DFieldType::MFVec3f, [x](duk_context *ctx, duk_idx_t element) {
     element = duk_normalize_index(ctx, element);
     auto component = [&](duk_idx_t key) {
       duk_dup(ctx, key);
@@ -854,53 +856,53 @@ std::any ecmascript::toValue(duk_context *ctx, duk_idx_t i, X3DFieldType type) {
     case X3DFieldType::SFNode:
       return extractNode(ctx, i);
     case X3DFieldType::MFBool:
-      return toMF<MFBool>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFBool>(ctx, i, X3DFieldType::MFBool, [](duk_context *c, duk_idx_t j) {
         return SFBool(duk_to_boolean(c, j));
       });
     case X3DFieldType::MFInt32:
-      return toMF<MFInt32>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFInt32>(ctx, i, X3DFieldType::MFInt32, [](duk_context *c, duk_idx_t j) {
         return SFInt32(duk_to_int(c, j));
       });
     case X3DFieldType::MFFloat:
-      return toMF<MFFloat>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFFloat>(ctx, i, X3DFieldType::MFFloat, [](duk_context *c, duk_idx_t j) {
         return SFFloat((float)duk_to_number(c, j));
       });
     case X3DFieldType::MFDouble:
-      return toMF<MFDouble>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFDouble>(ctx, i, X3DFieldType::MFDouble, [](duk_context *c, duk_idx_t j) {
         return SFDouble(duk_to_number(c, j));
       });
     case X3DFieldType::MFTime:
-      return toMF<MFTime>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFTime>(ctx, i, X3DFieldType::MFTime, [](duk_context *c, duk_idx_t j) {
         return SFTime(duk_to_number(c, j));
       });
     case X3DFieldType::MFString:
-      return toMF<MFString>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFString>(ctx, i, X3DFieldType::MFString, [](duk_context *c, duk_idx_t j) {
         duk_size_t length = 0;
         const char *s = duk_to_lstring(c, j, &length);
         return SFString(s ? s : "", length);
       });
     case X3DFieldType::MFColor:
-      return toMF<MFColor>(ctx, i, toSFColor);
+      return toMF<MFColor>(ctx, i, X3DFieldType::MFColor, toSFColor);
     case X3DFieldType::MFColorRGBA:
-      return toMF<MFColorRGBA>(ctx, i, toSFColorRGBA);
+      return toMF<MFColorRGBA>(ctx, i, X3DFieldType::MFColorRGBA, toSFColorRGBA);
     case X3DFieldType::MFVec2f:
-      return toMF<MFVec2f>(ctx, i, toSFVec2f);
+      return toMF<MFVec2f>(ctx, i, X3DFieldType::MFVec2f, toSFVec2f);
     case X3DFieldType::MFVec2d:
-      return toMF<MFVec2d>(ctx, i, toSFVec2d);
+      return toMF<MFVec2d>(ctx, i, X3DFieldType::MFVec2d, toSFVec2d);
     case X3DFieldType::MFVec3f:
       return toMFVec3f(ctx, i);
     case X3DFieldType::MFVec3d:
-      return toMF<MFVec3d>(ctx, i, toSFVec3d);
+      return toMF<MFVec3d>(ctx, i, X3DFieldType::MFVec3d, toSFVec3d);
     case X3DFieldType::MFVec4f:
-      return toMF<MFVec4f>(ctx, i, toSFVec4f);
+      return toMF<MFVec4f>(ctx, i, X3DFieldType::MFVec4f, toSFVec4f);
     case X3DFieldType::MFVec4d:
-      return toMF<MFVec4d>(ctx, i, toSFVec4d);
+      return toMF<MFVec4d>(ctx, i, X3DFieldType::MFVec4d, toSFVec4d);
     case X3DFieldType::MFQuaternion:
-      return toMF<MFQuaternion>(ctx, i, toSFQuaternion);
+      return toMF<MFQuaternion>(ctx, i, X3DFieldType::MFQuaternion, toSFQuaternion);
     case X3DFieldType::MFRotation:
-      return toMF<MFRotation>(ctx, i, toSFRotation);
+      return toMF<MFRotation>(ctx, i, X3DFieldType::MFRotation, toSFRotation);
     case X3DFieldType::MFNode:
-      return toMF<MFNode>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFNode>(ctx, i, X3DFieldType::MFNode, [](duk_context *c, duk_idx_t j) {
         return extractNode(c, j);
       });
     case X3DFieldType::SFMatrix3f:
@@ -919,24 +921,24 @@ std::any ecmascript::toValue(duk_context *ctx, duk_idx_t i, X3DFieldType type) {
     case X3DFieldType::MFImage:
       {
         std::size_t budget = ScriptEngine::kMaxMFLength;
-        return toMF<MFImage>(ctx, i, [&budget](duk_context *c, duk_idx_t v) {
+        return toMF<MFImage>(ctx, i, X3DFieldType::MFImage, [&budget](duk_context *c, duk_idx_t v) {
           return toSFImage(c, v, budget);
         });
       }
     case X3DFieldType::MFMatrix3f:
-      return toMF<MFMatrix3f>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFMatrix3f>(ctx, i, X3DFieldType::MFMatrix3f, [](duk_context *c, duk_idx_t j) {
         return toSFMatrix<SFMatrix3f, 3, float>(c, j);
       });
     case X3DFieldType::MFMatrix4f:
-      return toMF<MFMatrix4f>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFMatrix4f>(ctx, i, X3DFieldType::MFMatrix4f, [](duk_context *c, duk_idx_t j) {
         return toSFMatrix<SFMatrix4f, 4, float>(c, j);
       });
     case X3DFieldType::MFMatrix3d:
-      return toMF<MFMatrix3d>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFMatrix3d>(ctx, i, X3DFieldType::MFMatrix3d, [](duk_context *c, duk_idx_t j) {
         return toSFMatrix<SFMatrix3d, 3, double>(c, j);
       });
     case X3DFieldType::MFMatrix4d:
-      return toMF<MFMatrix4d>(ctx, i, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFMatrix4d>(ctx, i, X3DFieldType::MFMatrix4d, [](duk_context *c, duk_idx_t j) {
         return toSFMatrix<SFMatrix4d, 4, double>(c, j);
       });
     default:
@@ -1068,9 +1070,7 @@ void fillFieldGap(duk_context *ctx, duk_idx_t array, duk_uarridx_t end,
                   X3DFieldType type) {
   const auto start = static_cast<duk_uarridx_t>(duk_get_length(ctx, array));
   if (end <= start) return;
-  std::string single = codec::fieldTypeName(type);
-  single[0] = 'S';
-  const auto elementType = codec::fieldTypeFromName(single);
+  const auto elementType = mfElementType(type);
   const auto initial = fieldTypeDefault(elementType);
   for (auto i = start; i < end; ++i) {
     ecmascript::pushValue(ctx, initial, elementType);

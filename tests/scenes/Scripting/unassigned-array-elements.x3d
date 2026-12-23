@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Script DEF="Grow">
+      <field name="go" type="SFBool" accessType="inputOnly"/>
+      <field name="points" type="MFVec3f" accessType="outputOnly"/>
+      <field name="turns" type="MFRotation" accessType="outputOnly"/>
+      <field name="words" type="MFString" accessType="outputOnly"/>
+      <field name="counts" type="MFInt32" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function go() {
+          var p = new MFVec3f();
+          p.length = 3;
+          p[1] = new SFVec3f(1, 2, 3);
+          points = p;
+          var r = new MFRotation();
+          r[1] = new SFRotation(1, 0, 0, 2);
+          turns = r;
+          var w = new MFString();
+          w.length = 2;
+          w[0] = 'a';
+          words = w;
+          var c = new MFInt32(7);
+          c[3] = 9;
+          counts = c;
+        }
+      ]]>
+    </Script>
+  </Scene>
+</X3D>

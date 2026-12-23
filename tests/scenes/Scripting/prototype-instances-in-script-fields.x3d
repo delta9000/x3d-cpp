@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <ProtoDeclare name="Lamp">
+      <ProtoInterface>
+        <field name="level" type="SFFloat" accessType="inputOutput" value="0.25"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <PointLight><IS><connect nodeField="intensity" protoField="level"/></IS></PointLight>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF="Shared" name="Lamp"><fieldValue name="level" value="0.5"/></ProtoInstance>
+    <Script DEF="Reader" directOutput="true">
+      <field name="own" type="SFNode" accessType="initializeOnly">
+        <ProtoInstance name="Lamp"/>
+      </field>
+      <field name="shared" type="SFNode" accessType="initializeOnly">
+        <ProtoInstance USE="Shared" name="Lamp"/>
+      </field>
+      <field name="several" type="MFNode" accessType="initializeOnly">
+        <ProtoInstance name="Lamp"><fieldValue name="level" value="0.75"/></ProtoInstance>
+        <ProtoInstance USE="Shared" name="Lamp"/>
+      </field>
+      <field name="read" type="SFBool" accessType="inputOnly"/>
+      <field name="dim" type="SFFloat" accessType="inputOnly"/>
+      <field name="levels" type="MFFloat" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function read() {
+          levels = new MFFloat(own.level, shared.level, several[0].level, several[1].level);
+        }
+        function dim(value) { shared.level = value; }
+      ]]>
+    </Script>
+    <ProtoDeclare name="Holder">
+      <ProtoInterface>
+        <field name="ask" type="SFBool" accessType="inputOnly"/>
+        <field name="answer" type="SFFloat" accessType="outputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Script>
+          <field name="lamp" type="SFNode" accessType="initializeOnly">
+            <ProtoInstance name="Lamp"><fieldValue name="level" value="0.125"/></ProtoInstance>
+          </field>
+          <field name="ask" type="SFBool" accessType="inputOnly"/>
+          <field name="answer" type="SFFloat" accessType="outputOnly"/>
+          <IS>
+            <connect nodeField="ask" protoField="ask"/>
+            <connect nodeField="answer" protoField="answer"/>
+          </IS>
+          <![CDATA[ecmascript: function ask() { answer = lamp.level; }]]>
+        </Script>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF="Inside" name="Holder"/>
+    <BooleanFilter DEF="Ask"/>
+    <Sound DEF="Heard"/>
+    <ROUTE fromNode="Ask" fromField="inputTrue" toNode="Inside" toField="ask"/>
+    <ROUTE fromNode="Inside" fromField="answer" toNode="Heard" toField="set_priority"/>
+  </Scene>
+</X3D>

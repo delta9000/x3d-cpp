@@ -313,6 +313,11 @@ public:
   void process();
   /// Drain Script initialization events just before now(), then restore the clock.
   void processBeforeNow(const std::function<void()> &then = {});
+  /// Send the isBound and bindTime events of the nodes the read bound (§7.2.2),
+  /// in a cascade of their own stamped just before now(), then call `then`.
+  /// Takes effect once. The first tick calls it if nothing has before; a caller
+  /// must have attached every system and initialized the Scripts.
+  void sendInitialBinds(const std::function<void()> &then = {});
   double now() const;
   /// Counts completed outer ticks, even when now() repeats.
   std::uint64_t tickGeneration() const;

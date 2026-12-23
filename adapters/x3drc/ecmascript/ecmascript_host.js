@@ -200,7 +200,9 @@
       if (!isObject(v)) return out;
       var len = mfLength(v), flat = !!flatWidth(sf);
       for (var i = 0; i < len; ++i) {
-        var e = encodeSF(sf, v[i], budget);
+        var item = v[i];
+        // `length` can grow past the assigned elements (19777-1 §7.6.11 to §7.6.22).
+        var e = encodeSF(sf, item === undefined ? decodeSF(sf, defaults[sf]) : item, budget);
         if (flat) for (var j = 0; j < e.length; ++j) out.push(e[j]);
         else out.push(e);
       }

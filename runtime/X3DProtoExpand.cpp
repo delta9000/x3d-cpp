@@ -240,13 +240,12 @@ std::shared_ptr<X3DNode> materializeCallerNode(
     if (!field.get || !field.set) continue;
     replaceField(field, [&](auto value) { field.set(*source, std::move(value)); });
   }
-  if (context.replaceOnly) {
-    for (const FieldInfo &field : scene.authorFields->authorFields(*source)) {
-      if (!field.get || field.access == AccessType::OutputOnly) continue;
-      replaceField(field, [&](auto value) {
-        scene.authorFields->setValue(*source, field.x3dName, std::move(value));
-      });
-    }
+  // A Script or shader field can hold an instance (§29.4.1).
+  for (const FieldInfo &field : scene.authorFields->authorFields(*source)) {
+    if (!field.get || field.access == AccessType::OutputOnly) continue;
+    replaceField(field, [&](auto value) {
+      scene.authorFields->setValue(*source, field.x3dName, std::move(value));
+    });
   }
   return source;
 }
@@ -751,8 +750,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           return;
         }
         if (!visited.insert(source.get()).second) return;
-        for (const FieldInfo &field : source->fields()) {
-          if (!field.get || !field.set) continue;
+        const auto materializeField = [&](const FieldInfo &field) {
           if (field.type == X3DFieldType::SFNode) {
             auto child = std::any_cast<std::shared_ptr<X3DNode>>(field.get(*source));
             materialize(child);
@@ -761,7 +759,11 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
                 field.get(*source));
             for (const auto &child : children) materialize(child);
           }
-        }
+        };
+        for (const FieldInfo &field : source->fields())
+          if (field.get && field.set) materializeField(field);
+        for (const FieldInfo &field : decl->authorFields->authorFields(*source))
+          if (field.get && field.access != AccessType::OutputOnly) materializeField(field);
       };
   cloneGraph = [&](const std::shared_ptr<X3DNode> &source) {
     materialize(source);
