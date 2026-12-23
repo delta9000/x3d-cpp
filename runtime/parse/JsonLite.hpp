@@ -26,6 +26,7 @@
 #ifndef X3D_JSON_LITE_HPP
 #define X3D_JSON_LITE_HPP
 
+#include "FromChars.hpp"
 #include "RecursionLimits.hpp"
 
 #include <algorithm>
@@ -215,7 +216,7 @@ namespace detail {
 inline bool decodeNumber(std::string_view lex, double &value) {
   const char *first = lex.data();
   const char *last = first + lex.size();
-  const auto [ptr, ec] = std::from_chars(first, last, value);
+  const auto [ptr, ec] = codec::fromChars(first, last, value);
   if (ec == std::errc::result_out_of_range) {
     const bool negative = lex.front() == '-';
     // Underflow or overflow follows the decimal order of magnitude: where

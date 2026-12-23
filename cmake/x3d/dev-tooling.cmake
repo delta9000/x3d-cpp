@@ -40,8 +40,9 @@ if(X3D_CPP_ENABLE_DEV_TOOLING AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache"
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-Xclang -fno-pch-timestamp>")
 endif()
 
-# Linker selection is directory-scoped but remains opt-in for consumers.
-if(X3D_CPP_ENABLE_DEV_TOOLING)
+# Linker selection is directory-scoped but remains opt-in for consumers. Apple's
+# linker is already fast, and Homebrew's mold cannot write Mach-O.
+if(X3D_CPP_ENABLE_DEV_TOOLING AND NOT APPLE)
     find_program(X3D_MOLD mold)
     find_program(X3D_LLD ld.lld)
     if(X3D_MOLD)

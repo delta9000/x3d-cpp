@@ -1,6 +1,7 @@
 #include "FieldValueIO.hpp"
 #include "CoreTypes.hpp"
 #include "FieldValue.hpp"
+#include "FromChars.hpp"
 #include "ResourceBudget.hpp"
 #include "WriterOptions.hpp"
 
@@ -377,7 +378,7 @@ void appendRoundedNumber(std::string &out, std::string_view text, int digits) {
   // Recover the original float or double from its round-trip spelling before
   // rounding. Rounding the decimal as a double could move a float across a tie.
   T value{};
-  const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+  const auto parsed = fromChars(text.data(), text.data() + text.size(), value);
   if (parsed.ec == std::errc{}) {
     std::array<char, 32> buf;
     // General format drops trailing fractional zeros and the empty point.
@@ -435,7 +436,7 @@ template <typename T> T parseReal(std::string_view text) {
     if (begin < end && *begin == '-') return 0;
   }
   T value{};
-  const auto [ptr, error] = std::from_chars(begin, end, value);
+  const auto [ptr, error] = fromChars(begin, end, value);
   // Syntax diagnostics report non-finite values separately.
   return error == std::errc{} && std::isfinite(value) ? value : T{};
 }
@@ -478,7 +479,7 @@ double parseUnitConversionFactor(const std::string &s) {
   while (end > begin && std::isspace(static_cast<unsigned char>(end[-1]))) --end;
   if (begin < end && *begin == '+') ++begin;
   double value = 0.0;
-  const auto [parsed, error] = std::from_chars(begin, end, value);
+  const auto [parsed, error] = fromChars(begin, end, value);
   if (begin == end || error != std::errc{} || parsed != end ||
       !std::isfinite(value) || value <= 0.0)
     throw std::runtime_error("UNIT conversionFactor must be finite and positive");
@@ -1308,7 +1309,7 @@ bool isFloatToken(std::string_view t, double *parsed = nullptr) {
   }
   if (begin == end) return false;
   double v = 0.0;
-  auto [ptr, ec] = std::from_chars(begin, end, v);
+  auto [ptr, ec] = fromChars(begin, end, v);
   if (parsed) *parsed = v;
   return ec == std::errc{} && ptr == end && std::isfinite(v);
 }
@@ -1479,7 +1480,7 @@ bool checkedNumber(std::string_view token, bool floatType, Number &out) {
     // take the full check.
     const char *const end = token.data() + token.size();
     Number plain{};
-    if (const auto [ptr, ec] = std::from_chars(token.data(), end, plain);
+    if (const auto [ptr, ec] = fromChars(token.data(), end, plain);
         ec == std::errc{} && ptr == end &&
         std::fabs(plain) < std::numeric_limits<Number>::max()) {
       out = plain;

@@ -129,6 +129,7 @@ open-dis-cpp, UDP sockets via standalone asio. Both stay private to
 | Endpoint | Socket |
 |---|---|
 | Multicast address | Bound to the port, joins the group, loopback on. If the join fails and `multicastRelayHost` is set, exchanges unicast datagrams with the relay. |
+| macOS Local Network permission | macOS drops multicast and broadcast sends, without an error to the host, from a program the user has not allowed under Privacy & Security > Local Network. Loopback works. |
 | Broadcast address | Broadcast enabled. |
 | Other address | Unicast to that host and port. |
 | `rtpHeaderExpected` | Sends carry a 12-byte RTP header. Received datagrams with an RTP header (CSRCs and extension included, `rtpHeaderLength`) are unwrapped and flagged either way. |

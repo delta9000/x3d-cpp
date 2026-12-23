@@ -14,8 +14,6 @@ TEST_SUITE_BEGIN("c_api_room");
 
 namespace c_api_room {
 
-const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-
 x3d_doc *load(const std::string &xml, bool extensions = false) {
   x3d_load_options options{};
   options.struct_size = sizeof options;
@@ -227,7 +225,7 @@ struct Input {
     wand.joystick[1] = -3; // clamped
     frame.struct_size = sizeof frame;
     frame.valid = 1;
-    for (int i = 0; i < 16; ++i) frame.room_from_world[i] = kIdentity[i];
+    for (int i = 0; i < 16; i += 5) frame.room_from_world[i] = 1;
     frame.room_from_world[12] = -10;
     frame.devices = devices;
     frame.device_count = 2;

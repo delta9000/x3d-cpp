@@ -25,6 +25,9 @@ function(expect_message name)
 endfunction()
 
 expect_message(git ARGS -DCMAKE_DISABLE_FIND_PACKAGE_Git=ON TEXT "needs git at configure time")
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    expect_message(old_macos ARGS -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 TEXT "needs macOS 13.3 or later")
+endif()
 expect_message(curl ARGS -DX3D_CPP_BUILD_CURL=ON -DCMAKE_DISABLE_FIND_PACKAGE_CURL=ON
     TEXT "X3D_CPP_BUILD_CURL=ON needs" libcurl4-openssl-dev)
 expect_message(proj ARGS -DX3D_CPP_BUILD_PROJ=ON -DCMAKE_DISABLE_FIND_PACKAGE_PROJ=ON
