@@ -1,4 +1,5 @@
 #include "FeatureMetadata.hpp"
+#include "FilePath.hpp"
 #include "PathConfine.hpp"
 #include "ShaderExtract.hpp"
 
@@ -148,7 +149,7 @@ Set textureBinding(const Value &v,const cgltf_data &data,const cgltf_primitive &
   core::MFInt32 indices;
   if (const auto *c=v.member("channels")) {
     if (c->array().empty() || c->array().size()>4) invalid("invalid feature texture channels");
-    for (const auto &i:c->array()) indices.push_back(count(i,3));
+    for (const auto &i:c->array()) indices.push_back(static_cast<int>(count(i,3)));
   } else indices.push_back(0);
   if (expectedChannels && expectedChannels!=indices.size()) invalid("property texture channel count");
   channels->setValue(std::move(indices));
@@ -327,10 +328,10 @@ void FeatureMetadata::readDeclarations(const cgltf_data &data,const std::string 
       if (!bytes || bytes->empty() || bytes->size()>limits_.jsonBytes) invalid("external schema size");
       externalSchema_=readJson(*bytes,limits_);
     } else {
-      auto dir=std::filesystem::path(path).parent_path().string();
+      auto dir=pathText(utf8Path(path).parent_path());
       auto local=codec::confineLocalFile(uri(field(*document_,"schemaUri")),dir,dir);
       if (!local) invalid("external schema is not a file in the model directory");
-      std::ifstream input(*local,std::ios::binary|std::ios::ate);
+      std::ifstream input(utf8Path(*local),std::ios::binary|std::ios::ate);
       auto size=input.tellg();
       if (size<=0 || static_cast<std::uintmax_t>(size)>limits_.jsonBytes) invalid("external schema size");
       std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
@@ -368,7 +369,7 @@ tiles::detail::Set FeatureMetadata::primitive(const cgltf_data &data,const cgltf
       count(field(f,"featureCount"),rows);
       std::optional<std::uint32_t> nullId;
       if (auto *v=f.member("nullFeatureId")) {
-        nullId=count(*v,UINT32_MAX);
+        nullId=static_cast<std::uint32_t>(count(*v,UINT32_MAX));
         fields.push_back(jsonProperty("nullFeatureId",*v,budget_));
       }
       auto *attr=f.member("attribute");

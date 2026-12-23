@@ -1,6 +1,7 @@
 // UsdFiles.cpp — see UsdFiles.hpp.
 #include "UsdFiles.hpp"
 
+#include "FilePath.hpp"
 #include "SidecarFile.hpp"
 
 #include <algorithm>
@@ -29,7 +30,7 @@ std::pair<std::string, std::string> split(const std::string &key) {
 
 /// `name` beside `base` (a file), without "." and "..".
 std::string beside(const std::string &base, const std::string &name) {
-  return (fs::path(base).parent_path() / name).lexically_normal().generic_string();
+  return genericPathText((utf8Path(base).parent_path() / utf8Path(name)).lexically_normal());
 }
 
 bool isLayerExtension(const std::string &ext) { return ext == "usd" || ext == "usda" || ext == "usdc"; }
@@ -38,7 +39,7 @@ bool isLayerExtension(const std::string &ext) { return ext == "usd" || ext == "u
 
 std::string usdKeyExtension(const std::string &key) {
   const auto [file, member] = split(key);
-  std::string ext = fs::path(member.empty() ? file : member).extension().string();
+  std::string ext = pathText(utf8Path(member.empty() ? file : member).extension());
   if (!ext.empty()) ext.erase(0, 1);
   std::transform(ext.begin(), ext.end(), ext.begin(),
                  [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -66,18 +67,18 @@ UsdFiles::UsdFiles(std::string model, std::size_t limit)
 
 std::optional<std::string> UsdFiles::path(const std::string &key) const {
   if (key == model_) return key;
-  return sidecarFile(key, root_);
+  return sidecarFile(utf8Path(key), root_);
 }
 
 std::optional<UsdFiles::Bytes> UsdFiles::readDisk(const std::string &key) {
   const auto file = path(key);
   if (!file) return std::nullopt;
   std::error_code ec;
-  const std::uintmax_t size = fs::file_size(*file, ec);
+  const std::uintmax_t size = fs::file_size(utf8Path(*file), ec);
   const bool model = key == model_;
   if (ec || size > (model ? std::numeric_limits<std::size_t>::max() : left_)) return std::nullopt;
   auto data = std::make_shared<std::vector<std::uint8_t>>(static_cast<std::size_t>(size));
-  std::ifstream in(*file, std::ios::binary);
+  std::ifstream in(utf8Path(*file), std::ios::binary);
   in.read(reinterpret_cast<char *>(data->data()), static_cast<std::streamsize>(size));
   if (!in.is_open() || in.bad()) return std::nullopt;
   data->resize(static_cast<std::size_t>(in.gcount()));
@@ -130,7 +131,7 @@ std::string UsdFiles::anchor(const std::string &layer, const std::string &name) 
   }
   const std::string near = file + "[" + beside(member, name) + "]";
   if (exists(near)) return near;
-  const std::string far = file + "[" + fs::path(name).lexically_normal().generic_string() + "]";
+  const std::string far = file + "[" + genericPathText(utf8Path(name).lexically_normal()) + "]";
   return exists(far) ? far : near;
 }
 
@@ -165,7 +166,7 @@ void UsdFiles::attach(tinyusdz::AssetResolutionResolver &r) {
     if (member.empty()) {
       std::error_code ec;
       const auto p = me.path(file);
-      if (p) *bytes = fs::file_size(*p, ec);
+      if (p) *bytes = fs::file_size(utf8Path(*p), ec);
       if (p && !ec && *bytes <= me.left_) return 0;
     } else if (const auto b = me.read(key)) {
       *bytes = b->size;

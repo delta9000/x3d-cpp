@@ -3,6 +3,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_MULTI_FORMAT_TEXTURE_RESOLVER_HPP
 #define X3D_RUNTIME_EXTRACT_MULTI_FORMAT_TEXTURE_RESOLVER_HPP
 
+#include "FilePath.hpp"
 #include "TextureResolver.hpp"
 
 #include <algorithm>
@@ -95,7 +96,7 @@ inline TextureResolver makeMultiFormatTextureResolver(
   return [decoders = std::move(decoders)](
              const std::string& url) -> TexturePixelResult {
     // Sniff only the header — enough for every signature above (TGA needs 18).
-    std::ifstream f(url, std::ios::binary);
+    std::ifstream f(utf8Path(url), std::ios::binary);
     if (!f) {
       return TexturePixelResult::makeFailed();
     }

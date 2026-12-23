@@ -11,6 +11,7 @@
 // Spherical harmonics use the 3DGS basis, which is KHR_gaussian_splatting's.
 #include "SplatSource.hpp"
 
+#include "FilePath.hpp"
 #include "Inflate.hpp"
 
 #include <array>
@@ -512,14 +513,14 @@ ImportScene SplatSource::loadMemory(Bytes bytes, const std::string &name) {
   } catch (const std::runtime_error &e) {
     throw std::runtime_error(name + ": " + e.what());
   }
-  scene.meshes[0].name = std::filesystem::path(name).stem().string();
+  scene.meshes[0].name = pathText(utf8Path(name).stem());
   scene.nodes.push_back(std::move(node));
   scene.roots.push_back(0);
   return scene;
 }
 
 ImportScene SplatSource::load(const std::string &path) {
-  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  std::ifstream in(utf8Path(path), std::ios::binary | std::ios::ate);
   const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : -1;
   if (size < 0) throw std::runtime_error("cannot open '" + path + "'");
   std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));

@@ -1,6 +1,7 @@
 #include "X3DParse.hpp"
 #include "Utf8.hpp"
 
+#include "../FilePath.hpp"
 #include "../InlineExpand.hpp"
 #include "ClassicVrmlReader.hpp"
 #include "FieldRead.hpp"
@@ -822,7 +823,7 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     activeSession->spend(cached->second.size()); // each use still counts as input
     source = &cached->second;
   } else {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(runtime::utf8Path(path), std::ios::binary);
     if (!in)
       throw FileReadError("parseFile: cannot open file: " + path);
     std::string read;
@@ -862,7 +863,7 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
   // source file's location rather than the process cwd.
   // Generic ('/') spellings: these are URLs in diagnostics and base URLs, on
   // Windows too.
-  const auto base = std::filesystem::path(path).parent_path().generic_string();
+  const auto base = runtime::genericPathText(runtime::utf8Path(path).parent_path());
   // Default the confinement root to this top-level file's directory (secure
   // per-file default) unless a trusted caller widened it. `.` when base is
   // empty (a bare filename) so the root is never the empty "fall back to
@@ -872,8 +873,8 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
         !confineRoot.empty() ? confineRoot
                              : (base.empty() ? std::string(".") : base);
   std::error_code canonicalError;
-  const auto canonical = std::filesystem::weakly_canonical(path, canonicalError);
-  const auto documentUrl = canonicalError ? path : canonical.generic_string();
+  const auto canonical = std::filesystem::weakly_canonical(runtime::utf8Path(path), canonicalError);
+  const auto documentUrl = canonicalError ? path : runtime::genericPathText(canonical);
   return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, {}, documentUrl));
 }
 

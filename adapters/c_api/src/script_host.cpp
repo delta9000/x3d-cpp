@@ -37,7 +37,7 @@ void notifyBrowserRequest(x3d_session &session, const runtime::BrowserRequest &r
   const bool replace = request.kind == runtime::BrowserRequest::Kind::ReplaceWorld;
   const x3d_world world{&request, &session};
   const x3d_browser_request view{
-      replace ? X3D_BROWSER_REPLACE_WORLD : X3D_BROWSER_LOAD_URL,
+      static_cast<x3d_browser_request_kind>(replace ? X3D_BROWSER_REPLACE_WORLD : X3D_BROWSER_LOAD_URL),
       script, urls.data(), urls.size(), parameters.data(), parameters.size(),
       request.baseUrl.c_str(), replace ? &world : nullptr};
   session.browserHandler(session.browserUser, &view);

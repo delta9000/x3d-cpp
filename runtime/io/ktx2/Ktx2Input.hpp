@@ -10,7 +10,7 @@ namespace x3d::runtime::io::ktx2 {
 inline constexpr auto maxInputBytes = codec::ParseLimits{}.maxInputBytes;
 
 // Mixed-format resolvers must identify KTX2 before allocating the file buffer.
-inline bool readTextureFile(const std::filesystem::path &path, std::vector<std::uint8_t> &bytes) {
+inline bool readTextureFile(std::string_view path, std::vector<std::uint8_t> &bytes) {
   return detail::readFile(path, bytes, maxInputBytes, extract::kKtx2Magic);
 }
 

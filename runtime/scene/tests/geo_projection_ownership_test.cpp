@@ -324,7 +324,7 @@ TEST_CASE("geo ownership: independent owner threads interleave construction tick
     }
     if (!weak.expired()) ++failures;
   };
-  std::thread first(exercise,1), second(exercise,7);
+  std::thread first(exercise,1.f), second(exercise,7.f);
   first.join(); second.join();
   CHECK(failures.load()==0);
 }

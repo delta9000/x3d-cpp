@@ -39,13 +39,13 @@ auto MeshCache::primitiveKey(const X3DNode &node) -> std::optional<PrimitiveKey>
   }
   if (type == typeid(nodes::Cone)) {
     const auto &cone = x3d::core::nodeCast<const nodes::Cone>(node);
-    const std::uint32_t flags = cone.getSolid() | (cone.getSide() << 1) |
+    const std::uint32_t flags = int{cone.getSolid()} | (cone.getSide() << 1) |
                                 (cone.getBottom() << 2);
     return PrimitiveKey{Cone, bits(cone.getBottomRadius()), bits(cone.getHeight()), 0, flags};
   }
   if (type == typeid(nodes::Cylinder)) {
     const auto &cylinder = x3d::core::nodeCast<const nodes::Cylinder>(node);
-    const std::uint32_t flags = cylinder.getSolid() | (cylinder.getSide() << 1) |
+    const std::uint32_t flags = int{cylinder.getSolid()} | (cylinder.getSide() << 1) |
                                 (cylinder.getBottom() << 2) | (cylinder.getTop() << 3);
     return PrimitiveKey{Cylinder, bits(cylinder.getRadius()), bits(cylinder.getHeight()), 0, flags};
   }

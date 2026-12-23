@@ -6,6 +6,7 @@
 #ifndef X3D_PATH_CONFINE_HPP
 #define X3D_PATH_CONFINE_HPP
 
+#include "../FilePath.hpp"
 #include "../InlineResolver.hpp"
 
 #include <algorithm>
@@ -82,7 +83,7 @@ inline std::optional<std::filesystem::path> fileUriPath(std::string_view uri) {
   try {
     std::filesystem::path path(std::u8string(decoded.begin(), decoded.end()));
     if (path.is_absolute()) return path;
-  } catch (const std::filesystem::filesystem_error &) {
+  } catch (const std::system_error &) {
     // The native path encoding may reject percent-decoded bytes.
   }
   return std::nullopt;
@@ -91,24 +92,26 @@ inline std::optional<std::filesystem::path> fileUriPath(std::string_view uri) {
 } // namespace path_detail
 
 // Resolve a relative path or a file URI inside the caller's confinement root.
+// Names and the result are UTF-8.
 inline std::optional<std::string>
 confineLocalIncludePath(const std::string &url, const std::string &baseDir,
-                        const std::string &confineRoot) {
+                        const std::string &confineRoot) try {
   namespace fs = std::filesystem;
+  using runtime::utf8Path;
   std::error_code ec;
 
   if (url.empty()) return std::nullopt;
   const bool isFileUri = path_detail::sameAscii(std::string_view(url).substr(0, 5), "file:");
-  auto requested = isFileUri ? path_detail::fileUriPath(url) : std::optional<fs::path>{fs::path(url)};
+  auto requested = isFileUri ? path_detail::fileUriPath(url) : std::optional<fs::path>{utf8Path(url)};
   if (!requested || (!isFileUri && requested->is_absolute())) return std::nullopt;
 
-  fs::path base = baseDir.empty() ? fs::current_path(ec) : fs::path(baseDir);
+  fs::path base = baseDir.empty() ? fs::current_path(ec) : utf8Path(baseDir);
   if (ec)
     return std::nullopt;
   // The confinement boundary; falls back to `base` when no explicit root is set
   // (a direct parseDocument with only a baseUrl → tight per-source confinement).
   fs::path root =
-      confineRoot.empty() ? base : fs::path(confineRoot);
+      confineRoot.empty() ? base : utf8Path(confineRoot);
   root = fs::weakly_canonical(root, ec);
   if (ec)
     return std::nullopt;
@@ -136,7 +139,9 @@ confineLocalIncludePath(const std::string &url, const std::string &baseDir,
   if (rel.empty() || *rel.begin() == "..")
     return std::nullopt;
 
-  return cand.generic_string();
+  return runtime::genericPathText(cand);
+} catch (const std::system_error &) {
+  return std::nullopt; // a name this platform cannot spell
 }
 
 /// The same for a file to be read now: nullopt unless it is an existing regular
@@ -145,7 +150,7 @@ inline std::optional<std::string> confineLocalFile(const std::string &url, const
                                                    const std::string &confineRoot) {
   auto path = confineLocalIncludePath(url, baseDir, confineRoot);
   std::error_code ec;
-  if (path && !std::filesystem::is_regular_file(*path, ec)) path.reset();
+  if (path && !std::filesystem::is_regular_file(runtime::utf8Path(*path), ec)) path.reset();
   return path;
 }
 

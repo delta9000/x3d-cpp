@@ -20,8 +20,9 @@
 #include <stdexcept>
 
 #ifdef _WIN32
-#include <io.h>
-#include <stdio.h>
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 #else
 #include <unistd.h>
 #endif
@@ -138,7 +139,9 @@ std::string escapeString(const std::string &s) {
 
 bool stdoutIsTerminal() {
 #ifdef _WIN32
-    return _isatty(_fileno(stdout)) != 0;
+    // _isatty is also true for NUL, the null device.
+    DWORD mode = 0;
+    return GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) != 0;
 #else
     return isatty(STDOUT_FILENO) != 0;
 #endif

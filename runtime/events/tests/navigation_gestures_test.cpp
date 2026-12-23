@@ -358,7 +358,7 @@ TEST_CASE("navigation gestures: stereo pixels converge and pan spans both views"
                              std::array{ViewPixels{400,300}, ViewPixels{800,600}}));
   for (unsigned i : {0u, 1u}) {
     auto ray = extract::cameraRay(ctx.cameraOf(ctx.activeLayer(), i), {0,0,100,100},
-                                  i ? 240 : 280, i ? 300 : 150);
+                                  i ? 240.f : 280.f, i ? 300.f : 150.f);
     CHECK(feq(ray.pointAt(-ray.origin.z / ray.direction.z).x, 0));
     CHECK(ctx.pickForView(ray, i).hit);
   }

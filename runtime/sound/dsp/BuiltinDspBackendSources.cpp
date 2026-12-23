@@ -259,7 +259,7 @@ void BuiltinDspBackend::Impl::renderStream(Node &n, Voice &voice, const Pull &pu
   if (n.liveAt != renderPass) {
     n.liveAt = renderPass;
     n.live.clear();
-    const int channels = p.input(pull.frames, pull.sampleRate, n.live);
+    const int channels = p.input(pull.frames, static_cast<float>(pull.sampleRate), n.live);
     n.liveChannels = clampChannels(channels);
     n.measurements.channelCount = n.liveChannels;
     n.live.resize(static_cast<std::size_t>(pull.frames) * n.liveChannels, 0.0f);

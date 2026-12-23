@@ -171,7 +171,7 @@ TEST_CASE("nurbs_surface_analytic_normal_matches_finite_difference") {
               (P(0.5,0.5+h).y-P(0.5,0.5-h).y)/(2*h),
               (P(0.5,0.5+h).z-P(0.5,0.5-h).z)/(2*h) };
   SFVec3f fd{ du.y*dv.z-du.z*dv.y, du.z*dv.x-du.x*dv.z, du.x*dv.y-du.y*dv.x };
-  double l=std::sqrt(fd.x*fd.x+fd.y*fd.y+fd.z*fd.z);
+  const auto l=std::sqrt(fd.x*fd.x+fd.y*fd.y+fd.z*fd.z);
   fd.x/=l; fd.y/=l; fd.z/=l;
   double dot = an.x*fd.x + an.y*fd.y + an.z*fd.z;
   CHECK(std::fabs(dot) > 0.999); // same direction (sign may differ)

@@ -45,6 +45,8 @@ extern "C" {
  * A call x3d_foo_at reads entry `index` of a counted list, and x3d_foo_view
  * reads the contents of an owned object.
  *
+ * Text is UTF-8, file paths included, also on Windows.
+ *
  * Float matrices are column-major. Only a matrix inside an x3d_value keeps
  * X3D's field order (row by row).
  *

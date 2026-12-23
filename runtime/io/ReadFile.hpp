@@ -1,20 +1,23 @@
 #ifndef X3D_RUNTIME_IO_READ_FILE_HPP
 #define X3D_RUNTIME_IO_READ_FILE_HPP
 
+#include "FilePath.hpp"
+
 #include <algorithm>
 #include <cstdint>
-#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace x3d::runtime::io::detail {
 
-inline bool readFile(const std::filesystem::path& path, std::vector<std::uint8_t>& out,
+/// Reads the file that UTF-8 `name` names.
+inline bool readFile(std::string_view name, std::vector<std::uint8_t>& out,
                      std::size_t maxBytes = std::numeric_limits<std::size_t>::max(),
                      std::span<const std::uint8_t> limitedFormat = {}) {
-  std::ifstream f(path, std::ios::binary | std::ios::ate);
+  std::ifstream f(utf8Path(name), std::ios::binary | std::ios::ate);
   if (!f) return false;
   const std::streamoff size = f.tellg();
   if (size < 0 || static_cast<std::uintmax_t>(size) > out.max_size()) return false;

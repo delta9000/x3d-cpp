@@ -67,7 +67,7 @@ float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 /// suffix that exists below the model's directory counts, letter case aside.
 class TextureFiles {
 public:
-  explicit TextureFiles(const std::string &model) : dir_(fs::path(model).parent_path()), root_(sidecarRoot(model)) {
+  explicit TextureFiles(const std::string &model) : dir_(utf8Path(model).parent_path()), root_(sidecarRoot(model)) {
     if (dir_.empty()) dir_ = ".";
   }
 
@@ -76,7 +76,7 @@ public:
   std::string find(std::string name) {
     std::replace(name.begin(), name.end(), '\\', '/');
     if (name.rfind("file://", 0) == 0) name.erase(0, 7);
-    if (sidecarFile(dir_ / name, root_)) return name;
+    if (sidecarFile(dir_ / utf8Path(name), root_)) return name;
     std::vector<std::string> parts;
     std::istringstream in(name);
     for (std::string part; std::getline(in, part, '/');)
@@ -90,9 +90,9 @@ public:
           found.clear();
           break;
         }
-        found /= it->second;
+        found /= utf8Path(it->second);
       }
-      if (!found.empty() && sidecarFile(dir_ / found, root_)) return found.generic_string();
+      if (!found.empty() && sidecarFile(dir_ / found, root_)) return genericPathText(found);
     }
     return name;
   }
@@ -109,11 +109,11 @@ private:
   }
 
   const std::map<std::string, std::string> &listing(const fs::path &sub) {
-    const auto [it, added] = listings_.try_emplace(sub.string());
+    const auto [it, added] = listings_.try_emplace(pathText(sub));
     if (added) {
       std::error_code ec;
       for (fs::directory_iterator d(dir_ / sub, ec), end; !ec && d != end; d.increment(ec)) {
-        const std::string name = d->path().filename().string();
+        const std::string name = pathText(d->path().filename());
         // Of names that differ in case only, the first in order counts.
         const auto [entry, fresh] = it->second.try_emplace(lower(name), name);
         if (!fresh) entry->second = std::min(entry->second, name);
@@ -777,7 +777,7 @@ public:
   }
 
 private:
-  bool allowed(const char *file) const { return file == model_ || sidecarFile(file, root_); }
+  bool allowed(const char *file) const { return file == model_ || sidecarFile(utf8Path(file), root_); }
 
   Assimp::DefaultIOSystem files_;
   std::string model_, root_;

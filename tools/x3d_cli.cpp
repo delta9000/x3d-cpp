@@ -7,8 +7,11 @@
 #include <iostream>
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
 #endif
 
 namespace {
@@ -53,13 +56,25 @@ std::string topUsage() {
            "'import --verify' found issues.\n";
 }
 
+#ifdef _WIN32
+// Names and scene text are printed as UTF-8; the console goes back to its own
+// code page when the command ends.
+struct Utf8Console {
+    UINT saved = GetConsoleOutputCP();
+    Utf8Console() { SetConsoleOutputCP(CP_UTF8); }
+    ~Utf8Console() { if (saved) SetConsoleOutputCP(saved); }
+};
+#endif
+
 }  // namespace
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
     // Reports and converted scenes are byte-identical on every platform: no
-    // CRLF translation on stdout.
+    // CRLF translation on stdout or stderr.
     _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+    const Utf8Console console;
 #endif
     if (argc < 2) {
         std::cerr << topUsage();

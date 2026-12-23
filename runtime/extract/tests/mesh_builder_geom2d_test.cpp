@@ -323,11 +323,11 @@ TEST_CASE("geom2d: ArcClose2D PIE joins each arc endpoint to the centre, CHORD d
   // §14.3.2/prose/5: PIE closes with two straight segments end->centre->start.
   // §14.3.2/prose/7: CHORD closes with one segment endpoint->endpoint, so no
   // vertex may sit at the centre (0,0). Only shared triangle edges are checked.
-  const auto corner = [](const SFVec3f &v, double x, double y) {
+  const auto corner = [](const SFVec3f &v, float x, float y) {
     return feq(v.x, x) && feq(v.y, y) && feq(v.z, 0);
   };
   // True when one triangle has corners at both (ax, ay) and (bx, by).
-  const auto edge = [&](const MeshData &m, double ax, double ay, double bx, double by) {
+  const auto edge = [&](const MeshData &m, float ax, float ay, float bx, float by) {
     for (std::size_t t = 0; t + 2 < m.positions.size(); t += 3) {
       bool hasA = false;
       bool hasB = false;
