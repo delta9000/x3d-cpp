@@ -579,7 +579,8 @@ class ScriptScenes(Model):
     covers = ("S.url",)
     ticks = 28
     ROOTS, NAMES, SAME, LOAD, WORLD, BAD, FETCH, SHELF = range(8)
-    BAD_TEXTS = ("<X3D", '<X3D profile="Full" version="4.0"><Scene><Group></Scene></X3D>', "")
+    BAD_TEXTS = ("<X3D", '<X3D profile="Full" version="4.0"><Scene><Group></Scene></X3D>', "",
+                 "<Group><NoSuchNode/></Group>")
     rules = {
         "roots": Rule("29.2.10", "ISO/IEC 19777-1 7.3.3: rootNodes is writable, and the nodes assigned become the "
                       "scene's root nodes, in their order."),
@@ -613,7 +614,7 @@ class ScriptScenes(Model):
                 self.SAME: lambda: [rng.randrange(6), rng.randrange(6)],
                 self.LOAD: lambda: [rng.randint(1, 3), rng.randrange(2)],
                 self.WORLD: lambda: [rng.randrange(4)],
-                self.BAD: lambda: [rng.randrange(4)],
+                self.BAD: lambda: [rng.randrange(len(self.BAD_TEXTS) + 1)],
                 self.FETCH: lambda: [rng.randrange(3)],
             }[kind]()
             if kind == self.ROOTS and 0 not in detail:
@@ -718,7 +719,7 @@ class ScriptScenes(Model):
                 rule = "world" if v[0] else "no-world"
                 p.emit(s.tick, "S.replaceWorld", exact([f"Root{i}" for i in range(v[0])]), rule)
             elif kind == self.BAD:
-                out, rule = ([0], "empty-text") if v[0] == 3 else ([-1], "bad-text")
+                out, rule = ([0], "empty-text") if v[0] == len(self.BAD_TEXTS) else ([-1], "bad-text")
             elif kind == self.FETCH:
                 fetched, rule = v[0], "from-url"
             else:

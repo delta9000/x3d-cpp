@@ -144,10 +144,11 @@ window.runRunaway = async function () {
   b.tick(0.2);
   const spinMs = performance.now() - t0;
   const neighbourAfter = b.node('Calm').get('n');
+  const log = b.scriptLog();
   await new Promise(r => setTimeout(r, 50));
   b.tick(0.3);
   const restarted = b.node('Spin').get('n') === 1;
-  const r = { spinMs: Math.round(spinMs), killed: hosts.stats.killed - killedBefore, neighbourBefore, neighbourAfter,
+  const r = { spinMs: Math.round(spinMs), killed: hosts.stats.killed - killedBefore, neighbourBefore, neighbourAfter, log,
               restarted, spinN: b.node('Spin').get('n') };
   b.unload();
   return r;

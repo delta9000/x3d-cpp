@@ -5,6 +5,7 @@
 #ifndef X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 #define X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -54,6 +55,13 @@ struct BrowserHooks {
   std::function<void(std::vector<std::string> url,
                      std::shared_ptr<x3d::nodes::X3DNode> node, std::string field)>
       createFromUrl;
+  /// createX3DFromURL without a callback: the first entry that parses. Throws
+  /// URL_UNAVAILABLE when none does or the resolver has not got it yet.
+  std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::vector<std::string> &url)>
+      fetchScene;
+  /// createX3DFromURL with a callback: fetch and parse on later ticks, then
+  /// invoke browser::kSceneLoadedName with the id this returns.
+  std::function<std::int32_t(std::vector<std::string> url)> loadScene;
   /// Browser.loadURL / replaceWorld, queued for the host.
   std::function<void(BrowserRequest)> request;
 };

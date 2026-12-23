@@ -203,6 +203,7 @@ struct ProxyScriptEngine::Impl {
     bool deathPending = false;
     double diedAt = 0;
     std::deque<Clock::time_point> restartTimes;
+    bool gaveUp = false; ///< the restart allowance is spent and the Scripts were told
     std::string inbuf;
     bool running() const { return link != nullptr; }
   };
@@ -281,6 +282,14 @@ struct ProxyScriptEngine::Impl {
   void note(const std::string &line) {
     lastError = line;
     if (options.log) options.log(line);
+  }
+
+  /// A failure of the host that the Script's author should see: a line in the
+  /// Script's own log, in the form the in-process engines use. Errors its code
+  /// threw are there already.
+  void tell(ScriptHandle script, const std::string &where, const std::string &what) {
+    if (auto it = scripts.find(script); it != scripts.end())
+      it->second.sai->printError(where + " error: " + what + "\n");
   }
 
   // ---- host lifetime ---------------------------------------------------------
@@ -394,7 +403,14 @@ struct ProxyScriptEngine::Impl {
     const auto now = Clock::now();
     while (!host.restartTimes.empty() && now - host.restartTimes.front() > options.restartWindow)
       host.restartTimes.pop_front();
-    if (static_cast<int>(host.restartTimes.size()) >= options.maxRestarts) return false;
+    if (static_cast<int>(host.restartTimes.size()) >= options.maxRestarts) {
+      if (!std::exchange(host.gaveUp, true))
+        for (ScriptHandle h : handles)
+          tell(h, "Script", "stopped: restarted " + std::to_string(options.maxRestarts) + " times in " +
+                                std::to_string(options.restartWindow.count() / 1000) + " s");
+      return false;
+    }
+    host.gaveUp = false;
     host.restartTimes.push_back(now);
     ++stats.restarts;
     if (!spawn(host)) return false;
@@ -513,8 +529,9 @@ struct ProxyScriptEngine::Impl {
   /// its response arrives. Overrunning the budget marks the host busy (the
   /// Script gets an error, the cascade goes on); see ensureHost.
   Reply call(ScriptHandle script, const std::string &method, Obj params, std::chrono::milliseconds budget,
-             bool allowRestart = true) {
+             bool allowRestart = true, std::string where = {}) {
     Reply reply;
+    if (where.empty()) where = method.substr(method.find('.') + 1);
     if (active.size() >= options.maxCallDepth) {
       reply.error = "calls nested too deep";
       note("script " + idOf(script) + " " + method + ": " + reply.error);
@@ -542,6 +559,7 @@ struct ProxyScriptEngine::Impl {
                   deadline)) {
       if (host.running()) {
         note("script host: " + method + " for " + idOf(script) + " not taken within budget; host killed");
+        tell(script, where, "the Script host stopped reading; it restarts and its state is lost");
         stop(host, true);
       }
       reply.error = lastError;
@@ -560,6 +578,8 @@ struct ProxyScriptEngine::Impl {
           if (options.hangLimit.count() == 0) {
             note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
                  " ms; host killed");
+            tell(script, where, "interrupted after " + std::to_string(budget.count()) +
+                                    " ms; the Script restarts and its state is lost");
             stop(host, true);
             host.deathPending = false; // restart at the next timestamp
             host.diedAt = sceneTime;
@@ -569,6 +589,8 @@ struct ProxyScriptEngine::Impl {
             host.busySince = Clock::now();
             note("script " + idOf(script) + " " + method + ": no reply within " + std::to_string(budget.count()) +
                  " ms; host busy, events dropped until it answers");
+            tell(script, where, "no reply within " + std::to_string(budget.count()) +
+                                    " ms; events are dropped until it returns");
           }
         }
         reply.error = lastError;
@@ -617,6 +639,7 @@ struct ProxyScriptEngine::Impl {
       return reply;
     }
     reply.error = lastError;
+    tell(script, where, "the Script host ended; it restarts and its state is lost");
     return reply;
   }
 
@@ -1397,6 +1420,7 @@ struct ProxyScriptEngine::Impl {
         .raw("defaults", defaults.done())
         .str("fieldTypes", runtime::kFieldTypesPrelude)
         .str("browserPrelude", runtime::browser::kBrowserPrelude)
+        .str("nodeMethodsName", runtime::browser::kNodeMethodsName)
         .str("dateShim", runtime::detail::kDeterministicDateShim)
         .str("clockName", runtime::detail::kClockMsGlobal)
         .raw("ops", ops.done())
@@ -1467,9 +1491,9 @@ struct ProxyScriptEngine::Impl {
     return true;
   }
 
-  void lifecycle(ScriptHandle h, const char *method, Obj params) {
+  void lifecycle(ScriptHandle h, const char *method, Obj params, std::string where = {}) {
     if (!scripts.count(h)) return;
-    Reply r = call(h, method, std::move(params), engine.callBudget());
+    Reply r = call(h, method, std::move(params), engine.callBudget(), true, std::move(where));
     applyOutputs(h, r);
   }
 
@@ -1573,7 +1597,7 @@ void ProxyScriptEngine::invoke(ScriptHandle h, const std::string &eventName, con
     v = impl_->encodeAny(it->second, type, value);
   }
   params.str("field", eventName).num("time", timestamp).raw("value", v ? *v : "null");
-  impl_->lifecycle(h, "script.invoke", std::move(params));
+  impl_->lifecycle(h, "script.invoke", std::move(params), "handler '" + eventName + "'");
 }
 
 void ProxyScriptEngine::eventsProcessed(ScriptHandle h, double timestamp) {

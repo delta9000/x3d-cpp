@@ -165,6 +165,13 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 | `document` | none | `{version, profile, components: [{name, level}], meta: [[name, content]]}` |
 | `profiles` | none | `[{name, components}]`, the seven profiles |
 | `protoDeclarations` | none | `[{name, fields, urls?, state?}]`; an EXTERNPROTO has `urls` and `state` (`unused`, `loading`, `loaded`, `failed`) |
+| `node.same` | node, node | whether they are one node |
+| `node.name`, `node.types`, `node.fields` | node | its type name; its `X3DConstants` names; its fields as name, access type, type triples |
+| `node.xml`, `node.vrml` | node | its text |
+| `constants` | none | every `X3DConstants` name; a constant's value is its position, from 1 |
+| `url.fetch` | urls | node array, or an `URL_UNAVAILABLE` error |
+| `url.load` | urls | a number; the call `createX3DFromURL callback` follows with it |
+| `url.loaded`, `url.roots` | none | within that call: whether a url loaded, and its root nodes |
 | `viewpoint` | layer (-1 for the navigation layer), `first`/`last`/`next`/`previous` | null; binds that viewpoint among those a user may select |
 
 | Code | `data.kind` | When |
@@ -193,6 +200,10 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 | A line over `maxMessageBytes` | Treated as a crash |
 | A line that is not JSON | Parse-error response; the call it arrived in fails; the host stays up |
 | `script.load` | Gets `startBudget` (default 15 s) for JVM start and class loading. It blocks the cascade when a url change loads a Script mid-tick. |
+
+A call that overruns, a host that ends or stops reading, and a spent restart allowance each add a
+line to the affected Script's own log (`SaiContext::log()`), so a page or tool that shows what
+Scripts print also shows why one stopped.
 
 By default one host serves every Script of one engine, so a crash restarts them all, and Scripts
 in one JVM are not isolated from each other. `hostPerScript` gives each Script its own host (a
