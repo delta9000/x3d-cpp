@@ -8,7 +8,6 @@
 
 #include <any>
 #include <cmath>
-#include <initializer_list>
 #include <memory>
 #include <string>
 #include <utility>
@@ -247,8 +246,8 @@ TEST_CASE("a bind ends the fall of the previous view") {
 
 TEST_CASE("VisibilitySensor uses an OrthoViewpoint's extents") {
   // Surface 600 x 600: the view spans +-50 both ways.
-  for (const auto &[x, visible] : std::initializer_list<std::pair<const char *, bool>>{
-           {"40", true}, {"60", false}, {"-60", false}}) {
+  for (const char *x : {"40", "60", "-60"}) {
+    const bool visible = std::string(x) == "40";
     CAPTURE(x);
     const auto s = open(std::string("<OrthoViewpoint fieldOfView='-50 -50 50 50'/><Transform translation='") + x +
                         " 0 0'><VisibilitySensor DEF='V' size='1 1 1'/></Transform>");
