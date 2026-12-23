@@ -1,10 +1,18 @@
+// The opt-in extension layer (x3d_cpp::ext, -DX3D_EMBED_EXT=ON): load a scene
+// that uses the RoomGroup extension node through its fallback PROTO, attach the
+// CAVE input nodes and look the same node up in the native resolver.
+//
+// Run: x3d_embed_ext <checkout>/runtime/ext/protos
 #include <x3d/session.hpp>
 #include <x3d/ext.hpp>
 
 #include <iostream>
 
 int main(int argc, char **argv) {
-  if (argc != 2) return 1;
+  if (argc != 2) {
+    std::cerr << "usage: x3d_embed_ext <checkout>/runtime/ext/protos\n";
+    return 1;
+  }
   const std::string text = R"(<X3D profile='Full' version='4.0'><Scene>
     <ExternProtoDeclare name='RoomGroup' url='"cave-fallbacks.x3d#RoomGroup"'>
       <field name='children' type='MFNode' accessType='inputOutput'/>

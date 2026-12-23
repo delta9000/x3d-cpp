@@ -21,8 +21,8 @@ A tree of C++20 sources under `x3d/core/` and `x3d/nodes/`:
 | `x3d/nodes/X3DInterfaceRegistry.*` | Which abstract types each node implements |
 
 Node and field declarations, types and defaults come from the UOM. Where the UOM
-disagrees with the X3D standard, the generator corrects it and prints a
-`UOM errata` line for each correction. The nodes hold and check field values.
+disagrees with the X3D standard, the generator corrects it; `--verbose` lists each
+correction. The nodes hold and check field values.
 Running a scene (events, sensors, scripts) is the job of the x3d-cpp runtime.
 
 ## Install
@@ -89,25 +89,34 @@ Sphere has 9 fields
 |---|---|---|
 | `-o`, `--out` | `generated_cpp_bindings` | Output directory |
 | `-s`, `--spec` | The packaged 4.1 UOM | Another `X3dUnifiedObjectModel-*.xml`, such as [the 4.0 one](https://www.web3d.org/specifications/X3dUnifiedObjectModel-4.0.xml) |
-| `--spec-version` | The `version` attribute of the UOM's root element | The X3D version to generate for |
+| `--spec-version` | The `version` attribute of the UOM's root element | The X3D version to generate for, such as `4.1` |
 | `--no-test` | | Skips the smoke test |
-| `--compiler` | `CXX`, else `g++` | C++ compiler of the smoke test. An empty value is an error, not a skip |
+| `--compiler` | `CXX`, else `g++` | C++ compiler command of the smoke test, such as `clang++` or `ccache g++`. An empty value is an error, not a skip |
 | `--clang-format` | `CLANG_FORMAT`, else `clang-format` | [Formatter](#formatting) of the output. An empty value turns formatting off |
 | `--templates` | The packaged ones | Directory of Jinja templates |
-| `--allow-unsupported-fields` | | Leaves out fields whose type the generator does not support. Without it, such a field fails the run and is named |
+| `--allow-unsupported-fields` | | Leaves out fields whose type the generator does not support, with a warning. Without it, such a field fails the run and is named |
+| `-v`, `--verbose` | | Lists every UOM correction and every changed file |
+| `--version` | | Prints the package version |
 
-Exit code 0 means that the output is complete and the smoke test, unless skipped,
-passed.
+The exit status is 0 on success, 1 when generation or the smoke test fails, and 2
+for an unusable argument or input file.
+
+## Output directory
+
+The tree is generated in a temporary directory and copied to `--out` once it is
+complete, so a failed run leaves earlier output alone. Unchanged files keep their
+timestamps. C++ files there that the run did not generate, such as nodes of
+another UOM revision, are listed in a warning and not deleted.
 
 ## Smoke test
 
 Without `--no-test` the tool also writes `x3d/nodes/test.cpp`, compiles it with every
-node and runs it. The program creates each node and checks its field defaults. This
-takes a few minutes, since the compiler runs once over about 350 files. The run fails
-if the compiler is missing, the code does not compile or a check fails.
+node on every CPU (about half a minute on four cores) and runs it. The program creates
+each node and checks its field defaults. The run fails if the compiler is missing, the
+code does not compile or a check fails.
 
-`test.cpp` has a `main()`. Delete it and `test_exec` before you compile the output
-into a program, or generate with `--no-test` as above.
+`test.cpp` has a `main()`. Delete it before you compile the output into a program, or
+generate with `--no-test` as above.
 
 ## Formatting
 

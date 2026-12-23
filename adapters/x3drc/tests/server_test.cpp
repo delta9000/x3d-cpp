@@ -131,6 +131,106 @@ TEST_CASE("x3drc inbound queue: a peer that outruns service() is closed with 400
   CHECK_FALSE(steady.ch->closeRequested(code, reason));
 }
 
+TEST_CASE("x3drc service: a peer that floods requests takes turns with the others") {
+  rc::Limits l;
+  l.serviceBudget = std::chrono::milliseconds(0); // one message per session and call
+  Harness h(l);
+  Client flood(h), calm(h);
+  flood.hello("obs");
+  calm.hello("obs");
+  const std::string ping = R"({"jsonrpc":"2.0","id":1,"method":"session.ping"})";
+  for (int i = 0; i < 50; ++i) flood.ch->receive(ping);
+  const auto answered = [](Client &c) {
+    c.drain();
+    const auto n = c.inbox.size();
+    c.inbox.clear();
+    return n;
+  };
+  CHECK(result(calm.call("session.ping")));
+  CHECK(answered(flood) == 1);
+  // The rest waits, and waitForWork does not sleep on it.
+  const auto far = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  std::size_t later = 0;
+  for (int i = 0; i < 49; ++i) {
+    h.server->waitForWork(far);
+    h.server->service();
+    later += answered(flood);
+  }
+  CHECK(later == 49);
+  CHECK(std::chrono::steady_clock::now() < far);
+}
+
+TEST_CASE("x3drc service: messages a departed peer left behind") {
+  rc::Limits l;
+  l.serviceBudget = std::chrono::milliseconds(0);
+  Harness h(l);
+  rc::ChannelInfo web;
+  web.kind = rc::ChannelInfo::Kind::WebSocket;
+  Client gone(h, web);
+  gone.hello("obs");
+  rc::ChannelInfo piped;
+  piped.kind = rc::ChannelInfo::Kind::Stdio;
+  Client stdio(h, piped);
+  stdio.hello("obs");
+  for (Client *c : {&gone, &stdio}) {
+    for (int i = 0; i < 5; ++i) c->ch->receive(R"({"jsonrpc":"2.0","id":1,"method":"session.ping"})");
+    c->ch->closedByPeer();
+  }
+  // A WebSocket peer's slot is free at once; piped input is answered to its end.
+  h.server->service();
+  CHECK(h.server->sessionCount() == 1);
+  for (int i = 0; i < 4; ++i) h.server->service();
+  CHECK(h.server->sessionCount() == 0);
+  stdio.drain();
+  CHECK(stdio.inbox.size() == 5);
+}
+
+TEST_CASE("x3drc sessions: connections that never log in give way to new ones") {
+  rc::Limits l;
+  l.maxSessions = 2;
+  Harness h(l);
+  Client idle1(h), idle2(h);
+  Client one(h);
+  int code = 0;
+  std::string reason;
+  CHECK(idle1.ch->closeRequested(code, reason)); // the oldest goes first
+  CHECK(code == 4001);
+  CHECK_FALSE(idle2.ch->closeRequested(code, reason));
+  CHECK(result(one.hello("obs")));
+  CHECK(h.server->sessionCount() == 2);
+  Client two(h);
+  CHECK(idle2.ch->closeRequested(code, reason));
+  CHECK(result(two.hello("obs")));
+  // Sessions that logged in keep their slots.
+  CHECK(h.server->open({}) == nullptr);
+  CHECK(h.server->sessionCount() == 2);
+  one.ch->closedByPeer();
+  h.server->service();
+  CHECK(h.server->sessionCount() == 1);
+  // So does a connection whose transport already established a role.
+  rc::ChannelInfo known;
+  known.preauthorized = rc::Role::Observer;
+  auto early = h.server->open(known);
+  REQUIRE(early);
+  CHECK(h.server->open({}) == nullptr);
+  CHECK_FALSE(early->closeRequested(code, reason));
+}
+
+TEST_CASE("x3drc audit: long client names are cut and refused logins are logged") {
+  std::vector<std::string> lines;
+  Harness h({}, kScene, kPolicy, [&](const std::string &line) { lines.push_back(line); });
+  Client c(h);
+  REQUIRE(result(c.hello("op", R"(,"client":{"name":")" + std::string(5000, 'n') + "\"}")));
+  REQUIRE(lines.size() == 1);
+  CHECK(lines[0].size() < 300);
+  lines.clear();
+  for (int i = 0; i < 100; ++i) h.server->refusedLogin("ws:192.0.2.1");
+  h.server->service();
+  REQUIRE(lines.size() == 65);
+  CHECK(lines[0] == "auth_failed peer=\"ws:192.0.2.1\"");
+  CHECK(lines[64] == "auth_failed more=36");
+}
+
 TEST_CASE("x3drc stdio and bearer sessions take their preauthorized role") {
   Harness h;
   rc::ChannelInfo info;
@@ -640,6 +740,57 @@ TEST_CASE("x3drc reads: the whole reply stays within one message") {
   REQUIRE(f[1].member("error"));
   CHECK(str(f[1].member("error")->member("data"), "kind") == "resource_limit");
   CHECK(f[2].member("value"));
+}
+
+TEST_CASE("x3drc events: initial values stay within one message") {
+  rc::Limits l;
+  l.maxMessageBytes = 4096;
+  Harness h(l);
+  Client c(h);
+  c.hello("op");
+  std::vector<x3d::core::SFVec3f> points(100, x3d::core::SFVec3f{1.25f, 2.5f, 3.75f});
+  REQUIRE(h.rt->context().writeField(node(h, "Big"), "point", std::any(points)) ==
+          x3d::runtime::FieldWriteResult::Ok);
+  const auto reply = c.call("events.subscribe", R"({"initial":true,"select":[{"at":"Big#point"},{"at":"Big#point"},)"
+                                                R"({"at":"Big#point"},{"at":"Marker#translation"}]})");
+  REQUIRE(result(reply));
+  const auto &initial = result(reply)->member("initial")->array();
+  REQUIRE(initial.size() == 4);
+  CHECK(initial[0].member("value"));
+  CHECK(initial[1].member("value"));
+  REQUIRE(initial[2].member("error"));
+  CHECK(str(initial[2].member("error")->member("data"), "limit") == "maxMessageBytes");
+  CHECK(str(&initial[2], "at") == "Big#point");
+  CHECK(initial[3].member("value")); // a small value still fits
+}
+
+TEST_CASE("x3drc events: every changes past one frame drop with an overflow notice") {
+  rc::Limits l;
+  l.softOutgoingBytes = 4096;
+  Harness h(l);
+  Client c(h);
+  c.hello("op");
+  std::string select;
+  for (int i = 0; i < 20; ++i) select += std::string(i ? "," : "") + R"({"at":"Big#point"})";
+  const auto sub = result(c.call("events.subscribe", R"({"policy":"every","select":[)" + select + "]}"));
+  REQUIRE(sub);
+  std::vector<x3d::core::SFVec3f> points(100, x3d::core::SFVec3f{1.25f, 2.5f, 3.75f});
+  REQUIRE(h.rt->context().writeField(node(h, "Big"), "point", std::any(points)) ==
+          x3d::runtime::FieldWriteResult::Ok);
+  h.tick();
+  const auto overflow = c.take("events.overflow");
+  REQUIRE(overflow.size() == 1);
+  CHECK(str(params(overflow[0]), "sub") == str(sub, "subscription"));
+  const auto frames = c.take("events.frame");
+  REQUIRE(frames.size() == 1);
+  CHECK(params(frames[0])->member("changes")->array().size() == 2);
+  // The next tick starts with an empty frame again.
+  points.resize(10);
+  REQUIRE(h.rt->context().writeField(node(h, "Big"), "point", std::any(points)) ==
+          x3d::runtime::FieldWriteResult::Ok);
+  h.tick();
+  CHECK(c.take("events.overflow").empty());
+  REQUIRE(c.take("events.frame").size() == 1);
 }
 
 TEST_CASE("x3drc events: initial values, latest, every, barriers") {

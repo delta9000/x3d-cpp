@@ -25,6 +25,30 @@ std::string roundTrip(T type, const std::string &json) {
 
 } // namespace
 
+TEST_CASE("x3drc codec: a bounded encoding is the whole text or nothing") {
+  const std::pair<T, const char *> values[] = {
+      {T::SFBool, "true"},
+      {T::MFBool, "[true,false]"},
+      {T::SFInt32, "-70"},
+      {T::MFInt32, "[1,-20,300]"},
+      {T::SFFloat, "0.25"},
+      {T::MFVec3f, "[1,2,3,4.5,5,6]"},
+      {T::MFDouble, "[]"},
+      {T::SFString, R"("a\"b")"},
+      {T::MFString, R"(["","a","\u0001"])"},
+      {T::SFImage, "[2,1,3,255,0]"},
+      {T::MFImage, "[[0,0,0],[1,1,1,7]]"},
+  };
+  for (const auto &[type, json] : values) {
+    CAPTURE(json);
+    const auto d = decode(type, json);
+    REQUIRE(d.value);
+    const std::string whole = encodeValue(*d.value);
+    CHECK(encodeValueWithin(*d.value, whole.size()) == whole);
+    for (std::size_t max = 0; max < whole.size(); ++max) CHECK_FALSE(encodeValueWithin(*d.value, max));
+  }
+}
+
 TEST_CASE("x3drc codec: scalars") {
   CHECK(roundTrip(T::SFBool, "true") == "true");
   CHECK(roundTrip(T::SFInt32, "-7") == "-7");

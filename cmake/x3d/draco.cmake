@@ -5,6 +5,7 @@ FetchContent_Declare(draco
     URL https://codeload.github.com/google/draco/tar.gz/refs/tags/1.5.9
     URL_HASH SHA256=5b84e0e212ccc7b03ace681760a65a66fe2481a5f54df65154cfc8f0cbb87148
     SOURCE_SUBDIR x3d-populate-only)
+x3d_announce_fetch(X3D_CPP_BUILD_DRACO draco "Draco 1.5.9")
 FetchContent_MakeAvailable(draco)
 
 set(_draco_sources

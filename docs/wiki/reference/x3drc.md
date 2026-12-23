@@ -1,6 +1,6 @@
 ---
 title: X3DRC 0.1 wire protocol
-summary: Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits.
+summary: "Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
 updated: 2026-12-23
 related:
@@ -29,7 +29,7 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 | Item | Rule |
 |---|---|
 | Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. A message without an `id` gets no answer, and an `update.submit` without one is dropped. Every message the server sends is valid UTF-8. |
-| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). The server answers a request it will not upgrade with an HTTP status and ends a connection with a [close code](#refused-upgrades-and-close-codes). At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. Once a connection starts closing (a refused upgrade, a protocol error or the server ending the session), the peer has 5 seconds to read what is queued before the socket is dropped. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). The server answers a request it will not upgrade with an HTTP status and ends a connection with a [close code](#refused-upgrades-and-close-codes). At most 16 connections may be in the HTTP upgrade at once; accepting one past that drops the oldest. Once a connection starts closing (a refused upgrade, a protocol error or the server ending the session), the peer has 5 seconds to read what is queued before the socket is dropped. |
 | stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. A line over `maxMessageBytes` gets `resource_limit` with `"id": null`. |
 | Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Names compare in any letter case. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
@@ -48,7 +48,7 @@ The body of a refused upgrade is one line of text that says why.
 | 404 | A path other than `/x3drc` |
 | 405 | A method other than GET |
 | 431 | Request headers over 16 KiB |
-| 503 | As many sessions as the server takes are open |
+| 503 | As many sessions as the server takes are logged in |
 
 | Close code | When |
 |---|---|
@@ -57,7 +57,7 @@ The body of a refused upgrade is one line of text that says why.
 | 1003 | A binary frame |
 | 1007 | A message that is not valid UTF-8 |
 | 1009 | A message over `maxMessageBytes` or 1024 frames |
-| 4001 | No `session.hello` in time, or too much data before it |
+| 4001 | No `session.hello` in time, too much data before it, or a newer connection needed the slot before it |
 | 4003 | `session.hello` failed with `auth_failed` |
 | 4008 | The peer read too slowly, so an answer did not fit under the hard outgoing cap; or it sent too fast, so its unserviced messages passed `maxInboundBytes` |
 
@@ -65,7 +65,8 @@ The body of a refused upgrade is one line of text that says why.
 
 The first request must be `session.hello`; anything else gets `-32002 not_initialized`. A
 connection that sends no `session.hello` within 5 seconds, or more than 64 KiB before it, is
-closed with code 4001. A second `session.hello` gets `-32600`. A session lives as long as its connection.
+closed with code 4001. While every session slot is taken, a new connection also takes the slot of
+the oldest one that has not logged in. A second `session.hello` gets `-32600`. A session lives as long as its connection.
 
 ### `session.hello`
 
@@ -272,9 +273,10 @@ The `kind` is stable; the `message` is for people and may change. Submission err
 | `maxQueuedSubmitBytes` | per session | 4 MiB |
 | `maxOps` | per submission | 1024 |
 | `maxSelectedFields` | per session, and per read | 512 |
-| `scene.read` reply | per read: a field whose value would carry the reply past `maxMessageBytes` gets `resource_limit` | `maxMessageBytes` |
+| `scene.read` reply, `initial` values | per reply: a field whose value would carry it past `maxMessageBytes` gets `resource_limit`. Ask for large fields a few at a time: after several that did not fit, only values up to 4 KiB are tried | `maxMessageBytes` |
 | field growth | per field: `append` cannot grow a value past what a `scene.read` reply carries | `maxMessageBytes` |
 | sessions | per server | 16 |
+| requests handled | per session and turn: sessions take turns, one request each, so a client that sends many waits for its own answers and does not delay the others or the tick | in order |
 | outgoing queue | per session | 4 MiB soft, 16 MiB hard |
 | before hello | per connection | 64 KiB, 5 s |
 | `queryPageMax` | per query page | 500 |
