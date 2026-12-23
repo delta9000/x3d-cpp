@@ -210,8 +210,7 @@ private:
     const auto info = fieldInfo(*node, fieldName);
     if (!info || info->access == AccessType::OutputOnly) return;
     const std::string &field = info->x3dName;
-    const bool tokens = info->isEnum() && std::any_cast<std::string>(&value);
-    if (!tokens && !anyMatchesFieldType(value, info->type)) return;
+    if (!anyMatchesFieldType(value, info->type)) return;
     // The write is sent when the function returns, and the function may have
     // destroyed the node by then (removeRootNode, a field it cleared), so a
     // node whose owner is known (a scene node, one this script created) is
@@ -261,14 +260,18 @@ public:
    * @details Accepts the `set_xxx` / `xxx_changed` aliases of an inputOutput
    *          field (§4.4.2.2); the returned descriptor carries the canonical
    *          name. nullopt if the node has no such field. Backends use this to
-   *          marshal a script's `node.field` read or write by field type.
+   *          marshal a script's `node.field` read or write by field type. A
+   *          field with a fixed set of values is the SFString or MFString it
+   *          is in X3D: `type` says so and `get` returns the token strings.
    */
   std::optional<FieldInfo> fieldInfo(const X3DNode &node,
                                      const std::string &fieldName) const {
     requireActive();
-    if (!ctx_.isStaticDescendant(&node))
-      if (auto iface = ctx_.protoFieldInfo(node, fieldName)) return iface;
-    return findField(node, resolveFieldAlias(&node, ctx_.authorFields(), fieldName));
+    std::optional<FieldInfo> info;
+    if (!ctx_.isStaticDescendant(&node)) info = ctx_.protoFieldInfo(node, fieldName);
+    if (!info) info = findField(node, resolveFieldAlias(&node, ctx_.authorFields(), fieldName));
+    if (info && info->isEnum()) presentAsStrings(*info);
+    return info;
   }
 
   // Routing (§29.4.1: dynamic route add/remove only when directOutput==TRUE).
@@ -598,6 +601,19 @@ public:
   void clearSelfPosts() { selfPosts_.clear(); }
 
 private:
+  static void presentAsStrings(FieldInfo &info) {
+    const bool list = info.type == X3DFieldType::MFEnum;
+    info.type = list ? X3DFieldType::MFString : X3DFieldType::SFString;
+    if (info.get)
+      info.get = [list, read = info.getEnumString](const X3DNode &node) -> std::any {
+        if (list) return MFString(x3d::core::parseEnumTokens(read(node)));
+        return SFString(read(node));
+      };
+    info.view = nullptr;
+    info.set = nullptr;
+    info.getEnumString = nullptr;
+    info.setEnumString = nullptr;
+  }
   void requireActive() const {
     if (!active_()) throw std::logic_error("SaiContext: execution context retired");
   }

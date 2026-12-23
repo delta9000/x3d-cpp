@@ -219,7 +219,8 @@ class EventCascade {
 - Field delivery via reflection — `EventCascade::deliver` (private) walks `node->fields()` and calls `info.set(*node, value)` for the matching entry.
     - Generated enum token strings travel through ROUTEs as strings. Each
       generated enum field checks its own choice table and applies accepted
-      tokens through `setEnumString`.
+      tokens through `setEnumString`. The X3D 4.0 spelling of a token
+      (`SPHERE-LOCAL`) is accepted and sent on in the current one.
     - Any node with a reflection table (`X3DNode::fields()`) is automatically deliverable; no cascade-specific registration is needed.
     - When the static table has no match, `deliver` falls back to the node's author fields in its explicitly supplied `DynamicFieldStore` (`authorFields()`) and writes through their synthesized `set` thunk.
     - `buildRoutes` resolves Script and ComposedShader `<field>` sinks through `findEffectiveField()` in `runtime/DynamicField.cpp`. Delivery consults the same store (see finding `SCRIPT-EVENTIN`).

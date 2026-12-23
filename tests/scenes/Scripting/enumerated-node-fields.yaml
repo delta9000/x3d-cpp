@@ -1,0 +1,50 @@
+title: A Script reads and writes node fields that take a fixed set of values
+component: Scripting
+spec: ["§29.2.6 Scripts with direct outputs", "§15.4.1 FontStyle", "§37.4.4 CollisionCollection"]
+covers: [Script, FontStyle, CollisionCollection]
+requires: [script]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Editor.read, value: 0.1}
+  - {at: 0.3, send: Editor.write, value: 0.3}
+expect:
+  - field: Editor.styles
+    at: 0.1
+    equals: ["string", "BOLD", "PLAIN", "ITALIC"]
+    why: "§15.4.1: style is an SFString field, so the Script reads its value as a string, also through a PROTO interface"
+  - field: Editor.lists
+    at: 0.1
+    equals: ["MIDDLE", "END", "2", "SLIP_2", "END"]
+    why: "§15.4.1, §37.4.4: justify and appliedParameters are MFString fields, read element by element"
+  - field: Editor.list
+    at: 0.1
+    equals: ["MIDDLE", "END"]
+    why: "§15.4.1: justify is an MFString field, so its whole value can be sent from an MFString output"
+  - field: Whole.style
+    at: 0.3
+    equals: "BOLDITALIC"
+    why: "§29.2.6: a Script with directOutput TRUE writes another node's field"
+  - field: Whole.justify
+    at: 0.3
+    equals: ["BEGIN", "FIRST"]
+    why: "§29.2.6: the whole list is written"
+  - field: Element.justify
+    at: 0.3
+    equals: ["END"]
+    why: "§29.2.6: assigning one element of the field changes that element of the node's value"
+  - field: Surface.appliedParameters
+    at: 0.3
+    equals: ["SLIP_1", "SPEED_2"]
+    why: "§37.4.4: both values are named parameters, whichever spelling the Script uses"
+  - field: Routed.style
+    at: 0.3
+    equals: "ITALIC"
+    why: "§4.4.8: the ROUTE carries an SFString from the Script to an SFString field"
+  - field: Routed.justify
+    at: 0.3
+    equals: ["MIDDLE", "END"]
+    why: "§4.4.8: the ROUTE carries an MFString from the Script to an MFString field"
+  - field: Editor.echo
+    at: 0.3
+    equals: ["BEGIN", "FIRST"]
+    why: "§29.2.6: the direct write is an event, which the ROUTE from justify carries on to the Script"
