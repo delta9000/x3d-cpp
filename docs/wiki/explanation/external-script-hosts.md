@@ -91,7 +91,7 @@ numbered from 33.
 | Fields | Every X3D field type: SF and MF Bool, Int32, Float, Double, Time, String, Node, Vec2f/3f/4f, Vec2d/3d/4d, Color, ColorRGBA, Rotation, Matrix3f/3d/4f/4d, Image. `SFImage` and `MFImage` also read and write `java.awt.image` images (rows top to bottom; X3D stores them bottom to top) |
 | Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself |
 | Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getBrowserProperties` |
-| Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state) |
+| Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state, `updateProtoDeclaration`, `removeProtoDeclaration` and their EXTERNPROTO forms), `createProto`, `createInstance`, `loadNow` |
 | Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
 
 Changes to the scene's tables (named nodes, imports, exports, metadata, root nodes) and writes to
@@ -100,11 +100,12 @@ other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
 | Interpretation | Reason |
 |---|---|
 | `createX3DFromURL(String[])` throws `NotSupportedException` | It returns the scene, so it would block the cascade on a fetch; the runtime never does. The three-argument form fetches through the runtime and sends the root nodes to an MFNode input. |
-| `createProto`, `X3DProtoDeclaration.createInstance` and the PROTO declaration edits throw `NotSupportedException` | The runtime expands PROTO instances when the scene loads; no Script binding instances one later. |
+| `createProto` and `createInstance` throw `InvalidNodeException` while an EXTERNPROTO is not loaded, and start the load; `loadNow` returns at once | The runtime never blocks a cascade on a fetch. `getLoadState` on a later tick gives the outcome. |
+| Every node handle implements `X3DProtoInstance` | One class serves all nodes. `getNodeName` gives an instance's PROTO name. |
 | `getNodeType` and `X3DProtoInstance.getImplementationTypes` throw `NotSupportedException`; nodes have no per-type Java interfaces | The binding has no node type constant table. `getNodeName` and `getFieldDefinitions` describe a node. |
 | `getRenderingProperties` is empty | The runtime does not render. |
 | Profile and component titles are their names; `getProviderURL` is empty | The runtime keeps no other text for them. |
-| A scene from `createX3DFromString`, `createX3DFromStream` or `importDocument` holds the text's root nodes and DEF names; its `getProfile` is null | The runtime's text parser keeps no ROUTEs, IMPORT/EXPORT or header from Script text (as for ECMAScript); Inline and EXTERNPROTO urls in it are not fetched, so `fileParent` has no use. Its names, and exports and metadata added to it, stay with it. |
+| A scene from `createX3DFromString`, `createX3DFromStream` or `importDocument` holds the text's root nodes, DEF names and PROTO declarations; its `getRoutes` is empty and its `getProfile` is null | The text's ROUTEs work, but this object does not list them, and it keeps no IMPORT/EXPORT or header (as for ECMAScript). Inline and EXTERNPROTO urls are not fetched while the text is read, so `fileParent` has no use. Names, declarations, exports and metadata added to the scene stay with it. |
 | `getRoutes` names fields by their canonical names (`translation`, not `translation_changed`) | The event graph stores ROUTEs that way. |
 | A flat `MFImage` edit (`append(int)`, `set1Value(int, int)`, …) must leave whole images | The field holds whole images only; an edit that leaves part of one throws `InvalidFieldValueException`. |
 | `getEncoding` comes from the world url's extension; `JSON_ENCODING` (128) is added | The runtime does not keep the encoding a world was read from; Xj3D's constants predate JSON. |
@@ -164,7 +165,14 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 | `addMetaData` | name, content | null (directOutput) |
 | `document` | none | `{version, profile, components: [{name, level}], meta: [[name, content]]}` |
 | `profiles` | none | `[{name, components}]`, the seven profiles |
-| `protoDeclarations` | none | `[{name, fields, urls?, state?}]`; an EXTERNPROTO has `urls` and `state` (`unused`, `loading`, `loaded`, `failed`) |
+| `protos` | external | the scene's PROTO (FALSE) or EXTERNPROTO (TRUE) declarations, as ids that hold for the Script's lifetime |
+| `protos.set` | external, ids | null (directOutput) |
+| `protos.update` | name, id | null (directOutput) |
+| `protos.remove` | name, external | null (directOutput) |
+| `created.protos` | none | the declarations of the last `createX3DFromString` text, as ids; ask before `created.nodes`, which forgets them |
+| `proto.name`, `proto.external`, `proto.fields`, `proto.urls`, `proto.state` | id | its name; whether it is an EXTERNPROTO; its fields as name, access type, type triples; its urls; the `X3DConstants` name of its load state |
+| `proto.load` | id | null |
+| `proto.create` | id | a new instance |
 | `node.same` | node, node | whether they are one node |
 | `node.name`, `node.types`, `node.fields` | node | its type name; its `X3DConstants` names; its fields as name, access type, type triples |
 | `node.xml`, `node.vrml` | node | its text |

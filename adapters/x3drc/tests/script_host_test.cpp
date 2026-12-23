@@ -359,7 +359,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["version"] == "4.0");
     CHECK(r["named"].find("Probe") != std::string::npos);
     CHECK(r["routes"].find("Transform.translation->set_in") != std::string::npos);
-    CHECK(r["routes"].find("Transform.translation->color") != std::string::npos);
+    CHECK(r["routes"].find("Thing.translation->color") != std::string::npos);
     CHECK(r["routes"].find("@proto:") == std::string::npos);
     CHECK(r["probeFields"] == "true");
     CHECK(r["selfFields"] == "true");
@@ -371,7 +371,8 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["externs"] == "Far");
     CHECK(r["externState"] == "1"); // NOT_STARTED: no instance names it
     CHECK(r["externUrl"] == "far.x3d");
-    CHECK(r["createProto"] == "!NotSupportedException");
+    CHECK(r["createProto"] == "Thing 1.0 1.0");
+    CHECK(r["editProtos"] == "Thing,Made,Other Made 7 Thing,Made");
     CHECK(r["exports"] == "P");
     CHECK(r["exported"] == "Transform");
     CHECK(r["updateExport"] == "P,S2|P");

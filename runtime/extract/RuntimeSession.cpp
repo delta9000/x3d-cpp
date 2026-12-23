@@ -383,6 +383,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   extract::AssetResolverWithBase scriptResolverWithBase =
       options.scripts.resolver ? nullptr : options.assetResolverWithBase;
   const std::string scriptBase = options.baseUrl;
+  codec::ProtoDeclarationResolver scriptProtoResolver;
   if (options.meshOptions.fontMetrics || options.meshOptions.fontShaper)
     ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
   auto build = ctx_.buildForSession(doc_.scene, options.scripts.worldUrl, budget_);
@@ -394,6 +395,11 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
     auto resolver = std::move(options.protoResolver);
     if (!resolver && options.assetResolver)
       resolver = x3d::codec::assetResolversFrom(options.assetResolver).proto;
+    // The document loader resolves each url against its document's base.
+    scriptProtoResolver = resolver || !options.assetResolverWithBase
+        ? resolver
+        : x3d::codec::assetResolversFrom([fetch = options.assetResolverWithBase](
+              const std::string &url, extract::AssetKind kind) { return fetch(url, kind, ""); }).proto;
     attachStandardRuntime(doc_.scene, ctx_, std::move(options.assetResolver),
                           std::move(options.inlineResolver),
                           options.baseUrl,
@@ -440,6 +446,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
       scripts_->setResolverWithBase(std::move(scriptResolverWithBase), scriptBase);
     scripts_->setScene(&doc_.scene);
     scripts_->setDocument(&doc_);
+    scripts_->setProtoResolver(std::move(scriptProtoResolver));
     scripts_->setWorldUrl(std::move(so.worldUrl));
     browserHandler_ = std::move(so.browserHandler);
     scripts_->acceptBrowserRequests(bool(browserHandler_));

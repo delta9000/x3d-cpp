@@ -130,6 +130,7 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DExecutionContextFieldWrites.cpp` | Checks and posts field values, installs the write observer and tracks dirty nodes. Defines `EventCascade::normalizeEnumList` and `EventCascade::normalizedEnumInput` so the cascade header can omit the field codec. |
 | `runtime/events/X3DExecutionContextRoutes.cpp` | Resolves ROUTE endpoints, PROTO fields and observed fields, and reports each write to the listeners. |
 | `runtime/events/X3DExecutionContextNodes.cpp` | Attaches and detaches nodes as scene membership changes. |
+| `runtime/events/SceneFragment.hpp`, `.cpp` | `adoptFragment` joins nodes made at run time (session edits, Script text, PROTO instances) to the scene's author fields, ROUTEs and PROTO interfaces; `joinProtoPeers` starts a PROTO body's other nodes once their instance is in the scene. |
 | `runtime/events/X3DExecutionContextInline.cpp` | Updates the scene indexes when Inline subtrees load or unload and follows the bounds index to recover each edited site’s unique placement path. |
 | `runtime/events/X3DExecutionContextSpatial.cpp` | Supplies pointer and keyboard state, transforms, bounds and picking to scene systems. |
 | `runtime/events/X3DExecutionContextViewpoints.cpp` | Tracks viewpoint transitions and computes camera poses and projections. |

@@ -3,6 +3,7 @@
 // SIGTERM stop the server.
 #include "x3drc/server.hpp"
 #include "x3drc/transport.hpp"
+#include <AssetProtoResolver.hpp>
 
 #include <x3d/sdk.hpp>
 
@@ -230,6 +231,7 @@ int main(int argc, char **argv) {
       for (std::size_t i = 1; i < engines.size(); ++i) scripts->addEngine(engines[i]);
       scripts->setScene(&session->scene());
       scripts->setDocument(&session->document());
+      if (resolver) scripts->setProtoResolver(x3d::codec::protoResolverFrom(resolver));
       scripts->setSceneFactory(x3d::codec::makeStringSceneFactory());
       x3d::runtime::ScriptSystem::attachTo(scripts, session->scene(), session->context());
     }
