@@ -719,6 +719,24 @@ class Security(AcceptanceBase):
         self.assertEqual(raw_upgrade(port, {"Host": "127.0.0.1"}), 400)  # no x3drc.0
         self.assertEqual(raw_upgrade(port, {**base, "Host": "127.0.0.1"}, path="/other"), 404)
 
+    def test_a_refused_client_is_told_why(self):
+        url = f"ws://127.0.0.1:{self.server.port}/x3drc"
+        for kw, message in (({}, "auth.token is required"), ({"token": "nope"}, "no such token"),
+                            ({"bearer": "nope"}, "401 Unauthorized: the server's policy has no such bearer token"),
+                            ({"origin": "http://evil.example"}, "403 Forbidden: this Origin is not allowed")):
+            with self.subTest(kw=kw), self.assertRaises((RpcError, ConnectionClosed)) as e:
+                Client.websocket(url, **kw)
+            self.assertIn(message, str(e.exception))
+
+    def test_value_errors_name_the_type(self):
+        with self.server.connect() as c:
+            for value, message in (([1, 0], "color (SFColor): expected 3 numbers, not 2"),
+                                   ("1 0 0", "color (SFColor): expected an array of 3 numbers"),
+                                   ([[1, 0, 0]], "flat array, not nested")):
+                with self.subTest(value=value), self.assertRaises(RpcError) as e:
+                    c.submit([{"op": "set", "at": "Lamp#color", "value": value}])
+                self.assertIn(message, e.exception.message)
+
     def test_encoding_attributes_are_not_fields(self):
         with self.server.connect("ed-token") as c:
             names = {f["name"] for f in c.describe("Lamp")["fields"]}
@@ -764,6 +782,23 @@ class PolicyChecks(unittest.TestCase):
                                      timeout=30)
                 self.assertEqual(out.returncode, 2, out.stderr)
                 self.assertIn(message, out.stderr)
+
+    def run_serve(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([SERVE, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+
+    def test_a_policy_that_exposes_nothing_is_noted(self):
+        note = "the policy exposes nothing"
+        self.assertIn(note, self.run_serve(str(WORLD), "--stdio").stderr)
+        self.assertNotIn(note, self.run_serve(str(WORLD), "--stdio", "--stdio-role", "editor").stderr)
+        self.assertNotIn(note, self.run_serve(str(WORLD), "--stdio", "--policy", str(POLICY)).stderr)
+
+    def test_help_and_bad_options(self):
+        out = self.run_serve("--help")
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        self.assertTrue(out.stdout.startswith("usage: x3drc-serve SCENE"))
+        out = self.run_serve(str(WORLD), "--bogus")
+        self.assertEqual((out.returncode, out.stderr),
+                         (2, "x3drc-serve: unknown option --bogus\nSee x3drc-serve --help.\n"))
 
     def test_rate_takes_a_whole_number_in_range(self):
         for rate in ("5x", "1e-12", "0", "nan", "2000"):

@@ -206,6 +206,19 @@ x3d_status x3d_session_item_count(const x3d_session *pointer, size_t *out) {
   });
 }
 
+x3d_status x3d_session_item_order(const x3d_session *pointer, uint32_t *ids, size_t capacity,
+                                  size_t *count) {
+  return boundary([&] {
+    auto &total = output(count);
+    const auto &session = checkedSession(pointer);
+    require(ids || capacity == 0, X3D_ERR_ARGUMENT, "ids is null");
+    total = session.liveItems.size();
+    if (total == 0) return;
+    const auto &order = session.runtime->extractor().placementOrder();
+    std::copy_n(order.begin(), std::min(capacity, order.size()), ids);
+  });
+}
+
 x3d_status x3d_session_item_transform(const x3d_session *pointer, uint32_t id, float world[16]) {
   return boundary([&] {
     require(world, X3D_ERR_ARGUMENT, "transform buffer is null");

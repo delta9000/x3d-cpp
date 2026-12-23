@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -211,7 +211,7 @@ arrive ([ADR-0101](../../explanation/decisions/0101-pending-inline-content.md)).
 | `expandInlines` | Leaves the Inline or InlineGeometry un-expanded, adds it to `Scene::pendingInlines`, records no warning |
 | Fetched child document | Its pending nested Inlines stay pending after the parent loads, with their retained loader |
 | `InlineRuntimeSystem` | Asks again once per tick until the loader returns content (mounted that tick) or fails (one warning); `load=FALSE` drops the request |
-| GeoLOD tiles | Retry each update while a tile is not loaded |
+| GeoLOD tiles | Retry each update while a tile is not loaded. See [GeoLOD tiles](geospatial.md#geolod-tiles) |
 | LoadSensor | A watched Inline whose nested content is pending stays loading; it becomes loaded or failed when that content does |
 
 The host keeps a pending URL's bytes once they arrive and answers the next

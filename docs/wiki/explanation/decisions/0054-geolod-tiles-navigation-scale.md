@@ -4,6 +4,7 @@ summary: GeoLOD tiles load and unload like Inlines, and GeoViewpoint scales avat
 tags: [adr, geospatial, inline, navigation]
 updated: 2026-12-23
 related:
+  - 0070-deferred-inline-loader-ancestry.md
   - 0051-runtime-inline-expansion.md
   - ../../reference/subsystems/geospatial.md
 ---
@@ -30,6 +31,10 @@ visibility limit.
 - Out of range, the children are released.
 - `children` reports the tiles that are shown. There is no hysteresis, since the
   clause has none.
+- Without `rootNode` and `rootUrl`, nothing is shown out of range. Authored `rootNode`
+  content stays attached while tiles are shown, like a hidden LOD level.
+- A tile that names a document it is part of is refused with a `Cycle` warning, as for
+  an Inline ([ADR-0070](0070-deferred-inline-loader-ancestry.md)).
 
 **GeoViewpoint** multiplies `avatarSize` and `visibilityLimit` by
 `max(1, elevation / 10)`.

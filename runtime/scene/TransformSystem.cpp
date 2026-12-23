@@ -193,13 +193,13 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
                ? frame : Mat4::identity(); // §25.3.3: east/up/south at geoCoords
   }
   if (kind & kKindGeoTransform) {
-    Mat4 frame;
-    if (!geo::tangentFrameOf(*n, geo::fieldOf<SFVec3d>(*n, "geoCenter", {0,0,0}), frame, projection))
-      return Mat4::identity();
     // §25.3.10: ordinary Transform fields operate in the geoCenter tangent frame.
-    return frame * transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
-                                   getVec(n, "scale"), {0,0,0},
-                                   getRot(n, "scaleOrientation")) * frame.inverse();
+    const Mat4 trs = transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
+                                     getVec(n, "scale"), {0,0,0}, getRot(n, "scaleOrientation"));
+    Mat4 placed;
+    return geo::transformInTangentFrame(*n, geo::fieldOf<SFVec3d>(*n, "geoCenter", {0,0,0}), trs,
+                                        placed, projection)
+               ? placed : Mat4::identity();
   }
   if (kind & kKindEspduTransform) {
     // §28.2.3: authored geoCoords place the entity's frame on the globe
