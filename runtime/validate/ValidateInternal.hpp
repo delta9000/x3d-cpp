@@ -7,6 +7,8 @@
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <any>
+#include <cstdint>
+#include <string>
 #include <utility>
 
 namespace x3d::nodes {
@@ -31,6 +33,15 @@ inline void add(Diagnostics &out, Category category, Severity severity, std::str
   if (resource && resource->present()) d.resource = *resource;
   out.push_back(std::move(d));
 }
+
+/// " (line N)", or nothing for an unknown line.
+inline std::string lineSuffix(std::uint32_t line) {
+  return line == 0 ? std::string() : " (line " + std::to_string(line) + ")";
+}
+
+/// End the diagnostics added since index `first` with the DEF and line of the
+/// node they are about. A message that names either already is left with it.
+void locate(Diagnostics &out, std::size_t first, const X3DNode &node);
 
 template <class Visit>
 void visitNodeField(const X3DNode &node, const core::FieldInfo &field, Visit &&visit) {

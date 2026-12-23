@@ -62,7 +62,7 @@ TEST_CASE("validate reports ROUTEs to or from StaticGroup descendants") {
       R"(</Scene></X3D>)");
   REQUIRE(issues.size() == 3);
   for (const auto &diagnostic : issues)
-    CHECK(diagnostic.message.ends_with("StaticGroup descendants cannot send or receive events"));
+    CHECK(bare(diagnostic.message).ends_with("StaticGroup descendants cannot send or receive events"));
 }
 
 TEST_CASE("validate rejects ROUTEs through a StaticGroup descendant's PROTO interface") {
@@ -77,7 +77,7 @@ TEST_CASE("validate rejects ROUTEs through a StaticGroup descendant's PROTO inte
       R"(<ROUTE fromNode="PrivateClock" fromField="time" toNode="Live" toField="set_startTime"/>)"
       R"(</Scene></X3D>)");
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message.ends_with("StaticGroup descendants cannot send or receive events"));
+  CHECK(bare(issues.front().message).ends_with("StaticGroup descendants cannot send or receive events"));
 }
 
 TEST_CASE("valid routes produce no diagnostics") {
@@ -169,9 +169,9 @@ TEST_CASE("validation checks each instance and all inherited rules on extension 
   sdk::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
   const auto diags = only(doc, Category::Range);
   REQUIRE(diags.size() == 3);
-  CHECK(diags[0].message == "Camera.nearDistance: VIEWPOINT_CLIP_DISTANCE: expected -1 or a positive finite distance");
-  CHECK(diags[1].message == "Camera.fieldOfView: FOV_EXTENT_ORDER: minimum extents must be less than maximum extents");
-  CHECK(diags[2].message == "Camera.nearDistance must be less than farDistance");
+  CHECK(bare(diags[0].message) == "Camera.nearDistance: VIEWPOINT_CLIP_DISTANCE: expected -1 or a positive finite distance");
+  CHECK(bare(diags[1].message) == "Camera.fieldOfView: FOV_EXTENT_ORDER: minimum extents must be less than maximum extents");
+  CHECK(bare(diags[2].message) == "Camera.nearDistance must be less than farDistance");
 }
 
 TEST_CASE("validate checks the interfaces allowed at the X3D 4.0 scene root") {
@@ -183,8 +183,8 @@ TEST_CASE("validate checks the interfaces allowed at the X3D 4.0 scene root") {
                          R"(</Scene></X3D>)");
   const auto diags = only(doc, Category::Syntax);
   REQUIRE(diags.size() == 2);
-  CHECK(diags[0].message == "Box cannot be a root node in X3D 4.0");
-  CHECK(diags[1].message == "Appearance cannot be a root node in X3D 4.0");
+  CHECK(bare(diags[0].message) == "Box cannot be a root node in X3D 4.0");
+  CHECK(bare(diags[1].message) == "Appearance cannot be a root node in X3D 4.0");
 }
 
 TEST_CASE("validate reports duplicate and reserved prototype interface fields") {
@@ -202,9 +202,9 @@ TEST_CASE("validate reports duplicate and reserved prototype interface fields") 
   const auto diags = only(doc, Category::Proto);
   REQUIRE(diags.size() == 2);
   CHECK(diags[0].severity == Severity::Error);
-  CHECK(diags[0].message == "ProtoDeclare 'Inner' repeats interface field 'flag'");
+  CHECK(bare(diags[0].message) == "ProtoDeclare 'Inner' repeats interface field 'flag'");
   CHECK(diags[1].severity == Severity::Error);
-  CHECK(diags[1].message == "ProtoDeclare 'Inner' may not redeclare inherited metadata");
+  CHECK(bare(diags[1].message) == "ProtoDeclare 'Inner' may not redeclare inherited metadata");
 }
 
 TEST_CASE("validate diagnoses an unpaired GeoMetadata summary keyword") {
@@ -214,7 +214,7 @@ TEST_CASE("validate diagnoses an unpaired GeoMetadata summary keyword") {
     </Scene></X3D>)");
   const auto diagnostics = only(document, Category::Value);
   REQUIRE(diagnostics.size() == 1);
-  CHECK(diagnostics.front().message == "GeoMetadata.summary requires keyword/value pairs");
+  CHECK(bare(diagnostics.front().message) == "GeoMetadata.summary requires keyword/value pairs");
 }
 
 TEST_CASE("validate checks GeoMetadata extent and GMT date formats in both representations") {
@@ -246,7 +246,7 @@ TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
   const auto rootDiags = only(duplicate, Category::Syntax);
   REQUIRE(rootDiags.size() == 1);
   CHECK(rootDiags.front().severity == Severity::Error);
-  CHECK(rootDiags.front().message == "a scene can have at most one root LayerSet");
+  CHECK(bare(rootDiags.front().message) == "a scene can have at most one root LayerSet");
 
   const auto nested = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                             R"(<LayerSet DEF="Layers"/><Group><LayerSet USE="Layers"/></Group>)"
@@ -254,7 +254,7 @@ TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
   const auto nestedDiags = only(nested, Category::Syntax);
   REQUIRE(nestedDiags.size() == 1);
   CHECK(nestedDiags.front().severity == Severity::Error);
-  CHECK(nestedDiags.front().message == "LayerSet must be a root node");
+  CHECK(bare(nestedDiags.front().message) == "LayerSet must be a root node");
 
   const auto parent = sdk::parseDocument(
       R"(<X3D version="4.0" profile="Full"><Scene><LayerSet/>)"
@@ -299,7 +299,7 @@ TEST_CASE("an imported node cannot be exported through a second Inline") {
   CHECK(only(doc, Category::Value).empty());
   const auto diags = only(doc, Category::Syntax);
   REQUIRE(diags.size() == 1);
-  CHECK(diags.front().message == "EXPORT cannot re-export imported name 'Incoming'");
+  CHECK(bare(diags.front().message) == "EXPORT cannot re-export imported name 'Incoming'");
 }
 
 TEST_CASE("file validation requires a recognized X3D header and version") {
@@ -347,7 +347,7 @@ TEST_CASE("file validation requires a recognized X3D header and version") {
     REQUIRE(report.diagnostics.size() == 1);
     CHECK(report.diagnostics.front().category == entry.category);
     CHECK(report.diagnostics.front().severity == Severity::Error);
-    CHECK(report.diagnostics.front().message == entry.diagnostic);
+    CHECK(bare(report.diagnostics.front().message) == entry.diagnostic);
   }
   for (const auto &doc : {
            parse("<X3D version='4.0' profile='Core'><Scene><WorldInfo/></Scene></X3D>"),
@@ -384,7 +384,7 @@ TEST_CASE("validate diagnoses X3D header order without losing recoverable conten
     CHECK(doc.scene.resolve("W"));
     const auto diagnostics = only(doc, Category::Syntax);
     const auto matches = std::ranges::count_if(diagnostics, [&](const auto &d) {
-      return d.severity == Severity::Error && d.message == message &&
+      return d.severity == Severity::Error && bare(d.message) == message &&
              d.resource && d.resource->isAuthoredStatementError();
     });
     CHECK_MESSAGE(matches == 1, message);
@@ -445,22 +445,22 @@ TEST_CASE("validate checks component names and positive levels across encodings"
                          R"(</head><Scene/></X3D>)");
   const auto xmlDiags = only(xml, Category::Syntax);
   REQUIRE(xmlDiags.size() == 3);
-  CHECK(xmlDiags[0].message == "COMPONENT requires a nonempty name without whitespace");
-  CHECK(xmlDiags[1].message == xmlDiags[0].message);
-  CHECK(xmlDiags[2].message == "COMPONENT '' requires a positive level");
+  CHECK(bare(xmlDiags[0].message) == "COMPONENT requires a nonempty name without whitespace");
+  CHECK(bare(xmlDiags[1].message) == bare(xmlDiags[0].message));
+  CHECK(bare(xmlDiags[2].message) == "COMPONENT '' requires a positive level");
 
   const auto classic = sdk::parseDocument(
       "#X3D V4.0 utf8\nPROFILE Full\nCOMPONENT Sound:0\n", sdk::Encoding::ClassicVRML);
   const auto classicDiags = only(classic, Category::Syntax);
   REQUIRE(classicDiags.size() == 1);
-  CHECK(classicDiags[0].message == "COMPONENT 'Sound' requires a positive level");
+  CHECK(bare(classicDiags[0].message) == "COMPONENT 'Sound' requires a positive level");
 
   const auto json = sdk::parseDocument(
       R"({"X3D":{"@version":"4.0","@profile":"Full","head":{"component":[)"
       R"({"@name":"Sound","@level":-2}]},"Scene":{}}})", sdk::Encoding::JSON);
   const auto jsonDiags = only(json, Category::Syntax);
   REQUIRE(jsonDiags.size() == 1);
-  CHECK(jsonDiags[0].message == classicDiags[0].message);
+  CHECK(bare(jsonDiags[0].message) == bare(classicDiags[0].message));
 
   const auto extension = parse(R"(<X3D version="4.0" profile="Core"><head>)"
                                R"(<component name="VendorExtension" level="1"/>)"
@@ -479,7 +479,7 @@ TEST_CASE("validate reports a missing X3D 4.0 profile after a lenient read") {
     const auto diags = only(doc, Category::ProfileToken);
     REQUIRE(diags.size() == 1);
     CHECK(diags[0].severity == Severity::Error);
-    CHECK(diags[0].message == "X3D document requires a PROFILE declaration");
+    CHECK(bare(diags[0].message) == "X3D document requires a PROFILE declaration");
   }
   CHECK(only(parse(R"(<X3D version="4.0" profile="Core"><Scene/></X3D>)"),
              Category::ProfileToken).empty());
@@ -492,7 +492,7 @@ TEST_CASE("validate checks metadata names and node field types") {
                              R"(</Scene></X3D>)");
   const auto nameDiags = only(unnamed, Category::Value);
   REQUIRE(nameDiags.size() == 1);
-  CHECK(nameDiags[0].message == "MetadataString.name must be nonempty");
+  CHECK(bare(nameDiags[0].message) == "MetadataString.name must be nonempty");
 
   const auto mistyped = parse(R"(<X3D version="4.0" profile="Full"><Scene>)"
                               R"(<WorldInfo><Group containerField="metadata"/></WorldInfo>)"
@@ -500,8 +500,8 @@ TEST_CASE("validate checks metadata names and node field types") {
                               R"(</Scene></X3D>)");
   const auto typeDiags = only(mistyped, Category::Value);
   REQUIRE(typeDiags.size() == 2);
-  CHECK(typeDiags[0].message == "WorldInfo.metadata requires X3DMetadataObject");
-  CHECK(typeDiags[1].message == "MetadataSet.value requires X3DMetadataObject");
+  CHECK(bare(typeDiags[0].message) == "WorldInfo.metadata requires X3DMetadataObject");
+  CHECK(bare(typeDiags[1].message) == "MetadataSet.value requires X3DMetadataObject");
 
   const auto valid = parse(R"(<X3D version="4.0" profile="Full"><Scene><WorldInfo>)"
                            R"(<MetadataSet name="set" containerField="metadata">)"
@@ -536,7 +536,7 @@ TEST_CASE("Full and Immersive validate lexical PROTO depth across encodings") {
         const auto issues = only(doc, Category::Range);
         REQUIRE(issues.size() == 1);
         CHECK(issues.front().severity == Severity::Error);
-        CHECK(issues.front().message == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
+        CHECK(bare(issues.front().message) == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
         sdk::ValidateOptions withoutProfile;
         withoutProfile.profile = false;
         CHECK(sdk::validate(doc, withoutProfile).valid());
@@ -595,7 +595,7 @@ TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
         const auto issues = only(*doc, Category::Range);
         REQUIRE(issues.size() == (depth == 5 ? 0u : 1u));
         if (!issues.empty())
-          CHECK(issues.front().message == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
+          CHECK(bare(issues.front().message) == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
       }
     }
   }
@@ -627,7 +627,7 @@ TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
   CHECK(resolved->nodeTypeName() == "Transform");
   const auto issues = only(sharedPrimary, Category::Range);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "PROTO 'Level6' exceeds 5 definition levels in Immersive");
+  CHECK(bare(issues.front().message) == "PROTO 'Level6' exceeds 5 definition levels in Immersive");
 }
 
 TEST_CASE("DEF names must be XML Names") {
@@ -726,7 +726,7 @@ TEST_CASE("X3D 4.0 profiles count UTF-8 octets in authored DEF names") {
     const auto ranges = only(doc("4.0", profile), Category::Range);
     REQUIRE(ranges.size() == 1);
     CHECK(ranges.front().severity == Severity::Error);
-    CHECK(ranges.front().message == profile + " DEF '" + prefix + "a' exceeds 50 UTF-8 octets");
+    CHECK(bare(ranges.front().message) == profile + " DEF '" + prefix + "a' exceeds 50 UTF-8 octets");
   }
   CHECK(only(doc("4.1", "Full"), Category::Range).empty());
 }
@@ -757,10 +757,10 @@ TEST_CASE("MPEG4Interactive checks dynamic field and prototype DEF lengths acros
                               sdk::JsonWriter().writeDocument(invalid)}) {
     const auto diagnostics = only(sdk::parseDocument(encoded), Category::Range);
     REQUIRE(diagnostics.size() == 4);
-    CHECK(diagnostics[0].message == "MPEG4Interactive DEF '" + limit + "dda' exceeds 50 UTF-8 octets");
-    CHECK(diagnostics[1].message == "MPEG4Interactive field '" + limit + "eea' exceeds 50 UTF-8 octets");
-    CHECK(diagnostics[2].message == "MPEG4Interactive field '" + limit + "ppa' exceeds 50 UTF-8 octets");
-    CHECK(diagnostics[3].message == "MPEG4Interactive field '" + limit + "ssa' exceeds 50 UTF-8 octets");
+    CHECK(bare(diagnostics[0].message) == "MPEG4Interactive DEF '" + limit + "dda' exceeds 50 UTF-8 octets");
+    CHECK(bare(diagnostics[1].message) == "MPEG4Interactive field '" + limit + "eea' exceeds 50 UTF-8 octets");
+    CHECK(bare(diagnostics[2].message) == "MPEG4Interactive field '" + limit + "ppa' exceeds 50 UTF-8 octets");
+    CHECK(bare(diagnostics[3].message) == "MPEG4Interactive field '" + limit + "ssa' exceeds 50 UTF-8 octets");
   }
   CHECK(only(make("MPEG4Interactive", ""), Category::Range).empty());
   for (const std::string profile : {"Core", "Interchange", "Interactive", "Immersive",
@@ -788,8 +788,8 @@ TEST_CASE("Immersive and Full limit local and external PROTO names") {
     CHECK(only(doc(profile, 50), Category::Range).empty());
     const auto issues = only(doc(profile, 51), Category::Range);
     REQUIRE(issues.size() == 2);
-    CHECK(issues[0].message == profile + " PROTO '" + std::string(51, 'a') + "' exceeds 50 UTF-8 octets");
-    CHECK(issues[1].message == profile + " PROTO '" + std::string(51, 'b') + "' exceeds 50 UTF-8 octets");
+    CHECK(bare(issues[0].message) == profile + " PROTO '" + std::string(51, 'a') + "' exceeds 50 UTF-8 octets");
+    CHECK(bare(issues[1].message) == profile + " PROTO '" + std::string(51, 'b') + "' exceeds 50 UTF-8 octets");
   }
   CHECK(only(doc("MPEG4Interactive", 51), Category::Range).empty());
 }
@@ -820,8 +820,8 @@ TEST_CASE("X3D 4.0 identifier limits follow loaded Inline and EXTERNPROTO source
     const auto applicable = load("4.1", "4.0", "MPEG4Interactive", external);
     const auto issues = only(applicable, Category::Range);
     REQUIRE(issues.size() == 2);
-    CHECK(issues[0].message == "MPEG4Interactive DEF '" + name + "' exceeds 50 UTF-8 octets");
-    CHECK(issues[1].message == "MPEG4Interactive field '" + name + "' exceeds 50 UTF-8 octets");
+    CHECK(bare(issues[0].message) == "MPEG4Interactive DEF '" + name + "' exceeds 50 UTF-8 octets");
+    CHECK(bare(issues[1].message) == "MPEG4Interactive field '" + name + "' exceeds 50 UTF-8 octets");
     CHECK(only(load("4.0", "4.1", "Full", external), Category::Range).empty());
   }
 }

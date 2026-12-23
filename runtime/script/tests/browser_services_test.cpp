@@ -1503,9 +1503,10 @@ TEST_CASE("browser services: every built-in node type has a constant and abstrac
   const auto &names = node_types::constantNames();
   const std::set<std::string> known(names.begin(), names.end());
   CHECK(known.size() == names.size());
-  for (const auto &[name, make] : nodes::X3DNodeFactory::registry()) {
+  for (const auto &entry : nodes::X3DNodeFactory::registry()) {
+    const auto &name = entry.first; // not a structured binding: clang 14 cannot capture them
     CAPTURE(name);
-    const auto types = node_types::typesOf(nullptr, *make());
+    const auto types = node_types::typesOf(nullptr, *entry.second());
     CHECK(types.back() == name);
     CHECK(types.size() > 1); // at least X3DNode
     for (const auto &type : types) CHECK(known.count(type) == 1);

@@ -47,7 +47,7 @@ x3d::runtime::X3DDocument read(const std::string &text, Encoding enc) {
 std::vector<std::string> versionWarnings(const x3d::runtime::X3DDocument &doc) {
   std::vector<std::string> out;
   for (const auto &w : doc.readerWarnings)
-    if (w.kind == Kind::Version) out.push_back(w.detail);
+    if (w.kind == Kind::Version) out.push_back(w.detail.substr(0, w.detail.find(" (line ")));
   return out;
 }
 

@@ -3,6 +3,7 @@
 #ifndef X3D_RUNTIME_IMPORT_EXPORT_HPP
 #define X3D_RUNTIME_IMPORT_EXPORT_HPP
 
+#include <cstdint>
 #include <string>
 
 namespace x3d::runtime {
@@ -17,6 +18,7 @@ struct Import {
   std::string importedDEF;  // DEF inside that scene to bring into this one
   std::string as;           // local alias (optional)
   bool aliasConflict = false; // retained for round trips, excluded from binding
+  std::uint32_t sourceLine = 0; // line in the parsed file, 0 if unknown
   std::string description{}; // author's note (optional, X3D 4.1)
 
   const std::string &alias() const { return as.empty() ? importedDEF : as; }
@@ -30,6 +32,7 @@ struct Export {
   std::string localDEF;  // DEF in this scene to expose
   std::string as;        // exported alias (optional)
   bool aliasConflict = false;
+  std::uint32_t sourceLine = 0;
   std::string description{}; // author's note (optional, X3D 4.1)
 
   const std::string &alias() const { return as.empty() ? localDEF : as; }

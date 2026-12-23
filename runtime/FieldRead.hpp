@@ -8,9 +8,10 @@
 // These helpers use the pointer form instead and throw nothing of their own.
 //
 // A value that is present but boxed as a different type than its X3DFieldType
-// promises is a boxing-invariant violation (a generator or reader bug, like
-// geombounds::FieldRead::TypeMismatch): it asserts in debug builds so tests fail
-// loud, and reads as absent in release so production degrades gracefully.
+// promises is a boxing-invariant violation (a generator or reader bug): it
+// asserts in debug builds so tests fail loud, and reads as absent in release so
+// production degrades gracefully. geombounds::getField, whose caller names the
+// type, never asserts: the scene decides which node it reads.
 //
 // Zero-copy reads (ADR-0049): fieldPtr<T> borrows a generated field's stored
 // member through FieldInfo::view; FieldRef<T> does the same and falls back to a

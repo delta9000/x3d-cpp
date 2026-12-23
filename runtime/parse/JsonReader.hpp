@@ -6,6 +6,7 @@
 
 #include "AuthoredNames.hpp"
 #include "Encoding.hpp"
+#include "SourceLines.hpp"
 #include "X3DReader.hpp"
 #include "X3DDocument.hpp"
 
@@ -40,10 +41,14 @@ private:
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
   build::AuthoredNames authoredNames_;
+  SourceLines lines_;
+  StatementLines statement_{readerWarnings_, protoWarnings_};
   std::string documentVersion_;
   bool capturingProtoFieldValue_ = false;
+  std::uint32_t lineOf(const json::Value &object) const;
   /// Call `visit` for each object of a member that holds an array of objects or
-  /// one bare object; anything else in it is dropped with a warning.
+  /// one bare object; anything else in it is dropped with a warning. Warnings
+  /// from `visit` get the line of its object.
   template <class F>
   void forEachObject(const json::Value *value, std::string_view key, F &&visit);
   void readHead(const json::Value &head, runtime::Head &out);
@@ -91,7 +96,8 @@ private:
 
   /// Read every "field" entry of `iface` into `out` (shared by ProtoDeclare
   /// and ExternProtoDeclare). `field` may be a single object or an array.
-  void readJsonInterfaceFields(const json::Value &iface,
+  /// `owner` is the prototype's name or the node's type.
+  void readJsonInterfaceFields(const json::Value &iface, const std::string &owner,
                                std::vector<runtime::ProtoField> &out,
                                runtime::Scene &scene, runtime::ProtoBody *body = nullptr,
                                build::ScriptFieldNames *names = nullptr);

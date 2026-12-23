@@ -12,15 +12,28 @@ inline std::string routeLabel(const Route &r) {
     return "ROUTE " + r.fromNode + "." + r.fromField + " TO " + r.toNode + "." + r.toField;
 }
 
-// A buildRoutes rejection as "ROUTE a.b TO c.d: reason".
+// "ROUTE a.b TO c.d: reason (line N)", the line when it is known.
+inline std::string routeMessage(const Route &r, const std::string &reason) {
+    return routeLabel(r) + ": " + reason +
+           (r.sourceLine ? " (line " + std::to_string(r.sourceLine) + ")" : "");
+}
+
+// A buildRoutes rejection. A PROTO body or Inline ROUTE has no authored
+// statement in `scene`; it is named by its nodes' types and DEFs.
 inline std::string routeErrorMessage(const Scene &scene, const RouteError &e) {
-    std::string where;
     if (e.scope == RouteError::Scope::Scene && e.index < scene.routes.size())
-        where = routeLabel(scene.routes[e.index]);
-    else
-        where = std::string(e.scope == RouteError::Scope::ProtoBody ? "PROTO body ROUTE #"
-                                                                     : "Inline ROUTE #") +
-                std::to_string(e.index);
+        return routeMessage(scene.routes[e.index], e.reason);
+    const bool body = e.scope == RouteError::Scope::ProtoBody;
+    const auto &routes = body ? scene.resolvedProtoRoutes : scene.resolvedInlineRoutes;
+    std::string where = body ? "PROTO body ROUTE" : "Inline ROUTE";
+    if (e.index < routes.size() && routes[e.index].from && routes[e.index].to) {
+        const auto name = [](const nodes::X3DNode &node) {
+            const auto def = node.getDEF();
+            return def.empty() ? node.nodeTypeName() : node.nodeTypeName() + " '" + def + "'";
+        };
+        const auto &r = routes[e.index];
+        where += " " + name(*r.from) + "." + r.fromField + " TO " + name(*r.to) + "." + r.toField;
+    }
     return where + ": " + e.reason;
 }
 
@@ -33,12 +46,16 @@ inline std::vector<std::string> routeDiagnostics(Scene &scene) {
     X3DExecutionContext ctx(scene.authorFields);
     const auto result = buildRoutes(scene, ctx);
     std::vector<std::string> errors;
+    const auto unknownNode = [](const char *endpoint, const std::string &def) {
+        return def.empty() ? std::string(endpoint) + " is missing"
+                           : "no node is DEF'd as '" + def + "'";
+    };
     for (const auto &r : scene.routes) {
         if (r.binding != Route::Binding::DefNames) continue;
         if (r.from.expired() && !imported.count(r.fromNode))
-            errors.push_back(routeLabel(r) + ": no node is DEF'd as '" + r.fromNode + "'");
+            errors.push_back(routeMessage(r, unknownNode("fromNode", r.fromNode)));
         if (r.to.expired() && !imported.count(r.toNode))
-            errors.push_back(routeLabel(r) + ": no node is DEF'd as '" + r.toNode + "'");
+            errors.push_back(routeMessage(r, unknownNode("toNode", r.toNode)));
     }
     for (const auto &e : result.rejected) errors.push_back(routeErrorMessage(scene, e));
     return errors;

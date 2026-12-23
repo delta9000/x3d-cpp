@@ -472,3 +472,64 @@ TEST_CASE("Physics edit: extreme authored sizes, collection and joint fields are
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("Physics edit: a body starts at the engine's speed limit") {
+  for (const char *v : {"100000 100000 100000", "3e38 1 -3e38", "57735.03 57735.03 57735.03"}) {
+    const std::string speeds = std::string("linearVelocity='") + v + "' angularVelocity='" + v + "'";
+    CAPTURE(speeds);
+    World w("<RigidBodyCollection DEF='C' gravity='0 0 0'>" +
+            body("B", "0 0 0", speeds.c_str()) +
+            "</RigidBodyCollection>");
+    w.run(2);
+    CHECK(std::isfinite(w.y("B")));
+  }
+}
+
+TEST_CASE("Physics edit: a joint between bodies too far apart to solve leaves poses finite") {
+  for (const char *fixed : {"", "fixed='true'"})
+    for (const char *far : {"1e9 0 1.6e7", "0.5 1e9 -1e9", "1e6 0 0"})
+      for (const std::string joint : {"BallJoint", "SingleAxisHingeJoint"}) {
+        CAPTURE(std::string(fixed));
+        CAPTURE(std::string(far));
+        CAPTURE(joint);
+        World w("<RigidBodyCollection DEF='C'>" + body("A", "0 1 0", fixed) + body("B", far) +
+                body("Free", "0 1 9") + kFloor +
+                "<" + joint + " containerField='joints'><RigidBody USE='A' containerField='body1'/>"
+                "<RigidBody USE='B' containerField='body2'/></" + joint + "></RigidBodyCollection>");
+        w.run(5);
+        w.write("C", "constantForceMix", x3d::core::SFFloat{0}); // from soft to rigid
+        w.run(40);
+        for (const char *def : {"A", "B"}) {
+          const auto &b = dynamic_cast<const x3d::nodes::RigidBody &>(*w.node(def));
+          const auto p = b.getPosition(), v = b.getLinearVelocity();
+          const auto q = b.getOrientation();
+          CHECK(std::isfinite(p.x + p.y + p.z));
+          CHECK(std::isfinite(v.x + v.y + v.z));
+          CHECK(std::isfinite(q.x + q.y + q.z + q.angle));
+        }
+        CHECK(w.y("Free") == doctest::Approx(1.0).epsilon(0.05));
+      }
+}
+
+TEST_CASE("Physics edit: a moving surface without a mass, and a shape far from its body, simulate") {
+  const char *triangle =
+      "<IndexedFaceSet solid='false' coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 0 1'/>"
+      "</IndexedFaceSet>";
+  for (const char *mass : {"mass='0'", "mass='-1'"}) {
+    CAPTURE(std::string(mass));
+    World w("<RigidBodyCollection DEF='C' gravity='0 -10 0'>" + body("B", "0 0 0", mass, triangle) +
+            "</RigidBodyCollection>");
+    w.run(60);
+    CHECK(w.y("B") == doctest::Approx(-5.0).epsilon(0.05));
+  }
+  for (const char *shift : {"-3e38 -3e38 -3e38", "1e7 1e6 -1e7"}) {
+    CAPTURE(std::string(shift));
+    World w("<RigidBodyCollection DEF='C' gravity='0 0 0'>"
+            "<RigidBody DEF='B' containerField='bodies' centerOfMass='100 1e10 100' angularVelocity='1 2 3'>"
+            "<CollidableShape containerField='geometry' translation='" + std::string(shift) + "'>"
+            "<Shape containerField='shape'><Box size='1 1 1'/></Shape></CollidableShape></RigidBody>"
+            "</RigidBodyCollection>");
+    w.run(30);
+    CHECK(std::isfinite(w.y("B")));
+  }
+}

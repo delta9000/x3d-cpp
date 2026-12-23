@@ -588,6 +588,29 @@ TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   CHECK(host.asked["memory://w/a.x3d"] == askedA); // loaded: no more requests
 }
 
+TEST_CASE("Session: a late Inline under a Transform that a humanoid does not place") {
+  // HAnimHumanoid lists its segments for reference: a Transform there has no frame.
+  for (const std::string slot : {"segments", "children"}) {
+    CAPTURE(slot);
+    bool ready = false;
+    SessionOptions options;
+    options.inlineResolver = [&](const auto &urls, const auto &) {
+      if (!ready) throw InlinePendingError(urls.at(0));
+      return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(
+          "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>").scene));
+    };
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><HAnimHumanoid><Transform containerField='" + slot +
+        "' translation='1 0 0'><Inline url='\"a\"'/></Transform></HAnimHumanoid></Scene></X3D>", x3d::codec::Encoding::XML), options);
+    session->tick(0);
+    CHECK(session->fullSnapshot().added.empty());
+    ready = true;
+    REQUIRE_NOTHROW(session->tick(1));
+    CHECK(session->fullSnapshot().added.empty());
+    CHECK(session->scene().pendingInlines.empty());
+  }
+}
+
 TEST_CASE("Session: a pending Inline that fails reports once and is not asked again") {
   unsigned asked = 0;
   bool fail = false;

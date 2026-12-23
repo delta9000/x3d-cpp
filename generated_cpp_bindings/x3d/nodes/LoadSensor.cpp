@@ -29,7 +29,7 @@ SFTime LoadSensor::getDefaultTimeOut() { return 0; }
 
 void LoadSensor::validateTimeOut(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("timeOut below minimum of 0");
+    throw std::out_of_range("timeOut must be at least 0");
 }
 
 void LoadSensor::setTimeOut(const SFTime &value) {
@@ -416,8 +416,9 @@ void LoadSensor::checkRangesTimeOut(const SFTime &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "timeOut",
-                                  "timeOut below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "timeOut",
+        x3d::core::rangeDetail("timeOut", value, "must be at least 0")});
 }
 
 namespace factory_detail {

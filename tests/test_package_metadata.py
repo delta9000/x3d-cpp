@@ -23,7 +23,7 @@ def test_generator_readme_exists_and_is_scoped():
     text = readme.read_text()
     assert "x3d-cpp-gen" in text
     # It must not drag in the runtime's front-page material.
-    for leaked in ("## Gallery", "cpu_raster", "target_link_libraries"):
+    for leaked in ("## Gallery", "cpu_raster", "x3d_cpp::"):
         assert leaked not in text, (
             f"{leaked!r} is runtime documentation; a PyPI user installed a "
             f"code generator and did not install that"

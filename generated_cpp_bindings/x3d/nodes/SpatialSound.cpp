@@ -58,9 +58,9 @@ SFFloat SpatialSound::getDefaultConeInnerAngle() { return 6.2832f; }
 
 void SpatialSound::validateConeInnerAngle(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("coneInnerAngle below minimum of 0");
+    throw std::out_of_range("coneInnerAngle must be at least 0");
   if (value > 6.2832f)
-    throw std::out_of_range("coneInnerAngle above maximum of 6.2832");
+    throw std::out_of_range("coneInnerAngle must be at most 6.2832");
 }
 
 void SpatialSound::setConeInnerAngle(const SFFloat &value) {
@@ -76,9 +76,9 @@ SFFloat SpatialSound::getDefaultConeOuterAngle() { return 6.2832f; }
 
 void SpatialSound::validateConeOuterAngle(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("coneOuterAngle below minimum of 0");
+    throw std::out_of_range("coneOuterAngle must be at least 0");
   if (value > 6.2832f)
-    throw std::out_of_range("coneOuterAngle above maximum of 6.2832");
+    throw std::out_of_range("coneOuterAngle must be at most 6.2832");
 }
 
 void SpatialSound::setConeOuterAngle(const SFFloat &value) {
@@ -108,9 +108,9 @@ SFFloat SpatialSound::getDefaultIntensity() { return 1; }
 
 void SpatialSound::validateIntensity(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("intensity below minimum of 0");
+    throw std::out_of_range("intensity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("intensity above maximum of 1");
+    throw std::out_of_range("intensity must be at most 1");
 }
 
 void SpatialSound::setIntensity(const SFFloat &value) {
@@ -128,7 +128,7 @@ SFFloat SpatialSound::getDefaultMaxDistance() { return 10000; }
 
 void SpatialSound::validateMaxDistance(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("maxDistance below minimum of 0");
+    throw std::out_of_range("maxDistance must be at least 0");
 }
 
 void SpatialSound::setMaxDistance(const SFFloat &value) {
@@ -144,9 +144,9 @@ SFFloat SpatialSound::getDefaultPriority() { return 0; }
 
 void SpatialSound::validatePriority(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("priority below minimum of 0");
+    throw std::out_of_range("priority must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("priority above maximum of 1");
+    throw std::out_of_range("priority must be at most 1");
 }
 
 void SpatialSound::setPriority(const SFFloat &value) {
@@ -162,7 +162,7 @@ SFFloat SpatialSound::getDefaultReferenceDistance() { return 1; }
 
 void SpatialSound::validateReferenceDistance(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("referenceDistance below minimum of 0");
+    throw std::out_of_range("referenceDistance must be at least 0");
 }
 
 void SpatialSound::setReferenceDistance(const SFFloat &value) {
@@ -178,7 +178,7 @@ SFFloat SpatialSound::getDefaultRolloffFactor() { return 1; }
 
 void SpatialSound::validateRolloffFactor(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("rolloffFactor below minimum of 0");
+    throw std::out_of_range("rolloffFactor must be at least 0");
 }
 
 void SpatialSound::setRolloffFactor(const SFFloat &value) {
@@ -816,22 +816,28 @@ void SpatialSound::checkRangesConeInnerAngle(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coneInnerAngle",
-                                  "coneInnerAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coneInnerAngle",
+        x3d::core::rangeDetail("coneInnerAngle", value, "must be at least 0")});
   if (value > 6.2832f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coneInnerAngle",
-                                  "coneInnerAngle above maximum of 6.2832"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "coneInnerAngle",
+                        x3d::core::rangeDetail("coneInnerAngle", value,
+                                               "must be at most 6.2832")});
 }
 
 void SpatialSound::checkRangesConeOuterAngle(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coneOuterAngle",
-                                  "coneOuterAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coneOuterAngle",
+        x3d::core::rangeDetail("coneOuterAngle", value, "must be at least 0")});
   if (value > 6.2832f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coneOuterAngle",
-                                  "coneOuterAngle above maximum of 6.2832"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "coneOuterAngle",
+                        x3d::core::rangeDetail("coneOuterAngle", value,
+                                               "must be at most 6.2832")});
 }
 
 void SpatialSound::checkRangesIntensity(const SFFloat &value,
@@ -839,11 +845,13 @@ void SpatialSound::checkRangesIntensity(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensity",
-                                  "intensity below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "intensity",
+        x3d::core::rangeDetail("intensity", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensity",
-                                  "intensity above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "intensity",
+        x3d::core::rangeDetail("intensity", value, "must be at most 1")});
 }
 
 void SpatialSound::checkRangesMaxDistance(const SFFloat &value,
@@ -851,8 +859,9 @@ void SpatialSound::checkRangesMaxDistance(const SFFloat &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxDistance",
-                                  "maxDistance below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxDistance",
+        x3d::core::rangeDetail("maxDistance", value, "must be at least 0")});
 }
 
 void SpatialSound::checkRangesPriority(const SFFloat &value,
@@ -860,19 +869,23 @@ void SpatialSound::checkRangesPriority(const SFFloat &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "priority",
-                                  "priority below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "priority",
+        x3d::core::rangeDetail("priority", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "priority",
-                                  "priority above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "priority",
+        x3d::core::rangeDetail("priority", value, "must be at most 1")});
 }
 
 void SpatialSound::checkRangesReferenceDistance(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "referenceDistance",
-                                  "referenceDistance below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "referenceDistance",
+                        x3d::core::rangeDetail("referenceDistance", value,
+                                               "must be at least 0")});
 }
 
 void SpatialSound::checkRangesRolloffFactor(const SFFloat &value,
@@ -880,8 +893,9 @@ void SpatialSound::checkRangesRolloffFactor(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "rolloffFactor",
-                                  "rolloffFactor below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "rolloffFactor",
+        x3d::core::rangeDetail("rolloffFactor", value, "must be at least 0")});
 }
 
 namespace factory_detail {

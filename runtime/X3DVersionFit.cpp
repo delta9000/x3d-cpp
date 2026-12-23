@@ -59,7 +59,7 @@ findDef(const std::vector<std::shared_ptr<nodes::X3DNode>> &roots,
 
 void Collector::field(const nodes::X3DNode &node, const core::FieldInfo &f) {
   if (floor < f.since && node.introducedIn() < f.since)
-    uses.insert({node.nodeTypeName(), f.x3dName, f.since});
+    uses.insert({node.nodeTypeName(), f.x3dName, f.since, node.sourceLine()});
 }
 
 void Collector::endpoint(const std::shared_ptr<nodes::X3DNode> &node,
@@ -73,7 +73,7 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
   // Only a node with a second owner can be reached twice.
   if (!n || (n.use_count() > 1 && !seen.insert(n.get()).second)) return;
   if (floor < n->introducedIn())
-    uses.insert({n->nodeTypeName(), {}, n->introducedIn()});
+    uses.insert({n->nodeTypeName(), {}, n->introducedIn(), n->sourceLine()});
   for (const auto &f : n->fields())
     if (floor < f.since && !f.isNode() && authored.contains(n, f.x3dName)) field(*n, f);
   // Values whose allowed range grew in a later version.
@@ -85,11 +85,11 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
     else if (const auto *m = type.as<nodes::HAnimMotion>())
       loa = m->getLoa();
     if (loa > 4) uses.insert({n->nodeTypeName(), "loa " + std::to_string(loa),
-                              X3DVersion{4, 1}});
+                              X3DVersion{4, 1}, n->sourceLine()});
     if (const auto *sensor = type.as<nodes::X3DEnvironmentalSensorNode>()) {
       const auto size = sensor->getSize();
       if (size.x == -1 && size.y == -1 && size.z == -1)
-        uses.insert({n->nodeTypeName(), "size -1 -1 -1", X3DVersion{4, 1}});
+        uses.insert({n->nodeTypeName(), "size -1 -1 -1", X3DVersion{4, 1}, n->sourceLine()});
     }
   }
   forEachChildNode(*n, [&](const core::FieldInfo &f,
@@ -106,9 +106,11 @@ std::vector<VersionUse> versionUsesAbove(const Scene &scene,
   version_fit_detail::Collector c{floor, {}, {}, {}};
   const auto described = [&](const char *statement, const auto &entries) {
     constexpr X3DVersion since{4, 1};
-    if (floor < since && std::any_of(entries.begin(), entries.end(),
-                                     [](const auto &e) { return !e.description.empty(); }))
-      c.uses.insert({statement, "description", since});
+    if (!(floor < since)) return;
+    const auto first = std::find_if(entries.begin(), entries.end(),
+                                    [](const auto &e) { return !e.description.empty(); });
+    if (first != entries.end())
+      c.uses.insert({statement, "description", since, first->sourceLine});
   };
   described("IMPORT", scene.imports);
   described("EXPORT", scene.exports);
@@ -174,11 +176,13 @@ void collectVersionWarnings(X3DDocument &doc) {
   if (!doc.versionDeclared) return;
   const auto declared = parseX3DVersion(doc.version);
   if (!declared) return;
-  for (const auto &u : versionUsesAbove(doc.scene, *declared))
-    doc.readerWarnings.push_back(
-        {ReaderWarning::Kind::Version,
-         u.label() + " needs X3D " + u.since.str() +
-             " but the document declares " + doc.version});
+  for (const auto &u : versionUsesAbove(doc.scene, *declared)) {
+    ReaderWarning warning{ReaderWarning::Kind::Version,
+                          u.label() + " needs X3D " + u.since.str() +
+                              " but the document declares " + doc.version};
+    setWarningLine(warning, u.line);
+    doc.readerWarnings.push_back(std::move(warning));
+  }
 }
 
 } // namespace x3d::runtime

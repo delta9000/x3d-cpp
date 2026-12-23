@@ -1,8 +1,8 @@
 ---
 title: "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source"
-summary: "cmake --install provides a self-contained C library, its header and the command-line tools. C++ hosts build the source tree; no C++ headers or C++ targets are installed."
+summary: Installing gives the C library, its header and the tools; C++ hosts build the source tree.
 tags: [adr, c-api, sdk, build, packaging]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - 0089-c-api-abi.md
   - 0122-api-roles.md
@@ -14,7 +14,7 @@ related:
 
 ## Status
 
-Accepted; implemented.
+Accepted
 
 ## Context
 
@@ -22,7 +22,7 @@ Accepted; implemented.
 the source tree and the C++ SDK the interface for code built with it. The
 install rules predate that decision.
 
-| Installed today | Size |
+| Installed until then | Size |
 |---|---|
 | C++ headers under `include/x3d_cpp` | 601 files, found through 15 include directories by bare names such as `Mat4.hpp` and `Ray.hpp` |
 | C++ shared libraries | Four, exporting 27,616 symbols with no ABI promise |
@@ -86,3 +86,5 @@ contract alive for no user.
 
 - [ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary](0122-api-roles.md)
 - [SDK facade](../../reference/subsystems/sdk-facade.md)
+- [ADR-0089: Version the C ABI independently of the C++ SDK](0089-c-api-abi.md)
+- [C API](../../reference/c-api/index.md)

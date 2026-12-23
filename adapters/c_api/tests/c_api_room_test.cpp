@@ -14,8 +14,6 @@ TEST_SUITE_BEGIN("c_api_room");
 
 namespace c_api_room {
 
-const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-
 x3d_doc *load(const std::string &xml, bool extensions = false) {
   x3d_load_options options{};
   options.struct_size = sizeof options;
@@ -172,6 +170,8 @@ TEST_CASE("C API room input needs a document loaded with extensions") {
 #if defined(X3D_HAVE_EXT)
 
 namespace c_api_room {
+
+const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
 const char *const kDeclarations = R"(
 <ExternProtoDeclare name='Tracked' url='"urn:x3d-cpp-gen:ext:TrackedDeviceSensor:1"'>

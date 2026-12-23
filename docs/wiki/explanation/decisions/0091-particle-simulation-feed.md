@@ -1,8 +1,8 @@
 ---
 title: "ADR-0091: Particles simulated in the runtime, drawn by the renderer"
-summary: ParticleSystemSim steps every ParticleSystem after the cascade; renderers read live particles per RenderItem, and picking, collision and bounds use the same particles.
+summary: One simulation steps particles after the events of a tick; renderers, picking, collision and bounds all read it.
 tags: [adr, particle-systems, extract, picking]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/particles.md
   - ../../reference/subsystems/extract.md
@@ -47,3 +47,9 @@ mesh per tick.
   particles.
 - Bounds of a ParticleSystem change every tick it has particles, which bumps
   the bounds revision and refits the pick index's boxes.
+
+## Related
+
+- [Particle systems](../../reference/subsystems/particles.md)
+- [Extraction pipeline](../../reference/subsystems/extract.md)
+- [Pointing-device sensors](../../reference/subsystems/system-pointing.md)

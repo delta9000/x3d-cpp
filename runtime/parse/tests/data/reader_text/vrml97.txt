@@ -3,8 +3,8 @@
 Group { children [ USE X Shape { } ] }
 USE Y
 --- warnings
-Syntax: USE 'X' at line 2 names no earlier node and was dropped
-Syntax: USE 'Y' at line 3 names no earlier node and was dropped
+Syntax: USE 'X' names no earlier node and was dropped (line 2)
+Syntax: USE 'Y' names no earlier node and was dropped (line 3)
 --- scene
 <X3D profile="Immersive" version="3.0">
   <Scene>

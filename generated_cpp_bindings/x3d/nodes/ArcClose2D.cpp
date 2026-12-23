@@ -340,13 +340,14 @@ void ArcClose2D::checkRangesEndAngle(const SFFloat &value,
                                      const std::string &defName,
                                      std::vector<RangeDiagnostic> &out) {
   if (value <= -6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "endAngle",
-                        "endAngle not above exclusive minimum of -6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "endAngle",
+        x3d::core::rangeDetail("endAngle", value,
+                               "must be greater than -6.2832")});
   if (value >= 6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "endAngle",
-                        "endAngle not below exclusive maximum of 6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "endAngle",
+        x3d::core::rangeDetail("endAngle", value, "must be less than 6.2832")});
 }
 
 void ArcClose2D::checkRangesRadius(const SFFloat &value,
@@ -354,8 +355,9 @@ void ArcClose2D::checkRangesRadius(const SFFloat &value,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
-                                  "radius not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "radius",
+        x3d::core::rangeDetail("radius", value, "must be greater than 0")});
 }
 
 void ArcClose2D::checkRangesStartAngle(const SFFloat &value,
@@ -363,13 +365,15 @@ void ArcClose2D::checkRangesStartAngle(const SFFloat &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value <= -6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "startAngle",
-                        "startAngle not above exclusive minimum of -6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "startAngle",
+        x3d::core::rangeDetail("startAngle", value,
+                               "must be greater than -6.2832")});
   if (value >= 6.2832f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "startAngle",
-                        "startAngle not below exclusive maximum of 6.2832"});
+                        x3d::core::rangeDetail("startAngle", value,
+                                               "must be less than 6.2832")});
 }
 
 namespace factory_detail {

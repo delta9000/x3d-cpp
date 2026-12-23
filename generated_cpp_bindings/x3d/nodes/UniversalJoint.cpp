@@ -29,9 +29,9 @@ SFFloat UniversalJoint::getDefaultStop1Bounce() { return 0; }
 
 void UniversalJoint::validateStop1Bounce(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("stop1Bounce below minimum of 0");
+    throw std::out_of_range("stop1Bounce must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("stop1Bounce above maximum of 1");
+    throw std::out_of_range("stop1Bounce must be at most 1");
 }
 
 void UniversalJoint::setStop1Bounce(const SFFloat &value) {
@@ -47,9 +47,9 @@ SFFloat UniversalJoint::getDefaultStop1ErrorCorrection() { return 0.8f; }
 
 void UniversalJoint::validateStop1ErrorCorrection(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("stop1ErrorCorrection below minimum of 0");
+    throw std::out_of_range("stop1ErrorCorrection must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("stop1ErrorCorrection above maximum of 1");
+    throw std::out_of_range("stop1ErrorCorrection must be at most 1");
 }
 
 void UniversalJoint::setStop1ErrorCorrection(const SFFloat &value) {
@@ -65,9 +65,9 @@ SFFloat UniversalJoint::getDefaultStop2Bounce() { return 0; }
 
 void UniversalJoint::validateStop2Bounce(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("stop2Bounce below minimum of 0");
+    throw std::out_of_range("stop2Bounce must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("stop2Bounce above maximum of 1");
+    throw std::out_of_range("stop2Bounce must be at most 1");
 }
 
 void UniversalJoint::setStop2Bounce(const SFFloat &value) {
@@ -83,9 +83,9 @@ SFFloat UniversalJoint::getDefaultStop2ErrorCorrection() { return 0.8f; }
 
 void UniversalJoint::validateStop2ErrorCorrection(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("stop2ErrorCorrection below minimum of 0");
+    throw std::out_of_range("stop2ErrorCorrection must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("stop2ErrorCorrection above maximum of 1");
+    throw std::out_of_range("stop2ErrorCorrection must be at most 1");
 }
 
 void UniversalJoint::setStop2ErrorCorrection(const SFFloat &value) {
@@ -631,22 +631,28 @@ void UniversalJoint::checkRangesStop1Bounce(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop1Bounce",
-                                  "stop1Bounce below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "stop1Bounce",
+        x3d::core::rangeDetail("stop1Bounce", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop1Bounce",
-                                  "stop1Bounce above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "stop1Bounce",
+        x3d::core::rangeDetail("stop1Bounce", value, "must be at most 1")});
 }
 
 void UniversalJoint::checkRangesStop1ErrorCorrection(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop1ErrorCorrection",
-                                  "stop1ErrorCorrection below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "stop1ErrorCorrection",
+                        x3d::core::rangeDetail("stop1ErrorCorrection", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop1ErrorCorrection",
-                                  "stop1ErrorCorrection above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "stop1ErrorCorrection",
+                        x3d::core::rangeDetail("stop1ErrorCorrection", value,
+                                               "must be at most 1")});
 }
 
 void UniversalJoint::checkRangesStop2Bounce(const SFFloat &value,
@@ -654,22 +660,28 @@ void UniversalJoint::checkRangesStop2Bounce(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop2Bounce",
-                                  "stop2Bounce below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "stop2Bounce",
+        x3d::core::rangeDetail("stop2Bounce", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop2Bounce",
-                                  "stop2Bounce above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "stop2Bounce",
+        x3d::core::rangeDetail("stop2Bounce", value, "must be at most 1")});
 }
 
 void UniversalJoint::checkRangesStop2ErrorCorrection(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop2ErrorCorrection",
-                                  "stop2ErrorCorrection below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "stop2ErrorCorrection",
+                        x3d::core::rangeDetail("stop2ErrorCorrection", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "stop2ErrorCorrection",
-                                  "stop2ErrorCorrection above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "stop2ErrorCorrection",
+                        x3d::core::rangeDetail("stop2ErrorCorrection", value,
+                                               "must be at most 1")});
 }
 
 namespace factory_detail {

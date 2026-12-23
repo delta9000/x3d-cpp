@@ -1,0 +1,28 @@
+- id: PICK-SMALL-VOLUMES
+  nodes: [PointPickSensor, PrimitivePickSensor, VolumePickSensor]
+  component: Picking
+  clause: "38.4.3, 38.4.4, 38.4.5"
+  severity: major
+  status: fixed
+  summary: "Pick sensors reported small shapes that do not touch: the tolerances were fixed lengths, so a point 1.1 mm from the centre of a 1 mm Sphere was inside it, and separate volumes of a millimetre or less could overlap."
+  note: "The tolerances now follow the size of the volumes. Tests: convex_overlap_test.cpp compares both tests with an independent answer from 10 km down to 10 micrometres; pick sensors tell touching from apart at a millimetre, in pick_sensor_surface_test.cpp."
+
+- id: PICK-FLAT-BOUNDS-NORMAL
+  nodes: [LinePickSensor]
+  component: Picking
+  clause: "38.4.1"
+  severity: minor
+  status: fixed
+  fields: [LinePickSensor.pickedNormal]
+  summary: "With intersectionType BOUNDS, a LinePickSensor that crossed a flat target reported a normal in the target's plane."
+  note: "The normal now looks back along the segment. Test: a BOUNDS crossing has the normal of the box face the segment enters, in pick_sensor_surface_test.cpp."
+
+- id: GEOVIEWPOINT-SCALED-EDIT
+  nodes: [GeoViewpoint, NavigationInfo]
+  component: Geospatial
+  clause: "25.3.11"
+  severity: minor
+  status: fixed
+  fields: [NavigationInfo.avatarSize, NavigationInfo.visibilityLimit]
+  summary: "Writing avatarSize or visibilityLimit while a GeoViewpoint was bound scaled the other field by the elevation a second time."
+  note: "Each field keeps its own authored value. Test: an edit of one field a GeoViewpoint scales leaves the other's authored value, in navigation_limits_test.cpp."

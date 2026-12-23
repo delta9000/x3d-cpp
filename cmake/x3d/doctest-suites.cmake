@@ -69,6 +69,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         target_sources(x3d_geometry_scene_tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/${_suite}_test.cpp")
     endforeach()
+    target_sources(x3d_geometry_scene_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/convex_overlap_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/view_placement_test.cpp")
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_geometry_scene_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)
@@ -180,6 +183,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/parse_budget_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/asset_proto_resolver_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/asset_loader_policy_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/message_lines_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/core_diagnostics_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/reader_text_test.cpp")
     target_link_libraries(x3d_parse_tests PRIVATE
@@ -506,7 +510,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/cascade_author_field_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/proto_interface_state_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/loadsensor_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/slerp_normal_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/slerp_normal_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/pick_sensor_surface_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/navigation_limits_test.cpp")
     target_link_libraries(x3d_events_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main)
     if(MSVC)

@@ -22,7 +22,7 @@ SFTime TimeSensor::getDefaultCycleInterval() { return 1.0; }
 
 void TimeSensor::validateCycleInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("cycleInterval below minimum of 0");
+    throw std::out_of_range("cycleInterval must be at least 0");
 }
 
 void TimeSensor::setCycleInterval(const SFTime &value) {
@@ -655,8 +655,9 @@ void TimeSensor::checkRangesCycleInterval(const SFTime &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "cycleInterval",
-                                  "cycleInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "cycleInterval",
+        x3d::core::rangeDetail("cycleInterval", value, "must be at least 0")});
 }
 
 namespace factory_detail {

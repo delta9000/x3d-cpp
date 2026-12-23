@@ -29,9 +29,9 @@ SFFloat BoundaryEnhancementVolumeStyle::getDefaultBoundaryOpacity() {
 void BoundaryEnhancementVolumeStyle::validateBoundaryOpacity(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("boundaryOpacity below minimum of 0");
+    throw std::out_of_range("boundaryOpacity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("boundaryOpacity above maximum of 1");
+    throw std::out_of_range("boundaryOpacity must be at most 1");
 }
 
 void BoundaryEnhancementVolumeStyle::setBoundaryOpacity(const SFFloat &value) {
@@ -49,7 +49,7 @@ SFFloat BoundaryEnhancementVolumeStyle::getDefaultOpacityFactor() { return 2; }
 void BoundaryEnhancementVolumeStyle::validateOpacityFactor(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("opacityFactor below minimum of 0");
+    throw std::out_of_range("opacityFactor must be at least 0");
 }
 
 void BoundaryEnhancementVolumeStyle::setOpacityFactor(const SFFloat &value) {
@@ -69,9 +69,9 @@ SFFloat BoundaryEnhancementVolumeStyle::getDefaultRetainedOpacity() {
 void BoundaryEnhancementVolumeStyle::validateRetainedOpacity(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("retainedOpacity below minimum of 0");
+    throw std::out_of_range("retainedOpacity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("retainedOpacity above maximum of 1");
+    throw std::out_of_range("retainedOpacity must be at most 1");
 }
 
 void BoundaryEnhancementVolumeStyle::setRetainedOpacity(const SFFloat &value) {
@@ -447,30 +447,37 @@ void BoundaryEnhancementVolumeStyle::checkRangesBoundaryOpacity(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "boundaryOpacity",
-                                  "boundaryOpacity below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "boundaryOpacity",
+                        x3d::core::rangeDetail("boundaryOpacity", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "boundaryOpacity",
-                                  "boundaryOpacity above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "boundaryOpacity",
+        x3d::core::rangeDetail("boundaryOpacity", value, "must be at most 1")});
 }
 
 void BoundaryEnhancementVolumeStyle::checkRangesOpacityFactor(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "opacityFactor",
-                                  "opacityFactor below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "opacityFactor",
+        x3d::core::rangeDetail("opacityFactor", value, "must be at least 0")});
 }
 
 void BoundaryEnhancementVolumeStyle::checkRangesRetainedOpacity(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "retainedOpacity",
-                                  "retainedOpacity below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "retainedOpacity",
+                        x3d::core::rangeDetail("retainedOpacity", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "retainedOpacity",
-                                  "retainedOpacity above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "retainedOpacity",
+        x3d::core::rangeDetail("retainedOpacity", value, "must be at most 1")});
 }
 
 namespace factory_detail {

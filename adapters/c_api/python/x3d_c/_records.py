@@ -1,6 +1,7 @@
 """Python copies of the structs the library fills, and the option structs it reads."""
 import ctypes as C
 from dataclasses import make_dataclass
+from difflib import get_close_matches
 from operator import index
 import threading
 
@@ -12,8 +13,14 @@ _UNSIGNED = {C.c_uint8, C.c_uint16, C.c_uint32, C.c_uint64, C.c_size_t}
 def unsigned(value, ctype=C.c_size_t):
     value = index(value)
     if value < 0 or value > ctype(-1).value:
-        raise OverflowError("value outside unsigned range")
+        raise OverflowError(f"{value} is outside 0 to {ctype(-1).value}")
     return value
+
+
+def renamed(error, where):
+    """The same kind of error with the argument it is about in front of its message."""
+    kind = next(k for k in (TypeError, OverflowError, ValueError) if isinstance(error, k))
+    return kind(f"{where}: {error}")
 
 
 def cstring(value):
@@ -41,14 +48,25 @@ def copied(value):
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
 
 
+def _python_type(kind):
+    """The type of copied() for a member, to show in help()."""
+    if kind is C.c_char_p or kind is abi.x3d_string:
+        return str
+    if issubclass(kind, (C.c_float, C.c_double)):
+        return float
+    return tuple if issubclass(kind, (C.Array, C.Structure, C._Pointer)) else int
+
+
 def record(name, struct, doc, flags=(), replace=(), extra=()):
     """A frozen dataclass with the members of `struct`, `flags` as bools and those in
     `replace` (native name -> Python name, or None to leave it out) and `extra` given by the
     caller."""
     replace = dict(replace)
-    names = [replace.get(member, member) for member, _ in struct._fields_] + list(extra)
-    cls = make_dataclass(name, [(n, object) for n in names if n], frozen=True)
+    members = [(replace.get(member, member), bool if member in flags else _python_type(kind))
+               for member, kind in struct._fields_] + [(member, tuple) for member in extra]
+    cls = make_dataclass(name, [(n, kind) for n, kind in members if n], frozen=True)
     cls.__doc__ = doc
+    cls.__module__ = __package__  # where the package exports it, so instances pickle
     plain = [member for member, _ in struct._fields_ if member not in replace]
 
     def of(data, **given):
@@ -108,23 +126,28 @@ def options(struct, members, guard, reserved=()):
     kinds = dict(struct._fields_)
     for name, value in members.items():
         if name not in kinds or name == "struct_size":
-            raise TypeError(f"{struct.__name__} has no member {name!r}")
+            close = get_close_matches(str(name), kinds, 1)
+            raise TypeError(f"{struct.__name__} has no member {name!r}"
+                            + (f": did you mean {close[0]!r}?" if close else ""))
         if name in reserved:
-            raise TypeError(f"{name} is set by the resolver argument")
+            raise TypeError(f"{name} is set by an argument of its own, not as an option")
         kind = kinds[name]
         if value is None:
             continue
-        if isinstance(value, str):
-            value = value.encode("utf-8")
-        if isinstance(value, bytes):
-            value = cstring(value)
-        elif kind in _UNSIGNED:
-            value = unsigned(value, kind)
-        elif isinstance(value, C.Structure):
-            value = C.pointer(value)
-        elif issubclass(kind, C._CFuncPtr) and not isinstance(value, C._CFuncPtr):
-            value = guard.native(kind, value)
-        elif hasattr(value, "_as_parameter_"):
-            value = value._as_parameter_
-        setattr(out, name, value)
+        try:
+            if isinstance(value, str) and kind is C.c_char_p:
+                value = value.encode("utf-8")
+            if isinstance(value, bytes):
+                value = cstring(value)
+            elif kind in _UNSIGNED:
+                value = unsigned(value, kind)
+            elif isinstance(value, C.Structure):
+                value = C.pointer(value)
+            elif issubclass(kind, C._CFuncPtr) and not isinstance(value, C._CFuncPtr):
+                value = guard.native(kind, value)
+            elif hasattr(value, "_as_parameter_"):
+                value = value._as_parameter_
+            setattr(out, name, value)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise renamed(error, f"{struct.__name__}.{name}") from None
     return out

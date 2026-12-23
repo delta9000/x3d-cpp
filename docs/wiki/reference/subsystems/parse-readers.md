@@ -27,9 +27,10 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   (lenient-read policy); only unrecoverable malformation throws.
 - The XML reader throws on an element or attribute name that is not an XML 1.0
   Name (`xml::isName` in `codecs/XmlLite.hpp`), such as `<">`.
-- An XML structural error (unbalanced or mismatched tags, an unterminated
-  attribute value, comment or CDATA section) ends its message with
-  `at line L, column C` (1-based; columns count bytes). An unterminated
+- An XML, JSON or ClassicVRML syntax error that stops the read ends its message
+  with `at line L, column C` (1-based; columns count bytes). A mismatched XML
+  end tag also names the line of the start tag, and an unterminated ClassicVRML
+  string names its opening quote. An unterminated
   attribute value names its opening quote, and an element left open at the end
   of input names its start tag. Resource-limit and cancellation errors keep
   their own type and message.
@@ -175,13 +176,13 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - MFNode children are collected while the parent's body is read and written to each field once (`build::ChildBatch`, `parse/NodeBuilder.hpp`), so a parent with n children reads in O(n). A child attached outside the parent's body, or to a field without a getter, is appended at once.
 
 - Reader-recovery diagnostics — `X3DDocument.readerWarnings` (`runtime/X3DProto.hpp`) is the structured channel for lenient-read recoveries that are not legal X3D: an unknown/misspelled node element (`UnknownNode`), an unknown/misspelled field name whose value is discarded, or a child placed or dropped because its containerField or JSON key names no field that can hold it (`UnknownField`; XML skips namespaced attributes such as `xmlns:*`), a syntax recovery (`Syntax`, listed below), and an unknown `profile=` token coerced to `Interchange` (`ProfileCoerced`, DIAG-PROFILE-COERCE).
-    - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `validate` (and so `x3d validate` and the cli-gate verdict) surfaces each as a `node`/`field`/`syntax`/`profile`/`value`/`use`/`version` diagnostic. A ClassicVRML message names the line of the node type or field token.
+    - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `validate` (and so `x3d validate` and the cli-gate verdict) surfaces each as a `node`/`field`/`syntax`/`profile`/`value`/`use`/`version` diagnostic. Each warning holds the line it is about in `line`, and its message ends with `(line N)` ([message format](validation.md#message-format)). `parse/SourceLines.hpp` turns reader offsets into lines.
     - `preserved` is true when nothing was discarded (an opaque unknown node, a recovered missing `}`, an assumed header). `x3d convert` refuses a document with a discarded node, field or syntax recovery unless `--allow-lossy` is given.
     - `Syntax` covers these cases:
 
     | Encoding | Recovery |
     |---|---|
-    | All | A USE of a name no earlier node has, dropped; a node replaced by a later one in the same SFNode field; an IMPORT without an `inlineDEF` or `importedDEF`, kept |
+    | All | A USE of a name no earlier node has, dropped; a node replaced by a later one in the same SFNode field; an IMPORT without an `inlineDEF` or `importedDEF`, kept; an interface field with an unknown type or access type |
     | ClassicVRML, VRML97 | A stray token or `}`, a missing `}`, an assumed VRML97 header, a number, string or list where a node belongs, an instance field without a value |
     | JSON | A value that is not an object where a node or statement belongs. `null` counts as absent |
     | XML | An unescaped quote inside an attribute value, a repeated attribute, a head statement out of place |

@@ -74,7 +74,7 @@ SFInt32 TransmitterPdu::getDefaultFrequency() { return 0; }
 
 void TransmitterPdu::validateFrequency(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("frequency below minimum of 0");
+    throw std::out_of_range("frequency must be at least 0");
 }
 
 void TransmitterPdu::setFrequency(const SFInt32 &value) {
@@ -146,7 +146,7 @@ SFTime TransmitterPdu::getDefaultReadInterval() { return 0.1; }
 
 void TransmitterPdu::validateReadInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("readInterval below minimum of 0");
+    throw std::out_of_range("readInterval must be at least 0");
 }
 
 void TransmitterPdu::setReadInterval(const SFTime &value) {
@@ -181,7 +181,7 @@ SFTime TransmitterPdu::getDefaultWriteInterval() { return 1.0; }
 
 void TransmitterPdu::validateWriteInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("writeInterval below minimum of 0");
+    throw std::out_of_range("writeInterval must be at least 0");
 }
 
 void TransmitterPdu::setWriteInterval(const SFTime &value) {
@@ -1586,24 +1586,27 @@ void TransmitterPdu::checkRangesFrequency(const SFInt32 &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frequency",
-                                  "frequency below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "frequency",
+        x3d::core::rangeDetail("frequency", value, "must be at least 0")});
 }
 
 void TransmitterPdu::checkRangesReadInterval(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "readInterval",
-                                  "readInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "readInterval",
+        x3d::core::rangeDetail("readInterval", value, "must be at least 0")});
 }
 
 void TransmitterPdu::checkRangesWriteInterval(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "writeInterval",
-                                  "writeInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "writeInterval",
+        x3d::core::rangeDetail("writeInterval", value, "must be at least 0")});
 }
 
 namespace factory_detail {

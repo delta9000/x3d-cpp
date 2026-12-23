@@ -21,13 +21,13 @@ void X3DEnvironmentalSensorNode::validateSize(const SFVec3f &value) {
     return; // unbounded
 
   if (value.x < 0.0f)
-    throw std::out_of_range("size.x below minimum of 0");
+    throw std::out_of_range("size.x must be at least 0");
 
   if (value.y < 0.0f)
-    throw std::out_of_range("size.y below minimum of 0");
+    throw std::out_of_range("size.y must be at least 0");
 
   if (value.z < 0.0f)
-    throw std::out_of_range("size.z below minimum of 0");
+    throw std::out_of_range("size.z must be at least 0");
 }
 
 void X3DEnvironmentalSensorNode::setSize(const SFVec3f &value) {
@@ -359,16 +359,19 @@ void X3DEnvironmentalSensorNode::checkRangesSize(
     return; // unbounded
 
   if (value.x < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "size",
-                                  "size.x below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "size",
+        x3d::core::rangeDetail("size.x", value.x, "must be at least 0")});
 
   if (value.y < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "size",
-                                  "size.y below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "size",
+        x3d::core::rangeDetail("size.y", value.y, "must be at least 0")});
 
   if (value.z < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "size",
-                                  "size.z below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "size",
+        x3d::core::rangeDetail("size.z", value.z, "must be at least 0")});
 }
 
 } // namespace x3d::nodes

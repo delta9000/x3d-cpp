@@ -6,6 +6,7 @@ import gc
 import json
 import math
 from pathlib import Path
+import pickle
 import struct
 import subprocess
 import sys
@@ -18,7 +19,7 @@ ROOT = PYTHON.parents[2]
 sys.path.insert(0, str(PYTHON))
 sys.path.insert(0, str(ROOT))
 from tests.spec_models.multiview import stereo_cases, wall_cases
-from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView,
+from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, Status, TileLimits, TileView,
                    View, ViewEye, X3D_C_API_VERSION, X3DError)
 from x3d_c import _layout, abi
 
@@ -295,6 +296,44 @@ class BindingTests(unittest.TestCase):
             scene.tick(1)
 
 
+    def test_errors_say_what_was_wrong(self):
+        xml = "<X3D><Scene><Transform DEF='T'><Group/></Transform><WorldInfo DEF='W'/></Scene></X3D>"
+        with LIB.load_string(xml) as scene:
+            for kind, text, call in (
+                    (X3DError, "NOT_FOUND: no node has the DEF name 'Door'", lambda: scene.node("Door")),
+                    (X3DError, "NOT_FOUND: Transform has no field 'size'", lambda: scene.get_field("T", "size")),
+                    (TypeError, "a Node or a DEF name, not NoneType", lambda: scene.get_field(None, "size")),
+                    (TypeError, "expected str, not int", lambda: scene.get_field("T", 1)),
+                    (ValueError, r"translation \(SFVEC3F\): expected 3", lambda: scene.set_field("T", "translation", (1, 2))),
+                    (TypeError, r"translation \(SFVEC3F\): expected a seq", lambda: scene.set_field("T", "translation", 1)),
+                    (TypeError, r"info \(MFSTRING\): expected str, not int", lambda: scene.set_field("W", "info", [1])),
+                    (TypeError, r"children \(MFNODE\): .*insert", lambda: scene.set_field("T", "children", ())),
+                    (TypeError, "expected a callable", lambda: scene.listen("T", "translation", 1)),
+                    (ValueError, "3 components, not 2", lambda: scene.pick((0, 0), (0, 0, 1))),
+                    (TypeError, "did you mean 'max_nodes'", lambda: LIB.read_string(xml, load={"max_node": 1})),
+                    (TypeError, "x3d_load_options.max_nodes: 'str'", lambda: LIB.read_string(xml, load={"max_nodes": "1"}))):
+                with self.subTest(text), self.assertRaisesRegex(kind, text):
+                    call()
+        with LIB.read_string(xml) as doc, self.assertRaisesRegex(ValueError, "unknown encoding 'vrml'"):
+            doc.write("vrml")
+        error = pickle.loads(pickle.dumps(X3DError(4, "gone")))
+        self.assertEqual((error.status, error.message, str(error)), (Status.NOT_FOUND, "gone", "NOT_FOUND: gone"))
+        self.assertEqual(str(X3DError(999, "new")), "999: new")
+
+    def test_deformed_mesh(self):
+        with LIB.load_file(ROOT / "examples/poc_renderer/tests/five_influences.x3d") as scene:
+            scene.tick(0)
+            item, = scene.snapshot().added
+            rest, posed = scene.item_mesh(item), scene.item_mesh(item, deformed=True)
+            self.assertEqual(rest.indices, posed.indices)
+            self.assertNotEqual(rest.positions, posed.positions)
+
+    def test_records_pickle(self):
+        with LIB.load_string("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>") as scene:
+            item, = scene.snapshot().added
+            for record in (scene.item_material(item), scene.item_mesh(item), scene.camera()):
+                self.assertEqual(pickle.loads(pickle.dumps(record)), record)
+
     def test_unclosed_handles_at_exit(self):
         # Hosts may leave handles for interpreter shutdown (module globals, a
         # cycle, another thread's session) or drop them on the C side.
@@ -433,7 +472,7 @@ class FeatureTests(unittest.TestCase):
         self.assertLess(counts[1], counts[0])
 
     def test_cancel_and_failed_open(self):
-        cancel = LIB.cancel()
+        cancel = LIB.create_cancel()
         with LIB.load_string(self.MOVER, session={"cancel": cancel}) as scene:
             cancel.request()
             with self.assertRaises(X3DError) as cancelled:

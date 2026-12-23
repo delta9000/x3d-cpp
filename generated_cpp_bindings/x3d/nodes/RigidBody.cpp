@@ -59,7 +59,7 @@ SFTime RigidBody::getDefaultDisableTime() { return 0; }
 
 void RigidBody::validateDisableTime(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("disableTime below minimum of 0");
+    throw std::out_of_range("disableTime must be at least 0");
 }
 
 void RigidBody::setDisableTime(const SFTime &value) {
@@ -933,8 +933,9 @@ void RigidBody::checkRangesDisableTime(const SFTime &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "disableTime",
-                                  "disableTime below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "disableTime",
+        x3d::core::rangeDetail("disableTime", value, "must be at least 0")});
 }
 
 namespace factory_detail {

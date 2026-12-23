@@ -40,6 +40,7 @@ namespace {
 // Reflections a particle makes in one sub-step; past them it waits at the
 // last surface for the next one.
 constexpr int kMaxBounces = 8;
+constexpr double kMaxParticleSteps = 1 << 22; // per system and tick
 
 // How far a particle at `p` keeps off a surface, so that rounding never puts
 // it on the other side.
@@ -657,7 +658,10 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
   if (auto *v = dynamic_cast<const x3d::nodes::VolumeEmitter *>(emitter))
     if (auto *mesh = emitterMesh(*v, true)) bounds.push_back(mesh->boundary());
   if (dt > 0.0) {
-    const int steps = static_cast<int>(std::clamp(std::ceil(dt * 60.0), 1.0, 600.0));
+    // After a long pause a large system takes longer steps, so catching up
+    // costs a bounded number of particle steps.
+    const double most = std::clamp(kMaxParticleSteps / std::max(1.0, double(s.particles.size())), 1.0, 600.0);
+    const int steps = static_cast<int>(std::clamp(std::ceil(dt * 60.0), 1.0, most));
     const auto h = static_cast<float>(dt / steps);
     for (int i = 0; i < steps; ++i) integrate(ps, s, h, winds, bounds);
   }

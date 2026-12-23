@@ -2,7 +2,7 @@
 title: "ADR-0129: Serve X3DRC on a live C session"
 summary: "The C session owns an optional loopback listener and services clients on the host's ticks."
 tags: [adr, c-api, x3drc]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../reference/c-api/sessions.md
   - ../../reference/subsystems/x3drc-server.md
@@ -12,7 +12,7 @@ related:
 
 ## Status
 
-Accepted in C ABI 6.7.
+Accepted (C ABI 6.7)
 
 ## Context
 

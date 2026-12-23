@@ -317,7 +317,7 @@ public:
  * @brief An in-process network: every channel on the same address and port
  *        receives what any channel there sends, its own sends included (as a
  *        multicast socket with loopback does). For tests and for scenes that
- *        share one process.
+ *        share one process and run on one thread at a time.
  */
 class LoopbackNetwork : public Network {
 public:

@@ -55,8 +55,7 @@ SFFloat NurbsSet::getDefaultTessellationScale() { return 1.0f; }
 
 void NurbsSet::validateTessellationScale(const SFFloat &value) {
   if (value <= 0.0f)
-    throw std::out_of_range(
-        "tessellationScale not above exclusive minimum of 0");
+    throw std::out_of_range("tessellationScale must be greater than 0");
 }
 
 void NurbsSet::setTessellationScale(const SFFloat &value) {
@@ -437,7 +436,8 @@ void NurbsSet::checkRangesTessellationScale(const SFFloat &value,
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "tessellationScale",
-                        "tessellationScale not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("tessellationScale", value,
+                                               "must be greater than 0")});
 }
 
 namespace factory_detail {
