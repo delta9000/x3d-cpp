@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::SFString;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -54,7 +55,7 @@ public:
    * @details The objectType field specifies a set of labels used in the picking
    * process.
    */
-  const MFString &getObjectType() const { return _objectType; }
+  const MFString &getObjectType() const { return _objectType.get(); }
 
   /**
    * Access: inputOutput.
@@ -64,6 +65,14 @@ public:
   void setObjectType(const MFString &value);
 
   void setObjectType(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareObjectType(const PickableGroup &source) {
+    _objectType = source._objectType;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -87,7 +96,7 @@ public:
 private:
   SFString _description;
 
-  MFString _objectType;
+  SharedField<MFString> _objectType;
 };
 
 } // namespace x3d::nodes

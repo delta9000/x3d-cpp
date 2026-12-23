@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec2d;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -34,7 +35,7 @@ public:
    * MFVec2d; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFVec2d &getControlPoint() const { return _controlPoint; }
+  const MFVec2d &getControlPoint() const { return _controlPoint.get(); }
 
   /**
    * Access: inputOutput.
@@ -43,6 +44,14 @@ public:
   void setControlPoint(const MFVec2d &value);
 
   void setControlPoint(MFVec2d &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareControlPoint(const X3DNurbsControlCurveNode &source) {
+    _controlPoint = source._controlPoint;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -64,7 +73,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2d _controlPoint;
+  SharedField<MFVec2d> _controlPoint;
 };
 
 } // namespace x3d::nodes

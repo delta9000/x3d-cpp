@@ -602,7 +602,7 @@ static void cloneFields(const IsoSurfaceVolumeData &src,
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setRenderStyle(remap(src.getRenderStyle()));
   dst.setSurfaceToleranceUnchecked(src.getSurfaceTolerance());
-  dst.setSurfaceValues(src.getSurfaceValues());
+  dst.shareSurfaceValues(src);
   dst.X3DVolumeDataNode::setVisible(src.X3DVolumeDataNode::getVisible());
   dst.setVoxels(remap(src.getVoxels()));
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

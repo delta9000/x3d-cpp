@@ -13,6 +13,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFFloat;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -132,7 +133,7 @@ public:
    * @details If surfaceValues has one value defined, render corresponding
    * isosurface plus any isosurfaces based on contourStepSize.
    */
-  const MFFloat &getSurfaceValues() const { return _surfaceValues; }
+  const MFFloat &getSurfaceValues() const { return _surfaceValues.get(); }
 
   /**
    * Access: inputOutput.
@@ -142,6 +143,14 @@ public:
   void setSurfaceValues(const MFFloat &value);
 
   void setSurfaceValues(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSurfaceValues(const IsoSurfaceVolumeData &source) {
+    _surfaceValues = source._surfaceValues;
+  }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -208,7 +217,7 @@ private:
 
   SFFloat _surfaceTolerance;
 
-  MFFloat _surfaceValues;
+  SharedField<MFFloat> _surfaceValues;
 
   SFNode _voxels;
 };

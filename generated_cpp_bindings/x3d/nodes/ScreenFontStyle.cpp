@@ -521,7 +521,7 @@ std::shared_ptr<X3DNode> createScreenFontStyle() {
 static void cloneFields(const ScreenFontStyle &src, ScreenFontStyle &dst,
                         Remap &remap) {
   dst.X3DFontStyleNode::setClass_(src.X3DFontStyleNode::getClass_());
-  dst.setFamily(src.getFamily());
+  dst.shareFamily(src);
   dst.setHorizontal(src.getHorizontal());
   dst.X3DFontStyleNode::setId(src.X3DFontStyleNode::getId());
   dst.X3DFontStyleNode::setIS(remap(src.X3DFontStyleNode::getIS()));

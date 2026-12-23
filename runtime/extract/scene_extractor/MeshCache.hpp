@@ -3,6 +3,7 @@
 #ifndef X3D_RUNTIME_EXTRACT_MESH_CACHE_HPP
 #define X3D_RUNTIME_EXTRACT_MESH_CACHE_HPP
 
+#include "GeometryContent.hpp"
 #include "MeshBuilder.hpp"
 #include "RenderItemRefs.hpp"
 
@@ -83,6 +84,13 @@ public:
       Entry entry;
     };
     std::unordered_multimap<std::size_t, Built> contents_;
+    geometry_content::ValueHashes valueHashes_;
+    // Texture bakes of the meshes above, by raw mesh and plan. `raw` keeps the
+    // key's address from being reused.
+    struct Bake {
+      MeshRef raw, baked;
+    };
+    std::map<std::pair<const MeshData *, std::string>, Bake> bakes_;
   };
 
   /// The mesh of `geom` before texture transforms, built on first use. `owner`
@@ -91,7 +99,9 @@ public:
   const Entry &raw(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
                    SnapshotMemo *memo);
   /// `raw` with `plan` baked into its texture coordinates; `raw` for no plan.
-  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan);
+  /// Geometries that share `raw` through `memo` share the result too.
+  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan,
+                SnapshotMemo *memo = nullptr);
 
   /// Swap a raw mesh of `geom` for its published copy. Before the first
   /// publication, leave it and return the slot that will finish it.

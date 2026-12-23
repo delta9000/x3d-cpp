@@ -887,8 +887,7 @@ static void cloneFields(const DoubleAxisHingeJoint &src,
   dst.emitBody2Axis(src.getBody2Axis());
   dst.setDesiredAngularVelocity1(src.getDesiredAngularVelocity1());
   dst.setDesiredAngularVelocity2(src.getDesiredAngularVelocity2());
-  dst.X3DRigidJointNode::setForceOutput(
-      src.X3DRigidJointNode::getForceOutput());
+  dst.X3DRigidJointNode::shareForceOutput(src);
   dst.emitHinge1Angle(src.getHinge1Angle());
   dst.emitHinge1AngleRate(src.getHinge1AngleRate());
   dst.emitHinge2Angle(src.getHinge2Angle());

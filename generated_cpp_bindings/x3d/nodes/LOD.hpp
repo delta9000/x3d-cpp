@@ -11,6 +11,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
 using x3d::core::SFInt32;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -86,7 +87,7 @@ public:
    * MFFloat; access: initializeOnly. Borrows the stored value.
    * @details Specifies ideal distances at which to switch between levels.
    */
-  const MFFloat &getRange() const { return _range; }
+  const MFFloat &getRange() const { return _range.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -94,6 +95,12 @@ public:
    */
 
   void setRangeUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareRange(const LOD &source) { _range = source._range; }
 
   std::string nodeTypeName() const override;
 
@@ -121,7 +128,7 @@ private:
 
   SFInt32 _level_changed;
 
-  MFFloat _range;
+  SharedField<MFFloat> _range;
 };
 
 } // namespace x3d::nodes

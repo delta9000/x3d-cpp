@@ -15,6 +15,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -119,7 +120,7 @@ public:
    * @details The crossSection array defines a silhouette outline of the outer
    * Extrusion surface.
    */
-  const MFVec2f &getCrossSection() const { return _crossSection; }
+  const MFVec2f &getCrossSection() const { return _crossSection.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -127,6 +128,14 @@ public:
    */
 
   void setCrossSectionUnchecked(const MFVec2f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareCrossSection(const Extrusion &source) {
+    _crossSection = source._crossSection;
+  }
 
   /**
    * SFBool; access: initializeOnly. Borrows the stored value.
@@ -146,7 +155,7 @@ public:
    * @details The orientation array is a list of axis-angle 4-tuple values
    * applied at each spine-aligned cross-section plane.
    */
-  const MFRotation &getOrientation() const { return _orientation; }
+  const MFRotation &getOrientation() const { return _orientation.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -156,11 +165,19 @@ public:
   void setOrientationUnchecked(const MFRotation &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOrientation(const Extrusion &source) {
+    _orientation = source._orientation;
+  }
+
+  /**
    * MFVec2f; access: initializeOnly. Borrows the stored value.
    * @details scale is a list of 2D-scale parameters applied at each
    * spine-aligned cross-section plane.
    */
-  const MFVec2f &getScale() const { return _scale; }
+  const MFVec2f &getScale() const { return _scale.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -168,6 +185,12 @@ public:
    */
 
   void setScaleUnchecked(const MFVec2f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareScale(const Extrusion &source) { _scale = source._scale; }
 
   /**
    * MFVec2f; access: inputOnly.
@@ -245,7 +268,7 @@ public:
    * @details The spine array defines a center-line sequence of 3D points that
    * define a piecewise-linear curve forming a series of connected vertices.
    */
-  const MFVec3f &getSpine() const { return _spine; }
+  const MFVec3f &getSpine() const { return _spine.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -253,6 +276,12 @@ public:
    */
 
   void setSpineUnchecked(const MFVec3f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSpine(const Extrusion &source) { _spine = source._spine; }
 
   std::string nodeTypeName() const override;
 
@@ -294,13 +323,13 @@ private:
 
   SFFloat _creaseAngle;
 
-  MFVec2f _crossSection;
+  SharedField<MFVec2f> _crossSection;
 
   SFBool _endCap;
 
-  MFRotation _orientation;
+  SharedField<MFRotation> _orientation;
 
-  MFVec2f _scale;
+  SharedField<MFVec2f> _scale;
 
   /**
    * Empty callbacks leave input events unhandled.
@@ -324,7 +353,7 @@ private:
 
   SFBool _solid;
 
-  MFVec3f _spine;
+  SharedField<MFVec3f> _spine;
 };
 
 } // namespace x3d::nodes

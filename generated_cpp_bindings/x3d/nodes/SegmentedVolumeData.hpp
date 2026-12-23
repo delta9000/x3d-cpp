@@ -12,6 +12,7 @@ using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -67,7 +68,7 @@ public:
    * @details Array of boolean values that indicates whether to draw each
    * segment, with indices corresponding to the segment identifier.
    */
-  const MFBool &getSegmentEnabled() const { return _segmentEnabled; }
+  const MFBool &getSegmentEnabled() const { return _segmentEnabled.get(); }
 
   /**
    * Access: inputOutput.
@@ -77,6 +78,14 @@ public:
   void setSegmentEnabled(const MFBool &value);
 
   void setSegmentEnabled(MFBool &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSegmentEnabled(const SegmentedVolumeData &source) {
+    _segmentEnabled = source._segmentEnabled;
+  }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -149,7 +158,7 @@ public:
 private:
   MFNode _renderStyle;
 
-  MFBool _segmentEnabled;
+  SharedField<MFBool> _segmentEnabled;
 
   SFNode _segmentIdentifiers;
 

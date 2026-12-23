@@ -412,9 +412,9 @@ static void cloneFields(const SplineScalarInterpolator &src,
                         SplineScalarInterpolator &dst, Remap &remap) {
   dst.setClosed(src.getClosed());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.X3DInterpolatorNode::setKey(src.X3DInterpolatorNode::getKey());
-  dst.setKeyValue(src.getKeyValue());
-  dst.setKeyVelocity(src.getKeyVelocity());
+  dst.X3DInterpolatorNode::shareKey(src);
+  dst.shareKeyValue(src);
+  dst.shareKeyVelocity(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setNormalizeVelocity(src.getNormalizeVelocity());
   dst.emitValue_changed(src.getValue_changed());

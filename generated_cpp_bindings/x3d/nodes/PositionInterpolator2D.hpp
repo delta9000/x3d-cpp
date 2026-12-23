@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFVec2f;
 using x3d::core::NodeVisitor;
 using x3d::core::SFVec2f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFVec2f &getKeyValue() const { return _keyValue; }
+  const MFVec2f &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -46,6 +47,14 @@ public:
   void setKeyValue(const MFVec2f &value);
 
   void setKeyValue(MFVec2f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const PositionInterpolator2D &source) {
+    _keyValue = source._keyValue;
+  }
 
   /**
    * SFVec2f; access: outputOnly. Borrows the stored value.
@@ -81,7 +90,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec2f _keyValue;
+  SharedField<MFVec2f> _keyValue;
 
   SFVec2f _value_changed;
 };

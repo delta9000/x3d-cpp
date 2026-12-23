@@ -12,6 +12,7 @@ using x3d::core::MFNode;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -59,7 +60,7 @@ public:
    * @details The summary string array contains a set of keyword/value pairs,
    * with each keyword and its subsequent value contained in separate strings.
    */
-  const MFString &getSummary() const { return _summary; }
+  const MFString &getSummary() const { return _summary.get(); }
 
   /**
    * Access: inputOutput.
@@ -69,6 +70,12 @@ public:
   void setSummary(const MFString &value);
 
   void setSummary(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSummary(const GeoMetadata &source) { _summary = source._summary; }
 
   std::string nodeTypeName() const override;
 
@@ -94,7 +101,7 @@ public:
 private:
   MFNode _data;
 
-  MFString _summary;
+  SharedField<MFString> _summary;
 };
 
 } // namespace x3d::nodes

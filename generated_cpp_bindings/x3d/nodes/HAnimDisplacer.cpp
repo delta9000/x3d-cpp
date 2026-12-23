@@ -351,9 +351,9 @@ std::shared_ptr<X3DNode> createHAnimDisplacer() {
 
 static void cloneFields(const HAnimDisplacer &src, HAnimDisplacer &dst,
                         Remap &remap) {
-  dst.setCoordIndex(src.getCoordIndex());
+  dst.shareCoordIndex(src);
   dst.setDescription(src.getDescription());
-  dst.setDisplacements(src.getDisplacements());
+  dst.shareDisplacements(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setName(src.getName());

@@ -453,7 +453,7 @@ static void cloneFields(const LOD &src, LOD &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.emitLevel_changed(src.getLevel_changed());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setRangeUnchecked(src.getRange());
+  dst.shareRange(src);
   dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

@@ -20,6 +20,7 @@ using x3d::core::SFNode;
 using x3d::core::SFRotation;
 using x3d::core::SFTime;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -273,7 +274,7 @@ public:
    * @details forces defines linear force values applied to the object every
    * frame.
    */
-  const MFVec3f &getForces() const { return _forces; }
+  const MFVec3f &getForces() const { return _forces.get(); }
 
   /**
    * Access: inputOutput.
@@ -283,6 +284,12 @@ public:
   void setForces(const MFVec3f &value);
 
   void setForces(MFVec3f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareForces(const RigidBody &source) { _forces = source._forces; }
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -425,7 +432,7 @@ public:
    * @details torques defines rotational force values applied to the object
    * every frame.
    */
-  const MFVec3f &getTorques() const { return _torques; }
+  const MFVec3f &getTorques() const { return _torques.get(); }
 
   /**
    * Access: inputOutput.
@@ -435,6 +442,12 @@ public:
   void setTorques(const MFVec3f &value);
 
   void setTorques(MFVec3f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareTorques(const RigidBody &source) { _torques = source._torques; }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -520,7 +533,7 @@ private:
 
   SFBool _fixed;
 
-  MFVec3f _forces;
+  SharedField<MFVec3f> _forces;
 
   MFNode _geometry;
 
@@ -538,7 +551,7 @@ private:
 
   SFVec3f _position;
 
-  MFVec3f _torques;
+  SharedField<MFVec3f> _torques;
 
   SFBool _useFiniteRotation;
 

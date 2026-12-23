@@ -22,6 +22,11 @@ void Convolver::recordBufferWrite() noexcept {
   _bufferNormalization = _normalize;
 }
 
+void Convolver::shareBuffer(const Convolver &source) {
+  _buffer = source._buffer;
+  recordBufferWrite();
+}
+
 void Convolver::validateBuffer(const MFFloat &value) {
   for (const auto &v : value) {
 
@@ -728,7 +733,7 @@ std::shared_ptr<X3DNode> createConvolver() {
 }
 
 static void cloneFields(const Convolver &src, Convolver &dst, Remap &remap) {
-  dst.setBufferUnchecked(src.getBuffer());
+  dst.shareBuffer(src);
   dst.X3DSoundProcessingNode::emitChannelCount(
       src.X3DSoundProcessingNode::getChannelCount());
   dst.X3DSoundProcessingNode::setChannelCountMode(

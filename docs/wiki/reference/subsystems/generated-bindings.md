@@ -2,7 +2,7 @@
 title: Generated bindings
 summary: The committed, golden-locked generated C++ node bindings that are the output artifact of the generator pipeline.
 tags: [subsystem, generated, bindings, golden, namespace]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -11,6 +11,7 @@ related:
   - ../../explanation/decisions/0005-golden-files-in-git.md
   - ../../explanation/decisions/0006-compiled-static-lib.md
   - ../../explanation/decisions/0039-generated-binding-namespaces.md
+  - ../../explanation/decisions/0132-shared-field-storage.md
   - ../gates.md
 ---
 
@@ -33,6 +34,12 @@ related:
   one past every parser's nesting cap) therefore uses constant stack. Node
   references held elsewhere (author-field stores, a Script's created-node
   list) reach a node destructor and take the same path.
+- MF data fields (not MFNode or MFEnum) and SFImage are stored in a
+  `x3d::core::SharedField<T>`. A copied node (PROTO instance, Inline copy)
+  points at its source's value; the first write to either gives that node its
+  own ([ADR-0132](../../explanation/decisions/0132-shared-field-storage.md)).
+  `share<Name>(source)` is that copy for one field. Getters and setters keep
+  their types.
 
 The bindings are not built by hand and not re-generated at compile time. They are generated once by the Python generator (`mise run gen`) and then committed to git. That commit is the golden artifact; the `mise run golden` gate detects any generator-or-template drift before it lands.
 
@@ -69,7 +76,7 @@ The generated types live in two namespaces, mirrored by two header subdirectorie
 
 | File / directory | Role |
 |---|---|
-| `x3d/core/X3Dtypes.hpp` | Defines the `SF*` and `MF*` field types, `X3DVersion` and the `FieldTable` alias. The value structs use C++20 defaulted equality for exact member-wise comparison (ADR-0012). |
+| `x3d/core/X3Dtypes.hpp` | Defines the `SF*` and `MF*` field types, `SharedField`, `X3DVersion` and the `FieldTable` alias. The value structs use C++20 defaulted equality for exact member-wise comparison (ADR-0012). |
 | `x3d/core/X3Denums.hpp` | Defines the bounded enums, their token lists and inline conversions for enums with at most two values. MF vocabularies listed as tuples in the UOM use one enumerator per distinct token (ADR-0081). |
 | `x3d/nodes/X3Denums.cpp` | Defines the `x3d::core::to_string` and `from_string` overloads for enums with more than two values. |
 | `x3d/core/X3DReflection.hpp` | Defines `X3DFieldType`, `AccessType`, `FieldInfo`, `RangeDiagnostic` and `NodeVisitor`. Declares `releaseNodeRefs`, defined in `X3DNode.cpp`. |

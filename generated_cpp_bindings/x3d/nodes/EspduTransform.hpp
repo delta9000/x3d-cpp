@@ -25,6 +25,7 @@ using x3d::core::SFString;
 using x3d::core::SFTime;
 using x3d::core::SFVec3d;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -185,7 +186,7 @@ public:
    * appearance and position of its articulated parts.
    */
   const MFFloat &getArticulationParameterArray() const {
-    return _articulationParameterArray;
+    return _articulationParameterArray.get();
   }
 
   /**
@@ -198,12 +199,20 @@ public:
   void setArticulationParameterArray(MFFloat &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareArticulationParameterArray(const EspduTransform &source) {
+    _articulationParameterArray = source._articulationParameterArray;
+  }
+
+  /**
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details Array of change counters, each incremented when an articulated
    * parameter is updated.
    */
   const MFInt32 &getArticulationParameterChangeIndicatorArray() const {
-    return _articulationParameterChangeIndicatorArray;
+    return _articulationParameterChangeIndicatorArray.get();
   }
 
   /**
@@ -214,6 +223,16 @@ public:
   void setArticulationParameterChangeIndicatorArray(const MFInt32 &value);
 
   void setArticulationParameterChangeIndicatorArray(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void
+  shareArticulationParameterChangeIndicatorArray(const EspduTransform &source) {
+    _articulationParameterChangeIndicatorArray =
+        source._articulationParameterChangeIndicatorArray;
+  }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -238,7 +257,7 @@ public:
    * @details Array of designators for each articulated parameter.
    */
   const MFInt32 &getArticulationParameterDesignatorArray() const {
-    return _articulationParameterDesignatorArray;
+    return _articulationParameterDesignatorArray.get();
   }
 
   /**
@@ -250,11 +269,20 @@ public:
   void setArticulationParameterDesignatorArray(MFInt32 &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareArticulationParameterDesignatorArray(const EspduTransform &source) {
+    _articulationParameterDesignatorArray =
+        source._articulationParameterDesignatorArray;
+  }
+
+  /**
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details Array of ID parts that each articulated parameter is attached to.
    */
   const MFInt32 &getArticulationParameterIdPartAttachedToArray() const {
-    return _articulationParameterIdPartAttachedToArray;
+    return _articulationParameterIdPartAttachedToArray.get();
   }
 
   /**
@@ -266,11 +294,21 @@ public:
   void setArticulationParameterIdPartAttachedToArray(MFInt32 &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareArticulationParameterIdPartAttachedToArray(
+      const EspduTransform &source) {
+    _articulationParameterIdPartAttachedToArray =
+        source._articulationParameterIdPartAttachedToArray;
+  }
+
+  /**
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details Array of type enumerations for each articulated parameter element.
    */
   const MFInt32 &getArticulationParameterTypeArray() const {
-    return _articulationParameterTypeArray;
+    return _articulationParameterTypeArray.get();
   }
 
   /**
@@ -280,6 +318,14 @@ public:
   void setArticulationParameterTypeArray(const MFInt32 &value);
 
   void setArticulationParameterTypeArray(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareArticulationParameterTypeArray(const EspduTransform &source) {
+    _articulationParameterTypeArray = source._articulationParameterTypeArray;
+  }
 
   /**
    * SFFloat; access: outputOnly. Borrows the stored value.
@@ -852,7 +898,7 @@ public:
    * @details Identifies spatial reference frame: Geodetic (GD), Geocentric
    * (GC), Universal Transverse Mercator (UTM).
    */
-  const MFString &getGeoSystem() const { return _geoSystem; }
+  const MFString &getGeoSystem() const { return _geoSystem.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -860,6 +906,14 @@ public:
    */
 
   void setGeoSystemUnchecked(const MFString &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGeoSystem(const EspduTransform &source) {
+    _geoSystem = source._geoSystem;
+  }
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -1490,17 +1544,17 @@ private:
 
   SFInt32 _applicationID;
 
-  MFFloat _articulationParameterArray;
+  SharedField<MFFloat> _articulationParameterArray;
 
-  MFInt32 _articulationParameterChangeIndicatorArray;
+  SharedField<MFInt32> _articulationParameterChangeIndicatorArray;
 
   SFInt32 _articulationParameterCount;
 
-  MFInt32 _articulationParameterDesignatorArray;
+  SharedField<MFInt32> _articulationParameterDesignatorArray;
 
-  MFInt32 _articulationParameterIdPartAttachedToArray;
+  SharedField<MFInt32> _articulationParameterIdPartAttachedToArray;
 
-  MFInt32 _articulationParameterTypeArray;
+  SharedField<MFInt32> _articulationParameterTypeArray;
 
   SFFloat _articulationParameterValue0_changed;
 
@@ -1580,7 +1634,7 @@ private:
 
   SFVec3d _geoCoords;
 
-  MFString _geoSystem;
+  SharedField<MFString> _geoSystem;
 
   SFBool _isActive;
 

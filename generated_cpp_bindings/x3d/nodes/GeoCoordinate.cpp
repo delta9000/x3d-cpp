@@ -300,10 +300,10 @@ std::shared_ptr<X3DNode> createGeoCoordinate() {
 static void cloneFields(const GeoCoordinate &src, GeoCoordinate &dst,
                         Remap &remap) {
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setPoint(src.getPoint());
+  dst.sharePoint(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

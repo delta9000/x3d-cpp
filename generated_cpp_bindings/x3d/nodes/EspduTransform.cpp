@@ -2772,16 +2772,12 @@ static void cloneFields(const EspduTransform &src, EspduTransform &dst,
                         Remap &remap) {
   dst.setAddress(src.getAddress());
   dst.setApplicationID(src.getApplicationID());
-  dst.setArticulationParameterArray(src.getArticulationParameterArray());
-  dst.setArticulationParameterChangeIndicatorArray(
-      src.getArticulationParameterChangeIndicatorArray());
+  dst.shareArticulationParameterArray(src);
+  dst.shareArticulationParameterChangeIndicatorArray(src);
   dst.setArticulationParameterCount(src.getArticulationParameterCount());
-  dst.setArticulationParameterDesignatorArray(
-      src.getArticulationParameterDesignatorArray());
-  dst.setArticulationParameterIdPartAttachedToArray(
-      src.getArticulationParameterIdPartAttachedToArray());
-  dst.setArticulationParameterTypeArray(
-      src.getArticulationParameterTypeArray());
+  dst.shareArticulationParameterDesignatorArray(src);
+  dst.shareArticulationParameterIdPartAttachedToArray(src);
+  dst.shareArticulationParameterTypeArray(src);
   dst.emitArticulationParameterValue0_changed(
       src.getArticulationParameterValue0_changed());
   dst.emitArticulationParameterValue1_changed(
@@ -2834,7 +2830,7 @@ static void cloneFields(const EspduTransform &src, EspduTransform &dst,
   dst.setForceID(src.getForceID());
   dst.setFuse(src.getFuse());
   dst.setGeoCoords(src.getGeoCoords());
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.emitIsActive(src.getIsActive());
   dst.emitIsCollided(src.getIsCollided());

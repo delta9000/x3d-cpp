@@ -315,9 +315,9 @@ std::shared_ptr<X3DNode> createEaseInEaseOut() {
 
 static void cloneFields(const EaseInEaseOut &src, EaseInEaseOut &dst,
                         Remap &remap) {
-  dst.setEaseInEaseOut(src.getEaseInEaseOut());
+  dst.shareEaseInEaseOut(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.setKey(src.getKey());
+  dst.shareKey(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.emitModifiedFraction_changed(src.getModifiedFraction_changed());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

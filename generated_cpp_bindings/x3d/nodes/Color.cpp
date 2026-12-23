@@ -283,7 +283,7 @@ namespace factory_detail {
 std::shared_ptr<X3DNode> createColor() { return std::make_shared<Color>(); }
 
 static void cloneFields(const Color &src, Color &dst, Remap &remap) {
-  dst.setColorUnchecked(src.getColor());
+  dst.shareColor(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

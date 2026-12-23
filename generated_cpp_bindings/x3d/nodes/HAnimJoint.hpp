@@ -17,6 +17,7 @@ using x3d::core::RangeDiagnostic;
 using x3d::core::SFRotation;
 using x3d::core::SFString;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -133,7 +134,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details Lower limit for minimum joint rotation in radians.
    */
-  const MFFloat &getLlimit() const { return _llimit; }
+  const MFFloat &getLlimit() const { return _llimit.get(); }
 
   /**
    * Access: inputOutput.
@@ -142,6 +143,12 @@ public:
   void setLlimit(const MFFloat &value);
 
   void setLlimit(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareLlimit(const HAnimJoint &source) { _llimit = source._llimit; }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -221,7 +228,7 @@ public:
    * @details Coordinate index values referencing which vertices are influenced
    * by the HAnimJoint.
    */
-  const MFInt32 &getSkinCoordIndex() const { return _skinCoordIndex; }
+  const MFInt32 &getSkinCoordIndex() const { return _skinCoordIndex.get(); }
 
   /**
    * Access: inputOutput.
@@ -240,11 +247,19 @@ public:
   void setSkinCoordIndexUnchecked(const MFInt32 &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSkinCoordIndex(const HAnimJoint &source) {
+    _skinCoordIndex = source._skinCoordIndex;
+  }
+
+  /**
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details Weight deformation values for the corresponding values in the
    * skinCoordIndex field.
    */
-  const MFFloat &getSkinCoordWeight() const { return _skinCoordWeight; }
+  const MFFloat &getSkinCoordWeight() const { return _skinCoordWeight.get(); }
 
   /**
    * Access: inputOutput.
@@ -256,12 +271,20 @@ public:
   void setSkinCoordWeight(MFFloat &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSkinCoordWeight(const HAnimJoint &source) {
+    _skinCoordWeight = source._skinCoordWeight;
+  }
+
+  /**
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details A scale factor of (1 - stiffness) is applied around the
    * corresponding axis (X, Y, or Z for entries 0, 1 and 2 of the stiffness
    * field).
    */
-  const MFFloat &getStiffness() const { return _stiffness; }
+  const MFFloat &getStiffness() const { return _stiffness.get(); }
 
   /**
    * Access: inputOutput.
@@ -281,6 +304,14 @@ public:
   void setStiffnessUnchecked(const MFFloat &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareStiffness(const HAnimJoint &source) {
+    _stiffness = source._stiffness;
+  }
+
+  /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
    * @details Position of children relative to local coordinate system.
    */
@@ -298,7 +329,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details Upper limit for maximum joint rotation in radians.
    */
-  const MFFloat &getUlimit() const { return _ulimit; }
+  const MFFloat &getUlimit() const { return _ulimit.get(); }
 
   /**
    * Access: inputOutput.
@@ -307,6 +338,12 @@ public:
   void setUlimit(const MFFloat &value);
 
   void setUlimit(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareUlimit(const HAnimJoint &source) { _ulimit = source._ulimit; }
 
   std::string nodeTypeName() const override;
 
@@ -372,7 +409,7 @@ private:
 
   SFRotation _limitOrientation;
 
-  MFFloat _llimit;
+  SharedField<MFFloat> _llimit;
 
   SFString _name;
 
@@ -382,15 +419,15 @@ private:
 
   SFRotation _scaleOrientation;
 
-  MFInt32 _skinCoordIndex;
+  SharedField<MFInt32> _skinCoordIndex;
 
-  MFFloat _skinCoordWeight;
+  SharedField<MFFloat> _skinCoordWeight;
 
-  MFFloat _stiffness;
+  SharedField<MFFloat> _stiffness;
 
   SFVec3f _translation;
 
-  MFFloat _ulimit;
+  SharedField<MFFloat> _ulimit;
 };
 
 } // namespace x3d::nodes

@@ -693,7 +693,7 @@ static void cloneFields(const GeoViewpoint &src, GeoViewpoint &dst,
   dst.X3DViewpointNode::setFarDistance(src.X3DViewpointNode::getFarDistance());
   dst.setFieldOfViewUnchecked(src.getFieldOfView());
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DBindableNode::emitIsBound(src.X3DBindableNode::getIsBound());
   dst.X3DViewpointNode::setJump(src.X3DViewpointNode::getJump());

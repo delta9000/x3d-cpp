@@ -11,6 +11,7 @@ using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
 using x3d::core::SFFloat;
 using x3d::core::SFString;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -42,7 +43,7 @@ public:
    * HAnimHumanoid coordinate array for the mesh of vertices affected by this
    * HAnimDisplacer.
    */
-  const MFInt32 &getCoordIndex() const { return _coordIndex; }
+  const MFInt32 &getCoordIndex() const { return _coordIndex.get(); }
 
   /**
    * Access: inputOutput.
@@ -53,6 +54,14 @@ public:
   void setCoordIndex(const MFInt32 &value);
 
   void setCoordIndex(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareCoordIndex(const HAnimDisplacer &source) {
+    _coordIndex = source._coordIndex;
+  }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -76,7 +85,7 @@ public:
    * position of each of the corresponding HAnimSegment vertices (or
    * HAnimJoint/HAnimHumanoid vertices) referenced by coordIndex field.
    */
-  const MFVec3f &getDisplacements() const { return _displacements; }
+  const MFVec3f &getDisplacements() const { return _displacements.get(); }
 
   /**
    * Access: inputOutput.
@@ -87,6 +96,14 @@ public:
   void setDisplacements(const MFVec3f &value);
 
   void setDisplacements(MFVec3f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareDisplacements(const HAnimDisplacer &source) {
+    _displacements = source._displacements;
+  }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -140,11 +157,11 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFInt32 _coordIndex;
+  SharedField<MFInt32> _coordIndex;
 
   SFString _description;
 
-  MFVec3f _displacements;
+  SharedField<MFVec3f> _displacements;
 
   SFString _name;
 

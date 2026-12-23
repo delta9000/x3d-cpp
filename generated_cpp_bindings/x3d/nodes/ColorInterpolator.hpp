@@ -11,6 +11,7 @@ using x3d::core::MFColor;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFColor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -38,7 +39,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFColor &getKeyValue() const { return _keyValue; }
+  const MFColor &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -55,6 +56,14 @@ public:
    */
 
   void setKeyValueUnchecked(const MFColor &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const ColorInterpolator &source) {
+    _keyValue = source._keyValue;
+  }
 
   /**
    * SFColor; access: outputOnly. Borrows the stored value.
@@ -104,7 +113,7 @@ protected:
 private:
   static void validateKeyValue(const MFColor &value);
 
-  MFColor _keyValue;
+  SharedField<MFColor> _keyValue;
 
   SFColor _value_changed;
 };

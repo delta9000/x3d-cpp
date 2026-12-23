@@ -646,7 +646,7 @@ static void cloneFields(const HAnimSegment &src, HAnimSegment &dst,
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.setMassUnchecked(src.getMass());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setMomentsOfInertiaUnchecked(src.getMomentsOfInertia());
+  dst.shareMomentsOfInertia(src);
   dst.setName(src.getName());
   dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

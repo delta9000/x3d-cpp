@@ -23,6 +23,7 @@ using x3d::core::SFNode;
 using x3d::core::SFRotation;
 using x3d::core::SFString;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -150,7 +151,7 @@ public:
    * terms are humanoidVersion authorName authorEmail copyright creationDate
    * usageRestrictions age gender height and weight.
    */
-  const MFString &getInfo() const { return _info; }
+  const MFString &getInfo() const { return _info.get(); }
 
   /**
    * Access: inputOutput.
@@ -163,12 +164,18 @@ public:
   void setInfo(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareInfo(const HAnimHumanoid &source) { _info = source._info; }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details Specifies an array of position values for each HAnimJoint node in
    * the joints field, in order, corresponding to each binding pose.
    */
   const MFVec3f &getJointBindingPositions() const {
-    return _jointBindingPositions;
+    return _jointBindingPositions.get();
   }
 
   /**
@@ -181,12 +188,20 @@ public:
   void setJointBindingPositions(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareJointBindingPositions(const HAnimHumanoid &source) {
+    _jointBindingPositions = source._jointBindingPositions;
+  }
+
+  /**
    * MFRotation; access: inputOutput. Borrows the stored value.
    * @details Specifies an array of rotation values for each HAnimJoint node in
    * the joints field, in order, corresponding to each binding pose.
    */
   const MFRotation &getJointBindingRotations() const {
-    return _jointBindingRotations;
+    return _jointBindingRotations.get();
   }
 
   /**
@@ -199,11 +214,21 @@ public:
   void setJointBindingRotations(MFRotation &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareJointBindingRotations(const HAnimHumanoid &source) {
+    _jointBindingRotations = source._jointBindingRotations;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details Specifies an array of scale values for each HAnimJoint node in the
    * joints field, in order, corresponding to each binding pose.
    */
-  const MFVec3f &getJointBindingScales() const { return _jointBindingScales; }
+  const MFVec3f &getJointBindingScales() const {
+    return _jointBindingScales.get();
+  }
 
   /**
    * Access: inputOutput.
@@ -213,6 +238,14 @@ public:
   void setJointBindingScales(const MFVec3f &value);
 
   void setJointBindingScales(MFVec3f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareJointBindingScales(const HAnimHumanoid &source) {
+    _jointBindingScales = source._jointBindingScales;
+  }
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -280,7 +313,7 @@ public:
    * @details Array of boolean values corresponding to HAnimMotion nodes
    * indicating which can animate the HAnimHumanoid.
    */
-  const MFBool &getMotionsEnabled() const { return _motionsEnabled; }
+  const MFBool &getMotionsEnabled() const { return _motionsEnabled.get(); }
 
   /**
    * Access: inputOutput.
@@ -290,6 +323,14 @@ public:
   void setMotionsEnabled(const MFBool &value);
 
   void setMotionsEnabled(MFBool &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareMotionsEnabled(const HAnimHumanoid &source) {
+    _motionsEnabled = source._motionsEnabled;
+  }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -649,13 +690,13 @@ private:
 
   MFNode _displacers;
 
-  MFString _info;
+  SharedField<MFString> _info;
 
-  MFVec3f _jointBindingPositions;
+  SharedField<MFVec3f> _jointBindingPositions;
 
-  MFRotation _jointBindingRotations;
+  SharedField<MFRotation> _jointBindingRotations;
 
-  MFVec3f _jointBindingScales;
+  SharedField<MFVec3f> _jointBindingScales;
 
   MFNode _joints;
 
@@ -663,7 +704,7 @@ private:
 
   MFNode _motions;
 
-  MFBool _motionsEnabled;
+  SharedField<MFBool> _motionsEnabled;
 
   SFString _name;
 
