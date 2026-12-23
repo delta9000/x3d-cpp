@@ -48,12 +48,6 @@ ILLEGAL_ROUTE_DIRECTION = """<X3D version='4.0'><Scene>
   <ROUTE fromNode='A' fromField='set_translation' toNode='B' toField='translation'/>
 </Scene></X3D>"""
 
-# A illegal route: from an inputOnly field with no output reading.
-ILLEGAL_ROUTE_ACCESS = """<X3D version='4.0'><Scene>
-  <TimeSensor DEF='T'/><Transform DEF='X'/>
-  <ROUTE fromNode='X' fromField='translation' toNode='T' toField='startTime'/>
-</Scene></X3D>"""
-
 def test_route_event_aliases_are_legal():
     # translation_changed -> set_translation, both aliases of inputOutput 'translation'
     assert "ROUTE_ACCESS_ILLEGAL" not in _codes(LEGAL_ROUTE_ALIAS)

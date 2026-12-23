@@ -40,12 +40,11 @@ TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slot slot)
 
 } // namespace matsys
 
-std::vector<TextureTransform2DParams> textureTransformParamsListOf(const X3DNode *appearance);
-void applyTextureTransformsToMesh(MeshData &mesh, const std::vector<TextureTransform2DParams> &params);
-
 // Each row identifies the authored coordinate set and its transform. The
 // first rows retain positional channels; a named material slot can reuse one
 // or select an additional row when its coordinate and transform differ.
+// Appearance transforms apply to surface-map coordinates. Glyph UVs locate
+// rectangles in a host atlas and must survive the bake verbatim.
 struct TextureCoordinateBake {
   std::size_t source;
   TextureTransform2DParams transform;

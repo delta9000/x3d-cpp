@@ -147,6 +147,7 @@ nav:
           - SDK capabilities: reference/capabilities.md
           - C API:
               - reference/c-api/index.md
+              - Calling rules: reference/c-api/calling-rules.md
               - Documents: reference/c-api/documents.md
               - Sessions: reference/c-api/sessions.md
               - Views and visibility: reference/c-api/views.md
@@ -163,6 +164,7 @@ nav:
           # scripts/mkdocs_hooks.py adds the component and node pages.
           - Node reference:
               - reference/nodes/index.md
+          - Conformance status: reference/conformance-status.md
           - Errata and deviations: reference/errata.md
       - X3DRC:
           - X3DRC 0.1 wire protocol: reference/x3drc.md

@@ -40,16 +40,6 @@ def set_tolerance(steps: float) -> None:
     TOLERANCE = steps
 
 
-@dataclass(frozen=True)
-class Pixel:
-    """The predicted colour of one pixel, rows counted from the top."""
-
-    x: int
-    y: int
-    rgb: tuple[float, float, float] | None      # None: the clause leaves it open
-    reading: bool = False
-
-
 class PixelModel:
     """Base of every pixel model. A subclass fills these in."""
 

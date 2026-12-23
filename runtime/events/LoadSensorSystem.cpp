@@ -118,7 +118,7 @@ void LoadSensorSystem::setChildStatus(ChildState &cs, X3DNode *child,
     childHook_(sensor, child, s);
 }
 
-// Per-tick algorithm (design §2/§3): refresh the watch set, poll each still-
+// Per-tick algorithm: refresh the watch set, poll each still-
 // loading child through the resolver (≤1 call per child per tick), aggregate,
 // and emit the isActive/isLoaded/loadTime/progress edges. Per-sensor state lives
 // in state_; the node stays pure data.
@@ -152,7 +152,7 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
     st.lastGen = gen;
 
     // 1. enabled gate: a disabled sensor deactivates and resets so a later
-    //    re-enable starts a fresh monitoring cycle (design §3 last row).
+    //    re-enable starts a fresh monitoring cycle.
     if (!ls->getEnabled()) {
       if (st.active) {
         emit(ctx, ls, "isActive", SFBool{false});
@@ -166,7 +166,7 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
 
     bool restartTimeout = false;
 
-    // 2. Refresh the watch set from children (unique by pointer — R5 USE dedup),
+    // 2. Refresh the watch set from children (unique by pointer, so a USE counts once),
     //    seeding new entries and diffing url/load for watched-child resets.
     std::vector<X3DNode *> watched;
     std::unordered_set<X3DNode *> present;
@@ -316,7 +316,7 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
       }
       MFString urls = uo ? uo->getUrl() : MFString{};
       if (urls.empty()) {
-        setChildStatus(cs, c, ls, ChildStatus::Ready); // R3: empty url is vacuous
+        setChildStatus(cs, c, ls, ChildStatus::Ready); // an empty url has nothing to load
         continue;
       }
       setChildStatus(cs, c, ls, ChildStatus::Loading);
@@ -449,7 +449,7 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
 
     if (total == 0) {
       if (!st.everEvaluated)
-        successBurst(); // R6: empty watch set is a vacuous first-eval success
+        successBurst(); // an empty watch set succeeds on the first evaluation
     } else if (failedCount > 0) {
       if (activityAllowed && st.everEvaluated && !st.active) {
         // §9.4.3: a load that began and failed between two evaluations still
