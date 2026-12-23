@@ -1,5 +1,7 @@
 @group(0) @binding(1) var<storage, read> splats : array<Splat>;
-@group(0) @binding(2) var<storage, read> masks : array<u32>;
+struct Grid { shift : u32, columns : u32, pairs : u32, totals : array<u32, 24>, cells : array<vec2u> };
+@group(0) @binding(2) var<storage, read> grid : Grid;
+@group(0) @binding(3) var<storage, read> pairs : array<vec2u>;
 @vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
   return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0);
 }
@@ -22,20 +24,16 @@ fn composite(pos : vec2f, bg : vec4f, depth : f32) -> vec4f {
   let pixel = vec2f(xy.x, F.viewport.y - xy.y);
   if (any(pixel < vec2f(0)) || any(pixel >= F.viewport.xy)) { return bg; }
   var dst = vec4f(toLinear(bg.rgb), bg.a);
-  let count = arrayLength(&splats);
-  let base = tileBase(vec2u(pixel), count);
-  for (var j = 0u; j < (count + 31u) / 32u; j++) {
-    var bits = masks[base + j];
-    while (bits != 0u) {
-      let v = splats[32u * j + firstTrailingBit(bits)];
-      bits &= bits - 1u;
-      let d = pixel - v.centre;
-      if (v.depth <= depth || any(abs(d) > vec2f(v.radius))) { continue; }
-      let p = -0.5 * (v.conic.x * d.x * d.x + 2.0 * v.conic.y * d.x * d.y + v.conic.z * d.y * d.y);
-      if (p > 0.0 || p < -4.5) { continue; }
-      let a = min(0.99, v.color.a * gaussian(p));
-      if (a >= 1.0 / 255.0) { dst = vec4f(v.color.rgb, 1) * a + dst * (1.0 - a); }
-    }
+  let tile = vec2u(pixel) >> vec2u(grid.shift);
+  let list = grid.cells[tile.y * grid.columns + tile.x];
+  for (var j = list.x; j < list.y; j++) {
+    let v = splats[pairs[j].y];
+    let d = pixel - v.centre;
+    if (v.depth <= depth || any(abs(d) > vec2f(v.radius))) { continue; }
+    let p = -0.5 * (v.conic.x * d.x * d.x + 2.0 * v.conic.y * d.x * d.y + v.conic.z * d.y * d.y);
+    if (p > 0.0 || p < -4.5) { continue; }
+    let a = min(0.99, v.color.a * gaussian(p));
+    if (a >= 1.0 / 255.0) { dst = vec4f(v.color.rgb, 1) * a + dst * (1.0 - a); }
   }
   return floor(vec4f(toStored(dst.rgb), dst.a) * 255.0 + 0.5) / 255.0;
 }

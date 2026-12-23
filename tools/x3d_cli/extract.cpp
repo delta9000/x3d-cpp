@@ -295,6 +295,12 @@ int cmdExtract(const std::vector<std::string> &args) {
         note(glbReport.droppedShaders, "author shader(s) not exported");
     }
 
+    if (outPath.empty() && detail::stdoutIsTerminal()) {
+        std::cerr << "error: not writing binary " << (glb ? "GLB" : "STL")
+                  << " to a terminal; pass -o <output> or redirect stdout\n";
+        return 1;
+    }
+
     // Write binary STL (or hand over the GLB).
     std::string stlBytes;
     try {

@@ -22,18 +22,34 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the `Browser` name and version, extraction limits, tessellation and
   `max_voices`. New calls: `x3d_session_invalidate_text` and
   `x3d_session_set_layer_rays`.
+- `x3d --version`. `x3d view` lists what Scripts print and the errors they raise
+  while running, and says when the scene's folder holds too many files to watch.
 - `SessionOptions::parseLimits` bounds each document a session loads while it
   runs. A C session takes the limits of its document. The defaults applied
   before, whatever the host had asked for.
 
 ### Changed
 
+- `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
+  take the execution context as their first argument.
+- `x3d extract` without `-o` refuses to write binary to a terminal.
+  `x3drc-serve` says which argument is missing, warns when no client can log
+  in, and names the file in a policy error. `x3drc-mcp` reports a failed start
+  in one line, and refuses options that belong to its other mode.
 - PROTO instances and repeated Inlines share their field data with the
   declaration until a field is written, and share meshes that carry a
   `TextureTransform`. 400 instances of a 29,000-point mesh take 29 MB, down
   from 380 MB; 400 textured instances of a 6,400-point mesh take 26 MB, down
   from 787 MB. A reference returned by a node getter is valid until that field
   is written; it used to read the new value.
+- WebGPU and native wgpu renderers: Gaussian splats keep a list of splats per
+  screen tile in place of one bit per splat and tile, so a pixel reads only the
+  splats near it and memory no longer grows with splats times tiles. The images
+  are the same. A million splats at 1280 × 720 take the native host 4.5 s on a
+  four-core software adapter, down from 62 s, loading included. A moved
+  placement uploads only its own splats, the native host keeps splat buffers
+  between frames, and the browser keeps a level-of-detail cut until the view
+  changes and computes a new one about four times faster.
 - PROTO instances and repeated Inlines with equal geometry also share the mesh
   that picking and avatar collision search. Picking each of 400 instances of a
   6,400-point mesh adds 2 MB, down from 420 MB.
@@ -82,6 +98,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   fails alone and no longer ends every tick of its tileset.
 - Splats with overflowing positions are left out of `projectSplats`; they came
   back as NaN.
+- A TouchSensor or drag sensor directly under `<Scene>`, or at the root of an
+  inlined scene, senses the other root nodes. It never fired.
+- `x3d view` reloads on a save of the scene when its folder holds more than
+  5,000 files. Undo in `x3d view --edit` also resets the editor, so the next
+  edit no longer brings back the undone value, and the viewpoint menu follows
+  the bound viewpoint.
 - A write to a GeoOrigin moves the pick surface of still content under a
   GeoLocation, GeoTransform or EspduTransform.
 - TouchSensor `hitTexCoord_changed` on a Cone's side runs from 0 at the base to
@@ -126,6 +148,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   Text and filled 2D geometry. They met its bounding box, so a pointer above a
   slope hit the air at the height of the summit, and the avatar sank into the
   slope. These hits now carry a surface normal, texture coordinate and triangle.
+- A tick that removes and destroys a Transform no longer crashes when an LOD
+  below it stays in the scene through another USE.
+- An HAnim skin follows a skinCoord or joint edit made in a tick that no delta
+  read, and a joint added below a Segment or a Group of the skeleton. It also
+  follows an edit written just before the humanoid leaves and returns in one tick.
+- `RenderDelta::fogChanged` is set when a Switch or LOD choice changes the
+  LocalFog list. Hosts that read the list on the flag kept the old fog.
+- An external geometry that turns Ready while a delta places another USE of it
+  also appears at the placements that waited for it.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.

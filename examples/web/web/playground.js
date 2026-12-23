@@ -52,7 +52,7 @@ try {
     start = await res.text(); sceneURL = sceneParam;
   }
 } catch (e) {
-  say(`Could not open the lesson: ${e.message}`);
+  say(`Could not open the ${params.get('lesson') ? 'lesson' : 'scene'}: ${e.message}`);
   throw e;
 }
 const base = sceneURL.slice(0, sceneURL.lastIndexOf('/') + 1);

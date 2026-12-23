@@ -15,8 +15,8 @@ What each format carries into X3D, and what is approximated, is in the
 
 ## 1. Build the backends you need
 
-The glTF, BVH and Gaussian splat backends are built in. Configure the optional backends as
-needed:
+Skip this step for glTF, BVH and Gaussian splats: every `x3d` reads them, the
+installed one included. Configure the optional backends as needed:
 
 ```sh
 # Assimp needs a system package, e.g. `apt-get install libassimp-dev`.
@@ -27,7 +27,7 @@ cmake --build --preset dev --target x3d_cli
 The `import` preset (`mise run build-import`) does the same in `build-import/`
 and runs the import tests. `X3D_CPP_BUILD_STB` lets the importer re-encode
 images that are not PNG or JPEG. `x3d import --list-backends` shows what the
-binary has.
+binary has. In step 2, run `build/x3d` to use the backends you just built.
 
 ## 2. Convert from the command line
 

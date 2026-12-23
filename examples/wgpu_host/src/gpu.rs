@@ -70,12 +70,14 @@ pub struct Gpu {
     pub material: BindGroupLayout,
     pub prim: BindGroupLayout,
     pub sort: BindGroupLayout,
+    pub tiles: BindGroupLayout,
     pub white: Texture,
     pub glyphs: Texture,
     pub empty_depth: Texture,
     pub empty: Buffer,
     /// Material images by source, shared while any material holds one.
     pub(crate) images: crate::images::Images,
+    pub(crate) splats: RefCell<crate::splats::Cache>,
 }
 
 fn layout(device: &Device, name: &str, entries: &[(ShaderStages, BindingType)]) -> BindGroupLayout {
@@ -246,6 +248,19 @@ impl Gpu {
                 (c, writable),
             ],
         );
+        let tiles = layout(
+            &device,
+            "tiles",
+            &[
+                (c, uniform),
+                (c, uniform),
+                (c, read),
+                (c, writable),
+                (c, writable),
+                (c, writable),
+                (c, writable),
+            ],
+        );
         let upload = |w, h, data: &[u8]| {
             let tex = texture(&device, [w, h, 1], COLOR, 1, 1);
             write(&queue, &tex, [0, 0, 0], [w, h, 1], data);
@@ -278,11 +293,13 @@ impl Gpu {
             material,
             prim,
             sort,
+            tiles,
             white,
             glyphs,
             empty_depth,
             empty,
             images: Default::default(),
+            splats: Default::default(),
         })
     }
 
@@ -577,12 +594,16 @@ impl Gpu {
             .entry((module, entry))
             .or_insert_with(|| {
                 record_creation();
-                let sort = module == "splat-sort";
-                let layout = sort.then(|| {
+                let shared = match module {
+                    "splat-sort" => Some(&self.sort),
+                    "splat-tiles" => Some(&self.tiles),
+                    _ => None,
+                };
+                let layout = shared.map(|group| {
                     record_creation();
                     self.device
                         .create_pipeline_layout(&PipelineLayoutDescriptor {
-                            bind_group_layouts: &[Some(&self.sort)],
+                            bind_group_layouts: &[Some(group)],
                             ..Default::default()
                         })
                 });

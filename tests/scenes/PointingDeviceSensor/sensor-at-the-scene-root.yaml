@@ -1,0 +1,35 @@
+title: A TouchSensor among the scene's root nodes senses the geometry beside it
+component: PointingDeviceSensor
+spec: ["§20.2.1 Overview of pointing device sensors", "§35.4.2 LayerSet", "§20.4.4 TouchSensor"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.1, pointer: {origin: [0.5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, button: up}
+  - {at: 0.5, pointer: {origin: [4, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, button: down}
+  - {at: 0.7, button: up}
+  - {at: 0.9, pointer: {origin: [20, 0, 10], direction: [0, 0, -1]}}
+expect:
+  - event: Root.isOver
+    at: 0.1
+    count: 1
+    equals: true
+    why: "§20.2.1: a sensor influences the geometry beside it; §35.4.2 makes the nodes outside a LayerSet the content of layer 0, so root nodes share that parent."
+  - event: Root.hitPoint_changed
+    at: 0.1
+    equals: [0.5, 0, 1]
+    why: "§20.4.4: the hit point is in the sensor's coordinate system, which at the root is the world's; the ray at x 0.5 meets the box's front face at z 1."
+  - event: Root.touchTime
+    at: 0.3
+    count: 1
+    why: "§20.4.4: press and release over the sensed geometry send one touchTime."
+  - event: Nested.touchTime
+    at: 0.7
+    count: 1
+    why: "§20.2.1: the lowest enabled sensor above the second box is the one in its Transform."
+  - event: Root.isActive
+    during: [0.5, 1.2]
+    count: 0
+    why: "§20.2.1: a lower enabled sensor takes the activation, so the root sensor is ignored."

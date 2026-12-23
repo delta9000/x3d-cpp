@@ -459,6 +459,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   }
 
   // The walk of the whole scene collects the lights and tags every record.
+  const auto oldLocalFogs = selectionChanged ? localFogs_ : std::vector<LocalFogDesc>{};
   const bool rewalked = selectionChanged && !refreshSelectionScoped(delta, std::move(changedSelections));
   if (rewalked) refreshSelection(delta);
 
@@ -496,7 +497,8 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   delta.cameraChanged =
       published_.advanceCamera(ctx_.cameraOf(ctx_.activeLayer(), viewIndex_.value_or(0)));
   delta.backgroundChanged = published_.advanceBackground(computeBackground(ctx_.activeLayer()));
-  delta.fogChanged = published_.advanceFog(currentFog(ctx_.activeLayer()));
+  delta.fogChanged = published_.advanceFog(currentFog(ctx_.activeLayer())) ||
+      (rewalked && oldLocalFogs != localFogs_);
   updateLiveGeometry(delta);
   topologyRevision_ = revision;
   // Re-tag scopes only when the published light state changed (lightDirty
@@ -549,8 +551,7 @@ RenderDelta SceneExtractor::Impl::replacementSnapshot(ReplacementReason reason) 
   const auto oldLocalFogs = localFogs_;
   RenderDelta changed = fullSnapshot();
   // Inside delta() every flag compares against the previous delta's values.
-  // fogChanged also covers the LocalFog list (snapshotLocalFogs()), which only
-  // a replacement can change.
+  // fogChanged also covers the LocalFog list (snapshotLocalFogs()).
   changed.lightsChanged = oldLights != publishedLights_;
   const auto &now = published_.baseline();
   changed.cameraChanged = old.cameraDiffers(*now.camera);

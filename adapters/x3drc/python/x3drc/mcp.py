@@ -231,15 +231,28 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--server-binary", default=os.environ.get("X3DRC_SERVE") or shutil.which("x3drc-serve")
                     or "x3drc-serve")
     args = ap.parse_args(argv)
-    if args.connect:
-        client = Client.websocket(args.connect, token=args.token, name="x3drc-mcp")
-    else:
-        cmd = [args.server_binary, args.serve, "--stdio"]
-        if args.role:
-            cmd += ["--stdio-role", args.role]
-        if args.policy:
-            cmd += ["--policy", args.policy]
-        client = Client.stdio(cmd, name="x3drc-mcp")
+    if args.serve and args.token:
+        ap.error("--token goes with --connect; --serve takes --role")
+    if args.connect and (args.policy or args.role):
+        ap.error("--policy and --role go with --serve; the server at --connect has its own policy")
+    try:
+        if args.connect:
+            client = Client.websocket(args.connect, token=args.token, name="x3drc-mcp")
+        else:
+            cmd = [args.server_binary, args.serve, "--stdio"]
+            if args.role:
+                cmd += ["--stdio-role", args.role]
+            if args.policy:
+                cmd += ["--policy", args.policy]
+            client = Client.stdio(cmd, name="x3drc-mcp")
+    except FileNotFoundError:
+        sys.exit(f"x3drc-mcp: cannot run {args.server_binary}; pass --server-binary or set X3DRC_SERVE"
+                 if args.serve else f"x3drc-mcp: cannot connect to {args.connect}")
+    except (BrokenPipeError, ConnectionClosed) as e:
+        sys.exit(f"x3drc-mcp: {args.server_binary} stopped before the session opened; its message is above"
+                 if args.serve else f"x3drc-mcp: cannot open {args.connect}: {e}")
+    except (OSError, ValueError, RpcError) as e:
+        sys.exit(f"x3drc-mcp: cannot open {args.connect or args.serve}: {e}")
     try:
         serve(Adapter(client))
     finally:

@@ -18,6 +18,7 @@ from [Serve a scene over X3DRC](x3drc-serve-a-scene.md) and a token from its pol
 ## Install it
 
 ```sh
+python3 -m venv .venv && . .venv/bin/activate
 pip install adapters/x3drc/python        # or: export PYTHONPATH=adapters/x3drc/python
 ```
 
@@ -33,7 +34,8 @@ print(c.session["role"], c.session["limits"]["maxOps"])
 To run the server as a child process instead, with a role fixed at launch:
 
 ```python
-c = Client.stdio(["build/x3drc-serve", "scene.x3d", "--stdio", "--stdio-role", "operator"])
+c = Client.stdio(["build/x3drc-serve", "scene.x3d", "--policy", "policy.json",
+                  "--stdio", "--stdio-role", "operator"])
 ```
 
 Use `with Client.websocket(...) as c:` to close the session on exit.

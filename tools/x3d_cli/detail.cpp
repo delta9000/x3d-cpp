@@ -15,6 +15,13 @@
 #include <iostream>
 #include <stdexcept>
 
+#ifdef _WIN32
+#include <io.h>
+#include <stdio.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace x3d::cli::detail {
 
 namespace fs = std::filesystem;
@@ -143,6 +150,14 @@ std::string escapeString(const std::string &s) {
     }
     out += '"';
     return out;
+}
+
+bool stdoutIsTerminal() {
+#ifdef _WIN32
+    return _isatty(_fileno(stdout)) != 0;
+#else
+    return isatty(STDOUT_FILENO) != 0;
+#endif
 }
 
 } // namespace x3d::cli::detail

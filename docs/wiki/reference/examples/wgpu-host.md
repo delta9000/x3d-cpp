@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - index.md
   - webgpu.md
@@ -62,7 +62,10 @@ It uses the built-in 8×8 glyphs, disables interactive navigation
 and fits an unbound camera for scenes without a LayerSet. Each layer draws
 its background, opaque geometry and back-to-front transparency. Volumes read
 the resulting depth. Splats share a distance order across placements.
-A compute pass projects them and marks candidate splats per tile. A fullscreen
+Compute passes project them and [list the splats of each tile](webgpu.md#gaussian-splats).
+The device keeps the attributes of each set of splats while the session holds
+them: a moved placement rewrites its own, and a new eye only sorts again. The
+host draws every splat, without the browser's level of detail. A fullscreen
 pass reads the layer’s RGBA8Unorm colour and Depth32Float depth per sample,
 accumulates source-over in linear light and encodes to sRGB once per layer
 ([ADR-0120](../../explanation/decisions/0120-linear-splat-blending.md)).
@@ -85,7 +88,7 @@ to one and use a less-than test with positive slope bias.
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
 | `src/lighting.rs`, `src/shadow.rs` | Background and fog, scoped lights, projector occlusion, shadow depth layers, environment maps and irradiance projection |
-| `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics and compute sorting |
+| `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics, compute sorting, tile lists and the batches kept between frames |
 
 Local resources resolve through a synchronous C callback. The host confines
 file reads to the scene directory and accepts data URLs. It decodes PNG,
@@ -332,7 +335,7 @@ must lie in [0, 1], be zero at the uncovered corner and cover more than
 
 Naga 31.0.1 parses and validates every shared module and the nine derived from
 them. Cargo embeds the original background, clear, irradiance, splat-sort,
-splat-project and both splat-composite modules. It leaves out the splat LOD
+splat-project, splat-tiles and both splat-composite modules. It leaves out the splat LOD
 modules and `surface-instanced`, which only the browser draws with. The other six use
 the following adaptations in `OUT_DIR`. Both versions remain there for inspection.
 

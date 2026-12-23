@@ -30,6 +30,9 @@ public:
   /// new version. A second call in the same tick returns none.
   std::unordered_set<const X3DNode *> takeChanges(const X3DExecutionContext &ctx);
 
+  /// Drop every binding and move its humanoid to a new version.
+  void recompile();
+
   /// Drop bindings of humanoids that left the scene. Versions stay: a counter
   /// carried over to a reused address only moves forward, which still reads as
   /// a change.

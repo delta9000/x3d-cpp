@@ -23,9 +23,11 @@ and keep calling `x3d_session_tick`. The steps below are for C++ hosts.
 ## 1. Link the target
 
 The `x3drc` target is built in the x3d-cpp tree with `X3D_CPP_BUILD_X3DRC=ON` (on in the
-`dev`, `ci` and `san` presets). Build your host in the same CMake tree and link it:
+`dev`, `ci`, `san` and `install` presets). Turn it on before you add x3d-cpp to your build, and link it:
 
 ```cmake
+set(X3D_CPP_BUILD_X3DRC ON)
+add_subdirectory(path/to/x3d-cpp x3d_cpp EXCLUDE_FROM_ALL)
 target_link_libraries(my_host PRIVATE x3drc x3d_cpp::sdk)
 ```
 

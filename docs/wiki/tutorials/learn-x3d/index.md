@@ -51,6 +51,16 @@ editor and its report still work.
 The playground without a lesson is an editor with one box in it:
 <a href="../../viewer/playground.html" target="_blank" rel="noopener">open the X3D playground</a>.
 
+To run the lessons from a checkout, build the site with the viewer
+([emsdk](../../how-to/view-a-scene-live.md#1-build-the-viewer-and-the-tool) needed)
+and open <http://localhost:8000/tutorials/learn-x3d/>. `mise run docs` alone
+serves the pages without the editors.
+
+```sh
+mise run pages-site
+python3 -m http.server -d _site
+```
+
 ## Related
 
 - [Browser viewer](../../reference/examples/web.md): the playground page, its modules and how the lessons are tested.
