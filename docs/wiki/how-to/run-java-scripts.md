@@ -58,7 +58,7 @@ public class Bump implements X3DScriptImplementation, X3DFieldEventListener {
 
 `initialize` adds a listener to each input; an event calls `readableFieldChanged`, and a value
 written to an output leaves in the same tick. Cast a field to the interface of its type. The API
-pages document every method, and [Java API](../explanation/external-script-hosts.md#java-api) lists
+pages document every method, and [Java API](../reference/script-host-wire.md#java-api) lists
 what this host provides.
 
 ```sh

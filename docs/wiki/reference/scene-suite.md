@@ -165,7 +165,7 @@ the standard runtime, pointing sensors and Anchor activation, plus the
 ECMAScript and Jolt backends when built. Inline and LoadSensor read local files
 relative to the scene's directory. `X3D_SCENE_RUN_SCRIPT_HOST`, a command such as
 `node adapters/x3drc/ecmascript/node_host.js`, runs Scripts on that
-[external ECMAScript host](../explanation/external-script-hosts.md) instead of
+[external ECMAScript host](script-host-wire.md) instead of
 QuickJS; the suite and the spec models then check that host.
 
 | Key | Holds |

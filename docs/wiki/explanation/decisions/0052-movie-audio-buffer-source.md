@@ -1,8 +1,8 @@
 ---
 title: "ADR-0052: Movie audio uses the existing PCM Buffer source"
-summary: SoundSystem accepts MovieTexture as a Sound source through an injected movie-audio decoder. Decoded mono PCM crosses AudioBackend once as a Buffer; MediaTimeSystem supplies playback state and activation speed.
+summary: A MovieTexture used as a Sound source plays its audio track through the clip mechanism of ADR-0050.
 tags: [adr, sound, movie, audio, seam]
-updated: 2026-09-26
+updated: 2026-12-23
 related:
   - 0041-moviedecoder-seam-royalty-free-defaults.md
   - 0050-audio-pcm-and-ellipsoid-seam.md

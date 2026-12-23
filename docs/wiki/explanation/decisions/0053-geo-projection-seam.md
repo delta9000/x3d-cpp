@@ -1,8 +1,8 @@
 ---
 title: "ADR-0053: Geospatial Coordinates Through a GeoProjection Seam With a First-Party Default"
-summary: X3D Geospatial coordinates (GD, UTM, GC, WM on the 23 §25 ellipsoids, optional WGS84 geoid heights) are converted to earth-fixed geocentric metres and then into each node's GeoOrigin frame. The ellipsoid mathematics sits behind a GeoProjection seam whose default backend is first-party closed-form math (no dependencies, no IO); a PROJ backend is optional and doubles as the reference in a swap-test. Axis order, units, Web Mercator and the local frames are SDK-side and identical for every backend.
+summary: Geospatial coordinates convert through a replaceable projection with a built-in, dependency-free default; PROJ is optional.
 tags: [adr, geospatial, seam, math]
-updated: 2026-10-07
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/geospatial.md
   - 0040-nurbs-tessellation-first-party.md
@@ -11,13 +11,11 @@ related:
 
 # ADR-0053: Geospatial Coordinates Through a GeoProjection Seam With a First-Party Default
 
-Status: superseded by ADR-0058
-
 ## Status
 
-Accepted for the mathematical seam. The process-wide selection decision is
-superseded by [ADR-0058](0058-context-owned-geo-projection.md); the virtual
-`GeoProjection` interface is unchanged.
+Superseded in part by [ADR-0058](0058-context-owned-geo-projection.md): each context
+owns its projection instead of a process-wide setting. The `GeoProjection` interface
+stands.
 
 ## Context
 
@@ -30,13 +28,11 @@ elevations relative to the WGS84 geoid rather than the ellipsoid. §25.2.3:
 earth-fixed geocentric coordinates." A GeoOrigin then gives the world origin,
 optionally rotated so the local up is +Y (§25.3.6).
 
-Until now the only hook was `MeshBuildOptions::geoProjection` (B5), a
-per-extraction callback for GeoElevationGrid that was empty by default, so the
-grid fell back to a flat planar lattice. Nothing else converted: GeoCoordinate points and GeoViewpoint
+Before this decision the only hook was `MeshBuildOptions::geoProjection`, a
+per-extraction callback for GeoElevationGrid that was empty by default. Nothing else converted: GeoCoordinate points and GeoViewpoint
 positions were read as plain Cartesian vectors (so a latitude became metres),
-GeoElevationGrid fell back to a flat planar grid, and the behavioural nodes
-(GeoProximitySensor, GeoTouchSensor, GeoPositionInterpolator) were deferred on
-this prerequisite (CONF-GEO, ENV-02, TSN-1, TSN-2).
+GeoElevationGrid fell back to a flat planar grid, and GeoProximitySensor,
+GeoTouchSensor and GeoPositionInterpolator did nothing.
 
 Options considered:
 
@@ -114,13 +110,13 @@ both. It also provides the geoid when the application points it at a grid.
 
 ## Consequences
 
-- The B5 `MeshBuildOptions::geoProjection` / `GeoSystemDesc` callback is
+- The `MeshBuildOptions::geoProjection` / `GeoSystemDesc` callback is
   removed from the SDK façade. It covered only GeoElevationGrid, only inside
   mesh extraction, and had no default. The common mathematical seam replaces
   it for every Geospatial consumer; selection now belongs to the context,
   not an independently configurable renderer.
 
-- The Geospatial nodes can now be wired: GeoCoordinate and GeoElevationGrid
+- The Geospatial nodes can be wired: GeoCoordinate and GeoElevationGrid
   geometry and bounds, GeoLocation and GeoTransform as transforms, the
   GeoViewpoint camera frame, GeoPositionInterpolator, GeoProximitySensor,
   GeoTouchSensor and GeoLOD. Each uses `GeoNodes.hpp`, so they convert

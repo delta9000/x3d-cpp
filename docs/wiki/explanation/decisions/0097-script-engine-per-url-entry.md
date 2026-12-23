@@ -1,8 +1,8 @@
 ---
 title: "ADR-0097: One ScriptSystem picks a Script's engine per url entry"
-summary: A ScriptSystem holds several language engines and offers each url entry, in preference order, to the engines in registration order; the first that loads it runs the Script, and any failure falls through to the next entry.
+summary: A ScriptSystem can hold several engines and tries them per url entry, in the order the author wrote.
 tags: [adr, script, engines]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - 0022-scriptengine-second-backend-swap-test.md
   - ../external-script-hosts.md
@@ -11,8 +11,9 @@ related:
 
 # ADR-0097: One ScriptSystem picks a Script's engine per url entry
 
-- Status: Accepted
-- Date: 2026-12-04
+## Status
+
+Accepted (2026-12-04)
 
 ## Context
 
@@ -46,3 +47,9 @@ ECMAScript fallback, and expect a browser without Java to run the fallback.
 - Classification is by url form and content (`isJavaScriptUrl`, `isJavaClassFile`); the
   resolver reports no MIME type, so a file whose name and bytes do not identify its language
   goes to the first engine that fetches it.
+
+## Related
+
+- [ADR-0022: Second ScriptEngine Backend (QuickJS) + Behavioral Swap-Test as the Genericity Proof](0022-scriptengine-second-backend-swap-test.md)
+- [External Script hosts](../external-script-hosts.md)
+- [Script execution](../../reference/subsystems/system-script.md)

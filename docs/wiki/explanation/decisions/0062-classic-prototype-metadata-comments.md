@@ -1,8 +1,8 @@
 ---
 title: "ADR-0062: ClassicVRML prototype metadata comments"
-summary: Preserve prototype and interface-field metadata across ClassicVRML conversions with a versioned application comment.
+summary: ClassicVRML files keep prototype appinfo and documentation in a versioned comment.
 tags: [adr, codecs, proto, metadata]
-updated: 2026-10-10
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/codecs-writers.md
   - ../../reference/subsystems/parse-readers.md
@@ -10,13 +10,20 @@ related:
 
 # ADR-0062: ClassicVRML prototype metadata comments
 
-Accepted. The [ClassicVRML grammar](https://www.web3d.org/documents/specifications/19776-2/V3.3/Part02/grammar.html)
-has no `appinfo` or `documentation` production for prototype declarations or
-interface fields. The SDK already stores these strings and writes them in XML
-and JSON. To preserve them on a ClassicVRML hop, use a versioned comment rather
-than adding grammar keywords or a separate metadata store.
+## Status
 
-Write a single line before the declaration keyword or field access token:
+Accepted
+
+## Context
+
+XML and JSON can store `appinfo` and `documentation` on prototypes and their
+interface fields. The
+[ClassicVRML grammar](https://www.web3d.org/documents/specifications/19776-2/V3.3/Part02/grammar.html)
+cannot, so converting to ClassicVRML lost them.
+
+## Decision
+
+Write one comment line before the declaration or field:
 
 ```text
 # x3d-cpp:proto-metadata-v1 ["appinfo text", "documentation URL or text"]
@@ -26,19 +33,13 @@ PROTO Example [
 ] { Group {} }
 ```
 
-The payload is a JSON array containing exactly two strings, in the order
-`appinfo`, `documentation`. JSON escaping keeps quotes, backslashes, and control
-characters on one physical comment line; UTF-8 text is retained. Both empty
-strings omit the comment. The writer and JsonWriter share one string escaper.
+- The payload is a JSON array of exactly two strings, so quotes and line breaks
+  stay on one line. Two empty strings write no comment.
+- The last such comment before a declaration belongs to it. Only prototype
+  declarations and their fields read it.
+- An unknown version or malformed payload is ignored.
 
-The last recognized comment in the trivia before a token belongs only to that
-token. Only PROTO, EXTERNPROTO, and prototype-interface declarations consume it,
-including nested declarations and node-valued default fields. Ordinary comments
-can separate the annotation from its token. Unknown versions, malformed JSON,
-and payloads with the wrong shape are ignored. Metadata never creates nodes or
-changes an interface default.
-
-The ClassicVRML `META` statement has only a name and a content. The other
+The ClassicVRML `META` statement holds only a name and a content. The other
 attributes of an XML `meta` go in a comment of the same kind before it:
 
 ```text
@@ -46,14 +47,16 @@ attributes of an XML `meta` go in a comment of the same kind before it:
 META "modified" "2026-01-31"
 ```
 
-The payload is a JSON object whose keys are among `dir`, `http-equiv`, `lang`
-and `scheme`, each with a string. A `meta` without them has no comment.
+- The payload is a JSON object with a string for each of `dir`, `http-equiv`,
+  `lang` and `scheme` the `meta` has. A `meta` with none has no comment.
 
-These remain valid ClassicVRML comments. Other readers can ignore them and
-comment-stripping tools can remove them, losing metadata. This decision defines
-SDK round-trip behavior; it does not add a metadata production to ISO 19776-2.
+## Consequences
+
+- Prototype metadata and `meta` attributes survive a trip through ClassicVRML.
+- Other readers see an ordinary comment. A tool that strips comments loses the
+  metadata.
 
 ## Related
 
-- [Codec Writers](../../reference/subsystems/codecs-writers.md)
-- [Parse Readers](../../reference/subsystems/parse-readers.md)
+- [Codec writers](../../reference/subsystems/codecs-writers.md)
+- [Parse readers](../../reference/subsystems/parse-readers.md)

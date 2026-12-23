@@ -212,6 +212,26 @@ def test_edge_blend_and_projection_styles_41_4() -> None:
     assert ray.colour(32, 32) == pytest.approx((0.55,) * 3)
 
 
+def test_layers_are_clipped_and_ordered_35() -> None:
+    from tests.spec_models import layering
+
+    red, green = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    model = layering.LayerViewports(random.Random(0))
+    # Red fills the left half; green the lower half of the right quarter of the image.
+    model.layers = [layering.LayerCase(red, (0.0, 0.5, 0.0, 1.0)),
+                    layering.LayerCase(green, (0.5, 1.0, 0.0, 1.0), [(0.5, 1.0, 0.0, 0.5)])]
+    model.order = [2, 3]
+    assert model.colour(10, 10) == red
+    assert model.colour(40, 60) == layering.BACKGROUND
+    assert model.colour(60, 60) == green and model.colour(60, 10) == layering.BACKGROUND
+    model.layers[1].viewport, model.layers[1].inner = None, []
+    assert model.colour(10, 10) == green
+    model.order = [3, 2]
+    assert model.colour(10, 10) == red
+    model.order = [3]
+    assert model.colour(10, 10) == green
+
+
 def test_background_rings_faces_and_turned_ancestors_24_2_1() -> None:
     from tests.spec_models.background import BackgroundPanorama
 
