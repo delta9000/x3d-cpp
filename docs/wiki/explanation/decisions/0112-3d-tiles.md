@@ -44,7 +44,8 @@ viewport height, and optionally the world-to-clip matrix.
 **Loading.** The host's asset resolver supplies tiles and nested tilesets, and its
 Inline resolver supplies glTF models. A pending request is retried on a later tick
 ([ADR-0101](0101-pending-inline-content.md)). Requests, resident content and the
-expanded hierarchy are all limited, and content is released when it leaves the view.
+expanded hierarchy are all limited. When a branch leaves the view its requests are
+dropped, and a bounded amount of its loaded content is kept for the view's return.
 
 **Coordinates.** Transforms are combined in double precision. Boxes and spheres are
 local to the tile, and regions are WGS84. glTF's Y-up is converted to the tile's
