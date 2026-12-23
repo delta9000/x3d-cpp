@@ -2,6 +2,7 @@
   "title": "4 · Materials and textures",
   "scene": "04-appearance.x3d",
   "solution": "04-appearance.solution.x3d",
+  "next": { "title": "5 · Lights, viewpoints and the sky", "page": "../05-lights-and-views/" },
   "exercises": [
     { "task": "Make the red sphere glossy: give `Gloss` a white `specularColor` and a `shininess` of `0.9`.",
       "hint": "`specularColor=\"1 1 1\" shininess=\"0.9\"`. Orbit the view to watch the highlight move.",

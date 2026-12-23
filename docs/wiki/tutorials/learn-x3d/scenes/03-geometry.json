@@ -2,9 +2,10 @@
   "title": "3 · Your own geometry",
   "scene": "03-geometry.x3d",
   "solution": "03-geometry.solution.x3d",
+  "next": { "title": "4 · Materials and textures", "page": "../04-appearance/" },
   "exercises": [
     { "task": "The pyramid has no floor. Append the face `0 1 2 3 -1` to the end of `coordIndex`.",
-      "hint": "Look from below (drag the view up): the hole closes once the fifth face is there.",
+      "hint": "Drag upwards in the view to look from below: you see straight through the pyramid until the fifth face is there.",
       "check": { "def": "Pyramid", "field": "coordIndex", "equals": [3, 2, 4, -1, 2, 1, 4, -1, 1, 0, 4, -1, 0, 3, 4, -1, 0, 1, 2, 3, -1] } },
     { "task": "Make the pyramid twice as tall: move the apex, point 4, to `0 3 0`.",
       "hint": "Points are numbered from 0 in the order they appear in `point`.",

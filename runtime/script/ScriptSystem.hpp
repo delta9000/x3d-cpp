@@ -737,6 +737,9 @@ private:
       if (u.empty()) continue;
       // Inline programs can be long; name the scheme only.
       tried += (tried.empty() ? "" : ", ") + (isInlineScheme(u) ? u.substr(0, u.find(':') + 1) + "..." : u);
+      if (std::all_of(engines_.begin(), engines_.end(),
+                      [&](const auto &engine) { return engine->urlUse(u) == ScriptEngine::UrlUse::Skip; }))
+        tried += " (no engine in this host runs it)";
       if (tried.size() > 200) {
         tried += ", ...";
         break;

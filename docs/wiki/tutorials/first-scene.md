@@ -2,11 +2,12 @@
 title: Load, run and extract your first scene
 summary: Build a small host that loads an animated scene, ticks it and reads the render feed.
 tags: [tutorial, embedding, extraction]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../how-to/build-and-install.md
   - ../how-to/integrate-a-native-host.md
   - ../reference/native-host-contract.md
+  - first-scene-c.md
 ---
 
 # Load, run and extract your first scene
@@ -16,7 +17,8 @@ prints how the box turns. You'll take a `fullSnapshot()`, advance time with
 `tick(now)`, and read each frame's changes with `delta()`.
 
 You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja, `git`, and an
-x3d-cpp checkout.
+x3d-cpp checkout. To write the host in C or another language, follow
+[Run your first scene from C](first-scene-c.md) instead.
 
 ## 1. Note the checkout
 
@@ -29,7 +31,14 @@ x3d_src="$PWD"
 
 ## 2. Create the project
 
-Make an empty directory outside the checkout and add `CMakeLists.txt`:
+Make a directory outside the checkout:
+
+```sh
+mkdir ~/first-scene
+cd ~/first-scene
+```
+
+Save this as `CMakeLists.txt` in it:
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -94,18 +103,24 @@ cmake --build build
 ./build/first_scene
 ```
 
-The first build compiles the x3d-cpp runtime and takes a few minutes.
+The first build compiles the x3d-cpp runtime and takes about six minutes on four
+cores. Later builds compile only `main.cpp`.
 
 ```text
 loaded: version 4.0, 0 range warnings
 ```
 
-`parseFile` detected the XML encoding. The output confirms that the box scene
-loaded as X3D 4.0 with zero range warnings.
+`parseFile` detected the XML encoding. A range warning would report a field
+value outside the limits X3D sets for it, such as a colour above 1.
+
+`parseFile` throws an exception when it cannot read or parse the file. If the
+program ends with `cannot open file: spin.x3d`, run it from the directory that
+holds the scene.
 
 ## 5. Create a session and take the first snapshot
 
-Add this before the closing brace of `main`:
+A document is the parsed scene. A session runs it. Add this before the closing
+brace of `main`:
 
 ```cpp
   auto session = sdk::RuntimeSession::create(std::move(doc));
@@ -132,12 +147,13 @@ item 0: 36 vertices, 36 indices
 
 The session owns the document, the execution context and the extractor.
 `fullSnapshot()` lists every render item in `added`. The scene has one `Shape`,
-so there is one item: the box, as 12 triangles. A renderer would upload
+so there is one item: the box, as 12 triangles of 3 vertices. A renderer would upload
 `item.mesh`, `item.material` and `item.worldTransform` here.
 
 ## 6. Tick the scene and read the deltas
 
-Add the frame loop after the snapshot:
+Add the frame loop after the snapshot loop, still before the closing brace of
+`main`:
 
 ```cpp
   std::cout << std::fixed << std::setprecision(2);
@@ -173,11 +189,14 @@ t=1.50  added=0  updatedTransform=1  local +X -> (-0.71, 0.00, -0.71)
 t=2.00  added=0  updatedTransform=1  local +X -> (-1.00, 0.00, -0.00)
 ```
 
-The first tick starts at zero, and each subsequent tick advances the clock
-by half a second. The ROUTEs carry the TimeSensor's fraction through the
+Your program sets the time: each `tick(now)` moves the scene clock to `now`, in
+seconds. The ROUTEs carry the TimeSensor's fraction through the
 interpolator into the Transform. Each `delta()` reports a transform update
 for the box. After two seconds the box has made half a turn, so its local +X
 axis points along world -X.
+
+The first tick reports the box too, although it has not turned yet: it replaces
+the Transform's default rotation with the interpolator's first key.
 
 ## What you built
 

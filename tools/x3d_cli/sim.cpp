@@ -1,8 +1,9 @@
+#include "../cli_args.hpp"
+#include "../cli_report.hpp"
 #include "detail.hpp"
 
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
-#include "x3d/nodes/Script.hpp"
 #include "x3d/extract.hpp"
 #ifdef X3D_SIM_HAVE_JAVA
 #include "../install_layout.hpp"
@@ -25,9 +26,7 @@
 namespace x3d::cli {
 
 using detail::flushStdout;
-using detail::parseInput;
-using detail::printable;
-using detail::surfaceWarnings;
+using detail::loadInput;
 using x3d::core::SFRotation;
 using x3d::core::SFVec3f;
 
@@ -73,14 +72,17 @@ bool parseMove(const std::string &spec, MovePath &out, std::string &err) {
     return false;
   }
   try {
-    out.from = {std::stof(fromToks[0]), std::stof(fromToks[1]), std::stof(fromToks[2])};
-    out.to = {std::stof(toToks[0]), std::stof(toToks[1]), std::stof(toToks[2])};
+    const auto coord = [](const std::string &tok) {
+      return static_cast<float>(parseNumber("--move", tok));
+    };
+    out.from = {coord(fromToks[0]), coord(fromToks[1]), coord(fromToks[2])};
+    out.to = {coord(toToks[0]), coord(toToks[1]), coord(toToks[2])};
     // strip a trailing 's' on the duration (e.g. "2s" or "2").
     std::string d = durToks[0];
     if (!d.empty() && (d.back() == 's' || d.back() == 'S')) d.pop_back();
-    out.durationSec = std::stod(d);
-  } catch (const std::exception &) {
-    err = "non-numeric coordinate or duration";
+    out.durationSec = parseNumber("--move", d);
+  } catch (const UsageError &) {
+    err = "coordinates and duration must be finite numbers";
     return false;
   }
   const float coords[] = {out.from.x, out.from.y, out.from.z, out.to.x, out.to.y, out.to.z};
@@ -90,8 +92,8 @@ bool parseMove(const std::string &spec, MovePath &out, std::string &err) {
       return false;
     }
   }
-  if (!std::isfinite(out.durationSec) || out.durationSec < 0) {
-    err = "duration must be a finite number >= 0";
+  if (out.durationSec < 0) {
+    err = "duration must not be negative";
     return false;
   }
   out.active = true;
@@ -104,7 +106,7 @@ std::string jstr(const std::string &s) { return detail::escapeString(s); }
 
 // Upper bound on simulated ticks (a day at the default 30 fps would be 2.6M);
 // keeps tick numbers inside int and the trace allocation bounded.
-constexpr long kMaxSimTicks = 1'000'000;
+constexpr int kMaxSimTicks = 1'000'000;
 
 } // namespace
 
@@ -141,120 +143,72 @@ int cmdSim(const std::vector<std::string> &args) {
         "  as 'script <name> (load|tick N): <line>'. For pointer, key and event\n"
         "  input, use 'x3d run'.\n"
         "\n"
-        "  Exit codes: 0 ok, 1 usage error, 2 parse/IO failure.\n";
+        "  Exit codes: 0 ok, 1 usage error, 2 parse, IO or run failure.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
         return 1;
     }
+    Args a(args);
+    if (a.wantsHelp()) {
+        std::cout << kUsage;
+        return 0;
+    }
 
-    std::string inPath;
-    double fps = 30.0;
-    long ticks = 60;
-    bool ticksFromDuration = false;
-    double duration = 0.0;
-    bool jsonMode = false;
-    std::string moveSpec;
+    std::string inPath, moveSpec, javaClasspath, v;
     std::vector<std::string> watch;
+    double fps = 30.0;
+    int ticks = 60;
+    std::optional<double> duration;
+    bool jsonMode = false;
     bool java = false;
-    std::string javaClasspath;
-
-    for (int i = 0; i < static_cast<int>(args.size()); ++i) {
-        const std::string &a = args[static_cast<size_t>(i)];
-        auto needArg = [&](const char *flag) -> bool {
-            if (i + 1 >= static_cast<int>(args.size())) {
-                std::cerr << "error: " << flag << " requires an argument\n" << kUsage;
-                return false;
-            }
-            return true;
-        };
-        if (a == "--help" || a == "-h") {
-            std::cout << kUsage;
-            return 0;
-        } else if (a == "--fps") {
-            if (!needArg("--fps")) return 1;
-            try { fps = std::stod(args[static_cast<size_t>(++i)]); }
-            catch (const std::exception &) { std::cerr << "error: --fps must be numeric\n"; return 1; }
-            if (!std::isfinite(fps) || fps <= 0) { std::cerr << "error: --fps must be a finite number > 0\n"; return 1; }
-        } else if (a == "--ticks") {
-            if (!needArg("--ticks")) return 1;
-            try { ticks = std::stol(args[static_cast<size_t>(++i)]); }
-            catch (const std::exception &) { std::cerr << "error: --ticks must be an integer\n"; return 1; }
-            if (ticks < 0 || ticks > kMaxSimTicks) {
-                std::cerr << "error: --ticks must be from 0 to " << kMaxSimTicks << "\n";
-                return 1;
-            }
-        } else if (a == "--duration") {
-            if (!needArg("--duration")) return 1;
-            try { duration = std::stod(args[static_cast<size_t>(++i)]); }
-            catch (const std::exception &) { std::cerr << "error: --duration must be numeric\n"; return 1; }
-            if (!std::isfinite(duration) || duration < 0) { std::cerr << "error: --duration must be a finite number >= 0\n"; return 1; }
-            ticksFromDuration = true;
-        } else if (a == "--move") {
-            if (!needArg("--move")) return 1;
-            moveSpec = args[static_cast<size_t>(++i)];
-        } else if (a == "--watch") {
-            if (!needArg("--watch")) return 1;
-            watch.push_back(args[static_cast<size_t>(++i)]);
-        } else if (a == "--json") {
+    while (a.next()) {
+        if (a.value("--move", moveSpec)) continue;
+        if (a.value("--fps", v)) {
+            fps = parseNumber("--fps", v);
+            if (fps <= 0) throw UsageError("--fps must be greater than 0");
+        } else if (a.value("--ticks", v)) {
+            ticks = parseInteger("--ticks", v, 0, kMaxSimTicks);
+        } else if (a.value("--duration", v)) {
+            duration = parseNumber("--duration", v);
+            if (*duration < 0) throw UsageError("--duration must not be negative");
+        } else if (a.value("--watch", v)) {
+            watch.push_back(v);
+        } else if (a.flag("--json")) {
             jsonMode = true;
-        } else if (a == "--java") {
+        } else if (a.flag("--java") || a.value("--java-classpath", javaClasspath)) {
             java = true;
-        } else if (a == "--java-classpath") {
-            if (!needArg("--java-classpath")) return 1;
-            javaClasspath = args[static_cast<size_t>(++i)];
-            java = true;
-        } else if (!a.empty() && a[0] == '-') {
-            std::cerr << "error: unknown option: " << a << "\n" << kUsage;
-            return 1;
-        } else if (inPath.empty()) {
-            inPath = a;
         } else {
-            std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
-            return 1;
+            a.input(inPath);
         }
     }
-
-    if (inPath.empty()) {
-        std::cerr << "error: missing input file\n" << kUsage;
-        return 1;
-    }
-    if (ticksFromDuration) {
-        const double n = std::round(duration * fps);
-        if (!(n <= static_cast<double>(kMaxSimTicks))) {
-            std::cerr << "error: --duration * --fps exceeds " << kMaxSimTicks << " ticks\n";
-            return 1;
-        }
-        ticks = static_cast<long>(n);
+    if (inPath.empty()) throw UsageError("missing input file");
+    if (duration) {
+        const double n = std::round(*duration * fps);
+        if (!(n <= static_cast<double>(kMaxSimTicks)))
+            throw UsageError("--duration at this --fps exceeds " + std::to_string(kMaxSimTicks) +
+                             " ticks");
+        ticks = static_cast<int>(n);
     }
     // Every tick time k/fps must be finite: a tiny --fps overflows them to inf,
     // which neither the runtime nor the JSON trace can carry.
     const double dt = 1.0 / fps;
     if (!std::isfinite(dt) ||
-        !std::isfinite(static_cast<double>(ticks > 0 ? ticks - 1 : 0) * dt)) {
-        std::cerr << "error: --fps is too small: tick times overflow\n";
-        return 1;
-    }
+        !std::isfinite(static_cast<double>(ticks > 0 ? ticks - 1 : 0) * dt))
+        throw UsageError("--fps is too small: tick times overflow");
 
     // Parse the --move driver spec, if any.
     sim_cmd::MovePath move;
     if (!moveSpec.empty()) {
         std::string err;
-        if (!sim_cmd::parseMove(moveSpec, move, err)) {
-            std::cerr << "error: bad --move spec: " << err << "\n" << kUsage;
-            return 1;
-        }
+        if (!sim_cmd::parseMove(moveSpec, move, err))
+            throw UsageError("bad --move '" + moveSpec + "': " + err);
     }
 
     // Parse the scene
-    sdk::X3DDocument doc;
-    try {
-        doc = parseInput(inPath);
-    } catch (const std::exception &e) {
-        std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
-        return 2;
-    }
-    surfaceWarnings(doc);
+    sdk::X3DDocument doc = loadInput(inPath);
+    printWarnings(doc, std::cerr);
+    printRouteWarnings(doc.scene, std::cerr);
 
     // Wire the full behavior runtime
     sdk::X3DExecutionContext ctx;
@@ -290,12 +244,21 @@ int cmdSim(const std::vector<std::string> &args) {
         std::cerr << "error: failed to build runtime: " << e.what() << "\n";
         return 2;
     }
-    if (!wiring.scriptEngineLinked)
-        std::cerr << "note: no script engine linked in this build — Script nodes "
-                     "are inert (not a failure)\n";
+    // Name what this build leaves inert, so a still scene is not a puzzle.
+    [[maybe_unused]] bool hasScript = false, hasPhysics = false;
+    x3d::runtime::detail::forEachNode(doc.scene, [&](const x3d::nodes::X3DNode *n) {
+        hasScript = hasScript || n->nodeTypeName() == "Script";
+        hasPhysics = hasPhysics || n->nodeTypeName() == "RigidBodyCollection";
+    });
+    if (hasScript && !wiring.scriptEngineLinked)
+        std::cerr << "note: no script engine linked in this build: Script nodes are inert\n";
     else if (wiring.scriptsEnrolled > 0)
-        std::cerr << "note: enrolled " << wiring.scriptsEnrolled
-                  << " Script node(s)\n";
+        std::cerr << "note: enrolled " << wiring.scriptsEnrolled << " Script node(s)\n";
+#ifndef X3D_HAVE_PHYSICS
+    if (hasPhysics)
+        std::cerr << "note: no physics engine linked in this build: rigid bodies do not move "
+                     "(configure with X3D_CPP_BUILD_PHYSICS=ON)\n";
+#endif
 
     // Build the tracer
     // A failure in buildNodeIndex must yield exit 2 + clean stderr, not an
@@ -308,39 +271,10 @@ int cmdSim(const std::vector<std::string> &args) {
         return 2;
     }
 
-    // Each Script's log (load errors and Browser.print output) goes to stderr
-    // as it grows, one line per message.
-    struct ScriptLog {
-        x3d::nodes::Script *script;
-        std::string name;
-        std::size_t printed = 0;
-    };
-    std::vector<ScriptLog> scriptLogs;
-    if (wiring.scripts) {
-        x3d::runtime::detail::forEachNode(doc.scene, [&](x3d::nodes::X3DNode *n) {
-            if (auto *s = dynamic_cast<x3d::nodes::Script *>(n)) {
-                std::string name = tracer->nameOf(n);
-                scriptLogs.push_back({s, name.empty() ? std::string("Script") : name});
-            }
-        });
-    }
-    auto drainScriptLogs = [&](const char *when) {
-        for (auto &sl : scriptLogs) {
-            const auto *sai = wiring.scripts->saiFor(sl.script);
-            if (!sai || sai->log().size() <= sl.printed) continue;
-            std::string_view text(sai->log());
-            text.remove_prefix(sl.printed);
-            sl.printed = sai->log().size();
-            while (!text.empty()) {
-                const auto nl = text.find('\n');
-                const std::string_view line = text.substr(0, nl);
-                std::cerr << "script " << printable(sl.name) << " (" << when
-                          << "): " << printable(std::string(line)) << "\n";
-                if (nl == std::string_view::npos) break;
-                text.remove_prefix(nl + 1);
-            }
-        }
-    };
+    ScriptLogs scriptLogs(
+        wiring.scripts.get(),
+        [&](auto &&visit) { x3d::runtime::detail::forEachNode(doc.scene, visit); },
+        [&](const x3d::nodes::X3DNode *n) { return tracer->nameOf(n); });
 
     // Tick loop
     std::vector<x3d::sim::TickTrace> traces;
@@ -365,27 +299,28 @@ int cmdSim(const std::vector<std::string> &args) {
         traces.reserve(static_cast<size_t>(ticks));
         applyMove(0.0);
         tracer->baseline();
-        drainScriptLogs("load");
+        scriptLogs.print("load", std::cerr);
         // A --watch spec that names no traced field would print an empty trace.
         if (!watch.empty()) {
             std::set<std::string> traced;
             for (const auto &v : tracer->values()) traced.insert(v.node + "." + v.field);
             for (const auto &w : watch) {
                 if (!traced.count(w)) {
-                    std::cerr << "error: --watch '" << printable(w)
-                              << "' names no traced field; expected 'Node.field' with a DEF "
-                                 "name or '<Type>#<index>' id\n";
-                    return 1;
+                    throw UsageError("--watch '" + printable(w) +
+                                     "' names no traced field; expected 'Node.field' with a "
+                                     "DEF name or '<Type>#<index>' id");
                 }
             }
         }
-        for (long k = 0; k < ticks; ++k) {
+        for (int k = 0; k < ticks; ++k) {
             const double t = static_cast<double>(k) * dt;
             applyMove(t);
             ctx.tick(t);
-            traces.push_back(tracer->diff(static_cast<int>(k), t));
-            drainScriptLogs(("tick " + std::to_string(k)).c_str());
+            traces.push_back(tracer->diff(k, t));
+            scriptLogs.print("tick " + std::to_string(k), std::cerr);
         }
+    } catch (const UsageError &) {
+        throw;
     } catch (const std::exception &e) {
         std::cerr << "error: simulation failed: " << e.what() << "\n";
         return 2;

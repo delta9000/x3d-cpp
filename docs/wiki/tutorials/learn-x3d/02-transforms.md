@@ -2,7 +2,7 @@
 title: "Lesson 2: Transforms"
 summary: Move, turn and scale shapes with Transform, and nest one Transform in another so children follow their parent.
 tags: [tutorial, x3d, browser, transform]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - 01-shapes.md
   - 03-geometry.md
@@ -35,6 +35,15 @@ A Transform scales first, then rotates, then translates. A Transform inside
 another works in its parent's space: the inner one moves relative to the outer,
 and moving the outer one carries the inner one with it. This is how a moon
 follows its planet, a wheel its car, or a hand its arm.
+
+```xml
+<Transform translation="0 2 0">      <!-- the planet, 2 m up -->
+  <Shape>…</Shape>
+  <Transform translation="3 0 0">    <!-- its moon, 3 m to the planet's right -->
+    <Shape>…</Shape>
+  </Transform>
+</Transform>
+```
 
 `Group` is a Transform without the transform: it only gathers children.
 

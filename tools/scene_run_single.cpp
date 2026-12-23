@@ -1,6 +1,8 @@
 #include "scene_run_detail.hpp"
 #include "scene_run_dis.hpp"
 
+#include "cli_report.hpp"
+
 #include "x3d/import.hpp"
 #include "x3d/session.hpp"
 #include "x3d/nodes/Analyser.hpp"
@@ -134,12 +136,15 @@ Scenario readScenario(const std::string &path) {
       } else {
         scenarioError(line, "unknown directive '" + verb + "'");
       }
+      if (std::string extra; verb != "at" && (ls.clear(), ls >> extra))
+        scenarioError(line, "unexpected '" + extra + "' after " + verb);
     } catch (const ScenarioError &) {
       throw;
     } catch (const std::exception &e) {
       scenarioError(line, e.what());
     }
   }
+  if (in.bad()) throw ScenarioError("error: cannot read scenario: " + path);
   // Every tick time t0 + k/fps must be finite, so the trace stays valid JSON.
   const double last = sc.t0 + static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
   if (!std::isfinite(last))
@@ -150,21 +155,40 @@ Scenario readScenario(const std::string &path) {
 }
 
 bool onOff(const Action &a, std::size_t index) {
-  if (a.words.size() <= index) scenarioError(a.line, "missing down|up");
   if (a.words[index] == "down" || a.words[index] == "1") return true;
   if (a.words[index] == "up" || a.words[index] == "0") return false;
   scenarioError(a.line, "expected down|up, got '" + a.words[index] + "'");
 }
 
+void needWords(const Action &a, std::size_t count, const char *what) {
+  if (a.words.size() != count + 1) scenarioError(a.line, a.words[0] + " " + what);
+}
+
+int integer(const Action &a, std::size_t index) {
+  std::size_t used = 0;
+  int v = 0;
+  try {
+    v = std::stoi(a.words[index], &used);
+  } catch (const std::exception &) {
+    used = 0;
+  }
+  if (used == 0 || used != a.words[index].size())
+    scenarioError(a.line, "not an integer: '" + a.words[index] + "'");
+  return v;
+}
+
 std::vector<float> numbers(const Action &a, std::size_t count) {
-  if (a.words.size() != count + 1)
-    scenarioError(a.line, a.words[0] + " needs " + std::to_string(count) + " numbers");
+  needWords(a, count, ("needs " + std::to_string(count) + " numbers").c_str());
   std::vector<float> out;
   for (std::size_t i = 1; i <= count; ++i) {
     float v = 0;
+    std::size_t used = 0;
     try {
-      v = std::stof(a.words[i]);
+      v = std::stof(a.words[i], &used);
     } catch (const std::exception &) {
+      used = 0;
+    }
+    if (used == 0 || used != a.words[i].size()) {
       scenarioError(a.line, "not a number: '" + a.words[i] + "'");
     }
     if (!std::isfinite(v)) scenarioError(a.line, "not a finite number: '" + a.words[i] + "'");
@@ -224,8 +248,9 @@ std::string analysisJson(const std::string &name, const x3d::runtime::AnalyserDa
 }
 
 int runScene(const std::string &scenePath, const std::string &scenarioPath,
-             std::string &out, std::ostream &errors) {
+             std::string &out, std::ostream &errors, std::ostream *notes) {
   const Scenario sc = readScenario(scenarioPath);
+  cli::requireFile(scenePath);
 
   std::shared_ptr<NamedSoundSystem> sound;
   std::vector<x3d::runtime::BrowserRequest> requests; // loadURL and replaceWorld calls of a tick
@@ -270,6 +295,10 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     }
     auto document = x3d::codec::parseFile(scenePath, "", {}, x3d::codec::localFileProtoResolver,
                                           options.inlineResolver);
+    if (notes) {
+      cli::printWarnings(document, *notes);
+      cli::printRouteWarnings(document.scene, *notes);
+    }
     session = sdk::RuntimeSession::create(std::move(document), std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
     scriptEngine = true;
@@ -301,6 +330,12 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       return 1;
     }
   }
+
+  cli::ScriptLogs scriptLogs(
+      notes ? session->scripts().get() : nullptr,
+      [&](auto &&visit) { sdk::forEachNode(session->scene(), visit); },
+      [&](const X3DNode *n) { return tracer.nameOf(n); });
+  if (notes) scriptLogs.print("load", *notes);
 
   // Every admitted delivery this tick, in order: "Node.field" and its value.
   std::vector<std::pair<std::string, std::string>> events;
@@ -354,27 +389,31 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       ctx.setPointerPresent(true);
       ctx.setPointer(x3d::runtime::Ray{{v[0], v[1], v[2]}, {v[3], v[4], v[5]}});
     } else if (verb == "pointer-away") {
+      needWords(a, 0, "takes no arguments");
       ctx.setPointerPresent(false);
     } else if (verb == "button") {
+      needWords(a, 1, "needs 0|1");
       ctx.setPointerButton(onOff(a, 1));
     } else if (verb == "key-char") {
-      if (a.words.size() != 3) scenarioError(a.line, "key-char needs C down|up");
+      needWords(a, 2, "needs C down|up");
       ctx.keys().pushCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
     } else if (verb == "key-action") {
-      if (a.words.size() != 3) scenarioError(a.line, "key-action needs N down|up");
-      ctx.keys().pushActionKey(std::stoi(a.words[1]), onOff(a, 2));
+      needWords(a, 2, "needs N down|up");
+      ctx.keys().pushActionKey(integer(a, 1), onOff(a, 2));
     } else if (verb == "key-modifier") {
-      if (a.words.size() != 3) scenarioError(a.line, "key-modifier needs N down|up");
-      ctx.keys().pushModifierKey(std::stoi(a.words[1]), onOff(a, 2));
+      needWords(a, 2, "needs N down|up");
+      ctx.keys().pushModifierKey(integer(a, 1), onOff(a, 2));
     } else if (verb == "key-enter") {
+      needWords(a, 0, "takes no arguments");
       ctx.keys().pushTerminator();
     } else if (verb == "key-delete") {
+      needWords(a, 0, "takes no arguments");
       ctx.keys().pushDeletion();
     } else if (verb == "nav-key" || verb == "nav-move") {
       if (!session->navigation()) scenarioError(a.line, verb + " needs the navigation directive");
       if (verb == "nav-key") {
-        if (a.words.size() != 3) scenarioError(a.line, "nav-key needs N down|up");
-        ctx.keys().setKey(std::stoi(a.words[1]), onOff(a, 2));
+        needWords(a, 2, "needs N down|up");
+        ctx.keys().setKey(integer(a, 1), onOff(a, 2));
       } else {
         const auto v = numbers(a, 3);
         session->navigation()->setMove(static_cast<float>(v[0]), static_cast<float>(v[1]),
@@ -434,8 +473,11 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
         scenarioError(a.line, e.what());
       }
     } else if (verb == "samples") {
+      needWords(a, 0, "takes no arguments");
       if (!sound) scenarioError(a.line, "samples needs the audio directive");
-    } else if (verb != "feed" && verb != "mesh") {
+    } else if (verb == "feed" || verb == "mesh") {
+      needWords(a, 0, "takes no arguments");
+    } else {
       scenarioError(a.line, "unknown action '" + verb + "'");
     }
   };
@@ -478,6 +520,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       events.clear();
       unformatted.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
+      if (notes) scriptLogs.print("tick " + std::to_string(k), *notes);
       // A Script's loadURL or replaceWorld, as an event of that Script: the url
       // list and then its parameters, or the new world's root nodes.
       for (const auto &r : std::exchange(requests, {})) {
@@ -598,12 +641,15 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
 } // namespace
 
 int runRequest(const std::string &scene, const std::string &scenario,
-               std::string &result, std::ostream &errors) {
+               std::string &result, std::ostream &errors, std::ostream *notes) {
   try {
-    return runScene(scene, scenario, result, errors);
+    return runScene(scene, scenario, result, errors, notes);
   } catch (const ScenarioError &e) {
     errors << e.what() << '\n';
     return 1;
+  } catch (const std::exception &e) {
+    errors << "error: " << e.what() << '\n';
+    return 2;
   }
 }
 
