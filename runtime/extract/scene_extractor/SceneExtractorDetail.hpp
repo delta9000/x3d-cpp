@@ -36,9 +36,6 @@ namespace x3d::nodes { class Transform; }
 
 namespace x3d::runtime::extract {
 
-// The scope half of lightApplies(): the light and path share scene and layer.
-bool lightScopeCovers(const LightDesc &L, const PathKey &path);
-
 class LocalFogSystem;
 
 struct SceneExtractor::Impl {
@@ -586,11 +583,6 @@ struct SceneExtractor::Impl {
   // Populated before each snapshot or selection walk and refreshed by
   // advancing delta() calls.
   std::vector<LightDesc> lights_;
-  // The rendered scene and the layer of each of lights_, for lightsAlong().
-  struct LightHome {
-    const X3DNode *renderedTexture, *layer;
-  };
-  std::vector<LightHome> lightHomes_;
   std::vector<LocalFogDesc> localFogs_;
 
   // enabled ClipPlanes currently in scope during the DFS walk — an

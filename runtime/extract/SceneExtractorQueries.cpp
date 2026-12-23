@@ -42,10 +42,6 @@ bool lightApplies(const LightDesc &L, const PathKey &path) {
   if (L.node && layering::layerOfPath(L.path.empty() ? PathKey{L.node} : L.path) !=
                     layering::layerOfPath(path))
     return false;
-  return lightScopeCovers(L, path);
-}
-
-bool lightScopeCovers(const LightDesc &L, const PathKey &path) {
   // §17.2.1.2: a root-level light has no enclosing group and is scene-wide.
   if (L.global || !L.scopeRoot) return true;
   // Match the complete enclosing placement, not only its node identity: USE
