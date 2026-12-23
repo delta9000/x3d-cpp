@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: The browser renderer of the render feed, its view options, what it draws as the CPU rasterizer does, and the pixel-model and scene-suite gates that compare it with that reference.
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - web.md
   - cpu-raster.md
@@ -192,12 +192,24 @@ opacity by the ratio of projected areas before and after filtering. At both
 sample counts the fragment shader evaluates the ellipse at the pixel centre.
 
 After surfaces and volumes, the fragment shader reads the scene colour and
-depth per sample. It walks the set bits of a tile mask in sorted order,
+depth per sample. It walks its tile's list of splats in draw order,
 [blends in linear f32](../../explanation/decisions/0120-linear-splat-blending.md)
-and encodes the result to sRGB once. Projected records use 48 bytes per
-splat. Each tile uses one bit per splat rounded up to whole 32-bit words.
-Tiles start at 16 × 16 pixels and grow to keep the masks within the device
-storage binding limit.
+and encodes the result to sRGB once.
+
+`tiles.wgsl` builds the lists. Each sorted splat emits one pair per tile that
+its 3 sigma box touches, and a stable radix sort by tile keeps the draw order
+within the tile. The pair buffers hold four pairs per splat (at least 65,536).
+Tiles start at 16 × 16 pixels and the shader doubles them until the pairs fit.
+A tile that covers the viewport needs at most one pair per splat, so no splat
+is left out. The view reuses these buffers for every layer and frame.
+
+| Buffer | Bytes per splat |
+|---|---:|
+| Centre, covariance and draw order | 56 |
+| Spherical harmonics, degree 0 / 1 / 2 / 3 | 12 / 48 / 108 / 192 |
+| Distance sort | about 18 |
+| Projected record | 48 |
+| Tile pairs and their sort | 66 |
 
 Splats share one draw order per layer or capture target.
 A WGSL radix sort orders indices by decreasing
@@ -208,7 +220,8 @@ the CPU reference build's libstdc++ `std::sort`, including culled entries.
 Other C++ standard libraries can order ties differently.
 
 The order stays valid until the eye position, splat data or placements
-change. A device without the required compute limits uses a CPU index sort
+change. A placement that moves uploads its own centres and covariances again
+and leaves the coefficients in place. A device without the required compute limits uses a CPU index sort
 automatically. The view option `splatSort: 'cpu'` selects that path explicitly.
 Each attribute buffer must fit the device's `maxStorageBufferBindingSize`.
 `requestDevice()` requests the adapter's buffer limits.
@@ -223,6 +236,8 @@ budget from 1 to 4294967295. Omit the option for full detail. With LOD enabled,
 `view.splatBuildMs` accumulates hierarchy construction time in milliseconds
 during sync (undefined before the first build; cache hits leave it unchanged),
 and `view.splatSelected` reports the last layer's cut size.
+The cut and its buffers stay until the camera, viewport, a placement or the
+option changes. A new cut runs on the CPU and uploads the selected splats.
 
 ### Volumes
 
@@ -304,6 +319,10 @@ cases each, every model below had 0 differing cases.
 | Layout | LayoutRectangles |
 | Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, ProjectedIntensity (CI runs it at 1 seed) |
 | Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
+
+`off_axis.py`, part of `mise run web-webgpu-suite`, also compares 3,000 splats
+with `x3d_cpu_raster` byte for byte. 2,100 of them cover the image, so the
+tiles must grow.
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
 rasterizer interprets and this renderer does not run. These results hold for
