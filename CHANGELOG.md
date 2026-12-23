@@ -33,9 +33,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   detail on the GPU, so a moving camera no longer waits for the CPU. Splats
   outside the view no longer use up the budget. The browser view's
   `splatCutMs` and `splatSelected` are gone.
-- C ABI minor 6: `x3d_session_projected_light_revisions` (C++:
-  `SceneExtractor::projectedLightRevisions`) says whether TextureProjectors or
-  EnvironmentLights changed, without copying their images.
 - C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the
   splat hierarchy and the per-view input for its own cut.
 - C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
@@ -66,10 +63,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
-- The browser renderer and the native wgpu host find projector shadows through
-  a tree of the casters instead of testing every triangle per fragment. A moved
-  projector or a dimmed EnvironmentLight no longer rebuilds the native host's
-  retained targets.
 - EnvironmentLight `diffuseCoefficients` are coefficients of irradiance, as in
   glTF: the example renderers and `irradianceCoefficients()` divide them by π.
   The descriptor and the C ABI still give them as authored.
