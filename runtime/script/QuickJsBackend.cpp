@@ -12,7 +12,7 @@
 #include "BrowserServices.hpp"   // Browser services shared with Duktape
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "ProtoNameMaps.hpp"     // field type names for MF element defaults
-#include "DynamicField.hpp" // author-field store (mirrors EcmaScriptBackend §3.5)
+#include "DynamicField.hpp" // author-field store
 #include "SaiContext.hpp"   // post author outputs into the cascade
 #include "x3d/nodes/X3DNode.hpp"      // SFNode wrapping (X3DNode*)
 #include "x3d/core/X3Dtypes.hpp"     // SF*/MF* concrete C++ types
@@ -1901,7 +1901,7 @@ void QuickJsBackend::invoke(ScriptHandle handle, const std::string &eventName,
   JsValue arg1(ctx, JS_NewFloat64(ctx, timestamp)); // arg 1: the timestamp
   JSValueConst argv[2] = {arg0.get(), arg1.get()};
   impl_->callGlobal(ctx, eventName.c_str(), 2, argv);
-  // §3.5: read any author outputOnly/inputOutput field the handler wrote and
+  // Read any author outputOnly/inputOutput field the handler wrote and
   // emit it into the cascade carrying the triggering timestamp.
   impl_->readbackAuthorGlobals(*e);
 }

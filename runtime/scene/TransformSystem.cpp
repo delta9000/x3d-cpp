@@ -7,11 +7,11 @@
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneEdge.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <algorithm>
-#include <cfenv>
 #include <cmath>
 #include <typeinfo>
 #include <utility>
@@ -208,25 +208,17 @@ Mat4 geoMatrix(const X3DNode *n, std::uint32_t kind, const geo::GeoProjection &p
 
 } // namespace
 
+template <class Node>
+static Mat4 fieldMatrix(const X3DNode &n) {
+  const auto &node = x3d::core::nodeCast<const Node>(n);
+  return transformMatrix(node.getTranslation(), node.getRotation(), node.getScale(),
+                         node.getCenter(), node.getScaleOrientation());
+}
+
 Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &projection) {
   localMatrixCalls_.fetch_add(1, std::memory_order_relaxed);
-  if (n && typeid(*n) == typeid(x3d::nodes::Transform)) {
-    const auto &transform = x3d::core::nodeCast<const x3d::nodes::Transform>(*n);
-    const auto &t = transform.getTranslation();
-    const auto &r = transform.getRotation();
-    const auto &s = transform.getScale();
-    const auto &c = transform.getCenter();
-    const auto &sr = transform.getScaleOrientation();
-    // With the default center, scale and scale orientation, only T * R
-    // contributes. Non-finite operands and directed rounding can make
-    // even identity products observable (NaNs and signed zeros).
-    if (c == SFVec3f{} && s == SFVec3f{1, 1, 1} && sr == SFRotation{0, 0, 1, 0} &&
-        std::isfinite(t.x) && std::isfinite(t.y) && std::isfinite(t.z) &&
-        std::isfinite(r.x) && std::isfinite(r.y) && std::isfinite(r.z) && std::isfinite(r.angle) &&
-        std::fegetround() == FE_TONEAREST)
-      return Mat4::translation(t) * Mat4::rotation(r);
-    return transformMatrix(t, r, s, c, sr);
-  }
+  if (n && typeid(*n) == typeid(x3d::nodes::Transform)) return fieldMatrix<x3d::nodes::Transform>(*n);
+  if (n && typeid(*n) == typeid(x3d::nodes::HAnimJoint)) return fieldMatrix<x3d::nodes::HAnimJoint>(*n);
   const std::uint32_t kind = nodeKind(n);
   if (kind & kGeoFrame) return geoMatrix(n, kind, projection, getVec(n, "scale"));
   if (kind & kKindCollidable)

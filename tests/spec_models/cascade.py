@@ -138,10 +138,6 @@ class Outcome:
     wrote: tuple         # (part, rules behind its last state change)
 
 
-def _type_of(part: str, field: str, table) -> str:
-    return table[PARTS[part]][field]
-
-
 def _spell_out(field: str, rng: random.Random) -> str:
     return field if field not in INOUT or rng.random() < 0.5 else field + "_changed"
 

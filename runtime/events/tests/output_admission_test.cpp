@@ -231,8 +231,8 @@ TEST_CASE("output admission routes fan-in through the owning author-field store"
   CHECK(a.getValue_changed() == .25f);
   CHECK(b.getValue_changed() == .75f);
   CHECK(std::any_cast<SFFloat>(fields->getValue(sink, "receive")) == .75f);
-  // Author outputOnly currently has no setter thunk. Do not silently accept
-  // such output until Script storage/admission is migrated coherently.
+  // Author outputOnly fields have no setter thunk, so posting one throws
+  // rather than dropping the value silently.
   CHECK_THROWS_AS(cascade.postOutputEvent(&sink, "result", .5f), std::invalid_argument);
   EventCascade independent(graph);
   CHECK_THROWS_AS(independent.postOutputEvent(&sink, "result", .5f), std::invalid_argument);

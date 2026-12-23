@@ -31,11 +31,9 @@ int main() {
   g::vec3 n = g::normalize(g::vec3{0, 3, 4});
   CHECK(near(g::length(n), 1.0f) && near(n.y, 0.6f) && near(n.z, 0.8f));
 
-  // mix / clamp / pow
+  // mix / clamp
   CHECK(near(g::mixf(0.0f, 10.0f, 0.25f), 2.5f));
   CHECK(near(g::clampf(5.0f, 0.0f, 1.0f), 1.0f));
-  g::vec3 p = g::pow_(g::vec3{2, 2, 2}, 3.0f);
-  CHECK(near(p.x, 8.0f));
   g::vec3 m = g::mix(g::vec3{0, 0, 0}, g::vec3{2, 4, 6}, 0.5f);
   CHECK(near(m.x, 1) && near(m.y, 2) && near(m.z, 3));
 

@@ -201,14 +201,21 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   // GLB: header magic, version 2, and the host is asked for the texture.
   struct Images {
     std::string asked;
-  } images;
+    x3d_session *session;
+  } images{{}, session};
   x3d_glb_options options{};
   options.struct_size = sizeof options;
   options.image_user = &images;
   options.image_handler = [](void *user, const char *url, x3d_resource_kind kind,
                              x3d_resource_reply *) -> x3d_resource_status {
     CHECK(kind == X3D_RESOURCE_TEXTURE);
-    static_cast<Images *>(user)->asked = url;
+    auto &images = *static_cast<Images *>(user);
+    images.asked = url;
+    // The writer walks the extraction, so the session is busy.
+    x3d_delta *delta = nullptr;
+    CHECK(x3d_session_tick(images.session, 1) == X3D_ERR_BUSY);
+    CHECK(x3d_session_delta(images.session, X3D_VIEW_NONE, &delta) == X3D_ERR_BUSY);
+    CHECK(x3d_session_destroy(images.session) == X3D_ERR_BUSY);
     return X3D_RESOURCE_FAILED;
   };
   options.generator = "c-test";

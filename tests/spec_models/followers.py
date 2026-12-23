@@ -163,9 +163,6 @@ class DamperModel(Model):
     def dist(self, a, b):
         return distances(a, b)
 
-    def same_val(self, a, b) -> bool:
-        return a == b
-
     def nudged(self, value, size, rng):
         """A value at most `size` away from `value` in every component."""
         lo01 = self.ftype == "SFColor"

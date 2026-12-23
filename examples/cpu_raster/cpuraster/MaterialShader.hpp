@@ -339,7 +339,7 @@ inline MaterialTextures buildTextures(const ex::MaterialDesc &m, bool linearWork
   const bool colour = linearWorkflow;
   // §18.4.3 MultiTexture: preserve authored stage order; channel selects UVs.
   // A plain single texture yields a one-stage list, and MODULATE-with-white
-  // reproduces the old `base = base * texel` path exactly.
+  // is exactly `base = base * texel`.
   std::vector<const ex::TextureRef *> baseRefs;
   for (const ex::TextureRef &t : m.textures)
     if (t.slot == Slot::BaseColor || t.slot == Slot::Diffuse ||

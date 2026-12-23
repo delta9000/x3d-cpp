@@ -92,4 +92,4 @@ rule Rust expresses as `Send` and not `Sync`.
 
 - [ADR-0089: Version the C ABI independently of the C++ SDK](0089-c-api-abi.md)
 - [ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary](0122-api-roles.md)
-- [C API](../../reference/c-api/index.md#ownership-and-threading)
+- [C API: calling rules](../../reference/c-api/calling-rules.md#threads)

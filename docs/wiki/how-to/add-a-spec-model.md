@@ -1,20 +1,22 @@
 ---
 title: Add a spec model
-summary: Write an executable reading of a node's or a rendering clause, run it against the runtime or a renderer, and settle each difference.
+summary: Write an executable reading of a node's clause, run it against the runtime and settle each difference.
 tags: [how-to, testing, conformance, spec-models]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../reference/spec-models/index.md
   - add-a-scene-to-the-suite.md
-  - ../reference/gates.md
+  - add-a-pixel-model.md
   - ../explanation/decisions/0110-spec-models.md
-  - ../reference/examples/cpu-raster.md
 ---
 
 # Add a spec model
 
-A model states what one node does for any input. Rule kinds, counts and
-commands: [Spec models](../reference/spec-models/index.md).
+A model states what one node does for any input
+([ADR-0110](../explanation/decisions/0110-spec-models.md)). Rule kinds, counts
+and commands are in [Spec models](../reference/spec-models/index.md). To test one
+clause with fixed inputs, [add a scene](add-a-scene-to-the-suite.md) instead; to
+test what a renderer draws, [add a pixel model](add-a-pixel-model.md).
 
 ## Write the model
 
@@ -99,7 +101,7 @@ side is wrong.
 | Verdict | Action |
 |---|---|
 | The model misread the clause | Correct the model |
-| The runtime differs from the clause | Fix the runtime, add a scene for the case to `tests/scenes/` (for mesh streams, which scenes cannot address, a unit test beside the mesh builder's), and record the finding in `docs/conformance/findings.yaml` |
+| The runtime differs from the clause | Fix the runtime, add a scene for the case to `tests/scenes/` (for mesh streams, which scenes cannot address, a unit test beside the mesh builder's), and [record the finding](audit-a-requirement.md#record-a-finding) |
 | The clause can be read both ways | Make the rule a `reading`, state the reading in its sentence, and record an `interpretation` finding |
 | The clause does not determine the outcome | Make the rule `open` |
 
@@ -135,37 +137,3 @@ uv run python scripts/spec_oracle.py selfcheck --runner build/x3d_scene_run --mo
 3. Run `mise run models`.
 4. Run `mise run docs` to see the model named beside every field in its
    `covers` in the [node reference](../reference/nodes/index.md).
-
-## A pixel model
-
-A pixel model states what a renderer draws for a scene. Write it from the
-clause in the same way, without reading a renderer's shading code.
-
-1. Add a class deriving from `PixelModel` to a module of pixel models under
-   `tests/spec_models/`, and list it in the module's `MODELS`. Declare `covers` (node to fields) and `rules`.
-2. Write `configure(rng)` and `scene()`. Use geometry whose visible point on a
-   pixel's ray has a closed form, such as one planar face.
-3. Write `pixels()`, the sampled pixels, and `colour(x, y, broken=None)`: the
-   colour the equations give the fragment on the ray through the pixel's
-   centre. Return `None` where the clause gives no single colour: an edge
-   pixel, a fragment on a discontinuity, an undefined term.
-4. For every rule, make `colour(x, y, broken=rule)` return what a renderer
-   that gets that rule wrong would draw. A pixel is counted for a rule only
-   when that colour differs, and the self-check needs it.
-5. Write `simpler()`: copies of the case with one feature removed, which
-   shrinking tries in turn.
-6. Add a check with colours worked out by hand from the equations to the
-   matching `tests/_spec_pixel_*.py` module. Import the test in
-   `tests/test_spec_pixel_models.py` for pytest collection.
-7. Check the node reference with `mise run docs`, as for a behaviour model.
-
-```sh
-mise run cpuraster
-uv run python scripts/spec_oracle.py run --renderer build-cpuraster/examples/cpu_raster/x3d_cpu_raster --models <Model> --seeds 200 --repro /tmp/repro
-uv run python scripts/spec_oracle.py selfcheck --renderer build-cpuraster/examples/cpu_raster/x3d_cpu_raster --models <Model>
-```
-
-A difference prints the rules whose falsified colour the image shows, which
-names the rule the renderer departs from. Settle it with the verdict table
-above; a renderer fix goes in `examples/cpu_raster/`, an extraction fix in
-`runtime/extract/` and `runtime/geometry/`.

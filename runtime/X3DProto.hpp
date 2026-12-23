@@ -6,9 +6,8 @@
 //   <ProtoInstance> + <fieldValue> (instantiation)
 //
 // This models the *structure* of prototypes so a document can carry and
-//       round-trip their declarations and instances. Full PROTO expansion
-//       (instantiating the body with field substitution / IS routing) is a
-//       documented stub: see ProtoInstance::expand().
+// round-trip their declarations and instances. expandScene()
+// (X3DProtoExpand.hpp) instantiates the bodies.
 #ifndef X3D_RUNTIME_PROTO_HPP
 #define X3D_RUNTIME_PROTO_HPP
 
@@ -326,7 +325,7 @@ struct ProtoInstanceIsConnection {
 /**
  * @brief A <ProtoInstance>: an instantiation of a (Extern)ProtoDeclaration.
  * @details An instance is itself usable wherever a node is (it carries a
- *          containerField). Full expansion is a documented stub.
+ *          containerField). expandScene() replaces it with its body.
  */
 class ProtoInstance {
 public:
@@ -383,16 +382,6 @@ public:
   // The reader already diagnosed this reference. Expansion must not bind it
   // against the completed scene's declarations.
   bool declarationUnavailableAtRead = false;
-
-  /**
-   * @brief Expand this instance into a concrete node tree. STUB.
-   * @details Full PROTO expansion (cloning the ProtoBody, substituting field
-   *          values, and wiring IS/connect routes) is intentionally not
-   *          implemented in this stage. The model retains all information
-   *          needed to perform it later. Returns nullptr to signal "not
-   *          expanded".
-   */
-  std::shared_ptr<X3DNode> expand() const { return nullptr; }
 };
 
 // An authored ProtoInstance occupies a node slot among concrete nodes in a
