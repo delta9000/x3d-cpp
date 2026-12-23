@@ -807,6 +807,11 @@ class EntityArrivals(NetworkModel):
     def close(a, b):
         return abs(a - b) < 1e-3
 
+    @staticmethod
+    def slack(place, first):
+        """How far from its place an entity first heard at another one may show."""
+        return 0.0
+
     def far(self, rng):
         """A DIS location, and where the scene shows it."""
         place = vector(rng)
@@ -905,7 +910,7 @@ class EntityArrivals(NetworkModel):
             for i in range(len(self.mappings)):
                 shown = [states for _, model, states in live.values() if model == i]
                 # The new node reads at its default readInterval, 0.1 s, so an older state may still show.
-                places = [place for states in shown for at, place in states
+                places = [(place, states[0][1]) for states in shown for at, place in states
                           if (at, place) == states[-1] or any(
                               later > at and (tick - later) * self.step < 0.1 for later, _ in states)]
                 for j in range(len(shown)):
@@ -918,8 +923,9 @@ class EntityArrivals(NetworkModel):
     def drawn(self, item, places):
         def check(seen):
             return "origin" in seen and any(
-                all(map(self.close, seen["origin"], self.shown[place])) for place in places)
-        return FrameCheck(item, "place", f"drawn at DIS {places}", check)
+                all(self.close(a, b) or abs(a - b) < self.slack(place, first)
+                    for a, b in zip(seen["origin"], self.shown[place])) for place, first in places)
+        return FrameCheck(item, "place", f"drawn at DIS {[place for place, _ in places]}", check)
 
 
 TransmitterRadio, ReceiverRadio, SignalRadio = (radio(node) for node in RADIOS)
