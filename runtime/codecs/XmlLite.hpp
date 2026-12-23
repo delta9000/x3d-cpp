@@ -136,7 +136,8 @@ inline std::string escape(const std::string &text) {
 /// it across two sections: `]]` ends one, `>` starts the next. The reader
 /// concatenates consecutive CDATA sections, restoring the original text. C0
 /// controls other than tab, LF and CR, and malformed UTF-8 bytes, become
-/// U+FFFD, as in escape().
+/// U+FFFD, as in escape(). A CR goes between two sections as a reference, since
+/// a reader turns a literal one into LF (XML 1.0 2.11).
 inline std::string cdataEscape(const std::string &raw) {
   const bool malformed = codec::utf8::firstInvalid(raw) != std::string::npos;
   const std::string valid = malformed ? codec::utf8::sanitize(raw) : std::string();
@@ -155,14 +156,22 @@ inline std::string cdataEscape(const std::string &raw) {
   out.reserve(s.size());
   std::size_t i = 0;
   while (i < s.size()) {
-    std::size_t hit = s.find("]]>", i);
+    const std::size_t hit = s.find_first_of("]\r", i);
     if (hit == std::string::npos) {
       out.append(s, i, std::string::npos);
       break;
     }
     out.append(s, i, hit - i);
-    out += "]]]]><![CDATA[>";
-    i = hit + 3;
+    if (s[hit] == '\r') {
+      out += "]]>&#xD;<![CDATA[";
+      i = hit + 1;
+    } else if (s.compare(hit, 3, "]]>") == 0) {
+      out += "]]]]><![CDATA[>";
+      i = hit + 3;
+    } else {
+      out += ']';
+      i = hit + 1;
+    }
   }
   return out;
 }
@@ -388,6 +397,21 @@ private:
     return raw;
   }
 
+  // XML 1.0 2.11: a literal CR LF, or a CR on its own, reads as LF.
+  static std::string lineEnds(std::string_view text) {
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+      if (text[i] != '\r') out += text[i];
+      else if (i + 1 == text.size() || text[i + 1] != '\n') out += '\n';
+    }
+    return out;
+  }
+  static void appendText(std::string &to, std::string_view text) {
+    if (text.find('\r') == std::string_view::npos) to += text;
+    else to += lineEnds(text);
+  }
+
   std::unique_ptr<Element> parseElement() {
     // Precondition: src_[pos_] == '<' and not a comment/PI/decl.
     NestingGuard guard(depth_, "XML"); // bound parseElement<->parseContent.
@@ -501,7 +525,7 @@ private:
           if (end == std::string::npos) {
             throw std::runtime_error("XML: unterminated CDATA");
           }
-          parent.text.append(src_, pos_ + 9, end - (pos_ + 9));
+          appendText(parent.text, src_.substr(pos_ + 9, end - (pos_ + 9)));
           pos_ = end + 3;
           continue;
         }
@@ -547,9 +571,9 @@ private:
         }
         if (!allSpace) {
           if (chunk.find('&') == std::string_view::npos)
-            parent.text += chunk;
+            appendText(parent.text, chunk);
           else
-            parent.text += unescape(chunk);
+            parent.text += unescape(lineEnds(chunk));
         }
       }
     }

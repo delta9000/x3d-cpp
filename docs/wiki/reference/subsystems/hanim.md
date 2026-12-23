@@ -2,7 +2,7 @@
 title: H-Anim
 summary: HAnim 2.0 skeleton validation, joint limits, motion and pose playback, and skin deformation.
 tags: [subsystem, hanim, skinning, motion, extraction]
-updated: 2026-12-14
+updated: 2026-12-23
 related:
   - ../../explanation/decisions/0055-hanim-skinning-descriptor.md
   - extract.md
@@ -52,8 +52,10 @@ nearest joint ancestor must match the table. The expected ancestor skips
 absent joints whose minimum LOA exceeds both the declared LOA and the child's
 minimum LOA. Sites and Segments can lie between joint ancestors.
 
-The CLI documents which HAnim edition it checks and how each diagnostic
-affects validation. [CLI diagnostic categories](cli-suite.md#validation)
+A name outside the tables is a warning; a duplicate joint name, an invalid LOA,
+a missing required joint and an unexpected parent are errors. In X3D 3.x the
+checks apply to humanoids that select HAnim 2.x explicitly. See
+[Validation](validation.md#diagnostics).
 
 ## Joint rotation limits
 

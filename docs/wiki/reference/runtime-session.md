@@ -105,6 +105,8 @@ or checking an inventory for session admission.
 | `standardRuntime` (`bool`) | `true` | Attaches the standard behavior systems. `false` leaves their installation to the host; scene indexing, ROUTE resolution and extraction still run |
 | `interaction` (`InteractionOptions`) | All flags `false` | Enables pointing-device sensors, Anchor activation and SDK navigation independently through `pointingSensors`, `anchors` and `navigation` |
 | `anchorActivationHandler` (`AnchorActivationHandler`) | Empty | Receives the activation with authored fields and URL provenance when the Anchor system hands it to the host |
+| `anchorCandidateHandler` (`AnchorCandidateHandler`) | Empty | Decides external Anchor urls one at a time, in place of `anchorActivationHandler`. See [Anchor activation](#anchor-activation) |
+| `disNetwork` (`std::shared_ptr<dis::Network>`), `disOptions` (`DisOptions`) | Null, `{}` | Transport and settings of the standard runtime's DIS nodes. Without a network every DIS node acts standalone. See [DIS](subsystems/dis.md) |
 | `physics` (`PhysicsOptions`) | No backend | With a `backend`, attaches §37 physics after the standard runtime with the given `fixedStep`, `maxSubsteps` and `maxFrame`; `physics()` returns the system. See [Physics](subsystems/physics.md#in-a-session) |
 | `scripts` (`ScriptOptions`) | No engines | With one or more `engines`, attaches a `ScriptSystem` that runs every Script node; `scripts()` returns it. See [Scripts in a session](#scripts-in-a-session) |
 | `systems` (`std::vector<std::shared_ptr<runtime::System>>`) | Empty | Host Systems attached last, in vector order: each is offered every scene node, then added to the context. Null entries are skipped |
@@ -125,6 +127,7 @@ or checking an inventory for session admission.
 | `assetResolver` (`AssetResolver`) | Null | Supplies LoadSensor and external geometry byte requests. With both asset callbacks absent, LoadSensor uses a failed-loading stub and external geometry receives an empty resolver |
 | `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual callback for LoadSensor and external geometry. Takes precedence over `assetResolver`. [External geometry contract](subsystems/extract-geometry.md#external-geometry) |
 | `inlineResolver` (`runtime::InlineResolver`) | Empty | A nonempty value enables the standard runtime's deferred Inline system and supplies its fallback loader |
+| `protoResolver` (`ProtoDeclarationResolver`) | Empty | Resolves EXTERNPROTO declarations still pending when the session starts, on later ticks. When empty, `assetResolver` supplies them if set |
 | `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, textures, LoadSensor, external geometry, and Anchor activation |
 | `parseLimits` (`ParseLimits`) | `{}` | Limits of each document loaded while the session runs (Inline, deferred EXTERNPROTO, `createNodes` text), counted afresh for each. The member's own `budget` is ignored; the session's applies. See [limits](subsystems/parse-readers.md#exposed-interface) |
 | `budget` (`x3d::Budget`) | Empty | Caller cancel flag and deadline. `create` checks it before and between the scene builds and runtime attachment, `tick` before the tick changes anything; a stop throws `OperationCancelled`. Also governs extraction unless `meshOptions.budget` is set ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)) |
@@ -134,8 +137,8 @@ or checking an inventory for session admission.
 - `interaction` alone selects the pointer systems. Each selected system
   installs once, in sensor, Anchor, navigation order, independent of
   `standardRuntime`.
-- `anchorActivationHandler` takes precedence when both Anchor callbacks are
-  set. Both callback options apply whenever Anchor activation is enabled.
+- `anchorCandidateHandler` takes precedence when both Anchor callbacks are
+  set. Both apply only when Anchor activation is enabled.
 - With `standardRuntime = false`, the session still configures extraction and
   the selected interaction systems, including their `baseUrl` fallback.
 - Contextual callbacks receive the authored URL and its recorded node source
@@ -185,8 +188,13 @@ sensor has not claimed the press. The SDK skips empty entries in the authored
 `url` list and tries the remaining entries in order. A `#Viewpoint` entry
 binds the viewpoint with that DEF. Each missed viewpoint produces an
 `Unresolved` diagnostic for that entry, then the SDK tries the next URL.
-At the first non-fragment URL, the SDK hands the activation to the configured
-handler, if any.
+At a non-fragment URL, the SDK calls the configured handler:
+
+| Handler | Call |
+|---|---|
+| `anchorCandidateHandler(activation, request)` | Once per external URL, in list order. `Ready` accepts it and ends the activation, `Failed` moves to the next entry, `Pending` asks about the same URL on a later tick until the Anchor leaves the scene or another click replaces the activation |
+| `anchorActivationHandler(activation)` | Once, at the first external URL, with the whole list. The activation ends there |
+| Neither | The SDK tries the next entry |
 
 | `AnchorActivation` member | Meaning |
 |---|---|
@@ -194,6 +202,7 @@ handler, if any.
 | `url`, `parameter`, `description` | Values of the corresponding authored fields. `url` preserves list order |
 | `baseUrl` | Source directory from `Scene::nodeBaseUrls`, with `SessionOptions::baseUrl` as the fallback |
 | `requests` | One `ResourceRequest` for each `url` entry, including empty entries. Each has kind `AssetKind::Anchor`, the authoring node and field `url`, the same base, its zero-based list index, and the list size |
+| `checkWorld(scene)` | Candidate handler only, during the call: whether the session's capabilities can present that parsed world. A rejected world adds a diagnostic and moves to the next entry |
 
 The SDK never fetches `AssetKind::Anchor` requests. The host applies URL
 fallback and confinement policy for external loads and owns world replacement,
@@ -210,6 +219,8 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction and later runtime Inline loads, including `routesAdded` and `rejected`; not a live route inventory |
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
+| `navigationState()` | `NavigationState` | The modes the bound NavigationInfo offers, its speed, avatar size and visibility limit, and the bound viewpoint's clip distances and index |
+| `pointerTarget() const` | `PointerTarget` | What a press at the present pointer would hit: the point, whether a sensor or an Anchor would act, and the Anchor's description |
 | `scripts() const` | `const std::shared_ptr<runtime::ScriptSystem> &` | Null unless `SessionOptions::scripts` named an engine |
 | `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |
 | `pickAll(ray, capacity, view) const` | `PickHits` | One surface per placement, nearest first. Omit the ray to use the present pointer. An optional view index selects the navigation layer. |

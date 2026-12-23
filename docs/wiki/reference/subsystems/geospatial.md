@@ -2,7 +2,7 @@
 title: Geospatial
 summary: §25 Geospatial coordinates — GD/UTM/GC/WM on the 23 §25 ellipsoids, the WGS84 geoid option, and GeoOrigin frames — converted through the GeoProjection seam (first-party default backend, optional PROJ backend) into the X3D world.
 tags: [subsystem, geospatial, seam, math]
-updated: 2026-09-27
+updated: 2026-12-23
 related:
   - ../../explanation/decisions/0053-geo-projection-seam.md
   - ../../explanation/architecture.md
@@ -101,7 +101,7 @@ through extraction.
 - The extractor has no separate projection override.
 - No runtime replacement is permitted, so caches cannot silently mix
   projections.
-- Shared helper functions now require the projection explicitly; standalone
+- Shared helper functions take the projection explicitly; standalone
   calls may pass `geo::builtinProjection()`.
 - This is a source/layout migration; rebuild concrete runtime consumers.
 - The GeoProjection mathematical virtual interface is unchanged.
