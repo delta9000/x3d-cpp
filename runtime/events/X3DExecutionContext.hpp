@@ -477,6 +477,8 @@ public:
       std::function<std::shared_ptr<const extract::MeshData>(const X3DNode *)> source);
   std::shared_ptr<const extract::MeshData> particlePickMesh(const X3DNode *system) const;
   void setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {});
+  /// PickSystem::setMeshLimit() for this scene.
+  void setPickMeshLimit(std::size_t positions);
   void setParticleBoundsSource(std::function<Aabb(const X3DNode *)> source);
   /// Schedule a bounds update without a field write.
   void markBoundsChanged(X3DNode *n);

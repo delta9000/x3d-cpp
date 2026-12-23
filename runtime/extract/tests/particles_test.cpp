@@ -143,6 +143,25 @@ TEST_CASE("Particles: maxParticles caps the live count") {
   CHECK(frameOf(*s).size() <= 3);
 }
 
+TEST_CASE("Particles: all systems of a scene share one cap") {
+  std::string body;
+  for (int i = 0; i < 3; ++i)
+    body += "<ParticleSystem maxParticles='40' particleLifetime='2'>"
+            "<ExplosionEmitter containerField='emitter'/></ParticleSystem>";
+  auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>");
+  X3DExecutionContext ctx;
+  const auto sim = std::make_shared<ParticleSystemSim>(1u, std::size_t{100});
+  installParticleSystems(sim, ctx);
+  ctx.buildSceneGraph(doc.scene);
+  for (const auto &root : doc.scene.rootNodes) sim->attach(root.get(), ctx);
+  ctx.tick(0.0);
+  ctx.tick(0.1);
+  const auto live = [&](std::size_t i) { return sim->frame(doc.scene.rootNodes[i].get())->size(); };
+  CHECK(live(0) == 40);
+  CHECK(live(1) == 40);
+  CHECK(live(2) == 20);
+}
+
 TEST_CASE("Particles: ExplosionEmitter emits everything once") {
   auto s = session("<ParticleSystem maxParticles='50' particleLifetime='1' lifetimeVariation='0'>"
                    "<ExplosionEmitter containerField='emitter' position='1 2 3' speed='2' variation='0'/>"

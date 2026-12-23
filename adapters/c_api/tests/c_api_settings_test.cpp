@@ -216,6 +216,12 @@ TEST_CASE("Tessellation and extraction limits reach the extractor") {
     CHECK(changes.truncated == 1);
     x3d_delta_free(delta);
   }
+  SUBCASE("max_scene_vertices leaves out what no longer fits") {
+    const std::string boxes = scene("<Shape><Box size='1 1 1'/></Shape><Shape><Box size='2 1 1'/></Shape>");
+    CHECK(Session(boxes).items.size() == 2);
+    options.max_scene_vertices = 40; // a Box has 36
+    CHECK(Session(boxes, &options).items.size() == 1);
+  }
   SUBCASE("max_walk_visits truncates the snapshot") {
     options.max_walk_visits = 1;
     const Session cut(xml, &options);

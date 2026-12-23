@@ -107,7 +107,7 @@ const std::vector<RenderItemId> &SceneExtractor::materialDepsOf(const X3DNode *n
 }
 
 const std::vector<std::size_t> &SceneExtractor::lightsOf(RenderItemId id) const {
-  return impl_->items_.at(id).lights;
+  return impl_->items_.at(id).lights.indices();
 }
 
 const std::vector<LightDesc> &SceneExtractor::snapshotLights() const { return impl_->lights_; }
@@ -372,15 +372,22 @@ std::shared_ptr<const LightFrame> SceneExtractor::Impl::lightFrame() {
   frame->lights = lights_;
   frame->setOf.assign(items_.size(), LightFrame::kNoSet);
   std::map<std::vector<std::uint32_t>, std::uint32_t> index;
+  std::unordered_map<const void *, std::uint32_t> seen; // by shared set
   for (RenderItemId id = 0; id < items_.size(); ++id) {
     if (!liveIds_.count(id)) continue;
+    const auto &indices = items_[id].lights.indices();
+    const auto [known, first] = seen.try_emplace(&indices);
+    if (!first) {
+      frame->setOf[id] = known->second;
+      continue;
+    }
     std::vector<std::uint32_t> set;
-    set.reserve(items_[id].lights.size());
-    for (std::size_t li : items_[id].lights) set.push_back(static_cast<std::uint32_t>(li));
+    set.reserve(indices.size());
+    for (std::size_t li : indices) set.push_back(static_cast<std::uint32_t>(li));
     auto [it, inserted] =
         index.try_emplace(std::move(set), static_cast<std::uint32_t>(frame->sets.size()));
     if (inserted) frame->sets.push_back(it->first);
-    frame->setOf[id] = it->second;
+    frame->setOf[id] = known->second = it->second;
   }
   if (lightFrame_ && lightFrame_->lights == frame->lights &&
       lightFrame_->sets == frame->sets && lightFrame_->setOf == frame->setOf)

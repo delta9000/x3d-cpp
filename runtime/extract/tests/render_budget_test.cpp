@@ -7,6 +7,7 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
@@ -72,6 +73,109 @@ TEST_CASE("render budget: geometry over maxMeshVertices is dropped and reported"
   CHECK(frame.added.empty());
   CHECK(frame.truncated);
   CHECK(s->extractor().droppedForSize() == 3); // three Box nodes
+}
+
+namespace {
+std::string distinctBoxes(int count, const std::string &appearance = {}) {
+  std::string body;
+  for (int i = 1; i <= count; ++i)
+    body += "<Shape>" + appearance + "<Box DEF='B" + std::to_string(i) + "' size='" +
+            std::to_string(i) + " 1 1'/></Shape>";
+  return "<X3D profile='Interchange' version='4.0'><Scene>" + body + "</Scene></X3D>";
+}
+} // namespace
+
+TEST_CASE("render budget: meshes past maxSceneVertices are dropped and reported") {
+  SessionOptions options;
+  options.meshOptions.maxSceneVertices = 100; // two Boxes of 36 positions
+  auto s = session(distinctBoxes(5), options);
+  for (int pass = 0; pass < 2; ++pass) { // a new snapshot starts from nothing
+    const auto frame = s->extractor().fullSnapshot();
+    CHECK(frame.added.size() == 2);
+    CHECK(frame.truncated);
+    CHECK(s->extractor().droppedForSize() == 3);
+  }
+
+  SUBCASE("a pick meets the box of a geometry it has no room for") {
+    const auto hits = s->pickAll(Ray{{0, 0.1f, 10}, {0, 0, -1}});
+    CHECK(hits.hits.size() == 5);
+  }
+  SUBCASE("equal geometry counts once") {
+    auto same = session(flatScene(50), options);
+    CHECK(same->extractor().fullSnapshot().added.size() == 50);
+    CHECK(same->extractor().droppedForSize() == 0);
+  }
+}
+
+TEST_CASE("render budget: one huge geometry leaves the scene limit to the others") {
+  SessionOptions options;
+  options.meshOptions.maxMeshVertices = 1000;
+  options.meshOptions.maxSceneVertices = 1000;
+  auto s = session("<X3D profile='Interchange' version='4.0'><Scene>"
+                   "<Shape><ElevationGrid xDimension='30' zDimension='30' height='" +
+                   [] { std::string h; for (int i = 0; i < 900; ++i) h += "0 "; return h; }() +
+                   "'/></Shape><Shape><Box/></Shape></Scene></X3D>", options);
+  CHECK(s->extractor().fullSnapshot().added.size() == 1);
+  CHECK(s->extractor().droppedForSize() == 1);
+}
+
+TEST_CASE("render budget: a rebuilt mesh gives its room back first") {
+  SessionOptions options;
+  options.meshOptions.maxSceneVertices = 108; // exactly three Boxes
+  auto s = session(distinctBoxes(3), options);
+  REQUIRE(s->extractor().fullSnapshot().added.size() == 3);
+  const auto box = s->scene().resolve("B2");
+  REQUIRE(box);
+  for (int i = 1; i <= 20; ++i) {
+    s->context().postEvent(box.get(), "size", core::SFVec3f{1, static_cast<float>(i + 1), 1});
+    s->tick(i);
+    const auto delta = s->extractor().delta();
+    CHECK(delta.updatedGeometry.size() == 1);
+    CHECK(delta.removed.empty());
+    CHECK_FALSE(delta.truncated);
+  }
+}
+
+TEST_CASE("render budget: texture-transformed copies count too") {
+  const std::string appearance = "<Appearance><TextureTransform scale='2 2'/>"
+                                 "<ImageTexture url='\"a.png\"'/></Appearance>";
+  SessionOptions options;
+  options.meshOptions.maxSceneVertices = 36 * 3;
+  auto s = session(distinctBoxes(2, appearance), options);
+  const auto frame = s->extractor().fullSnapshot();
+  CHECK(frame.truncated); // Box, its copy, Box: no room for the second copy
+  CHECK(frame.added.size() == 2);
+  options.meshOptions.maxSceneVertices = 36 * 4;
+  CHECK_FALSE(session(distinctBoxes(2, appearance), options)->extractor().fullSnapshot().truncated);
+}
+
+TEST_CASE("render budget: lights and fogs in a doubling graph do not multiply") {
+  // 2^14 placements, each with a global light and a LocalFog of its own: every
+  // light reaches every placement.
+  std::string body = "<Transform DEF='G0'><PointLight global='true'/><LocalFog/>"
+                     "<Shape><Box/></Shape></Transform>";
+  for (int i = 1; i <= 14; ++i)
+    body = "<Transform DEF='G" + std::to_string(i) + "'>" + body + "<Transform translation='" +
+           std::to_string(1 << i) + " 0 0'><Transform USE='G" + std::to_string(i - 1) +
+           "'/></Transform></Transform>";
+  auto s = session("<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>");
+  const auto &extractor = s->extractor();
+  const auto frame = s->extractor().fullSnapshot();
+  REQUIRE(frame.added.size() == 1 << 14);
+  REQUIRE(extractor.snapshotLights().size() == 1 << 14);
+  const auto &all = extractor.lightsOf(frame.added.front());
+  CHECK(all.size() == 1 << 14);
+  bool shared = true, ownFog = true;
+  for (const auto id : frame.added) {
+    shared = shared && &extractor.lightsOf(id) == &all;
+    const auto &item = extractor.item(id);
+    const auto &scope = extractor.snapshotLocalFogs().at(static_cast<std::size_t>(item.localFog)).scopePath;
+    ownFog = ownFog && scope.size() + 1 == item.path.size() &&
+             std::equal(scope.begin(), scope.end(), item.path.begin());
+  }
+  CHECK(shared);
+  CHECK(ownFog);
+  CHECK(s->extractor().lightFrame()->sets.size() == 1);
 }
 
 TEST_CASE("render budget: an ElevationGrid too large to tessellate is reported") {

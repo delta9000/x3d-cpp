@@ -522,7 +522,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     // Every applicable scope is already on this path. Extending a selection
     // path also preserves its layer, which is decided at the root LayerSet.
     if (!lights_.empty() || !localFogs_.empty()) {
-      lightsAlong(root, tags.lights);
+      tags.lights = lightsAlong(root);
       tags.localFog = localFogAlong(root, false);
       selectionTags_ = &tags;
     }

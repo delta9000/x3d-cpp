@@ -180,7 +180,7 @@ struct ContainerReader {
   std::size_t pointsLeft, instancesLeft, tilesLeft, memory, metadataLeft;
 
   void charge(std::size_t n, std::size_t size) {
-    if (n > memory/size) invalid("decoded content budget");
+    if (n > memory/size) throw BudgetExceeded("decoded content budget");
     memory -= n*size;
   }
   void read(Bytes bytes, std::size_t depth) {
@@ -253,8 +253,6 @@ struct ContainerReader {
       unsigned width=type=="UNSIGNED_BYTE" ? 1 : type=="UNSIGNED_SHORT" ? 2 : type=="UNSIGNED_INT" ? 4 : 0;
       if (!width) invalid("invalid batch ID component");
       auto ids=t.attribute("BATCH_ID",width);
-      if (t.n>metadataLeft) invalid("batch ID count");
-      metadataLeft-=t.n;
       charge(t.n,sizeof(std::int32_t));
       p.batchIds.reserve(t.n);
       auto maxId=std::size_t{};

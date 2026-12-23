@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_EXTRACT_MESH_CACHE_HPP
 
 #include "GeometryContent.hpp"
+#include "MeshBudget.hpp"
 #include "MeshBuilder.hpp"
 #include "RenderItemRefs.hpp"
 
@@ -54,6 +55,8 @@ public:
     std::shared_ptr<MeshPublication> publication{};
     // Generated bind normals by source coordinate, or empty for a split mesh.
     std::shared_ptr<const std::vector<SFVec3f>> skinNormals{};
+    // This mesh's share of maxSceneVertices, given back with its last entry.
+    MeshBudget::Charge charge{};
   };
 
   struct BuildInputs {
@@ -70,8 +73,12 @@ public:
   static std::optional<PrimitiveKey> primitiveKey(const X3DNode &node);
 
   /// Fields can have been written since the last walk or delta: forget the
-  /// value hashes that are keyed by field storage.
-  void startPass() { valueHashes_.clear(); }
+  /// value hashes that are keyed by field storage. Meshes are built again after
+  /// one that did not fit in maxSceneVertices.
+  void startPass() {
+    valueHashes_.clear();
+    budget_.startPass();
+  }
   /// Stop offering the mesh of `geom` to equal geometry. Call it for every
   /// written or released geometry before the first build of a pass. The node's
   /// own entry stays until evict().
@@ -84,8 +91,10 @@ public:
   const Entry &raw(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
                    bool deferNormals);
   /// `raw` with `plan` baked into its texture coordinates; `raw` for no plan.
-  /// Geometries that share `raw` share the result too.
-  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan);
+  /// Geometries that share `raw` share the result too. `raw`
+  /// itself when the copy does not fit in `maxSceneVertices`.
+  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan,
+                std::size_t maxSceneVertices);
 
   /// Swap a raw mesh of `geom` for its published copy. Before the first
   /// publication, leave it and return the slot that will finish it.
@@ -123,6 +132,9 @@ public:
   }
 
 private:
+  // Every mesh below is charged here, so it is declared before them.
+  MeshBudget budget_;
+
   Entry build(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
               bool deferNormals);
 
@@ -141,12 +153,17 @@ private:
   std::map<std::pair<const X3DNode *, const X3DNode *>, Entry> displaced_; // (geometry, owner)
   // A bake depends on the raw mesh as well as the plan, since displaced
   // variants of one geometry differ. Raw entries keep the pointer keys alive.
-  using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, MeshRef>>;
+  struct Bake {
+    MeshRef mesh;
+    MeshBudget::Charge charge{};
+  };
+  using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, Bake>>;
   std::unordered_map<const X3DNode *, BakedVariants> baked_;
   // The same bakes by raw mesh and plan, for the other geometry sharing that
   // mesh. An expired `raw` means its address may have been reused.
   struct SharedBake {
     std::weak_ptr<const MeshData> raw, baked;
+    std::weak_ptr<const void> charge;
   };
   std::map<std::pair<const MeshData *, std::string>, SharedBake> sharedBakes_;
   std::size_t sharedBakesSweep_ = 64; // drop expired bakes at this size
