@@ -161,6 +161,7 @@ void SceneExtractor::Impl::prepareLodFrames(LocalXfCache &cache) {
 }
 
 RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
+  meshes_.startPass();
   meshOptions_.budget.check("delta");
   // The live fields and paths can already differ from the last completed
   // tick. Wait for derived state before reading them through the baseline.
@@ -210,6 +211,16 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     dirtyFlags_.push_back(f);
   }
   RenderDelta delta;
+  // Arriving geometry is built before this tick's writes are applied below.
+  // It must not match a mesh of older content, or read a released node.
+  if (structural) {
+    for (const auto [n, f] : dirty.changes())
+      if (f & DirtyField)
+        for (const auto *owners : {&geomOwners_, &dormantOwners_})
+          if (const auto it = owners->find(n); it != owners->end())
+            for (const X3DNode *geom : it->second) meshes_.withdraw(geom);
+    for (const X3DNode *n : ctx_.placementEdit().retired) meshes_.withdraw(n);
+  }
   if (structural && !refreshStructureScoped(delta)) return replacementSnapshot(ReplacementReason::StructureEdit);
   // Check descriptor changes and zero-scale transitions (§10.4.4) before
   // consuming the baseline. These require a replacement snapshot.
@@ -578,9 +589,9 @@ void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNo
   if (!textInvalidated_) return;
   textInvalidated_ = false;
   std::unordered_set<const X3DNode *> texts;
-  for (RenderItemId id : liveIds_)
-    if (dynamic_cast<const x3d::nodes::Text *>(items_[id].geometry.node))
-      texts.insert(items_[id].geometry.node);
+  // Placed ones, also while they have no glyph to draw.
+  for (const auto &placed : geomDeps_)
+    if (dynamic_cast<const x3d::nodes::Text *>(placed.first)) texts.insert(placed.first);
   for (const auto &unplaced : unplacedGeometry_)
     if (dynamic_cast<const x3d::nodes::Text *>(unplaced.first)) texts.insert(unplaced.first);
   // A deselected Text keeps no stale layout for its reselection.
@@ -656,25 +667,22 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
     visibilityWatch_.valid = false; // moves are not tracked while unlimited
     return false;
   }
-  std::unordered_set<RenderItemId> moved;
-  bool billboardEdited = false;
+  // Billboard and Layout placements also follow the view, the surface size and
+  // plain fields, none of which mark a transform dirty: compare them each time.
+  std::unordered_set<RenderItemId> moved(viewDependentItems_);
   for (const auto [node, flags] : ctx_.dirtyTracker().changes()) {
     if ((flags & (DirtyLocalTransform | DirtyWorldTransform)) ||
         ((flags & DirtyField) && dynamic_cast<const x3d::nodes::GeoOrigin *>(node) != nullptr)) {
       const auto &ids = depsOf(transformDeps_, node);
       moved.insert(ids.begin(), ids.end());
     }
-    billboardEdited = billboardEdited ||
-        ((flags & DirtyField) && dynamic_cast<const x3d::nodes::Billboard *>(node) != nullptr);
   }
-  // Billboard edits can move child origins without ordinary TRS dirtiness.
-  if (billboardEdited) moved.insert(viewDependentItems_.begin(), viewDependentItems_.end());
   auto changed = [&](RenderItemId id) {
     if (!liveIds_.count(id)) return false;
     const auto &rec = items_[id];
     // Static placements reuse their published world matrix on camera-only
-    // ticks. Only changed frames / Billboard paths need recomposition.
-    const Mat4 world = moved.count(id) || viewDependentItems_.count(id)
+    // ticks. Only the frames in `moved` need recomposition.
+    const Mat4 world = moved.count(id)
         ? worldAlongPath(rec.path, cache) : rec.worldTransform;
     return isBeyondVisibilityLimit(world, inputs, rec.path) != rec.beyondVisibilityLimit;
   };
@@ -725,8 +733,6 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
       watch.watch(items_[id].path, worldOfLive(id), id);
   }
   if (!inputsChanged) return false;
-  for (RenderItemId id : viewDependentItems_)
-    if (changed(id)) return stale();
   std::vector<RenderItemId> expired;
   for (auto &layer : watch.layers)
     while (!layer.due.empty() && layer.due.front().first < layer.travel) {
@@ -744,6 +750,8 @@ bool SceneExtractor::Impl::visibilityHintsChanged(const VisibilityInputs &inputs
 void SceneExtractor::Impl::refreshGeometries(
     const std::unordered_map<const X3DNode *, GeometryChange> &changes,
     RenderDelta &delta, LocalXfCache &localXf) {
+  // Until each is rebuilt, its mesh is of older content.
+  for (const auto &change : changes) meshes_.withdraw(change.first);
   // Only previously empty paths can allocate IDs. Group their first emissions
   // in reverse discovery order to preserve the feed order of routed chains
   // (Geometry2D/repeated-events-traverse-a-chain). Within a group the walk

@@ -174,6 +174,22 @@ def test_load_findings_empty_ok(tmp_path):
     assert cv.load_findings(empty) == []
 
 
+def test_load_findings_adds_the_files_of_the_directory(tmp_path):
+    (tmp_path / "findings.yaml").write_text("- id: A-1\n")
+    (tmp_path / "findings").mkdir()
+    (tmp_path / "findings" / "b.yaml").write_text("- id: C-1\n- id: B-1\n")
+    (tmp_path / "findings" / "a.yaml").write_text("- id: D-1\n")
+    found = cv.load_findings(tmp_path / "findings.yaml")
+    assert [f["id"] for f in found] == ["A-1", "D-1", "C-1", "B-1"]
+
+
+def test_every_reader_of_the_register_uses_load_findings():
+    from scripts import requirements_register, scene_suite
+    assert scene_suite.load_findings is requirements_register.load_findings
+    readers = [p.name for p in (REPO / "scripts").glob("*.py") if '"findings.yaml"' in p.read_text()]
+    assert sorted(readers) == ["conformance_view.py", "findings_register.py"]
+
+
 # behaves classification join
 def test_classify_behaves_non_behavioral_is_na():
     assert cv.classify_behaves(behavioral=False, wired=False, findings=[]) == "n/a"

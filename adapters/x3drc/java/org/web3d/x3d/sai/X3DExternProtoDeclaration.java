@@ -6,7 +6,7 @@ public interface X3DExternProtoDeclaration extends X3DProtoDeclaration {
 
   int getLoadState();
 
-  /** Loading follows the scene's own load; this returns at once. */
+  /** Starts loading the definition and returns at once; see getLoadState. */
   void loadNow();
 
   String[] getURLs();

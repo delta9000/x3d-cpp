@@ -84,8 +84,10 @@ void testTriangle(const AvatarSweep &sweep, const Triangle &triangle,
   const auto separation = sub(ray.origin, initial);
   const double distanceSquared = lengthSquared(separation);
   const bool resting = sweep.travel == 0.0f;
-  // Leave a small tolerance at a boundary already reached in float coordinates.
-  if (distanceSquared <= radiusSquared * (1.0 + 2e-6)) {
+  // Allow for the rounding of a boundary already reached in float coordinates.
+  // A resting query measures the radius it is given.
+  const double reached = double(sweep.radius) + (resting ? 0.0 : avatarTolerance(ray.origin));
+  if (distanceSquared <= std::max(reached * reached, radiusSquared * (1.0 + 2e-6))) {
     const float distance = resting ? static_cast<float>(std::sqrt(distanceSquared)) : 0.0f;
     // A move away from a touching surface must remain available. The triangle
     // dilated by a sphere is convex, so this ray does not enter it again.
@@ -232,6 +234,11 @@ void testMesh(const extract::MeshData &mesh, std::size_t first, std::size_t last
 }
 
 } // namespace
+
+float avatarTolerance(const SFVec3f &position) {
+  return 8.0f * std::numeric_limits<float>::epsilon() *
+         std::max({1.0f, std::fabs(position.x), std::fabs(position.y), std::fabs(position.z)});
+}
 
 Aabb avatarReach(const AvatarSweep &sweep) {
   const auto &a = sweep.centerPath.origin;

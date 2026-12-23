@@ -158,6 +158,8 @@ private:
   // default; event fields (inputOnly/outputOnly) and value-less fields emit no
   // default. SFString defaults are quoted, booleans cased TRUE/FALSE — matching
   // the rest of the writer.
+  bool writeAuthorNode(std::ostringstream &os, const std::shared_ptr<X3DNode> &node,
+                       int depth);
   void writeAuthorFields(std::ostringstream &os, const X3DNode &node,
                          int depth);
 

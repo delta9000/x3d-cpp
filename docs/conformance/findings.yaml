@@ -1,6 +1,8 @@
 # X3D behavioral-conformance findings — THE SOURCE OF TRUTH for judgments.
 #
-# Edit ONLY this file to raise, update, or close a behavioral gap. The code FACTS
+# Add a new finding in a file of your own, docs/conformance/findings/<topic>.yaml
+# (a list like this one), so that parallel branches do not conflict here. Update
+# an existing finding where it stands. The code FACTS
 # (exists / extracts / wired / component / profile) are auto-derived by
 # scripts/conformance_view.py; the JUDGMENTS (does it behave per ISO prose?
 # severity? status?) live here. After editing, run `mise run conformance-gate`.
@@ -2626,6 +2628,40 @@
     records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp,
     gltf_writer_container_test.cpp, core_diagnostics_test.cpp.
 
+- id: ENC-JSON-SCHEMA-SHAPE
+  nodes: [Script, ShaderPart, ShaderProgram, Shape]
+  component: Core
+  clause: "ISO/IEC 19776-5; Web3D x3d-4.0-JSONSchema.json"
+  severity: major
+  status: fixed
+  fields: [Script.sourceCode, ShaderPart.sourceCode, ShaderProgram.sourceCode]
+  summary: "JSON source under the schema's #sourceCode was discarded, and JSON output did not validate: SFNode fields were arrays, ROUTE, IMPORT and EXPORT sat beside -children, and encoding was missing."
+  note: >-
+    The reader takes #sourceCode and the older #sourceText, for shaders too. Tests: x3d_codecs_tests
+    encoding_interop_test.
+
+- id: ENC-CLASSIC-INLINE-SOURCE
+  nodes: [Script, ShaderPart, ShaderProgram]
+  component: Scripting
+  clause: "ISO/IEC 19776-2; ISO/IEC 19777-1 4.2"
+  severity: major
+  status: fixed
+  summary: "ClassicVRML output put inline source in a sourceCode field, which the encoding does not have, so other browsers lost the program; a VRML97 url could carry two schemes."
+  note: >-
+    Source is written as the first url entry: ecmascript: for a Script, a data URL for a shader.
+    Test: encoding_interop_test.
+
+- id: PROTO-BODY-INSTANCE-REUSE
+  nodes: [Script, Group]
+  component: Core
+  clause: "4.4.3, 4.4.4"
+  severity: major
+  status: fixed
+  summary: "Inside a PROTO body, USE of an instance produced a nameless instance, and IS on a node in a nested instance's field value was lost; an instance in a Script field and its USE elsewhere became two nodes."
+  note: >-
+    An instance with a DEF is a template node of the body, and expansion replaces instances held in
+    author fields. Test: encoding_interop_test, over XML, JSON and ClassicVRML.
+
 - id: ENC-NEGATIVE-ZERO
   nodes: [Transform]
   component: Core
@@ -3741,8 +3777,8 @@
   severity: minor
   status: closed
   kind: interpretation
-  summary: "The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException."
-  note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. PROTOs expand when the scene loads and no Script binding instances one later, so PROTO declarations are read-only (names, field definitions, EXTERNPROTO urls and load state). The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text keep the text's root nodes only, as ECMAScript's createX3DFromString does. x3drc_script_host_test checks each NotSupportedException."
+  summary: "The Java binding does not block on fetches or give node type constants: synchronous createX3DFromURL, getNodeType and getImplementationTypes throw NotSupportedException."
+  note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. createProto and createInstance throw InvalidNodeException while an EXTERNPROTO is not loaded. The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text list their root nodes, DEF names and PROTO declarations, not their ROUTEs. x3drc_script_host_test checks each NotSupportedException."
 - id: PAGE-ENGINE-SCRIPT-DEVIATIONS
   nodes: [Script]
   component: Scripting
@@ -4251,7 +4287,7 @@
     Every reader keeps an unknown node as runtime::UnknownNode: values as XML attribute
     text (codecs/OpaqueValue.hpp reads untyped Classic and JSON values as numbers,
     booleans or strings, single or a list), child nodes with their field, character data
-    (Classic sourceCode, JSON #sourceText), author field declarations, and IS connections.
+    (Classic sourceCode, JSON #sourceCode), author field declarations, and IS connections.
     The XML, ClassicVRML and JSON writers re-emit all of it, including children parked in
     Scene::opaqueChildren and, in PROTO bodies, ProtoDeclaration::opaqueChildren. PROTO
     expansion clones unknown nodes, writes IS values into their attributes, and expands a
@@ -4641,6 +4677,31 @@
     declaration name. X3DConstants values are assigned by the runtime; the
     standard fixes the names only. A PROTO instance's text has its present field
     values and no declaration. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-PROTO-DECLARATIONS
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19777-1 7.3.3, 7.3.4, 7.8; ISO/IEC 19777-2; ISO/IEC 19775-2 6.4.9 to 6.4.14, 6.9"
+  severity: major
+  status: fixed
+  summary: "Scripts could not read or edit PROTO and EXTERNPROTO declarations from ECMAScript, or make instances of them from either language."
+  note: >-
+    An EXTERNPROTO load never blocks the script: newInstance starts it and
+    throws INVALID_NODE until the definition is there, and loadState reports
+    it. A created scene keeps its declarations until the script gives them to
+    currentScene. Tests: browser_services_test.cpp, x3drc_script_host_test.
+
+- id: SCRIPT-CREATE-FROM-STRING-ROUTES
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19775-2 6.3.16"
+  severity: major
+  status: fixed
+  summary: "createX3DFromString dropped the ROUTEs and Script author fields of the text, and PROTO instances in it had no working body."
+  note: >-
+    They join the running scene when their nodes do. IMPORT and EXPORT
+    statements in the text stay unused, and EXTERNPROTO urls are not fetched
+    while the text is read. Tests: browser_services_test.cpp.
 
 - id: SCRIPT-CREATE-FROM-URL-FORMS
   nodes: [Script]
@@ -8792,6 +8853,109 @@
     them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
+
+- id: NAV-COLLISION-ROUNDING
+  nodes: [NavigationInfo, Collision]
+  component: Navigation
+  clause: "23.4.2, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "WALK and FLY passed through a wall after resting against it."
+  note: >-
+    The stopped eye could round to just inside the avatar's clearance, and a sweep that starts past a
+    surface does not meet it. Of 3,000 random walls up to 3 km from the origin, FLY passed 95 and WALK
+    46 with the default avatar. Travel now stops short of the contact by the rounding of the
+    coordinates, and a blocked eye is not written back. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-TRANSITION-MOVING-VIEWPOINT
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "A viewpoint that moved during its transition was missed by the distance it moved."
+  note: >-
+    The transition aimed at the pose of the bind and stored the difference as a user offset for good.
+    Head motion during a transition went into that offset too. The target now follows the viewpoint, and
+    the head pose composes on top. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-LAYER-SWITCH-VIEW
+  nodes: [LayerSet, Layer, LayoutLayer, Viewpoint]
+  component: Layering
+  clause: "35.2.3, 35.4.2"
+  severity: major
+  status: fixed
+  summary: "Changing activeLayer moved the view across layers and dropped the user offset."
+  note: >-
+    The bind rules watched the active layer's viewpoint only, so a switch looked like a bind and a bind
+    in an inactive layer went unseen. Each layer now has its own bind state and transition. Clause
+    35.4.2 gives activeLayer the choice of the navigated layer and no bind. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-REBIND-ONE-TIMESTAMP
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "7.2.2, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: "A viewpoint unbound and bound again in one timestamp kept the user offset."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-POLE-VIEWS
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  summary: "A view from straight above rolled in EXAMINE and could walk backwards in WALK."
+  note: >-
+    EXAMINE could not leave the pole by an up or down drag, turned the view a quarter turn, and carried
+    a long drag over the pole. An orientation of 1.5708 lies just past vertical, where the view
+    direction's heading is reversed. The heading there now comes from the camera's right axis, and
+    elevation stops short of the poles. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-LOOKAT-UP-AND-ORTHO
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4, 23.4.5"
+  severity: minor
+  status: fixed
+  summary: "LOOKAT used the world up direction, and did not fit an object in an OrthoViewpoint."
+  note: >-
+    Up is +Y of the viewpoint's coordinate system. An orthographic view does not change with distance,
+    so LOOKAT writes fieldOfView as viewAll does. It read the extents as an angle before, which
+    aborted a debug build. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-FALL-SPEED-CARRIED
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: minor
+  status: fixed
+  summary: "A viewpoint bound during a WALK fall went on falling at the old speed."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: VISIBILITY-ORTHO-EXTENTS
+  nodes: [VisibilitySensor, OrthoViewpoint]
+  component: EnvironmentalSensor
+  clause: "22.4.3, 23.4.5"
+  severity: major
+  status: fixed
+  summary: "VisibilitySensor tested a perspective frustum while an OrthoViewpoint was bound."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: LAYOUT-VISIBILITY-HINT
+  nodes: [Layout, LayoutGroup, LayoutLayer, ScreenFontStyle, Viewpoint, NavigationInfo]
+  component: Layout
+  clause: "36.4.1, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: "The visibility-limit hint of an item under a Layout went stale after a Layout edit or a surface size change."
+  note: >-
+    Test: runtime/extract/tests/scene_extractor_visibility_delta_test.cpp.
 
 - id: SOUND-LISTENER-DOPPLER-CLASSIC
   nodes: [Sound, ListenerPointSource]

@@ -13,6 +13,7 @@
 #include "BrowserHooks.hpp"
 #include "BrowserServices.hpp"
 #include "SaiContext.hpp"
+#include "SceneFragment.hpp"
 #include "ScriptEngine.hpp"
 
 #include "AssetResolver.hpp"
@@ -95,6 +96,8 @@ public:
   /// The running world's document (currentScene.specificationVersion,
   /// profile, components and metadata). Borrowed; null (the default): none.
   void setDocument(X3DDocument *document) { document_ = document; }
+  /** @brief Loads the EXTERNPROTOs Scripts make instances of. Null (the default) loads none. */
+  void setProtoResolver(ProtoDeclarationResolver resolver) { protoResolver_ = std::move(resolver); }
 
   /// Browser.getWorldURL and currentScene.worldURL. Empty by default.
   void setWorldUrl(std::string url) { worldUrl_ = std::move(url); }
@@ -260,6 +263,7 @@ public:
     const std::uint64_t gen = ctx.tickGeneration();
     if (lastUpdateGen_ != gen) {
       lastUpdateGen_ = gen;
+      if (scene_) joinProtoPeers(ctx, *scene_);
       measureFrame(now, ctx);
       runPendingReloads();
       retryPendingLoads(ctx);
@@ -587,8 +591,9 @@ private:
         runScript(e, [&] { e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle)); });
       return;
     }
-    if (!e.urlPending || e.reloading) return;
     X3DExecutionContext &ctx = e.sai.context();
+    if (scene_) joinProtoPeers(ctx, *scene_);
+    if (!e.urlPending || e.reloading) return;
     e.reloading = true;
     while (e.urlPending && !e.detached) {
       const std::uint64_t gen = ctx.tickGeneration();
@@ -869,6 +874,14 @@ private:
                                                    : "URL_UNAVAILABLE: no url could be loaded");
       return nodes;
     };
+    h.adopt = [this, script](Scene &created) {
+      if (Entry *e = entryFor(script); e && scene_) adoptFragment(e->sai.context(), *scene_, created);
+    };
+    h.instantiate = [this, script](const proto_declarations::Declaration &declaration) {
+      Entry *e = entryFor(script);
+      if (!e || !scene_) throw std::logic_error("newInstance: this host provides no currentScene");
+      return proto_declarations::instantiate(*scene_, declaration, protoResolver_, baseFor(script), e->sai.callBudget());
+    };
     h.request = [this, script](BrowserRequest r) {
       if (!acceptRequests_)
         throw std::logic_error("Browser: this host takes no loadURL or replaceWorld requests");
@@ -987,6 +1000,7 @@ private:
     return resolver_(url, kind);
   }
   SaiContext::SceneFactory sceneFactory_;
+  ProtoDeclarationResolver protoResolver_;
   SaiContext::ResourceLimits resourceLimits_;
   std::vector<std::unique_ptr<Entry>> scripts_;
   // §29.2.5 once-per-timestamp guard for the prepareEvents phase.

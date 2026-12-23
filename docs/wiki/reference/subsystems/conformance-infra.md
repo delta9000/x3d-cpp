@@ -66,7 +66,7 @@ The conformance infrastructure joins structural checks, generated-source checks,
 | `src/x3d_cpp_gen/conformance/` | Python conformance package (L2 validator, manifests, version resolution, errata, fidelity, prose anchors, report) |
 | `src/x3d_cpp_gen/conformance/manifests/` | Committed per-version UOM-derived criteria JSON (x3d-3.0.json … x3d-4.1.json) |
 | `src/x3d_cpp_gen/conformance/prose_anchors.json` | Committed artifact: node → ISO-19775-1 prose section anchor map |
-| `docs/conformance/findings.yaml` | Behavioral findings source of truth — the one file authors edit to raise/close gaps |
+| `docs/conformance/findings.yaml`, `docs/conformance/findings/*.yaml` | Behavioral findings source of truth. A new finding goes in a file of its own; an existing one is updated where it stands. `scripts/findings_register.py` reads both |
 | `docs/conformance/model.json` | Generated machine- and agent-queryable merged conformance model (git-ignored) |
 | `docs/wiki/reference/nodes/` | Generated node reference: index, one page per component and one per node (git-ignored) |
 | `docs/wiki/reference/errata.md` | Generated errata page (git-ignored): UOM corrections, fields the UOM omits, unresolved UOM disagreements, deliberate deviations |

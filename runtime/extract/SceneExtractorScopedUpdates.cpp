@@ -391,9 +391,15 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
       for (RenderItemId id = 0; id < items_.size(); ++id)
         if (belowAny(items_[id].path)) retired.emplace(id, &roots.front());
   } else if (retirePaths) {
+    // A placement whose geometry became empty is not live, but an edit of that
+    // geometry would still draw it again.
+    const auto emptied = [](const RenderItem &item) {
+      return item.geometry_ext.is_packed() ? item.geometry_ext.packed->empty()
+                                           : !item.mesh || item.mesh->indices.empty();
+    };
     for (const auto &root : roots)
       for (RenderItemId id : depsOf(scopedPaths_, root.back()))
-        if ((structural || liveIds_.contains(id)) && under(items_[id].path, root))
+        if ((structural || liveIds_.contains(id) || emptied(items_[id])) && under(items_[id].path, root))
           retired.emplace(id, &root);
   }
   // Only selection changes run after the scalar pass. A structural edit

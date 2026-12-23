@@ -86,6 +86,27 @@ the wrong JavaScript type stay `TypeError` or `Error`.
 | `createNode(type)` | A new node of a built-in type with default fields; throws for an unknown type. Kept alive for the script's lifetime, charged to the created-root quota |
 | `addRootNode(node)`, `removeRootNode(node)` | Require `directOutput`. The subtree attaches to, or detaches from, every runtime system on the spot and the render feed reports the change; a removed node is not deleted (§4.4.3) |
 | `addRoute`, `deleteRoute` | As on `Browser` |
+| `protos`, `externprotos` | Arrays of the scene's PROTO and EXTERNPROTO [declarations](#proto-declarations), read at each access. Assigning an array replaces them and requires `directOutput` |
+| `getProtoDeclaration(name)`, `getExternProtoDeclaration(name)` | The declaration of that name; throws for an unknown name |
+| `updateProtoDeclaration(name, declaration)`, `updateExternProtoDeclaration(name, declaration)` | Require `directOutput`. Give `name` the declaration, from this scene or a created one, replacing the one that has the name. A name that is empty or a built-in node type throws. Instances already made keep the declaration they came from |
+| `removeProtoDeclaration(name)`, `removeExternProtoDeclaration(name)` | Require `directOutput`. Existing instances stay; an unknown name throws |
+| `createProto(name)` | A new instance of the PROTO, or else the EXTERNPROTO, of that name. See `newInstance()` |
+
+## PROTO declarations
+
+A declaration object is the same object each time a script reads it.
+
+| Member | Behavior |
+|---|---|
+| `name`, `isExternProto` | The declaration's name; TRUE for an EXTERNPROTO |
+| `fields` | The interface, as an array of `{name, accessType, dataType}` with `X3DConstants` values |
+| `newInstance()` | A new instance with the interface's default values. It joins the scene when it is added to it, and lives as long as the script. Its ROUTEs and Scripts work as in an instance the document holds. For an EXTERNPROTO that is not loaded, it starts the load and throws `InvalidNodeException` unless the definition is ready at once |
+| `urls` | EXTERNPROTO only: its url list |
+| `loadState` | EXTERNPROTO only: `NOT_STARTED_STATE`, `IN_PROGRESS_STATE`, `COMPLETE_STATE` or `FAILED_STATE` of `X3DConstants` |
+| `loadNow()` | EXTERNPROTO only: starts the load and returns at once. Read `loadState` on a later tick for the outcome |
+
+EXTERNPROTO urls go through the host's prototype resolver, relative to the
+document that declares them.
 
 ## World requests
 
@@ -185,12 +206,13 @@ document exceeds the limit.
 | Aspect | Behavior |
 |---|---|
 | Accepted text | A full document in any encoding, an XML fragment without `<X3D>`, or ClassicVRML without a header line; a leading UTF-8 BOM is stripped |
-| Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works. It has `getNamedNode`, `updateNamedNode` and `removeNamedNode` for the DEF names in the text. Valid text without nodes gives an empty scene |
+| Result | An MFNode array of the new root nodes that also answers to `.rootNodes`, so `group.children = Browser.createX3DFromString(s).rootNodes` works. It has `getNamedNode`, `updateNamedNode` and `removeNamedNode` for the DEF names in the text, and the PROTO members of [`currentScene`](#currentscene) for its declarations, which need no `directOutput` and keep each declaration's own name. Text with only PROTO declarations is valid. Valid text without nodes gives an empty scene |
 | `directOutput` | Not needed to create nodes; needed to insert them into another node's field |
 | Text that is not valid X3D | Throws `InvalidX3DException`: malformed text, an unknown node type or field, a value its field type cannot hold, a node inside itself, or a ProtoInstance without a declaration. Content under a wrong containerField, and a missing header, are accepted |
 | Lifetime | The created roots live as long as the script |
-| PROTOs | Declarations in the text are expanded |
-| Not carried over | ROUTEs, IMPORT/EXPORT statements and Script author fields in the text; Inline and EXTERNPROTO urls are not fetched |
+| PROTOs | Instances in the text work as in a document. The declarations stay with the created scene: use `updateProtoDeclaration` to give them to `currentScene` |
+| ROUTEs and Script fields | ROUTEs in the text, and the author fields of its Scripts, work once their nodes are in the scene. A ROUTE ends with either of its nodes |
+| Not carried over | IMPORT/EXPORT statements, and EXTERNPROTO instances: their urls are not fetched while the text is read |
 | No factory configured by the host | Throws |
 | Over the host's resource quota | Throws a catchable error |
 

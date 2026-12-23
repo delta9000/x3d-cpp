@@ -398,9 +398,11 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
     // Retain the structural instance for expansion and round-tripping, and
     // return a template node for its exact authored graph slot outside a
     // PROTO body. Record its parent and containerField for expansion.
-    parseProtoInstance(tok, scene, def, rawTypeName);
+    parseProtoInstance(tok, scene, def, rawTypeName, currentProtoBody);
     if (!scene.protoInstances.empty()) {
-      if (capturingProtoFieldValue_) {
+      // In a PROTO body a DEF'd instance is also a template node, so that a USE
+      // in the body can share it.
+      if (capturingProtoFieldValue_ || (currentProtoBody && !def.empty())) {
         auto inst = std::move(scene.protoInstances.back());
         scene.protoInstances.pop_back();
         auto node = std::make_shared<runtime::ProtoInstanceTemplate>(
@@ -1130,7 +1132,8 @@ ClassicVrmlReader::parseInterface(
 void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
                                            runtime::Scene &scene,
                                            const std::string &def,
-                                           const std::string &typeName) {
+                                           const std::string &typeName,
+                                           runtime::ProtoBody *body) {
   runtime::ProtoInstance inst;
   inst.name = typeName;
   inst.DEF = def;
@@ -1175,7 +1178,7 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
     const runtime::ProtoField *decl = inst.interfaceField(fname);
     if (decl && (decl->type == X3DFieldType::SFNode ||
                  decl->type == X3DFieldType::MFNode)) {
-      captureInstanceNodeValue(tok, scene, fv, decl->type);
+      captureInstanceNodeValue(tok, scene, fv, decl->type, body);
     } else if (decl && decl->type != X3DFieldType::SFEnum &&
                decl->type != X3DFieldType::MFEnum) {
       std::string wire = build::collectFieldValue(tok, decl->type);
@@ -1186,7 +1189,7 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
       // (`DEF`/`USE`/`NULL`/`[`/`Type {`): capture it structurally as a node
       // value so the `{ ... }` body is consumed balanced instead of leaking a
       // stray `{` to the field-name position next iteration.
-      captureInstanceNodeValue(tok, scene, fv, X3DFieldType::MFNode);
+      captureInstanceNodeValue(tok, scene, fv, X3DFieldType::MFNode, body);
     } else {
       // Unknown declaration or enum scalar: store the raw token / list text.
       if (tok.peek().isPunct('[')) {
@@ -1513,7 +1516,8 @@ void ClassicVrmlReader::captureNodeDefault(VrmlTokenizer &tok,
 void ClassicVrmlReader::captureInstanceNodeValue(VrmlTokenizer &tok,
                                                  runtime::Scene &scene,
                                                  runtime::ProtoFieldValue &fv,
-                                                 X3DFieldType ty) {
+                                                 X3DFieldType ty,
+                                                 runtime::ProtoBody *body) {
   struct CaptureScope {
     bool &flag;
     bool previous;
@@ -1535,7 +1539,7 @@ void ClassicVrmlReader::captureInstanceNodeValue(VrmlTokenizer &tok,
     }
     if (!drainLeadingDeclarations(tok, scene))
       return;
-    pushNodeValue(fv.nodeValue, parseNode(tok, scene), readerWarnings_);
+    pushNodeValue(fv.nodeValue, parseNode(tok, scene, body), readerWarnings_);
     return;
   }
   if (tok.peek().isPunct('[')) {
@@ -1547,14 +1551,14 @@ void ClassicVrmlReader::captureInstanceNodeValue(VrmlTokenizer &tok,
       }
       if (skipNonNodeListItem(tok, scene))
         continue;
-      pushNodeValue(fv.nodeValue, parseNode(tok, scene), readerWarnings_);
+      pushNodeValue(fv.nodeValue, parseNode(tok, scene, body), readerWarnings_);
     }
     expectPunct(tok, ']', "MFNode instance value close");
   } else if (!tok.peek().isPunct('}') && !tok.peek().isPunct(']')) {
     // A single bare node value, possibly preceded by inline declarations.
     if (!drainLeadingDeclarations(tok, scene))
       return;
-    pushNodeValue(fv.nodeValue, parseNode(tok, scene), readerWarnings_);
+    pushNodeValue(fv.nodeValue, parseNode(tok, scene, body), readerWarnings_);
   }
 }
 

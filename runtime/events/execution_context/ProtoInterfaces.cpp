@@ -44,58 +44,70 @@ auto ProtoInterfaces::find(const X3DNode *node, const std::string &field, bool a
   return std::nullopt;
 }
 
+void ProtoInterfaces::read(const Scene &scope, X3DNode *node, const ProtoInstance &instance,
+                           const DynamicFieldStore &store, const Removed &removed,
+                           std::unordered_map<FieldAddress, Output> &previous) {
+  const auto *fields = instance.externDeclaration ? &instance.externDeclaration->interface
+      : instance.declaration ? &instance.declaration->interface : nullptr;
+  if (!fields) return;
+  const auto redirects = scope.protoRedirects.find(node);
+  const auto owned = store.authorFields(*node);
+  for (const auto &field : *fields) {
+    const FieldAddress endpoint{node, field.name};
+    Field iface{field.name, field.type, field.access, {}};
+    bool mapped = false;
+    if (redirects != scope.protoRedirects.end()) {
+      if (auto found = redirects->second.find(field.name); found != redirects->second.end()) {
+        mapped = true;
+        for (const auto &target : found->second)
+          if (target.targetNode && !removed(target.targetNode.get())) {
+            const auto address = FieldAddress{target.targetNode.get(),
+                resolveFieldAlias(target.targetNode.get(), store, target.targetField)};
+            if (std::ranges::find(iface.targets, address) == iface.targets.end())
+              iface.targets.push_back(address);
+          }
+      }
+    }
+    if (!mapped && std::ranges::any_of(owned, [&](const auto &info) {
+          return info.x3dName == field.name && info.access == field.access &&
+                 sameWireType(info.type, field.type);
+        }))
+      iface.targets.push_back(endpoint);
+    const auto [definition, inserted] = fields_.try_emplace(endpoint, std::move(iface));
+    if (!inserted || !mapped || field.access != AccessType::OutputOnly ||
+        definition->second.targets.empty())
+      continue;
+
+    Output output{field.type, definition->second.targets, {}, {}};
+    for (const auto &source : output.sources)
+      outputsBySource_[source].push_back(endpoint);
+    if (auto old = previous.find(endpoint); old != previous.end() && old->second.type == field.type) {
+      output.time = old->second.time;
+      output.value = std::move(old->second.value);
+    }
+    outputs_.emplace(endpoint, std::move(output));
+  }
+}
+
+void ProtoInterfaces::add(const Scene &scene, const X3DNode *node, const DynamicFieldStore &fields) {
+  const auto found = scene.expandedSources.find(const_cast<X3DNode *>(node));
+  if (found == scene.expandedSources.end()) return;
+  std::unordered_map<FieldAddress, Output> none;
+  read(scene, found->first, found->second, fields, [](const X3DNode *) { return false; }, none);
+}
+
 void ProtoInterfaces::index(const Scene &scene, const DynamicFieldStore &store, const Owners &attached,
                             const std::function<bool(const X3DNode *)> &removed) {
   fields_.clear();
   auto previous = std::exchange(outputs_, {});
   outputsBySource_.clear();
-  const auto read = [&](const Scene &scope) {
-    for (const auto &[node, instance] : scope.expandedSources) {
-      const auto *fields = instance.externDeclaration ? &instance.externDeclaration->interface
-          : instance.declaration ? &instance.declaration->interface : nullptr;
-      if (!fields || removed(node)) continue;
-      const auto redirects = scope.protoRedirects.find(node);
-      const auto owned = store.authorFields(*node);
-      for (const auto &field : *fields) {
-        const FieldAddress endpoint{node, field.name};
-        Field iface{field.name, field.type, field.access, {}};
-        bool mapped = false;
-        if (redirects != scope.protoRedirects.end()) {
-          if (auto found = redirects->second.find(field.name); found != redirects->second.end()) {
-            mapped = true;
-            for (const auto &target : found->second)
-              if (target.targetNode && !removed(target.targetNode.get())) {
-                const auto address = FieldAddress{target.targetNode.get(),
-                    resolveFieldAlias(target.targetNode.get(), store, target.targetField)};
-                if (std::ranges::find(iface.targets, address) == iface.targets.end())
-                  iface.targets.push_back(address);
-              }
-          }
-        }
-        if (!mapped && std::ranges::any_of(owned, [&](const auto &info) {
-              return info.x3dName == field.name && info.access == field.access &&
-                     sameWireType(info.type, field.type);
-            }))
-          iface.targets.push_back(endpoint);
-        const auto [definition, inserted] = fields_.try_emplace(endpoint, std::move(iface));
-        if (!inserted || !mapped || field.access != AccessType::OutputOnly ||
-            definition->second.targets.empty())
-          continue;
-
-        Output output{field.type, definition->second.targets, {}, {}};
-        for (const auto &source : output.sources)
-          outputsBySource_[source].push_back(endpoint);
-        if (auto old = previous.find(endpoint); old != previous.end() && old->second.type == field.type) {
-          output.time = old->second.time;
-          output.value = std::move(old->second.value);
-        }
-        outputs_.emplace(endpoint, std::move(output));
-      }
-    }
+  const auto readAll = [&](const Scene &scope) {
+    for (const auto &[node, instance] : scope.expandedSources)
+      if (!removed(node)) read(scope, node, instance, store, removed, previous);
   };
-  read(scene);
+  readAll(scene);
   for (const auto &[_, child] : scene.expandedInlineScenes)
-    if (child) read(*child);
+    if (child) readAll(*child);
 
   // Different PROTO instances can observe one physical output. Keep the
   // declaration order within an instance and order the instances by attachment.

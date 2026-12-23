@@ -9,6 +9,7 @@
 #include "io/file/FileResolver.hpp"
 #include "ViewpointBindSystem.hpp"
 #include "X3DParse.hpp"
+#include "AssetProtoResolver.hpp"
 #include "X3DScene.hpp"
 
 #include "ScriptEngine.hpp"
@@ -108,6 +109,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
       // Browser.currentScene; createX3DFromURL fetches through the resolver.
       scriptSys->setScene(&scene);
       scriptSys->setDocument(options.document);
+      scriptSys->setProtoResolver(x3d::codec::protoResolverFrom(io::file::makeFileResolver(options.resourceDir)));
       wiring.scriptsEnrolled += ScriptSystem::attachTo(scriptSys, scene, ctx);
       wiring.scriptEngineLinked = true;
       wiring.scripts = scriptSys;

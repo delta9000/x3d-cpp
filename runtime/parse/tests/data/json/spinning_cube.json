@@ -1,5 +1,6 @@
 {
   "X3D": {
+    "encoding": "UTF-8",
     "@profile": "Interactive",
     "@version": "4.0",
     "head": {
@@ -20,10 +21,9 @@
           "@DEF": "CubeTransform",
           "-children": [
             { "Shape": {
-              "-appearance": [
+              "-appearance":
                 { "Box": {
                 } }
-              ]
             } }
           ]
         } },
@@ -36,11 +36,9 @@
           "@DEF": "Spinner",
           "@key": [0,0.5,1],
           "@keyValue": [0,1,0,0,0,1,0,3.14159,0,1,0,6.28318]
-        } }
-      ],
-      "ROUTE": [
-        { "@fromNode": "Clock", "@fromField": "fraction_changed", "@toNode": "Spinner", "@toField": "set_fraction" },
-        { "@fromNode": "Spinner", "@fromField": "value_changed", "@toNode": "CubeTransform", "@toField": "rotation" }
+        } },
+        { "ROUTE": { "@fromNode": "Clock", "@fromField": "fraction_changed", "@toNode": "Spinner", "@toField": "set_fraction" } },
+        { "ROUTE": { "@fromNode": "Spinner", "@fromField": "value_changed", "@toNode": "CubeTransform", "@toField": "rotation" } }
       ]
     }
   }

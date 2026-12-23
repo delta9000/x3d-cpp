@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -412,10 +412,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   item points at a non-null `emptyMeshRef()` for compatibility, as covered by
   `external_geom_seam_test.cpp`. A content change builds a new mesh and bumps
   `GeomId::contentVersion`. [ADR-0045](../../explanation/decisions/0045-shared-mesh-instancing.md)
-  Equal Box, Sphere, Cone and Cylinder inputs can reuse tessellated bytes
-  within a full snapshot. For a duplicate geometry node, the first
-  `item(id)` accessing its raw mesh can allocate and copy those frozen
-  bytes. For a [triangular IndexedFaceSet](extract-geometry.md#triangular-indexedfacesets)
+  For a [triangular IndexedFaceSet](extract-geometry.md#triangular-indexedfacesets)
   with pending crease smoothing, the first read or texture bake generates
   normals and default texture coordinates from the frozen snapshot.
   All USE placements of the raw mesh share the resulting handle. A host

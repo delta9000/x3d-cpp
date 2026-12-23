@@ -194,6 +194,11 @@ public:
   void setRootNodes(Scene &scene, const std::vector<std::shared_ptr<X3DNode>> &roots);
   /// Call after editing Scene::rootNodes or Scene::protoPeerNodes directly.
   void rootNodesChanged(Scene &scene);
+  /// Call after adding PROTO instances to Scene::expandedSources and
+  /// protoRedirects without placing them.
+  void addProtoInterfaces(const Scene &scene, const std::vector<const X3DNode *> &instances);
+  /// Call after removing the entries of instances that no longer exist.
+  void removeProtoInterfaces(const std::unordered_set<const X3DNode *> &instances);
   void attachNewSubtree(X3DNode *root);
   bool isStaticDescendant(const X3DNode *node) const;
   void collectSubtreeNodes(const X3DNode *root,
@@ -508,14 +513,18 @@ public:
   Mat4 viewMatrix() const;
   Mat4 cameraPose() const;
   static Mat4 defaultViewerPose();
+  /// The layer's eye without head tracking or a host pose; the active layer by default.
   Mat4 viewerBasePose() const;
+  Mat4 viewerBasePose(const X3DNode *layer) const;
   Mat4 boundViewpointWorldPose() const;
+  Mat4 boundViewpointWorldPose(const X3DNode *layer) const;
   Mat4 viewpointLocalPose(const X3DNode &vp) const;
   const ViewpointOffset &viewpointOffset(const X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
   /// The viewpoint that navigation moves: the bound one, or else a default one
   /// this layer keeps outside the scene, created by the first call.
   X3DNode *navigationViewpoint();
+  X3DNode *navigationViewpoint(const X3DNode *layer);
   /// Written and read by the bind, navigation and view-dependent systems.
   ViewpointMarks &viewpointMarks();
 

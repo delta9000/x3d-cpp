@@ -53,7 +53,7 @@ def encode(tag, value):
             raise ValueError(f"{FieldType(tag).name} requires {width} components per element")
         flat = [v for item in tuples for v in item]
     if storage is x3d_string:
-        strings = [s.encode("utf-8") for s in flat]
+        strings = [s.encode("utf-8", "surrogateescape") for s in flat]
         flat = [x3d_string(C.cast(C.c_char_p(s), C.POINTER(C.c_char)), len(s)) for s in strings]
     elif storage is x3d_image:
         images = [Image(*item) for item in flat]
@@ -87,7 +87,7 @@ def decode(value):
     data = C.cast(value.data, C.POINTER(storage))
     flat = tuple(data[:value.count * width]) if value.count else ()
     if storage is x3d_string:
-        flat = tuple(C.string_at(s.data, s.size).decode("utf-8") for s in flat)
+        flat = tuple(C.string_at(s.data, s.size).decode("utf-8", "surrogateescape") for s in flat)
     elif storage is x3d_image:
         flat = tuple(Image(i.width, i.height, i.components,
                            C.string_at(i.pixels, i.width * i.height * i.components)

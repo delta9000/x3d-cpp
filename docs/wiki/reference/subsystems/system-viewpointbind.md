@@ -2,7 +2,7 @@
 title: Viewpoint binding
 summary: Binding stacks for Viewpoint, NavigationInfo, Background, and Fog — ISO 19775-1 §23 bind semantics, bind-time offset rules, and animated viewpoint transitions.
 tags: [subsystem, viewpoint, binding-stack, navigation-info, background, fog]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - system-navigation.md
@@ -47,9 +47,14 @@ The subsystem realises this protocol and enforces three additional invariants re
   seconds, starting from the bind's timestamp: the camera has moved
   (t - bindTime) / transitionTime of the way at each tick, and reaches the new
   pose, with `transitionComplete`, at the first tick at or after the end.
+  The transition leads to the viewpoint's current pose, so one that moves
+  meanwhile is still reached. Head tracking composes on top throughout.
   Animated and instantaneous transitions both post `transitionComplete` to the
   NavigationInfo. A rotation-only bind (same eye position, different
   orientation) also triggers the animation.
+
+- A viewpoint unbound and bound again in one timestamp is bound anew: the
+  offset rules apply to it.
 
 - Timing: the bind rules run as a system ahead of the viewer readers (LOD,
   Billboard, the environmental sensors) in every systems pass of a tick, and
@@ -80,7 +85,7 @@ the viewer readers and from a post-cascade hook).
 | `runtime/scene/BindingStack.hpp` | `BindingStack` — one bindable category's LIFO stack; top = bound node; emits `(node, bool)` events through a caller-supplied `Emit` callback on every transition |
 | `runtime/scene/BindingSystem.hpp` | `BindingSystem` — owns one `BindingStack` per category; walks the scene on `enrollScene`, wires each bindable node's `set_bind` handler, default-binds the first of each category and the first viewpoint's dedicated NavigationInfo on `bindDefaults()`, and passes each viewpoint transition to its dedicated NavigationInfo |
 | `runtime/events/ViewpointBindSystem.hpp` | `ViewpointBindSystem` + free function `attachViewpointBind` — installs the post-cascade hook and returns a `ViewpointBindStage` system that the caller adds ahead of the viewer readers (`attachStandardRuntime` does); applies jump/retainUserOffsets offset rules, starts/advances animated transitions |
-| `runtime/events/ViewpointMarks.hpp` | `ViewpointMarks` — the bind transition not yet applied, and when the viewer last jumped, landed or was framed by viewAll. The bind, navigation and view-dependent systems share it through `X3DExecutionContext::viewpointMarks()` |
+| `runtime/events/ViewpointMarks.hpp` | `ViewpointMarks` — each layer's bind transition not yet applied, and when its viewer last jumped, landed or was framed by viewAll. The bind, navigation and view-dependent systems share it through `X3DExecutionContext::viewpointMarks()` |
 | `runtime/events/ViewpointOffset.hpp` | `ViewpointOffset` — a single `Mat4 local` field: the per-viewpoint relative viewing transformation (§23.3.1); process-local, not part of the scene graph |
 | `runtime/events/X3DExecutionContext.hpp` | Owns `BindingSystem bindings_`, `HeadPose head_`, and `std::unordered_map<X3DNode*, ViewpointOffset> offsets_`; exposes the full view-matrix seam and the binding query API consumed by renderers and navigation |
 
@@ -234,6 +239,7 @@ the root `LayerSet`; every `LayerSet.layers` entry is a separate layer (see
 | Default bind | `bindDefaults()` binds the first node of each category in each layer, then each layer's first viewpoint's dedicated NavigationInfo. |
 | `set_bind` | Pushes or pops the node in its own layer's stack only. |
 | Queries | `boundViewpoint()` and the other no-argument queries answer for `LayerSet.activeLayer`. The `(layer)` overloads answer for any layer. |
+| Bind rules | Offset rules and transitions run for every layer, with that layer's NavigationInfo. Changing `activeLayer` binds nothing: no transition starts and no offset is dropped. |
 | Navigation | `NavigationSystem` moves only the active layer's Viewpoint. |
 | Camera | `viewMatrix(layer)` for a layer other than the active one is `(worldOf(vp) · pose · offset.local)⁻¹`. Head pose and `setViewerWorldPose` apply only to the active layer. |
 

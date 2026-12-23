@@ -102,6 +102,16 @@ public:
     std::weak_ptr<X3DNode> peer;
   };
   std::vector<ProtoPeerPlacement> protoPeerPlacements;
+  // Peers of instances made at run time (SceneFragment.hpp): they join the
+  // scene when their primary does, and go with it if it never does.
+  struct PendingProtoPeer {
+    std::weak_ptr<X3DNode> primary;
+    std::shared_ptr<X3DNode> peer;
+  };
+  std::vector<PendingProtoPeer> pendingProtoPeers;
+  // The keys instances made at run time have in expandedSources and
+  // protoRedirects, with the node each one stands for.
+  std::vector<std::pair<X3DNode *, std::weak_ptr<X3DNode>>> runtimeInstances;
 
   // Fetched-source diagnostics waiting for the parent expansion/session to
   // append them to X3DDocument::inlineWarnings. Drained after each session tick.

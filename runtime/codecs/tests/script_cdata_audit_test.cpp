@@ -110,17 +110,18 @@ TEST_CASE("script cdata audit: VRML round trip no CDATA leak") {
   CHECK_MESSAGE((vrml.find("]]>") == std::string::npos),
         "vrml-write: output does not contain ]]>");
 
-  // Re-parse the VRML and verify sourceCode is still clean.
+  // ClassicVRML has no source field: the program travels in the url.
   codec::ClassicVrmlReader vrmlReader;
   auto doc2 = vrmlReader.readDocument(vrml);
   auto script = findScript(doc2.scene);
   CHECK_MESSAGE((script != nullptr), "vrml-roundtrip: Script re-parsed");
   if (!script) return;
-  const std::string src = script->getSourceCode();
+  REQUIRE_FALSE(script->getUrl().empty());
+  const std::string src = script->getUrl()[0];
   CHECK_MESSAGE((src.find("<![CDATA[") == std::string::npos),
-        "vrml-roundtrip: sourceCode has no <![CDATA[ after re-parse");
+        "vrml-roundtrip: url has no <![CDATA[ after re-parse");
   CHECK_MESSAGE((src.find("]]>") == std::string::npos),
-        "vrml-roundtrip: sourceCode has no ]]> after re-parse");
+        "vrml-roundtrip: url has no ]]> after re-parse");
   CHECK_MESSAGE((src.find("function initialize()") != std::string::npos),
         "vrml-roundtrip: JS body survived");
   CHECK_MESSAGE((src.find("function tick()") != std::string::npos),

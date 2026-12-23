@@ -167,10 +167,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
   state_->bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
                                      [this] { return activeLayer(); });
   state_->bindings_.setViewpointSelectionResolver(
-      [this] { return cascade_.deliveringViewpointSelection(); },
-      [this](X3DNode *node) {
-        if (!viewpointRetainsOffsets(node)) setViewpointOffset(node, ViewpointOffset{});
-      });
+      [this] { return cascade_.deliveringViewpointSelection(); });
   const auto name = viewpointFragment(worldUrl);
   const auto initialViewpoint = name.empty() ? nullptr : scene.resolve(name);
   state_->bindings_.enrollScene(scene,
@@ -186,9 +183,9 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
           findField(*n, f)->set(*n, v);
       },
       [this] { return now(); },
-      [this](BindTransition transition) {
+      [this](const X3DNode *layer, BindTransition transition) {
         if (transition == BindTransition::Push && cascade_.deliveringViewpointUrlBind()) {
-          const auto *nav = dynamic_cast<const x3d::nodes::NavigationInfo *>(boundNavigationInfo());
+          const auto *nav = dynamic_cast<const x3d::nodes::NavigationInfo *>(boundNavigationInfo(layer));
           const auto types = nav ? nav->getType() : MFString{};
           const bool restricted = std::find(types.begin(), types.end(), "ANY") == types.end() &&
               std::any_of(types.begin(), types.end(), [](const std::string &type) {
@@ -196,7 +193,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
               });
           transition = restricted ? BindTransition::UrlJump : BindTransition::UrlPush;
         }
-        state_->viewpointMarks_.setPendingBind(transition);
+        state_->viewpointMarks_.setPendingBind(layer, transition);
       },
       [this](const X3DNode *n) { return isStaticDescendant(n); },
       initialViewpoint.get(), ordered.empty() || !tree.bindables ? nullptr : &*tree.bindables);
@@ -555,6 +552,12 @@ Mat4 X3DExecutionContext::boundViewpointWorldPose() const {
   if (!vp) return Mat4::identity();
   const Mat4 pose = viewpointLocalPose(*vp);
   return state_->viewpointFrame_.world(vp, sceneTopologyRevision_, pick_) * pose;
+}
+
+Mat4 X3DExecutionContext::boundViewpointWorldPose(const X3DNode *layer) const {
+  if (layer == activeLayer()) return boundViewpointWorldPose();
+  const X3DNode *vp = boundViewpoint(layer);
+  return vp ? pick_.worldOf(vp) * viewpointLocalPose(*vp) : Mat4::identity();
 }
 
 Mat4 X3DExecutionContext::viewpointLocalPose(const X3DNode &vp) const {
