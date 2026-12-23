@@ -695,7 +695,10 @@ void ClassicVrmlReader::parseNodeBody(
     // visible to the runtime (ROUTE wiring, SAI get/set): capture them into
     // the DynamicFieldStore as AuthorFieldDecls. On any other node the
     // model has no slot for them, so they are consumed/skipped as before.
-    if (isAccessTypeWord(t.text) && !t.isString) {
+    // `field [` is no declaration: it is the bindings' `field` node list, which
+    // VrmlWriter writes for a node placed directly inside a Script or shader.
+    if (isAccessTypeWord(t.text) && !t.isString &&
+        !(t.isWord("field") && tok.peek2().isPunct('['))) {
       consumeInterfaceDeclaration(tok, scene, nodeShared, currentProtoBody, &names);
       continue;
     }

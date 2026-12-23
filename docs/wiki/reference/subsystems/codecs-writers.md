@@ -290,6 +290,7 @@ VrmlWriter:
 - `SFBool`/`MFBool` tokens are uppercased to `TRUE`/`FALSE` (VRML convention, not XML/JSON).
 - `SFString` values are double-quoted with `\"` / `\\` escaping; `MFString` self-quotes via `fmtMFString`.
 - Author Script field declarations (from the `DynamicFieldStore`) are re-emitted as `accessType FieldType name [default]` interface lines inside the node body.
+- A node placed directly inside a Script or shader, which X3D does not allow, is written as `field [ ... ]`. Our reader takes `field` before a `[` as that node list and not as a declaration.
 - Inline source goes in front of the other `url` entries, because ClassicVRML has no field for it (ISO/IEC 19776-2). A `Script` gets an `ecmascript:` entry, or keeps the scheme its text starts with; a `ShaderPart` or `ShaderProgram` gets a percent-encoded `data:text/plain,` entry. Read back, the program is in `url`, not in `sourceCode`.
 - An instance of an undeclared prototype keeps its field values as numbers, booleans, strings or lists (`codecs/OpaqueValue.hpp`).
 - `IS` connections are emitted as `nodeField IS protoField` lines inside the body node's braces.
