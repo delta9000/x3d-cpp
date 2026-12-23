@@ -1,0 +1,41 @@
+- id: SCRIPT-BUILTIN-CALL-BUDGET
+  nodes: [Script]
+  clause: "29.2.2"
+  severity: major
+  status: fixed
+  summary: "The call budget did not stop work inside a built-in function: one array call on an object with a huge length, or a loop of slow built-ins, froze the scene."
+  note: >-
+    The vendored QuickJS and Duktape poll the deadline inside built-in loops and charge long string,
+    BigInt and enumeration work to the poll counter. Shared script engine cases,
+    quickjs_backend_test.cpp.
+
+- id: SCRIPT-NATIVE-MEMORY
+  nodes: [Script]
+  clause: "29.2.5, 29.4"
+  severity: major
+  status: fixed
+  summary: "Field values, created nodes and names a Script made the host hold had no limit in bytes; one string repeated in an MFString filled several gigabytes in one call."
+  note: >-
+    runtime/script/NativeMemory.hpp counts them for the scene, 512 MiB by default, for Scripts of
+    every engine. browser_services_test.cpp, sai_context_test.cpp.
+
+- id: SCRIPT-LONG-STRING-EQUALITY
+  nodes: [Script]
+  clause: "ISO/IEC 19777-1 5; ECMA-262 IsLooselyEqual"
+  severity: minor
+  status: fixed
+  summary: "In QuickJS a string of over 8192 characters built by concatenation was not == to the same text."
+  note: >-
+    js_eq_slow in the vendored quickjs.c compares a concatenation with a flat string as text.
+    quickjs_backend_test.cpp.
+
+- id: SCRIPT-TICK-BUDGET
+  nodes: [Script]
+  clause: "29.2"
+  severity: minor
+  status: open
+  summary: "The time budget is per call, so a scene with several Scripts that never return holds each tick for one budget per Script, and a url list for one per entry."
+  note: >-
+    Four such Scripts under the default 2 s budget take 8 s per tick. A host can lower
+    ScriptEngine::setCallBudget; no budget covers all Scripts of a tick, and a Script that keeps
+    running out of time is not disabled.

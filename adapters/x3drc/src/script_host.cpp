@@ -794,6 +794,7 @@ struct ProxyScriptEngine::Impl {
     }
     auto v = decodeAny(self, info->type, value, err);
     if (!v) return false;
+    if (node == self.node) sai.chargeOwnField(info->x3dName, *v);
     if (node == self.node && info->access == core::AccessType::InputOutput)
       sai.context().authorFields().setValue(*node, info->x3dName, *v);
     sai.setField(node, info->x3dName, std::move(*v));
@@ -1166,6 +1167,7 @@ struct ProxyScriptEngine::Impl {
           err = {-32013, "not_found", "no node named " + *name};
           return {};
         }
+        sai.nativeMemory().releaseEntry("DEF " + *name);
         return Obj().raw("value", "null").done();
       }
       auto node = in.size() > 1 ? decodeNode(caller, *in[1], err) : std::nullopt;
@@ -1173,6 +1175,7 @@ struct ProxyScriptEngine::Impl {
         if (!err.code) err = {-32602, "", "updateNamedNode takes a name and a node"};
         return {};
       }
+      sai.nativeMemory().chargeEntry("DEF " + *name, runtime::NativeMemory::nameBytes(*name));
       if (runtime::scene_names::updateNamed(*scene, *name, *node) !=
           runtime::scene_names::Status::Ok) {
         err = {-32602, "invalid_name", "node name conflicts with an alias: " + *name};
@@ -1200,8 +1203,13 @@ struct ProxyScriptEngine::Impl {
         err = {-32013, "not_found", "this host provides no document"};
         return {};
       }
-      if (content) runtime::scene_info::setMeta(*options.document, *name, *content);
-      else runtime::scene_info::removeMeta(*options.document, *name);
+      if (content) {
+        sai.nativeMemory().chargeEntry("META " + *name, runtime::NativeMemory::nameBytes(*name) + content->size());
+        runtime::scene_info::setMeta(*options.document, *name, *content);
+      } else {
+        runtime::scene_info::removeMeta(*options.document, *name);
+        sai.nativeMemory().releaseEntry("META " + *name);
+      }
       return Obj().raw("value", "null").done();
     }
     if (*op == "profiles") {
@@ -1255,8 +1263,11 @@ struct ProxyScriptEngine::Impl {
       if (!as) {
         if (runtime::scene_names::removeExported(*scene, *name) != Status::Ok)
           err = {-32013, "not_found", "no exported node " + *name};
+        else
+          sai.nativeMemory().releaseEntry("EXPORT " + *name);
         return err.code ? std::string() : Obj().raw("value", "null").done();
       }
+      sai.nativeMemory().chargeEntry("EXPORT " + *as, runtime::NativeMemory::nameBytes(*as));
       const auto status = runtime::scene_names::updateExported(*scene, *name, *as);
       if (status == Status::NameConflict) {
         err = {-32602, "invalid_name", "export alias is already in use: " + *as};
@@ -1282,6 +1293,7 @@ struct ProxyScriptEngine::Impl {
           err = {-32013, "not_found", "no imported node " + *alias};
           return {};
         }
+        sai.nativeMemory().releaseEntry("IMPORT " + *alias);
         return Obj().raw("value", "null").done();
       }
       auto inl = in.size() > 2 ? decodeNode(caller, *in[2], err) : std::nullopt;
@@ -1289,6 +1301,7 @@ struct ProxyScriptEngine::Impl {
         if (!err.code) err = {-32602, "", "updateImportedNode takes an exported name, a local name and an Inline"};
         return {};
       }
+      sai.nativeMemory().chargeEntry("IMPORT " + *alias, runtime::NativeMemory::nameBytes(*alias));
       switch (runtime::scene_names::updateImported(*scene, inl->get(), *first, *alias)) {
       case Status::Ok: return Obj().raw("value", "null").done();
       case Status::NotExported: err = {-32013, "not_found", "the Inline exports no node " + *first}; return {};

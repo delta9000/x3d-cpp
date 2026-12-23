@@ -2,7 +2,7 @@
 """Write the runtime benchmark scenes for x3d_cave_bench.
 
 Every scene is a pure function of its name and seed: the same arguments write
-byte-identical files. See docs/wiki/how-to/measure-tick-phases.md.
+byte-identical files. See docs/wiki/reference/benchmarks.md.
 
     python3 scripts/gen_bench_scenes.py OUT_DIR [SCENE ...]
 

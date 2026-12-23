@@ -1,8 +1,8 @@
 ---
 title: "ADR-0060: Generated Cube Maps and the Local Cube Frame"
-summary: GeneratedCubeMapTexture is a Source::Cube ref the consumer renders (TextureRef::generatedCube) with a runtime System for NEXT_FRAME_ONLY; every cube map is fixed to its geometry's local frame, so eye-space lookup directions are carried into that frame.
+summary: The renderer draws a GeneratedCubeMapTexture and the runtime handles its update field.
 tags: [adr, cube-map, environment-texture, render-feed, consumer]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - 0108-world-fixed-cube-maps.md
   - 0059-cube-map-images-through-texture-decode.md
@@ -13,10 +13,8 @@ related:
 
 ## Status
 
-Accepted. The local cube frame and the rule for where a generated cube is
-drawn from are superseded by
-[ADR-0108](0108-world-fixed-cube-maps.md): cube maps are fixed to the world
-axes and drawn along them.
+Superseded in part by [ADR-0108](0108-world-fixed-cube-maps.md): cube maps are fixed
+to the world axes, and a generated cube is drawn along them.
 
 ## Problem
 

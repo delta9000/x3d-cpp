@@ -299,7 +299,7 @@ CPU time of `render()` before submission and draw calls per frame, on a
 200 frames per scene). Timings vary by about 20 % between runs. "One call per
 item" is commit `857c4c8`.
 
-| [Benchmark scene](../../how-to/measure-tick-phases.md) | Items | Calls, one per item | Calls, instanced | Median ms, one per item | Median ms, instanced |
+| [Benchmark scene](../benchmarks.md#generated-scenes) | Items | Calls, one per item | Calls, instanced | Median ms, one per item | Median ms, instanced |
 |---|---|---|---|---|---|
 | `city100`, nothing moves | 10,000 | 9,991 | 5 | 12.0 | 6.8 |
 | `city100`, moving camera | 10,000 | 9,926 | 5 | 13.0 | 6.5 |
@@ -326,7 +326,8 @@ case in any model below.
 | Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
-| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, ProjectedIntensity |
+| Backgrounds | BackgroundPanorama |
+| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, EdgeAndSilhouette, BlendedVolumes, ProjectedIntensity, WeightTables, BoundaryOpacity, ComposedStyles, IsoContours, ShadedVoxel |
 | Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
 
 `off_axis.py`, part of `mise run web-webgpu-suite`, also compares 3,000 splats

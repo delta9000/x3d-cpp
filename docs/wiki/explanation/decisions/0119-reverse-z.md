@@ -2,7 +2,7 @@
 title: "ADR-0119: Reverse Z for reference cameras"
 summary: "CPU and WebGPU camera passes share a zero-to-one reverse depth range and an infinite perspective projection for unlimited views."
 tags: [adr, rendering, webgpu]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - 0113-reference-shadow-maps.md
   - ../../reference/examples/cpu-raster.md
@@ -124,3 +124,9 @@ of perspective geometry. The CPU and WebGPU renderers can compare opaque
 surfaces and splats in a single depth range at 1× and 4× MSAA. Orthographic
 depth precision still depends on the extent of the scene. The SDK's shared
 GL projection helpers keep their existing clip convention.
+
+## Related
+
+- [Headless CPU rasterizer](../../reference/examples/cpu-raster.md)
+- [WebGPU renderer](../../reference/examples/webgpu.md)
+- [C API](../../reference/c-api/index.md)

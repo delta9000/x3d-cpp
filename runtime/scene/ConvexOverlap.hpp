@@ -241,21 +241,23 @@ inline bool intersects(const Volume &a, const Volume &b) {
            std::isfinite(v.half.y) && std::isfinite(v.half.z);
   };
   if (!finite(a) || !finite(b)) return false;
-  auto support = [&](const SFVec3f &dir) {
-    return vec3::sub(a.support(dir), b.support(detail::neg(dir)));
-  };
-  SFVec3f d = vec3::sub(b.center(), a.center());
-  if (vec3::dot(d, d) < 1e-20f) d = {1, 0, 0};
-  std::array<SFVec3f, 4> s{};
-  s[0] = support(d);
-  int n = 1;
-  d = detail::neg(s[0]);
-  // Scale for the separation tolerance: the size of the Minkowski difference.
+  // Work at the size of the Minkowski difference: the simplex steps compare
+  // products of three edges with a fixed threshold.
   const Aabb ab = a.bounds(), bb = b.bounds();
   const float extent =
       std::max({ab.max.x - ab.min.x, ab.max.y - ab.min.y, ab.max.z - ab.min.z,
                 bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z, 1e-6f});
-  const float tol = 1e-6f * extent;
+  auto support = [&](const SFVec3f &dir) {
+    const SFVec3f p = vec3::sub(a.support(dir), b.support(detail::neg(dir)));
+    return SFVec3f{p.x / extent, p.y / extent, p.z / extent};
+  };
+  SFVec3f d = vec3::sub(b.center(), a.center());
+  if (vec3::dot(d, d) == 0.0f) d = {1, 0, 0};
+  std::array<SFVec3f, 4> s{};
+  s[0] = support(d);
+  int n = 1;
+  d = detail::neg(s[0]);
+  constexpr float tol = 1e-6f;
   for (int iter = 0; iter < 96; ++iter) {
     const float dl = vec3::length(d);
     if (dl < 1e-12f) return true; // origin on the simplex
@@ -290,21 +292,22 @@ inline bool contains(const Volume &v, const SFVec3f &p) {
   const auto inv = v.world.tryInverse();
   if (!inv) return false;
   const SFVec3f q = inv->transformPoint(p);
-  constexpr float eps = 1e-5f;
+  // The boundary's tolerance follows the volume's own size.
+  const float eps = 1e-5f * std::max({v.radius, v.height, v.half.x, v.half.y, v.half.z});
   switch (v.kind) {
   case Volume::Kind::Sphere:
-    return vec3::dot(q, q) <= v.radius * v.radius * (1 + eps) + eps;
+    return vec3::length(q) <= v.radius + eps;
   case Volume::Kind::Box:
     return std::fabs(q.x) <= v.half.x + eps && std::fabs(q.y) <= v.half.y + eps &&
            std::fabs(q.z) <= v.half.z + eps;
   case Volume::Kind::Cylinder:
     return std::fabs(q.y) <= v.height * 0.5f + eps &&
-           q.x * q.x + q.z * q.z <= v.radius * v.radius * (1 + eps) + eps;
+           std::hypot(q.x, q.z) <= v.radius + eps;
   case Volume::Kind::Cone: {
     const float hh = v.height * 0.5f;
     if (std::fabs(q.y) > hh + eps || v.height <= 0) return false;
     const float rAt = v.radius * (hh - q.y) / v.height;
-    return std::sqrt(q.x * q.x + q.z * q.z) <= rAt + eps;
+    return std::hypot(q.x, q.z) <= rAt + eps;
   }
   default:
     return false;

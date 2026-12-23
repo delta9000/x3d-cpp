@@ -231,9 +231,11 @@ const MeshAccessors &Writer::accessorsFor(const MeshRef &ref, bool unlit) {
 
   if (colors) {
     dst = flat.get();
+    // glTF colours are finite and in [0,1].
+    const auto unit = [](float v) { return v > 0.0f ? std::min(v, 1.0f) : 0.0f; };
     for (const SFColorRGBA &c : mesh.colors) {
-      for (const float v : {c.r, c.g, c.b}) *dst++ = unlit ? decodeSrgb(v) : v;
-      *dst++ = c.a;
+      for (const float v : {c.r, c.g, c.b}) *dst++ = unlit ? decodeSrgb(unit(v)) : unit(v);
+      *dst++ = unit(c.a);
     }
     acc.color = floatAccessor({flat.get(), n * 4}, 4, "VEC4", false);
   }

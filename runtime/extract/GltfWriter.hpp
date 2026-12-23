@@ -13,7 +13,8 @@
 //
 // Written:
 //   - one glTF node per item, carrying the item's world matrix (the X3D
-//     grouping hierarchy is flattened), named after the nearest DEF on its path;
+//     grouping hierarchy is flattened), named after the nearest DEF on its path.
+//     A matrix with shear is written as two nodes;
 //   - one glTF mesh per distinct MeshData and material, so DEF/USE instances
 //     share buffers: POSITION, NORMAL, TEXCOORD_n, COLOR_0, uint32 indices;
 //   - materials: PhysicalMaterial maps directly to pbrMetallicRoughness;
@@ -61,7 +62,8 @@
 //     it is written as yfov, which is the same thing for a landscape viewport.
 //     An OrthoViewpoint's off-centre extent is centred.
 //   - Embedded PNGs are stored uncompressed.
-//   - Colour values are copied as authored, with no sRGB/linear conversion.
+//   - Colour values are copied as authored, with no sRGB/linear conversion,
+//     except on unlit surfaces.
 //
 // Not written (each is counted in GltfWriteReport): packed/binary geometry
 // items, MovieTexture, MultiTexture, cube and 3D textures, textures on
@@ -79,9 +81,10 @@
 // targets (one tessellation per key, stepped by a weights channel); normals
 // blend linearly between keys.
 //
-// Animation limits: PositionInterpolator2D, NurbsSurfaceInterpolator and chains through other nodes (sequencers,
-// scripts, EaseInEaseOut, followers) are not exported; routes out of an
-// interpolator that are dropped are counted. glTF has no loop flag, so
+// Animation limits: NurbsSurfaceInterpolator and chains through other nodes
+// (sequencers, scripts, EaseInEaseOut, followers) are not exported; routes out
+// of an interpolator that are dropped are counted. ROUTEs inside PROTO
+// instances and loaded Inlines are exported like the scene's own. glTF has no loop flag, so
 // TimeSensor.loop is left to the viewer, and startTime is not carried.
 #ifndef X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP
 #define X3D_RUNTIME_EXTRACT_GLTF_WRITER_HPP

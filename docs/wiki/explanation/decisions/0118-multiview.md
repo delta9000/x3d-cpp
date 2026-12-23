@@ -2,7 +2,7 @@
 title: "ADR-0118: Multiple views of one viewer"
 summary: A tracked viewer drives scene events while a host can select an eye for extraction and picking.
 tags: [adr, view-dependent, sensors, extraction]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/system-viewdependent.md
   - ../../reference/c-api/index.md
@@ -73,3 +73,4 @@ This keeps render item layouts and the unindexed feed unchanged.
 - [View-dependent behaviour](../../reference/subsystems/system-viewdependent.md#multiple-views)
 - [Absolute viewer world pose](0065-absolute-viewer-world-pose.md)
 - [C API](../../reference/c-api/views.md#multiple-views)
+- [C API](../../reference/c-api/index.md)

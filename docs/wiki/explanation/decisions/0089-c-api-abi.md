@@ -2,7 +2,7 @@
 title: "ADR-0089: Version the C ABI independently of the C++ SDK"
 summary: Define opaque C handles, explicit ownership, status errors, and an independent ABI version.
 tags: [adr, c-api, sdk]
-updated: 2026-12-06
+updated: 2026-12-23
 related:
   - ../../reference/c-api/index.md
   - ../architecture.md
@@ -12,7 +12,8 @@ related:
 
 ## Status
 
-Accepted
+Superseded in part by [ADR-0131](0131-c-abi-7.md): structs the library fills now follow
+its growth rule. The rest stands.
 
 ## Context
 

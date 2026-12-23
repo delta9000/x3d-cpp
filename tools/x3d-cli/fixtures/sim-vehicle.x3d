@@ -11,13 +11,13 @@
 
     <RigidBodyCollection DEF="World" gravity="0 -9.8 0">
       <CollisionCollection containerField="collider" frictionCoefficients="1 1" appliedParameters='"BOUNCE" "FRICTION_COEFFICIENT-2"'>
-        <CollidableShape USE="GroundColl" containerField="collidables"/>
+        <CollidableShape DEF="GroundColl" containerField="collidables">
+          <Shape containerField="shape"><Box size="50 1 50"/></Shape>
+        </CollidableShape>
       </CollisionCollection>
 
       <RigidBody DEF="Ground" containerField="bodies" fixed="true" position="0 -0.5 0">
-        <CollidableShape DEF="GroundColl" containerField="geometry">
-          <Shape containerField="shape"><Box size="50 1 50"/></Shape>
-        </CollidableShape>
+        <CollidableShape USE="GroundColl" containerField="geometry"/>
       </RigidBody>
 
       <RigidBody DEF="Chassis" containerField="bodies" mass="5" position="0 0.5 0">

@@ -20,10 +20,11 @@ struct VolumeGl {
     int kind = 10; // volume.frag kinds; 10 = default OpacityMap
     std::array<float, 4> p0{}, p1{}, p2{}, p3{};
     std::array<int, 4> tex{-1, -1, -1, -1}; // surfaceNormals, A, B, C
-    std::array<int, 4> range{1, 0, 0, 0};   // enabled, -, blend start, blend count
+    // enabled, second-data style (0 none, 1 on, 2 disabled), its start and count
+    std::array<int, 4> range{1, 0, 0, 0};
   };
   std::vector<Entry> entries;
-  std::vector<std::array<int, 2>> chains; // start, count (count 0 = default)
+  std::vector<std::array<int, 2>> chains; // start, count (0 = default, -1 = draws nothing)
   std::vector<float> iso;
   std::vector<int> isoChain;
   std::array<int, kMaxChains> segmentEnabled{1, 1, 1, 1, 1, 1, 1, 1};
@@ -121,6 +122,10 @@ inline bool pushChain(const VolumeStyle *root, VolumeGl &out) {
     out.truncated = true;
     return false;
   }
+  if (root && !root->enabled) { // §41.3.3: what it renders is not drawn
+    out.chains.push_back({0, -1});
+    return true;
+  }
   std::vector<const VolumeStyle *> list;
   if (root) flatten(*root, list);
   const int start = static_cast<int>(out.entries.size());
@@ -138,6 +143,8 @@ inline bool pushChain(const VolumeStyle *root, VolumeGl &out) {
   out.chains.push_back({start, count});
   // Blended second-data styles go after the chain, nested Blended dropped.
   for (const auto &[index, sub] : blends) {
+    out.entries[index].range[1] = sub->enabled ? 1 : 2;
+    if (!sub->enabled) continue;
     std::vector<const VolumeStyle *> subList;
     flatten(*sub, subList);
     const int subStart = static_cast<int>(out.entries.size());
@@ -185,7 +192,7 @@ inline VolumeGl flattenVolume(const runtime::extract::VolumeDesc &d) {
     break;
   case VolumeDesc::Kind::Segmented:
     for (const auto &s : d.styles)
-      volume_gl_detail::pushChain(s.enabled && s.node ? &s : nullptr, out);
+      volume_gl_detail::pushChain(s.node ? &s : nullptr, out);
     for (int i = 0; i < VolumeGl::kMaxChains; ++i) out.segmentEnabled[i] = d.segmentOn(i) ? 1 : 0;
     break;
   }

@@ -452,7 +452,8 @@ impl View<'_> {
                 ..Default::default()
             });
             self.region.set(self.region, &mut pass, self.height);
-            if vol.draw(g, &mut pass, self, it, headlight, depth_view, temp)
+            let fog = fog_words(self.scene, self.layer, it);
+            if vol.draw(g, &mut pass, self, fog, it, headlight, depth_view, temp)
                 && let Some(stats) = times.as_deref_mut()
             {
                 stats.drawn += 1;

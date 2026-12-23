@@ -1,8 +1,8 @@
 ---
 title: "ADR-0126: A running session is walked and edited through the C ABI"
-summary: "Sessions gain child enumeration, node creation from text, slot insert and remove, ROUTE edits and image values, each marshalling a runtime call that already exists."
+summary: The C ABI can add, move and remove nodes and ROUTEs in a running scene through existing runtime calls.
 tags: [adr, c-api, sdk, authoring]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - 0074-sai-adopt-session.md
   - 0098-retire-sai-sdk.md
@@ -14,7 +14,7 @@ related:
 
 ## Status
 
-Accepted; implemented in C ABI minor 6.
+Accepted (C ABI 6.6)
 
 ## Context
 

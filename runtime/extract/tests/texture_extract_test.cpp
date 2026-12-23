@@ -8,9 +8,9 @@
 //      current MeshData.texcoords (s,t) seam by taking the first usable channel
 //      and first two coordinates.
 //   2. TextureTransform (center/rotation/scale/translation, §18.4.10) is baked
-//      into the mesh texcoords by applyTextureTransformsToMesh().
-//   3. textureTransformParamsListOf(appearance) reads the authored TextureTransform
-//      node from Appearance.textureTransform.
+//      into the mesh texcoords by bakeTextureCoordinates().
+//   3. planTextureCoordinateBake() reads the authored TextureTransform node
+//      from Appearance.textureTransform.
 //   4. ExtendedSampler / TextureProperties boundary+filter modes are surfaced on
 //      TextureRef::extSampler (§18.4.9), and repeatS/T derive a BoundaryMode when
 //      no TextureProperties is present (§18.2.3).
@@ -140,16 +140,32 @@ TEST_CASE("texture extract: texture coordinate 3D and 4D project to ST") {
   CHECK((feq(m4.texcoords[2].x, 0.75f) && feq(m4.texcoords[2].y, 0.85f)));
 }
 
-// 2. applyTextureTransformsToMesh bakes the transform into texcoords
+namespace {
+
+// The transform plan the extractor builds for `appearance`, with no material refs.
+std::vector<TextureCoordinateBake> planFor(const MeshData &mesh, const X3DNode *appearance) {
+  MaterialDesc material;
+  return planTextureCoordinateBake(mesh, material, appearance);
+}
+
+std::shared_ptr<X3DNode> appearanceWith(const std::shared_ptr<X3DNode> &transform) {
+  auto appearance = createX3DNode("Appearance");
+  setF(appearance, "textureTransform", std::any(transform));
+  return appearance;
+}
+
+} // namespace
+
+// 2. bakeTextureCoordinates bakes the planned transform into texcoords
 TEST_CASE("texture extract: apply transform to mesh") {
   MeshData m;
   m.texcoords = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}};
 
   // Pure translation (0.5, 0.25): each (s,t) shifts by (+0.5,+0.25).
-  TextureTransform2DParams p;
-  p.translationS = 0.5f;
-  p.translationT = 0.25f;
-  applyTextureTransformsToMesh(m, {p});
+  auto translate = createX3DNode("TextureTransform");
+  setF(translate, "translation", std::any(SFVec2f{0.5f, 0.25f}));
+  const auto translated = appearanceWith(translate);
+  bakeTextureCoordinates(m, planFor(m, translated.get()));
   CHECK((feq(m.texcoords[0].x, 0.5f) && feq(m.texcoords[0].y, 0.25f)));
   CHECK((feq(m.texcoords[1].x, 1.5f) && feq(m.texcoords[1].y, 0.25f)));
   CHECK((feq(m.texcoords[2].x, 0.5f) && feq(m.texcoords[2].y, 1.25f)));
@@ -158,7 +174,7 @@ TEST_CASE("texture extract: apply transform to mesh") {
   MeshData glyph;
   glyph.isGlyphMesh = true;
   glyph.texcoords = {{0.25f, 0.5f}};
-  applyTextureTransformsToMesh(glyph, {p});
+  bakeTextureCoordinates(glyph, planFor(glyph, translated.get()));
   CHECK(glyph.texcoords[0].x == 0.25f);
   CHECK(glyph.texcoords[0].y == 0.5f);
   CHECK(glyph.texcoordSets.empty());
@@ -166,16 +182,17 @@ TEST_CASE("texture extract: apply transform to mesh") {
   // Identity transforms preserve UV values.
   MeshData m2;
   m2.texcoords = {{0.3f, 0.7f}};
-  applyTextureTransformsToMesh(m2, {TextureTransform2DParams{}});
+  const auto identity = appearanceWith(createX3DNode("TextureTransform"));
+  bakeTextureCoordinates(m2, planFor(m2, identity.get()));
   CHECK((feq(m2.texcoords[0].x, 0.3f) && feq(m2.texcoords[0].y, 0.7f)));
 
   // Scale (2,2) about default center 0: doubles each coordinate.
   MeshData m3;
   m3.texcoords = {{0.25f, 0.5f}};
-  TextureTransform2DParams sp;
-  sp.scaleS = 2.0f;
-  sp.scaleT = 2.0f;
-  applyTextureTransformsToMesh(m3, {sp});
+  auto scale = createX3DNode("TextureTransform");
+  setF(scale, "scale", std::any(SFVec2f{2.0f, 2.0f}));
+  const auto scaled = appearanceWith(scale);
+  bakeTextureCoordinates(m3, planFor(m3, scaled.get()));
   CHECK((feq(m3.texcoords[0].x, 0.5f) && feq(m3.texcoords[0].y, 1.0f)));
 }
 
@@ -231,13 +248,15 @@ TEST_CASE("texture extract: texture transform order") {
   }
 }
 
-// 3. textureTransformParamsListOf reads Appearance.textureTransform
-TEST_CASE("texture extract: texture transform params list of") {
+// 3. planTextureCoordinateBake reads Appearance.textureTransform
+TEST_CASE("texture extract: authored texture transforms") {
   // No appearance / no textureTransform => no authored transforms.
-  CHECK((textureTransformParamsListOf(nullptr).empty()));
+  MeshData one;
+  one.texcoords = {{0.0f, 0.0f}};
+  CHECK((planFor(one, nullptr).empty()));
   {
     auto app = createX3DNode("Appearance");
-    CHECK((textureTransformParamsListOf(app.get()).empty()));
+    CHECK((planFor(one, app.get()).empty()));
   }
   // Authored TextureTransform => fields surfaced.
   {
@@ -246,12 +265,11 @@ TEST_CASE("texture extract: texture transform params list of") {
     setF(tt, "rotation", std::any(1.0f));
     setF(tt, "scale", std::any(SFVec2f{2.0f, 3.0f}));
     setF(tt, "translation", std::any(SFVec2f{0.1f, 0.2f}));
-    auto app = createX3DNode("Appearance");
-    setF(app, "textureTransform", std::any(std::shared_ptr<X3DNode>(tt)));
+    const auto app = appearanceWith(tt);
 
-    auto params = textureTransformParamsListOf(app.get());
-    REQUIRE(params.size() == 1);
-    const auto &p = params.front();
+    const auto plan = planFor(one, app.get());
+    REQUIRE(plan.size() == 1);
+    const auto &p = plan.front().transform;
     CHECK((!isIdentityTextureTransform(p)));
     CHECK((feq(p.centerS, 0.5f) && feq(p.centerT, 0.5f)));
     CHECK((feq(p.rotation, 1.0f)));
@@ -266,19 +284,17 @@ TEST_CASE("texture extract: texture transform params list of") {
     setF(tt2, "scale", std::any(SFVec2f{2.0f, 4.0f}));
     auto mtt = createX3DNode("MultiTextureTransform");
     setF(mtt, "textureTransform", std::any(MFNode{tt, tt2}));
-    auto app = createX3DNode("Appearance");
-    setF(app, "textureTransform", std::any(std::shared_ptr<X3DNode>(mtt)));
-
-    auto params = textureTransformParamsListOf(app.get());
-    CHECK((params.size() == 2));
-    CHECK((feq(params[0].translationS, 0.25f) &&
-           feq(params[0].translationT, 0.5f)));
-    CHECK((feq(params[1].scaleS, 2.0f) && feq(params[1].scaleT, 4.0f)));
+    const auto app = appearanceWith(mtt);
 
     MeshData mesh;
     mesh.texcoordSets = {{{0.0f, 0.0f}}, {{0.5f, 0.25f}}};
     mesh.texcoords = mesh.texcoordSets[0];
-    applyTextureTransformsToMesh(mesh, params);
+    const auto plan = planFor(mesh, app.get());
+    REQUIRE(plan.size() == 2);
+    CHECK((feq(plan[0].transform.translationS, 0.25f) &&
+           feq(plan[0].transform.translationT, 0.5f)));
+    CHECK((feq(plan[1].transform.scaleS, 2.0f) && feq(plan[1].transform.scaleT, 4.0f)));
+    bakeTextureCoordinates(mesh, plan);
     CHECK((feq(mesh.texcoordSets[0][0].x, 0.25f) &&
            feq(mesh.texcoordSets[0][0].y, 0.5f)));
     CHECK((feq(mesh.texcoordSets[1][0].x, 1.0f) &&
@@ -288,14 +304,19 @@ TEST_CASE("texture extract: texture transform params list of") {
   }
   // §18.4.5: stages sharing the last authored UV set still bake separately.
   {
-    TextureTransform2DParams first, second, third;
-    first.translationS = 0.5f;
-    second.translationT = 0.25f;
-    third.scaleS = 2.0f;
+    auto first = createX3DNode("TextureTransform");
+    setF(first, "translation", std::any(SFVec2f{0.5f, 0.0f}));
+    auto second = createX3DNode("TextureTransform");
+    setF(second, "translation", std::any(SFVec2f{0.0f, 0.25f}));
+    auto third = createX3DNode("TextureTransform");
+    setF(third, "scale", std::any(SFVec2f{2.0f, 1.0f}));
+    auto mtt = createX3DNode("MultiTextureTransform");
+    setF(mtt, "textureTransform", std::any(MFNode{first, second, third}));
+    const auto app = appearanceWith(mtt);
 
     MeshData mesh;
     mesh.texcoords = {{0.25f, 0.5f}};
-    applyTextureTransformsToMesh(mesh, {first, second, third});
+    bakeTextureCoordinates(mesh, planFor(mesh, app.get()));
     REQUIRE(mesh.texcoordSets.size() == 3);
     CHECK((feq(mesh.texcoordSets[0][0].x, 0.75f) &&
            feq(mesh.texcoordSets[0][0].y, 0.5f)));
@@ -315,14 +336,13 @@ TEST_CASE("texture extract: texture transform params list of") {
     matrix.matrix[1][3] = 0.5f;
     auto tm = createX3DNode("TextureTransformMatrix3D");
     setF(tm, "matrix", std::any(matrix));
-    auto app = createX3DNode("Appearance");
-    setF(app, "textureTransform", std::any(std::shared_ptr<X3DNode>(tm)));
+    const auto app = appearanceWith(tm);
 
-    auto params = textureTransformParamsListOf(app.get());
-    REQUIRE(params.size() == 1);
     MeshData mesh;
     mesh.texcoords = {{0.5f, 0.25f}};
-    applyTextureTransformsToMesh(mesh, params);
+    const auto plan = planFor(mesh, app.get());
+    REQUIRE(plan.size() == 1);
+    bakeTextureCoordinates(mesh, plan);
     CHECK((feq(mesh.texcoords[0].x, 1.25f)));
     CHECK((feq(mesh.texcoords[0].y, 1.25f)));
   }

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <any>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <typeinfo>
 #include <unordered_map>
@@ -56,10 +57,35 @@ SFVec3f unit(SFVec3f a, SFVec3f fallback) {
   float length = std::sqrt(a.x*a.x+a.y*a.y+a.z*a.z);
   return length > 0 && std::isfinite(length) ? vec3::scale(a,1/length) : fallback;
 }
-SFVec3f normalByInverse(const Mat4 &m, SFVec3f n) {
-  return {m.m[0]*n.x+m.m[1]*n.y+m.m[2]*n.z,
-          m.m[4]*n.x+m.m[5]*n.y+m.m[6]*n.z,
-          m.m[8]*n.x+m.m[9]*n.y+m.m[10]*n.z};
+
+// The blend adds three-component columns. The compiler's vector type keeps
+// them in one register where the target has them. Compilers do not find this
+// themselves in the loops below, and an array of four floats runs slower than
+// scalars. Both forms do the same arithmetic in the same order: the GPU
+// skinners match it bit for bit (ADR-0055).
+#if defined(__GNUC__) && (defined(__SSE__) || defined(__ARM_NEON) || defined(__wasm_simd128__))
+using Column = float __attribute__((vector_size(16)));
+inline Column column(const float *p) {
+  Column c;
+  std::memcpy(&c, p, sizeof c);
+  return c;
+}
+inline SFVec3f vec(const Column &c) { return {c[0], c[1], c[2]}; }
+#else
+using Column = SFVec3f;
+inline Column column(const float *p) { return {p[0], p[1], p[2]}; }
+inline Column operator+(const Column &a, const Column &b) { return vec3::add(a, b); }
+inline Column operator*(const Column &a, float s) { return vec3::scale(a, s); }
+inline SFVec3f vec(const Column &c) { return c; }
+#endif
+
+// As Mat4::transformPoint and Mat4::transformDirection.
+inline Column directionColumn(const Mat4 &m, const SFVec3f &d) {
+  const float *c = m.m.data();
+  return column(c) * d.x + column(c + 4) * d.y + column(c + 8) * d.z;
+}
+inline Column pointColumn(const Mat4 &m, const SFVec3f &p) {
+  return directionColumn(m, p) + column(m.m.data() + 12);
 }
 
 } // namespace
@@ -71,12 +97,10 @@ bool usesSkinNormal(const X3DNode &humanoid, const X3DNode &geometry) {
   return !skinNormal || skinNormal == node(geometry, "normal");
 }
 
-// Skin one bind-pose normal with the influences of source coordinate
-// `coordinate`: normalize(sum w * (D_j^-T)3x3 * n). Used for a mesh corner,
-// whose normal follows the corner's coordinate whatever its normal index.
-SFVec3f deformNormalWithCoordinate(const SkinBinding &b,
-                                   const std::vector<Mat4> &inversePalette,
-                                   std::uint32_t coordinate, SFVec3f bind) {
+// Skin one bind-pose direction with the influences of source coordinate
+// `coordinate`: normalize(sum w * (M_j)3x3 * d).
+SFVec3f deformDirectionWithCoordinate(const SkinBinding &b, const std::vector<Mat4> &matrices,
+                                      std::uint32_t coordinate, SFVec3f bind) {
   const std::size_t source = coordinate;
   if (source + 1 >= b.influenceOffset.size()) return bind;
   const auto first = b.influenceOffset[source];
@@ -84,43 +108,13 @@ SFVec3f deformNormalWithCoordinate(const SkinBinding &b,
   if (first >= last || last > b.influences.size()) return bind;
   const Influence *influence = b.influences.data() + first;
   const Influence *end = b.influences.data() + last;
-  const Mat4 *matrices = inversePalette.data();
-  const std::size_t matrixCount = inversePalette.size();
-  SFVec3f sum{0,0,0};
-  for (; influence != end; ++influence) {
-    if (influence->joint < matrixCount)
-      sum = vec3::add(sum, vec3::scale(normalByInverse(matrices[influence->joint], bind),
-                                      influence->weight));
-  }
-  return unit(sum, bind);
-}
-
-// Skin one bind-pose tangent direction (X3D 4.1 Tangent xyz) with the
-// influences of source coordinate `coordinate`: normalize(sum w * (D_j)3x3 * t).
-// Tangents lie in the surface, so they take the palette itself, not its
-// inverse transpose.
-SFVec3f deformTangentWithCoordinate(const SkinBinding &b,
-                                    const std::vector<Mat4> &palette,
-                                    std::uint32_t coordinate, SFVec3f bind) {
-  const std::size_t source = coordinate;
-  if (source + 1 >= b.influenceOffset.size()) return bind;
-  const auto first = b.influenceOffset[source];
-  const auto last = b.influenceOffset[source + 1];
-  if (first == last) return bind;
-  SFVec3f sum{0,0,0};
-  for (auto k = first; k < last; ++k) {
-    const auto &in = b.influences[k];
-    if (in.joint < palette.size())
-      sum = vec3::add(sum, vec3::scale(palette[in.joint].transformDirection(bind), in.weight));
-  }
-  return unit(sum, bind);
-}
-
-SFVec3f deformCornerNormal(const SkinBinding &b,
-                          const std::vector<Mat4> &inversePalette,
-                          std::uint32_t coordinate, std::uint32_t normal) {
-  if (normal >= b.bindNormals.size()) return {};
-  return deformNormalWithCoordinate(b, inversePalette, coordinate, b.bindNormals[normal]);
+  const Mat4 *joints = matrices.data();
+  const std::size_t jointCount = matrices.size();
+  Column sum{};
+  for (; influence != end; ++influence)
+    if (influence->joint < jointCount)
+      sum = sum + directionColumn(joints[influence->joint], bind) * influence->weight;
+  return unit(vec(sum), bind);
 }
 
 } // namespace detail
@@ -285,7 +279,7 @@ SkinPose evaluatePose(const SkinBinding &b,
         ? parent*TransformSystem::localMatrix(n.get(), projection) : parent;
     for (const auto &c : fieldNodes(*n,"children")) self(self,c,m);
   };
-  if (b.humanoid) for (const auto &n : fieldNodes(*b.humanoid,"skeleton"))
+  if (auto *h=dynamic_cast<const HAnimHumanoid *>(b.humanoid)) for (const auto &n : h->getSkeleton())
     walk(walk,n,Mat4::identity()); // Humanoid's own TRS is excluded.
   pose.jointMatrix.reserve(b.joints.size());
   pose.palette.reserve(b.joints.size());
@@ -305,13 +299,21 @@ SkinPose evaluatePose(const SkinBinding &b,
 
 namespace detail {
 
+Mat4 inverseTranspose(const Mat4 &m) {
+  const Mat4 inverse = m.inverse();
+  Mat4 out;
+  for (int col = 0; col < 4; ++col)
+    for (int row = 0; row < 4; ++row) out.m[col*4+row] = inverse.m[row*4+col];
+  return out;
+}
+
 void deformSources(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f> &positions,
                    std::vector<SFVec3f> *normals) {
   // Humanoid displacers reshape the bind mesh before skinning.
   positions=b.bindPositions;
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
     const auto &item=b.displacers[d];
-    if (item.joint!=JointDisplacer::kHumanoid) continue;
+    if (item.joint!=JointDisplacer::kHumanoid || pose.displacerWeight[d]==0) continue;
     for (size_t k=0;k<item.index.size();++k)
       if (item.index[k]<positions.size())
         positions[item.index[k]]=vec3::add(positions[item.index[k]],
@@ -320,7 +322,7 @@ void deformSources(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
   std::vector<Mat4> inverse;
   if (normals) {
     inverse.reserve(pose.palette.size());
-    for (const auto &m : pose.palette) inverse.push_back(m.inverse());
+    for (const auto &m : pose.palette) inverse.push_back(inverseTranspose(m));
   }
   const auto *palette = pose.palette.data();
   const auto *normalPalette = inverse.data();
@@ -331,21 +333,20 @@ void deformSources(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
     const SFVec3f source = positions[i];
     const bool hasNormal = normals && i < normals->size();
     const SFVec3f bindNormal = hasNormal ? (*normals)[i] : SFVec3f{};
-    SFVec3f p{}, n{};
+    Column p{}, n{};
     const auto *end = b.influences.data() + last;
     for (auto *in = b.influences.data() + first; in != end; ++in) {
       if (in->joint >= jointCount) continue;
-      p = vec3::add(p, vec3::scale(palette[in->joint].transformPoint(source), in->weight));
-      if (hasNormal)
-        n = vec3::add(n, vec3::scale(normalByInverse(normalPalette[in->joint], bindNormal),
-                                     in->weight));
+      p = p + pointColumn(palette[in->joint], source) * in->weight;
+      if (hasNormal) n = n + directionColumn(normalPalette[in->joint], bindNormal) * in->weight;
     }
-    positions[i] = p;
-    if (hasNormal) (*normals)[i] = unit(n, bindNormal);
+    positions[i] = vec(p);
+    if (hasNormal) (*normals)[i] = unit(vec(n), bindNormal);
   }
   // 19774-1 §6.6: Joint offsets follow skinning and use joint-local directions.
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
     const auto &item=b.displacers[d];
+    if (pose.displacerWeight[d]==0) continue;
     if (item.joint>=pose.jointMatrix.size()) continue; // incl. kHumanoid, applied above
     for (size_t k=0;k<item.index.size();++k)
       if (item.index[k]<positions.size())

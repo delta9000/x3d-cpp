@@ -1,8 +1,8 @@
 ---
 title: "ADR-0094: External control through the X3DRC wire protocol"
-summary: Programs that drive a running scene from another process use X3DRC, a JSON-RPC 2.0 protocol served by adapters/x3drc; the sai/ SDK stays in-process and is retired only when a consumer needs it gone.
+summary: Another process controls a running scene over X3DRC, a JSON-RPC protocol served by adapters/x3drc.
 tags: [adr, x3drc, sai, protocol]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - 0076-fold-sai-into-x3d-cpp.md
   - 0074-sai-adopt-session.md
@@ -11,11 +11,10 @@ related:
 
 # ADR-0094: External control through the X3DRC wire protocol
 
-- Status: Accepted
-- Date: 2026-12-03
-- Amended by: [ADR-0098](0098-retire-sai-sdk.md) (`sai/` retired)
-- Amends: [ADR-0076](0076-fold-sai-into-x3d-cpp.md) (the `sai/` SDK is no longer the path for
-  out-of-process control)
+## Status
+
+Accepted (2026-12-03). Amended by [ADR-0098](0098-retire-sai-sdk.md), which removed
+the SAI SDK. Amends [ADR-0076](0076-fold-sai-into-x3d-cpp.md).
 
 ## Context
 
@@ -63,8 +62,6 @@ identities that never name a different node after a delete, and value-carrying o
 - inputOnly writes and observation, PROTO interfaces, structural edits, live ROUTE edits,
   world loads and reconnect are later versions. Each waits on a runtime primitive or a
   design decision, not on effort.
-- `sai/` stays in the tree and in `ci`, unchanged. Passing X3DRC's acceptance suite is not by
-  itself a reason to retire it; a later ADR decides when a consumer needs X3DRC in its place.
 
 ## Consequences
 
@@ -74,5 +71,9 @@ identities that never name a different node after a delete, and value-carrying o
   second at 60 Hz). Clients coalesce writes into one submission.
 - The server adds a network surface. It binds to loopback by default and requires a token on
   every TCP connection.
-- The retained ingress now rejects batches it used to apply partly. The native SAI provider
-  already preflights its batches, so its behaviour is unchanged.
+- The retained ingress rejects a whole batch that it used to apply in part.
+
+## Related
+
+- [ADR-0074: Adopt a native session into the SAI provider](0074-sai-adopt-session.md)
+- [Execution context](../../reference/subsystems/execution-context.md)

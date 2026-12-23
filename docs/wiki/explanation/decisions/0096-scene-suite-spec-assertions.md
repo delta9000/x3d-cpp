@@ -1,8 +1,8 @@
 ---
 title: "ADR-0096: Scene suite assertions come from the specification, recordings only detect change"
-summary: End-to-end scenes carry assertions written from clause text before the scene is run, a recorded baseline that claims nothing about correctness, and an event log from a cascade delivery tap.
+summary: "End-to-end scenes carry assertions written from the standard's text before the scene is first run."
 tags: [adr, testing, conformance, scene-suite, event-cascade]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - ../../reference/scene-suite.md
   - ../../how-to/add-a-scene-to-the-suite.md
@@ -59,3 +59,9 @@ hand-kept list that differs from `attachStandardRuntime`.
 - A system that writes a field with `writeField` appears in the field trace
   and not in the event log.
 - `x3d sim` and its goldens are unchanged.
+
+## Related
+
+- [Scene suite](../../reference/scene-suite.md)
+- [Add a scene to the suite](../../how-to/add-a-scene-to-the-suite.md)
+- [Event cascade](../../reference/subsystems/event-cascade.md)
