@@ -242,14 +242,14 @@ services:
     clause: ISO/IEC 19775-2:2015, 6.4.11 getProtoDeclaration
     public_symbol: x3d::runtime::Scene::protoDeclarations
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-OWN-2, INV-CXX-2, INV-PORT-1]
   - <<: *query
     id: SVC-EXTERNPROTO-DECLARATIONS
     clause: ISO/IEC 19775-2:2015, 6.4.13 getExternProtoDeclaration
     public_symbol: x3d::runtime::Scene::externProtoDeclarations
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-OWN-2, INV-CXX-2, INV-EVT-5]
 
   # Root graph and routes.

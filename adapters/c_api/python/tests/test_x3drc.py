@@ -15,6 +15,7 @@ ADAPTERS = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ADAPTERS / "c_api/python"))
 sys.path.insert(0, str(ADAPTERS / "x3drc/python"))
 from x3d_c import Library
+from x3d_c.abi import x3d_tick_timings
 from x3drc.client import Client, RpcError
 
 WORLD = """<X3D profile="Full" version="4.0"><Scene>
@@ -73,9 +74,9 @@ class RemoteTests(unittest.TestCase):
                         elapsed = time.monotonic() - start
                         self.assertLess(elapsed, 20)
                         a.tick(elapsed)
-                        timings = (C.c_double * 4)()
+                        timings = x3d_tick_timings()
                         self.assertEqual(native.x3d_session_tick_timed(b.handle, elapsed, timings, C.sizeof(timings)), 0)
-                        measured += sum(timings)
+                        measured += sum(getattr(timings, name) for name, _ in timings._fields_)
                         time.sleep(0.003)
                     clients.result()
                 self.assertGreater(measured, 0)
