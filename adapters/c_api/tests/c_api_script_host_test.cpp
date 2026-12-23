@@ -162,3 +162,79 @@ TEST_CASE("C API script host: an overrunning call is killed and the session goes
   CHECK(hosts.killed == 2);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
+
+TEST_CASE("C API script host: a host needs every callback") {
+  const char xml[] = "<X3D><Scene/></X3D>";
+  int32_t (*const open)(void *, uint64_t *) = openHost;
+  for (int missing = 0; missing < 4; ++missing) {
+    CAPTURE(missing);
+    NodeHosts hosts;
+    x3d_script_host host{sizeof(x3d_script_host), open, writeHost, readHost, closeHost, &hosts, 0};
+    if (missing == 0) host.open = nullptr;
+    if (missing == 1) host.write = nullptr;
+    if (missing == 2) host.read = nullptr;
+    if (missing == 3) host.close = nullptr;
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.scripts = 1;
+    options.script_host = &host;
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+    x3d_session *session = nullptr;
+    CHECK(x3d_session_create(&doc, &options, &session) == X3D_ERR_ARGUMENT);
+    CHECK(session == nullptr);
+    x3d_doc_free(doc);
+  }
+}
+
+TEST_CASE("C API script host: a host that fails to start or breaks its stream leaves the scene running") {
+  struct Bad {
+    x3d_script_io answer;
+    bool starts;
+    int closed = 0;
+  };
+  for (Bad bad : {Bad{X3D_SCRIPT_IO_OK, false}, Bad{X3D_SCRIPT_IO_BROKEN, true},
+                  Bad{X3D_SCRIPT_IO_CLOSED, true}, Bad{X3D_SCRIPT_IO_TIMEOUT, true},
+                  Bad{99, true}}) {
+    CAPTURE(bad.answer);
+    CAPTURE(bad.starts);
+    x3d_script_host host{};
+    host.struct_size = sizeof host;
+    host.open = [](void *user, uint64_t *link) -> int32_t {
+      *link = 7;
+      return static_cast<Bad *>(user)->starts ? 0 : 1;
+    };
+    host.write = [](void *user, uint64_t, const uint8_t *, size_t, double) {
+      return static_cast<Bad *>(user)->answer;
+    };
+    host.read = [](void *user, uint64_t, uint8_t *, size_t, size_t *size, double) {
+      *size = 0;
+      return static_cast<Bad *>(user)->answer;
+    };
+    host.close = [](void *user, uint64_t link, uint8_t) {
+      CHECK(link == 7);
+      ++static_cast<Bad *>(user)->closed;
+    };
+    host.user = &bad;
+    host.call_budget_ms = 20;
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.scripts = 1;
+    options.script_host = &host;
+    const char xml[] = "<X3D profile='Full' version='4.0'><Scene><Transform DEF='T'/><Script>"
+                       "<![CDATA[ecmascript: function initialize() {} ]]></Script></Scene></X3D>";
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+    for (int i = 0; i < 6; ++i) CHECK(x3d_session_tick(session, i) == X3D_OK);
+    x3d_buffer log{};
+    REQUIRE(x3d_session_script_log(session, &log) == X3D_OK);
+    // The Script's author learns why it does not run.
+    CHECK(std::string(reinterpret_cast<const char *>(log.data), log.size).find("Script error: script host: ") !=
+          std::string::npos);
+    x3d_buffer_free(&log);
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+    CHECK((bad.closed > 0) == bad.starts);
+  }
+}

@@ -113,4 +113,96 @@ TEST_CASE("C feed: volume defaults and selected 2D fallback coordinates") {
   x3d_material_free(material);
 }
 
+TEST_CASE("C feed: every volume style kind, projection type and blend weight") {
+  const auto styles = [](const std::string &xml) {
+    Session s("<X3D profile='Full' version='4.0'><Scene><VolumeData>"
+              "<PixelTexture3D containerField='voxels' image='1 1 1 2 0 255'/>" + xml +
+              "</VolumeData></Scene></X3D>");
+    const uint32_t id = s.first(X3D_ITEM_VOLUME);
+    REQUIRE(id != Session::kNone);
+    x3d_volume *volume = nullptr;
+    REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
+    x3d_volume_data v{};
+    REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
+    CHECK(v.kind == X3D_VOLUME_DATA);
+    std::vector<x3d_volume_style_data> out(v.total_style_count);
+    for (size_t i = 0; i < out.size(); ++i)
+      REQUIRE(x3d_volume_style_at(volume, i, &out[i], sizeof out[i]) == X3D_OK);
+    x3d_volume_free(volume);
+    return out;
+  };
+  const std::pair<const char *, x3d_volume_style_kind> kinds[] = {
+      {"OpacityMap", X3D_VOLUME_STYLE_OPACITY_MAP},
+      {"BoundaryEnhancement", X3D_VOLUME_STYLE_BOUNDARY_ENHANCEMENT},
+      {"Cartoon", X3D_VOLUME_STYLE_CARTOON},
+      {"Composed", X3D_VOLUME_STYLE_COMPOSED},
+      {"EdgeEnhancement", X3D_VOLUME_STYLE_EDGE_ENHANCEMENT},
+      {"Projection", X3D_VOLUME_STYLE_PROJECTION},
+      {"SilhouetteEnhancement", X3D_VOLUME_STYLE_SILHOUETTE_ENHANCEMENT},
+      {"Shaded", X3D_VOLUME_STYLE_SHADED},
+      {"ToneMapped", X3D_VOLUME_STYLE_TONE_MAPPED},
+      {"Blended", X3D_VOLUME_STYLE_BLENDED}};
+  for (const auto &entry : kinds) {
+    const auto name = entry.first;
+    const auto kind = entry.second;
+    CAPTURE(name);
+    const auto got = styles(std::string("<") + name + "VolumeStyle containerField='renderStyle'/>");
+    REQUIRE(got.size() == 1);
+    CHECK(got[0].kind == kind);
+    CHECK(got[0].enabled == 1);
+  }
+  const std::pair<const char *, uint32_t> projections[] = {
+      {"MIN", X3D_PROJECTION_MIN}, {"MAX", X3D_PROJECTION_MAX}, {"AVERAGE", X3D_PROJECTION_AVERAGE}};
+  for (const auto &entry : projections) {
+    const auto type = entry.first;
+    const auto value = entry.second;
+    CAPTURE(type);
+    const auto got = styles(std::string("<ProjectionVolumeStyle containerField='renderStyle' type='") + type + "'/>");
+    REQUIRE(got.size() == 1);
+    CHECK(got[0].projection_type == value);
+  }
+  const std::pair<const char *, x3d_volume_weight> weights[] = {
+      {"CONSTANT", X3D_WEIGHT_CONSTANT}, {"ALPHA1", X3D_WEIGHT_ALPHA1}, {"ALPHA2", X3D_WEIGHT_ALPHA2},
+      {"ONE_MINUS_ALPHA1", X3D_WEIGHT_ONE_MINUS_ALPHA1}, {"ONE_MINUS_ALPHA2", X3D_WEIGHT_ONE_MINUS_ALPHA2},
+      {"TABLE", X3D_WEIGHT_TABLE}};
+  for (const auto &entry : weights) {
+    const auto name = entry.first;
+    const auto value = entry.second;
+    CAPTURE(name);
+    const auto got = styles(std::string("<BlendedVolumeStyle containerField='renderStyle' weightConstant1='0.25' "
+                                        "weightFunction1='") + name + "' weightFunction2='" + name + "'/>");
+    REQUIRE(got.size() == 1);
+    CHECK(got[0].weight_function1 == value);
+    CHECK(got[0].weight_function2 == value);
+    CHECK(got[0].weight_constant1 == 0.25f);
+  }
+}
+
+TEST_CASE("C feed: an iso-surface volume carries its surface values and gradients") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <IsoSurfaceVolumeData surfaceValues='0.25 0.5' contourStepSize='0.1' surfaceTolerance='0.2'>
+      <PixelTexture3D containerField='voxels' image='1 1 1 2 0 255'/>
+      <PixelTexture3D containerField='gradients' image='3 1 1 2 0xff0000 0x00ff00'/>
+    </IsoSurfaceVolumeData></Scene></X3D>)");
+  const uint32_t id = s.first(X3D_ITEM_VOLUME);
+  REQUIRE(id != Session::kNone);
+  x3d_volume *volume = nullptr;
+  REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
+  x3d_volume_data v{};
+  REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
+  CHECK(v.kind == X3D_VOLUME_ISO_SURFACE);
+  REQUIRE(v.surface_value_count == 2);
+  CHECK(v.surface_values[1] == 0.5f);
+  CHECK(v.contour_step_size == 0.1f);
+  CHECK(v.surface_tolerance == 0.2f);
+  CHECK(v.segment_enabled == nullptr);
+  REQUIRE(v.gradients >= 0);
+  CHECK(v.gradients != v.voxels);
+  x3d_texture_data t{};
+  REQUIRE(x3d_volume_texture_at(volume, static_cast<size_t>(v.gradients), &t, sizeof t) == X3D_OK);
+  CHECK(t.components == 3);
+  CHECK(x3d_volume_texture_at(volume, v.texture_count, &t, sizeof t) == X3D_ERR_NOT_FOUND);
+  x3d_volume_free(volume);
+}
+
 TEST_SUITE_END();

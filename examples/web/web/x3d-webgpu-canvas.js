@@ -103,22 +103,22 @@ export class WebGPUCanvas {
     if (now - this._fpsAt >= 1000) { this.fps = Math.round(this.frames * 1000 / (now - this._fpsAt)); this.frames = 0; this._fpsAt = now; }
     this.onFrame?.(this);
   }
-  // The pick ray through a canvas point (x, y in [0, 1] from the top left), from the bound camera.
-  _ray(x, y) {
-    const c = this.browser.camera(), { rot, eye } = invRigid(c.view);
-    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+  // The pick ray through a point (x, y in [0, 1] from the top left) of a viewport, from camera `c`,
+  // and the distance along it to the far plane.
+  _ray(c, x, y, aspect) {
+    const { rot, eye } = invRigid(c.view), far = c.far_limited ? c.far_plane : Infinity;
     const nx = x * 2 - 1, ny = 1 - y * 2;
     if (c.ortho) {
       let [l, b, r, t] = c.ortho_extent;
       const cx = (l + r) / 2, cy = (b + t) / 2; let hw = (r - l) / 2, hh = (t - b) / 2;
       if (aspect > hw / hh) hw = hh * aspect; else hh = hw / aspect;
       const o = rotate(rot, [cx + nx * hw, cy + ny * hh, 0]);
-      return { origin: [eye[0] + o[0], eye[1] + o[1], eye[2] + o[2]], direction: rotate(rot, [0, 0, -1]) };
+      return { origin: [eye[0] + o[0], eye[1] + o[1], eye[2] + o[2]], direction: rotate(rot, [0, 0, -1]), far };
     }
     const tan = Math.tan((c.field_of_view > 0 ? c.field_of_view : Math.PI / 4) / 2);   // fieldOfView spans the smaller side
     const tx = aspect >= 1 ? tan * aspect : tan, ty = aspect >= 1 ? tan : tan / aspect;
     const d = rotate(rot, [nx * tx, ny * ty, -1]), n = Math.hypot(...d);
-    return { origin: eye, direction: d.map(v => v / n) };
+    return { origin: eye, direction: d.map(v => v / n), far: far * n };
   }
   _bindInput() {
     const cv = this.canvas, br = this.browser;
@@ -126,8 +126,24 @@ export class WebGPUCanvas {
     this._pointers = new Map(); this._mods = 0; this._wheel = 0;
     const norm = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
     const send = (x, y, button, present = true) => {
-      const { origin, direction } = this._ray(x, y);
-      br.setPointer({ x, y: 1 - y, origin, direction, button, present, modifiers: this._mods });
+      const aspect = cv.clientWidth / Math.max(1, cv.clientHeight), layers = this.view?.layers || [];
+      const whole = l => l.viewport.join() === '0,1,0,1';
+      let own = null;   // where the pointer is in the navigation layer's viewport
+      if (layers.length > 1 || layers.some(l => !whole(l))) {
+        // Each layer has its own camera and viewport, so one pointer is a different ray in each.
+        const rays = [];
+        for (const l of layers) {
+          const [left, right, bottom, top] = l.viewport, w = right - left, h = top - bottom;
+          if (!(w > 0 && h > 0)) continue;
+          const u = (x - left) / w, v = (y - (1 - top)) / h, r = this._ray(l.camera, u, v, aspect * w / h);
+          const inside = u >= 0 && u < 1 && v >= 0 && v < 1;
+          rays.push({ layer: l.ordinal, origin: r.origin, direction: r.direction, distance: inside && l.pickable ? r.far : 0 });
+          if (l.active) own = { x: u, y: 1 - v, origin: r.origin, direction: r.direction };
+        }
+        br.setLayerRays(rays);
+      }
+      own ??= { x, y: 1 - y, ...this._ray(br.camera(), x, y, aspect) };
+      br.setPointer({ x: own.x, y: own.y, origin: own.origin, direction: own.direction, button, present, modifiers: this._mods });
     };
     const modsOf = ev => (ev.shiftKey ? MODIFIERS.SHIFT : 0) | (ev.ctrlKey || ev.metaKey ? MODIFIERS.CTRL : 0) | (ev.altKey ? MODIFIERS.ALT : 0);
     const gesture = () => {
@@ -159,13 +175,16 @@ export class WebGPUCanvas {
       }
       if (this._pointers.size < 2) send(x, y, !!p && p.button === 0);
       if (!p) { const t = br.pointerTarget(); cv.style.cursor = t.sensor || t.anchor ? 'pointer' : ''; cv.title = t.anchor ? t.description : ''; }
+      else if (ev.pointerType === 'mouse' && cv.style.cursor !== 'pointer') cv.style.cursor = 'grabbing';
     });
     const up = ev => {
       if (!this._pointers.has(ev.pointerId)) return;
       const p = this._pointers.get(ev.pointerId); this._pointers.delete(ev.pointerId);
       const [x, y] = norm(ev);
       if (this._pointers.size === 1) { const [q] = this._pointers.values(); this._g = null; send(q.x, q.y, false); return; }
-      if (this._pointers.size === 0 && p.button === 0) send(x, y, false);
+      if (cv.style.cursor === 'grabbing') cv.style.cursor = '';
+      // A cancelled touch leaves the view, so the release is not a click on what it was over.
+      if (this._pointers.size === 0 && p.button === 0 && br.session) send(x, y, false, ev.type !== 'pointercancel');
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointerleave', ev => { if (!this._pointers.size && br.session) { const [x, y] = norm(ev); send(x, y, false, false); } });
@@ -176,24 +195,38 @@ export class WebGPUCanvas {
       this._wheel -= px * (ev.ctrlKey ? 0.01 : 0.0015);
     }, { passive: false });
     cv.addEventListener('dblclick', () => br.session && br.viewAll());
-    const key = (ev, down) => {
+    // Held keys by code, each with what releases it: the character a key-up reports can differ from
+    // its key-down's (Shift changed in between), and a canvas that loses focus gets no key-up at all.
+    const held = new Map();
+    const release = code => { const up = held.get(code); held.delete(code); if (br.session) up?.(); };
+    br.addEventListener('unload', () => held.clear());
+    cv.addEventListener('keydown', ev => {
       if (!br.session) return;
       this._mods = modsOf(ev);
-      if (ev.key === 'Shift') br.modifierKey(1, down); else if (ev.key === 'Control') br.modifierKey(2, down); else if (ev.key === 'Alt') br.modifierKey(3, down);
-      const nav = NAV_KEY_OF[ev.code];
-      if (nav) { br.navKey(nav, down); ev.preventDefault(); }
-      if (ACTION_KEYS[ev.key]) br.actionKey(ACTION_KEYS[ev.key], down);
-      else if (ev.key.length === 1) br.keyCharacter(ev.key, down);
-      if (!down) return;
+      const which = { Shift: 1, Control: 2, Alt: 3 }[ev.key], action = ACTION_KEYS[ev.key];
+      const nav = ev.ctrlKey || ev.metaKey || ev.altKey ? undefined : NAV_KEY_OF[ev.code];
+      const repeat = held.has(ev.code), ups = [];
+      const press = fn => { fn(true); ups.push(fn); };
+      if (which) press(down => br.modifierKey(which, down));
+      if (nav) press(down => br.navKey(nav, down));
+      if (action) press(down => br.actionKey(action, down));
+      else if (ev.key.length === 1) press(down => br.keyCharacter(ev.key, down));
+      else if (ev.key === 'Enter') br.stringKey('terminate');
+      else if (ev.key === 'Backspace') br.stringKey('delete');
+      if (!repeat) held.set(ev.code, () => ups.forEach(fn => fn(false)));
+      if (nav) ev.preventDefault();
+      // Ctrl, Alt and Command combinations belong to the page and the browser.
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (ev.key === 'PageDown' || ev.key === 'PageUp') {
         const vps = br.viewpoints(); if (!vps.length) return;
         const cur = Math.max(0, vps.findIndex(v => v.bound));
         br.bindViewpoint((cur + (ev.key === 'PageDown' ? 1 : vps.length - 1)) % vps.length); ev.preventDefault();
       } else if (ev.key === 'Home') { br.resetView(); ev.preventDefault(); }
       else if (ev.key === 'End') { br.viewAll(); ev.preventDefault(); }
-    };
-    cv.addEventListener('keydown', ev => key(ev, true));
-    cv.addEventListener('keyup', ev => key(ev, false));
-    cv.addEventListener('blur', () => { for (const k of Object.values(NAV_KEYS)) br.session && br.navKey(k, false); });
+    });
+    const releaseAll = () => { for (const code of [...held.keys()]) release(code); };
+    // macOS sends no key-up for a key let go while Command is down.
+    cv.addEventListener('keyup', ev => { this._mods = modsOf(ev); if (ev.key === 'Meta') releaseAll(); else release(ev.code); });
+    cv.addEventListener('blur', () => { this._mods = 0; releaseAll(); });
   }
 }

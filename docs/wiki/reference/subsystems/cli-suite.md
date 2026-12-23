@@ -213,8 +213,11 @@ walks through it.
 
 The page, `x3d-view.html` with `x3d-view.js`, loads the world with
 `browser.loadString`, runs Scripts in page Workers, draws with WebGPU (or shows
-why it cannot), and lists the report under the
-header. A reload of the same scene keeps the bound viewpoint and the user's
+why it cannot), and lists the report at the bottom: what validate found, files
+the world asked for that did not load, and Script output. An Anchor or
+`Browser.loadURL` to another X3D world opens it in the page with a button back
+to the scene; other links open a new page. A save that does not parse leaves
+the last version that did running. A reload of the same scene keeps the bound viewpoint and the user's
 view (`x3d_session_view_offset`).
 
 | Editor part | Behavior |

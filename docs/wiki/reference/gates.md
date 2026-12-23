@@ -26,7 +26,8 @@ schedules on `main` (nightly at 07:17 UTC, and 01:17, 13:17 and 19:17 UTC) and
 on manual dispatch. Pull requests and merges run the fast gate; the heavy jobs
 run only on the schedules and on dispatch. On pull requests, the change
 classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
-changes, `physics` for the physics backend and its scenes, `examples` for the
+changes, `cpp_tests` (the gcc `cpp` job alone) for the spec models and the
+scripts that CTest runs against the runtime, `physics` for the physics backend and its scenes, `examples` for the
 renderers under `examples/` and their pixel models, `wasm` for the C ABI
 adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`,
@@ -42,7 +43,8 @@ class, as do pushes, schedules and dispatch.
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
+| `cpp` | on `cpp` or `cpp_tests` | yes | yes |
+| `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
 | `cpp-clang` (current Clang, `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
