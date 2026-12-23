@@ -1,8 +1,8 @@
 ---
 title: "ADR-0093: Field accessors as function pointers"
-summary: FieldInfo get/set accessors hold a plain function pointer for generated fields and fall back to std::function only for stateful accessors, which shrinks every binary that links the node bindings.
+summary: Generated field accessors are plain function pointers, which makes every binary that links the nodes smaller.
 tags: [adr, reflection, generator, size, wasm]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/reflection.md
   - ../../reference/subsystems/generator.md
@@ -52,3 +52,9 @@ the field's index or name, so some accessors need state.
   `std::function`).
 - Code that took the address of, or `target()` of, the `std::function` must
   call the accessor instead. Nothing in the tree did.
+
+## Related
+
+- [Reflection layer](../../reference/subsystems/reflection.md)
+- [Generator pipeline](../../reference/subsystems/generator.md)
+- [C API](../../reference/c-api/index.md)

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0054: GeoLOD Tiles and GeoViewpoint Navigation Scale"
-summary: GeoLOD URL tiles use the runtime Inline resolver and attach/detach lifecycle; GeoViewpoint scales avatar size and visibility from elevation.
+summary: GeoLOD tiles load and unload like Inlines, and GeoViewpoint scales avatar size and visibility with elevation.
 tags: [adr, geospatial, inline, navigation]
-updated: 2026-09-27
+updated: 2026-12-23
 related:
   - 0051-runtime-inline-expansion.md
   - ../../reference/subsystems/geospatial.md
@@ -14,27 +14,37 @@ related:
 
 Accepted
 
+## Context
+
+GeoLOD (§25.3.4) names tiles by url and replaces a tile with its children as the
+viewer approaches. GeoViewpoint (§25.3.11) scales navigation with elevation. It
+gives a formula for speed and asks for "an appropriate value" for avatar size and
+visibility limit.
+
 ## Decision
 
-GeoLOD tile requests use the resolver supplied to `attachStandardRuntime`.
-The root URL is requested when `rootNode` is empty. Child URLs are requested
-inside range; the displayed set changes only after every specified child has
-loaded. The root remains displayed while requests are pending. Child subtrees
-detach and release outside range. The `children` output is the selected set,
-which the extractor walks once. There is no range hysteresis in §25.3.4.
+**GeoLOD** uses the resolver of [ADR-0051](0051-runtime-inline-expansion.md).
 
-For GeoViewpoint, §25.3.11 gives a formula only for speed (elevation / 10,
-times `speedFactor`); for `avatarSize` and `visibilityLimit` it asks for "an
-appropriate value". Both are multiplied by `max(1, elevation / 10)`: they grow
-with altitude but never shrink below the authored values, because
-`avatarSize` also sets the collision distance and the near clip, and a
-near-zero avatar close to the ground would break both. A `visibilityLimit` of 0
-means unlimited (§23.4.4) and stays unlimited; only an authored finite limit
-scales. The authored NavigationInfo values are kept as the base, so repeated
-ticks do not compound and binding another viewpoint restores them. Without a
-NavigationInfo nothing is culled by distance.
+- Child tiles are requested in range and shown once all of them have loaded. Until
+  then the root tile stays.
+- Out of range, the children are released.
+- `children` reports the tiles that are shown. There is no hysteresis, since the
+  clause has none.
+
+**GeoViewpoint** multiplies `avatarSize` and `visibilityLimit` by
+`max(1, elevation / 10)`.
+
+- They never fall below the authored values, because `avatarSize` also sets the
+  collision distance and the near plane.
+- A `visibilityLimit` of 0 stays unlimited.
+- The authored values are kept as the base, so scaling does not accumulate and
+  binding another viewpoint restores them.
+
+## Consequences
+
+- Tile refinement never leaves a hole while tiles load.
+- Without a NavigationInfo, nothing is hidden by distance.
 
 ## Related
 
-- [ADR-0051: Deferred Inline expansion uses the parse resolver and live runtime enrollment](0051-runtime-inline-expansion.md)
 - [Geospatial](../../reference/subsystems/geospatial.md)

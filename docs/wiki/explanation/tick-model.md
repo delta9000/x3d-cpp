@@ -1,11 +1,12 @@
 ---
 title: The tick model
-summary: Why the runtime is single-threaded, host-driven and pull-based, and what that means for deltas.
+summary: Why the host drives the runtime one tick at a time and pulls the changes, and what that means for threads and deltas.
 tags: [explanation, execution, embedding]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - architecture.md
   - ../reference/native-host-contract.md
+  - decisions/0125-caller-synchronized-sessions.md
 ---
 
 # The tick model
@@ -16,12 +17,13 @@ what changed afterwards. This page explains that shape; the exact rules are in
 the [native host contract](../reference/native-host-contract.md), and the
 layers are in [Architecture](architecture.md).
 
-## One thread, one direction
+## One caller at a time
 
-A loaded document has one `X3DExecutionContext` and one `SceneExtractor`, and
-one thread drives both. Each frame runs in the same order: the host pushes
-input, ticks once, then takes one delta. `RuntimeSession` packages the three
-objects, but the order is the same if you hold them yourself.
+A `RuntimeSession` holds a document, its execution context and its extractor.
+Each frame runs in the same order: the host pushes input, ticks once, then takes
+one delta. Any thread may make these calls, as long as only one does at a time
+([ADR-0125](decisions/0125-caller-synchronized-sessions.md)). A host can load a
+scene on one thread and hand it to its frame loop.
 
 Keeping it synchronous makes a tick a closed unit. Inside it the runtime
 advances the clock, updates every registered `System`, drains the ROUTE event
@@ -53,10 +55,10 @@ The first settled `delta()` returns the snapshot if it needs a baseline.
 The [delta contract](../reference/subsystems/extract.md#one-delta-per-tick-contract)
 describes how pending field writes affect a pull.
 
-## Callbacks run on your thread
+## Callbacks run on the calling thread
 
 Resource callbacks run synchronously inside the call that needed them, so slow
-IO blocks the host's thread. Where an interface supports `Pending`, the host
+IO blocks that thread. Where an interface supports `Pending`, the host
 can start asynchronous work and return before it completes. Returning
 `Pending` does not start that work: the host owns its scheduling, timeout and
 cancellation. Later ticks or extraction calls retry the request according to
@@ -66,3 +68,8 @@ This keeps resource scheduling under the same host control as time and input.
 [Seams, ports and backends](seams.md) explains that boundary;
 [Supply resources through the seams](../how-to/supply-resources.md#load-slowly-without-blocking)
 shows how to use it.
+
+## Related
+
+- [Architecture](architecture.md)
+- [Native host contract](../reference/native-host-contract.md)

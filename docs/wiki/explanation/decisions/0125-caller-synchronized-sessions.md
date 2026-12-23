@@ -2,7 +2,7 @@
 title: "ADR-0125: Sessions are caller-synchronized, not thread-bound"
 summary: "A session, tileset or document may be used from any thread as long as one thread uses it at a time; the adapter stops comparing thread identities."
 tags: [adr, c-api, sdk, threading]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - 0089-c-api-abi.md
   - 0122-api-roles.md
@@ -14,9 +14,7 @@ related:
 
 ## Status
 
-Accepted; implemented. The adapter keeps an in-call gate per session and
-tileset instead of a thread identity, and the QuickJS backend moves each
-Script runtime's stack limit when the calling thread changes.
+Accepted
 
 ## Context
 

@@ -35,7 +35,7 @@ std::vector<std::uint8_t> readBytes(const std::string& path) {
 
 // The lossless swap matrix: the intersection of stb_image and wuffs v0.3.4
 // codecs that decode to exactly-reproducible 8-bit RGBA. (PNM is stb-only in
-// wuffs v0.3.x — added in v0.4 — so it is not in this gate; see ADR-0024 §3.)
+// wuffs v0.3.x, so it is not compared; see ADR-0024.)
 const char* const kLosslessFixtures[] = {
     "rgba_gradient.png",
     "rgb_checker.bmp",

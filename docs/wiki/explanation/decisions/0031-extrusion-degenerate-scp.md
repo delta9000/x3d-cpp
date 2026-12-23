@@ -1,45 +1,46 @@
 ---
 title: "ADR-0031: SCP Frames for Collinear and Coincident Extrusion Spines"
-summary: "A wholly collinear Extrusion spine takes, at every point, the rotation of +Y onto its first segment (§13.3.5.4.3); spines with fewer than 2 distinct points render nothing."
+summary: An Extrusion whose spine is a straight line takes its cross-section frame from §13.3.5.4.3; fewer than two distinct points draw nothing.
 tags: [adr, geometry, extrusion, scp, determinism, conformance]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - ../architecture.md
   - ../../reference/subsystems/extract.md
-  - ../../../conformance/findings.yaml
 ---
 
 # ADR-0031: SCP Frames for Collinear and Coincident Extrusion Spines
 
 ## Status
 
-Accepted 2026-06-25. Revised 2026-12-08: the in-plane rule for collinear spines is the one
-§13.3.5.4.3 states, replacing the projected-model-axes rule first adopted here.
+Accepted (2026-06-25). Revised 2026-12-08: straight spines follow §13.3.5.4.3 instead
+of a projected model axis.
 
 ## Context
 
-Extrusion builds a spine-aligned cross-section plane (SCP) per spine point from its neighbours
-(§13.3.5.3). The general rule leaves no Z axis where every three consecutive points are collinear,
-which includes every 2-point spine. §13.3.5.4.5 says only that the SCPs of a 2-distinct-point spine
-are perpendicular to the spine, and that fewer than 2 distinct points render nothing.
+Extrusion places its cross-section at each spine point in a plane computed from the
+neighbouring points (§13.3.5.3). Three points on one line do not define that
+plane's axes, and every two-point spine is such a line.
 
-The first version of this ADR read §13.3.5.4.5 alone, took the in-plane axes to be free, and
-pinned them by projecting the model Z axis onto the SCP. §13.3.5.4.3 of 4.0 already settles them:
-for a wholly collinear spine every SCP is the rotation taking +Y to the first segment
-`spine[k] - spine[0]` (`k` the first point not coincident with `spine[0]`), or 180 degrees about Z
-when that segment points along -Y. The two rules agree when the spine lies in the XY plane and
-differ otherwise; the Extrusion spec model (`tests/spec_models/geometry3d_extrusion.py`, rule
-`spine-collinear`) found the difference on spines along Z.
+§13.3.5.4.3 settles it: the cross-section takes the rotation that turns +Y onto the
+first segment, or 180 degrees about Z when that segment points along -Y. This record
+first chose another rule, which gave a different result for spines outside the XY
+plane. The Extrusion spec model found the difference.
 
 ## Decision
 
-1. **Cull** when fewer than 2 distinct (coincident-collapsed) spine points remain: the mesh is empty.
-2. **Collinear spines** use the §13.3.5.4.3 rotation of +Y onto the first segment at every point.
-3. **Coincident consecutive points** are merged before the SCPs are computed, so each copy gets the
-   SCP of the merged point (§13.3.5.4.4).
+| Spine | Rule |
+|---|---|
+| Fewer than two distinct points | The mesh is empty |
+| All points on one line | The §13.3.5.4.3 rotation at every point |
+| Repeated points in a row | Treated as one point, and each copy gets its frame (§13.3.5.4.4) |
 
 ## Consequences
 
-- Every spine has one SCP per point fixed by the clause text, with no engine convention left.
-- Content authored against the projected-axes rule with a collinear spine that leaves the XY plane
-  turns its cross-section about the spine (by up to 90 degrees for a spine along Z).
+- The clause text fixes the frame for every spine.
+- Content written against the first rule can turn its cross-section about the
+  spine, by up to 90 degrees for a spine along Z.
+
+## Related
+
+- [Architecture](../architecture.md)
+- [Extraction pipeline](../../reference/subsystems/extract.md)

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0104: Collision shapes come from rendered geometry; the system decides sleep"
-summary: A RigidBody collides through every enabled collidable, built from the renderer's tessellation where no primitive fits; moving meshes collide as convex hulls; auto-disable is tracked per body by PhysicsSystem and the backend only sleeps a body on request.
+summary: A rigid body collides through all its enabled shapes, built from the drawn mesh where no primitive fits.
 tags: [adr, physics, seam, jolt]
-updated: 2026-12-06
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/physics.md
   - 0019-physics-seam.md

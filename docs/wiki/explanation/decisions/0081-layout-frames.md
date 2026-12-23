@@ -1,8 +1,8 @@
 ---
 title: "ADR-0081: Layout frames are formed in eye space against a host-set surface"
-summary: §36 Layout, LayoutGroup, LayoutLayer, ScreenGroup and ScreenFontStyle frames come from one path walker shared by extraction and picking, measured in eye space against a surface size the host sets.
+summary: Layout and screen-sized nodes are measured in eye space against a surface size the host sets, by one walker shared with picking.
 tags: [adr, layout, layering, extract, picking]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - 0035-viewport-clipboundary-glviewport.md
   - ../../reference/subsystems/layout.md
@@ -11,8 +11,9 @@ related:
 
 # ADR-0081: Layout frames are formed in eye space against a host-set surface
 
-- Status: Accepted
-- Date: 2026-12-02
+## Status
+
+Accepted (2026-12-02)
 
 ## Context
 
@@ -62,3 +63,9 @@ authored value matched, so every authored value was dropped.
 - View-dependent systems (ProximitySensor, VisibilitySensor, TransformSensor, LOD) take
   their frame through `X3DExecutionContext::frameOf`, which forms the layout frames
   above a node; scenes without screen-relative nodes keep the cached first-path frame.
+
+## Related
+
+- [ADR-0035: Viewport.clipBoundary Uses glViewport (Remap) Semantics](0035-viewport-clipboundary-glviewport.md)
+- [Layout](../../reference/subsystems/layout.md)
+- [Layering](../../reference/subsystems/layering.md)

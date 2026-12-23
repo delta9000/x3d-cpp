@@ -2,7 +2,7 @@
 title: "ADR-0123: Per-view placement visibility"
 summary: "Hosts can query conservative placement masks for up to sixteen independent clip transforms."
 tags: [adr, rendering, extract, c-api]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - 0118-multiview.md
   - 0119-reverse-z.md
@@ -77,3 +77,10 @@ inputs. A splat group is one composite draw. Both GPU hosts skip it only
 when every cloud is outside, preserving equal-distance ties. The CPU renderer uses the same plane test on local boxes with its
 own matrix multiplication order and expanded vertices. Its user clip planes
 and winding checks depend on rasterization and remain local.
+
+## Related
+
+- [ADR-0118: Multiple views of one viewer](0118-multiview.md)
+- [ADR-0119: Reverse Z for reference cameras](0119-reverse-z.md)
+- [ADR-0121: Screen-space level of detail for GaussianSplats](0121-splat-lod.md)
+- [C API](../../reference/c-api/index.md)

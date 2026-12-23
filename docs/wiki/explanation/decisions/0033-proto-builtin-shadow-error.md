@@ -1,81 +1,48 @@
 ---
 title: "ADR-0033: A PROTO May Not Shadow a Built-in Node Name (Security)"
-summary: "A ProtoDeclare/ExternProtoDeclare whose name collides with a built-in node type is rejected (quarantined with a diagnostic); the built-in retains precedence. Lenient by default, fatal in strict mode."
+summary: "A PROTO that takes a built-in node's name is ignored with a warning, so files cannot redefine built-in nodes."
 tags: [adr, prototypes, security, parsing, ext-firewall, conformance]
-updated: 2026-11-15
+updated: 2026-12-23
 related:
   - 0001-ext-firewall.md
   - ../architecture.md
-  - ../../../conformance/findings.yaml
+  - ../../reference/subsystems/proto-expand.md
 ---
 
 # ADR-0033: A PROTO May Not Shadow a Built-in Node Name (Security)
 
 ## Status
 
-Accepted — 2026-06-25 (implemented 2026-06-26 as `quarantineBuiltinShadowingProtos` in
-`runtime/parse/X3DParse.cpp`). Since 2026-09-26 a `ProtoInstance` already bound to a quarantined declaration is re-pointed to the built-in: expansion creates the factory node and applies its fieldValues by name (`instantiateBuiltin`, `proto_shadow_instance_becomes_builtin`). Conformance finding `PROTO-SHADOW`. Sibling to ADR-0001 (ext-firewall).
+Accepted (2026-06-25)
 
 ## Context
 
-§4.4.4.1 (`concepts.md:846`): "Node type names shall be unique in each X3D file. **The results are
-undefined** if a prototype is given the same name as a built-in node type or a previously defined
-prototype in the same scope." That is too weak for a name-resolution rule a security boundary depends
-on: a `PROTO Transform […]` with malicious content silently rebinds every later `Transform { }`. The
-same clause already writes a normative security rule for self-reference recursion (`:956`: "it is an
-error … X3D browsers shall not honor …"). Brutzman/Mantis 1492 propose the same "it is an error"
-treatment for built-in shadowing.
-
-x3d-cpp shadowing is possible **today**: registration has no collision check
-(`runtime/parse/ClassicVrmlReader.hpp:797`, `JsonReader.hpp:419` just `push_back`), and resolution
-checks the proto table **before** the factory (`ClassicVrmlReader.hpp:295-298`, `JsonReader.hpp:622`),
-so a same-named PROTO wins. This routes around the ADR-0001 ext-firewall, which assumes built-in node
-names are inviolable trust anchors. The detection seam already exists:
-`X3DNodeFactory::registry()` (`generated_cpp_bindings/x3d/nodes/X3DNodeFactory.hpp`).
+§4.4.4 leaves the result undefined when a prototype has the name of a built-in node
+or of an earlier prototype in the same scope. The readers looked up prototypes
+before built-in nodes, so a file could redefine `Transform` for everything after
+it. The extension firewall ([ADR-0001](0001-ext-firewall.md)) assumes built-in
+names can be trusted. X_ITE and FreeWRL give the built-in precedence; X3DOM gives
+it to the prototype.
 
 ## Decision
 
-At PROTO/EXTERNPROTO **registration**, if the declaration's name is in `X3DNodeFactory::registry()`
-(a built-in), **reject it**: do not insert the declaration; the built-in keeps the name and later
-instances resolve through the factory as if the rogue PROTO were absent. Record a structured
-`ProtoWarning{Kind::BuiltinShadow}` (never silent). Apply the same rule to a PROTO redefining a prior
-PROTO in scope (first declaration wins).
+- A PROTO or EXTERNPROTO with a built-in name is not used. The reader records
+  `ProtoWarning{Kind::BuiltinShadow}` and the scene still loads.
+- An instance already bound to such a declaration becomes the built-in node, with
+  its field values applied by name.
+- Between two prototypes with one name, the later declaration serves the instances
+  after it. Earlier instances keep the first.
+- A host with stricter needs can treat the warning as fatal.
 
-- **Default (lenient, per the codebase's lenient-read policy):** quarantine + diagnostic; the scene
-  still loads.
-- **Strict / conformance mode:** treat any `BuiltinShadow` warning as fatal (unload), for
-  security-sensitive embedders.
-
-Legitimate ext-firewall PROTOs use `urn:x3d-cpp-gen:ext:*` names that never collide with the built-in
-registry, so they pass untouched — the check only rejects masquerade-as-a-core-node.
+`quarantineBuiltinShadowingProtos` in `runtime/parse/X3DParse.cpp` implements this.
 
 ## Consequences
 
-**Positive:**
-
-- Closes a silent built-in-subversion vector; built-in semantics become inviolable (composes with
-  ADR-0001's firewall).
-- Deterministic resolution of the spec's "undefined" (built-in precedence), matching X_ITE and
-  FreeWRL — two independent implementations already converged on the same policy.
-- Conforming implementations currently diverge on this exact case, not just on how to read
-  "results undefined": at least one currently-shipping implementation, X3DOM, lets a same-named
-  PROTO take precedence over the built-in — the opposite of the policy adopted here (and by X_ITE
-  and FreeWRL). That divergence grounds the built-in-precedence question in an observed
-  interoperability gap rather than a purely hypothetical reading of the spec text.
-- Auditable via `ProtoWarning`, like recursion / unresolved-extern warnings.
-
-**Trade-offs:**
-
-- A collision check runs at every PROTO registration (negligible: one hash lookup).
-- Content that intentionally overrode a built-in via PROTO will lose that override (by design).
-
-## X3D 4.1 alignment
-
-**Aligned.** The Mantis 1492 4.1 direction is built-in-takes-precedence (Seelig/X_ITE) flagged as
-"an error / security consideration" (Brutzman) — exactly this policy. The upstream erratum (a
-normative NOTE + disallowed EXAMPLE in §4.4.4.1) is in flight.
+- A built-in name always means the built-in node.
+- Content that overrode a built-in on purpose loses the override.
+- Extension prototypes are unaffected: their names never match a built-in.
 
 ## Related
 
-- [ADR-0001: External-Code Firewall](0001-ext-firewall.md)
 - [Architecture](../architecture.md)
+- [PROTO expansion](../../reference/subsystems/proto-expand.md)

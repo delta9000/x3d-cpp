@@ -1,8 +1,8 @@
 ---
 title: "ADR-0061: Texture Projectors as Textured Lights"
-summary: TextureProjector and TextureProjectorParallel surface as world-resolved ProjectorDesc values beside lights; both reference hosts light the scene through them as unattenuated lights filtered by the projected texel.
+summary: Texture projectors reach the renderer as their own descriptors and light surfaces with the projected texel.
 tags: [adr, texture-projection, lighting, render-feed, consumer]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - 0060-generated-cube-maps-local-frame.md
   - ../../reference/subsystems/extract-textures.md
