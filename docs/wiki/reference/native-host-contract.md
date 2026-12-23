@@ -2,7 +2,7 @@
 title: Native host contract
 summary: The rules a host follows for session ownership, input, mutation, deltas, lifetimes and resources.
 tags: [reference, embedding, extraction]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../how-to/integrate-a-native-host.md
   - ../explanation/tick-model.md
@@ -96,13 +96,13 @@ API clip conventions.
 
 | Edit | Extraction path |
 |---|---|
-| Eligible Inline loads or unloads in one tick, one URL change or one child append | A scoped delta removes or adds only affected placements. Other IDs and meshes stay live |
+| Eligible Inline loads or unloads in one tick, one URL change, or children added to, removed from or replaced in a Group or Transform | A scoped delta removes or adds only affected placements. Other IDs and meshes stay live |
 | Any other structural SFNode/MFNode edit, `visible` change | Replacement delta |
 | Scoped descriptor or visibility-hint change | Can require a replacement delta |
 | Ordinary scalar geometry, material or TRS edit | Incremental channels where possible |
 | Node-reference edit in the same tick as a selection change | Replacement delta |
 
-Don't assume subtree-cost updates. Which Inline and append edits stay scoped,
+Don't assume subtree-cost updates. Which Inline and child edits stay scoped,
 and what a replacement resets, is in
 [structural deltas](subsystems/extract-deltas.md#structural-deltas).
 
@@ -200,5 +200,5 @@ feed with static meshes and Phong materials. It runs in-tree as
 
 The render feed is experimental; the [seam matrix](seam-matrix.md) records its
 state. Pin an SDK revision during integration and test the actual host. The
-example does not establish full X3D conformance, thread safety, a stable C
-ABI, hard real-time bounds or hardware rendering correctness.
+example does not establish full X3D conformance, thread safety, hard
+real-time bounds or hardware rendering correctness.

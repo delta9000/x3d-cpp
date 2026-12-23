@@ -8,6 +8,9 @@
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
+# X3D_FUZZ_JOBS harnesses run at a time (default: one per CPU); each one's output
+# prints when it ends. X3D_FUZZ_MINIMIZE=1 first cuts each corpus to a small set
+# of inputs with the same edge coverage.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 secs="${1:-60}"
@@ -71,18 +74,50 @@ PY
   esac
 }
 
+run() { # name
+  local h="$1" corpus="build-fuzz/corpus/$1" artifacts="build-fuzz/artifacts/$1/"
+  local flags=(-artifact_prefix="$artifacts" -timeout=20 -rss_limit_mb=4096)
+  if [ "${X3D_FUZZ_MINIMIZE:-}" = 1 ]; then
+    local cut="build-fuzz/corpus-min/$h" before
+    before="$(find "$corpus" -type f | wc -l)"
+    rm -rf "$cut" && mkdir -p "$cut"
+    # A merge skips inputs that crash. Keep the corpus then, so the run below
+    # reports them.
+    if "./build-fuzz/x3d_${h}_fuzz" -set_cover_merge=1 "${flags[@]}" "$cut" "$corpus" >"$cut.log" 2>&1 \
+        && [ -z "$(find "$artifacts" -type f)" ] && [ -n "$(find "$cut" -type f)" ]; then
+      rm -rf "$corpus" && mv "$cut" "$corpus"
+      echo "corpus: $before inputs cut to $(find "$corpus" -type f | wc -l)"
+    else
+      tail -n 20 "$cut.log"
+      echo "corpus: not minimized"
+    fi
+  fi
+  [ "$h" = parse ] && flags+=(-dict=runtime/parse/tests/x3d_fuzz.dict)
+  "./build-fuzz/x3d_${h}_fuzz" "$corpus" "${flags[@]}" -max_total_time="$secs" -print_final_stats=1
+}
+
+jobs="${X3D_FUZZ_JOBS:-$(nproc)}"
+mkdir -p build-fuzz/logs
+declare -A name_of=()
 status=0
-for h in "${harnesses[@]}"; do
-  seed "$h"
-  mkdir -p "build-fuzz/artifacts/$h"
-  extra=()
-  [ "$h" = parse ] && extra+=(-dict=runtime/parse/tests/x3d_fuzz.dict)
+report() { # waits for one harness
+  local pid code=0
+  wait -n -p pid || code=$?
+  local h="${name_of[$pid]}"
+  unset "name_of[$pid]"
   echo "== x3d_${h}_fuzz for ${secs}s"
-  if ! "./build-fuzz/x3d_${h}_fuzz" "build-fuzz/corpus/$h" "${extra[@]}" \
-      -artifact_prefix="build-fuzz/artifacts/$h/" -max_total_time="$secs" \
-      -timeout=20 -rss_limit_mb=4096 -print_final_stats=1; then
+  cat "build-fuzz/logs/$h.log"
+  if [ "$code" -ne 0 ]; then
     echo "FAIL: x3d_${h}_fuzz found a crash (build-fuzz/artifacts/$h/)"
     status=1
   fi
+}
+for h in "${harnesses[@]}"; do
+  seed "$h"
+  mkdir -p "build-fuzz/artifacts/$h"
+  if [ "${#name_of[@]}" -ge "$jobs" ]; then report; fi
+  run "$h" >"build-fuzz/logs/$h.log" 2>&1 &
+  name_of[$!]="$h"
 done
+while [ "${#name_of[@]}" -gt 0 ]; do report; done
 exit $status

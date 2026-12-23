@@ -2,7 +2,7 @@
 title: API stability
 summary: What x3d-cpp promises about API, ABI, interface status and CMake target names before 1.0.
 tags: [reference, stability, packaging]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - seam-matrix.md
   - c-api/index.md
@@ -46,7 +46,9 @@ per-interface labels do not add a C++ compatibility promise.
 
 ## Other limits
 
-- The render feed (`RenderDelta` and its descriptors) is an in-process C++
-  contract, not a wire format or a C ABI.
-- Runtime results are not bit-identical across compilers, architectures or
-  backends; see [Architecture](../explanation/architecture.md#floating-point-reproducibility).
+- The render feed (`RenderDelta` and its descriptors) is an in-process
+  contract, not a wire format. C hosts read it through the
+  [C API](c-api/render-feed.md).
+- Runtime results are the same across supported compilers and architectures,
+  but not across optional backends; see
+  [Architecture](../explanation/architecture.md#floating-point-reproducibility).
