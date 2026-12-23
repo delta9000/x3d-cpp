@@ -5,6 +5,7 @@
 | `01_*.cpp`, `02_*.cpp`, `03_*.cpp` | Headless programs on the public `x3d::sdk` façade; built and run as CTests |
 | `embed_minimal/` | A C++ host project that adds the x3d-cpp source tree with `add_subdirectory` |
 | `cpu_raster/`, `poc_renderer/`, `x3d2svg/` | Renderers built on the extraction feed; off by default |
+| `wgpu_host/` | A Rust host on the C ABI that draws with wgpu on Vulkan; `mise run wgpu-pixels` |
 | `web/` | The C ABI in WebAssembly with a WebGPU viewer and renderer; `mise run web` |
 
 What each one shows, its build option and its page are in
