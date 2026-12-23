@@ -8,7 +8,10 @@
 #include "doctest/doctest.h"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <string_view>
 
 namespace imp = x3d::runtime::importer;
 namespace sdk = x3d::sdk;
@@ -20,6 +23,28 @@ const imp::ImportNode *named(const imp::ImportScene &s, const std::string &n) {
     if (node.name == n) return &node;
   return nullptr;
 }
+
+/// A directory of USDA files, removed at the end of the test.
+struct TempScene {
+  std::filesystem::path dir = std::filesystem::temp_directory_path() / "x3d_usd_source_test";
+  TempScene() {
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "model");
+  }
+  ~TempScene() { std::filesystem::remove_all(dir); }
+  std::string file(const std::string &name, const std::string &body, const std::string &meta = "defaultPrim = \"R\"") {
+    const std::string path = (dir / "model" / name).string();
+    std::ofstream(path, std::ios::binary) << "#usda 1.0\n(\n" << meta << "\n)\n" << body << "\n";
+    return path;
+  }
+};
+std::string repeated(std::string_view s, int n) {
+  std::string out;
+  for (int i = 0; i < n; ++i) out += s;
+  return out;
+}
+const std::string kTriangle = "point3f[] points=[(0,0,0),(1,0,0),(0,1,0)]\n"
+                              "int[] faceVertexCounts=[3]\nint[] faceVertexIndices=[0,1,2]\n";
 } // namespace
 
 TEST_CASE("usd: registered for .usd, .usda, .usdc and .usdz") {
@@ -160,4 +185,87 @@ TEST_CASE("usd: a transformed texture on a uv set the mesh lacks is skipped") {
   CHECK(s.materials[0].textures.baseColor->uvSet == 0); // the derived (baked) set
   REQUIRE(s.meshes.size() == 1);
   for (const auto &set : s.meshes[0].uvSets) CHECK(set.empty());
+}
+
+TEST_CASE("usd: several references on one prim all compose") {
+  // Composing the first one freed the list being read.
+  TempScene t;
+  const auto s = imp::UsdSource{}.load(
+      t.file("multi.usda", "class Xform \"A\" { def Mesh \"Ma\" {\n" + kTriangle + "} }\nclass Xform \"B\" { def Mesh \"Mb\" {\n" +
+                               kTriangle + "} }\ndef Xform \"R\" (references = [</A>, </B>]) {}"));
+  int found = 0;
+  for (const auto &n : s.nodes) found += n.name == "Ma" || n.name == "Mb";
+  CHECK(found >= 2);
+}
+
+TEST_CASE("usd: arcs that repeat or contain themselves are refused, not followed forever") {
+  TempScene t;
+  std::string doubling = "def Xform \"R\" (references = </P0>) {}\n";
+  for (int i = 0; i < 40; ++i) {
+    const std::string next = "(references = </P" + std::to_string(i + 1) + ">) {}\n";
+    doubling += "def Xform \"P" + std::to_string(i) + "\" { def Xform \"a\" " + next + "def Xform \"b\" " + next + "}\n";
+  }
+  CHECK_THROWS(imp::UsdSource{}.load(t.file("doubling.usda", doubling + "def Xform \"P40\" {}")));
+  // Each pass read a cached pointer into the layer of the pass before.
+  CHECK_THROWS(imp::UsdSource{}.load(
+      t.file("inherits.usda", "def Xform \"R\" { def Xform \"a\" (inherits = </R>) {}\ndef Xform \"b\" (inherits = </R>) {} }")));
+  CHECK_NOTHROW(imp::UsdSource{}.load(t.file("sub.usda", "def Xform \"R\" {}", "subLayers = [@./sub.usda@, @./sub.usda@]")));
+}
+
+TEST_CASE("usd: nesting is bounded in prims, dictionaries and joints") {
+  TempScene t;
+  CHECK_NOTHROW(imp::UsdSource{}.load(t.file("ok.usda", repeated("def Xform \"R\" {\n", 200) + repeated("}\n", 200))));
+  CHECK_THROWS(imp::UsdSource{}.load(t.file("prims.usda", repeated("def Xform \"R\" {\n", 20000) + repeated("}\n", 20000))));
+  CHECK_THROWS(imp::UsdSource{}.load(t.file("dict.usda", "def Xform \"R\" {}",
+                                           "customLayerData = {" + repeated("dictionary a = {", 20000) + repeated("}", 20001))));
+  const std::string identity = "[((1,0,0,0),(0,1,0,0),(0,0,1,0),(0,0,0,1))]\n";
+  CHECK_THROWS(imp::UsdSource{}.load(t.file(
+      "joint.usda", "def SkelRoot \"R\" (prepend apiSchemas=[\"SkelBindingAPI\"]) { def Skeleton \"S\" {\nuniform token[] joints=[\"a" +
+                        repeated("/a", 30000) + "\"]\nuniform matrix4d[] bindTransforms=" + identity +
+                        "uniform matrix4d[] restTransforms=" + identity +
+                        "}\ndef Mesh \"M\" (prepend apiSchemas=[\"SkelBindingAPI\"]) {\n" + kTriangle +
+                        "rel skel:skeleton=</R/S>\n"
+                        "int[] primvars:skel:jointIndices=[0,0,0] (elementSize=1 interpolation=\"vertex\")\n"
+                        "float[] primvars:skel:jointWeights=[1,1,1] (elementSize=1 interpolation=\"vertex\")\n} }")));
+  // An attribute with no name.
+  CHECK_THROWS(imp::UsdSource{}.load(t.file("name.usda", "def Xform \"R\" { custom int[][] x = 1 }")));
+}
+
+TEST_CASE("usd: layers and textures outside the model's directory are not read") {
+  TempScene t;
+  std::filesystem::copy_file(t.file("mesh.usda", "def Mesh \"R\" {\n" + kTriangle + "}"), t.dir / "outside.usda");
+  const auto meshes = [&](const std::string &asset) {
+    const auto s = imp::UsdSource{}.load(t.file("root.usda", "def Xform \"R\" { def Mesh \"M\" (references = @" + asset + "@</R>) {} }"));
+    return s.meshes.size();
+  };
+  CHECK(meshes("./mesh.usda") == 1);
+  CHECK(meshes("../outside.usda") == 0);
+  CHECK(meshes((t.dir / "outside.usda").string()) == 0);
+
+  const auto textured = [&](const std::string &file) {
+    return imp::UsdSource{}.load(t.file(
+        "textured.usda",
+        "def Xform \"R\" { def Mesh \"M\" {\n" + kTriangle +
+            "rel material:binding=</R/Mat>\ntexCoord2f[] primvars:st=[(0,0),(1,0),(0,1)] (interpolation=\"vertex\")\n}\n"
+            "def Material \"Mat\" { token outputs:surface.connect=</R/Mat/S.outputs:surface>\n"
+            "def Shader \"S\" { uniform token info:id=\"UsdPreviewSurface\"\n"
+            "color3f inputs:diffuseColor.connect=</R/Mat/T.outputs:rgb>\ntoken outputs:surface\n}\n"
+            "def Shader \"T\" { uniform token info:id=\"UsdUVTexture\"\nasset inputs:file=@" + file + "@\n"
+            "float2 inputs:st.connect=</R/Mat/P.outputs:result>\nfloat3 outputs:rgb\n}\n"
+            "def Shader \"P\" { uniform token info:id=\"UsdPrimvarReader_float2\"\nstring inputs:varname=\"st\"\n"
+            "float2 outputs:result\n} } }"));
+  };
+  CHECK(textured("./mesh.usda").embedded.size() == 1);
+  CHECK(textured((t.dir / "outside.usda").string()).embedded.empty());
+}
+
+TEST_CASE("usd: joint weights without a skeleton load as a rigid mesh") {
+  // The skeleton index stayed -1 and was used.
+  TempScene t;
+  const auto s = imp::UsdSource{}.load(
+      t.file("weights.usda", "def Mesh \"R\" (prepend apiSchemas=[\"SkelBindingAPI\"]) {\n" + kTriangle +
+                                 "int[] primvars:skel:jointIndices=[0,0,0] (elementSize=1 interpolation=\"vertex\")\n"
+                                 "float[] primvars:skel:jointWeights=[1,1,1] (elementSize=1 interpolation=\"vertex\")\n}"));
+  REQUIRE(s.meshes.size() == 1);
+  CHECK(s.skins.empty());
 }

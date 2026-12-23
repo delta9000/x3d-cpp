@@ -9,6 +9,9 @@
 // animations.
 #include "AssimpSource.hpp"
 
+#include "SidecarFile.hpp"
+
+#include <assimp/DefaultIOSystem.h>
 #include <assimp/GltfMaterial.h>
 #include <assimp/Importer.hpp>
 #include <assimp/config.h>
@@ -623,10 +626,28 @@ void applyFbxAxes(aiScene &s) {
   s.mRootNode->mTransformation = m * s.mRootNode->mTransformation;
 }
 
+/// Opens the model and, inside its directory tree, the files it names (an OBJ
+/// material library, for example).
+class ConfinedFiles : public Assimp::DefaultIOSystem {
+public:
+  explicit ConfinedFiles(const std::string &model) : model_(model), root_(sidecarRoot(model)) {}
+
+  bool Exists(const char *file) const override { return allowed(file) && DefaultIOSystem::Exists(file); }
+  Assimp::IOStream *Open(const char *file, const char *mode = "rb") override {
+    return allowed(file) ? DefaultIOSystem::Open(file, mode) : nullptr;
+  }
+
+private:
+  bool allowed(const char *file) const { return file == model_ || sidecarFile(file, root_); }
+
+  std::string model_, root_;
+};
+
 } // namespace
 
 ImportScene AssimpSource::load(const std::string &path) {
   Assimp::Importer importer;
+  importer.SetIOHandler(new ConfinedFiles(path)); // owned by the importer
   importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
   importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
   const unsigned flags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |

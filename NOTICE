@@ -95,7 +95,10 @@ compression removed. The other four images are unchanged.
                      decode Backend B. Flag-gated OFF — the default build stays
                      MIT / Public-Domain-clean.)
   stb_truetype.h    runtime/io/stbtt/vendor/stb_truetype.h   MIT OR Public Domain  (-DX3D_CPP_BUILD_STBTT=ON or -DX3D_CPP_BUILD_POC=ON)
-                    (see runtime/io/stbtt/vendor/STB_TRUETYPE_LICENSE.txt)
+                    (see runtime/io/stbtt/vendor/STB_TRUETYPE_LICENSE.txt. Patched
+                     at configure time with
+                     runtime/io/stbtt/vendor/stb_truetype-bounds.patch, which bounds
+                     reads, nesting and work on malformed fonts.)
   tinygeoid         runtime/io/tinygeoid/vendor/tinygeoid.hpp  MIT  (© Ben Sandbrook;
                     github.com/delta9000/tinygeoid @ a3276eb; see
                     runtime/io/tinygeoid/vendor/TINYGEOID_LICENSE.txt. Optional
@@ -109,7 +112,9 @@ compression removed. The other four images are unchanged.
                     (see runtime/io/plmpeg/vendor/PL_MPEG_LICENSE.txt; MovieDecoder
                      Backend A — MPEG-1 video (royalty-free, patents expired).
                      Flag-gated OFF; the default build stays MIT / Public-Domain-
-                     and patent-clean (ADR-0041).)
+                     and patent-clean (ADR-0041). Patched at configure time with
+                     runtime/io/plmpeg/vendor/pl_mpeg-bounds.patch, which keeps
+                     corrupt streams inside its buffers.)
 
 ===============================================================================
 3. Optional build-time dependencies (fetched / vcpkg-installed, not bundled)
@@ -165,7 +170,8 @@ binaries you distribute that link it.
   tinyusdz          github.com/lighttransport/tinyusdz       Apache-2.0   (-DX3D_CPP_BUILD_USD=ON)
                     (USD/USDZ mesh-import backend, runtime/import/usd/; fetched
                      via FetchContent and patched at configure time with
-                     runtime/import/usd/tinyusdz.patch. Flag-gated OFF; the
+                     runtime/import/usd/tinyusdz.patch (composition, light
+                     inputs, bounds on malformed files). Flag-gated OFF; the
                      default build does not link it, and it is not installed
                      with the SDK.)
 

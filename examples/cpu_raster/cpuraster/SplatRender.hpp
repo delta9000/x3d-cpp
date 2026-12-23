@@ -29,7 +29,7 @@ using glsl::vec3;
 
 // ADR-0121: the options, and the hierarchies kept per mesh with their build time.
 struct SplatLod {
-  double pixels = 0;
+  double pixels = 1;
   std::size_t budget = 0;
   double buildMs = 0;
   std::size_t selected = 0;
@@ -140,8 +140,9 @@ inline void project(const std::vector<const ex::RenderItem *> &items,
     for (std::size_t i = 0; i < data.count(); ++i) {
       const auto world = model.transformPoint(item->mesh->positions[i]);
       const vec3 d = vec3(world) - eye;
-      order.push_back({dot(d, d), culled});
-      if (data.opacities[i] <= 0) continue;
+      const float distance = dot(d, d);
+      order.push_back({std::isnan(distance) ? 0 : distance, culled}); // NaN has no sort order
+      if (std::isnan(distance) || data.opacities[i] <= 0) continue;
       const vec3 t = view.transformPoint(world);
       const auto clip = glsl::mat4(proj) * glsl::vec4(t, 1);
       if (t.z >= 0 || clip.w <= 0) continue;

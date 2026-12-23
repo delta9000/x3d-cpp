@@ -180,6 +180,34 @@ int main() {
     }
   }
 
+  {
+    // An infinite centre, as a glTF buffer can hold, has no place in the LOD
+    // tree's grid, and overflowing coordinates have no distance to sort by.
+    namespace ex = x3d::runtime::extract;
+    auto mesh = std::make_shared<ex::MeshData>();
+    auto &splats = mesh->splats.emplace();
+    const float inf = std::numeric_limits<float>::infinity();
+    for (int i = 0; i < 40; ++i) {
+      mesh->positions.push_back({i == 1 ? inf : i == 2 ? -inf : i % 2 ? 3e38f : 0.0f, 0, -3});
+      splats.scales.push_back({0.1f, 0.1f, 0.1f});
+      splats.rotations.push_back({0, 0, 0, 1});
+      splats.opacities.push_back(1);
+      splats.sh.push_back({0, 0, 0});
+    }
+    ex::RenderItem item;
+    item.mesh = mesh;
+    x3d::runtime::Mat4 proj{};
+    proj.m = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.001f, -1, 0, 0, 0.1f, 0};
+    for (std::size_t budget : {0, 16}) {
+      splat_detail::lod.budget = budget;
+      Framebuffer fb(16, 16);
+      drawSplats(fb, {&item}, x3d::runtime::Mat4::identity(), proj);
+      const auto c = fb.colorAt(8, 8);
+      CHECK(std::isfinite(c.x + c.y + c.z + c.w));
+    }
+    splat_detail::lod.budget = 0;
+  }
+
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
   else std::printf("splat_render_test: OK\n");
   return failures ? 1 : 0;

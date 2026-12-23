@@ -87,7 +87,7 @@ colour seen along the view direction with the opacity.
 | Covariance | `M R S Sᵀ Rᵀ Mᵀ`, M the placement's upper 3x3, then the view rotation |
 | Projection | Affine (EWA) approximation with the perspective Jacobian at the centre, plus 0.3 px² on the diagonal |
 | Colour | Spherical harmonics along the eye-to-centre direction rotated into the node's frame (the placement's normalised axes); negative channels clamp to 0, the result to 1 |
-| Culling | Splats behind the eye, outside the depth range or off screen are left out |
+| Culling | Splats behind the eye, outside the depth range, off screen or without a finite projection are left out |
 
 The OpenGL example draws a quad extending `radius` pixels from the centre.
 It uses `alpha = min(0.99, opacity * exp(-0.5 dᵀ C d))` and discards fragments

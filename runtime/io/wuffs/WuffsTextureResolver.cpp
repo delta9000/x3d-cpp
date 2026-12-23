@@ -8,6 +8,7 @@
 #include "DdsDecode.hpp"
 #include "DicomDecode.hpp"
 #include "NrrdDecode.hpp"
+#include "RecursionLimits.hpp" // kMaxDecompressedBytes
 #include "VolDecode.hpp"
 
 #include <algorithm>
@@ -34,6 +35,15 @@ class Rgba8Callbacks final : public wuffs_aux::DecodeImageCallbacks {
       const wuffs_base__image_config& /*image_config*/) override {
     return wuffs_base__make_pixel_format(
         WUFFS_BASE__PIXEL_FORMAT__RGBA_NONPREMUL);
+  }
+
+  // A few header bytes can ask for gigabytes: refuse them as the stb backend does.
+  AllocPixbufResult AllocPixbuf(const wuffs_base__image_config& image_config,
+                                bool allow_uninitialized_memory) override {
+    if (std::uint64_t(image_config.pixcfg.width()) * image_config.pixcfg.height() >
+        kMaxDecompressedBytes / 2)
+      return AllocPixbufResult("image too large");
+    return DecodeImageCallbacks::AllocPixbuf(image_config, allow_uninitialized_memory);
   }
 };
 

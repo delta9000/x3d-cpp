@@ -2,7 +2,7 @@
 title: Font metrics
 summary: The FontMetrics callback supplies advances, font extents, glyph boxes, and atlas coordinates, with optional stb_truetype implementations and X3D 4.1 FontLibrary loading.
 tags: [subsystem, font, metrics, seam, stb-truetype, stbtt, contract, font-library, x3d-4.1]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -62,6 +62,17 @@ fail. The metrics implementation accepts PLAIN faces.
 `makeStbttGlyphAtlas` supplies the atlas path described in
 [Text extraction](extract-text.md#optional-glyph-atlas). Font buffers outlive
 the stb font structures that refer to them.
+
+Fonts may come from a scene, so the vendored header is patched
+(`vendor/stb_truetype-bounds.patch`) to keep every read inside the file. These
+limits also apply to file faces:
+
+| Limit | Value | Past it |
+|---|---|---|
+| Tables in a font, faces in a collection | 256, 1024 | the font, or the later faces, are skipped |
+| `head.unitsPerEm` | at least 16 | the font fails |
+| Compound glyph nesting, components, vertices | 16, 256, 2^17 | the glyph has no ink |
+| Glyph size in the atlas | 8 em | the glyph keeps its advance and has no ink |
 
 The in-memory variants take `FontFaces` (family, style, shared font bytes and
 the face index in a collection) instead of file paths:

@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace x3d::runtime {
@@ -39,7 +40,12 @@ public:
     if (s.empty()) s = fallback;
     if (!isValidDefName(s)) s = "_" + s;
     std::string out = s;
-    for (int n = 2; used_.count(out); ++n) out = s + "_" + std::to_string(n);
+    if (used_.count(out)) {
+      // Names are never released, so resume where the last repeat of `s` ended.
+      int &n = next_.try_emplace(s, 2).first->second;
+      do out = s + "_" + std::to_string(n++);
+      while (used_.count(out));
+    }
     used_.insert(out);
     return out;
   }
@@ -49,6 +55,7 @@ public:
 
 private:
   std::unordered_set<std::string> used_;
+  std::unordered_map<std::string, int> next_; ///< repeated name -> next suffix to try
 };
 
 } // namespace x3d::runtime

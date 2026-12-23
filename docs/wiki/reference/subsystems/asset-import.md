@@ -47,7 +47,32 @@ source-tree libraries because they carry third-party dependencies.
 The tinyusdz patch adds USD composition (references, payloads, inherits,
 variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 ...) on every light type, and lets Tydra read a SkelAnimation whose
-`blendShapeWeights` carry only time samples.
+`blendShapeWeights` carry only time samples. It also bounds the reader on
+malformed files.
+
+The glTF, Assimp and USD backends open only the model and regular files in its
+directory tree (in the document's tree when a scene inlines the model):
+buffers, material libraries, layers and USD textures elsewhere are treated as missing
+([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)).
+A file can name one accessor, image or mesh any number of times, so an import
+also fails past these limits:
+
+| Limit | Value |
+|---|---|
+| glTF nodes above a node, nested JSON values | 1000 |
+| glTF data after each use of an accessor, image or name is copied | 512 MiB, or 8 times the loaded buffers when that is larger |
+| Document data emitted from any backend (skinned copies, baked morph keys, interpolators) | 1 GiB, plus twice the meshes and 32 times the animation values of the model |
+
+A USD file fails to load past these limits:
+
+| USD limit | Value |
+|---|---|
+| Nested prims, components in a joint path | 256 |
+| Nested dictionaries | 64 |
+| Assets nested through sublayers | 32 |
+| Memory for the values of one `.usdc` layer | 1 GiB |
+| Copies made by references, payloads, inherits and sublayers | about 1 GiB; 8 KiB per prim, 64 KiB per file opened |
+| Bytes read from other files | 1 GiB for layers, 1 GiB for textures; a file past the limit is treated as missing |
 
 ## What each backend reads
 
@@ -325,6 +350,7 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/splats/SplatSource.cpp`, `Zstd.c` | Splat captures; the vendored Zstandard decoder under `x3d_` symbol names |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
+| `runtime/import/SidecarFile.hpp` | Confinement of the files a model names (glTF, Assimp, USD) |
 | `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF, splats and mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli/import.cpp` (`cmdImport`) | `x3d import` |

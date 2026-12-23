@@ -61,6 +61,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -449,6 +450,9 @@ public:
       for (std::size_t i = 0; i < nn; ++i)
         if (parent_[i] < 0) roots_.push_back(static_cast<int>(i));
     nodeOut_.assign(nn, nullptr);
+    for (const auto &mesh : s_.meshes) left_ += sizeOf(mesh) * 2;
+    for (const auto &animation : s_.animations)
+      for (const auto &c : animation.channels) left_ += c.values.size() * 32 * sizeof(float);
     scanAnimatedWeights();
     buildSkinGroups();
 
@@ -479,6 +483,7 @@ public:
 
     if (s_.bvh) emitBvh(*s_.bvh);
     emitAnimations();
+    addRoutes();
     flushWarnings();
     return std::move(doc_);
   }
@@ -489,6 +494,12 @@ private:
   EmitReport &rep_;
   x3d::runtime::X3DDocument doc_;
   x3d::runtime::NameAllocator names_;
+  struct PendingRoute {
+    NodePtr from, to;
+    const char *fromField, *toField;
+  };
+  std::vector<PendingRoute> routes_;
+  std::size_t left_ = std::size_t{1} << 30; ///< bytes emit may still write, plus the scene's own
   std::vector<int> parent_, roots_;
   std::vector<NodePtr> nodeOut_;
   std::map<std::pair<int, bool>, MaterialOut> materials_;
@@ -864,9 +875,27 @@ private:
 
   // ---------------------------------------------------------- geometry
 
-  static std::vector<Vec3> morphed(const std::vector<Vec3> &base,
-                                   const std::vector<MorphTarget> &targets,
-                                   const std::vector<float> &weights, bool normals) {
+  /// The document repeats scene data: one mesh in several skins, a morphed
+  /// mesh per key, a track per light. Bound what one emit may write.
+  void charge(std::size_t n, std::size_t bytes) {
+    if (bytes && n > left_ / bytes)
+      throw std::runtime_error("import: the document exceeds the import budget");
+    left_ -= n * bytes;
+  }
+
+  static std::size_t sizeOf(const ImportMesh &m) {
+    std::size_t n = (m.positions.size() + m.normals.size()) * sizeof(SFVec3f) +
+                    m.colors.size() * sizeof(SFColorRGBA) + m.indices.size() * 2 * sizeof(int);
+    for (const auto &uv : m.uvSets) n += uv.size() * sizeof(SFVec2f);
+    for (const auto &v : m.influences) n += v.size() * (sizeof(int) + sizeof(float));
+    return n;
+  }
+
+  std::vector<Vec3> morphed(const std::vector<Vec3> &base,
+                            const std::vector<MorphTarget> &targets,
+                            const std::vector<float> &weights, bool normals) {
+    // Blending costs time rather than space; eight vertices weigh one byte.
+    charge(1, base.size() / 8 * std::min(targets.size(), weights.size()));
     std::vector<Vec3> out = base;
     for (std::size_t t = 0; t < targets.size() && t < weights.size(); ++t) {
       const auto &d = normals ? targets[t].normals : targets[t].positions;
@@ -964,6 +993,7 @@ private:
   std::shared_ptr<Shape> buildShape(int meshIndex, int node, NodePtr *coordOut,
                                     NodePtr *normalOut) {
     const ImportMesh &mesh = s_.meshes[static_cast<std::size_t>(meshIndex)];
+    charge(1, sizeOf(mesh));
     const auto &w = weightsFor(node, mesh);
     auto coord = std::make_shared<Coordinate>();
     coord->setPoint(toMF(morphed(mesh.positions, mesh.morphTargets, w, false)));
@@ -1146,6 +1176,7 @@ private:
   void appendScopedFogs(MFNode &children, int scope, int frame) {
     const float scale = scopeScale(frame);
     if (scope >= 0) {
+      charge(s_.nodes[static_cast<std::size_t>(scope)].localFogs.size(), sizeof(LocalFog));
       for (const auto &fog : s_.nodes[static_cast<std::size_t>(scope)].localFogs)
         children.push_back(buildFog<LocalFog>(fog, scale));
     } else {
@@ -1355,11 +1386,20 @@ private:
   // ---------------------------------------------------------- skins
 
   int lca(int a, int b) const {
-    std::vector<int> pa;
-    for (int x = a; x >= 0; x = parent_[static_cast<std::size_t>(x)]) pa.push_back(x);
-    for (int y = b; y >= 0; y = parent_[static_cast<std::size_t>(y)])
-      if (std::find(pa.begin(), pa.end(), y) != pa.end()) return y;
-    return -1;
+    auto up = [&](int n) { return parent_[static_cast<std::size_t>(n)]; };
+    auto depth = [&](int n) {
+      int d = 0;
+      for (; n >= 0; n = up(n)) ++d;
+      return d;
+    };
+    int da = depth(a), db = depth(b);
+    for (; da > db; --da) a = up(a);
+    for (; db > da; --db) b = up(b);
+    while (a != b) {
+      a = up(a);
+      b = up(b);
+    }
+    return a;
   }
 
   static bool blendsFrame(const ImportMesh &mesh) {
@@ -1825,6 +1865,7 @@ private:
     bool anyNormals = false;
     for (auto &part : g.parts) {
       const ImportMesh &m = s_.meshes[static_cast<std::size_t>(part.mesh)];
+      charge(1, sizeOf(m));
       part.offset = points.size();
       const auto &w = weightsFor(part.node, m);
       const auto p = morphed(m.positions, m.morphTargets, w, false);
@@ -1988,21 +2029,28 @@ private:
   };
 
   void route(const NodePtr &from, const char *ff, const NodePtr &to, const char *tf) {
-    // SceneBuilder owns its document by value: lend doc_ to it for the
-    // checked route and take it back whether or not the route is accepted.
+    routes_.push_back({from, to, ff, tf});
+  }
+
+  /// Adds the routes through one SceneBuilder: it walks the whole scene to find
+  /// a node it has not seen, so a builder per route would walk it each time.
+  void addRoutes() {
     x3d::authoring::SceneBuilder b(std::move(doc_));
-    try {
-      b.route(from, ff, to, tf);
-      ++rep_.routes;
-    } catch (const std::exception &e) {
-      rep_.warnings.push_back(std::string("route dropped: ") + e.what());
+    for (const auto &r : routes_) {
+      try {
+        b.route(r.from, r.fromField, r.to, r.toField);
+        ++rep_.routes;
+      } catch (const std::exception &e) {
+        rep_.warnings.push_back(std::string("route dropped: ") + e.what());
+      }
     }
     doc_ = b.take();
   }
 
-
   template <class Interp> std::shared_ptr<Interp> addInterpolator(AnimCtx &ctx, const MFFloat &keys,
                                                                    const std::string &name) {
+    charge(keys.size(), 2 * sizeof(SFRotation));
+    charge(4, name.size());
     auto in = std::make_shared<Interp>();
     in->setKey(keys);
     define(in, names_.make(name, "Interpolator"));
@@ -2010,6 +2058,16 @@ private:
     route(ctx.timer, "fraction_changed", in, "set_fraction");
     ++rep_.interpolators;
     return in;
+  }
+
+  /// buildTrack, charged for its keys.
+  Track track(const AnimationChannel &ch, std::size_t comp, double duration, bool isQuat,
+              bool sampleLinear, int steps) {
+    const bool sampled = sampleLinear || ch.interpolation == AnimationChannel::Interpolation::CubicSpline;
+    const std::size_t perKey = sampled ? static_cast<std::size_t>(std::max(1, steps)) : 2;
+    if (comp && ch.values.size() / comp >= ch.times.size())
+      charge(ch.times.size(), perKey * (sizeof(std::vector<float>) + (comp + 1) * sizeof(float)));
+    return buildTrack(ch, comp, duration, isQuat, sampleLinear, steps);
   }
 
   std::string channelName(const NodePtr &target, const char *what) const {
@@ -2070,7 +2128,7 @@ private:
       clamped("weight channels on nodes without morph targets dropped");
       return;
     }
-    const Track tr = buildTrack(ch, targets, ctx.duration, false, false, o_.samplesPerInterval);
+    const Track tr = track(ch, targets, ctx.duration, false, false, o_.samplesPerInterval);
     if (tr.keys.empty()) return;
     auto keyWeights = [&](std::size_t k) { return tr.values[k]; };
 
@@ -2083,6 +2141,7 @@ private:
       MFVec3f kv;
       MFVec3f nkv;
       auto *baseN = g.skinNormal ? dynamic_cast<Normal *>(g.skinNormal.get()) : nullptr;
+      charge(tr.keys.size(), base->getPoint().size() * (baseN ? 2 : 1) * sizeof(SFVec3f));
       for (std::size_t k = 0; k < tr.keys.size(); ++k) {
         MFVec3f pts = base->getPoint();
         MFVec3f nrm = baseN ? baseN->getVector() : MFVec3f{};
@@ -2112,6 +2171,7 @@ private:
     for (const auto &[meshIndex, coord, normal] : morphShapes_[node]) {
       const ImportMesh &m = s_.meshes[static_cast<std::size_t>(meshIndex)];
       auto ci = addInterpolator<CoordinateInterpolator>(ctx, tr.keys, channelName(coord, "morph"));
+      charge(tr.keys.size(), m.positions.size() * (normal ? 2 : 1) * sizeof(SFVec3f));
       MFVec3f kv, nkv;
       for (std::size_t k = 0; k < tr.keys.size(); ++k) {
         const auto p = toMF(morphed(m.positions, m.morphTargets, keyWeights(k), false));
@@ -2149,7 +2209,7 @@ private:
       case P::Scale: {
         NodePtr t = nodeTarget();
         if (!t) break;
-        const Track tr = buildTrack(ch, 3, ctx.duration, false, false, steps);
+        const Track tr = track(ch, 3, ctx.duration, false, false, steps);
         if (!tr.keys.empty())
           animateVec3(ctx, tr, t, ch.path == P::Translation ? "translation" : "scale",
                       ch.path == P::Translation ? "translation" : "scale");
@@ -2158,7 +2218,7 @@ private:
       case P::Rotation: {
         NodePtr t = nodeTarget();
         if (!t) break;
-        const Track tr = buildTrack(ch, 4, ctx.duration, true, false, steps);
+        const Track tr = track(ch, 4, ctx.duration, true, false, steps);
         if (!tr.keys.empty()) animateRotation(ctx, tr, t);
         return;
       }
@@ -2172,7 +2232,7 @@ private:
         if (targets.empty()) break;
         const bool base = ch.path == P::MaterialBaseColor;
         const std::size_t comp = base ? 4 : 3;
-        const Track tr = buildTrack(ch, comp, ctx.duration, false, true, steps);
+        const Track tr = track(ch, comp, ctx.duration, false, true, steps);
         if (tr.keys.empty()) return;
         bool alphaMoves = false;
         if (base)
@@ -2192,7 +2252,7 @@ private:
       case P::MaterialMetallic:
       case P::MaterialRoughness: {
         bool any = false;
-        const Track tr = buildTrack(ch, 1, ctx.duration, false, false, steps);
+        const Track tr = track(ch, 1, ctx.duration, false, false, steps);
         for (const NodePtr &mat : materialTargets(ch.target))
           if (dynamic_cast<PhysicalMaterial *>(mat.get())) {
             animateScalar(ctx, tr, mat, ch.path == P::MaterialMetallic ? "metallic" : "roughness", 0, 1);
@@ -2202,7 +2262,7 @@ private:
         break;
       }
       case P::MaterialAlphaCutoff: {
-        const Track tr = buildTrack(ch, 1, ctx.duration, false, false, steps);
+        const Track tr = track(ch, 1, ctx.duration, false, false, steps);
         bool any = false;
         for (const auto &[key, m] : materials_)
           if (key.first == ch.target) {
@@ -2220,7 +2280,7 @@ private:
         auto it = lightNodes_.find(ch.target);
         if (it == lightNodes_.end()) break;
         const bool color = ch.path == P::LightColor;
-        const Track tr = buildTrack(ch, color ? 3 : 1, ctx.duration, false, color, steps);
+        const Track tr = track(ch, color ? 3 : 1, ctx.duration, false, color, steps);
         if (tr.keys.empty()) return;
         bool any = false;
         for (const NodePtr &l : it->second) {
@@ -2250,7 +2310,7 @@ private:
       case P::CameraYfov: {
         auto it = cameraNodes_.find(ch.target);
         if (it == cameraNodes_.end()) break;
-        const Track tr = buildTrack(ch, 1, ctx.duration, false, false, steps);
+        const Track tr = track(ch, 1, ctx.duration, false, false, steps);
         bool any = false;
         for (const NodePtr &v : it->second)
           if (dynamic_cast<Viewpoint *>(v.get())) {

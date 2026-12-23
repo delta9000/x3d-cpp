@@ -36,11 +36,13 @@
 #undef CGLTF_IMPLEMENTATION
 #include "CgltfSource.hpp"
 #include "FeatureMetadata.hpp"
+#include "../SidecarFile.hpp"
 #include "../splats/SplatSource.hpp"
 #ifdef X3D_CPP_BUILD_KTX2
 #include "../../io/ktx2/Ktx2Input.hpp"
 #endif
 #include "JsonLite.hpp"
+#include "RecursionLimits.hpp"
 #include "vendor/meshoptimizer/meshoptimizer.h"
 #include "x3d/core/X3Denums.hpp"
 
@@ -125,14 +127,6 @@ void readLocalFogs(const json::Value &x3d, std::vector<ImportFog> &out) {
   if (!fogs || !fogs->isArray()) return;
   for (const auto &entry : fogs->array())
     if (entry.isObject()) out.push_back(readFog(entry));
-}
-
-std::vector<float> floats(const cgltf_accessor *a) {
-  if (!a) return {};
-  const cgltf_size n = cgltf_accessor_unpack_floats(a, nullptr, 0);
-  std::vector<float> out(n);
-  if (n) cgltf_accessor_unpack_floats(a, out.data(), n);
-  return out;
 }
 
 /// glTF extensions this backend implements; a file that requires any other
@@ -779,7 +773,8 @@ struct UvSpec {
 
 class Reader {
 public:
-  Reader(const cgltf_data *d, ImportScene &s, SpzMeshes spz) : d_(d), s_(s), spz_(std::move(spz)) {}
+  Reader(const cgltf_data *d, ImportScene &s, SpzMeshes spz, std::size_t budget)
+      : d_(d), s_(s), left_(budget), spz_(std::move(spz)) {}
 
   void run(const std::string &path, const GltfReader *read) {
     for (cgltf_size i = 0; i < d_->extensions_required_count; ++i) {
@@ -792,7 +787,7 @@ public:
     for (cgltf_size i = 0; i < d_->extensions_used_count; ++i) {
       const std::string ext = str(d_->extensions_used[i]);
       if (!supportedRequired(ext) && ext != "KHR_materials_transmission")
-        s_.warnings.push_back("glTF extension " + ext + " is not read; data that only it holds is lost");
+        warn("glTF extension " + ext + " is not read; data that only it holds is lost");
     }
     // An explicitly empty scene may consist solely of environment extras.
     // The emitter infers roots for backends that supply a node forest.
@@ -820,14 +815,39 @@ private:
   ImportScene &s_;
   FeatureMetadata features_;
   int texcoordSets_ = 1;
+  std::size_t left_; ///< bytes the scene may still grow by; see finish()
   std::unordered_map<const cgltf_image *, int> images_;
   /// Per material: the distinct uv specs its textures use, in set order.
   std::vector<std::vector<std::pair<UvSpec, int>>> materialUvs_;
   std::unordered_map<const cgltf_mesh *, std::vector<int>> meshPrims_;
   SpzMeshes spz_;
 
+  /// What one mesh placed by one node costs in the scene and the document.
+  static constexpr std::size_t kPlacementBytes = 64;
+
   template <class T> int indexOf(const T *base, const T *p) const {
     return p ? static_cast<int>(p - base) : -1;
+  }
+
+  /// Accessors, images and names can be shared, so a small file can ask for
+  /// any number of copies. Call this before making `n` copies of `bytes`.
+  void charge(std::size_t n, std::size_t bytes) {
+    if (bytes && n > left_ / bytes)
+      throw std::runtime_error("glTF: the decoded model exceeds the import budget");
+    left_ -= n * bytes;
+  }
+  void warn(std::string text) {
+    charge(1, sizeof(text) + text.size());
+    s_.warnings.push_back(std::move(text));
+  }
+
+  std::vector<float> floats(const cgltf_accessor *a) {
+    if (!a) return {};
+    const cgltf_size n = cgltf_accessor_unpack_floats(a, nullptr, 0);
+    charge(n, sizeof(float));
+    std::vector<float> out(n);
+    if (n) cgltf_accessor_unpack_floats(a, out.data(), n);
+    return out;
   }
 
   std::optional<int> embedImage(const cgltf_image *img) {
@@ -843,9 +863,10 @@ private:
 #ifdef X3D_CPP_BUILD_KTX2
           if (uri.starts_with("data:image/ktx2;")) limit = io::ktx2::maxInputBytes;
 #endif
+          charge(uri.size() - comma, 1);
           bytes = b64decode(uri.data() + comma + 1, limit);
           if (bytes.empty())
-            s_.warnings.push_back("glTF image " + std::to_string(indexOf(d_->images, img)) +
+            warn("glTF image " + std::to_string(indexOf(d_->images, img)) +
                                   ": data URI is not valid base64; image dropped");
         }
         const auto head = uri.substr(5, comma - 5);
@@ -861,6 +882,7 @@ private:
         throw std::runtime_error("glTF KTX2 buffer view exceeds the input limit");
 #endif
       const auto *base = static_cast<const std::uint8_t *>(bv->buffer->data) + bv->offset;
+      charge(bv->size, 1);
       bytes.assign(base, base + bv->size);
       ext = mime.find("jpeg") != std::string::npos ? "jpg"
             : mime.find("png") != std::string::npos ? "png"
@@ -888,7 +910,7 @@ private:
     if (t->has_basisu) img = t->basisu_image;
 #endif
     if (!img) {
-      s_.warnings.push_back("glTF texture " + std::to_string(indexOf(d_->textures, t)) +
+      warn("glTF texture " + std::to_string(indexOf(d_->textures, t)) +
                             " has no image this backend reads");
       return std::nullopt;
     }
@@ -914,7 +936,7 @@ private:
       spec.scale[1] = tt.scale[1];
     }
     if (spec.texcoord < 0 || spec.texcoord >= kMaxTexcoordSets) {
-      s_.warnings.push_back("glTF material " + std::to_string(materialIndex) + ": texCoord " +
+      warn("glTF material " + std::to_string(materialIndex) + ": texCoord " +
                             std::to_string(spec.texcoord) + " is out of range; TEXCOORD_0 is used");
       spec.texcoord = 0;
     }
@@ -971,7 +993,7 @@ private:
         colors = std::move(stops);
         angles = std::move(radians);
       } else {
-        s_.warnings.push_back(std::string("invalid background gradient: ") + colorKey + "/" + angleKey);
+        warn(std::string("invalid background gradient: ") + colorKey + "/" + angleKey);
       }
     };
     gradient("skyColor", "skyAngle", bg.skyColor, bg.skyAngle);
@@ -1019,7 +1041,7 @@ private:
         p.metallic = 0;
         p.roughness = 1.0f - sg.glossiness_factor;
         m.textures.baseColor = textureRef(sg.diffuse_texture, i);
-        s_.warnings.push_back("material " + m.name +
+        warn("material " + m.name +
                               ": specular-glossiness approximated as metallic-roughness");
       }
       m.pbr = p;
@@ -1051,7 +1073,7 @@ private:
       if (gm.has_transmission) {
         m.transmission = gm.transmission.transmission_factor;
         if (gm.transmission.transmission_texture.texture)
-          s_.warnings.push_back("glTF material " + std::to_string(i) +
+          warn("glTF material " + std::to_string(i) +
                                 ": transmission texture not read (factor only)");
       }
       s_.materials.push_back(std::move(m));
@@ -1059,8 +1081,9 @@ private:
   }
 
   /// Derived uv set for one spec from the raw TEXCOORD_n sets (X3D origin).
-  static std::vector<Vec2> deriveUv(const UvSpec &spec, const std::vector<std::vector<Vec2>> &raw) {
+  std::vector<Vec2> deriveUv(const UvSpec &spec, const std::vector<std::vector<Vec2>> &raw) {
     if (spec.texcoord < 0 || static_cast<std::size_t>(spec.texcoord) >= raw.size()) return {};
+    charge(raw[static_cast<std::size_t>(spec.texcoord)].size(), sizeof(Vec2));
     std::vector<Vec2> out = raw[static_cast<std::size_t>(spec.texcoord)];
     if (!spec.transformed) return out;
     const float c = std::cos(spec.rotation), s = std::sin(spec.rotation);
@@ -1074,7 +1097,7 @@ private:
     return out;
   }
 
-  static void readVec3(const cgltf_accessor *a, std::vector<Vec3> &out) {
+  void readVec3(const cgltf_accessor *a, std::vector<Vec3> &out) {
     const auto f = floats(a);
     const cgltf_size comp = cgltf_num_components(a->type);
     if (comp < 3) return;
@@ -1086,7 +1109,7 @@ private:
   // KHR_gaussian_splatting on a point primitive: SCALE, ROTATION, OPACITY
   // and the spherical-harmonic coefficients of every complete degree. None
   // when the extension is absent or a required attribute is missing or short.
-  static std::optional<ImportSplats> readSplats(const cgltf_primitive &prim, std::size_t nv) {
+  std::optional<ImportSplats> readSplats(const cgltf_primitive &prim, std::size_t nv) {
     const cgltf_extension *ext = splatExtension(prim);
     if (!ext || nv == 0) return std::nullopt;
     const std::string prefix = "KHR_gaussian_splatting:";
@@ -1131,6 +1154,7 @@ private:
       const cgltf_mesh &gmesh = d_->meshes[i];
       for (cgltf_size pi = 0; pi < gmesh.primitives_count; ++pi) {
         const cgltf_primitive &prim = gmesh.primitives[pi];
+        charge(1, sizeof(ImportMesh) + (gmesh.name ? std::strlen(gmesh.name) : 0));
         const std::string meshName = (gmesh.name ? std::string(gmesh.name) : "mesh" + std::to_string(i)) +
                                      (gmesh.primitives_count > 1 ? "_" + std::to_string(pi) : "");
 #ifndef X3D_HAVE_DRACO
@@ -1162,13 +1186,13 @@ private:
             case cgltf_attribute_type_normal: readVec3(at.data, mesh.normals); break;
             case cgltf_attribute_type_texcoord: {
               if (at.index < 0 || at.index >= kMaxTexcoordSets) {
-                s_.warnings.push_back("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
+                warn("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
                                       " is past TEXCOORD_" + std::to_string(kMaxTexcoordSets - 1) +
                                       " and is not read");
                 break;
               }
               if (comp != 2) {
-                s_.warnings.push_back("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
+                warn("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
                                       " is not VEC2 and is not read");
                 break;
               }
@@ -1181,7 +1205,7 @@ private:
             case cgltf_attribute_type_color:
               if (at.index == 0 && comp != 3 && comp != 4) {
                 // §3.7.2.1: COLOR_0 is VEC3 or VEC4.
-                s_.warnings.push_back("glTF mesh " + meshName + ": COLOR_0 has " + std::to_string(comp) +
+                warn("glTF mesh " + meshName + ": COLOR_0 has " + std::to_string(comp) +
                                       " components (VEC3 or VEC4 expected) and is not read");
               } else if (at.index == 0) {
                 const auto f = floats(at.data);
@@ -1193,6 +1217,7 @@ private:
             case cgltf_attribute_type_joints: {
               // Joint indices are integers; read_uint keeps them exact.
               const cgltf_size n = at.data->count;
+              charge(n, 4 * sizeof(cgltf_uint));
               std::vector<cgltf_uint> j(n * 4, 0);
               for (cgltf_size k = 0; k < n; ++k) cgltf_accessor_read_uint(at.data, k, &j[k * 4], 4);
               joints.emplace_back(at.index, std::move(j));
@@ -1219,6 +1244,7 @@ private:
         if (!mesh.colors.empty() && mesh.colors.size() != nv) mesh.colors.clear();
         // Skin influences.
         if (!joints.empty()) {
+          charge(nv, sizeof(mesh.influences[0]) + 4 * joints.size() * sizeof(mesh.influences[0][0]));
           mesh.influences.assign(nv, {});
           for (const auto &[set, j] : joints) {
             const std::vector<float> *w = nullptr;
@@ -1238,13 +1264,17 @@ private:
         }
         // Morph targets.
         for (cgltf_size t = 0; t < prim.targets_count; ++t) {
+          charge(1, sizeof(MorphTarget));
           MorphTarget mt;
           for (cgltf_size a = 0; a < prim.targets[t].attributes_count; ++a) {
             const cgltf_attribute &at = prim.targets[t].attributes[a];
             if (at.type == cgltf_attribute_type_position) readVec3(at.data, mt.positions);
             else if (at.type == cgltf_attribute_type_normal) readVec3(at.data, mt.normals);
           }
-          if (mt.positions.size() != nv) mt.positions.assign(nv, Vec3{});
+          if (mt.positions.size() != nv) {
+            charge(nv, sizeof(Vec3));
+            mt.positions.assign(nv, Vec3{});
+          }
           if (!mt.normals.empty() && mt.normals.size() != mesh.normals.size()) mt.normals.clear();
           mesh.morphTargets.push_back(std::move(mt));
         }
@@ -1253,6 +1283,8 @@ private:
           mesh.morphWeights[t] = gmesh.weights[t];
         // Topology.
         std::vector<std::uint32_t> idx;
+        // Strips and fans expand to three indices each, lines to two.
+        charge(prim.indices ? prim.indices->count : nv, 4 * sizeof(std::uint32_t));
         if (prim.indices) {
           idx.resize(prim.indices->count);
           for (cgltf_size k = 0; k < prim.indices->count; ++k)
@@ -1368,6 +1400,7 @@ private:
         n.childIndices.push_back(indexOf(d_->nodes, gn.children[c]));
       if (!gn.mesh) continue;
       const auto &prims = meshPrims_[gn.mesh];
+      charge(prims.size(), kPlacementBytes);
       if (!gn.has_mesh_gpu_instancing) {
         n.meshIndices = prims;
         continue;
@@ -1387,6 +1420,8 @@ private:
         else if (name == "SCALE") sc = floats(at.data);
       }
       const std::size_t count = std::max({tr.size() / 3, rot.size() / 4, sc.size() / 3});
+      charge(count, sizeof(ImportNode) + baseName.size() + weights.size() * sizeof(float) +
+                        prims.size() * kPlacementBytes);
       for (std::size_t k = 0; k < count; ++k) {
         ImportNode inst;
         inst.name = baseName.empty() ? "" : baseName + "_instance" + std::to_string(k);
@@ -1410,6 +1445,7 @@ private:
       return;
 
     json::Document extras;
+    charge(std::strlen(gs.skeleton->extras.data), 8); // skins can share a skeleton
     try {
       extras = json::parseComplete(gs.skeleton->extras.data);
     } catch (const std::runtime_error &) {
@@ -1467,6 +1503,7 @@ private:
     for (cgltf_size i = 0; i < d_->skins_count; ++i) {
       const cgltf_skin &gs = d_->skins[i];
       ImportSkin sk;
+      charge(gs.joints_count, sizeof(Mat4) + sizeof(int));
       sk.name = str(gs.name);
       for (cgltf_size j = 0; j < gs.joints_count; ++j) sk.joints.push_back(indexOf(d_->nodes, gs.joints[j]));
       sk.inverseBind.assign(gs.joints_count, Mat4{});
@@ -1563,6 +1600,7 @@ private:
       for (cgltf_size c = 0; c < ga.channels_count; ++c) {
         const cgltf_animation_channel &gc = ga.channels[c];
         if (!gc.sampler || !gc.sampler->input || !gc.sampler->output) continue;
+        charge(1, sizeof(AnimationChannel));
         AnimationChannel ch;
         if (gc.target_node && gc.target_path != cgltf_animation_path_type_invalid) {
           ch.target = indexOf(d_->nodes, gc.target_node);
@@ -1576,7 +1614,7 @@ private:
         } else {
           const std::string ptr = pointerOf(gc);
           if (ptr.empty() || !pointerTarget(ptr, ch)) {
-            s_.warnings.push_back("animation " + a.name + ": channel " + std::to_string(c) +
+            warn("animation " + a.name + ": channel " + std::to_string(c) +
                                   (ptr.empty() ? " has no target" : " targets " + ptr + ", which has no X3D field"));
             continue;
           }
@@ -1595,7 +1633,7 @@ private:
         bool increasing = !ch.times.empty();
         for (std::size_t k = 1; k < ch.times.size(); ++k) increasing = increasing && ch.times[k] > ch.times[k - 1];
         if (!increasing) {
-          s_.warnings.push_back("animation " + a.name + ": channel " + std::to_string(c) +
+          warn("animation " + a.name + ": channel " + std::to_string(c) +
                                 " has times that do not increase; dropped");
           continue;
         }
@@ -1611,7 +1649,7 @@ private:
       readEnvironment(*scene);
       for (cgltf_size i = 0; i < scene->nodes_count; ++i) s_.roots.push_back(indexOf(d_->nodes, scene->nodes[i]));
       if (d_->scenes_count > 1)
-        s_.warnings.push_back("glTF file has " + std::to_string(d_->scenes_count) +
+        warn("glTF file has " + std::to_string(d_->scenes_count) +
                               " scenes; only the default scene is imported");
     } else {
       for (cgltf_size i = 0; i < d_->nodes_count; ++i)
@@ -1662,6 +1700,57 @@ cgltf_result readerFile(const cgltf_memory_options *, const cgltf_file_options *
   }
 }
 
+// A model on disk opens itself and the regular files in its directory tree.
+struct LocalFiles {
+  std::string model, root;
+};
+
+// cgltf's tokenizer looks back for the parent of every closing bracket, which
+// is quadratic in the nesting depth, and its readers recurse.
+bool nestingBounded(std::span<const std::uint8_t> file) {
+  if (file.size() >= 20 && std::memcmp(file.data(), "glTF", 4) == 0) { // GLB: the JSON chunk
+    std::uint32_t length;
+    std::memcpy(&length, file.data() + 12, sizeof(length));
+    file = file.subspan(20, std::min<std::size_t>(length, file.size() - 20));
+  }
+  std::size_t depth = 0;
+  bool text = false;
+  for (std::size_t i = 0; i < file.size(); ++i) {
+    const auto c = file[i];
+    if (text) {
+      if (c == '\\') ++i;
+      else if (c == '"') text = false;
+    } else if (c == '"') {
+      text = true;
+    } else if (c == '{' || c == '[') {
+      if (++depth > kMaxNestingDepth) return false;
+    } else if ((c == '}' || c == ']') && depth) {
+      --depth;
+    }
+  }
+  return true;
+}
+
+cgltf_result readLocalFile(const cgltf_memory_options *memory, const cgltf_file_options *files,
+                           const char *path, cgltf_size *size, void **data) {
+  const auto &local = *static_cast<const LocalFiles *>(files->user_data);
+  if (path == local.model) {
+    const auto result = cgltf_default_file_read(memory, files, path, size, data);
+    if (result != cgltf_result_success ||
+        nestingBounded({static_cast<const std::uint8_t *>(*data), *size})) return result;
+    cgltf_default_file_release(memory, files, *data);
+    return cgltf_result_invalid_json;
+  }
+  const auto sidecar = sidecarFile(path, local.root);
+  if (!sidecar) return cgltf_result_file_not_found;
+  // byteLength is a claim: check it before cgltf allocates that much.
+  std::error_code ec;
+  const auto bytes = std::filesystem::file_size(*sidecar, ec);
+  if (ec) return cgltf_result_io_error;
+  if (size && *size > bytes) return cgltf_result_data_too_short;
+  return cgltf_default_file_read(memory, files, sidecar->c_str(), size, data);
+}
+
 void releaseReaderFile(const cgltf_memory_options *, const cgltf_file_options *, void *data) {
   std::free(data);
 }
@@ -1676,6 +1765,18 @@ static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &
     ~Guard() { cgltf_free(d); }
   } guard{d};
   FeatureMetadata::checkBufferBudget(*d);
+  // cgltf_validate and the reader walk each node's ancestors.
+  std::vector<std::size_t> depths(d->nodes_count);
+  for (cgltf_size i = 0; i < d->nodes_count; ++i) {
+    std::size_t above = 0;
+    const cgltf_node *n = &d->nodes[i];
+    for (; n && !depths[n - d->nodes]; n = n->parent)
+      if (++above > kMaxNestingDepth) break;
+    std::size_t depth = above + (n ? depths[n - d->nodes] : 0);
+    if (depth > kMaxNestingDepth) // or a cycle
+      throw std::runtime_error("glTF: node hierarchy is too deep in " + path);
+    for (n = &d->nodes[i]; n && !depths[n - d->nodes]; n = n->parent) depths[n - d->nodes] = depth--;
+  }
   compressed = meshoptViews(*d, path);
 #ifdef X3D_HAVE_DRACO
   bool hasDraco = false;
@@ -1740,6 +1841,11 @@ static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &
   cgltf_size bufferBytes = 0;
   for (cgltf_size i = 0; i < d->buffers_count; ++i)
     bufferBytes += std::min(d->buffers[i].size, std::numeric_limits<cgltf_size>::max() - bufferBytes);
+  // The scene may repeat shared data. Allow what real files share: the loaded
+  // bytes several times over, or a fixed amount for a small file.
+  cgltf_size loadedBytes = 0;
+  for (cgltf_size i = 0; i < d->buffers_count; ++i)
+    if (d->buffers[i].data) loadedBytes += d->buffers[i].size;
   cgltf_size zeroCap = std::max<cgltf_size>(cgltf_size{1} << 16, bufferBytes);
   decodeMeshoptViews(*d, compressed, zeroCap, path);
   if (!compressed.empty())
@@ -1777,14 +1883,23 @@ static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &
                                " has no buffer view and claims " + std::to_string(a.count) +
                                " elements, more than the file's buffer data backs: " + path);
   }
+#ifdef X3D_HAVE_DRACO
+  loadedBytes += kMaxDecompressedBytes - remaining;
+#endif
+  for (const auto &view : compressed) loadedBytes += view.decoded.size;
+  constexpr std::size_t kMinSceneBytes = std::size_t{512} << 20;
+  const std::size_t sceneBudget = std::max(kMinSceneBytes, loadedBytes * 8);
   ImportScene scene;
   scene.warnings = std::move(warnings);
-  Reader(d, scene, std::move(spz)).run(path, files ? files->read : nullptr);
+  Reader(d, scene, std::move(spz), sceneBudget).run(path, files ? files->read : nullptr);
   return scene;
 }
 
 ImportScene CgltfSource::load(const std::string &path) {
+  LocalFiles files{path, sidecarRoot(path)};
   cgltf_options opt{};
+  opt.file.read = readLocalFile;
+  opt.file.user_data = &files;
   cgltf_data *d = nullptr;
   checkParse(cgltf_parse_file(&opt, path.c_str(), &d), path);
   return finish(d, opt, path, nullptr);
@@ -1798,6 +1913,7 @@ ImportScene CgltfSource::loadMemory(std::span<const std::uint8_t> bytes, const s
   opt.file.release = releaseReaderFile;
   opt.file.user_data = &files;
   cgltf_data *d = nullptr;
+  if (!nestingBounded(bytes)) checkParse(cgltf_result_invalid_json, name);
   checkParse(cgltf_parse(&opt, bytes.data(), bytes.size(), &d), name);
   return finish(d, opt, name, &files);
 }

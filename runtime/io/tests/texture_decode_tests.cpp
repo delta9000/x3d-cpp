@@ -408,7 +408,13 @@ TEST_CASE("texture_hostile_headers_fail_fast") {
   const std::string nrrdPath =
       writeTemp("huge_ascii.nrrd", std::vector<std::uint8_t>(header.begin(), header.end()));
 
+  // A 1x1 frame on a GIF screen of 20000x20000: the RGBA result would be 1.6 GB.
+  const std::string gifPath = writeTemp(
+      "huge.gif", {'G', 'I', 'F', '8', '9', 'a', 0x20, 0x4E, 0x20, 0x4E, 0x80, 0, 0, 0, 0, 0,
+                   0xFF, 0xFF, 0xFF, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3B});
+
   for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    CHECK((r(gifPath).failed()));
     CHECK((r(mipsPath).failed()));
     CHECK((r(fullChainPath).ready()));
     CHECK((r(nrrdPath).failed()));

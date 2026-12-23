@@ -1,5 +1,5 @@
 #include "x3d/tiles.hpp"
-#include "../TileData.hpp"
+#include "../Metadata.hpp"
 #include "AssetImport.hpp"
 #include "X3DDocument.hpp"
 #include "ShaderExtract.hpp"
@@ -287,9 +287,64 @@ TEST_CASE("tiles: malformed lengths and counts are rejected before expansion") {
   CHECK_THROWS(Tileset(root,"set",{},{},l));
   l.children=4; l.jsonBytes=12;
   CHECK_THROWS(Tileset(root,"set",{},{},l));
-  l=Limits{}; l.residentBytes=1;
+  l=Limits{}; l.residentBytes=300; // holds the content record alone
   Tileset small(document(tile("x")),"set",[&](auto &,auto){return AssetResult::makeReady(valid);},{},l);
   CHECK_FALSE(settle(small).errors.empty());
+}
+TEST_CASE("tiles: content records, implicit specs and long URIs count against the resident budget") {
+  Limits l;
+  l.residentBytes=100000;
+  const auto contents=[](std::size_t n) {
+    std::string list;
+    for (std::size_t i=0;i<n;++i) list+=std::string(i?",":"")+"{\"uri\":\"a\"}";
+    return document(tile("",0,",\"contents\":["+list+"]"));
+  };
+  CHECK_NOTHROW(Tileset(contents(10),"set",{},{},l));
+  CHECK_THROWS_AS(Tileset(contents(1000),"set",{},{},l),std::runtime_error);
+
+  const std::string implicit=R"({"boundingVolume":{"box":[0,0,0,1,0,0,0,1,0,0,0,1]},"geometricError":0,
+    "implicitTiling":{"subdivisionScheme":"OCTREE","availableLevels":1,"subtreeLevels":1,"subtrees":{"uri":"a"}}})";
+  std::string many;
+  for (int i=0;i<10;++i) many+=std::string(i?",":"")+implicit;
+  CHECK_THROWS_AS(Tileset(document(tile("",0,",\"children\":["+many+"]"),"\"schemaUri\":\""+std::string(16000,'s')+"\","),
+                          "set",{},{},l),std::runtime_error);
+
+  // Every URL resolves to more than 20,000 bytes.
+  const auto base="https://a.test/"+std::string(20000,'d')+"/set";
+  for (bool found : {false,true}) {
+    Tileset set(contents(10),base,[&](auto &,auto){return found?AssetResult::makeReady(cloud()):AssetResult::makeFailed();},{},l);
+    const auto selected=settle(set);
+    CHECK(selected.contents.size()+selected.errors.size()==10);
+    std::size_t held=0;
+    for (const auto &e:selected.errors) held+=e.size();
+    for (const auto &c:selected.contents) held+=c->uri.size()+c->tilesetUri.size();
+    CHECK(held<=l.residentBytes);
+    CHECK(selected.contents.empty()!=found);
+  }
+}
+TEST_CASE("tiles: a model over a parse limit fails alone; the host's own stops end the tick") {
+  // An i3dm may name an X3D document, whose load has limits of its own.
+  const auto model=container("i3dm",R"({"INSTANCES_LENGTH":1,"POSITION":{"byteOffset":0}})",Bytes(12),bytes("m.x3d"),0);
+  bool cancelled=false;
+  const auto root=document(tile("",0,",\"children\":["+tile("model")+","+tile("points")+"]"));
+  Tileset set(root,"set",[&](const std::string &u,AssetKind){return AssetResult::makeReady(u=="model"?model:cloud());},
+              [&](auto &,auto &)->std::shared_ptr<Scene> {
+                if (cancelled) throw x3d::OperationCancelled("stop");
+                throw x3d::ParseResourceLimitError("decompressed size");
+              });
+  const auto selected=settle(set);
+  CHECK(urls(selected)==std::vector<std::string>{"points"});
+  REQUIRE(selected.errors.size()==1);
+  CHECK(selected.errors[0].find("decompressed size")!=std::string::npos);
+
+  set.tick({}); // forgets the failure
+  {
+    const x3d::parse_meter::MeterScope meter({});
+    CHECK_THROWS_AS(settle(set),x3d::ParseResourceLimitError);
+  }
+  set.tick({});
+  cancelled=true;
+  CHECK_THROWS_AS(settle(set),x3d::OperationCancelled);
 }
 TEST_CASE("tiles: quantized positions, oct normals, RGB565 and binary feature counts") {
   Bytes bin;
@@ -757,6 +812,41 @@ TEST_CASE("tiles: ranked subtree metadata with an external schema and an inline 
     }
   }
   CHECK(schemas==2);
+}
+
+TEST_CASE("tiles: wide schemas keep first-member lookup and absent cells spend the metadata budget") {
+  std::string definitions;
+  for (int i=0;i<40;++i)
+    definitions+="\"p"+std::to_string(i)+"\":{\"default\":"+std::to_string(i)+"},";
+  definitions+="\"p7\":{\"default\":-1}"; // repeats a name
+  Tileset set(document(tile("p",0,",\"metadata\":{\"class\":\"c\",\"properties\":{\"p3\":99}}"),
+              "\"schema\":{\"classes\":{\"c\":{\"properties\":{"+definitions+"}}}},"),
+              "set",[](auto &,auto){return AssetResult::makeReady(cloud());},{});
+  const auto selected=settle(set);
+  REQUIRE(selected.contents.size()==1);
+  auto shape=std::dynamic_pointer_cast<xn::Shape>(selected.contents[0]->scene->rootNodes.front());
+  auto row=member<xn::MetadataSet>(shape->getMetadata(),"tile");
+  CHECK(row->getValue().size()==41);
+  CHECK(member<xn::MetadataInteger>(row,"p3")->getValue().at(0)==99);
+  CHECK(member<xn::MetadataInteger>(row,"p7")->getValue().at(0)==7);
+  CHECK(member<xn::MetadataInteger>(row,"p39")->getValue().at(0)==39);
+
+  // 64 columns share one buffer whose 1,000 rows all hold the noData value.
+  std::string columns, cells;
+  for (int i=0;i<64;++i) {
+    const auto key=std::string(i?",\"c":"\"c")+std::to_string(i)+"\":";
+    columns+=key+R"({"type":"SCALAR","componentType":"UINT8","noData":0})";
+    cells+=key+"{}";
+  }
+  const auto schema=x3d::json::parseComplete("{\"classes\":{\"c\":{\"properties\":{"+columns+"}}}}");
+  const auto table=x3d::json::parseComplete("{\"class\":\"c\",\"properties\":{"+cells+"}}");
+  const Bytes zeros(1000);
+  const auto read=[&](std::size_t budget) {
+    detail::MetadataBudget b{budget,1u<<20};
+    return detail::structuralRows(*table,*schema,1000,{},[&](auto &,auto &){return std::span(zeros);},b);
+  };
+  CHECK(read(140000)->getValue().size()==1000);
+  CHECK_THROWS_AS(read(100000),std::runtime_error);
 }
 
 TEST_CASE("tiles: legacy metadata extension retains named group and entity scopes") {

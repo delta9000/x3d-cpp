@@ -8,16 +8,59 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+namespace {
+// The bytes of the font this thread is reading; see detail::FontBytes.
+thread_local std::span<const unsigned char> readable;
+
+std::size_t bytesAt(const unsigned char* p) {
+  const auto less = std::less<const unsigned char*>();
+  const unsigned char* end = readable.data() + readable.size();
+  return less(p, readable.data()) || !less(p, end) ? 0 : static_cast<std::size_t>(end - p);
+}
+}  // namespace
+
+#define STBTT_bytes_at(p) bytesAt(p)
+#define STBTT_assert(x) ((void)0)  // a malformed font is not a program error
 #define STB_TRUETYPE_IMPLEMENTATION
-#include "stb_truetype.h"
+#include "StbttFace.hpp"
 
 namespace x3d::runtime::io::stbtt {
+namespace detail {
+
+FontBytes::FontBytes(std::span<const unsigned char> bytes) : previous_(readable) { readable = bytes; }
+FontBytes::~FontBytes() { readable = previous_; }
+
+int unitsPerEm(const stbtt_fontinfo& info) {
+  const unsigned char* p = info.data + info.head + 18;
+  return (p[0] << 8) | p[1];
+}
+
+bool initFace(std::span<const unsigned char> b, int index, stbtt_fontinfo& info) {
+  // Check what this file reads directly: the table directory, then the 54-byte
+  // 'head' table (unitsPerEm at 18, macStyle at 44). Every table lookup scans
+  // the directory, and OpenType registers fewer than 100 tables.
+  constexpr std::size_t kMaxTables = 256;
+  const std::size_t n = b.size();
+  if (n < 12) return false;
+  const FontBytes scope(b);
+  const int off = stbtt_GetFontOffsetForIndex(b.data(), index);
+  if (off < 0 || static_cast<std::size_t>(off) + 12 > n) return false;
+  const std::size_t tables = (std::size_t(b[std::size_t(off) + 4]) << 8) | b[std::size_t(off) + 5];
+  if (tables > kMaxTables || std::size_t(off) + 12 + 16 * tables > n) return false;
+  if (!stbtt_InitFont(&info, b.data(), off)) return false;
+  if (info.head <= 0 || static_cast<std::size_t>(info.head) + 54 > n) return false;
+  return unitsPerEm(info) >= 16;  // the OpenType minimum
+}
+
+}  // namespace detail
+
 namespace {
 
 // One initialized face: the byte buffer (stbtt_fontinfo points into it, so it
@@ -41,41 +84,29 @@ struct State {
     if (cached != cache.end()) return cached->second;
 
     auto face = std::make_shared<Face>();
-    if (::x3d::runtime::io::detail::readFile(path, face->bytes) && !face->bytes.empty()) {
-      const int off = stbtt_GetFontOffsetForIndex(face->bytes.data(), 0);
-      if (off >= 0 && stbtt_InitFont(&face->info, face->bytes.data(), off)) {
-        face->ok = true;
-      }
-    }
+    face->ok = ::x3d::runtime::io::detail::readFile(path, face->bytes) &&
+               detail::initFace(face->bytes, 0, face->info);
     cache.emplace(path, face);
     return face;
   }
 };
 
-// Raw unitsPerEm: the uint16 at head + 18 (big-endian). info.head is the public
-// byte offset of the 'head' table within info.data. Reading it directly (rather
-// than 1/stbtt_ScaleForMappingEmToPixels) keeps the value an exact integer.
-std::uint16_t unitsPerEm(const stbtt_fontinfo& info) {
-  const unsigned char* p = info.data + info.head + 18;
-  return static_cast<std::uint16_t>((p[0] << 8) | p[1]);
-}
-
-
 using x3d::runtime::extract::FontKey;
 using x3d::runtime::extract::GlyphMetrics;
 using x3d::runtime::extract::GlyphResult;
 
-// Unscaled metrics of `codepoint` in `info` (adapter contract, FontMetrics.hpp).
-GlyphResult glyphMetrics(const stbtt_fontinfo& info, std::uint32_t codepoint) {
+// Unscaled metrics of `codepoint` in `info` over `bytes` (adapter contract,
+// FontMetrics.hpp).
+GlyphResult glyphMetrics(std::span<const unsigned char> bytes, const stbtt_fontinfo& info,
+                         std::uint32_t codepoint) {
+  const detail::FontBytes scope(bytes);
   const int glyph = stbtt_FindGlyphIndex(&info, static_cast<int>(codepoint));
   if (glyph == 0) return GlyphResult::makeFailed();  //.notdef → Failed (rule 3)
 
   int advance = 0, lsb = 0;
   stbtt_GetGlyphHMetrics(&info, glyph, &advance, &lsb);  // unscaled (rule 1)
 
-  const std::uint16_t upm = unitsPerEm(info);            // raw uint16 (rule 2)
-  if (upm == 0) return GlyphResult::makeFailed();
-
+  const int upm = detail::unitsPerEm(info);              // raw uint16 (rule 2)
   int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
   stbtt_GetGlyphBox(&info, glyph, &x0, &y0, &x1, &y1);
   int ascent = 0, descent = 0, lineGap = 0;
@@ -112,25 +143,13 @@ const MemoryFace* chooseStyle(const std::vector<std::shared_ptr<MemoryFace>>& fa
 }
 
 bool initFace(const FontFace& face, stbtt_fontinfo& info) {
-  if (!face.bytes || face.bytes->empty()) return false;
-  const auto& b = *face.bytes;
-  const std::size_t n = b.size();
-  // stb_truetype trusts the file's offsets. Check what it and this file read
-  // directly: the table directory, then the 54-byte 'head' table (unitsPerEm
-  // at 18, macStyle at 44).
-  if (n < 12) return false;
-  const int off = stbtt_GetFontOffsetForIndex(b.data(), face.index);
-  if (off < 0 || static_cast<std::size_t>(off) + 12 > n) return false;
-  const std::size_t tables = (std::size_t(b[std::size_t(off) + 4]) << 8) | b[std::size_t(off) + 5];
-  if (std::size_t(off) + 12 + 16 * tables > n) return false;
-  if (!stbtt_InitFont(&info, b.data(), off)) return false;
-  if (info.head <= 0 || static_cast<std::size_t>(info.head) + 54 > n) return false;
-  return unitsPerEm(info) != 0;
+  return face.bytes && detail::initFace(*face.bytes, face.index, info);
 }
 
 // A name-table string (UTF-16BE for Windows/Unicode platforms, single-byte for
 // Mac Roman) as UTF-8; empty when the font lacks it.
-std::string nameString(const stbtt_fontinfo& info, int nameId) {
+std::string nameString(std::span<const unsigned char> bytes, const stbtt_fontinfo& info, int nameId) {
+  const detail::FontBytes scope(bytes);
   struct Platform { int platform, encoding, language; bool utf16; };
   constexpr Platform kPlatforms[] = {
       {3, 1, 0x409, true}, {0, 3, 0, true}, {0, 4, 0, true}, {1, 0, 0, false}};
@@ -138,7 +157,9 @@ std::string nameString(const stbtt_fontinfo& info, int nameId) {
     int len = 0;
     const char* raw = stbtt_GetFontNameString(&info, &len, p.platform, p.encoding,
                                               p.language, nameId);
-    if (!raw || len <= 0) continue;
+    if (!raw || len <= 0 ||
+        static_cast<std::size_t>(len) > bytesAt(reinterpret_cast<const unsigned char*>(raw)))
+      continue;
     std::string out;
     if (!p.utf16) {
       out.assign(raw, static_cast<std::size_t>(len));
@@ -185,7 +206,7 @@ x3d::runtime::extract::FontMetrics makeStbttFontMetrics(FontFaceMap faces) {
 
     std::shared_ptr<Face> face = state->faceFor(key.family);
     if (!face || !face->ok) return GlyphResult::makeFailed();
-    return glyphMetrics(face->info, key.codepoint);
+    return glyphMetrics(face->bytes, face->info, key.codepoint);
   };
 }
 
@@ -202,25 +223,29 @@ x3d::runtime::extract::FontMetrics makeStbttFaceMetrics(FontFaces faces) {
     const auto it = table->find(key.family);
     if (it == table->end()) return GlyphResult::makeFailed();
     const MemoryFace* face = chooseStyle(it->second, key.style);
-    return face ? glyphMetrics(face->info, key.codepoint) : GlyphResult::makeFailed();
+    return face ? glyphMetrics(*face->face.bytes, face->info, key.codepoint)
+                : GlyphResult::makeFailed();
   };
 }
 
 FontFaces stbttFacesOf(const std::shared_ptr<const std::vector<unsigned char>>& bytes) {
   FontFaces out;
   if (!bytes || bytes->size() < 12) return out;
-  // A collection's count comes from the file: each face's offset is a 4-byte
-  // entry from byte 12, so the entries that fit bound it.
-  const int count = static_cast<int>((std::min)(
-      static_cast<std::size_t>((std::max)(1, stbtt_GetNumberOfFonts(bytes->data()))), (bytes->size() - 12) / 4));
+  // A collection's count comes from the file, and its entries can all name the
+  // same font.
+  constexpr int kMaxFaces = 1024;
+  const int count = [&] {
+    const detail::FontBytes scope(*bytes);
+    return std::clamp(stbtt_GetNumberOfFonts(bytes->data()), 1, kMaxFaces);
+  }();
   for (int i = 0; i < count; ++i) {
     FontFace face;
     face.bytes = bytes;
     face.index = i;
     stbtt_fontinfo info{};
     if (!initFace(face, info)) continue;
-    face.family = nameString(info, 16);  // typographic family
-    if (face.family.empty()) face.family = nameString(info, 1);
+    face.family = nameString(*bytes, info, 16);  // typographic family
+    if (face.family.empty()) face.family = nameString(*bytes, info, 1);
     if (face.family.empty()) continue;
     const unsigned char* head = info.data + info.head;
     const int macStyle = (head[44] << 8) | head[45];

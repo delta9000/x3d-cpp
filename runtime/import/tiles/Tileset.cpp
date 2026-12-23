@@ -153,19 +153,20 @@ bool visible(const Bound &b, const View &v) {
 
 detail::Tile documentTree(json::Document doc,const Limits &limits,std::size_t depth,
                           std::size_t &left,const Matrix &parent,const runtime::geo::OriginFrame &origin,
-                          std::size_t &metadataBytes) {
+                          std::size_t &hierarchyBytes) {
   const Value *location=doc.get();
   if (!location->member("schema") && !location->member("schemaUri") && metadataExtension(*doc))
     location=metadataExtension(*doc);
   auto *inlineSchema=location->member("schema"), *schemaUri=location->member("schemaUri");
-  if (!inlineSchema && !schemaUri) return readTree(*doc,limits,depth,left,parent,origin,{},&metadataBytes);
+  if (!inlineSchema && !schemaUri) return readTree(*doc,limits,depth,left,parent,origin,{},&hierarchyBytes);
   if (inlineSchema && schemaUri) invalid("ambiguous metadata schema");
   auto owner=std::make_shared<json::Document>(std::move(doc));
   std::shared_ptr<const Value> schema;
   if (inlineSchema) schema={owner,inlineSchema};
   const auto available=left;
-  auto root=readTree(**owner,limits,depth,left,parent,origin,std::move(schema),&metadataBytes);
-  if (schemaUri && metadataBytes) {
+  bool entities=false;
+  auto root=readTree(**owner,limits,depth,left,parent,origin,std::move(schema),&hierarchyBytes,&entities);
+  if (schemaUri && entities) {
     // Resolve once at the declaring document before publishing any of its entities.
     Tile pending;
     pending.bound=root.bound;
@@ -175,11 +176,11 @@ detail::Tile documentTree(json::Document doc,const Limits &limits,std::size_t de
     pending.sources.emplace_back().uri=uri(*schemaUri);
     left=available;
     root=std::move(pending);
-    metadataBytes=0;
+    hierarchyBytes=0;
   }
   if (owner.use_count()>1) {
-    if (owner->storageBytes()>limits.residentBytes-metadataBytes) invalid("metadata schema byte budget");
-    metadataBytes+=owner->storageBytes();
+    if (owner->storageBytes()>limits.residentBytes-hierarchyBytes) invalid("metadata schema byte budget");
+    hierarchyBytes+=owner->storageBytes();
   }
   return root;
 }
@@ -334,6 +335,7 @@ struct Tileset::Impl {
     if (!answer.ready()) detail::invalid("asset resolver failed");
     // Relative urls in the content, and the cycle check, follow a redirect.
     if (!answer.finalUrl.empty()) r.url = contentUrl(answer.finalUrl,{});
+    r.admit(r.url.size(),limits);
     if (answer.bytes.empty() || answer.bytes.size()>limits.contentBytes)
       detail::invalid("content size limit");
     if (w.tile->schemaManifest) {
@@ -344,11 +346,11 @@ struct Tileset::Impl {
       available.residentBytes-=owner->storageBytes();
       const auto nodeBudget=std::min(limits.tiles-usage.tiles,available.residentBytes/sizeof(detail::Tile));
       auto left=nodeBudget;
-      std::size_t metadataBytes=0;
+      std::size_t hierarchyBytes=0;
       r.external=std::make_unique<detail::Tile>(detail::readTree(*w.tile->schemaManifest,available,w.depth,left,
-          w.tile->transform,origin,{owner,owner->get()},&metadataBytes));
+          w.tile->transform,origin,{owner,owner->get()},&hierarchyBytes));
       if (owner.use_count()>1) r.admit(owner->storageBytes(),limits);
-      r.admit(metadataBytes,limits);
+      r.admit(hierarchyBytes,limits);
       r.admit((nodeBudget-left)*sizeof(detail::Tile),limits);
       r.nodes=nodeBudget-left;
       usage.tiles+=r.nodes;
@@ -385,10 +387,11 @@ struct Tileset::Impl {
           auto left = nodeBudget;
           auto available=limits;
           available.residentBytes-=usage.bytes;
-          std::size_t metadataBytes=0;
+          std::size_t hierarchyBytes=0;
           r.external = std::make_unique<detail::Tile>(documentTree(std::move(doc),available,w.depth+1,left,
-                                                                   w.tile->transform,origin,metadataBytes));
-          r.admit(metadataBytes,limits);
+                                                                   w.tile->transform,origin,hierarchyBytes));
+          r.admit(hierarchyBytes,limits);
+          r.admit(2*r.url.size(),limits); // Document
           r.document = std::make_shared<detail::Document>(
               detail::Document{r.url,documentBaseDir(r.url),w.document});
           r.nodes = nodeBudget-left;
@@ -410,7 +413,8 @@ struct Tileset::Impl {
     for (const auto &p : r.parts) {
       r.admit(p.instances.size()*sizeof(Matrix) + p.positions.size()*sizeof(core::SFVec3f)
           + p.normals.size()*sizeof(core::SFVec3f) + p.colors.size()*sizeof(core::SFColorRGBA)
-          + p.metadataBytes + p.batchIds.size()*sizeof(std::int32_t) + sizeof(Content) + sizeof(detail::Part),limits);
+          + p.metadataBytes + p.batchIds.size()*sizeof(std::int32_t) + sizeof(Content) + sizeof(detail::Part)
+          + r.url.size() + w.document->uri.size(),limits);
     }
   }
 
@@ -530,16 +534,26 @@ struct Tileset::Impl {
         fetch(r,w);
       } catch (const runtime::InlinePendingError &) {
         r.setOutstanding(true);
-      } catch (const x3d::ParseResourceLimitError &) {
-        w.source->resident.reset();
-        throw;
       } catch (const std::runtime_error &e) {
+        // The host's cancellation or metered budget ends the tick. A limit that
+        // a nested document meets by itself is that content's failure.
+        if (dynamic_cast<const x3d::OperationCancelled *>(&e) ||
+            (dynamic_cast<const x3d::ParseResourceLimitError *>(&e) && parse_meter::active())) {
+          w.source->resident.reset();
+          throw;
+        }
         auto failed = std::make_shared<detail::Resident>(usage);
         failed->url = r.url.empty() ? w.source->uri : r.url;
         failed->error = e.what();
-        if (dynamic_cast<const detail::CachePressure *>(&e))
-          failed->retryBelow = usage.bytes-r.charge;
-        w.source->resident = std::move(failed);
+        w.source->resident = failed; // releases what r had charged
+        // Diagnostics with long URIs count against the budget as well.
+        const auto text = failed->url.size()+failed->error.size();
+        if (text<=limits.residentBytes-usage.bytes) failed->admit(text,limits);
+        else {
+          failed->url.clear();
+          failed->error = "3D Tiles: content failed; resident byte budget";
+        }
+        if (dynamic_cast<const detail::CachePressure *>(&e)) failed->retryBelow = usage.bytes;
       } catch (...) {
         // A caller may recover from an allocation or host exception and tick
         // again. Discard the partially converted container before propagating.

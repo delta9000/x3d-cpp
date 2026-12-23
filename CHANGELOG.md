@@ -97,6 +97,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- Malformed files no longer read or write outside buffers in the MPEG-1 movie
+  and font backends, or use freed memory in the USD backend. USD composition,
+  glyph outlines, images and fonts have limits on nesting, work and memory.
+- glTF, Assimp and USD imports open only files in the model's directory tree. A
+  model could name `../` or absolute paths and have their bytes imported.
+- A small glTF file that repeats an accessor, image, instance or morph key many
+  times is refused in place of taking gigabytes. JSON nested past 1000 levels
+  and node chains past 1000 are refused at once; they took minutes.
+- Importing an animated model adds its ROUTEs in one pass over the scene. It
+  walked the scene once per ROUTE.
+- 3D Tiles: wide metadata schemas are searched by index; `noData` cells, content
+  records and long URLs count against the budgets; a model over a parse limit
+  fails alone and no longer ends every tick of its tileset.
+- Splats with overflowing positions are left out of `projectSplats`; they came
+  back as NaN.
 - `enabled` FALSE stops an EspduTransform, TransmitterPdu, ReceiverPdu or
   SignalPdu from sending and reading PDUs. The field had no effect.
 - An entity turned by half a turn keeps its rotation axis, so an EspduTransform

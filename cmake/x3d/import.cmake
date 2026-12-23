@@ -51,14 +51,20 @@ if(X3D_CPP_BUILD_USD)
         # inherits, variants) on top of the pinned commit, reads the full
         # UsdLuxLightAPI inputs (color, intensity, exposure, ...) on every
         # light type, and lets Tydra read a SkelAnimation whose
-        # blendShapeWeights carry only time samples.
+        # blendShapeWeights carry only time samples. It also bounds recursion,
+        # composition growth and allocations on malformed files.
         set(_x3d_tinyusdz_patch "${_x3d_import_src}/usd/tinyusdz.patch")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_x3d_tinyusdz_patch}")
         execute_process(
             COMMAND git apply --reverse --check "${_x3d_tinyusdz_patch}"
             WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}"
             RESULT_VARIABLE _x3d_tinyusdz_patched
             OUTPUT_QUIET ERROR_QUIET)
         if(NOT _x3d_tinyusdz_patched EQUAL 0)
+            # A fetched tree may hold an older version of the patch.
+            if(NOT FETCHCONTENT_SOURCE_DIR_TINYUSDZ)
+                execute_process(COMMAND git checkout --quiet -- src WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}")
+            endif()
             execute_process(
                 COMMAND git apply "${_x3d_tinyusdz_patch}"
                 WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}"

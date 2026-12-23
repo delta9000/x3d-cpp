@@ -1,0 +1,249 @@
+--- a/stb_truetype.h
++++ b/stb_truetype.h
+@@ -477,6 +477,11 @@
+    #define STBTT_assert(x)    assert(x)
+    #endif
+ 
++   // How many bytes of the font file can be read at p. Reads past them give 0.
++   #ifndef STBTT_bytes_at
++   #define STBTT_bytes_at(p)  ((void)(p), (size_t) 512*1024*1024)
++   #endif
++
+    #ifndef STBTT_strlen
+    #include <string.h>
+    #define STBTT_strlen(x)    strlen(x)
+@@ -1152,7 +1157,7 @@
+ 
+ static void stbtt__buf_skip(stbtt__buf *b, int o)
+ {
+-   stbtt__buf_seek(b, b->cursor + o);
++   stbtt__buf_seek(b, o > b->size - b->cursor ? b->size : b->cursor + o);
+ }
+ 
+ static stbtt_uint32 stbtt__buf_get(stbtt__buf *b, int n)
+@@ -1259,7 +1264,8 @@
+ 
+ static stbtt__buf stbtt__cff_index_get(stbtt__buf b, int i)
+ {
+-   int count, offsize, start, end;
++   int count, offsize;
++   stbtt_uint32 start, end;
+    stbtt__buf_seek(&b, 0);
+    count = stbtt__buf_get16(&b);
+    offsize = stbtt__buf_get8(&b);
+@@ -1268,7 +1274,7 @@
+    stbtt__buf_skip(&b, i*offsize);
+    start = stbtt__buf_get(&b, offsize);
+    end = stbtt__buf_get(&b, offsize);
+-   return stbtt__buf_range(&b, 2+(count+1)*offsize+start, end - start);
++   return stbtt__buf_range(&b, (int) (2+(count+1)*offsize+start), (int) (end - start));
+ }
+ 
+ //////////////////////////////////////////////////////////////////////////
+@@ -1279,16 +1285,18 @@
+ // on platforms that don't allow misaligned reads, if we want to allow
+ // truetype fonts that aren't padded to alignment, define ALLOW_UNALIGNED_TRUETYPE
+ 
+-#define ttBYTE(p)     (* (stbtt_uint8 *) (p))
+-#define ttCHAR(p)     (* (stbtt_int8 *) (p))
++static stbtt_uint8 stbtt__byte(const stbtt_uint8 *p) { return STBTT_bytes_at(p) ? *p : 0; }
++
++#define ttBYTE(p)     stbtt__byte(p)
++#define ttCHAR(p)     ((stbtt_int8) stbtt__byte(p))
+ #define ttFixed(p)    ttLONG(p)
+ 
+-static stbtt_uint16 ttUSHORT(stbtt_uint8 *p) { return p[0]*256 + p[1]; }
+-static stbtt_int16 ttSHORT(stbtt_uint8 *p)   { return p[0]*256 + p[1]; }
+-static stbtt_uint32 ttULONG(stbtt_uint8 *p)  { return (p[0]<<24) + (p[1]<<16) + (p[2]<<8) + p[3]; }
+-static stbtt_int32 ttLONG(stbtt_uint8 *p)    { return (p[0]<<24) + (p[1]<<16) + (p[2]<<8) + p[3]; }
++static stbtt_uint16 ttUSHORT(stbtt_uint8 *p) { return stbtt__byte(p)*256 + stbtt__byte(p+1); }
++static stbtt_int16 ttSHORT(stbtt_uint8 *p)   { return stbtt__byte(p)*256 + stbtt__byte(p+1); }
++static stbtt_uint32 ttULONG(stbtt_uint8 *p)  { return (stbtt__byte(p)<<24) + (stbtt__byte(p+1)<<16) + (stbtt__byte(p+2)<<8) + stbtt__byte(p+3); }
++static stbtt_int32 ttLONG(stbtt_uint8 *p)    { return (stbtt__byte(p)<<24) + (stbtt__byte(p+1)<<16) + (stbtt__byte(p+2)<<8) + stbtt__byte(p+3); }
+ 
+-#define stbtt_tag4(p,c0,c1,c2,c3) ((p)[0] == (c0) && (p)[1] == (c1) && (p)[2] == (c2) && (p)[3] == (c3))
++#define stbtt_tag4(p,c0,c1,c2,c3) (stbtt__byte(p) == (c0) && stbtt__byte((p)+1) == (c1) && stbtt__byte((p)+2) == (c2) && stbtt__byte((p)+3) == (c3))
+ #define stbtt_tag(p,str)           stbtt_tag4(p,str[0],str[1],str[2],str[3])
+ 
+ static int stbtt__isfont(stbtt_uint8 *font)
+@@ -1415,8 +1423,8 @@
+       info->fontdicts = stbtt__new_buf(NULL, 0);
+       info->fdselect = stbtt__new_buf(NULL, 0);
+ 
+-      // @TODO this should use size from table (not 512MB)
+-      info->cff = stbtt__new_buf(data+cff, 512*1024*1024);
++      // the rest of the file, at most 512MB
++      info->cff = stbtt__new_buf(data+cff, STBTT_bytes_at(data+cff) > 512*1024*1024 ? 512*1024*1024 : STBTT_bytes_at(data+cff));
+       b = info->cff;
+ 
+       // read the header
+@@ -1671,7 +1679,20 @@
+    return num_vertices;
+ }
+ 
+-static int stbtt__GetGlyphShapeTT(const stbtt_fontinfo *info, int glyph_index, stbtt_vertex **pvertices)
++// outline coordinates are 16-bit; scaled and accumulated ones can leave that range
++static stbtt_int32 stbtt__coord(float v)
++{
++   return v < -32768.0f ? -32768 : v > 32767.0f ? 32767 : (stbtt_int32) v;
++}
++
++// limits on one glyph: nesting and number of components, and vertices they add up to
++#define STBTT__MAX_DEPTH       16
++#define STBTT__MAX_COMPONENTS  256
++#define STBTT__MAX_VERTICES    (1<<17)
++// limit on the operators and operands one CFF charstring runs, subroutines included
++#define STBTT__MAX_CHARSTRING_OPS  (1<<18)
++
++static int stbtt__GetGlyphShapeTT(const stbtt_fontinfo *info, int glyph_index, stbtt_vertex **pvertices, int depth, int *components)
+ {
+    stbtt_int16 numberOfContours;
+    stbtt_uint8 *endPtsOfContours;
+@@ -1715,9 +1736,9 @@
+ 
+       for (i=0; i < n; ++i) {
+          if (flagcount == 0) {
+-            flags = *points++;
++            flags = stbtt__byte(points++);
+             if (flags & 8)
+-               flagcount = *points++;
++               flagcount = stbtt__byte(points++);
+          } else
+             --flagcount;
+          vertices[off+i].type = flags;
+@@ -1728,11 +1749,11 @@
+       for (i=0; i < n; ++i) {
+          flags = vertices[off+i].type;
+          if (flags & 2) {
+-            stbtt_int16 dx = *points++;
++            stbtt_int16 dx = stbtt__byte(points++);
+             x += (flags & 16) ? dx : -dx; // ???
+          } else {
+             if (!(flags & 16)) {
+-               x = x + (stbtt_int16) (points[0]*256 + points[1]);
++               x = x + ttSHORT(points);
+                points += 2;
+             }
+          }
+@@ -1744,11 +1765,11 @@
+       for (i=0; i < n; ++i) {
+          flags = vertices[off+i].type;
+          if (flags & 4) {
+-            stbtt_int16 dy = *points++;
++            stbtt_int16 dy = stbtt__byte(points++);
+             y += (flags & 32) ? dy : -dy; // ???
+          } else {
+             if (!(flags & 32)) {
+-               y = y + (stbtt_int16) (points[0]*256 + points[1]);
++               y = y + ttSHORT(points);
+                points += 2;
+             }
+          }
+@@ -1774,7 +1795,11 @@
+                // where we can start, and we need to save some state for when we wraparound.
+                scx = x;
+                scy = y;
+-               if (!(vertices[off+i+1].type & 1)) {
++               if (i+1 == n) {
++                  // no next point: the contour is this point
++                  sx = x;
++                  sy = y;
++               } else if (!(vertices[off+i+1].type & 1)) {
+                   // next point is also a curve point, so interpolate an on-point curve
+                   sx = (x + (stbtt_int32) vertices[off+i+1].x) >> 1;
+                   sy = (y + (stbtt_int32) vertices[off+i+1].y) >> 1;
+@@ -1856,18 +1881,23 @@
+          n = (float) STBTT_sqrt(mtx[2]*mtx[2] + mtx[3]*mtx[3]);
+ 
+          // Get indexed glyph.
+-         comp_num_verts = stbtt_GetGlyphShape(info, gidx, &comp_verts);
++         if (depth >= STBTT__MAX_DEPTH || --*components < 0) break;
++         comp_num_verts = stbtt__GetGlyphShapeTT(info, gidx, &comp_verts, depth+1, components);
++         if (comp_num_verts > STBTT__MAX_VERTICES - num_vertices) {
++            STBTT_free(comp_verts, info->userdata);
++            break;
++         }
+          if (comp_num_verts > 0) {
+             // Transform vertices.
+             for (i = 0; i < comp_num_verts; ++i) {
+                stbtt_vertex* v = &comp_verts[i];
+                stbtt_vertex_type x,y;
+                x=v->x; y=v->y;
+-               v->x = (stbtt_vertex_type)(m * (mtx[0]*x + mtx[2]*y + mtx[4]));
+-               v->y = (stbtt_vertex_type)(n * (mtx[1]*x + mtx[3]*y + mtx[5]));
++               v->x = (stbtt_vertex_type) stbtt__coord(m * (mtx[0]*x + mtx[2]*y + mtx[4]));
++               v->y = (stbtt_vertex_type) stbtt__coord(n * (mtx[1]*x + mtx[3]*y + mtx[5]));
+                x=v->cx; y=v->cy;
+-               v->cx = (stbtt_vertex_type)(m * (mtx[0]*x + mtx[2]*y + mtx[4]));
+-               v->cy = (stbtt_vertex_type)(n * (mtx[1]*x + mtx[3]*y + mtx[5]));
++               v->cx = (stbtt_vertex_type) stbtt__coord(m * (mtx[0]*x + mtx[2]*y + mtx[4]));
++               v->cy = (stbtt_vertex_type) stbtt__coord(n * (mtx[1]*x + mtx[3]*y + mtx[5]));
+             }
+             // Append vertices.
+             tmp = (stbtt_vertex*)STBTT_malloc((num_vertices+comp_num_verts)*sizeof(stbtt_vertex), info->userdata);
+@@ -1936,7 +1966,7 @@
+ static void stbtt__csctx_close_shape(stbtt__csctx *ctx)
+ {
+    if (ctx->first_x != ctx->x || ctx->first_y != ctx->y)
+-      stbtt__csctx_v(ctx, STBTT_vline, (int)ctx->first_x, (int)ctx->first_y, 0, 0, 0, 0);
++      stbtt__csctx_v(ctx, STBTT_vline, stbtt__coord(ctx->first_x), stbtt__coord(ctx->first_y), 0, 0, 0, 0);
+ }
+ 
+ static void stbtt__csctx_rmove_to(stbtt__csctx *ctx, float dx, float dy)
+@@ -1944,14 +1974,14 @@
+    stbtt__csctx_close_shape(ctx);
+    ctx->first_x = ctx->x = ctx->x + dx;
+    ctx->first_y = ctx->y = ctx->y + dy;
+-   stbtt__csctx_v(ctx, STBTT_vmove, (int)ctx->x, (int)ctx->y, 0, 0, 0, 0);
++   stbtt__csctx_v(ctx, STBTT_vmove, stbtt__coord(ctx->x), stbtt__coord(ctx->y), 0, 0, 0, 0);
+ }
+ 
+ static void stbtt__csctx_rline_to(stbtt__csctx *ctx, float dx, float dy)
+ {
+    ctx->x += dx;
+    ctx->y += dy;
+-   stbtt__csctx_v(ctx, STBTT_vline, (int)ctx->x, (int)ctx->y, 0, 0, 0, 0);
++   stbtt__csctx_v(ctx, STBTT_vline, stbtt__coord(ctx->x), stbtt__coord(ctx->y), 0, 0, 0, 0);
+ }
+ 
+ static void stbtt__csctx_rccurve_to(stbtt__csctx *ctx, float dx1, float dy1, float dx2, float dy2, float dx3, float dy3)
+@@ -1962,7 +1992,7 @@
+    float cy2 = cy1 + dy2;
+    ctx->x = cx2 + dx3;
+    ctx->y = cy2 + dy3;
+-   stbtt__csctx_v(ctx, STBTT_vcubic, (int)ctx->x, (int)ctx->y, (int)cx1, (int)cy1, (int)cx2, (int)cy2);
++   stbtt__csctx_v(ctx, STBTT_vcubic, stbtt__coord(ctx->x), stbtt__coord(ctx->y), stbtt__coord(cx1), stbtt__coord(cy1), stbtt__coord(cx2), stbtt__coord(cy2));
+ }
+ 
+ static stbtt__buf stbtt__get_subr(stbtt__buf idx, int n)
+@@ -2010,7 +2040,7 @@
+ static int stbtt__run_charstring(const stbtt_fontinfo *info, int glyph_index, stbtt__csctx *c)
+ {
+    int in_header = 1, maskbits = 0, subr_stack_height = 0, sp = 0, v, i, b0;
+-   int has_subrs = 0, clear_stack;
++   int has_subrs = 0, clear_stack, ops = 0;
+    float s[48];
+    stbtt__buf subr_stack[10], subrs = info->subrs, b;
+    float f;
+@@ -2020,6 +2050,7 @@
+    // this currently ignores the initial width value, which isn't needed if we have hmtx
+    b = stbtt__cff_index_get(info->charstrings, glyph_index);
+    while (b.cursor < b.size) {
++      if (++ops > STBTT__MAX_CHARSTRING_OPS) return STBTT__CSERR("too long");
+       i = 0;
+       clear_stack = 1;
+       b0 = stbtt__buf_get8(&b);
+@@ -2296,9 +2327,10 @@
+ 
+ STBTT_DEF int stbtt_GetGlyphShape(const stbtt_fontinfo *info, int glyph_index, stbtt_vertex **pvertices)
+ {
+-   if (!info->cff.size)
+-      return stbtt__GetGlyphShapeTT(info, glyph_index, pvertices);
+-   else
++   if (!info->cff.size) {
++      int components = STBTT__MAX_COMPONENTS;
++      return stbtt__GetGlyphShapeTT(info, glyph_index, pvertices, 0, &components);
++   } else
+       return stbtt__GetGlyphShapeT2(info, glyph_index, pvertices);
+ }
+ 
