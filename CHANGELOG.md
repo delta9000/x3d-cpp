@@ -114,6 +114,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   environment holds, and a Material keeps irradiance above 1.
 - An entity that a DISEntityManager creates has the acceleration and
   articulation parameters of its first Entity State PDU at once.
+- XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
+  XML requires. A scene file saved with Windows line ends kept the CRs.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
