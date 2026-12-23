@@ -2,7 +2,7 @@
 title: External Script hosts
 summary: How a Script program can run in another process (a Java VM) or a browser Worker and still take part in the event cascade, over the X3DRC wire.
 tags: [explanation, script, x3drc, java, wasm]
-updated: 2026-12-10
+updated: 2026-12-23
 related:
   - tick-model.md
   - ../reference/x3drc.md
@@ -75,7 +75,7 @@ sequenceDiagram
 | Re-entrancy | Both sides serve requests while they wait for a response, so a nested write that changes another Script's `url` (shutdown, load and initialize inside the outer call) nests instead of deadlocking. Engine calls nest at most `maxCallDepth` (16) deep. |
 | Hooks | `script.load` returns the hooks to call. Java: `initialize` and `eventsProcessed` always (the Java interface has no optional methods), `prepareEvents` when the class implements `X3DPerFrameObserverScript`. ECMAScript: `initialize`, and `prepareEvents` and `eventsProcessed` when the program defines them; any later result may carry a changed `hooks` list. `script.shutdown` always goes to the host, which drops the instance. |
 | Threads | The host serves everything on one thread. A Browser or field call from any other thread, or outside an event, throws `InvalidOperationTimingException`. |
-| Host stdout | The Java host keeps stdout for the wire and points `System.out` at stderr. |
+| Host stdin and stdout | The Java host keeps stdin and stdout for the wire: it points `System.out` at stderr, and `System.in` is empty. |
 
 ## Java API
 
@@ -89,7 +89,7 @@ numbered from 33.
 | Lifecycle | `X3DScriptImplementation` (`setBrowser`, `setFields`, `initialize`, `eventsProcessed`, `shutdown`), `X3DPerFrameObserverScript.prepareEvents` |
 | Events | `X3DField.addX3DEventListener` on the Script's own fields and on any readable field of another node (`sai.watch`: the listener runs as the runtime delivers each event to that field, at its timestamp, and its writes join that cascade); `X3DFieldEvent` (`getSource`, `getTime`, `getData`) |
 | Fields | Every X3D field type: SF and MF Bool, Int32, Float, Double, Time, String, Node, Vec2f/3f/4f, Vec2d/3d/4d, Color, ColorRGBA, Rotation, Matrix3f/3d/4f/4d, Image. `SFImage` and `MFImage` also read and write `java.awt.image` images (rows top to bottom; X3D stores them bottom to top) |
-| Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself |
+| Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself, the same object wherever the scene names it |
 | Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getBrowserProperties` |
 | Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state) |
 | Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
@@ -212,7 +212,7 @@ ScriptNodeElements gave 0 differing cases of 1,000 each, as on Duktape. The brow
 
 ### Java
 
-`x3drc_script_host_test` (17 cases, ctest label `java`) runs a real JVM per world. It is built only
+`x3drc_script_host_test` (21 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
 error.
 
@@ -226,6 +226,7 @@ GitHub `cpp` job runs both with the runner's JDK 17; `mise run build-java` runs 
 | Chain | `Source → Adder (JVM) → Doubler (JVM) → Sink` settles in one `tick(1.5)`, with mustEvaluate FALSE (deferred flush) and TRUE (invoked during ROUTE processing): Sink holds `((1+1), 2, 3) × 2`, both Scripts saw `time = 1.5`, and Adder's `eventsProcessed` output landed in the same tick. |
 | Nested calls | Both mustEvaluate modes. A handler reads `Probe.translation` and sees the value written earlier in the same cascade. With directOutput FALSE its write to another node and `addRoute` throw `InvalidWritableFieldException` and a missing node `InvalidFieldException`; with TRUE the write lands and the new ROUTE carries the next tick's event. Setting its own `directOutput` is refused either way. `println` reaches the Script's log. |
 | Outputs | Two writes to one output deliver one event with the last value; a NaN output is refused with a log line and the JVM, and another Script on it, carry on. |
+| Unsent outputs, stdin, identity | An output never sent reads as its type's default; a bad MF index throws `ArrayIndexOutOfBoundsException`; `System.in` is at its end and the wire goes on; an SFNode holding the Script equals the Script. |
 | Class loading | `pkg/Spinner.class`, which the host's classpath lacks, loads through the resolver, and its helper `util.Vec` and inner class arrive by `sai.loadClass`. `java:pkg.Spinner` does not load. A class that is not a Script is refused before its static initializer (which would halt the JVM) runs. |
 | Slow handler | A 600 ms handler with a 200 ms budget: the tick takes 200 ms, the next event is dropped at once, and once the late reply arrives the host answers again without a restart. |
 | Hung host | A 30 s handler with a 400 ms hangLimit: the host is killed, restarted and its Script reloaded on a later tick. |

@@ -53,10 +53,11 @@ public final class ScriptHost {
   }
 
   public static void main(String[] args) {
-    // The protocol owns stdout; a Script's System.out goes to stderr.
+    // The protocol owns stdin and stdout; a Script's System.out goes to stderr and its System.in is empty.
     PrintStream wire = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
     System.setOut(System.err);
     BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8), 1 << 16);
+    System.setIn(java.io.InputStream.nullInputStream());
     ScriptHost host = new ScriptHost(in, wire);
     Map<String, Object> hello = new LinkedHashMap<>();
     hello.put("protocol", Map.of("min", "0.1", "max", "0.1"));
@@ -271,7 +272,8 @@ public final class ScriptHost {
         Map<String, Object> f = (Map<String, Object>) o;
         String name = (String) f.get("name");
         fields.put(name, Fields.make(name, (String) f.get("type"), Fields.access((String) f.get("access")), this));
-        values.put(name, f.get("value"));
+        // A field declared without a value holds its type's default.
+        values.put(name, f.containsKey("value") ? f.get("value") : f.get("default"));
       }
     }
 
@@ -359,8 +361,17 @@ public final class ScriptHost {
       return Map.of("$ref", ((NodeRef) node).handle());
     }
 
+    private String selfHandle;
+
+    /** The one NodeRef of a node, so that a Script can compare nodes with ==. */
     NodeRef nodeRef(String handle, String type) {
-      return nodes.computeIfAbsent(handle, h -> new NodeRef("$" + h, type));
+      NodeRef known = nodes.get(handle);
+      if (known != null) return known;
+      if (selfHandle == null) selfHandle = self.handle();
+      if (handle.equals(selfHandle)) return self;
+      NodeRef made = new NodeRef("$" + handle, type);
+      nodes.put(handle, made);
+      return made;
     }
 
     /** A node of the runtime, by address: "$self" or "$n-…". */

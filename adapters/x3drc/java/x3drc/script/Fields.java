@@ -53,7 +53,7 @@ final class Fields {
     @SuppressWarnings("unchecked")
     List<Object> list() {
       Object v = raw();
-      return v instanceof List ? new ArrayList<>((List<Object>) v) : new ArrayList<>();
+      return new Elements(v instanceof List ? (List<Object>) v : List.of());
     }
 
     @Override public X3DFieldDefinition getDefinition() { return this; }
@@ -119,6 +119,22 @@ final class Fields {
     }
 
     @Override public String toString() { return name + "=" + Json.write(raw()); }
+  }
+
+  /** A field's elements. An index outside them throws what an array access would, as the SAI does. */
+  private static final class Elements extends ArrayList<Object> {
+    private static final long serialVersionUID = 1;
+
+    Elements(List<Object> values) { super(values); }
+
+    @Override public Object get(int i) { return super.get(check(i)); }
+
+    @Override public Object set(int i, Object v) { return super.set(check(i), v); }
+
+    private int check(int i) {
+      if (i < 0 || i >= size()) throw new ArrayIndexOutOfBoundsException(i);
+      return i;
+    }
   }
 
   /** The X3DFieldTypes constant of a type name. */

@@ -8,6 +8,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- Python C API binding: every C struct, callback type and constant is in
+  `x3d_c.abi`; 59 structs had no declaration. New classes and methods cover
+  load and session options, documents (validate, import, write), node handles,
+  listeners, scene edits, ROUTEs, textures, lights, camera, environment,
+  input, viewpoints, audio, GLB export and cancellation.
 - Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
   3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
   `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.
@@ -106,6 +111,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- Python C API binding: closing a session while another thread calls it no
+  longer crashes the interpreter. A call that meets a resolver on another
+  thread raises `X3DError` (busy) in place of a wrong `RuntimeError`, and text
+  that is not UTF-8 can be read.
+- X3DRC Python client: a subscription keeps the changes that arrive right
+  behind its answer; they were lost. An exception in an `on_done` callback no
+  longer closes the connection, a refused hello closes the transport, and
+  `next()`, `write()` and `wait_idle()` raise `ConnectionClosed` after a drop.
+  Long stdio lines are read in blocks, not one byte at a time.
+- `x3drc-mcp` answers deeply nested JSON and invalid UTF-8 with a parse error
+  and goes on. Deep JSON ended it.
+- Java Scripts: an output read before it was sent has its default value; it
+  threw. A Script that reads `System.in` no longer takes the wire's messages,
+  a bad MF index throws `ArrayIndexOutOfBoundsException`, and a Script finds
+  itself equal to the node that names it.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

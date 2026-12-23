@@ -458,6 +458,16 @@ TEST_CASE("a listener on another node's field hears each event at its timestamp"
   CHECK(w.scriptField<SFInt32>("W", "seen") == 2);
 }
 
+TEST_CASE("unsent outputs read as defaults, and the wire and node identity stay intact") {
+  const std::string fields = field("vector", "SFVec3f", "outputOnly") + field("count", "SFInt32", "outputOnly") +
+                             field("list", "MFInt32", "inputOutput") + field("report", "SFString", "inputOutput", "-") +
+                             "<field name='me' type='SFNode' accessType='initializeOnly'><Script USE='U'/></field>";
+  World w(script("U", "java:Unset", fields));
+  w.rt->tick(0.5);
+  CHECK(w.scriptField<SFString>("U", "report") == "0.0,0.0,0.0 1 refused -1 true true");
+  CHECK(w.engine->hostAlive());
+}
+
 TEST_CASE("Java output uses the last assignment in the first admitted callback") {
   World w("<Transform DEF='Source'/><Transform DEF='Sink'/><Transform DEF='Sink2'/>" +
           script("T", "java:Twice", kVecIO + field("bad", "SFFloat", "outputOnly")) +

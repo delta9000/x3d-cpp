@@ -1428,8 +1428,7 @@ struct ProxyScriptEngine::Impl {
       if (f.access != core::AccessType::InputOnly && f.get)
         if (auto v = encodeAny(slot, f.type, f.get(node))) o.raw("value", *v);
       // A field declared without a value holds its type's default (§5).
-      if (ecmascript)
-        if (auto d = encodeAny(slot, f.type, runtime::fieldTypeDefault(f.type))) o.raw("default", *d);
+      if (auto d = encodeAny(slot, f.type, runtime::fieldTypeDefault(f.type))) o.raw("default", *d);
       fields.raw(o.done());
     }
     Arr url;

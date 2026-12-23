@@ -9,6 +9,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -19,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from tests.spec_models.multiview import stereo_cases, wall_cases
 from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, TileLimits, TileView,
                    View, ViewEye, X3D_C_API_VERSION, X3DError)
-from x3d_c import _layout
+from x3d_c import _layout, abi
 
 FIXTURES = PYTHON.parent / "tests/fixtures"
 DEMOS = ROOT / "examples/cpu_raster/assets/demos"
@@ -307,6 +308,301 @@ class BindingTests(unittest.TestCase):
                 run = subprocess.run([sys.executable, "-c", prelude + body],
                                      capture_output=True, text=True, timeout=60)
                 self.assertEqual(run.returncode, 0, run.stderr)
+
+
+class LifetimeTests(unittest.TestCase):
+    """What a host may do by accident must raise, not crash."""
+
+    def test_a_call_that_meets_a_resolver_on_another_thread_is_busy(self):
+        entered, leave, hold = threading.Event(), threading.Event(), False
+
+        def resolve(url, kind):
+            if hold:
+                entered.set()
+                leave.wait(30)
+                raise LookupError(url)
+            return PENDING
+
+        with LIB.load_string(INLINE, resolver=resolve) as scene, ThreadPoolExecutor(1) as pool:
+            hold = True
+            ticking = pool.submit(scene.tick, 1)
+            self.assertTrue(entered.wait(30))
+            try:
+                with self.assertRaises(X3DError) as busy:
+                    scene.tick(2)
+                with self.assertRaises(X3DError):
+                    scene.close()
+            finally:
+                leave.set()
+            self.assertEqual(busy.exception.status, abi.X3D_ERR_BUSY)
+            # The resolver's error belongs to the call that ran it.
+            with self.assertRaises(LookupError):
+                ticking.result()
+            hold = False
+            scene.tick(3)
+
+    def test_closing_during_another_threads_calls(self):
+        code = (f"import sys, threading; sys.path.insert(0, {str(PYTHON)!r})\n"
+                "from x3d_c import Library, X3DError\n"
+                f"lib = Library({LIB_PATH!r})\n"
+                "xml = '<X3D><Scene>' + '<Transform><Shape><Box/></Shape></Transform>' * 300 + '</Scene></X3D>'\n"
+                "def tick(scene):\n"
+                "    while True:\n"
+                "        try: scene.tick(0)\n"
+                "        except X3DError: pass\n"
+                "        except RuntimeError: return\n"
+                "def close(scene):\n"
+                "    while True:\n"
+                "        try: return scene.close()\n"
+                "        except X3DError: pass\n"
+                "for _ in range(300):\n"
+                "    scene = lib.load_string(xml)\n"
+                "    threads = [threading.Thread(target=f, args=(scene,)) for f in (tick, tick, close, close)]\n"
+                "    for t in threads: t.start()\n"
+                "    for t in threads: t.join()\n")
+        run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_text_that_is_not_utf8_round_trips(self):
+        with LIB.load_string(b'<X3D><Scene><WorldInfo DEF="W" title="caf\xe9"/></Scene></X3D>') as scene:
+            title = scene.get_field("W", "title")
+            scene.set_field("W", "title", title + "!")
+            scene.tick(0)
+            self.assertEqual(scene.get_field("W", "title"), title + "!")
+
+    def test_nodes_belong_to_their_open_session(self):
+        xml = "<X3D><Scene><Transform DEF='T'/></Scene></X3D>"
+        with LIB.load_string(xml) as a, LIB.load_string(xml) as b:
+            node = a.node("T")
+            self.assertEqual(node, a.find_path("/roots/0"))
+            self.assertNotEqual(node, b.node("T"))
+            with self.assertRaisesRegex(ValueError, "another session"):
+                b.get_field(node, "translation")
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            node.type
+        with self.assertRaisesRegex(RuntimeError, "closed"):
+            node.handle
+
+
+class FeatureTests(unittest.TestCase):
+    MOVER = """<X3D profile="Full" version="4.0"><head><meta name="title" content="Movers"/></head>
+      <Scene><Transform DEF="A"/><Transform DEF="B"><Shape><Box/></Shape></Transform>
+      <TimeTrigger DEF="Trigger"/></Scene></X3D>"""
+
+    def test_build_info_and_constants(self):
+        info = LIB.build_info
+        self.assertEqual(info.abi_major, abi.X3D_C_API_VERSION)
+        header = (PYTHON.parent / "include/x3d/x3d_c.h").read_text()
+        for name in ("X3D_ERR_CANCELLED = 17", "X3D_SKIN_KEEP 0xFFFFFFFF", "X3D_NAV_KEY_RIGHT = 4"):
+            self.assertIn(name, header)
+            name, value = name.replace(" =", "").split()
+            self.assertEqual(getattr(abi, name), int(value, 0))
+        # Every struct has a ctypes class and every callback a type.
+        record = json.loads((PYTHON.parent / "abi/x3d_c_layout.json").read_text())
+        for name in record["structs"]:
+            self.assertTrue(issubclass(getattr(abi, name), C.Structure), name)
+        self.assertTrue(issubclass(abi.x3d_texture_decoder, C._CFuncPtr))
+
+    def test_load_and_session_options(self):
+        with self.assertRaises(X3DError) as limit:
+            LIB.load_string(self.MOVER, load={"max_nodes": 2})
+        self.assertEqual(limit.exception.status, abi.X3D_ERR_LIMIT)
+        for options in ({"max_node": 2}, {"resource_handler": None}, {"struct_size": 1}):
+            with self.assertRaises(TypeError):
+                LIB.load_string(self.MOVER, load=options)
+        with self.assertRaises(OverflowError):
+            LIB.load_string(self.MOVER, load={"max_nodes": -1})
+        with self.assertRaises(OverflowError):
+            LIB.load_string(self.MOVER, session={"physics_max_bodies": 2**32})
+        sphere = "<X3D><Scene><Shape><Sphere/></Shape></Scene></X3D>"
+        counts = []
+        for session in (None, {"sphere_rings": 4, "sphere_segments": 4}):
+            with LIB.load_string(sphere, session=session) as scene:
+                item, = scene.snapshot().added
+                counts.append(len(scene.item_mesh(item).indices))
+        self.assertLess(counts[1], counts[0])
+
+    def test_cancel_and_failed_open(self):
+        cancel = LIB.cancel()
+        with LIB.load_string(self.MOVER, session={"cancel": cancel}) as scene:
+            cancel.request()
+            with self.assertRaises(X3DError) as cancelled:
+                scene.tick(0)
+            self.assertEqual(cancelled.exception.status, abi.X3D_ERR_CANCELLED)
+            cancel.reset()
+            scene.tick(0)
+            del cancel
+            gc.collect()
+            scene.tick(1)
+        with LIB.read_string(self.MOVER) as doc:
+            # A refused option leaves the document usable.
+            with self.assertRaises(X3DError):
+                doc.open(session={"physics_fixed_step": -1.0})
+            with doc.open() as scene:
+                scene.tick(0)
+            with self.assertRaisesRegex(RuntimeError, "closed"):
+                doc.write()
+
+    def test_documents(self):
+        with LIB.read_string(self.MOVER) as doc:
+            self.assertEqual([(m.name, m.content) for m in doc.meta], [("title", "Movers")])
+            self.assertEqual(doc.validate(), ())
+            for encoding in ("xml", "classic", "json"):
+                with LIB.load_string(doc.write(encoding)) as scene:
+                    self.assertEqual(scene.node("B").type, "Transform")
+        with LIB.read_string("<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>"
+                             "<Material transparency='7'/></Appearance></Shape></Scene></X3D>") as doc:
+            self.assertIn("transparency", doc.validate()[0].message)
+        fixture = ROOT / "runtime/import/tiles/tests/fixtures/TriangleFeatures.gltf"
+        with LIB.import_file(fixture, no_textures=True) as doc, doc.open() as scene:
+            self.assertEqual(len(scene.snapshot().added), 1)
+            self.assertEqual(scene.write_glb()[:4], b"glTF")
+        with LIB.import_gltf(fixture.read_bytes(), name="triangle") as doc, doc.open() as scene:
+            self.assertEqual(len(scene.snapshot().added), 1)
+
+    def test_listeners_and_events(self):
+        heard = []
+        with LIB.load_string(self.MOVER) as scene:
+            listener = scene.listen("A", "translation", heard.append)
+            scene.add_route("A", "translation_changed", "B", "set_translation")
+            scene.set_field(scene.node("A"), "translation", (1, 2, 3))
+            scene.tick(0)
+            self.assertEqual(heard, [(1, 2, 3)])
+            self.assertEqual(scene.get_field("B", "translation"), (1, 2, 3))
+            listener.remove()
+            listener.remove()
+            scene.remove_route("A", "translation_changed", "B", "set_translation")
+            scene.set_field("A", "translation", (4, 5, 6))
+            scene.tick(1)
+            self.assertEqual(len(heard), 1)
+            self.assertEqual(scene.get_field("B", "translation"), (1, 2, 3))
+
+            times = []
+            scene.listen("Trigger", "triggerTime", times.append)
+            scene.post_event("Trigger", "set_boolean", True)
+            scene.tick(2)
+            self.assertEqual(times, [2])
+
+            # A callback may end its own listener. Its exception comes out of the tick.
+            def once(value):
+                own.remove()
+                raise LookupError(value)
+            own = scene.listen("A", "scale", once)
+            scene.set_field("A", "scale", (2, 2, 2))
+            with self.assertRaisesRegex(LookupError, "2"):
+                scene.tick(3)
+            scene.set_field("A", "scale", (3, 3, 3))
+            scene.tick(4)
+            with self.assertRaises(X3DError):
+                scene.listen("A", "no_such_field", print)
+
+    def test_scene_edits(self):
+        with LIB.load_string(self.MOVER) as scene:
+            self.assertEqual([n.type for n in scene.children()], ["Transform", "Transform", "TimeTrigger"])
+            self.assertIn(("translation", _layout.FieldType.SFVEC3F, abi.X3D_ACCESS_INPUT_OUTPUT),
+                          [(f.name, f.type, f.access) for f in scene.node("A").fields])
+            made, = scene.create_nodes("<Shape><Sphere radius='2'/></Shape>")
+            scene.insert(made, "A", "children")
+            scene.tick(0)
+            self.assertEqual(scene.children("A", "children"), (made,))
+            self.assertEqual(made.path, "/roots/0/children/0")
+            self.assertEqual(len(scene.snapshot().added), 2)
+            scene.remove("A", "children", 0)
+            scene.tick(1)
+            self.assertEqual(len(scene.delta().removed), 1)
+            with self.assertRaises(X3DError) as gone:
+                made.type
+            self.assertEqual(gone.exception.status, abi.X3D_ERR_DETACHED)
+
+    def test_what_a_renderer_reads(self):
+        xml = """<X3D profile="Full" version="4.0"><Scene>
+          <Viewpoint DEF="V" description="front" position="0 0 9"/><Viewpoint description="far"/>
+          <Background skyColor="1 0 0, 0 0 1" skyAngle="1.5" frontUrl='"sky.png"'/>
+          <PointLight location="1 2 3" radius="50"/>
+          <Shape><Appearance><PixelTexture image="1 2 3 0xFF0000 0x00FF00"/><Material/>
+            <Material containerField="backMaterial" diffuseColor="0 1 0"/></Appearance>
+            <Box/></Shape></Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            scene.tick(0)
+            item, = scene.snapshot().added
+            texture, = scene.item_textures(item)
+            self.assertEqual((texture.width, texture.height, texture.components), (1, 2, 3))
+            self.assertEqual(texture.rgba, bytes([255, 0, 0, 255, 0, 255, 0, 255]))
+            self.assertEqual(texture.stages, ())
+            self.assertEqual(scene.item_back_material(item).diffuse, (0, 1, 0))
+            self.assertIsInstance(scene.item_textures(item, back=True), tuple)
+            light = scene.lights()[scene.item_lights(item)[0]]
+            self.assertEqual((light.location, light.radius), ((1, 2, 3), 50))
+            camera = scene.camera()
+            self.assertEqual(camera.view[14], -9)
+            self.assertEqual(scene.camera(layer=0), camera)
+            environment = scene.environment()
+            self.assertEqual(environment.sky_color, ((1, 0, 0), (0, 0, 1)))
+            self.assertEqual(environment.sky_angle, (1.5,))
+            self.assertTrue(environment.faces[0].urls[0].endswith("sky.png"))
+            self.assertEqual(environment.faces[1:], (None,) * 5)
+            self.assertEqual(scene.environment(layer=0), environment)
+            info = scene.item_info(item)
+            self.assertEqual((info.kind, info.layer, info.clip_planes), (abi.X3D_ITEM_MESH, 0, ()))
+            self.assertEqual((info.bounds.min, info.bounds.max), ((-1, -1, -1), (1, 1, 1)))
+            self.assertEqual(scene.bounds().max, (1, 1, 1))
+            self.assertEqual([v.description for v in scene.viewpoints()], ["front", "far"])
+            self.assertEqual(scene.viewpoints()[0].node, scene.node("V"))
+            scene.bind_viewpoint(1)
+            scene.tick(1)
+            self.assertEqual(scene.navigation().bound_viewpoint, 1)
+
+    def test_pointer_keys_scripts_and_audio(self):
+        xml = """<X3D profile="Full" version="4.0"><Scene><Group><TouchSensor DEF="Touch"/>
+          <Shape><Box/></Shape></Group><KeySensor DEF="Keys"/>
+          <Script DEF="S" directOutput="true">
+            <field name="keyPress" type="SFString" accessType="inputOnly"/><![CDATA[ecmascript:
+            function keyPress(v) { Browser.print('key ' + v); }]]></Script>
+          <ROUTE fromNode="Keys" fromField="keyPress" toNode="S" toField="keyPress"/>
+          </Scene></X3D>"""
+        scripts = bool(LIB.build_info.features & abi.X3D_FEATURE_SCRIPT_ENGINE)
+        with LIB.load_string(xml, session={"interaction": abi.X3D_INTERACTION_ALL, "scripts": scripts,
+                                           "enable_audio": True}) as scene:
+            scene.tick(0)
+            scene.set_pointer((0, 0, 9), (0, 0, -1))
+            scene.tick(1)
+            self.assertTrue(scene.get_field("Touch", "isOver"))
+            target = scene.pointer_target()
+            self.assertTrue(target.hit and target.sensor)
+            self.assertEqual(target.point, (0, 0, 1))
+            scene.key("é", True)
+            scene.tick(2)
+            if scripts:
+                self.assertIn("key é", scene.script_log())
+            self.assertEqual(scene.rejected_routes(), ())
+            self.assertEqual(list(scene.render_audio(4)), [0] * 8)
+            with self.assertRaises(ValueError):
+                scene.render_audio(0)
+
+    def test_native_callbacks_as_options(self):
+        asked = []
+
+        def decode(user, url, base_url, out):
+            asked.append(url)
+            pixels = (C.c_uint8 * 4)(1, 2, 3, 4)
+            decode.keep = pixels
+            out[0].rgba = pixels
+            out[0].width = out[0].height = 1
+            return abi.X3D_RESOURCE_READY
+
+        xml = """<X3D><Scene><Shape><Appearance><ImageTexture url='"a.png"'/></Appearance>
+          <Box/></Shape></Scene></X3D>"""
+        with LIB.load_string(xml, session={"texture_decoder": decode}) as scene:
+            item, = scene.snapshot().added
+            self.assertEqual(scene.item_textures(item)[0].rgba, bytes([1, 2, 3, 4]))
+        self.assertTrue(asked[0].endswith(b"a.png"))
+
+        def broken(*_):
+            raise LookupError("decoder")
+        with self.assertRaisesRegex(LookupError, "decoder"):
+            with LIB.load_string(xml, session={"texture_decoder": broken}) as scene:
+                scene.tick(0)
+                scene.snapshot()
 
 
 class TilesTests(unittest.TestCase):
