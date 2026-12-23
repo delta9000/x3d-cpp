@@ -92,6 +92,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   read, and a joint added below a Segment or a Group of the skeleton.
 - `RenderDelta::fogChanged` is set when a Switch or LOD choice changes the
   LocalFog list. Hosts that read the list on the flag kept the old fog.
+- An external geometry that turns Ready while a delta places another USE of it
+  also appears at the placements that waited for it.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.

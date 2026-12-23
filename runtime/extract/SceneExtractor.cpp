@@ -835,6 +835,9 @@ void SceneExtractor::Impl::walkExternalGeometry(const X3DNode &shape, const X3DN
       answer.firstItem = emitPacked(shape, path, world, geom,
                                     std::make_shared<const PackedMesh>(std::move(result.mesh)),
                                     delta);
+      // A subtree walk can meet the answer first. Placements that still wait
+      // for it are not on this walk, so the next delta() asks again for them.
+      if (unplacedGeometry_.contains(geom)) pendingGeometry_.insert(geom);
       return;
     }
   } else if (answer.status == ExternalGeometryStatus::Ready) {
