@@ -63,7 +63,8 @@ struct ParticleSystemSim::ColorSegment {
   float hueDelta;
 };
 
-ParticleSystemSim::ParticleSystemSim(std::uint32_t seed) : seed_(seed) {}
+ParticleSystemSim::ParticleSystemSim(std::uint32_t seed, std::size_t maxParticles)
+    : seed_(seed), maxParticles_(maxParticles) {}
 
 ParticleSystemSim::~ParticleSystemSim() { retireCallbacksBeforeDestruction(); }
 
@@ -108,9 +109,13 @@ void ParticleSystemSim::restart(State &s) {
 
 void ParticleSystemSim::step(X3DExecutionContext &ctx) {
   const double now = ctx.now();
+  std::size_t live = 0;
+  for (const auto &entry : states_) live += entry.second.particles.size();
   for (auto &[node, state] : states_) {
     const bool had = !state.frame.empty();
-    advance(*node, state, now, ctx);
+    live -= state.particles.size();
+    advance(*node, state, now, maxParticles_ - live, ctx);
+    live += state.particles.size();
     if (had || !state.frame.empty()) ctx.markBoundsChanged(node);
   }
 }
@@ -584,7 +589,8 @@ void ParticleSystemSim::emit(const x3d::nodes::ParticleSystem &ps,
   }
 }
 
-void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double now, X3DExecutionContext &ctx) {
+void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double now, std::size_t room,
+                                X3DExecutionContext &ctx) {
   projection_ = &ctx.geoProjection();
   context_ = &ctx;
   auto *emitter = dynamic_cast<const x3d::nodes::X3DParticleEmitterNode *>(ps.getEmitter().get());
@@ -619,8 +625,8 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
   const bool hadExploded = s.exploded;
 
   // Generation.
-  const auto maxParticles =
-      static_cast<std::size_t>(std::clamp(ps.getMaxParticles(), 0, kMaxParticlesPerSystem));
+  const auto maxParticles = std::min(
+      room, static_cast<std::size_t>(std::clamp(ps.getMaxParticles(), 0, kMaxParticlesPerSystem)));
   if (emitter && ps.getCreateParticles() && emitter->getOn()) {
     if (explosion) {
       if (!s.exploded) {
