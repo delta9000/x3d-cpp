@@ -488,8 +488,9 @@ if(TARGET x3d_stbtt AND X3D_CPP_BUILD_TESTS)
     add_executable(x3d_text_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_metrics_tests.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_library_tests.cpp")
+    find_package(Threads REQUIRED)
     target_link_libraries(x3d_text_tests PRIVATE
-        x3d_stbtt x3d_doctest_main)
+        x3d_stbtt x3d_doctest_main Threads::Threads)
     target_include_directories(x3d_text_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract")
