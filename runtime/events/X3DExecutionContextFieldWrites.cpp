@@ -793,6 +793,11 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
     if (effect.nodeField) ++sceneTopologyRevision_; // updateChildReferences follows the edges
     dirty_.markDirty(a.node, effect.flags);
     if (!ticking_) pendingDirty_.markDirty(a.node, effect.flags);
+    if (effect.pickMesh && hasNodeKind(a.node, kKindGeoOrigin))
+      for (const auto *frame : transforms_.framesOf(a.node)) {
+        dirty_.markDirty(frame, DirtyLocalTransform);
+        if (!ticking_) pendingDirty_.markDirty(frame, DirtyLocalTransform);
+      }
     if (edit && edit->echo) {
       if (layersTopology_ + 1 == sceneTopologyRevision_) ++layersTopology_;
     } else if (effect.referencesChanged) {

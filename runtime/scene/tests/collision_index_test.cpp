@@ -2,6 +2,7 @@
 // transforms, geometry, selection and the hierarchy change under it, with and
 // without a propagation in between (ISO/IEC 19775-1 §23.4.2).
 #include "AvatarSweep.hpp"
+#include "BoundsSystem.hpp"
 #include "DirtyTracker.hpp"
 #include "PickSystem.hpp"
 #include "TransformSystem.hpp"
@@ -287,4 +288,23 @@ TEST_CASE("collision query over the visit budget falls back to the walk") {
     CHECK(hit.hit);
     CHECK(hit.budgetExceeded);
   }
+}
+
+TEST_CASE("collision index and picks reach all of a Text laid out without font metrics") {
+  auto text = createX3DNode("Text"), shape = createX3DNode("Shape");
+  setF(text, "string", std::any(std::vector<std::string>{"wide"}));
+  setF(text, "length", std::any(std::vector<float>{12}));
+  setF(shape, "geometry", std::any(text));
+  Scene scene;
+  scene.addRootNode(shape);
+  TransformSystem transforms;
+  transforms.buildIndex(scene);
+  BoundsSystem bounds;
+  bounds.buildBounds(scene, transforms);
+  PickSystem picks;
+  picks.build(scene);
+  const Ray ray{{10.5f, 0.3f, 5}, {0, 0, -1}}; // the last glyph
+  CHECK(picks.castCollidable(ray, 10).hit);
+  CHECK(picks.castCollidable(ray, 10, nullptr, x3d::kMaxGraphWalkVisits, std::nullopt, nullptr, &transforms).hit);
+  CHECK(picks.pickClosest(ray, bounds).hit);
 }

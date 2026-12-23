@@ -97,6 +97,10 @@ public:
   /// bearing node, or nullptr. Cheaper than localMatrix(): no field reflection.
   const Mat4 *cachedLocal(const X3DNode *n) const;
 
+  /// The indexed geographic frames relative to this GeoOrigin (§25.2.3). A
+  /// write to it changes their local matrices.
+  std::vector<const X3DNode *> framesOf(const X3DNode *geoOrigin) const;
+
   /// Raw scene root pointers captured by buildIndex — used by view-dependent
   /// reachability (a node is in the active hierarchy iff some active root->node
   /// path reaches it). Borrowed; valid while the owning Scene lives.

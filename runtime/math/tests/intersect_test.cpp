@@ -135,3 +135,18 @@ TEST_CASE("convex overlap: non-finite volumes do not overlap") {
   CHECK_FALSE(intersects(box, Volume::box({1, 1, 1}, Mat4::translation({5, 0, 0}))));
   CHECK_FALSE(intersects(box, Volume::hull({{nan, 0, 0}, {1, 1, 1}, {0, 1, 0}}, Mat4::identity())));
 }
+
+TEST_CASE("intersect: a round shape is hit whatever the length of the direction") {
+  // A frame scaled by 1e7 makes the local direction 1e-7 long.
+  const auto t = [](const std::optional<float> &hit, float length) { return hit ? *hit * length : -1.0f; };
+  for (const float length : {1.0f, 1e-6f, 1e-7f, 1e-11f, 1e7f}) {
+    CAPTURE(length);
+    const Ray across{{0, 0, 10}, {0, 0, -length}}, down{{0.5f, 10, 0}, {0, -length, 0}};
+    CHECK(t(raySphere(across, 1), length) == doctest::Approx(9));
+    CHECK(t(rayCylinder(across, 1, 2), length) == doctest::Approx(9));
+    CHECK(t(rayCylinder(down, 1, 2), length) == doctest::Approx(9));
+    CHECK(t(rayCone(across, 1, 2), length) == doctest::Approx(9.5));
+    CHECK(t(rayCone(down, 1, 2), length) == doctest::Approx(10));
+    CHECK(t(rayCone({{0.5f, -10, 0}, {0, length, 0}}, 1, 2), length) == doctest::Approx(9));
+  }
+}

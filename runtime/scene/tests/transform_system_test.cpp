@@ -295,3 +295,23 @@ TEST_CASE("transform_system_root_reference_survives_child_edge_removal") {
   const auto position = ts.worldTransform(shared.get()).transformPoint({0,0,0});
   CHECK(feq(position.x, 0)); CHECK(feq(position.y, 2));
 }
+
+TEST_CASE("transform_system_reads_a_frame_whose_ancestor_was_destroyed") {
+  auto root = createX3DNode("Group"), removed = createX3DNode("Transform"), other = createX3DNode("Group"),
+       shared = createX3DNode("Transform"), shape = createX3DNode("Shape");
+  setTranslation(removed, {10,0,0}); setTranslation(shared, {0,2,0});
+  addChild(shared, shape); addChild(removed, shared); addChild(other, shared);
+  addChild(root, removed); addChild(root, other);
+  Scene scene; scene.addRootNode(root);
+  TransformSystem ts; ts.buildIndex(scene);
+  removeChild(root, removed);
+  std::weak_ptr<X3DNode> dead = removed;
+  removed.reset();
+  REQUIRE(dead.expired());
+  // The index still has the old path until the next propagate().
+  DirtyTracker dirty; dirty.markDirty(root.get(), DirtyChildren);
+  for (const DirtyTracker *writes : {static_cast<const DirtyTracker *>(nullptr), &std::as_const(dirty)}) {
+    const auto at = ts.worldTransformAny(shape.get(), writes).transformPoint({0,0,0});
+    CHECK(feq(at.x, 10)); CHECK(feq(at.y, 2));
+  }
+}

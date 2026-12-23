@@ -739,14 +739,17 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
     if (dynamic_cast<const x3d::nodes::Layer *>(n) != nullptr &&
         !geombounds::getField<bool>(*n, "pickable", true))
       return;
+  // A singular frame (a zero scale) has no local ray, as for avatar collision.
+  const auto inverse = worldM.tryInverse();
+  if (!inverse) return;
+  const Mat4 &inv = *inverse;
+  const Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
   std::shared_ptr<X3DNode> geom;
   std::optional<NarrowHit> particleHit;
   if (isParticles(shape)) {
     const auto mesh = particleSource_ ? particleSource_(shape) : nullptr;
     if (!mesh) return;
-    const Mat4 toLocal = worldM.inverse();
-    particleHit = closestTriangle(*mesh, Ray{toLocal.transformPoint(worldRay.origin),
-                                    toLocal.transformDirection(worldRay.direction)});
+    particleHit = closestTriangle(*mesh, local);
     if (!particleHit) return;
   } else if (isSelfPlaced(shape)) {
     if (isSplats(shape) && !geombounds::getField<bool>(*shape, "pointerEvents", true)) return;
@@ -755,8 +758,6 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
     geom = geombounds::sfGeometry(*shape);
   }
   if (!geom && !particleHit) return;
-  Mat4 inv = worldM.inverse();
-  Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
   auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, this);
   if (!h) return;
   SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
