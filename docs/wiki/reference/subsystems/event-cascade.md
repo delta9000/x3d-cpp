@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -45,7 +45,7 @@ separate handler deliveries.
 
 `postEvent` still supports external ingress and legacy System producers. It
 preserves every direct seed occurrence and retains the old cap for routed
-non-inputOnly destinations. Legacy output producers are not covered by the new
+non-inputOnly destinations. Legacy output producers are not covered by the
 output guarantee. See the [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) for conformance status.
 
 ## Animation delivery

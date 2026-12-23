@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -271,7 +271,7 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 
 ### Lazy pick index
 
-`pickClosest` no longer walks the whole scene graph per pick. `PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and runs `narrowPhase` on those whose box the ray meets. A `BoxTree` over the boxes finds them, so a pick's cost follows what is near the ray and not the number of objects in the scene. The index is built lazily on the first pick and thereafter:
+`PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and runs `narrowPhase` on those whose box the ray meets. A `BoxTree` over the boxes finds them, so a pick's cost follows what is near the ray and not the number of objects in the scene. The index is built lazily on the first pick and thereafter:
 
 - re-enumerated only when `TransformSystem::structureRevision()` changes (a hierarchy re-index), `children` or `layers` is written (which can reorder them), a node leaves the scene, a tick throws, or the caller passes a different `maxVisits` budget;
 - refit from `TransformSystem::cachedLocal()` when the transform revision changes. Within one refit, consecutive placements reuse accumulated world matrices up to their last common ancestor. A shared node below different parents still gets a separate world matrix for each path. Only the placements under a transform in `TransformSystem::movedNodes()` or with a box in `BoundsSystem::changedBounds()` are refit; if either log no longer reaches back to the last pick, every placement is. The refit selects the two extreme corners for each output axis by coefficient sign and falls back to checking all eight corners for non-finite results.
@@ -345,7 +345,7 @@ Key implementation details:
 - A bearing that misses the virtual geometry (parallel to the plane, a plane behind the pointer, off the sphere, outside the cylinder, or a singular sensor frame such as a zero scale) emits nothing: `trackPoint_changed` and the value output keep their last valid values, and autoOffset stores that value on release. §20.4 leaves the miss to the browser.
 - CylinderSensor: mode (disk vs cylinder) decided once at activation from the acute angle between the activation bearing direction and the sensor axis (A·Y) versus `diskAngle`; disk mode uses the plane normal to the axis through the activation hit (CS-DISK-PLANE), so the first movement turns the disk by the movement, wherever the press is; cylinder mode uses the infinite cylinder `x² + z² = r²` about the axis; the angle is the right-handed rotation about the axis from the activation point to the current one (a drag from +Z toward +X is positive about +Y); angle clamped between `minAngle` and `maxAngle` when `minAngle <= maxAngle`. `rotation_changed` turns about A·Y.
 
-On a degenerate intersection (bearing parallel to plane, plane behind the pointer, missed sphere/cylinder, singular sensor frame) each function returns a `valid=false` result holding the last valid value, so the system can emit a continuous output stream (spec-allowed behavior).
+On a degenerate intersection (bearing parallel to plane, plane behind the pointer, missed sphere/cylinder, singular sensor frame) each function returns a `valid=false` result holding the last valid value, and the system sends no event for it.
 
 ### Sensor resolution algorithm
 
@@ -370,6 +370,9 @@ A sensor is considered enabled via `X3DSensorNode::getEnabled()`. A disabled sen
 - A `RuntimeSession` host installs it through
   `SessionOptions::anchorActivationHandler`; `attachInteraction` takes the same
   handler as an optional argument.
+- `setAnchorCandidateHandler` (`SessionOptions::anchorCandidateHandler`) offers
+  the external urls one at a time instead and takes precedence; see
+  [Anchor activation](../runtime-session.md#anchor-activation).
 - With no handler, a non-fragment url does nothing: the runtime is headless.
 
 ## Related

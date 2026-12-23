@@ -2,7 +2,7 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - index.md
   - ../subsystems/layering.md
@@ -45,10 +45,12 @@ it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 
 | Checked per pixel | Not checked against an equation |
 |---|---|
-| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | PhysicalMaterial, curved surfaces and interpolated normals, EnvironmentLight, texture projectors, volumes, particles, text, layers |
+| Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | EnvironmentLight, particles, text |
+| PhysicalMaterial, smooth Sphere, Cylinder and Cone normals, `creaseAngle`, clip planes, scoped and authored fog, texture projectors, volume styles and author shader programs, each by its own [model](../spec-models/pixels.md#physicallylitface) | What each model leaves open is listed with it |
 | `GaussianSplats` checks the two filtered variances and opacity gains for rotated ellipses in perspective and orthographic views ([ADR-0116](../../explanation/decisions/0116-mip-splatting.md)). The splat render test checks two overlapping splats of different colour spaces over blue at 1× and 4× | Higher spherical harmonics |
 | `ShadowedFace` checks a clear and a blocked path for directional, point and spot lights, full and partial `shadowIntensity`, `castShadow`, scope, BLEND, MASK and a receiver outside the shadow frustum (§12.3.5, §12.4.2, §17.2.1.2, §17.2.2.8, §17.3.1) | Shadow edges, bias and cube-face ties follow [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) |
-| A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | ImageTexture decoding, mipmap filters, anisotropy, MultiTexture, texture mappings, coordinate generators, normal textures, 3D and cube map textures |
+| A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | JPEG and DDS decoding, mipmap filters, anisotropy, texture mappings, normal textures, 3D textures |
+| PNG formats, two MultiTexture stages, generated texture coordinates and the six faces of a cube map ([models](../spec-models/pixels.md#pngtextureformats)) | Other MultiTexture modes |
 | Layout rectangles: `LayoutLayer` and nested `LayoutGroup` placement, alignment, offsets, `FRACTION`/`PIXEL`/`WORLD` units, `scaleMode` (`NONE`/`FRACTION`/`PIXEL`/`STRETCH`), `ScreenGroup`, `LayoutLayer` clipping and `LayerSet.order` (§35.4.2, §36.4.1–§36.4.3, §36.4.5) | `ScreenFontStyle`, `LayoutGroup.viewport`, `ImageTexture`, `Text` |
 
 Conventions the standard leaves to the renderer, fixed by ADR-0027: Material
@@ -158,6 +160,8 @@ cmake --build build-cpuraster
 | `[scene.x3d]` | scene to render (default `assets/raster_smoke.x3d`) |
 | `-o, --out <file.png>` | output image (default `cpu_raster.png`; a `.ppm` extension writes PPM) |
 | `-w, --width <px>` / `-H, --height <px>` | image size (default 800×600, each 1–16384) |
+| `--camera <file>` | draw with the [host's matrices](#host-camera) |
+| `--splat-lod <px> <count>` | splat level of detail: threshold in pixels and splats per layer ([What it covers](#what-it-covers)) |
 | `--samples <1\|4>` | samples per pixel (default 1); 4 turns on 4x multisample antialiasing |
 | `--frag <file.glsl>` | override the fragment shader on the triangle material path |
 | `--gentex <dir>` | write the procedural test textures as PPM files to an existing directory and exit |
@@ -279,10 +283,6 @@ shaders/author_lambert.frag   sample author shader for --frag
 tests/                        ctest unit + end-to-end render tests
 ```
 
-## Related
-
-- [Examples](index.md)
-
 ## Host camera
 
 `--camera FILE` takes 32 whitespace-separated floats. Supply a right-handed
@@ -298,3 +298,7 @@ the eye's six clip inequalities and retains depth for off-screen casters.
 Point and spot maps retain the light's radius and cone.
 `examples/web/webgpu/off_axis.py` builds test matrices and requires identical
 CPU and GPU RGB bytes at one and four samples.
+
+## Related
+
+- [Examples](index.md)
