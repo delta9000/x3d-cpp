@@ -269,7 +269,7 @@ TEST_CASE("x3drc security: the denylist below admin") {
   adm.hello("adm");
   auto url = op.call("update.submit", submitOne("Link#url", R"(["evil.x3d"])"));
   CHECK(errorKind(url) == "denied");
-  CHECK(error(url)->member("message")->str() == "url fields need admin");
+  CHECK(error(url)->member("message")->str() == "Anchor.url needs the admin role");
   CHECK(errorKind(op.call("update.submit", submitOne("Dis#address", "\"10.0.0.1\""))) == "denied");
   CHECK(result(op.call("update.submit", submitOne("Dis#translation", "[1,2,3]"))));
   CHECK(result(adm.call("update.submit", submitOne("Link#url", R"(["ok.x3d"])"))));

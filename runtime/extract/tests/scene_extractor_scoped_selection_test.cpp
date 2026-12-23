@@ -158,10 +158,15 @@ bool sameMesh(const MeshData &a, const MeshData &b) {
       a.atlasRevision == b.atlasRevision && a.droppedForSize == b.droppedForSize;
 }
 
-void compare(const std::map<RenderItemId, RenderItem> &live, const X3DExecutionContext &ctx,
-             const Scene &scene, const MeshBuildOptions &options) {
+void compare(const std::map<RenderItemId, RenderItem> &live, const SceneExtractor &ex,
+             const X3DExecutionContext &ctx, const Scene &scene, const MeshBuildOptions &options) {
   SceneExtractor oracle(ctx, scene, options);
   const auto snap = oracle.fullSnapshot();
+  // The placement order is the one a fresh walk emits.
+  REQUIRE(ex.placementOrder().size() == snap.added.size());
+  CHECK(oracle.placementOrder() == snap.added);
+  CHECK(std::equal(snap.added.begin(), snap.added.end(), ex.placementOrder().begin(),
+                   [&](auto a, auto b) { return oracle.item(a).path == ex.item(b).path; }));
   REQUIRE(live.size() == snap.added.size());
   std::map<PathKey, const RenderItem *> byPath;
   for (const auto &[id, item] : live) byPath.emplace(item.path, &item);
@@ -240,7 +245,7 @@ void run(bool scoped, unsigned seed) {
     const auto delta = ex.delta();
     if (!delta.added.empty() || !delta.removed.empty()) ++selectionTicks;
     apply(live, delta, ex);
-    compare(live, ctx, f.scene, options);
+    compare(live, ex, ctx, f.scene, options);
   }
   CHECK(selectionTicks > 20); // the walk crossed many LOD ranges
 }
@@ -338,7 +343,7 @@ TEST_CASE("Scoped Inline and child edits interleave with selection and animation
     if (step == 0 || step == 2)
       for (auto id : delta.added) CHECK(mounted.insert(ex.item(id).geometry).second);
     apply(live, delta, ex);
-    compare(live, ctx, scene, options.meshOptions);
+    compare(live, ex, ctx, scene, options.meshOptions);
     CHECK(ex.itemCount() <= live.size() + 4); // two dormant choices and two unloaded Shapes
   }
 }

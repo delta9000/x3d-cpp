@@ -557,6 +557,21 @@ export class X3DBrowser extends EventTarget {
       } finally { b.fn.x3d_delta_free(dp); }
     });
   }
+  /** The live placement ids in the order a fresh snapshot lists them: draw in it. */
+  itemOrder() {
+    const b = this.b, order = b.fn.x3d_session_item_order;
+    return b.scoped(a => {
+      const count = a.out();
+      this._check(order(this.session, 0, 0, count));
+      const n = b.u32(count);
+      if (!n) return [];
+      const ids = this.M._malloc(4 * n);
+      try {
+        this._check(order(this.session, ids, n, count));
+        return Array.from(this.M.HEAPU32.subarray(ids >> 2, (ids >> 2) + n));
+      } finally { this.M._free(ids); }
+    });
+  }
   /** Column-major world matrix of a placement into `target` (Float32Array(16)). */
   itemTransform(id, target = new Float32Array(16)) {
     if (!this._mat) this._mat = this.M._malloc(64);

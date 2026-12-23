@@ -170,7 +170,9 @@ compute dispatch. The cache groups opaque meshes by pipeline, material,
 viewport and clip. For each batch of up to 16 eyes it walks the instance
 runs once, appends each placement's slot to the eyes in its mask and uploads
 the packed lists together. Each eye issues one draw per visible mesh in a
-group.
+group. Items draw in `x3d_session_item_order`, and a group at the place of its
+first member. A later member that is coplanar with a surface of another group
+can therefore show where the full renderer hides it.
 
 ### Mixed drawing
 
@@ -355,7 +357,7 @@ the following adaptations in `OUT_DIR`. Both versions remain there for inspectio
 
 | Modules | Native behaviour |
 |---|---|
-| `surface` | The host clips triangles against the near plane and uploads both unsnapped positions for interpolation and positions snapped to 1/16 pixel for coverage. Triangles use the capture entry points. Shadow coverage uses the same grid. The clip-plane test runs after shading to avoid a lavapipe fault when a discard precedes derivatives. Bilinear sampling uses the CPU’s interpolation order. |
+| `surface` | The host clips triangles against the near plane and uploads both unsnapped positions for interpolation and positions snapped to 1/16 pixel for coverage. Triangles use the capture entry points. Shadow coverage uses the same grid. The clip-plane and glyph-coverage tests run after shading, because lavapipe crashes when a discard precedes derivatives, as in Text with an image texture. Bilinear sampling uses the CPU’s interpolation order. |
 | `surface`, `volume`, `volume-msaa` | An integer shift preserves the high part of the renderer’s split division by 255. This prevents folding to a single rounded reciprocal, which moves some texels across a half-byte boundary. |
 | `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
 | `surface` | Naga 31 declares a `sample_mask` output as a scalar, which Vulkan rejects (`VUID-SampleMask-SampleMask-04359`). The capture fragment stage reads `sample_index` instead, so it runs once per sample, and discards every sample but its instance's own after shading. |
@@ -399,7 +401,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs eighteen CAVE tests, including `draw_into_host_targets`
+The task also runs nineteen CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
@@ -419,6 +421,9 @@ change the picture.
 `unflagged_edits` edits a projector, an EnvironmentLight and an inactive layer's
 Background and Fog in `tests/unflagged.x3d`, compares each frame with an
 independent snapshot and checks which edits keep the cache.
+`draw_order_after_edits` shows a coplanar and a blended surface late in
+`tests/order.x3d`, ahead of the ones they overlap in the scene, and compares
+each frame with an independent snapshot.
 `undrawn_frames` applies 40 deltas between two draws.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
@@ -510,8 +515,9 @@ also miss in the CPU render. For example, seed 0, case 0 predicts
 (63.75, 63.75, 63.75) at (28, 37). Both renderers resolve the four samples
 to (112, 112, 48).
 
-All six fixtures under `examples/web/webgpu/scenes/` and all three under
-its `reverse-z/` subdirectory matched at both settings.
+All seven fixtures under `examples/web/webgpu/scenes/` and all three under
+its `reverse-z/` subdirectory must match at both settings. Mesa crashes on
+`textured-text.x3d` if the glyph test runs before the texture derivatives.
 
 ### Scene results
 

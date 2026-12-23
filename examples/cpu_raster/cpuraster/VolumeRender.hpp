@@ -47,8 +47,8 @@ inline void drawVolumes(Framebuffer &fb,
     const SFVec3f e = view.transformPoint(it->worldTransform.transformPoint({0, 0, 0}));
     order.emplace_back(e.z, it);
   }
-  std::sort(order.begin(), order.end(),
-            [](const auto &a, const auto &b) { return a.first < b.first; });
+  std::stable_sort(order.begin(), order.end(),
+                   [](const auto &a, const auto &b) { return a.first < b.first; });
   const int left = std::max(0, region.x), bottom = std::max(0, region.y);
   const int right = std::min(fb.width(), region.x + region.width);
   const int top = std::min(fb.height(), region.y + region.height);

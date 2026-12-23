@@ -582,7 +582,7 @@ struct Server::Impl {
     } else {
       node = rt.findByPath(a.path);
       if (node) id = ctx().idOf(node);
-      if (!node || !id) throw notFound("no node at " + std::string(text.substr(0, text.find('#'))));
+      if (!node || !id) throw notFound("no node at " + std::string(text.substr(0, text.find('#'))) + "; scene.query lists the nodes");
     }
     if (!visible(s, node)) throw denied("the node is not exposed to the " + std::string(roleName(s.role)) + " role");
     return {node, id};
@@ -621,7 +621,7 @@ struct Server::Impl {
       if (hasAuthorFields && canonical != name) f = runtime::resolveReflectedField(table, canonical);
       return {canonical, *f, hasAuthorFields && runtime::findField(*node, canonical) == nullptr};
     }
-    throw notFound(node->nodeTypeName() + " has no field " + name);
+    throw notFound(node->nodeTypeName() + " has no field " + name + "; scene.describe lists its fields");
   }
 
   Address parse(const JsonValue *at, bool needField, const char *what = "at") {
@@ -629,7 +629,7 @@ struct Server::Impl {
     std::string why;
     auto a = parseAddress(at->str(), why);
     if (!a) throw invalidParams("address '" + std::string(at->str()) + "': " + why);
-    if (needField && !a->hasField) throw invalidParams("address '" + std::string(at->str()) + "' names no field");
+    if (needField && !a->hasField) throw invalidParams("address '" + std::string(at->str()) + "' names no field; write node#field, such as Lamp#intensity");
     return *a;
   }
 
@@ -943,15 +943,19 @@ struct Server::Impl {
           .with("supported", Arr().str(kProtocol).done());
 
     std::optional<Role> role = s.channel->info().preauthorized;
+    bool sentToken = false;
     if (!role) {
       const JsonValue *auth = member(p, "auth");
       std::string token;
       if (auth && auth->isObject()) token = stringMember(*auth, "token", false);
+      sentToken = !token.empty();
       role = options.policy.roleOf(token);
     }
     if (!role) {
       audit("auth_failed peer=" + quote(s.channel->info().peer));
-      Fail f = err(code::AuthFailed, "auth_failed", "a valid token is required");
+      Fail f = err(code::AuthFailed, "auth_failed",
+                   sentToken ? "the server's policy has no such token"
+                             : "auth.token is required; the server's policy lists the tokens");
       f.closeCode = 4003;
       throw f;
     }
@@ -1251,8 +1255,7 @@ struct Server::Impl {
     const auto field = resolveField(s, node.node, a.field);
     const FieldInfo &info = field.info;
     if (s.role < Role::Admin && deniedBelowAdmin(*node.node, field.name))
-      throw denied(field.name == "url" ? "url fields need admin"
-                                       : node.node->nodeTypeName() + "." + field.name + " needs admin");
+      throw denied(node.node->nodeTypeName() + "." + field.name + " needs the admin role");
     if (info.access != AccessType::InputOutput)
       throw accessError(field.name + " is " + accessName(info.access) +
                         "; X3DRC 0.1 writes inputOutput fields only");
@@ -1266,7 +1269,7 @@ struct Server::Impl {
     if (wantsValue) {
       Decoded d = plan.kind == OpPlan::Set ? decodeValue(info.type, *value) : decodeElement(info.type, *value);
       if (!d.value)
-        throw invalidValue(field.name + ": " + d.error.message).with("pointer", quote(d.error.pointer));
+        throw invalidValue(field.name + " (" + wireTypeName(info.type) + "): " + d.error.message).with("pointer", quote(d.error.pointer));
       // Element pointers are relative to the op's value, which is one element.
       checkTokens(info, *d.value, "");
       checkPolicyRange(node.node, field.name, *d.value, "");
@@ -1345,7 +1348,7 @@ struct Server::Impl {
             .with("op", number(t.ops.front()));
       if (!t.deferred.empty()) {
         auto live = runtime::readFieldValue(*t.node, t.info);
-        if (!live) return err(code::Internal, "internal", "cannot read " + t.field);
+        if (!live) return rpc(code::Internal, "cannot read " + t.field);
         // A whole write never precedes a deferred op: it clears the deferred list.
         t.candidate = std::move(*live);
         for (std::size_t k : t.deferred) {

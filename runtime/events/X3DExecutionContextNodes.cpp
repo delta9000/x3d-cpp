@@ -4,6 +4,7 @@
 #include "FieldRead.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "UnitConversion.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
@@ -465,6 +466,14 @@ void X3DExecutionContext::rootNodesChanged(Scene &scene) {
   state_->pick_.build(scene);
   state_->viewpointFrame_.invalidate();
   markSceneTopologyChanged();
+}
+
+void X3DExecutionContext::resourceNodesChanged(Scene &scene) {
+  normalizeRuntimeUnits(scene);
+  inlineScenes_ = scene.expandedInlineScenes;
+  indexStaticInstancePeers(scene); // read while the nodes join
+  rootNodesChanged(scene);
+  indexStaticInstancePeers(scene); // with the owners of the new nodes
 }
 
 void X3DExecutionContext::synchronizeSceneNodes() {
