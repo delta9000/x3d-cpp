@@ -23,7 +23,7 @@ TEST_SUITE_BEGIN("scene_extractor_shared_content");
 
 namespace {
 
-std::string sharedContentScene(const std::string &body) {
+std::string sharedContentDocument(const std::string &body) {
   return "<X3D version='4.1' profile='Full'><Scene>" + body + "</Scene></X3D>";
 }
 
@@ -31,7 +31,7 @@ std::string named(const std::string &name, int i) { return name + std::to_string
 
 struct World {
   explicit World(const std::string &body)
-    : doc(x3d::codec::parseDocument(sharedContentScene(body))) {
+    : doc(x3d::codec::parseDocument(sharedContentDocument(body))) {
     ctx.buildSceneGraph(doc.scene);
     ctx.buildFrom(doc.scene);
     extractor = std::make_unique<SceneExtractor>(ctx, doc.scene);
@@ -144,7 +144,7 @@ TEST_CASE("Copies under equal texture transforms share the bake after a write") 
 
 TEST_CASE("Late Inlines share the mesh of the copies already loaded") {
   int ready = 0;
-  const std::string child = sharedContentScene(
+  const std::string child = sharedContentDocument(
       "<Shape><TriangleSet DEF='G'><Coordinate DEF='C' point='0 0 0 1 0 0 0 1 0'/></TriangleSet></Shape>");
   const InlineResolver resolve = [&](const auto &urls, const auto &) -> std::shared_ptr<Scene> {
     if (std::stoi(urls.at(0)) >= ready) throw InlinePendingError(urls.at(0));
@@ -153,7 +153,7 @@ TEST_CASE("Late Inlines share the mesh of the copies already loaded") {
   SessionOptions options;
   options.inlineResolver = resolve;
   auto session = RuntimeSession::create(
-      x3d::codec::parseDocument(sharedContentScene("<Group><Inline DEF='A' url='\"0\"'/></Group>"
+      x3d::codec::parseDocument(sharedContentDocument("<Group><Inline DEF='A' url='\"0\"'/></Group>"
                                          "<Group><Inline DEF='B' url='\"1\"'/></Group>"
                                          "<Group><Inline DEF='D' url='\"2\"'/></Group>"),
                                 x3d::codec::Encoding::XML, "", {}, resolve),
@@ -265,7 +265,7 @@ TEST_CASE("Names and metadata do not keep equal geometry apart, a font style doe
 }
 
 TEST_CASE("Texts that share a mesh are all rebuilt when their atlas is repacked") {
-  auto doc = x3d::codec::parseDocument(sharedContentScene("<Shape><Text string='\"a\"'/></Shape>"
+  auto doc = x3d::codec::parseDocument(sharedContentDocument("<Shape><Text string='\"a\"'/></Shape>"
                                                 "<Shape><Text string='\"a\"'/></Shape>"));
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(doc.scene);
