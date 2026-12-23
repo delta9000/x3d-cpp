@@ -182,7 +182,7 @@ a single native and an ES5 prelude; the script-side surface is in
 [Script ECMAScript API](../script-api.md). The DEF, IMPORT and EXPORT table services
 read and edit `Scene::defs`, `imports` and `exports` through `runtime/SceneNames.hpp`
 (`scene_names`), and the route list, supported profiles, encoding and document metadata
-through `runtime/script/SceneInfo.hpp` (`scene_info`); the [Java Script host](../../explanation/external-script-hosts.md)
+through `runtime/script/SceneInfo.hpp` (`scene_info`); the [Java Script host](../script-host-wire.md#java-api)
 uses both. Node type names, abstract types and the `X3DConstants` names come from
 `runtime/script/NodeTypes.hpp` (`node_types`). An IMPORT update rewires through `wireInlineImports`. `ScriptSystem::setDocument`
 gives the scripts the document (`RuntimeSession`, `x3d sim` and `x3drc-serve` set it).
@@ -244,7 +244,7 @@ functions for unit tests.
 
 | Seam | Contract |
 |---|---|
-| Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed `initializeOnly` and `inputOutput` values into globals before `initialize()`. After every handler they read back only the `outputOnly` and `inputOutput` globals, posting changes as cascade events at the active timestamp; an `initializeOnly` global is never read again, so its getters do not run and an in-place change to it stays in the script. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
+| Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed `initializeOnly` and `inputOutput` values into globals before `initialize()`. After every function they ran, and after an `updateField`, they read back only the `outputOnly` and `inputOutput` globals, posting changes as cascade events at the active timestamp; an `initializeOnly` global is never read again, so its getters do not run and an in-place change to it stays in the script. A callback the script does not define (`prepareEvents`, `eventsProcessed`, a handler) reads nothing back. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
 | `Script.sourceCode` | Readers store CDATA and JSON source members here; `scriptSource()` prefers it over the url. An inline `ecmascript:`/`javascript:` url body stays in the url (no reader copies it here), so a later `set_url` replaces the program |
 | External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()`. When every entry fails, the Script's log gets one `Script.url: no entry could be loaded: ...` line, which marks an entry every engine skips `(no engine in this host runs it)`; a url change starts over |
@@ -298,7 +298,8 @@ error during marshalling (a throwing getter, `toJSON`, Proxy trap or global
 accessor) cannot abort the host. A throw during readback drops that field's
 event for that callback and is logged; QuickJS readback likewise drops the
 field on a pending exception. An `outputOnly` assignment whose readback threw
-stays pending for the next readback. Native callbacks never let a C++ exception
+stays pending for the next readback, which the next callback makes even if the script does not
+define it. Native callbacks never let a C++ exception
 cross the engine's C frames: after the execution context retires, node handles
 read as `null` and the clock as 0. The QuickJS backend keeps its field-type
 prototypes and `outputOnly` slots in native context state, out of script reach.

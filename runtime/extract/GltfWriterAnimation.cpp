@@ -423,7 +423,7 @@ bool Writer::writePointerChannels(const X3DNode &target, const FieldChannels &f,
           float b = st.beamWidth, c = st.cutOffAngle;
           if (beam) valueAt(*beam, 1, false, time, right, &b);
           if (cut) valueAt(*cut, 1, false, time, right, &c);
-          const float outer = std::clamp(c, 1e-4f, 1.5707963f);
+          const float outer = std::clamp(c, 1e-4f, kMaxConeAngle);
           return std::make_pair(std::clamp(b, 0.0f, outer - 1e-5f), outer);
         };
         std::vector<const GltfAnimationChannel *> in;

@@ -5,7 +5,7 @@
 #include "BrowserServices.hpp"   // Browser services shared with QuickJS
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "ProtoNameMaps.hpp" // field type names for MF element defaults
-#include "DynamicField.hpp" // author-field store (S1 un-tabling, design §3.5)
+#include "DynamicField.hpp" // author-field store
 #include "SaiContext.hpp"   // post author outputs into the cascade
 #include "x3d/nodes/X3DNode.hpp"      // SFNode wrapping (X3DNode*)
 #include "x3d/core/X3Dtypes.hpp"     // SF*/MF* concrete C++ types
@@ -328,19 +328,20 @@ bool protectedRun(duk_context *ctx, const std::string &what, Fn fn) {
 // Call the script's global function `name` with the `nargs` values pushArgs
 // pushes, under protectedRun. The lookup is protected too: a script can make
 // the global itself a throwing accessor. A missing or non-callable global is a
-// no-op. Returns true if the function was found and called (even if it threw).
+// no-op. Returns true if script code ran: the function, even if it threw, or a
+// throwing accessor.
 template <typename PushArgs>
 bool callGlobal(duk_context *ctx, const std::string &what, const char *name,
                 duk_idx_t nargs, PushArgs pushArgs) {
   bool called = false;
-  protectedRun(ctx, what, [&](duk_context *c) {
+  const bool returned = protectedRun(ctx, what, [&](duk_context *c) {
     duk_get_global_string(c, name);
     if (!duk_is_callable(c, -1)) return;
-    pushArgs(c);
     called = true;
+    pushArgs(c);
     duk_call(c, nargs);
   });
-  return called;
+  return called || !returned;
 }
 
 // Structured-SF helpers (named numeric properties).
@@ -1436,6 +1437,9 @@ struct Entry {
     std::any lastValue;
   };
   std::unordered_map<std::string, OutputState> outputs;
+  // Script code may have run since the last complete readback. Without it
+  // the author globals still hold what that readback saw.
+  bool unread = true;
 };
 
 } // namespace ecmascript
@@ -1460,11 +1464,10 @@ struct EcmaScriptBackend::Impl {
 
 namespace {
 
-// Call a zero-arg global function by name; returns true if called, false if
-// the function does not exist. Pops whatever is on the stack on completion.
-bool callGlobalNoArgs(duk_context *ctx, const char *fnName);
+// Call a zero-arg global function by name, if it exists.
+void callGlobalNoArgs(Entry &e, const char *fnName);
 
-// Author-field marshalling (S1 file-authored Script un-tabling, design §3.5).
+// Author-field marshalling.
 // seedAuthorGlobals: push each readable author field's boxed initialValue
 //   (from the DynamicFieldStore) into a JS global of the field's name, so the
 //   script reads its authored defaults. Called once at initialize() time.
@@ -1583,7 +1586,8 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       // could not otherwise tell a fresh assignment (always an event) from a
       // value left from an earlier call (an event only if changed in place).
       duk_push_global_object(c);
-      for (const FieldInfo &info : sai.context().authorFields().authorFields(scriptNode)) {
+      const auto fields = sai.context().authorFields().authorFieldList(scriptNode);
+      for (const FieldInfo &info : *fields) {
         if (info.access != AccessType::OutputOnly) continue;
         const std::string valueKey = outputOnlyValueKey(info.x3dName);
         const auto &output = entry.outputs.try_emplace(info.x3dName, info.x3dName).first->second;
@@ -1635,10 +1639,10 @@ void EcmaScriptBackend::initialize(ScriptHandle handle) {
   Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
-  // §3.5: seed author-field globals from their boxed initialValue before the
+  // Seed author-field globals from their boxed initialValue before the
   // script's initialize() runs, so the script reads its authored defaults.
   seedAuthorGlobals(*e);
-  callGlobalNoArgs(e->ctx, "initialize");
+  callGlobalNoArgs(*e, "initialize");
   // initialize() may itself write outputOnly/inputOutput author fields (§29.2.3
   // permits it); read them back so an authored default emitted at init drives
   // any wired ROUTE (timestamp 0 = scene start).
@@ -1651,7 +1655,7 @@ void EcmaScriptBackend::shutdown(ScriptHandle handle) {
   {
     // Scoped: the deadline is freed with the entry below.
     ArmDeadline armed(&e->heap->deadline, callBudget());
-    callGlobalNoArgs(e->ctx, "shutdown");
+    callGlobalNoArgs(*e, "shutdown");
   }
   duk_destroy_heap(e->ctx);
   impl_->entries.erase(handle);
@@ -1662,7 +1666,7 @@ void EcmaScriptBackend::retire(ScriptHandle handle) {
   if (!e) return;
   {
     ArmDeadline armed(&e->heap->deadline, callBudget());
-    callGlobalNoArgs(e->ctx, "shutdown");
+    callGlobalNoArgs(*e, "shutdown");
     // §29.2.3: outputs written by shutdown() are sent like any handler's.
     readbackAuthorGlobals(*e);
   }
@@ -1674,8 +1678,9 @@ void EcmaScriptBackend::prepareEvents(ScriptHandle handle, double now) {
   Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
-  callGlobal(e->ctx, "prepareEvents", "prepareEvents", 1,
-             [now](duk_context *c) { duk_push_number(c, now); });
+  if (callGlobal(e->ctx, "prepareEvents", "prepareEvents", 1,
+                 [now](duk_context *c) { duk_push_number(c, now); }))
+    e->unread = true;
 
   // §29.2.5: prepareEvents may "generate events to be handled by the X3D
   // browser's normal event processing sequence" — read back any author
@@ -1694,13 +1699,14 @@ void EcmaScriptBackend::invoke(ScriptHandle handle,
   Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
-  callGlobal(e->ctx, "handler '" + eventName + "'", eventName.c_str(), 2,
-             [&](duk_context *c) {
-               pushValue(c, value, type);        // arg 0: the field value
-               duk_push_number(c, timestamp);    // arg 1: the timestamp (SFTime)
-             });
+  if (callGlobal(e->ctx, "handler '" + eventName + "'", eventName.c_str(), 2,
+                 [&](duk_context *c) {
+                   pushValue(c, value, type);      // arg 0: the field value
+                   duk_push_number(c, timestamp);  // arg 1: the timestamp (SFTime)
+                 }))
+    e->unread = true;
 
-  // §3.5: after the handler runs, read any author outputOnly/inputOutput field
+  // After the handler runs, read any author outputOnly/inputOutput field
   // the script wrote back into the store and emit it as a cascade event carrying
   // the triggering timestamp (so it fans out along ROUTEs from the author field).
   readbackAuthorGlobals(*e);
@@ -1710,7 +1716,7 @@ void EcmaScriptBackend::eventsProcessed(ScriptHandle handle, double /*timestamp*
   Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
-  callGlobalNoArgs(e->ctx, "eventsProcessed");
+  callGlobalNoArgs(*e, "eventsProcessed");
   // §29.2.4: events generated from eventsProcessed() enter the cascade with the
   // timestamp of the last event processed — read back any author
   // outputOnly/inputOutput global the script wrote, exactly as invoke() does.
@@ -1726,6 +1732,7 @@ void EcmaScriptBackend::updateField(ScriptHandle handle, const std::string &name
   if (!e || !value.has_value()) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
   // Protected: the script may have made this global a throwing accessor.
+  e->unread = true;
   protectedRun(e->ctx, "update of '" + name + "'", [&](duk_context *c) {
     pushValue(c, value, type);
     duk_put_global_string(c, name.c_str());
@@ -1743,7 +1750,8 @@ namespace {
 
 void seedAuthorGlobals(Entry &e) {
   duk_context *ctx = e.ctx;
-  for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
+  const auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
+  for (const FieldInfo &info : *fields) {
     // Only fields with a persistent value (initializeOnly/inputOutput) seed a
     // global; inputOnly/outputOnly carry no initial value. isReadable() == has
     // a get thunk, which the store synthesizes exactly for those two accesses.
@@ -1763,11 +1771,16 @@ void seedAuthorGlobals(Entry &e) {
 }
 
 // readbackAuthorGlobals(): JS global -> store + cascade event, per readable
-// author field (outputOnly/inputOutput) the script defined.
+// author field (outputOnly/inputOutput) the script defined. Does nothing when
+// no script code ran since the last readback: a Script without prepareEvents()
+// or eventsProcessed() pays for neither.
 
 void readbackAuthorGlobals(Entry &e) {
+  if (!e.unread) return;
+  e.unread = false;
   duk_context *ctx = e.ctx;
-  for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
+  const auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
+  for (const FieldInfo &info : *fields) {
     // Read back only fields the script may emit: outputOnly + inputOutput.
     // initializeOnly is readable too, but it has no output: reading it here
     // would convert (possibly large) arrays and run script getters after
@@ -1785,8 +1798,8 @@ void readbackAuthorGlobals(Entry &e) {
       if (!prev.has_value()) prev = fieldTypeDefault(info.type);
     }
     std::any value;
-    protectedRun(ctx, "readback of '" + info.x3dName + "'",
-                 [&](duk_context *c) {
+    const bool read = protectedRun(ctx, "readback of '" + info.x3dName + "'",
+                                   [&](duk_context *c) {
       // outputOnly: an assignment since the last readback always emits, even
       // with the same value (§29.2.4 / ISO 19777-1). Without one, the field
       // emits only if the script changed it in place (`out.x = 1`,
@@ -1836,12 +1849,14 @@ void readbackAuthorGlobals(Entry &e) {
       }
       value = std::move(current);
     });
+    if (!read) e.unread = true;  // tried again at the next readback
     if (!value.has_value()) continue;
     // Output-only readback is published by the cascade when it admits the
     // event. The JS global already holds the script's own assigned value.
     try {
       e.sai->chargeOwnField(info.x3dName, value);
     } catch (const std::length_error &error) {
+      e.unread = true;
       e.sai->printError("readback of '" + info.x3dName + "' error: " + error.what() + "\n");
       continue;
     }
@@ -1851,8 +1866,8 @@ void readbackAuthorGlobals(Entry &e) {
   }
 }
 
-bool callGlobalNoArgs(duk_context *ctx, const char *fnName) {
-  return callGlobal(ctx, fnName, fnName, 0, [](duk_context *) {});
+void callGlobalNoArgs(Entry &e, const char *fnName) {
+  if (callGlobal(e.ctx, fnName, fnName, 0, [](duk_context *) {})) e.unread = true;
 }
 
 } // namespace

@@ -181,7 +181,7 @@ private:
     const bool self = node == static_cast<X3DNode *>(&script_);
     if (!self && !script_.getDirectOutput()) {
       // §29.4.1: directOutput FALSE + write to another node -> UNDEFINED.
-      // Throwing is the safest conformant response (design §2).
+      // Throwing is the safest conformant response.
       throw std::logic_error(
           "SaiContext::setField: Script directOutput=FALSE forbids writing "
           "field '" + fieldName + "' on another node");
@@ -193,7 +193,8 @@ private:
       // inputOutput field comes back to the Script as an event on that field;
       // remember its value so the ScriptSystem does not call set_<field> for it
       // (takeSelfPost), while an external write that arrives first still does.
-      for (const FieldInfo &info : ctx_.authorFields().authorFields(script_)) {
+      const auto declared = ctx_.authorFields().authorFieldList(script_);
+      for (const FieldInfo &info : *declared) {
         if (info.x3dName != fieldName) continue;
         if (info.access == AccessType::InputOutput)
           selfPosts_[fieldName].push_back(SelfPost::of(info.type, value));

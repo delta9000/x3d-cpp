@@ -15,12 +15,15 @@ takes.
 |---|---|
 | Whether x3d-cpp does something | [SDK capabilities](capabilities.md) |
 | One X3D node or field | [Node reference](nodes/index.md) |
+| Known gaps in X3D support, and what the tests reach | [Conformance status](conformance-status.md) |
 | A C function | [C API](c-api/index.md#host-feature-coverage) |
+| A Python class or method | [Python API](python-api.md) |
+| Who frees a C result, which thread may call, or what a status means | [Calling rules](c-api/calling-rules.md) |
 | A session method or option | [RuntimeSession and SessionOptions](runtime-session.md) |
 | The code behind a subsystem | [Source map](source-map.md#subsystem-sources) |
 
 The [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml)
-owns conformance status. The node reference and the
+owns conformance status. The status page, the node reference and the
 [errata page](errata.md) are rendered from it by the wiki build, so they are on
 the [published wiki](https://delta9000.github.io/x3d-cpp/reference/nodes/) and
 not in the repository.

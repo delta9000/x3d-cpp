@@ -57,12 +57,12 @@ std::optional<std::size_t> X3DExecutionContext::inlineDepth(const X3DNode *mount
         transforms_.world_.at(n).local != TransformSystem::localMatrix(n, geoProjection()))
       return std::nullopt;
     if (it->second.parents.size() == 0) break;
-    const auto *parent = *it->second.parents.begin();
-    const auto &children = bounds_.local_.at(parent).children;
+    const auto &[parent, above] = *it->second.parents.begin();
+    const auto &children = above->children;
     auto expected = children.begin();
     bool changed = false;
     forEachChildNode(*parent, [&](const FieldInfo &, const SFNode &child) {
-      if (expected == children.end() || *expected++ != child.get()) changed = true;
+      if (expected == children.end() || (expected++)->node != child.get()) changed = true;
     });
     if (changed || expected != children.end()) return std::nullopt;
     n = parent;
@@ -156,9 +156,9 @@ bool X3DExecutionContext::ancestorsCurrent(std::vector<const X3DNode *> nodes) c
       if (world == transforms_.world_.end() ||
           world->second.local != TransformSystem::localMatrix(node, geoProjection())) return false;
     }
-    for (const auto *parent : it->second.parents) {
+    for (const auto &[parent, above] : it->second.parents) {
       if (!seen.insert(parent).second) continue;
-      if (bounds_.childrenChanged(bounds_.local_.at(parent))) return false;
+      if (bounds_.childrenChanged(*above)) return false;
       nodes.push_back(parent);
     }
   }
@@ -226,7 +226,7 @@ std::vector<const X3DNode *> X3DExecutionContext::uniquePlacementPath(const X3DN
         it->second.fieldsReadAbove || path.size() >= kMaxNestingDepth)
       return {};
     path.push_back(node);
-    node = it->second.parents.size() ? *it->second.parents.begin() : nullptr;
+    node = it->second.parents.size() ? it->second.parents.begin()->node : nullptr;
   }
   std::reverse(path.begin(), path.end());
   return path;

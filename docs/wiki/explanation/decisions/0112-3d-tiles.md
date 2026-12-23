@@ -1,11 +1,12 @@
 ---
 title: "ADR-0112: Host-ticked 3D Tiles selection"
-summary: "Keep the tile hierarchy alongside the X3D scenes that supply its drawable content."
+summary: A 3D Tiles tileset stays a streaming hierarchy next to the scene and supplies ordinary X3D scenes for the tiles in view.
 tags: [adr, geospatial, import]
-updated: 2026-12-11
+updated: 2026-12-23
 related:
-  - ../../reference/subsystems/geospatial.md
+  - ../../reference/subsystems/3d-tiles.md
   - 0101-pending-inline-content.md
+  - ../../reference/subsystems/geospatial.md
   - 0001-ext-firewall.md
 ---
 
@@ -17,24 +18,58 @@ Accepted
 
 ## Context
 
-An X3D LOD selects one child by distance. A tileset can add detail while retaining its parent, replace a parent with several children, and refer to another tileset whose hierarchy arrives later. A static import could use Transform or GeoLocation for placement, Inline for each URL and LOD for replacement. That tree can be authored and exported in standard X3D. Its distance ranges lose the geometric error when a host resizes a viewport. Its LOD children also lack the readiness and unload policy needed for an asynchronous replacement.
+A tileset refines by screen-space error, may keep a parent while adding detail or
+replace it with several children, and can refer to further tilesets that load later.
+
+It could be imported as X3D LOD and Inline nodes, which would also export. LOD
+ranges are fixed distances, though, so they lose the error measure when the window
+changes size, and LOD has no rule for children that have not arrived.
 
 ## Decision
 
-Keep the hierarchy in a C++ `Tileset` controller under `runtime/import/tiles/`. Expose it through `x3d/tiles.hpp`. Its selected content consists of ordinary X3D scenes and placement matrices. A host can attach the scenes to its world or export the displayed placements. A snapshot loses refinement policy, unloaded content and external tileset boundaries. An `extras.x3d` node could preserve those references in an X3D file, but every reader would then need its streaming semantics.
+`Tileset` (`runtime/import/tiles/`, public in `x3d/tiles.hpp`) keeps the hierarchy.
+The tiles it selects are ordinary X3D scenes with placement matrices, which the host
+adds to its world or exports.
 
-On each tick the host supplies the eye position, vertical perspective field of view (radians), viewport height (pixels) and optionally the world-to-clip matrix it also gives to `ViewDependentSystem::setViewVolumes`. For multiple eyes select against the largest visible error. With a clip matrix, multiply geometric error by the projection Y scale and half the viewport height, then divide by distance to the tile bound. Without a matrix, for distance D to the tile bound, projected error in pixels is geometric error in world metres times viewport height divided by (2 D tan(FOV/2)). Positive error inside the bound requests refinement. Equality keeps the parent. Traverse children in document order. REPLACE keeps available ancestor content until all visible replacement branches have coverage. ADD keeps available parent content alongside ready descendants.
+**Selection.** Each tick the host gives the eye position, vertical field of view and
+viewport height, and optionally the world-to-clip matrix.
 
-The host initiates I/O across the boundary in [ADR-0001](0001-ext-firewall.md). Resolve tile bytes and external tilesets through the asset resolver, and accept glTF model scenes from the host's Inline resolver. Standalone models retain their URI. Embedded GLBs reach the model resolver as data URIs. A file-backed host can use the existing glTF importer on its model cache. A pending response is eligible again on a later tick. Bound resolver calls per tick, outstanding pending requests, resident content and the expanded hierarchy. Release resources when the view leaves a branch. Selection depends only on the inputs and resolver responses at successive host ticks. See [ADR-0101](0101-pending-inline-content.md).
+- Without a matrix, a tile's error in pixels is its geometric error times the
+  viewport height, divided by `2 D tan(FOV / 2)` for distance `D` to its bounds.
+  With one, the projection's Y scale replaces the field of view.
+- With several eyes, the largest error counts. An eye inside the bounds refines.
+- A REPLACE tile stays until its visible children are ready. An ADD tile stays with
+  them.
 
-Compose column-major transforms as parent times child in double precision. Boxes and spheres are tile-local. Regions are WGS84 longitude/latitude radians and ellipsoidal heights in metres, independent of tile transforms. Apply RTC_CENTER in tile coordinates and convert glTF Y-up to tile Z-up before tile placement. Use the same GeoOrigin subtraction and optional east/up/south rotation as other X3D geospatial content. See [Geospatial](../../reference/subsystems/geospatial.md).
+**Loading.** The host's asset resolver supplies tiles and nested tilesets, and its
+Inline resolver supplies glTF models. A pending request is retried on a later tick
+([ADR-0101](0101-pending-inline-content.md)). Requests, resident content and the
+expanded hierarchy are all limited, and content is released when it leaves the view.
 
-Expand each requested implicit subtree into the same tile records traversed by the controller. Subtree availability controls which records and content URIs exist. A child subtree occupies a request slot when its branch becomes visible. Keep template coordinates in the declaring tileset's grid across subtree boundaries.
+**Coordinates.** Transforms are combined in double precision. Boxes and spheres are
+local to the tile, and regions are WGS84. glTF's Y-up is converted to the tile's
+Z-up. GeoOrigin works as for other geospatial content.
 
-Bind tileset, tile, content and group properties to named X3D MetadataSets on the selected tile Group or point Shape. A model resolver may share a scene across tiles. Put tile-specific properties on a placement Group so that model reuse preserves the properties of each placement. Bind legacy batch and structural property tables as indexed row sets with typed property children. Store feature IDs on the primitive Shape, point Shape or placement Group that owns their indexing domain. A picker can resolve an ID to a row without changing the renderer or inferring a property from a triangle number.
-
-Resolve JSON defaults and inherited batch properties on their entity or feature row. Bind property attributes as vertex-indexed rows. Preserve property textures as an image source with glTF UVs, channels, sampler state and schema so the host can sample properties across the primitive surface.
+**Metadata.** Tileset, tile and content properties become X3D MetadataSet nodes.
+Those of one tile go on its placement Group, so tiles can share a model. Feature
+tables become rows with typed columns, and feature IDs stay on the shape they
+describe, so a pick can look up its row. Property textures are passed on as images
+for the host to sample.
 
 ## Consequences
 
-Explicit and implicit hierarchies use the same screen-space error, pending fallback and unload rules. Selected X3D graphs carry ordinary metadata nodes that hosts can inspect or serialize with the displayed geometry. The host owns selection lifetime, scene attachment and texture sampling for feature IDs and texel properties.
+- Explicit and implicit tilesets follow the same selection and loading rules.
+- The host adds the selected scenes to its world and samples feature and property
+  textures.
+- An export holds the tiles shown at that moment, not the streaming hierarchy.
+
+## Alternatives rejected
+
+- **A custom node that keeps the references in an X3D file.** Every reader would
+  need its streaming rules.
+
+## Related
+
+- [3D Tiles](../../reference/subsystems/3d-tiles.md)
+- [Geospatial](../../reference/subsystems/geospatial.md)
+- [ADR-0001: Ext firewall](0001-ext-firewall.md)

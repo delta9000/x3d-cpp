@@ -219,8 +219,10 @@ std::optional<std::string> encodeList(const List &list, std::size_t max, F &&enc
 
 // Apply `f` to the vector inside an MF value.
 template <class F> auto withVector(FieldValue &value, F &&f) {
+  // Named outside the lambda: clang 14 crashes on `f` in its trailing return type.
+  using Result = decltype(f(std::declval<std::vector<int> &>()));
   return std::visit(
-      [&](auto &v) -> decltype(f(std::declval<std::vector<int> &>())) {
+      [&](auto &v) -> Result {
         using V = std::decay_t<decltype(v)>;
         if constexpr (requires { typename V::value_type; v.push_back(*v.begin()); } &&
                       !std::is_same_v<V, std::string>)

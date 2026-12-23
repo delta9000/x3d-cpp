@@ -1,0 +1,35 @@
+- id: GLTF-EXPORT-NESTED-ROUTES
+  nodes: [ProtoInstance, Inline, TimeSensor, EaseInEaseOut]
+  component: Core
+  clause: "4.4.4.3, 9.4.2"
+  severity: major
+  status: fixed
+  summary: "glTF export dropped animation routed inside PROTO instances and Inlines without counting it, and gave an interpolator driven by a node other than a TimeSensor a made-up clock."
+  note: "Tests: ROUTEs inside PROTO instances are exported, ROUTEs inside a loaded Inline are exported, a ROUTE to a PROTO interface field follows its IS connection, and an interpolator driven by something other than a TimeSensor is counted, in gltf_writer_animation_test.cpp."
+
+- id: GLTF-EXPORT-SHEAR
+  nodes: [Transform]
+  component: Grouping
+  clause: "10.4.4"
+  severity: major
+  status: fixed
+  summary: "glTF export wrote sheared world matrices, which glTF forbids; readers that split them into translation, rotation and scale distorted the shape."
+  note: "Test: a placement with shear is two nodes that compose to it, in gltf_writer_geometry_test.cpp."
+
+- id: GLTF-EXPORT-VALUES
+  nodes: [PointLight, SpotLight, Color, Material, PhysicalMaterial, TextureProperties, ImageTexture]
+  component: Lighting
+  clause: "17.4.2, 17.4.3, 12.4.4, 18.4.9"
+  severity: minor
+  status: fixed
+  summary: "glTF export wrote vertex colours, spot cones and image urls outside glTF's limits, an unlimited range for a light with radius 0, and white emission for a black emissiveColor with a texture; it dropped TextureProperties filters and the DEF names of materials and geometry."
+  note: "Tests in gltf_writer_geometry_test.cpp, gltf_writer_environment_test.cpp and gltf_writer_materials_test.cpp."
+
+- id: GLTF-EXPORT-ZERO-SCALE
+  nodes: [Transform, PositionInterpolator]
+  component: Grouping
+  clause: "10.4.4"
+  severity: minor
+  status: open
+  summary: "A shape whose Transform has zero scale at export time is missing from the glTF file, even when an animation grows it."
+  note: "Extraction leaves out shapes with no size. The animation channel is counted in skippedAnimationChannels."

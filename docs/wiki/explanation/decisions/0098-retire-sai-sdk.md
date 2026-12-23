@@ -1,8 +1,8 @@
 ---
 title: "ADR-0098: Retire the sai/ SDK and its native provider"
-summary: The sai/ SDK, adapters/sai_provider, examples/sai_host and their gates are removed; hosts embed through the C++ SDK or the C ABI, and other processes control a scene over X3DRC.
+summary: "The in-process SAI SDK is removed: hosts use the C++ SDK or the C ABI, and other processes use X3DRC."
 tags: [adr, sai, x3drc, c-api, repository]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - 0076-fold-sai-into-x3d-cpp.md
   - 0094-x3drc-control-protocol.md
@@ -13,15 +13,12 @@ related:
 
 # ADR-0098: Retire the sai/ SDK and its native provider
 
-- Status: Accepted
-- Date: 2026-12-04
-- Supersedes: [ADR-0076](0076-fold-sai-into-x3d-cpp.md),
-  [ADR-0066](0066-sai-presentation-materials-and-deltas.md),
-  [ADR-0067](0067-provider-named-node-discovery.md),
-  [ADR-0074](0074-sai-adopt-session.md),
-  [ADR-0075](0075-sai-live-route-addition.md)
-- Amends: [ADR-0094](0094-x3drc-control-protocol.md) (its last bullet kept `sai/` until a
-  later ADR decided)
+## Status
+
+Accepted (2026-12-04). Supersedes [ADR-0066](0066-sai-presentation-materials-and-deltas.md),
+[ADR-0067](0067-provider-named-node-discovery.md), [ADR-0074](0074-sai-adopt-session.md),
+[ADR-0075](0075-sai-live-route-addition.md) and [ADR-0076](0076-fold-sai-into-x3d-cpp.md).
+Amends [ADR-0094](0094-x3drc-control-protocol.md), which had left the SDK in place.
 
 ## Context
 
@@ -59,3 +56,8 @@ a second generator, a second register and 44 documentation pages.
   generator that depended on the runtime generator's front end.
 - `FieldDescriptor.unique_non_null_nodes`, set only by the SAI generator, is removed.
 - A future in-process portable contract would start from the C ABI, not from `sai/`.
+
+## Related
+
+- [X3DRC 0.1 wire protocol](../../reference/x3drc.md)
+- [C API](../../reference/c-api/index.md)

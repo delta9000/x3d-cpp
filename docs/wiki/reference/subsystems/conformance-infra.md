@@ -2,7 +2,7 @@
 title: Conformance infrastructure
 summary: Conformance validator, prose-anchor manifests, fidelity metrics, corpus audit/sweep, and the conformance view generator.
 tags: [subsystem, conformance, validator, corpus-audit, conformance-view]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -39,7 +39,7 @@ The conformance infrastructure joins structural checks, generated-source checks,
   [spec model](../spec-models/index.md) decides from `tests/spec_models/`. It joins them with the YAML JUDGMENTS
   and emits `docs/conformance/model.json`, the
   [node reference](../nodes/index.md) (one page per component and per node),
-  the [errata page](../errata.md) and the [spec model rules](../spec-models/rules.md)
+  the [status page](../conformance-status.md), the [errata page](../errata.md) and the [spec model rules](../spec-models/rules.md)
   (every model's rules, from `tests/spec_models/`). These outputs are git-ignored: every wiki
   build renders them first (`scripts/mkdocs_hooks.py`), so branches never
   conflict over them.
@@ -69,13 +69,14 @@ The conformance infrastructure joins structural checks, generated-source checks,
 | `docs/conformance/findings.yaml`, `docs/conformance/findings/*.yaml` | Behavioral findings source of truth. A new finding goes in a file of its own; an existing one is updated where it stands. `scripts/findings_register.py` reads both |
 | `docs/conformance/model.json` | Generated machine- and agent-queryable merged conformance model (git-ignored) |
 | `docs/wiki/reference/nodes/` | Generated node reference: index, one page per component and one per node (git-ignored) |
+| `docs/wiki/reference/conformance-status.md` | Generated status page (git-ignored): known gaps, open questions, deliberate departures and test reach per component |
 | `docs/wiki/reference/errata.md` | Generated errata page (git-ignored): UOM corrections, fields the UOM omits, unresolved UOM disagreements, deliberate deviations |
 | `docs/wiki/reference/spec-models/rules.md` | Generated spec model rules (git-ignored): each module's summary, its models and every rule with clause and kind |
-| `docs/conformance/REPORT.md` | Generated structural conformance report (per-version scorecard + residual findings) |
+| `docs/conformance/REPORT.md` | Generated structural conformance report (results per X3D version and errors by code) |
 | `tools/corpus_audit.hpp` | Header-only oracle-free audit engine (invariants + round-trip fidelity) |
 | `tools/corpus_audit.cpp` | CLI binary `x3d_corpus_audit` — directory walk + JSONL output |
 | `tools/corpus_sweep.cpp` | CLI binary `x3d_corpus_sweep` — breadth smoke over the full archive |
-| `scripts/conformance_view.py` | View generator: `generate` (writes model.json, the node reference, the errata page and the spec model rules) and `check` (CI gate) |
+| `scripts/conformance_view.py` | View generator: `generate` (writes model.json, the node reference, the status page, the errata page and the spec model rules) and `check` (CI gate) |
 | `scripts/mkdocs_hooks.py` | mkdocs hooks: run `generate` before every wiki build, fill the generated nav sections and [landing pages](../doc-conventions.md#landing-pages), and check frontmatter |
 | `tests/conformance/` | Python pytest suite for the validator, manifests, errata, fidelity, and version resolution |
 
@@ -228,7 +229,7 @@ Check families: `bounds-finite`, `bounds-nonempty`, `transform-finite`, `tick-de
 
 The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and queries the generated bindings, `X3DInterfaceRegistry`, and `runtime/` System registration for FACTS. Field tables come from `parse_x3d_model` with `apply_field_additions_model` and `apply_errata_model` applied, as in `x3d-cpp-gen`, and the `since` column from `VersionFloors`. Scene coverage comes from each `tests/scenes/**/*.yaml` `covers` list and the `DEF.field` references in its `expect` and `inputs`, resolved through the scene's DEFs. Spec model coverage comes from each model's `covers` declaration (`tests.spec_models.field_coverage()`), with event names mapped to their fields. Callers of the view:
 
-- `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference, the errata page and the spec model rules.
+- `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference, the status page, the errata page and the spec model rules.
 - `mise run conformance-gate` — `conformance_view.py check` — validates the schema and node references and renders every generated file in memory (CI gate, wired into `mise run ci`).
 - `mise run docs` / `mise run docs-build` and CI's strict wiki build — the `scripts/mkdocs_hooks.py` hook runs `generate` before mkdocs collects pages.
 - `scripts/scene_suite.py` — `conformance_view.node_components()` (generated headers + UOM, no `x3d_cpp_gen` import) for its node-name lint.

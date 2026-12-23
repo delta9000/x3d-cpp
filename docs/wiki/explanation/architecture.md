@@ -1,90 +1,85 @@
 ---
 title: Architecture
-summary: Layers and data flow from generated nodes to runtime consumers.
+summary: How x3d-cpp fits together, from the generated nodes to the programs that draw and control a scene.
 tags: [explanation, architecture]
 updated: 2026-12-23
 related:
   - tick-model.md
   - seams.md
+  - x3drc.md
+  - external-script-hosts.md
 ---
 
 # Architecture
 
-x3d-cpp separates the generated node model, runtime execution, and render-feed
-extraction. The core SDK has no renderer. Resource loading and decoding use
-host-supplied callbacks; parsing can read local files through `parseFile` and
-the default Inline/EXTERNPROTO resolvers.
+x3d-cpp loads X3D scenes, runs their behaviour and describes what to draw. It does
+not draw. The program that embeds it, called the host, supplies time, input and files
+and renders the result.
 
 ```mermaid
 flowchart TB
-    UOM["X3D 4.1 UOM"] --> GEN["Python generator and templates"]
-    GEN --> NODES["Generated nodes, reflection, factory"]
-    NODES --> PARSE["Readers and document model"]
-    PARSE --> CTX["Execution context, Systems, event cascade"]
-    CTX --> EXTRACT["SceneExtractor and MeshBuilder"]
-    PARSE --> WRITE["Codec writers"]
-    CTX --> WRITE
-    EXTRACT --> HOST["Host renderer or tooling"]
-    SEAMS["Host resource and engine backends"] -.-> CTX
-    SEAMS -.-> EXTRACT
+    FILES["X3D, VRML and JSON files<br/>glTF, BVH, splats"] --> READ["Readers and importers"]
+    UOM["X3D 4.1 object model"] --> GEN["Python generator"] --> NODES["Generated nodes and reflection"]
+    NODES --> DOC
+    READ --> DOC["Document"]
+    DOC --> WRITE["Writers"]
+    DOC --> CTX["Execution context:<br/>Systems and events"]
+    CTX --> EXTRACT["Extraction:<br/>snapshot and deltas"]
+    EXTRACT --> CPP["C++ SDK"]
+    EXTRACT --> CABI["C ABI"]
+    CPP --> INTREE["Hosts built in this source tree"]
+    CABI --> OUT["All other hosts: browser, Rust, Python"]
+    CTX <--> X3DRC["X3DRC server"] <--> CLIENTS["Programs in other processes"]
+    BACK["Backends and host callbacks:<br/>files, images, fonts, scripts, sound, physics"] -.-> CTX
+    BACK -.-> EXTRACT
 ```
 
-## Generator and compiled layers
+## From file to picture
 
-`src/x3d_cpp_gen/` reads the vendored UOM and renders committed C++ node and
-reflection sources under `generated_cpp_bindings/`. The
-[generator page](../reference/subsystems/generator.md) owns the pipeline details;
-[Golden regeneration](../how-to/regenerate-goldens.md) owns the update procedure.
-The golden comparison checks generated source bytes, not scene serialization.
+| Stage | What it does | Details |
+|---|---|---|
+| Generated nodes | A Python generator reads the X3D 4.1 object model and writes one C++ class per node, with reflection and a factory. The output is committed and never edited by hand | [Generator](../reference/subsystems/generator.md), [Generated bindings](../reference/subsystems/generated-bindings.md) |
+| Document | Readers for XML, ClassicVRML, VRML97 and JSON build one document of nodes, DEF names, ROUTEs and prototypes. Writers save it in any of those encodings | [Readers](../reference/subsystems/parse-readers.md), [Writers](../reference/subsystems/codecs-writers.md), [Mesh import](../reference/subsystems/asset-import.md) |
+| Execution | `X3DExecutionContext` holds the running scene. Each tick runs the Systems (timers, sensors, animation, scripts, physics, sound), delivers events along ROUTEs, then updates transforms and bounds | [Tick model](tick-model.md), [Execution context](../reference/subsystems/execution-context.md), [Event cascade](../reference/subsystems/event-cascade.md) |
+| Extraction | `SceneExtractor` lists everything to draw once, then only the changes after each tick. Shapes that use the same geometry share one mesh | [Extraction pipeline](../reference/subsystems/extract.md) |
+| Host | Uploads and draws, and owns the window, threads and clock | [Native host contract](../reference/native-host-contract.md) |
 
-Generated definitions, codec writers, parsers, and mesh construction compile
-into libraries. [Build and mise](../reference/build-and-tasks.md#compiled-libraries)
-describes their targets and shared/static configuration.
+`RuntimeSession` holds a document, its context and its extractor together, and is the
+usual way in.
 
-## Scene execution
+## Ways to use the runtime
 
-The document model retains nodes, DEF/USE identity, ROUTEs, declarations, and
-source metadata. `X3DExecutionContext` builds the scene indices and route graph.
-`System` implementations register behavior through `addSystem`; ScriptSystem
-also registers post-cascade hooks.
+| Program | Interface | Why |
+|---|---|---|
+| C++ code built in this source tree | [C++ SDK](../reference/subsystems/sdk-facade.md), `include/x3d/` | Full access to typed nodes. Not installed, and no binary compatibility |
+| Any other host: C, Rust, Python, a browser through WebAssembly | [C ABI](../reference/c-api/index.md), `adapters/c_api` | One versioned interface that `cmake --install` provides |
+| A program in another process or language | [X3DRC](x3drc.md), `adapters/x3drc` | Reads, watches and changes a running scene under access rules |
+| Shell scripts and CI | [The `x3d` command](../reference/subsystems/cli-suite.md) | Validates, converts, imports and simulates files |
 
-What a tick does, and why the host drives it, is in
-[The tick model](tick-model.md). Field writes update node values through
-reflection or the scene-owned author field store; transforms, bounds and
-extraction caches live in side tables.
-Raw generated setters bypass the context's dirty tracking.
+The C++ runtime defines the behaviour, and the C ABI only passes data in and out
+([ADR-0122](decisions/0122-api-roles.md)). A Java Script program runs in its own
+process and joins the event cascade over the same wire as X3DRC
+([External Script hosts](external-script-hosts.md)).
 
-See [Execution context](../reference/subsystems/execution-context.md),
-[Event cascade](../reference/subsystems/event-cascade.md), and
-[Scene graph](../reference/subsystems/scene-graph.md) for their contracts.
+The repository also holds example renderers, which are starting points and not
+products: a CPU rasterizer that serves as the reference picture, WebGPU for browsers,
+wgpu for native programs, OpenGL and SVG
+([Examples](../reference/examples/index.md)).
 
-## Extraction and serialization
+## What stays outside the core
 
-`SceneExtractor` produces an initial snapshot and subsequent `RenderDelta`
-changes. Placement identity and world transforms are per path. Shared mesh
-payloads let several placements reuse geometry. Consumers own rendering and
-resource upload. [Extraction pipeline](../reference/subsystems/extract.md) owns the incremental
-contract; [Native host integration](../reference/native-host-contract.md) covers consumption
-and lifetime.
+The runtime has no renderer, starts no thread and reads no clock. Files, images,
+fonts, script engines and physics engines reach it through callbacks and interfaces,
+and the implementations in this repository are optional libraries. The exceptions are
+the default file resolvers, which open local files under the scene's directory
+([Seams, ports and backends](seams.md)).
 
-Writers serialize the document model through reflection. XML and canonical XML
-share semantic graph construction in `runtime/codecs/XmlGraphBuilder.cpp` and
-use separate rendering policies. Cross-encoding fidelity depends on the source
-and destination grammars; generated-source parity does not prove byte-identical
-scene round trips. See [Codec writers](../reference/subsystems/codecs-writers.md) and
-[Canonical XML](../reference/subsystems/canonical-xml.md).
+Scenes and assets are treated as hostile input: size, depth, time and file paths are
+limited while loading and running
+([Parse readers](../reference/subsystems/parse-readers.md)).
 
-## Host boundary
-
-`include/x3d/sdk.hpp` re-exports the curated API. `RuntimeSession` owns a document,
-context, and extractor in dependency order. The host supplies time and input,
-consumes deltas, and wires optional resources and engines. The
-[seam matrix](../reference/seam-matrix.md) lists implementations and contract tests;
-[Seams, ports and backends](seams.md) explains the split.
-
-Foreign-format and binary-geometry extensions live under `runtime/ext/` behind
-`X3D_CPP_BUILD_EXT`. Core code does not include that layer. The dependency rule
-is recorded in [ADR-0001](decisions/0001-ext-firewall.md).
+Extensions that are not X3D live in `runtime/ext/`, are off by default, and are
+never included by core code ([ADR-0001](decisions/0001-ext-firewall.md)).
 
 ## Runtime layers
 
@@ -106,13 +101,18 @@ its own layer or lower ones:
 than their directory, and the includes still to remove.
 [Quality gates](../reference/gates.md#runtime-layers) describes the check.
 
+## How behaviour is checked
+
+| Check | Question it answers |
+|---|---|
+| [Golden files](../how-to/regenerate-goldens.md) | Did the generated code change? |
+| [Spec models](../reference/spec-models/index.md) | Does the runtime do what a clause of the standard says, on random scenes? |
+| [Scene suite](../reference/scene-suite.md) | Do whole scenes behave as the standard's text predicts? |
+| [Pixel models](../reference/spec-models/pixels.md) | Do the renderers produce the colours the lighting equations give? |
+| Findings register, `docs/conformance/findings.yaml` | Which gaps are known? |
+
 ## Floating-point reproducibility
 
-x86-64, arm64 and MSVC builds of the runtime give the same numbers, because
-the build fuses no multiply and add and the runtime avoids platform math that
-rounds differently. The rules are in
-[Build and mise tasks](../reference/build-and-tasks.md#floating-point-determinism)
-and [ADR-0128](decisions/0128-portable-floating-point.md). Optional backends
-have their own arithmetic: use numeric tolerances when a test compares two
-backends. Physics has additional host fingerprint constraints in
-[ADR-0019](decisions/0019-physics-seam.md).
+x86-64, arm64 and MSVC builds give the same numbers
+([ADR-0128](decisions/0128-portable-floating-point.md)). Optional backends have their
+own arithmetic, so tests that compare them allow tolerances.

@@ -124,3 +124,10 @@ budget, and the hierarchy must fit the device's storage bindings. The GPU
 renderers fall back to the runtime's cut where it does not. WGSL leaves the last
 bit of a division open, so on some devices two nodes of nearly equal priority
 at the end of the budget may trade places.
+
+## Related
+
+- [Headless CPU rasterizer](../../reference/examples/cpu-raster.md)
+- [WebGPU renderer](../../reference/examples/webgpu.md)
+- [Native wgpu host](../../reference/examples/wgpu-host.md)
+- [Gaussian splats](../../reference/subsystems/extract-splats.md)

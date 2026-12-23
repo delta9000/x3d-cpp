@@ -54,7 +54,7 @@ class, as do pushes, schedules and dispatch.
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (the whole behavior suite on macOS with Apple Clang and on Windows with MSVC, `dev` preset; ccache on macOS) | no | no | yes |
-| `cpp-matrix` (GCC 11, Clang 14, current GCC, `-Werror`) | no | no | nightly and dispatch only |
+| `cpp-matrix` (GCC 11 with CMake 3.21.0, Clang 14, current GCC, and GCC on arm64 Linux; `full` preset, `-Werror`) | no | no | nightly and dispatch only |
 
 A scheduled run skips every job when its commit already went through a full
 scheduled run (`scripts/ci_scheduled_skip.py`). The nightly run needs an
@@ -189,7 +189,7 @@ declarations or friends.
 - `scripts/conformance_view.py check` validates records and renders every
   generated file in memory.
 - It rejects schema errors and unknown node/interface references.
-- The generated view (`model.json`, the node reference, the errata page, the
+- The generated view (`model.json`, the node reference, the status page, the errata page, the
   spec model rules) is not
   committed; the wiki build renders it (`scripts/mkdocs_hooks.py`).
 - It does not execute normative behavior.

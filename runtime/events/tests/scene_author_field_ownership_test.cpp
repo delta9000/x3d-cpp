@@ -340,3 +340,32 @@ TEST_CASE("author fields: only node-valued declarations add graph edges") {
       {"held", X3DFieldType::MFNode, AccessType::InitializeOnly, {}});
   CHECK(doc.scene.authorFields->hasNodeFields());
 }
+
+TEST_CASE("author fields: a shared list lasts until the next declaration") {
+  DynamicFieldStore store;
+  x3d::nodes::Group node;
+  CHECK(store.authorFieldList(node)->empty());
+  store.addAuthorField(node, {"a", X3DFieldType::SFFloat, AccessType::InputOutput, 1.f});
+  const auto first = store.authorFieldList(node);
+  REQUIRE(first->size() == 1);
+  CHECK(store.authorFieldList(node) == first);
+  first->front().set(node, 2.f);
+  CHECK(std::any_cast<float>(first->front().get(node)) == 2.f);
+
+  store.addAuthorField(node, {"b", X3DFieldType::SFBool, AccessType::OutputOnly, {}});
+  const auto second = store.authorFieldList(node);
+  CHECK(first->size() == 1);
+  REQUIRE(second->size() == 2);
+  CHECK(second->back().x3dName == "b");
+
+  // Two stores share the entry; each list counts rejected writes in its own store.
+  DynamicFieldStore other;
+  other.importFrom(store);
+  other.authorFieldList(node)->front().set(node, true);
+  CHECK(other.typeMismatchDrops() == 1);
+  CHECK(store.typeMismatchDrops() == 0);
+  store.authorFieldList(node)->front().set(node, true);
+  CHECK(store.typeMismatchDrops() == 1);
+  store.erase(node);
+  CHECK(store.authorFieldList(node)->empty());
+}

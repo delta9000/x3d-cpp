@@ -4598,7 +4598,7 @@
   note: >-
     Node handles expose fields as properties in both backends (Duktape Proxy,
     QuickJS exotic hooks), routed through SaiContext::getField/setField, so the
-    directOutput gate and ADR-0029 write semantics apply. set_/_changed aliases
+    directOutput gate and ADR-0107 write semantics apply. set_/_changed aliases
     accepted. Unknown names read as undefined; writes to unknown or non-input
     fields throw. Tests: ecmascript/quickjs backend "node fields" cases.
 
@@ -4797,7 +4797,7 @@
   status: closed
   kind: deviation
   fields: [LayerSet.order, LayerSet.activeLayer]
-  summary: "LayerSet retains 1-based explicit layer ordinals for compatibility with existing scenes."
+  summary: "LayerSet counts its layers from 1, for compatibility with existing scenes; 0 is the content outside the LayerSet."
   note: >-
     The SDK reserves ordinal 0 for content outside LayerSet and assigns 1 to
     the first entry in layers, following §35.4.2 of the 2013 edition. The 2023
@@ -7494,7 +7494,8 @@
   clause: "4.5.3, 4.6.3, 12.5, 17.5"
   severity: major
   status: open
-  summary: The published Shape table requires a Lighting level that X3D 4.0 leaves undefined.
+  kind: interpretation
+  summary: The Shape support table requires Lighting level 4, but the Lighting table stops at level 3.
   note: >-
     Table 12.4 requires Lighting level 4 for Shape levels 2 through 4.
     Table 17.6 defines Lighting levels 1 through 3, and Annex F states
@@ -7797,7 +7798,8 @@
   clause: "16.4.9"
   severity: minor
   status: open
-  summary: Convolver describes multiple PCM channel planes without a field for their count.
+  kind: interpretation
+  summary: Convolver has no field for the number of channels in its buffer, so the runtime reads every buffer as mono.
   note: >-
     The Part 1 declaration and both checked-in 4.0 and draft 4.1
     object models specify a flat MFFloat without its impulse-response

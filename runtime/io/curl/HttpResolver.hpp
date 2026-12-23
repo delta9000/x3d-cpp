@@ -48,9 +48,8 @@ struct HttpResolverOptions {
 /// cap, a response-size cap, and a resolved-address guard that blocks
 /// private/loopback/link-local destinations. See HttpResolverOptions.
 ///
-/// Thread-safe per-call (curl_easy_init is reentrant); callers that need
-/// throughput should construct one and reuse it on the calling thread, not
-/// share across threads.
+/// Holds only its options and opens a curl handle per call, so several threads
+/// may call one resolver at once.
 x3d::runtime::extract::AssetResolver makeHttpResolver(
     HttpResolverOptions options = {});
 

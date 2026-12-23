@@ -1,8 +1,8 @@
 ---
 title: "ADR-0110: Spec models check node behaviour over generated inputs"
-summary: A node's clause is written as an executable model that predicts every event for random configurations and inputs; each prediction names a clause rule, ambiguous text is a stated reading, and undefined text is not compared.
+summary: A clause is written as an executable model whose predictions are compared with the runtime on random scenes.
 tags: [adr, testing, conformance, spec-models]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - ../../reference/spec-models/index.md
   - ../../how-to/add-a-spec-model.md

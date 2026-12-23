@@ -75,7 +75,7 @@ def test_report_is_deterministic(tmp_path):
 def test_markdown_renders_headline_numbers(tmp_path):
     root = _corpus(tmp_path, {"clean.x3d": CLEAN_40, "bad.x3d": BAD_NODE_40})
     md = format_markdown(build_report(root))
-    assert "Conformance" in md and "4.0" in md and "%" in md
+    assert "conformance" in md and "4.0" in md and "%" in md
 
 
 def test_malformed_xml_is_counted_separately(tmp_path):

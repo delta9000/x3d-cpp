@@ -132,7 +132,7 @@ def test_node_emits_checkranges_and_validateranges(rendered):
     assert "const std::string& nodeType" in src
 
     # X3DNode must emit the virtual base no-op.
-    raw_root, src_root = _read(rendered, "X3DNode.hpp")
+    _, src_root = _read(rendered, "X3DNode.hpp")
     assert "virtual void validateRanges(std::vector<RangeDiagnostic>&" in src_root
 
 
@@ -159,5 +159,5 @@ def test_unconstrained_node_has_no_bare_protected(rendered):
     # nodes with no own constrained fields must not emit a bare protected:.
     raw, src = _read(rendered, "Box.hpp")
     assert "protected:" not in raw
-    raw2, src2 = _read(rendered, "Group.hpp")
+    raw2, _ = _read(rendered, "Group.hpp")
     assert "protected:" not in raw2

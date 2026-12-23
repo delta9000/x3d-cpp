@@ -608,7 +608,7 @@ void DisSystem::setArticulation(X3DExecutionContext &ctx, x3d::nodes::EspduTrans
   if (values.size() <= i) values.resize(i + 1, 0.0f);
   if (change.size() <= i) change.resize(i + 1, 0);
   values[i] = value;
-  change[i] = (change[i] + 1) & 0xff;
+  change[i] = ((change[i] & 0xff) + 1) & 0xff; // the scene can hold any SFInt32
   e.setArticulationParameterArray(values);
   e.setArticulationParameterChangeIndicatorArray(change);
   if (e.getArticulationParameterCount() < static_cast<int>(i + 1))
@@ -948,13 +948,6 @@ std::shared_ptr<X3DNode> DisSystem::createEntity(const x3d::nodes::DISEntityMana
   s.primedTime = pduTime;
   born_.emplace_back(node.get(), std::move(s));
   return node;
-}
-
-std::shared_ptr<DisSystem> installDis(X3DExecutionContext &ctx,
-                                      std::shared_ptr<dis::Network> network) {
-  auto sys = std::make_shared<DisSystem>(std::move(network));
-  ctx.addSystem(sys);
-  return sys;
 }
 
 } // namespace x3d::runtime

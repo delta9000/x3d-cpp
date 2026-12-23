@@ -12,8 +12,8 @@ related:
 
 # C API: documents
 
-Calls on an `x3d_doc` before it becomes a session. Status codes, ownership and
-field value layouts are on [C API](index.md).
+Calls on an `x3d_doc` before it becomes a session. Status codes and ownership are on
+[Calling rules](calling-rules.md), field value layouts on [C API](index.md#field-representations).
 
 ## Documents and diagnostics
 
@@ -22,18 +22,18 @@ every default.
 
 | Function | Behavior |
 |---|---|
-| `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. Its Inline and EXTERNPROTO files come from the local file system. |
-| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO`, the default, sniffs the content. The `base_dir` option anchors relative includes, and with a `resource_handler` every Inline and EXTERNPROTO document comes from it. |
+| `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. Its Inline and EXTERNPROTO files come from the local file system. `X3D_ERR_IO` for a file that cannot be read. |
+| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO`, the default, sniffs the content. The `base_dir` option anchors relative includes, and with a `resource_handler` every Inline and EXTERNPROTO document comes from it. An empty input is `X3D_ERR_ARGUMENT`. |
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
 | `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
 | `x3d_diagnostics_count`, `x3d_diagnostics_at` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_meta_count`, `x3d_doc_meta_at` | The head's `<meta>` statements in document order: `name`, `content`, `dir`, `http_equiv`, `lang` and `scheme`, empty when absent. Names may repeat. An index past the end is `X3D_ERR_NOT_FOUND`. |
-| `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
+| `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. `X3D_ENCODING_AUTO` is `X3D_ERR_ARGUMENT`. |
 | `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
 | `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |
 | `x3d_doc_profile_shortfalls`, `x3d_shortfalls_count`, `x3d_shortfalls_at`, `x3d_shortfalls_free` | The components the scene uses above a profile (NULL: the declared one) plus the document's `component` statements, for its declared version (`profileShortfalls`): component, level and up to three node types. An unknown profile name is `X3D_ERR_ARGUMENT`. |
 | `x3d_doc_import_file` | Imports a glTF (`.gltf`, `.glb`) or BVH model or a [splat capture](../subsystems/extract-splats.md#capture-files) (`.spz`, `.ply`) as a document (`importFile` with the built-in backends; Assimp and USD are optional C++ backends). `x3d_import_options` sets the backend, output path (texture urls are relative to its directory, and the textures are written below it), assets and texture roots, `no_textures`, `hanim`, `autoplay`, `samples_per_interval` and `bvh_metres_per_unit`. The optional warnings list holds `X3D_DIAGNOSTIC_IMPORT` entries for content the backend could not map. `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
-| `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_INLINE` (`X3D_PENDING` while pending), and images become texture urls the session resolves. |
+| `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_INLINE` (`X3D_PENDING` while pending, `X3D_ERR_PARSE` without a handler), and images become texture urls the session resolves. |
 | `x3d_doc_import_splats` | Imports the bytes of a splat capture a host fetched (`importSplats`). Minor 3. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
 
@@ -65,18 +65,18 @@ with `x3d_doc_write`. A session consumes its document, so edit before
 
 | Function | Behavior |
 |---|---|
-| `x3d_doc_create_node` | A detached node of a built-in type, or an instance of a PROTO or EXTERNPROTO the scene declares. Unknown type: `ERR_ARGUMENT`. |
-| `x3d_doc_find_def` | The node a DEF name binds. |
+| `x3d_doc_create_node` | A detached node of a built-in type, or an instance of a PROTO or EXTERNPROTO the scene declares. Unknown type: `ERR_ARGUMENT`; a declaration that cannot be expanded: `ERR_UNSUPPORTED`. |
+| `x3d_doc_find_def` | The node a DEF name binds, else `ERR_NOT_FOUND`. |
 | `x3d_doc_node_describe` | Type (the PROTO name for an instance), DEF name, whether it is a PROTO instance, whether it is reachable from a root. |
 | `x3d_doc_set_def` | Binds a DEF name, following the ROUTEs that name the node. NULL or `""` removes it; `ERR_ARGUMENT` while a ROUTE or a second USE needs it, or when the name binds another node. |
 | `x3d_doc_field_count`, `x3d_doc_field_at` | Reflected fields, then author-declared fields (Script, shader); a PROTO instance lists its interface. |
-| `x3d_doc_get_field_text`, `x3d_doc_set_field_text` | A value as XML attribute text, in both directions. Malformed text: `ERR_PARSE`, value unchanged. Node fields: `ERR_TYPE`. inputOnly and outputOnly: `ERR_NOT_READABLE` / `ERR_NOT_WRITABLE`. |
-| `x3d_doc_child_count`, `x3d_doc_child_at` | Nodes in a slot; a NULL parent names the root nodes. |
-| `x3d_doc_insert` | Puts a node at an index (`SIZE_MAX` appends) of a node field, or of the roots. An empty field takes the child's containerField. An SFNode slot must be empty; a child that contains the parent is `ERR_ARGUMENT`. A node already in the scene is shared (DEF/USE). |
-| `x3d_doc_remove` | Takes the node at an index out of its slot. A node in the scene nowhere else loses its DEF binding and the ROUTEs, IMPORTs and EXPORTs that name it; the handle still names it, so it can be inserted again. |
+| `x3d_doc_get_field_text`, `x3d_doc_set_field_text` | A value as XML attribute text, in both directions. Malformed text: `ERR_PARSE`, value unchanged. Node fields: `ERR_TYPE`. Reading an inputOnly field: `ERR_NOT_READABLE`; an outputOnly one gives its initial value. Writing either: `ERR_NOT_WRITABLE`. |
+| `x3d_doc_child_count`, `x3d_doc_child_at` | Nodes in a slot; a NULL parent names the root nodes. A field that holds no nodes: `ERR_TYPE`. |
+| `x3d_doc_insert` | Puts a node at an index of a node field, or of the roots; an index past the end, such as `SIZE_MAX`, appends. An empty field takes the child's containerField. A full SFNode slot, a child that contains the parent, or a field that holds no nodes is `ERR_ARGUMENT`. A node already in the scene is shared (DEF/USE). |
+| `x3d_doc_remove` | Takes the node at an index out of its slot. A node in the scene nowhere else loses its DEF binding and the ROUTEs, IMPORTs and EXPORTs that name it; the handle still names it, so it can be inserted again. No node at the index: `ERR_ARGUMENT`. |
 | `x3d_doc_route_count`, `x3d_doc_route_at` | ROUTEs as DEF names and fields. |
-| `x3d_doc_add_route` | Adds a ROUTE between two nodes in the scene: output to input, same type (`ERR_TYPE`). `set_x` and `x_changed` name inputOutput `x`. An endpoint without a DEF gets a generated `_Type<n>` name. |
-| `x3d_doc_remove_route` | Deletes the ROUTE at an index. |
+| `x3d_doc_add_route` | Adds a ROUTE between two nodes in the scene, from an output to an input of the same type. Types that differ: `ERR_TYPE`; a field of the wrong direction or a node outside the scene: `ERR_ARGUMENT`; an unknown field: `ERR_NOT_FOUND`. `set_x` and `x_changed` name inputOutput `x`. An endpoint without a DEF gets a generated `_Type<n>` name. |
+| `x3d_doc_remove_route` | Deletes the ROUTE at an index, `ERR_NOT_FOUND` when there is none. |
 
 An `x3d_doc_node` belongs to its document and stays valid until
 `x3d_doc_free`. The type and field names a call returns stay valid as long.
@@ -95,8 +95,8 @@ node field that a Script or shader declares is `ERR_UNSUPPORTED`.
 
 `x3d_load_options` bounds the work one load may do. `struct_size` is the
 caller's `sizeof`. A zero field, or one past `struct_size`, keeps the default,
-which for a limit is that of
-[`ParseLimits`](../subsystems/parse-readers.md#exposed-interface). The work
+which for a limit is on
+[Calling rules](calling-rules.md#default-limits). The work
 counts cover every nested Inline and EXTERNPROTO document and every PROTO
 expansion.
 
@@ -106,7 +106,7 @@ expansion.
 | `defer_extern_protos` | Memory loads may accept a pending EXTERNPROTO and attach it on a subsequent session tick. Keep the load resource callback and its user data valid until the document is freed or its session is destroyed. The default reports `X3D_PENDING` from the load. |
 | `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
 | `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
-| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements`, `max_cloned_field_bytes` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. Raise `max_cloned_field_bytes` (512 MiB) for a PROTO with large arrays that is instanced many times. |
+| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements`, `max_cloned_field_bytes` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. Raise `max_cloned_field_bytes` for a PROTO with large arrays that is instanced many times. |
 
 A session keeps the limits of its document. They apply afresh to each document
 it loads while it runs (an Inline, a GeoLOD tile, a deferred EXTERNPROTO with

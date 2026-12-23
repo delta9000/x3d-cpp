@@ -287,19 +287,6 @@ TextureTransform2DParams textureTransformParamsOfNode(const x3d::nodes::X3DNode 
   return p;
 }
 
-std::vector<TextureTransform2DParams>
-textureTransformParamsListOfNode(const x3d::nodes::X3DNode &tt) {
-  if (tt.nodeTypeName() != "MultiTextureTransform")
-    return {textureTransformParamsOfNode(tt)};
-  std::vector<TextureTransform2DParams> out;
-  const auto children = geombounds::getField<MFNode>(tt, "textureTransform", {});
-  out.reserve(children.size());
-  for (const auto &child : children)
-    out.push_back(child ? textureTransformParamsOfNode(*child)
-                        : TextureTransform2DParams{});
-  return out;
-}
-
 MFNode textureTransformNodes(const X3DNode *appearance) {
   if (!appearance) return {};
   auto transform = geombounds::getNode(*appearance, "textureTransform");
@@ -322,44 +309,6 @@ std::size_t textureTransformIndex(const MFNode &transforms, bool positional,
 }
 
 } // namespace
-
-std::vector<TextureTransform2DParams>
-textureTransformParamsListOf(const x3d::nodes::X3DNode *appearance) {
-  if (!appearance) return {};
-  auto tt = geombounds::getNode(*appearance, "textureTransform");
-  if (!tt) return {};
-  return textureTransformParamsListOfNode(*tt);
-}
-
-// Appearance transforms apply to surface-map coordinates. Glyph UVs locate
-// rectangles in a host atlas and must survive the bake verbatim.
-void applyTextureTransformsToMesh(
-    MeshData &mesh, const std::vector<TextureTransform2DParams> &params) {
-  if (params.empty()) return;
-  if (!mesh.isGlyphMesh && mesh.texcoordSets.empty() && !mesh.texcoords.empty())
-    mesh.texcoordSets.push_back(mesh.texcoords);
-  if (!mesh.texcoordSets.empty() && mesh.texcoordSets.size() < params.size()) {
-    // A stage without its own UV set samples the last authored/default set.
-    // Copy it before baking so each stage can use its own transform (§18.4.5).
-    const auto lastSet = mesh.texcoordSets.back();
-    mesh.texcoordSets.resize(params.size(), lastSet);
-  }
-  for (std::size_t i = 0; i < mesh.texcoordSets.size(); ++i) {
-    if (params.size() != 1 && i >= params.size())
-      continue;
-    const auto &transform = params[params.size() == 1 ? 0 : i];
-    if (isIdentityTextureTransform(transform))
-      continue;
-    for (SFVec2f &uv : mesh.texcoordSets[i]) {
-      const std::array<float, 2> r =
-          applyTextureTransform(uv.x, uv.y, transform);
-      uv.x = r[0];
-      uv.y = r[1];
-    }
-  }
-  if (!mesh.isGlyphMesh && !mesh.texcoordSets.empty())
-    mesh.texcoords = mesh.texcoordSets[0];
-}
 
 std::vector<TextureCoordinateBake>
 planTextureCoordinateBake(const MeshData &mesh, MaterialDesc &material,

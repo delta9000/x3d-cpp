@@ -1,0 +1,30 @@
+- id: READ-UNRESOLVED-USE
+  nodes: [Group, Shape]
+  component: Core
+  clause: "4.4.3"
+  severity: major
+  status: fixed
+  summary: "A USE of a name no earlier node has was dropped without a warning in every encoding, so a scene that uses a node before its DEF lost it and still validated."
+  note: >-
+    Every reader records ReaderWarning{Kind::Syntax}; `x3d convert` refuses the document without
+    `--allow-lossy`. Tests: reader_text_test, data/reader_text.
+
+- id: READ-VRML-UNDECLARED-INSTANCE-FIELD
+  nodes: [Group]
+  component: Core
+  clause: "ISO/IEC 19776-2 A.4"
+  severity: minor
+  status: fixed
+  summary: "The ClassicVRML and VRML97 readers cut the value of an instance field the prototype does not declare to its first token, or dropped it when it was a list, so our own ClassicVRML output did not read back."
+  note: >-
+    The value is kept as nodes or as XML attribute text, as the XML and JSON readers keep it.
+    Tests: reader_text_test.
+
+- id: READ-SFNODE-REPLACED
+  nodes: [Shape, Appearance]
+  component: Core
+  clause: "5.3.12"
+  severity: minor
+  status: fixed
+  summary: "A second child in one SFNode field replaced the first without a warning."
+  note: "The later node still stands; the replaced one is reported. Tests: reader_text_test."

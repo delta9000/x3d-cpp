@@ -35,6 +35,16 @@ commands are in `mise.toml` for running by hand.
 `mise install` installs the tools pinned in `mise.toml`. Tasks use `uv run`
 for Python commands, so you don't need to activate a virtual environment.
 
+### Python and architectures
+
+| Part | Supported | Tested by |
+|---|---|---|
+| Generator and repository scripts (`pyproject.toml`) | Python 3.11 or later | `checks`, on 3.11 |
+| Python packages `x3d_c` and `x3drc` | Python 3.10 or later, no dependencies | `cpp-matrix` (`gcc-11`), on Ubuntu 22.04's 3.10 |
+| Processor architectures | x86-64 and arm64, 64-bit little-endian | `cpp-matrix` on Linux for both; `cross-platform` on macOS (arm64) and Windows (x86-64) |
+
+[Gate system](gates.md) says when each job runs.
+
 ## Build presets
 
 `CMakePresets.json` defines separate build directories:

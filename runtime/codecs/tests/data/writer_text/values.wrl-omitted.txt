@@ -1,0 +1,29 @@
+omitted field Script.d (DEF S)
+omitted field Script.ca (DEF S)
+omitted field Script.v2d (DEF S)
+omitted field Script.v3d (DEF S)
+omitted field Script.v4 (DEF S)
+omitted field Script.v4d (DEF S)
+omitted field Script.m3 (DEF S)
+omitted field Script.m3d (DEF S)
+omitted field Script.m4 (DEF S)
+omitted field Script.m4d (DEF S)
+omitted field Script.mb (DEF S)
+omitted field Script.md (DEF S)
+omitted field Script.mca (DEF S)
+omitted field Script.mv2d (DEF S)
+omitted field Script.mv3d (DEF S)
+omitted field Script.mv4 (DEF S)
+omitted field Script.mv4d (DEF S)
+omitted field Script.mimg (DEF S)
+omitted field Script.mm3 (DEF S)
+omitted field Script.mm3d (DEF S)
+omitted field Script.mm4 (DEF S)
+omitted field Script.mm4d (DEF S)
+omitted field Group.visible
+omitted X3D metadata
+omitted node IndexedTriangleSet
+omitted node TextureCoordinate4D
+omitted node BooleanSequencer
+omitted node IntegerSequencer
+omitted node PositionInterpolator2D

@@ -1,8 +1,8 @@
 ---
 title: "ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and six-DOF joints"
-summary: RigidBodyCollection constantForceMix and errorCorrection soften engine contacts and joints as ODE's do. Jolt gets a small vendored patch for soft contacts; every joint becomes a six-DOF constraint whose locked axes take Jolt's own springs; stops are ODE limit rows.
+summary: constantForceMix and errorCorrection soften contacts and joints as in ODE, through a small vendored Jolt patch.
 tags: [adr, physics, jolt]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/physics.md
   - 0019-physics-seam.md

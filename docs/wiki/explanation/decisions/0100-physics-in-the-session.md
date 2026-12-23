@@ -1,8 +1,8 @@
 ---
 title: "ADR-0100: Physics in the session"
-summary: RuntimeSession attaches §37 physics from SessionOptions::physics with a configurable fixed-step clock, the Jolt backend installs as x3d_cpp::physics_jolt, host writes to a fixed body's pose drive it kinematically, and collision geometry stays out of the render feed.
+summary: A session runs rigid-body physics on a fixed step when the host supplies a backend, and host-moved fixed bodies push others.
 tags: [adr, physics, session, extract]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/physics.md
   - ../../reference/runtime-session.md
@@ -61,3 +61,9 @@ but not counted.
 - Time past `maxSubsteps` steps is dropped instead of carried to the next tick.
 - Installing the Jolt archive puts `libJolt.a` in the prefix's library
   directory.
+
+## Related
+
+- [Rigid-body physics](../../reference/subsystems/physics.md)
+- [RuntimeSession and SessionOptions](../../reference/runtime-session.md)
+- [ADR-0019: Physics via a Flag-Gated Engine Backend Behind a Core Seam](0019-physics-seam.md)

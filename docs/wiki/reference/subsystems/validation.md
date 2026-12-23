@@ -66,8 +66,8 @@ and DEF names.
 | `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch, a cyclic or malformed declaration, a repeated field name and, in X3D 4.0, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
 | `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
-| `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size); an error for field values that contradict each other, such as an index past the coordinates |
-| `Syntax` (`syntax`) | warning or error | always | A warning for ClassicVRML and VRML97 recovery (a stray token, a missing `}`, a skipped value); an error for a malformed statement |
+| `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size, an unknown enum token); an error for field values that contradict each other, such as an index past the coordinates |
+| `Syntax` (`syntax`) | warning or error | always | A warning for text the reader recovered from (a stray token, a missing `}`, a USE of an unknown name; [full list](parse-readers.md)); an error for a malformed statement |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
 | `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
 | `Syntax`, `Version`, `ProfileToken` | error | `fileHeader` | A missing or malformed file header, unsupported version, or missing profile in an X3D file |

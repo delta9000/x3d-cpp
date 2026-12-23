@@ -1,8 +1,9 @@
 """mkdocs hooks for the wiki build.
 
 on_pre_build renders the generated conformance pages (the node reference under
-reference/nodes/, reference/errata.md and reference/spec-models/rules.md) plus
-docs/conformance/model.json from their sources before mkdocs collects files.
+reference/nodes/, reference/conformance-status.md, reference/errata.md and
+reference/spec-models/rules.md) plus docs/conformance/model.json from their
+sources before mkdocs collects files.
 They are not committed, so `mise run docs`, `mise run docs-build` and CI's
 strict build each render them.
 
@@ -40,7 +41,7 @@ DECISION_TEMPLATE = DECISIONS + "0000-template.md"
 DECISIONS_PER_GROUP = 50
 
 # Pages rendered by conformance_view.py; the date of their content is not known.
-GENERATED = (NODES, "reference/errata.md", "reference/spec-models/rules.md")
+GENERATED = (NODES, "reference/conformance-status.md", "reference/errata.md", "reference/spec-models/rules.md")
 
 # Rank long derived pages, decision records and templates below the page that
 # states the behaviour. The first matching prefix applies.

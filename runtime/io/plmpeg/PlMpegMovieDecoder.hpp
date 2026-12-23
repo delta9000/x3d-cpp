@@ -18,7 +18,8 @@ namespace x3d::runtime::io::plmpeg {
 /// surfaces as a `Pending` frame (retry next frame); `Failed`/empty caches a
 /// permanent failure for that URL. Each call seeks the cached context to the
 /// requested media time (clamped to [0, duration) so an EOF holds the last frame)
-/// and returns a bottom-left-origin RGBA8 frame per the seam contract.
+/// and returns a bottom-left-origin RGBA8 frame per the seam contract. Copies share
+/// the contexts: use one decoder on one thread at a time.
 x3d::runtime::extract::MovieDecoder
 makePlMpegMovieDecoder(x3d::runtime::extract::AssetResolver resolver);
 

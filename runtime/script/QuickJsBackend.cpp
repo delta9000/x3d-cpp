@@ -12,7 +12,7 @@
 #include "BrowserServices.hpp"   // Browser services shared with Duktape
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "ProtoNameMaps.hpp"     // field type names for MF element defaults
-#include "DynamicField.hpp" // author-field store (mirrors EcmaScriptBackend §3.5)
+#include "DynamicField.hpp" // author-field store
 #include "SaiContext.hpp"   // post author outputs into the cascade
 #include "x3d/nodes/X3DNode.hpp"      // SFNode wrapping (X3DNode*)
 #include "x3d/core/X3Dtypes.hpp"     // SF*/MF* concrete C++ types
@@ -181,6 +181,29 @@ double getNumberProp(JSContext *ctx, JSValueConst obj, const char *name) {
 // handle. The id resolves through this script's table to the node's owning
 // shared_ptr (null once the node is gone) — see NodeHandleTable.hpp.
 
+// The named components of the tuple field types.
+enum Component : std::uint8_t { X, Y, Z, W, R, G, B, A, Angle };
+constexpr std::array<const char *, 9> kComponentNames{"x", "y", "z", "w", "r", "g", "b", "a", "angle"};
+
+struct Tuple {
+  const char *type;
+  std::size_t size;
+  std::array<Component, 4> parts;
+};
+enum TupleId : std::uint8_t {
+  Vec2f, Vec2d, Vec3f, Vec3d, Vec4f, Vec4d, Quaternion, Color, ColorRGBA, Rotation
+};
+constexpr std::array<Tuple, 10> kTuples{{{"SFVec2f", 2, {X, Y}},
+                                         {"SFVec2d", 2, {X, Y}},
+                                         {"SFVec3f", 3, {X, Y, Z}},
+                                         {"SFVec3d", 3, {X, Y, Z}},
+                                         {"SFVec4f", 4, {X, Y, Z, W}},
+                                         {"SFVec4d", 4, {X, Y, Z, W}},
+                                         {"SFQuaternion", 4, {X, Y, Z, W}},
+                                         {"SFColor", 3, {R, G, B}},
+                                         {"SFColorRGBA", 4, {R, G, B, A}},
+                                         {"SFRotation", 4, {X, Y, Z, Angle}}}};
+
 // One JSContext backs exactly one loaded script, so the SaiContext is threaded
 // to every native callback via JS_SetContextOpaque(ctx, sai) (the QuickJS
 // analogue of Duktape's per-function \xff sai stamp, but simpler because the
@@ -194,12 +217,16 @@ struct CtxState {
   JSValue protos = JS_UNDEFINED;  // field-type name -> prototype
   JSValue slots = JS_UNDEFINED;   // outputOnly field name -> {v, assigned}
   JSValue nodeMethods = JS_UNDEFINED; // browser::kNodeMethodsName
-  // Reused by every element of an MFVec3f.
-  JSValue vec3fProto = JS_UNDEFINED;
+  std::array<JSAtom, kComponentNames.size()> components{};
   JSValue objectProto = JS_UNDEFINED;
-  std::array<JSAtom, 3> vec3fAxes{};
-  // Keep the empty, x, and x/y shapes alive for successive vector objects.
-  std::array<JSValue, 3> vec3fShapeAnchors{JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED};
+  // Per tuple type: its prototype, and an object with none, the first, the
+  // first two ... of its components. Those keep the engine's object layouts
+  // alive, so each element of an MF value reuses them.
+  struct Layout {
+    JSValue proto = JS_UNDEFINED;
+    std::array<JSValue, 4> anchors{JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED};
+  };
+  std::array<Layout, kTuples.size()> layouts;
 };
 
 CtxState *stateOf(JSContext *ctx) {
@@ -294,113 +321,99 @@ JSValue adopt(JSContext *c, JSValue o, const char *type) {
   return o;
 }
 
-JSValue pushSFVec2f(JSContext *c, const SFVec2f &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  return adopt(c, o, "SFVec2f");
-}
-JSValue pushSFVec2d(JSContext *c, const SFVec2d &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  return adopt(c, o, "SFVec2d");
-}
-JSValue pushSFVec3f(JSContext *c, const SFVec3f &v) {
-  const auto &state = *stateOf(c);
-  const auto &[x, y, z] = state.vec3fAxes;
-  // Coordinate writes can invoke setters on Object.prototype before adoption.
+// A tuple value: an object with the type's prototype and one number per
+// component.
+template <TupleId Id>
+JSValue pushTuple(JSContext *c, const std::array<double, kTuples[Id].size> &values) {
+  constexpr const Tuple &tuple = kTuples[Id];
+  const CtxState &state = *stateOf(c);
+  const JSValue proto = state.layouts[Id].proto;
+  const auto name = [&](std::size_t i) { return state.components[tuple.parts[i]]; };
+  // Component writes can invoke setters on Object.prototype before adoption.
   // An array index setter can install one between elements.
-  if (JS_IsObject(state.vec3fProto) &&
-      !JS_HasProperty(c, state.objectProto, x) &&
-      !JS_HasProperty(c, state.objectProto, y) &&
-      !JS_HasProperty(c, state.objectProto, z)) {
-    JSValue o = JS_NewObjectProto(c, state.vec3fProto);
-    if (JS_IsException(o)) return o;
-    if (JS_DefinePropertyValue(c, o, x, JS_NewFloat64(c, v.x), JS_PROP_C_W_E) < 0 ||
-        JS_DefinePropertyValue(c, o, y, JS_NewFloat64(c, v.y), JS_PROP_C_W_E) < 0 ||
-        JS_DefinePropertyValue(c, o, z, JS_NewFloat64(c, v.z), JS_PROP_C_W_E) < 0) {
+  bool direct = JS_IsObject(proto);
+  for (std::size_t i = 0; direct && i < values.size(); ++i)
+    direct = !JS_HasProperty(c, state.objectProto, name(i));
+  JSValue o = direct ? JS_NewObjectProto(c, proto) : JS_NewObject(c);
+  if (JS_IsException(o)) return o;
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    const JSValue v = JS_NewFloat64(c, values[i]);
+    if (!direct) {
+      JS_SetProperty(c, o, name(i), v);
+    } else if (JS_DefinePropertyValue(c, o, name(i), v, JS_PROP_C_W_E) < 0) {
       JS_FreeValue(c, o);
       return JS_EXCEPTION;
     }
-    return o;
   }
-  JSValue o = JS_NewObject(c);
-  if (JS_IsException(o)) return o;
-  JS_SetProperty(c, o, x, JS_NewFloat64(c, v.x));
-  JS_SetProperty(c, o, y, JS_NewFloat64(c, v.y));
-  JS_SetProperty(c, o, z, JS_NewFloat64(c, v.z));
-  if (JS_IsObject(state.vec3fProto)) JS_SetPrototype(c, o, state.vec3fProto);
+  if (!direct && JS_IsObject(proto)) JS_SetPrototype(c, o, proto);
   return o;
 }
-JSValue pushSFVec3d(JSContext *c, const SFVec3d &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  setNum(c, o, "z", v.z); return adopt(c, o, "SFVec3d");
-}
+
+JSValue pushSFVec2f(JSContext *c, const SFVec2f &v) { return pushTuple<Vec2f>(c, {v.x, v.y}); }
+JSValue pushSFVec2d(JSContext *c, const SFVec2d &v) { return pushTuple<Vec2d>(c, {v.x, v.y}); }
+JSValue pushSFVec3f(JSContext *c, const SFVec3f &v) { return pushTuple<Vec3f>(c, {v.x, v.y, v.z}); }
+JSValue pushSFVec3d(JSContext *c, const SFVec3d &v) { return pushTuple<Vec3d>(c, {v.x, v.y, v.z}); }
 JSValue pushSFVec4f(JSContext *c, const SFVec4f &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  setNum(c, o, "z", v.z); setNum(c, o, "w", v.w); return adopt(c, o, "SFVec4f");
+  return pushTuple<Vec4f>(c, {v.x, v.y, v.z, v.w});
 }
 JSValue pushSFVec4d(JSContext *c, const SFVec4d &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  setNum(c, o, "z", v.z); setNum(c, o, "w", v.w); return adopt(c, o, "SFVec4d");
+  return pushTuple<Vec4d>(c, {v.x, v.y, v.z, v.w});
 }
 JSValue pushSFQuaternion(JSContext *c, const SFQuaternion &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  setNum(c, o, "z", v.z); setNum(c, o, "w", v.w); return adopt(c, o, "SFQuaternion");
+  return pushTuple<Quaternion>(c, {v.x, v.y, v.z, v.w});
 }
-JSValue pushSFColor(JSContext *c, const SFColor &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "r", v.r); setNum(c, o, "g", v.g);
-  setNum(c, o, "b", v.b); return adopt(c, o, "SFColor");
-}
+JSValue pushSFColor(JSContext *c, const SFColor &v) { return pushTuple<Color>(c, {v.r, v.g, v.b}); }
 JSValue pushSFColorRGBA(JSContext *c, const SFColorRGBA &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "r", v.r); setNum(c, o, "g", v.g);
-  setNum(c, o, "b", v.b); setNum(c, o, "a", v.a); return adopt(c, o, "SFColorRGBA");
+  return pushTuple<ColorRGBA>(c, {v.r, v.g, v.b, v.a});
 }
 JSValue pushSFRotation(JSContext *c, const SFRotation &v) {
-  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
-  setNum(c, o, "z", v.z); setNum(c, o, "angle", v.angle); return adopt(c, o, "SFRotation");
+  return pushTuple<Rotation>(c, {v.x, v.y, v.z, v.angle});
 }
 
 // Structured-SF poppers — read named numeric fields back off a JS object.
 
+double component(JSContext *c, JSValueConst obj, Component which) {
+  JsValue p(c, JS_GetProperty(c, obj, stateOf(c)->components[which]));
+  return toNumber(c, p.get());
+}
+
 SFVec2f toSFVec2f(JSContext *c, JSValueConst i) {
-  return {(float)getNumberProp(c, i, "x"), (float)getNumberProp(c, i, "y")};
+  return {(float)component(c, i, X), (float)component(c, i, Y)};
 }
 SFVec2d toSFVec2d(JSContext *c, JSValueConst i) {
-  return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y")};
+  return {component(c, i, X), component(c, i, Y)};
 }
 SFVec3f toSFVec3f(JSContext *c, JSValueConst i) {
-  const auto &[x, y, z] = stateOf(c)->vec3fAxes;
-  const auto read = [&](JSAtom axis) {
-    JsValue prop(c, JS_GetProperty(c, i, axis));
-    return static_cast<float>(toNumber(c, prop.get()));
-  };
-  return {read(x), read(y), read(z)};
+  return {(float)component(c, i, X), (float)component(c, i, Y),
+          (float)component(c, i, Z)};
 }
 SFVec3d toSFVec3d(JSContext *c, JSValueConst i) {
-  return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
-          getNumberProp(c, i, "z")};
+  return {component(c, i, X), component(c, i, Y),
+          component(c, i, Z)};
 }
 SFVec4f toSFVec4f(JSContext *c, JSValueConst i) {
-  return {(float)getNumberProp(c, i, "x"), (float)getNumberProp(c, i, "y"),
-          (float)getNumberProp(c, i, "z"), (float)getNumberProp(c, i, "w")};
+  return {(float)component(c, i, X), (float)component(c, i, Y),
+          (float)component(c, i, Z), (float)component(c, i, W)};
 }
 SFVec4d toSFVec4d(JSContext *c, JSValueConst i) {
-  return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
-          getNumberProp(c, i, "z"), getNumberProp(c, i, "w")};
+  return {component(c, i, X), component(c, i, Y),
+          component(c, i, Z), component(c, i, W)};
 }
 SFQuaternion toSFQuaternion(JSContext *c, JSValueConst i) {
-  return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
-          getNumberProp(c, i, "z"), getNumberProp(c, i, "w")};
+  return {component(c, i, X), component(c, i, Y),
+          component(c, i, Z), component(c, i, W)};
 }
 SFColor toSFColor(JSContext *c, JSValueConst i) {
-  return {(float)getNumberProp(c, i, "r"), (float)getNumberProp(c, i, "g"),
-          (float)getNumberProp(c, i, "b")};
+  return {(float)component(c, i, R), (float)component(c, i, G),
+          (float)component(c, i, B)};
 }
 SFColorRGBA toSFColorRGBA(JSContext *c, JSValueConst i) {
-  return {(float)getNumberProp(c, i, "r"), (float)getNumberProp(c, i, "g"),
-          (float)getNumberProp(c, i, "b"), (float)getNumberProp(c, i, "a")};
+  return {(float)component(c, i, R), (float)component(c, i, G),
+          (float)component(c, i, B), (float)component(c, i, A)};
 }
 SFRotation toSFRotation(JSContext *c, JSValueConst i) {
-  return {(float)getNumberProp(c, i, "x"), (float)getNumberProp(c, i, "y"),
-          (float)getNumberProp(c, i, "z"), (float)getNumberProp(c, i, "angle")};
+  return {(float)component(c, i, X), (float)component(c, i, Y),
+          (float)component(c, i, Z), (float)component(c, i, Angle)};
 }
 
 // Generic MF push/pop via element functors. JS_NewArray + JS_SetPropertyUint32
@@ -886,6 +899,16 @@ struct QuickJsBackend::Impl {
     // Each outputOnly field's value as this program last emitted it
     // (see readbackAuthorGlobals).
     std::unordered_map<std::string, std::any> lastOutput;
+    // Script code may have run since the last complete readback. Without it
+    // the author globals still hold what that readback saw.
+    bool unread = true;
+    // The author fields and the atom of each one's name (authorFields()).
+    std::shared_ptr<const std::vector<FieldInfo>> fields{};
+    std::vector<JSAtom> names{};
+    // Names looked up at every event or tick, made at the first use.
+    JSAtom prepareEvents = JS_ATOM_NULL;
+    JSAtom eventsProcessed = JS_ATOM_NULL;
+    JSAtom assigned = JS_ATOM_NULL;
     // The thread that last entered this runtime. QuickJS measures its stack
     // limit from that thread's stack, so a host that moves the session to
     // another thread (ADR-0125) must move the limit with it.
@@ -990,12 +1013,18 @@ struct QuickJsBackend::Impl {
       JS_FreeValue(e.ctx, std::exchange(e.state->protos, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->nodeMethods, JS_UNDEFINED));
-      JS_FreeValue(e.ctx, std::exchange(e.state->vec3fProto, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->objectProto, JS_UNDEFINED));
-      for (auto &anchor : e.state->vec3fShapeAnchors)
-        JS_FreeValue(e.ctx, std::exchange(anchor, JS_UNDEFINED));
-      for (auto &axis : e.state->vec3fAxes)
-        JS_FreeAtom(e.ctx, std::exchange(axis, JS_ATOM_NULL));
+      for (auto &layout : e.state->layouts) {
+        JS_FreeValue(e.ctx, std::exchange(layout.proto, JS_UNDEFINED));
+        for (auto &anchor : layout.anchors)
+          JS_FreeValue(e.ctx, std::exchange(anchor, JS_UNDEFINED));
+      }
+      for (auto &name : e.state->components)
+        JS_FreeAtom(e.ctx, std::exchange(name, JS_ATOM_NULL));
+      for (JSAtom name : e.names) JS_FreeAtom(e.ctx, name);
+      e.names.clear();
+      for (JSAtom *name : {&e.prepareEvents, &e.eventsProcessed, &e.assigned})
+        JS_FreeAtom(e.ctx, std::exchange(*name, JS_ATOM_NULL));
     }
     if (e.ctx) JS_FreeContext(e.ctx);
     if (e.rt) JS_FreeRuntime(e.rt);
@@ -1016,9 +1045,33 @@ struct QuickJsBackend::Impl {
   }
 
   // Look up a global by name; returns an owned JsValue (UNDEFINED if absent).
-  JsValue getGlobal(JSContext *ctx, const char *name) {
+  JsValue getGlobal(JSContext *ctx, JSAtom name) {
     JsValue global(ctx, JS_GetGlobalObject(ctx));
-    return JsValue(ctx, JS_GetPropertyStr(ctx, global.get(), name));
+    return JsValue(ctx, JS_GetProperty(ctx, global.get(), name));
+  }
+
+  // `slot`, holding the atom of `name`.
+  static JSAtom cachedAtom(JSContext *ctx, JSAtom &slot, const char *name) {
+    if (slot == JS_ATOM_NULL) slot = JS_NewAtom(ctx, name);
+    return slot;
+  }
+
+  // The script's author fields, with e.names[i] the name of field i. The list
+  // is replaced when a field is declared, so callers hold their own reference.
+  static std::shared_ptr<const std::vector<FieldInfo>> authorFields(Entry &e) {
+    auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
+    if (e.fields != fields) {
+      for (JSAtom name : e.names) JS_FreeAtom(e.ctx, name);
+      e.names.clear();
+      e.names.reserve(fields->size());
+      for (const FieldInfo &info : *fields)
+        e.names.push_back(JS_NewAtom(e.ctx, info.x3dName.c_str()));
+      // Out of memory: the pending exception fails this readback, and the next
+      // one makes the names again.
+      if (JS_HasException(e.ctx)) e.fields.reset();
+      else e.fields = fields;
+    }
+    return fields;
   }
 
   // Set a global by name to `value` (consumes the value ref). A failed push
@@ -1030,22 +1083,37 @@ struct QuickJsBackend::Impl {
     JS_SetPropertyStr(ctx, global.get(), name, value);  // consumes value
   }
 
-  // Call a global function `name` with `argc` already-built args. The args are
-  // borrowed (the caller still owns/frees them). No-op if the global is missing
+  // Call a global function `name` with the values `makeArgs` returns, made (and
+  // freed) here and only if the function exists. No-op if the global is missing
   // or not callable. Logs+clears any exception.
-  void callGlobal(JSContext *ctx, const char *name, int argc, JSValueConst *argv) {
-    JsValue fn = getGlobal(ctx, name);
-    if (fn.isException()) {  // e.g. a throwing global getter
+  template <std::size_t N, class MakeArgs>
+  void callGlobal(Entry &e, const char *name, MakeArgs makeArgs) {
+    JSAtom atom = JS_NewAtom(e.ctx, name);
+    callGlobal<N>(e, atom, name, makeArgs);
+    JS_FreeAtom(e.ctx, atom);
+  }
+  template <std::size_t N, class MakeArgs>
+  void callGlobal(Entry &e, JSAtom atom, const char *name, MakeArgs makeArgs) {
+    JSContext *ctx = e.ctx;
+    JsValue fn = getGlobal(ctx, atom);
+    if (fn.isException() || JS_HasException(ctx)) {  // e.g. a throwing global getter
+      e.unread = true;
       logException(ctx, name);
       return;
     }
     if (!JS_IsFunction(ctx, fn.get())) return;
-    JsValue ret(ctx, JS_Call(ctx, fn.get(), JS_UNDEFINED, argc, argv));
+    e.unread = true;
+    struct Args {
+      JSContext *ctx;
+      std::array<JSValue, N> values;
+      ~Args() { for (JSValue value : values) JS_FreeValue(ctx, value); }
+    } args{ctx, makeArgs(ctx)};
+    JsValue ret(ctx, JS_Call(ctx, fn.get(), JS_UNDEFINED, static_cast<int>(N), args.values.data()));
     if (ret.isException()) logException(ctx, name);
   }
 
-  void callGlobalNoArgs(JSContext *ctx, const char *name) {
-    callGlobal(ctx, name, 0, nullptr);
+  void callGlobalNoArgs(Entry &e, const char *name) {
+    callGlobal<0>(e, name, [](JSContext *) { return std::array<JSValue, 0>{}; });
   }
 
   // Author-field seeding and readback.
@@ -1054,7 +1122,8 @@ struct QuickJsBackend::Impl {
   // (initializeOnly/inputOutput). Lets the script read its authored defaults.
   void seedAuthorGlobals(Entry &e) {
     JSContext *ctx = e.ctx;
-    for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
+    const auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
+    for (const FieldInfo &info : *fields) {
       if (!info.isReadable() || !info.get) continue;
       if (info.access == AccessType::OutputOnly) continue;  // seeded at install
       std::any v = info.get(*e.node);
@@ -1070,33 +1139,42 @@ struct QuickJsBackend::Impl {
 
   // Read an outputOnly field's assigned flag (installOutputOnlyFields); clear
   // it when `clear`.
-  bool assignedFlag(JSContext *ctx, const std::string &name, bool clear) {
+  bool assignedFlag(Entry &e, JSAtom name, bool clear) {
+    JSContext *ctx = e.ctx;
     const CtxState *state = stateOf(ctx);
     if (!state || !JS_IsObject(state->slots)) return false;
-    JsValue slot(ctx, JS_GetPropertyStr(ctx, state->slots, name.c_str()));
+    JsValue slot(ctx, JS_GetProperty(ctx, state->slots, name));
     if (!JS_IsObject(slot.get())) return false;
-    JsValue flag(ctx, JS_GetPropertyStr(ctx, slot.get(), "assigned"));
+    const JSAtom key = cachedAtom(ctx, e.assigned, "assigned");
+    JsValue flag(ctx, JS_GetProperty(ctx, slot.get(), key));
     const bool assigned = JS_ToBool(ctx, flag.get()) > 0;
-    if (assigned && clear) JS_SetPropertyStr(ctx, slot.get(), "assigned", JS_FALSE);
+    if (assigned && clear) JS_SetProperty(ctx, slot.get(), key, JS_FALSE);
     return assigned;
   }
 
   /// Charge an output before it is stored; past the cap it is logged and dropped.
-  static bool charge(Entry &e, const std::string &field, const std::any &value, const std::string &what) {
+  static bool charge(Entry &e, const std::string &field, const std::any &value) {
     try {
       e.sai->chargeOwnField(field, value);
       return true;
     } catch (const std::length_error &error) {
-      e.sai->printError(what + " error: " + error.what() + "\n");
+      e.unread = true;  // tried again at the next readback
+      e.sai->printError("readback of '" + field + "' error: " + error.what() + "\n");
       return false;
     }
   }
 
   // JS global -> store + cascade event, per readable author field
   // (outputOnly/inputOutput) the script wrote. Suppresses no-op re-emits.
+  // Does nothing when no script code ran since the last readback: a Script
+  // without prepareEvents() or eventsProcessed() pays for neither.
   void readbackAuthorGlobals(Entry &e) {
+    if (!e.unread) return;
+    e.unread = false;
     JSContext *ctx = e.ctx;
-    for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
+    const auto fields = authorFields(e);
+    for (std::size_t i = 0; i < fields->size(); ++i) {
+      const FieldInfo &info = (*fields)[i];
       // initializeOnly is readable but has no output: skip it rather than
       // convert (possibly large) arrays and run script getters every callback.
       if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) continue;
@@ -1105,10 +1183,13 @@ struct QuickJsBackend::Impl {
       // as a pending exception, not a crash, but the conversion would carry on
       // and emit whatever it half-read. Any pending exception drops this
       // field's event for this callback (logged and cleared), nothing else.
-      const std::string what = "readback of '" + info.x3dName + "'";
-      JsValue g = getGlobal(ctx, info.x3dName.c_str());
+      const auto failed = [&] {
+        e.unread = true;  // tried again at the next readback
+        logException(ctx, ("readback of '" + info.x3dName + "'").c_str());
+      };
+      JsValue g = getGlobal(ctx, e.names[i]);
       if (g.isException() || JS_HasException(ctx)) {
-        logException(ctx, what.c_str());
+        failed();
         continue;
       }
       // outputOnly: an assignment since the last readback always emits, even
@@ -1118,9 +1199,9 @@ struct QuickJsBackend::Impl {
       // The flag is cleared only once the value has been read: a conversion
       // that throws leaves the assignment pending for the next readback.
       const bool assigned = info.access == AccessType::OutputOnly &&
-                            assignedFlag(ctx, info.x3dName, /*clear=*/false);
+                            assignedFlag(e, e.names[i], /*clear=*/false);
       if (g.isUndefined()) {  // not defined / never assigned
-        if (assigned) assignedFlag(ctx, info.x3dName, /*clear=*/true);
+        if (assigned) assignedFlag(e, e.names[i], /*clear=*/true);
         continue;
       }
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
@@ -1132,18 +1213,21 @@ struct QuickJsBackend::Impl {
         // program does not re-send its defaults over an earlier program's.
         std::any current = toValue(ctx, g.get(), info.type);
         if (JS_HasException(ctx)) {
-          logException(ctx, what.c_str());
+          failed();
           continue;
         }
-        if (assigned) assignedFlag(ctx, info.x3dName, /*clear=*/true);
+        if (assigned) assignedFlag(e, e.names[i], /*clear=*/true);
         if (!current.has_value()) continue;
         // Compare as field values, not JSON text: JSON writes every node as
         // {} and NaN/Infinity as null, which would drop real changes.
-        auto last = e.lastOutput.find(info.x3dName);
-        const std::any before =
-            last != e.lastOutput.end() ? last->second : fieldTypeDefault(info.type);
-        if (!assigned && sameFieldValue(info.type, current, before)) continue;
-        if (!charge(e, info.x3dName, current, what)) continue;
+        if (!assigned) {
+          const auto last = e.lastOutput.find(info.x3dName);
+          if (last != e.lastOutput.end()
+                  ? sameFieldValue(info.type, current, last->second)
+                  : sameFieldValue(info.type, current, fieldTypeDefault(info.type)))
+            continue;
+        }
+        if (!charge(e, info.x3dName, current)) continue;
         e.lastOutput[info.x3dName] = current;
         e.sai->setField(e.node, info.x3dName, current);
         continue;
@@ -1154,14 +1238,14 @@ struct QuickJsBackend::Impl {
       // type: a script number is a double and an SFFloat component a float.
       std::any value = toValue(ctx, g.get(), info.type);
       if (JS_HasException(ctx)) {
-        logException(ctx, what.c_str());
+        failed();
         continue;
       }
       if (!value.has_value()) continue;
       std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
       if (!prev.has_value()) prev = fieldTypeDefault(info.type);
       if (prev.has_value() && sameFieldValue(info.type, value, prev)) continue;
-      if (!charge(e, info.x3dName, value, what)) continue;
+      if (!charge(e, info.x3dName, value)) continue;
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
       e.sai->setField(e.node, info.x3dName, value);
     }
@@ -1664,20 +1748,19 @@ bool installFieldTypes(JSContext *ctx) {
   }
   auto &state = *stateOf(ctx);
   state.protos = protos;  // owned; freed with the context
-  state.vec3fProto = JS_GetPropertyStr(ctx, protos, "SFVec3f");
   state.objectProto = JS_GetPrototype(ctx, protos);
-  state.vec3fAxes = {JS_NewAtom(ctx, "x"), JS_NewAtom(ctx, "y"), JS_NewAtom(ctx, "z")};
-  if (!JS_HasException(ctx) && JS_IsObject(state.vec3fProto)) {
-    auto &anchors = state.vec3fShapeAnchors;
-    for (std::size_t i = 0; i < anchors.size(); ++i) {
-      anchors[i] = JS_NewObjectProto(ctx, state.vec3fProto);
-      if (JS_IsException(anchors[i])) break;
-      for (std::size_t axis = 0; axis < i; ++axis) {
-        if (JS_DefinePropertyValue(ctx, anchors[i], state.vec3fAxes[axis],
-                                   JS_NewInt32(ctx, 0), JS_PROP_C_W_E) < 0)
-          break;
-      }
-      if (JS_HasException(ctx)) break;
+  for (std::size_t i = 0; i < kComponentNames.size(); ++i)
+    state.components[i] = JS_NewAtom(ctx, kComponentNames[i]);
+  for (std::size_t t = 0; t < kTuples.size() && !JS_HasException(ctx); ++t) {
+    const Tuple &tuple = kTuples[t];
+    auto &layout = state.layouts[t];
+    layout.proto = JS_GetPropertyStr(ctx, protos, tuple.type);
+    if (!JS_IsObject(layout.proto)) continue;
+    for (std::size_t i = 0; i < tuple.size && !JS_HasException(ctx); ++i) {
+      layout.anchors[i] = JS_NewObjectProto(ctx, layout.proto);
+      for (std::size_t part = 0; part < i && !JS_HasException(ctx); ++part)
+        JS_DefinePropertyValue(ctx, layout.anchors[i], state.components[tuple.parts[part]],
+                               JS_NewInt32(ctx, 0), JS_PROP_C_W_E);
     }
   }
   if (JS_HasException(ctx)) {
@@ -1722,7 +1805,8 @@ private:
 void installOutputOnlyFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai) {
   JsValue global(ctx, JS_GetGlobalObject(ctx));
   JSValue slots = JS_NewObject(ctx);
-  for (const FieldInfo &info : sai.context().authorFields().authorFields(scriptNode)) {
+  const auto fields = sai.context().authorFields().authorFieldList(scriptNode);
+  for (const FieldInfo &info : *fields) {
     if (info.access != AccessType::OutputOnly) continue;
     JSValue slot = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, slot, "assigned", JS_FALSE);
@@ -1848,7 +1932,7 @@ void QuickJsBackend::initialize(ScriptHandle handle) {
   ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
   // Seed initializeOnly/inputOutput author defaults before initialize() runs.
   impl_->seedAuthorGlobals(*e);
-  impl_->callGlobalNoArgs(e->ctx, "initialize");
+  impl_->callGlobalNoArgs(*e, "initialize");
   // initialize() may write outputOnly/inputOutput author fields (§29.2.3) —
   // read them back (timestamp 0 = scene start).
   impl_->readbackAuthorGlobals(*e);
@@ -1859,7 +1943,7 @@ void QuickJsBackend::shutdown(ScriptHandle handle) {
   if (!e) return;
   {
     ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
-    impl_->callGlobalNoArgs(e->ctx, "shutdown");
+    impl_->callGlobalNoArgs(*e, "shutdown");
   }
   // Disarmed above: the budget is freed with the entry.
   Impl::freeEntry(*e);
@@ -1871,7 +1955,7 @@ void QuickJsBackend::retire(ScriptHandle handle) {
   if (!e) return;
   {
     ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
-    impl_->callGlobalNoArgs(e->ctx, "shutdown");
+    impl_->callGlobalNoArgs(*e, "shutdown");
     // §29.2.3: outputs written by shutdown() are sent like any handler's.
     impl_->readbackAuthorGlobals(*e);
   }
@@ -1883,9 +1967,8 @@ void QuickJsBackend::prepareEvents(ScriptHandle handle, double now) {
   Impl::Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
-  JsValue arg(e->ctx, JS_NewFloat64(e->ctx, now));
-  JSValueConst argv[1] = {arg.get()};
-  impl_->callGlobal(e->ctx, "prepareEvents", 1, argv);
+  impl_->callGlobal<1>(*e, Impl::cachedAtom(e->ctx, e->prepareEvents, "prepareEvents"), "prepareEvents",
+                       [now](JSContext *c) { return std::array{JS_NewFloat64(c, now)}; });
   // §29.2.5: prepareEvents may generate events — read author outputs back.
   impl_->readbackAuthorGlobals(*e);
 }
@@ -1896,12 +1979,11 @@ void QuickJsBackend::invoke(ScriptHandle handle, const std::string &eventName,
   Impl::Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
-  JSContext *ctx = e->ctx;
-  JsValue arg0(ctx, pushValue(ctx, value, type));   // arg 0: the field value
-  JsValue arg1(ctx, JS_NewFloat64(ctx, timestamp)); // arg 1: the timestamp
-  JSValueConst argv[2] = {arg0.get(), arg1.get()};
-  impl_->callGlobal(ctx, eventName.c_str(), 2, argv);
-  // §3.5: read any author outputOnly/inputOutput field the handler wrote and
+  impl_->callGlobal<2>(*e, eventName.c_str(), [&](JSContext *c) {
+    return std::array{pushValue(c, value, type),       // arg 0: the field value
+                      JS_NewFloat64(c, timestamp)};    // arg 1: the timestamp
+  });
+  // Read any author outputOnly/inputOutput field the handler wrote and
   // emit it into the cascade carrying the triggering timestamp.
   impl_->readbackAuthorGlobals(*e);
 }
@@ -1910,7 +1992,8 @@ void QuickJsBackend::eventsProcessed(ScriptHandle handle, double /*timestamp*/) 
   Impl::Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
-  impl_->callGlobalNoArgs(e->ctx, "eventsProcessed");
+  impl_->callGlobal<0>(*e, Impl::cachedAtom(e->ctx, e->eventsProcessed, "eventsProcessed"),
+                       "eventsProcessed", [](JSContext *) { return std::array<JSValue, 0>{}; });
   // §29.2.4: events from eventsProcessed() enter the cascade with the timestamp
   // of the last event processed — read author outputs back.
   impl_->readbackAuthorGlobals(*e);
@@ -1924,6 +2007,7 @@ void QuickJsBackend::updateField(ScriptHandle handle, const std::string &name,
   Impl::Entry *e = impl_->entryFor(handle);
   if (!e || !value.has_value()) return;
   ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
+  e->unread = true;  // the global may be the script's own accessor
   impl_->setGlobal(e->ctx, name.c_str(), pushValue(e->ctx, value, type));
   // The script may have made this global a throwing setter.
   if (JS_HasException(e->ctx))
