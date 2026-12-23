@@ -8,6 +8,7 @@
 #include <numeric>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace x3d::runtime::extract::mesh_detail {
 
@@ -43,6 +44,69 @@ SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
   return unitNormal(triangleAreaVector(a, b, c));
 }
 
+// Comparing every pair of triangles at one vertex costs the square of their
+// number. The tip of a finely divided cone, or a hostile file, has thousands.
+// Past this many, the normals are grouped by direction and compared by group.
+constexpr std::size_t kMaxPairwiseIncidents = 1024;
+
+// The smoothed normal of each corner in `own` (the flat normal of its triangle)
+// at a vertex shared by the triangles with the normals `flat`. A corner sums
+// its group's view: the groups whose mean direction lies within the crease of
+// its own group's, so the crease angle holds to within a group's width.
+static std::vector<SFVec3f> smoothByDirection(std::span<const SFVec3f> flat,
+                                              std::span<const SFVec3f> own, float threshold) {
+  constexpr int kCells = 16; // per cube face edge, 8 degrees or less each
+  struct Group {
+    SFVec3d sum{};
+    SFVec3f mean{}, smooth{};
+  };
+  const auto cellOf = [](const SFVec3f &n) {
+    const float a[3] = {std::fabs(n.x), std::fabs(n.y), std::fabs(n.z)};
+    const int axis = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
+    if (!(a[axis] > 0) || !std::isfinite(a[axis])) return 0u; // no direction
+    const float v[3] = {n.x, n.y, n.z};
+    const auto cell = [&](float f) {
+      return static_cast<unsigned>(std::clamp((f / a[axis] + 1) * 0.5f * kCells, 0.0f, kCells - 1.0f));
+    };
+    const unsigned face = 2 * axis + (v[axis] < 0);
+    return 1 + (face * kCells + cell(v[(axis + 1) % 3])) * kCells + cell(v[(axis + 2) % 3]);
+  };
+  std::unordered_map<unsigned, std::uint32_t> byCell;
+  std::vector<Group> groups;
+  const auto groupOf = [&](const SFVec3f &n) {
+    const auto [it, added] =
+        byCell.try_emplace(cellOf(n), static_cast<std::uint32_t>(groups.size()));
+    if (added) groups.push_back({{}, n, {}});
+    return it->second;
+  };
+  for (const auto &n : flat) {
+    auto &sum = groups[groupOf(n)].sum;
+    sum = {sum.x + n.x, sum.y + n.y, sum.z + n.z};
+  }
+  std::vector<std::uint32_t> group;
+  group.reserve(own.size());
+  for (const auto &n : own) group.push_back(groupOf(n));
+  const auto unit = [](const SFVec3d &v) {
+    const double l = std::hypot(v.x, v.y, v.z);
+    return l > 1e-12 ? SFVec3f{float(v.x / l), float(v.y / l), float(v.z / l)} : SFVec3f{};
+  };
+  for (auto &g : groups)
+    if (const auto mean = unit(g.sum); mean != SFVec3f{}) g.mean = mean;
+  for (auto &g : groups) {
+    SFVec3d total{};
+    for (const auto &other : groups)
+      if (vec3::dot(g.mean, other.mean) >= threshold)
+        total = {total.x + other.sum.x, total.y + other.sum.y, total.z + other.sum.z};
+    g.smooth = unit(total);
+  }
+  std::vector<SFVec3f> out(own.size());
+  for (std::size_t i = 0; i < own.size(); ++i) {
+    const SFVec3f &smooth = groups[group[i]].smooth;
+    out[i] = smooth == SFVec3f{} ? own[i] : smooth;
+  }
+  return out;
+}
+
 // All corners at one coordinate use the same ordered list of incident
 // triangles. Keep small lists together so the sums can advance independently
 // without reassociating any one corner's additions.
@@ -52,6 +116,14 @@ static void smoothCorners(std::vector<SFVec3f> &normals, std::span<const SFVec3f
     const float len = vec3::length(sum);
     normals[c] = len > 1e-12f ? SFVec3f{sum.x / len, sum.y / len, sum.z / len} : flat[c / 3];
   };
+  if (corners.size() > kMaxPairwiseIncidents) {
+    std::vector<SFVec3f> normal;
+    normal.reserve(corners.size());
+    for (auto c : corners) normal.push_back(flat[c / 3]);
+    const auto smooth = smoothByDirection(normal, normal, threshold);
+    for (std::size_t i = 0; i < corners.size(); ++i) normals[corners[i]] = smooth[i];
+    return;
+  }
   constexpr std::size_t width = 8;
   // Nonfinite inputs need the literal test: zero times NaN is still NaN.
   const auto finite = [&](std::uint32_t c) {
@@ -156,22 +228,31 @@ void creaseSmoothNormals(MeshData &m,
   }
   if (triangleFace) {
     std::vector<std::uint32_t> counted;
+    std::unordered_set<std::uint32_t> manyCounted;
     // Select the first nonzero triangle normal per polygon at this vertex.
     // Selection is independent of which corner's crease test uses the list.
     const auto keepFaces = [&](std::span<const std::uint32_t> incident,
                                std::uint32_t *dest) {
       counted.clear();
+      manyCounted.clear();
+      const bool many = incident.size() > 64;
+      std::size_t kept = 0;
       for (auto tri : incident) {
         const auto &normal = faceN[tri];
         if (normal.x == 0.0f && normal.y == 0.0f && normal.z == 0.0f)
           continue;
         const auto face = (*triangleFace)[tri];
-        if (std::find(counted.begin(), counted.end(), face) != counted.end())
-          continue;
-        counted.push_back(face);
+        if (many) {
+          if (!manyCounted.insert(face).second) continue;
+        } else {
+          if (std::find(counted.begin(), counted.end(), face) != counted.end())
+            continue;
+          counted.push_back(face);
+        }
         *dest++ = tri;
+        ++kept;
       }
-      return counted.size();
+      return kept;
     };
     if (!offsets.empty()) {
       std::size_t write = 0;
@@ -189,15 +270,22 @@ void creaseSmoothNormals(MeshData &m,
   }
 
   if (!pending) out.resize(n);
+  const auto incidents = [&](std::uint32_t id) {
+    return offsets.empty()
+               ? std::span<const std::uint32_t>(sparse.at(id))
+               : std::span<const std::uint32_t>(triangles.data() + offsets[id],
+                                                offsets[id + 1] - offsets[id]);
+  };
+  std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> crowded;
   for (std::size_t c = 0; c < n; ++c) {
     const std::size_t tri = c / 3;
     const SFVec3f &fn = faceN[tri];
     SFVec3f acc{0.0f, 0.0f, 0.0f};
-    const std::size_t id = sourceId[c];
-    const auto tris = offsets.empty()
-                          ? std::span<const std::uint32_t>(sparse.at(sourceId[c]))
-                          : std::span<const std::uint32_t>(triangles.data() + offsets[id],
-                                                           offsets[id + 1] - offsets[id]);
+    const auto tris = incidents(sourceId[c]);
+    if (tris.size() > kMaxPairwiseIncidents) {
+      crowded[sourceId[c]].push_back(static_cast<std::uint32_t>(c));
+      continue;
+    }
     for (std::uint32_t ot : tris) {
       const SFVec3f &on = faceN[ot];
       // Include incident normals within the corner's crease angle.
@@ -212,6 +300,13 @@ void creaseSmoothNormals(MeshData &m,
     out[c] = (len > 1e-12f)
                  ? SFVec3f{acc.x / len, acc.y / len, acc.z / len}
                  : fn; // keep the flat normal if nothing accumulated.
+  }
+  for (const auto &[id, corners] : crowded) {
+    std::vector<SFVec3f> flat, own;
+    for (auto tri : incidents(id)) flat.push_back(faceN[tri]);
+    for (auto c : corners) own.push_back(faceN[c / 3]);
+    const auto smooth = smoothByDirection(flat, own, threshold);
+    for (std::size_t i = 0; i < corners.size(); ++i) out[corners[i]] = smooth[i];
   }
   m.normals.swap(out);
 }
@@ -369,8 +464,9 @@ std::vector<std::vector<SFVec2f>> texturePointSets2D(const X3DNode &tc) {
     return {texturePoints2D(tc)};
   std::vector<std::vector<SFVec2f>> out;
   const auto children = getField<MFNode>(tc, "texCoord", {});
-  out.reserve(children.size());
-  for (const auto &child : children)
+  const auto used = std::min(children.size(), kMaxTextureCoordinateSets);
+  out.reserve(used);
+  for (const auto &child : std::span(children).first(used))
     out.push_back(child && !isMultiTexCoord(child.get()) ? texturePoints2D(*child)
                                                          : std::vector<SFVec2f>{});
   return out;
@@ -415,7 +511,8 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
     a.hasTexCoord = !a.texcoords.empty();
     a.texcoords3 = texturePoints3D(*tc);
     if (a.texcoordSets.size() > 1) {
-      for (const auto &child : getField<MFNode>(*tc, "texCoord", {}))
+      const auto children = getField<MFNode>(*tc, "texCoord", {});
+      for (const auto &child : std::span(children).first(a.texcoordSets.size()))
         a.texcoordSets3.push_back(
             child && !isMultiTexCoord(child.get()) ? texturePoints3D(*child)
                                                   : std::vector<SFVec3f>{});
@@ -447,6 +544,7 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
       for (const auto &m : getField<MFMatrix4f>(*node, "value", {}))
         for (const auto &row : m.matrix) values.insert(values.end(), row, row + 4);
     } else continue;
+    if (a.vertexAttributes.size() == kMaxVertexAttributes) break;
     a.vertexAttributes.push_back(std::move(attr));
     a.vertexAttributeValues.push_back(std::move(values));
   }

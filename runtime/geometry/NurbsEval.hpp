@@ -80,6 +80,13 @@ BasicCurveDef<Point> prepareCurve(BasicCurveDef<Point> c) {
   return c;
 }
 
+// The largest order evaluated. A basis costs order^2 per sample, and an order
+// comes from the scene; authored curves stay below 10 or so.
+inline constexpr int kMaxOrder = 128;
+
+// An order of 2 to kMaxOrder with at least that many control points.
+bool validOrder(int order, std::size_t controls);
+
 bool validKnotDomain(const std::vector<double>& knot, int n, int order);
 
 template <typename Point>
@@ -148,7 +155,7 @@ SurfaceSample sampleSurface(const SurfaceDef& s, double u, double v);
 // parameter to evaluate.
 template <typename At>
 bool evalCurveWith(const CurveDef& in, double t, SFVec3f& point, At at) {
-  if (in.order < 2 || in.cp.size() < std::size_t(in.order) || !std::isfinite(t))
+  if (!validOrder(in.order, in.cp.size()) || !std::isfinite(t))
     return false;
   const auto c = prepareCurve(in);
   const int n = static_cast<int>(c.cp.size());
@@ -199,12 +206,23 @@ struct Curve2DDef {
 // 2D control curve -> sample points, via the 3D evaluator lifted to z=0.
 std::vector<SFVec2f> tessellateCurve2D(const Curve2DDef &in, int segments);
 
+// The unit tangent at each point tessellateCurve2D returns, towards the last
+// knot. A corner takes the mean of its two directions, as do the ends of a
+// curve that closes on itself. Zero where no direction exists.
+std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in, int segments);
+
 // Row-major (profN rows x trajN cols) position grid of a swung surface.
 std::vector<SFVec3f> swungSurfaceGrid(const std::vector<SFVec2f> &profile,
                                       const std::vector<SFVec2f> &traj);
 
 // X3D tessellation field -> segment count. >0: that many; <0: |t|*numCP; 0: 2*numCP.
 int tessellationToSegments(int tess, int numCP);
+
+// Basis products one surface may cost, and the reduction of a surface grid's
+// segment counts, which are hints, to stay within it. `perSample` is the number
+// of control points one sample blends, over the surface and its texture nets.
+inline constexpr double kMaxSurfaceWork = 1 << 28;
+void fitSurfaceWork(int &uSeg, int &vSeg, double perSample);
 
 } // namespace x3d::runtime::extract::nurbs
 #endif

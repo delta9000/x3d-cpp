@@ -639,13 +639,15 @@ class BackPressure(unittest.TestCase):
 
                 self.assertEqual(upgrade_status(), 503)
                 # Responses are never dropped: unread ones pile up until one no
-                # longer fits under the hard cap, and the server closes.
-                for _ in range(300):
-                    try:
+                # longer fits under the hard cap, and the server closes. Read
+                # soon after that: WebSocketOptions::closeTimeout (5 s) later
+                # the server drops the connection and what it had queued.
+                def overflowed():
+                    for _ in range(5):
                         raw.send("scene.read", {"fields": ["Big#point"] * 8})
-                    except OSError:
-                        break
-                self.assertTrue(wait_for(lambda: upgrade_status() == 101), "raw session slot stayed occupied")
+                    return upgrade_status() == 101
+
+                self.assertTrue(wait_for(overflowed), "raw session slot stayed occupied")
                 with self.assertRaises(ConnectionClosed) as closed:
                     for _ in raw.messages(timeout=10):
                         pass
