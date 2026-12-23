@@ -234,6 +234,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   if (!retainPaths) {
     placementVisibility_.reset();
     items_.clear();
+    cubeUsers_.clear();
     index_.clear();
     scopedPaths_.clear();
     freeIds_.clear();
@@ -1085,6 +1086,7 @@ void SceneExtractor::Impl::emit(const X3DNode &shape, const PathKey &path, const
   setItemMesh(id, geom, std::move(mesh));
   rec.material = std::move(material);
   rec.shaderProgram = primitive ? std::nullopt : shaderFor(appearance.get());
+  indexCubeUser(id);
   rec.geometry_ext = Geometry{}; // A reused id may have held a packed payload.
   rec.volume = ordinaryShape ? nullptr : volumeFor(shape);
   rec.particles.reset();
@@ -1163,6 +1165,7 @@ RenderItemId SceneExtractor::Impl::emitPacked(const X3DNode &shape, const PathKe
   rec.geometry = GeomId{geom, versions_.current(geom)};
   rec.material = std::move(material);
   rec.shaderProgram = shaderFor(appearance.get());
+  indexCubeUser(id);
   rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
   items_[id].publication.reset();
   rec.geometry_ext.kind = Geometry::Kind::Packed;

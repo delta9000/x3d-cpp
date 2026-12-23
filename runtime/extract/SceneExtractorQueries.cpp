@@ -508,53 +508,64 @@ std::vector<RenderedTextureDesc> SceneExtractor::Impl::renderedTextures() const 
   return out;
 }
 
+// Calls `visit` for each reference to a generated cube map in the item's
+// materials, MultiTexture stages and shader fields, until one returns true.
+template <typename Visit>
+static bool anyGeneratedCube(const std::vector<TextureRef> &refs, const Visit &visit) {
+  return std::ranges::any_of(refs, [&](const TextureRef &r) {
+    return (r.generatedCube.node && visit(r.generatedCube)) || anyGeneratedCube(r.multiStages, visit);
+  });
+}
+
+template <typename Visit>
+static bool anyGeneratedCube(const RenderItem &item, const Visit &visit) {
+  if (anyGeneratedCube(item.material.textures, visit)) return true;
+  if (item.material.backMaterial && anyGeneratedCube(item.material.backMaterial->textures, visit))
+    return true;
+  return item.shaderProgram &&
+         std::ranges::any_of(item.shaderProgram->fields, [&](const auto &field) {
+           return anyGeneratedCube(field.textures, visit);
+         });
+}
+
+void SceneExtractor::Impl::indexCubeUser(RenderItemId id) {
+  if (anyGeneratedCube(items_[id], [](const auto &) { return true; })) cubeUsers_.insert(id);
+  else if (!cubeUsers_.empty()) cubeUsers_.erase(id);
+}
+
 std::vector<GeneratedCubeMapDesc> SceneExtractor::Impl::generatedCubeMaps() {
   std::vector<GeneratedCubeMapDesc> out;
-  const auto entry = [&](const TextureRef::GeneratedCube &g) -> GeneratedCubeMapDesc * {
-    for (GeneratedCubeMapDesc &d : out)
-      if (d.node == g.node) return &d;
+  // The entry of a cube, and whether this call made it.
+  const auto entry = [&](const TextureRef::GeneratedCube &g) {
+    const auto it = std::ranges::find(out, g.node, &GeneratedCubeMapDesc::node);
+    if (it != out.end()) return std::pair{&*it, false};
     GeneratedCubeMapDesc d;
     d.node = g.node;
     d.update = g.update;
     d.size = g.size;
     d.render = g.update != "NONE";
     out.push_back(std::move(d));
-    return nullptr;
+    return std::pair{&out.back(), true};
   };
   // EnvironmentLights draw their cubes from their own origin.
-  {
+  if (!censusCurrent() || !census_.environmentPaths.nodes.empty()) {
     LightSystem ls = lightSystem();
     WalkBudget budget(meshOptions_.maxWalkVisits);
     for (const EnvironmentLightDesc &L : ls.collectEnvironmentLights(
              scene_, ctx_.geoProjection(), budget, eyeWorld(), upWorld()))
       for (const TextureRef *r : {&L.diffuseTexture, &L.specularTexture})
-        if (r->generatedCube.node && !entry(r->generatedCube)) out.back().worldOrigin = L.worldOrigin;
+        if (r->generatedCube.node)
+          if (const auto [d, added] = entry(r->generatedCube); added) d->worldOrigin = L.worldOrigin;
   }
-  std::vector<RenderItemId> ids(liveIds_.begin(), liveIds_.end());
-  std::sort(ids.begin(), ids.end());
-  for (RenderItemId id : ids) {
-    const RenderItem &it = items_.at(id);
-    std::vector<const X3DNode *> sampled;
-    const std::function<void(const std::vector<TextureRef> &)> scan =
-        [&](const std::vector<TextureRef> &refs) {
-          for (const TextureRef &r : refs) {
-            if (r.generatedCube.node &&
-                std::find(sampled.begin(), sampled.end(), r.generatedCube.node) == sampled.end()) {
-              sampled.push_back(r.generatedCube.node);
-              GeneratedCubeMapDesc *d = entry(r.generatedCube);
-              if (!d) {
-                d = &out.back();
-                d->worldOrigin = it.worldTransform.transformPoint({0.0f, 0.0f, 0.0f});
-              }
-              d->users.push_back(id);
-            }
-            scan(r.multiStages);
-          }
-        };
-    scan(it.material.textures);
-    if (it.material.backMaterial) scan(it.material.backMaterial->textures);
-    if (it.shaderProgram)
-      for (const auto &field : it.shaderProgram->fields) scan(field.textures);
+  for (RenderItemId id : cubeUsers_) {
+    if (!liveIds_.contains(id)) continue;
+    const RenderItem &it = items_[id];
+    anyGeneratedCube(it, [&](const TextureRef::GeneratedCube &g) {
+      const auto [d, added] = entry(g);
+      if (added) d->worldOrigin = it.worldTransform.transformPoint({0.0f, 0.0f, 0.0f});
+      if (d->users.empty() || d->users.back() != id) d->users.push_back(id);
+      return false;
+    });
   }
   return out;
 }
@@ -645,8 +656,9 @@ LightSystem SceneExtractor::Impl::lightSystem() const {
   };
   if (selectedEye_ && ctx_.layerIndex().layerSet())
     ls.placementView = [this](const PathKey &path) { return std::pair{eyeWorld(path), upWorld(path)}; };
-  if (census_.valid && census_.revision == ctx_.sceneTopologyRevision()) {
+  if (censusCurrent()) {
     if (census_.lights) ls.lightPaths = &census_.lightPaths.nodes;
+    if (census_.generatedCubes) ls.environmentPaths = &census_.environmentPaths.nodes;
     ls.renderedTextures = census_.renderedTextures;
   }
   return ls;
