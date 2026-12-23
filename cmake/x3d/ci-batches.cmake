@@ -67,32 +67,70 @@ if(TARGET x3d_c_objects)
         UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 8)
 endif()
 
-# Adjacent tests often define identically named local helpers. Spread
-# consecutive sources across batches to keep those definitions separate.
+# Names that a test file declares at column 0 (helpers, types and constants),
+# and names that it takes from a shared header with a using-declaration.
+function(_x3d_file_local_names file out_own out_shared)
+    file(READ "${file}" _text)
+    string(REGEX MATCHALL "\n[A-Za-z_][^]\n(={;[]*" _declarations "${_text}")
+    set(_own)
+    set(_shared)
+    foreach(_declaration IN LISTS _declarations)
+        if(_declaration MATCHES "^\n(TEST_|SUBCASE|namespace|using namespace|return)")
+            continue()
+        elseif(_declaration MATCHES "^\nusing .*::([A-Za-z_0-9]+)$")
+            list(APPEND _shared "${CMAKE_MATCH_1}")
+        elseif(_declaration MATCHES "^\n(struct|class|union|enum class|enum) +([A-Za-z_0-9]+)")
+            list(APPEND _own "${CMAKE_MATCH_2}")
+        elseif(_declaration MATCHES "([A-Za-z_0-9]+) *$")
+            list(APPEND _own "${CMAKE_MATCH_1}")
+        endif()
+    endforeach()
+    set(${out_own} "${_own}" PARENT_SCOPE)
+    set(${out_shared} "${_shared}" PARENT_SCOPE)
+endfunction()
+
+# Tests often define identically named local helpers, which collide in one
+# translation unit. Give each source the next batch without such a collision;
+# a source that fits no batch compiles by itself.
 function(_x3d_test_batches target count)
     set_target_properties(${target} PROPERTIES UNITY_BUILD ON UNITY_BUILD_MODE GROUP)
     get_target_property(_sources ${target} SOURCES)
-    set(_i 0)
+    set(_next 0)
     foreach(_source IN LISTS _sources)
-        if(IS_ABSOLUTE "${_source}")
-            get_filename_component(_file "${_source}" NAME_WE)
-            if(NOT _file IN_LIST ARGN)
-                set_source_files_properties("${_source}" PROPERTIES UNITY_GROUP "batch_${_i}")
-            endif()
-            math(EXPR _i "(${_i} + 1) % ${count}")
+        if(NOT IS_ABSOLUTE "${_source}")
+            continue()
         endif()
+        get_filename_component(_file "${_source}" NAME_WE)
+        if(_file IN_LIST ARGN)
+            continue()
+        endif()
+        _x3d_file_local_names("${_source}" _own _shared)
+        foreach(_try RANGE 1 ${count})
+            set(_batch ${_next})
+            math(EXPR _next "(${_next} + 1) % ${count}")
+            set(_free TRUE)
+            foreach(_name IN LISTS _own)
+                if(_name IN_LIST _own_${_batch} OR _name IN_LIST _shared_${_batch})
+                    set(_free FALSE)
+                endif()
+            endforeach()
+            foreach(_name IN LISTS _shared)
+                if(_name IN_LIST _own_${_batch})
+                    set(_free FALSE)
+                endif()
+            endforeach()
+            if(_free)
+                list(APPEND _own_${_batch} ${_own})
+                list(APPEND _shared_${_batch} ${_shared})
+                set_source_files_properties("${_source}" PROPERTIES UNITY_GROUP "batch_${_batch}")
+                break()
+            endif()
+        endforeach()
     endforeach()
 endfunction()
-# Compile files with remaining local name collisions individually.
-_x3d_test_batches(x3d_extract_tests 21
-    material_system_test mesh_builder_attributes_test mesh_builder_composed_geometry_test
-    mesh_builder_default_texcoords_test mesh_builder_texture_seams_test nurbs_eval_test render_item_test
-    scene_extractor_scoped_selection_test scene_extractor_snapshot_test)
-_x3d_test_batches(x3d_events_tests 12
-    pointer_state_test navigation_test pointing_sensor_test interpolator_test drag_math_test)
-_x3d_test_batches(x3d_geometry_scene_tests 6
-    intersect_test mat4_inverse_test pick_index_equivalence_test pick_index_perf_test
-    pick_system_test transform_system_hanim_cadpart_test)
-_x3d_test_batches(x3d_codecs_tests 5 proto_instance_roundtrip_test hanim_container_order_test)
-_x3d_test_batches(x3d_parse_tests 5
-    asset_loader_policy_test proto_clone_test range_validate_audit_test)
+_x3d_test_batches(x3d_extract_tests 21)
+_x3d_test_batches(x3d_events_tests 12)
+_x3d_test_batches(x3d_geometry_scene_tests 6)
+_x3d_test_batches(x3d_codecs_tests 5)
+# These two collide with their neighbours in ways that column 0 does not show.
+_x3d_test_batches(x3d_parse_tests 5 asset_loader_policy_test range_validate_audit_test)
