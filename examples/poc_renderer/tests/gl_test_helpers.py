@@ -6,9 +6,12 @@ import subprocess
 def software_gl(command, **options):
     """Run a command, and the renderers it starts, on one software GL display."""
     launcher = [] if os.environ.get('X3D_POC_OSMESA') == '1' else ['xvfb-run', '-a']
+    # llvmpipe compiles the uber-shaders again for each new texture, sampler and
+    # blend state. At 64 x 64 pixels its optimizer costs more than the drawing.
     return subprocess.run([*launcher, *command],
                           env={**os.environ, 'LIBGL_ALWAYS_SOFTWARE': '1',
                                'GALLIUM_DRIVER': 'llvmpipe',
+                               'GALLIVM_PERF': 'nopt',
                                '__GLX_VENDOR_LIBRARY_NAME': 'mesa'}, **options)
 
 
