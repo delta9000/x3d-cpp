@@ -447,7 +447,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
         programs.drawItems(view, extractor, gpuMeshes, gpuSkins, textures, cubes, lighting,
                            glyphAtlas.glyphAtlasTex, frameNo, diagnostics.wireframe,
                            volumeItems, splatItems);
-        volumes.draw(view, volumeItems);
+        volumes.draw(view, extractor.snapshotLocalFogs(), volumeItems);
         splats.draw(view, splatItems);
 
         glBindVertexArray(0);

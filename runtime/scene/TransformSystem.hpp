@@ -70,6 +70,12 @@ public:
   /// always recompute.
   Mat4 worldTransformAny(const X3DNode *n, const DirtyTracker *dirty = nullptr) const;
 
+  /// The rotations of `n`'s ancestors (and `n`'s own, for a Transform) along
+  /// the same path, without their translations and scales: the orientation a
+  /// background takes (§24.2.1). Not the rotation left in worldTransformAny(),
+  /// which a non-uniform scale above a rotation skews.
+  Mat4 worldRotationAny(const X3DNode *n) const;
+
   /// World matrix of Transform node `n` as reached through the parent edge
   /// `parent` (a transform-bearing node, or nullptr for a root placement). A
   /// DEF/USE node shared under two parents has a distinct world matrix per
@@ -116,6 +122,10 @@ public:
   // Read a transform-bearing node's local matrix from its TRS fields via
   // reflection. Public so BoundsSystem/PickSystem/LightSystem can reuse it.
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection);
+
+  // The rotation a transform-bearing node applies: its rotation field, within
+  // its geographic frame if it has one. Scale and translation are left out.
+  static Mat4 localRotation(const X3DNode *n, const geo::GeoProjection &projection);
 
   // Returns true for any node type that carries a full TRS frame
   // (translation/rotation/scale/center/scaleOrientation) and participates in

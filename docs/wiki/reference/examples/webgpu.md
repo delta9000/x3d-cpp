@@ -326,7 +326,8 @@ case in any model below.
 | Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
-| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, ProjectedIntensity |
+| Backgrounds | BackgroundPanorama |
+| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, EdgeAndSilhouette, BlendedVolumes, ProjectedIntensity, WeightTables, BoundaryOpacity, ComposedStyles, IsoContours, ShadedVoxel |
 | Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
 
 `off_axis.py`, part of `mise run web-webgpu-suite`, also compares 3,000 splats

@@ -388,7 +388,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 | Member | Meaning |
 |---|---|
 | `node` | The bound node, or null |
-| `orientation` | Its world rotation (translation, scale and shear removed; §24.2.1). A USE'd bindable node resolves through its first scene-graph path |
+| `orientation` | Its ancestors' rotations, one after the other, without their translations and scales (§24.2.1). A USE'd bindable node resolves through its first scene-graph path |
 | Colours, angles, `transparency` | As authored |
 | Six faces | `TextureRef`s with the source base; Url faces resolved through the configured texture callbacks. Pending and Failed stay visible in `resolvedPixels.status`, and the authored URL list keeps its fallback order |
 | `revision` | Advances when any of the above changes, including binding, a rotation-only ancestor edit, or a face turning Ready; equal revisions mean equal values |
@@ -429,7 +429,8 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   indices together.
 - `LightSystem` collects only lights reached through the same selected `Switch` child or distance-selected `LOD` level as geometry. It resolves locations and directions per path and scales PointLight/SpotLight radius through ancestor transforms (§17.4.2–3).
 - `localFog` indexes the nearest enabled LocalFog in `snapshotLocalFogs()`.
-  A value of `-1` selects the bound Fog. The scope path is the chain of
+  A value of `-1` selects the bound Fog. `fogOfItem(item, boundFog, localFogs)`
+  returns the one that applies. The scope path is the chain of
   scene-node pointers to the enclosing group. The longest matching prefix of
   the item's path wins, so each USE placement has its own world-space range.
   An empty path covers the scene. For equal scopes, the last scoped fog or

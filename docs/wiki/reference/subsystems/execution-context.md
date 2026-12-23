@@ -320,6 +320,7 @@ bool hasPendingFieldChanges() const;      // field dirtiness awaiting a tick
 std::uint64_t droppedDirtyGeneration() const; // latest generation before the current one whose tick ended with changes (0 if none)
 Mat4  worldTransform(const X3DNode *n) const;       // first-path world (cached); non-Transform nodes inherit their nearest Transform ancestor
 Mat4  worldTransformAny(const X3DNode *n) const;    // any node (Transform = own world; non-Transform = nearest ancestor Transform's world; computed live)
+Mat4  worldRotationAny(const X3DNode *n) const;     // the rotations alone along that path
 Mat4  worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n through one parent edge; DEF/USE node => a world per parent
 std::uint64_t transformRevision() const;            // monotonic TransformSystem::revision() — bump per world/index change
 Aabb  localBounds(const X3DNode *n) const;

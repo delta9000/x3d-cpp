@@ -7,7 +7,7 @@
 // functions are uploaded as one slice). The host flattens the style tree into
 // the uS* arrays: a chain is a range of entries; a ComposedVolumeStyle's
 // children are flattened in place; a BlendedVolumeStyle entry names the range
-// of its second-data style (uSR.zw), which may not itself hold a Blended.
+// of its second-data style (uSR.yzw), which may not itself hold a Blended.
 out vec4 fragColor;
 
 const int MAX_TEX = 12;
@@ -41,10 +41,10 @@ uniform vec4 uSP1[MAX_STYLES];
 uniform vec4 uSP2[MAX_STYLES];
 uniform vec4 uSP3[MAX_STYLES];
 uniform ivec4 uST[MAX_STYLES];  // surfaceNormals, texture A, texture B, texture C
-uniform ivec4 uSR[MAX_STYLES];  // flags, -, blend range start, blend range count
+uniform ivec4 uSR[MAX_STYLES];  // enabled, second-data style (0 none 1 on 2 disabled), its range
 // Chains: VolumeData chain 0; IsoSurface chain per style; Segmented per segment.
 uniform int uChainStart[MAX_CHAINS];
-uniform int uChainCount[MAX_CHAINS];  // 0 = the default OpacityMap
+uniform int uChainCount[MAX_CHAINS];  // 0 = the default OpacityMap, -1 = draws nothing
 uniform int uNumChains;
 uniform int uSegEnabled[MAX_CHAINS];
 // Iso surfaces (ascending) and the chain of each.
@@ -52,6 +52,11 @@ uniform float uIso[MAX_CHAINS];
 uniform int uIsoChain[MAX_CHAINS];
 uniform int uNumIso;
 uniform float uSurfaceTolerance;
+
+uniform vec4 uFog;          // colour, visibilityRange (0 = no fog)
+uniform int uFogExponential;
+uniform mat3 uWorldToFog;   // world -> the fog's distances
+uniform vec3 uEye;          // world position of the viewer
 
 uniform int uNumLights;
 uniform int uLType[MAX_LIGHTS];        // 0 directional 1 point 2 spot
@@ -83,7 +88,7 @@ ivec3 texSize(int i) { return i >= 0 && i < MAX_TEX ? uTexSize[i] : ivec3(0); }
 // never read uninitialized from the helper functions.
 vec3 gOrigin = vec3(0.0), gDir = vec3(0.0), gView = vec3(0.0), gSpacing = vec3(1.0);
 float gStep = 1.0, gRefStep = 1.0;
-int gDensity = -1;  // style index of the shadow-opacity OpacityMap, -1 = ramp
+int gDensity = -1;  // style index of the shadow-opacity OpacityMap, -1 = none
 
 vec3 stpOf(vec3 p) { return p / uDims + 0.5; }
 float scalarAt(vec3 stp) { return tex(uVoxels, stp).r; }
@@ -157,8 +162,8 @@ float shadowTransmittance(int li, vec3 p) {
     if (t >= t1 || trans <= 0.005) break;
     vec3 stp = stpOf(p + l * t);
     vec4 voxel = tex(uVoxels, stp);
-    vec4 c = opacityMap(gDensity, voxel, voxel);
-    trans *= pow(1.0 - clamp(c.a, 0.0, 1.0), h / gRefStep);
+    float a = gDensity < 0 && uKind != 1 ? voxel.a : opacityMap(gDensity, voxel, voxel).a;
+    trans *= pow(1.0 - clamp(a, 0.0, 1.0), h / gRefStep);
   }
   return trans;
 }
@@ -191,6 +196,17 @@ vec4 cartoonMix(vec4 par, vec4 orth, float w) {
   return vec4(rgb(vec3(h, mix(a.y, b.y, w), mix(a.z, b.z, w))), mix(par.a, orth.a, w));
 }
 
+// Table 17.5: the share of its own colour that fog leaves at a world point.
+float fogInterpolant(vec3 world) {
+  float range = uFog.w, dist = length(uWorldToFog * (world - uEye));
+  if (range <= 0.0) return 1.0;
+  if (dist >= range) return 0.0;
+  return uFogExponential != 0 ? exp(-dist / (range - dist)) : (range - dist) / range;
+}
+
+// pow(0, 0) is undefined in GLSL; the styles take it as 1.
+float power(float x, float y) { return y == 0.0 ? 1.0 : pow(x, y); }
+
 float weightOf(int f, float constant, int table, float o1, float o2) {
   if (f == 1) return o1;
   if (f == 2) return o2;
@@ -210,7 +226,7 @@ vec4 applyBasic(int s, vec3 p, vec3 stp, vec4 voxel, vec4 c) {
     vec3 d = 1.0 / vec3(texSize(uVoxels));
     vec3 g = vec3(scalarAt(stp + vec3(d.x, 0, 0)), scalarAt(stp + vec3(0, d.y, 0)),
                   scalarAt(stp + vec3(0, 0, d.z))) - f;
-    c.a *= uSP0[s].x + uSP0[s].y * pow(length(g), uSP0[s].z);
+    c.a *= uSP0[s].x + uSP0[s].y * power(length(g), uSP0[s].z);
     return c;
   }
   if (kind == 5) return c;
@@ -240,7 +256,7 @@ vec4 applyBasic(int s, vec3 p, vec3 stp, vec4 voxel, vec4 c) {
     return vec4(c.rgb * a + uSP0[s].rgb * (1.0 - a), c.a);
   }
   if (kind == 6) {  // Silhouette: P0 boundary, retained, sharpness
-    c.a *= uSP0[s].y + uSP0[s].x * pow(1.0 - abs(nv), uSP0[s].z);
+    c.a *= uSP0[s].y + uSP0[s].x * power(1.0 - abs(nv), uSP0[s].z);
     return c;
   }
   if (kind == 8) {  // ToneMapped: P0 cool, P1 warm
@@ -271,13 +287,14 @@ vec4 applyBasic(int s, vec3 p, vec3 stp, vec4 voxel, vec4 c) {
       vec3 l = toLight(i, p);
       vec3 h = normalize(l + gView);
       float ndl = max(0.0, dot(n, l)), ndh = max(0.0, dot(n, h));
-      float spec = (cs.r + cs.g + cs.b) > 0.0 ? pow(ndh, shin) : 0.0;
+      float spec = (cs.r + cs.g + cs.b) > 0.0 ? power(ndh, shin) : 0.0;
       float shadow = uSP0[s].y > 0.5 ? shadowTransmittance(i, p) : 1.0;
       vec3 col = uLColor[i];
       vec3 amb = uLIntensity[i].y * col * cd * ca;
       vec3 lit = uLIntensity[i].x * col * (cd * ndl + cs * spec);
       sum += (amb + lit * shadow) * fall;
     }
+    sum = mix(uFog.rgb, sum, fogInterpolant(world));
     return vec4(clamp(sum, 0.0, 1.0), c.a * om);
   }
   return c;
@@ -291,7 +308,9 @@ vec4 applyStyle(int s, vec3 p, vec3 stp, vec4 voxel, vec4 c) {
   if (uST[s].y < 0) return c;
   vec4 voxel2 = tex(uST[s].y, stp);
   vec4 b = vec4(voxel2.rgb, voxel2.r);
-  if (uSR[s].w > 0) {
+  if (uSR[s].y == 2) {
+    b = vec4(0.0);  // as though the second data set were not provided
+  } else if (uSR[s].y == 1) {
     b = voxel2;
     for (int k = 0; k < MAX_STYLES; ++k) {
       if (k >= uSR[s].w) break;
@@ -409,6 +428,7 @@ void main() {
         vec4 voxel = vec4(tex(uVoxels, stp).rgb, 1.0);
         vec4 c = voxel;
         int chain = uIsoChain[idx];
+        if (chain >= 0 && uChainCount[chain] < 0) continue;
         if (chain >= 0) {
           gDensity = densityOf(chain);
           c = voxel;
@@ -449,6 +469,7 @@ void main() {
         int id = segmentAt(stp);
         if (id >= 0 && id < MAX_CHAINS && uSegEnabled[id] == 0) continue;
         chain = id < uNumChains ? id : -1;
+        if (chain >= 0 && uChainCount[chain] < 0) continue;
         if (chain >= 0 && uChainCount[chain] > 0 && uSKind[uChainStart[chain]] == 5 &&
             uSR[uChainStart[chain]].x != 0) {
           proj[chain] = projSample(uChainStart[chain], proj[chain], voxel);
