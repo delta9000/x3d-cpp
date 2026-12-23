@@ -552,6 +552,24 @@ void SceneExtractor::Impl::updateLiveGeometry(const RenderDelta &delta) {
   if (!delta.added.empty() || !delta.removed.empty()) {
     lightFrameDirty_ = true;
     ++liveEpoch_;
+    order_.update(delta, ctx_.sceneTopologyRevision(),
+                  [&](RenderItemId id) -> const PathKey & { return items_[id].path; },
+                  [&](const X3DNode *parent, auto &out) { walkedChildren(parent, out); });
+  }
+}
+
+void SceneExtractor::Impl::walkedChildren(const X3DNode *parent,
+                                          std::vector<const X3DNode *> &out) const {
+  if (!parent) {
+    for (const auto &root : scene_.rootNodes) out.push_back(root.get());
+    out.insert(out.end(), renderedTextureNodes_.begin(), renderedTextureNodes_.end());
+  } else if (rendered::isRenderedTexture(parent)) {
+    for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+             *parent, "children", {}))
+      out.push_back(child.get());
+  } else {
+    visitPlacementChildren(*parent, Mat4::identity(), {},
+                           [&](const X3DNode *child, PlacementBranch) { out.push_back(child); });
   }
 }
 

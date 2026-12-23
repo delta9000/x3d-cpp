@@ -663,6 +663,13 @@ class Session(_Handle):
     def delta(self, view: int | None = None) -> RenderChanges:
         return self._changes(self._lib.x3d_session_delta, view)
 
+    def item_order(self) -> tuple[int, ...]:
+        """The live items in scene order, the order to draw them in."""
+        args = (self._lib.x3d_session_item_order,)
+        count = self._count(*args, None, 0)
+        ids = (C.c_uint32 * count)()
+        return tuple(ids[:min(self._count(*args, ids, count), count)])
+
     def item_transform(self, item: int) -> tuple[float, ...]:
         """Column-major world matrix from the latest snapshot or delta."""
         matrix = (C.c_float * 16)()
