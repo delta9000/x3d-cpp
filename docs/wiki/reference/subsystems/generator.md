@@ -2,7 +2,7 @@
 title: Generator pipeline
 summary: Reads the X3D Unified Object Model (UOM) XML and emits C++ bindings via a parse → model → emit pipeline.
 tags: [subsystem, generator, codegen, python]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - generated-bindings.md
@@ -39,12 +39,16 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | File / directory | Role |
 |---|---|
 | `src/x3d_cpp_gen/fieldtypes.py` | `FIELD_TYPE_MAPPING`, `XS_TYPES`: X3D field type → C++ spelling tables the parser records (re-exported by `generator.py`) |
-| `src/x3d_cpp_gen/generator.py` | Top-level orchestrator: type-header / enum-header / reflection-header / factory / interface-registry writers, and the `generate_cpp_bindings` / `generate_test_file` entry points |
+| `src/x3d_cpp_gen/generator.py` | The `write_*` functions for the shared headers, factory and interface registry, and the `generate_cpp_bindings` entry point |
+| `src/x3d_cpp_gen/smoke_test.py` | `generate_test_file()` writes the smoke test; `compile_and_run_test()` compiles the generated sources in batches, one compiler process per CPU, and runs it |
+| `src/x3d_cpp_gen/output.py` | `write_text()` (UTF-8, `\n` line ends) and `publish()`, which copies a finished tree into the output directory and leaves unchanged files alone |
 | `src/x3d_cpp_gen/parser.py` | UOM XML parser: `X3DField`, `X3DNode` dataclasses; `parse_x3d_model`, `parse_enum_definitions`, `build_dependency_graph`, `resolve_inheritance_chain`, `get_own_fields` |
 | `src/x3d_cpp_gen/backends/cpp_header.py` | `CppHeaderBackend`: per-node rendering loop; drives `build_descriptors`, resolves diamond-inheritance qualifiers, invokes clang-format, writes `<Node>.hpp` + `<Node>.cpp` |
 | `src/x3d_cpp_gen/emit/descriptors.py` | `FieldDescriptor` + `build_descriptor(s)`: computes every per-field C++ decision (type, accessor names, default literal, constraint body, range-collect body, move-overload eligibility) |
 | `src/x3d_cpp_gen/emit/naming.py` | `pascal()`, `sanitize_field_name()`: single naming canonicalizer shared by parser and emitter |
 | `src/x3d_cpp_gen/emit/defaults.py` | `default_expr_for()`, `enum_default_expr()`, `tokenize_mfstring()`, `cpp_string_literal()`: default C++ initializer expression computation |
+| `src/x3d_cpp_gen/emit/core_types.py` | `gen_types_header()` emits `X3Dtypes.hpp`: the value structs, `X3DVersion`, `SharedField` and the field type aliases |
+| `src/x3d_cpp_gen/emit/enums.py` | `gen_enums_header/source()`: emits `X3Denums.hpp` and `X3Denums.cpp` |
 | `src/x3d_cpp_gen/emit/reflection.py` | `gen_reflection_header()` emits `X3DReflection.hpp` with the field tags, `FieldInfo`, `RangeDiagnostic` and `NodeVisitor` definitions |
 | `src/x3d_cpp_gen/emit/core_names.py` | `core_names()`, `used_core_names()`: each node header gets a `using x3d::core::Name;` for exactly the core names its code uses, instead of `using namespace x3d::core;` |
 | `src/x3d_cpp_gen/emit/versions.py` | `VersionFloors`: the earliest X3D version (3.0 to 4.1) defining each node and each (node, field), read from the committed conformance manifests; feeds `introducedIn()` and `FieldInfo::since` (ADR-0077). A name no manifest defines gets the version being generated |
@@ -56,7 +60,7 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | `src/x3d_cpp_gen/templates/` | Jinja2 templates — `class_template.hpp.jinja`, `class_template.cpp.jinja`, `test_template.cpp.jinja` — see [Templates](templates.md) |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.1.xml` | Packaged default UOM spec (ADR-0077); resolved via `importlib.resources`, never relative to CWD |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml` | The 4.0 UOM. Used by 4.0 conformance tests |
-| `src/x3d_cpp_gen/cli.py` | `x3d-cpp-gen` CLI entry point: wires parser → generator → `write_*` calls; `--out`, `--spec`, `--no-test` flags |
+| `src/x3d_cpp_gen/cli.py` | `x3d-cpp-gen` CLI entry point: checks the arguments, parses the UOM, applies the errata, generates into a temporary directory, publishes it to `--out` and runs the smoke test. Options are in `README.generator.md` |
 
 ## Interfaces and seams
 
@@ -79,9 +83,9 @@ generate_cpp_bindings(nodes, graph, output_dir,
                       clang_format="clang-format", enum_defs=enum_defs)
 
 # Emit shared headers
-write_types_header(output_dir)       # X3Dtypes.hpp
-write_enums_header(output_dir, enum_defs)  # X3Denums.hpp
-write_reflection_header(output_dir)  # X3DReflection.hpp
+write_types_header(core_dir)       # X3Dtypes.hpp
+write_enums_header(core_dir, enum_defs)  # X3Denums.hpp
+write_reflection_header(core_dir)  # X3DReflection.hpp
 write_node_factory(output_dir, nodes)          # X3DNodeFactory.hpp +.cpp
 write_interface_registry(output_dir, nodes, graph)  # X3DInterfaceRegistry.hpp +.cpp
 
@@ -123,8 +127,20 @@ use typed accessors.
 
 `X3DNodeFactory.cpp` registers each concrete type by name. Its creator is
 defined in that node's own `.cpp`, so neither factory file includes concrete
-node headers. `write_node_factory` preserves each file's timestamp when its
-contents are unchanged.
+node headers.
+
+### Output directory
+
+`x3d-cpp-gen` generates and formats the whole tree in a temporary directory,
+then copies only the files that differ into `--out`. A failed run leaves the
+existing output alone, and an unchanged file keeps its timestamp, so a build
+does not recompile it. C++ files in `x3d/core/` and `x3d/nodes/` that the run did
+not generate are listed in a warning and never deleted.
+
+The smoke test runs after that copy. `test.cpp` stays in `x3d/nodes/`; the
+objects and the program are built in a temporary directory. Each compiler process
+takes a batch of sources that share one parse of the headers, so a source that
+only lacks an `#include` can still pass.
 
 ### Seam points
 
@@ -132,14 +148,14 @@ contents are unchanged.
 
 - Jinja2 templates — `CppHeaderBackend` loads templates from `src/x3d_cpp_gen/templates/` (resolved via `TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"`). Test and CLI callers can override `templates_dir` to substitute custom templates.
 
-- clang-format — `CppHeaderBackend._format()` runs `clang-format -i` in place after each file. Degrades gracefully: if the binary is absent the file is left unformatted (golden byte-equality requires clang-format). Callers pass `clang_format=""` to disable (e.g. in unit tests).
+- clang-format — `CppHeaderBackend._format()` runs `clang-format -i` over the node files in a few concurrent batches. Degrades gracefully: if the binary is absent the file is left unformatted (golden byte-equality requires clang-format). Callers pass `clang_format=""` to disable (e.g. in unit tests).
 
 - Fixed namespace — generated node classes use `x3d::nodes`; value and
   reflection types use `x3d::core`. The Python API and CLI use the same layout.
 
-- Respelled enum tokens — for each X3D version older than the spec being generated whose UOM is vendored in `data/` (today 4.0), `attach_legacy_tokens` (`model/enums.py`) matches each bounded enum's values ignoring hyphens, underscores and case and records the older spelling on the `EnumMember`. The generated `from_string` overloads accept both spellings. `X3Denums.hpp` defines `kEnumRespellings`, `enumTokensForVersion` and `canonicalEnumTokens`. The run prints one `UOM respelling` line per token.
+- Respelled enum tokens — for each X3D version older than the spec being generated whose UOM is vendored in `data/` (today 4.0), `attach_legacy_tokens` (`model/enums.py`) matches each bounded enum's values ignoring hyphens, underscores and case and records the older spelling on the `EnumMember`. The generated `from_string` overloads accept both spellings. `X3Denums.hpp` defines `kEnumRespellings`, `enumTokensForVersion` and `canonicalEnumTokens`. `x3d-cpp-gen --verbose` lists each one.
 
-- `FIELD_TYPE_MAPPING` / `XS_TYPES` — the type allowlists in `generator.py` act as a seam: adding a new UOM field type requires an entry here (and in `model/types.py`) before the parser will accept it. Unknown types are logged and skipped rather than crashing.
+- `FIELD_TYPE_MAPPING` / `XS_TYPES` — the type allowlists in `fieldtypes.py` act as a seam: adding a new UOM field type requires an entry here (and in `model/types.py`) before the parser will accept it. `parse_x3d_model` returns the fields of unknown types it left out; the CLI fails on them unless given `--allow-unsupported-fields`.
 
 - `get_own_fields(node)` — the parser seam between the UOM's flattened field list (every inherited field present on each node) and the emitter's per-class output. Only own fields (those without `field/@inheritedFrom`) get members and accessors on the class; inherited ones are provided via C++ inheritance.
 

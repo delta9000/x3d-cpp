@@ -788,7 +788,7 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
     by_id = {f.get("id"): f for f in model["findings"]}
     node_findings = [by_id[i] for i in n["findings"] if i in by_id]
     L = _frontmatter(name, f"Fields, status, findings and scene coverage of the X3D {name} node.",
-                     ["reference", "nodes", comp["name"].lower()])
+                     ["reference", "nodes", comp["name"].lower(), name.lower()])
     L += [f"# {name}", "", _generated_note("the UOM, errata, findings, scenes and spec models"), ""]
     models = sorted({m for names in n["field_models"].values() for m in names})
     if uom.class_description:

@@ -56,11 +56,38 @@ class SpecVersion:
         version = detect_version_from_file(path)
         if version is None:
             raise ValueError(
-                f"Could not auto-detect X3D spec version from {path}: no "
+                f"Could not auto-detect the X3D version of {path}: no "
                 f"'version' attribute on the <X3dUnifiedObjectModel> root and no "
                 f"recognizable version comment. Pass --spec-version explicitly."
             )
-        return cls(version=version, spec_path=path)
+        try:
+            return cls(version=check_version(version), spec_path=path)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}. Pass --spec-version explicitly.") from None
+
+
+def check_version(version: str) -> str:
+    """Return ``version`` if it is MAJOR.MINOR, else raise ValueError.
+
+    Node versions, errata and older token spellings are looked up by this exact
+    form, so "4" or "4.1.0" would silently miss them.
+    """
+    if not re.fullmatch(r"[0-9]+\.[0-9]+", version):
+        raise ValueError(f"X3D version {version!r} is not MAJOR.MINOR, such as 4.1")
+    return version
+
+
+def parse_uom(spec_path):
+    """Parse a UOM XML file and return its root element.
+
+    Raises OSError for an unreadable file, etree.ParseError for malformed XML,
+    and ValueError for XML that is not a UOM.
+    """
+    root = etree.parse(str(spec_path)).getroot()
+    if root.tag != "X3dUnifiedObjectModel":
+        raise ValueError(f"{spec_path} is not an X3D UOM: its root element is "
+                         f"<{root.tag}>, not <X3dUnifiedObjectModel>")
+    return root
 
 
 def detect_version_from_root(root) -> Optional[str]:
@@ -82,9 +109,5 @@ def detect_version_from_root(root) -> Optional[str]:
 
 
 def detect_version_from_file(spec_path) -> Optional[str]:
-    """Parse a UOM XML file and auto-detect its version string, or ``None``."""
-    try:
-        tree = etree.parse(str(spec_path))
-    except (etree.ParseError, IOError):
-        return None
-    return detect_version_from_root(tree.getroot())
+    """The version string of a UOM XML file, or ``None``. Raises as parse_uom."""
+    return detect_version_from_root(parse_uom(spec_path))

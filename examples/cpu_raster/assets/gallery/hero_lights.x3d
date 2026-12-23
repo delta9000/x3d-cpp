@@ -1,4 +1,5 @@
 <X3D profile="Immersive" version="4.0"><Scene>
+<NavigationInfo headlight="false"/>
 <Background skyColor="0.02 0.02 0.05 0.10 0.10 0.18" skyAngle="1.5708" groundColor="0.02 0.02 0.03"/>
 <Viewpoint position="0 0 6"/>
 <DirectionalLight direction="1 -0.1 -0.4" color="1 0.1 0.1" intensity="1"/>

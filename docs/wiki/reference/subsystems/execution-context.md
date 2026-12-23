@@ -1,6 +1,6 @@
 ---
 title: Execution context
-summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
+summary: The object that runs a scene. Input, field writes, events, the tick, and what to read afterwards.
 tags: [subsystem, execution-context, tick, runtime, events]
 updated: 2026-12-23
 related:
@@ -14,25 +14,50 @@ related:
 
 # Execution context
 
-## Purpose
+`X3DExecutionContext` runs a scene. It holds the ROUTEs, the event cascade,
+the behavior Systems, the binding stacks, and the transforms and bounds. A
+host sets inputs on it, calls `tick(now)`, and reads the results.
+`RuntimeSession` builds one; reach it with `session->context()`.
 
-The Execution Context is the object a browser or SDK consumer drives each frame. It aggregates the route graph, the event cascade, the System registry, and all scene-level subsystems (transform hierarchy, bounds, binding stacks, pick, pointer, keyboard, head pose) into a single tick-addressable unit.
+Watch a field, write one, and send an event:
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:fields"
+```
+
+## What one tick does
+
+`tick(now)` runs these steps in order:
+
+1. Check that `now` is finite and that a [retained batch](#retained-batch-ingress)
+   is valid. A failure throws `std::invalid_argument`, and `tickGeneration()`
+   does not advance.
+2. Take the changes written since the last tick, and open one timestamp.
+3. Call `System::beginTick`, then store and announce the retained batch.
+4. Let Scripts run `prepareEvents` (§29.2.5), and bring running clocks up to
+   `now`. Then deliver the events posted between ticks (§8.2.3).
+5. Call every `System::update` and drain the cascade. Repeat until a pass
+   produces nothing new (§4.4.8.3 step 4).
+6. Call every `System::endTick`, where followers compute their output. If that
+   sends events, drain them and repeat step 5.
+7. Run the post-cascade hooks: particles, physics, then Script
+   `eventsProcessed` (§29.2.4). Events they post are delivered in the same tick.
+8. Propagate transforms, then bounds.
+
+- Every step shares one timestamp, so each output field and each ROUTE sends at
+  most once per tick (see [Event cascade](event-cascade.md)). A TimeSensor sends
+  `time`, `fraction_changed` and `elapsedTime` once, and a sensor that a ROUTE
+  starts during the cascade still activates in the same tick.
+- Calling `tick()` from inside a tick does nothing. Use `process()` to deliver
+  events there.
+- A button press and release between two ticks take one tick each, oldest first.
 
 ## Behavior
 
-- Calling `tick(now)` is the sole entry point into the live event loop: it
-  advances the clock, lets every registered System emit time-driven events,
-  runs the event cascade to quiescence, fires post-cascade hooks (Script
-  `eventsProcessed`), and then propagates dirty state through the transform
-  and bounds subsystems.
-- The Execution Context is the boundary between parse-time (a `Scene`) and
-  runtime (live animated state).
-- Runtime entry normalizes explicitly authored fields with known dimensions
-  once, before scene systems consume them.
-- `buildSceneGraph`, `buildFrom`, and `refreshSceneTopology` share per-scene
-  normalized-field marks, so repeated setup and topology refreshes do not
-  multiply conversion factors.
-- Built-in defaults stay canonical.
+- Runtime entry converts explicitly authored fields with known dimensions from
+  the document's UNITs once, before scene systems read them. `buildSceneGraph`,
+  `buildFrom` and `refreshSceneTopology` share the marks, so repeated setup does
+  not convert twice. Built-in defaults stay canonical.
 - After entry, `writeField`, event payloads and routed updates use initial
   units directly.
 - The implementation and field map live in `runtime/UnitConversion.hpp`. The
@@ -67,8 +92,8 @@ the extractor's [replacement contract](extract-deltas.md#scoped-render-state-rep
 - It then announces the installed occurrences and drains queued inputs and
   ROUTEs before the first system evaluation.
 - This lets a TimeSensor read a newly submitted cycle interval before emitting
-  its first fraction.
-- Ordinary `tick(now)` retains its existing systems-first ordering.
+  its first fraction. An event posted between ticks arrives after running
+  clocks have advanced to `now`.
 - Each retained entry contains a canonical `FieldAddress` (no `set_` or
   `_changed` alias) and an owning boxed value.
 - The whole batch is checked before anything is stored or the tick advances
@@ -154,76 +179,33 @@ Who owns an activated context, how callbacks retire, author-field ownership
 and the process-wide diagnostics are in
 [Activation ownership](activation-ownership.md).
 
-## Key files
-
-| File | Role |
-|---|---|
-| `runtime/events/X3DExecutionContext.hpp` | Primary type: owns route graph, cascade, System list, post-cascade hooks, and all scene-level subsystem instances; exposes `tick()`, `buildSceneGraph`, `buildFrom`, `postEvent`, `writeField`, and pull surfaces |
-| `runtime/events/X3DSceneBridge.hpp` | Free functions that bridge a parsed `Scene`'s DEF-named ROUTEs onto a context (`buildRoutes`), and convenience attach helpers for view-dependent, interpolator, event-utility, and key-device Systems. Declarations only: the definitions are compiled once in `X3DSceneBridge.cpp` (part of `x3d_cpp_runtime`), so including the bridge does not pull in every system header. Include a system's own header to use the object an `attach*` helper returns. |
-| `runtime/scene/CallbackLifetime.hpp` | Shared callback revocation state and serial in-flight teardown checks |
-| `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)`, `update(now, ctx)`, `beginTick(now, ctx)` and `endTick(now, ctx)` |
-
 ## Interfaces and seams
 
-### Exposed interface (`x3d::runtime::X3DExecutionContext`)
+### Setup
 
-Lifecycle — parse to runtime:
+`RuntimeSession::create` does all of this. A host that builds a context itself
+follows [Drive the context and extractor directly](../../how-to/use-the-low-level-api.md).
 
-```cpp
-// Normalize authored known dimensional fields once, then build the
-// scene-graph indices (transforms, bounds, bindings, pick).
-// Must be called after parsing, before tick().
-void buildSceneGraph(Scene &scene);
+| Call | Effect |
+|---|---|
+| `buildSceneGraph(scene)` | Converts units and builds the transform, bounds, binding and pick indexes. Call it after parsing and before the first tick |
+| `buildFrom(scene)` | Resolves and registers the scene's DEF-named ROUTEs. The `BridgeResult` lists the rejected ones; see [ROUTEs](routes.md) |
+| `buildForSession(scene, worldUrl, budget)` | Both in one walk, with budget checks |
+| `addSystem(system)` | Adds a behavior. Systems update in the order they were added |
+| `findSystem<T>()` | The first System of type `T`, or null |
+| `addScriptSystem(system)` | Adds a ScriptSystem ahead of the others and wires its `eventsProcessed` phase |
+| `addPostCascadeHook(hook, phase)` | Runs `hook` once per tick after the cascade settles, in the `Particles`, `Physics` or `Completion` phase |
+| `addRoute(from, to)`, `removeRoute(from, to)`, `clearRoutes()` | Edit the live ROUTE table without checks. `RuntimeSession::addRoute` checks direction and type |
 
-// Normalize any not-yet-normalized fields, then resolve and register the
-// parsed Scene's DEF-named ROUTEs. Already normalized fields are skipped.
-// Thin wrapper over buildRoutes() from X3DSceneBridge.hpp.
-BridgeResult buildFrom(Scene &scene);
-// Both in one walk, with budget checks; RuntimeSession::create builds this way:
-SessionBuild buildForSession(Scene &scene, std::string_view worldUrl, const Budget &budget);
-```
+### Running
 
-Per-frame driver:
+| Call | Effect |
+|---|---|
+| `tick(now)` | [One tick](#what-one-tick-does). The overloads add phase timings and [retained ingress](#retained-batch-ingress). With a session, call `session->tick` instead: it also reports late Inline loads and texture sizes |
+| `process()` | Delivers pending events without advancing the clock |
+| `now()`, `tickGeneration()` | The last tick's time, and a counter that moves even when `now` repeats |
 
-```cpp
-// Advance to time `now` (seconds). Calls every System::beginTick (before any
-// retained ingress), then every System::update, drains the
-// cascade to quiescence (ISO 19775-1 §4.4.8.3 step 4 repeated-pass loop),
-// calls every System::endTick once and drains again until quiet,
-// fires post-cascade hooks, then propagates dirty transforms (local TRS changes
-// AND DirtyChildren structural re-index) and bounds.
-void tick(double now);
-
-// Drain pending events without advancing the clock.
-void process();
-
-double now() const;
-```
-
-Route management:
-
-```cpp
-void addRoute(const FieldAddress &from, const FieldAddress &to);
-void removeRoute(const FieldAddress &from, const FieldAddress &to);   // SAI §4.3.7
-void clearRoutes();
-```
-
-System registration:
-
-```cpp
-void addSystem(std::shared_ptr<System> system);
-
-// Convenience: inserts ScriptSystem first (prepareEvents before sensors)
-// and wires its post-cascade eventsProcessed phase.
-template <class ScriptSystemT>
-void addScriptSystem(std::shared_ptr<ScriptSystemT> sys);
-
-// Registers a hook run after the cascade drains each tick (ISO §29.2.4).
-void addPostCascadeHook(std::function<void(X3DExecutionContext &)> hook);
-
-```
-
-#### Event injection and direct writes
+### Event injection and direct writes
 
 ```cpp
 FieldWriteResult
@@ -262,7 +244,7 @@ and a value that does not hold the field's C++ type (an `SFFloat` for an
 cascade applies input filters and notifies field-write listeners when it
 delivers an accepted event.
 
-#### PROTO interface fields
+### PROTO interface fields
 
 The primary node of an expanded PROTO instance stands for the instance. When
 the host names a field that the primary node does not have itself, the context
@@ -283,65 +265,50 @@ An interface field with no IS connection keeps its own storage on the primary
 node and is reached as an author field. A field the primary node has itself
 always wins over an interface field of the same name.
 
-Input seams (consumer-to-runtime, between ticks):
+### Input
 
-```cpp
-// Pointer / pointing-device sensor input:
-void setPointer(const Ray &worldRay);
-void setPointerButton(bool down);
-void setPointerPresent(bool present);
-const PointerState &pointerState() const;
+Set these between ticks. Systems read them during the next one.
 
-// Keyboard input:
-KeyState &keys();             // setKey, pushCharacter, pushActionKey, pushModifierKey,
-const KeyState &keys() const; // pushTerminator, pushDeletion
+| Call | Input |
+|---|---|
+| `setPointer(ray)` | World-space ray under the cursor; `sdk::cameraRay` builds one from a pixel |
+| `setPointerLayerRays(rays)` | One ray per layer, bottom first, for a scene with a LayerSet |
+| `setPointerButton(down)` | Primary button. Each change is queued with the pointer of that moment |
+| `setPointerPresent(present)` | Whether the cursor is inside the view. FALSE until the host says otherwise |
+| `setPointerScreen(x, y)` | Cursor position from 0 to 1, rightward and upward. Navigation drags read it |
+| `setPointerModifiers(bits)` | `sdk::kModifierShift`, `kModifierCtrl` and `kModifierAlt`, for EXPLORE navigation |
+| `keys()` | A `KeyState`. `setKey` holds a key down for navigation. `pushCharacter`, `pushActionKey`, `pushModifierKey`, `pushTerminator` and `pushDeletion` send the keystrokes that KeySensor and StringSensor read |
+| `setSurface(surface)` | Drawing surface in pixels, and pixels per point; 800 x 600 until set |
+| `setHeadPose(position, orientation)` | Head tracking relative to the bound viewpoint. A non-finite component throws `std::invalid_argument` |
+| `setViewerWorldPose(matrix)`, `clearViewerWorldPose()` | An absolute rigid camera-to-world pose that overrides the viewpoint. Returns false, changing nothing, for a matrix that is not rigid ([ADR-0065](../../explanation/decisions/0065-absolute-viewer-world-pose.md)) |
+| `setViews(views)` | The host's [display views](system-viewdependent.md#multiple-views) |
+| `setViewpointOffset(viewpoint, offset)` | The user's navigation offset from a viewpoint (§23.3.1). `navigationViewpoint()` gives the viewpoint to move |
 
-// Absolute camera override (rigid camera-to-world; see ADR-0065):
-bool setViewerWorldPose(const Mat4 &cameraToWorld); // false: rejected, pose unchanged
-void clearViewerWorldPose();
+### Results
 
-// Relative head tracking (every component finite, else invalid_argument):
-void setHeadPose(const SFVec3f &pos, const SFRotation &ori);
-const HeadPose &headPose() const;
+Read these after a tick.
 
-// Per-viewpoint user navigation offset (§23.3.1):
-const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
-void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
+| Call | Result |
+|---|---|
+| `worldTransform(node)` | The world matrix. A node that is not a Transform has its nearest Transform ancestor's. A shared (USE) node has the one of its first placement |
+| `worldTransformAny(node)` | The same, computed from the current fields instead of the last tick's |
+| `worldRotationAny(node)` | The rotations alone along that path, as a background takes them (§24.2.1) |
+| `worldTransformUnder(parent, node)` | The world matrix of a shared Transform below one parent |
+| `localBounds(node)`, `worldBounds(node)` | Bounding boxes in the node's own frame and in world space |
+| `boundViewpoint()`, `boundNavigationInfo()`, `boundBackground()`, `boundFog()` | The bound nodes of the navigation layer, or null. Pass a layer node for another layer |
+| `viewMatrix()`, `cameraPose()` | World-to-camera, and its inverse, with navigation and tracking applied |
+| `cameraWorldPosition()`, `cameraWorldUp()` | The eye. A head turn leaves the position bit-identical |
+| `boundViewpointWorldPose()` | The authored viewpoint alone; identity when none is bound |
+| `viewpoints(layer)`, `sceneViewpoints()` | [Every viewpoint](extract.md#camera-data) with its description and camera |
+| `pick(ray)` | The closest hit. A cached index makes a pick cost the shapes near the ray, not the whole scene ([lazy pick index](system-pointing.md#lazy-pick-index)). `RuntimeSession::pickAll` returns every hit |
+| `dirtyTracker()` | The nodes the last tick changed, with flags |
+| `hasPendingFieldChanges()` | Whether writes wait for the next tick |
+| `droppedDirtyGeneration()` | The latest earlier tick that ended with changes, or 0 |
+| `transformRevision()` | Moves whenever a world matrix or the hierarchy changes |
 
-// The bound viewpoint, or the layer's default one outside the scene:
-X3DNode *navigationViewpoint();
-```
-
-Pull surfaces (read after tick):
-
-```cpp
-const DirtyTracker &dirtyTracker() const;
-bool hasPendingFieldChanges() const;      // field dirtiness awaiting a tick
-std::uint64_t droppedDirtyGeneration() const; // latest generation before the current one whose tick ended with changes (0 if none)
-Mat4  worldTransform(const X3DNode *n) const;       // first-path world (cached); non-Transform nodes inherit their nearest Transform ancestor
-Mat4  worldTransformAny(const X3DNode *n) const;    // any node (Transform = own world; non-Transform = nearest ancestor Transform's world; computed live)
-Mat4  worldRotationAny(const X3DNode *n) const;     // the rotations alone along that path
-Mat4  worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n through one parent edge; DEF/USE node => a world per parent
-std::uint64_t transformRevision() const;            // monotonic TransformSystem::revision() — bump per world/index change
-Aabb  localBounds(const X3DNode *n) const;
-Aabb  worldBounds(const X3DNode *n) const;          // composes localBounds with the ancestor Transform's world (via worldTransformAny)
-X3DNode *boundViewpoint() const;
-X3DNode *boundNavigationInfo() const;
-X3DNode *boundBackground() const;
-X3DNode *boundFog() const;
-void removeBoundNode(X3DNode *node);
-Mat4 boundViewpointWorldPose() const;      // authored world pose; identity if none bound
-Mat4 viewMatrix() const;                   // effective world-to-camera; origin base if unbound
-Mat4 cameraPose() const;                   // camera-to-world, built directly (viewMatrix() = cameraPose()⁻¹)
-SFVec3f cameraWorldPosition() const;       // cameraPose() origin: a head turn leaves it bit-identical
-SFVec3f cameraWorldUp() const;
-PickResult pick(const Ray &worldRay) const;  // index-backed (see below)
-Mat4 worldOf(const X3DNode *node) const;   // parent-group frame of a sensor node
-```
-
-`pick()` threads the live viewer pose and the context's `TransformSystem` into an index-backed `pickClosest`: the placement index is rebuilt only when the hierarchy changes, refit when a transform or the `BoundsSystem` revision changes, so a pick costs a broad phase over geometry-bearing placements instead of a whole-graph walk. A placement under a Billboard is resolved for the current viewer when the ray comes near it. See [Lazy pick index](system-pointing.md#lazy-pick-index).
-
-The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boundViewpointWorldPose()`, and so `cameraWorldPosition()`/`cameraWorldUp()`) is memoized. It is recomputed when the bound viewpoint changes, the scene topology revision moves, or a transform-bearing ancestor on its path is written.
+The bound viewpoint's ancestor frame is cached. It is computed again when
+another viewpoint is bound, the scene's structure changes, or a transform on
+its path is written.
 
 ### Unbound viewer
 
@@ -387,23 +354,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
     - The context records the sites and exact topology revision interval for [scoped Inline deltas](extract-deltas.md#scoped-structural-deltas). A mount batch advances the revision once. Consecutive unloads in one tick each advance it once and contribute the detached node identities.
     - Unconnected PROTO interface fields use Scene-owned entries.
 
-- Consumer input seams — the context owns `PointerState`, `KeyState`, and `HeadPose` structs that the consumer writes between ticks via `setPointer*`, `keys()` and `setHeadPose`. Systems read these via `ctx.pointerState()`, `ctx.keys()`, and `ctx.headPose()` inside `update`.
-
-### Tick loop invariants
-
-`tick(now)` requires a finite `now`: NaN or an infinity throws
-`std::invalid_argument` before anything changes, and `tickGeneration()` does
-not advance. The `tick(now)` implementation enforces these requirements:
-
-1. Quiescence loop (ISO 19775-1 §4.4.8.3 step 4): Systems are updated and the cascade is drained in a `do { update all systems } while (cascade.process(false) != 0)` loop. A single timestamp and its route/output admission guards span the entire pass set.
-
-2. Systems run again in that loop, so a TimeSensor (and every other
-   `X3DTimeDependentSystem` node) sends its continuous outputs (`time`,
-   `fraction_changed`, `elapsedTime`) once per tick: observers and ROUTEs see
-   one value per tick, while a sensor a ROUTE starts during the cascade still
-   activates in the same tick.
-
-3. Reentrancy guard: a `ticking_` flag is an implementation safety decision that causes a recursive `tick()` call (e.g. a System calling `tick()` from `update`) to silently no-op, protecting timestamp and dirty state from clobbering. This guard is not an ISO 19775-1 requirement; it is a defensive implementation choice.
+- Host input — Systems read `ctx.pointerState()`, `ctx.keys()` and `ctx.headPose()` inside `update`.
 
 ### Field-write listeners
 
@@ -424,7 +375,8 @@ Systems use the first three for nodes that react to a write themselves: IntegerT
 ### Node identity and paths
 
 These serve a host that controls the scene from outside, such as the X3DRC
-server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)).
+server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)),
+or keeps a node across ticks.
 `RuntimeSession` forwards `idOf`, `nodeById`, `pathOf` and `findByPath`.
 
 | Call | Contract |
@@ -436,6 +388,16 @@ server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)).
 | `pathOf(scene, node)` (`runtime/NodePath.hpp`) | A `NodePath` naming the node: the smallest DEF or IMPORT AS name in the root scene, else in a loaded Inline scene (`contexts` holds the Inline DEF names, outermost first), else its first position from the roots (`root`, then `steps` of field name and index). Empty when the node is not reachable |
 | `findByPath(scene, path)` | The node a `NodePath` names, or null |
 | `formatNodePath(path)`, `parseNodePath(text, error)` | The text form `[context '::']* (name \| /roots/n(/field/n)*)`, names writing `:` `$` `/` `%` `#` `[` `]` as `%XX` (`escapeNodePathName`). X3DRC addresses and `x3d_session_node_path` use it |
+
+## Key files
+
+| File | Role |
+|---|---|
+| `runtime/events/X3DExecutionContext.hpp` | Primary type: owns route graph, cascade, System list, post-cascade hooks, and all scene-level subsystem instances; exposes `tick()`, `buildSceneGraph`, `buildFrom`, `postEvent`, `writeField`, and pull surfaces |
+| `runtime/events/X3DSceneBridge.hpp` | Free functions that bridge a parsed `Scene`'s DEF-named ROUTEs onto a context (`buildRoutes`), and convenience attach helpers for view-dependent, interpolator, event-utility, and key-device Systems. Declarations only: the definitions are compiled once in `X3DSceneBridge.cpp` (part of `x3d_cpp_runtime`), so including the bridge does not pull in every system header. Include a system's own header to use the object an `attach*` helper returns. |
+| `runtime/scene/CallbackLifetime.hpp` | Shared callback revocation state and serial in-flight teardown checks |
+| `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)`, `update(now, ctx)`, `beginTick(now, ctx)` and `endTick(now, ctx)` |
+
 ## Related
 
 - [Architecture](../../explanation/architecture.md)
