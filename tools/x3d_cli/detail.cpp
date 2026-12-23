@@ -1,6 +1,8 @@
 // Shared option normalization, scene loading, and CLI output.
 #include "detail.hpp"
 
+#include "../cli_report.hpp"
+
 #include "x3d/import.hpp"
 #ifdef X3D_IMPORT_HAVE_ASSIMP
 #include "AssimpSource.hpp"
@@ -10,6 +12,8 @@
 #endif
 
 #include <cctype>
+#include <cerrno>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -71,6 +75,15 @@ sdk::X3DDocument parseInput(const std::string &path) {
                                  sdk::meshInlineResolver(importBackends()));
 }
 
+sdk::X3DDocument loadInput(const std::string &path) {
+    requireFile(path);
+    try {
+        return parseInput(path);
+    } catch (const std::exception &e) {
+        throw std::runtime_error("failed to parse '" + path + "': " + printable(e.what()));
+    }
+}
+
 // Write bytes to a file, or to stdout if path is empty.
 void writeOutput(const std::string &out, const std::string &content) {
     if (out.empty()) {
@@ -79,31 +92,12 @@ void writeOutput(const std::string &out, const std::string &content) {
     } else {
         std::ofstream ofs(out, std::ios::binary | std::ios::trunc);
         if (!ofs)
-            throw std::runtime_error("cannot open output file: " + out);
+            throw std::runtime_error("cannot write '" + out + "': " + std::strerror(errno));
         ofs << content;
         ofs.close();
         if (!ofs)
-            throw std::runtime_error("cannot write output file: " + out);
+            throw std::runtime_error("cannot write '" + out + "': " + std::strerror(errno));
     }
-}
-
-// Scene text for a terminal: control bytes (C0, DEL) become \xNN so a hostile
-// DEF name or url cannot drive the terminal with escape sequences.
-std::string printable(std::string_view s) {
-    static const char *const kHex = "0123456789abcdef";
-    std::string out;
-    out.reserve(s.size());
-    for (const char c : s) {
-        const auto u = static_cast<unsigned char>(c);
-        if (u < 0x20 || u == 0x7f) {
-            out += "\\x";
-            out += kHex[u >> 4];
-            out += kHex[u & 0xF];
-        } else {
-            out += c;
-        }
-    }
-    return out;
 }
 
 // Flush stdout; false (with a message) when the write failed, so a command
@@ -112,16 +106,6 @@ bool flushStdout() {
     if (std::cout.flush()) return true;
     std::cerr << "error: cannot write to stdout\n";
     return false;
-}
-
-// Emit each range/proto warning to stderr (non-fatal).
-void surfaceWarnings(const sdk::X3DDocument &doc) {
-    for (const auto &w : doc.readerWarnings)
-        std::cerr << "warning: reader: " << w.detail << "\n";
-    for (const auto &w : doc.rangeWarnings)
-        std::cerr << "warning: out-of-range: " << w.message() << "\n";
-    for (const auto &w : doc.protoWarnings)
-        std::cerr << "warning: proto/inline: " << w.detail << "\n";
 }
 
 // Very small JSON builder — no dependency on a JSON library.

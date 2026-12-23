@@ -123,7 +123,7 @@ ec=$("$CLI" convert "$FIXTURE_XML" "$out_wrl" 2>"$TD/wrl.err"; echo $?)
 check "convert accepts positional VRML97 output" "$ec" "0"
 check "positional .wrl uses the VRML97 header" "$(head -n 1 "$out_wrl")" "#VRML V2.0 utf8"
 check "VRML97 reports metadata omission on stderr" "$(cat "$TD/wrl.err")" \
-    "warning: VRML97: omitted X3D metadata"
+    "warning: vrml97: omitted X3D metadata"
 printf 'keep' > "$TD/keep.wrl"
 ec=$("$CLI" convert "$FIXTURE_XML" "$TD/first.wrl" -o "$TD/keep.wrl" 2>/dev/null; echo $?)
 check "convert rejects positional output followed by -o" "$ec" "1"
@@ -187,7 +187,8 @@ for invalid in 0 18 x 4.5 4x; do
     err=$("$CLI" convert "$FIXTURE_XML" -f xml --precision "$invalid" 2>&1)
     check "convert --precision $invalid exits 1" "$?" "1"
     check "convert --precision $invalid prints one error" "$err" \
-        "error: --precision requires an integer from 1 to 17"
+        "error: --precision requires an integer from 1 to 17, not '$invalid'
+Run 'x3d convert --help' for usage."
 done
 
 # x3d validate subcommand
@@ -1568,6 +1569,101 @@ if ! "$CLI" import --list-backends | grep -q '^assimp:'; then
 fi
 
 echo ""
+# Shared argument rules: every command reports a usage error as two lines, one
+# with the problem and one with where the usage is, and exits 1.
+usage_error() {
+    local want="$1" cmd="$2"
+    shift 2
+    local err ec
+    err=$("$CLI" "$cmd" "$@" 2>&1 >/dev/null </dev/null); ec=$?
+    check "$cmd $* exits 1" "$ec" "1"
+    check "$cmd $* explains itself" "$err" "error: $want
+Run 'x3d $cmd --help' for usage."
+}
+usage_error "unknown option: --bogus" convert "$FIXTURE_XML" --bogus
+usage_error "-o requires a value" canonicalize "$FIXTURE_XML" -o
+usage_error "-o requires a value" canonicalize "$FIXTURE_XML" -o ""
+usage_error "-o requires a value" canonicalize "$FIXTURE_XML" -o --json
+usage_error "--json takes no value" validate --json=yes "$FIXTURE_XML"
+usage_error "unexpected argument: b.x3d" validate "$FIXTURE_XML" b.x3d
+usage_error "missing input file" validate --json
+usage_error "unknown format 'obj'; use stl or glb" extract "$FIXTURE_XML" -f obj
+usage_error "--fps requires a finite number, not '30x'" sim "$FIXTURE_XML" --fps 30x
+usage_error "--ticks requires an integer from 0 to 1000000, not '5.5'" sim "$FIXTURE_XML" --ticks 5.5
+usage_error "--samples requires an integer of at least 1, not '3x'" import m.glb -o m.x3d --samples 3x
+usage_error "missing scenario file" run "$FIXTURE_XML"
+usage_error "unknown option: --bogus" run --bogus
+
+check "--name=value sets the value" \
+    "$("$CLI" convert "$FIXTURE_XML" -f xml --precision=3)" \
+    "$("$CLI" convert "$FIXTURE_XML" -f xml --precision 3)"
+check "-o - is stdout" "$("$CLI" canonicalize "$FIXTURE_XML" -o - | cksum)" \
+    "$("$CLI" canonicalize "$FIXTURE_XML" | cksum)"
+cp "$FIXTURE_XML" "$TD/-dash.x3d"
+ec=$(cd "$TD" && "$CLI" validate -- -dash.x3d >/dev/null 2>&1; echo $?)
+check "-- ends the options" "$ec" "0"
+for sub in convert validate extract import canonicalize sim run; do
+    check "help $sub is $sub --help" "$("$CLI" help "$sub")" "$("$CLI" "$sub" --help)"
+done
+err=$("$CLI" help frobnicate 2>&1); ec=$?
+check "help on an unknown command exits 1" "$ec" "1"
+check "help on an unknown command names it" "$(grep -c "unknown command 'frobnicate'" <<< "$err")" "1"
+
+# A missing file and a directory read as such, whatever the command.
+for sub in "convert -f xml" validate extract canonicalize sim "import -f xml"; do
+    # shellcheck disable=SC2086
+    err=$("$CLI" $sub "$TD" 2>&1 >/dev/null); ec=$?
+    check "$sub of a directory exits 2" "$ec" "2"
+    check "$sub of a directory says so" "$(grep -c "^error: cannot read '.*': it is a directory$" <<< "$err")" "1"
+    # shellcheck disable=SC2086
+    err=$("$CLI" $sub "$TD/gone" 2>&1 >/dev/null)
+    check "$sub of a missing file says so" "$(grep -c "^error: cannot read '.*gone': no such file$" <<< "$err")" "1"
+done
+
+# What a scene drops is named by every command that needs it.
+cat > "$TD/drops.x3d" <<'X3D'
+<X3D profile='Immersive' version='4.0'><Scene><Inline url='"gone.x3d"'/>
+<Script DEF='S' url='"gone.js"'/><ROUTE fromNode='S' fromField='a' toNode='Nope' toField='b'/>
+</Scene></X3D>
+X3D
+printf 'ticks 1\n' > "$TD/one.sc"
+"$CLI" convert "$TD/drops.x3d" -f xml >/dev/null 2>"$TD/drops.convert"
+"$CLI" extract "$TD/drops.x3d" -o "$TD/drops.stl" 2>"$TD/drops.extract"
+"$CLI" sim "$TD/drops.x3d" --ticks 1 >/dev/null 2>"$TD/drops.sim"
+"$CLI" run "$TD/drops.x3d" "$TD/one.sc" >/dev/null 2>"$TD/drops.run"
+for sub in convert extract sim run; do
+    check "$sub names an Inline that did not load" \
+        "$(grep -c '^warning: inline: .*gone.x3d' "$TD/drops.$sub")" "1"
+done
+for sub in extract sim run; do
+    check "$sub names a dropped ROUTE" \
+        "$(grep -c "^warning: route: ROUTE S.a TO Nope.b: " "$TD/drops.$sub")" "1"
+done
+if ! grep -q "no script engine" "$TD/drops.sim"; then
+    check "run prints the Script log" "$(grep -c '^script S (load): .*gone.js' "$TD/drops.run")" "1"
+fi
+
+# A scenario line is read whole.
+scenario_error() {
+    local err ec
+    printf '%s\n' "navigation" "$1" > "$TD/line.sc"
+    err=$("$CLI" run "$FIXTURE_XML" "$TD/line.sc" 2>&1 >/dev/null); ec=$?
+    check "scenario '$1' exits 1" "$ec" "1"
+    check "scenario '$1' explains itself" "$err" "error: scenario line 2: $2"
+}
+scenario_error "fps 2x" "unexpected 'x' after fps"
+scenario_error "ticks 5 6" "unexpected '6' after ticks"
+scenario_error "at 0 button 1 7" "button needs 0|1"
+scenario_error "at 0 key-action z down" "not an integer: 'z'"
+scenario_error "at 0 nav-move 1 0 0x" "not a number: '0x'"
+scenario_error "at 0 feed 2" "feed takes no arguments"
+ec=$("$CLI" run "$FIXTURE_XML" "$TD" >/dev/null 2>&1; echo $?)
+check "a directory as the scenario exits 1" "$ec" "1"
+if [[ $POSIX == 1 && -c /dev/full ]]; then
+    "$CLI" run "$FIXTURE_XML" "$TD/one.sc" >/dev/full 2>/dev/null
+    check "run to a full stdout exits 2" "$?" "2"
+fi
+
 if [[ "$failures" -gt 0 ]]; then
     echo "x3d_cli_test: $failures failure(s)"
     exit 1

@@ -42,8 +42,8 @@ a `now` value is allowed.
 Each tick prepares the dirty set that feeds extraction. The delta describes
 the changes settled by that tick.
 
-- A host that ticks without taking the delta has lost those changes and needs
-  a fresh full snapshot.
+- When a host skips the delta of a tick that changed the scene, the next
+  `delta()` replaces every item.
 - After the first `delta()` for a tick, subsequent calls can consume only
   [explicit glyph atlas invalidations](../reference/subsystems/extract-text.md#glyph-atlas-meshes).
   The scene-dirty guard keys on a tick counter, so repeated `now` values are
