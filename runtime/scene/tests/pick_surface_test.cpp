@@ -222,3 +222,13 @@ TEST_CASE("boxes over a mesh's triangles change no ray's hit and no sweep's") {
     }
   CHECK(found > 1000);
 }
+
+TEST_CASE("a pick between a removal and the next tick leaves the removed node out") {
+  // A Shape held by a field other than children.
+  auto session = load("<CADFace DEF='F'><Shape containerField='shape'><Box/></Shape></CADFace>");
+  auto &ctx = session->context();
+  const Ray ray{{0, 0, 5}, {0, 0, -1}};
+  REQUIRE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("F").get(), "shape", std::any(SFNode{})) == FieldWriteResult::Ok);
+  CHECK_FALSE(ctx.pick(ray).hit);
+}
