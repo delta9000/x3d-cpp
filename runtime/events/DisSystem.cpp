@@ -277,6 +277,7 @@ void DisSystem::read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &
     s.lastHeard = now;
     setActive(n, s, true, ctx);
     post(ctx, n, "timestamp", std::any(SFTime{s.primedTime}));
+    postArticulationValues({}, s.espdu(n)->getArticulationParameterArray(), ctx, n);
   }
   s.consumes = interval > 0;
   if (ep && interval > 0 && now - s.lastRead >= interval - 1e-9) {
@@ -462,6 +463,26 @@ void DisSystem::apply(X3DNode *n, NodeState &s, const dis::Received &r, X3DExecu
   }, r.pdu.body);
 }
 
+namespace {
+/// The articulation records of an Entity State PDU as the node's parallel arrays.
+struct Articulation {
+  MFInt32 designator, change, attached, type;
+  MFFloat value;
+};
+
+Articulation articulationOf(const dis::EntityStatePdu &b) {
+  Articulation out;
+  for (const auto &a : b.articulation) {
+    out.designator.push_back(a.designator);
+    out.change.push_back(a.changeIndicator);
+    out.attached.push_back(a.attachedTo);
+    out.type.push_back(a.type);
+    out.value.push_back(a.value());
+  }
+  return out;
+}
+} // namespace
+
 void DisSystem::applyEntityState(x3d::nodes::EspduTransform &e, const Frame &f, const dis::EntityStatePdu &b,
                                  X3DExecutionContext &ctx, X3DNode *n) {
   placeEntity(e, f, {b.location, b.orientation}, ctx, n);
@@ -478,22 +499,21 @@ void DisSystem::applyEntityState(x3d::nodes::EspduTransform &e, const Frame &f, 
   post(ctx, n, "entityExtra", std::any(SFInt32{b.type.extra}));
   if (b.marking != e.getMarking()) post(ctx, n, "marking", std::any(SFString{b.marking}));
   // Articulation parameters: the parallel arrays, and the first eight values.
-  MFInt32 designator, change, attached, type;
-  MFFloat values;
-  for (const auto &a : b.articulation) {
-    designator.push_back(a.designator);
-    change.push_back(a.changeIndicator);
-    attached.push_back(a.attachedTo);
-    type.push_back(a.type);
-    values.push_back(a.value());
-  }
+  const Articulation a = articulationOf(b);
   const MFFloat previous = e.getArticulationParameterArray();
-  post(ctx, n, "articulationParameterCount", std::any(SFInt32{static_cast<int>(values.size())}));
-  post(ctx, n, "articulationParameterDesignatorArray", std::any(designator));
-  post(ctx, n, "articulationParameterChangeIndicatorArray", std::any(change));
-  post(ctx, n, "articulationParameterIdPartAttachedToArray", std::any(attached));
-  post(ctx, n, "articulationParameterTypeArray", std::any(type));
-  post(ctx, n, "articulationParameterArray", std::any(values));
+  post(ctx, n, "articulationParameterCount", std::any(SFInt32{static_cast<int>(a.value.size())}));
+  post(ctx, n, "articulationParameterDesignatorArray", std::any(a.designator));
+  post(ctx, n, "articulationParameterChangeIndicatorArray", std::any(a.change));
+  post(ctx, n, "articulationParameterIdPartAttachedToArray", std::any(a.attached));
+  post(ctx, n, "articulationParameterTypeArray", std::any(a.type));
+  post(ctx, n, "articulationParameterArray", std::any(a.value));
+  postArticulationValues(previous, a.value, ctx, n);
+}
+
+/// articulationParameterValueN_changed for each of the first eight values that
+/// `previous` does not hold.
+void DisSystem::postArticulationValues(const MFFloat &previous, const MFFloat &values,
+                                       X3DExecutionContext &ctx, X3DNode *n) {
   static const char *kChanged[8] = {
       "articulationParameterValue0_changed", "articulationParameterValue1_changed",
       "articulationParameterValue2_changed", "articulationParameterValue3_changed",
@@ -894,6 +914,7 @@ std::shared_ptr<X3DNode> DisSystem::createEntity(const x3d::nodes::DISEntityMana
   e->setTranslation(f.localPoint(state.location));
   e->setRotation(f.localRotation(state.orientation));
   e->setLinearVelocity(f.localDirection(state.linearVelocity));
+  e->setLinearAcceleration(f.localDirection(state.linearAcceleration));
   e->setDeadReckoning(state.deadReckoning);
   e->setForceID(state.forceId);
   e->setEntityKind(state.type.kind);
@@ -904,6 +925,13 @@ std::shared_ptr<X3DNode> DisSystem::createEntity(const x3d::nodes::DISEntityMana
   e->setEntitySpecific(state.type.specific);
   e->setEntityExtra(state.type.extra);
   e->setMarking(state.marking);
+  const Articulation a = articulationOf(state);
+  e->setArticulationParameterCount(static_cast<int>(a.value.size()));
+  e->setArticulationParameterDesignatorArray(a.designator);
+  e->setArticulationParameterChangeIndicatorArray(a.change);
+  e->setArticulationParameterIdPartAttachedToArray(a.attached);
+  e->setArticulationParameterTypeArray(a.type);
+  e->setArticulationParameterArray(a.value);
   if (const auto map = mappingFor(m, state.type)) {
     auto model = std::make_shared<nodes::Inline>();
     model->setUrl(map->getUrl());

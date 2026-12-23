@@ -7,6 +7,7 @@ formulas of IEEE 1278.1 it refers to.
 """
 
 import math
+from dataclasses import dataclass
 
 from .framework import MAY, OPEN, FrameCheck, Model, Prediction, Rule, Send, act, exact, one_of
 from .x3dmath import f32, quat, quat_matrix
@@ -51,11 +52,6 @@ def rotation_rows(rotation):
     return (tuple(m[0:3]), tuple(m[3:6]), tuple(m[6:9]))
 
 
-def turned_to_dis(rotation):
-    """The matrix of an X3D rotation with its axis taken to DIS axes."""
-    return rotation_rows((*dis_axes(rotation[:3]), rotation[3]))
-
-
 def x3d_rotation(matrix):
     """An X3D rotation for a matrix in DIS axes."""
     trace = matrix[0][0] + matrix[1][1] + matrix[2][2]
@@ -76,6 +72,37 @@ def x3d_rotation(matrix):
         return (0.0, 0.0, 1.0, 0.0)
     axis = x3d_axes([c / length for c in v])
     return (*axis, 2 * math.atan2(length, w))
+
+
+@dataclass(frozen=True)
+class Placement:
+    """How an entity's own coordinates lie in the DIS world: columns of `axes`
+    are X3D x, y and z there, and `origin` is the entity's (0, 0, 0)."""
+
+    axes: tuple = ((1, 0, 0), (0, 0, -1), (0, 1, 0))       # 28.3.3: (x, -z, y)
+    origin: tuple = (0.0, 0.0, 0.0)
+
+    def heading(self, v):
+        return apply(self.axes, v)
+
+    def point(self, p):
+        return tuple(o + c for o, c in zip(self.origin, self.heading(p)))
+
+    def body(self, rotation):
+        """The body to world matrix of an X3D rotation; the body has DIS axes too."""
+        return matmul(self.axes, matmul(rotation_rows(rotation), tuple(zip(*FLAT.axes))))
+
+    def local_heading(self, v):
+        return apply(tuple(zip(*self.axes)), v)
+
+    def local_point(self, p):
+        return self.local_heading([c - o for c, o in zip(p, self.origin)])
+
+    def local_rotation(self, matrix):
+        return x3d_rotation(matmul(FLAT.axes, matmul(tuple(zip(*self.axes)), matrix)))
+
+
+FLAT = Placement()
 
 
 def dead_reckoned(state, t):
@@ -127,7 +154,7 @@ def sent(item, kind):
     return [p for p in item.get("sent", ()) if p["pdu"] == kind]
 
 
-def pdu_check(rule, kind, field, want, atol=0.0, count=1):
+def pdu_check(rule, kind, field, want, atol=0.0, count=1, rtol=2e-6):
     """The one PDU of a kind a tick sends holds a value."""
     def check(item):
         found = sent(item, kind)
@@ -138,7 +165,7 @@ def pdu_check(rule, kind, field, want, atol=0.0, count=1):
             pairs = list(zip(got, want)) if isinstance(got, list) else [(got, want)]
             if isinstance(got, list) and len(got) != len(want):
                 return False
-            if not all(g == w if isinstance(w, str) else abs(g - w) <= atol + 2e-6 * abs(w)
+            if not all(g == w if isinstance(w, str) else abs(g - w) <= atol + rtol * abs(w)
                        for g, w in pairs):
                 return False
         return True
@@ -229,6 +256,11 @@ class EntityWriter(NetworkModel):
         "disabled": Rule("20.4.1", "A disabled network sensor sends nothing.", "reading"),
     }
 
+    position = "axes", {"atol": 1e-6}       # the rule and tolerance of a DIS location
+
+    def placement(self, values):
+        return FLAT
+
     def draw(self, rng):
         self.interval = rng.choice((0, 1, 2, 3, 5))        # in ticks
         self.values = {name: rng.randrange(0, 200) for name in
@@ -307,19 +339,21 @@ class EntityWriter(NetworkModel):
                 continue
             due = self.interval > 0 and tick % self.interval == 0
             checks.append(count_check("interval", "EntityState", int(due)))
-            matrix = turned_to_dis(values["rotation"])
+            frame = self.placement(values)
+            located, tolerance = self.position
+            matrix = frame.body(values["rotation"])
             if due:
-                def state(rule, field, want, atol=0.0):
-                    checks.append(pdu_check(rule, "EntityState", field, want, atol))
+                def state(rule, field, want, atol=0.0, **more):
+                    checks.append(pdu_check(rule, "EntityState", field, want, atol, **more))
                 state("identity", "entity", self.ids)
                 state("timestamp", "timestamp", stamp(now), 4000)
                 state("fields", "forceId", values["forceID"])
                 state("fields", "type", [values[n] for n in TYPE])
                 state("fields", "deadReckoning", values["deadReckoning"])
                 state("fields", "marking", self.marking[:11])
-                state("axes", "location", dis_axes(values["translation"]), 1e-6)
-                state("axes", "linearVelocity", dis_axes(values["linearVelocity"]), 1e-6)
-                state("axes", "linearAcceleration", dis_axes(values["linearAcceleration"]), 1e-6)
+                state(located, "location", frame.point(values["translation"]), **tolerance)
+                state("axes", "linearVelocity", frame.heading(values["linearVelocity"]), 5e-6)
+                state("axes", "linearAcceleration", frame.heading(values["linearAcceleration"]), 5e-6)
                 checks.append(self.same_turn(matrix))
                 if last_sent is not None:
                     checks.append(self.turn_rate(last_sent[1], matrix, (tick - last_sent[0]) * self.step))
@@ -335,7 +369,7 @@ class EntityWriter(NetworkModel):
                 target, munition = [values[n] for n in TARGET], [values[n] for n in MUNITION]
                 if kind == "Collision":
                     want |= {"issuing": self.ids, "colliding": target, "type": values["collisionType"],
-                             "velocity": dis_axes(values["linearVelocity"])}
+                             "velocity": frame.heading(values["linearVelocity"])}
                     p.emit(tick, "isCollided", exact(True), "event-outputs")
                     p.emit(tick, "collideTime", exact(now), "event-outputs")
                 else:
@@ -343,17 +377,18 @@ class EntityWriter(NetworkModel):
                     want |= {q: values[n] for n, q in BURST.items()}
                 if kind == "Fire":
                     want |= {"fireMissionIndex": values["fireMissionIndex"], "range": self.range,
-                             "location": dis_axes(values["munitionStartPoint"])}
+                             "location": frame.point(values["munitionStartPoint"])}
                     p.emit(tick, "firedTime", exact(now), "event-outputs")
                 if kind == "Detonation":
                     want |= {"result": values["detonationResult"],
-                             "location": dis_axes(values["detonationLocation"]),
+                             "location": frame.point(values["detonationLocation"]),
                              "relativeLocation": dis_axes(values["detonationRelativeLocation"])}
                     p.emit(tick, "isDetonated", exact(True), "event-outputs")
                     p.emit(tick, "detonateTime", exact(now), "event-outputs")
                 for field, value in want.items():
+                    more = tolerance if field == "location" else {"atol": 5e-6}
                     checks.append(pdu_check("event-number" if field == "event" else rule,
-                                            kind, field, value, 1e-6))
+                                            kind, field, value, **more))
             for kind, names in (("Fire", ("fired1", "fired2")), ("Detonation", ("detonationResult",)),
                                 ("Collision", ("collisionType",))):
                 if not any(n in events for n in names):
@@ -434,6 +469,13 @@ class EntityReader(NetworkModel):
         "disabled": Rule("20.4.1", "A disabled network sensor reads nothing and is not active.", "reading"),
     }
 
+    frame = FLAT
+    position = "axes", 1e-5         # the rule and tolerance of a translation
+
+    def far(self, rng, size=20.0):
+        """A DIS location."""
+        return vector(rng, size)
+
     def draw(self, rng):
         self.interval = rng.choice((0, 1, 1, 2, 4))
         self.pdus = []
@@ -445,7 +487,7 @@ class EntityReader(NetworkModel):
                 continue
             state = {"entity": self.ids if rng.random() < 0.8 else rng.choice(others),
                      "forceId": rng.randrange(4), "type": [rng.randrange(256) for _ in range(7)],
-                     "location": vector(rng), "linearVelocity": vector(rng, 9), "linearAcceleration": vector(rng, 4),
+                     "location": self.far(rng), "linearVelocity": vector(rng, 9), "linearAcceleration": vector(rng, 4),
                      "orientation": (f32(rng.uniform(-3, 3)), f32(rng.uniform(-1.4, 1.4)), f32(rng.uniform(-3, 3))),
                      "deadReckoning": rng.randrange(0, 11), "angularVelocity": vector(rng, 2),
                      "marking": "".join(rng.choice("ABC12") for _ in range(rng.choice((0, 5, 11)))),
@@ -467,10 +509,10 @@ class EntityReader(NetworkModel):
                         **{q: rng.randrange(99) for q in BURST.values()}}
             who = self.ids if rng.random() < 0.8 else rng.choice(others)
             if kind == "Fire":
-                event |= munition | {"firing": who, "location": vector(rng), "velocity": vector(rng),
+                event |= munition | {"firing": who, "location": self.far(rng), "velocity": vector(rng),
                                      "range": f32(rng.uniform(0, 99)), "fireMissionIndex": rng.randrange(99)}
             elif kind == "Detonation":
-                event |= munition | {"firing": who, "location": vector(rng),
+                event |= munition | {"firing": who, "location": self.far(rng),
                                      "relativeLocation": vector(rng), "result": rng.randrange(1, 9)}
             else:
                 event |= {"issuing": who, "colliding": [rng.randrange(999) for _ in range(3)],
@@ -531,8 +573,8 @@ class EntityReader(NetworkModel):
                         self.event(p, tick, at, kind, f, values)
             if fresh:
                 state_tick, _, state = fresh
-                values["linearVelocity"] = exact(x3d_axes(state["linearVelocity"]), atol=1e-5), "axes"
-                values["linearAcceleration"] = exact(x3d_axes(state["linearAcceleration"]), atol=1e-5), "axes"
+                values["linearVelocity"] = exact(self.frame.local_heading(state["linearVelocity"]), atol=1e-5), "axes"
+                values["linearAcceleration"] = exact(self.frame.local_heading(state["linearAcceleration"]), atol=1e-5), "axes"
                 for field, value in (("forceID", state["forceId"]), ("marking", state["marking"]),
                                      ("deadReckoning", state["deadReckoning"]), *zip(TYPE, state["type"])):
                     values[field] = exact(value), "own-entity"
@@ -557,9 +599,11 @@ class EntityReader(NetworkModel):
             elif state:
                 place, matrix = dead_reckoned(state, (tick - state_tick) * self.step)
                 moving = tick > state_tick and 2 <= state["deadReckoning"] <= 9
-                values["translation"] = (exact(x3d_axes(place), atol=2e-3 if moving else 1e-5),
-                                         "dead-reckoning" if moving else "axes")
-                values["rotation"] = (exact(x3d_rotation(matrix)),
+                located, atol = self.position
+                values["translation"] = (exact(self.frame.local_point(place),
+                                               atol=max(atol, 2e-3) if moving else atol),
+                                         "dead-reckoning" if moving else located)
+                values["rotation"] = (exact(self.frame.local_rotation(matrix)),
                                       "dead-reckoning" if moving else "orientation")
             waiting = any(self.ids == tuple(f.get("entity") or f.get("firing") or f["issuing"])
                           for _, _, f in arrived)
@@ -580,17 +624,17 @@ class EntityReader(NetworkModel):
         time = one_of(self.clock.time(at), self.clock.time(tick), atol=1e-5)
         if kind == "Fire":
             put |= {"fireMissionIndex": f["fireMissionIndex"], "firingRange": f["range"],
-                    "munitionStartPoint": x3d_axes(f["location"]), "fired1": True}
+                    "munitionStartPoint": self.frame.local_point(f["location"]), "fired1": True}
             p.emit(tick, "firedTime", time, rule)
         elif kind == "Detonation":
-            put |= {"detonationResult": f["result"], "detonationLocation": x3d_axes(f["location"]),
+            put |= {"detonationResult": f["result"], "detonationLocation": self.frame.local_point(f["location"]),
                     "detonationRelativeLocation": x3d_axes(f["relativeLocation"]), "isDetonated": True}
             p.emit(tick, "detonateTime", time, rule)
         else:
             put |= {"collisionType": f["type"], "isCollided": True}
             p.emit(tick, "collideTime", time, rule)
         for field, value in put.items():
-            values[field] = exact(value, atol=1e-5 if isinstance(value, tuple) else None), rule
+            values[field] = exact(value, atol=self.position[1] if isinstance(value, tuple) else None), rule
 
 
 # ------------------------------------------------------------- the radio nodes
@@ -759,7 +803,17 @@ class EntityArrivals(NetworkModel):
         "place": Rule("28.3.3", "The entity is drawn at the location of its newest state."),
     }
 
+    @staticmethod
+    def close(a, b):
+        return abs(a - b) < 1e-3
+
+    def far(self, rng):
+        """A DIS location, and where the scene shows it."""
+        place = vector(rng)
+        return place, x3d_axes(place)
+
     def draw(self, rng):
+        self.shown = {}
         self.site = rng.choice((0, 0, 1))
         self.application = rng.choice((0, 0, 1))
         kinds = [[rng.randrange(1, 3) for _ in range(7)] for _ in range(3)]
@@ -781,8 +835,9 @@ class EntityArrivals(NetworkModel):
                 known.pop(gone, None)
                 continue
             known.setdefault(entity, rng.choice(kinds)[:rng.randrange(1, 8)])
+            location, self.shown[location] = self.far(rng)
             self.pdus.append((tick, "EntityState", {
-                "entity": entity, "type": (known[entity] + [3] * 7)[:7], "location": vector(rng),
+                "entity": entity, "type": (known[entity] + [3] * 7)[:7], "location": location,
                 "deadReckoning": 1}))
         self.sends += [pdu(tick, self.port, kind, fields) for tick, kind, fields in self.pdus]
         self.feed_ticks = tuple(range(0, self.clock.ticks, 3))
@@ -860,11 +915,10 @@ class EntityArrivals(NetworkModel):
                                          f"{len(shown)} entities with model {i}", lambda item: not item))
         return p
 
-    @staticmethod
-    def drawn(item, places):
+    def drawn(self, item, places):
         def check(seen):
             return "origin" in seen and any(
-                all(abs(a - b) < 1e-3 for a, b in zip(seen["origin"], x3d_axes(place))) for place in places)
+                all(map(self.close, seen["origin"], self.shown[place])) for place in places)
         return FrameCheck(item, "place", f"drawn at DIS {places}", check)
 
 

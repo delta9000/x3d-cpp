@@ -457,7 +457,8 @@ impl Lights {
                     .iter()
                     .enumerate()
                 {
-                    put(&mut f, 36 + j * 4, rgb);
+                    // Irradiance as authored; the shader reads irradiance / pi.
+                    put(&mut f, 36 + j * 4, &rgb.map(|x| x * std::f32::consts::FRAC_1_PI));
                 }
                 env.push(EnvironmentLight {
                     layer: e.layer,
