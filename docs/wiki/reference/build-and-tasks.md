@@ -241,6 +241,7 @@ uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds th
 | `x3d_tiles_fuzz` | `runtime/import/tiles/tests/tiles_fuzz.cpp` | 3D Tiles manifests, subtrees and legacy containers |
 | `x3d_tileset_fuzz` | `runtime/import/tiles/tests/tileset_fuzz.cpp` | a script byte string and files that a host serves to `Tileset::tick` in any order |
 | `x3d_ktx2_fuzz` | `runtime/io/tests/ktx2_fuzz.cpp` | KTX2 textures; runs when named |
+| `x3d_dis_fuzz` | `runtime/io/dis/tests/dis_fuzz.cpp` | DIS datagrams, decoded and heard by a scene with a DISEntityManager and a reader of every kind |
 | `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
 
 Corpora persist under `build-fuzz/corpus/<harness>` and start from repository

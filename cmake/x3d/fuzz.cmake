@@ -8,6 +8,7 @@
 #   x3d_tileset_fuzz the 3D Tiles streaming controller with a hostile host
 #   x3d_draco_fuzz   Draco payloads in a glTF envelope (needs Draco)
 #   x3d_media_fuzz   fonts and MPEG-1 movies (needs the stbtt and pl_mpeg backends)
+#   x3d_dis_fuzz     DIS datagrams into a scene with every DIS node (needs the DIS backend)
 #   x3d_x3drc_fuzz   X3DRC request handling over a loopback channel (needs X3DRC)
 #
 # Expected exceptions are caught in each harness; sanitizer reports and crashes
@@ -66,6 +67,11 @@ if(X3D_CPP_FUZZ)
         x3d_add_fuzzer(x3d_draco_fuzz runtime/import/tests/draco_fuzz.cpp)
         target_link_libraries(x3d_draco_fuzz PRIVATE x3d_cpp::import)
         target_include_directories(x3d_draco_fuzz PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import")
+    endif()
+
+    if(TARGET x3d_dis_udp)
+        x3d_add_fuzzer(x3d_dis_fuzz runtime/io/dis/tests/dis_fuzz.cpp)
+        target_link_libraries(x3d_dis_fuzz PRIVATE x3d_dis_udp x3d_cpp::sdk)
     endif()
 
     if(TARGET x3drc)

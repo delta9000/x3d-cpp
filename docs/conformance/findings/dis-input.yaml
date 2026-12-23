@@ -1,0 +1,63 @@
+- id: DIS-ENTITY-FLOOD
+  nodes: [DISEntityManager]
+  component: DIS
+  clause: "28.3.1"
+  severity: major
+  status: fixed
+  summary: "A flood of new entity IDs made a DISEntityManager load every model in one tick, and entities heard in a later update of that tick were lost."
+  note: "A manager reads once per tick and creates at most DisOptions::maxNewEntities (16) entities in it; the rest wait. Tests: the DISEntityManager cases of dis_test.cpp."
+
+- id: DIS-REMOVED-AND-HEARD
+  nodes: [DISEntityManager]
+  component: DIS
+  clause: "28.3.1"
+  severity: minor
+  status: fixed
+  summary: "An entity removed and heard again between two reads was lost: removals applied after additions."
+  note: "PDUs apply in the order heard. Test: dis_test.cpp."
+
+- id: DIS-UNREAD-PDUS
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  component: DIS
+  clause: "28.2.3"
+  severity: major
+  status: fixed
+  summary: "PDUs that no node reads filled the endpoint's buffer, pushed out the scene's own PDUs and held up to 64 KB each."
+  note: "An endpoint keeps only PDUs that a node reads by the IDs it has when they arrive, without the Transmitter octets that no field holds. Test: dis_test.cpp."
+
+- id: DIS-HUGE-VALUES
+  nodes: [EspduTransform, TransmitterPdu]
+  component: DIS
+  clause: "28.3.3"
+  severity: major
+  status: fixed
+  summary: "A huge finite location, range or velocity in a PDU became infinity in translation, geoCoords and the munition and antenna fields."
+  note: "dis::sanitize clamps distances to 1e12 m and rates to 1e9. Tests: dis_test.cpp and the x3d_dis_fuzz harness."
+
+- id: DIS-LARGE-COUNTS
+  nodes: [EspduTransform, SignalPdu]
+  component: DIS
+  clause: "28.3.3, 28.3.5"
+  severity: minor
+  status: fixed
+  fields: [EspduTransform.articulationParameterCount, SignalPdu.dataLength, SignalPdu.samples]
+  summary: "The UDP backend lost every articulation record of an Entity State with 128 or more, and read Signal lengths above 32767 as negative."
+  note: "The counts are unsigned in IEEE 1278.1. Tests: udp_dis_network_test.cpp."
+
+- id: INLINE-REMOVED-CONTENT
+  nodes: [Inline, DISEntityManager]
+  component: Networking
+  clause: "9.4.2"
+  severity: major
+  status: fixed
+  summary: "The content of an Inline removed from a running scene stayed in memory until the session ended, and slowed every later tick."
+  note: "InlineRuntimeSystem frees it once only its own records hold the Inline. Tests: the removed Inline cases of runtime_session_inline_test.cpp."
+
+- id: INLINE-GEOMETRY-REMOVED-CONTENT
+  nodes: [InlineGeometry]
+  component: Networking
+  clause: "9.4.2"
+  severity: minor
+  status: open
+  summary: "The loaded geometry of an InlineGeometry removed from a running scene stays in memory until the session ends."
+  note: "InlineRuntimeSystem::releaseRemoved skips geometry substitutions. The scene shows the right content; only memory grows."
