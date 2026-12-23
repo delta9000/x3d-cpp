@@ -3,11 +3,20 @@
 #include "Interpolation.hpp" // slerpRotation, Quat, quatFromRotation
 #include "x3d/core/X3Dtypes.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 #include "CoreTypes.hpp"
 namespace x3d::runtime {
 template <typename T> struct FollowerArith;
+
+// A damper keeps its filters in double (`State`): a frame's step near the
+// destination is smaller than a float step of a large value, so a float filter
+// stops short of the destination and its transition never ends.
+// `settled(filter, input, tol)` also holds once no float output can show the
+// difference, which ends a transition with tolerance 0.
+template <typename V> struct FollowerState;
 
 /// Elements a follower value holds: an MF value's length, else 1.
 template <typename T> std::size_t followerWeight(const T &) { return 1; }
@@ -70,6 +79,15 @@ template <> struct FollowerArith<SFRotation> {
     return rotationFromQuat(slerp(current, target, s));
   }
 };
+// Broadcast v to like's length: element i = v[i] if in range, else v.back().
+// An empty v takes like's elements.
+template <typename E> std::vector<E> reshapeElements(const std::vector<E> &v, const std::vector<E> &like) {
+  if (v.size() == like.size() || v.empty()) return v.empty() ? like : v;
+  std::vector<E> out = v;
+  out.resize(like.size(), v.back());
+  return out;
+}
+
 // MF: element-wise, output adopts b's length (the destination's shape).
 template <typename Elem> struct MFFollowerArith {
   using V = std::vector<Elem>;
@@ -85,18 +103,7 @@ template <typename Elem> struct MFFollowerArith {
     if(a.size()!=b.size()) m=std::max(m, 1e9f); // length mismatch => not converged
     return m;
   }
-  // Broadcast v to match like.size(): element i = v[i] if in-range, else v.back().
-  // If v is empty, fall back to like[i] for each position.
-  static V reshapeLike(const V &v, const V &like){
-    if(v.size() == like.size()) return v;
-    V out(like.size());
-    for(size_t i=0;i<like.size();++i){
-      if(i < v.size())      out[i] = v[i];
-      else if(!v.empty())   out[i] = v.back();
-      else                  out[i] = like[i];
-    }
-    return out;
-  }
+  static V reshapeLike(const V &v, const V &like) { return reshapeElements(v, like); }
   using Delta = std::vector<typename FollowerArith<Elem>::Delta>;
   static Delta delta(const V &from, const V &to) {
     Delta out(to.size());
@@ -110,6 +117,89 @@ template <typename Elem> struct MFFollowerArith {
       out[i] = FollowerArith<Elem>::applyTap(i<value.size() ? value[i] : Elem{}, d[i], s);
     return out;
   }
+};
+template <std::size_t N> struct FollowerComponents {
+  using State = std::array<double, N>;
+  static State step(const State &in, const State &current, double a) {
+    State out;
+    for (std::size_t i = 0; i < N; ++i) out[i] = in[i] + (current[i] - in[i]) * a;
+    return out;
+  }
+  static bool settled(const State &filter, const State &in, double tol) {
+    double sum = 0.0;
+    bool same = true;
+    for (std::size_t i = 0; i < N; ++i) {
+      const double d = filter[i] - in[i];
+      sum += d * d;
+      same = same && static_cast<float>(filter[i]) == static_cast<float>(in[i]);
+    }
+    return same || !(std::sqrt(sum) > tol);
+  }
+  static State reshapeLike(const State &v, const State &) { return v; }
+};
+template <> struct FollowerState<float> : FollowerComponents<1> {
+  static State widen(float v) { return {v}; }
+  static float narrow(const State &s) { return static_cast<float>(s[0]); }
+};
+template <> struct FollowerState<SFVec2f> : FollowerComponents<2> {
+  static State widen(const SFVec2f &v) { return {v.x, v.y}; }
+  static SFVec2f narrow(const State &s) { return {static_cast<float>(s[0]), static_cast<float>(s[1])}; }
+};
+template <> struct FollowerState<SFVec3f> : FollowerComponents<3> {
+  static State widen(const SFVec3f &v) { return {v.x, v.y, v.z}; }
+  static SFVec3f narrow(const State &s) {
+    return {static_cast<float>(s[0]), static_cast<float>(s[1]), static_cast<float>(s[2])};
+  }
+};
+template <> struct FollowerState<SFColor> : FollowerComponents<3> {
+  static State widen(const SFColor &v) { return {v.r, v.g, v.b}; }
+  static SFColor narrow(const State &s) {
+    return {static_cast<float>(s[0]), static_cast<float>(s[1]), static_cast<float>(s[2])};
+  }
+};
+template <> struct FollowerState<SFRotation> {
+  using State = Quat;
+  static State widen(const SFRotation &v) { return quatFromRotation(v); }
+  static SFRotation narrow(const State &s) { return rotationFromQuat(s); }
+  static State step(const State &in, const State &current, double a) {
+    const Quat q = slerp(in, current, a);
+    const double len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return Quat{q.x / len, q.y / len, q.z / len, q.w / len};
+  }
+  static bool settled(const State &filter, const State &in, double tol) {
+    const Quat rel = quatMul(Quat{-filter.x, -filter.y, -filter.z, filter.w}, in);
+    const double v = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
+    return !(2.0 * std::atan2(v, std::fabs(rel.w)) > std::max(tol, 1e-7));
+  }
+  static State reshapeLike(const State &v, const State &) { return v; }
+};
+template <typename Elem> struct FollowerState<std::vector<Elem>> {
+  using One = FollowerState<Elem>;
+  using State = std::vector<typename One::State>;
+  static State widen(const std::vector<Elem> &v) {
+    State out(v.size());
+    for (std::size_t i = 0; i < v.size(); ++i) out[i] = One::widen(v[i]);
+    return out;
+  }
+  static std::vector<Elem> narrow(const State &s) {
+    std::vector<Elem> out(s.size());
+    for (std::size_t i = 0; i < s.size(); ++i) out[i] = One::narrow(s[i]);
+    return out;
+  }
+  // The result has the current value's length; a new element starts there.
+  static State step(const State &in, const State &current, double a) {
+    State out = current;
+    for (std::size_t i = 0; i < std::min(in.size(), current.size()); ++i)
+      out[i] = One::step(in[i], current[i], a);
+    return out;
+  }
+  static bool settled(const State &filter, const State &in, double tol) {
+    if (filter.size() != in.size()) return false;
+    for (std::size_t i = 0; i < in.size(); ++i)
+      if (!One::settled(filter[i], in[i], tol)) return false;
+    return true;
+  }
+  static State reshapeLike(const State &v, const State &like) { return reshapeElements(v, like); }
 };
 template <> struct FollowerArith<MFVec3f> : MFFollowerArith<SFVec3f> {};
 template <> struct FollowerArith<MFVec2f> : MFFollowerArith<SFVec2f> {};

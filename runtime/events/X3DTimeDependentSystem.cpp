@@ -10,6 +10,10 @@
 
 namespace x3d::runtime {
 
+namespace {
+constexpr double kMaxCycleIndex = 9007199254740992.0; // 2^53
+}
+
 X3DTimeDependentSystem::X3DTimeDependentSystem() = default;
 
 X3DTimeDependentSystem::~X3DTimeDependentSystem() { retireCallbacksBeforeDestruction(); }
@@ -130,12 +134,19 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
   if (st.active && gCycle != st.cycleInterval) {
     // §8.4.1: retain the reached phase when cycleInterval changes.
     if (std::isfinite(gCycle) && std::isfinite(st.cycleInterval)) {
-      const double cycles = (st.lastCycleTick - st.cycleBase) / st.cycleInterval;
-      const double elapsedCycle = (cycles - st.lastCycleAnnounced) * st.cycleInterval;
-      // §8.4.1: a new interval shorter than the elapsed cycle completes it.
-      st.cycleBase = gCycle < elapsedCycle
-          ? st.lastCycleTick - (st.lastCycleAnnounced + 1) * gCycle
-          : st.lastCycleTick - cycles * gCycle;
+      // Cycles since the current one began. Rebase on that cycle and not on the
+      // start of the run: past cycles times the new interval can be so far back
+      // that a double no longer resolves a frame.
+      double phase = (st.lastCycleTick - st.cycleBase) / st.cycleInterval;
+      phase = phase < kMaxCycleIndex ? phase - (st.lastCycleAnnounced - st.baseCycle) : 0.0;
+      if (gCycle < phase * st.cycleInterval) {
+        // §8.4.1: a new interval shorter than the elapsed cycle completes it.
+        st.cycleBase = st.lastCycleTick;
+        st.baseCycle = st.lastCycleAnnounced + 1;
+      } else {
+        st.cycleBase = st.lastCycleTick - phase * gCycle;
+        st.baseCycle = st.lastCycleAnnounced;
+      }
     }
     st.cycleInterval = gCycle;
   }
@@ -157,7 +168,7 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
     // in the same tick completes below, at the cycle end.
     const bool cycleEndsFirst =
         stoppedByStopTime && !st.stopInputInPast && !st.paused && !readLoop(node) &&
-        cycle > 0.0 && st.cycleBase + (st.lastCycleAnnounced + 1) * gCycle < stopTime;
+        cycle > 0.0 && st.cycleBase + (st.lastCycleAnnounced + 1 - st.baseCycle) * gCycle < stopTime;
     if (!stoppedByDisable && cycleEndsFirst) {
       // fall through to the non-looping completion
     } else if (!stoppedByDisable && stoppedByStopTime && liveStart == stopTime &&
@@ -168,6 +179,7 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
       }
       st.timeBase = liveStart;
       st.cycleBase = liveStart;
+      st.baseCycle = 0;
       st.cycleInterval = gCycle;
       st.lastCycleTick = liveStart;
       st.activeStartTime = liveStart;
@@ -240,7 +252,7 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
   const double cycleSinceStart = now - st.cycleBase;
   if (!readLoop(node)) {
     const double endOfCurrentCycle =
-        cycle > 0.0 ? (st.lastCycleAnnounced + 1) * gCycle : 0.0;
+        cycle > 0.0 ? (st.lastCycleAnnounced + 1 - st.baseCycle) * gCycle : 0.0;
     if (cycleSinceStart >= endOfCurrentCycle) {
       // Emit the final fraction (1.0) + cycle-boundary elapsed, then
       // deactivate. the final `time` carries the exact cycle boundary
@@ -261,14 +273,16 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
 
   // cycle boundary detection (loop): announce each new cycle once
   // Index via the guarded cycle (never divide by a raw cycle <= 0).
-  const std::int64_t cycleIndex = cycleIndexAt(cycleSinceStart, gCycle);
+  const std::int64_t cyclesFromBase = cycleIndexAt(cycleSinceStart, gCycle);
+  const std::int64_t cycleIndex = st.baseCycle + cyclesFromBase;
   if (cycleIndex != st.lastCycleAnnounced) {
+    const double cycleStart = st.cycleBase + cyclesFromBase * gCycle;
     // The cycles before this one are complete (X3D 4.1 cycleComplete).
     if (cycleIndex > st.lastCycleAnnounced)
-      emitCycleComplete(node, st.cycleBase + cycleIndex * gCycle, cycleIndex, ctx);
+      emitCycleComplete(node, cycleStart, cycleIndex, ctx);
     st.lastCycleAnnounced = cycleIndex;
     // cycleTime is the current cycle's start, not the tick's `now`.
-    emitCycleTime(node, st.cycleBase + cycleIndex * gCycle, ctx);
+    emitCycleTime(node, cycleStart, ctx);
   }
 
   // continuous outputs, once per tick
@@ -292,6 +306,7 @@ void X3DTimeDependentSystem::activate(x3d::nodes::X3DTimeDependentNode *node, St
   st.paused = false;
   st.timeBase = startTime;
   st.cycleBase = startTime;
+  st.baseCycle = 0;
   st.cycleInterval = guardCycle(cycle);
   st.lastCycleTick = now;
   st.activeStartTime = startTime;
@@ -375,17 +390,17 @@ void X3DTimeDependentSystem::handlePauseResume(x3d::nodes::X3DTimeDependentNode 
 double X3DTimeDependentSystem::guardCycle(double cycle) { return cycle > 0.0 ? cycle : 1.0; }
 
 std::int64_t X3DTimeDependentSystem::cycleIndexAt(double since, double cycle) {
-  constexpr double kMaxIndex = 9007199254740992.0; // 2^53
   const double q = std::floor(since / cycle);
   if (!(q > 0.0)) return 0;
-  return static_cast<std::int64_t>(std::min(q, kMaxIndex));
+  return static_cast<std::int64_t>(std::min(q, kMaxCycleIndex));
 }
 
 double X3DTimeDependentSystem::fractionAt(double sinceStart, double cycle, bool loop) {
   const double c = guardCycle(cycle);
   double f = sinceStart / c;
   if (loop) {
-    f = f - std::floor(f); // wrap into [0,1)
+    // Wrap into [0,1). A quotient past the double range has no fraction left.
+    f = std::isfinite(f) ? f - std::floor(f) : 0.0;
   } else if (f < 0.0) {
     f = 0.0;
   } else if (f > 1.0) {
