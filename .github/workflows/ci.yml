@@ -787,9 +787,11 @@ jobs:
 
   # Current Clang with warnings as errors. Pull requests and merges only build:
   # Clang rejects code that GCC accepts, and Apple Clang and Clang 14 run on the
-  # schedules alone. The nightly run and dispatch also run the tests.
+  # schedules alone. It uses libc++, as macOS does: libstdc++ headers include
+  # others that libc++ and MSVC do not, which hides a missing #include. The
+  # nightly run and dispatch also run the tests.
   cpp-clang:
-    name: C++ build (clang, -Werror)
+    name: C++ build (clang + libc++, -Werror)
     needs: changes
     if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
@@ -797,20 +799,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install Clang + cmake + ninja + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang mold
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang libc++-dev libc++abi-dev mold
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-clang-default-${{ github.sha }}
-          restore-keys: ccache-clang-default-
+          key: ccache-clang-libcxx-${{ github.sha }}
+          restore-keys: ccache-clang-libcxx-
       - name: Zero ccache statistics
         run: ccache --zero-stats
       - name: Configure
         env:
           CC: clang
           CXX: clang++
-        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
+        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON -DCMAKE_CXX_FLAGS=-stdlib=libc++
       # Keep going, so one run lists every error.
       - name: Build
         run: cmake --build build -- -k 0
@@ -823,7 +825,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-clang-default-${{ github.sha }}
+          key: ccache-clang-libcxx-${{ github.sha }}
       - name: Test
         if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
         run: ctest --test-dir build --output-on-failure -j "$(nproc)"

@@ -1,6 +1,7 @@
 // x3drc-serve: load a scene, tick it at a fixed rate and serve X3DRC 0.1 over
 // WebSocket and/or stdio. SIGUSR1 pauses and resumes the clock; SIGINT and
 // SIGTERM stop the server.
+#include "FromChars.hpp"
 #include "x3drc/server.hpp"
 #include "x3drc/transport.hpp"
 #include <AssetProtoResolver.hpp>
@@ -15,7 +16,6 @@
 #endif
 #ifdef X3DRC_HAVE_JAVA
 #include "../../../tools/install_layout.hpp"
-#include "FromChars.hpp"
 #include "x3drc/script_host.hpp"
 #include <io/file/FileResolver.hpp>
 #endif

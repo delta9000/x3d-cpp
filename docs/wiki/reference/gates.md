@@ -45,7 +45,7 @@ class, as do pushes, schedules and dispatch.
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
 | `cpp` | on `cpp` or `cpp_tests` | yes | yes |
 | `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
-| `cpp-clang` (current Clang, `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
+| `cpp-clang` (current Clang with libc++, as on macOS; `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
