@@ -214,6 +214,13 @@ inline vec3 linearToSRGB(vec3 lin) {
   };
   return {enc(lin.x), enc(lin.y), enc(lin.z)};
 }
+// The same curve for light a colour still multiplies: not cut off at 1.
+inline vec3 encodeIrradiance(vec3 E) {
+  auto enc = [](float c) {
+    return c < 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
+  };
+  return {enc(E.x), enc(E.y), enc(E.z)};
+}
 
 } // namespace x3d::cpuraster::glsl
 

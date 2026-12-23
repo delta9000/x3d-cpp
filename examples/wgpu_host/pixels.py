@@ -24,6 +24,7 @@ MODELS = [
     "AuthoredFogDepth",
     "CreasePixels",
     "PhysicallyLitFace",
+    "EnvironmentLitSquares",
     "SpherePixels",
     "CylinderPixels",
     "ConePixels",

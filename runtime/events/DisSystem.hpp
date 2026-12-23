@@ -194,6 +194,8 @@ private:
   void apply(X3DNode *n, NodeState &s, const dis::Received &r, X3DExecutionContext &ctx);
   static void applyEntityState(x3d::nodes::EspduTransform &e, const Frame &f, const dis::EntityStatePdu &b,
                                X3DExecutionContext &ctx, X3DNode *n);
+  static void postArticulationValues(const x3d::core::MFFloat &previous, const x3d::core::MFFloat &values,
+                              X3DExecutionContext &ctx, X3DNode *n);
   static void applyMunition(const dis::EntityId &target, const dis::EntityId &munition,
                             const dis::EntityId &event, const dis::BurstDescriptor &burst,
                             X3DExecutionContext &ctx, X3DNode *n);
