@@ -350,14 +350,15 @@ export const textureMethods = {
     this.pending.add(p);
   },
   async _fetchImage(urls, base, cube) {
+    let error = '';
     for (const u of urls) {
       try {
         const res = await fetch(new URL(u, base || document.baseURI));
-        if (!res.ok) continue;
+        if (!res.ok) { error = `HTTP ${res.status}`; continue; }
         const blob = await res.blob(), head = new Uint8Array(await blob.arrayBuffer());
         if (cube && String.fromCharCode(...head.subarray(0, 4)) === 'DDS ') {
           const image = ddsCube(head, this.device.limits.maxTextureDimension2D);
-          if (image === undefined) continue; // Malformed or unsupported DDS.
+          if (image === undefined) { error = 'malformed or unsupported DDS'; continue; }
           return image;
         }
         const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' });
@@ -375,8 +376,10 @@ export const textureMethods = {
         for (let y = 0; y < bmp.height; y++) rgba.set(src.subarray(y * row, y * row + bmp.width * 4), y * bmp.width * 4);
         buf.unmap(); buf.destroy(); t.destroy();
         return { width: bmp.width, height: bmp.height, rgba, alpha: imageAlpha(head, rgba) };
-      } catch { /* next url */ }
+      } catch (e) { error = e.message; }   // next url
     }
+    if (error) this.browser.dispatchEvent(new CustomEvent('resource',
+      { detail: { url: new URL(urls.at(-1), base || document.baseURI).href, kind: 'texture', state: 'failed', error } }));
     return null;
   }
 };

@@ -59,14 +59,14 @@ public:
       if (!v) return; // honored only on `TRUE`
       ctx.postOutputEvent(n, "triggerValue", std::any(SFInt32{n->getIntegerKey()}));
     }));
-    // The field-write listener captures `n` raw, so it is owner-tagged: it is
-    // dropped by detachNodes (and our detach below) and cannot outlive the
-    // node. The guard keeps a detach -> attachNewSubtree cycle (GeoLOD level
-    // churn) from stacking duplicate listeners, which would double-emit
-    // triggerValue on every integerKey write.
+    // The listener captures `n` raw. It is registered on the node, so other
+    // nodes' writes do not reach it. detachNodes (and our detach below) drops
+    // it, so it cannot outlive the node. The guard keeps a detach ->
+    // attachNewSubtree cycle (GeoLOD level churn) from stacking duplicate
+    // listeners, which would double-emit triggerValue on every integerKey write.
     if (listened_.insert(n).second)
-      ctx.addFieldWriteListener(n, ctx.guardCallback(*this, [&ctx, n](const FieldAddress &a) {
-        if (a.node == n && (a.field == "integerKey" || a.field == "set_integerKey"))
+      ctx.addNodeFieldWriteListener(n, ctx.guardCallback(*this, [&ctx, n](const FieldAddress &a) {
+        if (a.field == "integerKey" || a.field == "set_integerKey")
           ctx.postOutputEvent(n, "triggerValue", std::any(SFInt32{n->getIntegerKey()}));
       }));
   }
@@ -148,11 +148,11 @@ public:
       if (scheduled_.insert(n).second) ctx.postPhysicalEvent(n, "toggle", std::any{});
     }));
     // Any delivery to toggle (ours or an explicit set) publishes the current
-    // state, so a later `TRUE` needs a fresh publication. Owner-tagged like
-    // IntegerTrigger's listener, and guarded against attach churn.
+    // state, so a later `TRUE` needs a fresh publication. Registered on the
+    // node like IntegerTrigger's listener, and guarded against attach churn.
     if (listened_.insert(n).second)
-      ctx.addFieldWriteListener(n, ctx.guardCallback(*this, [n, this](const FieldAddress &a) {
-        if (a.node == n && (a.field == "toggle" || a.field == "set_toggle"))
+      ctx.addNodeFieldWriteListener(n, ctx.guardCallback(*this, [n, this](const FieldAddress &a) {
+        if (a.field == "toggle" || a.field == "set_toggle")
           scheduled_.erase(n);
       }));
   }
@@ -223,9 +223,9 @@ public:
       if (v) step(ctx, n, -1);
     }));
     if (listened_.insert(n).second)
-      ctx.addFieldWriteListener(n, ctx.guardCallback(*this, [n, this](const FieldAddress &a) {
-        if (a.node == n && (a.field == "key" || a.field == "set_key" ||
-                            a.field == "keyValue" || a.field == "set_keyValue"))
+      ctx.addNodeFieldWriteListener(n, ctx.guardCallback(*this, [n, this](const FieldAddress &a) {
+        if (a.field == "key" || a.field == "set_key" ||
+            a.field == "keyValue" || a.field == "set_keyValue")
           interval_.erase(n);
       }));
   }

@@ -6,6 +6,7 @@
 #include "BaseUrls.hpp"
 #include "GeometryFields.hpp"
 #include "GeometryVersions.hpp"
+#include "LightScopes.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "MeshBoxes.hpp"
@@ -583,6 +584,7 @@ struct SceneExtractor::Impl {
   // Populated before each snapshot or selection walk and refreshed by
   // advancing delta() calls.
   std::vector<LightDesc> lights_;
+  LightScopes lightScopes_; // of lights_
   std::vector<LocalFogDesc> localFogs_;
 
   // enabled ClipPlanes currently in scope during the DFS walk — an

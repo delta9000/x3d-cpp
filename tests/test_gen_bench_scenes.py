@@ -12,7 +12,7 @@ def text(chunks) -> str:
 
 
 def test_scenes_are_deterministic() -> None:
-    for make in (gen.city, gen.lodfield, gen.b10, gen.inline_root):
+    for make in (gen.city, gen.lodfield, gen.b10, gen.tracks, gen.inline_root):
         assert text(make()) == text(make())
     assert text(gen.inline_child(3, 80)) == text(gen.inline_child(3, 80))
     small = lambda: text(gen.cad(n=4, min_tris=200, max_tris=400))  # noqa: E731
@@ -27,6 +27,11 @@ def test_scene_shapes() -> None:
     assert anim.count("<TimeSensor ") == 2_500
     assert anim.count("<ROUTE ") == 4 * 2_500
     assert "cycleInterval='2'" in anim and "cycleInterval='26.99'" in anim
+    tracks = text(gen.tracks())
+    for node in ("ScalarInterpolator", "ColorInterpolator", "SplinePositionInterpolator", "EaseInEaseOut"):
+        assert tracks.count(f"<{node} ") == 500
+    assert tracks.count("toField='scale'") == 500
+    assert tracks.count("<ROUTE ") == 2 * 2_500 + 500 + 2 * 250
     root = text(gen.inline_root())
     assert root.count("<Inline ") == 80
     assert len(set(re.findall(r"child_\d+\.x3d", root))) == 20

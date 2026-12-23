@@ -42,6 +42,9 @@ constexpr const char *kWorld = "w-1";
 /// A host that has not ticked for this long reports `ticking: false`.
 constexpr auto kTickingWindow = std::chrono::milliseconds(1000);
 
+/// How much of a client's name and version the audit log keeps.
+constexpr std::size_t kClientNameBytes = 128;
+
 namespace code {
 constexpr int ParseError = -32700, InvalidRequest = -32600, MethodNotFound = -32601,
               InvalidParams = -32602, Internal = -32603, NotInitialized = -32002,
@@ -291,19 +294,30 @@ void Channel::requestClose(int code, std::string reason) {
     closing_ = true;
     closeCode_ = code;
     closeReason_ = std::move(reason);
+    inbound_.clear(); // nothing reads them any more
+    inBytes_ = 0;
     wake = wake_;
   }
   if (wake) wake();
 }
 
-bool Channel::takeInbound(std::vector<std::string> &out, bool &closed, bool &overflowed) {
+Channel::State Channel::state() const {
   std::lock_guard lock(mutex_);
-  out.assign(std::make_move_iterator(inbound_.begin()), std::make_move_iterator(inbound_.end()));
-  inbound_.clear();
-  inBytes_ = 0;
-  closed = peerClosed_;
-  overflowed = inOverflow_;
-  return !out.empty();
+  return {peerClosed_, inOverflow_, closing_};
+}
+
+bool Channel::takeInbound(std::string &message) {
+  std::lock_guard lock(mutex_);
+  if (inbound_.empty()) return false;
+  message = std::move(inbound_.front());
+  inbound_.pop_front();
+  inBytes_ -= message.size();
+  return true;
+}
+
+bool Channel::hasInbound() const {
+  std::lock_guard lock(mutex_);
+  return !inbound_.empty();
 }
 
 // --- Server state ------------------------------------------------------------------
@@ -380,6 +394,48 @@ struct Session {
   std::size_t queued = 0, queuedBytes = 0;
   /// every-mode changes captured since the last frame: (subscription, change)
   std::vector<std::pair<std::string, std::string>> captured;
+  std::size_t capturedBytes = 0;
+  bool captureFull = false;           ///< a change no longer fit in the next frame
+  std::set<std::string> captureLost;  ///< subscriptions with a change left out since
+  std::size_t waitingFrame = 0;       ///< size of the last frame the queue had no room for
+
+  void clearCaptured() {
+    captured.clear();
+    capturedBytes = 0;
+    captureFull = false;
+    captureLost.clear();
+  }
+};
+
+/// Field values as wire text, encoded once however many selections or sessions
+/// ask within one read or one tick's frames. Holds no node values: their text
+/// depends on the session.
+struct ValueTexts {
+  struct Entry {
+    std::optional<std::string> text;
+    std::size_t over = 0; ///< the text is known to be longer than this
+  };
+  std::map<std::pair<const X3DNode *, std::string>, Entry> entries;
+};
+
+/// Bytes one reply or frame may spend on values. A value that turns out not to
+/// fit costs encoding time and adds nothing, so past a few budgets' worth of
+/// those only small values are tried.
+struct EncodeBudget {
+  static constexpr std::size_t kSmall = 4096;
+  std::size_t max = 0;  ///< the reply or frame
+  std::size_t used = 0; ///< what it holds so far
+  std::size_t wasted = 0;
+
+  std::size_t room() const {
+    const std::size_t left = max - std::min(max, used);
+    return wasted > 4 * max ? std::min(left, kSmall) : left;
+  }
+  bool take(std::size_t bytes) {
+    if (bytes > max - std::min(max, used)) return false;
+    used += bytes;
+    return true;
+  }
 };
 
 struct NodeRule {
@@ -397,6 +453,11 @@ struct Server::Impl {
   std::mutex openMutex;
   std::vector<std::shared_ptr<Channel>> opening;
   std::atomic<std::size_t> count{0};
+  /// Open connections that have not said hello and brought no role, oldest first.
+  std::vector<std::shared_ptr<Channel>> waiting;
+  std::vector<std::string> refusedLogins; ///< peers, for the audit log
+  std::size_t refusedLoginsLost = 0;      ///< past kRefusedLogins since the last service()
+  static constexpr std::size_t kRefusedLogins = 64;
   std::atomic<std::uint64_t> nextChannel{1};
 
   std::map<std::uint64_t, std::unique_ptr<Session>> sessions;
@@ -520,6 +581,19 @@ struct Server::Impl {
                        [&](const NodeRule &r) { return ruleMatches(r, node); });
   }
 
+  /// exposedByPolicy for a walk over many nodes: resolves each rule's address once.
+  auto exposureTest() const {
+    std::unordered_set<std::string_view> types;
+    std::unordered_set<const X3DNode *> nodes;
+    for (const auto &r : rules) {
+      if (!r.rule->type.empty()) types.insert(r.rule->type);
+      else if (const X3DNode *n = rt.findByPath(r.path)) nodes.insert(n);
+    }
+    return [types = std::move(types), nodes = std::move(nodes)](const X3DNode *n) {
+      return nodes.count(n) > 0 || (!types.empty() && types.count(n->nodeTypeName()) > 0);
+    };
+  }
+
   bool visible(const Session &s, const X3DNode *node) const {
     return s.role >= Role::Editor || exposedByPolicy(node);
   }
@@ -635,40 +709,90 @@ struct Server::Impl {
 
   // --- values ------------------------------------------------------------------
 
-  /// The wire form of `v` for this session, or nothing when it would reveal a
+  /// A value's wire text, or why there is none.
+  struct Encoded {
+    enum Kind { Text, NoValue, TooLarge, Hidden } kind = Text;
+    std::string text;
+  };
+
+  static bool isNodeValue(const FieldValue &v) {
+    return v.type() == x3d::core::X3DFieldType::SFNode || v.type() == x3d::core::X3DFieldType::MFNode;
+  }
+
+  /// `v` for this session in at most `max` bytes; Hidden when it would reveal a
   /// node the session cannot see.
-  std::optional<std::string> encodeFor(Session &s, const FieldValue &v) {
+  Encoded encodeFor(Session &s, const FieldValue &v, std::size_t max) {
     auto ref = [&](X3DNode *n) -> std::optional<std::string> {
       if (!n) return "null";
       const NodeId id = ctx().idOf(n);
       if (!id || !visible(s, n)) return std::nullopt;
       return Obj().str("$ref", handleFor(s, id)).done();
     };
-    if (const auto *sf = v.get<x3d::core::SFNode>(); sf && v.type() == x3d::core::X3DFieldType::SFNode)
-      return ref(sf->get());
-    if (const auto *mf = v.get<x3d::core::MFNode>(); mf && v.type() == x3d::core::X3DFieldType::MFNode) {
+    if (!isNodeValue(v)) {
+      auto text = encodeValueWithin(v, max);
+      if (!text) return {Encoded::TooLarge, {}};
+      return {Encoded::Text, std::move(*text)};
+    }
+    std::string text;
+    if (const auto *sf = v.get<x3d::core::SFNode>()) {
+      auto r = ref(sf->get());
+      if (!r) return {Encoded::Hidden, {}};
+      text = std::move(*r);
+    } else if (const auto *mf = v.get<x3d::core::MFNode>()) {
       Arr out;
       for (const auto &n : *mf) {
         auto r = ref(n.get());
-        if (!r) return std::nullopt;
+        if (!r) return {Encoded::Hidden, {}};
         out.raw(*r);
+        if (out.size() > max) return {Encoded::TooLarge, {}};
       }
-      return out.done();
+      text = out.done();
     }
-    return encodeValue(v);
+    if (text.size() > max) return {Encoded::TooLarge, {}};
+    return {Encoded::Text, std::move(text)};
+  }
+
+  /// The field's current value within what `budget` has room for.
+  Encoded encodeField(Session &s, ValueTexts &cache, EncodeBudget &budget, X3DNode *node,
+                      const FieldInfo &info) {
+    const std::size_t max = budget.room();
+    ValueTexts::Entry *entry = nullptr;
+    if (!info.isNode()) {
+      entry = &cache.entries[{node, info.x3dName}];
+      if (entry->text)
+        return entry->text->size() > max ? Encoded{Encoded::TooLarge, {}} : Encoded{Encoded::Text, *entry->text};
+      if (entry->over && max <= entry->over) return {Encoded::TooLarge, {}};
+    }
+    auto v = runtime::readFieldValue(*node, info);
+    if (!v) return {Encoded::NoValue, {}};
+    Encoded e = encodeFor(s, *v, max);
+    if (e.kind == Encoded::TooLarge) budget.wasted += max;
+    if (entry && e.kind == Encoded::TooLarge) entry->over = max;
+    if (entry && e.kind == Encoded::Text) entry->text = e.text;
+    return e;
+  }
+
+  static std::string hiddenValue() {
+    return denied("the value names a node that is not exposed").json();
   }
 
   /// The JSON for one field's current value: `{"value":...}` or `{"error":...}`.
-  std::string readOne(Session &s, X3DNode *node, const FieldInfo &info) {
-    auto v = runtime::readFieldValue(*node, info);
-    if (!v) return Obj().raw("value", "null").done();
-    auto text = encodeFor(s, *v);
-    if (!text) return Obj().raw("error", denied("the value names a node that is not exposed").json()).done();
-    if (text->size() > options.limits.maxMessageBytes)
-      return Obj()
-          .raw("error", resourceLimit("maxMessageBytes", "the value is larger than a message").json())
-          .done();
-    return Obj().raw("value", *text).done();
+  std::string readOne(Session &s, ValueTexts &cache, EncodeBudget &budget, X3DNode *node,
+                      const FieldInfo &info) {
+    const Encoded e = encodeField(s, cache, budget, node, info);
+    switch (e.kind) {
+    case Encoded::NoValue: return Obj().raw("value", "null").done();
+    case Encoded::Hidden: return Obj().raw("error", hiddenValue()).done();
+    case Encoded::TooLarge: return Obj().raw("error", tooLargeToRead(budget).json()).done();
+    case Encoded::Text: break;
+    }
+    return Obj().raw("value", e.text).done();
+  }
+
+  static Fail tooLargeToRead(const EncodeBudget &budget) {
+    return resourceLimit("maxMessageBytes", budget.used == 0
+                                                ? "the value is larger than a message"
+                                                : "the reply is larger than a message; ask for fewer fields");
   }
 
   static std::string fieldTypeError(const FieldInfo &info, const char *op) {
@@ -764,7 +888,7 @@ struct Server::Impl {
         if (sel.live) ctx().removeListener(sel.listener);
     s.subs.clear();
     s.selected = 0;
-    s.captured.clear();
+    s.clearCaptured();
   }
 
   /// End a session: its subscriptions stop and its queued submissions are
@@ -805,8 +929,13 @@ struct Server::Impl {
   void removeEnded() {
     for (auto it = sessions.begin(); it != sessions.end();) {
       if (it->second->ended) {
+        {
+          std::lock_guard lock(openMutex);
+          const auto &ch = it->second->channel;
+          std::erase(waiting, ch);
+          if (ch->counted_) --count;
+        }
         it = sessions.erase(it);
-        --count;
       } else {
         ++it;
       }
@@ -820,31 +949,69 @@ struct Server::Impl {
 
   // --- dispatch ------------------------------------------------------------------
 
+  void auditRefusedLogins() {
+    std::vector<std::string> peers;
+    std::size_t lost = 0;
+    {
+      std::lock_guard lock(openMutex);
+      peers.swap(refusedLogins);
+      std::swap(lost, refusedLoginsLost);
+    }
+    for (const auto &peer : peers) audit("auth_failed peer=" + quote(peer));
+    if (lost) audit("auth_failed more=" + std::to_string(lost));
+  }
+
   void service() {
     acceptOpened();
+    auditRefusedLogins();
     const auto now = Clock::now();
-    std::vector<std::string> inbound;
+    const auto deadline = now + options.limits.serviceBudget;
+    std::vector<Session *> leaving;
     for (auto &[id, sp] : sessions) {
       Session &s = *sp;
       if (s.ended) continue;
-      bool closed = false, overflowed = false;
-      s.channel->takeInbound(inbound, closed, overflowed);
-      if (overflowed) {
+      const auto state = s.channel->state();
+      if (state.overflowed) {
         audit("inbound_overflow " + who(s));
         close(s, 4008, "inbound queue full");
-        continue;
+      } else if (state.closing) {
+        endSession(s); // its slot went to a newer connection
+      } else if (state.closed) {
+        leaving.push_back(&s);
       }
-      for (auto &m : inbound) {
-        if (s.ended) break;
-        handle(s, m);
+    }
+    // One message per session per round. The first round always completes; the
+    // later ones stop at the deadline.
+    std::string message;
+    bool more = true;
+    for (bool first = true; more; first = false) {
+      more = false;
+      for (auto &[id, sp] : sessions) {
+        if (sp->ended) continue;
+        if (!first && Clock::now() >= deadline) break;
+        if (!sp->channel->takeInbound(message)) continue;
+        more = true;
+        handle(*sp, message);
       }
-      if (closed && !s.ended) {
-        audit("closed " + who(s));
-        endSession(s);
-      }
+      if (Clock::now() >= deadline) break;
+    }
+    // Messages a departed WebSocket peer left behind have no effect: nobody reads
+    // the answers, and leaving cancels its submissions. A stdio peer that ended
+    // its input may still read the answers, so its messages are all handled.
+    for (Session *s : leaving) {
+      if (s->ended) continue;
+      if (s->channel->info().kind != ChannelInfo::Kind::WebSocket && s->channel->hasInbound()) continue;
+      audit("closed " + who(*s));
+      endSession(*s);
+    }
+    bool pending = false;
+    for (auto &[id, sp] : sessions) {
+      Session &s = *sp;
       if (!s.ended && !s.hello && now - s.opened > options.limits.helloTimeout)
         close(s, 4001, "no session.hello in time");
+      if (!s.ended && s.channel->hasInbound()) pending = true;
     }
+    if (pending) wake->notify(); // waitForWork must not sleep on them
     removeEnded();
   }
 
@@ -962,6 +1129,8 @@ struct Server::Impl {
     if (const JsonValue *client = member(p, "client"); client && client->isObject()) {
       s.client = stringMember(*client, "name", false);
       if (const auto v = stringMember(*client, "version", false); !v.empty()) s.client += " " + v;
+      // Every audit line repeats the name.
+      if (s.client.size() > kClientNameBytes) s.client.resize(kClientNameBytes);
     }
     std::set<std::string> allowed{"scene.read", "events.subscribe"};
     if (*role >= Role::Operator) allowed.insert("update.submit");
@@ -977,6 +1146,10 @@ struct Server::Impl {
       }
     }
     s.hello = true;
+    {
+      std::lock_guard lock(openMutex);
+      std::erase(waiting, s.channel);
+    }
     s.role = *role;
     s.granted = granted;
     audit("hello " + who(s));
@@ -1067,6 +1240,8 @@ struct Server::Impl {
         if (auto it = rt.scene().defs.find(e.localDEF); it != rt.scene().defs.end())
           exports.insert(it->second.get());
 
+    const bool onlyExposed = exposed || s.role < Role::Editor;
+    const auto isExposed = exposureTest();
     std::vector<X3DNode *> matches;
     std::unordered_set<const X3DNode *> seen;
     runtime::detail::forEachNode(rt.scene(), [&](X3DNode *n) {
@@ -1074,8 +1249,7 @@ struct Server::Impl {
       if (named && n != named) return;
       if (!type.empty() && n->nodeTypeName() != type) return;
       if (exported && !exports.count(n)) return;
-      if (exposed && !exposedByPolicy(n)) return;
-      if (!visible(s, n)) return;
+      if (onlyExposed && !isExposed(n)) return;
       if (!ctx().idOf(n)) return;
       matches.push_back(n);
     });
@@ -1145,8 +1319,8 @@ struct Server::Impl {
     Arr out;
     // The whole reply stays within one message: a value that would carry it
     // past the limit is reported per field instead.
-    const std::size_t budget = readBudget();
-    std::size_t used = 0;
+    ValueTexts cache;
+    EncodeBudget budget{readBudget()};
     for (const auto &entry : list->array()) {
       std::string one;
       try {
@@ -1155,13 +1329,12 @@ struct Server::Impl {
         const auto f = resolveField(s, t.node, a.field);
         if (f.info.access == AccessType::InputOnly || !f.info.isReadable())
           throw accessError(f.name + " is inputOnly and holds no value");
-        one = readOne(s, t.node, f.info);
-        if (used + one.size() + 1 > budget)
-          throw resourceLimit("maxMessageBytes", "the read is larger than a message; read fewer fields");
+        one = readOne(s, cache, budget, t.node, f.info);
+        if (!budget.take(one.size() + 1)) throw tooLargeToRead(budget);
       } catch (const Fail &f) {
         one = Obj().raw("error", f.json()).done();
+        budget.used += one.size() + 1;
       }
-      used += one.size() + 1;
       out.raw(std::move(one));
     }
     return Obj()
@@ -1368,7 +1541,7 @@ struct Server::Impl {
         std::optional<std::size_t> append;
         for (std::size_t k : t.deferred)
           if (sub.ops[k].kind == OpPlan::Append) append = k;
-        if (append && encodeValue(t.candidate).size() + 16 > readBudget())
+        if (append && (readBudget() < 16 || !encodeValueWithin(t.candidate, readBudget() - 16)))
           return resourceLimit("maxMessageBytes", t.field + " would be larger than a message")
               .with("op", number(*append));
         if (auto why = specRangeError(*t.node, t.info, t.candidate); !why.empty())
@@ -1438,12 +1611,20 @@ struct Server::Impl {
     }
     s.selected += sub->selections.size();
     Arr initialJson;
-    if (initial)
+    if (initial) {
+      ValueTexts cache;
+      EncodeBudget budget{readBudget()}; // the reply stays within one message, as scene.read's does
       for (const auto &sel : sub->selections) {
-        std::string one = readOne(s, sel.node, sel.info); // {"value":...} or {"error":...}
-        initialJson.raw("{" + quote("at") + ":" + quote(sel.at) + "," + quote("h") + ":" +
-                        quote(sel.handle) + "," + one.substr(1));
+        const std::string head = "{" + quote("at") + ":" + quote(sel.at) + "," + quote("h") + ":" +
+                                 quote(sel.handle) + ",";
+        std::string one = readOne(s, cache, budget, sel.node, sel.info); // {"value":...} or {"error":...}
+        if (!budget.take(head.size() + one.size())) {
+          one = Obj().raw("error", tooLargeToRead(budget).json()).done();
+          budget.used += head.size() + one.size();
+        }
+        initialJson.raw(head + one.substr(1));
       }
+    }
     Obj result;
     result.str("subscription", sub->id).str("world", kWorld).num("tick", ctx().tickGeneration());
     if (initial) result.raw("initial", initialJson.done());
@@ -1467,14 +1648,33 @@ struct Server::Impl {
     return "{}";
   }
 
-  std::string change(Session &s, const Subscription &sub, const Selection &sel,
-                     const std::optional<FieldValue> &v) {
+  /// One entry of a frame's `changes`.
+  static std::string change(const Subscription &sub, const Selection &sel, const Encoded &e) {
     Obj o;
     o.str("sub", sub.id).str("h", sel.handle).str("field", sel.field);
-    if (!v) return o.raw("value", "null").done();
-    auto text = encodeFor(s, *v);
-    if (!text) return o.raw("error", denied("the value names a node that is not exposed").json()).done();
-    return o.raw("value", *text).done();
+    switch (e.kind) {
+    case Encoded::NoValue: return o.raw("value", "null").done();
+    case Encoded::Hidden: return o.raw("error", hiddenValue()).done();
+    case Encoded::TooLarge:
+      return o.raw("error",
+                   resourceLimit("softOutgoingBytes", "the value does not fit in a frame; read it").json())
+          .done();
+    case Encoded::Text: break;
+    }
+    return o.raw("value", e.text).done();
+  }
+
+  /// The bytes of changes one frame may carry: within the soft cap on its own.
+  std::size_t frameBudget() const {
+    return options.limits.softOutgoingBytes - std::min<std::size_t>(options.limits.softOutgoingBytes, 256);
+  }
+
+  /// Whether the peer still has not made room for the frame it was last too
+  /// slow for. Until it does, building another one is wasted work.
+  bool stalled(const Session &s) const {
+    if (!s.waitingFrame) return false;
+    const std::size_t queued = s.channel->outgoingBytes();
+    return queued > 0 && queued + s.waitingFrame > options.limits.softOutgoingBytes;
   }
 
   void onWrite(std::uint64_t sid, const std::string &subId, std::size_t i,
@@ -1491,10 +1691,23 @@ struct Server::Impl {
       sel.dirty = true;
       return;
     }
-    // every: the stored value as delivered, in delivery order.
-    auto v = ev.fieldValue();
-    if (!v) v = runtime::readFieldValue(*sel.node, sel.info);
-    s.captured.emplace_back(sub.id, change(s, sub, sel, v));
+    // every: the stored value as delivered, in delivery order. Once one change
+    // does not fit in the next frame, the rest of the tick's drop too.
+    if (!s.captureFull && stalled(s)) s.captureFull = true;
+    if (!s.captureFull) {
+      auto v = ev.fieldValue();
+      if (!v) v = runtime::readFieldValue(*sel.node, sel.info);
+      const std::size_t room = frameBudget() - std::min(frameBudget(), s.capturedBytes);
+      const Encoded e = v ? encodeFor(s, *v, room) : Encoded{Encoded::NoValue, {}};
+      std::string c = e.kind == Encoded::TooLarge ? std::string() : change(sub, sel, e);
+      if (!c.empty() && c.size() + 1 <= room) {
+        s.capturedBytes += c.size() + 1;
+        s.captured.emplace_back(sub.id, std::move(c));
+        return;
+      }
+      s.captureFull = true;
+    }
+    s.captureLost.insert(sub.id);
   }
 
   static std::string lost(const Subscription &sub, const Selection &sel, const char *reason) {
@@ -1533,61 +1746,56 @@ struct Server::Impl {
   void sendFrames() {
     const auto tick = ctx().tickGeneration();
     const double time = ctx().now();
+    ValueTexts cache; // shared: many sessions often watch the same fields
     for (auto &[sid, sp] : sessions) {
       Session &s = *sp;
       if (s.ended || s.subs.empty()) continue;
-      // A frame never exceeds the soft cap on its own, so one that waits for
-      // the queue to drain is always sent once it has: past the budget,
-      // `every` changes drop with events.overflow and `latest` values are
-      // replaced by a resource_limit error (the client reads them instead).
-      const std::size_t budget = options.limits.softOutgoingBytes -
-                                 std::min<std::size_t>(options.limits.softOutgoingBytes, 256);
-      std::size_t used = 0;
-      const auto fits = [&](const std::string &c) {
-        if (used + c.size() + 1 > budget) return false;
-        used += c.size() + 1;
-        return true;
-      };
-      const auto markDropped = [&](Subscription &sub) {
+      const auto markDropped = [&](const std::string &subId) {
+        auto it = s.subs.find(subId);
+        if (it == s.subs.end()) return;
+        Subscription &sub = *it->second;
         if (!sub.dropped) sub.dropFrom = tick;
         sub.dropped = true;
         sub.dropTo = tick;
       };
+      for (const auto &subId : s.captureLost) markDropped(subId);
+      if (stalled(s)) { // `latest` selections stay dirty
+        for (const auto &captured : s.captured) markDropped(captured.first);
+        s.clearCaptured();
+        continue;
+      }
+      s.waitingFrame = 0;
+      // A frame never exceeds the soft cap on its own, so one that waits for
+      // the queue to drain is always sent once it has: past the budget,
+      // `every` changes drop with events.overflow (onWrite) and `latest` values
+      // are replaced by a resource_limit error (the client reads them instead).
+      EncodeBudget budget{frameBudget()};
       Arr changes;
       std::set<std::string> everyInFrame;
-      bool cut = false;
       for (auto &[subId, c] : s.captured) {
-        if (!cut && fits(c)) {
-          changes.raw(c);
-          everyInFrame.insert(subId);
-        } else {
-          cut = true;
-          if (auto it = s.subs.find(subId); it != s.subs.end()) markDropped(*it->second);
-        }
+        budget.used += c.size() + 1;
+        changes.raw(c);
+        everyInFrame.insert(subId);
       }
       std::vector<Selection *> latest;
       for (auto &[id, sub] : s.subs) {
         if (sub->every) continue;
         for (auto &sel : sub->selections)
           if (sel.live && sel.dirty) {
-            std::string c = change(s, *sub, sel, runtime::readFieldValue(*sel.node, sel.info));
-            if (!fits(c)) {
-              c = Obj()
-                      .str("sub", sub->id)
-                      .str("h", sel.handle)
-                      .str("field", sel.field)
-                      .raw("error", resourceLimit("softOutgoingBytes",
-                                                  "the value does not fit in a frame; read it")
-                                        .json())
-                      .done();
-              used += c.size() + 1;
+            Encoded e = encodeField(s, cache, budget, sel.node, sel.info);
+            std::string c = change(*sub, sel, e);
+            if (e.kind == Encoded::TooLarge) {
+              budget.used += c.size() + 1;
+            } else if (!budget.take(c.size() + 1)) {
+              c = change(*sub, sel, {Encoded::TooLarge, {}});
+              budget.used += c.size() + 1;
             }
             changes.raw(c);
             sel.dirty = false;
             latest.push_back(&sel);
           }
       }
-      s.captured.clear();
+      s.clearCaptured();
       if (changes.empty()) {
         sendOverflow(s, 0);
         continue;
@@ -1600,7 +1808,8 @@ struct Server::Impl {
         // Over the soft cap: latest selections coalesce into the next frame,
         // every subscriptions record the dropped range.
         for (Selection *sel : latest) sel->dirty = true;
-        for (const auto &subId : everyInFrame) markDropped(*s.subs.at(subId));
+        for (const auto &subId : everyInFrame) markDropped(subId);
+        s.waitingFrame = frame.size();
         continue;
       }
       sendOverflow(s, frame.size());
@@ -1819,13 +2028,29 @@ Server::~Server() = default;
 
 std::shared_ptr<Channel> Server::open(ChannelInfo info) {
   std::lock_guard lock(impl_->openMutex);
-  if (impl_->count >= impl_->options.limits.maxSessions) return nullptr;
+  if (impl_->count >= impl_->options.limits.maxSessions) {
+    // Connections that never log in must not keep out those that do.
+    if (impl_->waiting.empty()) return nullptr;
+    const auto oldest = impl_->waiting.front();
+    impl_->waiting.erase(impl_->waiting.begin());
+    oldest->counted_ = false;
+    --impl_->count;
+    oldest->requestClose(4001, "a newer connection took the slot before session.hello");
+  }
   ++impl_->count;
   auto ch = std::shared_ptr<Channel>(new Channel(impl_->nextChannel++, std::move(info), impl_->wake,
                                                  impl_->options.limits.maxInboundBytes));
+  if (!ch->info().preauthorized) impl_->waiting.push_back(ch);
   impl_->opening.push_back(ch);
   impl_->wake->notify();
   return ch;
+}
+
+void Server::refusedLogin(const std::string &peer) {
+  std::lock_guard lock(impl_->openMutex);
+  if (impl_->refusedLogins.size() < Impl::kRefusedLogins) impl_->refusedLogins.push_back(peer);
+  else ++impl_->refusedLoginsLost;
+  impl_->wake->notify();
 }
 
 void Server::service() { impl_->service(); }

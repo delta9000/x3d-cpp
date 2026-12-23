@@ -1201,9 +1201,7 @@ void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
 }
 
 void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
-  indices.clear();
-  for (std::size_t i = 0; i < lights_.size(); ++i)
-    if (lightApplies(lights_[i], path)) indices.push_back(i);
+  lightScopes_.along(lights_, path, indices);
 }
 
 bool SceneExtractor::Impl::setLights(std::vector<LightDesc> lights) {
@@ -1213,6 +1211,7 @@ bool SceneExtractor::Impl::setLights(std::vector<LightDesc> lights) {
            a.path == b.path && a.scopePath == b.scopePath;
   });
   lights_ = std::move(lights);
+  lightScopes_.assign(lights_);
   return retag;
 }
 

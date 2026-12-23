@@ -6,6 +6,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <variant>
@@ -166,16 +167,53 @@ std::optional<Failure> image(const JsonValue &json, core::SFImage &out) {
   return std::nullopt;
 }
 
-std::string encodeImage(const core::SFImage &img) {
-  Arr a;
-  a.raw(number(img.width)).raw(number(img.height)).raw(number(img.numComponents));
+/// Appends array elements while the text stays within `max` bytes.
+class Bounded {
+public:
+  explicit Bounded(std::size_t max) : max_(max) {}
+  /// False once the text is past the limit; the caller stops there.
+  bool raw(std::string_view json) {
+    array_.raw(json);
+    return array_.size() <= max_;
+  }
+  std::optional<std::string> done() const {
+    std::string text = array_.done();
+    if (text.size() > max_) return std::nullopt;
+    return text;
+  }
+
+private:
+  Arr array_;
+  std::size_t max_;
+};
+
+/// `n` elements of at least one digit and one comma each cannot fit in `max`.
+bool cannotFit(std::size_t n, std::size_t max) { return n > max / 2 + 1; }
+
+std::optional<std::string> encodeImage(const core::SFImage &img, std::size_t max) {
+  Bounded a(max);
+  a.raw(number(img.width));
+  a.raw(number(img.height));
+  a.raw(number(img.numComponents));
   const std::size_t c = static_cast<std::size_t>(img.numComponents);
-  if (c > 0)
+  if (c > 0) {
+    if (cannotFit(img.data.size() / c, max)) return std::nullopt;
     for (std::size_t p = 0; p + c <= img.data.size(); p += c) {
       unsigned long long v = 0;
       for (std::size_t k = 0; k < c; ++k) v = (v << 8) | img.data[p + k];
-      a.raw(number(v));
+      if (!a.raw(number(v))) return std::nullopt;
     }
+  }
+  return a.done();
+}
+
+/// The elements of `list` through `encode`, or nothing past `max` bytes.
+template <class List, class F>
+std::optional<std::string> encodeList(const List &list, std::size_t max, F &&encode) {
+  if (cannotFit(list.size(), max)) return std::nullopt;
+  Bounded a(max);
+  for (const auto &e : list)
+    if (!a.raw(encode(e))) return std::nullopt;
   return a.done();
 }
 
@@ -339,53 +377,56 @@ Decoded decodeElement(X3DFieldType type, const JsonValue &json) {
 }
 
 std::string encodeValue(const FieldValue &value) {
+  return *encodeValueWithin(value, std::numeric_limits<std::size_t>::max());
+}
+
+std::optional<std::string> encodeValueWithin(const FieldValue &value, std::size_t max) {
   const Shape s = shapeOf(value.type());
+  const auto scalar = [&](std::string text) -> std::optional<std::string> {
+    if (text.size() > max) return std::nullopt;
+    return text;
+  };
   switch (s.kind) {
-  case Kind::Node: return "null";
+  case Kind::Node: return scalar("null");
   case Kind::Bool:
-    if (!s.multi) return boolean(*value.get<bool>());
-    else {
-      Arr a;
-      for (bool b : *value.get<std::vector<bool>>()) a.raw(boolean(b));
-      return a.done();
-    }
+    if (!s.multi) return scalar(boolean(*value.get<bool>()));
+    return encodeList(*value.get<std::vector<bool>>(), max, [](bool b) { return boolean(b); });
   case Kind::Int:
-    if (!s.multi) return number(*value.get<int>());
-    else {
-      Arr a;
-      for (int i : *value.get<std::vector<int>>()) a.raw(number(i));
-      return a.done();
-    }
+    if (!s.multi) return scalar(number(*value.get<int>()));
+    return encodeList(*value.get<std::vector<int>>(), max, [](int i) { return number(i); });
   case Kind::String:
-    if (!s.multi) return quote(*value.get<std::string>());
-    else {
-      Arr a;
-      for (const auto &t : *value.get<std::vector<std::string>>()) a.str(t);
+    if (!s.multi) {
+      const auto &text = *value.get<std::string>();
+      if (text.size() > max) return std::nullopt;
+      return scalar(quote(text));
+    } else {
+      Bounded a(max);
+      for (const auto &t : *value.get<std::vector<std::string>>())
+        if (t.size() > max || !a.raw(quote(t))) return std::nullopt;
       return a.done();
     }
   case Kind::Image:
-    if (!s.multi) return encodeImage(*value.get<core::SFImage>());
+    if (!s.multi) return encodeImage(*value.get<core::SFImage>(), max);
     else {
-      Arr a;
-      for (const auto &img : *value.get<std::vector<core::SFImage>>()) a.raw(encodeImage(img));
+      Bounded a(max);
+      for (const auto &img : *value.get<std::vector<core::SFImage>>()) {
+        const auto one = encodeImage(img, max);
+        if (!one || !a.raw(*one)) return std::nullopt;
+      }
       return a.done();
     }
   case Kind::Float: {
     const auto f = value.floats();
-    if (!s.multi && s.width == 1) return number(f.empty() ? 0.0f : f[0]);
-    Arr a;
-    for (float x : f) a.raw(number(x));
-    return a.done();
+    if (!s.multi && s.width == 1) return scalar(number(f.empty() ? 0.0f : f[0]));
+    return encodeList(f, max, [](float x) { return number(x); });
   }
   case Kind::Double: {
     const auto d = value.doubles();
-    if (!s.multi && s.width == 1) return number(d.empty() ? 0.0 : d[0]);
-    Arr a;
-    for (double x : d) a.raw(number(x));
-    return a.done();
+    if (!s.multi && s.width == 1) return scalar(number(d.empty() ? 0.0 : d[0]));
+    return encodeList(d, max, [](double x) { return number(x); });
   }
   }
-  return "null";
+  return scalar("null");
 }
 
 std::size_t elementCount(const FieldValue &value) {

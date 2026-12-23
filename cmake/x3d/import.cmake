@@ -15,7 +15,7 @@ set(_cgltf_build "${CMAKE_CURRENT_BINARY_DIR}/generated/import/cgltf")
 set(_cgltf_patch "${_cgltf_vendor}/cgltf-draco-ids.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_cgltf_patch}")
 configure_file("${_cgltf_vendor}/cgltf.h" "${_cgltf_build}/cgltf.h" COPYONLY)
-execute_process(COMMAND git --git-dir=. --work-tree=. apply "${_cgltf_patch}"
+execute_process(COMMAND "${GIT_EXECUTABLE}" --git-dir=. --work-tree=. apply "${_cgltf_patch}"
     WORKING_DIRECTORY "${_cgltf_build}" COMMAND_ERROR_IS_FATAL ANY)
 
 option(X3D_CPP_BUILD_DRACO "Decode KHR_draco_mesh_compression with Google Draco 1.5.9" OFF)
@@ -27,9 +27,7 @@ endif()
 if(X3D_CPP_BUILD_ASSIMP)
     find_package(assimp CONFIG QUIET)
     if(NOT assimp_FOUND)
-        message(FATAL_ERROR
-            "X3D_CPP_BUILD_ASSIMP=ON but no Assimp CMake package was found "
-            "(install libassimp-dev / assimp, or set assimp_DIR).")
+        x3d_missing_package(X3D_CPP_BUILD_ASSIMP "Assimp" libassimp-dev assimp-devel assimp)
     endif()
     add_library(x3d_import_assimp STATIC "${_x3d_import_src}/assimp/AssimpSource.cpp")
     target_link_libraries(x3d_import_assimp PUBLIC x3d_cpp::import PRIVATE assimp::assimp)
@@ -46,6 +44,7 @@ if(X3D_CPP_BUILD_USD)
         SOURCE_SUBDIR x3d-populate-only)
     FetchContent_GetProperties(tinyusdz)
     if(NOT tinyusdz_POPULATED)
+        x3d_announce_fetch(X3D_CPP_BUILD_USD tinyusdz "tinyusdz")
         FetchContent_MakeAvailable(tinyusdz)
         # The vendored patch adds USD composition (references, payloads,
         # inherits, variants) on top of the pinned commit, reads the full
@@ -56,17 +55,17 @@ if(X3D_CPP_BUILD_USD)
         set(_x3d_tinyusdz_patch "${_x3d_import_src}/usd/tinyusdz.patch")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_x3d_tinyusdz_patch}")
         execute_process(
-            COMMAND git apply --reverse --check "${_x3d_tinyusdz_patch}"
+            COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${_x3d_tinyusdz_patch}"
             WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}"
             RESULT_VARIABLE _x3d_tinyusdz_patched
             OUTPUT_QUIET ERROR_QUIET)
         if(NOT _x3d_tinyusdz_patched EQUAL 0)
             # A fetched tree may hold an older version of the patch.
             if(NOT FETCHCONTENT_SOURCE_DIR_TINYUSDZ)
-                execute_process(COMMAND git checkout --quiet -- src WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}")
+                execute_process(COMMAND "${GIT_EXECUTABLE}" checkout --quiet -- src WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}")
             endif()
             execute_process(
-                COMMAND git apply "${_x3d_tinyusdz_patch}"
+                COMMAND "${GIT_EXECUTABLE}" apply "${_x3d_tinyusdz_patch}"
                 WORKING_DIRECTORY "${tinyusdz_SOURCE_DIR}"
                 RESULT_VARIABLE _x3d_tinyusdz_apply)
             if(NOT _x3d_tinyusdz_apply EQUAL 0)
@@ -107,13 +106,11 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     option(X3D_CPP_FETCH_TILES_SAMPLES "Fetch Cesium sample tilesets for importer tests" OFF)
     if(X3D_CPP_FETCH_TILES_SAMPLES AND NOT X3D_TILES_SAMPLE_DIR)
         include(FetchContent)
-        if(POLICY CMP0135)
-            cmake_policy(SET CMP0135 NEW)
-        endif()
         FetchContent_Declare(x3d_tiles_samples
             URL https://codeload.github.com/CesiumGS/3d-tiles-samples/tar.gz/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56
             URL_HASH SHA256=54889e1c8784b951266141891e0c086b6123f3fd7286cea1514f9a4c4e140675
             SOURCE_SUBDIR x3d-data-only)
+        x3d_announce_fetch(X3D_CPP_FETCH_TILES_SAMPLES x3d_tiles_samples "the Cesium 3D Tiles samples")
         FetchContent_MakeAvailable(x3d_tiles_samples)
         set(X3D_TILES_SAMPLE_DIR "${x3d_tiles_samples_SOURCE_DIR}")
     endif()
