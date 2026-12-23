@@ -117,6 +117,65 @@ TEST_CASE("PeriodicWave normalizes a high authored harmonic without sampling it 
   }
 }
 
+TEST_CASE("A custom wave with many harmonics matches its Fourier sum") {
+  constexpr std::size_t terms = 300;
+  constexpr float rate = 48000.0f, frequency = 110.0f; // 218 harmonics below Nyquist
+  NodeParams p;
+  p.waveform = Waveform::Custom;
+  p.frequency = frequency;
+  p.optionsReal.assign(terms, 0.0f);
+  p.optionsImag.assign(terms, 0.0f);
+  for (std::size_t k = 1; k < terms; ++k) {
+    p.optionsReal[k] = (k % 3 == 0 ? 0.3f : -0.1f) / static_cast<float>(k);
+    p.optionsImag[k] = (k % 2 == 0 ? 0.5f : 1.0f) / static_cast<float>(k);
+  }
+  BuiltinDspBackend dsp;
+  const auto oscillator = dsp.createNode(NodeKind::Oscillator, p);
+  std::vector<float> out;
+  dsp.render(oscillator, 960, rate, out);
+  std::vector<double> sum(out.size());
+  double dot = 0.0, power = 0.0;
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    const double phase = 2.0 * std::numbers::pi * frequency * static_cast<double>(i) / rate;
+    for (std::size_t k = 1; k < terms && k * frequency <= rate / 2; ++k)
+      sum[i] += p.optionsReal[k] * std::cos(k * phase) + p.optionsImag[k] * std::sin(k * phase);
+    dot += sum[i] * out[i];
+    power += sum[i] * sum[i];
+  }
+  const double scale = dot / power; // the normalization to a peak of 1
+  double worst = 0.0;
+  for (std::size_t i = 0; i < out.size(); ++i)
+    worst = std::max(worst, std::abs(out[i] - scale * sum[i]));
+  CHECK(worst < 1e-4);
+
+  // A new wave replaces the one in the table.
+  std::fill(p.optionsReal.begin(), p.optionsReal.end(), 0.0f);
+  const auto fresh = dsp.createNode(NodeKind::Oscillator, p);
+  std::vector<float> want;
+  dsp.setWaveform(oscillator, p);
+  dsp.render(oscillator, 960, rate, out);
+  dsp.render(fresh, 1920, rate, want);
+  worst = 0.0;
+  for (std::size_t i = 0; i < out.size(); ++i)
+    worst = std::max(worst, std::abs(double(out[i]) - want[i + 960]));
+  CHECK(worst < 1e-5);
+}
+
+TEST_CASE("PeriodicWave ignores coefficients from the 8192nd on") {
+  NodeParams p;
+  p.waveform = Waveform::Custom;
+  p.frequency = 1.0f;
+  p.optionsImag.assign(8193, 0.0f);
+  p.optionsImag[1] = 1.0f;
+  p.optionsImag.back() = 1.0f;
+  BuiltinDspBackend dsp;
+  const auto oscillator = dsp.createNode(NodeKind::Oscillator, p);
+  std::vector<float> out;
+  dsp.render(oscillator, 48000, 48000.0f, out);
+  CHECK(out[12000] == doctest::Approx(1.0));
+  CHECK(goertzel(out, 8192.0, 48000.0) == doctest::Approx(0.0).epsilon(1e-5));
+}
+
 TEST_CASE("Built-in waves follow the Fourier phase and suppress aliased harmonics") {
   constexpr float rate = 48000.0f;
   for (const auto shape : {Waveform::Sine, Waveform::Square, Waveform::Sawtooth, Waveform::Triangle}) {
