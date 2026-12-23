@@ -180,6 +180,7 @@ QuickJS; the suite and the spec models then check that host.
 | `feeds[].feed` | A feed snapshot: `items`, `lights`, `camera`, `background`, `fog`, `layers` |
 | `feeds[].feed` | A mapping by node name for each of `boundingBoxes`, `renderedTextures`, `generatedCubeMaps` and `environmentLights` that the scene has |
 | `feeds[].feed.items.<destination>` | Only when the scenario has `audio` and `at T samples`: the 64 frames at 8 kHz of that tick in `left` and `right`, for each sound destination |
+| `feeds[].feed.items.<Analyser>` | With the same action, each Analyser's [snapshot](subsystems/sound.md#analyser-data) after that block: `timeDomain`, `byteTimeDomain`, `frequency` (null for silence) and `byteFrequency` |
 | `meshes[].items` | Only when the scenario has `at T mesh`: each item's streams after that tick, keyed like feed items |
 
 A node is named by its DEF, else `<Type>#<index>` in document order. A feed

@@ -126,6 +126,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   environment holds, and a Material keeps irradiance above 1.
 - An entity that a DISEntityManager creates has the acceleration and
   articulation parameters of its first Entity State PDU at once.
+- A pick hits a line or a point within 3 pixels, or as wide as LineProperties and
+  PointProperties draw it. Before, anywhere in the bounding box counted, which
+  hid what was behind, and an axis-aligned line or a single point was all but
+  impossible to hit.
+- A pick finds small Gaussian splats that are far away. Rounding made it miss
+  them, or hit beside them.
+- Picks no longer work out every §36 layout frame again while the camera is
+  still: 3 ms becomes 3 us with 1,000 LayoutGroups. Splats, lines and points
+  are searched through boxes from the second pick on: 21 ms becomes 0.2 ms for
+  a million splats.
 - Dampers of large values, or with tolerance 0, reach their destination and
   end. Before, a damper at Earth radius stopped 13 m short and stayed active.
 - Followers run on a host clock below zero. A damper destination sent before the
@@ -187,6 +197,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - TransmitterPdu `antennaLocation` and `relativeAntennaLocation` go to and from
   the network as they are. The node defines them in DIS axes, and they were
   converted as if they were in X3D axes.
+- A spatialized Sound pans every channel of a quad or 5.1 input. The centre and
+  surround channels played on both speakers wherever the source was.
+- A SpatialSound with `spatialize` FALSE keeps the channels of a wide input.
+- An Analyser mixes a 5.1 input to mono by the speaker equations. It averaged
+  all six channels.
+- Turning `enableHRTF` off and on again no longer replays earlier audio.
+- A Delay takes memory for the audio it has received. Twenty Delays with
+  `maxDelayTime` 180 took 1.3 GB on the first block.
+- A PeriodicWave with thousands of terms plays from a table, and terms from the
+  8,192nd on are ignored. 8,192 terms took five times real time.
 - A skin without normals takes its generated normals from `skinBindingCoords`
   when the humanoid has them. They came from `skinCoord`, whose points may be in
   another pose.

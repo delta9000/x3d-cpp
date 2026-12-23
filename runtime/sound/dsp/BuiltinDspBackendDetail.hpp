@@ -3,6 +3,7 @@
 
 #include "BuiltinDspBackend.hpp"
 
+#include <algorithm>
 #include <complex>
 #include <cstdint>
 #include <limits>
@@ -33,16 +34,33 @@ struct BiquadHistory {
   double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
 };
 
+// The last `capacity` frames of a signal. The ring grows as frames arrive, so
+// a scene that asks for a long history costs no more than what it has played.
 struct SampleHistory {
   AudioBlock ring;
+  std::size_t capacity = 0;
   std::size_t write = 0;
 
-  void resize(std::size_t frames, int channels) {
-    if (ring.channels == channels && ring.samples.size() == frames * channels)
-      return;
-    ring.channels = channels;
-    ring.samples.assign(frames * channels, 0.0f);
-    write = 0;
+  std::size_t size() const { return ring.samples.size() / static_cast<std::size_t>(ring.channels); }
+
+  /// Make room for `frames` more. A new capacity or width starts afresh.
+  void reserve(std::size_t frames, std::size_t wanted, int channels) {
+    if (ring.channels != channels || capacity != wanted) {
+      ring.channels = channels;
+      ring.samples.clear();
+      capacity = wanted;
+      write = 0;
+    }
+    // Below its capacity the ring has not wrapped: frames from `write` on are zero.
+    if (size() < capacity && size() <= write + frames)
+      ring.samples.resize(std::min(capacity, std::max(write + frames + 1, 2 * size())) * channels, 0.0f);
+  }
+
+  /// The sample `age` frames before the one at `write`, zero if none has arrived.
+  float at(std::size_t age, std::size_t channel) const {
+    const auto frames = size();
+    if (age >= frames) return 0.0f;
+    return ring.samples[(write >= age ? write - age : write + frames - age) * ring.channels + channel];
   }
 };
 
@@ -170,6 +188,8 @@ struct Node {
 };
 
 int clampChannels(int channels);
+/// Add `in` to `out`, converted to its width (Web Audio up-mix and down-mix).
+void mixInto(AudioBlock &out, const AudioBlock &in, ChannelInterpretation interpretation);
 double detuned(double freqHz, double detuneCents);
 void applyGain(AudioBlock &out, float gain);
 void fft(std::vector<std::complex<double>> &values);
