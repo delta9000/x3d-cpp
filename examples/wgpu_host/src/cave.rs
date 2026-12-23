@@ -533,13 +533,10 @@ pub fn apply_delta(
                 }
             }
         }
-        // Skip the capture queries on ordinary motion unless the scene
-        // already has capture nodes (even when dormant).
+        // An EnvironmentLight can bring its cubes with no change to an item.
         let had_captures = scene.has_captures;
         let targets_before = cache::capture_targets(scene);
-        if had_captures || !discard.is_empty() || d.updated_material.count != 0 {
-            (scene.rendered, scene.cubes, scene.has_captures) = scene.session.captures(g)?;
-        }
+        (scene.rendered, scene.cubes, scene.has_captures) = scene.session.captures(g)?;
         let retry = targets.iter().any(|t| t.cache.is_none()) && !discard.is_empty();
         let repack =
             d.lights_changed != 0 && !scene.lights.refresh(&scene.session, &mut scene.items)?;

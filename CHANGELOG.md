@@ -44,6 +44,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- Native wgpu host: the CAVE path draws the cube maps of an EnvironmentLight
+  that is switched on after the scene has loaded. It drew none until another
+  edit replaced an item or a material.
 - The node and copied-byte limits hold for the PROTO instances of an
   EXTERNPROTO that arrives after the session starts. They were not counted.
 - `x3d_doc_load_file` with `extensions` set reads gzip-compressed files.
