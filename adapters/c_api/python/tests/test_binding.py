@@ -152,6 +152,15 @@ class BindingTests(unittest.TestCase):
                     hit = scene.pick(eyes[i], tuple(b-e for b, e in zip(box, eyes[i])), view=i)
                     self.assertEqual(hit.item_id, item)
 
+    def test_item_order(self):
+        shapes = "<Shape><Box/></Shape>" * 3
+        with LIB.load_string(f"<X3D><Scene>{shapes}</Scene></X3D>") as scene:
+            scene.tick(0)
+            self.assertEqual(scene.item_order(), ())
+            added = scene.snapshot().added
+            self.assertEqual(len(added), 3)
+            self.assertEqual(scene.item_order(), tuple(added))
+
     def test_layout_drift(self):
         subprocess.run([sys.executable, PYTHON / "generate.py", "--check"], check=True)
 
