@@ -232,7 +232,6 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_fog_coordinate_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_extrusion_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_extrusion_scp_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_topology_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_crease_normals_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_default_texcoords_test.cpp"
@@ -328,7 +327,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         list(APPEND _x3d_runtime_session_test_sources
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/${_suite}_test.cpp")
     endforeach()
-    target_sources(x3d_extract_tests PRIVATE ${_x3d_runtime_session_test_sources})
+    # Last, so that it does not move the other files between unity batches.
+    target_sources(x3d_extract_tests PRIVATE ${_x3d_runtime_session_test_sources}
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp")
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_extract_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)
