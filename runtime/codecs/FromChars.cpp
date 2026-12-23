@@ -14,7 +14,8 @@ namespace {
 
 // A tie between two doubles has at most 767 significant digits. Past that a
 // single 1 stands for any non-zero rest, so a long number costs linear time.
-constexpr std::size_t kMaxDigits = 768;
+// Microsoft's strtod ignores digits after the 768th, so the 1 must be there.
+constexpr std::size_t kMaxDigits = 767;
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 

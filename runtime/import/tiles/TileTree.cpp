@@ -129,8 +129,14 @@ SFVec3d combine(double s, const SFVec3d &a, double t, const SFVec3d &b) {
   return {s*a.x+t*b.x, s*a.y+t*b.y, s*a.z+t*b.z};
 }
 
+// The three-argument std::hypot of libc++ before LLVM 19 squares its arguments,
+// which overflows or underflows at extreme scales.
+double norm(double x, double y, double z) {
+  return std::hypot(std::hypot(x,y),z);
+}
+
 double length(const SFVec3d &v) {
-  return std::hypot(v.x,v.y,v.z);
+  return norm(v.x,v.y,v.z);
 }
 
 SFVec3d unit(const SFVec3d &v, double n) {
@@ -167,7 +173,7 @@ double distanceTo(const Box &box, const SFVec3d &eye) {
     auto outside = [&](int i) {
       return std::max(0.,std::abs(dot(p,direction[i]))-box.lengths[i]);
     };
-    return boundaryDistance(std::hypot(outside(0),outside(1),outside(2)),length(p));
+    return boundaryDistance(norm(outside(0),outside(1),outside(2)),length(p));
   }
 
   // A closest point outside a full-rank box lies on a face. For a singular
@@ -271,7 +277,7 @@ double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
     if (r[i] == 0) perpendicular = std::hypot(perpendicular,p[i]);
     else ratio[i] = p[i]/r[i];
   }
-  if (std::hypot(ratio[0],ratio[1],ratio[2]) <= 1)
+  if (norm(ratio[0],ratio[1],ratio[2]) <= 1)
     return boundaryDistance(perpendicular,length(delta));
 
   // Outside, x_i/r_i = r_i*p_i/(r_i^2 + lambda). Its norm decreases
@@ -287,7 +293,7 @@ double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
     product[i] = radius*(p[i]/scale);
     if (squared[i] > 0) smallest = std::min(smallest,squared[i]);
   }
-  double low = 0, high = std::hypot(product[0],product[1],product[2]);
+  double low = 0, high = norm(product[0],product[1],product[2]);
   if (high == 0) return length(delta);
   for (int step=0; step<80; ++step) {
     const double base = std::max(smallest,low);
@@ -302,12 +308,12 @@ double distanceTo(const Ellipsoid &e, const SFVec3d &eye) {
     else high = mid;
   }
   for (int i=0; i<3; ++i) p[i] *= high/(squared[i]+high);
-  return boundaryDistance(std::hypot(p[0],p[1],p[2]),length(delta));
+  return boundaryDistance(norm(p[0],p[1],p[2]),length(delta));
 }
 
 double support(const Ellipsoid &e, const SFVec3d &normal) {
   auto axis = [&](int i) { return e.radii[i]*dot(normal,e.directions[i]); };
-  return dot(normal,e.center) + std::hypot(axis(0),axis(1),axis(2));
+  return dot(normal,e.center) + norm(axis(0),axis(1),axis(2));
 }
 
 // Regions are absolute ECEF coordinates, independent of the tile transform.
