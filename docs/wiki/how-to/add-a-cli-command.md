@@ -2,8 +2,10 @@
 title: Add a CLI command
 summary: Extend CLI dispatch, argument handling, and observable tests.
 tags: [how-to, cli]
-updated: 2026-12-12
-related: []
+updated: 2026-12-23
+related:
+  - ../reference/subsystems/cli-suite.md
+  - ../reference/gates.md
 ---
 
 # Add a CLI command

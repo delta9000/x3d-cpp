@@ -2,7 +2,7 @@
 title: View a scene while you edit it
 summary: Run `x3d view` to see a scene in the browser, reloaded on every save, with its validate report and Script errors; add `--edit` to edit it in the page.
 tags: [how-to, cli, view, browser, wasm, webgpu]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../reference/subsystems/cli-suite.md
   - ../reference/examples/web.md
@@ -117,4 +117,5 @@ The server answers only on 127.0.0.1, and only for files under the scene's
 folder and the viewer's folder. With `--edit` it writes the scene file and
 nothing else, and only for saves from its own page. Scripts run in sandboxed Workers with no
 network. The [CLI reference](../reference/subsystems/cli-suite.md#live-view)
-lists the routes, headers and limits.
+lists the routes, headers and limits. What the viewer draws, and how to put it in
+your own page, is in [Browser viewer](../reference/examples/web.md).
