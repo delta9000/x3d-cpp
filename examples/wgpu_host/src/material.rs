@@ -4,6 +4,8 @@ use std::{collections::HashMap, sync::Arc};
 use wgpu::{BindGroup, BindingResource, Texture};
 include!(concat!(env!("OUT_DIR"), "/modes.rs"));
 pub type Captures = HashMap<u64, Texture>;
+/// Targets whose image the runtime asked for and nobody has drawn yet.
+pub type Requests = std::collections::HashSet<u64>;
 #[derive(Default)]
 pub struct Material {
     pub front: x3d_material_data,

@@ -202,6 +202,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - Native wgpu host: the CAVE path draws an edited or moved TextureProjector or
   EnvironmentLight, and an edited Background or Fog of a layer that is not
   active. They stayed as they were until another edit rebuilt the lights.
+- Native wgpu host: the CAVE path draws an image that the runtime wants once, a
+  RenderedTexture with `update` NONE or a cube map with NEXT_FRAME_ONLY, also
+  when the host does not draw in that tick. The image stayed missing.
 - Native wgpu host: the CAVE path takes any number of deltas between two draws.
   Moved items could outgrow an upload buffer and stop the host with a panic.
 - Browser WebGPU viewer: shapes under a mirroring Transform show their front
