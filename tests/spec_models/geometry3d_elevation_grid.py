@@ -75,6 +75,8 @@ class ElevationGrid(MeshModel):
     rules = GRID_RULES
     covers = ("height", "xDimension", "zDimension", "xSpacing", "zSpacing", "ccw", "solid",
               "creaseAngle", "color", "colorPerVertex", "normal", "normalPerVertex", "texCoord")
+    normal_tol = 1e-4
+    position_rules: tuple[str, ...] = ()    # further rules every vertex position depends on
 
     def configure(self, rng: random.Random) -> None:
         self.x_dim = rng.choice([0, 1, 2, 2, 3, 3, 4, 5])
@@ -115,11 +117,14 @@ class ElevationGrid(MeshModel):
             count = n if rng.random() < 0.95 else max(0, n - 1)
             self.texcoords = [(grid(rng, -8, 16, 8), grid(rng, -8, 16, 8)) for _ in range(count)]
 
+    def size_attrs(self) -> str:
+        return (f' xDimension="{self.x_dim}" zDimension="{self.z_dim}"'
+                f' xSpacing="{self.x_spacing!r}" zSpacing="{self.z_spacing!r}"'
+                f' height="{encode("MFFloat", self.heights)}"')
+
     def geometry_xml(self) -> str:
         b = lambda v: str(v).lower()
-        attrs = (f' xDimension="{self.x_dim}" zDimension="{self.z_dim}"'
-                 f' xSpacing="{self.x_spacing!r}" zSpacing="{self.z_spacing!r}"'
-                 f' height="{encode("MFFloat", self.heights)}" ccw="{b(self.ccw)}"'
+        attrs = (f'{self.size_attrs()} ccw="{b(self.ccw)}"'
                  f' solid="{b(self.solid)}" creaseAngle="{self.crease!r}"'
                  f' colorPerVertex="{b(self.cpv)}" normalPerVertex="{b(self.npv)}"')
         inner = ""
@@ -131,7 +136,19 @@ class ElevationGrid(MeshModel):
             inner += f'<Normal vector="{encode("MFVec3f", self.normals)}"/>'
         if self.texcoords is not None:
             inner += f'<TextureCoordinate point="{encode("MFVec2f", self.texcoords)}"/>'
-        return f"<ElevationGrid{attrs}>{inner}</ElevationGrid>"
+        return f"<{self.node}{attrs}>{inner}{self.extra_xml()}</{self.node}>"
+
+    def extra_xml(self) -> str:
+        """Further child nodes a derived grid writes."""
+        return ""
+
+    def upward(self, ids: list[int]) -> list[int]:
+        """A face's vertex ids in the order that faces up, from the order row j, row j+1."""
+        return ids
+
+    def placed_normal(self, vector: tuple, vertex: int) -> tuple:
+        """A Normal node's vector for `vertex`, in the coordinates of the mesh."""
+        return vector
 
     def point(self, i: int, j: int) -> tuple:
         return (self.x_spacing * i, self.heights[i + j * self.x_dim], self.z_spacing * j)
@@ -153,12 +170,14 @@ class ElevationGrid(MeshModel):
             p.checks.append(Check("colors", "MFColorRGBA", None, "no-color"))
         v = lambda i, j: i + j * xd
         quads, tris = [], []                            # vertex ids, authored (ccw TRUE) order
+        quad_corner = []                                # the initial vertex of each
         for j in range(zd - 1):
             for i in range(xd - 1):
                 q = len(quads)
-                quads.append([v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j)])
-                tris.append(([v(i, j), v(i, j + 1), v(i + 1, j + 1)], q))
-                tris.append(([v(i, j), v(i + 1, j + 1), v(i + 1, j)], q))
+                quad_corner.append(v(i, j))
+                quads.append(self.upward([v(i, j), v(i, j + 1), v(i + 1, j + 1), v(i + 1, j)]))
+                tris.append((self.upward([v(i, j), v(i, j + 1), v(i + 1, j + 1)]), q))
+                tris.append((self.upward([v(i, j), v(i + 1, j + 1), v(i + 1, j)]), q))
         pos = {v(i, j): self.point(i, j) for j in range(zd) for i in range(xd)}
         tri_n = [self.front(newell_normal([pos[k] for k in t])) for t, _ in tris]
         quad_n = [self.front(newell_normal([pos[k] for k in q])) for q in quads]
@@ -180,13 +199,16 @@ class ElevationGrid(MeshModel):
         def normal_at(k, t, q):
             if self.normals is not None:
                 slot, rule = (k, "normal-vertex") if self.npv else (q, "normal-quad")
-                if slot >= len(self.normals) or xm.dot(self.normals[slot], tri_n[t]) <= 0:
+                if slot >= len(self.normals):
                     return None
-                return exact(self.normals[slot], tol=1e-4), rule, ()
+                vector = self.placed_normal(self.normals[slot], k if self.npv else quad_corner[q])
+                if xm.dot(vector, tri_n[t]) <= 0:
+                    return None
+                return exact(vector, tol=self.normal_tol), rule, ()
             if not self.npv:
-                return one_of(tri_n[t], quad_n[q], tol=1e-4), "face-normal", ()
+                return one_of(tri_n[t], quad_n[q], tol=self.normal_tol), "face-normal", ()
             if self.crease == 0.0:
-                return one_of(tri_n[t], quad_n[q], tol=1e-4), "flat-normal", ()
+                return one_of(tri_n[t], quad_n[q], tol=self.normal_tol), "flat-normal", ()
             by_tri = _clusters_mean(
                 tri_n, [lambda g: 1.0, lambda g: tri_area[g],
                         lambda g: corner_angle(tris[g][0], k)], at_tri[k], t, self.crease)
@@ -195,7 +217,7 @@ class ElevationGrid(MeshModel):
                          lambda g: corner_angle(quads[g], k)], at_quad[k], q, self.crease)
             if by_tri is None or by_quad is None:
                 return None
-            return one_of(*by_tri, *by_quad, tol=1e-4), "crease-normal", ()
+            return one_of(*by_tri, *by_quad, tol=self.normal_tol), "crease-normal", ()
 
         for t, (ids, q) in enumerate(tris):
             order = ids if self.ccw else list(reversed(ids))
@@ -219,7 +241,7 @@ class ElevationGrid(MeshModel):
                     values["texcoord"] = (exact((i / (xd - 1), j / (zd - 1)), tol=1e-5),
                                           "default-texcoord", ())
                 corners.append(Corner(pos[k], values))
-            p.primitives.append(Primitive(corners, "triangles", MUST))
+            p.primitives.append(Primitive(corners, "triangles", MUST, self.position_rules))
         return p
 
 

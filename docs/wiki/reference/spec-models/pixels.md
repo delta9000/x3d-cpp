@@ -199,6 +199,18 @@ image so every pixel has a predicted colour.
 | No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
 | Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
 
+## LayerViewports
+
+One to four `Layer` nodes in a `LayerSet` over a grey backdrop, each filled
+with one colour and clipped by its own `viewport` and by up to two nested
+`Viewport` nodes. `order` can leave a layer out or name one that does not
+exist.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A pixel centre within a pixel of a clip edge, since a renderer can place the edge on a whole pixel |
+| Not generated | How a view is scaled into its clip rectangle ([ADR-0035](../../explanation/decisions/0035-viewport-clipboundary-glviewport.md)), an `order` that repeats a layer, content outside the `LayerSet`, `pickable`, edits at run time |
+
 ## Curved geometry and crease shading
 
 `SpherePixels`, `CylinderPixels`, and `ConePixels` intersect orthographic rays

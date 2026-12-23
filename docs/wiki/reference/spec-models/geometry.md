@@ -79,6 +79,8 @@ triangles.
 | `TextureProperties` | Each sampler field and its default |
 | `MovieTexture`, `MultiTextureCoordinate` | The texture source, and the coordinate set of each channel |
 | `ComposedShader` | The part chosen, its source, and the uniform each author field becomes |
+| `GeoLocationPlacement`, `GeoTransformPlacement` | Where the placement's matrix puts points of the content |
+| `CADProductStructure` | Where nested CADPart transformations put a CADFace's shape, and that hidden nodes draw nothing |
 | `BoundingBoxDisplay` | The box shown under `bboxDisplay`, authored or computed, with nested and hidden children |
 
 ## Not modelled
@@ -86,7 +88,10 @@ triangles.
 | Model | Left open |
 |---|---|
 | IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
-| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
+| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height` |
+| GeoElevationGrid | As ElevationGrid; a GC `geoSystem`; `rotateYUp`; geoid heights |
+| GeoCoordinate, GeoLocation, GeoTransform | `rotateYUp`; geoid heights; points more than 2.5 degrees from the zone's meridian; a GeoLocation or GeoTransform without a GeoOrigin; scales of zero or less |
+| CADProductStructure | Scales of zero or less; changes at run time; an LOD with more than one level; bounding boxes |
 | Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
 | Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face; `set_*` events |
 | Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |

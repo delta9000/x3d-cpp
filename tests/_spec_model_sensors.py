@@ -242,3 +242,12 @@ def test_a_primitive_s_transform_turns_and_scales_about_its_centre_10_4_4() -> N
     # (3, 1, 0) is (2, 1, 0) from the centre; the turned scale doubles Y: (2, 2, 0); a
     # quarter turn gives (-2, 2, 0); centre and translation add (2, 0, 0).
     assert pointing.point(model.child_map(), (3.0, 1.0, 0.0)) == pytest.approx((0.0, 2.0, 0.0))
+
+
+def test_a_geo_proximity_sensor_reports_world_positions_25_3_8() -> None:
+    from tests.spec_models import geospatial_proximity
+
+    # At latitude 0, longitude 0 east is +Y, up is +X and south is -Z.
+    turn = geospatial_proximity.axes_rotation((0, 1, 0), (1, 0, 0), (0, 0, -1))
+    frame = geospatial_proximity.transform((10, 0, 0), turn, (1, 1, 1))
+    assert geospatial_proximity.point(frame, (1, 2, 3)) == pytest.approx((12, 1, -3), abs=1e-6)
