@@ -5,8 +5,5 @@
   Script that added something once a second stopped for good after 68 minutes.
   The text also counts toward the Scripts' 512 MiB of host memory while the
   nodes made from it are held.
-
-### Performance
-
 - A Script that has created thousands of nodes no longer searches them oldest
   first when it writes to a new one.
