@@ -3,9 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
-#include <map>
 
 namespace x3d::runtime::extract::mesh_detail {
 
@@ -430,10 +430,22 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   if (creaseAngle > 0.0f) {
     const std::size_t n = m.normals.size();
     std::vector<std::uint32_t> key(n), face(n / 3);
-    std::map<std::array<float, 3>, std::uint32_t> byPosition;
-    constexpr auto unassigned = std::numeric_limits<std::uint32_t>::max();
-    std::vector<std::uint32_t> vertexKey(verts.size(), unassigned);
-    auto next = static_cast<std::uint32_t>(0);
+    // Vertices at one position share a key. Sorting the bits also orders NaN;
+    // adding zero gives both zeros the same bits.
+    const auto bits = [](float f) { return std::bit_cast<std::uint32_t>(f + 0.0f); };
+    std::vector<std::array<std::uint32_t, 4>> byPosition(verts.size());
+    for (std::size_t v = 0; v < verts.size(); ++v)
+      byPosition[v] = {bits(verts[v].x), bits(verts[v].y), bits(verts[v].z),
+                       static_cast<std::uint32_t>(v)};
+    std::sort(byPosition.begin(), byPosition.end());
+    std::vector<std::uint32_t> vertexKey(verts.size());
+    std::uint32_t next = 0;
+    for (std::size_t v = 0; v < byPosition.size(); ++v) {
+      if (v == 0 || !std::equal(byPosition[v].begin(), byPosition[v].begin() + 3,
+                                byPosition[v - 1].begin()))
+        ++next;
+      vertexKey[byPosition[v][3]] = next - 1;
+    }
     for (std::size_t c = 0; c < n; ++c) {
       const bool side = c >= firstCorner && c < firstCorner + sideCorners;
       if (!side) {
@@ -444,15 +456,7 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
       auto la = m.latticeIndex[c];
       if (csClosed && la % nc == static_cast<std::uint32_t>(nc - 1))
         la -= nc - 1;
-      auto &id = vertexKey[la];
-      if (id == unassigned) {
-        const SFVec3f &p = verts[la];
-        const auto [it, added] = byPosition.try_emplace({p.x, p.y, p.z}, next);
-        if (added)
-          ++next;
-        id = it->second;
-      }
-      key[c] = id;
+      key[c] = vertexKey[la];
     }
     for (std::size_t t = 0; t < n / 3; ++t) {
       const std::size_t c = t * 3;

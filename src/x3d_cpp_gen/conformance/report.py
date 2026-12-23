@@ -147,19 +147,22 @@ def build_report(corpus_root: str) -> Dict[str, Any]:
 def format_markdown(report: Dict[str, Any]) -> str:
     t = report["totals"]
     lines = [
-        "# X3D Structural Conformance Report",
+        "# X3D structural conformance report",
+        "",
+        "Checks the nodes, fields and ROUTEs of each file in a corpus against the X3D object "
+        "model of the version that the file declares. It says how clean the corpus is and says "
+        "nothing about runtime behaviour.",
         "",
         f"Corpus: `{report['corpus']['root']}` — {report['corpus']['x3dFilesFound']} `.x3d` files found.",
         "",
-        f"**Validated {t['validated']} files against their own-version oracle "
-        f"(Vc := Vd): {t['structurallyClean']} structurally clean "
+        f"**{t['structurallyClean']} of {t['validated']} files checked have no error "
         f"({t['cleanPct']}%).** "
-        f"Skipped (no manifest / unversioned): {t['skippedNoManifest']}; "
-        f"parse errors: {t['parseError']}.",
+        f"Skipped for a missing or unknown version: {t['skippedNoManifest']}. "
+        f"Not well-formed XML: {t['parseError']}.",
         "",
-        "## Per-version scorecard",
+        "## By X3D version",
         "",
-        "| Version | Validated | Clean | Clean % | UOM manifest hash | Nodes |",
+        "| Version | Checked | Clean | Clean % | Object model hash | Nodes in the model |",
         "|--------:|----------:|------:|--------:|:------------------|------:|",
     ]
     for v in sorted(report["perVersion"]):
@@ -170,13 +173,13 @@ def format_markdown(report: Dict[str, Any]) -> str:
             f"| {v} | {pv['validated']} | {pv['clean']} | {pv['cleanPct']}% | "
             f"`{h}` | {prov.get('nodeCount', '')} |"
         )
-    lines += ["", "## Findings by code (residual)", "",
+    lines += ["", "## Errors by code", "",
               "| Code | Total | Files |", "|:-----|------:|------:|"]
     for c, d in report["findingsByCode"].items():
         lines.append(f"| {c} | {d['count']} | {d['files']} |")
 
     if report["topUnknownNodes"]:
-        lines += ["", "## Top unknown nodes (extension / version-skew / malformed)", ""]
+        lines += ["", "## Most frequent unknown nodes", ""]
         lines += [f"- `{n}` × {c}" for n, c in report["topUnknownNodes"][:15]]
 
     vr = report.get("versionResolution", {})
@@ -191,7 +194,7 @@ def format_markdown(report: Dict[str, Any]) -> str:
 
     errata = report.get("errataApplied", {})
     if errata:
-        lines += ["", "## Cited UOM-errata corrections applied", ""]
+        lines += ["", "## Object model corrections applied", ""]
         for v in sorted(errata):
             for e in errata[v]:
                 lines.append(

@@ -64,5 +64,6 @@ mise.local.toml
 # and by `mise run conformance`. Not committed, so parallel branches never conflict.
 docs/conformance/model.json
 docs/wiki/reference/nodes/
+docs/wiki/reference/conformance-status.md
 docs/wiki/reference/errata.md
 docs/wiki/reference/spec-models/rules.md

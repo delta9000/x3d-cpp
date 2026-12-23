@@ -1,5 +1,7 @@
 #include "c_api_feed_test_detail.hpp"
 
+#include <cmath>
+
 using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_text");
@@ -130,6 +132,38 @@ TEST_CASE("C feed: pending glyphs have no quads, and no handler keeps the monosp
   CHECK(m.glyph_mesh == 1);
   CHECK(m.has_glyph_atlas == 0);
   x3d_mesh_free(mesh);
+}
+
+TEST_CASE("C feed: glyph metrics that are not finite or have the wrong sign draw nothing") {
+  float x3d_glyph_metrics::*const members[] = {
+      &x3d_glyph_metrics::advance_em, &x3d_glyph_metrics::bearing_x, &x3d_glyph_metrics::size_x,
+      &x3d_glyph_metrics::size_y,     &x3d_glyph_metrics::top,       &x3d_glyph_metrics::ascent,
+      &x3d_glyph_metrics::descent,    &x3d_glyph_metrics::u0,        &x3d_glyph_metrics::v0,
+      &x3d_glyph_metrics::u1,         &x3d_glyph_metrics::v1};
+  struct Answer {
+    float x3d_glyph_metrics::*member;
+    float value;
+  };
+  const auto items = [](Answer answer) {
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.glyph_user = &answer;
+    options.glyph_handler = [](void *user, const x3d_glyph_request *, x3d_glyph_metrics *m) -> x3d_glyph_status {
+      const auto &a = *static_cast<const Answer *>(user);
+      m->advance_em = 0.5f;
+      if (a.member) m->*a.member = a.value;
+      return X3D_GLYPH_READY;
+    };
+    const Session s("<X3D profile='Full' version='4.0'><Scene><Shape><Text string='\"A\"'/></Shape></Scene></X3D>",
+                    &options);
+    return s.items.size();
+  };
+  CHECK(items({nullptr, 0}) == 1);
+  for (const auto member : members) CHECK(items({member, NAN}) == 0);
+  CHECK(items({&x3d_glyph_metrics::size_x, -1}) == 0);
+  CHECK(items({&x3d_glyph_metrics::size_y, -1}) == 0);
+  CHECK(items({&x3d_glyph_metrics::ascent, -1}) == 0);
+  CHECK(items({&x3d_glyph_metrics::descent, 1}) == 0);
 }
 
 TEST_SUITE_END();

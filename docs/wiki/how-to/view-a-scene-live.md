@@ -127,4 +127,5 @@ The server answers only on 127.0.0.1, and only for files under the scene's
 folder and the viewer's folder. With `--edit` it writes the scene file and
 nothing else, and only for saves from its own page. Scripts run in sandboxed Workers with no
 network. The [CLI reference](../reference/subsystems/cli-suite.md#live-view)
-lists the routes, headers and limits.
+lists the routes, headers and limits. What the viewer draws, and how to put it in
+your own page, is in [Browser viewer](../reference/examples/web.md).

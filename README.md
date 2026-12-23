@@ -38,9 +38,9 @@ WebGPU and nothing installed:
 | **Can be controlled** | Another process can read, watch and change a running scene over [X3DRC](https://delta9000.github.io/x3d-cpp/explanation/x3drc/), a JSON-RPC protocol with an MCP adapter for agents |
 
 [SDK capabilities](https://delta9000.github.io/x3d-cpp/reference/capabilities/)
-has the full list. Known gaps against the standard are recorded in the
-[findings register](docs/conformance/findings.yaml) and shown on each page of
-the [node reference](https://delta9000.github.io/x3d-cpp/reference/nodes/).
+has the full list. The
+[conformance status](https://delta9000.github.io/x3d-cpp/reference/conformance-status/)
+page lists the known gaps against the standard and what the tests reach.
 
 x3d-cpp is alpha software with no release yet: pin a commit, and see
 [API stability](https://delta9000.github.io/x3d-cpp/reference/api-stability/)
