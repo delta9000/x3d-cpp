@@ -36,7 +36,10 @@ inline bool isBool(std::string_view t) {
 
 /// A number in X3D's lexical forms: decimal, exponent, or 0x hex.
 inline bool isNumber(std::string_view t) {
-  if (t.empty()) return false;
+  // strtod also takes inf and nan, signed or not; no encoding writes those.
+  const std::size_t first = !t.empty() && (t[0] == '-' || t[0] == '+') ? 1 : 0;
+  if (first >= t.size() || (t[first] != '.' && !std::isdigit(static_cast<unsigned char>(t[first]))))
+    return false;
   const std::string s(t);
   char *end = nullptr;
   if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
@@ -44,8 +47,7 @@ inline bool isNumber(std::string_view t) {
   } else {
     std::strtod(s.c_str(), &end);
   }
-  return end == s.c_str() + s.size() && !std::isalpha(static_cast<unsigned char>(s[0])) &&
-         s != "inf" && s != "nan";
+  return end == s.c_str() + s.size();
 }
 
 inline bool isBareToken(std::string_view t) { return isNumber(t) || isBool(t); }

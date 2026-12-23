@@ -259,6 +259,13 @@ TEST_CASE("opaque values convert between XML, ClassicVRML and JSON forms") {
   CHECK(op::toClassic(nums) == "1 .5 0x1F -2e3 TRUE");
   CHECK(json(nums) == "[1, 0.5, 31, -2e3, true]");
 
+  // Signed inf and nan are text: a bare one in ClassicVRML starts a new field.
+  for (const std::string text : {"-inf", "+inf", "-nan", "1 -inf 2", "inf"}) {
+    CAPTURE(text);
+    CHECK(op::toClassic(op::fromWire(text)) == '"' + text + '"');
+    CHECK(op::toWire(op::fromWire(text)) == text);
+  }
+
   const auto empty = op::fromWire("");
   CHECK(op::toClassic(empty) == "\"\"");
   CHECK(op::toWire(op::Value{{}, true}) == "");
