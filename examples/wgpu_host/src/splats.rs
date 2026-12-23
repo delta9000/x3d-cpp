@@ -10,89 +10,245 @@ use wgpu::{
     BufferUsages as Usage, CommandEncoder, ComputePass, TextureView,
 };
 
+/// The attributes of one splat payload, borrowed from the runtime.
 pub struct Splats {
-    positions: Vec<[f32; 3]>,
-    scales: Vec<[f32; 3]>,
-    rotations: Vec<[f32; 4]>,
-    alpha: Vec<f32>,
-    sh: Vec<f32>,
-    degree: i32,
-    linear: u8,
+    handle: Owned<x3d_splats>,
+    data: x3d_splat_data,
 }
+// SAFETY: the handle is immutable and the library lets any thread view, cut or
+// free it. Only one thread frees it, when the last Arc goes.
+unsafe impl Send for Splats {}
+unsafe impl Sync for Splats {}
 impl Splats {
-    pub fn read(s: &Session, id: u32, positions: &[[f32; 3]]) -> Result<Arc<Self>> {
-        unsafe {
-            let h = Owned(
-                out(|p| x3d_session_item_splats(s.raw, id, p))?,
-                x3d_splats_free,
-            );
-            let d = sized(|p, n| x3d_splats_view(h.0, p, n))?;
-            let n = d.count;
-            ensure!(
-                n == positions.len() && n <= 1 << 24 && (0..=3).contains(&d.sh_degree),
-                "invalid splat count or degree"
-            );
-            let scales = slice(&h, d.scales.cast(), n).to_vec();
-            let rotations = slice(&h, d.rotations.cast(), n).to_vec();
-            let alpha = slice(&h, d.opacities, n).to_vec();
-            ensure!(
-                scales.len() == n && rotations.len() == n && alpha.len() == n,
-                "missing splat attributes"
-            );
-            let count = n * 3 * (d.sh_degree as usize + 1).pow(2);
-            let mut sh = slice(&h, d.sh, count).to_vec();
-            sh.resize(count, 0.);
-            Ok(Arc::new(Self {
-                positions: positions.to_vec(),
-                scales,
-                rotations,
-                alpha,
-                sh,
-                degree: d.sh_degree,
-                linear: d.linear_color,
-            }))
-        }
+    pub fn read(s: &Session, id: u32) -> Result<Arc<Self>> {
+        let handle = unsafe { out(|p| x3d_session_item_splats(s.raw, id, p))? };
+        Self::from_handle(handle)
+    }
+    fn from_handle(handle: *mut x3d_splats) -> Result<Arc<Self>> {
+        let handle = Owned(handle, x3d_splats_free);
+        let data = unsafe { sized(|p, n| x3d_splats_view(handle.0, p, n))? };
+        let s = Self { handle, data };
+        let n = s.count();
+        ensure!(
+            n <= 1 << 24 && (0..=3).contains(&s.data.sh_degree),
+            "invalid splat count or degree"
+        );
+        ensure!(
+            s.positions().len() == n
+                && s.scales().len() == n
+                && s.rotations().len() == n
+                && s.opacities().len() == n
+                && s.sh().len() == 3 * n * s.coefficients(),
+            "missing splat attributes"
+        );
+        Ok(Arc::new(s))
+    }
+    pub fn count(&self) -> usize {
+        self.data.count
+    }
+    // RGB coefficients per splat.
+    fn coefficients(&self) -> usize {
+        (self.data.sh_degree as usize + 1).pow(2)
+    }
+    // SAFETY: the library keeps these arrays until the handle is freed.
+    fn slice<T>(&self, p: *const f32, count: usize) -> &[T] {
+        unsafe { slice(&self.handle, p.cast(), count) }
+    }
+    pub fn positions(&self) -> &[[f32; 3]] {
+        self.slice(self.data.positions, self.count())
+    }
+    fn scales(&self) -> &[[f32; 3]] {
+        self.slice(self.data.scales, self.count())
+    }
+    fn rotations(&self) -> &[[f32; 4]] {
+        self.slice(self.data.rotations, self.count())
+    }
+    fn opacities(&self) -> &[f32] {
+        self.slice(self.data.opacities, self.count())
+    }
+    fn sh(&self) -> &[f32] {
+        self.slice(self.data.sh, 3 * self.count() * self.coefficients())
     }
 }
+
+/// Level of detail for the splats of a layer (ADR-0121).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Lod {
+    /// Refine splats wider than this many pixels.
+    pub pixels: f64,
+    /// Most splats per layer.
+    pub budget: u32,
+}
+/// What a cut depends on besides the placements.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct LodView {
+    pub lod: Lod,
+    pub view: Mat4,
+    pub projection: Mat4,
+    pub size: [u32; 2],
+}
+impl LodView {
+    // The runtime's merged splats, one set per placement.
+    fn cut(&self, items: &[Placed]) -> Result<Vec<Arc<Splats>>> {
+        let sources: Vec<_> = items.iter().map(|(_, s)| s.handle.0.cast_const()).collect();
+        let worlds: Vec<_> = items.iter().map(|(m, _)| m.to_cols_array()).collect();
+        let lod = x3d_splat_lod {
+            struct_size: size_of::<x3d_splat_lod>() as _,
+            budget: self.lod.budget,
+            pixels: self.lod.pixels,
+            view: self.view.to_cols_array(),
+            projection: self.projection.to_cols_array(),
+            width: self.size[0],
+            height: self.size[1],
+        };
+        let mut cut = vec![std::ptr::null_mut(); items.len()];
+        check(unsafe {
+            x3d_splats_cut(
+                sources.as_ptr(),
+                worlds.as_ptr().cast(),
+                items.len(),
+                &lod,
+                cut.as_mut_ptr(),
+            )
+        })?;
+        // Own every handle before one can fail.
+        let cut: Vec<_> = cut.into_iter().map(Splats::from_handle).collect();
+        cut.into_iter().collect()
+    }
+}
+
+/// A placement's local-to-world matrix and its splats.
+pub(crate) type Placed<'a> = (Mat4, &'a Arc<Splats>);
+type Sources = Vec<(Weak<Splats>, Mat4)>;
+fn alive(sources: &Sources) -> bool {
+    sources.iter().all(|(s, _)| s.strong_count() > 0)
+}
+fn same_payloads(sources: &Sources, items: &[Placed]) -> bool {
+    sources.len() == items.len()
+        && (sources.iter().zip(items)).all(|((s, _), (_, t))| s.as_ptr() == Arc::as_ptr(t))
+}
+
 /// The attributes and draw order of the splats of a layer, kept while the
 /// session keeps their payload. An eye that moves only sorts again.
 struct Batch {
-    sources: Vec<(Weak<Splats>, Mat4)>,
+    sources: Sources,
     starts: Vec<[usize; 2]>,
     inputs: [Buffer; 5],
     count: u32,
     sort: Sort,
     eye: Option<[f32; 4]>,
+    lod: bool,
 }
-/// Batches by their payloads, and work buffers that every composite reuses.
+/// The merged splats of one view, kept while the view and placements stay.
+struct Cut {
+    key: LodView,
+    sources: Sources,
+    batch: Batch,
+    used: (u64, u64), // frame, then turn within the cache
+}
+/// Batches by their payloads, cuts by their views, and work buffers that every
+/// composite reuses.
 #[derive(Default)]
 pub struct Cache {
     batches: Vec<Batch>,
+    cuts: Vec<Cut>,
+    frame: u64,
+    turn: u64,
     scratch: HashMap<&'static str, Buffer>,
 }
+/// Splats that `prepare` sorted for one composite.
+#[derive(Clone, Copy)]
+pub(crate) enum Prepared {
+    Batch(usize),
+    Cut(usize),
+}
 impl Cache {
-    /// Sort the splats for `view` into an order that `composite` draws. None without splats.
-    pub fn prepare(
+    // The most views a session registers. Beyond it, or for a host that never
+    // ticks, the least recently used cut makes room.
+    const CUTS: usize = 16;
+
+    /// Start a frame. A new cut may then replace one that no view of this
+    /// frame has drawn, so moving eyes keep as many cuts as there are views.
+    pub(crate) fn begin_frame(&mut self) {
+        self.frame += 1;
+        let frame = self.frame;
+        (self.cuts).retain(|c| frame - c.used.0 <= Self::CUTS as u64);
+    }
+    /// Sort the splats for `view` into an order that `composite` draws, merged
+    /// to the level of detail if one is given. None without splats.
+    pub(crate) fn prepare(
         &mut self,
         g: &Gpu,
         enc: &mut CommandEncoder,
-        items: &[(&Item, &Arc<Splats>)],
+        items: &[Placed],
         view: Mat4,
-    ) -> Result<Option<usize>> {
-        self.batches
-            .retain(|b| b.sources.iter().all(|(s, _)| s.strong_count() > 0));
-        if items.iter().all(|(_, s)| s.positions.is_empty()) {
+        lod: Option<LodView>,
+    ) -> Result<Option<Prepared>> {
+        self.batches.retain(|b| alive(&b.sources));
+        self.cuts.retain(|c| alive(&c.sources));
+        if items.iter().all(|(_, s)| s.count() == 0) {
             return Ok(None);
         }
-        let index = match self.batches.iter().position(|b| b.holds(items)) {
+        if let Some(key) = lod {
+            return Ok(Some(Prepared::Cut(self.cut(g, enc, items, key)?)));
+        }
+        let index = match (self.batches.iter()).position(|b| same_payloads(&b.sources, items)) {
             Some(index) => index,
             None => {
-                self.batches.push(Batch::new(g, items)?);
+                self.batches.push(Batch::new(g, items, false)?);
                 self.batches.len() - 1
             }
         };
         self.batches[index].update(g, enc, items, eye(view));
-        Ok(Some(index))
+        Ok(Some(Prepared::Batch(index)))
+    }
+    fn cut(
+        &mut self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        items: &[Placed],
+        key: LodView,
+    ) -> Result<usize> {
+        self.turn += 1;
+        let used = (self.frame, self.turn);
+        let kept = self.cuts.iter().position(|c| {
+            c.key == key
+                && same_payloads(&c.sources, items)
+                && (c.sources.iter().zip(items)).all(|((_, m), (n, _))| m == n)
+        });
+        if let Some(index) = kept {
+            self.cuts[index].used = used;
+            return Ok(index);
+        }
+        let parts = key.cut(items)?;
+        let parts: Vec<_> = items
+            .iter()
+            .zip(&parts)
+            .map(|((m, _), s)| (*m, s))
+            .collect();
+        let mut batch = Batch::new(g, &parts, true)?;
+        batch.update(g, enc, &parts, eye(key.view));
+        let cut = Cut {
+            key,
+            sources: (items.iter().map(|(m, s)| (Arc::downgrade(s), *m))).collect(),
+            batch,
+            used,
+        };
+        let oldest = (0..self.cuts.len()).min_by_key(|&i| self.cuts[i].used);
+        if let Some(i) = oldest
+            && (self.cuts[i].used.0 < self.frame || self.cuts.len() == Self::CUTS)
+        {
+            self.cuts[i] = cut;
+            return Ok(i);
+        }
+        self.cuts.push(cut);
+        Ok(self.cuts.len() - 1)
+    }
+    fn batch(&self, prepared: Prepared) -> &Batch {
+        match prepared {
+            Prepared::Batch(i) => &self.batches[i],
+            Prepared::Cut(i) => &self.cuts[i].batch,
+        }
     }
     fn scratch(&mut self, g: &Gpu, name: &'static str, size: u64) -> Buffer {
         let old = self.scratch.get(name).filter(|b| b.size() >= size);
@@ -104,17 +260,13 @@ impl Cache {
     }
 }
 impl Batch {
-    fn holds(&self, items: &[(&Item, &Arc<Splats>)]) -> bool {
-        self.sources.len() == items.len()
-            && (self.sources.iter().zip(items)).all(|((s, _), (_, t))| s.as_ptr() == Arc::as_ptr(t))
-    }
-    fn new(g: &Gpu, items: &[(&Item, &Arc<Splats>)]) -> Result<Self> {
+    fn new(g: &Gpu, items: &[Placed], lod: bool) -> Result<Self> {
         let (mut n, mut coefficients) = (0, 0);
         let mut starts = Vec::new();
         for (_, s) in items {
             starts.push([n, coefficients]);
-            n += s.positions.len();
-            coefficients += s.sh.len();
+            n += s.count();
+            coefficients += s.sh().len();
         }
         let limit = g.device.limits().max_storage_buffer_binding_size as usize;
         ensure!(
@@ -133,7 +285,7 @@ impl Batch {
         for ((_, s), start) in items.iter().zip(&starts) {
             let at = 4 * start[1] as u64;
             g.queue
-                .write_buffer(&inputs[4], at, bytemuck::cast_slice(&s.sh));
+                .write_buffer(&inputs[4], at, bytemuck::cast_slice(s.sh()));
         }
         Ok(Self {
             // No finite placement equals this one, so the first update writes every item.
@@ -146,24 +298,19 @@ impl Batch {
             count: n as u32,
             sort,
             eye: None,
+            lod,
         })
     }
 
     // Write the placements that moved, then sort when the eye or a centre did.
-    fn update(
-        &mut self,
-        g: &Gpu,
-        enc: &mut CommandEncoder,
-        items: &[(&Item, &Arc<Splats>)],
-        eye: [f32; 4],
-    ) {
-        for (j, (it, s)) in items.iter().enumerate() {
-            if self.sources[j].1 == it.model {
+    fn update(&mut self, g: &Gpu, enc: &mut CommandEncoder, items: &[Placed], eye: [f32; 4]) {
+        for (j, (model, s)) in items.iter().enumerate() {
+            if self.sources[j].1 == *model {
                 continue;
             }
-            self.sources[j].1 = it.model;
+            self.sources[j].1 = *model;
             self.eye = None;
-            self.place(g, j, it.model, s);
+            self.place(g, j, *model, s);
         }
         if self.eye != Some(eye) {
             self.eye = Some(eye);
@@ -173,17 +320,25 @@ impl Batch {
     fn place(&self, g: &Gpu, j: usize, model: Mat4, s: &Splats) {
         let [first, base] = self.starts[j];
         let m = DMat3::from_mat4(model.as_dmat4());
+        let transfer = if s.data.linear_color != 0 {
+            1.
+        } else if self.lod {
+            2.
+        } else {
+            0.
+        };
         let mut axes = [[0.; 4]; 3];
         for (col, out) in axes.iter_mut().enumerate() {
             let axis = m.col(col).normalize_or_zero().as_vec3();
             *out = axis
-                .extend([s.degree as f32, s.linear as f32, 0.][col])
+                .extend([s.data.sh_degree as f32, transfer, 0.][col])
                 .to_array();
         }
-        let mut centers = Vec::with_capacity(s.positions.len());
-        let mut shapes = Vec::with_capacity(s.positions.len());
-        for (i, &pos) in s.positions.iter().enumerate() {
-            let a = Vec3::from(s.scales[i]);
+        let mut centers = Vec::with_capacity(s.count());
+        let mut shapes = Vec::with_capacity(s.count());
+        let (scales, rotations, opacities) = (s.scales(), s.rotations(), s.opacities());
+        for (i, &pos) in s.positions().iter().enumerate() {
+            let a = Vec3::from(scales[i]);
             let pitch = a.min_element();
             let smooth = (a * a + Vec3::splat(0.2 * pitch * pitch)).map(f32::sqrt);
             let ratio = a / smooth;
@@ -195,13 +350,13 @@ impl Batch {
             centers.push(
                 model
                     .transform_point3(pos.into())
-                    .extend(s.alpha[i] * comp)
+                    .extend(opacities[i] * comp)
                     .to_array(),
             );
-            let rot = DQuat::from_array(s.rotations[i].map(f64::from));
+            let rot = DQuat::from_array(rotations[i].map(f64::from));
             let mr = m * DMat3::from_quat(rot) * DMat3::from_diagonal(smooth.as_dvec3());
             let c = (mr * mr.transpose()).as_mat3();
-            let offset = base + i * 3 * (s.degree as usize + 1).pow(2);
+            let offset = base + i * 3 * s.coefficients();
             shapes.push([
                 c.x_axis.x,
                 c.x_axis.y,
@@ -222,24 +377,24 @@ impl Batch {
     }
 }
 impl Cache {
-    pub fn composite(
+    pub(crate) fn composite(
         &mut self,
         g: &Gpu,
         enc: &mut CommandEncoder,
-        batch: usize,
+        prepared: Prepared,
         frame: [f32; FRAME_BYTES / 4],
         color: &TextureView,
         depth: &TextureView,
     ) {
         let [w, h] = [frame[36] as u32, frame[37] as u32];
         let frame = g.uniform(&frame);
-        let count = self.batches[batch].count;
+        let (count, lod) = (self.batch(prepared).count, self.batch(prepared).lod);
         let size = count as u64 * 48;
         let projected = self.scratch(g, "projected", size);
         let projected = bind(&projected, size);
         let pipeline = g.compute("splat-project", "project");
         let inputs = std::iter::once(&frame)
-            .chain(&self.batches[batch].inputs)
+            .chain(&self.batch(prepared).inputs)
             .map(Buffer::as_entire_binding)
             .chain([projected.clone()])
             .collect::<Vec<_>>();
@@ -322,7 +477,7 @@ impl Cache {
         g.fullscreen(enc, Kind::Encode, &scene, &[Tex(color)]);
         g.fullscreen(
             enc,
-            Kind::Splat,
+            Kind::Splat { lod },
             &target,
             &[
                 frame.as_entire_binding(),
@@ -495,6 +650,52 @@ fn moved_splats() -> Result<()> {
         assert!(!seen.contains(&kept));
         seen.push(kept);
     }
+    assert_eq!(crate::gpu::validation_errors(), 0);
+    Ok(())
+}
+
+// Two eyes keep a cut each, however far they move, and a kept cut draws what a new one does.
+#[test]
+#[ignore = "requires Vulkan"]
+fn splat_lod_eyes() -> Result<()> {
+    let g = Gpu::new()?;
+    let session = Session::load(std::path::Path::new("tests/overlay.x3d"), 96, 96)?;
+    let scene = session.tick(&g, 0., false)?;
+    let mut images = crate::material::Captures::new();
+    let projection = Mat4::from_cols_array(&[
+        2.4, 0., 0., 0., 0., 2.4, 0., 0., 0., 0., 0., -1., 0., 0., 0.1, 0.,
+    ]);
+    let mut draw = |x: f32| {
+        let view = Mat4::from_translation(Vec3::new(x, 0., -6.));
+        scene.pixels(&g, 96, 96, 1, Some((view, projection)), &mut images, None)
+    };
+    let full = draw(0.)?;
+    session.splat_lod.set(Some(Lod {
+        pixels: 0.01,
+        budget: 1,
+    }));
+    let merged = draw(0.)?;
+    assert!(merged != full);
+    assert!(merged == draw(0.)?);
+    let cuts = || g.splats.borrow().cuts.len();
+    // One per layer, RenderedTexture and cube face with splats. Only the active
+    // layer follows the eye, so a second eye adds one.
+    let one_eye = cuts();
+    for x in [0.1, 0.2, 0.3] {
+        g.splats.borrow_mut().begin_frame();
+        for eye in [x, -x] {
+            let kept = draw(eye)?;
+            assert!(kept == draw(eye)?, "eye={eye}");
+        }
+        assert_eq!(cuts(), one_eye + 1);
+    }
+    // Frames without the eyes drop their cuts.
+    for _ in 0..=Cache::CUTS {
+        g.splats.borrow_mut().begin_frame();
+    }
+    assert_eq!(cuts(), 0);
+    session.splat_lod.set(None);
+    assert!(draw(0.)? == full);
     assert_eq!(crate::gpu::validation_errors(), 0);
     Ok(())
 }

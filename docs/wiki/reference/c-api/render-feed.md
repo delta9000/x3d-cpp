@@ -64,7 +64,8 @@ use an infinite perspective projection in this case.
 | `x3d_session_item_particles`, `x3d_particles_view`, `x3d_particles_free` | A particle placement's live particles: position, velocity, size, age, lifetime, and ramp colour and texture coordinates. |
 | `x3d_session_item_particle_mesh` | The particles expanded to a mesh, with sprites facing the given camera axes. |
 | `x3d_session_item_volume`, `x3d_volume_view`, `x3d_volume_texture_at`, `x3d_volume_style_at`, `x3d_volume_free` | A volume placement's data node, textures and render styles; nested Composed and Blended styles follow in the same table. |
-| `x3d_session_item_splats`, `x3d_splats_view`, `x3d_splats_free` | A GaussianSplats placement's scales, rotations, opacities and spherical-harmonic coefficients, parallel to the mesh positions. `x3d_splat_data.linear_color` distinguishes linear RGB from sRGB. |
+| `x3d_session_item_splats`, `x3d_splats_view`, `x3d_splats_free` | A GaussianSplats placement's scales, rotations, opacities and spherical-harmonic coefficients, parallel to the mesh positions. `x3d_splat_data.linear_color` distinguishes linear RGB from sRGB, and `positions` repeats the centres (minor 4). |
+| `x3d_splats_cut` | Merged splats to draw in place of a list of splat handles in one view, within a pixel threshold and a budget ([level of detail](../subsystems/extract-splats.md#level-of-detail)). The first cut of a payload builds its hierarchy, which the session then shares. It takes no session, so a render thread may call it during a tick. Minor 4. |
 
 Read a delta after each tick. Apply removals first because an ID can occur in
 both `removed` and `added`. IDs may have gaps and can be reused on rebuild.

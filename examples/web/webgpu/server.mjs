@@ -36,8 +36,10 @@ const server = http.createServer(async (req, res) => {
     const w = Number(url.searchParams.get('w') || 64), h = Number(url.searchParams.get('h') || 64);
     const samples = Number(url.searchParams.get('samples') || 1);
     const base = url.searchParams.get('base') || `http://localhost:${PORT}/`;
-    const camera = url.searchParams.get('camera')?.trim().split(/\s+/).map(Number) ?? null;
-    const job = queue.then(() => page.evaluate(args => window.renderScene(...args), [text, base, w, h, samples, camera]));
+    const numbers = name => url.searchParams.get(name)?.trim().split(/\s+/).map(Number) ?? null;
+    const camera = numbers('camera'), lod = numbers('splatLod');
+    const splatLod = lod && { pixels: lod[0], budget: lod[1] };
+    const job = queue.then(() => page.evaluate(args => window.renderScene(...args), [text, base, w, h, samples, camera, splatLod]));
     queue = job.catch(() => {});
     try {
       const rgba = Buffer.from(await job, 'base64'), rgb = Buffer.alloc(w * h * 3);

@@ -15,6 +15,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - glTF import reads SPZ-compressed splats
   (`KHR_gaussian_splatting_compression_spz_2` and its earlier name), as splat
   tilesets carry them.
+- Gaussian splat level of detail in the SDK: `SplatHierarchy` and
+  `selectSplats` give a renderer merged splats within a pixel threshold and a
+  budget. The CPU rasterizer and the browser renderer now share it, and the
+  native wgpu host gains it (`--splat-lod`, `Session::splat_lod`).
+- C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
 - C ABI minor 3: `x3d_doc_import_splats`.
 - C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB
   bound on what PROTO instances copy. `x3d_session_options` sets the physics

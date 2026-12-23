@@ -110,8 +110,8 @@ fn main() {
         let path = out.join(format!("{name}.wgsl"));
         let code = fs::read_to_string(&path).unwrap();
         validate(name, &code);
-        if name.starts_with("splat-composite-lod") || name == "surface-instanced" {
-            continue; // browser only: splat LOD, and the host derives its own instanced module
+        if name == "surface-instanced" {
+            continue; // browser only: the host derives its own instanced module
         }
         let mut native = vulkan_source(name, &code);
         if matches!(name, "volume" | "volume-msaa") {

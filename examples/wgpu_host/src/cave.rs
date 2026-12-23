@@ -305,6 +305,7 @@ pub fn frame(
     times: &mut Times,
 ) -> Result<Visibility> {
     set_views(&scene.session, eyes)?;
+    g.splats.borrow_mut().begin_frame();
     let s = scene.session.raw;
     let delta = unsafe {
         check(x3d_session_tick(s, t))?;

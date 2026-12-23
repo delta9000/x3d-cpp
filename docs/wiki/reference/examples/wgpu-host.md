@@ -50,6 +50,7 @@ sets its own runtime search path. Loading checks the C ABI version.
 | `-w W -H H` | Width and height in pixels. Both default to 96. The image must fit the device limits and 16,777,216 pixels. |
 | `--samples 1\|4` | One sample by default. At four samples the resolve averages the stored bytes and rounds ties up. |
 | `--camera FILE` | Supply a [host view and projection](cpu-raster.md#host-camera) for a single render. |
+| `--splat-lod PX COUNT` | Merge Gaussian splats narrower than PX pixels and draw at most COUNT per layer ([level of detail](../subsystems/extract-splats.md#level-of-detail)), for a single render. |
 | `--batch` | Read one tab-separated line per request with scene, output, width, height and samples. Print `ok` after each file. A batch shares the device and pipelines. Each request starts a fresh session. |
 | `--cave SCENE FRAMES [--live]` | Render [CAVE frames](#cave-frames) and print per-frame CPU times as CSV. `--live` selects live drawing. |
 
@@ -64,8 +65,10 @@ its background, opaque geometry and back-to-front transparency. Volumes read
 the resulting depth. Splats share a distance order across placements.
 Compute passes project them and [list the splats of each tile](webgpu.md#gaussian-splats).
 The device keeps the attributes of each set of splats while the session holds
-them: a moved placement rewrites its own, and a new eye only sorts again. The
-host draws every splat, without the browser's level of detail. A fullscreen
+them: a moved placement rewrites its own, and a new eye only sorts again.
+A host sets `Session::splat_lod` to draw merged splats instead
+([level of detail](../subsystems/extract-splats.md#level-of-detail)). The device
+then keeps one cut per eye and layer until the eye or a placement moves. A fullscreen
 pass reads the layer’s RGBA8Unorm colour and Depth32Float depth per sample,
 accumulates source-over in linear light and encodes to sRGB once per layer
 ([ADR-0120](../../explanation/decisions/0120-linear-splat-blending.md)).
@@ -338,8 +341,8 @@ must lie in [0, 1], be zero at the uncovered corner and cover more than
 
 Naga 31.0.1 parses and validates every shared module and the nine derived from
 them. Cargo embeds the original background, clear, irradiance, splat-sort,
-splat-project, splat-tiles and both splat-composite modules. It leaves out the splat LOD
-modules and `surface-instanced`, which only the browser draws with. The other six use
+splat-project, splat-tiles and the four splat-composite modules. It leaves out
+`surface-instanced`, which only the browser draws with. The other six use
 the following adaptations in `OUT_DIR`. Both versions remain there for inspection.
 
 | Modules | Native behaviour |

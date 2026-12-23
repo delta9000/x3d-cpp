@@ -28,7 +28,7 @@ env -u X3D_VULKAN_VALIDATION cargo test --locked --release --manifest-path examp
   -- --ignored --nocapture --test-threads=1 retained_cave_views live_cave_views room_targets \
   headlight_follows_head small_edits draw_into_host_targets skinned_poses shadowed_cave_views host_driven_frame \
   mixed_cave_views dependent_cave_views cube_light_switched_on unflagged_edits undrawn_frames shared_images \
-  moved_splats || status=1
+  moved_splats splat_lod_eyes || status=1
 python3 examples/web/webgpu/off_axis.py "$build/examples/cpu_raster/x3d_cpu_raster" "$CARGO_TARGET_DIR/release/x3d-wgpu" || status=1
 "${check[@]}" || status=1
 "${check[@]}" --suite tests/scenes || status=1

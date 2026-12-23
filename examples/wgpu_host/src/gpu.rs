@@ -27,7 +27,9 @@ pub enum Kind {
     Background,
     Clear,
     Volume,
-    Splat,
+    Splat {
+        lod: bool,
+    },
     Resolve,
     Quantize,
     Encode,
@@ -354,7 +356,7 @@ impl Gpu {
     }
     pub fn pipeline(&self, kind: Kind, samples: u32) -> RenderPipeline {
         use Kind::*;
-        let format = if matches!(kind, Splat | Resolve | Encode | Store | Mip) {
+        let format = if matches!(kind, Splat { .. } | Resolve | Encode | Store | Mip) {
             COLOR
         } else {
             TARGET
@@ -496,13 +498,12 @@ impl Gpu {
                     "volume"
                 }
             }
-            Splat => {
-                if n == 4 {
-                    "splat-composite-msaa"
-                } else {
-                    "splat-composite"
-                }
-            }
+            Splat { lod } => match (lod, n == 4) {
+                (false, false) => "splat-composite",
+                (false, true) => "splat-composite-msaa",
+                (true, false) => "splat-composite-lod",
+                (true, true) => "splat-composite-lod-msaa",
+            },
             Resolve => "resolve",
             Encode | Quantize => {
                 frag = "quantize";
@@ -567,23 +568,26 @@ impl Gpu {
                     count: n,
                     ..Default::default()
                 },
-                depth_stencil: (!matches!(kind, Splat | Resolve | Encode | Store | Mip | Quantize))
-                    .then_some(DepthStencilState {
-                        format: DEPTH,
-                        depth_write_enabled: Some(blend.is_none() && kind != Volume),
-                        depth_compare: Some(if matches!(kind, Clear | Volume | Background) {
-                            CompareFunction::Always
-                        } else if shadow {
-                            CompareFunction::Less
-                        } else {
-                            CompareFunction::Greater
-                        }),
-                        stencil: Default::default(),
-                        bias: DepthBiasState {
-                            slope_scale: if shadow { 1. } else { 0. },
-                            ..Default::default()
-                        },
+                depth_stencil: (!matches!(
+                    kind,
+                    Splat { .. } | Resolve | Encode | Store | Mip | Quantize
+                ))
+                .then_some(DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(blend.is_none() && kind != Volume),
+                    depth_compare: Some(if matches!(kind, Clear | Volume | Background) {
+                        CompareFunction::Always
+                    } else if shadow {
+                        CompareFunction::Less
+                    } else {
+                        CompareFunction::Greater
                     }),
+                    stencil: Default::default(),
+                    bias: DepthBiasState {
+                        slope_scale: if shadow { 1. } else { 0. },
+                        ..Default::default()
+                    },
+                }),
                 multiview_mask: None,
                 cache: self.pipeline_cache.as_ref(),
             })

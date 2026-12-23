@@ -1,5 +1,8 @@
 #include "c_api_feed_test_detail.hpp"
 
+#include <array>
+#include <cmath>
+
 using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_geometry");
@@ -68,6 +71,7 @@ TEST_CASE("C feed: Gaussian splat attributes") {
   CHECK(d.rotations[3] == doctest::Approx(1));
   CHECK(d.sh[1] == doctest::Approx(0.5));
   CHECK(d.linear_color == 0);
+  CHECK(d.positions[1] == 2);
   x3d_splats_free(splats);
 
   x3d_mesh *mesh = nullptr;
@@ -76,6 +80,76 @@ TEST_CASE("C feed: Gaussian splat attributes") {
   REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
   CHECK(m.vertex_count == 2); // the centres
   x3d_mesh_free(mesh);
+}
+
+TEST_CASE("C feed: a splat level of detail merges placements within a budget") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <GaussianSplats DEF='S' positions='-1 0 -10  1 0 -10' orientations='0 0 0 1  0 0 0 1'
+                    scales='1 1 1  1 1 1' opacities='0.25 0.75'
+                    sphericalHarmonicsDegree0Coef0='1 0 0  0 1 0'/>
+    <Transform translation='0 0 -50'><GaussianSplats USE='S'/></Transform>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  x3d_splats *splats[2] = {}, *cut[2] = {};
+  float worlds[32];
+  for (int i = 0; i < 2; ++i) {
+    REQUIRE(x3d_session_item_splats(s.session, s.items[i], &splats[i]) == X3D_OK);
+    REQUIRE(x3d_session_item_transform(s.session, s.items[i], worlds + 16 * i) == X3D_OK);
+  }
+  x3d_splat_lod lod{};
+  lod.struct_size = sizeof lod;
+  lod.budget = 3;
+  lod.pixels = 1;
+  lod.width = lod.height = 128;
+  for (int k : {0, 5, 10, 15}) lod.view[k] = 1;
+  lod.projection[0] = lod.projection[5] = 1;
+  lod.projection[11] = -1;
+  lod.projection[14] = 0.1f;
+  const auto counts = [&] {
+    std::array<size_t, 2> n{};
+    for (int i = 0; i < 2; ++i) {
+      x3d_splat_data d{};
+      REQUIRE(x3d_splats_view(cut[i], &d, sizeof d) == X3D_OK);
+      n[i] = d.count;
+      if (d.count == 1) { // the parent of both splats
+        CHECK(d.positions[0] == 0.5f);
+        CHECK(d.sh[1] == 0.75f);
+        CHECK(d.opacities[0] == 0.8f);
+      }
+      x3d_splats_free(cut[i]);
+    }
+    return n;
+  };
+  // The nearer placement is the larger one, so it takes the last of the budget.
+  REQUIRE(x3d_splats_cut(splats, worlds, 2, &lod, cut) == X3D_OK);
+  CHECK(counts() == std::array<size_t, 2>{2, 1});
+  lod.budget = 1;
+  REQUIRE(x3d_splats_cut(splats, worlds, 2, &lod, cut) == X3D_OK);
+  CHECK(counts() == std::array<size_t, 2>{1, 0});
+  lod.budget = 100;
+  lod.pixels = 10;
+  REQUIRE(x3d_splats_cut(splats, worlds, 2, &lod, cut) == X3D_OK);
+  CHECK(counts() == std::array<size_t, 2>{2, 1});
+
+  CHECK(x3d_splats_cut(nullptr, nullptr, 0, &lod, nullptr) == X3D_OK);
+  CHECK(x3d_splats_cut(splats, worlds, 2, nullptr, cut) == X3D_ERR_ARGUMENT);
+  for (double pixels : {0.0, -1.0, HUGE_VAL}) {
+    lod.pixels = pixels;
+    cut[0] = splats[0];
+    CHECK(x3d_splats_cut(splats, worlds, 2, &lod, cut) == X3D_ERR_ARGUMENT);
+    CHECK(cut[0] == nullptr);
+  }
+  lod.pixels = 1;
+  x3d_splats *missing[2] = {splats[0], nullptr};
+  CHECK(x3d_splats_cut(missing, worlds, 2, &lod, cut) == X3D_ERR_ARGUMENT);
+
+  // Handles outlive the session, and each frees on its own.
+  x3d_session_destroy(s.session);
+  s.session = nullptr;
+  x3d_splats_free(splats[0]);
+  REQUIRE(x3d_splats_cut(splats + 1, nullptr, 1, &lod, cut) == X3D_OK);
+  x3d_splats_free(cut[0]);
+  x3d_splats_free(splats[1]);
 }
 
 TEST_CASE("C feed: collision proxies are opt-in") {

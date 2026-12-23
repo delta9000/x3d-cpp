@@ -43,6 +43,7 @@ struct x3d_skin_pose {
 
 struct x3d_splats {
   runtime::extract::MeshRef mesh;
+  std::shared_ptr<SplatTree> tree;
 };
 
 namespace x3d::c_api {
@@ -78,6 +79,7 @@ x3d_status extract(x3d_session *pointer, uint32_t view_index, x3d_delta **out, b
       throw;
     }
     session.needsSnapshot = false;
+    std::erase_if(session.splatTrees, [](const auto &entry) { return entry.first.expired(); });
     if (snapshot) session.liveItems.clear();
     for (const auto id : delta->changes.removed) session.liveItems.erase(id);
     session.liveItems.insert(delta->changes.added.begin(), delta->changes.added.end());
@@ -499,14 +501,17 @@ x3d_status x3d_session_item_particle_mesh(const x3d_session *pointer, uint32_t i
 x3d_status x3d_session_item_splats(const x3d_session *pointer, uint32_t id, x3d_splats **out) {
   return boundary([&] {
     auto &result = output(out);
-    const auto &item = checkedItem(checkedSession(pointer), id);
+    const auto &session = checkedSession(pointer);
+    const auto &item = checkedItem(session, id);
     require(item.mesh && item.mesh->splats.has_value(), X3D_ERR_ARGUMENT, "not a splat item");
     const auto &s = *item.mesh->splats;
     const std::size_t n = s.count();
     require(s.scales.size() == n && s.rotations.size() == n &&
                 s.sh.size() == n * s.coefficientsPerSplat(),
             X3D_ERR_INTERNAL, "splat arrays disagree in length");
-    result = new x3d_splats{item.mesh};
+    auto &tree = session.splatTrees[item.mesh];
+    if (!tree) tree = std::make_shared<SplatTree>();
+    result = new x3d_splats{item.mesh, tree};
   });
 }
 
@@ -520,6 +525,40 @@ x3d_status x3d_splats_view(const x3d_splats *pointer, x3d_splat_data *out, size_
     result.sh_degree = s.shDegree;
     result.sh = floatsOf(s.sh);
     result.linear_color = s.linearColor;
+    result.positions = floatsOf(pointer->mesh->positions);
+  });
+}
+
+x3d_status x3d_splats_cut(const x3d_splats *const *splats, const float *worlds, size_t count,
+                          const x3d_splat_lod *lod, x3d_splats **out) {
+  if (out && count <= PTRDIFF_MAX / sizeof *out) std::fill_n(out, count, nullptr);
+  return boundary([&] {
+    require(count <= UINT32_MAX && (!count || (splats && out)), X3D_ERR_ARGUMENT,
+            "splats, their count or the output array is missing");
+    require(lod, X3D_ERR_ARGUMENT, "splat LOD is missing");
+    const auto options = given(lod);
+    require(options.budget && options.pixels > 0 && std::isfinite(options.pixels) &&
+                options.width && options.height,
+            X3D_ERR_ARGUMENT, "splat LOD needs a budget, a finite pixel threshold and a viewport");
+    runtime::extract::SplatLodView view;
+    std::copy_n(options.view, 16, view.view.m.begin());
+    std::copy_n(options.projection, 16, view.projection.m.begin());
+    view.width = options.width;
+    view.height = options.height;
+    view.pixels = options.pixels;
+    view.budget = options.budget;
+    std::vector<runtime::extract::SplatLodPlacement> placements(count);
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto &source = required(splats[i]);
+      placements[i].mesh = source.mesh.get();
+      placements[i].hierarchy = &source.tree->of(*source.mesh);
+      if (worlds) std::copy_n(worlds + 16 * i, 16, placements[i].world.m.begin());
+    }
+    auto cut = runtime::extract::selectSplats(placements, view);
+    std::vector<std::unique_ptr<x3d_splats>> results(count);
+    for (std::size_t i = 0; i < count; ++i)
+      results[i].reset(new x3d_splats{std::move(cut[i]), std::make_shared<SplatTree>()});
+    for (std::size_t i = 0; i < count; ++i) out[i] = results[i].release();
   });
 }
 
