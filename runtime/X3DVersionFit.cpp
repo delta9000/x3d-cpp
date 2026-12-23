@@ -69,17 +69,19 @@ void Collector::endpoint(const std::shared_ptr<nodes::X3DNode> &node,
 
 void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
                      const AuthoredScalarFields &authored) {
-  if (!n || !seen.insert(n.get()).second) return;
+  // Only a node with a second owner can be reached twice.
+  if (!n || (n.use_count() > 1 && !seen.insert(n.get()).second)) return;
   if (floor < n->introducedIn())
     uses.insert({n->nodeTypeName(), {}, n->introducedIn(), n->sourceLine()});
   for (const auto &f : n->fields())
-    if (!f.isNode() && authored.contains(n, f.x3dName)) field(*n, f);
+    if (floor < f.since && !f.isNode() && authored.contains(n, f.x3dName)) field(*n, f);
   // Values whose allowed range grew in a later version.
   if (floor < X3DVersion{4, 1}) {
     int loa = -1;
-    if (const auto *h = dynamic_cast<const nodes::HAnimHumanoid *>(n.get()))
+    const auto type = checks(*n);
+    if (const auto *h = type.as<nodes::HAnimHumanoid>())
       loa = h->getLoa();
-    else if (const auto *m = dynamic_cast<const nodes::HAnimMotion *>(n.get()))
+    else if (const auto *m = type.as<nodes::HAnimMotion>())
       loa = m->getLoa();
     if (loa > 4) uses.insert({n->nodeTypeName(), "loa " + std::to_string(loa),
                               X3DVersion{4, 1}, n->sourceLine()});
@@ -95,7 +97,7 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
 
 std::vector<VersionUse> versionUsesAbove(const Scene &scene,
                                          X3DVersion floor) {
-  version_fit_detail::Collector c{floor, {}, {}};
+  version_fit_detail::Collector c{floor, {}, {}, {}};
   for (const auto &root : scene.rootNodes) c.node(root, scene.authoredScalarFields);
   for (const auto &r : scene.routes) {
     auto from = r.from.lock(), to = r.to.lock();

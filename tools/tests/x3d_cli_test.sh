@@ -960,11 +960,11 @@ if [[ -n "$REPO_ROOT" ]]; then
         "$REPO_ROOT/examples/cpu_raster/assets/gallery/hero_lights.x3d"
         "$REPO_ROOT/examples/cpu_raster/assets/gallery/hero_pbr_grid.x3d"
         "$REPO_ROOT/examples/cpu_raster/assets/gallery/hero_primitives.x3d"
-        "$REPO_ROOT/examples/cpu_raster/assets/gallery/hero_skybox_pbr.x3d"
+        "$REPO_ROOT/examples/cpu_raster/assets/skybox_pbr.x3d"
         "$REPO_ROOT/examples/cpu_raster/assets/gallery/hero_teapot_nurbs.x3d"
         "$REPO_ROOT/examples/cpu_raster/assets/models/lion_head/lion_head.x3d"
         "$REPO_ROOT/examples/cpu_raster/assets/models/lion_head/lion_head_lit.x3d"
-        "$REPO_ROOT/examples/cpu_raster/assets/models/lion_head/lion_head_garden.x3d"
+        "$REPO_ROOT/examples/cpu_raster/assets/lion_head_garden.x3d"
     )
     for scene in "${GALLERY_SCENES[@]}"; do
         if [[ ! -f "$scene" ]]; then
@@ -987,7 +987,7 @@ if [[ -n "$REPO_ROOT" ]]; then
         exout=$("$CLI" extract "$scene" -o "$TD/gallery_scene.stl" 2>&1)
         tris=$(printf '%s\n' "$exout" \
             | sed -n 's/.*extract: \([0-9][0-9]*\) triangle(s).*/\1/p' | tail -1)
-        if [[ "$rel" == */lion_head/lion_head*.x3d && "$tris" != 47214 ]]; then
+        if [[ "$rel" == */lion_head*.x3d && "$tris" != 47214 ]]; then
             echo "FAIL: extract $rel yielded ${tris:-no} triangle(s) (expected 47214)"
             echo "$exout" | sed 's/^/      /'
             failures=$(( failures + 1 ))

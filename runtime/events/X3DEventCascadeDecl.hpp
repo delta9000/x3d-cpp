@@ -37,13 +37,21 @@ bool isGeneratedType(const X3DNode &node);
 std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &store,
                               const std::string &name);
 
+/// The values that a delivery carries inline instead of in a std::any.
+using AnimationValue = std::variant<core::SFTime, core::SFFloat, core::SFVec3f, core::SFRotation,
+                                    core::SFColor, core::SFVec2f>;
+
 // Compiled by the execution context for an effective, immutable generated
 // field. Dynamic fields continue to resolve their write effects at delivery.
 struct FieldWriteEffects {
   enum class Slot : std::uint8_t {
     Generic, ElapsedTime, Time, Fraction, PositionInput, OrientationInput,
-    PositionOutput, OrientationOutput, Translation, Rotation
+    PositionOutput, OrientationOutput, Translation, Rotation,
+    Field,  // a plain store through `write`
+    Handler // an input handler called through `write`
   };
+  // Takes the complete object of the exact type the effects were compiled for.
+  using Write = void (*)(void *node, const AnimationValue &value);
   unsigned flags = 0;
   bool nodeField = false;
   bool referencesChanged = false;
@@ -51,6 +59,7 @@ struct FieldWriteEffects {
   bool pickSource = false;
   bool animationValue = false;
   Slot slot = Slot::Generic;
+  Write write = nullptr; // set for Field and Handler
 };
 
 /**
@@ -247,7 +256,6 @@ private:
 
   // Both representations occupy the same FIFO. The typed payload owns a
   // copy, just like a boxed event, even across a nested drain or graph edit.
-  using AnimationValue = std::variant<core::SFTime, core::SFFloat, core::SFVec3f, core::SFRotation>;
   static std::any box(const AnimationValue &value);
 
   struct Boxed {

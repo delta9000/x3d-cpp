@@ -28,10 +28,8 @@ if(X3D_CPP_SHARED_NODES)
             "X3D_CPP_SHARED_NODES=ON is unsupported on Windows because the C++ runtime exceeds the DLL export table limit of 65,535 symbols.")
     endif()
     set(_x3d_node_library_type SHARED)
-    message(STATUS "x3d_cpp: generated node runtime = shared")
 else()
     set(_x3d_node_library_type STATIC)
-    message(STATUS "x3d_cpp: generated node runtime = static")
 endif()
 
 add_library(x3d_cpp_nodes ${_x3d_node_library_type} ${X3D_CPP_NODE_SOURCES})
@@ -150,6 +148,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/VisiblePlacements.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/ProtoInterfaces.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/AnimationFields.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/FieldListeners.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/HostViews.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"

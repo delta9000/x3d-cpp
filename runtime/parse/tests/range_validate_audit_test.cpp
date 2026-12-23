@@ -187,6 +187,24 @@ TEST_CASE("range validate audit: A -> B -> A cycle terminates") {
   fb->set(*b, std::any(std::vector<std::shared_ptr<X3DNode>>{}));
 }
 
+// The caller may pass a root that only its own cycle keeps alive.
+TEST_CASE("range validate audit: a root owned only by its cycle terminates") {
+  auto a = std::make_shared<Group>();
+  auto b = std::make_shared<Group>();
+  auto *children = findField(*a, "children");
+  children->set(*b, std::any(std::vector<std::shared_ptr<X3DNode>>{a}));
+  children->set(*a, std::any(std::vector<std::shared_ptr<X3DNode>>{b}));
+  b.reset();
+  Group &root = *a;
+  a.reset();
+  std::vector<RangeDiagnostic> found;
+  collectRangeWarnings(root, found);
+  CHECK(found.empty());
+  // Keep the root alive while its cycle is broken.
+  const auto keep = root.getChildren().front();
+  children->set(root, std::any(std::vector<std::shared_ptr<X3DNode>>{}));
+}
+
 // A -> B and A -> C, where B and C share a child D. D is reached via two distinct
 // paths but checked once: diagnostics carry no path, so a second visit would only
 // repeat them (and a doubling DAG would make the walk exponential).

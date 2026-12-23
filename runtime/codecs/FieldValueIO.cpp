@@ -1021,11 +1021,8 @@ std::size_t fieldElements(X3DFieldType type, const std::string &s) {
   std::size_t tokens = 0;
   bool inToken = false;
   for (const char c : s) {
-    // Printable ASCII is never space; only other bytes need isspace.
-    const auto u = static_cast<unsigned char>(c);
-    const bool separator =
-        c == ',' || ((u <= ' ' || u >= 0x7F) && std::isspace(u));
-    if (!separator && !inToken) ++tokens;
+    const bool separator = c == ',' || c == ' ' || (c >= '\t' && c <= '\r');
+    tokens += !separator && !inToken;
     inToken = !separator;
   }
   return tokens;
@@ -1498,6 +1495,16 @@ bool checkedNumber(std::string_view token, bool floatType, Number &out) {
     if (!isIntToken(trimSpace(token))) return false;
     out = parseIntView(token);
   } else {
+    // An ordinary number needs one conversion. Signs, spaces, limits and errors
+    // take the full check.
+    const char *const end = token.data() + token.size();
+    Number plain{};
+    if (const auto [ptr, ec] = std::from_chars(token.data(), end, plain);
+        ec == std::errc{} && ptr == end &&
+        std::fabs(plain) < std::numeric_limits<Number>::max()) {
+      out = plain;
+      return true;
+    }
     double value = 0.0;
     if (!isFloatToken(trimSpace(token), &value) ||
         (floatType && std::fabs(value) >= kFloatOverflow))

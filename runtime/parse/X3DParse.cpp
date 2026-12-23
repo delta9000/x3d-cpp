@@ -15,7 +15,10 @@
 #include "X3DRangeValidate.hpp"
 #include "X3DVersionFit.hpp"
 #include "XmlReaderAdapter.hpp"
+#include "NodeTypeChecks.hpp"
 #include "XmlWriter.hpp"
+#include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/InlineGeometry.hpp"
 #include "x3d/nodes/SpotLight.hpp"
 #include "x3d/nodes/TextureProjector.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -169,6 +172,8 @@ void validateUnits(const runtime::X3DDocument &doc) {
 struct SourceFeatures {
   bool hasProtos = false;
   bool hasInlines = false;
+  // A node whose children the provenance walk does not enter.
+  bool hasOpaqueNode = false;
   // A node type with a version-dependent default (applyVersionDefaults).
   bool hasVersionedDefault = false;
 };
@@ -201,6 +206,9 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     decl->sourceComponents = doc.scene.sourceComponents;
   };
   std::unordered_set<runtime::ProtoDeclaration *> visited;
+  runtime::validation_detail::NodeTypeChecks<
+      runtime::ProtoInstanceTemplate, runtime::UnknownNode, nodes::TextureProjector,
+      nodes::SpotLight, nodes::Inline, nodes::InlineGeometry> checks;
   const bool oldDefaults = doc.scene.sourceVersion &&
                            *doc.scene.sourceVersion < core::X3DVersion{4, 1};
   auto visitNode = [&](auto &&self,
@@ -208,9 +216,16 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
                        auto &&visitDecl) -> void {
     // Reader-created nodes have one owner identity, shared by every USE.
     // The provenance map starts empty and doubles as the visitation guard.
-    if (!node || !doc.scene.nodeBaseUrls.try_emplace(node, origin).second) return;
+    if (!node) return;
+    // Nodes made in reading order mostly sort last. The hint makes those O(1).
+    auto &origins = doc.scene.nodeBaseUrls;
+    const auto known = origins.size();
+    origins.try_emplace(origins.end(), node, origin);
+    if (origins.size() == known) return;
     if (included) node->setSourceLine(0);
-    if (auto *wrapper = dynamic_cast<runtime::ProtoInstanceTemplate *>(node.get())) {
+    const auto type = checks(*node);
+    if (type.template is<runtime::ProtoInstanceTemplate>()) {
+      auto *wrapper = static_cast<runtime::ProtoInstanceTemplate *>(node.get());
       features.hasProtos = true;
       if (included) wrapper->instance.sourceLine = 0;
       visitDecl(wrapper->instance.declaration);
@@ -222,12 +237,12 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
           self(self, child, visitDecl);
       }
     }
-    if (oldDefaults && !features.hasVersionedDefault)
-      features.hasVersionedDefault =
-          dynamic_cast<nodes::TextureProjector *>(node.get()) != nullptr ||
-          dynamic_cast<nodes::SpotLight *>(node.get()) != nullptr;
-    if (!features.hasProtos && !features.hasInlines)
-      features.hasInlines = runtime::inline_detail::isInlineLike(node.get());
+    features.hasOpaqueNode |= type.template is<runtime::UnknownNode>();
+    if (oldDefaults)
+      features.hasVersionedDefault |= type.template is<nodes::TextureProjector>() ||
+                                      type.template is<nodes::SpotLight>();
+    features.hasInlines |= type.template is<nodes::Inline>() ||
+                           type.template is<nodes::InlineGeometry>();
     runtime::forEachChildNode(*node, [&](const core::FieldInfo &, const auto &child) {
       self(self, child, visitDecl);
     });
@@ -565,7 +580,11 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   // Expand captured PROTO/EXTERNPROTO instances after range-warning collection,
   // splicing primaries into their parent slots. Local PROTOs always expand;
   // EXTERN instances resolve through `resolver` (default: sibling-file lookup).
-  runtime::expandScene(doc.scene, resolver, baseUrl, doc.protoWarnings);
+  // An instance can also sit where the provenance walk does not go: in an
+  // author field, or under an unknown node.
+  if (sourceFeatures.hasProtos || sourceFeatures.hasOpaqueNode ||
+      doc.scene.authorFields->hasNodeFields())
+    runtime::expandScene(doc.scene, resolver, baseUrl, doc.protoWarnings);
   // PROTO expansion can introduce Inlines even when the authored graph has
   // none. Otherwise the provenance walk already checked for Inline sites.
   if (sourceFeatures.hasProtos || sourceFeatures.hasInlines)

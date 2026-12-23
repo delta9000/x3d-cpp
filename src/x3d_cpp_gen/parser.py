@@ -1,9 +1,10 @@
-from lxml import etree
 from dataclasses import dataclass, field as dataclass_field
 from typing import List, Optional, Dict
 
 # Naming canonicalization is shared with the emitter.
 from x3d_cpp_gen.emit.naming import sanitize_field_name
+from x3d_cpp_gen.model.enums import parse_enum_defs
+from x3d_cpp_gen.model.version import parse_uom
 
 @dataclass
 class X3DField:
@@ -62,9 +63,8 @@ def _parse_fields(node_element, field_type_mapping: dict, xs_types: dict,
                   node_name: str):
     """Parse all <field> children of a node into X3DField objects.
 
-    Fields whose type is unsupported are logged and skipped (never yielded as
-    None) so that no None ever leaks into a node's field list. Returns
-    ``(fields, skipped)`` where ``skipped`` is a list of
+    Fields whose type is unsupported are skipped (never yielded as None) so that
+    no None ever leaks into a node's field list. Returns ``(fields, skipped)`` where ``skipped`` is a list of
     ``(node_name, field_name, raw_type)`` for every skip, so the caller can
     decide whether an unsupported type is tolerable (see cli.py's
     --allow-unsupported-fields) instead of it silently shrinking the API.
@@ -74,8 +74,6 @@ def _parse_fields(node_element, field_type_mapping: dict, xs_types: dict,
     for field in node_element.findall('.//field'):
         raw_type = field.get('type')
         if not validate_field_type(raw_type, field_type_mapping, xs_types):
-            print(f"WARNING: skipping field '{field.get('name')}' on node "
-                  f"'{node_name}': unsupported type '{raw_type}'")
             skipped.append((node_name, field.get('name'), raw_type))
             continue
         cpp_field_type = xs_types[raw_type][0] if raw_type in xs_types else raw_type
@@ -171,12 +169,10 @@ def parse_node(node_element, field_type_mapping: dict, xs_types: dict,
 
 
 def parse_x3d_model(uom_file: str, field_type_mapping: dict, xs_types: dict):
-    """Parse the UOM's node types. Raises OSError for a missing file,
-    etree.ParseError for a malformed one, and ValueError when a node names a
-    base type the model does not define."""
+    """Parse the UOM's node types. Raises as parse_uom, and ValueError when a
+    node names a base type the model does not define."""
     all_skipped = []
-    tree = etree.parse(uom_file)
-    root = tree.getroot()
+    root = parse_uom(uom_file)
     nodes = {}
 
     # Three node categories, one shared parse path. Mixin object types have no
@@ -216,8 +212,7 @@ def parse_enum_definitions(uom_file: str):
     are excluded (they stay scalar). A missing or malformed file raises, as in
     parse_x3d_model.
     """
-    from x3d_cpp_gen.model.enums import parse_enum_defs
-    return parse_enum_defs(etree.parse(uom_file).getroot())
+    return parse_enum_defs(parse_uom(uom_file))
 
 def build_dependency_graph(nodes: Dict[str, X3DNode]) -> Dict[str, List[str]]:
     """Build an ordered inheritance dependency graph.
