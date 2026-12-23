@@ -16,6 +16,7 @@ using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFFloat;
 using x3d::core::SFString;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -60,7 +61,7 @@ public:
    * @details Array of quoted font family names in preference order, browsers
    * use the first supported family.
    */
-  const MFString &getFamily() const { return _family; }
+  const MFString &getFamily() const { return _family.get(); }
 
   /**
    * Access: inputOutput.
@@ -70,6 +71,12 @@ public:
   void setFamily(const MFString &value);
 
   void setFamily(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareFamily(const FontStyle &source) { _family = source._family; }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -241,7 +248,7 @@ private:
 
   static void validateSpacing(const SFFloat &value);
 
-  MFString _family;
+  SharedField<MFString> _family;
 
   SFBool _horizontal;
 

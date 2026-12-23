@@ -36,6 +36,9 @@ if(X3D_CPP_SAN)
     # Line tables retain useful sanitizer stacks without full debugger records.
     add_compile_options(-g1)
     add_link_options(-fsanitize=address,undefined)
+    # Every field write moves the value, so ASan reports a borrowed one that
+    # is read after the write (SharedField, ADR-0132).
+    add_compile_definitions(X3D_CPP_MOVE_WRITTEN_FIELDS)
     message(STATUS "x3d_cpp: X3D_CPP_SAN=ON -> ASan + UBSan enabled (-fno-sanitize-recover=all, -g1)")
 endif()
 option(X3D_CPP_FUZZ "Build the libFuzzer harness for parseDocument (requires Clang)" OFF)

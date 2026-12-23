@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -37,7 +38,7 @@ public:
    * pickingGeometry computed by the picking intersection computations, given in
    * the local coordinate system.
    */
-  const MFVec3f &getPickedPoint() const { return _pickedPoint; }
+  const MFVec3f &getPickedPoint() const { return _pickedPoint.get(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -46,6 +47,14 @@ public:
    * the local coordinate system.
    */
   void emitPickedPoint(const MFVec3f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePickedPoint(const PointPickSensor &source) {
+    _pickedPoint = source._pickedPoint;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -67,7 +76,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3f _pickedPoint;
+  SharedField<MFVec3f> _pickedPoint;
 };
 
 } // namespace x3d::nodes

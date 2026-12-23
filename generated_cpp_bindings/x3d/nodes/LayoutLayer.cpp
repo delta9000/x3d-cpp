@@ -435,7 +435,7 @@ static void cloneFields(const LayoutLayer &src, LayoutLayer &dst,
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.setLayout(remap(src.getLayout()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.X3DLayerNode::setObjectType(src.X3DLayerNode::getObjectType());
+  dst.X3DLayerNode::shareObjectType(src);
   dst.X3DLayerNode::setPickable(src.X3DLayerNode::getPickable());
   dst.X3DLayerNode::setViewport(remap(src.X3DLayerNode::getViewport()));
   dst.X3DLayerNode::setVisible(src.X3DLayerNode::getVisible());

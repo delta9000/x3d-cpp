@@ -322,7 +322,7 @@ static void cloneFields(const FloatVertexAttribute &src,
   dst.X3DVertexAttributeNode::setNameUnchecked(
       src.X3DVertexAttributeNode::getName());
   dst.setNumComponentsUnchecked(src.getNumComponents());
-  dst.setValue(src.getValue());
+  dst.shareValue(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

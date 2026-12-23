@@ -577,7 +577,7 @@ static void cloneFields(const EnvironmentLight &src, EnvironmentLight &dst,
   dst.X3DLightNode::setAmbientIntensityUnchecked(
       src.X3DLightNode::getAmbientIntensity());
   dst.X3DLightNode::setColorUnchecked(src.X3DLightNode::getColor());
-  dst.setDiffuseCoefficients(src.getDiffuseCoefficients());
+  dst.shareDiffuseCoefficients(src);
   dst.setDiffuseTexture(remap(src.getDiffuseTexture()));
   dst.setGlobal(src.getGlobal());
   dst.X3DLightNode::setIntensityUnchecked(src.X3DLightNode::getIntensity());

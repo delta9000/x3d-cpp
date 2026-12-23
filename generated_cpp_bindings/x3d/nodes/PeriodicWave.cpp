@@ -352,8 +352,8 @@ static void cloneFields(const PeriodicWave &src, PeriodicWave &dst,
   dst.X3DSoundNode::setEnabled(src.X3DSoundNode::getEnabled());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setOptionsImag(src.getOptionsImag());
-  dst.setOptionsReal(src.getOptionsReal());
+  dst.shareOptionsImag(src);
+  dst.shareOptionsReal(src);
   dst.setType(src.getType());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

@@ -838,7 +838,7 @@ std::shared_ptr<X3DNode> createHAnimMotion() {
 static void cloneFields(const HAnimMotion &src, HAnimMotion &dst,
                         Remap &remap) {
   dst.setChannels(src.getChannels());
-  dst.setChannelsEnabled(src.getChannelsEnabled());
+  dst.shareChannelsEnabled(src);
   dst.emitCycleTime(src.getCycleTime());
   dst.setDescription(src.getDescription());
   dst.emitElapsedTime(src.getElapsedTime());
@@ -857,7 +857,7 @@ static void cloneFields(const HAnimMotion &src, HAnimMotion &dst,
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setName(src.getName());
   dst.setStartFrameUnchecked(src.getStartFrame());
-  dst.setValues(src.getValues());
+  dst.shareValues(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

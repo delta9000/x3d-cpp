@@ -885,8 +885,7 @@ static void cloneFields(const MotorJoint &src, MotorJoint &dst, Remap &remap) {
   dst.X3DRigidJointNode::setBody1(remap(src.X3DRigidJointNode::getBody1()));
   dst.X3DRigidJointNode::setBody2(remap(src.X3DRigidJointNode::getBody2()));
   dst.setEnabledAxesUnchecked(src.getEnabledAxes());
-  dst.X3DRigidJointNode::setForceOutput(
-      src.X3DRigidJointNode::getForceOutput());
+  dst.X3DRigidJointNode::shareForceOutput(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.emitMotor1Angle(src.getMotor1Angle());

@@ -20,6 +20,7 @@ using x3d::core::SFInt32;
 using x3d::core::SFString;
 using x3d::core::SFTime;
 using x3d::core::SFVec3d;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -115,7 +116,7 @@ public:
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details Holds audio or digital data conveyed by the radio transmission.
    */
-  const MFInt32 &getData() const { return _data; }
+  const MFInt32 &getData() const { return _data.get(); }
 
   /**
    * Access: inputOutput.
@@ -124,6 +125,12 @@ public:
   void setData(const MFInt32 &value);
 
   void setData(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareData(const SignalPdu &source) { _data = source._data; }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -184,7 +191,7 @@ public:
    * @details Identifies spatial reference frame: Geodetic (GD), Geocentric
    * (GC), Universal Transverse Mercator (UTM).
    */
-  const MFString &getGeoSystem() const { return _geoSystem; }
+  const MFString &getGeoSystem() const { return _geoSystem.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -192,6 +199,14 @@ public:
    */
 
   void setGeoSystemUnchecked(const MFString &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGeoSystem(const SignalPdu &source) {
+    _geoSystem = source._geoSystem;
+  }
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -502,7 +517,7 @@ private:
 
   SFInt32 _applicationID;
 
-  MFInt32 _data;
+  SharedField<MFInt32> _data;
 
   SFInt32 _dataLength;
 
@@ -512,7 +527,7 @@ private:
 
   SFVec3d _geoCoords;
 
-  MFString _geoSystem;
+  SharedField<MFString> _geoSystem;
 
   SFBool _isNetworkReader;
 

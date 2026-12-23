@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFBool;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details Output values for linear sequencing, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFBool &getKeyValue() const { return _keyValue; }
+  const MFBool &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -46,6 +47,14 @@ public:
   void setKeyValue(const MFBool &value);
 
   void setKeyValue(MFBool &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const BooleanSequencer &source) {
+    _keyValue = source._keyValue;
+  }
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -81,7 +90,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFBool _keyValue;
+  SharedField<MFBool> _keyValue;
 
   SFBool _value_changed;
 };

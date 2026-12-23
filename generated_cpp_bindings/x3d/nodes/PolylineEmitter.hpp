@@ -13,6 +13,7 @@ using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFNode;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -67,7 +68,7 @@ public:
    * @details coordIndex indices are applied to contained Coordinate values in
    * order to define randomly generated initial geometry of the particles.
    */
-  const MFInt32 &getCoordIndex() const { return _coordIndex; }
+  const MFInt32 &getCoordIndex() const { return _coordIndex.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -75,6 +76,14 @@ public:
    */
 
   void setCoordIndexUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareCoordIndex(const PolylineEmitter &source) {
+    _coordIndex = source._coordIndex;
+  }
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -155,7 +164,7 @@ private:
 
   SFNode _coord;
 
-  MFInt32 _coordIndex;
+  SharedField<MFInt32> _coordIndex;
 
   SFVec3f _direction;
 

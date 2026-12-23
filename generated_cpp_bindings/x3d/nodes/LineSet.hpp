@@ -12,6 +12,7 @@ using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -157,7 +158,7 @@ public:
    * @details vertexCount describes how many vertices are used in each
    * individual polyline segment from the Coordinate point values.
    */
-  const MFInt32 &getVertexCount() const { return _vertexCount; }
+  const MFInt32 &getVertexCount() const { return _vertexCount.get(); }
 
   /**
    * Access: inputOutput.
@@ -174,6 +175,14 @@ public:
    */
 
   void setVertexCountUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareVertexCount(const LineSet &source) {
+    _vertexCount = source._vertexCount;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -219,7 +228,7 @@ private:
 
   SFNode _normal;
 
-  MFInt32 _vertexCount;
+  SharedField<MFInt32> _vertexCount;
 };
 
 } // namespace x3d::nodes

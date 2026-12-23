@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -80,7 +81,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFString &getForceOutput() const { return _forceOutput; }
+  const MFString &getForceOutput() const { return _forceOutput.get(); }
 
   /**
    * Access: inputOutput.
@@ -89,6 +90,14 @@ public:
   void setForceOutput(const MFString &value);
 
   void setForceOutput(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareForceOutput(const X3DRigidJointNode &source) {
+    _forceOutput = source._forceOutput;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -114,7 +123,7 @@ private:
 
   SFNode _body2;
 
-  MFString _forceOutput;
+  SharedField<MFString> _forceOutput;
 };
 
 } // namespace x3d::nodes

@@ -16,6 +16,7 @@ using x3d::core::SFBool;
 using x3d::core::SFInt32;
 using x3d::core::SFString;
 using x3d::core::SFTime;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -118,7 +119,7 @@ public:
    * @details The dimensions field sets values for width, height, and number of
    * color components.
    */
-  const MFInt32 &getDimensions() const { return _dimensions; }
+  const MFInt32 &getDimensions() const { return _dimensions.get(); }
 
   /**
    * Access: inputOutput.
@@ -128,6 +129,14 @@ public:
   void setDimensions(const MFInt32 &value);
 
   void setDimensions(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareDimensions(const RenderedTexture &source) {
+    _dimensions = source._dimensions;
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -282,7 +291,7 @@ private:
 
   SFBool _depthMap;
 
-  MFInt32 _dimensions;
+  SharedField<MFInt32> _dimensions;
 
   SFBool _enabled;
 

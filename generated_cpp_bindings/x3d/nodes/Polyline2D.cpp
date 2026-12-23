@@ -226,7 +226,7 @@ std::shared_ptr<X3DNode> createPolyline2D() {
 
 static void cloneFields(const Polyline2D &src, Polyline2D &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.setLineSegmentsUnchecked(src.getLineSegments());
+  dst.shareLineSegments(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

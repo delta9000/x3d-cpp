@@ -433,7 +433,7 @@ static void cloneFields(const Viewport &src, Viewport &dst, Remap &remap) {
   dst.X3DGroupingNode::setBboxDisplay(src.X3DGroupingNode::getBboxDisplay());
   dst.X3DGroupingNode::setBboxSizeUnchecked(src.X3DGroupingNode::getBboxSize());
   dst.X3DGroupingNode::setChildren(remap(src.X3DGroupingNode::getChildren()));
-  dst.setClipBoundaryUnchecked(src.getClipBoundary());
+  dst.shareClipBoundary(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DGroupingNode::setVisible(src.X3DGroupingNode::getVisible());

@@ -14,6 +14,7 @@ using x3d::core::MFQuaternion;
 using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -80,7 +81,7 @@ public:
    * @details The opacities field defines the opacity of each individual
    * Gaussian splat.
    */
-  const MFFloat &getOpacities() const { return _opacities; }
+  const MFFloat &getOpacities() const { return _opacities.get(); }
 
   /**
    * Access: inputOutput.
@@ -92,11 +93,19 @@ public:
   void setOpacities(MFFloat &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOpacities(const GaussianSplats &source) {
+    _opacities = source._opacities;
+  }
+
+  /**
    * MFQuaternion; access: inputOutput. Borrows the stored value.
    * @details The orientations field values correspond to the orientation of
    * those axes in local space.
    */
-  const MFQuaternion &getOrientations() const { return _orientations; }
+  const MFQuaternion &getOrientations() const { return _orientations.get(); }
 
   /**
    * Access: inputOutput.
@@ -106,6 +115,14 @@ public:
   void setOrientations(const MFQuaternion &value);
 
   void setOrientations(MFQuaternion &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOrientations(const GaussianSplats &source) {
+    _orientations = source._orientations;
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -126,7 +143,7 @@ public:
    * @details The mean vector for the Gaussian splat is provided by the
    * positions of the mesh primitive.
    */
-  const MFVec3f &getPositions() const { return _positions; }
+  const MFVec3f &getPositions() const { return _positions.get(); }
 
   /**
    * Access: inputOutput.
@@ -138,11 +155,19 @@ public:
   void setPositions(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void sharePositions(const GaussianSplats &source) {
+    _positions = source._positions;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details The values in the scales field correspond to the spread of the
    * Gaussian along its local principal axes.
    */
-  const MFVec3f &getScales() const { return _scales; }
+  const MFVec3f &getScales() const { return _scales.get(); }
 
   /**
    * Access: inputOutput.
@@ -154,11 +179,17 @@ public:
   void setScales(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareScales(const GaussianSplats &source) { _scales = source._scales; }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree0Coef0() const {
-    return _sphericalHarmonicsDegree0Coef0;
+    return _sphericalHarmonicsDegree0Coef0.get();
   }
 
   /**
@@ -170,11 +201,19 @@ public:
   void setSphericalHarmonicsDegree0Coef0(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree0Coef0(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree0Coef0 = source._sphericalHarmonicsDegree0Coef0;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree1Coef0() const {
-    return _sphericalHarmonicsDegree1Coef0;
+    return _sphericalHarmonicsDegree1Coef0.get();
   }
 
   /**
@@ -186,11 +225,19 @@ public:
   void setSphericalHarmonicsDegree1Coef0(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree1Coef0(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree1Coef0 = source._sphericalHarmonicsDegree1Coef0;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree1Coef1() const {
-    return _sphericalHarmonicsDegree1Coef1;
+    return _sphericalHarmonicsDegree1Coef1.get();
   }
 
   /**
@@ -202,11 +249,19 @@ public:
   void setSphericalHarmonicsDegree1Coef1(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree1Coef1(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree1Coef1 = source._sphericalHarmonicsDegree1Coef1;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree1Coef2() const {
-    return _sphericalHarmonicsDegree1Coef2;
+    return _sphericalHarmonicsDegree1Coef2.get();
   }
 
   /**
@@ -218,11 +273,19 @@ public:
   void setSphericalHarmonicsDegree1Coef2(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree1Coef2(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree1Coef2 = source._sphericalHarmonicsDegree1Coef2;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree2Coef0() const {
-    return _sphericalHarmonicsDegree2Coef0;
+    return _sphericalHarmonicsDegree2Coef0.get();
   }
 
   /**
@@ -234,11 +297,19 @@ public:
   void setSphericalHarmonicsDegree2Coef0(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree2Coef0(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree2Coef0 = source._sphericalHarmonicsDegree2Coef0;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree2Coef1() const {
-    return _sphericalHarmonicsDegree2Coef1;
+    return _sphericalHarmonicsDegree2Coef1.get();
   }
 
   /**
@@ -250,11 +321,19 @@ public:
   void setSphericalHarmonicsDegree2Coef1(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree2Coef1(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree2Coef1 = source._sphericalHarmonicsDegree2Coef1;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree2Coef2() const {
-    return _sphericalHarmonicsDegree2Coef2;
+    return _sphericalHarmonicsDegree2Coef2.get();
   }
 
   /**
@@ -266,11 +345,19 @@ public:
   void setSphericalHarmonicsDegree2Coef2(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree2Coef2(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree2Coef2 = source._sphericalHarmonicsDegree2Coef2;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree2Coef3() const {
-    return _sphericalHarmonicsDegree2Coef3;
+    return _sphericalHarmonicsDegree2Coef3.get();
   }
 
   /**
@@ -282,11 +369,19 @@ public:
   void setSphericalHarmonicsDegree2Coef3(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree2Coef3(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree2Coef3 = source._sphericalHarmonicsDegree2Coef3;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree2Coef4() const {
-    return _sphericalHarmonicsDegree2Coef4;
+    return _sphericalHarmonicsDegree2Coef4.get();
   }
 
   /**
@@ -298,11 +393,19 @@ public:
   void setSphericalHarmonicsDegree2Coef4(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree2Coef4(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree2Coef4 = source._sphericalHarmonicsDegree2Coef4;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef0() const {
-    return _sphericalHarmonicsDegree3Coef0;
+    return _sphericalHarmonicsDegree3Coef0.get();
   }
 
   /**
@@ -314,11 +417,19 @@ public:
   void setSphericalHarmonicsDegree3Coef0(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef0(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef0 = source._sphericalHarmonicsDegree3Coef0;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef1() const {
-    return _sphericalHarmonicsDegree3Coef1;
+    return _sphericalHarmonicsDegree3Coef1.get();
   }
 
   /**
@@ -330,11 +441,19 @@ public:
   void setSphericalHarmonicsDegree3Coef1(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef1(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef1 = source._sphericalHarmonicsDegree3Coef1;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef2() const {
-    return _sphericalHarmonicsDegree3Coef2;
+    return _sphericalHarmonicsDegree3Coef2.get();
   }
 
   /**
@@ -346,11 +465,19 @@ public:
   void setSphericalHarmonicsDegree3Coef2(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef2(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef2 = source._sphericalHarmonicsDegree3Coef2;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef3() const {
-    return _sphericalHarmonicsDegree3Coef3;
+    return _sphericalHarmonicsDegree3Coef3.get();
   }
 
   /**
@@ -362,11 +489,19 @@ public:
   void setSphericalHarmonicsDegree3Coef3(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef3(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef3 = source._sphericalHarmonicsDegree3Coef3;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef4() const {
-    return _sphericalHarmonicsDegree3Coef4;
+    return _sphericalHarmonicsDegree3Coef4.get();
   }
 
   /**
@@ -378,11 +513,19 @@ public:
   void setSphericalHarmonicsDegree3Coef4(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef4(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef4 = source._sphericalHarmonicsDegree3Coef4;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef5() const {
-    return _sphericalHarmonicsDegree3Coef5;
+    return _sphericalHarmonicsDegree3Coef5.get();
   }
 
   /**
@@ -394,11 +537,19 @@ public:
   void setSphericalHarmonicsDegree3Coef5(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef5(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef5 = source._sphericalHarmonicsDegree3Coef5;
+  }
+
+  /**
    * MFVec3f; access: inputOutput. Borrows the stored value.
    * @details spherical harmonics data.
    */
   const MFVec3f &getSphericalHarmonicsDegree3Coef6() const {
-    return _sphericalHarmonicsDegree3Coef6;
+    return _sphericalHarmonicsDegree3Coef6.get();
   }
 
   /**
@@ -408,6 +559,14 @@ public:
   void setSphericalHarmonicsDegree3Coef6(const MFVec3f &value);
 
   void setSphericalHarmonicsDegree3Coef6(MFVec3f &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSphericalHarmonicsDegree3Coef6(const GaussianSplats &source) {
+    _sphericalHarmonicsDegree3Coef6 = source._sphericalHarmonicsDegree3Coef6;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -433,47 +592,47 @@ private:
 
   ColorSpaceChoices _colorSpace{ColorSpaceChoices::SRGB_REC709_DISPLAY};
 
-  MFFloat _opacities;
+  SharedField<MFFloat> _opacities;
 
-  MFQuaternion _orientations;
+  SharedField<MFQuaternion> _orientations;
 
   SFBool _pointerEvents;
 
-  MFVec3f _positions;
+  SharedField<MFVec3f> _positions;
 
-  MFVec3f _scales;
+  SharedField<MFVec3f> _scales;
 
-  MFVec3f _sphericalHarmonicsDegree0Coef0;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree0Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree1Coef0;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree1Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree1Coef1;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree1Coef1;
 
-  MFVec3f _sphericalHarmonicsDegree1Coef2;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree1Coef2;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef0;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree2Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef1;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree2Coef1;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef2;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree2Coef2;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef3;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree2Coef3;
 
-  MFVec3f _sphericalHarmonicsDegree2Coef4;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree2Coef4;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef0;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef0;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef1;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef1;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef2;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef2;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef3;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef3;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef4;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef4;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef5;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef5;
 
-  MFVec3f _sphericalHarmonicsDegree3Coef6;
+  SharedField<MFVec3f> _sphericalHarmonicsDegree3Coef6;
 };
 
 } // namespace x3d::nodes

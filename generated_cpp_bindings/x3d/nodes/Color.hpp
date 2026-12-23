@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFColor;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -38,7 +39,7 @@ public:
    * MFColor; access: inputOutput. Borrows the stored value.
    * @details The color field defines an array of 3-tuple RGB colors.
    */
-  const MFColor &getColor() const { return _color; }
+  const MFColor &getColor() const { return _color.get(); }
 
   /**
    * Access: inputOutput.
@@ -54,6 +55,12 @@ public:
    */
 
   void setColorUnchecked(const MFColor &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareColor(const Color &source) { _color = source._color; }
 
   std::string nodeTypeName() const override;
 
@@ -89,7 +96,7 @@ protected:
 private:
   static void validateColor(const MFColor &value);
 
-  MFColor _color;
+  SharedField<MFColor> _color;
 };
 
 } // namespace x3d::nodes

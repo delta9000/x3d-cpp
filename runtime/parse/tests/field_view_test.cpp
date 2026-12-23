@@ -54,8 +54,10 @@ TEST_CASE("fieldPtr borrows the stored member") {
   REQUIRE(p);
   CHECK(p == &coord.getPoint());
   CHECK(p->size() == 2);
-  // A later write is visible through the same pointer (it aims at the member).
+  // A write ends the borrow (ADR-0132); a new read sees the value.
   coord.setPoint({{7, 8, 9}});
+  p = fieldPtr<MFVec3f>(coord, point);
+  REQUIRE(p);
   CHECK(p->size() == 1);
   CHECK((*p)[0].x == 7);
 }

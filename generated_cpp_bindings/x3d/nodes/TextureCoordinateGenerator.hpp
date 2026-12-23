@@ -9,6 +9,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::TextureCoordinateGeneratorModeChoices;
 using x3d::core::X3DVersion;
 
@@ -62,7 +63,7 @@ public:
    * parameter[1 to 3] contains the eye point in local coordinates for
    * SPHERE-REFLECT-LOCAL mode.
    */
-  const MFFloat &getParameter() const { return _parameter; }
+  const MFFloat &getParameter() const { return _parameter.get(); }
 
   /**
    * Access: inputOutput.
@@ -75,6 +76,14 @@ public:
   void setParameter(const MFFloat &value);
 
   void setParameter(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareParameter(const TextureCoordinateGenerator &source) {
+    _parameter = source._parameter;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -99,7 +108,7 @@ private:
   TextureCoordinateGeneratorModeChoices _mode{
       TextureCoordinateGeneratorModeChoices::SPHERE};
 
-  MFFloat _parameter;
+  SharedField<MFFloat> _parameter;
 };
 
 } // namespace x3d::nodes

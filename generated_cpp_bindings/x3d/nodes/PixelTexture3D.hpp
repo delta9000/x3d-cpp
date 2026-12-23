@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFInt32;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -39,7 +40,7 @@ public:
    * to the image [0,4], width, height and depth of the texture, followed by
    * (width x height x depth) pixel values.
    */
-  const MFInt32 &getImage() const { return _image; }
+  const MFInt32 &getImage() const { return _image.get(); }
 
   /**
    * Access: inputOutput.
@@ -50,6 +51,12 @@ public:
   void setImage(const MFInt32 &value);
 
   void setImage(MFInt32 &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareImage(const PixelTexture3D &source) { _image = source._image; }
 
   std::string nodeTypeName() const override;
 
@@ -71,7 +78,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFInt32 _image;
+  SharedField<MFInt32> _image;
 };
 
 } // namespace x3d::nodes

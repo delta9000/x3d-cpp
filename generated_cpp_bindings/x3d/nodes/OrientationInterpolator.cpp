@@ -323,8 +323,8 @@ std::shared_ptr<X3DNode> createOrientationInterpolator() {
 static void cloneFields(const OrientationInterpolator &src,
                         OrientationInterpolator &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.X3DInterpolatorNode::setKey(src.X3DInterpolatorNode::getKey());
-  dst.setKeyValue(src.getKeyValue());
+  dst.X3DInterpolatorNode::shareKey(src);
+  dst.shareKeyValue(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.emitValue_changed(src.getValue_changed());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

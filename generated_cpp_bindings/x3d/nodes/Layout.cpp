@@ -479,10 +479,10 @@ static void cloneFields(const Layout &src, Layout &dst, Remap &remap) {
   dst.setAlign(src.getAlign());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setOffset(src.getOffset());
+  dst.shareOffset(src);
   dst.setOffsetUnits(src.getOffsetUnits());
   dst.setScaleMode(src.getScaleMode());
-  dst.setSize(src.getSize());
+  dst.shareSize(src);
   dst.setSizeUnits(src.getSizeUnits());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
