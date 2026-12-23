@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -46,7 +46,23 @@ source-tree libraries because they carry third-party dependencies.
 The tinyusdz patch adds USD composition (references, payloads, inherits,
 variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 ...) on every light type, and lets Tydra read a SkelAnimation whose
-`blendShapeWeights` carry only time samples.
+`blendShapeWeights` carry only time samples. It also bounds the reader on
+malformed files.
+
+The Assimp and USD backends open only the model and regular files in its
+directory tree (in the document's tree when a scene inlines the model):
+material libraries, layers and textures elsewhere are treated as missing
+([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)).
+A USD file fails to load past these limits:
+
+| USD limit | Value |
+|---|---|
+| Nested prims, components in a joint path | 256 |
+| Nested dictionaries | 64 |
+| Assets nested through sublayers | 32 |
+| Memory for the values of one `.usdc` layer | 1 GiB |
+| Copies made by references, payloads, inherits and sublayers | about 1 GiB; 8 KiB per prim, 64 KiB per file opened |
+| Bytes read from other files | 1 GiB for layers, 1 GiB for textures; a file past the limit is treated as missing |
 
 ## What each backend reads
 
@@ -319,6 +335,7 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/bvh/BvhSource.cpp` | BVH backend |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
+| `runtime/import/SidecarFile.hpp` | Confinement of the files a model names (Assimp, USD) |
 | `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF and mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli/import.cpp` (`cmdImport`) | `x3d import` |

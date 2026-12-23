@@ -83,7 +83,7 @@ inline x3d::core::SFVec3f splatColor(const SplatData &s, std::size_t i,
     out.y += basis[k] * c[k].y;
     out.z += basis[k] * c[k].z;
   }
-  return {std::max(out.x, 0.0f), std::max(out.y, 0.0f), std::max(out.z, 0.0f)};
+  return {std::max(0.0f, out.x), std::max(0.0f, out.y), std::max(0.0f, out.z)}; // NaN gives 0
 }
 
 // The local covariance of splat `i`, Σ = R S Sᵀ Rᵀ, as the symmetric 3x3

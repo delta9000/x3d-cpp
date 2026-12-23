@@ -6,6 +6,9 @@
 
 #include "RoundTripOracle.hpp"
 
+#include <filesystem>
+#include <fstream>
+
 using namespace roundtrip;
 
 namespace {
@@ -37,6 +40,23 @@ TEST_CASE("assimp: an OBJ with its MTL material") {
   CHECK(m.name == "tri_mat");
   CHECK(m.diffuse.x == doctest::Approx(0.8f));
   CHECK(m.diffuse.y == doctest::Approx(0.2f));
+}
+
+TEST_CASE("assimp: a material library outside the model's directory is not read") {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "x3d_assimp_source_test";
+  fs::remove_all(dir);
+  fs::create_directories(dir / "model");
+  const auto hasMaterial = [&](const std::string &library) {
+    std::ofstream(dir / "model/tri.obj") << "mtllib " << library << "\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl red\nf 1 2 3\n";
+    for (const auto &m : imp::AssimpSource{}.load((dir / "model/tri.obj").string()).materials)
+      if (m.name == "red" && m.diffuse.x == 1.0f && m.diffuse.y == 0.0f) return true;
+    return false;
+  };
+  for (const char *file : {"outside.mtl", "model/red.mtl"}) std::ofstream(dir / file) << "newmtl red\nKd 1 0 0\n";
+  CHECK(hasMaterial("red.mtl"));
+  CHECK_FALSE(hasMaterial("../outside.mtl"));
+  fs::remove_all(dir);
 }
 
 TEST_CASE("assimp: glb with an embedded texture, camera and light") {

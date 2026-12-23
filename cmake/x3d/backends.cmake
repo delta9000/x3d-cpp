@@ -358,6 +358,17 @@ if(TARGET x3d_ktx2)
     endforeach()
 endif()
 
+# Copy a vendored header to the build tree and apply its local patch there, as
+# import.cmake does for cgltf. Sets `out` to the directory holding the copy.
+function(x3d_patched_header out vendor_dir header patch)
+    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/vendor/${header}.d")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${vendor_dir}/${patch}")
+    configure_file("${vendor_dir}/${header}" "${_dir}/${header}" COPYONLY)
+    execute_process(COMMAND git --git-dir=. --work-tree=. apply "${vendor_dir}/${patch}"
+        WORKING_DIRECTORY "${_dir}" COMMAND_ERROR_IS_FATAL ANY)
+    set(${out} "${_dir}" PARENT_SCOPE)
+endfunction()
+
 # Optional stb_truetype glyph metrics (ADR-0025).
 option(X3D_CPP_BUILD_STBTT "Build stb_truetype FontMetrics backend (OFF default)" OFF)
 
@@ -371,10 +382,12 @@ if(X3D_CPP_BUILD_STBTT OR X3D_CPP_BUILD_POC)
     target_link_libraries(x3d_stbtt PUBLIC x3d_cpp::x3d_cpp)
     target_include_directories(x3d_stbtt PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt")
-    # stb_truetype.h is PRIVATE: only StbttFontMetrics.cpp needs it; the factory
-    # returns a std::function exchanging std types (decoder-free header).
-    target_include_directories(x3d_stbtt PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/vendor")
+    # stb_truetype.h is PRIVATE: only the .cpp files need it; the factories
+    # return std::functions exchanging std types (decoder-free headers). The
+    # patch bounds its reads by the font file.
+    x3d_patched_header(_x3d_stbtt_dir "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/vendor"
+        stb_truetype.h stb_truetype-bounds.patch)
+    target_include_directories(x3d_stbtt PRIVATE "${_x3d_stbtt_dir}")
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_stbtt PRIVATE -w)  # stb is warning-noisy.
     endif()
@@ -386,8 +399,7 @@ if(TARGET x3d_stbtt AND X3D_CPP_BUILD_TESTS)
     add_executable(x3d_text_atlas_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/glyph_atlas_tests.cpp")
     target_link_libraries(x3d_text_atlas_tests PRIVATE x3d_stbtt x3d_doctest_main)
-    target_include_directories(x3d_text_atlas_tests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/vendor")
+    target_include_directories(x3d_text_atlas_tests PRIVATE "${_x3d_stbtt_dir}")
     target_compile_definitions(x3d_text_atlas_tests PRIVATE
         FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts")
     # Exercise the whole-line SDK callback against a real shaper when present.
@@ -435,9 +447,11 @@ if(X3D_CPP_BUILD_PLMPEG OR X3D_CPP_BUILD_POC)
     target_include_directories(x3d_plmpeg PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg")
     # pl_mpeg.h is PRIVATE: only PlMpegMovieDecoder.cpp needs it; the factory
-    # returns a std::function exchanging std types (decoder-free header).
-    target_include_directories(x3d_plmpeg PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg/vendor")
+    # returns a std::function exchanging std types (decoder-free header). The
+    # patch bounds its reads and writes on corrupt streams.
+    x3d_patched_header(_x3d_plmpeg_dir "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg/vendor"
+        pl_mpeg.h pl_mpeg-bounds.patch)
+    target_include_directories(x3d_plmpeg PRIVATE "${_x3d_plmpeg_dir}")
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_plmpeg PRIVATE -w)  # pl_mpeg is warning-noisy.
     endif()

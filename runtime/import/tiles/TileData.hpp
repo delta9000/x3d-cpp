@@ -97,10 +97,12 @@ struct Tile {
   std::shared_ptr<nodes::MetadataSet> tilesetMetadata, metadata;
 };
 
+// hierarchyBytes receives the cost of metadata, content records and URIs;
+// entities, whether the document has metadata entities.
 Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
               std::size_t &remaining, const Matrix &parent,
               const runtime::geo::OriginFrame &origin, std::shared_ptr<const Value> schema = {},
-              std::size_t *metadataBytes = nullptr);
+              std::size_t *hierarchyBytes = nullptr, bool *entities = nullptr);
 Matrix relative(const Matrix &ecef, const runtime::geo::OriginFrame &origin);
 
 std::string expandUri(std::string_view pattern, Address address, unsigned branches,

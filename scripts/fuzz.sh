@@ -4,7 +4,8 @@
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
 # SECONDS defaults to 60; HARNESS defaults to parse script decode draco x3drc.
-# Select ktx2 to enable the optional Basis Universal decoder.
+# Select ktx2 to enable the optional Basis Universal decoder, media to enable
+# the font and movie decoders.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -18,6 +19,7 @@ harnesses=("$@")
 configure_args=()
 for h in "${harnesses[@]}"; do
   if [ "$h" = ktx2 ]; then configure_args+=(-DX3D_CPP_BUILD_KTX2=ON); fi
+  if [ "$h" = media ]; then configure_args+=(-DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_PLMPEG=ON); fi
 done
 cmake --preset fuzz "${configure_args[@]}" >/dev/null
 targets=()
@@ -44,6 +46,13 @@ seed() { # name
       cp runtime/import/tests/fixtures/draco/points.drc "$dir/points" ;;
     ktx2)
       cp runtime/io/tests/fixtures/texture/ktx2/*.ktx2 "$dir"/ ;;
+    media)
+      # First byte selects the decoder (see runtime/io/tests/media_fuzz.cpp).
+      for f in runtime/io/plmpeg/tests/fixtures/*.m*; do
+        { printf '\x01'; cat "$f"; } > "$dir/$(basename "$f")"
+      done
+      font="$(find /usr/share/fonts -name '*.ttf' -size -200k 2>/dev/null | head -n 1)"
+      if [ -n "$font" ]; then { printf '\x00'; cat "$font"; } > "$dir/font"; fi ;;
     x3drc)
       cp adapters/x3drc/tests/fuzz_corpus/* "$dir"/ ;;
   esac

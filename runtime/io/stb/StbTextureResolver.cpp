@@ -8,6 +8,7 @@
 #include "DdsDecode.hpp"
 #include "DicomDecode.hpp"
 #include "NrrdDecode.hpp"
+#include "RecursionLimits.hpp" // kMaxDecompressedBytes
 #include "VolDecode.hpp"
 
 #include <cstdint>
@@ -78,6 +79,12 @@ makeStbTextureResolver(x3d::runtime::extract::AssetResolver fetch) {
     int w = 0;
     int h = 0;
     int channels_in_file = 0;
+    // A few header bytes can ask for gigabytes: bound them before stb allocates.
+    if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h,
+                               &channels_in_file) ||
+        w <= 0 || h <= 0 ||
+        static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) > kMaxDecompressedBytes / 4)
+      return TexturePixelResult::makeFailed();
     stbi_uc* data = stbi_load_from_memory(
         bytes.data(), static_cast<int>(bytes.size()), &w, &h,
         &channels_in_file, /*desired_channels=*/4);

@@ -9,15 +9,20 @@
 #include <algorithm> // std::swap_ranges
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib> // std::malloc / std::free
+#include <cstdlib> // std::malloc / std::calloc / std::free
 #include <cstring> // std::memcpy
 #include <map>
 #include <memory>
 #include <string>
 #include <utility>
 
+// Zeroed, so that a stream which never fills its reference frames shows black
+// instead of old heap contents.
+#define PLM_MALLOC(size) std::calloc(1, size)
+#define PLM_REALLOC(p, size) std::realloc(p, size)
+#define PLM_FREE(p) std::free(p)
 #define PL_MPEG_IMPLEMENTATION
-#include "vendor/pl_mpeg.h"
+#include "pl_mpeg.h" // vendor/pl_mpeg.h with vendor/pl_mpeg-bounds.patch applied
 
 namespace x3d::runtime::io::plmpeg {
 namespace {

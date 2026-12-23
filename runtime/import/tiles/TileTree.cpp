@@ -469,6 +469,7 @@ struct TreeReader {
   MetadataBudget &metadataBudget;
   std::shared_ptr<const Value> schema;
   std::string schemaUri;
+  MemberIndex &index;
 
   Tile tile(const Value &v, std::size_t depth, const Matrix &parent, bool add) {
     if (depth >= limits.depth || depth >= 64 || !remaining) invalid("tile hierarchy limit");
@@ -476,7 +477,7 @@ struct TreeReader {
     Tile t;
     t.tilesetMetadata=tilesetMetadata;
     const auto *tileMetadata=v.member("metadata");
-    t.metadata=entity(tileMetadata ? tileMetadata : metadataExtension(v),"tile",metadataBudget,schema.get());
+    t.metadata=entity(tileMetadata ? tileMetadata : metadataExtension(v),"tile",metadataBudget,schema.get(),index);
     t.transform = parent;
     if (auto *tr = v.member("transform")) {
       const auto m = numbers<16>(*tr);
@@ -499,6 +500,7 @@ struct TreeReader {
       Source source;
       auto *u = c.member("uri");
       source.uri = uri(u ? *u : field(c,"url"));
+      metadataBudget.charge(sizeof(Source)+source.uri.size());
       auto *ext=metadataExtension(c);
       auto *g=c.member("group");
       if (!g && ext) g=ext->member("group");
@@ -511,7 +513,7 @@ struct TreeReader {
         if (*source.group>=groups.size()) invalid("group index out of range");
         source.groupMetadata=groups[*source.group];
       }
-      source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget,schema.get());
+      source.metadata=entity(c.member("metadata") ? c.member("metadata") : ext,"content",metadataBudget,schema.get(),index);
       if (auto *b = c.member("boundingVolume")) source.bound = bound(*b);
       t.sources.push_back(std::move(source));
     };
@@ -525,6 +527,7 @@ struct TreeReader {
     if (auto *implicit = v.member("implicitTiling")) {
       if (v.member("children")) invalid("implicit root with explicit children");
       auto spec = std::make_shared<Implicit>();
+      metadataBudget.charge(sizeof(Implicit)+schemaUri.size());
       auto scheme = field(*implicit,"subdivisionScheme").str();
       if (scheme != "OCTREE" && scheme != "QUADTREE") invalid("unknown subdivision scheme");
       spec->branches = scheme == "OCTREE" ? 8 : 4;
@@ -547,6 +550,7 @@ struct TreeReader {
       spec->subtreeUri = uri(field(field(*implicit,"subtrees"),"uri"));
       Source source;
       source.uri = expandUri(spec->subtreeUri,{},spec->branches);
+      metadataBudget.charge(sizeof(Source)+spec->subtreeUri.size()+source.uri.size());
       t.sources = {std::move(source)};
       t.implicit = std::move(spec);
     }
@@ -594,7 +598,7 @@ Bound implicitBound(const Implicit &spec, Address a, const runtime::geo::OriginF
 
 Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
               std::size_t &remaining, const Matrix &parent, const runtime::geo::OriginFrame &origin,
-              std::shared_ptr<const Value> schema, std::size_t *metadataBytes) {
+              std::shared_ptr<const Value> schema, std::size_t *hierarchyBytes, bool *entities) {
   const auto version = field(field(doc,"asset"),"version").str();
   if (version != "1.0" && version != "1.1") invalid("unsupported tileset version");
   if (auto *r = doc.member("extensionsRequired")) {
@@ -607,24 +611,26 @@ Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
   auto *meta=doc.member("metadata");
   if (!meta && ext) meta=ext->member("tileset");
   MetadataBudget budget{limits.metadataValues,limits.residentBytes};
+  MemberIndex index;
   const auto *schemaUri=doc.member("schemaUri");
   if (!schemaUri && ext) schemaUri=ext->member("schemaUri");
-  TreeReader reader{limits,remaining,origin,{},{},entity(meta,"tileset",budget,schema.get()),budget,std::move(schema),
-                    schemaUri ? uri(*schemaUri) : ""};
+  TreeReader reader{limits,remaining,origin,{},{},entity(meta,"tileset",budget,schema.get(),index),budget,std::move(schema),
+                    schemaUri ? uri(*schemaUri) : "",index};
   if (auto *groups=doc.member("groups")) {
     if (!groups->isArray() || groups->array().size()>limits.metadataValues) invalid("invalid groups");
     budget.consume(groups->array().size(),sizeof(Set));
-    for (const auto &g:groups->array()) reader.groups.push_back(entity(&g,"group",budget,reader.schema.get()));
+    for (const auto &g:groups->array()) reader.groups.push_back(entity(&g,"group",budget,reader.schema.get(),index));
   } else if (auto *groups=ext ? ext->member("groups") : nullptr) {
     if (!groups->isObject() || groups->object().size()>limits.metadataValues) invalid("invalid groups");
     for (const auto &[name,g]:groups->object()) {
       budget.consume(name.size()+1,1);
       reader.groupNames.emplace(name,reader.groups.size());
-      reader.groups.push_back(entity(&g,"group",budget,reader.schema.get()));
+      reader.groups.push_back(entity(&g,"group",budget,reader.schema.get(),index));
     }
   }
   auto root=reader.tile(field(doc,"root"),depth,parent,false);
-  if (metadataBytes) *metadataBytes=limits.residentBytes-budget.bytes;
+  if (hierarchyBytes) *hierarchyBytes=limits.residentBytes-budget.bytes;
+  if (entities) *entities=budget.values!=limits.metadataValues;
   return root;
 }
 

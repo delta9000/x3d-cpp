@@ -2,7 +2,7 @@
 title: Texture decoding
 summary: TextureResolver pixels, optional stb, Wuffs and KTX2 decoders, DDS layers and volumes, NRRD, DICOM and .vol volumes, and format routing.
 tags: [subsystem, texture, decode, seam, stb-image, wuffs, ktx2]
-updated: 2026-12-11
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -32,7 +32,8 @@ Enable the corresponding CMake option and link its library:
 | `X3D_CPP_BUILD_WUFFS` | `x3d_wuffs` | `runtime/io/wuffs/WuffsTextureResolver.hpp` |
 | `X3D_CPP_BUILD_KTX2` | `x3d_ktx2` | `runtime/io/ktx2/Ktx2TextureResolver.hpp` |
 
-The no-argument factories load local files. The stb overload taking an `AssetResolver` fetches bytes, propagates
+The stb and Wuffs decoders refuse an image of more than 64 Mi texels (256 MiB of
+RGBA8) from its header. The no-argument factories load local files. The stb overload taking an `AssetResolver` fetches bytes, propagates
 Pending/Failed, and decodes Ready bytes in memory. Decoder-library types remain private to the implementations.
 
 ## KTX2 images

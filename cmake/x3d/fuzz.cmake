@@ -4,6 +4,10 @@
 #   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
 #   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH importers
 #   x3d_ktx2_fuzz    KTX2 texture decoding (needs the Basis Universal backend)
+#   x3d_tiles_fuzz   3D Tiles manifests, subtrees and legacy containers
+#   x3d_tileset_fuzz the 3D Tiles streaming controller with a hostile host
+#   x3d_draco_fuzz   Draco payloads in a glTF envelope (needs Draco)
+#   x3d_media_fuzz   fonts and MPEG-1 movies (needs the stbtt and pl_mpeg backends)
 #   x3d_x3drc_fuzz   X3DRC request handling over a loopback channel (needs X3DRC)
 #
 # Expected exceptions are caught in each harness; sanitizer reports and crashes
@@ -31,13 +35,20 @@ if(X3D_CPP_FUZZ)
         x3d_add_fuzzer(x3d_ktx2_fuzz runtime/io/tests/ktx2_fuzz.cpp)
         target_link_libraries(x3d_ktx2_fuzz PRIVATE x3d_ktx2)
     endif()
+    if(TARGET x3d_stbtt AND TARGET x3d_plmpeg)
+        x3d_add_fuzzer(x3d_media_fuzz runtime/io/tests/media_fuzz.cpp)
+        target_link_libraries(x3d_media_fuzz PRIVATE x3d_stbtt x3d_plmpeg)
+    endif()
     x3d_add_fuzzer(x3d_tiles_fuzz runtime/import/tiles/tests/tiles_fuzz.cpp)
     target_sources(x3d_tiles_fuzz PRIVATE
         runtime/import/tiles/Metadata.cpp
         runtime/import/tiles/Subtree.cpp
         runtime/import/tiles/TileTree.cpp
-        runtime/import/tiles/TileContainer.cpp)
+        runtime/import/tiles/TileContainer.cpp
+        runtime/extract/ShaderDataUrl.cpp)
     target_link_libraries(x3d_tiles_fuzz PRIVATE x3d_cpp_headers x3d_cpp_nodes)
+    x3d_add_fuzzer(x3d_tileset_fuzz runtime/import/tiles/tests/tileset_fuzz.cpp)
+    target_link_libraries(x3d_tileset_fuzz PRIVATE x3d_cpp::sdk x3d_cpp::import)
 
     x3d_add_fuzzer(x3d_decode_fuzz runtime/io/tests/decode_fuzz.cpp)
     target_link_libraries(x3d_decode_fuzz PRIVATE x3d_cpp::sdk x3d_cpp::import)

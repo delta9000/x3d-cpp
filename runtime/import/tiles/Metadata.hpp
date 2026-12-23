@@ -4,6 +4,8 @@
 #include "ResourceBudget.hpp"
 #include "x3d/nodes/MetadataSet.hpp"
 
+#include <unordered_map>
+
 namespace x3d::tiles::detail {
 
 using Set = std::shared_ptr<nodes::MetadataSet>;
@@ -13,6 +15,7 @@ using Node = core::SFNode;
 struct MetadataBudget {
   std::size_t values, bytes;
   void consume(std::size_t n, std::size_t width);
+  void charge(std::size_t n); // bytes alone
   template<class T> std::shared_ptr<T> node(std::string_view name) {
     consume(1,sizeof(T)+sizeof(Node)+64);
     consume(name.size(),1);
@@ -23,7 +26,17 @@ struct MetadataBudget {
   }
 };
 
-Set entity(const Value *value, std::string_view name, MetadataBudget &, const Value *schema);
+// Finds members of documents that outlive it. Repeated queries of a wide
+// object, such as a schema's classes, sort its names once.
+class MemberIndex {
+public:
+  const Value *find(const Value &object, std::string_view name);
+  const Value &field(const Value &object, std::string_view name);
+private:
+  std::unordered_map<const Value *,std::vector<const json::Member *>> sorted;
+};
+
+Set entity(const Value *value, std::string_view name, MetadataBudget &, const Value *schema, MemberIndex &);
 Node jsonProperty(std::string_view name, const Value &v, MetadataBudget &);
 Set batchTable(const Value &, Bytes binary, std::size_t rows, MetadataBudget &);
 unsigned propertyTexelBytes(const Value &definition,std::string_view component);
