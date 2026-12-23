@@ -76,6 +76,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Host view volumes and eyes | `RuntimeSession::setViews`, `ViewVolume`, `ViewEye`, `ClipDepth` | `x3d_session_set_views`, `x3d_view` | [Views](views.md#multiple-views) |
 | Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | The `view` argument of `x3d_session_snapshot`, `x3d_session_delta` and `x3d_session_pick` | [Views](views.md#multiple-views) |
 | Pixel picking through host views | `RuntimeSession::pickPixel`, `cameraRay` | `x3d_session_pick` with `X3D_PICK_PIXEL` | [Views](views.md#multiple-views) |
+| Drawing order | `SceneExtractor::placementOrder` | `x3d_session_item_order` | [Render feed](render-feed.md) |
 | Placement visibility | `SceneExtractor::visiblePlacements` | `x3d_session_visible_items` | [Views](views.md#placement-visibility) |
 | Reverse-Z and off-axis projections | `reverseProjection`, `offAxisProjection`, `reverseOffAxisProjection`, `offAxisView` | `x3d_reverse_projection`, `x3d_off_axis_projection` | [Views](views.md#placement-visibility) |
 | Placement bounds without a mesh copy | `SceneExtractor::localBounds` | `x3d_item_info.bounds` | [Render feed](render-feed.md#placement-facts) |

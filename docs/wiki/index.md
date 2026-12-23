@@ -79,7 +79,7 @@ Using the SDK:
 | Page | Contents |
 |---|---|
 | [SDK capabilities](reference/capabilities.md) | What the SDK covers, one row per capability |
-| [C API](reference/c-api/index.md) | C99 functions by area (documents, sessions, views, render feed, 3D Tiles, physics, audio and Scripts), field layouts, ownership and status codes |
+| [C API](reference/c-api/index.md) | C99 functions by area (documents, sessions, views, render feed, 3D Tiles, physics, audio and Scripts), field layouts, and [calling rules](reference/c-api/calling-rules.md): ownership, threads, status codes and limits |
 | [Runtime session and options](reference/runtime-session.md) | Session API, configuration defaults and callback precedence |
 | [Native host contract](reference/native-host-contract.md) | Session, mutation, delta, lifetime and resource rules |
 | [Seam matrix](reference/seam-matrix.md) | Interfaces, implementations and contract tests |

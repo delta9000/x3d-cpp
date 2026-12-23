@@ -261,7 +261,7 @@ pub struct Cache {
     placements: Vec<Placement>,
     indices: HashMap<u32, usize>,
     // Eye distance and scene index order the transparent surfaces.
-    transparent: Vec<(f32, usize, Blended)>,
+    transparent: Vec<(f32, u32, Blended)>,
     // Items the full renderer draws: surfaces merged by distance, and volumes
     // and splats drawn after all surfaces.
     dynamic: BTreeSet<u32>,
@@ -771,8 +771,13 @@ impl Cache {
     fn group(&mut self, s: Retained<'_>) {
         self.runs.clear();
         self.blended.clear();
-        let mut groups = std::collections::BTreeMap::new();
-        for (i, p) in self.placements.iter().enumerate() {
+        // Groups follow their first member in scene order.
+        let mut order: Vec<_> = (0..self.placements.len()).collect();
+        order.sort_by_key(|&i| s.items[find(s.items, self.placements[i].id)].rank);
+        let mut groups = Vec::<Vec<usize>>::new();
+        let mut group_of = HashMap::new();
+        for i in order {
+            let p = &self.placements[i];
             if p.count == 0 || !p.clip.valid() {
                 continue;
             }
@@ -790,9 +795,13 @@ impl Cache {
                 [r.x, r.y, r.w, r.h],
                 p.uniform.as_ref().map(|_| i),
             );
-            groups.entry(key).or_insert_with(Vec::new).push(i);
+            let group = *group_of.entry(key).or_insert_with(|| {
+                groups.push(Vec::new());
+                groups.len() - 1
+            });
+            groups[group].push(i);
         }
-        for indices in groups.into_values() {
+        for indices in groups {
             let group = indices[0];
             // Group by the upload's fingerprint and confirm a hit with full
             // packed vertex and index data. Keep first occurrence order and
@@ -1211,10 +1220,9 @@ impl Cache {
             let r = self.frames[p.viewport].rect;
             let (masks, bit) = visibility.eye((r.w, r.h), index);
             if masks.get(p.id as usize).is_some_and(|v| v & bit != 0) {
-                let at = find(s.items, p.id);
-                let it = &s.items[at];
-                let z = point(view, point(it.model, it.center)).z;
-                self.transparent.push((z, at, Blended::Kept(i)));
+                let it = &s.items[find(s.items, p.id)];
+                let z = eye_depth(view, it.model, it.center);
+                self.transparent.push((z, it.rank, Blended::Kept(i)));
             }
         }
         for (k, d) in draws.iter().enumerate() {
@@ -1224,9 +1232,8 @@ impl Cache {
                 } else {
                     d.it.center
                 };
-                let z = point(view, point(d.it.model, center)).z;
-                self.transparent
-                    .push((z, find(s.items, d.it.id), Blended::Extra(k)));
+                let z = eye_depth(view, d.it.model, center);
+                self.transparent.push((z, d.it.rank, Blended::Extra(k)));
             }
         }
         self.transparent
@@ -1271,7 +1278,7 @@ impl Cache {
             _ => self.color.as_ref().unwrap_or(output),
         };
         times.groups += cpu() - start;
-        let kept = |t: &&(f32, usize, Blended)| matches!(t.2, Blended::Kept(_));
+        let kept = |t: &&(f32, u32, Blended)| matches!(t.2, Blended::Kept(_));
         let kept = self.transparent.iter().filter(kept).count();
         times.prepared += kept;
         times.drawn += kept;
@@ -2709,6 +2716,25 @@ fn unflagged_edits() -> Result<()> {
                 }
                 None => assert!(!rebuilt),
             }
+            previous = picture;
+        },
+    )
+}
+
+// Placements that enter the scene before others already drawn, coplanar with
+// them or blended at their distance, take their place in the scene order.
+#[test]
+#[ignore = "requires Vulkan"]
+fn draw_order_after_edits() -> Result<()> {
+    let edits = [(c"Tile", 0.), (c"Glass", 0.), (c"Tile", -1.), (c"Tile", 0.)];
+    let mut previous = Vec::new();
+    compare_edits(
+        "order",
+        edits.len(),
+        |i, s| set(s, edits[i].0, c"whichChoice", X3D_SFINT32, &[edits[i].1]),
+        |_| true,
+        |i, picture, _| {
+            assert!(picture != previous, "edit {i} is invisible");
             previous = picture;
         },
     )

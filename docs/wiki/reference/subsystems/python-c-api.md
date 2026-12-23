@@ -54,6 +54,7 @@ struct of the same name: arrays are tuples, text is `str` and flags are `bool`.
 | `scene.item_back_material(item)` | The `Material` of back faces, or `None` where the front one applies. |
 | `scene.item_textures(item, back=False)` | The placement's `Texture` records with decoded `rgba` bytes and their `stages`. |
 | `scene.item_info(item)` | Kind, layer, world bounds, clip planes and shadow flags as an `ItemInfo`. |
+| `scene.item_order()` | The live placements in scene order, the order to draw them in. |
 | `scene.item_lights(item)` | Indices into `scene.lights()` of the lights that reach the placement. |
 | `scene.camera(layer=None)`, `scene.environment(layer=None)` | The bound viewpoint's `Camera`; the Background, Fog and headlight as an `Environment`. |
 | `scene.lights()`, `scene.layers()`, `scene.bounds()` | The scene's `Light` and `Layer` records and its `Bounds`. |

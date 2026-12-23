@@ -72,6 +72,11 @@ pub fn mul(a: Mat4, b: Mat4) -> Mat4 {
 pub fn point(m: Mat4, p: Vec3) -> Vec3 {
     m.as_dmat4().transform_point3(p.as_dvec3()).as_vec3()
 }
+/// Eye-space z of a placement's local point, the sort key of blended items, in
+/// the reference renderer's precision.
+pub fn eye_depth(view: Mat4, model: Mat4, p: Vec3) -> f32 {
+    view.transform_point3(model.transform_point3(p)).z
+}
 pub fn dir(m: Mat4, p: Vec3) -> Vec3 {
     m.as_dmat4().transform_vector3(p.as_dvec3()).as_vec3()
 }
