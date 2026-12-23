@@ -1,0 +1,31 @@
+- id: TILES-REAL-DATASET-SCHEMA
+  nodes: [LOD, Inline]
+  clause: "OGC 22-025r4, tileset JSON"
+  severity: major
+  status: fixed
+  summary: "Published tilesets that leave out geometricError, hold null content or an empty content bound, or name asset.gltfUpAxis were refused or misplaced."
+  note: "Found on 42 public tilesets from CesiumGS, pg2b3dm, i3dm.export, Obj2Tiles and NASA AMMOS. Tests in tiles_test.cpp: properties that real exporters leave out or empty, and gltfUpAxis turns models and leaves points alone."
+
+- id: TILES-STREAMING-HOLES
+  nodes: [LOD, Inline]
+  clause: "OGC 22-025r4, refinement"
+  severity: major
+  status: fixed
+  summary: "A REPLACE branch went blank when the view moved away before the parent had loaded, and content that left the view for one tick was fetched again."
+  note: "Tests in tiles_test.cpp: moving away shows loaded children until the REPLACE parent arrives, content that left the view is kept, and a view larger than the budget settles without fetching in circles."
+
+- id: TILES-DATASET-LIMITS
+  nodes: [LOD, Inline]
+  clause: "OGC 22-025r4, metadata"
+  severity: major
+  status: fixed
+  summary: "Per-vertex feature IDs counted as metadata values, so a model with more than 1,048,576 vertices was dropped, and national tilesets passed the default JSON and tile limits."
+  note: "Test in tiles_test.cpp: feature IDs leave the metadata value budget to properties."
+
+- id: TILES-REFUSED-DATASETS
+  nodes: [LOD, Inline]
+  clause: "OGC 22-025r4, implicit tiling, bounding volumes"
+  severity: minor
+  status: open
+  summary: "Tilesets that break the standard in ways with no safe reading stay refused: implicit tiling without availableLevels, regions outside longitude -pi to pi, and Obj2Tiles models with accessors off their component alignment."
+  note: "EXT_primitive_voxels content loads and draws nothing."

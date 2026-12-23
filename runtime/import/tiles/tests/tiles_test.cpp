@@ -398,6 +398,148 @@ TEST_CASE("tiles: request slots persist across ticks and unload drops scene owne
   CHECK(weak.expired());
 }
 
+TEST_CASE("tiles: properties that real exporters leave out or empty") {
+  auto assets=[](const std::string &,AssetKind){return AssetResult::makeReady(cloud());};
+  // No tileset or tile error, null content and transform, and a content bound with extensions alone.
+  const auto child=R"({"boundingVolume":{"sphere":[0,0,0,2]},"transform":null,
+    "content":{"uri":"a","boundingVolume":{"extensions":{}}}})";
+  Tileset set(bytes(R"({"asset":{"version":"1.0"},"extensionsRequired":["3DTILES_content_gltf"],"root":{
+    "boundingVolume":{"sphere":[0,0,0,2]},"content":null,"children":[)"+std::string(child)+"]}}"),"set",assets,{});
+  const auto selected=settle(set);
+  CHECK(selected.errors.empty());
+  CHECK(urls(selected)==std::vector<std::string>{"a"});
+
+  // A tile without an error takes its parent's, and the root the tileset's.
+  const std::string inherited="{"+std::string(bound)+R"(,"content":{"uri":"p"},"children":[{)"+bound+
+      R"(,"content":{"uri":"q"},"children":[)"+tile("r")+"]}]}";
+  Tileset errors(document(inherited),"set",assets,{});
+  View v;
+  v.eye={0,0,102};
+  v.verticalFov=std::numbers::pi/2;
+  v.heightPixels=1000; // 100 m of error at 100 m is 500 pixels
+  CHECK(urls(settle(errors,v,499))==std::vector<std::string>{"r"});
+  CHECK(urls(settle(errors,v,501))==std::vector<std::string>{"p"});
+}
+
+TEST_CASE("tiles: feature IDs leave the metadata value budget to properties") {
+  detail::MetadataBudget budget{1,1000};
+  budget.chargeIds(200);
+  CHECK(budget.values==1);
+  CHECK(budget.bytes==200);
+  CHECK_THROWS(budget.chargeIds(51));
+
+  Bytes bin;
+  for (int i=0;i<8;++i) floats(bin,{0,0,0});
+  bin.insert(bin.end(),8,0);
+  Limits l;
+  l.metadataValues=4;
+  const auto parts=detail::readContainer(container("pnts",R"({"POINTS_LENGTH":8,"BATCH_LENGTH":1,
+    "POSITION":{"byteOffset":0},"BATCH_ID":{"byteOffset":96,"componentType":"UNSIGNED_BYTE"}})",bin),l);
+  CHECK(parts.at(0).batchIds.size()==8);
+}
+
+TEST_CASE("tiles: gltfUpAxis turns models and leaves points alone") {
+  auto model=[](const auto &,const auto &){return std::make_shared<Scene>();};
+  const auto glb=file(fs::path(X3D_IMPORT_FIXTURES)/"twobox.glb");
+  const auto axes=[&](std::string axis) {
+    const std::string asset="{\"asset\":{\"version\":\"1.0\""+axis+"},\"root\":";
+    Tileset set(bytes(asset+tile("",0,",\"contents\":[{\"uri\":\"m.glb\"},{\"uri\":\"p.pnts\"}]")+"}"),"set",
+                [&](const std::string &u,AssetKind){return AssetResult::makeReady(u=="m.glb"?glb:cloud());},model);
+    const auto selected=settle(set);
+    REQUIRE(selected.contents.size()==2);
+    CHECK(selected.contents[1]->placements[0][0]==1);
+    CHECK(selected.contents[1]->placements[0][5]==1);
+    return selected.contents[0]->placements[0];
+  };
+  // The images of the model's x, y and z axes are the matrix columns.
+  CHECK(axes("")==Matrix{1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1});
+  CHECK(axes(R"(,"gltfUpAxis":"Y")")==axes(""));
+  CHECK(axes(R"(,"gltfUpAxis":"z")")==identity);
+  CHECK(axes(R"(,"gltfUpAxis":"X")")==Matrix{0,0,1,0, 0,1,0,0, -1,0,0,0, 0,0,0,1});
+}
+
+TEST_CASE("tiles: content that left the view is kept, and yields to content in view") {
+  // Two tiles 1 km apart, seen one at a time.
+  const auto at=[](std::string uri,int x) {
+    return R"({"boundingVolume":{"sphere":[)"+std::to_string(x)+R"(,0,0,2]},"viewerRequestVolume":{"sphere":[)"+
+        std::to_string(x)+R"(,0,0,9]},"geometricError":0,"content":{"uri":")"+uri+"\"}}";
+  };
+  const auto root=document(R"({"boundingVolume":{"sphere":[0,0,0,9999]},"geometricError":0,"children":[)"+
+                           at("a",0)+","+at("b",1000)+"]}");
+  std::map<std::string,int> fetched;
+  auto assets=[&](const std::string &u,AssetKind){++fetched[u]; return AssetResult::makeReady(cloud());};
+  View near, far;
+  far.eye={1000,0,0};
+  Tileset set(root,"set",assets,{});
+  for (int i=0;i<3;++i) {
+    CHECK(urls(settle(set,near))==std::vector<std::string>{"a"});
+    CHECK(urls(settle(set,far))==std::vector<std::string>{"b"});
+  }
+  CHECK(fetched["a"]==1);
+  CHECK(fetched["b"]==1);
+  set.tick({});
+  settle(set,near);
+  CHECK(fetched["a"]==2);
+
+  // With room for one tile only, each view still gets its content.
+  std::size_t one=0;
+  for (Limits l;;l.residentBytes=one) {
+    one+=100;
+    l.residentBytes=one;
+    try {
+      Tileset tight(root,"set",assets,{},l);
+      if (!settle(tight,near).errors.empty()) continue;
+      for (int i=0;i<3;++i) {
+        CHECK(urls(settle(tight,far))==std::vector<std::string>{"b"});
+        CHECK(urls(settle(tight,near))==std::vector<std::string>{"a"});
+      }
+      break;
+    } catch (const std::runtime_error &) { REQUIRE(one<100000); }
+  }
+}
+
+TEST_CASE("tiles: moving away shows loaded children until the REPLACE parent arrives") {
+  bool parent=false;
+  auto root=document(tile("parent",4,",\"children\":["+tile("c")+","+tile("d")+"]"));
+  Tileset set(root,"root",[&](const std::string &u,AssetKind){
+    return u=="parent" && !parent ? AssetResult::makePending() : AssetResult::makeReady(cloud());
+  },{});
+  std::array views{View{{0,0,3},std::numbers::pi/2,1000,{}}};
+  Selection s;
+  for (int i=0;i<4;++i) s=set.tick(views,20);
+  CHECK(urls(s)==std::vector<std::string>{"c","d"});
+  views[0].eye={0,0,5000};
+  for (int i=0;i<4;++i) {
+    s=set.tick(views,20);
+    CHECK(s.pending);
+    CHECK(urls(s)==std::vector<std::string>{"c","d"});
+  }
+  parent=true;
+  CHECK(urls(settle(set,views[0],20))==std::vector<std::string>{"parent"});
+}
+
+TEST_CASE("tiles: a view larger than the budget settles without fetching in circles") {
+  std::string many;
+  for (int i=0;i<40;++i) many+=std::string(i?",":"")+tile("t"+std::to_string(i)+".glb");
+  auto glb=file(fs::path(X3D_IMPORT_FIXTURES)/"twobox.glb");
+  const auto root=document(tile("",0,",\"children\":["+many+"]"));
+  // Embedded models also hold a data URI while they load.
+  const auto b3dm=container("b3dm",R"({"BATCH_LENGTH":0})",{},glb);
+  Limits l;
+  l.residentBytes=60000+10*b3dm.size();
+  int fetched=0;
+  Tileset set(root,"set",[&](const std::string &,AssetKind){++fetched; return AssetResult::makeReady(b3dm);},
+              [](const auto &,const auto &){return std::make_shared<Scene>();},l);
+  const auto selected=settle(set);
+  CHECK_FALSE(selected.contents.empty());
+  CHECK_FALSE(selected.errors.empty());
+  CHECK(selected.contents.size()+selected.errors.size()==40);
+  CHECK(fetched<=80);
+  const auto before=fetched;
+  settle(set);
+  CHECK(fetched==before);
+}
+
 TEST_CASE("tiles: a tick from a resolver callback is refused and the outer tick completes") {
   auto root=document(tile("",0,",\"children\":["+tile("a")+","+tile("b")+"]"));
   Tileset *self=nullptr;

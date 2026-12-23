@@ -21,6 +21,10 @@ using core::MFColorRGBA;
 [[noreturn]] inline void invalid(std::string_view reason) {
   throw std::runtime_error("3D Tiles: " + std::string(reason));
 }
+// More memory or tile records than remain. Releasing cached content can help.
+struct BudgetExceeded : std::runtime_error {
+  explicit BudgetExceeded(std::string_view reason) : std::runtime_error("3D Tiles: " + std::string(reason)) {}
+};
 const Value &field(const Value &object, std::string_view name);
 double numeric(const Value &value);
 std::size_t count(const Value &value, std::size_t maximum);
@@ -126,6 +130,10 @@ struct Subtree {
 Subtree readSubtree(Bytes bytes, const Limits &limits);
 Tile expandSubtree(const Subtree &, const Tile &placeholder, const Limits &, std::size_t &remaining,
                    std::size_t &memory, const runtime::geo::OriginFrame &);
+
+// glTF to tile axes are y to z. The matrix to apply before that for a tileset
+// whose asset.gltfUpAxis, a property from before 1.0, names another axis.
+Matrix legacyUpAxis(const Value &doc);
 
 struct Part {
   Bytes model; // borrowed embedded GLB

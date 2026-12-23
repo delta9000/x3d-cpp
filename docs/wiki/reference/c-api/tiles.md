@@ -33,7 +33,7 @@ column-major floats supplies both frustum and focal scale. Set `clip_depth`
 to `X3D_CLIP_GL` (zero or omitted) or `X3D_CLIP_ZERO_TO_ONE`. Without a
 matrix, supply `vertical_fov` in radians between zero and π. The error threshold
 must be nonnegative. All numbers must be finite. The largest visible error
-governs refinement. Zero views releases resident content and permits NULL.
+governs refinement. Zero views releases all loaded content and permits NULL.
 
 | Function | Result |
 |---|---|

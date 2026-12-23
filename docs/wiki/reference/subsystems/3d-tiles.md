@@ -79,11 +79,11 @@ For example, `row["height"].value` is a tuple of typed field elements.
 | Standalone glTF/GLB or an i3dm model URI | `InlineResolver({authoredModelUri}, sourceDirectory)` | The host returns a parsed X3D scene. Splat tilesets hold their splats here, [SPZ-compressed](extract-splats.md#capture-files) or not. For standalone content its asset cache can reuse the bytes it already supplied. |
 | GLB inside b3dm, i3dm or cmpt | `InlineResolver({"data:model/gltf-binary;base64,..."}, containerDirectory)` | Decode the data URI and import the GLB. `importer::assetResolversWithGltf` does both in memory; `meshInlineResolver` reads only local files. |
 
-An Inline resolver signals asynchronous model loading by throwing `InlinePendingError`. A null scene reports failure. The host owns secondary glTF resources, path confinement, byte limits on transfers, and decoded model memory. Root parse errors throw. Errors for requested content appear in `Selection::errors`. A failed source retains its diagnostic while the branch remains active. A parse limit that one content's nested document exceeds is a failure of that content. `OperationCancelled`, and a limit exceeded while the host has a parse meter active, end the tick instead. A cache admission blocked by other resident content can retry when that content is released. `Selection::pending` indicates outstanding work. Calling `tick` with an empty view list releases resident selections and child documents. A resolver must not tick, assign to or destroy its own tileset: a nested `tick` throws `std::logic_error` and changes nothing.
+An Inline resolver signals asynchronous model loading by throwing `InlinePendingError`. A null scene reports failure. The host owns secondary glTF resources, path confinement, byte limits on transfers, and decoded model memory. Root parse errors throw. Errors for requested content appear in `Selection::errors`. A failed source retains its diagnostic while the branch remains active. A parse limit that one content's nested document exceeds is a failure of that content. `OperationCancelled`, and a limit exceeded while the host has a parse meter active, end the tick instead. Content that other resident content left no room for is fetched again once the room it needs is free and the other loads have finished. `Selection::pending` indicates outstanding work. Calling `tick` with an empty view list releases all loaded content and child documents. A resolver must not tick, assign to or destroy its own tileset: a nested `tick` throws `std::logic_error` and changes nothing.
 
 ## Selection and limits
 
-Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. Contentless tiles delegate to their children.
+Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. When the view moves away from a REPLACE tile whose own content is not loaded, its loaded descendants stay selected until it is. Contentless tiles delegate to their children.
 
 Projected error uses the shortest distance in metres from the eye to the tile volume. Distance is zero inside or on the boundary. A viewer request volume admits an eye at zero distance. The controller tests each clip plane against the farthest point of the volume along the plane normal.
 
@@ -97,10 +97,10 @@ The maximum stretch of the cumulative tile transform scales geometric error. Thi
 
 | Default limit | Value |
 |---|---:|
-| JSON document or table | 4 MiB |
+| JSON document or table | 16 MiB |
 | Encoded tile content | 64 MiB |
 | Resident content budget | 256 MiB |
-| Expanded tiles across documents | 65,536 |
+| Expanded tiles across documents | 262,144 |
 | Tile nesting | 48, with a hard ceiling of 64 |
 | Children, contents or direct composite members | 1,024 |
 | Points per container, including composite members | 2,000,000 |
@@ -108,9 +108,9 @@ The maximum stretch of the cumulative tile transform scales geometric error. Thi
 | Request or materialization steps per tick | 16 |
 | Outstanding pending resolver requests in active branches | 32 |
 | Bits per subtree availability stream | 8,388,608 |
-| Metadata budget per document or composite | 1,048,576 units across nodes, field elements and text bytes, including table cells that hold `noData` |
+| Metadata budget per document or composite | 1,048,576 units across nodes, field elements and text bytes, including table cells that hold `noData`. Feature IDs per vertex, point or instance cost bytes alone |
 
-`Limits` configures these budgets. The resident charge includes source bytes, decoded point attributes, placement matrices, embedded model URIs awaiting resolution, external hierarchy records, each content record with its URIs, and failure diagnostics. The root document's content records and metadata count as well, so a root that names more contents than the budget holds is refused. It is a cache admission policy. Host-returned scene graphs, snapshots retained by callers and transient JSON parsing use additional memory. Polls favour the least recently requested source, with shallower tiles first on a tie. Unloading releases the controller’s pending request slots. The host owns cancellation of transfers it started.
+`Limits` configures these budgets. The resident charge includes source bytes, decoded point attributes, placement matrices, embedded model URIs awaiting resolution, external hierarchy records, each content record with its URIs, and failure diagnostics. The root document's content records and metadata count as well, so a root that names more contents than the budget holds is refused. It is a cache admission policy. Content that leaves the selection stays loaded, up to a quarter of the budget, so a view that returns fetches nothing. The least recently selected goes first, and all of it goes when content in view needs the room. Host-returned scene graphs, snapshots retained by callers and transient JSON parsing use additional memory. Polls favour the least recently requested source, with shallower tiles first on a tie. A request that leaves the selection gives up its slot. The host owns cancellation of transfers it started.
 
 ## Content mapping
 
@@ -121,6 +121,16 @@ The maximum stretch of the cumulative tile transform scales geometric error. Thi
 | i3dm | One shared model with a placement per instance, float or quantized positions, explicit or oct-encoded orientation, east/north/up and uniform or per-axis scales |
 | pnts | Shape with PointSet, Coordinate, optional Normal and ColorRGBA. Supports float or quantized positions, float or oct-encoded normals, RGB, RGBA, RGB565 and constant RGBA |
 | cmpt | Ordered nested tile contents with shared count and byte budgets |
+
+The reader accepts these departures from the 3D Tiles schema, which published tilesets contain:
+
+| Property | Reading |
+|---|---|
+| Missing `geometricError` | A tile takes its parent's error, and a root tile the tileset's, or 0. |
+| `content` or `transform` set to null | Absent. |
+| Content `boundingVolume` without a box, region or sphere | Absent, so the tile's own volume applies. |
+| `asset.gltfUpAxis` from before 1.0 | X, Y or Z in either case turns the models of that document. Point clouds keep their coordinates. |
+| `3DTILES_content_gltf` in `extensionsRequired` | Accepted. The other extensions accepted there are `3DTILES_metadata` and `3DTILES_batch_table_hierarchy`. |
 
 ## Implicit tiling
 

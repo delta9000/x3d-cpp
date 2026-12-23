@@ -23,10 +23,10 @@ using Matrix = std::array<double, 16>;
 inline constexpr Matrix identity{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
 
 struct Limits {
-  std::size_t jsonBytes = 4u << 20;
+  std::size_t jsonBytes = 16u << 20;
   std::size_t contentBytes = 64u << 20;
   std::size_t residentBytes = 256u << 20;
-  std::size_t tiles = 65536;
+  std::size_t tiles = 262144;
   std::size_t depth = 48;
   std::size_t children = 1024;
   std::size_t instances = 100000;

@@ -51,12 +51,15 @@ struct Document {
   std::string uri;
   std::string directory;
   std::shared_ptr<const Document> parent;
+  Matrix upAxis = identity; // of its models, applied before the glTF axis change
 };
 struct Usage {
   std::size_t bytes = 0, tiles = 0, pending = 0;
 };
-struct CachePressure : std::runtime_error {
-  CachePressure() : std::runtime_error("3D Tiles: resident byte budget") {}
+// Fits the budget by itself. wanted is what the content held and asked for.
+struct CachePressure : BudgetExceeded {
+  explicit CachePressure(std::size_t n) : BudgetExceeded("resident byte budget"), wanted(n) {}
+  std::size_t wanted;
 };
 struct Resident {
   explicit Resident(Usage &counter) : usage(counter) {}
@@ -79,7 +82,7 @@ struct Resident {
   std::size_t nextBuffer=0;
   std::shared_ptr<const Document> document;
   bool ready = false, standalone = false, outstanding = false;
-  std::optional<std::size_t> retryBelow;
+  std::optional<std::size_t> wanted; // retry a failure once this many bytes are free
 
   void setOutstanding(bool value) {
     if (value == outstanding) return;
@@ -90,7 +93,7 @@ struct Resident {
 
   void admit(std::size_t amount, const Limits &limits) {
     if (amount > limits.residentBytes-charge) invalid("content exceeds resident byte budget");
-    if (amount > limits.residentBytes-usage.bytes) throw CachePressure{};
+    if (amount > limits.residentBytes-usage.bytes) throw CachePressure{charge+amount};
     charge += amount;
     usage.bytes += amount;
   }
@@ -180,7 +183,7 @@ detail::Tile documentTree(json::Document doc,const Limits &limits,std::size_t de
     hierarchyBytes=0;
   }
   if (owner.use_count()>1) {
-    if (owner->storageBytes()>limits.residentBytes-hierarchyBytes) invalid("metadata schema byte budget");
+    if (owner->storageBytes()>limits.residentBytes-hierarchyBytes) throw BudgetExceeded("metadata schema byte budget");
     hierarchyBytes+=owner->storageBytes();
   }
   return root;
@@ -205,13 +208,15 @@ struct Tileset::Impl {
   detail::Tile root;
   std::size_t generation = 0, requestSerial = 0;
   bool ticking = false;
+  bool loading = false; // the last tick left requests or conversions unfinished
 
   Impl(detail::Bytes json, std::string url, runtime::extract::AssetResolver a,
        runtime::InlineResolver m, Limits l, runtime::geo::OriginFrame frame)
       : assets(std::move(a)),models(std::move(m)),limits(l),origin(frame) {
     url = contentUrl(url,{});
-    document = std::make_shared<detail::Document>(detail::Document{url,documentBaseDir(url),{}});
     auto doc = detail::readJson(json,limits);
+    document = std::make_shared<detail::Document>(
+        detail::Document{url,documentBaseDir(url),{},detail::legacyUpAxis(*doc)});
     std::size_t remaining = limits.tiles;
     root = documentTree(std::move(doc),limits,0,remaining,identity,origin,usage.bytes);
     usage.tiles = limits.tiles-remaining;
@@ -273,7 +278,10 @@ struct Tileset::Impl {
     content->uri = r.url;
     content->group = w.source->group;
     const Matrix local = detail::relative(w.tile->transform,origin);
-    for (auto &placement : part.instances) placement = detail::product(local,placement);
+    for (auto &placement : part.instances) {
+      placement = detail::product(local,placement);
+      if (!part.pointCloud) placement = detail::product(placement,w.document->upAxis);
+    }
     content->placements = std::move(part.instances);
     r.decoded.push_back(std::move(content));
     if (r.decoded.size()==r.parts.size()) {
@@ -344,7 +352,7 @@ struct Tileset::Impl {
       auto available=limits;
       available.residentBytes-=usage.bytes;
       auto owner=std::make_shared<json::Document>(detail::readJson(answer.bytes,available));
-      if (owner->storageBytes()>available.residentBytes) detail::invalid("external schema byte budget");
+      if (owner->storageBytes()>available.residentBytes) throw detail::BudgetExceeded("external schema byte budget");
       available.residentBytes-=owner->storageBytes();
       const auto nodeBudget=std::min(limits.tiles-usage.tiles,available.residentBytes/sizeof(detail::Tile));
       auto left=nodeBudget;
@@ -390,12 +398,13 @@ struct Tileset::Impl {
           auto available=limits;
           available.residentBytes-=usage.bytes;
           std::size_t hierarchyBytes=0;
+          const auto upAxis = detail::legacyUpAxis(*doc);
           r.external = std::make_unique<detail::Tile>(documentTree(std::move(doc),available,w.depth+1,left,
                                                                    w.tile->transform,origin,hierarchyBytes));
           r.admit(hierarchyBytes,limits);
           r.admit(2*r.url.size(),limits); // Document
           r.document = std::make_shared<detail::Document>(
-              detail::Document{r.url,documentBaseDir(r.url),w.document});
+              detail::Document{r.url,documentBaseDir(r.url),w.document,upAxis});
           r.nodes = nodeBudget-left;
           usage.tiles += r.nodes;
           r.admit(r.nodes*sizeof(detail::Tile),limits);
@@ -427,6 +436,8 @@ struct Tileset::Impl {
     Selection result;
     std::vector<Work> requests;
     bool collect;
+    bool retry = false; // content that failed for lack of room now has it
+    std::size_t promised = 0; // free bytes that earlier retries of this pass want
 
     bool visit(detail::Tile &tile, std::size_t depth, const std::shared_ptr<const detail::Document> &document) {
       bool seen = false, refine = tile.sources.empty();
@@ -469,9 +480,15 @@ struct Tileset::Impl {
           src.resident = std::make_shared<detail::Resident>(impl.usage);
         }
         auto &r = *src.resident;
-        if (r.retryBelow && impl.usage.bytes < *r.retryBelow) {
-          r.retryBelow.reset();
-          r.error.clear();
+        // Wait until other loads finish: their temporary charges come and go,
+        // and each attempt fetches the content again.
+        if (r.wanted && *r.wanted+promised <= impl.limits.residentBytes-(impl.usage.bytes-r.charge)) {
+          if (!collect) retry = true;
+          else if (!impl.loading) {
+            promised += *r.wanted;
+            r.wanted.reset();
+            r.error.clear();
+          }
         }
         r.visit = impl.generation;
         if (!r.error.empty()) {
@@ -487,6 +504,11 @@ struct Tileset::Impl {
           result.contents.insert(result.contents.end(),r.decoded.begin(),r.decoded.end());
         }
       }
+      if (!own && !refine && !tile.add) {
+        // The view moved away before this tile was loaded. Keep showing its
+        // loaded descendants, so that the branch does not go blank meanwhile.
+        for (auto &child : tile.children) standIn(child);
+      }
       if (!tile.sources.empty() && own && !tile.add) {
         // A REPLACE fallback covers the whole branch. Avoid double drawing
         // children which completed before their siblings.
@@ -494,15 +516,68 @@ struct Tileset::Impl {
       }
       return tile.sources.empty() ? covered : own || (refine && !tile.children.empty() && covered);
     }
+
+    // Adds the shallowest loaded content of a visible branch and requests nothing.
+    void standIn(detail::Tile &tile) {
+      if (std::ranges::none_of(views,[&](auto &v) {
+            return visible(tile.bound,v) && !(tile.requestVolume && tile.requestVolume->distance(v.eye)>0);
+          })) return;
+      bool own = !tile.sources.empty();
+      for (auto &src : tile.sources) {
+        if (src.bound && std::ranges::none_of(views,[&](auto &v){return visible(*src.bound,v);})) continue;
+        if (!src.resident || !src.resident->ready) {
+          own = false;
+          continue;
+        }
+        auto &r = *src.resident;
+        r.visit = impl.generation;
+        if (r.external) standIn(*r.external);
+        else result.contents.insert(result.contents.end(),r.decoded.begin(),r.decoded.end());
+      }
+      if (!own) for (auto &child : tile.children) standIn(child);
+    }
   };
 
-  void prune(detail::Tile &t) {
+  // Fetched content outside the selection, kept in case the view returns.
+  struct Idle {
+    detail::Source *source;
+    std::size_t depth;
+  };
+
+  // Drops unselected requests, or everything unselected without keep.
+  void prune(detail::Tile &t, bool keep, std::vector<Idle> &idle, std::size_t depth = 0) {
     for (auto &s : t.sources) {
       if (!s.resident) continue;
-      if (s.resident->visit!=generation) s.resident.reset();
-      else if (s.resident->external) prune(*s.resident->external);
+      if (s.resident->visit!=generation) {
+        // Fetched content waiting for its conversion stays as well.
+        const auto &r = *s.resident;
+        if (!keep || !(r.ready || (!r.bytes.empty() && !r.outstanding))) {
+          s.resident.reset();
+          continue;
+        }
+        idle.push_back({&s,depth});
+      }
+      if (s.resident->external) prune(*s.resident->external,keep,idle,depth+1);
     }
-    for (auto &child : t.children) prune(child);
+    for (auto &child : t.children) prune(child,keep,idle,depth);
+  }
+
+  // Releases idle content, least recently selected first, until at most
+  // maximum bytes of it remain. A hierarchy was selected whenever content in it
+  // was, and goes after that content.
+  static void trim(std::vector<Idle> &idle, std::size_t maximum) {
+    std::size_t bytes = 0;
+    for (const auto &i : idle) bytes += i.source->resident->charge;
+    if (bytes<=maximum) return;
+    std::ranges::sort(idle,[](const Idle &a,const Idle &b) {
+      const auto x = a.source->resident->visit, y = b.source->resident->visit;
+      return x!=y ? x<y : a.depth>b.depth;
+    });
+    for (const auto &i : idle) {
+      if (bytes<=maximum) break;
+      bytes -= i.source->resident->charge;
+      i.source->resident.reset();
+    }
   }
 
   Selection tick(std::span<const View> views, double threshold) {
@@ -524,7 +599,8 @@ struct Tileset::Impl {
     Traversal plan{*this,views,threshold,{},{},true};
     plan.visit(root,0,document);
     plan.result = {};
-    prune(root);
+    std::vector<Idle> idle;
+    prune(root,!views.empty(),idle);
     // Oldest last poll first. Pending siblings cannot monopolise a one-request budget.
     std::stable_sort(plan.requests.begin(),plan.requests.end(),[](const Work &a,const Work &b) {
       if (a.source->resident->lastRequest!=b.source->resident->lastRequest)
@@ -551,6 +627,12 @@ struct Tileset::Impl {
           w.source->resident.reset();
           throw;
         }
+        if (dynamic_cast<const detail::BudgetExceeded *>(&e) && !idle.empty()) {
+          // Content in view comes before idle content. Load it again without that.
+          for (; !idle.empty(); idle.pop_back()) idle.back().source->resident.reset();
+          w.source->resident.reset();
+          continue;
+        }
         auto failed = std::make_shared<detail::Resident>(usage);
         failed->url = r.url.empty() ? w.source->uri : r.url;
         failed->error = e.what();
@@ -562,7 +644,7 @@ struct Tileset::Impl {
           failed->url.clear();
           failed->error = "3D Tiles: content failed; resident byte budget";
         }
-        if (dynamic_cast<const detail::CachePressure *>(&e)) failed->retryBelow = usage.bytes;
+        if (const auto *pressure = dynamic_cast<const detail::CachePressure *>(&e)) failed->wanted = pressure->wanted;
       } catch (...) {
         // A caller may recover from an allocation or host exception and tick
         // again. Discard the partially converted container before propagating.
@@ -573,7 +655,11 @@ struct Tileset::Impl {
     ++generation;
     Traversal display{*this,views,threshold,{},{},false};
     display.visit(root,0,document);
-    prune(root);
+    loading = display.result.pending;
+    if (display.retry) display.result.pending = true; // the next tick loads it
+    idle.clear();
+    prune(root,!views.empty(),idle);
+    trim(idle,limits.residentBytes/4);
     return std::move(display.result);
   }
 };
