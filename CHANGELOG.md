@@ -36,6 +36,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the
   splat hierarchy and the per-view input for its own cut.
 - C ABI minor 4: `x3d_splats_cut` and `x3d_splat_data.positions`.
+- Python C API binding: every C struct, callback type and constant is in
+  `x3d_c.abi`; 59 structs had no declaration. New classes and methods cover
+  load and session options, documents (validate, import, write), node handles,
+  listeners, scene edits, ROUTEs, textures, lights, camera, environment,
+  input, viewpoints, audio, GLB export and cancellation.
 - C ABI minor 3: `x3d_doc_import_splats`.
 - C ABI minor 2: `x3d_load_options.max_cloned_field_bytes` raises the 512 MiB
   bound on what PROTO instances copy. `x3d_session_options` sets the physics
@@ -195,6 +200,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   fails alone and no longer ends every tick of its tileset.
 - Splats with overflowing positions are left out of `projectSplats`; they came
   back as NaN.
+- Python C API binding: closing a session while another thread calls it no
+  longer crashes the interpreter. A call that meets a resolver on another
+  thread raises `X3DError` (busy) in place of a wrong `RuntimeError`, and text
+  that is not UTF-8 can be read.
+- X3DRC Python client: a subscription keeps the changes that arrive right
+  behind its answer; they were lost. An exception in an `on_done` callback no
+  longer closes the connection, a refused hello closes the transport, and
+  `next()`, `write()` and `wait_idle()` raise `ConnectionClosed` after a drop.
+  Long stdio lines are read in blocks, not one byte at a time.
+- `x3drc-mcp` answers deeply nested JSON and invalid UTF-8 with a parse error
+  and goes on. Deep JSON ended it.
+- Java Scripts: an output read before it was sent has its default value; it
+  threw. A Script that reads `System.in` no longer takes the wire's messages,
+  a bad MF index throws `ArrayIndexOutOfBoundsException`, and a Script finds
+  itself equal to the node that names it.
 - `enabled` FALSE stops an EspduTransform, TransmitterPdu, ReceiverPdu or
   SignalPdu from sending and reading PDUs. The field had no effect.
 - An entity turned by half a turn keeps its rotation axis, so an EspduTransform
