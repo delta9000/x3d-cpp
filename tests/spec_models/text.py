@@ -13,7 +13,20 @@ import random
 from dataclasses import dataclass
 from xml.sax.saxutils import quoteattr
 
-from .framework import ACT, MAY, MUST, Model, Prediction, Relative, Rule, Send, act, encode, exact
+from .framework import (
+    ACT,
+    MAY,
+    MUST,
+    FrameCheck,
+    Model,
+    Prediction,
+    Relative,
+    Rule,
+    Send,
+    act,
+    encode,
+    exact,
+)
 
 
 def justify_offset(value: str) -> float:
@@ -110,10 +123,11 @@ class Text(Model):
     parts = {"Text": "Text", "Reference": "Text", "Style": "FontStyle", "Alternate": "FontStyle"}
     outputs = {"Text." + field: kind for field, kind in DIMENSIONS.items()}
     stored = {"Reference.lineBounds": "MFVec2f"}
-    covers = ("Text.string", "Text.fontStyle", "Text.length", "Text.maxExtent", *outputs,
+    covers = ("Text.string", "Text.fontStyle", "Text.length", "Text.maxExtent", "Text.solid", *outputs,
               "Style.horizontal", "Style.leftToRight", "Style.topToBottom", "Style.justify",
               "Style.size", "Style.spacing")
     ticks = 11
+    feed_ticks = (0,)
     rules = {
         "measure": Rule("15.4.2", "Text reports one size per rendered string."),
         "redraw": Rule("15.4.2", "With default length and maxExtent, first drawing and redrawing "
@@ -131,6 +145,8 @@ class Text(Model):
                        "the local text plane."),
         "justify": Rule("15.2.2.3", "Major alignment positions each line and minor alignment "
                         "positions the block using the appropriate direction and axis."),
+        "sides": Rule("15.4.2", "solid says whether the glyphs show one side or both; the default, "
+                      "FALSE, shows both."),
     }
 
     def configure(self, rng: random.Random) -> None:
@@ -153,6 +169,7 @@ class Text(Model):
                 self.lengths = self.lengths[:-1]
                 if len(self.lengths) >= 2:
                     self.lengths = (*self.lengths[:-1], 0.0)
+        self.solid = rng.choice((None, False, True))
         self.max_extent = rng.choice((0.0, 0.0, 0.0, 0.5, 1.25, 6.0))
         self.sends = [
             Send(2, "Text.set_string", "MFString", replacement),
@@ -164,10 +181,11 @@ class Text(Model):
     def xml(self, name: str) -> str:
         lines = quoteattr(encode("MFString", self.strings))
         lengths = quoteattr(encode("MFFloat", self.lengths))
+        solid = "" if self.solid is None else f'solid="{encode("SFBool", self.solid)}" '
         return (
             f'<Group DEF="{name}">'
             f'<Shape><Text DEF="{name}_Text" string={lines} length={lengths} '
-            f'maxExtent="{self.max_extent}">{self.font.xml(f"{name}_Style")}</Text></Shape>'
+            f'{solid}maxExtent="{self.max_extent}">{self.font.xml(f"{name}_Style")}</Text></Shape>'
             f'<Shape><Text DEF="{name}_Reference" string={lines}>'
             f'<FontStyle USE="{name}_Style"/></Text></Shape>'
             f'<Switch whichChoice="-1"><Shape><Text>{self.alternate.xml(f"{name}_Alternate")}'
@@ -183,6 +201,7 @@ class Text(Model):
         texts = self.strings
         font = self.font
         lengths, max_extent = self.lengths, self.max_extent
+        solid = bool(self.solid)
         for tick in range(self.clock.ticks):
             redraw = tick == 0
             for send in sends:
@@ -200,6 +219,9 @@ class Text(Model):
                 if send.type == ACT and "{name}_Text.set_fontStyle" in send.value:
                     font = self.alternate
                     redraw = True
+            if tick in self.feed_ticks:
+                p.frames[tick] = [FrameCheck("Text", "sides", f"solid {solid}", lambda item,
+                                             solid=solid: item.get("solid") is solid)]
             if not redraw:
                 continue
             self.measure(p, tick, font, len(texts), lengths, max_extent)

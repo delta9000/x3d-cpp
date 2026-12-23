@@ -27,15 +27,21 @@ ScriptHostOptions nodeHost(bool perScript = false) {
   return o;
 }
 
+/// For the calls that must finish: the default 2 s of wall-clock time can pass
+/// on a machine that stalls.
+constexpr std::chrono::milliseconds kPatientBudget{60000};
+
 } // namespace
 
 TEST_CASE("node ecmascript host: shared script-engine cases") {
   ProxyScriptEngine engine(nodeHost());
+  engine.setCallBudget(kPatientBudget);
   runSharedCases(engine, "V8: ");
 }
 
 TEST_CASE("node ecmascript host: one host per Script") {
   ProxyScriptEngine engine(nodeHost(true));
+  engine.setCallBudget(kPatientBudget);
   Fixture a, b;
   a.ctx.authorFields().addAuthorField(a.script, AuthorFieldDecl{"out", X3DFieldType::SFString, AccessType::OutputOnly, {}});
   b.ctx.authorFields().addAuthorField(b.script, AuthorFieldDecl{"out", X3DFieldType::SFString, AccessType::OutputOnly, {}});
@@ -64,7 +70,7 @@ TEST_CASE("node ecmascript host: a runaway handler is killed at the budget") {
   ScriptHostOptions o = nodeHost(true);
   o.hangLimit = std::chrono::milliseconds(0);
   ProxyScriptEngine engine(std::move(o));
-  engine.setCallBudget(std::chrono::milliseconds(300));
+  engine.setCallBudget(kPatientBudget);
   Fixture fix, other;
   for (Fixture *f : {&fix, &other})
     f->ctx.authorFields().addAuthorField(f->script, AuthorFieldDecl{"n", X3DFieldType::SFInt32, AccessType::OutputOnly, {}});
@@ -84,7 +90,9 @@ TEST_CASE("node ecmascript host: a runaway handler is killed at the budget") {
   CHECK(std::any_cast<int>(other.ctx.authorFields().getValue(other.script, "n")) == 101);
 
   fix.ctx.tick(1.0);
+  engine.setCallBudget(std::chrono::milliseconds(300));
   engine.invoke(h, "spin", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  engine.setCallBudget(kPatientBudget);
   CHECK(engine.lastError().find("no reply within 300 ms; host killed") != std::string::npos);
   // The Script's own log says so: a page shows it to the author.
   CHECK(fix.sai.log() == "handler 'spin' error: interrupted after 300 ms; the Script restarts and its state is lost\n");

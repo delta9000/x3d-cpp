@@ -1,16 +1,16 @@
 // examples/02_extract_render_feed.cpp
 // extract → feed-a-renderer, headless, using only the x3d::sdk façade.
 //
-// This is the path a real renderer embeds: load a scene, build an execution
-// context, take a full snapshot, then "upload" each RenderItem. Instead of
-// issuing GL/Vulkan calls we print what a consumer would consume — the mesh
-// topology, vertex/index counts, the resolved world transform, the material,
-// the camera, and the lights. This mirrors examples/poc_renderer/main.cpp but
-// stays headless (no GL) so it runs in CI.
+// The steps of a renderer that drives the context itself: load a scene, build
+// an execution context, take a full snapshot, "upload" each RenderItem, then
+// tick and read what changed. Instead of issuing GL/Vulkan calls it prints what
+// a renderer would consume. x3d::sdk::RuntimeSession does the same wiring in
+// one call (examples/embed_minimal/main.cpp).
 //
-// Run: 02_extract_render_feed [path/to/scene]
+// Run: x3d_example_02_extract_render_feed [path/to/scene]
 #include "x3d/extract.hpp"
 
+#include <exception>
 #include <iostream>
 #include <string>
 
@@ -27,12 +27,16 @@ static const char *kInlineScene = R"X3D(<?xml version="1.0" encoding="UTF-8"?>
         <Box size="2 2 2"/>
       </Shape>
     </Transform>
-    <Transform translation="2 0 0">
+    <Transform DEF="Ball" translation="2 0 0">
       <Shape>
         <Appearance><Material diffuseColor="0.2 0.2 0.9"/></Appearance>
         <Sphere radius="1.2"/>
       </Shape>
     </Transform>
+    <TimeSensor DEF="Clock" cycleInterval="2" loop="true"/>
+    <PositionInterpolator DEF="Path" key="0 0.5 1" keyValue="2 0 0  2 2 0  2 0 0"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Ball" toField="translation"/>
   </Scene>
 </X3D>)X3D";
 
@@ -56,10 +60,15 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  // 2. Wire the runtime: index the graph, resolve routes.
+  // 2. Wire the runtime: index the graph, resolve ROUTEs and attach the
+  //    built-in behaviors (TimeSensors, interpolators, ...).
   sdk::X3DExecutionContext ctx;
   ctx.buildSceneGraph(doc.scene);
-  ctx.buildFrom(doc.scene);
+  const auto routes = ctx.buildFrom(doc.scene);
+  if (!routes.rejected.empty())
+    std::cerr << routes.rejected.size() << " ROUTE(s) could not be wired\n";
+  x3d::runtime::attachStandardRuntime(doc.scene, ctx);
+  ctx.tick(0.0);
 
   // 3. Full snapshot — this is the consumer's "upload everything" frame.
   //    MeshBuildOptions lets a renderer pick tessellation density.
@@ -73,13 +82,15 @@ int main(int argc, char **argv) {
   for (sdk::RenderItemId id : frame0.added) {
     const sdk::RenderItem &ri = ex.item(id);
     const sdk::MeshData &m = *ri.mesh;
-    const sdk::MaterialDesc &mat = ri.material;
+    const auto color = ri.material.toRGBA();
+    const auto origin = ri.worldTransform.transformPoint({0, 0, 0});
     std::cout << "  item #" << id << " : " << topoName(m.topology)
               << "  verts=" << m.positions.size()
               << " idx=" << m.indices.size()
               << " normals=" << (m.hasNormals ? "y" : "n")
-              << "  baseColor=(" << mat.toRGBA().r << "," << mat.toRGBA().g
-              << "," << mat.toRGBA().b << ")\n";
+              << "  color=(" << color.r << "," << color.g << "," << color.b
+              << ")  at=(" << origin.x << "," << origin.y << "," << origin.z
+              << ")\n";
   }
 
   // 4. Camera + lights + scene bounds (per-frame descriptors).
@@ -89,15 +100,25 @@ int main(int argc, char **argv) {
   auto lights = ex.lights();
   std::cout << "Lights: " << lights.size() << "\n";
   sdk::Aabb b = ex.sceneWorldBounds();
-  std::cout << "World bounds empty=" << (b.empty ? "y" : "n") << "\n";
+  if (b.empty)
+    std::cout << "World bounds: empty\n";
+  else
+    std::cout << "World bounds: (" << b.min.x << "," << b.min.y << "," << b.min.z
+              << ") to (" << b.max.x << "," << b.max.y << "," << b.max.z << ")\n";
 
-  // 5. One tick + incremental delta (the steady-state per-frame loop).
-  ctx.tick(0.016);
-  sdk::RenderDelta d = ex.delta();
-  std::cout << "\nDelta after 1 tick: added=" << d.added.size()
-            << " removed=" << d.removed.size()
-            << " updatedTransform=" << d.updatedTransform.size()
-            << " updatedGeometry=" << d.updatedGeometry.size() << "\n";
+  // 5. The per-frame loop: tick, then read one delta. Only the moving ball
+  //    changes, so each frame re-uploads one matrix.
+  std::cout << "\n";
+  for (int frame = 1; frame <= 3; ++frame) {
+    const double now = frame / 60.0; // seconds
+    ctx.tick(now);
+    const sdk::RenderDelta d = ex.delta();
+    std::cout << "Delta of frame " << frame << ": added=" << d.added.size()
+              << " removed=" << d.removed.size()
+              << " updatedTransform=" << d.updatedTransform.size()
+              << " updatedGeometry=" << d.updatedGeometry.size()
+              << " updatedMaterial=" << d.updatedMaterial.size() << "\n";
+  }
 
   std::cout << "\nOK\n";
   return 0;

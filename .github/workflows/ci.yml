@@ -59,6 +59,7 @@ jobs:
       physics: ${{ steps.f.outputs.physics }}
       wasm: ${{ steps.f.outputs.wasm }}
       cpp: ${{ steps.f.outputs.cpp }}
+      cpp_tests: ${{ steps.f.outputs.cpp_tests }}
       generator: ${{ steps.f.outputs.generator }}
       docs: ${{ steps.f.outputs.docs }}
     steps:
@@ -123,7 +124,7 @@ jobs:
   cpp:
     name: C++ build + ctest (gcc, PR gate)
     needs: changes
-    if: needs.changes.outputs.cpp == 'true'
+    if: needs.changes.outputs.cpp_tests == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

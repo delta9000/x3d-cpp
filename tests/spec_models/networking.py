@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import random
 
-from .framework import NEVER, OPEN, Model, Prediction, Rule, Send, act, exact
+from .framework import NEVER, OPEN, Model, Prediction, Rule, Send, act, encode, exact
 
 FILES = ("a", "b")
 
@@ -389,4 +389,197 @@ class LoadSensorWatch(Model):
         return p
 
 
-MODELS = [InlineLoad, LoadSensorWatch]
+class InlineRefresh(Model):
+    """An Inline that reloads itself: the main scene marks the loaded content,
+    and the mark is gone once the file has been read again."""
+
+    node = "Inline"
+    root = "Group"
+    parts = {"I": "Inline", "F": "BooleanFilter", "R": "IntegerTrigger", "K": "IntegerTrigger"}
+    outputs = {"R.integerKey": "SFInt32"}
+    covers = ("I.autoRefresh", "I.autoRefreshTimeLimit")
+    rules = {
+        "refresh": Rule("9.3.2", "autoRefresh seconds after a load the url is loaded again: the "
+                        "content answers with the file's own integerKey."),
+        "before": Rule("9.3.2", "Until the interval has passed the content stays, with its "
+                       "state."),
+        "again": Rule("9.3.2", "Reading: the interval starts afresh at each reload, so the "
+                      "reloads repeat.", "reading"),
+        "limit": Rule("9.3.2", "Reading: no reload starts more than autoRefreshTimeLimit seconds "
+                      "after the content was first loaded.", "reading"),
+        "off": Rule("9.3.2", "Reading: autoRefresh 0, the default, never reloads.", "reading"),
+        "deferred": Rule("9.3.2", "With load FALSE no automatic refresh is performed: nothing "
+                         "answers until a TRUE to load."),
+        "restart": Rule("9.3.2", "Reading: a TRUE to load starts the interval afresh.",
+                        "reading"),
+        "reload-tick": Rule("9.4.2", "Whether an event in the tick of a load reaches the old "
+                            "content or the new is not defined.", "open"),
+    }
+    solo = True         # one of two models of an Inline
+    ticks = 40
+
+    def configure(self, rng: random.Random) -> None:
+        self.key = rng.randint(1, 40)
+        self.interval = rng.choice((0, 3, 5, 8, 12))        # ticks
+        self.limit = rng.choice((None, None, 4, 11, 20))    # ticks; half a tick is added
+        if self.limit is None and rng.random() < 0.5:
+            down = rng.randint(3, 16)
+            self.sends.append(Send(down, "I.load", "SFBool", False))
+            self.sends.append(Send(down + rng.randint(1, 14), "I.load", "SFBool", True))
+        for k in range(1, self.clock.ticks):
+            pick = rng.random()
+            if pick < 0.25:
+                self.sends.append(Send(k, "K.set_integerKey", "SFInt32", rng.randint(41, 99)))
+            elif pick < 0.8:
+                self.sends.append(Send(k, "F.set_boolean", "SFBool", True))
+
+    def files(self, name: str) -> dict[str, str]:
+        return {f"{name}-a.x3d": (
+            '<X3D profile="Interchange" version="4.0"><Scene>'
+            f'<IntegerTrigger DEF="T" integerKey="{self.key}"/><EXPORT localDEF="T"/>'
+            '</Scene></X3D>\n')}
+
+    def xml(self, name: str) -> str:
+        fps = self.clock.fps
+        refresh = f' autoRefresh="{self.interval / fps}"' if self.interval else ""
+        if self.limit is not None:
+            refresh += f' autoRefreshTimeLimit="{(self.limit + 0.5) / fps}"'
+        return (f'<Group DEF="{name}"><Inline DEF="{name}_I" url=\'"{name}-a.x3d"\'{refresh}/>'
+                f'<IMPORT inlineDEF="{name}_I" importedDEF="T" AS="{name}_IT"/>'
+                f'<BooleanFilter DEF="{name}_F"/><IntegerTrigger DEF="{name}_R"/>'
+                f'<IntegerTrigger DEF="{name}_K"/>'
+                f'<ROUTE fromNode="{name}_F" fromField="inputTrue" '
+                f'toNode="{name}_IT" toField="set_boolean"/>'
+                f'<ROUTE fromNode="{name}_IT" fromField="triggerValue" '
+                f'toNode="{name}_R" toField="set_integerKey"/>'
+                f'<ROUTE fromNode="{name}_K" fromField="integerKey_changed" '
+                f'toNode="{name}_IT" toField="set_integerKey"/></Group>')
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        base, key, marked = 0, self.key, False      # the tick of the last load
+        reloads, restarted = 0, False
+        by_tick: dict[int, list[Send]] = {}
+        for s in sends:
+            by_tick.setdefault(s.tick, []).append(s)
+        for k in range(self.clock.ticks):
+            here = by_tick.get(k, [])
+            switched = False
+            for s in here:
+                if s.field == "I.load":
+                    switched = True
+                    if s.value and base is None:
+                        base, key, marked, reloads, restarted = k, self.key, False, 0, True
+                    elif not s.value:
+                        base = None
+            stopped = self.limit is not None and k > self.limit
+            due = base is not None and self.interval and k - base >= self.interval
+            if due and not stopped:
+                base, key, marked, switched = k, self.key, False, True
+                reloads += 1
+            for s in here:
+                if s.field == "I.load":
+                    continue
+                if switched:
+                    p.emit(k, "R.integerKey", exact(0), "reload-tick", OPEN)
+                    # What the mark became is not known until the next reload.
+                    key = None if s.field[0] == "K" and base is not None else key
+                elif base is None:
+                    p.emit(k, "R.integerKey", exact(0), "deferred", NEVER)
+                elif s.field == "K.set_integerKey":
+                    key, marked = int(s.value), True
+                    p.emit(k, "R.integerKey", exact(key), "before")
+                elif key is None:
+                    p.emit(k, "R.integerKey", exact(0), "reload-tick", OPEN)
+                else:
+                    if reloads > 1:
+                        p.note("again")
+                    if restarted and self.interval:
+                        p.note("restart")
+                    rule = ("off" if not self.interval else "limit" if due and marked else
+                            "before" if marked or not reloads else "refresh")
+                    p.emit(k, "R.integerKey", exact(key), rule)
+        return p
+
+
+class LoadSensorEnabled(Model):
+    """A LoadSensor switched on and off while the Inline it watches loads and unloads."""
+
+    node = "LoadSensor"
+    root = "Group"
+    parts = {"I": "Inline", "S": "LoadSensor"}
+    outputs = {"S.isActive": "SFBool", "S.isLoaded": "SFBool", "S.loadTime": "SFTime",
+               "S.progress": "SFFloat"}
+    stored = {"S.isLoaded": "SFBool", "S.progress": "SFFloat"}
+    covers = ("S.enabled",)
+    rules = {
+        "disabled": Rule("7.3.7", "A disabled sensor senses nothing: whatever its child loads, it "
+                         "sends no isLoaded, loadTime or progress."),
+        "loaded": Rule("9.4.3", "An enabled sensor reports its child's load: isLoaded TRUE and "
+                       "progress 1."),
+        "enabled-later": Rule("9.4.3", "Reading: a sensor enabled when its child is already "
+                              "loaded reports that, as one processed after the load does.",
+                              "reading"),
+        "idle": Rule("9.4.3", "With load FALSE there is nothing to report."),
+        "window": Rule("9.4.3", "How long a load takes, and so the tick of its events, is not "
+                       "defined.", "open"),
+    }
+    solo = True         # one of two models of a LoadSensor
+    ticks = 40
+
+    def configure(self, rng: random.Random) -> None:
+        self.enabled, self.load = rng.random() < 0.5, rng.random() < 0.5
+        on, load, k = self.enabled, self.load, WINDOW
+        while k < self.clock.ticks - WINDOW:
+            if rng.random() < 0.5:
+                on = not on
+                self.sends.append(Send(k, "S.enabled", "SFBool", on))
+            else:
+                load = not load
+                self.sends.append(Send(k, "I.load", "SFBool", load))
+            k += WINDOW + rng.randrange(1, 4)
+
+    def files(self, name: str) -> dict[str, str]:
+        return {f"{name}-a.x3d": '<X3D profile="Interchange" version="4.0"><Scene><Group/>'
+                                 '</Scene></X3D>\n'}
+
+    def xml(self, name: str) -> str:
+        return (f'<Group DEF="{name}"><Inline DEF="{name}_I" url=\'"{name}-a.x3d"\' '
+                f'load="{encode("SFBool", self.load)}"/><LoadSensor DEF="{name}_S" '
+                f'enabled="{encode("SFBool", self.enabled)}"><Inline USE="{name}_I"/>'
+                '</LoadSensor></Group>')
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        reports = ("S.isLoaded", "S.loadTime", "S.progress")
+        on, load = self.enabled, self.load
+        until, why = (WINDOW, "loaded") if on and load else (0, "")
+        by_tick = {s.tick: s for s in sends}
+        for k in range(self.clock.ticks):
+            s = by_tick.get(k)
+            if s is not None:
+                was = on, load
+                if s.field == "S.enabled":
+                    on = s.value
+                else:
+                    load = s.value
+                until, why = 0, ""
+                if on and load and was != (on, load):
+                    until, why = k + WINDOW, "loaded" if was[0] else "enabled-later"
+            if k < until:
+                for f in self.outputs:
+                    p.emit(k, f, exact(0), "window", OPEN)
+                if k == until - 1:
+                    p.store(k, "S.isLoaded", exact(True), why)
+                    p.store(k, "S.progress", exact(1.0), why)
+                continue
+            if s is not None or not on:
+                # Switching off, or unloading, may end an isActive that was TRUE.
+                p.emit(k, "S.isActive", exact(False), "window", OPEN)
+            for f in reports:
+                if not on or not load:
+                    p.emit(k, f, exact(0), "idle" if on else "disabled", NEVER)
+        return p
+
+
+MODELS = [InlineLoad, LoadSensorWatch, InlineRefresh, LoadSensorEnabled]

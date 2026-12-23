@@ -1,11 +1,15 @@
 // tiles.js — tiles.html: one tileset (?tileset=) in a world (?world=, optional), drawn with WebGPU.
 import { loadRuntime } from './x3d.js';
 import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
+import { plural } from './x3d-viewer-ui.js';
 import { X3DTileset, tilesetFrame } from './x3d-tiles.js';
 
+const status = document.getElementById('status');
+// Say what stopped the page: a rejected top-level await would leave "Loading…" up.
+addEventListener('unhandledrejection', ev => { status.textContent = String(ev.reason?.message || ev.reason); });
+addEventListener('error', ev => { status.textContent = ev.error?.message || ev.message; });
 const params = new URLSearchParams(location.search);
 const tilesetURL = params.get('tileset'), worldURL = params.get('world');
-const status = document.getElementById('status');
 if (!tilesetURL) throw new Error((status.textContent = 'Add ?tileset=URL to the page address.'));
 
 const runtime = await loadRuntime({ moduleUrl: './x3d_viewer_pagejs.js' });
@@ -30,7 +34,9 @@ function frameWorld({ center: c, radius }) {
 }
 
 const absolute = new URL(tilesetURL, document.baseURI).href;
-const json = await (await fetch(absolute)).json();
+const response = await fetch(absolute);
+if (!response.ok) throw new Error(`Could not load the tileset ${tilesetURL}: HTTP ${response.status}`);
+const json = await response.json().catch(e => { throw new Error(`${tilesetURL} is not a tileset: ${e.message}`); });
 document.getElementById('name').textContent = absolute.split('/').slice(-2, -1)[0] || '3D Tiles';
 const frame = tilesetFrame(json.root);
 
@@ -43,7 +49,8 @@ browser.addEventListener('load', async () => {
   tiles.addEventListener('change', e => {
     const { contents, pending, errors } = e.detail;
     if (gpuLost) return;
-    status.textContent = `${contents.length} tile content(s)${pending ? ' · loading' : ''}${errors.length ? ` · ${errors.length} error(s)` : ''}`;
+    status.textContent = [plural(contents.length, 'tile'), pending && 'loading…', errors.length && plural(errors.length, 'error')].filter(Boolean).join(' · ');
+    status.title = errors.join('\n');
     if (errors.length) console.warn(errors.join('\n'));
   });
 });

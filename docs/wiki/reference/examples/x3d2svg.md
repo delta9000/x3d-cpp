@@ -2,7 +2,7 @@
 title: Headless SVG projector
 summary: What x3d2svg demonstrates, its options, camera resolution and scope.
 tags: [reference, examples, rendering]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - index.md
 ---
@@ -12,7 +12,7 @@ related:
 - Source: `examples/x3d2svg/`.
 - An out-of-SDK consumer of the x3d-cpp extraction seam — not part of the SDK.
 - It parses an X3D scene, resolves a camera, projects every extracted triangle
-  through a pinhole camera, flat-shades each facet with a headlight using the
+  through it, flat-shades each facet with a headlight using the
   material's composed colour, and paints them back-to-front (painter's
   algorithm) into an SVG.
 - With `--animate` it steps the simulation clock and emits one SMIL-keyed
@@ -66,15 +66,21 @@ SCENE=examples/x3d2svg/assets/smoke.x3d
 
 ## Camera resolution
 
-- By default the tool honours the scene's bound `Viewpoint`.
+- By default the tool honours the scene's bound `Viewpoint` or `OrthoViewpoint`,
+  and follows it from frame to frame with `--animate`.
+- An `OrthoViewpoint`'s `fieldOfView` rectangle is centred in the image and
+  shown whole.
 - When none is bound, the tool fits a camera to
   `extractor().sceneWorldBounds()` and frames the scene from a 3/4 angle.
 - If the bound `Viewpoint` produces zero projected facets and scene bounds are
   available, the tool retries with the view-all camera.
-- `--fit` forces the fit unconditionally.
+- `--fit` forces the fit unconditionally. A fitted camera stays where the first
+  frame put it.
 
 ## Scope
 
+- The background is a fixed dark rectangle. `Background`, `Fog`, lights and
+  textures are not drawn.
 - Text uses the SDK's default metrics without a glyph atlas. Glyph quads are
   shaded as geometry; this tool does not rasterize font outlines.
 - The projector skips line and point meshes. It drops a triangle if any vertex
@@ -89,7 +95,7 @@ SCENE=examples/x3d2svg/assets/smoke.x3d
 
 ```
 main.cpp            arg parsing + orchestration (parse → camera → frames → SVG)
-x3d2svg.hpp         the reusable, unit-tested core: Vec3 math, Camera (bound or
+x3d2svg.hpp         the reusable, unit-tested core: Vec3 math, Camera (scene or
                     view-all fit), triangle projection + flat shading, SVG emit
 tests/project_test.cpp   projection unit tests (ctest x3d_x3d2svg_project)
 assets/smoke.x3d    the gate scene (box + sphere + cone, one bound Viewpoint)

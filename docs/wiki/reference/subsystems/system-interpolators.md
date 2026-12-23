@@ -104,7 +104,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 ### Seam points
 
-- `attach(node, ctx)` installs a `set_fraction` handler that reads the live `key` and `keyValue` fields on each input. PositionInterpolator and OrientationInterpolator queue `value_changed` through `postInterpolatorOutput`. Other linear interpolators use `postOutputEvent`. The [event cascade](event-cascade.md) admits each output before updating readback, notifying observers or following ROUTEs.
+- `attach(node, ctx)` installs a `set_fraction` handler that reads the live `key` and `keyValue` fields on each input. The single-value linear, spline, Squad and EaseInEaseOut systems queue their output through `postInterpolatorOutput`, which does not box the value. The multi-value, NURBS and geospatial systems use `postOutputEvent`. The [event cascade](event-cascade.md) admits each output before updating readback, notifying observers or following ROUTEs.
 
 - Under round-to-nearest, the standard OrientationInterpolator handler reuses the previous endpoint quaternions when the live rotations match bit for bit. If the segment parameter also matches bit for bit, it reuses the SLERP result. It still queues a separate output for each sample.
 

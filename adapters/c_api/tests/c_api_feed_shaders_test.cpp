@@ -334,4 +334,50 @@ TEST_CASE("C feed: GLSL stage compilation precedes explicit relinking") {
   CHECK(olderTrace.links == 1);
 }
 
+TEST_CASE("C feed: string, vector, colour and matrix shader fields") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene><Shape><Appearance><ComposedShader language='GLSL'>
+    <field name='name' type='SFString' accessType='inputOutput' value='two words'/>
+    <field name='place' type='SFVec3f' accessType='inputOutput' value='1 2 3'/>
+    <field name='places' type='MFVec3f' accessType='inputOutput' value='1 2 3 4 5 6'/>
+    <field name='tint' type='SFColorRGBA' accessType='inputOutput' value='0.25 0.5 0.75 1'/>
+    <field name='basis' type='SFMatrix4d' accessType='inputOutput'
+           value='1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16'/>
+    <field name='flags' type='MFBool' accessType='inputOutput' value='true false'/>
+    <field name='none' type='MFFloat' accessType='inputOutput'/>
+    <ShaderPart type='VERTEX'>void main(){}</ShaderPart><ShaderPart type='FRAGMENT'>void main(){}</ShaderPart>
+  </ComposedShader></Appearance><Box/></Shape></Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  x3d_shader *shader = nullptr;
+  REQUIRE(x3d_session_item_shader(s.session, s.items[0], &shader) == X3D_OK);
+  const auto field = [&](size_t at) {
+    x3d_shader_field_data f{};
+    REQUIRE(x3d_shader_field_at(shader, at, &f, sizeof f) == X3D_OK);
+    return f.value;
+  };
+  CHECK(field(0).type == X3D_SFSTRING);
+  REQUIRE(field(0).count == 1);
+  CHECK(shaderField(*static_cast<const x3d_string *>(field(0).data)) == "two words");
+  const auto floats = [&](size_t at, x3d_field_type type, size_t count, size_t width) {
+    const x3d_value v = field(at);
+    CHECK(v.type == type);
+    REQUIRE(v.count == count);
+    const auto *p = static_cast<const float *>(v.data);
+    return std::vector<float>(p, p + count * width);
+  };
+  CHECK(floats(1, X3D_SFVEC3F, 1, 3) == std::vector<float>{1, 2, 3});
+  CHECK(floats(2, X3D_MFVEC3F, 2, 3) == std::vector<float>{1, 2, 3, 4, 5, 6});
+  CHECK(floats(3, X3D_SFCOLORRGBA, 1, 4) == std::vector<float>{0.25f, 0.5f, 0.75f, 1});
+  const auto basis = floats(4, X3D_SFMATRIX4F, 1, 16);
+  for (size_t k = 0; k < 16; ++k) CHECK(basis[k] == float(k + 1)); // row by row
+  CHECK(field(5).type == X3D_MFBOOL);
+  REQUIRE(field(5).count == 2);
+  CHECK(static_cast<const uint8_t *>(field(5).data)[0] == 1);
+  CHECK(static_cast<const uint8_t *>(field(5).data)[1] == 0);
+  CHECK(field(6).type == X3D_MFFLOAT);
+  CHECK(field(6).count == 0);
+  x3d_shader_field_data past{};
+  CHECK(x3d_shader_field_at(shader, 7, &past, sizeof past) == X3D_ERR_NOT_FOUND);
+  x3d_shader_free(shader);
+}
+
 TEST_SUITE_END();

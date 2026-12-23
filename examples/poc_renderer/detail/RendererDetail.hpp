@@ -130,7 +130,7 @@ ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir);
 // PixelTexture node pointer (no URL). A value of 0 means "tried and failed"
 // (cached so we do not retry a missing file every frame); a missing key on the
 // Url path means "not yet attempted" (a Pending resolver leaves it absent so a
-// later frame retries — contract A).
+// later frame retries).
 // One upload per image *and* format: Phong samples colour textures in display
 // space (GL_RGBA) while PhysicalMaterial samples them sRGB-decoded
 // (GL_SRGB8_ALPHA8), so the same url can need both (ADR-0027).

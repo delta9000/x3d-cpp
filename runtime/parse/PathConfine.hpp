@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace x3d::codec {
 
@@ -37,18 +38,9 @@ inline int hexDigit(char c) {
   return -1;
 }
 
-inline std::optional<std::filesystem::path> fileUriPath(std::string_view uri) {
-  uri = uri.substr(5);
-  uri = uri.substr(0, uri.find_first_of("?#"));
-  if (uri.starts_with("//")) {
-    const auto path = uri.find('/', 2);
-    if (path == std::string_view::npos) return std::nullopt;
-    const auto authority = uri.substr(2, path - 2);
-    if (!authority.empty() && !sameAscii(authority, "localhost")) return std::nullopt;
-    uri.remove_prefix(path);
-  }
-  if (!uri.starts_with('/') || uri.starts_with("//")) return std::nullopt;
-
+/// Percent-decodes a URI path. None for a malformed escape, and for an encoded
+/// separator or NUL, which would change what the path names.
+inline std::optional<std::string> percentDecoded(std::string_view uri) {
   std::string decoded;
   decoded.reserve(uri.size());
   for (std::size_t i = 0; i < uri.size(); ++i) {
@@ -64,6 +56,24 @@ inline std::optional<std::filesystem::path> fileUriPath(std::string_view uri) {
     if (c == '\0' || c == '\\') return std::nullopt;
     decoded.push_back(c);
   }
+  return decoded;
+}
+
+inline std::optional<std::filesystem::path> fileUriPath(std::string_view uri) {
+  uri = uri.substr(5);
+  uri = uri.substr(0, uri.find_first_of("?#"));
+  if (uri.starts_with("//")) {
+    const auto path = uri.find('/', 2);
+    if (path == std::string_view::npos) return std::nullopt;
+    const auto authority = uri.substr(2, path - 2);
+    if (!authority.empty() && !sameAscii(authority, "localhost")) return std::nullopt;
+    uri.remove_prefix(path);
+  }
+  if (!uri.starts_with('/') || uri.starts_with("//")) return std::nullopt;
+
+  auto name = percentDecoded(uri);
+  if (!name) return std::nullopt;
+  std::string decoded = std::move(*name);
 #if defined(_WIN32)
   // A Windows drive letter follows the URI's leading slash.
   if (decoded.size() >= 3 && lowerAscii(decoded[1]) >= 'a' &&
@@ -112,6 +122,16 @@ confineLocalIncludePath(const std::string &url, const std::string &baseDir,
   fs::path cand = fs::weakly_canonical(fs::weakly_canonical(base, ec) / *requested, ec);
   if (ec)
     return std::nullopt;
+
+  // A relative url is a URI reference, so "my%20box.glb" names "my box.glb".
+  // A file whose own name holds the escape comes first.
+  if (!isFileUri && url.find('%') != std::string::npos && !fs::exists(cand, ec)) {
+    if (const auto decoded = path_detail::percentDecoded(url)) {
+      const std::u8string name(decoded->begin(), decoded->end());
+      cand = fs::weakly_canonical(fs::weakly_canonical(base, ec) / fs::path(name), ec);
+      if (ec) return std::nullopt;
+    }
+  }
 
   // Confine: `cand` must be `root` itself or strictly under it. lexically_relative
   // returns "" when unrelated, or a path whose first component is ".." on escape.

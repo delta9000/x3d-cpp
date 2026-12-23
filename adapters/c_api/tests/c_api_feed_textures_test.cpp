@@ -1,5 +1,6 @@
 #include "c_api_feed_test_detail.hpp"
 
+#include <cmath>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -409,6 +410,55 @@ TEST_CASE("C feed: MultiTexture source, function, color and alpha per stage") {
   CHECK(seen["plain.png"].multi_color[0] == 1.0f);
   CHECK(seen["plain.png"].multi_alpha == 1.0f);
   for (auto *material : keep) x3d_material_free(material);
+}
+
+TEST_CASE("C feed: a generated cube map reports each update mode") {
+  struct Mode {
+    const char *text;
+    x3d_cube_map_update value;
+  };
+  for (const Mode mode : {Mode{"NONE", X3D_CUBE_MAP_NONE}, Mode{"NEXT_FRAME_ONLY", X3D_CUBE_MAP_NEXT_FRAME_ONLY},
+                          Mode{"ALWAYS", X3D_CUBE_MAP_ALWAYS}}) {
+    CAPTURE(mode.text);
+    Session s(std::string("<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>"
+                          "<GeneratedCubeMapTexture size='8' update='") +
+              mode.text + "'/></Appearance><Box/></Shape></Scene></X3D>");
+    x3d_generated_cube_maps *maps = nullptr;
+    REQUIRE(x3d_session_generated_cube_maps(s.session, &maps) == X3D_OK);
+    x3d_generated_cube_map_data cube{};
+    REQUIRE(x3d_generated_cube_maps_at(maps, 0, &cube, sizeof cube) == X3D_OK);
+    CHECK(cube.update == mode.value);
+    CHECK(cube.render == (mode.value != X3D_CUBE_MAP_NONE));
+    x3d_generated_cube_maps_free(maps);
+  }
+}
+
+TEST_CASE("C feed: a movie report refuses values no movie has") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>
+    <MovieTexture DEF='Movie' url='"clip.mpg"'/></Appearance><Box/></Shape></Scene></X3D>)");
+  const x3d_node *movie = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Movie", &movie) == X3D_OK);
+  x3d_movie_report good{};
+  good.struct_size = sizeof good;
+  good.width = 4;
+  good.height = 2;
+  for (const double bad : {std::nan(""), HUGE_VAL, -HUGE_VAL, -2.0, -0.5}) {
+    CAPTURE(bad);
+    x3d_movie_report report = good;
+    report.duration = bad;
+    CHECK(x3d_session_report_movie(s.session, movie, &report) == X3D_ERR_ARGUMENT);
+  }
+  for (uint32_t x3d_movie_report::*member : {&x3d_movie_report::width, &x3d_movie_report::height}) {
+    x3d_movie_report report = good;
+    report.*member = 0x80000000u;
+    CHECK(x3d_session_report_movie(s.session, movie, &report) == X3D_ERR_ARGUMENT);
+  }
+  for (const double duration : {-1.0, 0.0, 2.5}) {
+    x3d_movie_report report = good;
+    report.duration = duration;
+    CHECK(x3d_session_report_movie(s.session, movie, &report) == X3D_OK);
+  }
+  CHECK(x3d_session_tick(s.session, 1) == X3D_OK);
 }
 
 TEST_SUITE_END();
