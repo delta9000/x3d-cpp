@@ -337,12 +337,9 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
 }
 
 void XmlGraphBuilder::writeAuthorFields(xml::Element &el, const X3DNode &node) {
-  const std::size_t staticCount = node.fields().size();
-  FieldTable eff = authorFields_
-                       ? runtime::effectiveFields(node, *authorFields_)
-                       : node.fields();
-  for (std::size_t i = staticCount; i < eff.size(); ++i) {
-    const FieldInfo &f = eff[i];
+  const std::vector<FieldInfo> declared =
+      authorFields_ ? authorFields_->authorFields(node) : std::vector<FieldInfo>{};
+  for (const FieldInfo &f : declared) {
     xml::Element *fe = el.addChild("field");
     fe->setAttr("name", f.x3dName);
     fe->setAttr("type", fieldTypeName(f.type));
