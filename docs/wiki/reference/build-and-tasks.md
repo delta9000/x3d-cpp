@@ -281,7 +281,8 @@ inputs at the nesting caps.
 
 The runtime and the C ABI take and return file names as UTF-8 on every
 platform (`runtime/FilePath.hpp`), whatever the system code page of the host
-process. Bytes that are not UTF-8 are read in that code page.
+process. Bytes that are not UTF-8 are read in that code page. The exception is
+the grid file of the optional tinygeoid backend, always read in the code page.
 
 `x3d_utf8_executable(<target>)` gives an MSVC program
 `cmake/x3d/utf8.manifest`: UTF-8 `argv` on Windows 10 1903 and later, and paths
