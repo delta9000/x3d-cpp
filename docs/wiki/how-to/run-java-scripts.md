@@ -165,18 +165,59 @@ note: java: script S script.initialize: java.lang.IllegalStateException: boom at
 
 ## Use it from your own host
 
-Add a `ProxyScriptEngine` to the `ScriptSystem` with `addEngine`, before enrolling Scripts, and
-give it the same resolver:
+Link `x3d_cpp::sdk`, `x3drc` and `x3d_cpp::quickjs`, with `X3D_CPP_BUILD_X3DRC` on, and add
+the checkout's `runtime/io/file` to your include path for `FileResolver.hpp`. The Java
+engine reads the session's scene, so create the session first, then attach a `ScriptSystem` that
+holds both engines. This program takes a scene and the host jar:
 
 ```cpp
+#include "x3d/sdk.hpp"
+#include "x3d/nodes/Transform.hpp"
+#include "FileResolver.hpp"
+#include "QuickJsBackend.hpp"
 #include "x3drc/script_host.hpp"
 
-x3d::x3drc::ScriptHostOptions host;
-host.command = x3d::x3drc::javaHostCommand("/path/to/x3drc-script-host.jar");
-host.scene = &session->scene();
-host.resolver = resolver;  // the ScriptSystem's
-scripts->addEngine(std::make_shared<x3d::x3drc::ProxyScriptEngine>(host));
+#include <filesystem>
+#include <iostream>
+#include <memory>
+
+namespace sdk = x3d::sdk;
+
+int main(int argc, char **argv) {
+  if (argc != 3) return 1;
+  const auto folder = std::filesystem::absolute(argv[1]).parent_path().string();
+  auto session = sdk::RuntimeSession::create(sdk::parseFile(argv[1]));
+  auto resolver = x3d::runtime::io::file::makeFileResolver(folder);
+
+  x3d::x3drc::ScriptHostOptions host;
+  host.command = x3d::x3drc::javaHostCommand(argv[2]);
+  host.scene = &session->scene();
+  host.document = &session->document();
+  host.resolver = resolver;
+  host.log = [](const std::string &line) { std::cerr << line << '\n'; };
+
+  auto scripts = std::make_shared<sdk::ScriptSystem>(
+      std::make_shared<x3d::runtime::QuickJsBackend>(), "my-host", "1.0", resolver);
+  scripts->addEngine(std::make_shared<x3d::x3drc::ProxyScriptEngine>(host));
+  scripts->setScene(&session->scene());
+  scripts->setDocument(&session->document());
+  sdk::ScriptSystem::attachTo(scripts, session->scene(), session->context());
+
+  session->tick(0.0);
+  auto out = std::dynamic_pointer_cast<x3d::nodes::Transform>(session->scene().resolve("Out"));
+  std::cout << "Out.translation.x = " << out->getTranslation().x << '\n';
+}
 ```
 
-Link the `x3drc` target. [Engine selection](../reference/subsystems/system-script.md#engine-selection)
+Run it on the scene above:
+
+```sh
+./my_host scenes/world.x3d /path/to/x3d-cpp/build/x3drc-script-host.jar
+```
+
+```text
+Out.translation.x = 1
+```
+
+[Engine selection](../reference/subsystems/system-script.md#engine-selection)
 describes how each Script picks its engine.
