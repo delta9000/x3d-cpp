@@ -2,7 +2,7 @@
 title: Codec writers
 summary: Look up the XML, ClassicVRML, VRML97, JSON and canonical XML writers.
 tags: [subsystem, codecs, writers, xml, vrml, json, serialization]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - canonical-xml.md
@@ -313,7 +313,7 @@ CanonicalXmlWriter (X3DC14N):
 - `runtime::effectiveFields(script, store)` — used by `XmlWriter` and `CanonicalXmlWriter` to obtain the merged static + dynamic field list for `Script` nodes, so author `<field>` declarations are included in the emit.
 - Scene/declaration author owner — the VRML and JSON writers retrieve declarations from the current `Scene::authorFields` or `ProtoDeclaration::authorFields` store. Writers use the declaration owner for prototype bodies. Bare-node XML writing accepts an optional explicit store; without one it emits generated fields and Script source only. See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
 - `Script::getSourceCode()` — queried by `XmlWriter`, `JsonWriter`, and `CanonicalXmlWriter` to retrieve the inline source body for re-emit. `VrmlWriter` does not call `getSourceCode()` directly; it emits the `sourceCode` field value via the generic reflection `formatValue` path.
-- `FieldValueIO::formatValue` / `parseValue` — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.
+- `formatFieldValue` / `parseFieldValue` (`FieldValueIO.hpp`) — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.
 
 ## Related
 

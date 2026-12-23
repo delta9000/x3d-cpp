@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-16
+updated: 2026-12-23
 related: []
 ---
 
@@ -125,12 +125,6 @@ checkout.
 - [External Script hosts](explanation/external-script-hosts.md)
 - [C ABI design](explanation/decisions/0089-c-api-abi.md)
 - [Seams, ports and backends](explanation/seams.md)
-- [ADR-0087 · Analyser snapshots and Convolver impulse responses](explanation/decisions/0087-audio-analysis-and-convolution.md)
-- [ADR-0129: Serve X3DRC on a live C session](explanation/decisions/0129-x3drc-c-sessions.md)
-- [ADR-0130: Adapt foreign geometry in the C host](explanation/decisions/0130-host-geometry-adaptation.md)
-- [ADR-0131: C ABI 7 keeps one form of each call and structs that grow](explanation/decisions/0131-c-abi-7.md)
-- [ADR-0132: Copied nodes share large field values until a write](explanation/decisions/0132-shared-field-storage.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).
-- [ADR-0088: Constrained triangulation for NURBS trims](explanation/decisions/0088-nurbs-trim-triangulation.md)
