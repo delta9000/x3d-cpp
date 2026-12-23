@@ -438,7 +438,7 @@ class FeatureTests(unittest.TestCase):
         with LIB.read_string(self.MOVER) as doc:
             # A refused option leaves the document usable.
             with self.assertRaises(X3DError):
-                doc.open(session={"physics_fixed_step": -1.0})
+                doc.open(session={"interaction": 1 << 20})
             with doc.open() as scene:
                 scene.tick(0)
             with self.assertRaisesRegex(RuntimeError, "closed"):
