@@ -348,6 +348,10 @@ TEST_CASE("Session viewpoint bind: Inline retirement routes unbind and interrupt
   int awayEntries = 0;
   ctx.observe(awayVolume.get(), "enterTime", [&](const auto &) { ++awayEntries; });
   s->tick(0);
+  // The read's bind of Home sends its event before the first tick's timestamp.
+  REQUIRE(restored.size() == 1);
+  CHECK(restored.front() < 0);
+  restored.clear();
   ctx.postEvent(away.get(), "set_bind", SFBool{true});
   s->tick(1);
   CHECK(homeBindings == std::vector<double>{1});

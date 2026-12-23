@@ -426,7 +426,7 @@ JSValue pushMF(JSContext *c, const Vec &v, PushElem pushElem) {
 }
 
 template <typename Vec, typename ToElem>
-Vec toMF(JSContext *c, JSValueConst arr, ToElem toElem) {
+Vec toMF(JSContext *c, JSValueConst arr, X3DFieldType type, ToElem toElem) {
   Vec out;
   if (!JS_IsObject(arr)) return out;
   uint32_t n = 0;
@@ -443,6 +443,10 @@ Vec toMF(JSContext *c, JSValueConst arr, ToElem toElem) {
   for (uint32_t i = 0; i < n; ++i) {
     JsValue elem(c, JS_GetPropertyUint32(c, arr, i));
     if (elem.isException()) break;
+    if (elem.isUndefined()) {  // `length` grew past the assigned elements
+      out.push_back(mfElementDefault<typename Vec::value_type>(type));
+      continue;
+    }
     out.push_back(toElem(c, elem.get()));
     // A getter or Proxy trap threw (or the call budget interrupted it): stop
     // converting; the caller sees the pending exception.
@@ -753,51 +757,51 @@ std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
     case X3DFieldType::SFNode:
       return extractNode(ctx, i);
     case X3DFieldType::MFBool:
-      return toMF<MFBool>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFBool>(ctx, i, X3DFieldType::MFBool, [](JSContext *c, JSValueConst j) {
         return SFBool(toBool(c, j));
       });
     case X3DFieldType::MFInt32:
-      return toMF<MFInt32>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFInt32>(ctx, i, X3DFieldType::MFInt32, [](JSContext *c, JSValueConst j) {
         return SFInt32(toInt32(c, j));
       });
     case X3DFieldType::MFFloat:
-      return toMF<MFFloat>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFFloat>(ctx, i, X3DFieldType::MFFloat, [](JSContext *c, JSValueConst j) {
         return SFFloat((float)toNumber(c, j));
       });
     case X3DFieldType::MFDouble:
-      return toMF<MFDouble>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFDouble>(ctx, i, X3DFieldType::MFDouble, [](JSContext *c, JSValueConst j) {
         return SFDouble(toNumber(c, j));
       });
     case X3DFieldType::MFTime:
-      return toMF<MFTime>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFTime>(ctx, i, X3DFieldType::MFTime, [](JSContext *c, JSValueConst j) {
         return SFTime(toNumber(c, j));
       });
     case X3DFieldType::MFString:
-      return toMF<MFString>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFString>(ctx, i, X3DFieldType::MFString, [](JSContext *c, JSValueConst j) {
         return toStdString(c, j);
       });
     case X3DFieldType::MFColor:
-      return toMF<MFColor>(ctx, i, toSFColor);
+      return toMF<MFColor>(ctx, i, X3DFieldType::MFColor, toSFColor);
     case X3DFieldType::MFColorRGBA:
-      return toMF<MFColorRGBA>(ctx, i, toSFColorRGBA);
+      return toMF<MFColorRGBA>(ctx, i, X3DFieldType::MFColorRGBA, toSFColorRGBA);
     case X3DFieldType::MFVec2f:
-      return toMF<MFVec2f>(ctx, i, toSFVec2f);
+      return toMF<MFVec2f>(ctx, i, X3DFieldType::MFVec2f, toSFVec2f);
     case X3DFieldType::MFVec2d:
-      return toMF<MFVec2d>(ctx, i, toSFVec2d);
+      return toMF<MFVec2d>(ctx, i, X3DFieldType::MFVec2d, toSFVec2d);
     case X3DFieldType::MFVec3f:
-      return toMF<MFVec3f>(ctx, i, toSFVec3f);
+      return toMF<MFVec3f>(ctx, i, X3DFieldType::MFVec3f, toSFVec3f);
     case X3DFieldType::MFVec3d:
-      return toMF<MFVec3d>(ctx, i, toSFVec3d);
+      return toMF<MFVec3d>(ctx, i, X3DFieldType::MFVec3d, toSFVec3d);
     case X3DFieldType::MFVec4f:
-      return toMF<MFVec4f>(ctx, i, toSFVec4f);
+      return toMF<MFVec4f>(ctx, i, X3DFieldType::MFVec4f, toSFVec4f);
     case X3DFieldType::MFVec4d:
-      return toMF<MFVec4d>(ctx, i, toSFVec4d);
+      return toMF<MFVec4d>(ctx, i, X3DFieldType::MFVec4d, toSFVec4d);
     case X3DFieldType::MFQuaternion:
-      return toMF<MFQuaternion>(ctx, i, toSFQuaternion);
+      return toMF<MFQuaternion>(ctx, i, X3DFieldType::MFQuaternion, toSFQuaternion);
     case X3DFieldType::MFRotation:
-      return toMF<MFRotation>(ctx, i, toSFRotation);
+      return toMF<MFRotation>(ctx, i, X3DFieldType::MFRotation, toSFRotation);
     case X3DFieldType::MFNode:
-      return toMF<MFNode>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFNode>(ctx, i, X3DFieldType::MFNode, [](JSContext *c, JSValueConst j) {
         return extractNode(c, j);
       });
     case X3DFieldType::SFMatrix3f:
@@ -816,24 +820,24 @@ std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
     case X3DFieldType::MFImage:
       {
         std::size_t budget = ScriptEngine::kMaxMFLength;
-        return toMF<MFImage>(ctx, i, [&budget](JSContext *c, JSValueConst v) {
+        return toMF<MFImage>(ctx, i, X3DFieldType::MFImage, [&budget](JSContext *c, JSValueConst v) {
           return toSFImage(c, v, budget);
         });
       }
     case X3DFieldType::MFMatrix3f:
-      return toMF<MFMatrix3f>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFMatrix3f>(ctx, i, X3DFieldType::MFMatrix3f, [](JSContext *c, JSValueConst j) {
         return toSFMatrix<SFMatrix3f, 3, float>(c, j);
       });
     case X3DFieldType::MFMatrix4f:
-      return toMF<MFMatrix4f>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFMatrix4f>(ctx, i, X3DFieldType::MFMatrix4f, [](JSContext *c, JSValueConst j) {
         return toSFMatrix<SFMatrix4f, 4, float>(c, j);
       });
     case X3DFieldType::MFMatrix3d:
-      return toMF<MFMatrix3d>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFMatrix3d>(ctx, i, X3DFieldType::MFMatrix3d, [](JSContext *c, JSValueConst j) {
         return toSFMatrix<SFMatrix3d, 3, double>(c, j);
       });
     case X3DFieldType::MFMatrix4d:
-      return toMF<MFMatrix4d>(ctx, i, [](JSContext *c, JSValueConst j) {
+      return toMF<MFMatrix4d>(ctx, i, X3DFieldType::MFMatrix4d, [](JSContext *c, JSValueConst j) {
         return toSFMatrix<SFMatrix4d, 4, double>(c, j);
       });
     default:
@@ -1247,9 +1251,7 @@ bool fillFieldGap(JSContext *ctx, JSValueConst array, int64_t end, X3DFieldType 
   int64_t start = 0;
   if (JS_GetLength(ctx, array, &start) < 0) return false;
   if (end <= start) return true;
-  std::string single = codec::fieldTypeName(type);
-  single[0] = 'S';
-  const auto elementType = codec::fieldTypeFromName(single);
+  const auto elementType = mfElementType(type);
   const auto initial = fieldTypeDefault(elementType);
   for (auto i = start; i < end; ++i) {
     JSValue element = pushValue(ctx, initial, elementType);

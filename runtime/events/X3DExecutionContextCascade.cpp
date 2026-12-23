@@ -112,6 +112,7 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   // events belonging to the outer tick.  Silent no-op is the safest
   // recovery — callers that need nested evaluation should use process().
   if (ticking_) return;
+  sendInitialBinds();
   struct Guard {
     bool &ref;
     const PickSystem &pick;
@@ -267,6 +268,15 @@ void X3DExecutionContext::processBeforeNow(const std::function<void()> &then) {
   now_ = std::nextafter(now_, -std::numeric_limits<double>::infinity());
   process();
   if (then) then();
+}
+
+void X3DExecutionContext::sendInitialBinds(const std::function<void()> &then) {
+  if (ticking_ || !state_->bindings_.hasUnsentDefaults()) return;
+  // Inputs already queued belong to a later timestamp.
+  cascade_.holdPending([&] {
+    state_->bindings_.sendDefaults();
+    processBeforeNow(then);
+  });
 }
 
 void X3DExecutionContext::postElapsedTime(X3DNode *node, SFTime elapsed) {

@@ -85,10 +85,16 @@ std::vector<VersionUse> versionUsesAbove(const Scene &scene,
 
 /// Give fields whose default changed between versions the default of the
 /// version a document declares, when the document leaves them out. Run by
-/// the parse front door before PROTO expansion. Today one field qualifies:
-/// TextureProjector.upVector was 0 0 1 before X3D 4.1 and is 0 1 0 since,
-/// so a 4.0 projector whose direction is not along Z keeps its 4.0 frame.
+/// the parse front door before PROTO expansion. Two fields qualify:
+///
+/// | Field | Before | Since |
+/// |---|---|---|
+/// | TextureProjector.upVector | 0 0 1 | 0 1 0 in X3D 4.1 |
+/// | SpotLight.beamWidth | pi/4 | 3 pi/16 in X3D 4.0 |
+///
+/// The writers always write these two (codec::defaultVariesByVersion).
 /// An undeclared version reads as the 3.0 floor, like the rest of the read.
+/// A VRML97 file keeps the VRML97 defaults its reader applied.
 void applyVersionDefaults(X3DDocument &doc);
 
 /// The lowest X3D version whose node and field set covers the authored content

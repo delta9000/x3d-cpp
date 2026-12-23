@@ -301,6 +301,8 @@ private:
   void suspendNodes(const std::unordered_set<const X3DNode *> &nodes);
   void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes);
   template <class Sample> void sampleBeforePending(Sample sample);
+  // Runs `run` with the queued deliveries set aside, then queues them again.
+  template <class Run> void holdPending(Run &&run);
   void bindAuthorFields(const std::shared_ptr<DynamicFieldStore> &fields);
 
   const EventGraph &graph_;

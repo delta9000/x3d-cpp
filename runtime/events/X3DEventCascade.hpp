@@ -57,17 +57,27 @@ template <class Sample> void EventCascade::sampleBeforePending(Sample sample) {
     sample();
     return;
   }
+  holdPending(sample);
+  process(false);
+}
+
+template <class Run> void EventCascade::holdPending(Run &&run) {
+  // The held deliveries keep their endpoint indexes while the hold lasts.
   DepthGuard hold{heldQueues_};
   auto inputs = std::exchange(pending_, {});
+  const auto requeue = [&] {
+    if (pending_.empty()) pending_.swap(inputs);
+    else
+      pending_.insert(pending_.end(), std::make_move_iterator(inputs.begin()),
+                      std::make_move_iterator(inputs.end()));
+  };
   try {
-    sample();
+    run();
   } catch (...) {
-    pending_.insert(pending_.end(), std::make_move_iterator(inputs.begin()),
-                    std::make_move_iterator(inputs.end()));
+    requeue();
     throw;
   }
-  pending_.swap(inputs);
-  process(false);
+  requeue();
 }
 
 } // namespace x3d::runtime

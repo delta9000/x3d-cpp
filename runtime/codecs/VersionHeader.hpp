@@ -4,9 +4,11 @@
 #define X3D_CODECS_VERSION_HEADER_HPP
 
 #include "x3d/core/X3Denums.hpp"
+#include "x3d/nodes/X3DNode.hpp"
 
 #include <charconv>
 #include <string>
+#include <string_view>
 
 namespace x3d::codec {
 
@@ -38,6 +40,14 @@ inline std::string enumTokensForDocVersion(const std::string &tokens,
   if (r.ec != std::errc{} || r.ptr == e || *r.ptr != '.') return tokens;
   if (std::from_chars(r.ptr + 1, e, minor).ec != std::errc{}) return tokens;
   return core::enumTokensForVersion(tokens, major, minor);
+}
+
+/// Whether the default of `field` depends on the document's version
+/// (runtime::applyVersionDefaults). The X3D writers always write such a field,
+/// so its value does not change with the version the output is read as.
+inline bool defaultVariesByVersion(const nodes::X3DNode &node, std::string_view field) {
+  return (field == "beamWidth" && node.nodeTypeName() == "SpotLight") ||
+         (field == "upVector" && node.nodeTypeName() == "TextureProjector");
 }
 
 } // namespace x3d::codec

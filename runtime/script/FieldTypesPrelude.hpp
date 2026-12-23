@@ -14,10 +14,29 @@
 // Evaluating the source yields an object mapping type name -> prototype; a
 // backend keeps it out of the script's reach and uses it when pushing values.
 //
-// Not provided: SFNode/MFNode constructors from a string, SFMatrix3f/4f methods
-// (matrices stay flat row-major arrays), VrmlMatrix.
+// SFMatrix fields are flat row-major arrays. VrmlMatrix, X3DMatrix3 and
+// X3DMatrix4 hold the matrix functions and can be assigned to such a field.
+
+#include "DynamicField.hpp"
+#include "ProtoNameMaps.hpp"
+
+#include <any>
+#include <string>
 
 namespace x3d::runtime {
+
+/// SF type of the elements of an MF type.
+inline x3d::core::X3DFieldType mfElementType(x3d::core::X3DFieldType type) {
+  std::string single = codec::fieldTypeName(type);
+  single[0] = 'S';
+  return codec::fieldTypeFromName(single);
+}
+
+/// Value of an MF element the script never assigned, such as one a larger
+/// `length` added (ISO/IEC 19777-1 §7.6.11 to §7.6.22).
+template <typename Element> Element mfElementDefault(x3d::core::X3DFieldType type) {
+  return std::any_cast<Element>(fieldTypeDefault(mfElementType(type)));
+}
 
 inline constexpr const char *kFieldTypesPrelude = R"JS(
 (function (global) {
@@ -223,6 +242,238 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     get: function () { return this.y; }, set: function (v) { this.y = v; }, configurable: true });
   protos.SFImage = SFImage.prototype;
   global.SFImage = SFImage;
+
+)JS"  // MSVC limits one literal to 16 KB
+                                                 R"JS(
+  // ---- VrmlMatrix (ISO/IEC 14772-1 C.6.19), X3DMatrix4, X3DMatrix3 ----
+  // Row vectors: the translation is the last row, and a.multRight(b) applies a,
+  // then b. `m[r][c]` is an element. `m[i]` read as a number is element i in
+  // row-major order, so a matrix can be assigned to an SFMatrix field.
+  function hidden(o, key, value) {
+    Object.defineProperty(o, key, { value: value, enumerable: false });
+  }
+  function given(v, d) { return v === null || v === undefined ? d : v; }
+  function matrixType(name, n) {
+    var axes = ['x', 'y', 'z'].slice(0, n - 1);
+    var Vec = n === 4 ? global.SFVec3f : global.SFVec2f;
+    function Matrix() {
+      var rows = [];
+      for (var r = 0; r < n; ++r) {
+        var row = [];
+        for (var c = 0; c < n; ++c)
+          row.push(arguments.length ? num(arguments[r * n + c], 0) : r === c ? 1 : 0);
+        hidden(row, 'valueOf', (function (i) {
+          return function () { return rows[0][i]; };
+        })(r));
+        rows.push(row);
+      }
+      hidden(this, 'rows', rows);
+    }
+    function build(f) {
+      var out = new Matrix();
+      for (var r = 0; r < n; ++r)
+        for (var c = 0; c < n; ++c) out.rows[r][c] = f(r, c);
+      return out;
+    }
+    function product(a, b) {
+      return build(function (r, c) {
+        var sum = 0;
+        for (var k = 0; k < n; ++k) sum += a.rows[r][k] * b.rows[k][c];
+        return sum;
+      });
+    }
+    // A point times the matrix `at(r, c)`, divided by the homogeneous result.
+    function transform(v, at) {
+      var out = [];
+      for (var c = 0; c < n; ++c) {
+        var sum = at(n - 1, c);
+        for (var r = 0; r < n - 1; ++r) sum += v[axes[r]] * at(r, c);
+        out.push(sum);
+      }
+      var w = out[n - 1];
+      return new Vec(out[0] / w, out[1] / w, out[2] / w);
+    }
+    // An X3DMatrix3 rotation turns about z: the z component of the SFVec3f the
+    // standard passes, or a plain angle.
+    function rotation(r) {
+      if (n === 4) return given(r, new SFRotation());
+      r = given(r, 0);
+      return new SFRotation(0, 0, 1, num(typeof r === 'object' ? r.z : r, 0));
+    }
+    function turn(r, v, sign) {
+      return SFRotation.prototype.multVec.call(
+          { x: r.x, y: r.y, z: r.z, angle: sign * r.angle }, v);
+    }
+    var methods = {
+      setTransform: function (translation, rot, scale, scaleOrientation, center) {
+        translation = given(translation, new Vec());
+        center = given(center, new Vec());
+        scale = given(scale, { x: 1, y: 1, z: 1 });
+        rot = rotation(rot);
+        var so = rotation(scaleOrientation), rows = this.rows, moved = [0, 0, 0];
+        for (var r = 0; r < n - 1; ++r) {
+          var v = { x: 0, y: 0, z: 0 };
+          v[axes[r]] = 1;
+          v = turn(so, v, -1);
+          for (var i = 0; i < axes.length; ++i) v[axes[i]] *= scale[axes[i]];
+          v = turn(rot, turn(so, v, 1), 1);
+          for (var c = 0; c < n - 1; ++c) {
+            rows[r][c] = v[axes[c]];
+            moved[c] += center[axes[r]] * v[axes[c]];
+          }
+          rows[r][n - 1] = 0;
+        }
+        for (var k = 0; k < n - 1; ++k)
+          rows[n - 1][k] = translation[axes[k]] + center[axes[k]] - moved[k];
+        rows[n - 1][n - 1] = 1;
+      },
+      // Orthogonalises the rows in order, which drops shear; a reflection
+      // comes out as a negative scale on the last axis.
+      getTransform: function (translation, rot, scale) {
+        var rows = this.rows, basis = [], size = [], i, k;
+        for (i = 0; i < 3; ++i) {
+          var v = n === 4 || i < 2 ? [rows[i][0], rows[i][1], n === 4 ? rows[i][2] : 0]
+                                   : [0, 0, 1];
+          for (k = 0; k < i; ++k) {
+            var b = basis[k], d = v[0] * b[0] + v[1] * b[1] + v[2] * b[2];
+            v = [v[0] - d * b[0], v[1] - d * b[1], v[2] - d * b[2]];
+          }
+          var len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+          size.push(len);
+          basis.push(len > 0 ? [v[0] / len, v[1] / len, v[2] / len] : [0, 0, 0]);
+        }
+        // An axis scaled to zero has no direction of its own: complete the frame.
+        for (i = 0; i < 3; ++i) {
+          if (size[i] > 0) continue;
+          var p = basis[(i + 1) % 3], q = basis[(i + 2) % 3];
+          var e = cross(p, q);
+          if (!(dot3(e, e) > 0)) e = perpendicular(dot3(p, p) > 0 ? p : q, i);
+          basis[i] = e;
+        }
+        var last = n - 2;
+        if (dot3(cross(basis[0], basis[1]), basis[2]) < 0) {
+          size[last] = -size[last];
+          basis[last] = [-basis[last][0], -basis[last][1], -basis[last][2]];
+        }
+        if (translation)
+          for (i = 0; i < n - 1; ++i) translation[axes[i]] = rows[n - 1][i];
+        if (scale)
+          for (i = 0; i < n - 1; ++i) scale[axes[i]] = size[i];
+        if (!rot) return;
+        if (n === 3) {
+          rot.x = 0; rot.y = 0; rot.z = Math.atan2(basis[0][1], basis[0][0]);
+          return;
+        }
+        var turned = fromQuat(quatOfRows(basis));
+        rot.x = turned.x; rot.y = turned.y; rot.z = turned.z; rot.angle = turned.angle;
+      },
+      // Gauss-Jordan with partial pivoting. A singular matrix has no inverse;
+      // its result holds NaN.
+      inverse: function () {
+        var a = [], r, c, k;
+        for (r = 0; r < n; ++r) {
+          a.push(this.rows[r].slice());
+          for (c = 0; c < n; ++c) a[r].push(r === c ? 1 : 0);
+        }
+        for (k = 0; k < n; ++k) {
+          var best = k;
+          for (r = k + 1; r < n; ++r)
+            if (Math.abs(a[r][k]) > Math.abs(a[best][k])) best = r;
+          var pivot = a[best];
+          a[best] = a[k];
+          a[k] = pivot;
+          var by = pivot[k];
+          if (by === 0) return build(function () { return NaN; });
+          for (c = 0; c < 2 * n; ++c) pivot[c] /= by;
+          for (r = 0; r < n; ++r) {
+            var f = a[r][k];
+            if (r !== k && f !== 0)
+              for (c = 0; c < 2 * n; ++c) a[r][c] -= f * pivot[c];
+          }
+        }
+        return build(function (r, c) { return a[r][n + c]; });
+      },
+      transpose: function () {
+        var rows = this.rows;
+        return build(function (r, c) { return rows[c][r]; });
+      },
+      multLeft: function (m) { return product(m, this); },
+      multRight: function (m) { return product(this, m); },
+      multVecMatrix: function (v) {
+        var rows = this.rows;
+        return transform(v, function (r, c) { return rows[r][c]; });
+      },
+      multMatrixVec: function (v) {
+        var rows = this.rows;
+        return transform(v, function (r, c) { return rows[c][r]; });
+      },
+      toString: function () {
+        return this.rows.map(function (row) { return row.join(' '); }).join(' ');
+      }
+    };
+    for (var m in methods) hidden(Matrix.prototype, m, methods[m]);
+    for (var i = 0; i < n * n; ++i) (function (i) {
+      var r = Math.floor(i / n), c = i % n;
+      Object.defineProperty(Matrix.prototype, String(i), {
+        get: function () { return i < n ? this.rows[i] : this.rows[r][c]; },
+        set: function (v) { this.rows[r][c] = v; },
+        enumerable: false, configurable: false
+      });
+    })(i);
+    global[name] = Matrix;
+  }
+  function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]];
+  }
+  // A unit vector at right angles to the unit or zero vector `v`: axis `i` or
+  // the next one, without its part along `v`.
+  function perpendicular(v, i) {
+    for (;; i = (i + 1) % 3) {
+      var e = [-v[i] * v[0], -v[i] * v[1], -v[i] * v[2]];
+      e[i] += 1;
+      var len = Math.sqrt(dot3(e, e));
+      if (len > 0.5) return [e[0] / len, e[1] / len, e[2] / len];
+    }
+  }
+  // Quaternion of the rotation that takes the axes to the rows of `m`.
+  function quatOfRows(m) {
+    var t = m[0][0] + m[1][1] + m[2][2], s;
+    if (t > 0) {
+      s = 2 * Math.sqrt(t + 1);
+      return [(m[1][2] - m[2][1]) / s, (m[2][0] - m[0][2]) / s,
+              (m[0][1] - m[1][0]) / s, s / 4];
+    }
+    var i = m[0][0] >= m[1][1] && m[0][0] >= m[2][2] ? 0 : m[1][1] >= m[2][2] ? 1 : 2;
+    var j = (i + 1) % 3, k = (i + 2) % 3, q = [0, 0, 0, 0];
+    s = 2 * Math.sqrt(1 + m[i][i] - m[j][j] - m[k][k]);
+    q[i] = s / 4;
+    q[j] = (m[i][j] + m[j][i]) / s;
+    q[k] = (m[i][k] + m[k][i]) / s;
+    q[3] = (m[j][k] - m[k][j]) / s;
+    return q;
+  }
+  matrixType('VrmlMatrix', 4);
+  matrixType('X3DMatrix4', 4);
+  matrixType('X3DMatrix3', 3);
+
+  // ---- Scalar constructors ----
+  // Scalar fields are JavaScript primitives. Older content still wraps them,
+  // as in `new MFString(new SFString(text))`. SFBool has no constructor, because
+  // a Boolean object is true in a condition whatever it holds.
+  global.SFString = function (v) { return new String(v === undefined ? '' : v); };
+  var numeric = ['SFDouble', 'SFFloat', 'SFInt32', 'SFTime'];
+  for (var k = 0; k < numeric.length; ++k)
+    global[numeric[k]] = function (v) { return new Number(num(v, 0)); };
+
+  // ---- SFNode from VRML text (ISO/IEC 14772-1 C.6.6.2) ----
+  global.SFNode = function (vrml) {
+    var nodes = global.Browser.createVrmlFromString(String(vrml));
+    if (nodes.length !== 1)
+      throw new TypeError('SFNode: the text must hold one node, not ' + nodes.length);
+    return nodes[0];
+  };
 
   // ---- MF types: plain arrays ----
   var mf = ['MFBool', 'MFColor', 'MFColorRGBA', 'MFDouble', 'MFFloat', 'MFImage',
