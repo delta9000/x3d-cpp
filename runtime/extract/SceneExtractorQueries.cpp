@@ -23,6 +23,7 @@
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 namespace x3d::runtime::extract {
 
@@ -63,6 +64,10 @@ bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &it
 bool GeoMetadataDesc::appliesToScene() const { return data.empty(); }
 
 std::size_t SceneExtractor::itemCount() const { return impl_->items_.size(); }
+
+const std::vector<RenderItemId> &SceneExtractor::placementOrder() const {
+  return impl_->order_.ids();
+}
 
 void SceneExtractor::visiblePlacements(std::span<const ViewVolume> views,
                                        std::span<std::uint16_t> masks) const {
@@ -593,8 +598,11 @@ std::vector<GeneratedCubeMapDesc> SceneExtractor::Impl::generatedCubeMaps() {
         if (r->generatedCube.node)
           if (const auto [d, added] = entry(r->generatedCube); added) d->worldOrigin = L.worldOrigin;
   }
-  for (RenderItemId id : cubeUsers_) {
-    if (!liveIds_.contains(id)) continue;
+  std::vector<RenderItemId> users;
+  std::ranges::copy_if(cubeUsers_, std::back_inserter(users),
+                       [&](RenderItemId id) { return liveIds_.contains(id); });
+  std::ranges::sort(users, {}, [&](RenderItemId id) { return order_.rank(id); });
+  for (RenderItemId id : users) {
     const RenderItem &it = items_[id];
     anyGeneratedCube(it, [&](const TextureRef::GeneratedCube &g) {
       const auto [d, added] = entry(g);
