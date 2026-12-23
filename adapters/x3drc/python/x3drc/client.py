@@ -49,7 +49,7 @@ class RpcError(Exception):
         self.message = error.get("message", "")
         self.data = error.get("data") or {}
         self.kind = self.data.get("kind", "")
-        super().__init__(f"{self.code} {self.kind}: {self.message}")
+        super().__init__(f"{self.code} {self.kind}".rstrip() + f": {self.message}")
 
 
 class ConnectionClosed(Exception):
@@ -58,7 +58,7 @@ class ConnectionClosed(Exception):
     def __init__(self, code: int | None = None, reason: str = ""):
         self.code = code
         self.reason = reason
-        super().__init__(f"connection closed ({code}) {reason}".strip())
+        super().__init__("connection closed" + (f" ({code})" if code else "") + (f": {reason}" if reason else ""))
 
 
 # Handed to each waiting request when the connection closes.
@@ -124,11 +124,15 @@ class WebSocketTransport:
             if not chunk:
                 raise ConnectionClosed(None, "closed during the handshake")
             head += chunk
+            if head[:7] != b"HTTP/1."[:len(head)] or len(head) > 65536:
+                raise ConnectionClosed(None, "the server's answer is not a WebSocket upgrade")
         head, self.buffer = head.split(b"\r\n\r\n", 1)
         status_line, *header_lines = head.decode("latin-1").split("\r\n")
-        self.status = int(status_line.split()[1])
+        status = status_line.split()[1:2]
+        self.status = int(status[0]) if status and status[0].isdigit() else 0
         if self.status != 101:
-            raise ConnectionClosed(None, f"upgrade refused: {status_line}")
+            why = self._refusal()
+            raise ConnectionClosed(None, f"upgrade refused: {status_line}" + (f": {why}" if why else ""))
         headers: dict[str, str] = {}
         for line in header_lines:
             name, _, value = line.partition(":")
@@ -139,6 +143,18 @@ class WebSocketTransport:
             raise ConnectionClosed(None, "the upgrade answer has a wrong Sec-WebSocket-Accept")
         if self.subprotocol not in (protocols or [None]):
             raise ConnectionClosed(None, f"the server chose subprotocol {self.subprotocol!r}")
+
+    def _refusal(self) -> str:
+        """The first line of a refused upgrade's body, where the server says why."""
+        body = self.buffer
+        try:
+            self.sock.settimeout(1)
+            while len(body) < 1024 and (chunk := self.sock.recv(1024)):
+                body += chunk
+        except OSError:
+            pass
+        line = body.decode(errors="replace").strip().partition("\n")[0].strip()
+        return line[:200] if line.isprintable() and not line.startswith("<") else ""
 
     def _wait_tls(self, call):
         """Run a non-blocking TLS call, waiting for the socket outside the lock."""
@@ -267,11 +283,18 @@ class StdioTransport:
             scanned = len(self._buffer)
             chunk = self.proc.stdout.read(65536)
             if not chunk:
-                raise ConnectionClosed(None, "the server process ended")
+                raise ConnectionClosed(None, self._ended())
             self._buffer += chunk
         line = self._buffer[:end].decode()
         del self._buffer[:end + 1]
         return line
+
+    def _ended(self) -> str:
+        try:
+            code = self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            return "the server process closed its output"
+        return "the server process ended" + (f" with exit code {code}" if code else "")
 
     def close(self) -> None:
         try:
@@ -316,7 +339,7 @@ class Submission:
         self._wake.wait(timeout)
         if not self._done.is_set():
             if self.client.closed:
-                raise ConnectionClosed(None, f"{self.id} outcome unknown")
+                raise ConnectionClosed(self.client.close_code, f"the outcome of {self.id} is unknown")
             raise TimeoutError(f"{self.id} is still {self.state}")
         return self.statuses[-1]
 
@@ -387,7 +410,7 @@ class Subscription:
             if self.changes:
                 return self.changes.popleft()
         if self.client.closed:
-            raise ConnectionClosed(self.client.close_code, "connection closed")
+            raise ConnectionClosed(self.client.close_code, self.client.close_reason)
         raise queue.Empty
 
     def drain(self) -> list[dict]:
@@ -408,6 +431,7 @@ class Client:
         self.closed = False
         self._closing = False
         self.close_code: int | None = None
+        self.close_reason = ""
         self._ids = itertools.count(1)
         # Request id to its waiting queue and what the reader makes of the result.
         self._pending: dict[int, tuple["queue.Queue[dict]", Callable[[dict], Any] | None]] = {}
@@ -471,6 +495,7 @@ class Client:
             if not self._closing and not isinstance(e, (ConnectionClosed, OSError)):
                 _log.warning("the connection ended on an unreadable message: %r", e)
             self.close_code = getattr(e, "code", None) or getattr(self.transport, "close_code", None)
+            self.close_reason = getattr(e, "reason", "") if isinstance(e, ConnectionClosed) else str(e)
         finally:
             with self._lock:
                 self.closed = True
@@ -538,7 +563,7 @@ class Client:
         q: "queue.Queue[dict]" = queue.Queue()
         with self._lock:
             if self.closed:
-                raise ConnectionClosed(self.close_code, "connection closed")
+                raise ConnectionClosed(self.close_code, self.close_reason)
             self._pending[rid] = q, accept
         try:
             try:
@@ -550,7 +575,7 @@ class Client:
             except queue.Empty:
                 raise TimeoutError(f"no response to {method} within {timeout} s") from None
             if resp is _CLOSED:
-                raise ConnectionClosed(self.close_code, "connection closed")
+                raise ConnectionClosed(self.close_code, self.close_reason)
             return resp
         finally:
             with self._lock:
@@ -662,7 +687,7 @@ class Writer:
         """Queue a set. Raises ConnectionClosed once the connection has dropped."""
         with self._lock:
             if self.client.closed:
-                raise ConnectionClosed(self.client.close_code, "connection closed")
+                raise ConnectionClosed(self.client.close_code, self.client.close_reason)
             self.pending.pop(at, None)
             self.pending[at] = value
             if self.inflight is None:

@@ -636,7 +636,7 @@ TEST_CASE("dirty classification: whichChoice is a selection only on a Switch") {
 
 TEST_CASE("tick propagation refreshes a geo transform's cached local matrix on geoSystem") {
   auto doc = x3d::codec::parseDocument(document(
-      "<Transform DEF='A'><GeoTransform DEF='G' geoCenter='0.5 0.2 100' geoSystem='\"GD\" \"WE\"'>"
+      "<Transform DEF='A'><GeoTransform DEF='G' translation='5 0 0' geoCenter='0.5 0.2 100' geoSystem='\"GD\" \"WE\"'>"
       "<Shape><Box/></Shape></GeoTransform></Transform>"), x3d::codec::Encoding::XML);
   X3DExecutionContext ctx; ctx.buildSceneGraph(doc.scene);
   auto writer = std::make_shared<WriterSystem>(); ctx.addSystem(writer);

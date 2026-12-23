@@ -144,6 +144,13 @@ public:
   // track the live set. Initially empty placements allocate no slot.
   std::size_t itemCount() const;
 
+  // The live ids in the order a full walk of the scene meets their placements,
+  // as of the last fullSnapshot()/delta(). Draw in this order for the picture a
+  // fresh snapshot gives: it decides coplanar surfaces and blended surfaces at
+  // one distance. Ids follow it only until a delta adds a placement. A delta
+  // without additions keeps the order of the remaining ids.
+  const std::vector<RenderItemId> &placementOrder() const;
+
   // Dense ID -> bit i for each of up to 16 views, which need not be the
   // registered ones. Uses each view's matrix, depth range and pixel size; an
   // unknown size keeps points and lines, whose screen-space width is unknown.
@@ -348,7 +355,7 @@ public:
   // EnvironmentLight, as of the last fullSnapshot()/delta(), with where to draw
   // it from, which placements to leave out and whether to draw it this frame
   // (GeneratedCubeMapDesc). Ordered by first use: EnvironmentLights, then
-  // placements by RenderItemId. Reads the sampling placements and the paths to
+  // placements in placementOrder(). Reads the sampling placements and the paths to
   // EnvironmentLights only, so it is cheap to call every frame.
   std::vector<GeneratedCubeMapDesc> generatedCubeMaps();
 

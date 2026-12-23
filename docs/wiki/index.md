@@ -56,6 +56,7 @@ Control a running scene (X3DRC):
 - [Serve a scene over X3DRC](how-to/x3drc-serve-a-scene.md)
 - [Write an X3DRC policy](how-to/x3drc-write-a-policy.md)
 - [Drive a scene from Python](how-to/x3drc-python-client.md)
+- [Write your own X3DRC client](how-to/x3drc-write-a-client.md)
 - [Connect an MCP agent](how-to/x3drc-mcp-agent.md)
 - [Use the browser console](how-to/x3drc-browser-console.md)
 - [Embed the X3DRC server](how-to/x3drc-embed-the-server.md)
