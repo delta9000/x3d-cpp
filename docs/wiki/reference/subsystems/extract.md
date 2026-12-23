@@ -140,6 +140,7 @@ load time or memory ([ADR-0115](../../explanation/decisions/0115-session-load.md
 | `fullSnapshot(view)`, `delta(view)` | A `RenderDelta`. The optional index selects a [registered view](system-viewdependent.md#multiple-views). `RuntimeSession` has the same two calls; use those, since they also report loaded textures to the scene |
 | `item(id)`, `itemCount()` | One item, and the number of allocated slots. Slots of removed items count, so track the live set from deltas |
 | `placement(path)` | The live item drawn for a path, such as a pick's |
+| `placementOrder()` | The live IDs in drawing order. Use it instead of ID order; see [Placement identity](extract-deltas.md#placement-identity) |
 | `localBounds(id)`, `sceneWorldBounds()` | An item's box in its mesh's own frame, and the world box of the main scene. The second counts a particle system's template, not its live particles |
 | `visiblePlacements(views, masks)` | Which items each view can see; see [Placement visibility](#placement-visibility) |
 | `camera()`, `background()`, `fog()`, `headlight()` | The navigation layer's values. The first three take a layer node to read another layer |

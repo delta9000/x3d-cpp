@@ -58,6 +58,7 @@ struct Renderer {
     std::vector<std::size_t> lights; // indices into snapshotLights()
   };
   std::map<sdk::RenderItemId, Draw> draws;
+  std::vector<sdk::RenderItemId> order; // draw in this order, not by ID
   sdk::CameraDesc camera;
   std::vector<sdk::LightDesc> lights;
 
@@ -81,6 +82,7 @@ struct Renderer {
       draws[id].material = scene.item(id).material;
 
     // 4. Scene-level values.
+    order = scene.placementOrder();
     if (delta.cameraChanged) camera = scene.camera();
     if (delta.lightsChanged) {
       lights = scene.snapshotLights();
@@ -256,6 +258,7 @@ void sceneEdits() {
   // --8<-- [end:scene-edits]
   check(refused, "a misspelt field is refused");
   check(renderer.draws.size() == 2, "the sphere was drawn");
+  check(renderer.order.size() == 2, "both are in drawing order");
   session->tick(0.2);
   renderer.apply(session->extractor(), session->delta());
   check(renderer.draws.size() == 1, "the sphere is gone");
