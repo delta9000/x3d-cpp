@@ -19,6 +19,7 @@
 #ifndef X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 #define X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 
+#include "Aabb.hpp"
 #include "CoreTypes.hpp"
 #include "OrderedNodeMap.hpp"
 #include "Particles.hpp"
@@ -42,7 +43,6 @@ class X3DParticleEmitterNode;
 
 namespace x3d::runtime {
 
-struct Aabb;
 namespace geo { class GeoProjection; }
 
 /// The most live particles one ParticleSystem holds, whatever its maxParticles.
@@ -110,6 +110,8 @@ private:
     bool exploded = false;
     extract::ParticleFrame frame;
     mutable std::shared_ptr<const extract::MeshData> pickMesh;
+    mutable std::optional<Aabb> box;
+    mutable const X3DNode *repeated = nullptr; // the geometry pickMesh and box repeat
   };
 
   // Uniform in [lo, hi).
@@ -138,6 +140,8 @@ private:
   // Keyed by address and checked against the owner, so a node built at a
   // freed node's address never reads the old node's mesh.
   ParticleMesh *cachedMesh(const SFNode &geometry) const;
+  static void followGeometry(const x3d::nodes::ParticleSystem &ps, const State &s);
+  Aabb measure(const X3DNode *system, const extract::ParticleFrame &f) const;
 
   // A synthetic IndexedLineSet / IndexedFaceSet over an emitter's coord, so the
   // mesh builder reads every coordinate node type. Without a usable coordIndex

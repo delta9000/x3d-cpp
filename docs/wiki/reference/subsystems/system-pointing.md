@@ -263,9 +263,9 @@ coordinate, and skipped while its `pointerEvents` is FALSE (read on every pick;
 see [Gaussian splats](extract-splats.md)).
 
 A ParticleSystem is hit on its live particle triangles (QUAD, TRIANGLE and
-GEOMETRY particles; POINT, LINE and SPRITE are not pickable). Its placement is
-kept with the view-dependent ones and its mesh is read from the particle
-simulation on every pick ([Particle systems](particles.md)).
+GEOMETRY particles; POINT, LINE and SPRITE are not pickable). Its mesh
+is read from the particle simulation only when the ray meets the box of the
+live particles ([Particle systems](particles.md)).
 
 OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked: the nodes they report are placed elsewhere.
 
@@ -276,11 +276,14 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 - re-enumerated only when `TransformSystem::structureRevision()` changes (a hierarchy re-index), `children` or `layers` is written (which can reorder them), a tick throws, or the caller passes a different `maxVisits` budget;
 - refit from `TransformSystem::cachedLocal()` when the transform revision changes. Within one refit, consecutive placements reuse accumulated world matrices up to their last common ancestor. A shared node below different parents still gets a separate world matrix for each path. Only the placements under a transform in `TransformSystem::movedNodes()` or with a box in `BoundsSystem::changedBounds()` are refit; if either log no longer reaches back to the last pick, every placement is. The refit selects the two extreme corners for each output axis by coefficient sign and falls back to checking all eight corners for non-finite results.
 - When only `BoundsSystem::revision()` changes, the changed boxes are refreshed using the existing world matrices.
-- For an uncached convex IndexedFaceSet with Coordinate triples, triangle faces and no texCoord, `pickTriangleList` tests source faces in blocks of 64. A ray missing a block’s box skips its triangles. Ineligible meshes use the general tessellator.
+- A convex IndexedFaceSet of triangles with a Coordinate and no texCoord is picked without the tessellator. The first pick after a change scans the source faces in blocks of 64 and keeps nothing, so geometry that changes between picks pays for no index. The second pick builds a `PickMesh` that keeps the source points, or one point per corner if that is fewer; a set of 64 triangles or fewer is always scanned. Every other mesh uses the general tessellator.
 - Tessellated meshes for the narrow phase are cached per geometry node as a `PickMesh`. A write to a geometry node, or to a node it reads (coordinates, contours, control curves, font style), drops that geometry's mesh and no other. A GeoOrigin write, node removal, a re-enumeration and `markBoundsChanged` on a node that is no geometry source drop them all (`PickSystem::invalidateMeshes()`, called by the context). A bounds change alone keeps them, so moving one object does not re-tessellate the others;
 - A `PickMesh` holds a box for every 8 consecutive triangles and a hierarchy of boxes over those, 4 to 1. A ray, or the avatar sweep, tests the triangles whose boxes it reaches. The boxes take one pass to build, in index order, so they suit the output of a tessellator; triangles in random order are nearly all tested;
 - A placement whose box changes leaves the tree and is tested on its own. The tree is built again, over every placement, once those tests have cost about as much as a build. A scene pays per pick for the objects that move, and what they do never slows the search through the ones at rest;
-- Billboard-affected placements are view-dependent and therefore never cached: they stay out of the tree, and their world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
+- A Billboard only turns its content about its own origin, so what is under it has a box in the tree that holds a ball around that origin, for every viewer. When the ray meets that box, the pick resolves the world frame from the stored path and the current viewer and tests the exact box. A new camera pose changes the result and no box. That frame has every transform write at once, so `pick()` also refits these boxes for the writes not yet propagated;
+- A ParticleSystem has the box of its live particles (`BoundsSystem::particleBounds()`, which ignores `bboxSize`). `invalidateMeshes()`, which the simulation reaches through `markBoundsChanged()`, has the next pick read the boxes of all particle systems again;
+- A placement in a [§36 layout frame](layout.md) depends on the camera and the surface. It stays out of the tree and is resolved on every pick;
+- A GeoOrigin write enumerates the placements again: geographic frames read it, and no transform log names it;
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
 
 - Passing the live `TransformSystem*` (as `X3DExecutionContext::pick` does)

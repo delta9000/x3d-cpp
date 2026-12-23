@@ -2,6 +2,7 @@
 
 #include "Billboard.hpp"
 #include "BoundsSystem.hpp"
+#include "DirtyTracker.hpp"
 #include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
 #include "GeometryFields.hpp"
@@ -9,6 +10,7 @@
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "MeshBuilder.hpp"
+#include "NodeKind.hpp"
 #include "Ray.hpp"
 #include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
@@ -26,6 +28,7 @@
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -60,13 +63,16 @@ std::uint64_t PickSystem::lastIndexVisits() const { return lastIndexVisits_; }
 
 std::uint64_t PickSystem::lastCandidateTests() const { return lastCandidateTests_; }
 
+std::uint64_t PickSystem::lastLiveFrames() const { return lastLiveFrames_; }
+
 PickResult PickSystem::pickClosest(const Ray &worldRay, const BoundsSystem &bounds,
                                    const SFVec3f &cameraPos,
                                    const SFVec3f &cameraUp,
                                    std::size_t maxVisits,
                                    const TransformSystem *ts,
                                    PickLayer layerSelect,
-                                   const layout::FrameSource *frames) const {
+                                   const layout::FrameSource *frames,
+                                   std::span<const DirtyTracker *const> unsettled) const {
   PickResult best;
   std::size_t bestOrder = 0;
   best.budgetExceeded = visitHits(worldRay, bounds, cameraPos, cameraUp, maxVisits, ts,
@@ -78,18 +84,20 @@ PickResult PickSystem::pickClosest(const Ray &worldRay, const BoundsSystem &boun
           best.path = path;
         }
         return best.distance;
-      });
+      }, unsettled);
   return best;
 }
 
 bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
                                const SFVec3f &cameraPos, const SFVec3f &cameraUp, std::size_t maxVisits,
                                const TransformSystem *ts, PickLayer layerSelect,
-                               const layout::FrameSource *frames, const HitVisitor &visit) const {
+                               const layout::FrameSource *frames, const HitVisitor &visit,
+                               std::span<const DirtyTracker *const> unsettled) const {
   const std::uint64_t trev = ts ? ts->revision() : 0;
   const std::uint64_t srev = ts ? ts->structureRevision() : 0;
   lastIndexVisits_ = 0;
   lastCandidateTests_ = 0;
+  lastLiveFrames_ = 0;
   // Only a hierarchy change needs a new walk. An animated transform keeps
   // every cached path; refitting its matrices costs a fraction of a walk,
   // which matters when something moves on every frame a pointer is present.
@@ -114,25 +122,33 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     cachedBoundsRev_ = bounds.revision();
   }
 
+  if (particlesMoved_)
+    for (const std::size_t i : particles_)
+      if (placements_[i].frame != Frame::Surface) tree_.set(i, reachBox(placements_[i], bounds));
+  particlesMoved_ = false;
+  refitUnsettled(bounds, unsettled);
   tree_.update();
 
   // The query yields boxes by entry distance, a lower bound of the hit's, and
   // then in DFS order, so the closest query can break ties by order.
   BoxTree::RayQuery query(tree_, worldRay);
-  std::unordered_map<std::size_t, Mat4> live; // frames of the view-dependent boxes met
-  for (const std::size_t i : viewDependent_) {
+  std::unordered_map<std::size_t, Mat4> live; // frames of the live placements looked at
+  // Queue a placement again, with the box it has for this viewer.
+  const auto resolve = [&](std::size_t i) {
+    ++lastLiveFrames_;
     const Placement &p = placements_[i];
-    const Mat4 wm = liveWorldM(p.path, cameraPos, cameraUp, frames);
+    const Mat4 &wm = live.emplace(i, liveWorldM(p.path, cameraPos, cameraUp, frames)).first->second;
     Aabb local;
     if (isParticles(p.node)) {
       const auto mesh = particleSource_ ? particleSource_(p.node) : nullptr;
-      if (!mesh) continue;
+      if (!mesh) return;
       for (const SFVec3f &v : mesh->positions) local.expand(v);
     } else {
       local = bounds.localBounds(p.node);
     }
-    if (query.add(local.transformed(wm), static_cast<std::uint32_t>(i))) live.emplace(i, wm);
-  }
+    query.add(local.transformed(wm), static_cast<std::uint32_t>(i));
+  };
+  for (const std::size_t i : surfacePlaced_) resolve(i);
   // §35.4.2: listed, pickable layers take part, also while not visible
   // (Layer.pickable stays live).
   const X3DNode *layerSet = layering::rootLayerSet(roots_);
@@ -152,9 +168,13 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     if (found->entry > limit) break;
     const Placement &p = placements_[found->box];
     if (!allowed(p.path)) continue;
+    if (p.frame != Frame::Still && !live.contains(found->box)) {
+      resolve(found->box); // the tree held the box of every place it can take
+      continue;
+    }
     ++lastCandidateTests_;
     PickResult hit;
-    evaluate(worldRay, p.node, p.viewDependent ? live.at(found->box) : p.worldM, p.path, cameraPos, cameraUp, hit,
+    evaluate(worldRay, p.node, p.frame == Frame::Still ? p.worldM : live.at(found->box), p.path, cameraPos, cameraUp, hit,
              layerSelect.levels ? layerSelect.levels : forcedLodLevels_, frames);
     if (hit.hit) {
       hit.layer = layering::layerOfPath(p.path);
@@ -170,20 +190,28 @@ Mat4 PickSystem::liveWorld(const extract::PathKey &path, const SFVec3f &cameraPo
 }
 
 void PickSystem::invalidateMeshes(const X3DNode *written) const {
+  particlesMoved_ = true; // or their template geometry changed
   if (!written) {
     clearMeshes();
     collidables_.clear();
     return;
   }
   collidables_.geometryWritten(written);
+  if (nodeKind(written) & kKindGeoOrigin) indexValid_ = false; // it moves geographic frames
   if (!CollisionIndex::changesOnlyReaders(written)) return clearMeshes();
   if (const auto readers = meshReaders_.find(written); readers != meshReaders_.end())
-    for (const X3DNode *geometry : readers->second) meshCache_.erase(geometry);
-  for (const X3DNode *geometry : untrackedMeshes_) meshCache_.erase(geometry);
+    for (const X3DNode *geometry : readers->second) forgetMesh(geometry);
+  for (const X3DNode *geometry : untrackedMeshes_) forgetMesh(geometry);
+}
+
+void PickSystem::forgetMesh(const X3DNode *geometry) const {
+  meshCache_.erase(geometry);
+  scanned_.erase(geometry);
 }
 
 void PickSystem::clearMeshes() const {
   meshCache_.clear();
+  scanned_.clear();
   meshReaders_.clear();
   untrackedMeshes_.clear();
 }
@@ -200,7 +228,10 @@ void PickSystem::setFontMetrics(extract::FontMetrics metrics, extract::FontShape
   clearMeshes();
 }
 
-void PickSystem::setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
+void PickSystem::setParticleSource(ParticleSource source) {
+  particleSource_ = std::move(source);
+  particlesMoved_ = true;
+}
 
 std::shared_ptr<const extract::MeshData> PickSystem::particleMesh(const X3DNode *system) const {
   return particleSource_ ? particleSource_(system) : nullptr;
@@ -367,58 +398,102 @@ SFVec2f PickSystem::boxTexCoord(const SFVec3f &p, const SFVec3f &half, SFVec3f &
   }
 }
 
-// Already triangulated IndexedFaceSets need no expanded render attributes or
-// crease smoothing. Scan source-order blocks directly, without retaining
-// references into mutable fields. Return false to use the general tessellator.
-static bool pickTriangleList(const X3DNode *geom, const Ray &ray,
-                             extract::MeshData &winner, std::uint32_t &triangle) {
-  const auto *ifs = dynamic_cast<const x3d::nodes::IndexedFaceSet *>(geom);
-  if (!ifs || !ifs->getConvex() || ifs->getTexCoord()) return false;
+namespace {
+
+// An IndexedFaceSet that already is a triangle list needs no expanded render
+// attributes or crease smoothing to be picked.
+struct TriangleList {
+  const std::vector<SFVec3f> &points;
+  const std::vector<int> &corners; // a, b, c, -1 per triangle
+  std::size_t count;
+
+  // The points of triangle i, or null if it is malformed. The general
+  // tessellator then handles the whole geometry.
+  const int *corner(std::size_t i) const {
+    const int *face = &corners[4 * i];
+    if (face[3] != -1) return nullptr;
+    for (std::size_t k = 0; k < 3; ++k) {
+      const auto j = static_cast<std::size_t>(face[k]);
+      if (j >= points.size()) return nullptr;
+      const auto &p = points[j];
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return nullptr;
+    }
+    return face;
+  }
+};
+
+std::optional<TriangleList> triangleListOf(const X3DNode &geom) {
+  const auto *ifs = dynamic_cast<const x3d::nodes::IndexedFaceSet *>(&geom);
+  if (!ifs || !ifs->getConvex() || ifs->getTexCoord()) return std::nullopt;
   const auto *coord = dynamic_cast<const x3d::nodes::Coordinate *>(ifs->getCoord().get());
-  if (!coord) return false;
-  const auto &points = coord->getPoint();
+  if (!coord) return std::nullopt;
   const auto &idx = ifs->getCoordIndex();
   const auto count = idx.size() / 4;
   if (!count || idx.size() % 4 || count > extract::MeshBuildOptions{}.maxMeshVertices / 3)
-    return false;
+    return std::nullopt;
+  return TriangleList{coord->getPoint(), idx, count};
+}
 
+constexpr std::size_t kScanBlock = 64;
+
+// Test every triangle in source order without keeping anything. False if one is
+// malformed.
+bool scanTriangles(const TriangleList &list, const Ray &ray, std::optional<NarrowHit> &hit) {
   Aabb bounds;
-  float nearest = std::numeric_limits<float>::infinity();
-  constexpr std::size_t blockSize = 64;
-  for (std::size_t first = 0; first < count; first += blockSize) {
+  for (std::size_t first = 0; first < list.count; first += kScanBlock) {
     Aabb box;
-    const auto end = std::min(first + blockSize, count);
+    const auto end = std::min(first + kScanBlock, list.count);
     for (auto i = first; i < end; ++i) {
-      if (idx[4 * i + 3] != -1) return false;
-      for (std::size_t k = 0; k < 3; ++k) {
-        const auto j = static_cast<std::size_t>(idx[4 * i + k]);
-        if (j >= points.size()) return false;
-        const auto &p = points[j];
-        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
-        box.expand(p);
-      }
+      const int *face = list.corner(i);
+      if (!face) return false;
+      for (std::size_t k = 0; k < 3; ++k) box.expand(list.points[static_cast<std::size_t>(face[k])]);
     }
     bounds.unionWith(box);
     if (!mayHitBox(ray, box, std::numeric_limits<double>::infinity())) continue;
     for (auto i = first; i < end; ++i) {
-      const auto *face = &idx[4 * i];
-      auto t = rayTriangle(ray, points[face[0]], points[face[1]], points[face[2]]);
-      if (t && *t < nearest) {
-        nearest = *t;
-        triangle = static_cast<std::uint32_t>(i);
-      }
+      const auto [a, b, c] = std::array{list.points[static_cast<std::size_t>(list.corners[4 * i])],
+                                        list.points[static_cast<std::size_t>(list.corners[4 * i + 1])],
+                                        list.points[static_cast<std::size_t>(list.corners[4 * i + 2])]};
+      float u = 0, v = 0;
+      const auto t = rayTriangleBary(ray, a, b, c, u, v);
+      if (!t || (hit && !(*t < hit->t))) continue;
+      hit.emplace();
+      hit->t = *t;
+      hit->triangleIndex = static_cast<std::uint32_t>(i);
+      hit->barycentric = {1.0f - u - v, u, v};
     }
   }
-  if (std::isfinite(nearest)) {
-    // Include the extremes of all emitted corners for the default UV
-    // projection, but intersect only the winning face.
-    const auto *face = &idx[4 * triangle];
-    winner.positions = {bounds.min, bounds.max, points[face[0]], points[face[1]], points[face[2]]};
-    winner.indices = {2, 3, 4};
-    extract::mesh_detail::generateDefaultTexCoords(winner);
+  if (hit) {
+    const int *face = &list.corners[4 * std::size_t{hit->triangleIndex}];
+    hit = onUnmappedTriangle(*hit, bounds, list.points[static_cast<std::size_t>(face[0])],
+                             list.points[static_cast<std::size_t>(face[1])],
+                             list.points[static_cast<std::size_t>(face[2])]);
   }
   return true;
 }
+
+std::optional<PickMesh> indexTriangles(const X3DNode &geom) {
+  const auto list = triangleListOf(geom);
+  if (!list) return std::nullopt;
+  // Many face sets can share a few large Coordinates. Keep no more points than
+  // this one has corners.
+  const bool share = list->points.size() <= 3 * list->count;
+  std::vector<SFVec3f> points;
+  if (!share) points.reserve(3 * list->count);
+  std::vector<std::uint32_t> indices;
+  indices.reserve(3 * list->count);
+  for (std::size_t i = 0; i < list->count; ++i) {
+    const int *face = list->corner(i);
+    if (!face) return std::nullopt;
+    for (std::size_t k = 0; k < 3; ++k) {
+      indices.push_back(static_cast<std::uint32_t>(share ? static_cast<std::size_t>(face[k]) : points.size()));
+      if (!share) points.push_back(list->points[static_cast<std::size_t>(face[k])]);
+    }
+  }
+  return PickMesh(share ? list->points : std::move(points), std::move(indices));
+}
+
+} // namespace
 
 extract::MeshBuildOptions PickSystem::meshOptions() const {
   extract::MeshBuildOptions options;
@@ -430,12 +505,28 @@ extract::MeshBuildOptions PickSystem::meshOptions() const {
 
 const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
   if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) return it->second;
-  PickMesh mesh(extract::buildLocalMesh(&geom, geoProjection(), meshOptions()));
+  auto triangles = indexTriangles(geom);
+  PickMesh mesh = triangles ? std::move(*triangles)
+                            : PickMesh(extract::buildLocalMesh(&geom, geoProjection(), meshOptions()));
+  trackSources(geom);
+  return meshCache_.emplace(&geom, std::move(mesh)).first->second;
+}
+
+void PickSystem::trackSources(const X3DNode &geom) const {
   bool complete = true;
   for (const X3DNode *source : CollisionIndex::geometrySources(geom, inlineScenes_, complete))
     meshReaders_[source].insert(&geom);
   if (!complete) untrackedMeshes_.insert(&geom);
-  return meshCache_.emplace(&geom, std::move(mesh)).first->second;
+}
+
+// Boxes over the triangles cost about as much as two scans. Geometry that
+// changes between picks never earns them, and a short list never needs them.
+bool PickSystem::scanInstead(const X3DNode &geom, std::size_t triangles) const {
+  if (meshCache_.contains(&geom)) return false;
+  if (triangles <= kScanBlock) return true;
+  if (!scanned_.insert(&geom).second) return false;
+  trackSources(geom);
+  return true;
 }
 
 std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
@@ -547,14 +638,10 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   // Every other surface is its triangles. A Box and a volume are their bounds,
   // and lines and points are picked by theirs.
   if (t != "Box" && !isSelfPlaced(geom) && !CollisionIndex::isLineOrPointGeometry(t)) {
-    if (t == "IndexedFaceSet" && !(cache && cache->meshCache_.contains(geom))) {
-      extract::MeshData winner;
-      std::uint32_t triangle = 0;
-      if (pickTriangleList(geom, local, winner, triangle)) {
-        auto result = closestTriangle(winner, local);
-        if (result) result->triangleIndex = triangle;
-        return result;
-      }
+    if (const auto list = triangleListOf(*geom);
+        list && (!cache || cache->scanInstead(*geom, list->count))) {
+      std::optional<NarrowHit> found;
+      if (scanTriangles(*list, local, found)) return found;
     }
     const PickMesh &mesh = meshOf();
     if (!mesh.data().indices.empty()) return mesh.closest(local);
@@ -592,10 +679,9 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   return std::nullopt;
 }
 
-// Record geometry placements in DFS order, with a world box for each. Billboard
-// descendants get an empty box and are placed by the live camera on each pick.
+// Record geometry placements in DFS order, with a world box for each.
 // Bound traversal by node visits and nesting depth; reject cycles.
-void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardSeen,
+void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
                            const BoundsSystem &bounds, extract::PathKey &path,
                            WalkBudget &budget, std::vector<Aabb> &boxes) const {
   if (!budget.spend()) return;
@@ -606,10 +692,10 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardS
   path.push_back(n);
   const Mat4 childM =
       TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
-  // Billboard and §36 layout frames depend on the viewer: their placements are
-  // re-resolved on every pick.
-  const bool childBillboard = billboardSeen ||
-      dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr || layout::isLayoutFrame(n);
+  Frame childFrame = frame;
+  if (layout::isLayoutFrame(n)) childFrame = Frame::Surface;
+  else if (frame == Frame::Still && dynamic_cast<const x3d::nodes::Billboard *>(n))
+    childFrame = Frame::Turning;
   // X3D 4.1 GaussianSplats (pointerEvents is read per pick, in evaluate())
   // and §41 volume data nodes are their own placements.
   const bool particles = isParticles(n);
@@ -618,17 +704,21 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardS
     Placement p;
     p.path = path;
     p.node = const_cast<X3DNode *>(n);
-    // §40: particles move every tick, so a particle system is re-resolved
-    // on every pick against its current surface.
-    p.viewDependent = particles || childBillboard;
+    p.frame = particles && childFrame == Frame::Still ? Frame::Turning : childFrame;
+    if (particles) particles_.push_back(placements_.size());
     Aabb box;
-    if (p.viewDependent) {
-      viewDependent_.push_back(placements_.size());
+    if (p.frame == Frame::Surface) {
+      surfacePlaced_.push_back(placements_.size());
     } else {
-      // The walk resolves a geometry-bearing node's own world frame with the
-      // accumulated world (not its own TRS) — mirror that exactly.
-      p.worldM = worldM;
-      box = bounds.localBounds(n).transformed(worldM);
+      if (p.frame == Frame::Still) {
+        // The walk resolves a geometry-bearing node's own world frame with the
+        // accumulated world (not its own TRS) — mirror that exactly.
+        p.worldM = worldM;
+        box = bounds.localBounds(n).transformed(worldM);
+      } else {
+        box = reachBox(p, bounds);
+        hasTurning_ = true;
+      }
       placementsOf_[n].push_back(placements_.size());
     }
     boxes.push_back(box);
@@ -636,7 +726,7 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardS
   }
   const std::size_t under = placements_.size();
   forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
-    if (edge == SceneEdge::Placed) enumerate(c, childM, childBillboard, bounds, path, budget, boxes);
+    if (edge == SceneEdge::Placed) enumerate(c, childM, childFrame, bounds, path, budget, boxes);
   });
   if (placements_.size() > under && TransformSystem::isTransform(n))
     movedBy_[n].emplace_back(under, placements_.size());
@@ -776,7 +866,10 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
 
 void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const {
   placements_.clear();
-  viewDependent_.clear();
+  surfacePlaced_.clear();
+  particles_.clear();
+  unsettledBoxes_.clear();
+  hasTurning_ = false;
   movedBy_.clear();
   placementsOf_.clear();
   lastIndexVisits_ = 0;
@@ -784,7 +877,7 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
   extract::PathKey path;
   std::vector<Aabb> boxes;
   for (X3DNode *r : roots_)
-    enumerate(r, Mat4::identity(), false, bounds, path, budget, boxes);
+    enumerate(r, Mat4::identity(), Frame::Still, bounds, path, budget, boxes);
   tree_.reset(std::move(boxes));
   budgetTripped_ = budget.tripped;
 }
@@ -810,17 +903,104 @@ static Aabb refitBox(const Aabb &box, const Mat4 &world) {
   return {lo, hi, false};
 }
 
+namespace {
+
+// The corner of the box farthest from the origin.
+float farthest(const Aabb &b) {
+  return std::hypot(std::max(std::fabs(b.min.x), std::fabs(b.max.x)),
+                    std::max(std::fabs(b.min.y), std::fabs(b.max.y)),
+                    std::max(std::fabs(b.min.z), std::fabs(b.max.z)));
+}
+
+// How far from the origin `m` can take a point of the ball |p| <= radius.
+float farthest(float radius, const Mat4 &matrix) {
+  const auto *m = matrix.m.data();
+  float column = 0, row = 0;
+  for (int i = 0; i < 3; ++i) {
+    column = std::max(column, std::fabs(m[4 * i]) + std::fabs(m[4 * i + 1]) + std::fabs(m[4 * i + 2]));
+    row = std::max(row, std::fabs(m[i]) + std::fabs(m[4 + i]) + std::fabs(m[8 + i]));
+  }
+  return radius * std::sqrt(column) * std::sqrt(row) + std::hypot(m[12], m[13], m[14]);
+}
+
+// The cached matrix of a geographic frame misses writes to its GeoOrigin.
+bool readsGeoOrigin(const X3DNode *n) {
+  return nodeKind(n) & (kKindGeoLocation | kKindGeoTransform | kKindEspduTransform);
+}
+
+} // namespace
+
+// A Billboard only turns what is under it about its own origin, so a ball around
+// that origin holds the content for every viewer.
+Aabb PickSystem::reachBox(const Placement &p, const BoundsSystem &bounds) const {
+  Aabb box;
+  if (!isParticles(p.node)) {
+    box = bounds.localBounds(p.node);
+  } else if (particleSource_) {
+    box = bounds.particleBounds(p.node).value_or(Aabb::everywhere());
+  }
+  if (box.empty) return box;
+  // The live frame multiplies the same matrices from the root down and rounds
+  // differently. `reach` grows with every length that enters the product.
+  float reach = farthest(box);
+  std::optional<float> radius;     // the ball `box` holds, above a Billboard
+  Mat4 frame = Mat4::identity(); // from the last Billboard passed
+  for (std::size_t i = p.path.size() - 1; i-- > 0;) {
+    const X3DNode *n = p.path[i];
+    if (dynamic_cast<const x3d::nodes::Billboard *>(n)) {
+      const float corner = farthest(box.transformed(frame));
+      const float r = radius ? std::min(corner, farthest(*radius, frame)) : corner;
+      if (!(r < 1e30f) || !(reach < 1e30f)) return Aabb::everywhere();
+      radius = r;
+      box = {{-r, -r, -r}, {r, r, r}, false};
+      frame = Mat4::identity();
+    } else if (TransformSystem::isTransform(n)) {
+      const Mat4 local = TransformSystem::localMatrix(n, geoProjection());
+      frame = local * frame;
+      const auto *m = local.m.data();
+      reach = reach * std::max({std::hypot(m[0], m[1], m[2]), std::hypot(m[4], m[5], m[6]),
+                                std::hypot(m[8], m[9], m[10])}) +
+              std::hypot(m[12], m[13], m[14]);
+    }
+  }
+  if (!(reach < 1e30f)) return Aabb::everywhere();
+  const float pad = 5e-7f * reach * static_cast<float>(p.path.size()) + 1e-6f;
+  return box.transformed(frame).grownBy(pad);
+}
+
+// The live frame of a Turning placement already has the transform writes that
+// `ts` has yet to propagate, so its box needs them too.
+void PickSystem::refitUnsettled(const BoundsSystem &bounds,
+                                std::span<const DirtyTracker *const> unsettled) const {
+  std::vector<std::size_t> again = std::exchange(unsettledBoxes_, {}); // a write can be undone
+  if (hasTurning_)
+    for (const auto *tracker : unsettled)
+      for (const auto &[node, flags] : tracker->changes()) {
+        if (!(flags & DirtyLocalTransform)) continue;
+        const auto moved = movedBy_.find(node);
+        if (moved == movedBy_.end()) continue;
+        for (const auto &[first, last] : moved->second)
+          for (std::size_t i = first; i < last; ++i)
+            if (placements_[i].frame == Frame::Turning) unsettledBoxes_.push_back(i);
+      }
+  std::sort(unsettledBoxes_.begin(), unsettledBoxes_.end());
+  unsettledBoxes_.erase(std::unique(unsettledBoxes_.begin(), unsettledBoxes_.end()), unsettledBoxes_.end());
+  again.insert(again.end(), unsettledBoxes_.begin(), unsettledBoxes_.end());
+  for (const std::size_t i : again) tree_.set(i, reachBox(placements_[i], bounds));
+}
+
 // Adjacent DFS placements often share all but their last Transform. Keep
 // the accumulated frames of the previous path only for this refit. A USE
 // under a different parent must recompute even if its own node is shared.
 void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
                             const TransformSystem &ts, std::size_t first,
                             std::size_t last) const {
-  struct Frame { const X3DNode *node; Mat4 world; };
-  std::vector<Frame> stack;
+  struct Ancestor { const X3DNode *node; Mat4 world; };
+  std::vector<Ancestor> stack;
   for (std::size_t index = first; index < last; ++index) {
     Placement &p = placements_[index];
-    if (p.viewDependent) continue;
+    if (p.frame == Frame::Turning) tree_.set(index, reachBox(p, bounds));
+    if (p.frame != Frame::Still) continue;
     const auto ancestors = p.path.size() - 1; // exclude the geometry node's own TRS
     std::size_t common = 0;
     while (common < ancestors && common < stack.size() && stack[common].node == p.path[common])
@@ -830,7 +1010,8 @@ void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
     for (std::size_t i = common; i < ancestors; ++i) {
       const X3DNode *n = p.path[i];
       // Only transform-bearing nodes have a cached local matrix.
-      if (const Mat4 *cached = ts.cachedLocal(n)) m = m * *cached;
+      const Mat4 *cached = readsGeoOrigin(n) ? nullptr : ts.cachedLocal(n);
+      if (cached) m = m * *cached;
       else if (TransformSystem::isTransform(n)) m = m * TransformSystem::localMatrix(n, geoProjection());
       stack.push_back({n, m});
     }
@@ -865,14 +1046,19 @@ bool PickSystem::refitChanged(const BoundsSystem &bounds, const TransformSystem 
     done = last;
   }
   for (const std::size_t i : resized)
-    tree_.set(i, refitBox(bounds.localBounds(placements_[i].node), placements_[i].worldM));
+    tree_.set(i, placements_[i].frame == Frame::Turning
+                     ? reachBox(placements_[i], bounds)
+                     : refitBox(bounds.localBounds(placements_[i].node), placements_[i].worldM));
   return true;
 }
 
 void PickSystem::refitAabbs(const BoundsSystem &bounds) const {
-  for (std::size_t i = 0; i < placements_.size(); ++i)
-    if (const Placement &p = placements_[i]; !p.viewDependent)
-      tree_.set(i, bounds.localBounds(p.node).transformed(p.worldM));
+  for (std::size_t i = 0; i < placements_.size(); ++i) {
+    const Placement &p = placements_[i];
+    if (p.frame == Frame::Surface) continue;
+    tree_.set(i, p.frame == Frame::Turning ? reachBox(p, bounds)
+                                           : bounds.localBounds(p.node).transformed(p.worldM));
+  }
 }
 
 // Transpose the world-to-local linear transform for world-space normals.

@@ -5,6 +5,7 @@
 #include "MeshBuilder.hpp"
 #include "PickMesh.hpp"
 #include "RuntimeSession.hpp"
+#include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/sdk.hpp"
 
@@ -151,6 +152,52 @@ TEST_CASE("a pick on Text meets the glyphs the host lays out") {
   session->tick(1);
   CHECK(hits(1.75f, 0.2f));
   CHECK_FALSE(hits(7.5f, 0.2f));
+}
+
+// The first pick after a change scans such a face set and the next ones search
+// boxes over it. Neither tessellates, and both agree with the tessellated mesh.
+TEST_CASE("an IndexedFaceSet of triangles picks as its mesh does") {
+  std::mt19937 random(5);
+  std::uniform_real_distribution<float> unit(0, 1);
+  auto session = load("<Shape><IndexedFaceSet DEF='F' ccw='false' creaseAngle='1'><Coordinate DEF='C'/></IndexedFaceSet></Shape>");
+  auto &ctx = session->context();
+  const auto node = [&](const char *def) { return session->scene().resolve(def).get(); };
+  double now = 0;
+  int hits = 0;
+  for (const int triangles : {1, 64, 65, 700}) { // 65 have fewer corners than there are points
+    std::vector<int> corners;
+    for (int i = 0; i < triangles; ++i) {
+      for (int k = 0; k < 3; ++k) corners.push_back(static_cast<int>(random() % 300)); // some repeat a corner
+      corners.push_back(-1);
+    }
+    REQUIRE(ctx.writeField(node("F"), "coordIndex", std::any(corners)) == FieldWriteResult::Ok);
+    for (int edit = 0; edit < 4; ++edit) {
+      std::vector<SFVec3f> points;
+      for (int i = 0; i < 300; ++i) points.push_back({20 * unit(random), 10 * unit(random), 15 * unit(random)});
+      if (edit == 3) points[static_cast<std::size_t>(corners[0])].y = NAN; // left to the tessellator
+      REQUIRE(ctx.writeField(node("C"), "point", std::any(points)) == FieldWriteResult::Ok);
+      session->tick(now += 1);
+      const auto mesh = extract::buildLocalMesh(node("F"), ctx.geoProjection());
+      const auto built = extract::buildLocalMeshCallCount();
+      for (int k = 0; k < 40; ++k) {
+        CAPTURE(triangles);
+        CAPTURE(edit);
+        CAPTURE(k);
+        const Ray ray = down(20 * unit(random), 15 * unit(random));
+        const auto want = closestTriangle(mesh, ray);
+        const auto got = ctx.pick(ray);
+        REQUIRE(got.hit == want.has_value());
+        if (!want) continue;
+        ++hits;
+        CHECK(got.triangleIndex == want->triangleIndex);
+        CHECK(got.barycentric == want->barycentric);
+        if (edit != 3) CHECK(got.texCoord == want->texCoord); // else projected over NaN
+        CHECK(vec3::dot(got.normal, want->normal) == doctest::Approx(1)); // normalized once more
+      }
+      if (edit != 3) CHECK(extract::buildLocalMeshCallCount() == built);
+    }
+  }
+  CHECK(hits > 200);
 }
 
 TEST_CASE("a write drops the pick meshes that read the node, and no other") {

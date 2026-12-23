@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace x3d::runtime {
 
@@ -31,23 +30,12 @@ constexpr std::size_t kMaxWritten = 4096;
 // nodes at far more, which a walk visits without storing.
 constexpr std::size_t kMaxPathSteps = 4'000'000;
 
-// For geometry whose extent is unknown or changes without a write.
-Aabb everywhere() {
-  constexpr float far = std::numeric_limits<float>::max();
-  return {{-far, -far, -far}, {far, far, far}, false};
-}
-
 // A surface test rounds, so a contact can fall just outside the exact box.
-Aabb padded(Aabb box) {
+Aabb padded(const Aabb &box) {
   float reach = 0.0f;
   for (const float v : {box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z})
     reach = std::max(reach, std::fabs(v));
-  const float pad = 1e-5f * reach + 1e-6f;
-  for (const auto axis : {&SFVec3f::x, &SFVec3f::y, &SFVec3f::z}) {
-    box.min.*axis -= pad;
-    box.max.*axis += pad;
-  }
-  return box;
+  return box.grownBy(1e-5f * reach + 1e-6f);
 }
 
 const X3DNode *collidingGeometry(const X3DNode &node) {
@@ -185,13 +173,13 @@ bool CollisionIndex::refresh(const std::vector<X3DNode *> &roots, const Scene::I
 Aabb CollisionIndex::worldBox(const X3DNode &placed, const Mat4 &world,
                               const geo::GeoProjection &projection) const {
   const X3DNode *geometry = collidingGeometry(placed);
-  if (!geometry || geometry == &placed || untracked_.contains(geometry)) return everywhere();
+  if (!geometry || geometry == &placed || untracked_.contains(geometry)) return Aabb::everywhere();
   const Aabb local = localGeometryBounds(geometry, projection, fontMetrics_, fontShaper_);
-  if (local.empty) return everywhere();
+  if (local.empty) return Aabb::everywhere();
   const Aabb box = padded(padded(local).transformed(world));
   for (const float v : {box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z})
-    if (!std::isfinite(v)) return everywhere();
-  return box.empty ? everywhere() : box;
+    if (!std::isfinite(v)) return Aabb::everywhere();
+  return box.empty ? Aabb::everywhere() : box;
 }
 
 // The same nodes in the same order as PickSystem::collideWalk, but with every

@@ -36,6 +36,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   EnvironmentLights. They walked the whole scene on every call, also for a cube
   with `update` NONE. In a scene of 10,000 shapes a call takes under 1 µs, or
   about 40 µs with a cube on an EnvironmentLight, down from about 20 ms.
+- Picking resolves only the Billboards and particle systems the ray comes near,
+  and searches boxes over an IndexedFaceSet of triangles from the second pick
+  on. A pick among 10,000 Billboards takes about 40 µs, down from 12 to 17 ms,
+  and one among 1,000 particle systems about 10 µs, down from 0.6 to 1 ms. A
+  pick on an IndexedFaceSet of a million triangles takes under 5 µs, down from
+  14 to 19 ms; the second pick after an edit builds the boxes, in about 30 ms.
 - Native wgpu host: the CAVE path keeps its surfaces when a texture projector
   casts shadows, when an EnvironmentLight samples a generated cube map and when
   the first layer is not the active one. It drew the whole scene again for every
@@ -44,6 +50,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A write to a GeoOrigin moves the pick surface of still content under a
+  GeoLocation, GeoTransform or EspduTransform.
 - Native wgpu host: the CAVE path draws the cube maps of an EnvironmentLight
   that is switched on after the scene has loaded. It drew none until another
   edit replaced an item or a material.
