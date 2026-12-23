@@ -676,8 +676,9 @@ void ElevationGrid::checkRangesCreaseAngle(const SFFloat &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "creaseAngle",
-                                  "creaseAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "creaseAngle",
+        x3d::core::rangeDetail("creaseAngle", value, "must be at least 0")});
 }
 
 void ElevationGrid::checkRangesXDimension(const SFInt32 &value,
@@ -685,8 +686,9 @@ void ElevationGrid::checkRangesXDimension(const SFInt32 &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "xDimension",
-                                  "xDimension below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "xDimension",
+        x3d::core::rangeDetail("xDimension", value, "must be at least 0")});
 }
 
 void ElevationGrid::checkRangesXSpacing(const SFFloat &value,
@@ -694,8 +696,9 @@ void ElevationGrid::checkRangesXSpacing(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "xSpacing",
-                                  "xSpacing not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "xSpacing",
+        x3d::core::rangeDetail("xSpacing", value, "must be greater than 0")});
 }
 
 void ElevationGrid::checkRangesZDimension(const SFInt32 &value,
@@ -703,8 +706,9 @@ void ElevationGrid::checkRangesZDimension(const SFInt32 &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "zDimension",
-                                  "zDimension below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "zDimension",
+        x3d::core::rangeDetail("zDimension", value, "must be at least 0")});
 }
 
 void ElevationGrid::checkRangesZSpacing(const SFFloat &value,
@@ -712,8 +716,9 @@ void ElevationGrid::checkRangesZSpacing(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "zSpacing",
-                                  "zSpacing not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "zSpacing",
+        x3d::core::rangeDetail("zSpacing", value, "must be greater than 0")});
 }
 
 namespace factory_detail {

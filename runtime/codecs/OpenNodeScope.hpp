@@ -54,13 +54,19 @@ inline void noteEnclosingUse(std::vector<runtime::ReaderWarning> &out,
                      " and was dropped (a node cannot contain itself)"});
 }
 
-/// Record a dropped `<ProtoInstance USE>` whose name no earlier node has. An
-/// instance without a prototype name would be written back as invalid text.
+/// Record a dropped USE whose name no earlier node has.
+inline void noteUnresolvedUse(std::vector<runtime::ReaderWarning> &out,
+                              std::string_view nodeType, std::string_view name) {
+  out.push_back({runtime::ReaderWarning::Kind::Syntax,
+                 std::string(nodeType) + (nodeType.empty() ? "" : " ") + "USE '" +
+                     std::string(name) + "' names no earlier node and was dropped"});
+}
+
+/// The same for `<ProtoInstance USE>`. An instance without a prototype name
+/// would be written back as invalid text.
 inline void noteUnresolvedInstanceUse(std::vector<runtime::ReaderWarning> &out,
                                       std::string_view name) {
-  out.push_back({runtime::ReaderWarning::Kind::Syntax,
-                 "ProtoInstance USE '" + std::string(name) +
-                     "' names no earlier node and was dropped"});
+  noteUnresolvedUse(out, "ProtoInstance", name);
 }
 
 /// Append `node` to a PROTO instance's node-typed field value unless it is

@@ -54,7 +54,7 @@ SFInt32 Analyser::getDefaultFftSize() { return 2048; }
 
 void Analyser::validateFftSize(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("fftSize below minimum of 0");
+    throw std::out_of_range("fftSize must be at least 0");
 }
 
 void Analyser::setFftSize(const SFInt32 &value) {
@@ -68,7 +68,7 @@ SFInt32 Analyser::getDefaultFrequencyBinCount() { return 1024; }
 
 void Analyser::validateFrequencyBinCount(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("frequencyBinCount below minimum of 0");
+    throw std::out_of_range("frequencyBinCount must be at least 0");
 }
 
 void Analyser::setFrequencyBinCount(const SFInt32 &value) {
@@ -88,7 +88,7 @@ SFFloat Analyser::getDefaultSmoothingTimeConstant() { return 0.8f; }
 
 void Analyser::validateSmoothingTimeConstant(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("smoothingTimeConstant below minimum of 0");
+    throw std::out_of_range("smoothingTimeConstant must be at least 0");
 }
 
 void Analyser::setSmoothingTimeConstant(const SFFloat &value) {
@@ -809,8 +809,9 @@ void Analyser::checkRangesFftSize(const SFInt32 &value,
                                   const std::string &defName,
                                   std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "fftSize",
-                                  "fftSize below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "fftSize",
+        x3d::core::rangeDetail("fftSize", value, "must be at least 0")});
 }
 
 void Analyser::checkRangesFrequencyBinCount(const SFInt32 &value,
@@ -818,16 +819,20 @@ void Analyser::checkRangesFrequencyBinCount(const SFInt32 &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frequencyBinCount",
-                                  "frequencyBinCount below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "frequencyBinCount",
+                        x3d::core::rangeDetail("frequencyBinCount", value,
+                                               "must be at least 0")});
 }
 
 void Analyser::checkRangesSmoothingTimeConstant(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "smoothingTimeConstant",
-                                  "smoothingTimeConstant below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "smoothingTimeConstant",
+                        x3d::core::rangeDetail("smoothingTimeConstant", value,
+                                               "must be at least 0")});
 }
 
 namespace factory_detail {

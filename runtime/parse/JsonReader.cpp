@@ -148,7 +148,9 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   readerWarnings_.clear();
   protoWarnings_.clear();
   authoredNames_.clear();
+  statement_.reset();
   auto root = json::parseCompleteBorrowed(text);
+  lines_ = SourceLines(text);
   runtime::X3DDocument doc;
   // An unversioned document reads as 3.0. Set here, not
   // via the X3DDocument member default (that is the 4.1 authoring default).
@@ -185,10 +187,15 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
 
   authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
   doc.scene.resolveRoutes();
+  statement_.finish();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
   doc.protoWarnings = std::move(protoWarnings_);
   return doc;
+}
+
+std::uint32_t JsonReader::lineOf(const json::Value &object) const {
+  return lines_.lineAt(object.objectOffset);
 }
 
 void JsonReader::readHead(const json::Value &head, runtime::Head &out) {
@@ -265,6 +272,7 @@ void JsonReader::readRoutesInto(const json::Value *v,
       return;
     routes.emplace_back(strMember(r, "@fromNode"), strMember(r, "@fromField"),
                         strMember(r, "@toNode"), strMember(r, "@toField"));
+    routes.back().sourceLine = lineOf(r);
     const auto offset = grouped ? std::numeric_limits<std::size_t>::max() : r.objectOffset;
     authoredNames_.recordRoute(routes.back(), offset);
   };
@@ -286,6 +294,8 @@ void JsonReader::readImports(const json::Value *v, runtime::Scene &out, bool gro
     imp.inlineDEF = strMember(im, "@inlineDEF");
     imp.importedDEF = strMember(im, "@importedDEF");
     imp.as = strMember(im, "@AS");
+    imp.sourceLine = lineOf(im);
+    const StatementLines::Scope scope(statement_, lineOf(im));
     const auto offset = grouped ? std::numeric_limits<std::size_t>::max() - 1 : im.objectOffset;
     authoredNames_.captureImport(std::move(imp), offset, out.imports, readerWarnings_);
   };
@@ -306,6 +316,7 @@ void JsonReader::readExports(const json::Value *v, runtime::Scene &out) {
     runtime::Export exp;
     exp.localDEF = strMember(ex, "@localDEF");
     exp.as = strMember(ex, "@AS");
+    exp.sourceLine = lineOf(ex);
     out.exports.push_back(std::move(exp));
   };
   if (v->isArray()) {
@@ -326,10 +337,11 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   const json::Value *body = &wrapper.object().front().second;
   if (!body || !body->isObject())
     return nullptr;
+  const StatementLines::Scope scope(statement_, lineOf(wrapper));
 
   // USE: resolve to the existing shared node; ignore this object's fields.
   if (const json::Value *use = body->member("@USE"); use && use->isString()) {
-    return build::resolveUse(scene, use->str());
+    return build::resolveUse(scene, use->str(), typeName, readerWarnings_);
   }
 
   if (capturingProtoFieldValue_ && typeName == "ProtoInstance")
@@ -343,6 +355,7 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
       collectJsonIsConnections(wrapper, opaqueNode, *currentProtoBody);
     return opaqueNode;
   }
+  node->setSourceLine(lineOf(wrapper));
 
   // Pass 1: value "@field" members (and @DEF).
   const auto &fields = node->fields();
@@ -406,6 +419,7 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
            "writers re-emit its fields and children)",
        true});
   auto node = std::make_shared<runtime::UnknownNode>(typeName);
+  node->setSourceLine(statement_.line());
   for (const auto &kv : body.object()) {
     const std::string key(kv.first);
     const json::Value *val = &kv.second;
@@ -461,6 +475,7 @@ void JsonReader::attachChildren(X3DNode &node, const std::string &slot,
   auto attachOne = [&](const json::Value &childWrapper) {
     if (!childWrapper.isObject())
       return;
+    const StatementLines::Scope scope(statement_, lineOf(childWrapper));
     // PROTO statements nested in a node's child slot: capture, don't pass to
     // the factory. A ProtoInstance records its placement (parent + slot) so
     // the expansion engine can splice the expanded primary node back in.
@@ -494,6 +509,7 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
                                   runtime::ProtoBody *body) {
   if (wrapper.object().empty())
     return false;
+  const StatementLines::Scope scope(statement_, lineOf(wrapper));
   const std::string key(wrapper.object().front().first);
   const json::Value *obj = &wrapper.object().front().second;
   if (!obj)
@@ -566,7 +582,7 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
   return false;
 }
 
-void JsonReader::readJsonInterfaceFields(const json::Value &iface,
+void JsonReader::readJsonInterfaceFields(const json::Value &iface, const std::string &owner,
                                          std::vector<runtime::ProtoField> &out,
                                          runtime::Scene &scene, runtime::ProtoBody *body,
                                          build::ScriptFieldNames *names) {
@@ -576,6 +592,7 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
   auto one = [&](const json::Value &f) {
     if (!f.isObject())
       return;
+    const StatementLines::Scope scope(statement_, lineOf(f));
     runtime::ProtoField pf;
     pf.name = strMember(f, "@name");
     pf.appinfo = strMember(f, "@appinfo");
@@ -585,6 +602,8 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
         accessTypeFromName(strMemberOr(f, "@accessType", "inputOutput"));
     if (names && !names->accept(pf.name, pf.access, build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_))
       return;
+    build::checkInterfaceKeywords(owner, pf.name, strMember(f, "@type"),
+                                  strMemberOr(f, "@accessType", "inputOutput"), readerWarnings_);
     if (pf.type == X3DFieldType::SFNode || pf.type == X3DFieldType::MFNode) {
       if (const json::Value *kids = f.member("-children");
           kids && kids->isArray()) {
@@ -594,7 +613,7 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
               pi && pi->isObject()) {
             if (const json::Value *use = pi->member("@USE");
                 use && use->isString()) {
-              if (auto n = build::resolveUse(scene, use->str()))
+              if (auto n = build::resolveUse(scene, use->str(), "ProtoInstance", readerWarnings_))
                 pf.nodeDefault.push_back(n);
             } else
               pf.nodeDefault.push_back(readJsonInstanceTemplate(*pi, scene, body));
@@ -604,8 +623,11 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface,
         }
       }
     } else {
-      if (const json::Value *v = f.member("@value"))
-        pf.value = parseValue(pf.type, v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
+      if (const json::Value *v = f.member("@value")) {
+        const std::string wire = v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type);
+        noteValueSyntax(owner, pf.name, pf.type, wire);
+        pf.value = parseValue(pf.type, wire);
+      }
     }
     out.push_back(std::move(pf));
   };
@@ -627,6 +649,7 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
     ~CaptureScope() { flag = previous; }
   } capture(capturingProtoFieldValue_);
   auto decl = std::make_shared<runtime::ProtoDeclaration>();
+  decl->sourceLine = statement_.line();
   decl->name = strMember(obj, "@name");
   authoredNames_.recordPrototype(decl->name, "ProtoDeclare", protoWarnings_);
   const build::AuthoredNames::LocalScope localNames(authoredNames_);
@@ -637,7 +660,7 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   local.externProtoDeclarations = scene.externProtoDeclarations;
   if (const json::Value *iface = obj.member("ProtoInterface");
       iface && iface->isObject())
-    readJsonInterfaceFields(*iface, decl->interface, local, &decl->body);
+    readJsonInterfaceFields(*iface, decl->name, decl->interface, local, &decl->body);
   build::checkPrototypeFieldNames(decl->interface, decl->name, "ProtoDeclare",
                                   build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
   if (const json::Value *bodyObj = obj.member("ProtoBody");
@@ -657,6 +680,7 @@ std::shared_ptr<runtime::ExternProtoDeclaration>
 JsonReader::readJsonExternProtoDeclare(const json::Value &obj,
                                             runtime::Scene &scene) {
   auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
+  decl->sourceLine = statement_.line();
   decl->name = strMember(obj, "@name");
   authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
   decl->appinfo = strMember(obj, "@appinfo");
@@ -674,7 +698,7 @@ JsonReader::readJsonExternProtoDeclare(const json::Value &obj,
       decl->url = parseMFString(std::string(u->str()));
     }
   }
-  readJsonInterfaceFields(obj, decl->interface, scene);
+  readJsonInterfaceFields(obj, decl->name, decl->interface, scene);
   build::checkPrototypeFieldNames(decl->interface, decl->name, "ExternProtoDeclare",
                                   build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
   scene.declareExternProto(decl);
@@ -745,7 +769,7 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
   std::vector<runtime::AuthorFieldDecl> decls;
   std::vector<runtime::ProtoField> fields;
   build::ScriptFieldNames names(*node, documentVersion_);
-  readJsonInterfaceFields(body, fields, scene, currentProtoBody, &names);
+  readJsonInterfaceFields(body, node->nodeTypeName(), fields, scene, currentProtoBody, &names);
   for (auto &f : fields) {
     if (f.name.empty())
       continue;
@@ -776,6 +800,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
                                        runtime::ProtoBody *body,
                                        runtime::ProtoBody *valueBody) {
   x3d::runtime::ProtoInstance inst;
+  inst.sourceLine = statement_.line();
   inst.name = strMember(obj, "@name");
   inst.DEF = strMember(obj, "@DEF");
   inst.USE = strMember(obj, "@USE");
@@ -796,8 +821,10 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
     auto one = [&](const json::Value &fv) {
       if (!fv.isObject())
         return;
+      const StatementLines::Scope scope(statement_, lineOf(fv));
       runtime::ProtoFieldValue pv;
       pv.name = strMember(fv, "@name");
+      build::checkInstanceField(inst, pv.name, protoWarnings_);
       // Find the interface field for type information.
       const runtime::ProtoField *decl = nullptr;
       if (inst.declaration)

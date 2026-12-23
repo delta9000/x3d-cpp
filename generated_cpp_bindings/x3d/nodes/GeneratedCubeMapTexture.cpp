@@ -358,8 +358,9 @@ void GeneratedCubeMapTexture::checkRangesSize(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value <= 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "size",
-                                  "size not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "size",
+        x3d::core::rangeDetail("size", value, "must be greater than 0")});
 }
 
 namespace factory_detail {

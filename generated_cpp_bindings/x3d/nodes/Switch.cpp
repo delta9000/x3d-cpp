@@ -19,7 +19,7 @@ SFInt32 Switch::getDefaultWhichChoice() { return -1; }
 
 void Switch::validateWhichChoice(const SFInt32 &value) {
   if (value < -1)
-    throw std::out_of_range("whichChoice below minimum of -1");
+    throw std::out_of_range("whichChoice must be at least -1");
 }
 
 void Switch::setWhichChoice(const SFInt32 &value) {
@@ -398,8 +398,9 @@ void Switch::checkRangesWhichChoice(const SFInt32 &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value < -1)
-    out.push_back(RangeDiagnostic{nodeType, defName, "whichChoice",
-                                  "whichChoice below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "whichChoice",
+        x3d::core::rangeDetail("whichChoice", value, "must be at least -1")});
 }
 
 namespace factory_detail {

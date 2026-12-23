@@ -156,6 +156,7 @@ struct ValueDiagnostic {
   std::string field;   // X3D field name
   std::string value;   // the authored text (truncated to 64 characters)
   std::string problem; // checkValueSyntax's explanation
+  std::uint32_t line = 0; // of the statement, 0 when unknown
   std::string message() const;
 };
 
@@ -172,6 +173,13 @@ public:
 private:
   std::vector<ValueDiagnostic> *previous_;
 };
+
+// The line recorded with the value diagnostics that follow on this thread.
+void setValueDiagnosticLine(std::uint32_t line) noexcept;
+
+// Record that a closed enumeration field kept its value because it does not
+// have the authored `wire` token.
+void noteEnumValue(const std::string &node, const FieldInfo &field, const std::string &wire);
 
 // Check `wire` for `node.field` and record a diagnostic into the active scope.
 // No-op (and no parsing cost) when no scope is active.

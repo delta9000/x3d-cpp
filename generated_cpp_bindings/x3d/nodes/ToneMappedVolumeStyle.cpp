@@ -27,24 +27,24 @@ SFColorRGBA ToneMappedVolumeStyle::getDefaultCoolColor() {
 
 void ToneMappedVolumeStyle::validateCoolColor(const SFColorRGBA &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("coolColor.r below minimum of 0");
+    throw std::out_of_range("coolColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("coolColor.r above maximum of 1");
+    throw std::out_of_range("coolColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("coolColor.g below minimum of 0");
+    throw std::out_of_range("coolColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("coolColor.g above maximum of 1");
+    throw std::out_of_range("coolColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("coolColor.b below minimum of 0");
+    throw std::out_of_range("coolColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("coolColor.b above maximum of 1");
+    throw std::out_of_range("coolColor.b must be at most 1");
 
   if (value.a < 0.0f)
-    throw std::out_of_range("coolColor.a below minimum of 0");
+    throw std::out_of_range("coolColor.a must be at least 0");
   if (value.a > 1.0f)
-    throw std::out_of_range("coolColor.a above maximum of 1");
+    throw std::out_of_range("coolColor.a must be at most 1");
 }
 
 void ToneMappedVolumeStyle::setCoolColor(const SFColorRGBA &value) {
@@ -83,24 +83,24 @@ SFColorRGBA ToneMappedVolumeStyle::getDefaultWarmColor() {
 
 void ToneMappedVolumeStyle::validateWarmColor(const SFColorRGBA &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("warmColor.r below minimum of 0");
+    throw std::out_of_range("warmColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("warmColor.r above maximum of 1");
+    throw std::out_of_range("warmColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("warmColor.g below minimum of 0");
+    throw std::out_of_range("warmColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("warmColor.g above maximum of 1");
+    throw std::out_of_range("warmColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("warmColor.b below minimum of 0");
+    throw std::out_of_range("warmColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("warmColor.b above maximum of 1");
+    throw std::out_of_range("warmColor.b must be at most 1");
 
   if (value.a < 0.0f)
-    throw std::out_of_range("warmColor.a below minimum of 0");
+    throw std::out_of_range("warmColor.a must be at least 0");
   if (value.a > 1.0f)
-    throw std::out_of_range("warmColor.a above maximum of 1");
+    throw std::out_of_range("warmColor.a must be at most 1");
 }
 
 void ToneMappedVolumeStyle::setWarmColor(const SFColorRGBA &value) {
@@ -425,64 +425,80 @@ void ToneMappedVolumeStyle::checkRangesCoolColor(
     const SFColorRGBA &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.b", value.b, "must be at most 1")});
 
   if (value.a < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.a below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.a", value.a, "must be at least 0")});
   if (value.a > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "coolColor",
-                                  "coolColor.a above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "coolColor",
+        x3d::core::rangeDetail("coolColor.a", value.a, "must be at most 1")});
 }
 
 void ToneMappedVolumeStyle::checkRangesWarmColor(
     const SFColorRGBA &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.b", value.b, "must be at most 1")});
 
   if (value.a < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.a below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.a", value.a, "must be at least 0")});
   if (value.a > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "warmColor",
-                                  "warmColor.a above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "warmColor",
+        x3d::core::rangeDetail("warmColor.a", value.a, "must be at most 1")});
 }
 
 namespace factory_detail {

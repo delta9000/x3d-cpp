@@ -25,9 +25,9 @@ SFFloat CylinderSensor::getDefaultDiskAngle() { return 0.26179167f; }
 
 void CylinderSensor::validateDiskAngle(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("diskAngle below minimum of 0");
+    throw std::out_of_range("diskAngle must be at least 0");
   if (value > 1.5708f)
-    throw std::out_of_range("diskAngle above maximum of 1.5708");
+    throw std::out_of_range("diskAngle must be at most 1.5708");
 }
 
 void CylinderSensor::setDiskAngle(const SFFloat &value) {
@@ -43,9 +43,9 @@ SFFloat CylinderSensor::getDefaultMaxAngle() { return -1; }
 
 void CylinderSensor::validateMaxAngle(const SFFloat &value) {
   if (value <= -6.2832f)
-    throw std::out_of_range("maxAngle not above exclusive minimum of -6.2832");
+    throw std::out_of_range("maxAngle must be greater than -6.2832");
   if (value >= 6.2832f)
-    throw std::out_of_range("maxAngle not below exclusive maximum of 6.2832");
+    throw std::out_of_range("maxAngle must be less than 6.2832");
 }
 
 void CylinderSensor::setMaxAngle(const SFFloat &value) {
@@ -61,9 +61,9 @@ SFFloat CylinderSensor::getDefaultMinAngle() { return 0; }
 
 void CylinderSensor::validateMinAngle(const SFFloat &value) {
   if (value <= -6.2832f)
-    throw std::out_of_range("minAngle not above exclusive minimum of -6.2832");
+    throw std::out_of_range("minAngle must be greater than -6.2832");
   if (value >= 6.2832f)
-    throw std::out_of_range("minAngle not below exclusive maximum of 6.2832");
+    throw std::out_of_range("minAngle must be less than 6.2832");
 }
 
 void CylinderSensor::setMinAngle(const SFFloat &value) {
@@ -567,11 +567,13 @@ void CylinderSensor::checkRangesDiskAngle(const SFFloat &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diskAngle",
-                                  "diskAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "diskAngle",
+        x3d::core::rangeDetail("diskAngle", value, "must be at least 0")});
   if (value > 1.5708f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diskAngle",
-                                  "diskAngle above maximum of 1.5708"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "diskAngle",
+        x3d::core::rangeDetail("diskAngle", value, "must be at most 1.5708")});
 }
 
 void CylinderSensor::checkRangesMaxAngle(const SFFloat &value,
@@ -579,13 +581,14 @@ void CylinderSensor::checkRangesMaxAngle(const SFFloat &value,
                                          const std::string &defName,
                                          std::vector<RangeDiagnostic> &out) {
   if (value <= -6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "maxAngle",
-                        "maxAngle not above exclusive minimum of -6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxAngle",
+        x3d::core::rangeDetail("maxAngle", value,
+                               "must be greater than -6.2832")});
   if (value >= 6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "maxAngle",
-                        "maxAngle not below exclusive maximum of 6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxAngle",
+        x3d::core::rangeDetail("maxAngle", value, "must be less than 6.2832")});
 }
 
 void CylinderSensor::checkRangesMinAngle(const SFFloat &value,
@@ -593,13 +596,14 @@ void CylinderSensor::checkRangesMinAngle(const SFFloat &value,
                                          const std::string &defName,
                                          std::vector<RangeDiagnostic> &out) {
   if (value <= -6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "minAngle",
-                        "minAngle not above exclusive minimum of -6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "minAngle",
+        x3d::core::rangeDetail("minAngle", value,
+                               "must be greater than -6.2832")});
   if (value >= 6.2832f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "minAngle",
-                        "minAngle not below exclusive maximum of 6.2832"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "minAngle",
+        x3d::core::rangeDetail("minAngle", value, "must be less than 6.2832")});
 }
 
 namespace factory_detail {

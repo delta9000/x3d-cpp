@@ -20,9 +20,9 @@ SFFloat ProjectionVolumeStyle::getDefaultIntensityThreshold() { return 0; }
 
 void ProjectionVolumeStyle::validateIntensityThreshold(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("intensityThreshold below minimum of 0");
+    throw std::out_of_range("intensityThreshold must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("intensityThreshold above maximum of 1");
+    throw std::out_of_range("intensityThreshold must be at most 1");
 }
 
 void ProjectionVolumeStyle::setIntensityThreshold(const SFFloat &value) {
@@ -332,11 +332,15 @@ void ProjectionVolumeStyle::checkRangesIntensityThreshold(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensityThreshold",
-                                  "intensityThreshold below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "intensityThreshold",
+                        x3d::core::rangeDetail("intensityThreshold", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensityThreshold",
-                                  "intensityThreshold above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "intensityThreshold",
+                        x3d::core::rangeDetail("intensityThreshold", value,
+                                               "must be at most 1")});
 }
 
 namespace factory_detail {

@@ -9,6 +9,7 @@
 #include "JsonReader.hpp"
 #include "PathConfine.hpp"
 #include "ResourceBudget.hpp"
+#include "SourceLines.hpp"
 #include "Vrml97Reader.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DRangeValidate.hpp"
@@ -106,13 +107,22 @@ namespace {
 // path and on std::exception-derived throws: anything else unwinding past the
 // pop_back leaves a stale entry, which silently refuses that path for the rest
 // of the thread's life. The destructor always runs.
+// Files the default resolvers and documents parseDocumentImpl has open on this
+// thread. Either means that the next document is included by another one.
+thread_local std::size_t includedFiles = 0;
+thread_local std::size_t openDocuments = 0;
+
 struct ActiveFileGuard {
   std::vector<std::string> &files;
   ActiveFileGuard(std::vector<std::string> &f, const std::string &path)
       : files(f) {
     files.push_back(path);
+    ++includedFiles;
   }
-  ~ActiveFileGuard() { files.pop_back(); }
+  ~ActiveFileGuard() {
+    files.pop_back();
+    --includedFiles;
+  }
   ActiveFileGuard(const ActiveFileGuard &) = delete;
   ActiveFileGuard &operator=(const ActiveFileGuard &) = delete;
 };
@@ -133,22 +143,26 @@ void validateUnits(const runtime::X3DDocument &doc) {
       majorResult.ptr != dot || minorResult.ec != std::errc{} ||
       minorResult.ptr != end ||
       major < 3 || (major == 3 && minor < 3))
-    throw std::runtime_error("UNIT requires X3D version 3.3 or later");
+    throw std::runtime_error("UNIT requires X3D version 3.3 or later, but the document declares " +
+                             doc.version);
 
   std::unordered_set<std::string> categories;
   for (const auto &unit : doc.head.units) {
     if (unit.category != "angle" && unit.category != "force" &&
         unit.category != "length" && unit.category != "mass")
-      throw std::runtime_error("UNIT has unknown category '" + unit.category + "'");
+      throw std::runtime_error("UNIT has unknown category '" + unit.category +
+                               "' (use angle, force, length or mass)");
     if (!categories.insert(unit.category).second)
       throw std::runtime_error("duplicate UNIT category '" + unit.category + "'");
     if (unit.name.empty() ||
         std::any_of(unit.name.begin(), unit.name.end(), [](unsigned char c) {
           return std::isspace(c) != 0;
         }))
-      throw std::runtime_error("UNIT name must be nonempty and contain no whitespace");
+      throw std::runtime_error("UNIT " + unit.category +
+                               " needs a name without whitespace, not '" + unit.name + "'");
     if (!std::isfinite(unit.conversionFactor) || unit.conversionFactor <= 0.0)
-      throw std::runtime_error("UNIT conversionFactor must be finite and positive");
+      throw std::runtime_error("UNIT " + unit.category +
+                               " conversionFactor must be finite and positive");
   }
 }
 
@@ -164,8 +178,10 @@ struct SourceFeatures {
 // declaration still belongs to this parsed document. External declarations
 // are resolved later and retain source units and URL provenance from their
 // own parseDocument call.
+// An `included` document's nodes and statements forget their lines: they join
+// another document, where a bare line number would name the wrong file.
 SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
-                                        const std::string &baseUrl) {
+                                        const std::string &baseUrl, bool included) {
   const runtime::SharedUrl origin(baseUrl); // one string for the whole document
   SourceFeatures features{!doc.scene.protoDeclarations.empty() ||
                           !doc.scene.externProtoDeclarations.empty() ||
@@ -179,6 +195,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
   const auto visitExtern = [&](const std::shared_ptr<runtime::ExternProtoDeclaration> &decl) {
     if (!decl || !visitedExterns.insert(decl.get()).second) return;
     decl->sourceBaseUrl = baseUrl;
+    if (included) decl->sourceLine = 0;
     decl->sourceProfile = doc.scene.sourceProfile;
     decl->sourceVersion = doc.scene.sourceVersion;
     decl->sourceComponents = doc.scene.sourceComponents;
@@ -192,8 +209,10 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     // Reader-created nodes have one owner identity, shared by every USE.
     // The provenance map starts empty and doubles as the visitation guard.
     if (!node || !doc.scene.nodeBaseUrls.try_emplace(node, origin).second) return;
+    if (included) node->setSourceLine(0);
     if (auto *wrapper = dynamic_cast<runtime::ProtoInstanceTemplate *>(node.get())) {
       features.hasProtos = true;
+      if (included) wrapper->instance.sourceLine = 0;
       visitDecl(wrapper->instance.declaration);
       visitExtern(wrapper->instance.externDeclaration);
       for (auto &value : wrapper->instance.fieldValues) {
@@ -221,6 +240,10 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     decl->sourceVersion = doc.scene.sourceVersion;
     decl->sourceComponents = doc.scene.sourceComponents;
     decl->sourceBaseUrl = baseUrl;
+    if (included) {
+      decl->sourceLine = 0;
+      for (auto &route : decl->body.routes) route.sourceLine = 0;
+    }
     auto visitDecl = [&](const auto &nested) { self(self, nested); };
     for (const auto &field : decl->interface)
       for (const auto &node : field.nodeDefault)
@@ -242,6 +265,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
       }
     }
     for (auto &nested : decl->body.nestedInstances) {
+      if (included) nested.sourceLine = 0;
       self(self, nested.declaration);
       visitExtern(nested.externDeclaration);
       for (auto &value : nested.fieldValues) {
@@ -256,7 +280,10 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     visit(visit, decl);
   for (const auto &decl : doc.scene.externProtoDeclarations)
     visitExtern(decl);
+  if (included)
+    for (auto &route : doc.scene.routes) route.sourceLine = 0;
   for (auto &inst : doc.scene.protoInstances) {
+    if (included) inst.sourceLine = 0;
     visit(visit, inst.declaration);
     visitExtern(inst.externDeclaration);
     auto visitDecl = [&](const auto &nested) { visit(visit, nested); };
@@ -294,6 +321,7 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
                                       "PROTO '" + p->name +
                                           "' shadows a built-in node type; "
                                           "declaration ignored"});
+                                 runtime::setWarningLine(doc.protoWarnings.back(), p->sourceLine);
                                  return true;
                                }
                                return false;
@@ -309,6 +337,7 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
                   {runtime::ProtoWarning::Kind::BuiltinShadow, p->name,
                    "EXTERNPROTO '" + p->name +
                        "' shadows a built-in node type; declaration ignored"});
+              runtime::setWarningLine(doc.protoWarnings.back(), p->sourceLine);
               return true;
             }
             return false;
@@ -357,6 +386,7 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
           {runtime::ProtoWarning::Kind::BuiltinShadow, name,
            std::string(proto ? "PROTO '" : "EXTERNPROTO '") + name +
                "' shadows a built-in node type; declaration ignored"});
+      runtime::setWarningLine(doc.protoWarnings.back(), proto ? st.proto->sourceLine : st.externProto->sourceLine);
     }
     return proto || ext;
   };
@@ -444,7 +474,8 @@ parseDocumentImpl(const std::string &text, Encoding hint,
               const std::string &baseUrl,
               const ProtoDeclarationResolver &resolver,
               const runtime::InlineResolver &inlineResolver,
-              const std::string &confineRoot, const std::string &documentUrl = {}) {
+              const std::string &confineRoot, const std::string &documentUrl = {},
+              bool fetched = false) {
   // Establish the  confinement root (ADR-0038) for the default resolvers
   // on the outermost entry; nested re-parses inherit it. When reached via
   // parseFile the root is already set (so this is a no-op); a direct
@@ -458,6 +489,10 @@ parseDocumentImpl(const std::string &text, Encoding hint,
         detail::activeConfineRoot().clear();
     }
   } confineScope{outermostConfine};
+  struct OpenDocument {
+    OpenDocument() { ++openDocuments; }
+    ~OpenDocument() { --openDocuments; }
+  } openDocument;
   if (outermostConfine && !(confineRoot.empty() && baseUrl.empty()))
     detail::activeConfineRoot() = !confineRoot.empty() ? confineRoot : baseUrl;
   // Strip a leading UTF-8 BOM up front so every reader sees BOM-free bytes. The
@@ -489,15 +524,19 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   }();
   for (const auto &d : valueDiagnostics)
     doc.readerWarnings.push_back(
-        {runtime::ReaderWarning::Kind::Value, d.message()});
+        {runtime::ReaderWarning::Kind::Value, d.message(), false, {}, d.line});
   // Strings keep malformed bytes as read; the writers replace each with U+FFFD.
-  if (const auto bad = utf8::firstInvalid(body); bad != std::string_view::npos)
-    doc.readerWarnings.push_back(
-        {runtime::ReaderWarning::Kind::Value,
-         "input is not valid UTF-8 (first malformed byte at offset " + std::to_string(bad) +
-             "); writers replace each malformed byte with U+FFFD"});
+  if (const auto bad = utf8::firstInvalid(body); bad != std::string_view::npos) {
+    runtime::ReaderWarning warning{
+        runtime::ReaderWarning::Kind::Value,
+        "input is not valid UTF-8 from byte offset " + std::to_string(bad) +
+            "; writers replace each malformed byte with U+FFFD"};
+    runtime::setWarningLine(warning, SourceLines(body).lineAt(bad));
+    doc.readerWarnings.push_back(std::move(warning));
+  }
   validateUnits(doc);
-  const auto sourceFeatures = snapshotSourceProvenance(doc, baseUrl);
+  const auto sourceFeatures = snapshotSourceProvenance(
+      doc, baseUrl, includedFiles > 0 || openDocuments > 1 || fetched);
   for (auto &warning : doc.readerWarnings) {
     if (!warning.resource.present()) continue;
     warning.resource.sourceUrl = baseUrl;
@@ -554,7 +593,8 @@ runtime::X3DDocument detail::parseFetchedDocument(
     const runtime::InlineResolver &inlineResolver) {
   ParseScope scope(LoadLimitsScope::current());
   activeSession->spend(text.size());
-  return scope.finish(parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, {}, documentUrl));
+  return scope.finish(parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, {}, documentUrl,
+                                        /*fetched=*/true));
 }
 
 std::shared_ptr<runtime::ProtoDeclaration>

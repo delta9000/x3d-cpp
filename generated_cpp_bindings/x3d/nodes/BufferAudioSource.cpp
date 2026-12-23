@@ -27,9 +27,9 @@ void BufferAudioSource::validateBuffer(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < -1.0f)
-      throw std::out_of_range("buffer below minimum of -1");
+      throw std::out_of_range("buffer must be at least -1");
     if (v > 1.0f)
-      throw std::out_of_range("buffer above maximum of 1");
+      throw std::out_of_range("buffer must be at most 1");
   }
 }
 
@@ -51,7 +51,7 @@ SFTime BufferAudioSource::getDefaultBufferDuration() { return 0; }
 
 void BufferAudioSource::validateBufferDuration(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("bufferDuration below minimum of 0");
+    throw std::out_of_range("bufferDuration must be at least 0");
 }
 
 void BufferAudioSource::setBufferDuration(const SFTime &value) {
@@ -85,7 +85,7 @@ SFFloat BufferAudioSource::getDefaultLoopEnd() { return 0; }
 
 void BufferAudioSource::validateLoopEnd(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("loopEnd below minimum of 0");
+    throw std::out_of_range("loopEnd must be at least 0");
 }
 
 void BufferAudioSource::setLoopEnd(const SFFloat &value) {
@@ -101,7 +101,7 @@ SFFloat BufferAudioSource::getDefaultLoopStart() { return 0; }
 
 void BufferAudioSource::validateLoopStart(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("loopStart below minimum of 0");
+    throw std::out_of_range("loopStart must be at least 0");
 }
 
 void BufferAudioSource::setLoopStart(const SFFloat &value) {
@@ -117,7 +117,7 @@ SFInt32 BufferAudioSource::getDefaultNumberOfChannels() { return 0; }
 
 void BufferAudioSource::validateNumberOfChannels(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("numberOfChannels below minimum of 0");
+    throw std::out_of_range("numberOfChannels must be at least 0");
 }
 
 void BufferAudioSource::setNumberOfChannels(const SFInt32 &value) {
@@ -135,7 +135,7 @@ SFFloat BufferAudioSource::getDefaultSampleRate() { return 0; }
 
 void BufferAudioSource::validateSampleRate(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("sampleRate below minimum of 0");
+    throw std::out_of_range("sampleRate must be at least 0");
 }
 
 void BufferAudioSource::setSampleRate(const SFFloat &value) {
@@ -1095,11 +1095,13 @@ void BufferAudioSource::checkRangesBuffer(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < -1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "buffer",
-                                    "buffer below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "buffer",
+          x3d::core::rangeDetail("buffer", v, "must be at least -1")});
     if (v > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "buffer",
-                                    "buffer above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "buffer",
+          x3d::core::rangeDetail("buffer", v, "must be at most 1")});
   }
 }
 
@@ -1107,8 +1109,9 @@ void BufferAudioSource::checkRangesBufferDuration(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "bufferDuration",
-                                  "bufferDuration below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "bufferDuration",
+        x3d::core::rangeDetail("bufferDuration", value, "must be at least 0")});
 }
 
 void BufferAudioSource::checkRangesLoopEnd(const SFFloat &value,
@@ -1116,32 +1119,37 @@ void BufferAudioSource::checkRangesLoopEnd(const SFFloat &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "loopEnd",
-                                  "loopEnd below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "loopEnd",
+        x3d::core::rangeDetail("loopEnd", value, "must be at least 0")});
 }
 
 void BufferAudioSource::checkRangesLoopStart(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "loopStart",
-                                  "loopStart below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "loopStart",
+        x3d::core::rangeDetail("loopStart", value, "must be at least 0")});
 }
 
 void BufferAudioSource::checkRangesNumberOfChannels(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "numberOfChannels",
-                                  "numberOfChannels below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "numberOfChannels",
+                        x3d::core::rangeDetail("numberOfChannels", value,
+                                               "must be at least 0")});
 }
 
 void BufferAudioSource::checkRangesSampleRate(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "sampleRate",
-                                  "sampleRate below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "sampleRate",
+        x3d::core::rangeDetail("sampleRate", value, "must be at least 0")});
 }
 
 namespace factory_detail {

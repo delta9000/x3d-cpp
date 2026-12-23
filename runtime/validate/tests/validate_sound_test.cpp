@@ -24,7 +24,7 @@ TEST_CASE("validate diagnoses invalid custom PeriodicWave coefficient lengths") 
   const auto ranges = only(scene, Category::Range);
   REQUIRE(ranges.size() == 2);
   for (const auto &issue : ranges)
-    CHECK(issue.message == "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
+    CHECK(bare(issue.message) == "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
 }
 
 TEST_CASE("validate requires a zero tail on X3D 4.0 Gain and Analyser") {
@@ -35,7 +35,7 @@ TEST_CASE("validate requires a zero tail on X3D 4.0 Gain and Analyser") {
   const auto ranges = only(scene, Category::Range);
   REQUIRE(ranges.size() == 2);
   for (const std::string_view message : {"Gain.tailTime must be zero", "Analyser.tailTime must be zero"})
-    CHECK(std::ranges::any_of(ranges, [message](const auto &issue) { return issue.message == message; }));
+    CHECK(std::ranges::any_of(ranges, [message](const auto &issue) { return bare(issue.message) == message; }));
 }
 
 TEST_CASE("validate diagnoses out-of-range acoustic coefficients") {
@@ -80,7 +80,7 @@ TEST_CASE("validate enforces the concrete media types of Sound.source") {
   const auto values = only(doc, Category::Value);
   REQUIRE(values.size() == 1);
   CHECK(values.front().severity == Severity::Error);
-  CHECK(values.front().message == "Sound.source must be an AudioClip or MovieTexture");
+  CHECK(bare(values.front().message) == "Sound.source must be an AudioClip or MovieTexture");
 }
 
 TEST_CASE("validate checks nested sound attenuation regions") {
@@ -96,7 +96,7 @@ TEST_CASE("validate checks nested sound attenuation regions") {
   for (const std::string_view expected : {"Sound.minFront must not exceed maxFront",
                                          "Sound.minBack must not exceed maxBack",
                                          "SpatialSound.coneInnerAngle must not exceed coneOuterAngle"})
-    CHECK(std::ranges::any_of(ranges, [&](const auto &issue) { return issue.message == expected; }));
+    CHECK(std::ranges::any_of(ranges, [&](const auto &issue) { return bare(issue.message) == expected; }));
 }
 
 namespace {
@@ -180,7 +180,7 @@ TEST_CASE("Profile validation checks resolved AudioClip WAV duration in every en
       CHECK(rejected.front().category == Category::ProfileExceeded);
       CHECK(rejected.front().severity == Severity::Error);
       CHECK(rejected.front().resource->url == "sound.asset");
-      CHECK(rejected.front().message.ends_with("exceeds the 30-second PCM WAV file limit"));
+      CHECK(bare(rejected.front().message).ends_with("exceeds the 30-second PCM WAV file limit"));
       CHECK(audioAssetIssues(doc, {}).empty());
     }
   }
@@ -298,6 +298,6 @@ TEST_CASE("assetFiles reports local url lists that resolve nothing") {
   CHECK(assets().empty()); // off unless asked for
   options.assetFiles = true;
   CHECK(assets() == std::vector<std::string>{
-                        "ImageTexture.url (DEF 'Skin') could not be resolved: a.png (or 1 more)",
-                        "Script.url could not be resolved: file:gone.js"});
+                        "ImageTexture.url could not be resolved: a.png (or 1 more) (DEF 'Skin', line 1)",
+                        "Script.url could not be resolved: file:gone.js (line 1)"});
 }

@@ -14,7 +14,7 @@ std::optional<x3d::core::SFVec4f> orthoFieldOfView4(
 void add(const x3d::nodes::X3DNode &node, const std::string &field,
          const std::string &code, const std::string &detail,
          std::vector<x3d::core::RangeDiagnostic> &out) {
-  out.push_back({node.nodeTypeName(), {}, field, code + ": " + detail});
+  out.push_back({node.nodeTypeName(), node.getDEF(), field, code + ": " + detail});
 }
 
 std::optional<x3d::core::RangeDiagnostic> spotAngleIssue(
@@ -37,6 +37,7 @@ void collect(Walk &walk, const nodes::X3DNode &root, std::vector<core::RangeDiag
       return angleScale != 1.0 && authored && authored->contains(owner, field) ? angleScale : 1.0;
     };
     validateSpecial(walk.checks(node), out, firstWarning, angleScaleOf);
+    for (auto i = firstWarning; i < out.size(); ++i) out[i].line = node.sourceLine();
     walk.children.clear();
     forEachChildNode(node, [&](const auto &, const core::SFNode &child) {
       walk.children.push_back(child);

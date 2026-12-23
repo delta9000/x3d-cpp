@@ -7,12 +7,16 @@
 
 #include "AuthoredNames.hpp"
 #include "Encoding.hpp"
+#include "SourceLines.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DReader.hpp"
 #include "X3DDocument.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -80,11 +84,12 @@ private:
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
   build::AuthoredNames authoredNames_;
+  StatementLines statement_{readerWarnings_, protoWarnings_};
   std::string documentVersion_;
   static std::vector<std::string> splitOnSpace(std::string_view line);
   static void parseHeaderLine(const std::vector<std::string> &parts,
                                runtime::X3DDocument &doc);
-  static void parseHeaderStatements(VrmlTokenizer &tok,
+  void parseHeaderStatements(VrmlTokenizer &tok,
                                     runtime::X3DDocument &doc);
   // Scene body: a sequence of top-level statements until EOF (or, inside a
   // proto body, until the closing '}').
@@ -113,7 +118,6 @@ private:
   std::shared_ptr<X3DNode> parseUnknownNode(VrmlTokenizer &tok, runtime::Scene &scene,
                                             const std::string &def,
                                             const std::string &typeName,
-                                            std::size_t typeLine,
                                             runtime::ProtoBody *currentProtoBody);
 
   // The value of field `field` on `parent` that has no reflected field: on an
@@ -165,6 +169,11 @@ private:
   // The block reader is deliberately tolerant: it populates whatever recognized
   // keys appear and never throws over an unexpected one. Both shapes record one
   // structural runtime::Import / runtime::Export so the document round-trips.
+  static std::uint32_t lineOf(const VrmlToken &token) {
+    return static_cast<std::uint32_t>(
+        std::min<std::size_t>(token.line, std::numeric_limits<std::uint32_t>::max()));
+  }
+
   void parseImport(VrmlTokenizer &tok, runtime::Scene &scene);
 
   void parseExport(VrmlTokenizer &tok, runtime::Scene &scene);
@@ -180,9 +189,9 @@ private:
       // A key must be a bare word; a stray `{`/`[`/value is skipped
       // defensively.
       if (tok.peek().kind != VrmlToken::Kind::Identifier) {
-        note(runtime::ReaderWarning::Kind::Syntax, "unexpected '" + tok.peek().text +
-             "' in IMPORT/EXPORT block at line " +
-             std::to_string(tok.peek().line) + " (skipped)");
+        const StatementLines::Scope scope(statement_, lineOf(tok.peek()));
+        note(runtime::ReaderWarning::Kind::Syntax,
+             "unexpected '" + tok.peek().text + "' in IMPORT/EXPORT block skipped");
         tok.next();
         continue;
       }

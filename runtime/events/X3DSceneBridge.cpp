@@ -4,6 +4,7 @@
 #include "X3DSceneBridge.hpp"
 #include "execution_context/X3DExecutionContextDetail.hpp"
 #include "NodeKind.hpp"
+#include "ProtoNameMaps.hpp"
 
 #include "AnchorSystem.hpp"
 #include "DynamicField.hpp"
@@ -133,8 +134,9 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
                (nominalSink && !sameWireType(sink->type, *nominalSink))) {
       reject(index, scope, "interface type mismatch with physical ROUTE target");
     } else if (!sameWireType(source->type, sink->type)) {
-      reject(index, scope, "type mismatch routing '" + fromName +
-                               "' to '" + toName + "'");
+      reject(index, scope, "type mismatch routing '" + fromName + "' (" +
+                               codec::fieldTypeName(source->type) + ") to '" + toName + "' (" +
+                               codec::fieldTypeName(sink->type) + ")");
     } else {
       ctx.addRoute({from.get(), source->x3dName},
                    {to.get(), sink->x3dName});
@@ -252,8 +254,10 @@ void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
     }
     if (!sameWireType(source->type, sink->type)) {
       reject(i, Scope::Scene, "type mismatch routing '" + route.fromNode +
-                                  "." + route.fromField + "' to '" +
-                                  route.toNode + "." + route.toField + "'");
+                                  "." + route.fromField + "' (" +
+                                  codec::fieldTypeName(source->type) + ") to '" +
+                                  route.toNode + "." + route.toField + "' (" +
+                                  codec::fieldTypeName(sink->type) + ")");
       continue;
     }
     // Ordinary DEF endpoints already passed the physical field checks above.

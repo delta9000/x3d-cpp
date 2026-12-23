@@ -22,9 +22,9 @@ SFInt32 CartoonVolumeStyle::getDefaultColorSteps() { return 4; }
 
 void CartoonVolumeStyle::validateColorSteps(const SFInt32 &value) {
   if (value < 1)
-    throw std::out_of_range("colorSteps below minimum of 1");
+    throw std::out_of_range("colorSteps must be at least 1");
   if (value > 64)
-    throw std::out_of_range("colorSteps above maximum of 64");
+    throw std::out_of_range("colorSteps must be at most 64");
 }
 
 void CartoonVolumeStyle::setColorSteps(const SFInt32 &value) {
@@ -42,24 +42,24 @@ SFColorRGBA CartoonVolumeStyle::getDefaultOrthogonalColor() {
 
 void CartoonVolumeStyle::validateOrthogonalColor(const SFColorRGBA &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("orthogonalColor.r below minimum of 0");
+    throw std::out_of_range("orthogonalColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("orthogonalColor.r above maximum of 1");
+    throw std::out_of_range("orthogonalColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("orthogonalColor.g below minimum of 0");
+    throw std::out_of_range("orthogonalColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("orthogonalColor.g above maximum of 1");
+    throw std::out_of_range("orthogonalColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("orthogonalColor.b below minimum of 0");
+    throw std::out_of_range("orthogonalColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("orthogonalColor.b above maximum of 1");
+    throw std::out_of_range("orthogonalColor.b must be at most 1");
 
   if (value.a < 0.0f)
-    throw std::out_of_range("orthogonalColor.a below minimum of 0");
+    throw std::out_of_range("orthogonalColor.a must be at least 0");
   if (value.a > 1.0f)
-    throw std::out_of_range("orthogonalColor.a above maximum of 1");
+    throw std::out_of_range("orthogonalColor.a must be at most 1");
 }
 
 void CartoonVolumeStyle::setOrthogonalColor(const SFColorRGBA &value) {
@@ -82,24 +82,24 @@ SFColorRGBA CartoonVolumeStyle::getDefaultParallelColor() {
 
 void CartoonVolumeStyle::validateParallelColor(const SFColorRGBA &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("parallelColor.r below minimum of 0");
+    throw std::out_of_range("parallelColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("parallelColor.r above maximum of 1");
+    throw std::out_of_range("parallelColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("parallelColor.g below minimum of 0");
+    throw std::out_of_range("parallelColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("parallelColor.g above maximum of 1");
+    throw std::out_of_range("parallelColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("parallelColor.b below minimum of 0");
+    throw std::out_of_range("parallelColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("parallelColor.b above maximum of 1");
+    throw std::out_of_range("parallelColor.b must be at most 1");
 
   if (value.a < 0.0f)
-    throw std::out_of_range("parallelColor.a below minimum of 0");
+    throw std::out_of_range("parallelColor.a must be at least 0");
   if (value.a > 1.0f)
-    throw std::out_of_range("parallelColor.a above maximum of 1");
+    throw std::out_of_range("parallelColor.a must be at most 1");
 }
 
 void CartoonVolumeStyle::setParallelColor(const SFColorRGBA &value) {
@@ -464,75 +464,109 @@ void CartoonVolumeStyle::checkRangesColorSteps(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 1)
-    out.push_back(RangeDiagnostic{nodeType, defName, "colorSteps",
-                                  "colorSteps below minimum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "colorSteps",
+        x3d::core::rangeDetail("colorSteps", value, "must be at least 1")});
   if (value > 64)
-    out.push_back(RangeDiagnostic{nodeType, defName, "colorSteps",
-                                  "colorSteps above maximum of 64"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "colorSteps",
+        x3d::core::rangeDetail("colorSteps", value, "must be at most 64")});
 }
 
 void CartoonVolumeStyle::checkRangesOrthogonalColor(
     const SFColorRGBA &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.b", value.b,
+                                               "must be at most 1")});
 
   if (value.a < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.a below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.a", value.a,
+                                               "must be at least 0")});
   if (value.a > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "orthogonalColor",
-                                  "orthogonalColor.a above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "orthogonalColor",
+                        x3d::core::rangeDetail("orthogonalColor.a", value.a,
+                                               "must be at most 1")});
 }
 
 void CartoonVolumeStyle::checkRangesParallelColor(
     const SFColorRGBA &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.b", value.b,
+                                               "must be at most 1")});
 
   if (value.a < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.a below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.a", value.a,
+                                               "must be at least 0")});
   if (value.a > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "parallelColor",
-                                  "parallelColor.a above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "parallelColor",
+                        x3d::core::rangeDetail("parallelColor.a", value.a,
+                                               "must be at most 1")});
 }
 
 namespace factory_detail {

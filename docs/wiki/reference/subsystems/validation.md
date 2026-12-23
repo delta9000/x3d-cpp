@@ -60,14 +60,38 @@ Each `Diagnostic` has a category, a severity, a message and, for `proto` and
 is stable: reader diagnostics, then the document checks, routes, HAnim, profile
 and DEF names.
 
+### Message format
+
+A message names the node type and the field or name at fault, says what is wrong
+with the value that was read, and ends with where it is:
+
+```text
+Sphere.radius: radius is 0, must be greater than 0 (DEF 'Ball', line 8)
+PositionInterpolator.keyValue requires exactly one value per key, got 2 keys and 1 value (DEF 'Move', line 12)
+```
+
+| Part | Rule |
+|---|---|
+| `DEF 'Ball'` | Present when the node has a DEF name the message does not already give |
+| `line 8` | The 1-based line of the element (XML), of the node type or field name (ClassicVRML, VRML97) or of the opening brace of the node or statement object (JSON), counted in the decompressed file. A ROUTE, IMPORT, EXPORT or PROTO message gives the line of that statement |
+| No line | The item has no place in this file: a node made by host code or a Script, or content of an Inline or EXTERNPROTO document, whose warnings name their own source |
+| Counts and indices | Counted values are given as authored. An index is given as it stands in the field; `face N of coordIndex` counts faces from 0 |
+
+`ReaderWarning`, `ProtoWarning`, `InlineWarning` and `RangeDiagnostic` also hold
+the line as a number in `line`, and a node returns it from `sourceLine()`; 0 means
+unknown. A copy made by PROTO expansion keeps the line of the node in the
+declaration.
+
+### Categories
+
 | Category (token) | Severity | Option | Source |
 |---|---|---|---|
 | `Range` (`range`) | warning or error | always | A warning for an out-of-range value (`collectRangeWarnings`); an error for a value a node's rules or a profile's file limits exclude |
-| `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch, a cyclic or malformed declaration, a repeated field name and, in X3D 4.0, an instance without a declaration |
+| `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch (a field the interface does not declare, a type or access type that differs, an IS or ROUTE in a PROTO body that names something missing), a cyclic or malformed declaration, a repeated field name and, in X3D 4.0, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
 | `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
-| `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size); an error for field values that contradict each other, such as an index past the coordinates |
-| `Syntax` (`syntax`) | warning or error | always | A warning for ClassicVRML and VRML97 recovery (a stray token, a missing `}`, a skipped value); an error for a malformed statement |
+| `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size, a token an enumerated field does not allow), PROTO and Script default values included; an error for field values that contradict each other, such as an index past the coordinates |
+| `Syntax` (`syntax`) | warning or error | always | A warning for ClassicVRML and VRML97 recovery (a stray token, a missing `}`, a skipped value), a USE of a name no earlier node has, a field declaration with an unknown type or access type, and a recovered XML quote; an error for a malformed statement |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
 | `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
 | `Syntax`, `Version`, `ProfileToken` | error | `fileHeader` | A missing or malformed file header, unsupported version, or missing profile in an X3D file |

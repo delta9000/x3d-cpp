@@ -559,8 +559,9 @@ void IndexedTriangleFanSet::checkRangesIndex(
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "index",
-                                    "index below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "index",
+          x3d::core::rangeDetail("index", v, "must be at least -1")});
   }
 }
 

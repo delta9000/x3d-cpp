@@ -39,9 +39,9 @@ SFFloat Sound::getDefaultIntensity() { return 1; }
 
 void Sound::validateIntensity(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("intensity below minimum of 0");
+    throw std::out_of_range("intensity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("intensity above maximum of 1");
+    throw std::out_of_range("intensity must be at most 1");
 }
 
 void Sound::setIntensity(const SFFloat &value) {
@@ -57,7 +57,7 @@ SFFloat Sound::getDefaultMaxBack() { return 10; }
 
 void Sound::validateMaxBack(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("maxBack below minimum of 0");
+    throw std::out_of_range("maxBack must be at least 0");
 }
 
 void Sound::setMaxBack(const SFFloat &value) {
@@ -71,7 +71,7 @@ SFFloat Sound::getDefaultMaxFront() { return 10; }
 
 void Sound::validateMaxFront(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("maxFront below minimum of 0");
+    throw std::out_of_range("maxFront must be at least 0");
 }
 
 void Sound::setMaxFront(const SFFloat &value) {
@@ -85,7 +85,7 @@ SFFloat Sound::getDefaultMinBack() { return 1; }
 
 void Sound::validateMinBack(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("minBack below minimum of 0");
+    throw std::out_of_range("minBack must be at least 0");
 }
 
 void Sound::setMinBack(const SFFloat &value) {
@@ -99,7 +99,7 @@ SFFloat Sound::getDefaultMinFront() { return 1; }
 
 void Sound::validateMinFront(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("minFront below minimum of 0");
+    throw std::out_of_range("minFront must be at least 0");
 }
 
 void Sound::setMinFront(const SFFloat &value) {
@@ -113,9 +113,9 @@ SFFloat Sound::getDefaultPriority() { return 0; }
 
 void Sound::validatePriority(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("priority below minimum of 0");
+    throw std::out_of_range("priority must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("priority above maximum of 1");
+    throw std::out_of_range("priority must be at most 1");
 }
 
 void Sound::setPriority(const SFFloat &value) {
@@ -612,11 +612,13 @@ void Sound::checkRangesIntensity(const SFFloat &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensity",
-                                  "intensity below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "intensity",
+        x3d::core::rangeDetail("intensity", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "intensity",
-                                  "intensity above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "intensity",
+        x3d::core::rangeDetail("intensity", value, "must be at most 1")});
 }
 
 void Sound::checkRangesMaxBack(const SFFloat &value,
@@ -624,8 +626,9 @@ void Sound::checkRangesMaxBack(const SFFloat &value,
                                const std::string &defName,
                                std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxBack",
-                                  "maxBack below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxBack",
+        x3d::core::rangeDetail("maxBack", value, "must be at least 0")});
 }
 
 void Sound::checkRangesMaxFront(const SFFloat &value,
@@ -633,8 +636,9 @@ void Sound::checkRangesMaxFront(const SFFloat &value,
                                 const std::string &defName,
                                 std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxFront",
-                                  "maxFront below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxFront",
+        x3d::core::rangeDetail("maxFront", value, "must be at least 0")});
 }
 
 void Sound::checkRangesMinBack(const SFFloat &value,
@@ -642,8 +646,9 @@ void Sound::checkRangesMinBack(const SFFloat &value,
                                const std::string &defName,
                                std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "minBack",
-                                  "minBack below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "minBack",
+        x3d::core::rangeDetail("minBack", value, "must be at least 0")});
 }
 
 void Sound::checkRangesMinFront(const SFFloat &value,
@@ -651,8 +656,9 @@ void Sound::checkRangesMinFront(const SFFloat &value,
                                 const std::string &defName,
                                 std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "minFront",
-                                  "minFront below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "minFront",
+        x3d::core::rangeDetail("minFront", value, "must be at least 0")});
 }
 
 void Sound::checkRangesPriority(const SFFloat &value,
@@ -660,11 +666,13 @@ void Sound::checkRangesPriority(const SFFloat &value,
                                 const std::string &defName,
                                 std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "priority",
-                                  "priority below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "priority",
+        x3d::core::rangeDetail("priority", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "priority",
-                                  "priority above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "priority",
+        x3d::core::rangeDetail("priority", value, "must be at most 1")});
 }
 
 namespace factory_detail {

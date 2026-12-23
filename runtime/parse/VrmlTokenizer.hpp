@@ -24,6 +24,7 @@
 
 #include <cctype>
 #include <cstddef>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -172,8 +173,11 @@ private:
           bump();
         }
       }
-      if (pos_ < src_.size())
-        bump(); // closing quote
+      if (pos_ >= src_.size())
+        throw std::runtime_error("ClassicVRML: unterminated string opened at line " +
+                                 std::to_string(startLine) + ", column " +
+                                 std::to_string(startCol));
+      bump(); // closing quote
       out = VrmlToken{VrmlToken::Kind::String, str, true, startLine, startCol, std::move(metadata), startOffset};
       return;
     }

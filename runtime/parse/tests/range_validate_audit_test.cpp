@@ -268,7 +268,7 @@ TEST_CASE("range validate audit: Material transparency above max") {
   m->validateRanges(ds);
   CHECK((countDiagnostic(ds, "Material", "transparency") == 1));
   CHECK((!ds.empty() &&
-        ds[0].detail.find("above maximum of 1") != std::string::npos));
+        ds[0].detail.find("must be at most 1") != std::string::npos));
 }
 
 TEST_CASE("range validate audit: Material transparency below min") {
@@ -279,7 +279,7 @@ TEST_CASE("range validate audit: Material transparency below min") {
   m->validateRanges(ds);
   CHECK((countDiagnostic(ds, "Material", "transparency") == 1));
   CHECK((!ds.empty() &&
-        ds[0].detail.find("below minimum of 0") != std::string::npos));
+        ds[0].detail.find("must be at least 0") != std::string::npos));
 }
 
 // SFRotation has no per-component manifest bounds, so axis values outside

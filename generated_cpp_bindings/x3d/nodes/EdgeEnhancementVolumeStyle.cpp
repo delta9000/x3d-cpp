@@ -27,24 +27,24 @@ SFColorRGBA EdgeEnhancementVolumeStyle::getDefaultEdgeColor() {
 
 void EdgeEnhancementVolumeStyle::validateEdgeColor(const SFColorRGBA &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("edgeColor.r below minimum of 0");
+    throw std::out_of_range("edgeColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("edgeColor.r above maximum of 1");
+    throw std::out_of_range("edgeColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("edgeColor.g below minimum of 0");
+    throw std::out_of_range("edgeColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("edgeColor.g above maximum of 1");
+    throw std::out_of_range("edgeColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("edgeColor.b below minimum of 0");
+    throw std::out_of_range("edgeColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("edgeColor.b above maximum of 1");
+    throw std::out_of_range("edgeColor.b must be at most 1");
 
   if (value.a < 0.0f)
-    throw std::out_of_range("edgeColor.a below minimum of 0");
+    throw std::out_of_range("edgeColor.a must be at least 0");
   if (value.a > 1.0f)
-    throw std::out_of_range("edgeColor.a above maximum of 1");
+    throw std::out_of_range("edgeColor.a must be at most 1");
 }
 
 void EdgeEnhancementVolumeStyle::setEdgeColor(const SFColorRGBA &value) {
@@ -69,9 +69,9 @@ SFFloat EdgeEnhancementVolumeStyle::getDefaultGradientThreshold() {
 void EdgeEnhancementVolumeStyle::validateGradientThreshold(
     const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("gradientThreshold below minimum of 0");
+    throw std::out_of_range("gradientThreshold must be at least 0");
   if (value > 3.1416f)
-    throw std::out_of_range("gradientThreshold above maximum of 3.1416");
+    throw std::out_of_range("gradientThreshold must be at most 3.1416");
 }
 
 void EdgeEnhancementVolumeStyle::setGradientThreshold(const SFFloat &value) {
@@ -418,43 +418,55 @@ void EdgeEnhancementVolumeStyle::checkRangesEdgeColor(
     const SFColorRGBA &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.b", value.b, "must be at most 1")});
 
   if (value.a < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.a below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.a", value.a, "must be at least 0")});
   if (value.a > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "edgeColor",
-                                  "edgeColor.a above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "edgeColor",
+        x3d::core::rangeDetail("edgeColor.a", value.a, "must be at most 1")});
 }
 
 void EdgeEnhancementVolumeStyle::checkRangesGradientThreshold(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "gradientThreshold",
-                                  "gradientThreshold below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "gradientThreshold",
+                        x3d::core::rangeDetail("gradientThreshold", value,
+                                               "must be at least 0")});
   if (value > 3.1416f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "gradientThreshold",
-                                  "gradientThreshold above maximum of 3.1416"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "gradientThreshold",
+                        x3d::core::rangeDetail("gradientThreshold", value,
+                                               "must be at most 3.1416")});
 }
 
 namespace factory_detail {

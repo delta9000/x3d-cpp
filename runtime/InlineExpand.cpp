@@ -38,6 +38,15 @@ bool isInlineLike(const X3DNode *n) {
   return dynamic_cast<const x3d::nodes::Inline *>(n) != nullptr || isInlineGeometry(n);
 }
 
+std::string unresolvedDetail(const std::vector<std::string> &urls) {
+  if (urls.empty()) return "it has no url";
+  std::string detail = "could not load '" + urls.front() + "'";
+  if (urls.size() > 1)
+    detail += " or its " + std::to_string(urls.size() - 1) + " alternate url" +
+              (urls.size() > 2 ? "s" : "");
+  return detail;
+}
+
 // Write `value` into field `name` of `n` when the node has it.
 template <class T> void setIfPresent(X3DNode &n, const char *name, T value) {
   const FieldInfo *f = findField(n, name);
@@ -462,6 +471,10 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       d.field = requestOrigin ? requestOrigin->field : "url";
       return d;
     };
+    const auto report = [&](InlineWarning warning) {
+      setWarningLine(warning, inl->sourceLine());
+      warnings.push_back(std::move(warning));
+    };
     parse_meter::chargeInlineLoad();
     const auto &parent = select ? containingScene(scene, inl) : scene;
     const bool checkCapabilities = parent.sourceVersion && parent.sourceVersion->major >= 4 &&
@@ -496,7 +509,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
             std::string detail = resource.nodeType + " declarations require component " + component + ":" +
                                  std::to_string(level) + " above the containing profile " +
                                  toString(*parent.sourceProfile) + " and its component declarations";
-            warnings.push_back({InlineWarning::Kind::CapabilityMismatch, inl->getDEF(),
+            report({InlineWarning::Kind::CapabilityMismatch, inl->getDEF(),
                                 std::move(detail), resource});
           }
           rejected = true;
@@ -505,7 +518,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       }
     } catch (const InlinePendingError &) {
       // This cursor skips previous entries, including a detected cycle.
-      if (cycle) warnings.push_back(std::move(*cycle));
+      if (cycle) report(std::move(*cycle));
       if (candidate > 0)
         scene.pendingInlineFallbacks.emplace(inl.get(),
             Scene::InlineFallbackCursor{std::move(urls), candidate, rejected});
@@ -513,7 +526,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       return;
     } catch (const InlineCycleError &error) {
       scene.pendingInlines.erase(inl.get());
-      warnings.push_back({InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
+      report({InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
                           typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())});
       return;
     } catch (const ParseResourceLimitError &error) {
@@ -521,16 +534,16 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       // time fails only this Inline.
       if (parse_meter::active()) throw;
       scene.pendingInlines.erase(inl.get());
-      warnings.push_back({InlineWarning::Kind::LoadError, inl->getDEF(), error.what(),
+      report({InlineWarning::Kind::LoadError, inl->getDEF(), error.what(),
                           typed(extract::ResourceDiagnostic::Reason::Malformed, "")});
       return;
     }
     scene.pendingInlines.erase(inl.get());
     if (!child) {
-      if (cycle) warnings.push_back(std::move(*cycle));
+      if (cycle) report(std::move(*cycle));
       if (cycle || rejected) return;
-      warnings.push_back({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
-                          urls.empty() ? "no url" : urls.front(),
+      report({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
+                          unresolvedDetail(urls),
                           typed(extract::ResourceDiagnostic::Reason::Unresolved, "")});
       return; // node stays un-expanded; round-trips normally (no map entry)
     }
@@ -595,7 +608,9 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       d.nodeType = "InlineGeometry";
       d.nodeDEF = ig->getDEF();
       d.field = "url";
-      warnings.push_back({kind, ig->getDEF(), std::move(detail), std::move(d)});
+      InlineWarning warning{kind, ig->getDEF(), std::move(detail), std::move(d)};
+      setWarningLine(warning, ig->sourceLine());
+      warnings.push_back(std::move(warning));
     };
     std::shared_ptr<Scene> child;
     std::shared_ptr<X3DNode> geometry;
@@ -637,7 +652,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     scene.pendingInlines.erase(ig.get());
     if (!child) {
       warn(InlineWarning::Kind::UnresolvedUrl, extract::ResourceDiagnostic::Reason::Unresolved,
-           "", urls.empty() ? "no url" : urls.front());
+           "", unresolvedDetail(urls));
       return;
     }
     warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),

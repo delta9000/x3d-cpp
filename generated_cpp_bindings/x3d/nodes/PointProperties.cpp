@@ -23,7 +23,7 @@ SFFloat PointProperties::getDefaultPointSizeMaxValue() { return 1; }
 
 void PointProperties::validatePointSizeMaxValue(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("pointSizeMaxValue below minimum of 0");
+    throw std::out_of_range("pointSizeMaxValue must be at least 0");
 }
 
 void PointProperties::setPointSizeMaxValue(const SFFloat &value) {
@@ -39,7 +39,7 @@ SFFloat PointProperties::getDefaultPointSizeMinValue() { return 1; }
 
 void PointProperties::validatePointSizeMinValue(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("pointSizeMinValue below minimum of 0");
+    throw std::out_of_range("pointSizeMinValue must be at least 0");
 }
 
 void PointProperties::setPointSizeMinValue(const SFFloat &value) {
@@ -55,7 +55,7 @@ SFFloat PointProperties::getDefaultPointSizeScaleFactor() { return 1; }
 
 void PointProperties::validatePointSizeScaleFactor(const SFFloat &value) {
   if (value < 1.0f)
-    throw std::out_of_range("pointSizeScaleFactor below minimum of 1");
+    throw std::out_of_range("pointSizeScaleFactor must be at least 1");
 }
 
 void PointProperties::setPointSizeScaleFactor(const SFFloat &value) {
@@ -366,24 +366,30 @@ void PointProperties::checkRangesPointSizeMaxValue(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "pointSizeMaxValue",
-                                  "pointSizeMaxValue below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "pointSizeMaxValue",
+                        x3d::core::rangeDetail("pointSizeMaxValue", value,
+                                               "must be at least 0")});
 }
 
 void PointProperties::checkRangesPointSizeMinValue(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "pointSizeMinValue",
-                                  "pointSizeMinValue below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "pointSizeMinValue",
+                        x3d::core::rangeDetail("pointSizeMinValue", value,
+                                               "must be at least 0")});
 }
 
 void PointProperties::checkRangesPointSizeScaleFactor(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "pointSizeScaleFactor",
-                                  "pointSizeScaleFactor below minimum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "pointSizeScaleFactor",
+                        x3d::core::rangeDetail("pointSizeScaleFactor", value,
+                                               "must be at least 1")});
 }
 
 namespace factory_detail {

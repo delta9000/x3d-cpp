@@ -58,7 +58,7 @@ findDef(const std::vector<std::shared_ptr<nodes::X3DNode>> &roots,
 
 void Collector::field(const nodes::X3DNode &node, const core::FieldInfo &f) {
   if (floor < f.since && node.introducedIn() < f.since)
-    uses.insert({node.nodeTypeName(), f.x3dName, f.since});
+    uses.insert({node.nodeTypeName(), f.x3dName, f.since, node.sourceLine()});
 }
 
 void Collector::endpoint(const std::shared_ptr<nodes::X3DNode> &node,
@@ -71,7 +71,7 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
                      const AuthoredScalarFields &authored) {
   if (!n || !seen.insert(n.get()).second) return;
   if (floor < n->introducedIn())
-    uses.insert({n->nodeTypeName(), {}, n->introducedIn()});
+    uses.insert({n->nodeTypeName(), {}, n->introducedIn(), n->sourceLine()});
   for (const auto &f : n->fields())
     if (!f.isNode() && authored.contains(n, f.x3dName)) field(*n, f);
   // Values whose allowed range grew in a later version.
@@ -82,7 +82,7 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
     else if (const auto *m = dynamic_cast<const nodes::HAnimMotion *>(n.get()))
       loa = m->getLoa();
     if (loa > 4) uses.insert({n->nodeTypeName(), "loa " + std::to_string(loa),
-                              X3DVersion{4, 1}});
+                              X3DVersion{4, 1}, n->sourceLine()});
   }
   forEachChildNode(*n, [&](const core::FieldInfo &f,
                            const std::shared_ptr<nodes::X3DNode> &child) {
@@ -157,11 +157,13 @@ void collectVersionWarnings(X3DDocument &doc) {
   if (!doc.versionDeclared) return;
   const auto declared = parseX3DVersion(doc.version);
   if (!declared) return;
-  for (const auto &u : versionUsesAbove(doc.scene, *declared))
-    doc.readerWarnings.push_back(
-        {ReaderWarning::Kind::Version,
-         u.label() + " needs X3D " + u.since.str() +
-             " but the document declares " + doc.version});
+  for (const auto &u : versionUsesAbove(doc.scene, *declared)) {
+    ReaderWarning warning{ReaderWarning::Kind::Version,
+                          u.label() + " needs X3D " + u.since.str() +
+                              " but the document declares " + doc.version};
+    setWarningLine(warning, u.line);
+    doc.readerWarnings.push_back(std::move(warning));
+  }
 }
 
 } // namespace x3d::runtime

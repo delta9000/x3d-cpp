@@ -23,10 +23,9 @@ SFFloat GeoViewpoint::getDefaultFieldOfView() { return 0.7854f; }
 
 void GeoViewpoint::validateFieldOfView(const SFFloat &value) {
   if (value <= 0.0f)
-    throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
+    throw std::out_of_range("fieldOfView must be greater than 0");
   if (value >= 3.1416f)
-    throw std::out_of_range(
-        "fieldOfView not below exclusive maximum of 3.1416");
+    throw std::out_of_range("fieldOfView must be less than 3.1416");
 }
 
 void GeoViewpoint::setFieldOfView(const SFFloat &value) {
@@ -664,11 +663,13 @@ void GeoViewpoint::checkRangesFieldOfView(const SFFloat &value,
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "fieldOfView",
-                        "fieldOfView not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("fieldOfView", value,
+                                               "must be greater than 0")});
   if (value >= 3.1416f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "fieldOfView",
-                        "fieldOfView not below exclusive maximum of 3.1416"});
+                        x3d::core::rangeDetail("fieldOfView", value,
+                                               "must be less than 3.1416")});
 }
 
 void GeoViewpoint::checkRangesSpeedFactor(const SFFloat &value,
@@ -676,8 +677,9 @@ void GeoViewpoint::checkRangesSpeedFactor(const SFFloat &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "speedFactor",
-                                  "speedFactor below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "speedFactor",
+        x3d::core::rangeDetail("speedFactor", value, "must be at least 0")});
 }
 
 namespace factory_detail {

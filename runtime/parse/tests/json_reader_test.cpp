@@ -361,7 +361,7 @@ TEST_CASE("numeric arrays preserve float rounding and fallback diagnostics") {
                     [](const runtime::ReaderWarning &warning) {
     return warning.kind == runtime::ReaderWarning::Kind::Value &&
            warning.detail == "Coordinate.point=\"3.40282366e38 2 3\": "
-                             "'3.40282366e38' is outside float range";
+                             "'3.40282366e38' is outside float range (line 4)";
   }));
 
   codec::ParseLimits limits;

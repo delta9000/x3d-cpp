@@ -233,7 +233,7 @@ inline bool decodeNumber(std::string_view lex, double &value) {
 enum class TextStorage { Owned, BorrowLexemes };
 
 /// Two-pass JSON parser over a string. Throws std::runtime_error on malformed
-/// input, with a byte offset for diagnostics.
+/// input, with a line and column (in bytes) for diagnostics.
 class Parser {
 public:
   explicit Parser(const std::string &text, TextStorage storage = TextStorage::Owned)
@@ -241,7 +241,7 @@ public:
 
   Document parse() {
     if (s_.size() > std::numeric_limits<std::uint32_t>::max())
-      throw std::runtime_error("JsonLite: input larger than 4 GiB");
+      throw std::runtime_error("JSON: input larger than 4 GiB");
     skipBom();
     const std::size_t begin = i_;
     count();
@@ -277,8 +277,12 @@ private:
   char *textEnd_ = nullptr;
 
   [[noreturn]] void fail(const std::string &msg) const {
-    throw std::runtime_error("JsonLite: " + msg + " at offset " +
-                             std::to_string(i_));
+    const auto end = std::min(i_, s_.size());
+    std::size_t line = 1, lineStart = 0;
+    for (std::size_t i = 0; i < end; ++i)
+      if (s_[i] == '\n') { ++line; lineStart = i + 1; }
+    throw std::runtime_error("JSON: " + msg + " at line " + std::to_string(line) +
+                             ", column " + std::to_string(end - lineStart + 1));
   }
 
   void skipBom() {

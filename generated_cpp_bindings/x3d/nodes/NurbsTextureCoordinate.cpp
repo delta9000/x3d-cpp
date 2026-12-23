@@ -47,7 +47,7 @@ void NurbsTextureCoordinate::validateWeight(const MFDouble &value) {
   for (const auto &v : value) {
 
     if (v <= 0)
-      throw std::out_of_range("weight not above exclusive minimum of 0");
+      throw std::out_of_range("weight must be greater than 0");
   }
 }
 
@@ -472,32 +472,36 @@ void NurbsTextureCoordinate::checkRangesUDimension(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "uDimension",
-                                  "uDimension below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "uDimension",
+        x3d::core::rangeDetail("uDimension", value, "must be at least 0")});
 }
 
 void NurbsTextureCoordinate::checkRangesUOrder(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 2)
-    out.push_back(RangeDiagnostic{nodeType, defName, "uOrder",
-                                  "uOrder below minimum of 2"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "uOrder",
+        x3d::core::rangeDetail("uOrder", value, "must be at least 2")});
 }
 
 void NurbsTextureCoordinate::checkRangesVDimension(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "vDimension",
-                                  "vDimension below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "vDimension",
+        x3d::core::rangeDetail("vDimension", value, "must be at least 0")});
 }
 
 void NurbsTextureCoordinate::checkRangesVOrder(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 2)
-    out.push_back(RangeDiagnostic{nodeType, defName, "vOrder",
-                                  "vOrder below minimum of 2"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "vOrder",
+        x3d::core::rangeDetail("vOrder", value, "must be at least 2")});
 }
 
 void NurbsTextureCoordinate::checkRangesWeight(
@@ -506,8 +510,9 @@ void NurbsTextureCoordinate::checkRangesWeight(
   for (const auto &v : value) {
 
     if (v <= 0)
-      out.push_back(RangeDiagnostic{nodeType, defName, "weight",
-                                    "weight not above exclusive minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "weight",
+          x3d::core::rangeDetail("weight", v, "must be greater than 0")});
   }
 }
 
