@@ -126,7 +126,12 @@ TEST_CASE("glb: GaussianSplats become KHR_gaussian_splatting point primitives") 
   const auto opacity = morphAttribute(g, 0, -1, "KHR_gaussian_splatting:OPACITY");
   CHECK(opacity[0][0] == doctest::Approx(0.5f));
   const auto color = morphAttribute(g, 0, -1, "COLOR_0");
-  CHECK(color[1][0] == doctest::Approx(0.5f + 0.2820948f));
+  // COLOR_0 is linear, so the fallback decodes the splats' sRGB colour.
+  CHECK(color[1][0] == doctest::Approx(0.573923f));
+  const Glb linear = exportScene(R"(
+    <GaussianSplats positions='0 0 0' scales='1 1 1' orientations='0 0 0 1' opacities='1'
+      colorSpace='LIN_REC709_DISPLAY' sphericalHarmonicsDegree0Coef0='1 1 1'/>)");
+  CHECK(morphAttribute(linear, 0, -1, "COLOR_0")[0][0] == doctest::Approx(0.5f + 0.2820948f));
 }
 
 TEST_CASE("glb: a non-finite transform is written as a decomposable identity matrix") {

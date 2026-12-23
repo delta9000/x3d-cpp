@@ -28,10 +28,8 @@ if(X3D_CPP_SHARED_NODES)
             "X3D_CPP_SHARED_NODES=ON is unsupported on Windows because the C++ runtime exceeds the DLL export table limit of 65,535 symbols.")
     endif()
     set(_x3d_node_library_type SHARED)
-    message(STATUS "x3d_cpp: generated node runtime = shared")
 else()
     set(_x3d_node_library_type STATIC)
-    message(STATUS "x3d_cpp: generated node runtime = static")
 endif()
 
 add_library(x3d_cpp_nodes ${_x3d_node_library_type} ${X3D_CPP_NODE_SOURCES})
@@ -79,6 +77,7 @@ target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 set(_x3d_scene_extractor_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBoxes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementVisibility.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/LightScopes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementOrder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshCache.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PublishedViewState.cpp"
@@ -120,6 +119,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/ClassicVrmlReader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/JsonReader.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NumberRun.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/Vrml97Reader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     ${_x3d_mesh_builder_sources}
@@ -150,6 +150,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/VisiblePlacements.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/ProtoInterfaces.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/AnimationFields.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/FieldListeners.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/execution_context/HostViews.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/AvatarSweep.cpp"
@@ -232,6 +233,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
         ${_x3d_scene_extractor_sources}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NumberRun.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"

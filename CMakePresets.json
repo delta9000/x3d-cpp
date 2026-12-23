@@ -20,6 +20,7 @@
       "name": "full",
       "inherits": "dev",
       "displayName": "Full (dev + optional runtime backends)",
+      "description": "The dev preset with every optional runtime backend that needs no system package except libcurl (libcurl4-openssl-dev on Debian and Ubuntu), plus the Cesium 3D Tiles test samples. Downloads KTX2, DIS, Draco, Jolt and the samples at configure time.",
       "binaryDir": "${sourceDir}/build-full",
       "cacheVariables": {
         "X3D_CPP_BUILD_STB": "ON",
@@ -62,7 +63,7 @@
     {
       "name": "install",
       "displayName": "Install (the C library and tools, ADR-0127)",
-      "description": "Release build for `cmake --install`: the runtime linked statically into libx3d_c and the tools, with X3DRC, external Script hosts and the opt-in extensions, no tests. Physics stays off; add -DX3D_CPP_BUILD_PHYSICS=ON. `mise run build-install` builds it and checks the installed prefix with a C99 host.",
+      "description": "Release build for `cmake --install`: the runtime linked statically into libx3d_c and the tools, with X3DRC, external Script hosts and the opt-in extensions, no tests or examples. Physics stays off; add -DX3D_CPP_BUILD_PHYSICS=ON. `mise run build-install` builds it and checks the installed prefix with a C99 host.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-install",
       "cacheVariables": {
@@ -71,7 +72,8 @@
         "X3D_CPP_BUILD_C_API": "ON",
         "X3D_CPP_BUILD_X3DRC": "ON",
         "X3D_CPP_BUILD_EXT": "ON",
-        "X3D_CPP_BUILD_TESTS": "OFF"
+        "X3D_CPP_BUILD_TESTS": "OFF",
+        "X3D_CPP_BUILD_EXAMPLES": "OFF"
       }
     },
     {
@@ -93,6 +95,7 @@
       "name": "ci-backends",
       "inherits": "ci",
       "displayName": "CI backends (behavior job)",
+      "description": "The ci preset, in the same build-ci/, with the optional backends the GitHub behavior job builds. Needs the libcurl development files and a JDK 17 or newer, and downloads the DIS dependencies.",
       "cacheVariables": {
         "X3D_CPP_BUILD_STB": "ON",
         "X3D_CPP_BUILD_WUFFS": "ON",

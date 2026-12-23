@@ -18,7 +18,9 @@
 //
 // Numbers keep their lexeme for wire-string conversion. By default the DOM
 // owns the lexeme and stores its decoded double. A reader that consumes the
-// tree synchronously can borrow lexemes from the input and convert on demand.
+// tree synchronously can borrow lexemes from the input and convert on demand;
+// an array of nothing but numbers is then one Value over its source text
+// (Value::numberList), however long it is.
 //
 // Header-only, namespace x3d::json. No external dependencies.
 #ifndef X3D_JSON_LITE_HPP
@@ -84,12 +86,14 @@ public:
   bool boolean = false;
 
 private:
+  bool numberList_ = false;
   std::uint32_t size_ = 0; // text bytes or element count (here to pack to 24)
 
 public:
   union {
     double number = 0.0; // populated by the owning parse functions
     std::size_t objectOffset; // opening brace offset for Object values
+    std::size_t listBytes_;   // text length of a number list; see numberList()
   };
 
   bool isObject() const { return type == Type::Object; }
@@ -109,9 +113,31 @@ public:
   }
   /// Convert a Number's lexeme to double. Also works on borrowed lexemes.
   inline double numberAsDouble() const;
-  /// An Array's elements; empty for any other type.
+  /// Whether this is an Array that parseCompleteBorrowed left as text because
+  /// every element is a number. array() is empty for it.
+  bool isNumberList() const { return type == Type::Array && numberList_; }
+  /// A number list's source text between the brackets: valid JSON numbers
+  /// separated by commas and whitespace. Empty for any other value.
+  std::string_view numberList() const {
+    return isNumberList()
+               ? std::string_view{static_cast<const char *>(data_), listBytes_}
+               : std::string_view{};
+  }
+  /// How many numbers numberList() holds.
+  std::size_t numberCount() const { return isNumberList() ? size_ : 0; }
+  /// Call `use` with each lexeme of numberList(), in order.
+  template <class Use> void forEachNumber(Use use) const {
+    constexpr std::string_view separators = ", \t\n\r";
+    const std::string_view text = numberList();
+    for (auto at = text.find_first_not_of(separators); at != std::string_view::npos;) {
+      const auto end = std::min(text.find_first_of(separators, at), text.size());
+      use(text.substr(at, end - at));
+      at = text.find_first_not_of(separators, end);
+    }
+  }
+  /// An Array's elements; empty for any other type and for a number list.
   View<Value> array() const {
-    if (type != Type::Array || size_ == 0)
+    if (type != Type::Array || numberList_ || size_ == 0)
       return {};
     return {static_cast<const Value *>(data_), size_};
   }
@@ -266,9 +292,12 @@ private:
   std::size_t i_ = 0;
   std::size_t depth_ = 0; // value nesting depth (DoS guard).
 
+  enum class Container : std::uint8_t { Array, Object, NumberList };
+
   // First pass: elements per container, in opening order.
   std::vector<std::uint32_t> counts_;
-  std::vector<bool> isObject_;
+  std::vector<Container> kinds_;
+  std::size_t textBytes_ = 0; // text the second pass copies into the block
   std::size_t container_ = 0; // next container index in the second pass
 
   // Second pass: one block, nodes at the front and text at the back.
@@ -332,8 +361,15 @@ private:
           fail("nesting too deep (>" + std::to_string(kMaxNestingDepth) + ")");
         stack.push_back({counts_.size(), false});
         counts_.push_back(0);
-        isObject_.push_back(c == '{');
+        kinds_.push_back(c == '{' ? Container::Object : Container::Array);
         ++i_;
+        if (borrowLexemes_ && c == '[') {
+          if (const auto n = scanNumberList()) {
+            counts_.back() = n;
+            kinds_.back() = Container::NumberList;
+            stack.pop_back();
+          }
+        }
       } else if (c == ']' || c == '}') {
         if (stack.empty())
           return;
@@ -347,12 +383,18 @@ private:
         ++i_;
       } else if (c == '"') {
         noteToken();
-        ++i_;
-        while (i_ < s_.size() && s_[i_] != '"')
+        const std::size_t begin = ++i_;
+        bool copied = !borrowLexemes_;
+        while (i_ < s_.size() && s_[i_] != '"') {
+          copied = copied || s_[i_] == '\\';
           i_ += s_[i_] == '\\' ? 2 : 1;
+        }
+        if (copied || i_ >= s_.size())
+          textBytes_ += std::min(i_, s_.size()) - begin;
         ++i_;
       } else {
         noteToken();
+        const std::size_t begin = i_;
         while (i_ < s_.size()) {
           const char d = s_[i_];
           if (d == ',' || d == ']' || d == '}' || d == ':' || d == '"' ||
@@ -361,25 +403,79 @@ private:
             break;
           ++i_;
         }
+        if (!borrowLexemes_)
+          textBytes_ += i_ - begin;
       }
     }
   }
 
+  // The number of elements when the array just opened at i_ holds nothing but
+  // well-formed numbers; i_ is then past its ']'. Otherwise 0, with i_
+  // unchanged, and the array is read element by element.
+  std::uint32_t scanNumberList() {
+    const char *p = s_.data() + i_;
+    const char *const end = s_.data() + s_.size();
+    const auto skipSpace = [&] {
+      while (p != end && (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')) ++p;
+    };
+    std::uint32_t n = 0;
+    for (;;) {
+      skipSpace();
+      if (numberProblem(p, end)) return 0;
+      ++n;
+      skipSpace();
+      if (p == end) return 0;
+      const char c = *p++;
+      if (c == ']') break;
+      if (c != ',') return 0;
+    }
+    i_ = static_cast<std::size_t>(p - s_.data());
+    return n;
+  }
+
+  // Move `p` past one JSON number. Null when it is well formed, else what is
+  // wrong with it at `p`.
+  static const char *numberProblem(const char *&p, const char *end) {
+    const auto digits = [&] {
+      const char *const begin = p;
+      while (p != end && *p >= '0' && *p <= '9') ++p;
+      return p != begin;
+    };
+    if (p != end && *p == '-') ++p;
+    if (p != end && *p == '0') {
+      ++p;
+      if (p != end && *p >= '0' && *p <= '9') return "leading zero in number";
+    } else if (!digits()) {
+      return "invalid number";
+    }
+    if (p != end && *p == '.') {
+      ++p;
+      if (!digits()) return "missing fractional digits";
+    }
+    if (p != end && (*p == 'e' || *p == 'E')) {
+      ++p;
+      if (p != end && (*p == '+' || *p == '-')) ++p;
+      if (!digits()) return "missing exponent digits";
+    }
+    return nullptr;
+  }
+
   // One block: Value/Member arrays (8-byte aligned sizes) then text. Text is
-  // unescaped string content and number lexemes, never longer than the input.
+  // unescaped string content and number lexemes, never longer than the source
+  // of the strings and numbers that are not borrowed.
   void allocate(Document &doc) {
     static_assert(sizeof(Value) % alignof(Member) == 0 &&
                   sizeof(Member) % alignof(Member) == 0);
     std::size_t nodeBytes = 0;
     for (std::size_t k = 0; k < counts_.size(); ++k)
-      nodeBytes += std::size_t(counts_[k]) *
-                   (isObject_[k] ? sizeof(Member) : sizeof(Value));
-    const std::size_t textBytes = s_.size();
-    doc.storageBytes_ = nodeBytes + textBytes + 1;
+      if (kinds_[k] != Container::NumberList)
+        nodeBytes += std::size_t(counts_[k]) *
+                     (kinds_[k] == Container::Object ? sizeof(Member) : sizeof(Value));
+    doc.storageBytes_ = nodeBytes + textBytes_ + 1;
     doc.storage_.reset(new std::byte[doc.storageBytes_]);
     nodes_ = doc.storage_.get();
     text_ = reinterpret_cast<char *>(nodes_ + nodeBytes);
-    textEnd_ = text_ + textBytes;
+    textEnd_ = text_ + textBytes_;
   }
 
   template <class T> T *takeNodes(std::size_t n) {
@@ -404,7 +500,7 @@ private:
   }
 
   std::uint32_t nextContainer(bool object) {
-    if (container_ >= counts_.size() || isObject_[container_] != object)
+    if (container_ >= counts_.size() || (kinds_[container_] == Container::Object) != object)
       fail("malformed structure");
     return counts_[container_++];
   }
@@ -482,6 +578,18 @@ private:
 
   void parseArray(Value &out) {
     const std::uint32_t n = nextContainer(false);
+    if (kinds_[container_ - 1] == Container::NumberList) {
+      // The first pass checked every number, so the next ']' closes the list.
+      const std::size_t begin = i_ + 1;
+      const std::size_t end = s_.find(']', begin);
+      out.type = Type::Array;
+      out.numberList_ = true;
+      out.data_ = s_.data() + begin;
+      out.size_ = n;
+      out.listBytes_ = end - begin;
+      i_ = end + 1;
+      return;
+    }
     Value *items = takeNodes<Value>(n);
     out.type = Type::Array;
     out.data_ = items;
@@ -639,36 +747,11 @@ private:
   }
 
   void parseNumber(Value &out) {
-    std::size_t start = i_;
-    if (peek() == '-')
-      ++i_;
-    auto isDigit = [this]() { return peek() >= '0' && peek() <= '9'; };
-    if (peek() == '0') {
-      ++i_;
-      if (isDigit())
-        fail("leading zero in number");
-    } else {
-      if (!isDigit())
-        fail("invalid number");
-      while (isDigit())
-        ++i_;
-    }
-    if (peek() == '.') {
-      ++i_;
-      if (!isDigit())
-        fail("missing fractional digits");
-      while (isDigit())
-        ++i_;
-    }
-    if (peek() == 'e' || peek() == 'E') {
-      ++i_;
-      if (peek() == '+' || peek() == '-')
-        ++i_;
-      if (!isDigit())
-        fail("missing exponent digits");
-      while (isDigit())
-        ++i_;
-    }
+    const std::size_t start = i_;
+    const char *p = s_.data() + start;
+    const char *const problem = numberProblem(p, s_.data() + s_.size());
+    i_ = static_cast<std::size_t>(p - s_.data());
+    if (problem) fail(problem);
     out.type = Type::Number;
     const auto len = i_ - start;
     out.size_ = static_cast<std::uint32_t>(len);
@@ -732,8 +815,9 @@ inline Document parseComplete(const std::string &text) {
   return p.parseComplete();
 }
 
-/// Parse a complete value with borrowed numbers and unescaped strings. The
-/// source must outlive the document and remain unchanged while it is in use.
+/// Parse a complete value with borrowed numbers and unescaped strings, and with
+/// arrays of numbers left as text (Value::isNumberList). The source must outlive
+/// the document and remain unchanged while it is in use.
 inline Document parseCompleteBorrowed(const std::string &text) {
   detail::Parser p(text, detail::TextStorage::BorrowLexemes);
   return p.parseComplete();

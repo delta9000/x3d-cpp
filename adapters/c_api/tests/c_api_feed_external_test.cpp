@@ -531,6 +531,66 @@ TEST_CASE("C external geometry: an unresolved EXTERNPROTO instance reaches the h
   x3d_session_destroy(session);
 }
 
+#if defined(X3D_HAVE_EXT)
+TEST_CASE("C external geometry: topology, limits and a failed answer") {
+  struct Points {
+    x3d_topology topology = 0;
+    uint32_t vertexCount = 2, indexCount = 0;
+    x3d_resource_status answer = X3D_RESOURCE_READY;
+    int asked = 0;
+    const float positions[6] = {0, 0, 0, 1, 2, 3};
+  };
+  const x3d_external_geometry_handler handler = [](void *user, const x3d_external_geometry_request *,
+                                                   x3d_packed_mesh *out) -> x3d_resource_status {
+    auto &points = *static_cast<Points *>(user);
+    ++points.asked;
+    out->attributes[X3D_PACKED_POSITION] = {reinterpret_cast<const uint8_t *>(points.positions),
+                                            sizeof points.positions, 0, 0, X3D_COMPONENT_FLOAT, 3, 0};
+    out->vertex_count = points.vertexCount;
+    out->index_count = points.indexCount;
+    out->topology = points.topology;
+    return points.answer;
+  };
+  const auto draw = [&](Points &points) {
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.external_geometry = handler;
+    options.external_geometry_user = &points;
+    options.max_mesh_vertices = 1000;
+    x3d_doc *doc = load(world(shape("p.bin")), nullptr);
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+    const auto ids = added(session, true);
+    x3d_topology drawn = 0;
+    if (!ids.empty()) {
+      const Mesh m(session, ids[0]);
+      CHECK(m.data.vertex_count == 2);
+      CHECK(m.data.positions[5] == 3);
+      drawn = m.data.topology;
+    } else { // a refused answer is not asked for again by a tick
+      REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+      CHECK(added(session).empty());
+      CHECK(points.asked == 1);
+    }
+    x3d_session_destroy(session);
+    return drawn;
+  };
+  Points lines, dots, unnamed, many, indexed, failed;
+  lines.topology = X3D_LINES;
+  CHECK(draw(lines) == X3D_LINES);
+  dots.topology = X3D_POINTS;
+  CHECK(draw(dots) == X3D_POINTS);
+  unnamed.topology = X3D_POINTS + 1;
+  CHECK(draw(unnamed) == 0);
+  many.vertexCount = 1001;
+  CHECK(draw(many) == 0);
+  indexed.indexCount = UINT32_MAX;
+  CHECK(draw(indexed) == 0);
+  failed.answer = X3D_RESOURCE_FAILED;
+  CHECK(draw(failed) == 0);
+}
+#endif
+
 } // namespace c_api_feed_external
 
 TEST_SUITE_END();

@@ -589,7 +589,16 @@ private:
   friend class TimeSensorSystem;
   void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
   template<class, class> friend class InterpolatorSystem;
-  void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
+  template<class, class> friend class SplineInterpolatorSystem;
+  friend class SquadOrientationInterpolatorSystem;
+  friend class EaseInEaseOutSystem;
+  // Queue the single output of a built-in interpolator without boxing it.
+  // A node of a derived type takes postOutputEvent.
+  template<class NodeT>
+  void postInterpolatorOutput(NodeT *node, const char *field, const AnimationValue &value) {
+    postInterpolatorOutput(node, field, value, typeid(*node) == typeid(NodeT));
+  }
+  void postInterpolatorOutput(X3DNode *node, const char *field, const AnimationValue &value, bool builtin);
   const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
   Mat4 defaultNavigationPose(const X3DNode *layer) const;
 

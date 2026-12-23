@@ -76,6 +76,11 @@ struct Limits {
   std::size_t maxInboundBytes = 8u << 20;
   std::chrono::milliseconds helloTimeout{5000};
   std::size_t queryPageMax = 500;
+  /// How long one service() goes on handling messages. Each session gets at
+  /// least one message handled per call and they take turns after that; what is
+  /// left waits for the next call, so a flood from one peer holds up neither
+  /// the tick nor the other sessions.
+  std::chrono::milliseconds serviceBudget{4};
 };
 
 struct ServerOptions {
@@ -134,7 +139,12 @@ private:
   enum class Push { Queued, OverSoft, Rejected };
   Push push(std::string message, bool lossy, const Limits &limits);
   void requestClose(int code, std::string reason);
-  bool takeInbound(std::vector<std::string> &out, bool &closed, bool &overflowed);
+  struct State {
+    bool closed = false, overflowed = false, closing = false;
+  };
+  State state() const;
+  bool takeInbound(std::string &message);
+  bool hasInbound() const;
 
   const std::uint64_t id_;
   const ChannelInfo info_;
@@ -150,6 +160,8 @@ private:
   int closeCode_ = 1000;
   std::string closeReason_;
   std::function<void()> wake_;
+  /// Holds one of the server's session slots; guarded by the server's openMutex.
+  bool counted_ = true;
 };
 
 class Server {
@@ -163,15 +175,23 @@ public:
   Server(const Server &) = delete;
   Server &operator=(const Server &) = delete;
 
-  /// Open a connection. Thread-safe; refused (null) beyond maxSessions.
+  /// Open a connection. Thread-safe. With maxSessions open, the oldest one that
+  /// has neither said hello nor arrived with a role gives up its slot (it closes
+  /// with 4001); refused (null) when there is none.
   std::shared_ptr<Channel> open(ChannelInfo info);
 
-  /// Owner thread: handle received messages and ended connections.
+  /// Record a login the transport refused before opening a connection, for the
+  /// audit log. Thread-safe; written at the next service().
+  void refusedLogin(const std::string &peer);
+
+  /// Owner thread: handle ended connections and, for up to
+  /// Limits::serviceBudget, received messages.
   void service();
   /// Owner thread: service(), then one tick of the runtime at `now` carrying
   /// the next queued submission, then frames and statuses.
   void tick(double now, runtime::X3DExecutionContext::TickTimings *timings = nullptr);
-  /// Owner thread: block until a message arrives or `deadline` passes.
+  /// Owner thread: block until a message arrives or `deadline` passes. Returns
+  /// at once while messages from an earlier service() still wait.
   void waitForWork(std::chrono::steady_clock::time_point deadline);
 
   /// True once a submission failed after it started writing.
