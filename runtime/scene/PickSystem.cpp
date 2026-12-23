@@ -1450,11 +1450,16 @@ void PickSystem::collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &wo
   } else if (type == "LOD") {
     const auto kids = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
         *n, "children", {});
+    // The walk of one layer starts below the LayerSet, but the level is looked
+    // up by the whole path: it names the layer, with its camera and region.
+    extract::PathKey whole = path;
+    if (const X3DNode *set = layering::rootLayerSet(roots_); layering::ordinalOf(set, path[0]) > 0)
+      whole.insert(whole.begin(), set);
     for (const auto &kid : kids) {
       if (!kid) continue;
-      path.push_back(kid.get());
-      const bool shown = shownTo(viewer, path);
-      path.pop_back();
+      whole.push_back(kid.get());
+      const bool shown = shownTo(viewer, whole);
+      whole.pop_back();
       if (!shown) continue;
       visit(kid.get());
       break;

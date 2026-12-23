@@ -1,6 +1,6 @@
 // getfield_typecheck_test.cpp — readField() distinguishes a field that is
-// absent (default is correct) from one that is present but of the wrong type
-// (a caller-side contract violation that getField must surface, not hide).
+// absent from one that is present but of another type; getField() gives the
+// default for both.
 #include "GeoFrame.hpp"
 #include "GeometryFields.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -22,9 +22,10 @@ TEST_CASE("readField classifies absent / ok / type-mismatch") {
   CHECK(sz.x == doctest::Approx(2.0f)); // default Box size is 2,2,2
 
   // Present, but requested type is wrong (SFVec3f field read as float).
-  // This is the silent-default bug class — must be detected.
   float wrong = -1.0f;
   CHECK(readField(*box, "size", wrong) == FieldRead::TypeMismatch);
+  CHECK(wrong == -1.0f);
+  CHECK(getField<float>(*box, "size", 3.0f) == 3.0f);
 
   // Absent field -> Absent (so getField legitimately returns its default).
   std::string missing;
