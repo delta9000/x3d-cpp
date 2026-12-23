@@ -114,16 +114,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - The browser viewer opens `world.x3d#Name` at the viewpoint with that DEF.
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
-- A spatialized Sound pans every channel of a quad or 5.1 input. The centre and
-  surround channels played on both speakers wherever the source was.
-- A SpatialSound with `spatialize` FALSE keeps the channels of a wide input.
-- An Analyser mixes a 5.1 input to mono by the speaker equations. It averaged
-  all six channels.
-- Turning `enableHRTF` off and on again no longer replays earlier audio.
-- A Delay takes memory for the audio it has received. Twenty Delays with
-  `maxDelayTime` 180 took 1.3 GB on the first block.
-- A PeriodicWave with thousands of terms plays from a table, and terms from the
-  8,192nd on are ignored. 8,192 terms took five times real time.
 - `Tileset::tick` called from one of the tileset's own resolvers throws
   `std::logic_error`. The nested tick freed the tile being fetched. The C ABI
   already refused it.
@@ -162,6 +152,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - TransmitterPdu `antennaLocation` and `relativeAntennaLocation` go to and from
   the network as they are. The node defines them in DIS axes, and they were
   converted as if they were in X3D axes.
+- A spatialized Sound pans every channel of a quad or 5.1 input. The centre and
+  surround channels played on both speakers wherever the source was.
+- A SpatialSound with `spatialize` FALSE keeps the channels of a wide input.
+- An Analyser mixes a 5.1 input to mono by the speaker equations. It averaged
+  all six channels.
+- Turning `enableHRTF` off and on again no longer replays earlier audio.
+- A Delay takes memory for the audio it has received. Twenty Delays with
+  `maxDelayTime` 180 took 1.3 GB on the first block.
+- A PeriodicWave with thousands of terms plays from a table, and terms from the
+  8,192nd on are ignored. 8,192 terms took five times real time.
 - A skin without normals takes its generated normals from `skinBindingCoords`
   when the humanoid has them. They came from `skinCoord`, whose points may be in
   another pose.

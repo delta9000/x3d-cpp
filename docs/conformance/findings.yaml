@@ -7605,6 +7605,39 @@
 
 
 
+- id: SOUND-WIDE-INPUT-PAN
+  nodes: [Sound, SpatialSound]
+  clause: "16.2.3, 16.2.5, 16.4.17, 16.4.18"
+  severity: major
+  status: fixed
+  fields: [Sound.spatialize, SpatialSound.spatialize]
+  summary: "A spatialized Sound panned only the front channels of a quad or 5.1 input, and a SpatialSound with spatialize FALSE mixed one to stereo."
+  note: >-
+    The other channels were added to both speakers in full, wherever the source was. A
+    spatialized input now mixes to stereo by the speaker equations before it is panned.
+    Model SoundSignal, scene Sound/surround-panned, sound_classic_test.cpp and
+    sound_depth_test.cpp.
+
+- id: SOUND-ANALYSER-MONO-MIX
+  nodes: [Analyser]
+  clause: "16.4.1, 16.2.5"
+  severity: minor
+  status: fixed
+  summary: "The Analyser averaged the channels of a 5.1 input, low-frequency channel included, instead of mixing them by the speaker equations."
+  note: "Model AnalyserSignal (rule mono), sound_analyser_test.cpp."
+
+- id: SOUND-DOPPLER-FORMULA
+  nodes: [SpatialSound, ListenerPointSource]
+  clause: "16.4.13, 16.4.18"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [SpatialSound.dopplerEnabled, ListenerPointSource.dopplerEnabled]
+  summary: "The clauses ask for a frequency shift from velocity and give no formula, no speed of sound and no rule for two flags that disagree."
+  note: >-
+    The runtime uses the classical shift in still air at 343 m/s, from the motion between
+    ticks, when either flag is TRUE. Model DopplerSignal.
+
 - id: SOUND-TRANSFORMED-ATTENUATION
   nodes: [Sound]
   clause: "16.2.3, 16.4.17"
@@ -8534,39 +8567,6 @@
     them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
-
-- id: SOUND-WIDE-INPUT-PAN
-  nodes: [Sound, SpatialSound]
-  clause: "16.2.3, 16.2.5, 16.4.17, 16.4.18"
-  severity: major
-  status: fixed
-  fields: [Sound.spatialize, SpatialSound.spatialize]
-  summary: "A spatialized Sound panned only the front channels of a quad or 5.1 input, and a SpatialSound with spatialize FALSE mixed one to stereo."
-  note: >-
-    The other channels were added to both speakers in full, wherever the source was. A
-    spatialized input now mixes to stereo by the speaker equations before it is panned.
-    Model SoundSignal, scene Sound/surround-panned, sound_classic_test.cpp and
-    sound_depth_test.cpp.
-
-- id: SOUND-ANALYSER-MONO-MIX
-  nodes: [Analyser]
-  clause: "16.4.1, 16.2.5"
-  severity: minor
-  status: fixed
-  summary: "The Analyser averaged the channels of a 5.1 input, low-frequency channel included, instead of mixing them by the speaker equations."
-  note: "Model AnalyserSignal (rule mono), sound_analyser_test.cpp."
-
-- id: SOUND-DOPPLER-FORMULA
-  nodes: [SpatialSound, ListenerPointSource]
-  clause: "16.4.13, 16.4.18"
-  severity: low
-  status: closed
-  kind: interpretation
-  fields: [SpatialSound.dopplerEnabled, ListenerPointSource.dopplerEnabled]
-  summary: "The clauses ask for a frequency shift from velocity and give no formula, no speed of sound and no rule for two flags that disagree."
-  note: >-
-    The runtime uses the classical shift in still air at 343 m/s, from the motion between
-    ticks, when either flag is TRUE. Model DopplerSignal.
 
 - id: SOUND-LISTENER-DOPPLER-CLASSIC
   nodes: [Sound, ListenerPointSource]
