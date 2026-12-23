@@ -1,0 +1,13 @@
+omitted X3D metadata
+omitted UNIT length ft (authored values retained)
+omitted UNIT angle degree (authored values retained)
+omitted field Script.z (DEF PS)
+omitted ROUTE TS.isActive TO T.visible
+omitted ROUTE TS.isPaused TO T.visible
+omitted node Vendor (DEF V)
+omitted field Inline.load (DEF IL)
+omitted ROUTE Z.isActive TO X.visible
+omitted IMPORT IL.A
+omitted IMPORT IL.C
+omitted EXPORT X
+omitted EXPORT G3
