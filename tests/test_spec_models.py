@@ -115,6 +115,8 @@ from tests._spec_model_physics import (  # noqa: F401
     test_physics_contact_friction_stays_in_its_cone,
     test_physics_contact_impulse_off_the_centre_of_mass,
     test_physics_contact_trace_retains_node_names,
+    test_physics_inertia_of_solids_37_4_10,
+    test_physics_motor_axes_ride_the_world_and_each_body_37_4_9,
 )
 from tests._spec_model_runner import (  # noqa: F401
     batch_runner,

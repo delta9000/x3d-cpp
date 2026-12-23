@@ -18,7 +18,8 @@ _MODULE_GROUPS = {
         "geometry3d_indexed_faces", "geometry3d_elevation_grid",
         "geometry3d_extrusion", "geometry3d_primitives",
     ),
-    "physics": ("physics_motion", "physics_joints", "physics_collisions", "physics_sleep"),
+    "physics": ("physics_motion", "physics_joints", "physics_collisions", "physics_sleep",
+                "physics_drives"),
     "pointing": ("pointing_touch", "pointing_drag"),
 }
 _MODULE_ORDER = {name: (group, i) for group, names in _MODULE_GROUPS.items()

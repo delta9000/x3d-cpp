@@ -60,8 +60,8 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
 | `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
 | `AnalyserSignal` | The four data arrays: window, transform, decibels, smoothing, mono mix, a new `fftSize`, a stopped node |
-| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels |
-| `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move |
+| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels, with an upright, pitched or rolled listener and with `location`, `direction` and the ellipsoids changed during the run |
+| `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move, level or up and down |
 | `HrtfSignal` | The time between the ears, the sharper onset at the nearer ear, the level both settle on |
 
 Five Sound scenes sample the audio graph with the same backend.
@@ -110,6 +110,18 @@ ViewpointGroup (§23.3.1, §23.4.4–§23.4.7). `ViewAllFraming` checks that
 replaces it with a fresh copy, and that `autoRefreshTimeLimit` ends that
 (§9.3.2). `LoadSensorEnabled` switches a LoadSensor on and off around loads.
 
+## Rigid body physics
+
+The models below run on the Jolt backend, 64 ticks a second, without gravity.
+
+| Model | Checks |
+|---|---|
+| `HingeMotors` | A DoubleAxisHingeJoint motor brings its hinge's rate to the desired velocity, in the same sense, with body 1 a fixed body or the world |
+| `MotorTorques` | A MotorJoint's torques on two spinning bodies: axis 1 fixed in the world, axis 2 carried by body 1, axis 3 by body 2 |
+| `MassDensity` | The spin a torque gives a body whose `massDensityModel` is a Box, Sphere or Cone |
+| `HingeLimitChange`, `SliderLimitChange` | A limit moved ahead of the body or past it, with `stopErrorCorrection` 0 and 1 |
+| `ContactValues` | Normal, position, depth and response parameters of the Contact a CollisionSensor sends, read by a Script |
+
 ## DIS
 
 The four PDU mode models drive each of the three network modes with both
@@ -130,6 +142,8 @@ a remote host would, and compare every PDU the scene sends.
 | `EntityWriter` | The PDUs of an EspduTransform that owns its entity: which, when, and every field |
 | `EntityReader` | The fields and drawn position of a remote entity, with dead reckoning by algorithms 1 to 9 |
 | `EntityArrivals` | The entities a DISEntityManager adds and removes, their models and places |
+| `ManagedEntity` | Every field of the node a DISEntityManager sends for a new entity, read by a Script |
+| `LateReader` | A node that becomes a reader on an address and port that another node reads already |
 | `GeocentricWriter`, `GeocentricReader`, `GeocentricArrivals` | The same with `geoCoords` in a random spatial reference frame (§25.2.3), written while a writer runs, and with managed entities anywhere on the globe |
 | `TransmitterRadio`, `ReceiverRadio`, `SignalRadio` | Both directions of each radio PDU |
 

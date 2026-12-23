@@ -334,6 +334,9 @@ TEST_CASE("Physics session: massDensityModel sets the inertia a torque turns") {
   };
   CHECK(spin("<Sphere containerField='massDensityModel' radius='2'/>") ==
         doctest::Approx(1.0 / 1.6).epsilon(0.03));
+  // A solid cone about its axis: I = 0.3·m·r² = 1.2.
+  CHECK(spin("<Cone containerField='massDensityModel' bottomRadius='2' height='5'/>") ==
+        doctest::Approx(1.0 / 1.2).epsilon(0.03));
   CHECK(spin("") == doctest::Approx(6.0).epsilon(0.03));
 }
 

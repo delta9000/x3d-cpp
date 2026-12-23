@@ -13,10 +13,11 @@ from __future__ import annotations
 import math
 import random
 
-from .framework import FrameCheck, Prediction, Rule, Send
+from .framework import FrameCheck, Prediction, Rule, Send, encode
 from .sound import spatial_attenuation
 from .sound_signals import FRAMES, RATE, START, Block, SignalModel, samples_match
-from .sound_spatial import Vec, dot, minus, turned
+from .sound_spatial import FACINGS, Vec, dot, minus, turned
+from .x3dmath import quat, rotate
 
 SPEED_OF_SOUND = 343.0      # m/s in dry air at 20 degrees Celsius
 
@@ -71,7 +72,8 @@ class DopplerSignal(SignalModel):
             ((True, False), (False, True), (True, True)))
         # A long way off, so that a tick's motion hardly turns the line between them.
         heading = rng.choice((0.0, 0.7, 2.0, -1.2))
-        away = turned((0.0, 0.0, -1.0), heading)
+        rise = rng.choice((0.0, 0.0, 0.5, -1.25))
+        away = turned((0.0, math.sin(rise), -math.cos(rise)), heading)
         side = turned((1.0, 0.0, 0.0), heading)
         self.at = scaled(away, 400.0)
         speeds = (-90.0, -30.0, 20.0, 60.0, 120.0)
@@ -194,19 +196,18 @@ class HrtfSignal(SignalModel):
         self.mirrored = self.rule != "median" and rng.random() < 0.5
         self.sine = math.sin(across) * math.cos(up)
         distance = rng.choice((2.0, 8.0))
-        self.heading = rng.choice((0.0, 0.75, 2.5))
+        self.facing = rng.choice(FACINGS)
         self.ear: Vec = rng.choice(((0.0, 0.0, 0.0), (1.0, 0.5, 2.0)))
         side = -1 if self.mirrored else 1
-        self.location = plus(self.ear, turned(
-            (side * distance * self.sine, distance * math.sin(up), -distance * math.cos(across) * math.cos(up)),
-            self.heading))
+        self.location = plus(self.ear, rotate(quat(self.facing), (
+            side * distance * self.sine, distance * math.sin(up), -distance * math.cos(across) * math.cos(up))))
         self.rolloff, self.gain, self.input = rng.choice((0.0, 1.0)), rng.choice((1.0, -0.5)), rng.choice((0.25, 0.5))
         self.level = self.gain * self.input * spatial_attenuation("INVERSE", distance, 1.0, 10000.0, self.rolloff)
         self.width = rng.choice((0.175, 0.175, 0.3, 0.6))     # metres between the ears
 
     def xml(self, name: str) -> str:
         return (f'<ListenerPointSource DEF="{name}_Ear" position="{" ".join(map(repr, self.ear))}" '
-                f'orientation="0 1 0 {self.heading}" interauralDistance="{self.width}"/>'
+                f'orientation="{encode("SFRotation", self.facing)}" interauralDistance="{self.width}"/>'
                 f'<SpatialSound DEF="{name}" location="{" ".join(map(repr, self.location))}" '
                 f'enableHRTF="true" rolloffFactor="{self.rolloff}" gain="{self.gain}" '
                 f'spatialize="{str(self.rule != "centred").lower()}">'
