@@ -5,7 +5,7 @@ import { splatSortPipelines, gpuSplatSort, splatEye, cpuSplatOrder } from './spl
 import { PLACED, splatCutPipelines, splatCutShape, gpuSplatCut } from './splat-cut.js';
 import { splatTilePipelines, listSplatTiles } from './splat-tiles.js';
 
-// Normalised model columns, the SH degree and the transfer of a placement (project.wgsl).
+// Normalised model columns, the SH degree and the transfer of a placement (project.slang).
 function splatAxes(m, { degree, linear }, lod) {
   const axes = new Float32Array(12);
   for (let c = 0; c < 3; c++) {

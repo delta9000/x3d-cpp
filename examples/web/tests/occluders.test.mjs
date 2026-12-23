@@ -8,7 +8,7 @@ const f = Math.fround, sub = (a, b) => a.map((v, k) => f(v - b[k]));
 const dot = (a, b) => a.reduce((sum, v, k) => f(sum + f(v * b[k])), 0);
 const cross = (a, b) => [0, 1, 2].map(k => f(f(a[(k + 1) % 3] * b[(k + 2) % 3]) - f(a[(k + 2) % 3] * b[(k + 1) % 3])));
 
-// projectorVisibility in shaders/surface/lighting.wgsl.
+// projectorVisibility in shaders/surface/lighting.slang.
 function occluded(words, origin, dir, limit, boxes) {
   const skips = new Uint32Array(words.buffer), count = words.length / 12;
   const at = o => Array.from(words.subarray(o, o + 3));

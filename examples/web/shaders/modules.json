@@ -1,53 +1,40 @@
 {
-  "surface": [
-    "surface/layout.wgsl",
-    "surface/uniforms.wgsl",
-    "surface/textures.wgsl",
-    "surface/vertex.wgsl",
-    "shared/spot-angle.wgsl",
-    "surface/lighting.wgsl",
-    "shared/sh-basis.wgsl",
-    "surface/environment.wgsl",
-    "surface/lines.wgsl",
-    "surface/shade.wgsl",
-    "surface/fragment.wgsl",
-    "surface/capture.wgsl"
-  ],
-  "surface-instanced": {
-    "files": [
-      "surface/instanced-head.wgsl",
-      "surface/layout.wgsl",
-      "surface/uniforms.wgsl",
-      "surface/textures.wgsl",
-      "surface/vertex.wgsl",
-      "shared/spot-angle.wgsl",
-      "surface/lighting.wgsl",
-      "shared/sh-basis.wgsl",
-      "surface/environment.wgsl",
-      "surface/shade.wgsl",
-      "surface/fragment.wgsl",
-      "surface/instanced.wgsl"
-    ],
-    "replace": {
-      "var<uniform> I : Item;": "var<storage, read> items : array<Item>;\nvar<private> placement : u32;",
-      "@location(9) tc3 : vec3f,": "@location(9) tc3 : vec3f,\n  @location(10) @interpolate(flat) slot : u32,",
-      "I.": "items[placement]."
-    }
+  "modules": {
+    "surface": { "source": "surface.slang" },
+    "background": { "source": "background.slang" },
+    "clear": { "source": "clear.slang" },
+    "capture": { "source": "capture.slang" },
+    "irradiance": { "source": "irradiance.slang" },
+    "skin": { "source": "skin.slang" },
+    "resolve": { "source": "resolve.slang" },
+    "volume": { "source": "volume.slang" },
+    "volume-msaa": { "source": "volume.slang", "options": ["MULTISAMPLED"] },
+    "splat-sort": { "source": "splats/sort.slang" },
+    "splat-cut": { "source": "splats/cut.slang" },
+    "splat-tiles": { "source": "splats/tiles.slang" },
+    "splat-project": { "source": "splats/project.slang" },
+    "splat-composite": { "source": "splats/composite.slang" },
+    "splat-composite-msaa": { "source": "splats/composite.slang", "options": ["MULTISAMPLED"] },
+    "splat-composite-lod": { "source": "splats/composite.slang", "options": ["SPLAT_LOD"] },
+    "splat-composite-lod-msaa": { "source": "splats/composite.slang", "options": ["SPLAT_LOD", "MULTISAMPLED"] }
   },
-  "background": ["background.wgsl"],
-  "clear": ["shared/fullscreen.wgsl", "clear.wgsl"],
-  "capture": ["shared/fullscreen.wgsl", "capture.wgsl"],
-  "irradiance": ["shared/sh-basis.wgsl", "irradiance.wgsl"],
-  "skin": ["skin.wgsl"],
-  "resolve": ["resolve.wgsl"],
-  "volume": ["volume/types.wgsl", "volume/depth.wgsl", "volume/textures.wgsl", "shared/spot-angle.wgsl", "volume/styles.wgsl", "volume/fragment.wgsl"],
-  "volume-msaa": ["volume/types.wgsl", "volume/depth-msaa.wgsl", "volume/textures.wgsl", "shared/spot-angle.wgsl", "volume/styles.wgsl", "volume/fragment.wgsl"],
-  "splat-sort": ["splats/scan.wgsl", "splats/sort.wgsl"],
-  "splat-cut": ["splats/scan.wgsl", "splats/cut.wgsl"],
-  "splat-tiles": ["splats/frame.wgsl", "splats/scan.wgsl", "splats/tiles.wgsl"],
-  "splat-project": ["splats/frame.wgsl", "splats/project.wgsl"],
-  "splat-composite": ["splats/frame.wgsl", "splats/transfer.wgsl", "splats/composite.wgsl", "splats/target.wgsl"],
-  "splat-composite-msaa": ["splats/frame.wgsl", "splats/transfer.wgsl", "splats/composite.wgsl", "splats/target-msaa.wgsl"],
-  "splat-composite-lod": ["splats/frame.wgsl", "splats/transfer-lod.wgsl", "splats/composite.wgsl", "splats/target.wgsl"],
-  "splat-composite-lod-msaa": ["splats/frame.wgsl", "splats/transfer-lod.wgsl", "splats/composite.wgsl", "splats/target-msaa.wgsl"]
+  "hosts": {
+    "browser": {
+      "options": [],
+      "modules": {
+        "surface-instanced": { "source": "surface.slang", "options": ["INSTANCED"], "entries": ["vsInstanced", "fs"], "header": "// All fragments of a triangle carry one slot, so derivatives after a branch\n// on an item field stay within one item.\ndiagnostic(off, derivative_uniformity);\n" }
+      }
+    },
+    "vulkan": {
+      "options": [
+        "FLOAT_TARGET", "SHADER_BLEND", "SNAPPED_COVERAGE", "LINE_PATTERN_WALK",
+        "PER_SAMPLE_CAPTURE", "LATE_DISCARD", "SPLIT_PRODUCTS", "FOLDS_CONSTANT_PRODUCTS"
+      ],
+      "modules": {
+        "retained": { "source": "surface.slang", "options": ["TRANSFORM_TABLE"] },
+        "instances": { "source": "surface.slang", "options": ["TRANSFORM_TABLE", "INSTANCED", "INSTANCE_SLOTS"] },
+        "scatter": { "source": "transforms.slang" }
+      }
+    }
+  }
 }

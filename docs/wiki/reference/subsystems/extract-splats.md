@@ -115,7 +115,7 @@ Splats outside the view stay merged, so the budget goes to what the view holds.
 A renderer whose camera moves every frame takes the same cut on the GPU
 instead. It uploads the hierarchy once (`centres`, `extents`, `reaches`,
 `parents`, `leaves`) and per view only `splatLodRows` of each placement. The
-WebGPU and wgpu renderers share `examples/web/shaders/splats/cut.wgsl`, which
+WebGPU and wgpu renderers share `examples/web/shaders/splats/cut.slang`, which
 covers these steps:
 
 | Pass | Result |
@@ -194,7 +194,7 @@ exports uncompressed splats.
 | Renderer | Drawing |
 |---|---|
 | [CPU reference](../examples/cpu-raster.md) | `drawSplats` projects and filters the selected splats in `SplatRender.hpp`. |
-| [Browser WebGPU](../examples/webgpu.md) and [native wgpu](../examples/wgpu-host.md) | Shared WGSL projects splats and composites them by tile. |
+| [Browser WebGPU](../examples/webgpu.md) and [native wgpu](../examples/wgpu-host.md) | Shared shaders project splats and composite them by tile. |
 | [OpenGL PoC](../examples/poc-renderer.md) | Instanced quads from `projectSplats`. The fragment shader encodes `LIN_REC709_DISPLAY` to sRGB before blending. |
 
 The CPU and both WebGPU hosts [blend in linear light](../../explanation/decisions/0120-linear-splat-blending.md)

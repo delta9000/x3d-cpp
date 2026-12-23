@@ -1,4 +1,4 @@
-// x3d-webgpu.js — draws an X3DBrowser's render feed with WebGPU and WGSL.
+// x3d-webgpu.js — draws an X3DBrowser's render feed with WebGPU.
 export { X3DWebGPUView } from './webgpu/view.js';
 import { SHADERS } from './webgpu/shaders.js';
 

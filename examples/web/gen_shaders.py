@@ -1,40 +1,73 @@
 #!/usr/bin/env python3
-"""Compose the renderer's WGSL modules from examples/web/shaders.
+"""Compile the renderers' Slang shaders in examples/web/shaders to WGSL.
 
-  gen_shaders.py MODULES.json OUT.js    ES module `export const SHADERS` for the site
-  gen_shaders.py MODULES.json OUTDIR    one NAME.wgsl per module for the native host
+  gen_shaders.py MODULES.json HOST OUT.js    ES module `export const SHADERS` for the site
+  gen_shaders.py MODULES.json HOST OUTDIR    one NAME.wgsl per module
 
-MODULES.json maps each module to the files it joins, relative to MODULES.json, or to
-{"files": [...], "replace": {TEXT: TEXT}} for a variant of the joined source. Replacements
-apply in order at identifier boundaries; one that matches nothing is an error.
-Prints the module names.
+"modules" in MODULES.json maps each module that every host uses to its "source", with any
+"options" to define, "entries" to keep and "header" to put before the WGSL. "hosts" holds
+what one HOST adds: options for all its modules, and modules of its own.
+Needs slangc (SLANGC, or on PATH). Prints the module names.
 """
 import json
+import os
 import re
+import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+SLANG_VERSION = (2026, 24, 2)  # the oldest that compiles the shaders correctly
 
-def compose(manifest: Path) -> dict[str, str]:
-    root, used, modules = manifest.parent, set(), {}
-    for name, entry in json.loads(manifest.read_text()).items():
-        files, replace = (entry["files"], entry["replace"]) if isinstance(entry, dict) else (entry, {})
-        if len(set(files)) != len(files):
-            sys.exit(f"{manifest}: {name} lists a file twice")
-        used |= {root / f for f in files}
-        modules[name] = "\n".join((root / f).read_text() for f in files)
-        for old, new in replace.items():
-            modules[name], count = re.subn(r"(?<!\w)" + re.escape(old), lambda _, new=new: new, modules[name])
-            if not count:
-                sys.exit(f"{manifest}: {name} has no {old!r}")
-    if unused := set(root.rglob("*.wgsl")) - used:
-        sys.exit(f"{manifest}: in no module: {sorted(map(str, unused))}")
-    return modules
+
+def check_compiler(slangc: str) -> None:
+    need = ".".join(map(str, SLANG_VERSION))
+    try:
+        run = subprocess.run([slangc, "-v"], capture_output=True, text=True, check=False)
+    except OSError:
+        sys.exit(f"gen_shaders: {slangc} not found. Install Slang {need} (https://github.com/shader-slang/slang/releases) or set SLANGC.")
+    found = re.search(r"\d+(?:\.\d+)+", run.stdout + run.stderr)
+    if not found or tuple(map(int, found[0].split("."))) < SLANG_VERSION:
+        sys.exit(f"gen_shaders: {slangc} is {found[0] if found else 'of unknown version'}, need Slang {need} or newer")
+
+
+def compile_module(slangc: str, root: Path, options: list[str], module: dict) -> tuple[str, set[Path]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        out, deps = Path(tmp, "out.wgsl"), Path(tmp, "deps")
+        args = [slangc, str(root / module["source"]), "-I", str(root), "-target", "wgsl", "-o", str(out), "-depfile", str(deps),
+                # A matrix is indexed by column, as the hosts store it. mul(v, M) is M times v.
+                "-matrix-layout-row-major",
+                # Workgroup memory starts at zero in WGSL. Entry points of one module may share a binding.
+                "-warnings-as-errors", "all", "-warnings-disable", "41017,39001"]
+        args += [f"-D{o}" for o in options + module.get("options", [])]
+        for entry in module.get("entries", []):
+            args += ["-entry", entry]
+        run = subprocess.run(args, capture_output=True, text=True, check=False)
+        if run.returncode or not out.exists():
+            sys.exit(f"gen_shaders: {' '.join(args)}\n{run.stdout}{run.stderr}")
+        text = out.read_text()
+        used = {Path(p) for p in deps.read_text().split(": ", 1)[1].split()}
+    # slangc numbers the specialization constants. Give the hosts their names back.
+    for name in re.findall(r"^@id\(\d+\) override (\w+)_0 :", text, re.MULTILINE):
+        text = re.sub(rf"\b{name}_0\b", name, text)
+    text = re.sub(r"^@id\(\d+\) override", "override", text, flags=re.MULTILINE)
+    return module.get("header", "") + text, used
 
 
 def main() -> None:
-    manifest, out = Path(sys.argv[1]), Path(sys.argv[2])
-    modules = compose(manifest)
+    manifest, host, out = Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3])
+    slangc, root = os.environ.get("SLANGC", "slangc"), manifest.parent
+    check_compiler(slangc)
+    spec = json.loads(manifest.read_text())
+    entries = {**spec["modules"], **spec["hosts"][host]["modules"]}
+    options = spec["hosts"][host]["options"]
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        results = list(pool.map(lambda m: compile_module(slangc, root, options, m), entries.values()))
+    modules = {name: text for name, (text, _) in zip(entries, results)}
+    known = {root / m["source"] for h in spec["hosts"].values() for m in h["modules"].values()}
+    if unused := set(root.rglob("*.slang")) - known.union(*(files for _, files in results)):
+        sys.exit(f"{manifest}: in no module: {sorted(str(p.relative_to(root)) for p in unused)}")
     if out.suffix == ".js":
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text("// Generated by examples/web/gen_shaders.py from examples/web/shaders.\n"

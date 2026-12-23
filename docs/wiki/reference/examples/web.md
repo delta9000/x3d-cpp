@@ -50,7 +50,8 @@ The renderer's files are listed on [WebGPU renderer](webgpu.md#files).
 ## Build and run
 
 `mise run web` needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
-activated (`source emsdk_env.sh`); CI uses 7.0.4. It generates the bindings into
+activated (`source emsdk_env.sh`); CI uses 7.0.4. mise installs the Slang compiler that
+builds the shaders. It generates the bindings into
 `build-web/gen/`, builds `build-web/wasm/`, and stages the page in
 `build-web/site/`. Serve that folder over http, for example
 `python3 -m http.server -d build-web/site`, and open `index.html`.

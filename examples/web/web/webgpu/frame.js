@@ -405,8 +405,8 @@ export const frameMethods = {
         if (!resources) continue;
         const rect = this._volumeRect(it, viewProj, region);
         if (!rect.width || !rect.height) continue;
-        const buf = this._writeVolume(it, used.volumes++, view, proj, [region.x, h - region.y - region.height, region.width, region.height], L.headlight);
-        step.volumes.push({ ...resources, buf, rect });
+        const buffers = this._writeVolume(it, used.volumes++, view, proj, [region.x, h - region.y - region.height, region.width, region.height], L.headlight);
+        step.volumes.push({ ...resources, buffers, rect });
       }
       // The group is one draw. Preserve every input to the LOD budget and
       // equal-distance tie sort, including across faces sharing a cube eye.
@@ -590,11 +590,11 @@ export const frameMethods = {
         pass.end(); pass = begin(false, true);
         pass.setViewport(...flip(step.region), 0, 1);
         pass.setPipeline(this.shared.volPipeline(format, n));
-        for (const { atlas, tables, buf, rect } of step.volumes) {
+        for (const { atlas, tables, buffers, rect } of step.volumes) {
           pass.setScissorRect(...flip(rect));
           pass.setBindGroup(0, this.device.createBindGroup({ layout: this.shared.volLayout[n], entries: [
-            { binding: 0, resource: { buffer: buf } }, { binding: 1, resource: atlas }, { binding: 2, resource: depthView },
-            ...tables.map((buffer, i) => ({ binding: 3 + i, resource: { buffer } }))] }));
+            { binding: 0, resource: { buffer: buffers.frame } }, { binding: 1, resource: atlas }, { binding: 2, resource: depthView },
+            ...[...tables, buffers.records].map((buffer, i) => ({ binding: 3 + i, resource: { buffer } }))] }));
           pass.draw(3);
         }
       }

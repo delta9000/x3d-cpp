@@ -237,7 +237,7 @@ struct EnvironmentLight {
     authored: bool,
 }
 // Words of the atlas place and of the coefficients in `EnvironmentLight` in
-// shaders/surface/uniforms.wgsl.
+// shaders/surface/data.slang.
 const ENV_REGION: usize = 20;
 const ENV_SH: usize = 36;
 // Everything but the atlas place. SAFETY: `e` is a live view into `ep`.

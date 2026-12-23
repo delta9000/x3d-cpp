@@ -330,12 +330,11 @@ impl Volume {
         put(&mut f, 72, &fog[..4]);
         put(&mut f, 76, &point(inverse(camera.view), Vec3::ZERO).to_array());
         f[79] = fog[4];
-        f.resize(self.frame.len() + 40 * lights.len().max(1), 0.);
-        for (i, l) in lights.iter().enumerate() {
-            let o = self.frame.len() + 40 * i;
+        let mut records = vec![0.; 40 * lights.len().max(1)];
+        for (f, l) in records.chunks_exact_mut(40).zip(&lights) {
             put(
-                &mut f,
-                o,
+                f,
+                0,
                 &[
                     (l.type_ - 1) as _,
                     l.intensity,
@@ -343,32 +342,34 @@ impl Volume {
                     l.radius,
                 ],
             );
-            put(&mut f, o + 4, &l.color);
-            f[o + 7] = l.beam_width;
+            put(f, 4, &l.color);
+            f[7] = l.beam_width;
             put(
-                &mut f,
-                o + 8,
+                f,
+                8,
                 &dir(inv, -Vec3::from(l.direction))
                     .normalize_or_zero()
                     .to_array(),
             );
-            f[o + 11] = l.cut_off_angle;
-            put(&mut f, o + 12, &point(inv, l.location.into()).to_array());
-            put(&mut f, o + 16, &l.location);
-            put(&mut f, o + 20, &l.direction);
-            put(&mut f, o + 24, &l.attenuation);
+            f[11] = l.cut_off_angle;
+            put(f, 12, &point(inv, l.location.into()).to_array());
+            put(f, 16, &l.location);
+            put(f, 20, &l.direction);
+            put(f, 24, &l.attenuation);
             if l.type_ != X3D_LIGHT_DIRECTIONAL {
-                put(&mut f, o + 28, &l.world_to_falloff[..12]);
+                put(f, 28, &l.world_to_falloff[..12]);
             }
         }
         let pipe = g.pipeline(Kind::Volume, view.samples);
-        let frame = g.storage(&f);
+        let frame = g.uniform(&f);
+        let records = g.storage(&records);
         let mut entries = vec![
             frame.as_entire_binding(),
             BindingResource::TextureView(atlas),
             BindingResource::TextureView(depth),
         ];
         entries.extend(self.tables.iter().map(Buffer::as_entire_binding));
+        entries.push(records.as_entire_binding());
         entries.push(BindingResource::TextureView(previous));
         let group = g.group(&pipe.get_bind_group_layout(0), &entries);
         pass.set_pipeline(&pipe);

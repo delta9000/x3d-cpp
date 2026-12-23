@@ -14,13 +14,15 @@ related:
 # Native wgpu host
 
 `examples/wgpu_host/` renders a local X3D scene into a binary RGB PPM with
-wgpu on Vulkan. It links the [C ABI](../c-api/index.md) and uses the WGSL of the
+wgpu on Vulkan. It links the [C ABI](../c-api/index.md) and uses the shaders of the
 [browser renderer](webgpu.md). The SDK has no wgpu dependency.
 
 ## Build and render
 
 The Linux build needs CMake, Ninja, a C++20 compiler, Rust with Cargo,
-libclang for bindgen, Python 3 and Node. Rendering needs the Vulkan loader
+libclang for bindgen, Python 3, Node and the [Slang](https://github.com/shader-slang/slang/releases)
+compiler `slangc` (on `PATH`, or named by `SLANGC`; `mise install` provides the
+pinned version). Rendering needs the Vulkan loader
 and a driver that supports blending into RGBA32Float attachments and, for
 four samples, multisampling that format. The pixel gate also needs the
 Khronos validation layer (`vulkan-validation-layers` on Fedora,
@@ -89,7 +91,7 @@ to one and use a less-than test with positive slope bias.
 |---|---|
 | `src/lib.rs`, `src/main.rs` | The `x3d_wgpu` library and the `x3d-wgpu` executable over it |
 | `src/cave.rs`, `src/cave/cache.rs` | Room frames, host deltas, eyes, visibility, retained targets and live and exact drawing |
-| `build.rs`, `extract.mjs` | Generate native FFI declarations, join the shared WGSL with `examples/web/gen_shaders.py`, adapt and validate the modules, read the layout sizes and build the glyph atlas in Cargo’s output directory |
+| `build.rs`, `extract.mjs` | Generate native FFI declarations, compile the shared shaders with `examples/web/gen_shaders.py`, validate the modules, read the layout sizes and build the glyph atlas in Cargo’s output directory |
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
@@ -356,21 +358,24 @@ must lie in [0, 1], be zero at the uncovered corner and cover more than
 
 ### Vulkan modules
 
-Naga 31.0.1 parses and validates every shared module and the nine derived from
-them. Cargo embeds the original background, clear, irradiance, splat-sort,
-splat-project, splat-tiles and the four splat-composite modules. It leaves out
-`surface-instanced`, which only the browser draws with. The other six use
-the following adaptations in `OUT_DIR`. Both versions remain there for inspection.
+The build compiles the `vulkan` modules of `modules.json` to WGSL in `OUT_DIR`,
+validates each with naga 31.0.1 and embeds it. They are the browser's modules
+with [options](webgpu.md#shader-options), and three more: `retained` and
+`instances`, which are `surface` for retained draws, and `scatter`, which
+updates their transform table. `surface-instanced` is browser only.
 
-| Modules | Native behaviour |
+| Option | Why the host sets it |
 |---|---|
-| `surface` | The host clips triangles against the near plane and uploads both unsnapped positions for interpolation and positions snapped to 1/16 pixel for coverage. Triangles use the capture entry points. Shadow coverage uses the same grid. The clip-plane and glyph-coverage tests run after shading, because lavapipe crashes when a discard precedes derivatives, as in Text with an image texture. Bilinear sampling uses the CPU’s interpolation order. |
-| `surface`, `volume`, `volume-msaa` | An integer shift preserves the high part of the renderer’s split division by 255. This prevents folding to a single rounded reciprocal, which moves some texels across a half-byte boundary. |
-| `volume`, `volume-msaa` | The SPIR-V writer in naga 31 cannot pass the address of a dynamically indexed local array element to `projectSample`. The call uses a local copy and stores the result back at the same index. Each volume reads the prior sample colour and evaluates source-over in the CPU framebuffer’s arithmetic order. |
-| `surface` | Naga 31 declares a `sample_mask` output as a scalar, which Vulkan rejects (`VUID-SampleMask-SampleMask-04359`). The capture fragment stage reads `sample_index` instead, so it runs once per sample, and discards every sample but its instance's own after shading. |
-| `retained`, `instances` | Retained draws read matrices from a slot table. `instances` reads item data and the visible slot per instance, and adds `vsLive` and `fsLive`. A `premultiply` override serves blending into byte targets. Live triangle pipelines use `classicSurface` for simple Phong or unlit materials and `fullCoverage` when no fragment can discard. Both keep shadow lookups. |
-| `skin` | Vulkan permits fusing a multiply and an add, and Mesa fuses them. Every product passes through an integer OR with a uniform zero, and the point transform and squared length sum in the CPU skinner's order, so on lavapipe the skinned positions and normals equal `x3d_session_item_deformed_mesh` bit for bit (`skinned_poses`). |
-| `surface`, `capture`, `resolve` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
+| `SNAPPED_COVERAGE` | Drivers snap vertices differently from the CPU. Triangles use the capture entry points, which interpolate from unsnapped positions. Shadow coverage uses the same grid. |
+| `LATE_DISCARD` | Lavapipe crashes when a discard precedes derivatives, as in Text with an image texture. |
+| `PER_SAMPLE_CAPTURE` | Naga 31 declares a `sample_mask` output as a scalar, which Vulkan rejects (`VUID-SampleMask-SampleMask-04359`). |
+| `FOLDS_CONSTANT_PRODUCTS` | Mesa folds the renderer’s split division by 255 to a single rounded reciprocal, which moves some texels across a half-byte boundary. An integer shift preserves the high part. |
+| `SPLIT_PRODUCTS` | Vulkan permits fusing a multiply and an add, and Mesa fuses them. Every product passes through an integer OR with a uniform zero, and the point transform and squared length sum in the CPU skinner's order, so on lavapipe the skinned positions and normals equal `x3d_session_item_deformed_mesh` bit for bit (`skinned_poses`). |
+| `FLOAT_TARGET`, `SHADER_BLEND` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
+
+Live triangle pipelines set the constants `classicSurface` for simple Phong or
+unlit materials and `fullCoverage` when no fragment can discard. Both keep
+shadow lookups.
 
 ## Vulkan validation
 

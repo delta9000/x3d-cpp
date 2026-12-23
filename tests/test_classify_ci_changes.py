@@ -62,7 +62,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["examples/web/tests/harness.mjs"], {"cpp", "examples", "wasm", "webgpu"}),
         (["examples/wgpu_host/src/cave/cache.rs"], {"cpp", "examples", "wgpu"}),
         (["examples/web/web/webgpu/meshes.js"], {"cpp", "examples", "webgpu", "wgpu"}),
-        (["examples/web/shaders/surface/shade.wgsl"], {"cpp", "examples", "wasm", "webgpu", "wgpu"}),
+        (["examples/web/shaders/surface/shade.slang"], {"cpp", "examples", "wasm", "webgpu", "wgpu"}),
         (["scripts/gen_bench_scenes.py"], {"wgpu"}),
         (["adapters/x3drc/java/x3drc/script/ScriptHost.java"], {"cpp"}),
         (["src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml"], {"generator"}),

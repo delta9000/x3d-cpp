@@ -272,7 +272,7 @@ std::vector<std::shared_ptr<MeshData>> selectSplats(std::span<const SplatLodPlac
                                        [](std::uint32_t value, const Source &s) { return value < s.first; }));
   };
 
-  // The diameter in pixels, in the binary32 steps of cut.wgsl.
+  // The diameter in pixels, in the binary32 steps of cut.slang.
   const auto diameter = [](const Source &source, std::size_t i) {
     const auto &tree = *source.placement->hierarchy;
     if (i >= tree.leafCount()) return 0.0f;

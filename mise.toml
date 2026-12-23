@@ -6,6 +6,8 @@ uv = "0.10.4"
 # Formatter output is part of the byte-exact generated tree. Update the full
 # version here, and regenerate the bindings when it changes.
 clang-format = "22.1.8"
+# slangc compiles the renderer shaders in examples/web/shaders to WGSL.
+"conda:shader-slang" = "2026.24.2"
 
 [tasks.sync]
 description = "Install/refresh the project env (incl dev group)."
@@ -206,7 +208,7 @@ cp build-web/gen/x3d_c.js build-web/wasm/x3d_viewer.js build-web/wasm/x3d_viewer
 cp build-web/wasm/x3d_viewer_pagejs.js build-web/wasm/x3d_viewer_pagejs.wasm build-web/site/
 cat adapters/x3drc/ecmascript/ecmascript_host.js examples/web/web/x3d-script-worker.js > build-web/site/x3d-script-worker.js
 python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
-python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/site/webgpu/shaders.js
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json browser build-web/site/webgpu/shaders.js
 python3 examples/web/gen_preloads.py build-web/site index.html embed.html playground.html tiles.html
 """
 
@@ -224,15 +226,16 @@ rm -rf build-web/compile/site && mkdir -p build-web/compile/site
 cp examples/web/web/*.js build-web/compile/gen/x3d_c.js build-web/compile/wasm/x3d_viewer.js \
   build-web/compile/wasm/x3d_viewer.wasm build-web/compile/site/
 cp -r examples/web/web/webgpu build-web/compile/site/
-python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/compile/site/webgpu/shaders.js
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json browser build-web/compile/site/webgpu/shaders.js
 """
 
 [tasks.web-wgsl]
-description = "Compose the WebGPU renderer's WGSL modules in build-web/wgsl/ and validate them with naga. Needs naga-cli 31.0.1."
+description = "Compile the shaders of examples/web/shaders to WGSL in build-web/wgsl/, for the browser and the native host, and validate them with naga. Needs naga-cli 31.0.1."
 run = """
 rm -rf build-web/wgsl
-python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/wgsl
-naga --bulk-validate build-web/wgsl/*.wgsl
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json browser build-web/wgsl/browser
+python3 examples/web/gen_shaders.py examples/web/shaders/modules.json vulkan build-web/wgsl/vulkan
+naga --bulk-validate build-web/wgsl/*/*.wgsl
 """
 
 [tasks.web-test]
@@ -268,7 +271,7 @@ exit "$status"
 """
 
 [tasks.wgpu-pixels]
-description = "Build the native wgpu host, validate shared WGSL and compare pixel models and scenes with cpu_raster on Vulkan lavapipe under the Khronos validation layer."
+description = "Build the native wgpu host, validate its shaders and compare pixel models and scenes with cpu_raster on Vulkan lavapipe under the Khronos validation layer."
 run = "bash examples/wgpu_host/check.sh"
 
 [tasks.web-scripts]

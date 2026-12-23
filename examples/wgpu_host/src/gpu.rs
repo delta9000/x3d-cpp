@@ -73,7 +73,7 @@ pub struct Gpu {
     pub prim: BindGroupLayout,
     pub sort: BindGroupLayout,
     pub tiles: BindGroupLayout,
-    /// cut.wgsl: the group of every entry, then those of measure and emit.
+    /// cut.slang: the group of every entry, then those of measure and emit.
     pub cut: [BindGroupLayout; 3],
     pub white: Texture,
     pub glyphs: Texture,
@@ -468,7 +468,6 @@ impl Gpu {
                         attrs = 7;
                         if instanced {
                             vert = "vsLive";
-                            frag = "fsLive";
                         }
                     }
                     Lines(wide) => {

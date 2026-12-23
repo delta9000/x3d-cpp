@@ -184,17 +184,17 @@ export const volumeMethods = {
     return it.vres = { atlas, tables };
   },
 
-  // Per-frame volume record (shaders/volume/types.wgsl Vol): camera, frame, region, the item's fog,
-  // lights in the volume's frame.
+  // Per-frame volume record (shaders/volume/data.slang Vol): camera, frame, region and the item's
+  // fog. The lights in the volume's frame are a second record.
   _writeVolume(it, slot, view, proj, regionFb, headlight) {
     const v = it.volume, m = it.model, inv = invert(m);
     const lights = [];
     for (const li of it.lights) { const L = this.lights[li]; if (L) lights.push(L); }
     if (headlight) lights.push({ type: C.X3D_LIGHT_DIRECTIONAL, color: [1, 1, 1], intensity: 1, ambient_intensity: 0,
       direction: xformDir(invert(view), [0, 0, -1]), location: [0, 0, 0], attenuation: [1, 0, 0], radius: 100, beam_width: 1.5708, cut_off_angle: 0.7854 });
-    const size = 4 * (VOL_FRAME_FLOATS + Math.max(1, lights.length) * VOL_LIGHT_FLOATS);
+    const size = 4 * Math.max(1, lights.length) * VOL_LIGHT_FLOATS;
     if (size > this.device.limits.maxStorageBufferBindingSize) throw new RangeError('volume lights exceed storage binding limit');
-    const f = new Float32Array(size / 4);
+    const f = new Float32Array(VOL_FRAME_FLOATS), l = new Float32Array(size / 4);
     f.set(invert(mul(proj, view)), 0); f.set(inv, 16); f.set(m, 32); f.set(regionFb, 48);
     f.set([...v.dims, v.kind], 52);
     f.set([v.voxels, v.gradients, v.segIds, lights.length], 56);
@@ -203,18 +203,20 @@ export const volumeMethods = {
     const fog = this._fogOf(it);
     if (fog.visibility_range > 0) f.set([...fog.color, fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1], 72);
     f.set([...xformPoint(invert(view), [0, 0, 0]), fog.visibility_range], 76);
-    const norm = x => { const l = Math.hypot(...x); return l > 0 ? x.map(c => c / l) : [0, 0, 0]; };
+    const norm = x => { const n = Math.hypot(...x); return n > 0 ? x.map(c => c / n) : [0, 0, 0]; };
     lights.forEach((L, i) => {
-      const o = VOL_FRAME_FLOATS + i * VOL_LIGHT_FLOATS, kind = L.type === C.X3D_LIGHT_DIRECTIONAL ? 0 : L.type === C.X3D_LIGHT_POINT ? 1 : 2;
-      f.set([kind, L.intensity, L.ambient_intensity, L.radius], o);
-      f.set([...L.color, L.beam_width], o + 4);
-      f.set([...norm(xformDir(inv, L.direction.map(c => -c))), L.cut_off_angle], o + 8);
-      f.set(xformPoint(inv, L.location), o + 12); f.set(L.location, o + 16); f.set(L.direction, o + 20); f.set(L.attenuation, o + 24);
-      if (kind) f.set(L.world_to_falloff.slice(0, 12), o + 28);
+      const o = i * VOL_LIGHT_FLOATS, kind = L.type === C.X3D_LIGHT_DIRECTIONAL ? 0 : L.type === C.X3D_LIGHT_POINT ? 1 : 2;
+      l.set([kind, L.intensity, L.ambient_intensity, L.radius], o);
+      l.set([...L.color, L.beam_width], o + 4);
+      l.set([...norm(xformDir(inv, L.direction.map(c => -c))), L.cut_off_angle], o + 8);
+      l.set(xformPoint(inv, L.location), o + 12); l.set(L.location, o + 16); l.set(L.direction, o + 20); l.set(L.attenuation, o + 24);
+      if (kind) l.set(L.world_to_falloff.slice(0, 12), o + 28);
     });
-    const buffer = this._pooled(this.volumePool, slot, size, GPUBufferUsage.STORAGE);
-    this.device.queue.writeBuffer(buffer, 0, f);
-    return buffer;
+    const frame = this._pooled(this.volumePool, 2 * slot, f.byteLength);
+    const records = this._pooled(this.volumePool, 2 * slot + 1, size, GPUBufferUsage.STORAGE);
+    this.device.queue.writeBuffer(frame, 0, f);
+    this.device.queue.writeBuffer(records, 0, l);
+    return { frame, records };
   },
 
   // VolumeRender.hpp: the screen rectangle of the box (the whole region when a corner is behind the eye).

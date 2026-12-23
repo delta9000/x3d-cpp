@@ -72,7 +72,7 @@ fn matrices(it: &Item) -> Matrices {
     ]
 }
 
-// WGSL Update has a 16-byte aligned stride. The first record also carries
+// Update in shaders/transforms.slang has a 16-byte aligned stride. The first record also carries
 // the dispatch length so the final workgroup ignores stale upload data.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::NoUninit)]

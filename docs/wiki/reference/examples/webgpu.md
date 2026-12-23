@@ -13,18 +13,19 @@ related:
   - ../../explanation/decisions/0119-reverse-z.md
   - ../../explanation/decisions/0120-linear-splat-blending.md
   - ../../explanation/decisions/0121-splat-lod.md
+  - ../../explanation/decisions/0133-slang-shaders.md
 ---
 
 # WebGPU renderer
 
 Source: `examples/web/shaders/`, `examples/web/web/webgpu/` and `examples/web/webgpu/`. A WebGPU
-renderer of the [browser viewer](web.md)'s render feed with WGSL for the X3D
+renderer of the [browser viewer](web.md)'s render feed with shaders for the X3D
 lighting model. Every viewer page draws with it; where the browser has no
 WebGPU, WebGPU fails to start or its device is lost, the page shows a "WebGPU
 required" message with the reason in place of the world. The shaders evaluate
 the clauses as [`x3d_cpu_raster`](cpu-raster.md) does, which stays the
 reference: colours are written without a transfer function and clamped at 1.
-The [native wgpu host](wgpu-host.md) shares the WGSL.
+The [native wgpu host](wgpu-host.md) shares the shaders.
 
 The renderer is not part of `mise run ci`. CI gates it against
 `x3d_cpu_raster` on pull requests in the `webgpu` class, on the schedules and
@@ -36,8 +37,9 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 |---|---|
 | `web/x3d-webgpu.js` | Entry point exporting `requestDevice`, `X3DWebGPUView` and `renderToPixels` |
 | `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, instanced batches (`batches.js`) and frame drawing |
-| `shaders/*.wgsl`, `shaders/modules.json` | The WGSL. `modules.json` maps each shader module to the files it joins, so a variant (MSAA, splat LOD) swaps one small file. An entry with `replace` also substitutes text in the joined source: `surface-instanced` is `surface` reading its item from a storage array |
-| `gen_shaders.py` | Joins the files into `webgpu/shaders.js` for the site, or one `.wgsl` per module for the native host. A `.wgsl` file in no module is an error |
+| `shaders/` | The [Slang](https://shader-slang.org) source: `surface`, `volume` and `splats/` with the parts they include, small passes, and `shared/`, functions without bindings that any shader can import |
+| `shaders/modules.json` | The compiled modules: source, [options](#shader-options) and entry points, for every host and per host |
+| `gen_shaders.py` | Compiles the modules of one host to WGSL with `slangc`, as `webgpu/shaders.js` for the site or one `.wgsl` per module. A `.slang` file in no module is an error |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
@@ -45,6 +47,32 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
 | `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
 | `webgpu/scenes/` | Comparison scenes for textured Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
+
+## Shader options
+
+`modules.json` defines options (`-D` of `slangc`) for a module or for all
+modules of a host. A new host adds an entry under `hosts` and picks from these.
+`browser` sets none for all modules.
+
+| Option | Effect | Set by |
+|---|---|---|
+| `INSTANCED` | `surface` reads items from a storage array, and a flat varying carries the placement | `surface-instanced`, `instances` |
+| `INSTANCE_SLOTS` | A storage array maps each instance to its placement, for `vsLive` and `vsCapture` | `instances` |
+| `TRANSFORM_TABLE` | Items hold a slot of a transform table instead of matrices | `retained`, `instances` |
+| `MULTISAMPLED` | `volume` and `splats/composite` read multisampled attachments | `*-msaa` |
+| `SPLAT_LOD` | Splat colours transfer as on the CPU's level-of-detail path | `splat-composite-lod*` |
+| `FLOAT_TARGET` | Lit colour is not clamped, a `premultiply` constant serves blending into byte targets, and `capture` and `resolve` gain a `quantize` pass that rounds samples to bytes | `vulkan` |
+| `SHADER_BLEND` | `volume` reads the stored colour and blends in the CPU framebuffer's arithmetic order | `vulkan` |
+| `SNAPPED_COVERAGE` | Vertices snap to the CPU's 1/16 pixel grid for coverage, and capture triangles are clipped at the near plane first | `vulkan` |
+| `LINE_PATTERN_WALK` | `vsLine` sums a line pattern's offset over the preceding segments, instead of reading it from the host | `vulkan` |
+| `PER_SAMPLE_CAPTURE` | `fsCapture` runs per sample and discards the others, instead of writing a sample mask | `vulkan` |
+| `LATE_DISCARD` | Clip-plane and glyph tests run after shading | `vulkan` |
+| `SPLIT_PRODUCTS` | `skin` keeps the compiler from fusing products with sums | `vulkan` |
+| `FOLDS_CONSTANT_PRODUCTS` | Byte normalization survives a compiler that folds constant products | `vulkan` |
+
+What varies by pipeline is a specialization constant, which `gen_shaders.py`
+emits as a WGSL `override` of the same name. Matrices are indexed by column, as
+the hosts store them, so `mul(v, M)` is M times v.
 
 ## View
 
@@ -203,7 +231,7 @@ depth per sample. It walks its tile's list of splats in draw order,
 [blends in linear f32](../../explanation/decisions/0120-linear-splat-blending.md)
 and encodes the result to sRGB once.
 
-`tiles.wgsl` builds the lists. Each sorted splat emits one pair per tile that
+`tiles.slang` builds the lists. Each sorted splat emits one pair per tile that
 its 3 sigma box touches, and a stable radix sort by tile keeps the draw order
 within the tile. The pair buffers hold four pairs per splat (at least 65,536).
 Tiles start at 16 × 16 pixels and the shader doubles them until the pairs fit.
@@ -219,7 +247,7 @@ is left out. The view reuses these buffers for every layer and frame.
 | Tile pairs and their sort | 66 |
 
 Splats share one draw order per layer or capture target.
-A WGSL radix sort orders indices by decreasing
+A compute radix sort orders indices by decreasing
 squared distance from the eye. Its key is the full binary32 distance from
 `SplatProjection.hpp`. Eight four-bit passes use workgroup scans and require
 no subgroups. For equal keys, the renderer reproduces the partition order of
@@ -287,9 +315,9 @@ server keeps them for later scenes. `server.mjs` serves
 `X3D_WEBGPU_PORT`), and `/fs/<absolute path>` serves files from disk so a
 scene's relative urls resolve. It needs Node and the `playwright` package.
 
-`mise run web-wgsl` joins the WGSL modules and validates each with `naga-cli`
-31.0.1. Sizes that both a shader and an upload use are constants in
-`shaders/surface/layout.wgsl` and `webgpu/layout.js`;
+`mise run web-wgsl` compiles the shaders of both hosts and validates each module
+with `naga-cli` 31.0.1. Sizes that both a shader and an upload use are constants in
+`shaders/surface/data.slang` and `webgpu/layout.js`;
 `examples/web/tests/shaders.test.mjs` compares them. `instancing.test.mjs` checks the calls and
 instances a frame records, and the planned order against every touching pair in
 random scenes.

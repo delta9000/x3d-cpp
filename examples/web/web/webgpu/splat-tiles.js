@@ -18,7 +18,7 @@ function splatTilePipelines(device) {
   return pipelines;
 }
 
-/** List the projected splats of each tile in draw order (tiles.wgsl). The grid starts at 16 px
+/** List the projected splats of each tile in draw order (tiles.slang). The grid starts at 16 px
  * tiles; the shader doubles them until the pairs fit. Returns the grid and pair bindings. */
 function listSplatTiles(device, encoder, pipelines, frame, projected, count, { width, height }, scratch) {
   const cells = Math.ceil(width / 16) * Math.ceil(height / 16);

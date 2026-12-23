@@ -9,7 +9,7 @@ const FRAME_BYTES = SHADOW_OFF + MAX_SHADOW_FACES * 64;
 const ITEM_BYTES = 512;
 const ENV_BYTES = 288;                // EnvironmentLight: frame, colours, specular region and face sizes, nine SH coefficients
 const SH_BYTES = 9 * 16;
-const SLOTS = 10;                     // texture slots per placement (shaders/surface/textures.wgsl)
+const SLOTS = 10;                     // texture slots per placement (shaders/surface/textures.slang)
 const TEX_BYTES = 352, TEXS_BYTES = SLOTS * TEX_BYTES + 16;
 const STRIDE = 22;                    // floats per vertex: pos 3, normal 3, colour 4, fog 1, uv 4 x 2, authored (s, t, r) 3
 

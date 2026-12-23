@@ -1,6 +1,6 @@
 import { SHADERS } from './shaders.js';
 
-const BLOCK = 256, PLACED = 48, HEADER = 16 + 256 * 4; // cut.wgsl: slots, words of Placed, bytes before State.starts
+const BLOCK = 256, PLACED = 48, HEADER = 16 + 256 * 4; // cut.slang: slots, words of Placed, bytes before STARTS
 
 function splatCutPipelines(device) {
   const module = device.createShaderModule({ label: 'splat-cut', code: SHADERS['splat-cut'] });
