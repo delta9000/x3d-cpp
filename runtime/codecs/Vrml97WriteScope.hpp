@@ -56,7 +56,6 @@ struct WriteScope {
   struct Endpoint {
     std::shared_ptr<const nodes::X3DNode> node;
     const Interface *interface = nullptr;
-    std::vector<core::FieldInfo> scriptFields;
   };
 
   Diagnostics &diagnostics;

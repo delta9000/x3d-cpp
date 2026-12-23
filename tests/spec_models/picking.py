@@ -25,7 +25,6 @@ from .framework import ANY, MAY, OPEN, Model, Prediction, Rule, Send, encode, ex
 from ._pointing_detail import direction, invert, point, transform, transform_attrs
 
 MARGIN = 1e-3
-OBJECT_LABELS = ("TERRAIN", "WATER", "WALL")
 
 
 def segment_box(p0, p1, center, half):

@@ -36,7 +36,7 @@ from x3d_cpp_gen.model.enums import attach_legacy_tokens
 DEFAULT_SPEC = files("x3d_cpp_gen").joinpath("data", "X3dUnifiedObjectModel-4.1.xml")
 
 
-def compile_and_run_test(test_file_path: str, output_dir: str,
+def compile_and_run_test(output_dir: str,
                          compiler: str = "g++") -> bool:
     """Compile and run the generated smoke test. Fail closed.
 
@@ -233,11 +233,9 @@ def main(argv=None) -> int:
     write_interface_registry(str(out_dir), nodes, dependency_graph)
 
     if not args.no_test:
-        test_file_path = generate_test_file(nodes, str(out_dir),
-                                            templates_dir=templates_dir,
-                                            enum_defs=enum_defs)
-        ok = compile_and_run_test(test_file_path, str(out_dir),
-                                  compiler=args.compiler)
+        generate_test_file(nodes, str(out_dir), templates_dir=templates_dir,
+                           enum_defs=enum_defs)
+        ok = compile_and_run_test(str(out_dir), compiler=args.compiler)
         if not ok:
             return 1
 

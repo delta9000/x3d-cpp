@@ -1,9 +1,9 @@
 // path_confine_test.cpp
-//  /  regression for confineLocalIncludePath (PathConfine.hpp).
-//   a file-like Inline/EXTERNPROTO url that is absolute, or that escapes
-//          the configured confinement root, is rejected (no arbitrary read).
-//   spelling variants of one file canonicalize to a single key, so the
-//          cycle guard cannot be aliased past.
+// confineLocalIncludePath (PathConfine.hpp):
+//   - a file-like Inline/EXTERNPROTO url that is absolute, or that escapes
+//     the configured confinement root, is rejected (no arbitrary read);
+//   - spelling variants of one file canonicalize to a single key, so the
+//     cycle guard cannot be aliased past.
 // The confinement root is configurable (ADR-0038): a tight root (the source
 // file's own dir) blocks `../` cross-directory refs; a broader root (a trusted
 // content tree) admits `../` that stays within it. Both still block absolute

@@ -82,7 +82,7 @@ TEST_CASE("scene extractor") {
   // point is it is a single answer, not the two distinct per-path matrices above.
   (void)oneWorld;
 
-  // Both items unlit-white stub material (no MaterialSystem yet).
+  // Neither Shape has a Material, so both items are unlit white.
   CHECK((a.material.model == extract::MaterialModel::Unlit));
   CHECK((b.material.model == extract::MaterialModel::Unlit));
 

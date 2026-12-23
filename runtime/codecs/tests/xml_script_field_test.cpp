@@ -1,4 +1,4 @@
-// XML Script author fields and inline source survive round-trips (design §3.4).
+// XML Script author fields and inline source survive round-trips.
 
 #include "doctest/doctest.h"
 #include "DynamicField.hpp"

@@ -149,7 +149,7 @@ inline glsl::vec3 skyboxColor(const glsl::vec3 &dir, const SkyboxTextures &sb,
 // X3D Background sky/ground sphere (§Background). `angleFromUp` ∈ [0,π] is the
 // angle between the view ray and +Y (0 = zenith, π = nadir). The sky ramp keys
 // off the zenith; the ground ramp keys off the nadir and occludes the sky where
-// it is defined. A lone skyColor with no angles stays flat (the old clear).
+// it is defined. A lone skyColor with no angles stays flat.
 inline glsl::vec3 skyGroundColor(float angleFromUp,
                                  const std::vector<SFColor> &skyColor,
                                  const std::vector<float> &skyAngle,

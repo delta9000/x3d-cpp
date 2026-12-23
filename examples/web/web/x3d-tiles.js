@@ -3,7 +3,7 @@
 // content runs in its own session, drawn by an X3DWebGPUView attached to the world's view
 // at the content's placements. Tile, subtree and model bytes come through the world
 // browser's resource fetcher; glTF and embedded GLB models are imported in the runtime.
-import { C, STRUCTS } from './x3d_c.js';
+import { STRUCTS } from './x3d_c.js';
 import { X3DWebGPUView } from './x3d-webgpu.js';
 import { tileWorldToClip } from './webgpu/math.js';
 

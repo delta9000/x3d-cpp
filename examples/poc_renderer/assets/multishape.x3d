@@ -3,7 +3,7 @@
 <X3D profile="Interchange" version="4.0" xmlns:xsd="http://www.w3.org/2001/XMLSchema-instance">
   <head>
     <meta name="title" content="multishape.x3d"/>
-    <meta name="description" content="PoC M2 (T11) richer scene: a DEF'd Shape USE'd under two distinct Transforms (proves per-PATH world transforms), plus a Box and a Sphere primitive (now that T4 tessellates them). All four placements must render at distinct world transforms."/>
+    <meta name="description" content="A DEF'd Shape USE'd under two distinct Transforms (per-path world transforms), plus a Box and a Sphere primitive. All four placements must render at distinct world transforms."/>
   </head>
   <Scene>
     <!-- Pulled back on +Z, looking down -Z (X3D default view direction). -->
@@ -13,7 +13,7 @@
     <!-- A DEF'd Shape (a small red IndexedFaceSet triangle). It is instanced
          (USE'd) twice below under two different Transforms. The extractor must
          emit TWO RenderItems for it with DISTINCT worldTransforms, while
-         ctx.worldTransform(node) collapses to the first path (M2C-1). -->
+         ctx.worldTransform(node) collapses to the first path. -->
     <Transform translation="-3 2 0">
       <Shape DEF="Marker">
         <Appearance>
@@ -30,7 +30,7 @@
       <Shape USE="Marker"/>
     </Transform>
 
-    <!-- A Box primitive (T4 tessellation). -->
+    <!-- A Box primitive. -->
     <Transform translation="-3 -2 0">
       <Shape>
         <Appearance>
@@ -40,7 +40,7 @@
       </Shape>
     </Transform>
 
-    <!-- A Sphere primitive (T4 tessellation). -->
+    <!-- A Sphere primitive. -->
     <Transform translation="3 -2 0">
       <Shape>
         <Appearance>

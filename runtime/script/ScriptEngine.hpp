@@ -151,7 +151,6 @@ public:
    *          effect at once, for scripts already loaded too. Zero disables it.
    */
   void setTotalMemoryLimit(std::size_t bytes) { total_->limit = bytes; }
-  std::size_t totalMemoryLimit() const { return total_->limit; }
   /// Bytes currently allocated by this engine's script heaps.
   std::size_t totalMemoryUsed() const { return total_->used; }
 

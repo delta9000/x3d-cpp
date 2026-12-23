@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from array import array
 import ctypes as C
-from dataclasses import dataclass, field, fields, make_dataclass
+from dataclasses import dataclass, field, fields
 import itertools
 import os
 import threading

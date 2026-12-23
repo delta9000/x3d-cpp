@@ -112,7 +112,7 @@ bool isMF(x3d::core::X3DFieldType t) { return FieldValue(t).isMF(); }
 
 std::uint64_t key(NodeId id) { return (std::uint64_t(id.slot) << 32) | id.generation; }
 
-/// Writes not allowed below admin (design §10): url fields (`url` and the
+/// Writes not allowed below admin: url fields (`url` and the
 /// Background `*Url` family), `load` on nodes that fetch a url, code-bearing
 /// nodes and DIS network endpoints.
 bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {

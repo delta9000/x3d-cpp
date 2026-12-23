@@ -24,7 +24,7 @@
 namespace x3d::runtime::extract {
 
 // Texture descriptor. URLs are surfaced verbatim; asset resolution (loading the
-// bytes) is outside the SDK. descriptor-only for the first PoC (textures are M4).
+// bytes) is outside the SDK.
 struct SamplerParams {
   bool repeatS = true;
   bool repeatT = true;

@@ -10,7 +10,6 @@ from x3d_cpp_gen.parser import (
     parse_x3d_model,
     parse_node,
     _parse_fields,
-    sanitize_field_name,
 )
 from x3d_cpp_gen.generator import FIELD_TYPE_MAPPING, XS_TYPES
 

@@ -1,6 +1,6 @@
 import { C, STRUCTS } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
-import { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection, mirrored } from './math.js';
+import { mul, invert, transpose, xformPoint, cubeFaceViews, f32, rowDot3, pointCoord32, perspectiveProjection, mirrored } from './math.js';
 import { BG_BYTES } from './background.js';
 import { shadowEnabled } from './lighting.js';
 import { BatchPlan, tieMargin } from './batches.js';
