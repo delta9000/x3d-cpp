@@ -1,6 +1,8 @@
 # X3D behavioral-conformance findings — THE SOURCE OF TRUTH for judgments.
 #
-# Edit ONLY this file to raise, update, or close a behavioral gap. The code FACTS
+# Add a new finding in a file of your own, docs/conformance/findings/<topic>.yaml
+# (a list like this one), so that parallel branches do not conflict here. Update
+# an existing finding where it stands. The code FACTS
 # (exists / extracts / wired / component / profile) are auto-derived by
 # scripts/conformance_view.py; the JUDGMENTS (does it behave per ISO prose?
 # severity? status?) live here. After editing, run `mise run conformance-gate`.

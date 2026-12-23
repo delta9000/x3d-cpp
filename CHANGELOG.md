@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to x3d-cpp. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+Notable changes to x3d-cpp. Entries since the last fold are in `changelog.d/`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org) with the 0.x caveats in
 [API stability](docs/wiki/reference/api-stability.md).
 

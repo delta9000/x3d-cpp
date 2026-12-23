@@ -14,7 +14,7 @@ node), the errata page (docs/wiki/reference/errata.md) and the spec model rules
   evidence : which scenes cover a node and which fields they assert
              -> tests/scenes/*.yaml
   judgments: behaves per ISO prose?  severity?  status?  clause?  kind?  fields?
-             -> docs/conformance/findings.yaml  (the one file you edit)
+             -> docs/conformance/findings.yaml and docs/conformance/findings/*.yaml
 
 Design: x3d-cpp@db23737:docs/superpowers/specs/2026-06-19-conformance-view-design.md
 
@@ -38,6 +38,9 @@ from dataclasses import dataclass
 from typing import Optional
 
 import yaml
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from scripts.findings_register import load_findings  # noqa: E402
 
 BEHAVIORAL_INTERFACES = {
     "X3DInterpolatorNode",
@@ -227,17 +230,6 @@ def findings_schema_errors(findings: list[dict]) -> dict[str, list[str]]:
                 key = f"{key}#{i}"
             errors[key] = errs
     return errors
-
-
-def load_findings(path: pathlib.Path) -> list[dict]:
-    if not path.exists():
-        return []
-    data = yaml.safe_load(path.read_text()) or []
-    if not isinstance(data, list):
-        raise ValueError(
-            f"{path}: top-level YAML must be a list of findings, got {type(data).__name__}"
-        )
-    return data
 
 
 # Join / classification
