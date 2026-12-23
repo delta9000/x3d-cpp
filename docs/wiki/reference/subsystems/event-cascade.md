@@ -58,16 +58,26 @@ begins. Each node visits eligible systems in registration order. A reload
 appends new handlers after surviving handlers. A departing bound node keeps
 its outgoing ROUTEs until its unbind events drain.
 
-The FIFO carries `SFTime`, `SFFloat`, `SFVec3f` and `SFRotation` inline for
-these generated fields. Each row describes individual deliveries in the
-same cascade.
+The FIFO carries `SFTime`, `SFFloat`, `SFVec2f`, `SFVec3f`, `SFRotation` and
+`SFColor` inline for these generated fields. Each row describes individual
+deliveries in the same cascade.
 
 | Node | Fields | Effect |
 |---|---|---|
 | TimeSensor | `elapsedTime`, `time`, `fraction_changed` | Queue separate seeds in that order |
-| PositionInterpolator, OrientationInterpolator | `set_fraction` | Invoke the currently installed input handler |
-| PositionInterpolator, OrientationInterpolator | `value_changed` | Admit the generated output before updating readback |
-| Transform | `translation`, `rotation` | Write the field and mark the local transform dirty |
+| Position, Position2D, Orientation, Scalar and Color interpolators; SplinePosition, SplinePosition2D, SplineScalar and SquadOrientation interpolators | `set_fraction` | Invoke the currently installed input handler |
+| The same interpolators | `value_changed` | Admit the generated output before updating readback |
+| EaseInEaseOut | `set_fraction`, `modifiedFraction_changed` | The same two effects |
+| Transform, HAnimJoint | `translation`, `rotation`, `scale`, `center`, `scaleOrientation` | Write the field and mark the local transform dirty |
+| Material | `diffuseColor`, `emissiveColor`, `specularColor`, `ambientIntensity`, `shininess`, `transparency` | Write the field and mark it dirty |
+| PhysicalMaterial | `baseColor`, `emissiveColor`, `metallic`, `roughness`, `transparency` | Write the field and mark it dirty |
+| UnlitMaterial | `emissiveColor`, `transparency` | Write the field and mark it dirty |
+| TextureTransform | `translation`, `rotation`, `scale`, `center` | Write the field and mark it dirty |
+
+`prepareAnimationWrite` holds this list. Every other field takes the reflected
+path, including the list outputs of CoordinateInterpolator,
+CoordinateInterpolator2D and NormalInterpolator, the NURBS and geospatial
+interpolators, and the followers.
 
 The first delivery resolves the field and binds its ordered destinations.
 Instances of the same concrete generated type share the field descriptor
@@ -84,8 +94,8 @@ applies only to `startTime` and `stopTime`.
 
 Both paths check node lifetime and static membership, share production and
 edge stamps, and snapshot destinations before calling handlers. Consecutive
-plain setters on one node can reuse the same dirty mark until a handler or
-listener runs. Typed delivery checks for listeners again after either call.
+plain setters on one node with the same dirty bits can reuse one mark until a
+handler or listener runs. Typed delivery checks for listeners again after either call.
 An endpoint remembers a failed node-listener lookup until the next
 listener registration. Global listeners, field observers and PROTO outputs
 still take the notification path. Dirty flags are visible to field listeners. Listeners and
@@ -120,6 +130,7 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DFieldAddress.hpp` | `FieldAddress` — `(X3DNode*, std::string field)` pair with equality and `std::hash` |
 | `runtime/events/X3DExecutionContext.hpp` | Declares `X3DExecutionContext`, which owns the graph and cascade, and defines the templates for guarding callbacks, finding systems and registering scripts. |
 | `runtime/events/execution_context/X3DExecutionContextDetail.hpp` | Defines the context's private `State`, including the scene systems and layer index, and the `InitialTree` shared by scene capture and Inline mounting. |
+| `runtime/events/execution_context/AnimationFields.hpp`, `.cpp` | Lists the generated fields with a direct writer for typed animation delivery. |
 | `runtime/events/execution_context/HostViews.hpp`, `.cpp` | `HostViews` owns the indexed views from `setViews`, with their eyes and projections, and the forced LOD levels of the tracked viewer and of each view. |
 | `runtime/events/execution_context/FieldListeners.hpp`, `.cpp` | `FieldListeners` owns the field-write, node, field and detach listeners, and the snapshot that lets a callback add or remove them during a dispatch. |
 | `runtime/events/execution_context/ProtoInterfaces.hpp`, `.cpp` | `ProtoInterfaces` owns the index of IS-connected interface fields and the newest event of each output that a PROTO body supplies. |
