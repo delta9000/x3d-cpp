@@ -106,16 +106,6 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
-- `invalidateText` (C: `x3d_session_invalidate_text`) lays out a Text again that
-  had glyphs, lost them to an earlier font change and has them back. It stayed
-  missing until its fields changed.
-- Geometry that became empty inside a Switch or LOD choice, and was then
-  deselected, no longer appears when it gets content again while hidden.
-- `MeshBuildOptions::maxMeshVertices` applies to Text.
-- `x3d_world_document` keeps `x3d_load_options.extensions`, so the session made
-  from it accepts room input and expands the SDK's extension EXTERNPROTOs.
-- `x3d_session_options.physics_fixed_step` above 1 second is
-  `X3D_ERR_ARGUMENT`. A huge step ended in poses that are not finite.
 - Dampers of large values, or with tolerance 0, reach their destination and
   end. Before, a damper at Earth radius stopped 13 m short and stayed active.
 - Followers run on a host clock below zero. A damper destination sent before the
@@ -227,6 +217,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   destroyed.
 - Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
   moves.
+- `invalidateText` (C: `x3d_session_invalidate_text`) lays out a Text again that
+  had glyphs, lost them to an earlier font change and has them back. It stayed
+  missing until its fields changed.
+- Geometry that became empty inside a Switch or LOD choice, and was then
+  deselected, no longer appears when it gets content again while hidden.
+- `MeshBuildOptions::maxMeshVertices` applies to Text.
+- `x3d_world_document` keeps `x3d_load_options.extensions`, so the session made
+  from it accepts room input and expands the SDK's extension EXTERNPROTOs.
+- `x3d_session_options.physics_fixed_step` above 1 second is
+  `X3D_ERR_ARGUMENT`. A huge step ended in poses that are not finite.
 - Rays hit Cylinder and Cone sides under a scale of a million or more, and find
   the nearest object whatever the length of their direction. In a frame with a zero scale a pick hits nothing; it reported
   points off the ray.
