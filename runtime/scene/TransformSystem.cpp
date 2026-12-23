@@ -3,6 +3,7 @@
 #include "DirtyTracker.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
+#include "GeometryFields.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneEdge.hpp"
@@ -46,7 +47,7 @@ Mat4 TransformSystem::worldTransformAny(const X3DNode *n, const DirtyTracker *di
     if (placement.lifetime.expired()) return placement.local;
     if (dirty && !(dirty->flags(a) & (DirtyLocalTransform | DirtyField)) &&
         !hasNodeKind(a, kKindGeoLocation | kKindGeoTransform))
-      if (const Mat4 *cached = cachedLocal(a)) return *cached;
+      return placement.local;
     return localMatrix(a, geoProjection());
   };
   // Only non-Transform nodes have a nearestTransform_ entry. Every
@@ -80,6 +81,17 @@ Mat4 TransformSystem::worldTransformUnder(const X3DNode *parent, const X3DNode *
 const Mat4 *TransformSystem::cachedLocal(const X3DNode *n) const {
   auto it = world_.find(n);
   return it == world_.end() ? nullptr : &it->second.local;
+}
+
+std::vector<const X3DNode *> TransformSystem::framesOf(const X3DNode *geoOrigin) const {
+  std::vector<const X3DNode *> frames;
+  for (const auto &[n, placement] : world_) {
+    const auto live = placement.lifetime.lock();
+    if (live && hasNodeKind(n, kKindGeoLocation | kKindGeoTransform | kKindEspduTransform) &&
+        geombounds::getNode(*n, "geoOrigin").get() == geoOrigin)
+      frames.push_back(n);
+  }
+  return frames;
 }
 
 void TransformSystem::propagate(DirtyTracker &dirty) {

@@ -232,3 +232,21 @@ TEST_CASE("a pick between a removal and the next tick leaves the removed node ou
   REQUIRE(ctx.writeField(session->scene().resolve("F").get(), "shape", std::any(SFNode{})) == FieldWriteResult::Ok);
   CHECK_FALSE(ctx.pick(ray).hit);
 }
+
+TEST_CASE("a pick follows a GeoLocation whose GeoOrigin moves") {
+  // 0.001 degrees along the equator, 111 m.
+  auto session = load("<Transform><GeoLocation DEF='L' geoCoords='0 0.001 0'><GeoOrigin DEF='O' containerField='geoOrigin' "
+                      "geoCoords='0 0 0'/><Shape DEF='S'><Box size='4 4 4'/></Shape></GeoLocation></Transform>");
+  auto &ctx = session->context();
+  const auto shape = session->scene().resolve("S");
+  const auto toward = [&](const SFVec3f &at) { return Ray{{at.x + 50, at.y, at.z}, {-1, 0, 0}}; };
+  const auto before = ctx.worldTransform(shape.get()).transformPoint({0, 0, 0});
+  REQUIRE(ctx.pick(toward(before)).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("O").get(), "geoCoords", std::any(SFVec3d{0, 0.002, 0})) == FieldWriteResult::Ok);
+  session->tick(1);
+  const auto now = ctx.worldOf(shape.get()).transformPoint({0, 0, 0}); // from the live fields
+  REQUIRE(std::fabs(now.y - before.y) + std::fabs(now.z - before.z) > 50);
+  CHECK(ctx.pick(toward(now)).hit);
+  CHECK_FALSE(ctx.pick(toward(before)).hit);
+  CHECK(ctx.worldTransform(shape.get()).transformPoint({0, 0, 0}) == now);
+}

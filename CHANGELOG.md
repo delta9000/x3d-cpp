@@ -56,6 +56,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   (`CADFace.shape`, `HAnimHumanoid.skin`) and the next tick read freed memory. So
   did a world transform asked for a shared node after its first ancestor was
   destroyed.
+- Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
+  moves.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a
