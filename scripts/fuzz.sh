@@ -79,7 +79,9 @@ ID = struct.pack(">3H", 1, 1, 1)
 def pdu(kind, body, size):
     return (struct.pack(">BBBBIHH", 6, 1, kind, 1, 0, size, 0) + body).ljust(size, b"\0")
 state = pdu(1, ID + bytes([1, 2, 1]), 144 + 32)
-moving = bytearray(state); moving[88] = 0; moving[92] = 4  # marking and dead reckoning fields
+moving = bytearray(state)
+struct.pack_into(">3f", moving, 36, 1, 2, 3)  # velocity
+moving[88] = 4  # dead reckoning algorithm RVW
 seeds = {
     "entity-state": [state, bytes(moving)],
     "fire": [pdu(2, ID * 4, 96)], "detonation": [state, pdu(3, ID * 4, 104)],

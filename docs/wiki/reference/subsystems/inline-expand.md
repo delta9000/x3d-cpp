@@ -217,6 +217,16 @@ arrive ([ADR-0101](../../explanation/decisions/0101-pending-inline-content.md)).
 The host keeps a pending URL's bytes once they arrive and answers the next
 request from them. See [session options](../runtime-session.md#sessionoptions).
 
+### Removed Inlines
+
+An Inline that leaves a running scene keeps its loaded content while something
+else holds the Inline (a Script value, a USE, a host pointer), because it can
+return. Once only the loader's own records hold it, `InlineRuntimeSystem`
+frees the content on a later tick: the child scene, its ROUTEs, the hidden nodes of its
+PROTO instances and nested Inlines. Content that an edit placed elsewhere in the scene keeps
+the whole child scene. A removed InlineGeometry is not freed; its content
+stays until the session ends.
+
 - Retained-loader lifetime — Inline expansion transfers retained callbacks
   alongside source base URLs when mounting child scenes. Their captures can
   retain host asset backends and decorators until that loader state is
