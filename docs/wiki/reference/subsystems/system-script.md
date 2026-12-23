@@ -101,7 +101,7 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `forEachScript(f)` | Calls `f(script, sai)` for each enrolled Script in enrolment order; `f` must not run script code or change the scene |
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
-| `shutdown()` | Unloads every script while the context is alive |
+| `shutdown()` | Unloads every script while the context is alive. An engine that throws does not stop the rest |
 
 ### Engine selection
 

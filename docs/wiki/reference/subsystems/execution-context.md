@@ -210,6 +210,8 @@ follows [Drive the context and extractor directly](../../how-to/use-the-low-leve
 ```cpp
 FieldWriteResult
 postEvent(X3DNode *node, const std::string &field, std::any value);
+FieldWriteResult // keeps a node outside the scene alive until delivery
+postEvent(const std::shared_ptr<X3DNode> &node, const std::string &field, std::any value);
 void postOutputEvent(X3DNode *node, const std::string &field, std::any value);
 [[nodiscard]] FieldWriteResult
 writeField(X3DNode *node, const std::string &field, std::any value);
