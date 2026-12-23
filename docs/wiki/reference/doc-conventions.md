@@ -2,7 +2,7 @@
 title: Documentation conventions
 summary: Choose a page's purpose, write for its reader, and follow the documentation build and review rules.
 tags: [reference, conventions, meta]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - subsystems/_template.md
   - ../explanation/decisions/0000-template.md
@@ -142,6 +142,28 @@ To add a page:
 whose pattern contains `x3d_` against the CTest registrations in the CMake
 sources. Doctest case names are not CTest targets; to select a case, run the
 test binary with `--test-case`.
+
+## C++ examples in reference pages
+
+Put the code of a C++ SDK example in
+`include/x3d/tests/sdk_reference_examples_test.cpp`, between two marker
+comments, and include it by file and section name:
+
+```cpp
+// ;--8<-- [start:frame-loop]
+session->tick(now);
+// ;--8<-- [end:frame-loop]
+```
+
+The page names the file and the section inside a `cpp` fence:
+
+```text
+;--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:frame-loop"
+```
+
+The `x3d_sdk_reference_examples` CTest compiles and runs it, so an API change
+that breaks the example fails the gate. `mise run docs-build` fails on a missing
+file or section. Signature listings stay in the page.
 
 ## ADRs
 

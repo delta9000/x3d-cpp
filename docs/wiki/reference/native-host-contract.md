@@ -30,7 +30,8 @@ For the reasoning, see [The tick model](../explanation/tick-model.md).
 | Standard behaviors | Attached by default |
 | Pointer navigation | Enable `SessionOptions::interaction.navigation` |
 | Sensors and Anchors with host navigation | Enable `SessionOptions::interaction.pointingSensors` and `.anchors`, then query `session->interactionTargets(hit)` before claiming a trigger. See [host-owned navigation](subsystems/system-pointing.md#host-owned-navigation) |
-| Scripts, physics, audio | Need explicit backend wiring |
+| Scripts, physics | Set [`SessionOptions::scripts` and `.physics`](runtime-session.md#sessionoptions) with an engine |
+| Audio | Needs separate wiring; see [Sound](subsystems/sound.md) |
 | Reload | No transactional reload API. Prepare a new session and swap it at a frame boundary |
 
 ## Tick order
@@ -123,6 +124,9 @@ and [ADR-0069](../explanation/decisions/0069-selection-deltas-and-cheap-ticks.md
 
 ### Light and environment flags
 
+Lights, camera, Background and Fog have a flag; other scene-level values, such
+as the headlight, [do not](subsystems/extract.md#renderdelta).
+
 | Flag | Set when |
 |---|---|
 | `lightsChanged` | The complete world-resolved light list differs from the last published one, including scope, attenuation, radius and shadow controls. Covers lights the geometry walk does not reach (`visible=FALSE`, `Collision.proxy`). False on an idle tick or unrelated animation; true on a `fullSnapshot()` |
@@ -146,8 +150,9 @@ placement's set as one immutable, revisioned value; see
 - `RenderDelta` identifies placements. Read `extractor.item(id)` and copy the
   descriptor fields you need before the next mutation or extraction.
 - Apply removals before additions; replacement can reuse dense IDs.
-- Apply every supported update channel and the camera, light, background and
-  fog flags.
+- Apply every update list and flag your renderer supports.
+  [RenderDelta](subsystems/extract.md#renderdelta) says what to read again for
+  each, with a compiled example.
 - A `fullSnapshot()` replaces the host's placement set. It does not append.
 - Track the live set from deltas. `itemCount()` can include old slots.
 

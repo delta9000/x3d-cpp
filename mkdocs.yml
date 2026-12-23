@@ -52,7 +52,10 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
-  - pymdownx.snippets
+  # Reference pages include their C++ examples from compiled tests.
+  - pymdownx.snippets:
+      check_paths: true
+      dedent_subsections: true
   - toc:
       permalink: true
 

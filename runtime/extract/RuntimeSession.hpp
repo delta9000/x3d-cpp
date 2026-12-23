@@ -1,12 +1,6 @@
 // Owns the document, execution context and extractor together so their borrowed
-// references remain valid for the session's lifetime.
-//
-//   auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3dv"));
-// sdk::RenderDelta f0 = session->fullSnapshot();
-//   while (running) {
-//     session->tick(now);
-// sdk::RenderDelta d = session->delta();
-//   }
+// references remain valid for the session's lifetime. x3d/session.hpp shows the
+// frame loop; docs/wiki/reference/runtime-session.md is the reference page.
 #ifndef X3D_RUNTIME_SESSION_HPP
 #define X3D_RUNTIME_SESSION_HPP
 
@@ -60,8 +54,9 @@ struct ScriptOptions {
   /// createX3DFromURL and createVrmlFromURL, usually
   /// codec::makeStringSceneFactory(). Null: those calls throw.
   SaiContext::SceneFactory sceneFactory;
-  /// Browser.getWorldURL and currentScene.worldURL.
-  std::string worldUrl; ///< Loaded world URL. Its #DEF can select the initial Viewpoint even without a Script engine.
+  /// The loaded world's URL, for Browser.getWorldURL and currentScene.worldURL.
+  /// Its #DEF can select the initial Viewpoint even without a Script engine.
+  std::string worldUrl;
   /// Receives each Browser.loadURL and replaceWorld after the tick that made
   /// it, in call order. The runtime acts on neither; a host replaces the world
   /// by building a new session (codec::documentFromNodes for replaceWorld).
@@ -69,6 +64,8 @@ struct ScriptOptions {
   std::function<void(BrowserRequest)> browserHandler;
 };
 
+/// How create() wires a session. The defaults run the scene's own behaviors and
+/// do no I/O. Changing the options after create() has no effect.
 struct SessionOptions {
   /// One constructor-fixed backend for transforms, geometry, camera and events.
   /// Null selects the stable built-in backend once, before any scene attachment.
@@ -82,9 +79,11 @@ struct SessionOptions {
   /// supplies its own systems.
   bool standardRuntime = true;
 
-  /// Forwarded verbatim to SceneExtractor, defaulted identically. The session
-  /// introduces no hidden I/O: with the default resolver the SDK decodes nothing.
+  /// Tessellation density, fonts, shaders, external geometry and walk limits
+  /// for extraction.
   extract::MeshBuildOptions meshOptions{};
+  /// Supplies decoded pixels for url textures. The default answers Failed, so
+  /// url textures arrive without pixels.
   extract::TextureResolver textureResolver = extract::makeNullTextureResolver();
 
   /// Host byte callback for §9 LoadSensor and external geometry. Without a
@@ -168,17 +167,21 @@ struct PickPathStep {
   const ProtoInstance *protoInstance = nullptr;
 };
 
+/// One surface from RuntimeSession::pickAll or pickPixel.
 struct PickHit : PickResult {
+  /// The placement in the last extraction, else kInvalidRenderItemId.
   extract::RenderItemId itemId = extract::kInvalidRenderItemId;
   std::vector<PickPathStep> steps; ///< Same nodes as path, with slots and scopes.
 };
 
 struct PickHits {
-  std::vector<PickHit> hits;
+  std::vector<PickHit> hits; ///< Nearest first, at most the requested capacity.
   std::size_t total = 0; ///< Includes hits beyond the requested capacity.
-  bool budgetExceeded = false;
+  bool budgetExceeded = false; ///< The walk stopped early; hits can be missing.
 };
 
+/// A running scene. Set inputs on context(), call tick(), then read delta().
+/// One thread at a time drives a session and everything it returns.
 class RuntimeSession {
 public:
   /// Take ownership of `doc`, wire the runtime, and return a ready session.
@@ -259,7 +262,9 @@ public:
     return x3d::runtime::findByPath(doc_.scene, path);
   }
 
-  /// Query a lower-left pixel on the navigation layer without changing input.
+  /// Every surface under a pixel (lower-left origin) of a view registered with
+  /// setViews, on the navigation layer. The pointer state does not change.
+  /// Throws std::out_of_range when the view is missing or has no eye.
   PickHits pickPixel(std::size_t view, float x, float y,
                      std::size_t capacity = kMaxGraphWalkVisits) const;
 
@@ -317,18 +322,25 @@ public:
   /// Missed in-scene #Viewpoint candidates, in activation order.
   const std::vector<extract::ResourceDiagnostic> &anchorDiagnostics() const;
 
+  /// What a host needs for its own navigation and its navigation menu. The
+  /// first three fields hold the NavigationInfo defaults when none is bound.
   struct NavigationState {
-    float speed = 1, avatarSize[3] = {0.25f, 1.6f, 0.75f}, visibilityLimit = 0;
-    float nearDistance = -1, farDistance = -1;
-    unsigned offered = 0;
-    int boundViewpoint = -1;
+    float speed = 1;                              ///< metres per second
+    float avatarSize[3] = {0.25f, 1.6f, 0.75f};   ///< collision distance, eye height, step height
+    float visibilityLimit = 0;                    ///< 0: unlimited
+    float nearDistance = -1, farDistance = -1;    ///< the bound viewpoint's; -1: not set
+    unsigned offered = 0;    ///< navigationModeBit() of each mode NavigationInfo.type allows
+    int boundViewpoint = -1; ///< index in context().sceneViewpoints(); -1: none
   };
   NavigationState navigationState();
 
+  /// What a press at the present pointer would act on, for a cursor or tooltip.
   struct PointerTarget {
-    bool hit = false, sensor = false, anchor = false;
-    SFVec3f point{};
-    std::string description;
+    bool hit = false;    ///< the pointer is over geometry
+    bool sensor = false; ///< a pointing sensor would take the press
+    bool anchor = false; ///< an Anchor would activate (never together with sensor)
+    SFVec3f point{};     ///< world-space hit point
+    std::string description; ///< the Anchor's description
   };
   PointerTarget pointerTarget() const;
 

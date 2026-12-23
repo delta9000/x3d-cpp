@@ -18,10 +18,8 @@ using x3d::nodes::X3DNode;
 // A PathKey is the full root..leaf chain of node pointers leading to a
 // geometry-bearing Shape. Identity is the entire vector compared element-wise:
 // two PathKeys are equal iff they are the same length and every node pointer
-// matches. The hash below is a hashmap bucket key only — it is intentionally
-// lossy and must never be used as identity (a hash collision must fall through
-// to full-vector equality, never alias two distinct placements). This closes
-// the hash-collision-aliasing flaw from the design review.
+// matches. The hash below is a hashmap bucket key only: two different paths can
+// share it, so never use it as identity.
 using PathKey = std::vector<const X3DNode *>;
 
 // Full-vector equality functor for use as an unordered_map KeyEqual.
@@ -46,7 +44,8 @@ inline constexpr RenderItemId kInvalidRenderItemId = 0xFFFFFFFFu;
 // reference identical geometry content (upload-once / instance-N). contentVersion
 // is opaque: it distinguishes TextureTransform-baked / HAnimSegment-deformed
 // variants of one node as well as later content revisions. Do not interpret it
-// as a field-write count or require +1 arithmetic. A full baseline resets it.
+// as a field-write count or require +1 arithmetic. Versions never repeat during
+// one extractor's lifetime: a full baseline moves every geometry to a new one.
 struct GeomId {
   const X3DNode *node = nullptr;
   std::uint32_t contentVersion = 0;
@@ -70,9 +69,7 @@ struct PackedMesh;
 // A RenderItem is per-placement; a MeshData is per-content. N placements of one
 // DEF'd geometry (the DEF/USE instancing shape, and the whole point of GeomId)
 // share one MeshData allocation, so host RAM stays O(distinct content) rather
-// than O(placements). Before this was a handle, 200 USEs of one 19,602-triangle
-// IndexedFaceSet retained 493 MiB of duplicated vertex/index buffers and burned
-// ~1.08 s re-tessellating identical content.
+// than O(placements).
 //
 // immutable by contract (shared_ptr<const MeshData>): a mesh is never edited in
 // place once emitted, because a co-owning placement would see the edit. The
