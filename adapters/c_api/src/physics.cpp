@@ -19,6 +19,8 @@ void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &o
   };
   seconds(options.physics.fixedStep, opts.physics_fixed_step);
   seconds(options.physics.maxFrame, opts.physics_max_frame);
+  // The engine integrates in float: a huge step ends in poses that are not finite.
+  require(options.physics.fixedStep <= 1, X3D_ERR_ARGUMENT, "physics_fixed_step is more than 1 second");
   limit(options.physics.maxSubsteps, opts.physics_max_substeps);
   require(opts.physics_max_bodies <= 400000, X3D_ERR_ARGUMENT,
           "physics_max_bodies is more than 400000");
