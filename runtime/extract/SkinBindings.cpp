@@ -96,7 +96,8 @@ void SkinBindings::clearWatches() {
 
 void SkinBindings::dropUnwatched() {
   std::erase_if(bindings_, [&](const auto &entry) {
-    if (bindingDeps_.contains(entry.first)) return false;
+    const auto it = watches_.find(entry.first);
+    if (it != watches_.end() && std::ranges::count(it->second.binding, entry.first) > 0) return false;
     ++versions_[entry.first];
     return true;
   });
