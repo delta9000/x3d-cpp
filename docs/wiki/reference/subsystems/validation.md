@@ -2,7 +2,7 @@
 title: Validation
 summary: Look up sdk::validate, its diagnostic categories, the profile and version fit, and non-throwing document loads.
 tags: [subsystem, validate, diagnostics, profile, version, load]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - cli-suite.md
   - parse-readers.md
@@ -62,11 +62,12 @@ and DEF names.
 
 | Category (token) | Severity | Option | Source |
 |---|---|---|---|
-| `Range` (`range`) | warning | always | An out-of-range value (`collectRangeWarnings`) |
-| `Proto` (`proto`) | warning | always | Unresolved EXTERNPROTO, missing declaration, built-in name reused |
+| `Range` (`range`) | warning or error | always | A warning for an out-of-range value (`collectRangeWarnings`); an error for a value a node's rules or a profile's file limits exclude |
+| `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch, a cyclic or malformed declaration, a repeated field name and, in X3D 4.0, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
-| `UnknownNode` (`node`), `UnknownField` (`field`), `Value` (`value`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
-| `Syntax` (`syntax`) | warning or error | always | Reader recovery and authored statement errors |
+| `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
+| `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size); an error for field values that contradict each other, such as an index past the coordinates |
+| `Syntax` (`syntax`) | warning or error | always | A warning for ClassicVRML and VRML97 recovery (a stray token, a missing `}`, a skipped value); an error for a malformed statement |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
 | `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
 | `Syntax`, `Version`, `ProfileToken` | error | `fileHeader` | A missing or malformed file header, unsupported version, or missing profile in an X3D file |
@@ -77,6 +78,8 @@ and DEF names.
 | `HAnim` (`hanim`) | warning or error | `hanim` | [H-Anim](hanim.md#standard-names-and-levels-of-articulation) checks |
 | `ProfileExceeded` (`profile`) | error | `profile` | A component above the declared profile and its `<component>` statements |
 | `DefName` (`def`) | warning | `defNames` | A DEF or IMPORT AS name that is not an XML Name |
+| `DefName` (`def`) | error | always | A DEF, IMPORT AS or EXPORT AS name used twice |
+| `Asset` (`asset`) | warning | `assetFiles` | A texture, movie or Script url list naming only local files that cannot be read |
 
 `ValidateOptions` enables the routes, HAnim, profile-level and DEF-name
 checks by default. The cli-gate verdict omits them, and the import verifier
@@ -98,6 +101,14 @@ With `ValidateOptions.assetFiles` set as well (C++ only; off by default, and on
 for `--assets`), the resolver is also asked for texture, movie and Script url
 lists, in any profile. A list of local candidates that resolves none of them is
 an `asset` warning (`DiagnosticCategory::Asset`).
+
+For X3D 4.0 documents, `Value` errors also cover NURBS trimming contours and CAD
+faces:
+
+| Node | Error |
+|---|---|
+| `Contour2D` | A segment that does not begin where the one before it ends, or a last point that does not repeat the first (§27.4.1). Rendering ignores such a contour. A contour with a segment that has no curve yet is not checked. |
+| `CADFace.shape` | An LOD level other than a Shape or Transform, or a Transform child other than a Shape, Transform or LOD, at any depth (§32.4.2) |
 
 A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`
@@ -161,8 +172,8 @@ them, see [ADR-0101](../../explanation/decisions/0101-pending-inline-content.md)
 `message` is the reason. `document` is set when `ok()`, and holds the partial
 document when `Pending`. `loadStatusName` gives `ok`, `io-error`,
 `parse-error`, `limit-exceeded`, `cancelled` and `pending`. The C API maps them
-to `X3D_OK`, `X3D_ERR_IO`, `X3D_ERR_PARSE`, `X3D_ERR_LIMIT` and `X3D_PENDING`
-(it passes no `Budget`, so `Cancelled` does not occur there).
+to `X3D_OK`, `X3D_ERR_IO`, `X3D_ERR_PARSE`, `X3D_ERR_LIMIT`,
+`X3D_ERR_CANCELLED` and `X3D_PENDING`.
 
 ## Tests
 

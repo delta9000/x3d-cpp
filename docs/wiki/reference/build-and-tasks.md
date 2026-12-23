@@ -186,6 +186,14 @@ fixtures; reproducers go to `build-fuzz/artifacts/<harness>/`. Replay one with
 harness on pushes and PRs and 10 minutes each nightly, keeping the corpora
 between runs.
 
+| Variable | Effect |
+| --- | --- |
+| `X3D_FUZZ_JOBS` | Harnesses that run at a time (default: one per CPU). Each one's output prints when it ends |
+| `X3D_FUZZ_MINIMIZE=1` | First cuts each corpus to a small set of inputs with the same edge coverage. CI does this in the nightly run and on dispatch |
+
+A run replays its whole corpus before it tries new inputs, and the replay counts
+against SECONDS.
+
 The compiled node and runtime libraries receive `fuzzer-no-link` coverage and
 ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.
 Instrumenting only the harness would leave compiled code without coverage feedback.

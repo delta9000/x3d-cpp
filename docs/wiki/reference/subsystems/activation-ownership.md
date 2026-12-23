@@ -2,7 +2,7 @@
 title: Activation ownership
 summary: Which context owns activated scene state, how it retires, who owns author fields, and the process-wide diagnostics.
 tags: [subsystem, execution, lifetime]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - execution-context.md
   - ../runtime-session.md
@@ -68,7 +68,7 @@ node `shared_ptr` beyond the session, but that does not retain its runtime.
   mutation.
 - Projection selection is fixed per context; see [geospatial
   ownership](geospatial.md#world-ownership-and-migration).
-- Author fields now have the explicit scene ownership described below.
+- Author fields have the explicit scene ownership described below.
 
 ### Anchor callbacks
 
@@ -116,8 +116,7 @@ the tick has returned. See [Anchor activation](../runtime-session.md#anchor-acti
 - Copied FieldInfo thunks are inert after their tracked node expires, even
   before any store lookup sweeps the entry; they also reject calls on a
   different node identity.
-- The removed zero-argument `dynamicFieldStore()` has no global or
-  thread-local compatibility fallback.
+- There is no global or thread-local author-field store.
 - Use `*scene.authorFields`, `*declaration.authorFields`, or
   `ctx.authorFields()` at the appropriate ownership boundary, and pass that
   store to `effectiveFields(node, store)`.
@@ -138,9 +137,8 @@ the tick has returned. See [Anchor activation](../runtime-session.md#anchor-acti
 - The concurrent `runtime_diagnostic_counters_test.cpp` test drives four
   distinct owner-thread worlds and checks their combined totals after joining
   those threads.
-- The two public backing variables now have atomic type; callers should use
-  the unchanged `uint64_t` accessors rather than copying a backing counter
-  object.
+- Read them through the `uint64_t` accessors; the public backing variables are
+  atomics.
 
 ### Source compatibility and migration
 
