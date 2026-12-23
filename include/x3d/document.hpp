@@ -1,4 +1,8 @@
-// Load, validate and serialize documents with x3d_cpp::sdk.
+// Load, validate and write X3D documents. Link x3d_cpp::sdk.
+//
+//   sdk::X3DDocument doc = sdk::parseFile("scene.x3d");   // throws on failure
+//   sdk::ValidationReport report = sdk::validate(doc);
+//   std::string json = sdk::JsonWriter{}.writeDocument(doc);
 #ifndef X3D_SDK_DOCUMENT_HPP
 #define X3D_SDK_DOCUMENT_HPP
 
@@ -13,9 +17,9 @@
 
 namespace x3d::sdk {
 
-// Loading
-using x3d::codec::parseFile;
-using x3d::codec::parseDocument;
+// Loading. Reads XML, ClassicVRML, VRML97 and JSON.
+using x3d::codec::parseFile;       ///< throws on failure; detects the encoding and gzip
+using x3d::codec::parseDocument;   ///< the same for text in memory, with its Encoding
 using x3d::codec::LoadResult;      ///< non-throwing load outcome
 using x3d::codec::loadFile;        ///< parseFile without exceptions
 using x3d::codec::loadDocument;    ///< parseDocument without exceptions
@@ -28,9 +32,11 @@ using x3d::OperationCancelled;      ///< a Budget stopped the operation
 using x3d::codec::Encoding;
 using x3d::codec::localFileProtoResolver; ///< default file-local EXTERNPROTO resolver (cycle-safe)
 using x3d::codec::ProtoDeclarationResolver;
+using x3d::runtime::InlineResolver; ///< loads the document an Inline names
 
-using x3d::runtime::X3DDocument;
-using x3d::runtime::Scene;
+// The document
+using x3d::runtime::X3DDocument;   ///< version, profile, head, scene and load warnings
+using x3d::runtime::Scene;         ///< root nodes, DEF names and ROUTEs
 using x3d::runtime::Profile;
 using x3d::runtime::Head;
 using x3d::runtime::Component;
@@ -39,7 +45,8 @@ using x3d::runtime::Meta;
 using x3d::runtime::Route; ///< endpoints use DEF-name strings
 using x3d::nodes::X3DNode;
 using x3d::core::RangeDiagnostic; ///< out-of-range value retained by lenient reads
-using x3d::runtime::ProtoWarning;
+using x3d::runtime::ProtoWarning;  ///< X3DDocument::protoWarnings
+using x3d::runtime::InlineWarning; ///< X3DDocument::inlineWarnings
 
 // Validation and profile fit
 using x3d::runtime::validate;          ///< every diagnostic, profile fit, version fit
@@ -59,7 +66,7 @@ using x3d::runtime::hostPrerequisiteShortfalls;
 using x3d::runtime::fittingProfile;    ///< smallest profile covering a Scene
 using x3d::runtime::profileShortfalls; ///< components above a profile
 
-// Serialization — reflection-driven writers (writeDocument(doc) -> std::string).
+// Writing: Writer{}.writeDocument(doc) returns the text.
 using x3d::codec::WriterOptions;
 using x3d::codec::XmlWriter;
 using x3d::codec::JsonWriter;
