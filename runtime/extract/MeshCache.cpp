@@ -60,6 +60,10 @@ MeshCache::Entry MeshCache::build(const X3DNode *geom, const X3DNode *owner,
     // TextSystem sends the §15.4.2 layout outputs from the same layout.
     MeshData built = buildTextMesh(*geom, inputs.options.fontMetrics, &layout, &glyphs,
                                    inputs.options.fontShaper);
+    if (built.positions.size() > inputs.options.maxMeshVertices) {
+      built = {};
+      built.droppedForSize = true;
+    }
     if (!glyphs.atlases.empty()) glyphAtlases_.emplace(geom, std::move(glyphs.atlases));
     if (built.atlas) {
       auto revision = atlasRevisions_.find(*built.atlas);

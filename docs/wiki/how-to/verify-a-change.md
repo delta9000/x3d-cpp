@@ -46,7 +46,9 @@ that cites them. Then update:
 
 - the matching page under `reference/subsystems/` (a new subsystem needs a new
   page and a `mkdocs.yml` nav entry)
-- `docs/conformance/findings.yaml`, then `mise run conformance-gate`
+- the [findings register](audit-a-requirement.md#record-a-finding), then
+  `mise run conformance-gate`
+- `changelog.d/<topic>.md`, for a [notable change](../reference/doc-conventions.md#changelog-entries)
 - [SDK capabilities](../reference/capabilities.md)
 - the root `NOTICE`, if you added a third-party dependency or backend
 

@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to x3d-cpp. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+Notable changes to x3d-cpp. Entries since the last fold are in `changelog.d/`. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org) with the 0.x caveats in
 [API stability](docs/wiki/reference/api-stability.md).
 
@@ -303,6 +303,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   destroyed.
 - Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
   moves.
+- `invalidateText` (C: `x3d_session_invalidate_text`) lays out a Text again that
+  had glyphs, lost them to an earlier font change and has them back. It stayed
+  missing until its fields changed.
+- Geometry that became empty inside a Switch or LOD choice, and was then
+  deselected, no longer appears when it gets content again while hidden.
+- `MeshBuildOptions::maxMeshVertices` applies to Text.
+- `x3d_world_document` keeps `x3d_load_options.extensions`, so the session made
+  from it accepts room input and expands the SDK's extension EXTERNPROTOs.
+- `x3d_session_options.physics_fixed_step` above 1 second is
+  `X3D_ERR_ARGUMENT`. A huge step ended in poses that are not finite.
 - Rays hit Cylinder and Cone sides under a scale of a million or more, and find
   the nearest object whatever the length of their direction. In a frame with a zero scale a pick hits nothing; it reported
   points off the ray.
@@ -367,6 +377,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `Retained`); a `Retained` cannot draw a cache that `needs_scene()`.
 - Native wgpu host: materials that name one image share one GPU texture, and
   a material edit no longer decodes its image files again.
+- JSON: Script and shader source is read from `#sourceCode`, the Web3D schema's
+  name, as well as `#sourceText`. Files from the Web3D converter lost their
+  programs. Written files now follow the schema: `#sourceCode`, one object for an
+  SFNode field, `encoding`, and ROUTE, IMPORT and EXPORT inside `-children`.
+- ClassicVRML: inline Script and shader source is written in `url`, where other
+  browsers read it, not in a `sourceCode` field. EXTERNPROTO urls with quotes or
+  backslashes are escaped, and field values of undeclared prototypes are kept.
+- VRML97: a Script field that refers to a node around the Script no longer stops
+  the writer.
+- XML: ShaderPart and ShaderProgram source is written as CDATA.
+- PROTO bodies: USE of an instance named in the same body shares it, and IS works
+  on nodes given as field values of a nested instance. An instance held in a
+  Script field and its USE elsewhere are one node.
+- The largest float no longer draws an out-of-range warning when read back.
 
 ### Added
 

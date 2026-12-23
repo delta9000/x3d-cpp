@@ -3,7 +3,8 @@
 Branch off `main`, make the change, get `mise run ci` green, update the docs
 in the same diff, and open a pull request. To-dos are plain GitHub issues.
 Gaps against the X3D specification go in
-[`docs/conformance/findings.yaml`](docs/conformance/findings.yaml) instead.
+[`docs/conformance/findings/`](docs/wiki/how-to/audit-a-requirement.md#record-a-finding)
+instead.
 
 | Task | Guide |
 |---|---|

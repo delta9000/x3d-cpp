@@ -344,7 +344,7 @@ TEST_CASE("numeric arrays preserve float rounding and fallback diagnostics") {
   const std::string text = R"({"X3D":{"@version":"4.0","Scene":{
     "-children":[
       {"Coordinate":{"@point":[-0,1.0000000596046448e0,0]}},
-      {"Coordinate":{"@point":[3.40282348e38,2,3]}}
+      {"Coordinate":{"@point":[3.40282366e38,2,3]}}
     ]}}})";
   const auto doc = codec::parseDocument(text, Encoding::JSON);
   REQUIRE(doc.scene.rootNodes.size() == 2);
@@ -360,8 +360,8 @@ TEST_CASE("numeric arrays preserve float rounding and fallback diagnostics") {
   CHECK(std::any_of(doc.readerWarnings.begin(), doc.readerWarnings.end(),
                     [](const runtime::ReaderWarning &warning) {
     return warning.kind == runtime::ReaderWarning::Kind::Value &&
-           warning.detail == "Coordinate.point=\"3.40282348e38 2 3\": "
-                             "'3.40282348e38' is outside float range";
+           warning.detail == "Coordinate.point=\"3.40282366e38 2 3\": "
+                             "'3.40282366e38' is outside float range";
   }));
 
   codec::ParseLimits limits;

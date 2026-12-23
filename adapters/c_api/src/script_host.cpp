@@ -230,9 +230,17 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
     const auto &session = *world->session;
     enterSession(session);
     const auto &base = request.baseUrl;
+    const bool extensions = bool(session.room);
     auto document = [&] {
       if (session.worldAssets) {
-        const auto loaders = runtime::importer::assetResolversWithGltf(session.worldAssets);
+        const auto loaders = runtime::importer::assetResolversWithGltf(
+            session.worldAssets, sdk::Encoding::Unknown, extensionDecorator(extensions));
+        return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
+                                             loaders.proto, loaders.inlineScene, session.loadLimits);
+      }
+      if (extensions) {
+        const auto loaders = documentLoaders(nullptr, nullptr, base, true,
+                                             x3d::codec::InlineExternProtos::Wait);
         return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
                                              loaders.proto, loaders.inlineScene, session.loadLimits);
       }
@@ -242,6 +250,7 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
                                            session.loadLimits);
     }();
     result = new x3d_doc{std::move(document), base};
+    result->extensions = extensions;
     result->limits = session.loadLimits;
   });
 }

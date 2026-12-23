@@ -11,6 +11,7 @@
 #include "DynamicField.hpp"
 #include "FieldRead.hpp"
 #include "FieldValueIO.hpp"
+#include "InlineSource.hpp"
 #include "ProtoNameMaps.hpp"
 #include "VersionHeader.hpp"
 #include "X3DRuntime.hpp"
@@ -64,6 +65,34 @@ bool classicIdentifier(std::string_view name) {
                   [](unsigned char c) { return c <= 0x20 || c == 0x7f; }))
     return false;
   return std::find(std::begin(kKeywords), std::end(kKeywords), name) == std::end(kKeywords);
+}
+
+// Script source as an inline url entry (ISO/IEC 19777-1 §4.2). Source that
+// already names its scheme, as CDATA usually does, keeps it.
+std::string inlineScriptUrl(const std::string &source, const char *scheme) {
+  const auto begin = source.find_first_not_of(" \t\r\n");
+  if (begin != std::string::npos)
+    if (std::string text = source.substr(begin); !build::inlineScriptBody({text}).empty())
+      return text;
+  return scheme + source;
+}
+
+// Shader source as a data URL. URL parsers drop line breaks and tabs, end the
+// URL at '#' and trim trailing spaces, so those are percent-encoded.
+std::string inlineShaderUrl(const std::string &source) {
+  static constexpr char kHex[] = "0123456789ABCDEF";
+  std::string url = "data:text/plain,";
+  for (const char c : source) {
+    const auto byte = static_cast<unsigned char>(c);
+    if (byte <= 0x20 || byte == 0x7f || c == '%' || c == '#') {
+      url += '%';
+      url += kHex[byte >> 4];
+      url += kHex[byte & 15];
+    } else {
+      url += c;
+    }
+  }
+  return url;
 }
 
 std::string defaultVrmlValue(X3DFieldType type) {
@@ -367,6 +396,10 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
       os << id(fv.name);
       writeInterfaceValue(os, pf->type, typedFieldValue(pf->type, fv.value));
       os << "\n";
+    } else if (const auto *text = std::any_cast<std::string>(&fv.value)) {
+      // Undeclared: the authored text, in the shape an unknown node's has.
+      pad(os, depth + 1);
+      os << id(fv.name) << " " << opaque::toClassic(opaque::fromWire(*text)) << "\n";
     }
   }
   for (const auto &c : src.isConnections) {
@@ -524,7 +557,7 @@ void VrmlWriter::writeVrmlExternProtoDeclare(
   for (std::size_t i = 0; i < d.url.size(); ++i) {
     if (i)
       os << ", ";
-    os << "\"" << (vrml97_ ? vrmlEscapeString(d.url[i]) : d.url[i]) << "\"";
+    os << "\"" << vrmlEscapeString(d.url[i]) << "\"";
   }
   os << "]\n\n";
 }
@@ -629,7 +662,8 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       continue;
     if (f.isNode())
       continue; // node-child fields emitted in authored order below
-    if (vrml97_ && type == "Script" && f.x3dName == "sourceCode")
+    const std::string *source = inlineSource(*node);
+    if (source && f.x3dName == "sourceCode")
       continue; // written as an inline url
     // Value field.
     std::string text;
@@ -661,12 +695,12 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
         }
       }
     }
-    if (vrml97_ && type == "Script" && f.x3dName == "url") {
+    if (source && !source->empty() && f.x3dName == "url") {
       auto urls = std::any_cast<MFString>(value);
-      const auto *sourceField = runtime::findField(*node, "sourceCode");
-      const auto sourceCode = std::any_cast<SFString>(sourceField->get(*node));
-      if (!sourceCode.empty() && sourceCode != build::inlineScriptBody(urls)) {
-        urls.insert(urls.begin(), "javascript:" + sourceCode);
+      if (type != "Script" || *source != build::inlineScriptBody(urls)) {
+        urls.insert(urls.begin(), type == "Script"
+                                      ? inlineScriptUrl(*source, vrml97_ ? "javascript:" : "ecmascript:")
+                                      : inlineShaderUrl(*source));
         value = std::move(urls);
         text = formatValue(f.type, value);
       }
@@ -909,6 +943,17 @@ void VrmlWriter::writeOpaqueChildren(std::ostringstream &os, const X3DNode &node
   }
 }
 
+bool VrmlWriter::writeAuthorNode(std::ostringstream &os,
+                                 const std::shared_ptr<X3DNode> &node, int depth) {
+  // An author field may refer to the Script itself or to a node around it.
+  if (vrml97_ && node && vrml97_->openNodes.contains(node.get()) &&
+      seen_.contains(node.get())) {
+    os << "USE " << id(node->getDEF());
+    return true;
+  }
+  return writeNode(os, node, depth);
+}
+
 void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,
                                    int depth) {
   if (!authorFields_ || !authorFields_->hasAuthorFields(node))
@@ -939,7 +984,7 @@ void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,
       if (f.type == X3DFieldType::SFNode) {
         os << " ";
         auto *child = std::any_cast<SFNode>(&value);
-        if (!child || !writeNode(os, *child, depth))
+        if (!child || !writeAuthorNode(os, *child, depth))
           os << "NULL";
       } else {
         os << " [\n";
@@ -947,7 +992,7 @@ void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,
           for (const auto &child : *children) {
             if (!child) continue;
             pad(os, depth + 1);
-            writeNode(os, child, depth + 1);
+            writeAuthorNode(os, child, depth + 1);
             os << "\n";
           }
         pad(os, depth);
