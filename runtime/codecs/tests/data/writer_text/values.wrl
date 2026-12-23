@@ -1,0 +1,98 @@
+#VRML V2.0 utf8
+
+DEF S Script {
+  field SFBool b TRUE
+  field SFInt32 i -7
+  field SFFloat f 0.1
+  field SFTime t 1.5
+  field SFString s "a \"b\" \\c <&"
+  field SFColor c 0.1 0.2 0.3
+  field SFVec2f v2 1 2
+  field SFVec3f v3 1 2 3
+  field SFRotation r 0 0 1 0.5
+  field SFImage img 2 1 3 16711680 65280
+  field MFInt32 mi [ 1 -2 3 ]
+  field MFFloat mf [ 0.1 -2 3 ]
+  field MFTime mt [ 0.5 2 3 ]
+  field MFString ms [ "a b" "c\"d" "" "e\\f" ]
+  field MFColor mc [ 0.1 0.2 0.3 0.4 0.5 0.6 ]
+  field MFVec2f mv2 [ 1 2 3 4 ]
+  field MFVec3f mv3 [ 1 2 3 4 5 6 ]
+  field MFRotation mr [ 0 0 1 0.5 0 1 0 1.5 ]
+}
+
+Group {
+  bboxCenter 1 2 3
+}
+
+Shape {
+  appearance Appearance {
+    texture PixelTexture {
+      image 2 1 3 16711680 65280
+    }
+  }
+  geometry IndexedFaceSet {
+    coordIndex [ 0 1 2 -1 ]
+    color Color {
+      color [ 1 0 0 0 0.5 0 ]
+    }
+    coord Coordinate {
+      point [ 0 0 0 1 0 0 0 1 0 ]
+    }
+    texCoord TextureCoordinate {
+      point [ 0 0 1 0.5 ]
+    }
+  }
+}
+
+Shape {
+  geometry NULL
+}
+
+TimeSensor {
+  cycleInterval 2.5
+  loop TRUE
+  startTime -1
+}
+
+OrientationInterpolator {
+  key [ 0 1 ]
+  keyValue [ 0 0 1 0 0 1 0 1.5 ]
+}
+
+ColorInterpolator {
+  key [ 0 1 ]
+  keyValue [ 1 0 0 0 1 0 ]
+}
+
+PositionInterpolator {
+  key [ 0 1 ]
+  keyValue [ 1 0 0 0 1 0 ]
+}
+
+NavigationInfo {
+  avatarSize [ 0.5 1.5 0.75 ]
+  type [ "EXAMINE" "ANY" ]
+}
+
+Background {
+  skyAngle [ 1.5 ]
+  skyColor [ 0 0 1 1 1 1 ]
+}
+
+Text {
+  string [ "one" "two" ]
+  fontStyle FontStyle {
+    family [ "SANS" "SERIF" ]
+    justify [ "MIDDLE" "END" ]
+    style "BOLD"
+  }
+}
+
+WorldInfo {
+  info [ "tab	nl
+" "é" ]
+  title "tab	nl
+end <&> 'q' \"d\" \\ é€"
+}
+
