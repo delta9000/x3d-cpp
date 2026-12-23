@@ -322,9 +322,9 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
 `EnvironmentLightDesc` per active EnvironmentLight placement (`on` TRUE), with
 both textures resolved through the TextureResolver like material cube maps.
 `examples/LayerRender.hpp` splits them per layer (`LayerPass::environmentLights`)
-and gives a RenderedTexture's lights to its own pass. Each call walks the
-scene, or only the paths to an EnvironmentLight when the scene has a
-GeneratedCubeMapTexture.
+and gives a RenderedTexture's lights to its own pass. Each call walks
+only the paths to an EnvironmentLight, as `lights()` and `projectors()` do for
+their nodes ([light walk](extract.md)).
 
 | Field / function | Meaning |
 |---|---|

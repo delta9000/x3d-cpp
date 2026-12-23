@@ -81,8 +81,10 @@ public:
   // Every node on a path to a DirectionalLight, PointLight or SpotLight, when
   // the caller knows them: collect() visits no other node.
   const std::unordered_set<const X3DNode *> *lightPaths = nullptr;
-  // The same for EnvironmentLights and collectEnvironmentLights().
+  // The same for EnvironmentLights and collectEnvironmentLights(), and for
+  // texture projectors and collectProjectors().
   const std::unordered_set<const X3DNode *> *environmentPaths = nullptr;
+  const std::unordered_set<const X3DNode *> *projectorPaths = nullptr;
   // False when the caller knows that the scene has no RenderedTexture.
   bool renderedTextures = true;
 

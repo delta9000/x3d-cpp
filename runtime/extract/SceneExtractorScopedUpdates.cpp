@@ -2,7 +2,6 @@
 #include "LocalFogSystem.hpp"
 #include "NodeKind.hpp"
 #include "X3DSceneBridge.hpp"
-#include "x3d/nodes/EnvironmentLight.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -197,7 +196,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   Census incoming;
   WalkBudget budget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
   std::unordered_map<const X3DNode *, const X3DNode *> owners;
-  std::vector<const X3DNode *> arrivedLights;
+  std::vector<const X3DNode *> arrivedLights, arrivedEnvironments, arrivedProjectors;
   ParentsOf above; // the arriving edges, one per USE
   const auto check = [&](auto &self, const X3DNode *parent, const X3DNode *holder, const SFNode &node,
                          std::size_t depth) -> bool {
@@ -214,6 +213,8 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     incoming.include(node.get());
     if (!incoming.canEditStructure() || hasNodeKind(node.get(), kKindInline)) return false;
     if (hasNodeKind(node.get(), kKindLight)) arrivedLights.push_back(node.get());
+    if (hasNodeKind(node.get(), kKindEnvironmentLight)) arrivedEnvironments.push_back(node.get());
+    if (hasNodeKind(node.get(), kKindTextureProjector)) arrivedProjectors.push_back(node.get());
     // Rebuilding geometry in the scalar pass can independently add or
     // remove the same placement. Let the full walk settle overlapping edits.
     if (ctx_.dirtyTracker().flags(node.get()) & DirtyField) return false;
@@ -244,9 +245,10 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   }
 
   census_.revision = edit.after;
-  census_.projectors |= incoming.projectors;
-  census_.environmentLights |= incoming.environmentLights;
-  moveCensusLights(std::move(arrivedLights), above, paths);
+  moveCensusPaths(census_.lightPaths, std::move(arrivedLights), above, paths);
+  census_.lights = !census_.lightPaths.nodes.empty();
+  moveCensusPaths(census_.environmentPaths, std::move(arrivedEnvironments), above, paths);
+  moveCensusPaths(census_.projectorPaths, std::move(arrivedProjectors), above, paths);
   worldSources_.clear();
   worldSourcesRevision_.reset();
   deltaLocalXf_.clear();
@@ -545,13 +547,11 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
   if (kind & kKindGeometry) ++geometries;
   lights = lights || (kind & kKindLight);
   localFogs = localFogs || (kind & kKindLocalFog);
-  projectors = projectors || (kind & kKindTextureProjector);
   renderedTextures = renderedTextures || (kind & kKindRenderedTexture);
   fontLibraries = fontLibraries || (kind & kKindFontLibrary);
   generatedCubes = generatedCubes || (kind & kKindGeneratedCubeMap);
   if (kind & kKindNurbsSet) nurbsSets.push_back(n);
   const auto type = n->nodeTypeName();
-  environmentLights = environmentLights || type == "EnvironmentLight";
   if (!scopedSelectionBlocked) {
     scopedSelectionBlocked =
         type == "ClipPlane" || type == "ScreenGroup" || type == "ScreenFontStyle" ||
@@ -575,10 +575,10 @@ bool SceneExtractor::Impl::Census::Subtrees::insert(const X3DNode *node) {
   return true;
 }
 
-void SceneExtractor::Impl::moveCensusLights(
-    std::vector<const X3DNode *> arrived, const ParentsOf &parents,
-    const std::vector<PathKey> &sites) {
-  auto &paths = census_.lightPaths;
+void SceneExtractor::Impl::moveCensusPaths(
+    Census::Subtrees &paths, std::vector<const X3DNode *> arrived, const ParentsOf &parents,
+    const std::vector<PathKey> &sites) const {
+  if (arrived.empty() && paths.nodes.empty()) return;
   const auto &edit = ctx_.placementEdit();
   // Retired keys go first: an arriving node can have taken an address.
   bool left = false;
@@ -609,26 +609,23 @@ void SceneExtractor::Impl::moveCensusLights(
         if (leads) break;
         paths.nodes.erase(*node);
       }
-  census_.lights = !paths.nodes.empty();
 }
 
 void SceneExtractor::Impl::refreshCensus(bool force) {
   if (!force && censusCurrent()) return;
   census_ = {};
-  std::vector<const X3DNode *> nodes, lights, fogs, environments;
+  std::vector<const X3DNode *> nodes, lights, fogs, environments, projectors;
   nodes.reserve(ctx_.sceneNodes().size());
   x3d::runtime::detail::forEachNode(scene_, [&](X3DNode *n) {
     census_.include(n);
     nodes.push_back(n);
     if (hasNodeKind(n, kKindLight)) lights.push_back(n);
     if (hasNodeKind(n, kKindLocalFog)) fogs.push_back(n);
+    if (hasNodeKind(n, kKindEnvironmentLight)) environments.push_back(n);
+    if (hasNodeKind(n, kKindTextureProjector)) projectors.push_back(n);
   });
-  if (census_.generatedCubes)
-    std::ranges::copy_if(nodes, std::back_inserter(environments), [](const X3DNode *n) {
-      return typeid(*n) == typeid(nodes::EnvironmentLight);
-    });
-  if (!lights.empty() || !fogs.empty() || !environments.empty()) {
-    // Follow reverse containment from lights and fogs through every parent,
+  if (!lights.empty() || !fogs.empty() || !environments.empty() || !projectors.empty()) {
+    // Follow reverse containment from each of them through every parent,
     // including from an Inline's loaded scene to the Inline.
     // A visited set handles shared choices and cycles without expanding paths.
     std::vector<std::pair<const X3DNode *, const X3DNode *>> edges; // child, parent
@@ -650,6 +647,7 @@ void SceneExtractor::Impl::refreshCensus(bool force) {
     climb(lights, census_.lightPaths);
     climb(fogs, census_.fogPaths);
     climb(environments, census_.environmentPaths);
+    climb(projectors, census_.projectorPaths);
   }
   census_.valid = true;
   census_.revision = ctx_.sceneTopologyRevision();

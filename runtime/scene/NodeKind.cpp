@@ -119,6 +119,7 @@ std::uint64_t classify(const X3DNode &n) {
     k |= kKindTextureLoad;
   if (dynamic_cast<const x3d::nodes::GeoOrigin *>(&n)) k |= kKindGeoOrigin;
   if (t == "DirectionalLight" || t == "PointLight" || t == "SpotLight") k |= kKindLight;
+  if (t == "EnvironmentLight") k |= kKindEnvironmentLight;
   if (dynamic_cast<const x3d::nodes::LocalFog *>(&n)) k |= kKindLocalFog;
   if (dynamic_cast<const x3d::nodes::RenderedTexture *>(&n)) k |= kKindRenderedTexture;
   if (dynamic_cast<const x3d::nodes::FontLibrary *>(&n)) k |= kKindFontLibrary;

@@ -289,12 +289,14 @@ std::vector<ProjectorDesc> LightSystem::collectProjectors(const Scene &scene,
   };
   std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
   for (const auto &root : scene.rootNodes)
-    if (root && walkedRoots.insert(root.get()).second) {
+    if (root && (!projectorPaths || projectorPaths->contains(root.get())) &&
+        walkedRoots.insert(root.get()).second) {
       PathKey path;
       walk(scene, root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
-           0, nullptr, &path, upWorld);
+           0, nullptr, &path, upWorld, projectorPaths);
     }
-  walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr);
+  walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr,
+                     projectorPaths);
   return out;
 }
 

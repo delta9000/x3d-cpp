@@ -143,3 +143,18 @@ TEST_CASE("EnvironmentLight: irradiance projected from a diffuse cube map") {
   CHECK(zenith > 0.3f);
   CHECK(evalIrradiance(*c, {0, -1, 0}).x < zenith / 4);
 }
+
+TEST_CASE("environmentLights() and projectors() visit only the paths to their nodes") {
+  std::string body;
+  for (int i = 0; i < 200; ++i) body += "<Group><Shape><Box/></Shape></Group>";
+  body += "<Transform translation='1 2 3'><EnvironmentLight/><TextureProjector/></Transform>";
+  SessionOptions options;
+  options.meshOptions.maxWalkVisits = 50; // a walk of the whole scene stops before the Transform
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.1'><Scene>" + body + "</Scene></X3D>"), options);
+  s->fullSnapshot();
+  const auto lights = s->extractor().environmentLights();
+  REQUIRE(lights.size() == 1);
+  CHECK((lights[0].worldOrigin == x3d::core::SFVec3f{1, 2, 3}));
+  CHECK(s->extractor().projectors().size() == 1);
+}

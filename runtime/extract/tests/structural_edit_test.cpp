@@ -1,6 +1,8 @@
 // Random structural edits on a running scene. After each tick the indexes and
 // the render feed that the edits kept up to date must equal fresh builds.
 #include "BoundsSystem.hpp"
+#include "EnvironmentLight.hpp"
+#include "LightSystem.hpp"
 #include "PickSystem.hpp"
 #include "RuntimeSession.hpp"
 #include "TransformSystem.hpp"
@@ -46,6 +48,10 @@ struct World {
   std::vector<LightDesc> lights;
   std::vector<LocalFogDesc> fogs;
   int scopedRemovals = 0, scopedLights = 0;
+  std::vector<PathKey> environments; // the scopes and nodes at the last check
+  std::size_t projectors = 0;
+  bool scoped = false; // the last delta kept its baseline
+  int scopedEnvironments = 0, scopedProjectors = 0;
 
   explicit World(unsigned seed, const std::string &extra) : random(seed) {
     std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
@@ -59,6 +65,7 @@ struct World {
           {"plain.x3d", "<Transform translation='0 5 0'><Shape><Box/></Shape></Transform>"},
           {"shared.x3d", "<Group><Shape DEF='S'><Sphere/></Shape><Transform translation='0 6 0'><Shape USE='S'/></Transform></Group>"},
           {"lit.x3d", "<Group><DirectionalLight/><Shape><Box/></Shape></Group><PointLight/>"},
+          {"environment.x3d", "<Group><EnvironmentLight/><Transform translation='0 2 0'><TextureProjector/></Transform></Group>"},
           {"twice.x3d", "<Group DEF='G'><Group><PointLight/></Group></Group><Transform translation='5 0 0'><Group USE='G'/></Transform>"},
           {"nested.x3d", "<Transform translation='1 0 0'><Inline url='\"plain.x3d\"'/><Shape><Cone/></Shape></Transform>"}};
       const auto document = "<X3D profile='Full' version='4.0'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
@@ -104,6 +111,9 @@ struct World {
         "<PointLight location='%0 0 0'/>",
         "<Group><DirectionalLight/><Shape><Box/></Shape><Transform translation='%0 0 0'><SpotLight/></Transform></Group>",
         "<Group><Switch whichChoice='%0'><PointLight/><Shape><Box/></Shape></Switch><PointLight on='false'/></Group>",
+        "<EnvironmentLight origin='%0 0 0'/>",
+        "<Transform translation='%0 0 0'><TextureProjector/><Shape><Box/></Shape></Transform>",
+        "<Group><Switch whichChoice='%0'><EnvironmentLight/><TextureProjectorParallel location='0 %0 0'/></Switch></Group>",
         "<Group><Switch whichChoice='0'><Group><LocalFog color='1 0 0' visibilityRange='5'/><Shape><Box/></Shape></Group>"
         "<Group><LocalFog color='0 1 0' visibilityRange='5'/><ClipPlane plane='0 1 0 %0'/><Shape><Box/></Shape></Group></Switch></Group>",
         "<Transform translation='%0 0 0'><LOD range='32'><Shape><Box/></Shape><Group><PointLight/><Shape><Cone/></Shape></Group></LOD></Transform>",
@@ -122,8 +132,8 @@ struct World {
   void edit() {
     if (!sites.empty() && below(4) == 0) {
       const auto &site = sites[below(sites.size())];
-      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d"};
-      if (below(3) == 0) send(site, "url", MFString{urls[below(5)]});
+      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "environment.x3d"};
+      if (below(3) == 0) send(site, "url", MFString{urls[below(6)]});
       else send(site, "load", bool(below(2)));
       return;
     }
@@ -174,6 +184,7 @@ struct World {
   }
 
   void apply(const RenderDelta &delta) {
+    scoped = !delta.replacement;
     if (!delta.replacement && !delta.removed.empty()) ++scopedRemovals;
     if (!delta.replacement && delta.lightsChanged) ++scopedLights;
     if (delta.lightsChanged) lights = session->extractor().snapshotLights();
@@ -209,7 +220,38 @@ struct World {
     return feed;
   }
 
+  // environmentLights() and projectors() against walks of the whole scene.
+  void checkEnvironment() {
+    const auto &ctx = session->context();
+    LightSystem plain;
+    x3d::WalkBudget budget(x3d::kMaxGraphWalkVisits);
+    const auto lightsExpected = plain.collectEnvironmentLights(session->scene(), ctx.geoProjection(), budget,
+                                                               ctx.cameraWorldPosition(), ctx.cameraWorldUp());
+    const auto lightsGot = session->extractor().environmentLights();
+    std::vector<PathKey> placed;
+    REQUIRE(lightsGot.size() == lightsExpected.size());
+    for (std::size_t i = 0; i < lightsGot.size(); ++i) {
+      CHECK(lightsGot[i].path == lightsExpected[i].path);
+      CHECK((lightsGot[i].worldOrigin == lightsExpected[i].worldOrigin));
+      placed.push_back(lightsGot[i].path);
+    }
+    const auto projectorsExpected = plain.collectProjectors(session->scene(), ctx.geoProjection(), budget,
+                                                            ctx.cameraWorldPosition(), ctx.cameraWorldUp());
+    const auto projectorsGot = session->extractor().projectors();
+    REQUIRE(projectorsGot.size() == projectorsExpected.size());
+    for (std::size_t i = 0; i < projectorsGot.size(); ++i) {
+      CHECK(projectorsGot[i].type == projectorsExpected[i].type);
+      CHECK(projectorsGot[i].scopePath == projectorsExpected[i].scopePath);
+      CHECK((projectorsGot[i].worldLocation == projectorsExpected[i].worldLocation));
+    }
+    if (scoped && placed != environments) ++scopedEnvironments;
+    if (scoped && projectorsGot.size() != projectors) ++scopedProjectors;
+    environments = std::move(placed);
+    projectors = projectorsGot.size();
+  }
+
   void check() {
+    checkEnvironment();
     auto &ctx = session->context();
     const auto &scene = session->scene();
     std::set<const X3DNode *> reachable, known(ctx.sceneNodes().begin(), ctx.sceneNodes().end());
@@ -256,7 +298,7 @@ struct World {
 TEST_SUITE_BEGIN("structural_edit");
 
 TEST_CASE("indexes and the feed after random edits equal fresh builds") {
-  int scopedRemovals = 0, scopedLights = 0;
+  int scopedRemovals = 0, scopedLights = 0, scopedEnvironments = 0, scopedProjectors = 0;
   for (const std::string &extra : {std::string{},
                                    std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
                                                "<Inline DEF='I1' url='\"shared.x3d\"' load='false'/></Transform><Inline DEF='I2' url='\"nested.x3d\"'/>"}, std::string{"<PointLight/>"},
@@ -278,10 +320,15 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
       }
       scopedRemovals += world.scopedRemovals;
       scopedLights += world.scopedLights;
+      scopedEnvironments += world.scopedEnvironments;
+      scopedProjectors += world.scopedProjectors;
     }
   CHECK(scopedRemovals > 50);
   CHECK(scopedLights > 50);
-  MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes");
+  CHECK(scopedEnvironments > 20);
+  CHECK(scopedProjectors > 20);
+  MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes, "
+                         << scopedEnvironments << " of EnvironmentLights, " << scopedProjectors << " of projectors");
 }
 
 TEST_CASE("removing children keeps every other placement live") {

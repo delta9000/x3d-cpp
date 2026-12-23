@@ -73,6 +73,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   testing each one. Over a 1000 by 1000 ElevationGrid a downward pick takes
   about 4 µs and a WALK step about 10 µs, down from 360 ms for the step. The
   first pick after the grid changes tessellates it, in about 240 ms.
+- `SceneExtractor::environmentLights()` and `projectors()`, and their C calls,
+  read only the paths to an EnvironmentLight or texture projector. They used to
+  walk the whole scene on each call.
 - `SceneExtractor::generatedCubeMaps()` and `x3d_session_generated_cube_maps`
   read only the placements that sample a generated cube map and the paths to
   EnvironmentLights. They walked the whole scene on every call, also for a cube

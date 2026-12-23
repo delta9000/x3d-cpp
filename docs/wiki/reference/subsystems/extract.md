@@ -279,9 +279,11 @@ struct RenderDelta {
   unchanged.
 - The light walk visits only nodes on a path to a light, which the scene census
   finds once per topology change and a scoped edit updates. A moving light
-  costs its own paths and a re-tag of the live items. With a
-  GeneratedCubeMapTexture in the scene the census finds the paths to
-  EnvironmentLights too, for `generatedCubeMaps()` and `environmentLights()`.
+  costs its own paths and a re-tag of the live items. The census keeps the
+  paths to EnvironmentLights and texture projectors in the same way, for
+  `environmentLights()`, `generatedCubeMaps()` and `projectors()`. While the
+  scene topology has changed and no snapshot or delta has read it, these calls
+  walk the whole scene.
 - `LightSystem::collect` records its own dependencies (`LightDependencies`):
   every node on a path to a light, including disabled lights, and to each
   Switch/LOD it selects through, plus the current choice of each LOD the

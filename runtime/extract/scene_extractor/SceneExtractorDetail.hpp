@@ -177,11 +177,6 @@ struct SceneExtractor::Impl {
   bool censusCurrent() const {
     return census_.valid && census_.revision == ctx_.sceneTopologyRevision();
   }
-  // Follow the lights of a verified structural edit. `arrived` holds the new
-  // lights and `parents` every node above each new node.
-  using ParentsOf = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
-  void moveCensusLights(std::vector<const X3DNode *> arrived, const ParentsOf &parents,
-                        const std::vector<PathKey> &sites);
 
   // An LOD the geometry walk also selects is compared by selectionPlacements_.
   void dropCoveredLightSelections();
@@ -487,7 +482,6 @@ struct SceneExtractor::Impl {
     std::size_t geometries = 0;
     bool lights = false, localFogs = false, renderedTextures = false, fontLibraries = false;
     bool generatedCubes = false;
-    bool projectors = false, environmentLights = false;
     // Some node keeps per-path state a subtree re-walk cannot rebuild alone
     // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
@@ -502,13 +496,16 @@ struct SceneExtractor::Impl {
       bool insert(const X3DNode *node);
     };
     Subtrees lightPaths, fogPaths;
-    // The same for EnvironmentLights, filled only when the scene has a
-    // GeneratedCubeMapTexture. Such a scene takes no scoped structural edit,
-    // so nothing has to move these paths between censuses.
-    Subtrees environmentPaths;
+    Subtrees environmentPaths, projectorPaths; // the same for EnvironmentLights and texture projectors
     std::vector<const X3DNode *> nurbsSets; // forEachNode order
   };
   Census census_;
+  // Follow the lights, EnvironmentLights or texture projectors of a verified
+  // structural edit in their census `paths`. `arrived` holds the new ones and
+  // `parents` every node above each new node.
+  using ParentsOf = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
+  void moveCensusPaths(Census::Subtrees &paths, std::vector<const X3DNode *> arrived,
+                       const ParentsOf &parents, const std::vector<PathKey> &sites) const;
   // Dependency entries queued by retireReverseIndices.
   using DepRetire = std::unordered_map<DepMap *,
       std::unordered_map<const X3DNode *, std::unordered_set<RenderItemId>>>;

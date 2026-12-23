@@ -66,6 +66,7 @@ enum NodeKindBits : std::uint64_t {
   kKindStaticGroup = 1ull << 44,
   /// Has a node field that sceneEdge() classifies by node type.
   kKindSpecialEdges = 1ull << 45,
+  kKindEnvironmentLight = 1ull << 46,
 };
 
 /// Classification bits of `n`'s dynamic type; 0 for null. Each distinct C++
