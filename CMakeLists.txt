@@ -6,10 +6,22 @@ project(x3d_cpp
     DESCRIPTION "Headless, renderer-agnostic X3D domain-runtime SDK: C++ node bindings generated from the X3D Unified Object Model, plus a compiled runtime"
     LANGUAGES CXX C)
 
+# Extracted archives take the time of extraction (FetchContent URL downloads).
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
 include(GNUInstallDirs)
+
+# In a parent project, build and install only what the parent's targets use,
+# also without add_subdirectory(... EXCLUDE_FROM_ALL) (FetchContent).
+if(NOT PROJECT_IS_TOP_LEVEL)
+    set_property(DIRECTORY PROPERTY EXCLUDE_FROM_ALL ON)
+endif()
 
 # The build is split by area under cmake/x3d/. Order matters: later fragments
 # use options, targets and variables defined by earlier ones.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/dependencies.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/dev-tooling.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/header-targets.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/compiler-flags.cmake")
@@ -34,3 +46,4 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/test-suites.cmake")
 if(_x3d_ci_batches)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/ci-batches.cmake")
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/x3d/summary.cmake")

@@ -2,7 +2,7 @@
 title: "Lesson 6: Animation with ROUTEs"
 summary: Connect a TimeSensor through interpolators to Transforms and Materials with ROUTEs to animate a world.
 tags: [tutorial, x3d, browser, animation, events]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - 05-lights-and-views.md
   - 07-interaction.md
@@ -20,9 +20,9 @@ the editor; nothing moves until you wire them.
 
 ## The chain
 
-| Node | Sends | From |
+| Node | Sends | Driven by |
 |---|---|---|
-| `TimeSensor` | `fraction_changed`, 0 to 1 over each `cycleInterval` seconds; with `loop="true"` it starts again | the clock |
+| `TimeSensor` | `fraction_changed`, 0 to 1 over each `cycleInterval` seconds; with `loop="true"` it starts again | the passing of time |
 | `PositionInterpolator` | `value_changed`: the point along `keyValue` for the fraction it received | `set_fraction` |
 | `OrientationInterpolator` | a rotation | `set_fraction` |
 | `ColorInterpolator` | a colour | `set_fraction` |
@@ -41,7 +41,9 @@ Both ends name a node by its `DEF` and a field. The types must match: a
 position goes to an SFVec3f field such as `translation`, a colour to an SFColor
 field such as `diffuseColor`. `set_translation` is the input of an
 inputOutput field `translation`, and `translation_changed` its output; for
-inputOutput fields the bare name works too. A ROUTE that names a missing node
-or mismatched types is an error in the report.
+inputOutput fields the bare name works too.
+
+A ROUTE goes after both nodes it names. One that comes too early, names a
+missing node or joins two different types is an error in the report.
 
 Next: [Lesson 7: Sensors and interaction](07-interaction.md).

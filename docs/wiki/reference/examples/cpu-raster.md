@@ -29,8 +29,10 @@ the SDK's stb `TextureResolver` decode-seam backend (ADR-0024) — the example
 composes a first-party SDK seam rather than vendoring its own decoder. `proc:`
 textures stay built-in.
 
-Inlines load X3D and glTF files beside the scene, with the images embedded in
-them. One that does not load is named on stderr.
+Inlines load X3D and glTF files, with the images embedded in them. Files are
+read from the scene's directory and below, and a url is relative to the
+document that contains it. An Inline or texture that does not load is named on
+stderr.
 
 Set `X3D_CPP_BUILD_CPURASTER=ON` (default OFF) to build the example; it also
 builds the stb backend (`X3D_CPP_BUILD_STB`).
@@ -170,6 +172,24 @@ cmake --build build-cpuraster
 | `--duration <s>` | seconds of animation to render in `--animate` (default 4.0) |
 | `--frames-dir <dir>` | existing output directory for `frame_%04d.ppm`, starting at `frame_0000.ppm` (required with `--animate`) |
 | `--headless` | extract and print counts without writing an image. Exit 1 if no render items are extracted |
+| `-h, --help` | print the usage and exit |
+
+### Bundled scenes
+
+`examples/cpu_raster/assets/`, besides the [animation demos](#animation-demos):
+
+| Scene | Shows |
+|---|---|
+| `raster_smoke.x3d` | The default: Phong, Physical and Unlit materials |
+| `text_smoke.x3d` | Text |
+| `textured_scene.x3d` | Primitives with `proc:` textures |
+| `skybox_smoke.x3d` | A `Background` panorama cube |
+| `gallery/hero_primitives.x3d` | Box, Sphere, Cone and Cylinder with `proc:` textures |
+| `gallery/hero_lights.x3d` | Three coloured DirectionalLights on a sphere |
+| `gallery/hero_pbr_grid.x3d` | A grid of `PhysicalMaterial` metallic and roughness values |
+| `skybox_pbr.x3d` | `PhysicalMaterial` spheres in the skybox |
+| `gallery/hero_teapot_nurbs.x3d` | The Utah teapot as `NurbsPatchSurface` nodes |
+| `models/lion_head/lion_head_lit.x3d`, `lion_head_garden.x3d` | A 47,000-triangle textured mesh in a studio rig and in the skybox |
 
 ## Author-shader conventions
 

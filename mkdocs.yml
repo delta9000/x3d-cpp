@@ -7,33 +7,58 @@ docs_dir: docs/wiki
 
 theme:
   name: material
+  icon:
+    logo: material/cube-outline
+    repo: fontawesome/brands/github
   features:
     - navigation.tabs
     - navigation.sections
+    - navigation.indexes
+    - navigation.path
+    - navigation.prune
+    - navigation.footer
     - navigation.top
+    - toc.follow
     - search.highlight
     - search.share
+    - search.suggest
     - content.code.annotate
+    - content.code.copy
   palette:
-    - scheme: default
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
-    - scheme: slate
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
       toggle:
         icon: material/brightness-4
-        name: Switch to light mode
+        name: Use the system setting
+
+extra_css:
+  - stylesheets/extra.css
 
 plugins:
-  - search
+  - search:
+      # A match on a page's title ranks above one on its tags. The theme's
+      # default is the reverse.
+      fields:
+        title:
+          boost: 1000
+        tags:
+          boost: 50
+        text:
+          boost: 1
 
-# Renders the generated node reference and errata page before each build.
+# Renders the generated reference pages, fills the generated nav sections and
+# landing page tables, and checks frontmatter.
 hooks:
   - scripts/mkdocs_hooks.py
-
-# Per-component and per-node pages are reached from the node reference index.
-not_in_nav: |
-  /reference/nodes/*/
 
 validation:
   nav:
@@ -52,15 +77,19 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
-  - pymdownx.snippets
+  # Reference pages include their C++ examples from compiled tests.
+  - pymdownx.snippets:
+      check_paths: true
+      dedent_subsections: true
   - toc:
       permalink: true
 
 nav:
   - Home: index.md
   - Tutorials:
+      - tutorials/index.md
       - Learn X3D in the browser:
-          - Overview: tutorials/learn-x3d/index.md
+          - tutorials/learn-x3d/index.md
           - "1. Shapes": tutorials/learn-x3d/01-shapes.md
           - "2. Transforms": tutorials/learn-x3d/02-transforms.md
           - "3. Your own geometry": tutorials/learn-x3d/03-geometry.md
@@ -72,10 +101,13 @@ nav:
           - "9. Scripts": tutorials/learn-x3d/09-scripts.md
           - "10. Inlines and reuse": tutorials/learn-x3d/10-inlines.md
           - "11. Characters with H-Anim": tutorials/learn-x3d/11-characters.md
-      - Load, run and extract your first scene: tutorials/first-scene.md
-      - Tour the x3d command line: tutorials/cli-tour.md
-      - Watch and change a running scene: tutorials/x3drc-first-session.md
+      - Run x3d-cpp:
+          - Load, run and extract your first scene: tutorials/first-scene.md
+          - Run your first scene from C: tutorials/first-scene-c.md
+          - Tour the x3d command line: tutorials/cli-tour.md
+          - Watch and change a running scene: tutorials/x3drc-first-session.md
   - How-to guides:
+      - how-to/index.md
       - Embed the runtime:
           - Build, embed and install x3d-cpp: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
@@ -107,10 +139,11 @@ nav:
           - Audit a requirement: how-to/audit-a-requirement.md
           - Report a bug with a scene: how-to/report-a-bug.md
   - Reference:
+      - reference/index.md
       - Using the SDK:
           - SDK capabilities: reference/capabilities.md
           - C API:
-              - Overview, layouts and status codes: reference/c-api/index.md
+              - reference/c-api/index.md
               - Documents: reference/c-api/documents.md
               - Sessions: reference/c-api/sessions.md
               - Views and visibility: reference/c-api/views.md
@@ -123,14 +156,16 @@ nav:
           - API stability: reference/api-stability.md
           - Script ECMAScript API: reference/script-api.md
       - X3D nodes:
-          - Node reference: reference/nodes/index.md
+          # scripts/mkdocs_hooks.py adds the component and node pages.
+          - Node reference:
+              - reference/nodes/index.md
           - Errata and deviations: reference/errata.md
       - X3DRC:
           - X3DRC 0.1 wire protocol: reference/x3drc.md
           - x3drc-serve: reference/x3drc-serve.md
           - Python client and MCP adapter: reference/x3drc-python.md
       - Examples:
-          - Overview: reference/examples/index.md
+          - reference/examples/index.md
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
@@ -138,6 +173,7 @@ nav:
           - WebGPU renderer: reference/examples/webgpu.md
           - Native wgpu host: reference/examples/wgpu-host.md
       - Subsystems:
+          - reference/subsystems/index.md
           - Generator and bindings:
               - Generator pipeline: reference/subsystems/generator.md
               - Jinja2 emit templates: reference/subsystems/templates.md
@@ -213,7 +249,7 @@ nav:
           - Gate system: reference/gates.md
           - Scene suite: reference/scene-suite.md
           - Spec models:
-              - Harness and commands: reference/spec-models/index.md
+              - reference/spec-models/index.md
               - Behaviour models: reference/spec-models/behaviour.md
               - Geometry models: reference/spec-models/geometry.md
               - Pixel models: reference/spec-models/pixels.md
@@ -224,142 +260,12 @@ nav:
           - Documentation conventions: reference/doc-conventions.md
           - Subsystem page template: reference/subsystems/_template.md
   - Explanation:
+      - explanation/index.md
       - Architecture: explanation/architecture.md
       - The tick model: explanation/tick-model.md
       - Seams, ports and backends: explanation/seams.md
       - Why X3DRC: explanation/x3drc.md
       - External Script hosts: explanation/external-script-hosts.md
+      # scripts/mkdocs_hooks.py adds the decision records.
       - Decisions (ADRs):
-          - ADR template: explanation/decisions/0000-template.md
-          - "ADR-0001: Ext Firewall": explanation/decisions/0001-ext-firewall.md
-          - "ADR-0002: Event API for inputOnly Fields": explanation/decisions/0002-event-api-for-inputonly.md
-          - "ADR-0003: Throw on Range Violation": explanation/decisions/0003-throw-on-range.md
-          - "ADR-0004: Virtual Mixins for AbstractObjectTypes": explanation/decisions/0004-virtual-mixins.md
-          - "ADR-0005: Golden Files Committed to Git": explanation/decisions/0005-golden-files-in-git.md
-          - "ADR-0006: Generated Layer as Compiled Static Library": explanation/decisions/0006-compiled-static-lib.md
-          - "ADR-0007: Version-Inference Ladder": explanation/decisions/0007-version-inference-ladder.md
-          - "ADR-0008: Canonicalize Source-Provenance Handling": explanation/decisions/0008-canonicalize-source-provenance.md
-          - "ADR-0009: sim Uses Snapshot-Diff Field Tracing": explanation/decisions/0009-sim-snapshot-diff.md
-          - "ADR-0010: Differential CLI Gate as Baseline Regression": explanation/decisions/0010-differential-gate-regression.md
-          - "ADR-0011: ECS-Flavored Architecture, Not Full ECS": explanation/decisions/0011-ecs-flavored-not-ecs.md
-          - "ADR-0012: No External Math Library in the Core": explanation/decisions/0012-no-external-math-lib.md
-          - "ADR-0013: ECMAScript Engine Choice for Script/SAI": explanation/decisions/0013-js-engine-choice.md
-          - "ADR-0014: Dynamic Field Foundation for Script Author Fields": explanation/decisions/0014-dynamic-field-foundation.md
-          - "ADR-0015: Extraction as Pull over an Incremental Dirty Set": explanation/decisions/0015-extraction-pull-per-path.md
-          - "ADR-0016: Containment Cycles Severed Once at Scene Build": explanation/decisions/0016-cycle-breaker.md
-          - "ADR-0017: OBJ/glTF Ingestion via Parse-Time Inline Expansion": explanation/decisions/0017-inline-expansion-parse-time.md
-          - "ADR-0018: CAVE Cross-Process RenderDelta Wire Contract": explanation/decisions/0018-cave-cross-process-delta-contract.md
-          - "ADR-0019: Physics via a Flag-Gated Engine Backend": explanation/decisions/0019-physics-seam.md
-          - "ADR-0020: Sound via an Engine-Agnostic AudioBackend Seam": explanation/decisions/0020-sound-seam.md
-          - "ADR-0021: Material + Shader Design (discriminated union + vocab + introspection)": explanation/decisions/0021-material-shader-design.md
-          - "ADR-0022: Second ScriptEngine Backend (QuickJS) + Swap-Test as Genericity Proof": explanation/decisions/0022-scriptengine-second-backend-swap-test.md
-          - "ADR-0023: Second AssetResolver/IO Backend (S3 SDK) + Swap-Test as Genericity Proof": explanation/decisions/0023-assetresolver-second-backend-swap-test.md
-          - "ADR-0024: Second TextureResolver Backend (wuffs) + Decode Swap-Test as Genericity Proof": explanation/decisions/0024-textureresolver-second-backend-swap-test.md
-          - "ADR-0025: FontMetrics Second Backend + Swap-Test": explanation/decisions/0025-fontmetrics-second-backend-swap-test.md
-          - "ADR-0026: Second AudioBackend (miniaudio) + Headless Swap-Test as Genericity Proof": explanation/decisions/0026-audiobackend-second-backend-swap-test.md
-          - "ADR-0027: Reference Lighting Evaluator (single normative §17 shading path)": explanation/decisions/0027-reference-lighting-evaluator.md
-          - "ADR-0028: Shadow Visibility Seam (normative modulation + technique-defined visibility)": explanation/decisions/0028-shadow-visibility-seam.md
-          - "ADR-0029: directOutput Writes Are Non-Routable (SAI 4.5.2 Governs)": explanation/decisions/0029-directoutput-non-routable.md
-          - "ADR-0030: Validate fieldOfView as a Fixed 4-Tuple, Do Not Retype": explanation/decisions/0030-fieldofview-validate-not-retype.md
-          - "ADR-0031: SCP Frames for Collinear and Coincident Extrusion Spines": explanation/decisions/0031-extrusion-degenerate-scp.md
-          - "ADR-0032: HAnimDisplacer Produces a Routable Derived coord.point": explanation/decisions/0032-hanimdisplacer-routable-coordpoint.md
-          - "ADR-0033: A PROTO May Not Shadow a Built-in Node Name (Security)": explanation/decisions/0033-proto-builtin-shadow-error.md
-          - "ADR-0034: Environmental Sensor Activation Under Switch/LOD": explanation/decisions/0034-sensor-switch-lod-activation.md
-          - "ADR-0035: Viewport.clipBoundary Uses glViewport (Remap) Semantics": explanation/decisions/0035-viewport-clipboundary-glviewport.md
-          - "ADR-0036: Codec Round-Trip Fidelity Properties and Fault-Injected Oracles": explanation/decisions/0036-codec-roundtrip-fidelity-oracles.md
-          - "ADR-0037: Graph-Walk Traversal Budget for Acyclic Fan-Out": explanation/decisions/0037-graph-walk-traversal-budget.md
-          - "ADR-0038: Default Local Resolver Confines Includes to the Source Subtree": explanation/decisions/0038-local-resolver-path-confinement.md
-          - "ADR-0039: Generated Bindings Live in x3d::core + x3d::nodes": explanation/decisions/0039-generated-binding-namespaces.md
-          - "ADR-0040: NURBS Curve + Patch Tessellation is First-Party": explanation/decisions/0040-nurbs-tessellation-first-party.md
-          - "ADR-0041: MovieDecoder Seam — Royalty-Free Codecs Ship": explanation/decisions/0041-moviedecoder-seam-royalty-free-defaults.md
-          - "ADR-0042: Slim Authoring Target & Ingestion Pipeline": explanation/decisions/0042-authoring-target.md
-          - "ADR-0043: USD Material Port — UsdPreviewSurface Ceiling & Portable-GLSL Seam": explanation/decisions/0043-usd-material-portable-glsl-seam.md
-          - "ADR-0044: Asset-Import Backend Selection — Priority Registry & cgltf glTF Path": explanation/decisions/0044-asset-import-backend-selection.md
-          - "ADR-0045: Shared Mesh Storage — Make GeomId's Instancing Contract Structural": explanation/decisions/0045-shared-mesh-instancing.md
-          - "ADR-0046: LoadSensor as a System over the AssetResolver Seam": explanation/decisions/0046-loadsensor-assetresolver-oracle.md
-          - "ADR-0047: Split the SAI semantic kernel into a sister repository (superseded)": explanation/decisions/0047-sai-sister-repo-split.md
-          - "ADR-0048: Script SFNode Handles Are Table Ids, Resolved to Owning References": explanation/decisions/0048-script-node-handles.md
-          - "ADR-0049: Zero-Copy Field Reads": explanation/decisions/0049-zero-copy-field-reads.md
-          - "ADR-0050: Decoded PCM and the Sound Ellipsoid Cross the AudioBackend Seam": explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md
-          - "ADR-0051: Deferred Inline Expansion Uses the Parse Resolver and Live Runtime Enrollment": explanation/decisions/0051-runtime-inline-expansion.md
-          - "ADR-0052: Movie Audio Uses the Existing PCM Buffer Source": explanation/decisions/0052-movie-audio-buffer-source.md
-          - "ADR-0053: Geospatial Coordinates Through a GeoProjection Seam With a First-Party Default": explanation/decisions/0053-geo-projection-seam.md
-          - "ADR-0054: GeoLOD Tiles and GeoViewpoint Navigation Scale": explanation/decisions/0054-geolod-tiles-navigation-scale.md
-          - "ADR-0055: H-Anim Skinning Through a Descriptor With a Reference CPU Skinner": explanation/decisions/0055-hanim-skinning-descriptor.md
-          - "ADR-0056: Prototype Instance Templates in Node Defaults": explanation/decisions/0056-prototype-instance-default-templates.md
-          - "ADR-0057: Scene-Owned Author Fields and Scoped Clone Services": explanation/decisions/0057-scene-owned-author-fields.md
-          - "ADR-0058: Context-Owned Immutable Geospatial Projection": explanation/decisions/0058-context-owned-geo-projection.md
-          - "ADR-0059: Cube-Map Images Through the Texture Decode Seam": explanation/decisions/0059-cube-map-images-through-texture-decode.md
-          - "ADR-0060: Generated Cube Maps and the Local Cube Frame": explanation/decisions/0060-generated-cube-maps-local-frame.md
-          - "ADR-0061: Texture Projectors as Textured Lights": explanation/decisions/0061-texture-projectors-as-lights.md
-          - "ADR-0062: ClassicVRML prototype metadata comments": explanation/decisions/0062-classic-prototype-metadata-comments.md
-          - "ADR-0063: Resolver base URLs": explanation/decisions/0063-resolver-base-urls.md
-          - "ADR-0064: Pointing sensors without navigation": explanation/decisions/0064-pointing-without-navigation.md
-          - "ADR-0065: Absolute viewer world pose": explanation/decisions/0065-absolute-viewer-world-pose.md
-          - "ADR-0066: Native SAI presentation materials and frame deltas (superseded)": explanation/decisions/0066-sai-presentation-materials-and-deltas.md
-          - "ADR-0067: Provider named-node discovery (superseded)": explanation/decisions/0067-provider-named-node-discovery.md
-          - "ADR-0068: Room anchoring through sensor composition": explanation/decisions/0068-room-frame-sensor-composition.md
-          - "ADR-0069: Selection deltas and cheap ticks": explanation/decisions/0069-selection-deltas-and-cheap-ticks.md
-          - "ADR-0070: Deferred Inline loader ancestry": explanation/decisions/0070-deferred-inline-loader-ancestry.md
-          - "ADR-0071: Public node inspection": explanation/decisions/0071-public-node-inspection.md
-          - "ADR-0072: Fetched document diagnostics": explanation/decisions/0072-fetched-document-diagnostics.md
-          - "ADR-0073: Unbound viewer head tracking": explanation/decisions/0073-implicit-default-viewer.md
-          - "ADR-0074: Adopt a native session into the SAI provider (superseded)": explanation/decisions/0074-sai-adopt-session.md
-          - "ADR-0075: Queued live SAI ROUTE addition (superseded)": explanation/decisions/0075-sai-live-route-addition.md
-          - "ADR-0076: Fold the SAI SDK back into x3d-cpp (superseded)": explanation/decisions/0076-fold-sai-into-x3d-cpp.md
-          - "ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset": explanation/decisions/0077-x3d41-superset-bindings.md
-          - "ADR-0078: Mesh import is an SDK component": explanation/decisions/0078-mesh-import-in-the-sdk.md
-          - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
-          - "ADR-0080: Revisioned background value and light frames": explanation/decisions/0080-revisioned-background-and-light-frames.md
-          - "ADR-0081: Layout frames are formed in eye space against a host-set surface": explanation/decisions/0081-layout-frames.md
-          - "ADR-0082: Text presentation contract": explanation/decisions/0082-text-presentation-contract.md
-          - "ADR-0083: Native extension registration through EXTERNPROTO resolvers": explanation/decisions/0083-native-extension-registration.md
-          - "ADR-0084: Independent interaction systems": explanation/decisions/0084-independent-interaction-systems.md
-          - "ADR-0085: Checked external geometry": explanation/decisions/0085-checked-external-geometry.md
-          - "ADR-0086: A RenderedTexture's children are a separate scene in the render feed": explanation/decisions/0086-rendered-texture-scenes.md
-          - "ADR-0087: Analyser snapshots and Convolver impulse responses": explanation/decisions/0087-audio-analysis-and-convolution.md
-          - "ADR-0088: Constrained triangulation for NURBS trims": explanation/decisions/0088-nurbs-trim-triangulation.md
-          - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
-          - "ADR-0090: Live audio through host hooks": explanation/decisions/0090-live-audio-host-hooks.md
-          - "ADR-0091: Particles simulated in the runtime, drawn by the renderer": explanation/decisions/0091-particle-simulation-feed.md
-          - "ADR-0092: DIS through a PDU-struct network seam": explanation/decisions/0092-dis-network-seam.md
-          - "ADR-0093: Field accessors as function pointers": explanation/decisions/0093-field-accessor-function-pointers.md
-          - "ADR-0094: External control through the X3DRC wire protocol": explanation/decisions/0094-x3drc-control-protocol.md
-          - "ADR-0095: One typed field value for every field type": explanation/decisions/0095-typed-field-value.md
-          - "ADR-0096: Scene suite assertions come from the specification, recordings only detect change": explanation/decisions/0096-scene-suite-spec-assertions.md
-          - "ADR-0097: One ScriptSystem picks a Script's engine per url entry": explanation/decisions/0097-script-engine-per-url-entry.md
-          - "ADR-0098: Retire the sai/ SDK and its native provider": explanation/decisions/0098-retire-sai-sdk.md
-          - "ADR-0099: Work budgets and caller cancellation": explanation/decisions/0099-parse-budgets-and-cancellation.md
-          - "ADR-0100: Physics in the session": explanation/decisions/0100-physics-in-the-session.md
-          - "ADR-0101: Pending Inline content": explanation/decisions/0101-pending-inline-content.md
-          - "ADR-0102: Scripts in sessions and the C ABI": explanation/decisions/0102-scripts-in-sessions.md
-          - "ADR-0103: Script world requests go to the host": explanation/decisions/0103-script-world-requests.md
-          - "ADR-0104: Collision shapes come from rendered geometry; the system decides sleep": explanation/decisions/0104-collision-shapes-and-sleep.md
-          - "ADR-0105: Binaural HRTF, processing tails, wide buses and live routing": explanation/decisions/0105-binaural-tails-and-wide-buses.md
-          - "ADR-0106: The unbound viewer stands at the Viewpoint default pose": explanation/decisions/0106-unbound-viewer-default-pose.md
-          - "ADR-0107: directOutput writes are input events": explanation/decisions/0107-directoutput-writes-are-input-events.md
-          - "ADR-0108: Cube maps are fixed to the world axes": explanation/decisions/0108-world-fixed-cube-maps.md
-          - "ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and six-DOF joints": explanation/decisions/0109-constraint-force-mixing-on-jolt.md
-          - "ADR-0110: Spec models check node behaviour over generated inputs": explanation/decisions/0110-spec-models.md
-          - "ADR-0111: Scripts on the page's JavaScript engine run in Workers behind the script-host wire": explanation/decisions/0111-page-engine-scripts.md
-          - "ADR-0112: Host-ticked 3D Tiles selection": explanation/decisions/0112-3d-tiles.md
-          - "ADR-0113: Reference shadow maps": explanation/decisions/0113-reference-shadow-maps.md
-          - "ADR-0114: Typed animation delivery in the event cascade": explanation/decisions/0114-typed-animation-delivery.md
-          - "ADR-0115: Reuse the initial scene walk and defer duplicate mesh copies": explanation/decisions/0115-session-load.md
-          - "ADR-0116: Mip-Splatting for GaussianSplats": explanation/decisions/0116-mip-splatting.md
-          - "ADR-0117: One WGSL source for the browser and native wgpu hosts": explanation/decisions/0117-native-wgpu-host.md
-          - "ADR-0118: Multiple views of one viewer": explanation/decisions/0118-multiview.md
-          - "ADR-0119: Reverse Z for reference cameras": explanation/decisions/0119-reverse-z.md
-          - "ADR-0120: Linear-light blending for GaussianSplats": explanation/decisions/0120-linear-splat-blending.md
-          - "ADR-0121: Screen-space level of detail for GaussianSplats": explanation/decisions/0121-splat-lod.md
-          - "ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary": explanation/decisions/0122-api-roles.md
-          - "ADR-0123: Per-view placement visibility": explanation/decisions/0123-placement-visibility.md
-          - "ADR-0124: QuickJS is the default ECMAScript engine": explanation/decisions/0124-quickjs-default-engine.md
-          - "ADR-0125: Sessions are caller-synchronized, not thread-bound": explanation/decisions/0125-caller-synchronized-sessions.md
-          - "ADR-0126: A running session is walked and edited through the C ABI": explanation/decisions/0126-live-scene-edits-in-c.md
-          - "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source": explanation/decisions/0127-install-ships-the-c-abi.md
-          - "ADR-0128: The same floating-point arithmetic on every platform": explanation/decisions/0128-portable-floating-point.md
-          - "ADR-0129: Serve X3DRC on a live C session": explanation/decisions/0129-x3drc-c-sessions.md
-          - "ADR-0130: Adapt foreign geometry in the C host": explanation/decisions/0130-host-geometry-adaptation.md
-          - "ADR-0131: C ABI 7 keeps one form of each call and structs that grow": explanation/decisions/0131-c-abi-7.md
-          - "ADR-0132: Copied nodes share large field values until a write": explanation/decisions/0132-shared-field-storage.md
+          - explanation/decisions/index.md

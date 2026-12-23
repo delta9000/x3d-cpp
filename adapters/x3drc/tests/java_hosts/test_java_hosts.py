@@ -19,6 +19,7 @@ from pathlib import Path
 from x3drc import Client
 
 HERE = Path(__file__).resolve().parent
+EXAMPLE = HERE.parents[3] / "examples" / "java_script"
 CLI = os.environ["X3D_CLI"]
 SERVE = os.environ["X3DRC_SERVE"]
 CLASSES = Path(os.environ["X3DRC_SCENE_CLASSES"])
@@ -79,6 +80,23 @@ class JavaHosts(unittest.TestCase):
         scene.write_text((HERE / "world.x3d").read_text().replace('"Bump.class"', '"java:Bump"'))
         (self.dir / "Bump.class").unlink()
         self.assertEqual(self.sim(scene, "--java-classpath", str(CLASSES)), JAVA)
+
+    def test_the_java_example_builds_its_tower(self):
+        if not (CLASSES / "BoxTower.class").exists():
+            self.skipTest("X3DRC_SCENE_CLASSES has no example class")
+        shutil.copy(EXAMPLE / "world.x3d", self.dir / "tower.x3d")
+        shutil.copy(CLASSES / "BoxTower.class", self.dir / "BoxTower.class")
+        out = subprocess.run([CLI, "sim", str(self.dir / "tower.x3d"), "--java", "--fps", "1", "--ticks", "6",
+                              "--watch", "Label.string"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.count('"boxes: '), 3, out.stdout + out.stderr)  # it stops at limit
+        self.assertIn("(tick 2): box 3 at 2.0", out.stderr)
+
+    def test_a_java_script_without_the_flag_says_no_engine_runs_it(self):
+        scene = self.dir / "only.x3d"
+        scene.write_text((HERE / "world.x3d").read_text().replace("ecmascript:", "gone.class?"))
+        out = subprocess.run([CLI, "sim", str(scene), "--ticks", "1"], capture_output=True, text=True, timeout=120)
+        self.assertIn("Bump.class (no engine in this host runs it)", out.stderr)
 
     def test_serve_runs_java_under_the_flag(self):
         self.assertEqual(self.serve("--java"), JAVA)

@@ -445,11 +445,13 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
 
   if (pick->source != ex::TextureRef::Source::Url || pick->url.empty()) return 0;
   const std::string sampling = samplerKey(pick->extSampler, pick->sampler.generateMipmaps);
+  // The same url in two documents can name two files.
+  const std::string document = pick->baseUrl + "\n";
 
   // Use resolved pixels first, sharing the upload by URL. Pending URLs retry
   // next frame; unresolved pixels fall through to the encoded-byte path.
   if (pick->resolvedPixels.ready() && !pick->resolvedPixels.pixels->rgba.empty()) {
-    const std::string key = pick->url.front() + sampling;
+    const std::string key = document + pick->url.front() + sampling;
     auto it = cache.byUrl.find(key);
     if (it != cache.byUrl.end()) return it->second;
     const ex::TexturePixels &p = *pick->resolvedPixels.pixels;
@@ -460,18 +462,18 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
     return tex;
   }
   if (pick->resolvedPixels.pending())
-    return 0; // seam not ready this frame; leave UNCACHED -> retry (contract A).
+    return 0; // not ready this frame: leave it uncached and retry on the next.
 
   // Source::Url: try each url in the list as an ordered fallback.
   for (const std::string &url : pick->url) {
     if (url.empty()) continue;
-    const std::string key = url + sampling;
+    const std::string key = document + url + sampling;
     auto it = cache.byUrl.find(key);
     if (it != cache.byUrl.end()) return it->second; // hit (incl. cached-failed 0).
 
     if (!resolver) { cache.byUrl[key] = 0; continue; }
     ex::AssetResult res = resolver(url, ex::AssetKind::Texture);
-    if (res.pending()) return 0; // contract A: leave UNCACHED -> retry next frame.
+    if (res.pending()) return 0; // leave it uncached and retry on the next frame.
     if (res.failed() || res.bytes.empty()) { cache.byUrl[key] = 0; continue; }
 
     int w = 0, h = 0, comp = 0;
@@ -598,7 +600,7 @@ GLuint resolveCubeTex(const ex::TextureRef &cube, TextureCache &caches,
   if (cube.cubeFaces.empty()) {
     if (cube.url.empty() || !cube.resolvedPixels.ready()) return 0;
     const ex::TexturePixels &p = *cube.resolvedPixels.pixels;
-    const std::string key = "image:" + cube.url.front();
+    const std::string key = "image:" + cube.baseUrl + "\n" + cube.url.front();
     if (auto it = cache.byCube.find(key); it != cache.byCube.end()) return it->second;
     GLuint tex = 0;
     if (p.layers == 6 && p.rgba.size() >= static_cast<std::size_t>(p.width) * p.height * 24)
@@ -612,7 +614,7 @@ GLuint resolveCubeTex(const ex::TextureRef &cube, TextureCache &caches,
     if (face.source == ex::TextureRef::Source::Inline)
       key += std::to_string(reinterpret_cast<std::uintptr_t>(&face.inlinePixels));
     else if (!face.url.empty())
-      key += face.url.front();
+      key += face.baseUrl + "\n" + face.url.front();
     key += '|';
   }
   if (auto it = cache.byCube.find(key); it != cache.byCube.end()) return it->second;
@@ -819,11 +821,11 @@ GLuint resolveVolumeTex(const ex::TextureRef &ref, TextureCache &caches, bool sr
       if (s.source == ex::TextureRef::Source::Inline)
         key += contentKey(s.inlinePixels);
       else if (!s.url.empty())
-        key += s.url.front();
+        key += s.baseUrl + "\n" + s.url.front();
       key += '|';
     }
   } else if (!ref.url.empty()) {
-    key = "url:" + ref.url.front();
+    key = "url:" + ref.baseUrl + "\n" + ref.url.front();
   } else {
     key = "voxels:" + contentKey(ref.tex3d.texels, ref.tex3d.width, ref.tex3d.height,
                                  ref.tex3d.depth * 16 + ref.tex3d.numComponents);
