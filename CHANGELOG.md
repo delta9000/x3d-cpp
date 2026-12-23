@@ -14,12 +14,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the `Browser` name and version, extraction limits, tessellation and
   `max_voices`. New calls: `x3d_session_invalidate_text` and
   `x3d_session_set_layer_rays`.
+- `x3d --version`. `x3d view` lists what Scripts print and the errors they raise
+  while running, and says when the scene's folder holds too many files to watch.
 - `SessionOptions::parseLimits` bounds each document a session loads while it
   runs. A C session takes the limits of its document. The defaults applied
   before, whatever the host had asked for.
 
 ### Changed
 
+- `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
+  take the execution context as their first argument.
+- `x3d extract` without `-o` refuses to write binary to a terminal.
+  `x3drc-serve` says which argument is missing, warns when no client can log
+  in, and names the file in a policy error. `x3drc-mcp` reports a failed start
+  in one line, and refuses options that belong to its other mode.
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.
@@ -50,6 +58,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A TouchSensor or drag sensor directly under `<Scene>`, or at the root of an
+  inlined scene, senses the other root nodes. It never fired.
+- `x3d view` reloads on a save of the scene when its folder holds more than
+  5,000 files. Undo in `x3d view --edit` also resets the editor, so the next
+  edit no longer brings back the undone value, and the viewpoint menu follows
+  the bound viewpoint.
 - A write to a GeoOrigin moves the pick surface of still content under a
   GeoLocation, GeoTransform or EspduTransform.
 - TouchSensor `hitTexCoord_changed` on a Cone's side runs from 0 at the base to

@@ -57,14 +57,22 @@ public class Bump implements X3DScriptImplementation, X3DFieldEventListener {
 javac --release 17 -cp build/x3drc-script-host.jar -d scenes Bump.java
 ```
 
-List the class in the Script's url, before any fallback. In this scene a looping TimeSensor feeds
-`set_fraction`, and `out` is routed to `Out.translation`:
+List the class in the Script's url, before any fallback. Save this scene as `scenes/world.x3d`,
+beside `Bump.class`:
 
 ```xml
-<Script DEF='S' url='"Bump.class" "ecmascript:function set_fraction(f, t) { out = new SFVec3f(10, 0, 0); }"'>
-  <field name='set_fraction' type='SFFloat' accessType='inputOnly'/>
-  <field name='out' type='SFVec3f' accessType='outputOnly'/>
-</Script>
+<X3D profile='Immersive' version='4.0'>
+  <Scene>
+    <TimeSensor DEF='T' loop='true'/>
+    <Script DEF='S' url='"Bump.class" "ecmascript:function set_fraction(f, t) { out = new SFVec3f(10, 0, 0); }"'>
+      <field name='set_fraction' type='SFFloat' accessType='inputOnly'/>
+      <field name='out' type='SFVec3f' accessType='outputOnly'/>
+    </Script>
+    <Transform DEF='Out'><Shape><Box/></Shape></Transform>
+    <ROUTE fromNode='T' fromField='fraction_changed' toNode='S' toField='set_fraction'/>
+    <ROUTE fromNode='S' fromField='out' toNode='Out' toField='translation'/>
+  </Scene>
+</X3D>
 ```
 
 | url entry | Loads |
@@ -95,7 +103,8 @@ A Java Script runs with the full rights of the JVM process: it can read and writ
 network connections and start programs, as any Java program run by the same user. Pass `--java`
 only for scenes whose Java classes you trust. Url files resolve against the scene's directory and stay inside it. `x3drc-serve` reads Script
 url files only under `--java`; X3DRC clients cannot change a Script's url below the admin role.
-The host's own messages (a class that fails to load, a host that exits) go to stderr.
+The host's own messages (a class that fails to load, a host that exits) go to stderr. A class file
+that is not there is skipped without a message when a later entry loads.
 
 ## Use it from your own host
 

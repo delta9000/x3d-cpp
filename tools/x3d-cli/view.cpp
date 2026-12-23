@@ -85,12 +85,13 @@ constexpr auto kPingInterval = std::chrono::seconds(15);
 volatile sig_atomic_t gStop = 0;
 void onSignal(int) { gStop = 1; }
 
-// The page entry and the file every site holds.
+// The page entry, and the build output beside it that the page's source folder lacks.
 constexpr const char *kPage = "x3d-view.html";
+constexpr const char *kPageRuntime = "x3d_viewer_pagejs.wasm";
 
 bool isSite(const fs::path &dir) {
   std::error_code ec;
-  return fs::is_regular_file(dir / kPage, ec);
+  return fs::is_regular_file(dir / kPage, ec) && fs::is_regular_file(dir / kPageRuntime, ec);
 }
 
 // --site, $X3D_VIEW_SITE, the installed share/x3d_cpp/web, the checkout's
@@ -262,9 +263,17 @@ void sendFile(int fd, const fs::path &file, bool head) {
 using Snapshot =
     std::map<std::string, std::pair<fs::file_time_type, std::uintmax_t>>;
 
-Snapshot snapshot(const fs::path &root) {
+Snapshot snapshot(const fs::path &root, const fs::path &scene) {
   Snapshot snap;
   std::error_code ec;
+  // The scene itself first: the file limit below must not hide its saves.
+  const auto st = fs::last_write_time(scene, ec);
+  if (!ec) {
+    const auto ss = fs::file_size(scene, ec);
+    if (!ec)
+      snap[scene.string()] = {st, ss};
+  }
+  ec.clear();
   fs::recursive_directory_iterator it(
       root, fs::directory_options::skip_permission_denied, ec),
       end;
@@ -494,7 +503,7 @@ int x3d::view::run(const std::vector<std::string> &args,
   std::vector<std::string> tried;
   const auto site = findSite(siteOption, tried);
   if (!site) {
-    std::cerr << "error: no browser viewer found (a folder holding " << kPage
+    std::cerr << "error: no browser viewer found (a folder holding " << kPage << " and " << kPageRuntime
               << "). Looked in:\n";
     for (const auto &t : tried)
       std::cerr << "  " << t << "\n";
@@ -553,7 +562,12 @@ int x3d::view::run(const std::vector<std::string> &args,
             ", \"report\": " + report(scene.string()) + "}";
   };
   makeState();
-  Snapshot watched = snapshot(sceneDir);
+  Snapshot watched = snapshot(sceneDir, scene);
+  if (watched.size() >= kMaxWatchedFiles)
+    std::cout << "note: " << sceneDir.string() << " holds more than "
+              << kMaxWatchedFiles << " files; changes to some of them will not "
+              << "reload the page. Keep the scene in a folder of its own."
+              << std::endl;
   Snapshot pending = watched;
   auto nextWatch = std::chrono::steady_clock::now() + kWatchInterval;
   auto nextPing = std::chrono::steady_clock::now() + kPingInterval;
@@ -703,7 +717,7 @@ int x3d::view::run(const std::vector<std::string> &args,
       // Reload once a change has held still for one interval, so a save
       // written in several steps (or a file that keeps growing) does not
       // reload the page on every poll.
-      Snapshot fresh = snapshot(sceneDir);
+      Snapshot fresh = snapshot(sceneDir, scene);
       const bool settled = !changed(pending, fresh);
       pending = fresh;
       if (auto what = settled ? changed(watched, fresh) : std::nullopt) {

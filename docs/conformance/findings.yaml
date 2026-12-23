@@ -8392,3 +8392,18 @@
     pose sets. A pose joint written without a center has the default 0 0 0, which
     would move every skeleton joint's center to the origin, so the runtime leaves
     centers alone until the draft settles.
+
+- id: PDS-ROOT-SENSOR
+  nodes: [TouchSensor, PlaneSensor, CylinderSensor, SphereSensor, Inline]
+  component: PointingDeviceSensor
+  clause: "20.2.1, 35.4.2"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: "A pointing sensor among the root nodes of a scene, or of an inlined scene, never sensed anything."
+  note: >-
+    20.2.1 gives a sensor the geometry below its parent group and does not name the parent of a root
+    node. 35.4.2 makes the nodes outside a LayerSet the content of layer 0, so the runtime treats
+    them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
+    tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
+    "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.

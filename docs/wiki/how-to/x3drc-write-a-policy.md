@@ -66,7 +66,8 @@ the ROUTEs, Scripts and Systems behind it, which may change fields you did not e
 ## 3. Bound and label values
 
 `ranges` bounds every numeric component of a write to that field; `labels` gives the field a
-display name. Both show in `scene.describe`, and the browser console uses the label.
+display name. Both show in `scene.describe`, and the browser console uses the label. This is one
+rule of the `expose` list:
 
 ```json
 {"at": "Lamp", "fields": ["intensity", "color"],
@@ -100,8 +101,8 @@ command line overrides it. The default is `operator`.
 
 ## Check the policy
 
-Start the server; a policy error stops it with the reason, for example
-`policy: expose[1] needs exactly one of at and type`. Unknown members are errors, and so are
+Start the server; a policy error stops it with the file and the reason, for example
+`policy.json: policy: expose[1] needs exactly one of at and type`. Unknown members are errors, and so are
 an unknown node type, an `at` the scene does not hold, and a field name the node does not have
 (`policy expose.at 'Lamp': PointLight has no field intensty`), so typos fail loudly. Then connect with each token and describe a node:
 

@@ -26,6 +26,9 @@ x3drc-serve: listening on ws://127.0.0.1:8765/x3drc
 x3drc-serve: console at http://127.0.0.1:8765/
 ```
 
+An install holds both: run `bin/x3drc-serve` with
+`--console <prefix>/share/x3d_cpp/x3drc-console.html`.
+
 The page is served with a restrictive content security policy, and its own origin may open a
 WebSocket without being listed in the policy.
 

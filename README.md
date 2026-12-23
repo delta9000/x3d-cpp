@@ -47,20 +47,23 @@ declared version is reported. See the
 Requires a C++20 compiler, a C compiler, CMake 3.21+, Ninja, and Git.
 
 ```bash
+git clone https://github.com/delta9000/x3d-cpp
+cd x3d-cpp
 cmake --preset install
 cmake --build --preset install --parallel 2
 cmake --install build-install --prefix "$PWD/install"
 ```
 
-The install holds the `x3d` and `x3drc-serve` tools and the C library
+The build takes about ten minutes on four cores. The install holds the `x3d` and `x3drc-serve` tools and the C library
 (`include/x3d/x3d_c.h`, `x3d_cpp::c_api`). Try the `x3d` tool:
 
 ```bash
+cp examples/web/web/worlds/campfire.x3d scene.x3d
 install/bin/x3d validate scene.x3d
-install/bin/x3d convert scene.x3dv -o scene.x3d -f xml
-install/bin/x3d sim scene.x3d --ticks 120
+install/bin/x3d convert scene.x3d -o scene.x3dv
+install/bin/x3d sim scene.x3d --ticks 3
 install/bin/x3d extract scene.x3d -o scene.glb
-install/bin/x3d import model.glb -o model.x3d
+install/bin/x3d import scene.glb -o model.x3d
 ```
 
 Or embed the C++ SDK by adding the source tree to your build:
@@ -86,7 +89,9 @@ auto changes = session->delta();          // apply only what changed
 | You want to | Read |
 |---|---|
 | Build a first host step by step | [Load, run and extract your first scene](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) |
+| Learn X3D itself, in the browser | [Learn X3D in the browser](https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/) |
 | Try the tool without code | [Tour the x3d command line](https://delta9000.github.io/x3d-cpp/tutorials/cli-tour/) |
+| See a scene in the browser while you edit it | [View a scene while you edit it](https://delta9000.github.io/x3d-cpp/how-to/view-a-scene-live/) |
 | Build, install and link | [Build, embed and install x3d-cpp](https://delta9000.github.io/x3d-cpp/how-to/build-and-install/) |
 | Integrate with a renderer and event loop | [Integrate a native host](https://delta9000.github.io/x3d-cpp/how-to/integrate-a-native-host/) |
 | Build scenes in code | [Build a scene in code](https://delta9000.github.io/x3d-cpp/how-to/build-a-scene-in-code/) |

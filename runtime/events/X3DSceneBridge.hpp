@@ -267,7 +267,8 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
 
 /// Enabled pointing sensors tied at the lowest scope of `pick`
 /// (PointingSensorSystem::resolve); empty on a miss.
-std::vector<X3DNode *> resolvePointingSensors(const PickResult &pick);
+std::vector<X3DNode *> resolvePointingSensors(const X3DExecutionContext &ctx,
+                                              const PickResult &pick);
 
 /// Candidate targets on a pick path for the installed SDK interaction systems.
 /// Nodes are borrowed from the scene. On a fresh press the sensors win if both

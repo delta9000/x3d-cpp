@@ -42,6 +42,7 @@ std::string validateJson(const std::string &path);
 void writeOutput(const std::string &out, const std::string &content);
 std::string printable(std::string_view s);
 bool flushStdout();
+bool stdoutIsTerminal();
 void surfaceWarnings(const runtime::X3DDocument &doc);
 std::string escapeString(const std::string &s);
 

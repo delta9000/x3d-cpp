@@ -39,7 +39,7 @@ static const char *kTopUsage =
     "x3d — X3D scene tool\n"
     "\n"
     "usage: x3d <subcommand> [args]\n"
-    "       x3d --help\n"
+    "       x3d --help | --version\n"
     "       x3d <subcommand> --help\n"
     "\n"
     "subcommands:\n"
@@ -71,6 +71,11 @@ int main(int argc, char **argv) {
 
     if (sub == "--help" || sub == "-h") {
         std::cout << kTopUsage;
+        return 0;
+    }
+
+    if (sub == "--version") {
+        std::cout << "x3d " << X3D_CLI_VERSION << "\n";
         return 0;
     }
 
