@@ -2,7 +2,7 @@
 title: glTF export
 summary: "writeGlb: how extracted render items become a binary glTF 2.0 file and what is left out."
 tags: [subsystem, extract, gltf, export]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - extract.md
   - cli-suite.md
@@ -35,9 +35,9 @@ output does not depend on the process's `LC_NUMERIC` locale.
 
 | X3D side | glTF side |
 |---|---|
-| One `RenderItem` | One node with the item's matrix, named after the nearest DEF on its path. Static grouping is flattened except where it defines a LocalFog scope |
-| One `MeshData` per material | One mesh; DEF/USE placements share its accessors |
-| positions, normals, `texcoords` and further `texcoordSets`, per-vertex colours | `POSITION` (with min/max), `NORMAL` (normalized), `TEXCOORD_n` with `t` flipped to glTF's top-left origin, `COLOR_0` (RGBA float) |
+| One `RenderItem` | One node with the item's matrix, named after the nearest DEF on its path. A placement with shear (a rotation below a non-uniform scale) has no single glTF node, so it is written as two nodes that compose to it. Static grouping is flattened except where it defines a LocalFog scope |
+| One `MeshData` per material | One mesh; DEF/USE placements share its accessors. Meshes and materials are named by the DEF of their geometry and material nodes |
+| positions, normals, `texcoords` and further `texcoordSets`, per-vertex colours | `POSITION` (with min/max), `NORMAL` (normalized), `TEXCOORD_n` with `t` flipped to glTF's top-left origin, `COLOR_0` (RGBA float, clamped to [0,1]) |
 | An authored X3D 4.1 `Tangent` (`MeshData::tangents`) | `TANGENT` (VEC4: unit xyz, `w` ±1; a zero vector becomes +X). Written only beside `NORMAL`, on plain and skinned meshes. Without one, glTF viewers generate tangents (MikkTSpace); morph targets carry no tangent deltas |
 | Triangles, Lines, Points | modes 4, 1, 0; `ccw=FALSE` triangles are turned round |
 | X3D 4.1 GaussianSplats (`MeshData::splats`) | A point primitive with `KHR_gaussian_splatting` (ellipse kernel, the node's colour space) and its `SCALE`, `ROTATION`, `OPACITY` and spherical-harmonic attributes; `GltfWriteReport::splats` counts them ([Gaussian splats](extract-splats.md)) |
@@ -48,9 +48,9 @@ output does not depend on the process's `LC_NUMERIC` locale.
 | `Appearance.alphaMode` | `Mask` → MASK with its cutoff; `Blend` → BLEND; `Opaque` → glTF's default OPAQUE; `Auto` → BLEND when the base colour alpha or a ColorRGBA alpha is below 1, a colour texture can lower the alpha (`MaterialDesc::alphaTexture`), or `transparency` is animated |
 | ColorRGBA | `COLOR_0` with its alpha, and base colour alpha 1 (the node replaces the material's alpha, §17.2.2.3); a Color node keeps the material's alpha |
 | `solid=FALSE` or a two-sided material | `doubleSided` |
-| Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. Sampler wrap from the boundary modes (§18.4.9): `REPEAT` and `MIRRORED_REPEAT` keep their glTF values, the clamp modes become `CLAMP_TO_EDGE` |
-| Texture images | The writer embeds the first PNG or JPEG that the host image reader can open in URL order. The CLI resolves files relative to the source document, confined to the input file's directory ([CLI](cli-suite.md)). PixelTexture and host-decoded 2D images can be embedded as PNG. When the resolver has selected pixels from a fallback list, those pixels take precedence. With no usable bytes, the first PNG or JPEG URL becomes an external image URI. Identical embedded images share one buffer view |
-| DirectionalLight, PointLight, SpotLight (`extractor.lights()`) | `KHR_lights_punctual` lights, each on a node with the world location and a rotation aiming −Z along the world direction. `radius` → `range`; `beamWidth`/`cutOffAngle` → inner/outer cone, with inner pulled inside outer |
+| Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. Sampler wrap from the boundary modes (§18.4.9): `REPEAT` and `MIRRORED_REPEAT` keep their glTF values, the clamp modes become `CLAMP_TO_EDGE`. The TextureProperties magnification and minification filters become `magFilter` and `minFilter`; `DEFAULT` and `FASTEST` are left to the viewer |
+| Texture images | The writer embeds the first PNG or JPEG that the host image reader can open in URL order. The CLI resolves files relative to the source document, confined to the input file's directory ([CLI](cli-suite.md)). PixelTexture and host-decoded 2D images can be embedded as PNG. When the resolver has selected pixels from a fallback list, those pixels take precedence. With no usable bytes, the first PNG or JPEG URL becomes an external image URI, with spaces and other characters a URI cannot hold percent-encoded. Identical embedded images share one buffer view |
+| DirectionalLight, PointLight, SpotLight (`extractor.lights()`) | `KHR_lights_punctual` lights, each on a node with the world location and a rotation aiming −Z along the world direction. `radius` → `range`; `beamWidth`/`cutOffAngle` → inner/outer cone, with inner pulled inside outer and outer at most π/2. A PointLight or SpotLight with a `radius` of 0 lights nothing and is left out, unless an interpolator drives the radius |
 | Viewpoint, OrthoViewpoint, GeoViewpoint | Cameras on nodes carrying the viewpoint's authored world pose, the bound one first in `cameras`. `description` (else DEF) → name, `nearDistance`/`farDistance` → `znear`/`zfar` where available. GeoViewpoint uses the geographic tangent frame defined by `geoSystem` and `geoOrigin`. Import restores it as a Cartesian Viewpoint |
 | An HAnimHumanoid's skin (an item with a `skin` binding) | A glTF skin. The mesh holds the binding's bind-pose coordinates and normals (`skinBindingCoords`/`skinBindingNormals` when authored), with `JOINTS_n`/`WEIGHTS_n` carrying every influence, four per set. Joint 0 is a node with the humanoid's frame and an identity inverse bind, for vertices no joint weights; the others are the palette joints as nodes, with the binding's B_j⁻¹ as inverse bind matrices. glTF's joint world × inverse bind is then the humanoid's world matrix times the runtime's palette D_j = C_j·B_j⁻¹, so the posed mesh equals `SceneExtractor::deformedMesh` |
 
@@ -260,9 +260,13 @@ Animated properties (`KHR_animation_pointer`):
 - A morphed mesh stores one full-size target per key (two at a jump; nine
   per interval for a TextureTransform), so the file grows with keys ×
   vertices.
+- ROUTEs inside PROTO instances and loaded Inlines are exported with those of
+  the scene, and a ROUTE to an interface field follows its `IS` connections.
+- An interpolator with no ROUTE to its `set_fraction` is given one second.
 - Not exported: NurbsSurfaceInterpolator (driven by a 2D fraction, not a
   TimeSensor); chains through other nodes (sequencers, Scripts,
-  EaseInEaseOut, followers); and fields with no glTF property, such as
+  EaseInEaseOut, followers), including an interpolator that only such a node
+  drives; and fields with no glTF property, such as
   `specularColor`, `ambientIntensity` and `attenuation`.
 - An HAnimMotion that is disabled or has no complete frame is counted in
   `skippedMotions`.
@@ -270,6 +274,8 @@ Animated properties (`KHR_animation_pointer`):
   channel whose target was not written (a Transform with nothing exported
   under it, a material on no exported shape, a light that is off) in
   `skippedAnimationChannels`.
+- A shape whose scale is zero at export time is not extracted, so an animation
+  that grows it from nothing is lost with it.
 - glTF has no loop flag, so `TimeSensor.loop` is left to the viewer.
 
 ## Approximations
@@ -283,6 +289,8 @@ Animated properties (`KHR_animation_pointer`):
   `yfov`, which is the same angle for a landscape viewport.
 - An OrthoViewpoint's off-centre extent is centred.
 - Colours of lit materials are copied as authored with no sRGB/linear conversion.
+- `emissiveFactor` is the authored `emissiveColor`, so an `emissiveTexture`
+  under the default black shows nothing, as in X3D.
 
 ## Related
 

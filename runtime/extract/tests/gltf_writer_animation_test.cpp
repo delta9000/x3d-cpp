@@ -420,4 +420,81 @@ TEST_CASE("glb: a GeoPositionInterpolator's local position is sampled") {
   CHECK(has(g.json, "\"count\":9,\"type\":\"SCALAR\""));
 }
 
+TEST_CASE("glb: ROUTEs inside PROTO instances are exported") {
+  const Glb g = exportScene(
+      "<ProtoDeclare name='Spinner'><ProtoBody><Group>"
+      "  <Transform DEF='Arm'><Shape><Box/></Shape></Transform>"
+      "  <TimeSensor DEF='Clock' cycleInterval='4' loop='true'/>"
+      "  <PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 1 0 0'/>"
+      "  <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='P' toField='set_fraction'/>"
+      "  <ROUTE fromNode='P' fromField='value_changed' toNode='Arm' toField='translation'/>"
+      "</Group></ProtoBody></ProtoDeclare>"
+      "<ProtoInstance name='Spinner'/>"
+      "<Transform translation='5 0 0'><ProtoInstance name='Spinner'/></Transform>");
+  CHECK(g.report.animations == 2);
+  CHECK(g.report.animationChannels == 2);
+  CHECK(count(g.json, "\"max\":[4]") == 2);
+}
+
+TEST_CASE("glb: a ROUTE to a PROTO interface field follows its IS connection") {
+  const Glb g = exportScene(
+      "<ProtoDeclare name='Mover'><ProtoInterface>"
+      "  <field name='place' type='SFVec3f' accessType='inputOutput' value='0 0 0'/>"
+      "  <field name='fraction' type='SFFloat' accessType='inputOnly'/>"
+      "</ProtoInterface><ProtoBody><Transform>"
+      "  <IS><connect nodeField='translation' protoField='place'/></IS>"
+      "  <Transform DEF='Inner'><Shape><Box/></Shape></Transform>"
+      "  <PositionInterpolator DEF='In' key='0 1' keyValue='0 0 0 0 1 0' containerField='metadata'/>"
+      "</Transform><PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 0 1 0'>"
+      "  <IS><connect nodeField='set_fraction' protoField='fraction'/></IS></PositionInterpolator>"
+      "<ROUTE fromNode='P' fromField='value_changed' toNode='Inner' toField='translation'/>"
+      "</ProtoBody></ProtoDeclare>"
+      "<ProtoInstance DEF='M' name='Mover'/><TimeSensor DEF='Clock' cycleInterval='3'/>"
+      "<PositionInterpolator DEF='Q' key='0 1' keyValue='0 0 0 1 0 0'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Q' toField='set_fraction'/>"
+      "<ROUTE fromNode='Q' fromField='value_changed' toNode='M' toField='set_place'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='M' toField='fraction'/>");
+  CHECK(g.report.animations == 1);
+  CHECK(g.report.animationChannels == 2);
+  CHECK(count(g.json, "\"max\":[3]") == 2);
+}
+
+TEST_CASE("glb: an interpolator driven by something other than a TimeSensor is counted") {
+  const Glb g = exportScene(
+      "<TimeSensor DEF='Clock'/><EaseInEaseOut DEF='E' key='0 1' easeInEaseOut='0 0.4 0.4 0'/>"
+      "<PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 1 0 0'/>"
+      "<Transform DEF='T'><Shape><Box/></Shape></Transform>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='E' toField='set_fraction'/>"
+      "<ROUTE fromNode='E' fromField='modifiedFraction_changed' toNode='P' toField='set_fraction'/>"
+      "<ROUTE fromNode='P' fromField='value_changed' toNode='T' toField='translation'/>");
+  CHECK(g.report.animations == 0);
+  CHECK(g.report.skippedAnimationRoutes == 1);
+}
+
+TEST_CASE("glb: ROUTEs inside a loaded Inline are exported") {
+  const sdk::InlineResolver resolve = [](const auto &, const auto &) {
+    return std::make_shared<sdk::Scene>(
+        sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene>"
+                           "<Transform DEF='Arm'><Shape><Box/></Shape></Transform>"
+                           "<TimeSensor DEF='Clock' cycleInterval='4'/>"
+                           "<PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 1 0 0'/>"
+                           "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='P' toField='set_fraction'/>"
+                           "<ROUTE fromNode='P' fromField='value_changed' toNode='Arm' toField='translation'/>"
+                           "</Scene></X3D>",
+                           sdk::Encoding::XML)
+            .scene);
+  };
+  sdk::X3DDocument doc = sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Inline url='\"arm.x3d\"'/></Scene></X3D>",
+      sdk::Encoding::XML, "", {}, resolve);
+  sdk::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  sdk::SceneExtractor ex(ctx, doc.scene);
+  sdk::GltfWriteReport report;
+  sdk::writeGlb(ex, ex.fullSnapshot().added, {}, &report);
+  CHECK(report.animations == 1);
+  CHECK(report.animationChannels == 1);
+}
+
 TEST_SUITE_END();

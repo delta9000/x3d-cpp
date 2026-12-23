@@ -41,6 +41,8 @@ std::string num(double v);
 std::string quote(const std::string &text);
 std::string join(const std::vector<std::string> &parts);
 std::string array(std::initializer_list<double> values);
+// ",\"name\":..." for a node with a DEF name, else "".
+std::string nameMember(const X3DNode *node);
 
 float perspectiveFov(float radians);
 std::array<double, 4> aimQuaternion(const SFVec3f &dir);
@@ -48,6 +50,10 @@ std::array<double, 4> quaternion(const SFRotation &r);
 bool isIdentity(const Mat4 &m);
 std::shared_ptr<X3DNode> sfNode(const X3DNode &n, const char *name);
 std::string matrixJson(const Mat4 &m);
+
+// The largest outer spot cone, a float at or below pi/2 in the nine digits
+// written: glTF allows no more, and pi/2 itself rounds up past it.
+constexpr float kMaxConeAngle = 1.57079625f;
 
 // A glTF node under construction: `body` is the object's members without the
 // closing brace, so children can be appended when everything is known.
@@ -119,6 +125,8 @@ private:
   int view(const void *data, std::size_t bytes, int target);
 
   int attach(int parent, const std::string &body);
+  std::string placement(int &parent, const Mat4 &m);
+  int attachFrame(int parent, const Mat4 &m);
   void prioritizeCamera();
   int frameNode(int parent, const Mat4 &below, const PathKey &path);
   void registerTarget(const X3DNode *target, int node);
