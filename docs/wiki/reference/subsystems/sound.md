@@ -67,7 +67,7 @@ snapshot reads on each built-in backend instance.
 |---|---|
 | `Gain` | Multiplies the input by `gain`. |
 | `BiquadFilter` | Renders all eight filter modes and updates frequency, detune, type, Q, and gain during playback. The shelf and peaking modes use `gain` in decibels. The shelf modes have a fixed monotonic slope and ignore `qualityFactor`. Invalid active parameters pass the input through. A non-finite output sample renders as 0 and restarts the filter state. |
-| `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. |
+| `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. Memory grows with the audio received, up to that maximum. |
 | `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. Threshold ranges from −100 to 0 dB and ratio from 1 to 20, following the X3D UOM and the cited Web Audio Recommendation. The knee starts at threshold. Attack and release set the time per 10 dB of gain change. The next tick publishes the nonnegative attenuation in dB, or zero after a silent block. |
 | `WaveShaper` | Looks up each sample in the current `curve` by linear interpolation and applies `gain`. An empty curve applies gain alone. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |
 | `Analyser` | Passes PCM through unchanged. The processing `gain` scales the analysis samples, and the timing fields control when measurements update. |
@@ -114,12 +114,13 @@ channel instead of 96,000.
 ### Analyser data
 
 The backend applies a Blackman window and a radix-2 FFT to the latest input
-samples. It averages the two channels of stereo input for analysis and
-preserves stereo on output. It clamps `fftSize` to 32–32768 and rounds down to
+samples. For analysis it mixes every channel to mono by the
+[speaker rules](#channel-routing), whatever the node's own
+`channelInterpretation`. The output keeps its channels. It clamps `fftSize` to 32–32768 and rounds down to
 a power of two. `smoothingTimeConstant` blends magnitude with the previous
 analysis per render. The latest window has zero padding before the start of
-the input. Increasing the FFT size includes earlier samples from the same
-active input stream, up to 32768 samples. Resizing resets spectral smoothing.
+the input. Increasing the FFT size includes earlier samples received
+while the node was active, up to 32768 samples. Resizing resets spectral smoothing.
 
 | Snapshot member | Values |
 |---|---|
@@ -158,7 +159,8 @@ output-only.
 `SPEAKERS` follows the Web Audio up-mix and down-mix rules between mono,
 stereo, quad (L R SL SR), and 5.1 (L R C LFE SL SR); for example, 5.1 to
 stereo is L + √½(C + SL) and R + √½(C + SR), dropping LFE, and quad to stereo
-averages each front channel with its surround. Other widths, and every width
+averages each front channel with its surround. To mono, 5.1 is
+√½(L + R) + C + ½(SL + SR) and quad the average of its channels. Other widths, and every width
 with `DISCRETE`, copy channel *i* to channel *i*: extra input channels are
 dropped and extra output channels are silent. A destination mixes to the
 host's requested width using the speaker rules and applies
@@ -167,7 +169,8 @@ host's requested width using the speaker rules and applies
 ## Spatial sound
 
 `SpatialSound` mixes graph inputs before panning. Its equal-power path mixes
-to at most two channels and pans by horizontal azimuth. `enableHRTF` selects
+to at most two channels and pans by horizontal azimuth. With `spatialize` FALSE
+it keeps the channels of a wider input. `enableHRTF` selects
 the [HRTF path](#hrtf) when spatialization is enabled. The panner takes the
 source's world `location` and the listener's world `position` and `orientation`.
 
@@ -236,9 +239,10 @@ defined by `minFront`, `minBack`, `maxFront`, and `maxBack`. The runtime
 reads those fields each tick so routes can animate them. At zero `intensity`
 the output is silent, and positive values follow the recommended decibel
 ramp. When `spatialize` is true, §16.2.3's squared pan factors apply to the
-left and right channels using the listener's horizontal azimuth. With
-`spatialize` false, a mono signal is centred and stereo channels keep their
-original balance.
+left and right channels using the listener's horizontal azimuth; a wider input
+is first mixed to stereo by the [speaker rules](#channel-routing). With
+`spatialize` false, a mono signal is centred and stereo or wider input
+keeps its channels.
 
 Only traversed scene placements of `Sound` and `SpatialSound` are audible.
 The runtime pans each placement using its transform and layer listener pose,
@@ -279,7 +283,7 @@ that destination and is not a voice.
 
 | Node | Input and playback |
 |---|---|
-| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Built-in waveforms use the Web Audio Fourier phase and omit harmonics above Nyquist. Custom waves ignore the DC bin, use zero for an omitted array, and normalize the peak on an oversampled grid. Supplied custom arrays need at least two entries and must have equal length when both are present. An invalid pair renders silence until corrected. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform and pitch changes preserve phase. A new run after stopping starts at zero phase. |
+| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Built-in waveforms use the Web Audio Fourier phase and omit harmonics above Nyquist. Custom waves ignore the DC bin, use zero for an omitted array, and normalize the peak on an oversampled grid. Terms from the 8,192nd on are ignored. Supplied custom arrays need at least two entries and must have equal length when both are present. An invalid pair renders silence until corrected. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform and pitch changes preserve phase. A new run after stopping starts at zero phase. |
 | `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`, once `load` is TRUE (§9.3.2). Pending loads retry each tick. A changed URL or `load` value invalidates the previous PCM, and `duration_changed` reports the unpitched duration or minus one while unavailable. PCM starts at the current clip phase after a late decode or missed audio pulls. Consecutive pulls at one scene timestamp advance continuously. Playback uses `gain` and the `pitch` captured at activation. A non-looping clip plays one pass. |
 | `BufferAudioSource` | Reads authored `buffer` PCM as consecutive channel planes and keeps the channels separate. Changes to authored PCM, channel count, or sample rate replace the buffer. An empty `buffer` loads decoded PCM channel planes from `url`, honours `load`, and posts the decoded `sampleRate`. Setting `load` to false or changing `url` releases the old URL audio. Authored PCM takes precedence over a URL. `bufferDuration` reports the frame count divided by the sample rate. A zero authored rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` and `bufferLength` report frames, and `channelCount` reports the output width. Playback uses `gain` and the `playbackRate` × detune value captured at activation. A negative rate plays in reverse. A non-looping source is silent after the final frame. With `loop`, playback wraps from `loopEnd` to `loopStart` in seconds. A zero or oversized end means the end of the buffer. A start at or beyond the end repeats the final frame. An inverted region within the buffer loops the whole buffer. |
 | `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. `channelCount` reports the latest measured width and resets to zero when the input changes or is unavailable. |

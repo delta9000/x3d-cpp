@@ -177,6 +177,40 @@ TEST_CASE("Sound keeps channels wider than stereo through distance attenuation")
   CHECK(out[3] == doctest::Approx(-0.5 * gain));
 }
 
+TEST_CASE("A spatialized Sound pans the stereo mix of a wide input") {
+  const double half = std::sqrt(0.5);
+  struct Wide {
+    MFFloat frame;
+    double left, right;
+  };
+  for (const auto &wide : {Wide{{0.25f, 0.5f, 0.5f, 0.25f}, 0.375, 0.375},
+                           Wide{{0.25f, 0.125f, 0.5f, 1.0f, 0.25f, 0.5f}, 0.25 + 0.75 * half, 0.125 + half}}) {
+    CAPTURE(wide.frame.size());
+    auto source = std::make_shared<BufferAudioSource>();
+    source->setBuffer(wide.frame);
+    source->setNumberOfChannels(static_cast<int>(wide.frame.size()));
+    source->setSampleRate(8000.0f);
+    source->setLoop(true);
+    auto emitter = std::make_shared<Sound>();
+    emitter->setChildren(MFNode{source});
+    emitter->setLocation(SFVec3f{0.6f, 0, -0.8f});
+
+    X3DExecutionContext ctx;
+    ctx.setViewerWorldPose(Mat4::identity());
+    SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+    sound.attach(emitter.get(), ctx);
+    source->emitIsActive(true);
+    sound.update(0.0, ctx);
+
+    std::vector<float> out;
+    sound.renderStereo(1, 8000.0f, out);
+    REQUIRE(out.size() == 2);
+    const double pan = 0.5 + std::atan2(0.6, 0.8) / std::acos(-1.0);
+    CHECK(out[0] == doctest::Approx(wide.left * (1.0 - pan * pan)));
+    CHECK(out[1] == doctest::Approx(wide.right * (1.0 - (1.0 - pan) * (1.0 - pan))));
+  }
+}
+
 TEST_CASE("Sound measures asymmetric attenuation in its transformed ellipsoids") {
   auto source = std::make_shared<BufferAudioSource>();
   source->setBuffer(MFFloat{0.5f});

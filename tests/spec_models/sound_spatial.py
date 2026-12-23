@@ -13,7 +13,7 @@ import random
 
 from .framework import Rule, Send
 from .sound import sound_attenuation, spatial_attenuation
-from .sound_signals import START, Block, SignalModel
+from .sound_signals import START, Block, SignalModel, mixed
 
 Vec = tuple[float, float, float]
 
@@ -79,9 +79,11 @@ class EmitterModel(SignalModel):
     atol = 2e-4
 
     def draw_places(self, rng: random.Random) -> None:
-        self.channels = [rng.choice((0.25, 0.5)) for _ in range(rng.choice((1, 2)))]
-        if len(self.channels) == 2:
-            self.channels[1] = 0.125
+        self.channels = [rng.choice((0.25, 0.5))]
+        if rng.random() < 0.6:
+            self.channels = [self.channels[0], 0.125, 0.0625, 0.375, 0.3125, 0.1875][:rng.choice((2, 2, 4, 6))]
+        # What reaches two speakers from a bus of one, two, four or six channels.
+        self.stereo = mixed(self.channels, 2) if len(self.channels) > 2 else self.channels
         self.planes = [[c] * self.length for c in self.channels]
         self.shift = rng.choice(((0.0, 0.0, 0.0), (3.0, 1.0, -2.0)))
         self.turn = rng.choice((0.0, 0.5, -2.0))
@@ -188,7 +190,7 @@ class SpatialSoundSignal(EmitterModel):
         off_axis = math.acos(-dot(axis, to_source) / distance / math.sqrt(dot(axis, axis)))
         level *= cone_gain(off_axis, self.inner, self.outer, self.outer_gain)
         angle = 0.0 if self.rule == "centred" else azimuth(to_source, self.heading)
-        left, right = equal_power(self.channels, angle)
+        left, right = equal_power(self.stereo, angle)
         return level * left, level * right
 
 
@@ -240,11 +242,11 @@ class SoundSignal(EmitterModel):
         level = intensity_gain(self.intensity) * sound_attenuation(
             distance, alignment, self.inner, self.outer)
         # The clause gives no split of a mono source between two speakers.
-        left = right = math.sqrt(0.5) if len(self.channels) == 1 else 1.0
+        left = right = math.sqrt(0.5) if len(self.stereo) == 1 else 1.0
         if self.rule == "pan":
             pan = (azimuth(minus(self.world(location), self.ear), self.heading) + 90) / 180
             left, right = 1 - pan ** 2, 1 - (1 - pan) ** 2
-        return level * left * self.channels[0], level * right * self.channels[-1]
+        return level * left * self.stereo[0], level * right * self.stereo[-1]
 
 
 MODELS = [SpatialSoundSignal, SoundSignal]

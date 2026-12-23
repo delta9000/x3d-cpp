@@ -954,6 +954,27 @@ runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &
   return doc;
 }
 
+namespace {
+
+// What the lenient readers recovered from that makes the text invalid X3D
+// (ISO/IEC 19775-2 6.3.16). A recovery that kept the content (a child moved to
+// `children`, an assumed header) stays accepted, except an unknown node type.
+std::vector<std::string> notLegalX3D(const runtime::X3DDocument &doc) {
+  using Kind = runtime::ReaderWarning::Kind;
+  std::vector<std::string> out;
+  for (const auto &w : doc.readerWarnings) {
+    const bool lost = !w.preserved && (w.kind == Kind::UnknownField || w.kind == Kind::Value ||
+                                       w.kind == Kind::Syntax);
+    if (lost || w.kind == Kind::UnknownNode || w.kind == Kind::CyclicUse) out.push_back(w.detail);
+  }
+  for (const auto &w : doc.protoWarnings)
+    if (w.kind == runtime::ProtoWarning::Kind::MissingDeclaration)
+      out.push_back("ProtoInstance '" + w.instanceName + "' has no declaration");
+  return out;
+}
+
+} // namespace
+
 runtime::SceneTextFactory::Simple makeStringSceneFactory() {
   const auto parse = [](const std::string &text, const Budget &budget, runtime::ModelCapabilities containing) {
     ParseLimits limits;
@@ -966,6 +987,7 @@ runtime::SceneTextFactory::Simple makeStringSceneFactory() {
     for (const auto &[name, node] : doc.scene.defs)
       if (node)
         content.names.emplace(name, node);
+    content.problems = notLegalX3D(doc);
     return content;
   };
   return runtime::SceneTextFactory::withNames(parse);

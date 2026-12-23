@@ -12,6 +12,7 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
@@ -28,6 +29,9 @@ public:
   struct Content {
     Roots roots;
     std::map<std::string, std::shared_ptr<x3d::nodes::X3DNode>> names;
+    /// Content the parser recovered from that is not legal X3D (an unknown
+    /// element or field, a value of the wrong form), one message each.
+    std::vector<std::string> problems{};
   };
   /// Valid text that holds no nodes. A Script gets a scene with no root nodes.
   struct NoNodes : std::runtime_error {
@@ -56,7 +60,7 @@ public:
         factory_ = std::move(parser->parse);
       } else {
         factory_ = [simple = std::move(simple)](const auto &text, const auto &budget, ModelCapabilities) {
-          return Content{simple(text, budget), {}};
+          return Content{simple(text, budget), {}, {}};
         };
       }
     }
@@ -77,7 +81,7 @@ private:
   static Named unnamed(Contextual factory) {
     return [factory = std::move(factory)](const std::string &text, const Budget &budget,
                                           ModelCapabilities containing) {
-      return Content{factory(text, budget, containing), {}};
+      return Content{factory(text, budget, containing), {}, {}};
     };
   }
 

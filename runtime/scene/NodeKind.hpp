@@ -67,6 +67,11 @@ enum NodeKindBits : std::uint64_t {
   /// Has a node field that sceneEdge() classifies by node type.
   kKindSpecialEdges = 1ull << 45,
   kKindEnvironmentLight = 1ull << 46,
+  /// A write to it can move a §36 layout frame (LayoutFrames.hpp), apart from
+  /// transforms: a layout, viewport or Layer, or the axis of a Billboard.
+  kKindLayoutFrameSource = 1ull << 47,
+  /// Appearance, LineProperties, PointProperties: how wide lines and points are.
+  kKindDrawnWidth = 1ull << 48,
 };
 
 /// Classification bits of `n`'s dynamic type; 0 for null. Each distinct C++

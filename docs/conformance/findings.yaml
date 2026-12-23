@@ -4519,9 +4519,59 @@
     QuickJS exotic hooks), routed through SaiContext::getField/setField, so the
     directOutput gate and ADR-0029 write semantics apply. set_/_changed aliases
     accepted. Unknown names read as undefined; writes to unknown or non-input
-    fields throw. Not covered: the SFNode methods (getNodeName, getNodeType,
-    getFieldDefinitions, toVRMLString, toXMLString). Tests: ecmascript/quickjs
-    backend "node fields" cases.
+    fields throw. Tests: ecmascript/quickjs backend "node fields" cases.
+
+- id: SCRIPT-SFNODE-FUNCTIONS
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19777-1 7.6.5, 7.9.13; ISO/IEC 19775-2 6.6"
+  severity: major
+  status: fixed
+  summary: "Node handles had no getNodeName, getNodeType, getFieldDefinitions, toXMLString or toVRMLString, and there was no X3DConstants object."
+  note: >-
+    getNodeName gives the node type name (19775-2 6.6.2), and a PROTO instance's
+    declaration name. X3DConstants values are assigned by the runtime; the
+    standard fixes the names only. A PROTO instance's text has its present field
+    values and no declaration. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-CREATE-FROM-URL-FORMS
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19777-1 7.3.2; ISO/IEC 19775-2 6.3.18"
+  severity: minor
+  status: fixed
+  summary: "Browser.createX3DFromURL had only the node-and-field form; the forms that return the scene and that call a function were missing."
+  note: >-
+    The returning form does not wait for a fetch: SAI_URL_UNAVAILABLE while the
+    resolver has not got the file. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-CREATE-FROM-STRING-INVALID
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19775-2 6.3.16"
+  severity: minor
+  status: fixed
+  summary: "createX3DFromString accepted text with unknown node types, unknown fields or malformed values instead of throwing SAI_INVALID_X3D."
+  note: >-
+    A misplaced child and a missing header are still accepted. Files from
+    createX3DFromURL are read as a world is, with the problems logged. Model
+    ScriptScenes, browser_services_test.cpp.
+
+- id: SCRIPT-PAGE-ENGINE-FIELD-EXCEPTIONS
+  nodes: [Script]
+  clause: "29.2.10; ISO/IEC 19777-1 6.4"
+  severity: minor
+  status: fixed
+  summary: "On the browser's own engine, a write to an unknown or read-only field of a node threw a TypeError instead of InvalidFieldException."
+  note: "Tests: the shared script-engine cases, on QuickJS, Duktape and the Node host."
+
+- id: SCRIPT-EXTERNAL-HOST-SILENT-STOP
+  nodes: [Script]
+  clause: "29.2.7"
+  severity: minor
+  status: fixed
+  summary: "A Script on an external engine (the browser's, or Java) that never returned was stopped with nothing in its log."
+  note: >-
+    The Script's log now says that a call was interrupted, that its host ended or
+    that it stays stopped. Tests: x3drc_ecmascript_host_test, web-scripts.
 
 - id: FOL-10
   interfaces: [X3DFollowerNode]
@@ -7652,10 +7702,44 @@
     The concrete source types follow the clause prose. Graph children can
     supply audio on their own. The built-in panner applies distance and
     intensity to every channel and spatial panning adjusts the existing
-    left and right channels without mixing them. Zero intensity mutes
+    left and right channels without mixing them. A wider input is mixed to
+    left and right first (SOUND-WIDE-INPUT-PAN). Zero intensity mutes
     and positive values follow the recommended decibel ramp.
 
 
+
+- id: SOUND-WIDE-INPUT-PAN
+  nodes: [Sound, SpatialSound]
+  clause: "16.2.3, 16.2.5, 16.4.17, 16.4.18"
+  severity: major
+  status: fixed
+  fields: [Sound.spatialize, SpatialSound.spatialize]
+  summary: "A spatialized Sound panned only the front channels of a quad or 5.1 input, and a SpatialSound with spatialize FALSE mixed one to stereo."
+  note: >-
+    The other channels were added to both speakers in full, wherever the source was. A
+    spatialized input now mixes to stereo by the speaker equations before it is panned.
+    Model SoundSignal, scene Sound/surround-panned, sound_classic_test.cpp and
+    sound_depth_test.cpp.
+
+- id: SOUND-ANALYSER-MONO-MIX
+  nodes: [Analyser]
+  clause: "16.4.1, 16.2.5"
+  severity: minor
+  status: fixed
+  summary: "The Analyser averaged the channels of a 5.1 input, low-frequency channel included, instead of mixing them by the speaker equations."
+  note: "Model AnalyserSignal (rule mono), sound_analyser_test.cpp."
+
+- id: SOUND-DOPPLER-FORMULA
+  nodes: [SpatialSound, ListenerPointSource]
+  clause: "16.4.13, 16.4.18"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [SpatialSound.dopplerEnabled, ListenerPointSource.dopplerEnabled]
+  summary: "The clauses ask for a frequency shift from velocity and give no formula, no speed of sound and no rule for two flags that disagree."
+  note: >-
+    The runtime uses the classical shift in still air at 343 m/s, from the motion between
+    ticks, when either flag is TRUE. Model DopplerSignal.
 
 - id: SOUND-TRANSFORMED-ATTENUATION
   nodes: [Sound]
@@ -8571,6 +8655,20 @@
   fields: [RenderedTexture.update, RenderedTexture.updateInterval]
   summary: "update ALWAYS ignored updateInterval, and NEXT_FRAME_ONLY went back to NONE in the tick that drew the image."
   note: "Model RenderedCapture, scene Texturing/rendered-texture-interval, rendered_texture_test.cpp."
+
+- id: PDS-LINE-POINT-PICK
+  nodes: [IndexedLineSet, LineSet, PointSet, Polyline2D, Polypoint2D, Arc2D, Circle2D, NurbsCurve, TouchSensor]
+  component: PointingDeviceSensor
+  clause: "20.2.1, 12.4.4, 12.4.7"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: "A pointer hit lines and points anywhere in their bounding box, and hardly ever hit an axis-aligned line."
+  note: >-
+    20.2.1 has the bearing intersect the geometry and does not say when it meets a line or a point,
+    which have no extent. The runtime counts a pass within 3 pixels, or within half the drawn width
+    if that is more, and reports the place on the line or point with a normal that faces the ray.
+    Tests: runtime/scene/tests/pick_thin_test.cpp.
 
 - id: PDS-ROOT-SENSOR
   nodes: [TouchSensor, PlaneSensor, CylinderSensor, SphereSensor, Inline]

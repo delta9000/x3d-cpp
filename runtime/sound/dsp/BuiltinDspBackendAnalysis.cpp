@@ -54,12 +54,13 @@ void analyse(Node &node, Voice &voice) {
   if (history.pcm.empty()) history.pcm.resize(AnalyserHistory::capacity);
   if (history.magnitudes.size() != size / 2)
     history.magnitudes.assign(size / 2, 0.0);
-  const auto &block = voice.block;
-  for (std::size_t i = 0; i < block.samples.size(); i += block.channels) {
-    float mono = 0.0f;
-    for (int c = 0; c < block.channels; ++c) mono += block.samples[i + c];
-    mono /= static_cast<float>(block.channels);
-    history.pcm[history.write] = mono * p.gain;
+  // Web Audio §1.8.4 mixes to mono as speakers, whatever the node's own
+  // channel settings.
+  AudioBlock mono;
+  mono.clear(static_cast<int>(voice.block.samples.size() / voice.block.channels), 1);
+  mixInto(mono, voice.block, ChannelInterpretation::Speakers);
+  for (const float sample : mono.samples) {
+    history.pcm[history.write] = sample * p.gain;
     history.write = (history.write + 1) % history.pcm.size();
   }
 

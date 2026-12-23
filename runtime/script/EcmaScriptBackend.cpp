@@ -1033,20 +1033,9 @@ duk_ret_t node_toString(duk_context *ctx) {
   return 1;
 }
 
-// node.equals(other): two handles name one node (ISO/IEC 19777-1 4.3.3.1).
-duk_ret_t node_equals(duk_context *ctx) {
-  bool same = false;
-  {
-    duk_push_this(ctx);
-    const SFNode node = extractNode(ctx, -1);
-    same = node && node == extractNode(ctx, 0);
-  }
-  duk_push_boolean(ctx, same);
-  return 1;
-}
-
 constexpr const char *kNodeFieldKey = "\xff" "x3dNodeField";
 constexpr const char *kStashNodeFieldHandlerKey = "nodeFieldHandler";
+constexpr const char *kStashNodeMethodsKey = "nodeMethods";
 
 std::optional<duk_uarridx_t> arrayIndex(std::string_view key) {
   if (key.empty() || (key.size() > 1 && key.front() == '0')) return {};
@@ -1204,11 +1193,14 @@ duk_ret_t node_get(duk_context *ctx) {
       }
     }
   }
-  if (!found && name == "equals") {
-    duk_push_c_function(ctx, node_equals, 1);
+  if (!found) {
+    // A function every node has (browser::kNodeMethodsName).
+    duk_push_global_stash(ctx);
+    duk_get_prop_string(ctx, -1, kStashNodeMethodsKey);
+    if (!duk_is_object(ctx, -1)) return 0;
+    duk_get_prop_string(ctx, -1, name.c_str());
     return 1;
   }
-  if (!found) return 0;
   ecmascript::pushValue(ctx, value, type);
   if (writable && type != X3DFieldType::SFNode && duk_is_object(ctx, -1))
     wrapNodeField(ctx, name);
@@ -1565,6 +1557,12 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       duk_pop(c);
       // Browser members built on the shared service table (clause 6).
       duk_eval_string_noresult(c, browser::kBrowserPrelude);
+      duk_push_global_stash(c);
+      duk_get_global_string(c, "Browser");
+      duk_get_prop_string(c, -1, browser::kNodeMethodsName);
+      duk_put_prop_string(c, -3, kStashNodeMethodsKey);
+      duk_del_prop_string(c, -1, browser::kNodeMethodsName);
+      duk_pop_2(c);
       // outputOnly author fields become accessors that remember an assignment
       // (§29.2.4: an event is generated when the script assigns the field). A
       // plain global stays defined after its first assignment, so readback
