@@ -69,7 +69,8 @@ void usage(std::ostream &out) {
          "  --limit NAME=VALUE   override a limit (maxMessageBytes, maxQueuedSubmits,\n"
          "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
          "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
-         "                       maxInboundBytes, helloTimeoutMs, queryPageMax)\n"
+         "                       maxInboundBytes, helloTimeoutMs, queryPageMax,\n"
+         "                       serviceBudgetMs)\n"
          "  --help               print this and exit\n";
 }
 
@@ -179,6 +180,7 @@ int main(int argc, char **argv) {
     else if (name == "maxInboundBytes") l.maxInboundBytes = value;
     else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
     else if (name == "queryPageMax") l.queryPageMax = value;
+    else if (name == "serviceBudgetMs") l.serviceBudget = std::chrono::milliseconds(value);
     else {
       return misuse("unknown limit " + name);
     }

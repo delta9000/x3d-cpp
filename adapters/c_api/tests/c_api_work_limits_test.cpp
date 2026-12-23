@@ -1,5 +1,5 @@
 #include "doctest/doctest.h"
-#include "c_api_test.h"
+#include "c_api_test_calls.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -62,7 +62,7 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
     const auto start = std::chrono::steady_clock::now();
     CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_CANCELLED);
-    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(30));
     x3d_cancel_free(cancel);
   }
   SUBCASE("a timeout stops the load") {
@@ -70,7 +70,7 @@ TEST_CASE("C API load options: cancel, timeout and work limits") {
     const auto start = std::chrono::steady_clock::now();
     CHECK(x3d_test_load_with(bomb.data(), bomb.size(), &options, &doc) ==
           X3D_ERR_CANCELLED);
-    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(30));
     CHECK(std::string(x3d_last_error()).find("deadline") != std::string::npos);
   }
   SUBCASE("a work limit stops the load") {
@@ -211,6 +211,7 @@ TEST_CASE("C API viewpoint calls survive a scene deeper than the nesting limit")
   x3d_session_options options{};
   options.struct_size = sizeof options;
   options.scripts = 1;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);

@@ -564,6 +564,42 @@ TEST_CASE("native SAI resource budgets") {
 
 // A script's own inputOutput write comes back as an event that must not run
 // set_<field>; an external write that overtakes it still must.
+TEST_CASE("native memory counts what a field holds now, until its node goes") {
+  NativeMemory memory;
+  memory.setLimit(1000);
+  auto a = std::make_shared<Transform>(), b = std::make_shared<Transform>();
+  memory.chargeField(a.get(), a, "f", 600);
+  memory.chargeField(a.get(), a, "f", 900);
+  CHECK(memory.used() == 900);
+  CHECK_THROWS_AS(memory.chargeField(b.get(), b, "f", 300), std::length_error);
+  CHECK_THROWS_AS(memory.charge(101), std::length_error);
+  CHECK(memory.used() == 900);
+  memory.chargeField(b.get(), b, "f", NativeMemory::kSmallValue); // too small to count
+  CHECK(memory.used() == 900);
+  a.reset();
+  memory.chargeField(b.get(), b, "f", 300); // the room of the node that went
+  CHECK(memory.used() == 300);
+  memory.chargeField(b.get(), b, "f", 1);
+  CHECK(memory.used() == 0);
+
+  CHECK(NativeMemory::bytesOf(std::any(MFVec3f(10))) == 10 * sizeof(SFVec3f));
+  CHECK(NativeMemory::bytesOf(std::any(SFString("abc"))) == 3);
+  CHECK(NativeMemory::bytesOf(std::any(MFString{"abc", "de"})) == 2 * sizeof(SFString) + 5);
+  CHECK(NativeMemory::bytesOf(std::any(1.0f)) == 0);
+
+  // A Script's created nodes are charged while it lives.
+  X3DExecutionContext ctx;
+  Script script;
+  auto shared = std::make_shared<NativeMemory>();
+  {
+    SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+    sai.setNativeMemory(shared);
+    sai.retainCreated({std::make_shared<Transform>()}, 3);
+    CHECK(shared->used() == 3 * NativeMemory::kNodeBytes);
+  }
+  CHECK(shared->used() == 0);
+}
+
 TEST_CASE("self-post matching uses the written value") {
   X3DExecutionContext ctx;
   Script script;

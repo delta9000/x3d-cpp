@@ -118,6 +118,7 @@ std::any updateNamedNode(SaiContext &sai, std::vector<std::any> &args) {
   auto &scene = sceneOf(sai, "updateNamedNode");
   if (name.empty() || sai.context().isStaticDescendant(scene.resolve(name).get()))
     return invalidName("updateNamedNode", name);
+  sai.nativeMemory().chargeEntry("DEF " + name, NativeMemory::nameBytes(name));
   if (scene_names::updateNamed(scene, name, node) != scene_names::Status::Ok)
     return invalidName("updateNamedNode", name);
   return {};
@@ -130,6 +131,7 @@ std::any removeNamedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (sai.context().isStaticDescendant(scene.resolve(name).get()) ||
       scene_names::removeNamed(scene, name) != scene_names::Status::Ok)
     return invalidName("removeNamedNode", name);
+  sai.nativeMemory().releaseEntry("DEF " + name);
   return {};
 }
 
@@ -153,6 +155,7 @@ std::any updateImportedNode(SaiContext &sai, std::vector<std::any> &args) {
       child != scene.expandedInlineScenes.end() && child->second &&
       sai.context().isStaticDescendant(scene_names::exportedNode(*child->second, exported).get()))
     return invalidName("updateImportedNode", exported);
+  sai.nativeMemory().chargeEntry("IMPORT " + alias, NativeMemory::nameBytes(alias));
   switch (scene_names::updateImported(scene, inl.get(), exported, alias)) {
   case scene_names::Status::Ok: return {};
   case scene_names::Status::NotExported: return invalidName("updateImportedNode", exported);
@@ -169,6 +172,7 @@ std::any removeImportedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (scene_names::removeImported(sceneOf(sai, "removeImportedNode"), name) !=
       scene_names::Status::Ok)
     return invalidName("removeImportedNode", name);
+  sai.nativeMemory().releaseEntry("IMPORT " + name);
   return {};
 }
 
@@ -188,6 +192,7 @@ std::any updateExportedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (def.empty() || sai.context().isStaticDescendant(node.get()))
     throw std::invalid_argument("updateExportedNode: INVALID_NODE");
   if (name.empty()) return invalidName("updateExportedNode", name);
+  sai.nativeMemory().chargeEntry("EXPORT " + name, NativeMemory::nameBytes(name));
   const auto status = scene_names::updateExported(scene, def, name);
   if (status == scene_names::Status::NameConflict) return invalidName("updateExportedNode", name);
   if (status != scene_names::Status::Ok)
@@ -201,6 +206,7 @@ std::any removeExportedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (scene_names::removeExported(sceneOf(sai, "removeExportedNode"), name) !=
       scene_names::Status::Ok)
     return invalidName("removeExportedNode", name);
+  sai.nativeMemory().releaseEntry("EXPORT " + name);
   return {};
 }
 
@@ -245,13 +251,18 @@ X3DDocument &editableDocument(SaiContext &sai, const char *op) {
 }
 
 std::any setMetaData(SaiContext &sai, std::vector<std::any> &args) {
-  scene_info::setMeta(editableDocument(sai, "setMetaData"), arg<SFString>(args, 0),
-                      arg<SFString>(args, 1));
+  const auto &name = arg<SFString>(args, 0);
+  const auto &content = arg<SFString>(args, 1);
+  X3DDocument &document = editableDocument(sai, "setMetaData");
+  sai.nativeMemory().chargeEntry("META " + name, NativeMemory::nameBytes(name) + content.size());
+  scene_info::setMeta(document, name, content);
   return {};
 }
 
 std::any removeMetaData(SaiContext &sai, std::vector<std::any> &args) {
-  scene_info::removeMeta(editableDocument(sai, "removeMetaData"), arg<SFString>(args, 0));
+  const auto &name = arg<SFString>(args, 0);
+  scene_info::removeMeta(editableDocument(sai, "removeMetaData"), name);
+  sai.nativeMemory().releaseEntry("META " + name);
   return {};
 }
 
@@ -493,7 +504,7 @@ std::any createNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &type = arg<SFString>(args, 0);
   SFNode node = isTypeName(type) ? x3d::nodes::createX3DNode(type) : nullptr;
   if (!node) throw std::invalid_argument("createNode: INVALID_NAME '" + type + "'");
-  sai.retainCreated({node});
+  sai.retainCreated({node}, 1);
   return node;
 }
 

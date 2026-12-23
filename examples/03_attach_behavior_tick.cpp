@@ -11,13 +11,14 @@
 // This example uses System directly, so it needs no scripting backend.
 // ScriptEngine integration: ADR-0022.
 //
-// Run: 03_attach_behavior_tick
+// Run: x3d_example_03_attach_behavior_tick
 #include "x3d/extract.hpp"
 
 #include <any>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
+#include <memory>
 
 using namespace x3d::core;
 
@@ -38,7 +39,7 @@ static const char *kScene = R"X3D(<?xml version="1.0" encoding="UTF-8"?>
 // An embedder-defined behavior: spin a target node about +Y at a fixed rate.
 class Spinner : public sdk::System {
 public:
-  Spinner(double radiansPerSecond) : rate_(radiansPerSecond) {}
+  explicit Spinner(double radiansPerSecond) : rate_(radiansPerSecond) {}
 
   void attach(X3DNode *node, sdk::X3DExecutionContext &) override {
     target_ = node;

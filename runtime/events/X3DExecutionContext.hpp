@@ -347,6 +347,8 @@ public:
   /// First-path transforms. The tracked variant reads context writes since propagation.
   Mat4 worldTransform(const X3DNode *n) const;
   Mat4 worldTransformAny(const X3DNode *n) const;
+  /// The rotations alone along that path (TransformSystem::worldRotationAny).
+  Mat4 worldRotationAny(const X3DNode *n) const;
   Mat4 worldTransformTracked(const X3DNode *n) const;
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const;
   std::uint64_t transformRevision() const;
@@ -589,7 +591,16 @@ private:
   friend class TimeSensorSystem;
   void postTimeSensorOutputs(X3DNode *node, SFTime time, SFFloat fraction);
   template<class, class> friend class InterpolatorSystem;
-  void postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value);
+  template<class, class> friend class SplineInterpolatorSystem;
+  friend class SquadOrientationInterpolatorSystem;
+  friend class EaseInEaseOutSystem;
+  // Queue the single output of a built-in interpolator without boxing it.
+  // A node of a derived type takes postOutputEvent.
+  template<class NodeT>
+  void postInterpolatorOutput(NodeT *node, const char *field, const AnimationValue &value) {
+    postInterpolatorOutput(node, field, value, typeid(*node) == typeid(NodeT));
+  }
+  void postInterpolatorOutput(X3DNode *node, const char *field, const AnimationValue &value, bool builtin);
   const X3DNode *defaultNavigationViewpoint(const X3DNode *layer) const;
   Mat4 defaultNavigationPose(const X3DNode *layer) const;
 

@@ -12,6 +12,7 @@ if(X3D_CPP_BUILD_TESTS)
         set(_x3d_c_api_suites
             c_api_audio
             c_api_document
+            c_api_every_call
             c_api_feed_external
             c_api_feed_geometry
             c_api_feed_layers
@@ -44,6 +45,14 @@ if(X3D_CPP_BUILD_TESTS)
             X3D_C_TEST_GLB="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/twobox.glb"
             X3D_C_TEST_BVH="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/mixed-order.bvh"
             X3D_C_TEST_SPZ="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/splats/v4_degree4.spz")
+        # One X3D_C_CALL(name) line per function the version script exports.
+        file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/x3d_c.map" _x3d_c_calls
+            REGEX "^    x3d_[a-z0-9_]+;$")
+        list(TRANSFORM _x3d_c_calls REPLACE "^    (x3d_[a-z0-9_]+);$" "X3D_C_CALL(\\1)")
+        list(JOIN _x3d_c_calls "\n" _x3d_c_calls)
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/c_api_tests/c_api_calls.inc"
+            CONTENT "${_x3d_c_calls}\n")
+        target_include_directories(x3d_c_api_doctest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/c_api_tests")
         find_package(Threads REQUIRED)
         target_link_libraries(x3d_c_api_doctest PRIVATE x3d_cpp::c_api_static x3d_doctest_main Threads::Threads)
 
@@ -132,30 +141,22 @@ if(X3D_CPP_BUILD_TESTS)
     # the set of headers changes.
     file(GLOB_RECURSE X3D_CPP_HEADERS CONFIGURE_DEPENDS
         "${X3D_CPP_HEADER_DIR}/x3d/*.hpp")
-    list(LENGTH X3D_CPP_HEADERS X3D_CPP_HEADER_COUNT)
-    message(STATUS "x3d_cpp: found ${X3D_CPP_HEADER_COUNT} generated headers to compile-test")
 
     # Hand-written runtime document-model headers (X3DDocument, Scene, Route,
     # PROTO, IMPORT/EXPORT). Compiled alongside the generated headers to prove
     # the document model stays consistent with the generated node bindings.
     set(X3D_CPP_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
     file(GLOB X3D_CPP_RUNTIME_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_RUNTIME_DIR}/*.hpp")
-    list(LENGTH X3D_CPP_RUNTIME_HEADERS X3D_CPP_RUNTIME_HEADER_COUNT)
-    message(STATUS "x3d_cpp: found ${X3D_CPP_RUNTIME_HEADER_COUNT} runtime headers to compile-test")
 
     # Hand-written node-agnostic codecs (XML reader/writer, JSON/VRML writers)
     # plus the bundled XmlLite. Compiled in isolation like the runtime headers.
     set(X3D_CPP_CODEC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs")
     file(GLOB X3D_CPP_CODEC_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_CODEC_DIR}/*.hpp")
-    list(LENGTH X3D_CPP_CODEC_HEADERS X3D_CPP_CODEC_HEADER_COUNT)
-    message(STATUS "x3d_cpp: found ${X3D_CPP_CODEC_HEADER_COUNT} codec headers to compile-test")
 
     # Hand-written event-system runtime (cascade engine, field address, event
     # graph, execution context, active-node protocol, and reference behaviors).
     set(X3D_CPP_EVENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events")
     file(GLOB X3D_CPP_EVENT_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_EVENT_DIR}/*.hpp")
-    list(LENGTH X3D_CPP_EVENT_HEADERS X3D_CPP_EVENT_HEADER_COUNT)
-    message(STATUS "x3d_cpp: found ${X3D_CPP_EVENT_HEADER_COUNT} event-system headers to compile-test")
 
     # Mesh building, bounds, text layout and the render item types.
     set(X3D_CPP_GEOMETRY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry")
@@ -166,8 +167,6 @@ if(X3D_CPP_BUILD_TESTS)
     # front door). Compiled in isolation like the codecs/events headers.
     set(X3D_CPP_PARSE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
     file(GLOB X3D_CPP_PARSE_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_PARSE_DIR}/*.hpp")
-    list(LENGTH X3D_CPP_PARSE_HEADERS X3D_CPP_PARSE_HEADER_COUNT)
-    message(STATUS "x3d_cpp: found ${X3D_CPP_PARSE_HEADER_COUNT} parse front-end headers to compile-test")
 
     set(X3D_CPP_HANIM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim")
     file(GLOB X3D_CPP_HANIM_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_HANIM_DIR}/*.hpp")
@@ -661,6 +660,24 @@ if(X3D_CPP_BUILD_TESTS)
                 "-DFIXTURE_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/no_tests_build"
                 "-DFIXTURE_GENERATOR=${CMAKE_GENERATOR}"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/no_tests_build/check.cmake")
+
+    # Configure-only: a missing git or system package stops configure with a
+    # message that names the option and the package.
+    add_test(NAME x3d_configure_messages
+        COMMAND "${CMAKE_COMMAND}"
+                "-DX3D_CPP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+                "-DFIXTURE_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/configure_messages"
+                "-DFIXTURE_GENERATOR=${CMAKE_GENERATOR}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/configure_messages/check.cmake")
+
+    # Configure-only: a parent project that adds x3d-cpp without
+    # EXCLUDE_FROM_ALL, as FetchContent does, installs only its own files.
+    add_test(NAME x3d_parent_install_contract
+        COMMAND "${CMAKE_COMMAND}"
+                "-DX3D_CPP_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+                "-DFIXTURE_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/parent_install"
+                "-DFIXTURE_GENERATOR=${CMAKE_GENERATOR}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/parent_install/check.cmake")
 
     # Tests and command-line tools use the same DSP implementation. The C
     # adapter has already taken its own sources with hidden visibility and PIC.

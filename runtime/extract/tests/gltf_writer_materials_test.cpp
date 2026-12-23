@@ -153,6 +153,15 @@ TEST_CASE("glb: textures on unlit surfaces are the base colour texture") {
   CHECK(has(g.json, "{\"uri\":\"glow.png\"}"));
 }
 
+// UnlitMaterial colours are display-space (ADR-0027); glTF's are linear.
+TEST_CASE("glb: unlit colours are decoded from sRGB, lit ones are not") {
+  const Glb g = exportScene(
+      "<Shape><Appearance><UnlitMaterial emissiveColor='0.5 1 0'/></Appearance><Box/></Shape>"
+      "<Shape><Appearance><PhysicalMaterial baseColor='0.5 1 0'/></Appearance><Box/></Shape>");
+  CHECK(has(g.json, "\"baseColorFactor\":[0.2140411"));
+  CHECK(has(g.json, "\"baseColorFactor\":[0.5,1,0,1]"));
+}
+
 TEST_CASE("glb: out-of-range material values are clamped to valid glTF") {
   const Glb g = exportScene(
       "<Shape><Appearance><Material diffuseColor='2 -1 0.5' transparency='-3'/>"

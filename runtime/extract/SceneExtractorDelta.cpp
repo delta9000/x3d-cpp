@@ -524,13 +524,13 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   if (refreshLights) {
     if (lightVisits && *lightVisits <= std::min(meshOptions_.maxWalkVisits, kMaxGraphWalkVisits)) {
       // The comparison above walked the same graph within this budget.
-      lights_ = publishedLights_;
+      setLights(publishedLights_);
       collectTruncated_ = false;
     } else {
       WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
-      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
-                                    eyeWorld(), nullptr,
-                                    upWorld());
+      setLights(lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
+                                      eyeWorld(), nullptr,
+                                      upWorld()));
       collectTruncated_ = lightBudget.tripped;
     }
     for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);

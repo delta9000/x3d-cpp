@@ -58,7 +58,7 @@ void Writer::add(const RenderItem &item) {
     ++report_.staticSkins;
   }
 
-  const MeshAccessors &acc = accessorsFor(item.mesh);
+  const MeshAccessors &acc = accessorsFor(item.mesh, unlitSurface(item.material, mesh));
   const int material =
       materialFor(item.material, mesh, acc, materialNodeOf(item));
   // Morph targets of an animated geometry, when they fit this mesh.

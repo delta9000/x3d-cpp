@@ -82,6 +82,12 @@ MeshData particleMesh(const ParticleFrame &f, const ParticleView &view,
     m.topology = geometry->topology;
     m.ccw = geometry->ccw;
     m.solid = geometry->solid;
+    m.positions.reserve(f.size() * geometry->positions.size());
+    m.normals.reserve(f.size() * geometry->normals.size());
+    m.texcoords.reserve(f.size() * geometry->texcoords.size());
+    m.indices.reserve(f.size() * geometry->indices.size());
+    if (geometry->hasColors) m.colors.reserve(f.size() * geometry->colors.size());
+    else if (colored) m.colors.reserve(m.positions.capacity());
     for (std::size_t i = 0; i < f.size(); ++i) {
       const auto base = static_cast<std::uint32_t>(m.positions.size());
       for (const SFVec3f &p : geometry->positions) m.positions.push_back(vec3::add(p, f.positions[i]));

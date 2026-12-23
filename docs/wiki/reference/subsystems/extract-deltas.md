@@ -213,7 +213,7 @@ walk under [View-dependent placements](#view-dependent-placements). Design:
 `RenderDelta::replacement` holds the `ReplacementReason` of a replacement delta
 and is empty otherwise, including for the first delta. C hosts read
 `x3d_render_changes.replacement`. `x3d_cave_bench` counts the
-[reasons](../../how-to/measure-tick-phases.md#with-the-cave-benchmark) over a run.
+[reasons](../benchmarks.md#x3d_cave_bench) over a run.
 
 | Reason | Cause |
 |---|---|

@@ -247,4 +247,34 @@ TEST_CASE("C API reads and writes SFImage and MFImage values") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API live edits refuse fields they may not change and text beyond the profile") {
+  const std::string xml = "<X3D profile='Interchange' version='4.0'><Scene><Transform DEF='T'/>"
+                          "<Shape DEF='S'><Box/></Shape></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_session *s = nullptr;
+  REQUIRE(x3d_session_create(&doc, nullptr, &s) == X3D_OK);
+  const x3d_node *t = nullptr, *shape = nullptr, *made = nullptr;
+  REQUIRE(x3d_session_find_def(s, "T", &t) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s, "S", &shape) == X3D_OK);
+  size_t count = 0;
+  CHECK(x3d_session_insert(s, t, "addChildren", SIZE_MAX, shape) == X3D_ERR_NOT_WRITABLE);
+  CHECK(x3d_session_insert(s, t, "translation", SIZE_MAX, shape) == X3D_ERR_TYPE);
+  CHECK(x3d_session_insert(s, t, "nope", SIZE_MAX, shape) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_child_count(s, t, "translation", &count) == X3D_ERR_TYPE);
+  CHECK(x3d_session_child_at(s, t, "nope", 0, &made) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_child_at(s, t, "children", 0, &made) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_add_route(s, t, nullptr, t, "translation") == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_remove_route(s, t, "translation", t, nullptr) == X3D_ERR_ARGUMENT);
+  // GeoLocation needs the Geospatial component, which Interchange does not have.
+  CHECK(x3d_session_create_nodes(s, "<GeoLocation/>", &made, 1, &count) == X3D_ERR_PARSE);
+  CHECK(count == 0);
+  CHECK(x3d_session_create_nodes(s, "<Group/><Group/>", &made, 1, &count) == X3D_ERR_LIMIT);
+  // Every refusal left the session running and its scene as it was.
+  REQUIRE(x3d_session_child_count(s, nullptr, nullptr, &count) == X3D_OK);
+  CHECK(count == 2);
+  CHECK(x3d_session_tick(s, 0) == X3D_OK);
+  CHECK(x3d_session_destroy(s) == X3D_OK);
+}
+
 TEST_SUITE_END();

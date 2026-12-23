@@ -124,6 +124,12 @@ bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &it
 bool lightApplies(const LightDesc &L, const RenderItem &item);
 bool lightApplies(const LightDesc &L, const PathKey &path);
 
+/// The fog that applies to the placement (§24.4.3): its LocalFog, an index
+/// into `localFogs` (SceneExtractor::snapshotLocalFogs()), else the layer's
+/// bound Fog.
+FogDesc fogOfItem(const RenderItem &item, const FogDesc &bound,
+                  const std::vector<LocalFogDesc> &localFogs);
+
 } // namespace x3d::runtime::extract
 
 #endif // X3D_RUNTIME_EXTRACT_RENDER_PLACEMENT_HPP

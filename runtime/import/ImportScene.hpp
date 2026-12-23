@@ -133,9 +133,15 @@ struct ImportMaterial {
   float clearcoat = 0.0f;
   float clearcoatRoughness = 0.01f;
   float opacityThreshold = 0.0f; ///< >0: alpha-test cutout
-  /// KHR_materials_transmission factor; emitted as PhysicalMaterial
-  /// transparency with alphaMode BLEND (X3D has no transmission field).
+  /// KHR_materials_transmission factor; emitted as a tinted, blended
+  /// PhysicalMaterial (X3D has no transmission field).
   float transmission = 0.0f;
+  /// KHR_materials_volume: light keeps `attenuationColor` of itself over
+  /// `attenuationDistance` (0: no absorption) inside a body `thickness` world
+  /// metres deep.
+  Vec3 attenuationColor{1, 1, 1};
+  float attenuationDistance = 0;
+  float thickness = 0;
   OpacityMode opacityMode = OpacityMode::Transparent;
 };
 
@@ -167,6 +173,9 @@ struct ImportMesh {
   std::vector<Vec3> normals;             ///< empty or one per position
   std::vector<std::vector<Vec2>> uvSets; ///< each empty or one per position
   std::vector<Vec4> colors;              ///< empty or one per position
+  /// Triangles without `normals` are faceted (glTF); otherwise X3D's default,
+  /// smooth generated normals, applies.
+  bool flatNormals = false;
   bool colorsHaveAlpha = false;
   /// Triangles: 3 per face, counter-clockwise front faces. Lines: 2 per
   /// segment. Points: unused (every position is a point).
@@ -279,6 +288,8 @@ struct ImportNode {
   /// Morph weight override for this node's meshes (empty: the mesh defaults).
   std::vector<float> morphWeights;
   std::vector<ImportFog> localFogs; ///< scoped to this node and its descendants
+  /// FALSE hides the node's subtree and turns its lights off (KHR_node_visibility).
+  bool visible = true;
 };
 
 struct AnimationChannel {
@@ -287,6 +298,7 @@ struct AnimationChannel {
     Rotation,
     Scale,
     Weights,
+    Visibility,              ///< SCALAR, 0 or not; node path, always stepped
     MaterialBaseColor,       ///< VEC4; diffuse for Phong, emissive for unlit
     MaterialEmissive,        ///< VEC3
     MaterialMetallic,        ///< SCALAR

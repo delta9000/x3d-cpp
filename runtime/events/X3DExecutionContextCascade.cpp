@@ -304,15 +304,15 @@ void X3DExecutionContext::postTimeSensorOutputs(X3DNode *node, SFTime time, SFFl
                                  EventCascade::Origin::Seed, fraction);
 }
 
-void X3DExecutionContext::postInterpolatorOutput(X3DNode *node, const EventCascade::AnimationValue &value) {
-  if (typeid(*node) != typeid(nodes::PositionInterpolator) && typeid(*node) != typeid(nodes::OrientationInterpolator)) {
-    postOutputEvent(node, "value_changed", EventCascade::box(value));
+void X3DExecutionContext::postInterpolatorOutput(X3DNode *node, const char *field,
+                                                 const AnimationValue &value, bool builtin) {
+  if (!builtin) {
+    postOutputEvent(node, field, EventCascade::box(value));
     return;
   }
   if (removedNode(node) || isStaticDescendant(node)) return;
-  const auto slot = std::holds_alternative<SFVec3f>(value)
-      ? FieldWriteEffects::Slot::PositionOutput : FieldWriteEffects::Slot::OrientationOutput;
-  cascade_.pending_.emplace_back(cascade_.endpoints_.animation(node, "value_changed", slot),
+  // Each of these nodes has one output, so one slot names it.
+  cascade_.pending_.emplace_back(cascade_.endpoints_.animation(node, field, FieldWriteEffects::Slot::Field),
                                  EventCascade::Origin::Output, value);
 }
 
@@ -322,6 +322,7 @@ void X3DExecutionContext::postInterpolatorOutput(X3DNode *node, const EventCasca
 std::size_t EventCascade::processAnimation() {
   std::size_t produced = 0;
   X3DNode *lastMarked = nullptr;
+  unsigned lastFlags = 0;
   const auto &listeners = context_->state_->fieldListeners_;
   // A scene can have thousands of Appearance listeners and no subscribers
   // to animation writes. Check after the handler, which may register one.
@@ -349,7 +350,8 @@ std::size_t EventCascade::processAnimation() {
     // Same order as AnimationValue. Incompatible programmatic ROUTEs
     // retain the reflected setter's type checks and error behaviour.
     static constexpr X3DFieldType types[] = {X3DFieldType::SFTime, X3DFieldType::SFFloat,
-                                             X3DFieldType::SFVec3f, X3DFieldType::SFRotation};
+                                             X3DFieldType::SFVec3f, X3DFieldType::SFRotation,
+                                             X3DFieldType::SFColor, X3DFieldType::SFVec2f};
     if (target.produced == timestamp_ || target.binding == noIndex ||
         !target.routes.revision || target.routes.revision != graph_.revision_) break;
     const auto &binding = generated_[target.binding];
@@ -393,14 +395,17 @@ std::size_t EventCascade::processAnimation() {
     case Slot::OrientationOutput: static_cast<nodes::OrientationInterpolator *>(instance)->emitValue_changed(std::get<SFRotation>(value)); break;
     case Slot::Translation: static_cast<nodes::Transform *>(instance)->setTranslation(std::get<SFVec3f>(value)); break;
     case Slot::Rotation: static_cast<nodes::Transform *>(instance)->setRotation(std::get<SFRotation>(value)); break;
+    case Slot::Field: effect.write(instance, value); break;
+    case Slot::Handler: effect.write(instance, value); lastMarked = nullptr; break;
     case Slot::Generic: break;
     }
     // Consecutive clock outputs (or transform writes) mark the same
     // dirty bit. Only reuse a mark across plain setters with no observers.
-    if (n != lastMarked) {
-      if (context_->ticking_ && !(flags == DirtyLocalTransform && context_->state_->viewpointFrame_.valid())) {
+    if (n != lastMarked || flags != lastFlags) {
+      if (context_->ticking_ && !((flags & DirtyLocalTransform) && context_->state_->viewpointFrame_.valid())) {
         context_->dirty_.markDirty(n, flags);
         lastMarked = n;
+        lastFlags = flags;
       } else {
         // Between-tick marks and viewpoint invalidation need the full observer.
         context_->classifyDirty(endpoints_[index].address, nullptr, &effect);

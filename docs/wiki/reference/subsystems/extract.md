@@ -112,7 +112,7 @@ mutation or extraction.
 | `particles` | Only on a ParticleSystem. `mesh` is the template of GEOMETRY particles and empty otherwise; see [Particle systems](particles.md) |
 | `volume` | Only on a volume data node, whose `mesh` is the box of its dimensions; see [Volume rendering](extract-volume.md) |
 | `lights` | Indices into `snapshotLights()`; see [Light frames](#light-frames) |
-| `localFog` | Index into `snapshotLocalFogs()`, or -1 for the bound Fog. The LocalFog with the longest scope path wins; for equal scopes the last scoped fog or the first root fog. Each USE placement has its own world-space range |
+| `localFog` | Index into `snapshotLocalFogs()`, or -1 for the bound Fog. The LocalFog with the longest scope path wins; for equal scopes the last scoped fog or the first root fog. Each USE placement has its own world-space range. `fogOfItem(item, boundFog, localFogs)` returns the fog that applies |
 | `clipPlanes` | Up to six enabled ClipPlanes in world space (§11.4.1; six is the Annex F.5 minimum, and later planes are dropped). A point is visible when `ax + by + cz + d >= 0`. A plane affects its following siblings and their subtrees. Disabled planes and planes under a zero scale are left out |
 | `beyondVisibilityLimit` | The item's origin is past `Viewpoint.farDistance` or `NavigationInfo.visibilityLimit`. A hint: the host may skip drawing |
 | `layer` | Ordinal of the item's entry in `layers()`; see [Layering](layering.md) |
@@ -219,7 +219,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 | Member | Meaning |
 |---|---|
 | `node` | The bound node, or null |
-| `orientation` | Its world rotation (translation, scale and shear removed; §24.2.1). A USE'd bindable node resolves through its first scene-graph path |
+| `orientation` | Its ancestors' rotations, one after the other, without their translations and scales (§24.2.1). A USE'd bindable node resolves through its first scene-graph path |
 | Colours, angles, `transparency` | As authored |
 | Six faces | `TextureRef`s with the source base; Url faces resolved through the configured texture callbacks. Pending and Failed stay visible in `resolvedPixels.status`, and the authored URL list keeps its fallback order |
 | `revision` | Advances when any of the above changes, including binding, a rotation-only ancestor edit, or a face turning Ready; equal revisions mean equal values |
@@ -416,6 +416,7 @@ Other bounds apply per input, without throwing:
 | `runtime/events/TextureExtract.hpp`, `runtime/events/TextureExtract.cpp` | Texture references, sampler state, coordinate transforms and pixel resolution (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp`, `runtime/extract/LightSystem.cpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
+| `runtime/extract/scene_extractor/LightScopes.hpp`, `runtime/extract/LightScopes.cpp` | Finds the lights of a placement (`lightsOf`) by scope path, so a snapshot does not test every light against every placement. Same answer as `lightApplies` |
 | `runtime/events/ShaderExtract.hpp`, `runtime/events/ShaderExtract.cpp` | [Shader selection and program assembly](shaders.md) |
 | `runtime/extract/ShaderDataUrl.cpp` | Data URL decoding shared by shaders and mesh import |
 | `runtime/extract/LocalFogSystem.hpp` | Enabled `LocalFogDesc` collection, each scoped to its enclosing grouping placement path (§24.4.4) |

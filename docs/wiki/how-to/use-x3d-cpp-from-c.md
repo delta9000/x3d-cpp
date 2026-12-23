@@ -93,9 +93,8 @@ A project that builds x3d-cpp from source with `add_subdirectory` can link the
 static archive `x3d_cpp::c_api_static` instead; enable the C++ linker with
 `project(c_host LANGUAGES C CXX)`.
 
-The package has a version file, so `find_package(x3d_cpp 0.1 CONFIG
-REQUIRED)` asks for a release of that minor; while the major version is 0,
-another minor does not satisfy the request.
+To pin the release, write `find_package(x3d_cpp 0.1 CONFIG REQUIRED)`. This
+accepts any 0.1 release and refuses 0.2.
 
 Configure with the absolute path to the installation prefix. On Linux,
 build and run the program with the following commands.
@@ -127,19 +126,27 @@ options.anchor_user = app;
 x3d_session_create(&doc, &options, &session);
 ```
 
-Before each tick, pass the pointer with `x3d_session_set_pointer` (the
-normalized screen position, the world ray through it from your camera, the
-button and the Shift, Ctrl and Alt modifiers), and call it again for each
-button press and release as it happens so a click shorter than a frame is
-queued, and held arrow keys with `x3d_session_set_nav_key`. Map the wheel to `x3d_session_nav_zoom`, a
-secondary-button drag to `x3d_session_nav_pan`, and View All and Home commands
-to `x3d_session_nav_view_all` and `x3d_session_nav_reset`. Fill a viewpoint
-menu from `x3d_session_viewpoint_at`, nest it under the groups
-`x3d_session_viewpoint_group_at` reports and leave out entries whose groups are
-hidden or out of range, and bind with `x3d_session_bind_viewpoint`. `on_anchor` receives each Anchor url that leaves
-the scene; return `X3D_RESOURCE_READY` to accept it and load it after the tick returns. Read the camera from
-`x3d_session_camera` after each tick, and the clip and mode details from
-`x3d_session_navigation`.
+Before each tick, pass the input that arrived since the last one:
+
+| Input | Call |
+|---|---|
+| Pointer moved | `x3d_session_set_pointer` with the normalized screen position, the world ray through it from your camera, the button and the Shift, Ctrl and Alt modifiers |
+| Button pressed or released | `x3d_session_set_pointer` again as each event arrives, so that a click shorter than a frame is queued |
+| Arrow key held | `x3d_session_set_nav_key` |
+| Wheel | `x3d_session_nav_zoom` |
+| Secondary-button drag | `x3d_session_nav_pan` |
+| View All and Home commands | `x3d_session_nav_view_all` and `x3d_session_nav_reset` |
+
+After each tick, read the camera from `x3d_session_camera`, and the clip and
+mode details from `x3d_session_navigation`.
+
+To offer a viewpoint menu, list the entries with `x3d_session_viewpoint_at` and
+nest them under the groups that `x3d_session_viewpoint_group_at` reports. Leave
+out entries whose groups are hidden or out of range, and bind the chosen one
+with `x3d_session_bind_viewpoint`.
+
+`on_anchor` receives each Anchor url that leaves the scene. Return
+`X3D_RESOURCE_READY` to accept it, and load it after the tick returns.
 
 ## Edit and save a document
 

@@ -323,7 +323,11 @@ bool Writer::writePointerChannels(const X3DNode &target, const FieldChannels &f,
                        sampler(resample(in, 4, false, false,
                                         [&](float time, bool right, float *out) {
                                           std::copy(st.base.begin(), st.base.end(), out);
-                                          if (rgb) valueAt(*rgb, 3, false, time, right, out);
+                                          if (rgb) {
+                                            valueAt(*rgb, 3, false, time, right, out);
+                                            if (st.unlit)
+                                              for (int k = 0; k < 3; ++k) out[k] = decodeSrgb(out[k]);
+                                          }
                                           float a = 1.0f - st.base[3];
                                           if (tr) valueAt(*tr, 1, false, time, right, &a);
                                           for (int k = 0; k < 3; ++k) out[k] = unit(out[k]);

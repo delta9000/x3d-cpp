@@ -6,7 +6,12 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
-use std::sync::OnceLock;
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    ops::Deref,
+    sync::{Arc, OnceLock, Weak},
+};
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
 
 // HAnim skinning on the GPU (ADR-0055) with the browser renderer's `skin`
@@ -105,6 +110,91 @@ impl Skin {
     }
 }
 
+/// Packed vertices and indices with their buffers. Equal meshes share one.
+pub struct Upload {
+    pub vertices: Vec<[f32; STRIDE]>,
+    pub indices: Vec<u32>,
+    // Hash of the packed vertices and indices, taken once per immutable
+    // upload. Equal meshes share instanced draws; a hit still compares bytes.
+    pub fingerprint: u64,
+    pub vb: Buffer,
+    pub ib: Option<Buffer>,
+    // The bindings of `prim` without a line pattern.
+    primitive: OnceLock<BindGroup>,
+}
+impl Upload {
+    fn new(
+        g: &Gpu,
+        vertices: Vec<[f32; STRIDE]>,
+        indices: Vec<u32>,
+        fingerprint: u64,
+        usage: Usage,
+    ) -> Self {
+        let vb = if vertices.is_empty() {
+            g.buffer(&[0u32; 4], usage)
+        } else {
+            g.buffer(bytemuck::cast_slice::<_, f32>(&vertices), usage)
+        };
+        let ib = (!indices.is_empty()).then(|| g.buffer(&indices, Usage::STORAGE | Usage::INDEX));
+        Self {
+            vertices,
+            indices,
+            fingerprint,
+            vb,
+            ib,
+            primitive: OnceLock::new(),
+        }
+    }
+    fn holds(&self, vertices: &[[f32; STRIDE]], indices: &[u32]) -> bool {
+        self.indices == indices
+            && bytemuck::cast_slice::<_, u8>(&self.vertices)
+                == bytemuck::cast_slice::<_, u8>(vertices)
+    }
+}
+
+/// The uploads of a device that a mesh still holds, by fingerprint. wgpu clears
+/// and grows its tracking tables to the number of live buffers in every pass,
+/// so a buffer per placement would cost every eye CPU time.
+#[derive(Default)]
+pub struct Uploads {
+    live: HashMap<u64, Vec<Weak<Upload>>>,
+    // Entries at which released uploads are dropped from the table.
+    sweep: usize,
+}
+impl Uploads {
+    #[cfg(test)]
+    pub fn live(&self) -> usize {
+        let uploads = self.live.values().flatten();
+        uploads.filter(|u| u.strong_count() > 0).count()
+    }
+    fn share(
+        table: &RefCell<Self>,
+        g: &Gpu,
+        vertices: Vec<[f32; STRIDE]>,
+        indices: Vec<u32>,
+    ) -> Arc<Upload> {
+        let fingerprint = fingerprint(&vertices, &indices);
+        let mut table = table.borrow_mut();
+        if table.live.len() >= table.sweep {
+            table.live.retain(|_, uploads| {
+                uploads.retain(|u| u.strong_count() > 0);
+                !uploads.is_empty()
+            });
+            table.sweep = (2 * table.live.len()).max(64);
+        }
+        let uploads = table.live.entry(fingerprint).or_default();
+        uploads.retain(|u| u.strong_count() > 0);
+        let mut held = uploads.iter().filter_map(Weak::upgrade);
+        if let Some(upload) = held.find(|u| u.holds(&vertices, &indices)) {
+            return upload;
+        }
+        let usage = Usage::STORAGE | Usage::VERTEX;
+        let upload = Arc::new(Upload::new(g, vertices, indices, fingerprint, usage));
+        uploads.push(Arc::downgrade(&upload));
+        upload
+    }
+}
+
 pub struct Mesh {
     pub bounds: (Vec3, Vec3),
     pub topology: u32,
@@ -114,17 +204,18 @@ pub struct Mesh {
     pub glyph: bool,
     pub tc3: bool,
     pub colors: u32,
-    pub vertices: Vec<[f32; STRIDE]>,
-    pub indices: Vec<u32>,
-    // Hash of the packed vertices and indices, taken once per immutable
-    // upload. Equal meshes share instanced draws; a hit still compares bytes.
-    pub fingerprint: u64,
-    pub vb: Buffer,
-    pub ib: Option<Buffer>,
+    // A skinned or particle mesh owns its upload.
+    upload: Arc<Upload>,
     pub skin: Option<Box<Skin>>,
     // Taken when the mesh first shadows a projector. A pose keeps the order.
     triangle_order: OnceLock<Vec<u32>>,
     triangles: OnceLock<Vec<Triangle>>,
+}
+impl Deref for Mesh {
+    type Target = Upload;
+    fn deref(&self) -> &Upload {
+        &self.upload
+    }
 }
 thread_local! { static HASHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 // Bytes fingerprinted on this thread, for tests of incremental updates.
@@ -158,10 +249,9 @@ impl Mesh {
     pub fn same_data(&self, other: &Mesh) -> bool {
         self.skin.is_none()
             && other.skin.is_none()
-            && self.fingerprint == other.fingerprint
-            && self.indices == other.indices
-            && bytemuck::cast_slice::<_, u8>(&self.vertices)
-                == bytemuck::cast_slice::<_, u8>(&other.vertices)
+            && (Arc::ptr_eq(&self.upload, &other.upload)
+                || self.fingerprint == other.fingerprint
+                    && self.holds(&other.vertices, &other.indices))
     }
     pub fn read(g: &Gpu, s: &Session, id: u32, particle: Option<Mat4>) -> Result<Self> {
         unsafe {
@@ -252,19 +342,17 @@ impl Mesh {
                 indices.iter().all(|&i| (i as usize) < n),
                 "mesh index outside vertex buffer"
             );
-            // A skinned buffer can be read back to check it against the CPU skinner.
-            let usage = if skin.is_some() {
-                Usage::STORAGE | Usage::VERTEX | Usage::COPY_SRC
+            let mut usage = Usage::STORAGE | Usage::VERTEX;
+            let upload = if skin.is_none() && particle.is_none() {
+                Uploads::share(&g.uploads, g, vertices, indices)
             } else {
-                Usage::STORAGE | Usage::VERTEX
+                // Particles are read anew for every eye, so a hash buys nothing. A
+                // skinned buffer can be read back to check it against the CPU skinner.
+                if skin.is_some() {
+                    usage |= Usage::COPY_SRC;
+                }
+                Arc::new(Upload::new(g, vertices, indices, 0, usage))
             };
-            let vb = if n == 0 {
-                g.buffer(&[0u32; 4], usage)
-            } else {
-                g.buffer(bytemuck::cast_slice::<_, f32>(&vertices), usage)
-            };
-            let ib =
-                (!indices.is_empty()).then(|| g.buffer(&indices, Usage::STORAGE | Usage::INDEX));
             let skin = match skin {
                 Some(mut skin) => {
                     ensure!(skin.vertex_count as usize == n, "skin and mesh disagree");
@@ -286,11 +374,7 @@ impl Mesh {
                 } else {
                     1 + m.color_alpha as u32
                 },
-                fingerprint: fingerprint(&vertices, &indices),
-                vertices,
-                indices,
-                vb,
-                ib,
+                upload,
                 skin,
                 triangle_order: OnceLock::new(),
                 triangles: OnceLock::new(),
@@ -347,7 +431,7 @@ impl Mesh {
                     &pipeline.get_bind_group_layout(0),
                     &[
                         skin.params.as_entire_binding(),
-                        self.vb.as_entire_binding(),
+                        self.upload.vb.as_entire_binding(),
                         skin.indices.as_entire_binding(),
                         skin.bind.as_entire_binding(),
                         buffer.as_entire_binding(),
@@ -378,7 +462,8 @@ impl Mesh {
             }
             // The positions the shader writes: posed sources by corner.
             let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-            for (i, vertex) in self.vertices.iter_mut().enumerate() {
+            let upload = Arc::get_mut(&mut self.upload).expect("a skinned mesh owns its upload");
+            for (i, vertex) in upload.vertices.iter_mut().enumerate() {
                 let s = skin.sources[i];
                 let xyz = if s == X3D_SKIN_KEEP {
                     skin.rest[i]
@@ -413,22 +498,21 @@ impl Mesh {
         }
     }
     pub fn primitive(&self, g: &Gpu, m: &x3d_material_data) -> BindGroup {
-        let dash = if self.topology == X3D_LINES
-            && m.line_applied != 0
-            && (2..=5).contains(&m.line_type)
-        {
-            g.storage(&[m.line_type as f32, m.linewidth_scale.max(1.)])
-        } else {
-            g.empty.clone()
+        let group = |dash: &Buffer| {
+            let ib = self.ib.as_ref().unwrap_or(&g.empty);
+            g.group(
+                &g.prim,
+                &[&self.vb, ib, dash].map(|b| b.as_entire_binding()),
+            )
         };
-        g.group(
-            &g.prim,
-            &[
-                self.vb.as_entire_binding(),
-                self.ib.as_ref().unwrap_or(&g.empty).as_entire_binding(),
-                dash.as_entire_binding(),
-            ],
-        )
+        let dashed =
+            self.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type);
+        if dashed {
+            group(&g.storage(&[m.line_type as f32, m.linewidth_scale.max(1.)]))
+        } else {
+            let plain = self.primitive.get_or_init(|| group(&g.empty));
+            plain.clone()
+        }
     }
     pub fn shape(&self, m: &x3d_material_data) -> Shape {
         match self.topology {
