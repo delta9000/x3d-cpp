@@ -250,3 +250,11 @@ TEST_CASE("a pick follows a GeoLocation whose GeoOrigin moves") {
   CHECK_FALSE(ctx.pick(toward(before)).hit);
   CHECK(ctx.worldTransform(shape.get()).transformPoint({0, 0, 0}) == now);
 }
+
+TEST_CASE("a pick reports no hit in a frame with a zero scale") {
+  auto session = load("<Transform translation='0.5 0 0' scale='1 1 0'><Shape><Box/></Shape></Transform>"
+                      "<Transform translation='0 0 -5'><Shape DEF='Behind'><Box/></Shape></Transform>");
+  const auto hit = session->context().pick(Ray{{0, 0, 5}, {0, 0, -1}});
+  REQUIRE(hit.hit);
+  CHECK(hit.node == session->scene().resolve("Behind").get());
+}
