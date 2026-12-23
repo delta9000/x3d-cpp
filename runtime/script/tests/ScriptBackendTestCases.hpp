@@ -140,7 +140,7 @@ inline void runBuiltinBudgetCases(ScriptEngine &backend) {
     fix.ctx.authorFields().addAuthorField(
         fix.script, AuthorFieldDecl{"ok", X3DFieldType::SFBool, AccessType::OutputOnly, {}});
     const ScriptHandle h = loadSource(backend, fix,
-        "var half = new Array((1 << 19) + 1).join('a'), a = half + half + 'c', a2 = half + half + 'd';"
+        "var half = 'a'; for (var k = 0; k < 19; k++) half += half; var a = half + half + 'c', a2 = half + half + 'd';"
         "var b = half + 'b', big = []; big.length = 4e9;"
         "function go(v, t) {" + std::string(body) + " ok = true; }"
         "function fine(v, t) { ok = false; }");
@@ -173,7 +173,7 @@ inline void runLongMFStringCase(ScriptEngine &backend) {
   fix.ctx.authorFields().addAuthorField(
       fix.script, AuthorFieldDecl{"out", X3DFieldType::MFString, AccessType::OutputOnly, {}});
   const ScriptHandle h = loadSource(backend, fix,
-      "var s = new Array(1000001).join('a');"
+      "var s = 'aaaaaaaaaa'; for (var k = 0; k < 17; k++) s += s;"
       "function go(n, t) { var list = []; while (list.length < n) list.push(s); out = list; }");
   REQUIRE(h != kInvalidScriptHandle);
   backend.invoke(h, "go", std::any(2.0f), X3DFieldType::SFFloat, 1.0);
