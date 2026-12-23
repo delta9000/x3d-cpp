@@ -70,6 +70,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   placement uploads only its own splats, the native host keeps splat buffers
   between frames, and the browser keeps a level-of-detail cut until the view
   changes and computes a new one about four times faster.
+- Copies of one geometry share its render mesh in more cases: after equal
+  writes, when an Inline arrives late, when a Switch or LOD selects a branch,
+  and for Text, NURBS, 2D and geospatial geometry, Gaussian splats and
+  primitives. Different DEF names or metadata no longer keep copies apart. 200
+  copies of a 6,400-point mesh that all change each frame hold 2 MB of meshes,
+  down from 406 MB, and extract in 7 ms, down from 330 ms.
 - PROTO instances and repeated Inlines with equal geometry also share the mesh
   that picking and avatar collision search. Picking each of 400 instances of a
   6,400-point mesh adds 2 MB, down from 420 MB.

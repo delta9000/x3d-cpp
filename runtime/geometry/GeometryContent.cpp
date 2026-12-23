@@ -1,14 +1,25 @@
 #include "GeometryContent.hpp"
 
 #include "FieldValueVisit.hpp"
+#include "x3d/nodes/Arc2D.hpp"
+#include "x3d/nodes/ArcClose2D.hpp"
+#include "x3d/nodes/Circle2D.hpp"
 #include "x3d/nodes/Color.hpp"
 #include "x3d/nodes/ColorRGBA.hpp"
+#include "x3d/nodes/Contour2D.hpp"
+#include "x3d/nodes/ContourPolyline2D.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDouble.hpp"
+#include "x3d/nodes/Disk2D.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/Extrusion.hpp"
 #include "x3d/nodes/FloatVertexAttribute.hpp"
 #include "x3d/nodes/FogCoordinate.hpp"
+#include "x3d/nodes/FontStyle.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/GeoCoordinate.hpp"
+#include "x3d/nodes/GeoElevationGrid.hpp"
+#include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
 #include "x3d/nodes/IndexedQuadSet.hpp"
@@ -20,14 +31,27 @@
 #include "x3d/nodes/Matrix4VertexAttribute.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/Normal.hpp"
+#include "x3d/nodes/NurbsCurve.hpp"
+#include "x3d/nodes/NurbsCurve2D.hpp"
+#include "x3d/nodes/NurbsPatchSurface.hpp"
+#include "x3d/nodes/NurbsSweptSurface.hpp"
+#include "x3d/nodes/NurbsSwungSurface.hpp"
+#include "x3d/nodes/NurbsTextureCoordinate.hpp"
+#include "x3d/nodes/NurbsTrimmedSurface.hpp"
 #include "x3d/nodes/PointSet.hpp"
+#include "x3d/nodes/Polyline2D.hpp"
+#include "x3d/nodes/Polypoint2D.hpp"
 #include "x3d/nodes/QuadSet.hpp"
+#include "x3d/nodes/Rectangle2D.hpp"
+#include "x3d/nodes/ScreenFontStyle.hpp"
+#include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TextureCoordinate.hpp"
 #include "x3d/nodes/TextureCoordinate3D.hpp"
 #include "x3d/nodes/TextureCoordinate4D.hpp"
 #include "x3d/nodes/TextureCoordinateGenerator.hpp"
 #include "x3d/nodes/TriangleFanSet.hpp"
 #include "x3d/nodes/TriangleSet.hpp"
+#include "x3d/nodes/TriangleSet2D.hpp"
 #include "x3d/nodes/TriangleStripSet.hpp"
 
 #include <cstring>
@@ -42,8 +66,9 @@ using x3d::core::X3DFieldType;
 using Node = x3d::nodes::X3DNode;
 using NodePtr = std::shared_ptr<Node>;
 
-// Geometry, then attribute node; MultiTextureCoordinate adds one more level.
-constexpr int kMaxDepth = 3;
+// The deepest listed content: NurbsSweptSurface, its trajectory NurbsCurve, that
+// curve's GeoCoordinate and its GeoOrigin.
+constexpr int kMaxDepth = 4;
 
 template <class... T> bool exactly(const Node &n) { return ((typeid(n) == typeid(T)) || ...); }
 
@@ -52,7 +77,9 @@ bool eligibleGeometry(const Node &n) {
   return exactly<IndexedFaceSet, IndexedTriangleSet, IndexedTriangleFanSet,
                  IndexedTriangleStripSet, IndexedQuadSet, TriangleSet, TriangleFanSet,
                  TriangleStripSet, QuadSet, ElevationGrid, Extrusion, IndexedLineSet, LineSet,
-                 PointSet>(n);
+                 PointSet, GeoElevationGrid, GaussianSplats, Text, NurbsCurve, NurbsPatchSurface,
+                 NurbsTrimmedSurface, NurbsSweptSurface, NurbsSwungSurface, Arc2D, ArcClose2D,
+                 Circle2D, Disk2D, Polyline2D, Polypoint2D, Rectangle2D, TriangleSet2D>(n);
 }
 
 bool eligibleAttribute(const Node &n) {
@@ -60,12 +87,23 @@ bool eligibleAttribute(const Node &n) {
   return exactly<Coordinate, CoordinateDouble, Normal, Color, ColorRGBA, TextureCoordinate,
                  TextureCoordinate3D, TextureCoordinate4D, MultiTextureCoordinate,
                  TextureCoordinateGenerator, FogCoordinate, FloatVertexAttribute,
-                 Matrix3VertexAttribute, Matrix4VertexAttribute>(n);
+                 Matrix3VertexAttribute, Matrix4VertexAttribute, GeoCoordinate, GeoOrigin,
+                 FontStyle, ScreenFontStyle, NurbsTextureCoordinate, NurbsCurve, NurbsCurve2D,
+                 Contour2D, ContourPolyline2D>(n);
 }
 
-// Outputs and event sinks hold no mesh input.
+// What names or annotates a node, on every X3D type. FontStyle.style is an
+// enum, not the SFString attribute of the same name.
+bool isAnnotation(const x3d::core::FieldInfo &f) {
+  const std::string_view name = f.x3dName;
+  if (f.type == X3DFieldType::SFNode) return name == "metadata" || name == "IS";
+  return f.type == X3DFieldType::SFString &&
+         (name == "DEF" || name == "USE" || name == "class" || name == "id" || name == "style");
+}
+
+// Outputs, event sinks and annotations hold no mesh input.
 bool isInput(const x3d::core::FieldInfo &f) {
-  return f.get && f.access != x3d::core::AccessType::OutputOnly &&
+  return f.get && !isAnnotation(f) && f.access != x3d::core::AccessType::OutputOnly &&
          f.access != x3d::core::AccessType::InputOnly;
 }
 

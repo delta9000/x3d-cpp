@@ -27,7 +27,7 @@ using x3d::test::setF;
 using x3d::test::addChild;
 using x3d::test::feq;
 
-TEST_CASE("Equal primitives publish frozen bytes once per geometry across USE and edits") {
+TEST_CASE("Equal primitives share frozen bytes across geometry nodes, USE and edits") {
   auto doc = x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Immersive"><Scene>
     <Shape><Box DEF="Source"/></Shape>
     <Shape DEF="Copy"><Box DEF="Other"/></Shape>
@@ -44,8 +44,7 @@ TEST_CASE("Equal primitives publish frozen bytes once per geometry across USE an
   const auto original = ex.item(2).mesh;
   const auto version = ex.item(2).geometry;
   CHECK(original == ex.item(1).mesh);
-  CHECK(original != ex.item(0).mesh);
-  CHECK(original->positions == ex.item(0).mesh->positions);
+  CHECK(original == ex.item(0).mesh);
   CHECK(ex.item(1).geometry == version);
   ctx.tick(0);
   const auto delta = ex.delta();
@@ -53,7 +52,7 @@ TEST_CASE("Equal primitives publish frozen bytes once per geometry across USE an
   CHECK(ex.item(1).geometry != version);
   CHECK(ex.item(1).mesh == ex.item(2).mesh);
   CHECK(ex.item(2).mesh->positions != original->positions);
-  CHECK(original->positions == ex.item(0).mesh->positions);
+  CHECK(original == ex.item(0).mesh);
 }
 
 TEST_CASE("Primitive surface visits retain the entry frames, budget and material fields") {
@@ -115,8 +114,7 @@ TEST_CASE("Snapshot keeps interleaved primitive placements and edits independent
   CHECK(first.geometry == last.geometry);
   CHECK(first.geometry.node == doc.scene.resolve("Edited").get());
   CHECK(equal.geometry.node == doc.scene.resolve("Equal").get());
-  CHECK(first.mesh != equal.mesh);
-  CHECK(first.mesh->positions == equal.mesh->positions);
+  CHECK(first.mesh == equal.mesh);
 
   REQUIRE(ctx.writeField(doc.scene.resolve("Edited").get(), "size",
                          std::any(SFVec3f{4, 2, 2})) == FieldWriteResult::Ok);

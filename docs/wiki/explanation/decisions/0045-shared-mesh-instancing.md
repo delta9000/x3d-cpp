@@ -2,7 +2,7 @@
 title: "ADR-0045: Shared Mesh Storage — Make GeomId's Instancing Contract Structural"
 summary: RenderItem::mesh becomes a shared, immutable MeshRef (shared_ptr<const MeshData>) backed by a content-keyed build cache in SceneExtractor, so N placements of one DEF'd geometry cost one tessellation and one allocation instead of N. Measured on 200 USEs of one 19,602-triangle IndexedFaceSet - 702 MiB to 3.3 MiB RSS, 1085 ms to 8.7 ms.
 tags: [adr, extract, performance, instancing, memory, render-feed]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/extract.md
   - 0018-cave-cross-process-delta-contract.md
@@ -78,7 +78,8 @@ Three properties matter:
    `item.mesh->positions` is always safe without a null check.
 
 PROTO instances and Inline copies are distinct geometry nodes with equal
-content, so within one walk the cache also matches geometry by content
+content, so the cache also matches geometry by content, in a walk and in
+`delta()`
 ([geometry content identity](../../reference/subsystems/extract-deltas.md#geometry-content-identity)).
 Invalidation stays per node: a write never edits a shared mesh.
 

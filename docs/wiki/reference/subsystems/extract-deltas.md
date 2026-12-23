@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - extract.md
   - ../native-host-contract.md
@@ -38,16 +38,26 @@ Selection deltas are decided in
   texture transforms do not collapse different Segment positions.
 - Geometry invalidation evicts that owner's current payload lookup, then
   assigns fresh content identities.
-- A snapshot walk also shares one mesh between geometry nodes whose content is
-  equal (PROTO instances, Inline copies). `GeometryContent.hpp` hashes the
-  fields of the node and its attribute nodes and compares them bit for bit on a
-  hash hit. Eligible are the polygonal, `ElevationGrid`, `Extrusion`, line and
-  point geometries with no metadata and only standard attribute nodes; `Text`,
-  NURBS, geospatial, HAnim-displaced and extension geometry are built per node.
-  Copies under equal TextureTransforms share the baked mesh too.
-  `GeomId` stays per node, and a write rebuilds only the written node's mesh,
-  so the copies diverge. A geometry rebuilt by `delta()` is not re-shared until
-  the next full snapshot.
+- Geometry nodes with equal content (PROTO instances, Inline copies) share one
+  mesh, and copies under equal TextureTransforms share its bake. This holds in
+  a snapshot, for a late Inline or a newly selected Switch or LOD branch, and
+  for a geometry that `delta()` rebuilds after a write. `GeomId` stays per
+  node, and a write rebuilds only the written node's mesh, so copies diverge
+  and can later share again.
+- `GeometryContent.hpp` hashes the fields of the node and its attribute nodes
+  and compares them bit for bit on a hash hit. DEF names, metadata, `class`,
+  `id` and `style` attributes do not count.
+
+| Geometry | Shared by content |
+|---|---|
+| Polygonal, `ElevationGrid`, `Extrusion`, line and point sets | Yes, with standard attribute nodes |
+| `Box`, `Sphere`, `Cone`, `Cylinder` | Yes |
+| `Text` | Yes, once the host has every glyph |
+| 2D, NURBS, geospatial geometry, `GaussianSplats` | Yes |
+| A surface in a `NurbsSet` | No: it is tessellated with its neighbours |
+| Geometry displaced by an HAnimSegment or HAnimSite | No: one mesh per owner |
+| Volume data boxes, extension and external geometry | No |
+
 - Versions are never reused for the extractor's lifetime, even when only one
   Segment's placement changes.
 - A full baseline (`fullSnapshot()` or a replacement delta) rebuilds every mesh
