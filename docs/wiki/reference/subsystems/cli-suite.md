@@ -37,17 +37,50 @@ Rules shared by every command:
 
 | Rule | Behavior |
 |---|---|
-| Help | `--help` or `-h` anywhere among a command's options prints its usage and exits 0 |
+| Help | `x3d <command> --help` (or `-h`, anywhere among the options) and `x3d help <command>` print the usage and exit 0. A command with no arguments prints it on stderr and exits 1 |
 | Version | `x3d --version` prints `x3d` and the release number |
-| Output path | A second `-o` (or a second output path) is a usage error, exit 1 |
-| Write failure | A failed write to stdout or to the output file exits 2 with an error |
-| Terminal text | Human-readable `validate` and `sim` output print scene control bytes (C0, DEL) as `\xNN` |
+| Option values | `--name value` or `--name=value`. A value that looks like an option (`-o --json`) is a missing value. `--` ends the options, for a file name that starts with `-` |
+| Numbers | The whole value must be a number in range: `--fps 30x` is a usage error |
+| Output path | `-o -` is stdout. A second output path is a usage error |
+| Usage error | `error: <what is wrong>` and `Run 'x3d <command> --help' for usage.` on stderr, before anything is written |
+| Scene warnings | Every command that reads a scene, except `validate`, prints `warning: <category>: <text>` on stderr for each reader, range, PROTO and Inline problem (`reader`, `range`, `proto`, `inline`). `extract`, `sim` and `run` add `route` for a ROUTE the runtime drops. They do not change the exit code |
+| Terminal text | Warnings and human-readable reports print scene control bytes (C0, DEL) as `\xNN` |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done, warnings included |
+| 1 | Usage error; also a scenario error in `run`, and no viewer site in `view` |
+| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, or `convert` would lose content |
+| 3 | `validate` found something, or `import --verify` did |
+
+## Options
+
+| Command | Option | Effect |
+|---|---|---|
+| `convert` | `-o <output>` or a second path | Output file |
+| | `-f xml\|vrml\|vrml97\|json` | Output encoding; required for stdout |
+| | `--precision N`, `--allow-lossy` | See [Convert](#convert) |
+| `validate` | `--json` | Print the report as JSON |
+| | `--assets` | Also check local files. See [Validation](#validation) |
+| `extract` | `-o <output>` | Output file |
+| | `-f stl\|glb` | Output format |
+| `import` | See [Mesh import](asset-import.md#cli) | |
+| `canonicalize` | `-o <output>` | Output file |
+| `sim` | `--fps F` | Ticks per second, default 30 |
+| | `--ticks N` | Number of ticks, default 60 |
+| | `--duration D` | Seconds to simulate; overrides `--ticks` |
+| | `--move 'x y z -> x y z over Ds'` | Sweep the viewer |
+| | `--watch Node.field` | Trace only this field; repeatable |
+| | `--json` | Print the trace as JSON |
+| | `--java`, `--java-classpath CP` | Run Java Scripts |
+| `run` | `--batch` | Read `scene scenario` pairs from stdin |
+| `view` | `--edit`, `--port N`, `--site DIR`, `--open` | See [Live view](#live-view) |
+
+## Extract
 
 `extract` takes its format from `-f`, else from a `.stl` or `.glb` output name.
-Without `-o` it writes to stdout, and refuses with exit 1 when stdout is a terminal.
-Any other output name without `-f` is a usage error, exit 1, and nothing is
-written. An Inline that did not load is named in a `warning: inline:` line on
-stderr.
+Any other output name without `-f` is a usage error. Without `-o` it writes STL
+(or `-f glb`) to stdout, and refuses with exit 1 when stdout is a terminal.
 
 Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
 point items do not become STL triangles; `extract` counts them in its skipped
@@ -55,7 +88,7 @@ notes. A triangle with an out-of-range index is dropped whole. STL facet normals
 average the authored normals after the inverse-transpose of the world transform,
 or use the geometric normal when there are none.
 
-`extract --glb` embeds a texture file only under the local-file rules of
+`extract -f glb` embeds a texture file only under the local-file rules of
 [ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md): a relative url,
 resolved against its document, inside the input file's directory, and at most
 256 MiB. Any other texture stays an external url.
@@ -130,7 +163,8 @@ and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).
 Each Script's log, its load errors and `Browser.print` output, goes to stderr
 as it grows, one line per message: `script <name> (load|tick N): <text>`.
 When no traced field changes in the whole run, text mode prints nothing on
-stdout and `note: no traced field changed in N tick(s)` on stderr.
+stdout and `note: no traced field changed in N tick(s)` on stderr. A build
+without a Script engine or without physics says so when the scene needs one.
 
 `tools/x3d-cli/sim_runtime.hpp` attaches the standard runtime and optional
 Script and physics implementations when linked; physics goes through
@@ -147,9 +181,16 @@ scenario runner, also built as `x3d_scene_run` for the
 [scene suite](../scene-suite.md). The runner reuses the tracer
 under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event
 log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
-grammar; `x3d run --batch` reads `scene scenario` pairs from stdin and writes
-one JSON line each. It rejects a scenario whose `fps`, `t0`, action times,
-action numbers or last tick time are not finite.
+grammar. A scenario error names its line and exits 1: an unknown directive or
+action, a missing, extra or malformed argument, an action after the last tick,
+or an `fps`, `t0`, action time, action number or last tick time that is not
+finite.
+
+Scene warnings and each Script's log go to stderr as in `sim`.
+`x3d run --batch` reads `scene scenario` pairs from stdin and writes one JSON
+line each: `{"result": ...}`, or `{"status": N, "error": "..."}` with the exit
+code a single run would have. It prints no warnings or logs, and exits 0
+whatever the scenes gave.
 
 ## Live view
 

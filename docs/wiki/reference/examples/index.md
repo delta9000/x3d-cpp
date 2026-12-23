@@ -2,7 +2,7 @@
 title: Examples
 summary: Every example program in the repository, what it shows, how it is built and where its page is.
 tags: [reference, examples]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - cpu-raster.md
   - poc-renderer.md
@@ -55,6 +55,12 @@ x3d-cpp build also compiles and runs each program as the ctest named below.
 | `ext.cpp` | `x3d_embed_ext` | `x3d_ext_embed_example` | The opt-in extension layer. Configure with `-DX3D_EMBED_EXT=ON` and pass `runtime/ext/protos` as the argument |
 
 See [Build, embed and install x3d-cpp](../../how-to/build-and-install.md#try-the-example-host).
+
+## Java Script
+
+`examples/java_script/` is a Script node written in Java: each second `BoxTower.java` adds a box to
+a Transform, until its `limit`. [Run Java Scripts](../../how-to/run-java-scripts.md#change-the-rest-of-the-scene)
+has the commands. The `x3drc_java_hosts` ctest compiles and runs it.
 
 ## Out-of-SDK consumers
 
