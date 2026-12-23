@@ -49,7 +49,7 @@ float clearance(const SFVec3f &p) {
 // A few steps between floats near `at`.
 float floatSteps(float at) { return 4 * std::numeric_limits<float>::epsilon() * std::fabs(at); }
 
-bool finite(const SFVec3f &v) {
+bool inFloatRange(const SFVec3f &v) {
   return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
@@ -611,7 +611,7 @@ void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double
   // Death, then the maxParticles cap (oldest first). A particle that a huge
   // speed or force threw out of float range is gone too.
   std::erase_if(s.particles, [](const Particle &p) {
-    return p.age >= p.lifetime || !finite(p.position) || !finite(p.velocity);
+    return p.age >= p.lifetime || !inFloatRange(p.position) || !inFloatRange(p.velocity);
   });
   if (s.particles.size() > maxParticles) {
     std::stable_sort(s.particles.begin(), s.particles.end(),
