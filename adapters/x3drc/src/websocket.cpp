@@ -205,6 +205,7 @@ struct Conn {
   std::size_t fragments = 0; ///< frames of that message so far
   bool fragmented = false;
   bool closeAfterWrite = false;
+  bool lingering = false; ///< everything is sent; waiting for the peer to close
   std::string peer;
 };
 
@@ -339,7 +340,7 @@ struct WebSocketListener::Impl {
         }
         if (!drop && c.state == Conn::State::Handshake && Clock::now() - c.opened > options.handshakeTimeout)
           drop = true;
-        if (!drop && c.closeAfterWrite && c.out.empty()) drop = true;
+        if (!drop && c.closeAfterWrite && !c.lingering && c.out.empty()) drop = !linger(c);
         if (!drop && c.closing && Clock::now() - *c.closing > options.closeTimeout) drop = true;
         if (drop) {
           if (c.channel) c.channel->closedByPeer();
@@ -409,6 +410,19 @@ struct WebSocketListener::Impl {
       c.out.erase(0, static_cast<std::size_t>(n));
     }
     return true;
+  }
+
+  /// Everything is sent. Closing a socket while the peer still sends resets
+  /// the connection, and the peer then loses what it has not read, the close
+  /// code included. So end only our side, and read until the peer closes too
+  /// (closeTimeout bounds the wait). False: drop the connection now.
+  bool linger(Conn &c) {
+    if (c.channel) c.channel->closedByPeer();
+    const auto waiting = std::count_if(conns.begin(), conns.end(), [](const Conn &k) { return k.lingering; });
+    if (static_cast<std::size_t>(waiting) >= options.maxPendingHandshakes) return false;
+    c.lingering = true;
+    if (!c.closing) c.closing = Clock::now();
+    return ::shutdown(c.fd, SHUT_WR) == 0;
   }
 
   bool readFrom(Conn &c) {
