@@ -46,6 +46,9 @@ Decoded decodeElement(X3DFieldType type, const JsonValue &json);
 
 /// The wire form of `value` (not a node type).
 std::string encodeValue(const FieldValue &value);
+/// The same text, or nothing when it is longer than `max` bytes. Stops
+/// encoding there, so the cost follows `max` and not the size of the value.
+std::optional<std::string> encodeValueWithin(const FieldValue &value, std::size_t max);
 
 /// The number of X3D elements in an MF value.
 std::size_t elementCount(const FieldValue &value);

@@ -121,7 +121,7 @@ latency are outside this measurement.
 
 ## Reproduce the runtime benchmarks
 
-The runtime performance work is measured on six generated scenes.
+The runtime performance work is measured on seven generated scenes.
 `scripts/gen_bench_scenes.py` writes them deterministically: the same
 arguments give byte-identical files. The scenes reconstruct the workloads
 described in earlier performance work; they are not byte-identical copies of
@@ -136,6 +136,7 @@ Inline mount or structural-edit experiments.
 | `city100` | 10,000 primitive Shapes on a 100 x 100 grid, no ROUTEs | `--frames 600 --no-wand --no-pick` |
 | `lodfield60` | 3,600 three-level LODs on a 60 x 60 grid along the walk | `--frames 600 --no-wand --no-pick --walk 180` |
 | `b10` | 2,500 Boxes, each animated by its own looping TimeSensor (cycle 2 + 0.01 i seconds) and five-key Position and Orientation interpolators | `--frames 600 --no-wand --no-pick` |
+| `tracks50` | 2,500 Boxes in turn animated by scalar, color, spline, eased and scale tracks on 20 clocks, with 250 IntegerSequencer and IntegerTrigger pairs | `--frames 600 --no-wand --no-pick` |
 | `cad300` | 300 IndexedFaceSets of 20k-60k triangles, creaseAngle 0.5, half with per-vertex colour indices, every third a USE, Groups six deep; about 240 MB | `--frames 60 --no-wand --no-pick` |
 | `deep6x5` | Six Transform levels with five branches each, alternating X and Y offsets, 15,625 Box leaves | `--frames 600 --cave` |
 | `inline80` | 80 Inlines over 20 child files of 50-200 Shapes, each child with Viewpoints and an animated ROUTE | `--frames 600 --no-wand --no-pick` |
