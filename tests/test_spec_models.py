@@ -66,6 +66,7 @@ from tests._spec_model_events_and_networking import (  # noqa: F401
     test_dis_entities_arrive_and_leave_28_3_1,
     test_dis_geometry_by_hand_28_3_3,
     test_dis_mode_transition_flips_only_the_old_and_new_roles,
+    test_dis_on_the_globe_by_hand_28_2_3,
     test_external_prototype_selects_and_initializes_its_implementation,
     test_inline_length_unit_shows_enter_and_leave,
     test_inline_routes_through_its_import_until_unloaded_9_4_2,

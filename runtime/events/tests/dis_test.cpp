@@ -367,6 +367,8 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   es.location = {10, 0, 0};
   es.linearVelocity = {1, 0, 0};
   es.deadReckoning = 2;
+  es.linearAcceleration = {0, 0, 2};
+  es.articulation = {dis::ArticulationParameter::articulated(1, 0, 0, 4096 + 11, 0.25f)};
   dis::Pdu first = pdu(es);
   first.timestamp = DisSystem::disTimestamp(30) | 1u; // an absolute timestamp: the low bit does not change the time
   w.net->inject(kEndpoint, first);
@@ -382,11 +384,18 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   REQUIRE(model != nullptr);
   CHECK(model->getUrl() == x3d::core::MFString{"tank.x3d"});
   CHECK(near(entity->getTranslation(), {10, 0, 0}, 0.11f)); // dead-reckoned since arrival
+  // Everything else its first PDU carries is there before the next heartbeat.
+  CHECK(near(entity->getLinearAcceleration(), {0, 2, 0}));
+  CHECK(entity->getArticulationParameterCount() == 1);
+  CHECK(entity->getArticulationParameterTypeArray() == x3d::core::MFInt32{4096 + 11});
+  CHECK(entity->getArticulationParameterChangeIndicatorArray() == x3d::core::MFInt32{1});
+  CHECK(entity->getArticulationParameterArray() == x3d::core::MFFloat{0.25f});
   // The created entity follows later PDUs and dead-reckons.
   w.run(0.5);
   CHECK(entity->getIsActive());
   CHECK(entity->getTimestamp() == doctest::Approx(30).epsilon(1e-6)); // its first PDU's timestamp
   CHECK(entity->getTranslation().x > 10.3f);
+  CHECK(near(entity->getArticulationParameterValue0_changed(), 0.25f));
   es.location = {20, 0, 0};
   w.net->inject(kEndpoint, pdu(es));
   w.run(0.1);
