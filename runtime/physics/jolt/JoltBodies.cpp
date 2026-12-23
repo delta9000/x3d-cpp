@@ -250,6 +250,12 @@ bool bodySettings(const ShapeDesc &shape, const MassProperties &mass, bool fixed
         settings.mOverrideMassProperties =
             EOverrideMassProperties::CalculateInertia;
       }
+    } else if (!(shapeRef->GetMassProperties().mMass > 0.0f)) {
+      // No authored mass and a surface, which has no volume to derive one
+      // from: take the solid box around it.
+      settings.mOverrideMassProperties = EOverrideMassProperties::MassAndInertiaProvided;
+      settings.mMassPropertiesOverride.SetMassAndInertiaOfSolidBox(
+          Vec3::sMax(shapeRef->GetLocalBounds().GetSize(), Vec3::sReplicate(1.0e-4f)), 1000.0f);
     }
   } else {
     // A fixed body may later be driven kinematically (setKinematicTarget) or

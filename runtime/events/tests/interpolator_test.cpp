@@ -25,6 +25,7 @@
 
 #include <any>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -143,6 +144,20 @@ TEST_CASE("interpolator: color towards white or black keeps the chromatic hue") 
   const SFColor k = lerpColorHsv(SFColor{0, 0, 1}, SFColor{0, 0, 0}, 0.5f);
   CHECK(feq(k.r, k.g));
   CHECK(feq(k.b, 0.5f));
+}
+
+TEST_CASE("interpolator: colors past the float range blend without a hue") {
+  const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+  for (const float bad : {inf, -inf, nan, 3e38f, -3e38f})
+    for (const SFColor &c : {SFColor{bad, 0, 1}, SFColor{0, bad, -bad}, SFColor{bad, bad, bad}})
+      for (const float t : {0.0f, 0.5f, 1.0f}) {
+        (void)lerpColorHsv(c, SFColor{0, 0, 1}, t); // UBSan checks the hue's cast
+        (void)lerpColorHsv(SFColor{0, 1, 0}, c, t);
+      }
+  const SFColor grey = hsvToRgb(Hsv{nan, 1, 0.5f});
+  CHECK(grey == SFColor{0.5f, 0.5f, 0.5f});
+  const SFColor far = hsvToRgb(Hsv{360.0f * 16777216.0f, 1, 1}); // a whole number of turns: red
+  CHECK(far == SFColor{1, 0, 0});
 }
 
 // ColorInterpolator (HSV)
