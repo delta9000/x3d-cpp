@@ -60,7 +60,8 @@ export const environmentMethods = {
         for (let i = 0; i < n; i++) {
           const light = br._read('x3d_environment_light_data', b.fn.x3d_environment_lights_at, lights, i);
           const p = light.diffuse_coefficients >> 2;
-          this.environmentLights.push({ ...light, sh: p ? br.M.HEAPF32.slice(p, p + 27) : null,
+          this.environmentLights.push({ ...light, // Irradiance as authored; the shader reads irradiance / pi.
+            sh: p ? br.M.HEAPF32.slice(p, p + 27).map(x => x / Math.PI) : null,
             diffuse: light.has_diffuse_texture ? texture(i, C.X3D_ENVIRONMENT_DIFFUSE) : null,
             specular: light.has_specular_texture ? texture(i, C.X3D_ENVIRONMENT_SPECULAR) : null });
         }

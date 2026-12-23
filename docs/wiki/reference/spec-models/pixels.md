@@ -2,7 +2,7 @@
 title: Pixel models
 summary: How pixel models predict rendered colours from the clause equations, how a renderer's image is compared, which renderers are checked, and what each model draws and leaves open.
 tags: [reference, testing, conformance, spec-models, rendering]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - index.md
   - rules.md
@@ -67,6 +67,7 @@ in these CTests (label `gl_pixel_models`):
 | `x3d_poc_spec_transparency_pixels_gl` | LayeredTransparency | 2.02, for rounding across two successive blends in an 8-bit framebuffer |
 | `x3d_poc_spec_clip_fog_pixels_gl` | ClipPlanes, ScopedFog, AuthoredFogDepth | 1.02 |
 | `x3d_poc_spec_pbr_pixels_gl` | PhysicallyLitFace | 1.52 |
+| `x3d_poc_spec_environment_pixels_gl` | EnvironmentLitSquares | 1.52 |
 | `x3d_poc_spec_curved_pixels_gl` | SpherePixels, CylinderPixels, ConePixels, CreasePixels | 1.02 |
 | `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, ProjectedIntensity | 1.02 |
 | `x3d_poc_spec_image_and_shader_pixels_gl` | PngTextureFormats, ShaderProgramSources | 1.52 |
@@ -148,6 +149,21 @@ RGB and for the output colour.
 Pixels with fractional alpha under AUTO are left open. The test varies
 effective roughness from about 0.56 to 1 to keep the brightest highlights
 below saturation while checking BLEND. [glTF 2.0 Appendix B](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#appendix-b-brdf-implementation) describes the BRDF.
+
+## EnvironmentLitSquares
+
+Nine tilted squares with Material or PhysicalMaterial in two groups, seen
+through a Viewpoint of any orientation, under one or two EnvironmentLights
+(X3D 4.1 draft §17.4.2) at the scene root or in a group. The diffuse part comes
+from `diffuseCoefficients`, from a cube of PixelTextures one to three pixels a
+side, or from both; the specular part from a cube of six colours. The draft
+gives no lighting equation, so the rules on the size of each term are readings
+of its references (finding ENVIRONMENT-LIGHT-IRRADIANCE).
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A reflected ray near an edge of the specular cube |
+| Not generated | `shadows`, `origin`, generated and image cube maps, mipmaps, textured materials, occlusion, curved surfaces |
 
 ## Texture descriptors
 

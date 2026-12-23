@@ -1197,7 +1197,9 @@ typedef struct x3d_environment_light_data {
   float intensity, ambient_intensity;
   uint8_t shadows;
   float shadow_intensity;
-  const float *diffuse_coefficients; /* 27 floats (9 RGB SH bands), or NULL. */
+  /* 27 floats, or NULL: nine RGB spherical-harmonic coefficients of irradiance.
+   * Divide by pi for the light a white diffuse surface reflects. */
+  const float *diffuse_coefficients;
   float origin[3];                   /* World: where a generated cube map looks from. */
   float environment_to_world[16];    /* Column-major rotation. */
   uint8_t global;

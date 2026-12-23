@@ -41,6 +41,8 @@ from tests._spec_pixel_lighting import (  # noqa: F401
     test_curved_primitives_outward_normals_and_texture_coordinates,
     test_diffuse_is_intensity_colour_and_the_cosine_17_2_2_5,
     test_distance_and_radius_are_in_the_lights_coordinate_system_17_2_2_3,
+    test_environment_coefficients_are_of_irradiance_17_4_2,
+    test_environment_map_of_one_colour_gives_that_colour_17_4_2,
     test_fields_left_out_take_their_defaults_12_4_5_and_17_4,
     test_fog_blends_by_distance_17_2_2_3,
     test_headlight_is_a_white_light_along_the_view_23_4_4,

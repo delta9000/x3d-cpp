@@ -329,14 +329,14 @@ their nodes ([light walk](extract.md)).
 | Field / function | Meaning |
 |---|---|
 | `color`, `intensity`, `ambientIntensity`, `shadows`, `shadowIntensity` | As authored. |
-| `diffuseCoefficients` | 27 floats: nine RGB spherical-harmonic coefficients, coefficient-major, real SH basis order (l = 0; l = 1, m = -1..1; l = 2, m = -2..2), the glTF `EXT_lights_image_based` layout; they evaluate to irradiance / pi. Another count is ignored. |
+| `diffuseCoefficients` | 27 floats: nine RGB spherical-harmonic coefficients, coefficient-major, real SH basis order (l = 0; l = 1, m = -1..1; l = 2, m = -2..2), the glTF `EXT_lights_image_based` layout. They are as authored and evaluate to irradiance: a uniform radiance of 1 is π / 0.282095 in the first triple. Another count is ignored. |
 | `diffuseTexture`, `specularTexture` | `TextureRef` (`Source::Cube`); a GeneratedCubeMapTexture carries `generatedCube` and is drawn by the renderer from `worldOrigin` along the world axes. |
 | `worldOrigin` | The `origin` field, world-resolved. |
 | `environmentToWorld` | The light's world rotation times its `rotation` field (orthonormal). |
 | `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's scene, or for items under the light's enclosing grouping placement. |
 | `environmentDirection(desc, worldDir, texture)` | A world direction in the frame of `texture`: the world axes for a generated cube, else the environment frame. |
 | `irradianceDirection(desc, worldDir)` | The frame of the irradiance coefficients: the environment frame for authored ones, else that of `diffuseTexture`. |
-| `irradianceCoefficients(desc)` | `diffuseCoefficients`, or the coefficients projected from `diffuseTexture`'s six faces (`projectIrradiance`, solid-angle weighted, sRGB-decoded, cosine-lobe convolved); nullopt while a face is pending. |
+| `irradianceCoefficients(desc)` | Coefficients of irradiance / π: `diffuseCoefficients` divided by π, or those projected from `diffuseTexture`'s six faces (`projectIrradiance`, solid-angle weighted at 16 or more points along each side of a face, sRGB-decoded, cosine-lobe convolved); nullopt while a face is pending. |
 | `evalIrradiance(c, dir)` | Irradiance / pi in an environment-frame direction, clamped at zero. |
 
 Both example hosts shade with them (formulas in

@@ -112,6 +112,7 @@ a remote host would, and compare every PDU the scene sends.
 | `EntityWriter` | The PDUs of an EspduTransform that owns its entity: which, when, and every field |
 | `EntityReader` | The fields and drawn position of a remote entity, with dead reckoning by algorithms 1 to 9 |
 | `EntityArrivals` | The entities a DISEntityManager adds and removes, their models and places |
+| `GeocentricWriter`, `GeocentricReader`, `GeocentricArrivals` | The same with `geoCoords` in a random spatial reference frame (§25.2.3), written while a writer runs, and with managed entities anywhere on the globe |
 | `TransmitterRadio`, `ReceiverRadio`, `SignalRadio` | Both directions of each radio PDU |
 
 ## Volume placement
@@ -179,7 +180,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | RenderedCapture | `singleFrame` that disagrees with `update`; `url`, `maxNumberFrames` and saved files; `depthMap` |
 | HAnimSkin | Normals and tangents under a displacer (open); generated normals of a bent face (open); the palette a host skins with |
 | GeoLodTiles | A viewer on the range itself; a GeoLOD without a GeoOrigin; `rootNode` and `rootUrl` together; nested GeoLODs |
-| Entity models | Geocentric entities (`geoCoords` other than zero); attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
+| Entity models | `geoCoords` of a reader that change while it runs; attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
 | Radio models | `whichGeometry`; `geoCoords` |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
 
