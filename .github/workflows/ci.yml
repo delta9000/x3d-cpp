@@ -794,6 +794,8 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-clang-default-${{ github.sha }}
           restore-keys: ccache-clang-default-
+      - name: Zero ccache statistics
+        run: ccache --zero-stats
       - name: Configure
         env:
           CC: clang
