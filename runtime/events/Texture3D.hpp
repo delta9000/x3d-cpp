@@ -5,6 +5,7 @@
 //   volumeOf(ref)        PixelTexture3D, ImageTexture3D and ComposedTexture3D
 //                        as width x height x depth RGBA8 texels, x fastest.
 //   sampleVolume(...)    trilinear or nearest sample with per-axis wrapping.
+//   volumeLookup(...)    where a ref's boundary modes make sampleVolume read.
 //   texCoords3Of(mesh)   MeshData::texcoords3, or the bounding-box default
 //                        (texture3DBoxDefault) or the 2D coordinates.
 //   applyTexture3DMatrix TextureRef::texture3DMatrix applied to (s, t, r).
@@ -217,6 +218,50 @@ inline std::array<float, 4> sampleVolume(const Volume3D &v, float s, float t, fl
     const std::uint8_t *p = texel(idx[0], idx[1], idx[2]);
     for (int k = 0; k < 4; ++k) out[k] += w * (p[k] / 255.0f);
   }
+  return out;
+}
+
+/// Where to sample a volume under the boundary modes of Table 18.7: pass
+/// `coordinate` and `repeat` to sampleVolume, then mix `border` of
+/// ExtendedSamplerParams::borderColor into the result.
+struct VolumeLookup {
+  std::array<float, 3> coordinate{};
+  std::array<bool, 3> repeat{};
+  float border = 0.0f;
+};
+
+/// The lookup of (s, t, r), already transformed, in `v` for `sampler`.
+/// `linear` as for sampleVolume. CLAMP holds the coordinate in [0, 1], so a
+/// trilinear sample reaches at most half a texel into the border, and
+/// CLAMP_TO_BOUNDARY half a texel beyond the image, where it is all border.
+inline VolumeLookup volumeLookup(const Volume3D &v, const SFVec3f &c,
+                                 const ExtendedSamplerParams &sampler, bool linear) {
+  VolumeLookup out;
+  out.coordinate = {c.x, c.y, c.z};
+  const BoundaryMode modes[3] = {sampler.boundaryModeS, sampler.boundaryModeT,
+                                 sampler.boundaryModeR};
+  const std::uint32_t sizes[3] = {v.width, v.height, v.depth};
+  float inside = 1.0f;
+  for (std::size_t a = 0; a < 3; ++a) {
+    float &x = out.coordinate[a];
+    out.repeat[a] = modes[a] == BoundaryMode::Repeat;
+    if (modes[a] == BoundaryMode::MirroredRepeat) {
+      const float period = x - 2.0f * std::floor(x * 0.5f);
+      x = period > 1.0f ? 2.0f - period : period;
+    } else if (modes[a] == BoundaryMode::Clamp || modes[a] == BoundaryMode::ClampToBoundary) {
+      const float n = static_cast<float>(sizes[a]);
+      if (!linear) {
+        if (modes[a] == BoundaryMode::ClampToBoundary && (x < 0.0f || x >= 1.0f)) inside = 0.0f;
+        continue;
+      }
+      const float reach = modes[a] == BoundaryMode::Clamp ? 0.0f : 0.5f / n;
+      const float at = std::clamp(x, -reach, 1.0f + reach) * n;
+      // The weight of the taps beyond the first or last texel.
+      if (at < 0.5f) inside *= 0.5f + at;
+      else if (at > n - 0.5f) inside *= n + 0.5f - at;
+    }
+  }
+  out.border = 1.0f - inside;
   return out;
 }
 

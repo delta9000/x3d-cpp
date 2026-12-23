@@ -28,10 +28,10 @@ fn mode(s: &str) -> u32 {
         MODES.iter().position(|&v| v == s.trim()).unwrap_or(0) as u32
     }
 }
-pub fn wrap(t: &x3d_texture_data) -> [u32; 2] {
+pub fn wrap(t: &x3d_texture_data) -> [u32; 3] {
     std::array::from_fn(|i| match t.boundary_mode[i] {
         0 => {
-            if [t.repeat_s, t.repeat_t][i] != 0 {
+            if [t.repeat_s, t.repeat_t, t.repeat_r][i] != 0 {
                 1
             } else {
                 3
@@ -120,7 +120,7 @@ impl Material {
                     words: [0.; TEX_BYTES / 4],
                 };
                 let f = &mut slot.words;
-                let [u, v] = wrap(&t);
+                let [u, v, w] = wrap(&t);
                 uint(f, 4, &[u, v, t.mag_filter, t.min_filter]);
                 put(f, 8, &t.border_color);
                 let modes = string(t.multi_mode);
@@ -251,18 +251,18 @@ impl Material {
                         mat.alpha |= im.alpha || channel;
                     }
                     if volume {
-                        let [w, h, d] = im.size;
+                        let [width, height, depth] = im.size;
                         put(
                             f,
                             60,
                             &[
-                                w as _,
-                                h as _,
-                                d as _,
+                                width as _,
+                                height as _,
+                                depth as _,
                                 1.,
-                                t.repeat_s as _,
-                                t.repeat_t as _,
-                                t.repeat_r as _,
+                                u as _,
+                                v as _,
+                                w as _,
                                 matches!(t.mag_filter, 3 | 4) as u8 as f32,
                             ],
                         );

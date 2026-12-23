@@ -332,8 +332,8 @@ TEST_CASE("texture extract: authored texture transforms") {
     for (int i = 0; i < 4; ++i) matrix.matrix[i][i] = 1.0f;
     matrix.matrix[0][0] = 2.0f;
     matrix.matrix[1][1] = 3.0f;
-    matrix.matrix[0][3] = 0.25f;
-    matrix.matrix[1][3] = 0.5f;
+    matrix.matrix[3][0] = 0.25f; // the fourth row holds the translation
+    matrix.matrix[3][1] = 0.5f;
     auto tm = createX3DNode("TextureTransformMatrix3D");
     setF(tm, "matrix", std::any(matrix));
     const auto app = appearanceWith(tm);
@@ -726,6 +726,39 @@ TEST_CASE("texture extract: sampleVolume trilinear, nearest, repeat and clamp") 
   CHECK(feq(sampleVolume(Volume3D{}, 0, 0, 0, true, true, true)[3], 1.0f));
 }
 
+TEST_CASE("texture extract: volumeLookup applies the boundary modes") {
+  Volume3D v;
+  v.width = 4;
+  v.height = 1;
+  v.depth = 2;
+  ExtendedSamplerParams sampler;
+  const auto along = [&](BoundaryMode mode, float s, bool linear) {
+    sampler.boundaryModeS = mode;
+    return volumeLookup(v, {s, 0.5f, 0.5f}, sampler, linear);
+  };
+  const auto same = [](float a, float b) { return std::fabs(a - b) < 1e-5f; };
+  for (const bool linear : {false, true}) {
+    CHECK(along(BoundaryMode::Repeat, 1.25f, linear).repeat[0]);
+    const auto odd = along(BoundaryMode::MirroredRepeat, 1.25f, linear);
+    CHECK(same(odd.coordinate[0], 0.75f));
+    CHECK_FALSE(odd.repeat[0]);
+    CHECK(same(along(BoundaryMode::MirroredRepeat, 2.25f, linear).coordinate[0], 0.25f));
+    CHECK(same(along(BoundaryMode::MirroredRepeat, -0.25f, linear).coordinate[0], 0.25f));
+    CHECK(along(BoundaryMode::ClampToEdge, 7.0f, linear).border == 0.0f);
+    CHECK(along(BoundaryMode::ClampToBoundary, 0.5f, linear).border == 0.0f);
+    CHECK(along(BoundaryMode::ClampToBoundary, 7.0f, linear).border == 1.0f);
+    CHECK(along(BoundaryMode::ClampToBoundary, -7.0f, linear).border == 1.0f);
+  }
+  // Averaging at the image's edge gives the border half the weight.
+  CHECK(same(along(BoundaryMode::Clamp, 1.0f, true).border, 0.5f));
+  CHECK(same(along(BoundaryMode::Clamp, -3.0f, true).border, 0.5f));
+  CHECK(same(along(BoundaryMode::ClampToBoundary, 1.0f, true).border, 0.5f));
+  CHECK(along(BoundaryMode::Clamp, 3.0f, false).border == 0.0f);
+  // Two axes past their edges leave a quarter inside.
+  sampler.boundaryModeS = sampler.boundaryModeR = BoundaryMode::Clamp;
+  CHECK(same(volumeLookup(v, {0, 0.5f, 1}, sampler, true).border, 0.75f));
+}
+
 TEST_CASE("texture extract: 3D texture coordinates, authored and default") {
   auto coord = createX3DNode("Coordinate");
   setF(coord, "point", std::any(std::vector<SFVec3f>{{0, 0, 0}, {2, 0, 0}, {2, 1, 0}, {0, 1, -4}}));
@@ -822,10 +855,14 @@ TEST_CASE("texture extract: TextureTransform3D and TextureTransformMatrix3D") {
   }
   {
     auto tm = createX3DNode("TextureTransformMatrix3D");
-    SFMatrix4f m{{{1, 0, 0, 0.25f}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 2}}};
+    SFMatrix4f m{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0.25f, 0, 0, 2}}};
     setF(tm, "matrix", std::any(m));
     const SFVec3f out = apply(texture3DMatrixOf(*tm), {1, 1, 1});
     CHECK((feq(out.x, 0.625f) && feq(out.y, 0.5f) && feq(out.z, 0.5f))); // w = 2 divides
+    // The first row is where the S axis goes (§5.3.11).
+    m = {{{0, 1, 0, 0}, {0, 0, 1, 0}, {1, 0, 0, 0}, {0, 0, 0, 1}}};
+    setF(tm, "matrix", std::any(m));
+    CHECK(apply(texture3DMatrixOf(*tm), {1, 0, 0}) == SFVec3f{0, 1, 0});
   }
   {
     // enrichTextureRefs puts the appearance's 3D transform on the Tex3D ref,

@@ -17,13 +17,17 @@ from tests._spec_test_detail import (
 )
 from tests.spec_models import lighting, texturing
 from tests.spec_models.lighting import Frame
+from tests.spec_models.multitexture import MultiTextureBlending
+from tests.spec_models.projected_light import ProjectedLight
 from tests.spec_models.texture_descriptors import (
     CubeMapOrientation,
     GeneratedTextureCoordinates,
     MultiTextureStages,
     ProjectedTexture,
 )
+from tests.spec_models.texture_mapping import CoordinateSet, MaterialTextureMapping, NamedTransform
 from tests.spec_models.texture_formats import PngTextureFormats, Source
+from tests.spec_models.texturing3d import VolumeTexture
 from tests.spec_models.texturing import (
     CoordinateTransform,
     Properties,
@@ -284,3 +288,101 @@ def test_cube_dominant_signed_direction_selects_face() -> None:
     assert model.colour(32, 32) == (1, 1, 1)  # front in the panorama reading
     model.coordinate = (-0.125, 0.75, -0.25)
     assert model.colour(32, 32) == (0, 0, 1)  # top in both readings
+
+
+def blending(modes, images, **changes) -> MultiTextureBlending:
+    """Stages over a grey diffuse colour of 0.5 and alpha 0.75, drawn opaque."""
+    model = MultiTextureBlending(random.Random(0))
+    model.diffuse, model.specular, model.transparency = (0.5,) * 3, (0.25, 0.5, 1.0), 0.25
+    model.factor, model.alpha, model.blend = (0.2, 0.4, 0.6), 0.25, False
+    model.modes, model.images, model.sources, model.functions = modes, images, [], []
+    for name, value in changes.items():
+        setattr(model, name, value)
+    return model
+
+
+def test_multitexture_modes_worked_out_by_hand_18_4_3() -> None:
+    image = (51, 102, 153, 51)          # 0.2, 0.4, 0.6, alpha 0.2
+    for mode, expected in {
+        "MODULATE": (0.1, 0.2, 0.3), "MODULATE4X": (0.4, 0.8, 1.0), "ADD": (0.7, 0.9, 1.0),
+        "ADDSIGNED": (0.2, 0.4, 0.6), "SUBTRACT": (0.0, 0.0, 0.1), "ADDSMOOTH": (0.6, 0.7, 0.8),
+        "BLENDDIFFUSEALPHA": (0.275, 0.425, 0.575), "BLENDTEXTUREALPHA": (0.44, 0.48, 0.52),
+        "BLENDFACTORALPHA": (0.425, 0.475, 0.525), "MODULATEALPHA_ADDCOLOR": (0.3, 0.5, 0.7),
+        "MODULATEINVALPHA_ADDCOLOR": (0.6, 0.8, 1.0),
+        "MODULATEINVCOLOR_ADDALPHA": (0.6, 0.5, 0.4), "SELECTARG2": (0.5,) * 3,
+    }.items():
+        assert blending([mode], [image]).colour(32, 32) == approx(expected), mode
+
+
+def test_multitexture_source_leaves_the_current_colour_alone_18_4_3() -> None:
+    image = (255, 0, 0, 51)
+    # The previous stage's alpha is the material's 0.75, not the factor's 0.25.
+    model = blending(["BLENDCURRENTALPHA"], [image], sources=["FACTOR"])
+    assert model.colour(32, 32) == approx((0.8, 0.1, 0.15))
+    model = blending(["OFF"], [image], sources=["FACTOR"])
+    assert model.colour(32, 32) == approx((0.5,) * 3)
+    # ALPHAREPLICATE copies what the alpha mode gave: 0.2 selected, not 0.2 x 0.75.
+    model = blending(["MODULATE,SELECTARG1"], [image], functions=["ALPHAREPLICATE"])
+    assert model.colour(32, 32) == approx((0.2,) * 3)
+
+
+def test_a_mapping_name_picks_coordinates_and_transform_12_2_4() -> None:
+    model = MaterialTextureMapping(random.Random(0))
+    model.material, model.main, model.appearance = "UnlitMaterial", (1.0,) * 3, None
+    colours = (RED, GREEN, BLUE, GREY)
+    sets = [CoordinateSet(random.Random(0)) for _ in range(2)]
+    for item, name, offset in zip(sets, "ab", ((0.25, 0.25), (0.75, 0.25))):
+        item.name, item.generated, item.turn, item.density, item.offset = name, False, 0, 0.0, offset
+    move = NamedTransform(random.Random(0))
+    move.name, move.move = "b", (0.0, 0.5)
+    model.sets, model.transforms, model.images = sets, [], {"emissive": colours}
+    for mapping, texel in (("", RED), ("a", RED), ("b", GREEN), ("missing", RED)):
+        model.mappings = {"emissive": mapping}
+        assert model.colour(32, 32) == approx([c / 255 for c in texel]), mapping
+    model.transforms = [move]           # one transform serves every mapping
+    assert model.colour(32, 32) == approx([c / 255 for c in BLUE])
+
+
+def volume(**changes) -> VolumeTexture:
+    """A row of two texels in depth, red then green, read at one coordinate."""
+    model = VolumeTexture(random.Random(0))
+    model.node, model.nearest, model.half_height = "PixelTexture3D", True, 2.0
+    model.double, model.logical, model.size, model.texels = 1, (1, 1, 2), (1, 1, 2), [RED, GREEN]
+    model.properties, model.border, model.repeats = None, (0.0, 0.0, 1.0), {}
+    model.coordinates, model.in_material, model.named = "3D", False, False
+    model.along_x = model.along_y = (0.0,) * 3
+    model.start, model.transform = (0.5, 0.5, 0.25), None
+    for name, value in changes.items():
+        setattr(model, name, value)
+    return model
+
+
+def test_volume_transform_and_boundary_worked_out_by_hand_33_4() -> None:
+    red, green = ([c / 255 for c in t] for t in (RED, GREEN))
+    assert volume().colour(32, 32) == approx(red)
+    # The fourth row of the matrix moves r by half: 0.25 becomes 0.75.
+    rows = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.5))
+    moved = volume(transform="TextureTransformMatrix3D", matrix=rows)
+    assert moved.colour(32, 32) == approx(green)
+    # The first row says what s adds to each coordinate: r = 0.25 + 0.5 x 1.
+    rows = ((1.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+    assert volume(transform="TextureTransformMatrix3D", matrix=rows).colour(32, 32) == approx(green)
+    # r = 1.4 is the first texel repeated, the second mirrored or held.
+    for mode, colour in (("REPEAT", red), ("MIRRORED_REPEAT", green), ("CLAMP_TO_EDGE", green),
+                         ("CLAMP_TO_BOUNDARY", (0.0, 0.0, 1.0))):
+        past = volume(start=(0.5, 0.5, 1.4), properties={"boundaryModeR": mode})
+        assert past.colour(32, 32) == approx(colour), mode
+
+
+def test_projector_light_and_its_shadow_worked_out_by_hand_42_3_1() -> None:
+    model = ProjectedLight(random.Random(0))
+    model.perspective, model.location, model.half = False, (3.0, 0.0, 4.0), 1.5
+    model.width = model.height = 1
+    model.pixels_ = [(255, 51, 0)]
+    model.color, model.intensity, model.ambient = (0.5, 1.0, 1.0), 0.5, 0.25
+    model.diffuse, model.emissive, model.material_ambient = (1.0,) * 3, (0.0, 0.0, 0.125), 0.4
+    model.blocker, model.shadows, model.strength = False, True, 0.75
+    # Ambient 0.25 x 0.4 and diffuse 0.5 x 4/5, through a texel of (1, 0.2, 0).
+    assert model.colour(31, 31) == approx((0.25, 0.1, 0.125))
+    model.blocker = True
+    assert model.colour(31, 31) == approx((0.0625, 0.025, 0.125))
