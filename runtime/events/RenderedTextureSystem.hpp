@@ -7,9 +7,10 @@
 //   * singleFrame TRUE: one draw, then the last image is kept. Writing any field
 //     of the node (other than isActive) draws once more and starts a new series.
 //   * singleFrame FALSE: a draw every updateInterval seconds (0: every tick).
-//   * update (§18.4.7 draft signature): ALWAYS draws every tick and
-//     NEXT_FRAME_ONLY draws once and then sets update back to NONE; NONE
-//     leaves the schedule to singleFrame and updateInterval.
+//   * update (§18.4.7 draft): ALWAYS draws every updateInterval seconds (0:
+//     every tick), whatever singleFrame says. NEXT_FRAME_ONLY draws once and
+//     goes back to NONE, as an event, at the start of the next tick (§34.4.2).
+//     NONE leaves the schedule to singleFrame and updateInterval.
 //   * Output: each draw may be saved while `url` is not empty and fewer than
 //     maxNumberFrames (0: unlimited) files have been saved in this series.
 //     isActive is TRUE while output is in progress: from the first saved file
@@ -28,6 +29,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <utility>
 
 namespace x3d::runtime {
 
@@ -52,10 +54,9 @@ public:
           if (a.node != texture || a.field == "isActive") return;
           auto it = nodes_.find(texture);
           if (it == nodes_.end()) return;
-          if (a.field == "update" && it->second.resettingUpdate) {
-            it->second.resettingUpdate = false; // our own NEXT_FRAME_ONLY -> NONE
-            return;
-          }
+          if (a.field == "update" && std::exchange(it->second.resettingUpdate, false))
+            return; // our own NEXT_FRAME_ONLY -> NONE
+          if (a.field == "update") it->second.resetPending = false;
           it->second.armed = true;
         }));
   }
@@ -72,6 +73,11 @@ public:
     decided_ = true;
     decidedGeneration_ = ctx.tickGeneration();
     for (auto &[texture, state] : nodes_) {
+      if (!again && std::exchange(state.resetPending, false)) {
+        state.resettingUpdate =
+            ctx.postPhysicalEvent(texture, "update", std::any(x3d::core::SFString{"NONE"})) ==
+            FieldWriteResult::Ok;
+      }
       if (again && !state.armed) continue;
       if (state.armed) {
         state.armed = false;
@@ -84,27 +90,25 @@ public:
       const bool single = texture->getSingleFrame();
       const bool hasUrl = !texture->getUrl().empty();
       const int limit = texture->getMaxNumberFrames();
-      const std::string update = texture->getUpdate();
-      if (enabled && (update == "ALWAYS" || update == "NEXT_FRAME_ONLY")) {
+      const std::string update = state.resettingUpdate ? "NONE" : texture->getUpdate();
+      if (enabled && update == "NEXT_FRAME_ONLY") {
         c.render = true;
         state.lastDraw = now;
-        state.drawn = true; // a later NONE keeps this image
-        if (update == "NEXT_FRAME_ONLY") {
-          state.resettingUpdate = true;
-          (void)ctx.writePhysicalField(texture, "update", std::any(x3d::core::SFString{"NONE"}));
-        }
+        state.drawn = true; // the NONE that follows keeps this image
+        state.resetPending = true;
         if (hasUrl && (limit <= 0 || state.saved < limit)) {
           c.write = true;
           c.frame = ++state.saved;
         }
       } else if (enabled) {
-        if (single) {
+        if (single && update != "ALWAYS") {
           c.render = !state.drawn;
           state.drawn = true;
         } else {
           const double interval = texture->getUpdateInterval();
-          c.render = !(interval > 0) || now - state.lastDraw >= interval;
+          c.render = !(interval > 0) || now - state.lastDraw >= interval - 1e-9;
           if (c.render) state.lastDraw = now;
+          state.drawn = true; // a later NONE keeps the last image
         }
         if (c.render && hasUrl && (limit <= 0 || state.saved < limit)) {
           c.write = true;
@@ -136,7 +140,8 @@ private:
     bool armed = true;   // start a new series on the next tick
     bool drawn = false;  // singleFrame: the one draw has happened
     bool active = false; // the last isActive sent (initially FALSE)
-    bool resettingUpdate = false; // NEXT_FRAME_ONLY reset write in flight
+    bool resetPending = false;    // drew NEXT_FRAME_ONLY: back to NONE next tick
+    bool resettingUpdate = false; // that event is on its way
     int saved = 0;       // files offered in this series
     double lastDraw = -std::numeric_limits<double>::infinity();
     Capture capture;

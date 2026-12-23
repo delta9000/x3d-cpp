@@ -211,6 +211,8 @@ def wrap(case: suite.Case, text: str) -> Variant:
         wrapped += 1
     if not wrapped:
         raise NotApplicable("no root node to wrap")
+    if "rootNodes" in text:
+        raise NotApplicable("a Script works on the root nodes")
     own = re.compile(rf"{kind}#\d+\.")
 
     def restore(result: dict) -> dict:

@@ -1,0 +1,35 @@
+title: RenderedTexture updated ALWAYS captures once per updateInterval
+component: Texturing
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §18.4.7 RenderedTexture"
+covers: [RenderedTexture]
+run: {fps: 4, duration: 1.5}
+expect:
+  - feed: renderedTextures.Slow.render
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval is the time between captures under ALWAYS, so with 0.5 s captures fall at 0, 0.5 and 1 s."
+  - feed: renderedTextures.Slow.render
+    at: 0.25
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval is the time between captures under ALWAYS, so with 0.5 s captures fall at 0, 0.5 and 1 s, not between them."
+  - feed: renderedTextures.Slow.render
+    at: 0.5
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval is the time between captures under ALWAYS, so with 0.5 s captures fall at 0, 0.5 and 1 s."
+  - feed: renderedTextures.Slow.render
+    at: 0.75
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval is the time between captures under ALWAYS, so with 0.5 s captures fall at 0, 0.5 and 1 s, not between them."
+  - feed: renderedTextures.Slow.render
+    at: 1
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval is the time between captures under ALWAYS, so with 0.5 s captures fall at 0, 0.5 and 1 s."
+  - feed: renderedTextures.Slow.render
+    at: 1.25
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval is the time between captures under ALWAYS, so with 0.5 s captures fall at 0, 0.5 and 1 s, not between them."
+  - feed: renderedTextures.Fast.render
+    at: 0.25
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7: updateInterval 0 captures at full frame rate."

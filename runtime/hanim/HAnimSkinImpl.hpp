@@ -9,6 +9,10 @@ namespace x3d::core {
 struct SFVec3f;
 }
 
+namespace x3d::nodes {
+class X3DNode;
+}
+
 namespace x3d::runtime {
 struct Mat4;
 }
@@ -21,6 +25,11 @@ struct SkinPose;
 namespace detail {
 
 using core::SFVec3f;
+
+/// Whether a skin geometry's normals are the humanoid's: its normal field holds
+/// the skinNormal node, or the humanoid has none. A geometry with another Normal
+/// keeps its own vectors.
+bool usesSkinNormal(const nodes::X3DNode &humanoid, const nodes::X3DNode &geometry);
 
 // Normals, when requested, start with one bind normal per source coordinate.
 void deformSources(const SkinBinding &b, const SkinPose &pose, std::vector<SFVec3f> &positions,

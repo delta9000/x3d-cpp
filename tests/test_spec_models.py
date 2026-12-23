@@ -19,6 +19,8 @@ from tests._spec_model_animation import (  # noqa: F401
     test_color_interpolates_in_hsv_19_4_1,
     test_ease_in_ease_out_19_4_4,
     test_hanim_channels_skip_ignored_and_disabled_values,
+    test_hanim_skin_normal_stays_perpendicular_under_an_uneven_scale,
+    test_hanim_skin_scale_orientation_turns_the_stretch,
     test_hanim_displacers_sum_on_the_base_coordinate,
     test_hanim_motion_wraps_and_applies_named_channels,
     test_hanim_nested_pose_applies_child_then_joint_then_humanoid,
@@ -56,16 +58,22 @@ from tests._spec_model_comparison import (  # noqa: F401
     test_values_survive_the_text_round_trip,
 )
 from tests._spec_model_events_and_networking import (  # noqa: F401
+    test_a_string_list_reads_back_from_the_runner_s_text,
     test_anchor_fragment_stays_unbound_without_activation,
     test_cascade_fan_in_processes_both_events_4_4_8_5,
     test_cascade_loop_sends_each_event_once_4_4_8_4,
     test_cascade_redundant_route_is_ignored_4_4_8_2,
+    test_dis_entities_arrive_and_leave_28_3_1,
+    test_dis_geometry_by_hand_28_3_3,
     test_dis_mode_transition_flips_only_the_old_and_new_roles,
     test_external_prototype_selects_and_initializes_its_implementation,
     test_inline_length_unit_shows_enter_and_leave,
     test_inline_routes_through_its_import_until_unloaded_9_4_2,
     test_loadsensor_reports_all_loaded_or_one_failed_9_4_3,
     test_nested_prototype_instances_take_values_and_events_4_4_4,
+    test_prototype_default_nodes_are_private_and_given_ones_shared_4_4_4_2,
+    test_rendered_texture_captures_on_schedule_18_4_7,
+    test_script_scene_requests_19777_1,
     test_script_scene_services_follow_the_edits_19777_1,
     test_script_values_colour_and_vector_results_19777_1,
 )
@@ -80,6 +88,7 @@ from tests._spec_model_geometry import (  # noqa: F401
     test_volume_placement_models_scaled_and_translated_bounds,
 )
 from tests._spec_model_navigation import (  # noqa: F401
+    test_geo_lod_shows_children_closer_than_range_25_3_4,
     test_a_hit_point_converts_back_to_its_geo_system_25_3_9,
     test_a_linear_motion_carried_on_from_half_way,
     test_a_navigation_model_installs_navigation,
@@ -191,7 +200,7 @@ def model_field(cls: type[fw.Model], node_fields, fname: str) -> tuple[str, str]
 
 
 # A model of the event model itself tests a statement, not a node.
-STATEMENTS = {"ROUTE", "ProtoDeclare", "ExternProtoDeclare"}
+STATEMENTS = {"ROUTE", "ProtoDeclare", "ProtoInstance", "ExternProtoDeclare"}
 
 
 @pytest.mark.parametrize("name", sorted(MODELS))
@@ -200,11 +209,12 @@ def test_model_names_real_fields_and_clauses(name: str, node_fields) -> None:
     for node in {cls.node, cls.root or cls.node, *cls.parts.values()} - STATEMENTS:
         assert node in node_fields, f"{name}: no node {node}"
     assert cls.root or cls.node not in STATEMENTS, f"{name}: a statement model needs a root node"
-    for fname, ftype in {**cls.outputs, **cls.stored}.items():
+    fields = {f: t for f, t in {**cls.outputs, **cls.stored}.items() if f not in cls.requests}
+    for fname, ftype in fields.items():
         found = model_field(cls, node_fields, fname)
         assert found, f"{name}: no field {fname}"
         assert found[0] == ftype, f"{name}: {fname} is {found[0]}, the model says {ftype}"
-    for fname in cls.outputs:
+    for fname in fields.keys() & cls.outputs.keys():
         assert model_field(cls, node_fields, fname)[1] in ("outputOnly", "inputOutput"), fname
     for fname in cls.covers:
         assert model_field(cls, node_fields, fname), f"{name}: covers unknown field {fname}"

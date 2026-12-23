@@ -41,11 +41,16 @@ const std::unordered_set<const X3DNode *> &X3DExecutionContext::sceneNodes() con
   return sceneNodes_;
 }
 
+bool X3DExecutionContext::mayBecomeRoot(const Scene &scene,
+                                        const std::shared_ptr<X3DNode> &node) const {
+  return !wouldCrossStaticGroup(std::any(node)) &&
+         !(scene.sourceVersion == core::X3DVersion{4, 0} &&
+           dynamic_cast<const nodes::HAnimJoint *>(node.get()));
+}
+
 bool X3DExecutionContext::addRootNode(Scene &scene, std::shared_ptr<X3DNode> node,
                                       std::size_t index) {
-  if (!node || wouldCrossStaticGroup(std::any(node))) return false;
-  if (scene.sourceVersion == core::X3DVersion{4, 0} &&
-      dynamic_cast<const nodes::HAnimJoint *>(node.get())) return false;
+  if (!node || !mayBecomeRoot(scene, node)) return false;
   for (const auto &root : scene.rootNodes)
     if (root == node) return false;
   scene.rootNodes.insert(scene.rootNodes.begin() +
@@ -63,6 +68,22 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
   scene.rootNodes.erase(it);
   rootNodesChanged(scene);
   return true;
+}
+
+void X3DExecutionContext::setRootNodes(Scene &scene,
+                                       const std::vector<std::shared_ptr<X3DNode>> &roots) {
+  const auto before = scene.rootNodes; // alive until their removal is recorded
+  const std::unordered_set<std::shared_ptr<X3DNode>> present(before.begin(), before.end());
+  std::unordered_set<std::shared_ptr<X3DNode>> taken;
+  std::vector<std::shared_ptr<X3DNode>> after;
+  for (const auto &node : roots) {
+    if (!node || taken.count(node)) continue;
+    if (!present.count(node) && !mayBecomeRoot(scene, node)) continue;
+    taken.insert(node);
+    after.push_back(node);
+  }
+  scene.rootNodes = std::move(after);
+  rootNodesChanged(scene);
 }
 
 void X3DExecutionContext::attachNewSubtree(X3DNode *root) {

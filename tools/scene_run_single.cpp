@@ -1,4 +1,5 @@
 #include "scene_run_detail.hpp"
+#include "scene_run_dis.hpp"
 
 #include "x3d/import.hpp"
 #include "x3d/session.hpp"
@@ -55,6 +56,7 @@ struct Scenario {
   bool frozen = false;
   bool navigation = false;
   bool audio = false;
+  bool dis = false;
   std::optional<std::size_t> audioVoices;
   std::vector<std::string> watch;
   std::vector<Action> actions;
@@ -93,6 +95,8 @@ Scenario readScenario(const std::string &path) {
         sc.frozen = true;
       } else if (verb == "navigation") {
         sc.navigation = true;
+      } else if (verb == "dis") {
+        sc.dis = true;
       } else if (verb == "audio") {
         sc.audio = true;
         std::string limit;
@@ -206,6 +210,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
   const Scenario sc = readScenario(scenarioPath);
 
   std::shared_ptr<NamedSoundSystem> sound;
+  std::vector<x3d::runtime::BrowserRequest> requests; // loadURL and replaceWorld calls of a tick
+  std::shared_ptr<ScenarioDis> dis;
   std::unique_ptr<sdk::RuntimeSession> session;
   std::size_t scripts = 0;
   bool scriptEngine = false, physics = false;
@@ -226,7 +232,11 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
 #endif
 #ifdef X3D_SIM_HAVE_SCRIPT
     configureScripts(options);
+    options.scripts.browserHandler = [&requests](x3d::runtime::BrowserRequest r) {
+      requests.push_back(std::move(r));
+    };
 #endif
+    if (sc.dis) options.disNetwork = dis = std::make_shared<ScenarioDis>();
     if (sc.audio) {
       sound = std::make_shared<NamedSoundSystem>(
           std::make_shared<x3d::runtime::BuiltinDspBackend>());
@@ -398,6 +408,13 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       }
       if (ctx.postEvent(node, field, std::move(value)) != sdk::FieldWriteResult::Ok)
         scenarioError(a.line, "send was refused: " + spec);
+    } else if (verb == "pdu") {
+      if (!dis) scenarioError(a.line, "pdu needs the dis directive");
+      try {
+        dis->inject({a.words.begin() + 1, a.words.end()});
+      } catch (const std::exception &e) {
+        scenarioError(a.line, e.what());
+      }
     } else if (verb == "samples") {
       if (!sound) scenarioError(a.line, "samples needs the audio directive");
     } else if (verb != "feed" && verb != "mesh") {
@@ -443,6 +460,24 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       events.clear();
       unformatted.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
+      // A Script's loadURL or replaceWorld, as an event of that Script: the url
+      // list and then its parameters, or the new world's root nodes.
+      for (const auto &r : std::exchange(requests, {})) {
+        const std::string script = tracer.nameOf(r.script);
+        if (r.kind == x3d::runtime::BrowserRequest::Kind::LoadUrl) {
+          events.emplace_back(script + ".loadURL",
+                              x3d::codec::formatValue(X3DFieldType::MFString, r.url));
+          if (!r.parameter.empty())
+            events.emplace_back(script + ".loadURL.parameter",
+                                x3d::codec::formatValue(X3DFieldType::MFString, r.parameter));
+          continue;
+        }
+        std::vector<std::string> roots;
+        for (const auto &node : r.nodes)
+          roots.push_back(node->getDEF().empty() ? node->nodeTypeName() : node->getDEF());
+        events.emplace_back(script + ".replaceWorld",
+                            x3d::codec::formatValue(X3DFieldType::MFString, roots));
+      }
       std::string audioFeed, samples;
       if (sound) {
         for (std::size_t i = 0; i < sound->destinationCount(); ++i) {
@@ -496,7 +531,9 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
              std::to_string(delta.updatedTransform.size()) + ", " +
              std::to_string(delta.updatedGeometry.size()) + ", " +
              std::to_string(delta.updatedMaterial.size()) + ", " +
-             std::to_string(delta.updatedSkinPose.size()) + "]}";
+             std::to_string(delta.updatedSkinPose.size()) + "]";
+      if (dis) out += ", \"pdus\": " + dis->takeSent();
+      out += "}";
       out += k + 1 < sc.ticks ? ",\n" : "\n";
 
       if (wantFeed || wantSamples) {

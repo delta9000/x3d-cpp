@@ -136,7 +136,7 @@ export class X3DWebGPUView {
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
     this.batchPlans.clear();
     this.staging = this.frameGroups = this.bgGroups = null;
-    for (const b of this.dashPool) b.destroy();
+    for (const b of this.dashPool) b?.destroy();
   }
 
   // ---- textures ----
@@ -418,17 +418,22 @@ export class X3DWebGPUView {
     if (full || d.removed.length || d.geometry.length || d.skin.length) this._sweepMeshes();
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
     // §35 layers: re-read each sync (cameras follow navigation); environments when they change.
-    const layers = br.layers(), envChanged = d.background || d.fog || full || layers.length !== this.layers.length;
+    // The delta flags compare the navigation layer only, so read the other layers' each time.
+    const layers = br.layers(), envChanged = d.background || d.fog || full || layers.length !== this.layers.length ||
+      layers.some((ld, i) => ld.ordinal !== this.layers[i].ordinal);
     if (envChanged) for (const L of this.layers) { L.dropped = true; this._releaseTexture(L.bgAtlas); }
     this.layers = layers.map((ld, i) => {
       const L = envChanged ? { env: br.environment(i) } : this.layers[i];
       Object.assign(L, { ordinal: ld.ordinal, active: !!ld.active, viewport: Array.from(ld.viewport), headlight: !!ld.headlight, camera: ld.camera });
-      if (envChanged) this._backgroundFaces(L);
+      const env = !envChanged && !ld.active && br.environment(i);
+      const changed = env && !sameEnvironment(env, L.env);
+      if (changed) L.env = env;
+      if (envChanged || changed) this._backgroundFaces(L);
       return L;
     });
     this._readCaptures();
     this._readEnvironmentLights();
-    if (d.lights || full || touched.size) this._readProjectors();
+    this._readProjectors();
     if (d.background || d.fog || full) {
       this.localFogs = br.b.scoped(a => {
         const n = a.out(); br._check(br.b.fn.x3d_session_local_fog_count(br.session, n));
@@ -437,6 +442,12 @@ export class X3DWebGPUView {
       });
     }
   }
+}
+
+function sameEnvironment(a, b) {
+  const text = e => JSON.stringify(e, (key, value) => key === 'rgba' ? value?.length : value);
+  return text(a) === text(b) && a.faces.every((face, i) =>
+    !face?.rgba || face.rgba.every((byte, k) => byte === b.faces[i].rgba[k]));
 }
 
 // Keep the view's methods non-enumerable, like methods declared in the class.

@@ -552,4 +552,179 @@ class ScriptSceneServices(Model):
         return p
 
 
-MODELS = [ScriptEvents, ScriptNodeElements, ScriptValues, ScriptSceneServices]
+# ---------------------------------------------------------- whole scenes
+
+SCENE_FIELDS = {"op": ("MFInt32", "inputOnly"), "seen": ("MFInt32", "outputOnly"),
+                "shelf": ("SFNode", "initializeOnly"), "first": ("SFNode", "initializeOnly"),
+                "second": ("SFNode", "initializeOnly")}
+
+
+class ScriptScenes(Model):
+    """A script makes scenes, hands them to the browser and sets the root nodes.
+
+    Every third tick holds one request. A Group, the shelf, holds two
+    Transforms the script can reach by field, by name and as children, and
+    takes the nodes of a file createX3DFromURL names.
+    """
+
+    node = "Script"
+    root = "Group"
+    solo = True
+    parts = {"S": "Script"}
+    script_fields = {"S": SCENE_FIELDS}
+    outputs = {"S.seen": "MFInt32", "S.loadURL": "MFString", "S.loadURL.parameter": "MFString",
+               "S.replaceWorld": "MFString"}
+    # Requests to the browser, which the runner reports as events of the Script.
+    requests = ("S.loadURL", "S.loadURL.parameter", "S.replaceWorld")
+    covers = ("S.url",)
+    ticks = 28
+    ROOTS, NAMES, SAME, LOAD, WORLD, BAD, FETCH, SHELF = range(8)
+    BAD_TEXTS = ("<X3D", '<X3D profile="Full" version="4.0"><Scene><Group></Scene></X3D>', "")
+    rules = {
+        "roots": Rule("29.2.10", "ISO/IEC 19777-1 7.3.3: rootNodes is writable, and the nodes assigned become the "
+                      "scene's root nodes, in their order."),
+        "made-name": Rule("29.2.10", "ISO/IEC 19777-1 7.3.4: A scene made from text answers getNamedNode with the "
+                          "node the text gives that DEF name."),
+        "made-update": Rule("29.2.10", "ISO/IEC 19777-1 7.3.4: updateNamedNode gives a name of that scene to "
+                            "another node, and removeNamedNode takes it away."),
+        "equals": Rule("29.2.10", "ISO/IEC 19777-1 4.3.3.1: equals() tells whether two references name one node, "
+                       "however the script came by them."),
+        "empty-text": Rule("29.2.6", "ISO/IEC 19775-2 6.3.16: Text with X3D statements but no node gives a scene "
+                           "with no root nodes."),
+        "bad-text": Rule("29.2.6", "ISO/IEC 19775-2 6.3.16: Text that is not valid X3D is an SAI_INVALID_X3D "
+                         "error."),
+        "load": Rule("29.2.6", "ISO/IEC 19775-2 6.3.14: loadURL asks the browser for the urls in their order."),
+        "load-parameter": Rule("29.2.6", "ISO/IEC 19775-2 6.3.14: loadURL hands on its parameter list."),
+        "world": Rule("29.2.6", "ISO/IEC 19775-2 6.3.12: replaceWorld replaces the world with the scene's root "
+                      "nodes."),
+        "no-world": Rule("29.2.6", "ISO/IEC 19775-2 6.3.12: replaceWorld with NULL leaves no content."),
+        "from-url": Rule("29.2.6", "ISO/IEC 19775-2 6.3.18: createX3DFromURL brings the root nodes of the first "
+                         "url that loads; reading: they reach the field within two ticks.",
+                         "reading"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        self.keys = [rng.randint(1, 40) for _ in range(3)]
+        for tick in range(1, self.clock.ticks - 2, 3):
+            kind = rng.randrange(self.SHELF)
+            detail = {
+                self.ROOTS: lambda: rng.sample(range(4), rng.randint(1, 4)),
+                self.NAMES: lambda: [rng.randrange(3), rng.randint(1, 40)],
+                self.SAME: lambda: [rng.randrange(6), rng.randrange(6)],
+                self.LOAD: lambda: [rng.randint(1, 3), rng.randrange(2)],
+                self.WORLD: lambda: [rng.randrange(4)],
+                self.BAD: lambda: [rng.randrange(4)],
+                self.FETCH: lambda: [rng.randrange(3)],
+            }[kind]()
+            if kind == self.ROOTS and 0 not in detail:
+                detail[rng.randrange(len(detail))] = 0      # the script's own root stays
+            self.sends.append(Send(tick, "S.op", "MFInt32", [kind, *detail]))
+            if kind == self.FETCH:
+                self.sends.append(Send(tick + 2, "S.op", "MFInt32", [self.SHELF]))
+
+    def files(self, name: str) -> dict[str, str]:
+        return {f"{name}-{i}.x3d": '<X3D profile="Full" version="4.0"><Scene>'
+                + f'<Transform translation="{key} 0 0"/>' * (i + 1) + "</Scene></X3D>\n"
+                for i, key in enumerate(self.keys)}
+
+    def xml(self, name: str) -> str:
+        fields = "".join(
+            f'<field name="{f}" type="{t}" accessType="{access}">' + {
+                "shelf": f'<Group USE="{name}_Shelf"/>', "first": f'<Transform USE="{name}_First"/>',
+                "second": f'<Transform USE="{name}_Second"/>'}.get(f, "") + "</field>"
+            for f, (t, access) in SCENE_FIELDS.items())
+        text = '<X3D profile="Full" version="4.0"><Scene>%s</Scene></X3D>'
+        bad = ", ".join(f"'{t}'" for t in (*self.BAD_TEXTS, text.replace("%s", "")))
+        return f"""<Group DEF="{name}"><Group DEF="{name}_Shelf"><Transform DEF="{name}_First"/>
+          <Transform DEF="{name}_Second"/></Group>
+          <Script DEF="{name}_S" directOutput="true" mustEvaluate="true">{fields}
+          <![CDATA[ecmascript:
+          var pool, held;
+          function make(body) {{ return Browser.createX3DFromString('{text}'.replace('%s', body)); }}
+          function initialize() {{
+            pool = [Browser.currentScene.getNamedNode('{name}')];
+            var made = make('<Transform/><Transform/><Transform/>');
+            for (var i = 0; i < 3; ++i) pool.push(made.rootNodes[i]);
+            held = [first, second];
+            for (i = 0; i < 2; ++i) held.push(shelf.children[i]);
+            held.push(Browser.currentScene.getNamedNode('{name}_First'),
+                      Browser.currentScene.getNamedNode('{name}_Second'));
+          }}
+          function key(scene, name) {{
+            try {{ return scene.getNamedNode(name).integerKey; }} catch (e) {{ return -1; }}
+          }}
+          function op(v) {{
+            var scene = Browser.currentScene, out = [v[0]], i, j;
+            if (v[0] == {self.ROOTS}) {{
+              var list = new MFNode();
+              for (i = 1; i < v.length; ++i) list[i - 1] = pool[v[i]];
+              scene.rootNodes = list;
+              var now = scene.rootNodes;
+              for (i = 0; i < now.length; ++i)
+                for (j = 0; j < 4; ++j) if (now[i].equals(pool[j])) out.push(j);
+            }}
+            if (v[0] == {self.NAMES}) {{
+              var made = make('<Group DEF="Top"><IntegerTrigger DEF="K" integerKey="' + v[2] +
+                              '"/><IntegerTrigger DEF="L" integerKey="50"/></Group>');
+              if (v[1] == 1) made.updateNamedNode('K', made.getNamedNode('L'));
+              if (v[1] == 2) made.removeNamedNode('K');
+              out.push(key(made, 'K'), key(made, 'L'), key(made, 'Nobody'));
+            }}
+            if (v[0] == {self.SAME}) out.push(held[v[1]].equals(held[v[2]]) ? 1 : 0);
+            if (v[0] == {self.LOAD}) {{
+              var urls = new MFString();
+              for (i = 0; i < v[1]; ++i) urls[i] = 'world' + i + '.x3d';
+              if (v[2]) Browser.loadURL(urls, new MFString('target=other'));
+              else Browser.loadURL(urls, new MFString());
+            }}
+            if (v[0] == {self.WORLD}) {{
+              var body = '';
+              for (i = 0; i < v[1]; ++i) body += '<Group DEF="Root' + i + '"/>';
+              Browser.replaceWorld(v[1] ? make(body) : null);
+            }}
+            if (v[0] == {self.BAD}) {{
+              try {{ out.push(Browser.createX3DFromString([{bad}][v[1]]).rootNodes.length); }}
+              catch (e) {{ out.push(e.code == X3DException.SAI_INVALID_X3D ? -1 : -2); }}
+            }}
+            if (v[0] == {self.FETCH})
+              Browser.createX3DFromURL(new MFString('{name}-none.x3d', '{name}-' + v[1] + '.x3d'),
+                                       shelf, 'set_children');
+            if (v[0] == {self.SHELF})
+              out.push(shelf.children.length, shelf.children[0].translation.x);
+            seen = out;
+          }}
+          ]]></Script></Group>"""
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        fetched = 0
+        for s in sends:
+            kind, *v = s.value
+            out, rule = [], "load"
+            if kind == self.ROOTS:
+                out, rule = v, "roots"
+            elif kind == self.NAMES:
+                out = [(v[1], 50, -1), (50, 50, -1), (-1, 50, -1)][v[0]]
+                rule = "made-update" if v[0] else "made-name"
+            elif kind == self.SAME:
+                out, rule = [int(v[0] % 2 == v[1] % 2)], "equals"
+            elif kind == self.LOAD:
+                p.emit(s.tick, "S.loadURL", exact([f"world{i}.x3d" for i in range(v[0])]), "load")
+                if v[1]:
+                    p.emit(s.tick, "S.loadURL.parameter", exact(["target=other"]), "load-parameter")
+                else:
+                    p.emit(s.tick, "S.loadURL.parameter", ANY, "load-parameter", NEVER)
+            elif kind == self.WORLD:
+                rule = "world" if v[0] else "no-world"
+                p.emit(s.tick, "S.replaceWorld", exact([f"Root{i}" for i in range(v[0])]), rule)
+            elif kind == self.BAD:
+                out, rule = ([0], "empty-text") if v[0] == 3 else ([-1], "bad-text")
+            elif kind == self.FETCH:
+                fetched, rule = v[0], "from-url"
+            else:
+                out, rule = [fetched + 1, self.keys[fetched]], "from-url"
+            p.emit(s.tick, "S.seen", exact([kind, *out]), rule)
+        return p
+
+
+MODELS = [ScriptEvents, ScriptNodeElements, ScriptValues, ScriptSceneServices, ScriptScenes]

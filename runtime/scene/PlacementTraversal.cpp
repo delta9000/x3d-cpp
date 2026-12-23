@@ -107,6 +107,13 @@ bool zeroScale(const X3DNode *n) {
 const X3DNode *displacingCoordOwner(const X3DNode *geom, const extract::PathKey &path) {
   for (auto it = path.rbegin(); it != path.rend(); ++it) {
     const std::string type = (*it)->nodeTypeName();
+    if (type == "HAnimJoint") return nullptr;
+    if (type == "HAnimHumanoid") {
+      auto coord = geombounds::getNode(**it, "skinCoord");
+      return coord && coord == geombounds::getNode(*geom, "coord") &&
+                     geombounds::getNode(**it, "skinBindingCoords")
+                 ? *it : nullptr;
+    }
     if (type != "HAnimSegment" && type != "HAnimSite") continue;
     auto coord = geombounds::getNode(**it, "coord");
     return coord && coord == geombounds::getNode(*geom, "coord") ? *it : nullptr;

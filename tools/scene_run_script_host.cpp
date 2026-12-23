@@ -36,7 +36,7 @@ void configureScripts(runtime::SessionOptions &options) {
       std::make_shared<x3d::runtime::QuickJsBackend>());
   options.scripts.browserName = "x3d-scene-run";
   options.scripts.browserVersion = "4.0";
-  options.scripts.resolver = x3d::runtime::io::file::makeFileResolver();
+  options.scripts.resolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
   options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
 }
 

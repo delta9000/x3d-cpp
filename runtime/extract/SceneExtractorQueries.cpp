@@ -190,7 +190,9 @@ SceneExtractor::SkinNormals SceneExtractor::skinNormalsOf(const RenderItem &rec)
   const auto &binding = *rec.skin->binding;
   SkinNormals result;
   result.authored = !binding.bindNormals.empty() &&
-                    mesh.sourceNormalIndex.size() == mesh.positions.size();
+                    mesh.sourceNormalIndex.size() == mesh.positions.size() &&
+                    binding.humanoid && rec.geometry.node &&
+                    hanim::detail::usesSkinNormal(*binding.humanoid, *rec.geometry.node);
   result.skin = mesh.normals.size() == mesh.positions.size() &&
                 mesh.sourceCoordIndex.size() == mesh.positions.size() &&
                 (result.authored || mesh.hasNormals);
@@ -358,7 +360,9 @@ std::vector<LightDesc> SceneExtractor::Impl::lights(const X3DNode *renderedTextu
   return out;
 }
 
+// A host reads both lists after every delta, so a scene without such nodes is not walked.
 std::vector<ProjectorDesc> SceneExtractor::Impl::projectors() {
+  if (censusCurrent() && !census_.projectors) return {};
   LightSystem ls = lightSystem();
   WalkBudget budget(meshOptions_.maxWalkVisits);
   std::vector<ProjectorDesc> out = ls.collectProjectors(
@@ -381,6 +385,7 @@ std::vector<ProjectorDesc> SceneExtractor::Impl::projectors() {
 }
 
 std::vector<EnvironmentLightDesc> SceneExtractor::Impl::environmentLights() {
+  if (censusCurrent() && !census_.environmentLights) return {};
   LightSystem ls = lightSystem();
   WalkBudget budget(meshOptions_.maxWalkVisits);
   std::vector<EnvironmentLightDesc> out = ls.collectEnvironmentLights(

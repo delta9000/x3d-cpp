@@ -17,6 +17,7 @@ import json
 import math
 import os
 import random
+import re
 import selectors
 import subprocess
 import tempfile
@@ -68,6 +69,9 @@ def decode(ftype: str, text: str):
     """Read the runner's text for a field back into a value."""
     if ftype == "SFString":
         return text                     # the runner writes a string as it is
+    if ftype == "MFString":
+        return [re.sub(r"\\(.)", r"\1", quoted)
+                for quoted in re.findall(r'"((?:[^"\\]|\\.)*)"', text, re.DOTALL)]
     sf = sf_of(ftype)
     tokens = text.replace(",", " ").split()
     if sf == "SFNode":
@@ -334,6 +338,7 @@ class Model:
     parts: dict[str, str] = {}      # Sub -> node type, for "Sub.field" names
     outputs: dict[str, str] = {}    # event field -> type, compared every tick
     stored: dict[str, str] = {}     # stored field -> type, compared when predicted
+    requests: tuple[str, ...] = ()  # outputs that are no field: a Script's browser requests
     rules: dict[str, Rule] = {}
     covers: tuple[str, ...] = ()    # fields whose behaviour the model decides
     requires: tuple[str, ...] = ()  # runner backends the model needs: "physics", "scriptEngine"
@@ -347,6 +352,7 @@ class Model:
     # True to install the runner's SDK navigation (scenario line "navigation");
     # such a model is solo, since navigation moves the one viewer.
     navigation = False
+    dis = False    # connect the DIS nodes to a network (scenario line "dis"); such a model is solo
     audio = False  # install the offline sound backend and WAV decoder
 
     def __init__(self, rng: random.Random, clock: Clock):
@@ -514,6 +520,8 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
         lines.append("navigation")
     if any(model.audio for _, model, _ in cases):
         lines.append("audio")
+    if any(model.dis for _, model, _ in cases):
+        lines.append("dis")
     for name, model, _ in cases:
         for fname in sorted(set(model.outputs) | set(model.stored)):
             lines.append(f"watch {address(name, fname)}")
@@ -639,9 +647,14 @@ def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Obser
                 current[name][fname] = value
         for name, case in observed.items():
             case.stored[k] = current[name].copy()
-    for stream, kind in (("feed", "feeds"), ("mesh", "meshes")):
+            if "pdus" in tick:
+                case.frames["pdus", k] = {"": {"sent": tick["pdus"]}}
+    for stream, kind in (("feed", "feeds"), ("renderedTextures", "feeds"), ("mesh", "meshes")):
         for entry in result.get(kind, ()):
-            items = entry["feed"]["items"] if stream == "feed" else entry["items"]
+            if stream == "renderedTextures" and stream not in entry["feed"]:
+                continue
+            items = (entry["items"] if stream == "mesh"
+                     else entry["feed"]["items" if stream == "feed" else stream])
             frame = stream, entry["tick"]
             for case in observed.values():
                 case.frames[frame] = {}

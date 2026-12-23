@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import math
+
+import pytest
+
 from tests._spec_test_detail import CLOCK, instance
 from tests.spec_models import (
     cascade,
@@ -186,3 +190,117 @@ def test_nested_prototype_instances_take_values_and_events_4_4_4() -> None:
     assert _outs(p, 4)["EA.integerKey"] == [(fw.MUST, (0,), "changed")]
     assert _outs(p, 5)["RA.integerKey"] == [(fw.MUST, (27,), "definition")]
     assert _outs(p, 5)["RB.integerKey"] == [(fw.MUST, (23,), "definition")]
+
+
+def test_prototype_default_nodes_are_private_and_given_ones_shared_4_4_4_2() -> None:
+    m = instance(prototypes.PrototypeNodes)
+    m.outer, m.place = False, "scene"
+    m.mats, m.default_mat = [0.25, 0.5], {"inner": 0.125, "outer": 0.0}
+    m.xs = [2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    m.given = {"A": ("default", "default"), "B": ("shared", "empty")}
+    p = m.predict([fw.Send(1, "S.pokeA", "SFFloat", 0.75), fw.Send(2, "S.pokeB", "SFFloat", 1.0),
+                   fw.Send(5, "S.op", "MFInt32", [0, 1, 3]),
+                   fw.Send(6, "S.op", "MFInt32", [0, 0, 1])])
+
+    def drawn(tick):
+        return [(c.item, c.expected) for c in p.frames[tick]]
+
+    first = drawn(0)
+    assert ("IA", "at 100 0, transparency 0.125") in first
+    assert ("IA@3", "at 104 0, transparency 0") in first
+    assert ("IB", "at 200 0, transparency 0.25") in first
+    assert ("IB@3", "nothing more drawn") in first
+    # A's own default took 0.75; B's was the scene's M1, whose own box follows.
+    later = drawn(4)
+    assert ("IA@2", "at 100 4, transparency 0.75") in later
+    assert ("IB@2", "at 200 4, transparency 1") in later
+    assert ("R1", "at 0 0, transparency 1") in later
+    # A then holds T2 and T1, and the scene's M1.
+    last = drawn(7)
+    assert ("T2@2", "at 103 0, transparency 0") in last
+    assert ("T1@2", "at 102 0, transparency 0") in last
+    assert ("IA", "at 100 0, transparency 1") in last
+    assert p.events[5][0].want.values == ([0, 3.0, 2.0],)
+    assert p.events[6][0].want.values == ([0, 1.0],)
+
+
+def test_script_scene_requests_19777_1() -> None:
+    m = instance(scripting.ScriptScenes)
+    m.keys = [11, 12, 13]
+    p = m.predict([fw.Send(1, "S.op", "MFInt32", [m.ROOTS, 2, 0]),
+                   fw.Send(4, "S.op", "MFInt32", [m.NAMES, 1, 7]),
+                   fw.Send(7, "S.op", "MFInt32", [m.SAME, 1, 5]),
+                   fw.Send(10, "S.op", "MFInt32", [m.WORLD, 2]),
+                   fw.Send(13, "S.op", "MFInt32", [m.FETCH, 1]),
+                   fw.Send(15, "S.op", "MFInt32", [m.SHELF])])
+    seen = {k: o.want.values[0] for k, outs in p.events.items() for o in outs
+            if o.field == "S.seen"}
+    # K renamed to L's node, key 50; first and its DEF name are one node; the
+    # second file holds two Transforms at x = 12.
+    assert seen == {1: [m.ROOTS, 2, 0], 4: [m.NAMES, 50, 50, -1], 7: [m.SAME, 1],
+                    10: [m.WORLD], 13: [m.FETCH], 15: [m.SHELF, 2, 12]}
+    assert p.events[10][0].want.values == (["Root0", "Root1"],)
+
+
+def test_rendered_texture_captures_on_schedule_18_4_7() -> None:
+    from tests.spec_models.rendered_texture import RenderedCapture
+
+    m = instance(RenderedCapture)
+
+    def captured(p):
+        return [k for k, checks in p.frames.items()
+                if any(c.expected == "captured" for c in checks)]
+
+    m.running, m.first, m.interval, m.enabled = True, "ALWAYS", 3, True
+    p = m.predict([fw.Send(7, "T.set_enabled", "SFBool", False),
+                   fw.Send(11, "T.set_enabled", "SFBool", True)])
+    assert [k for k in captured(p) if k < 16] == [0, 3, 6, 11, 14]
+    m.running, m.first = False, "NONE"
+    p = m.predict([fw.Send(5, "T.set_update", "SFString", "NEXT_FRAME_ONLY")])
+    assert captured(p) == [0, 5]
+    assert [(k, o.want.values[0]) for k, outs in p.events.items() for o in outs] == [
+        (5, "NEXT_FRAME_ONLY"), (6, "NONE")]
+
+
+def test_dis_geometry_by_hand_28_3_3() -> None:
+    from tests.spec_models import dis_network as dis
+
+    # X3D up (y) is DIS z, and X3D south (z) is DIS -y.
+    assert dis.dis_axes((1, 2, 3)) == (1, -3, 2)
+    assert dis.x3d_axes((1, -3, 2)) == (1, 2, 3)
+    # A yaw of 90 degrees in DIS turns x to y: about the up axis in X3D.
+    turned = dis.x3d_rotation(dis.euler_matrix(math.pi / 2, 0, 0))
+    assert turned == pytest.approx((0, 1, 0, math.pi / 2))
+    assert dis.x3d_rotation(dis.euler_matrix(0, 0, math.pi)) == pytest.approx((1, 0, 0, math.pi))
+
+    state = {"location": (1.0, 0.0, 0.0), "orientation": (math.pi / 2, 0.0, 0.0),
+             "linearVelocity": (2.0, 0.0, 0.0), "linearAcceleration": (0.0, 0.0, 4.0),
+             "angularVelocity": (0.0, 0.0, math.pi / 2)}
+    # After 2 s: static; world axes; and body axes, where forward is DIS y.
+    place = lambda algorithm: dis.dead_reckoned({**state, "deadReckoning": algorithm}, 2.0)[0]
+    assert place(1) == pytest.approx((1, 0, 0))
+    assert place(2) == pytest.approx((5, 0, 0))
+    assert place(5) == pytest.approx((5, 0, 8))
+    assert place(6) == pytest.approx((1, 4, 0))
+    # A half turn at speed 2 in 2 s ends at the far side of a circle of radius 4 / pi.
+    assert place(7) == pytest.approx((1 - 8 / math.pi, 0, 0), abs=1e-6)
+
+
+def test_dis_entities_arrive_and_leave_28_3_1() -> None:
+    from tests.spec_models.dis_network import EntityArrivals
+
+    m = instance(EntityArrivals)
+    m.site, m.application = 0, 0
+    m.mappings = [(1, 0, 0, 0, 0, 0, 0), (1, 2, 0, 0, 0, 0, 0)]
+    assert [m.model_of(k) for k in ([1, 2, 3, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0], [2] * 7)] == [1, 0, None]
+    state = {"entity": (1, 1, 1), "type": [1, 2, 0, 0, 0, 0, 0], "location": (0.0, 0.0, 0.0)}
+    m.pdus = [(2, "EntityState", state), (4, "RemoveEntity", {"receiving": (1, 1, 1)})]
+    p = m.predict([fw.Send(tick, "pdu", fw.ACT, "") for tick in (2, 4)])
+    sent = {k: [o.field for o in outs] for k, outs in p.events.items()}
+    assert sent == {2: ["Manager.addedEntities"], 4: ["Manager.removedEntities"]}
+    assert [len(p.stored[k]["children"][0].values[0]) for k in range(6)] == [0, 0, 1, 1, 0, 0]
+
+
+def test_a_string_list_reads_back_from_the_runner_s_text() -> None:
+    values = ["a b", 'say "x"', "back\\slash", ""]
+    assert fw.decode("MFString", fw.encode("MFString", values)) == values

@@ -88,7 +88,7 @@ steps up.
 ### Instanced drawing
 
 Opaque triangle items that share a mesh upload, a texture bind group, a
-viewport and a scissor rectangle draw with one instanced call. Items whose
+viewport, a scissor rectangle and a winding (a mirroring Transform reverses it) draw with one instanced call. Items whose
 images, sampling properties and combine modes are equal share a texture bind
 group. Material, model matrix, fog, clip planes and light list are per-item data, so they can differ
 within a call. Items are records of 512 bytes in one buffer, which

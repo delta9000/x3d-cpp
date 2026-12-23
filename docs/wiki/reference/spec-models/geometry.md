@@ -47,6 +47,10 @@ normals and UVs at whatever parameters the tessellator chose. The cases
 vary the signs of the tessellation hints and check coverage of the curve or
 surface domain.
 
+`NurbsClosedCurve` and `NurbsClosedSurface` draw rings, tubes and collars whose
+closed flags, end points, weights and knots decide whether the spline meets
+itself, and check the smoothness at the seam.
+
 `NurbsTrimmedSurface` adds a counterclockwise rectangular boundary and a
 nested clockwise hole. It checks that the emitted triangles stay within
 the outer boundary and that none cross the hole's interior. It also checks
@@ -88,6 +92,7 @@ triangles.
 | Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |
 | QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners; `set_index`; attrib and fogCoord |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
+| Closed NURBS curves and surfaces | Texture coordinates; weights of a closed surface; normals where edges touch without a smooth closing (open) |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
 
 ## Related

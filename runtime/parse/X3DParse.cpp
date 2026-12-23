@@ -950,7 +950,7 @@ runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &
   }
   if (std::none_of(doc.scene.rootNodes.begin(), doc.scene.rootNodes.end(),
                    [](const auto &node) { return bool(node); }))
-    throw std::runtime_error("createX3DFromString: the text contains no nodes");
+    throw runtime::SceneTextFactory::NoNodes("createX3DFromString: the text contains no nodes");
   return doc;
 }
 
@@ -959,13 +959,16 @@ runtime::SceneTextFactory::Simple makeStringSceneFactory() {
     ParseLimits limits;
     limits.budget = budget;
     const runtime::X3DDocument doc = parseSceneText(text, limits, containing);
-    std::vector<std::shared_ptr<x3d::nodes::X3DNode>> roots;
+    runtime::SceneTextFactory::Content content;
     for (const auto &node : doc.scene.rootNodes)
       if (node)
-        roots.push_back(node);
-    return roots;
+        content.roots.push_back(node);
+    for (const auto &[name, node] : doc.scene.defs)
+      if (node)
+        content.names.emplace(name, node);
+    return content;
   };
-  return runtime::SceneTextFactory::withContext(parse);
+  return runtime::SceneTextFactory::withNames(parse);
 }
 
 runtime::X3DDocument documentFromNodes(
