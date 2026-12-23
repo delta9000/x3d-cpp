@@ -67,6 +67,10 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
 
 void X3DExecutionContext::attachNewSubtree(X3DNode *root) {
   std::unordered_set<const X3DNode *> seen;
+  attachNewSubtree(root, seen);
+}
+
+void X3DExecutionContext::attachNewSubtree(X3DNode *root, std::unordered_set<const X3DNode *> &seen) {
   std::vector<const X3DNode *> order;
   collectSubtreeNodes(root, seen, 0, &order);
   for (const auto *n : order)
@@ -126,6 +130,30 @@ void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &roo
   forEachReferencedNode(*root, [&](const std::shared_ptr<X3DNode> &child) {
     collectSubtreeRefs(child, nodes, refs, order, depth + 1);
   });
+}
+
+// While one lives, an edit of the scene is queued on `draining_`, or sets
+// resyncScene_ when there is none.
+struct X3DExecutionContext::Deferring {
+  State &state;
+  ChildEdit *&draining;
+  const bool wasSynchronizing = std::exchange(state.synchronizingScene_, true);
+  ChildEdit *const outer = std::exchange(draining, nullptr);
+  ~Deferring() {
+    state.synchronizingScene_ = wasSynchronizing;
+    draining = outer;
+  }
+};
+
+bool X3DExecutionContext::deferEdits(const std::function<void()> &change) {
+  const bool earlier = std::exchange(state_->resyncScene_, false);
+  {
+    const Deferring deferring{*state_, draining_};
+    change();
+  }
+  const bool edited = std::exchange(state_->resyncScene_, earlier);
+  if (edited) state_->layersValid_ = false;
+  return edited;
 }
 
 void X3DExecutionContext::attachNode(X3DNode *node) {
@@ -500,8 +528,13 @@ void X3DExecutionContext::flushDetachedNodes() {
     auto departing = std::exchange(retiringBindingSources_, {});
     std::unordered_set<const X3DNode *> resourceNodes;
     for (const auto &[node, _] : departing) resourceNodes.insert(node);
-    if (!resourceNodes.empty()) detachNodes(resourceNodes);
-    if (!nodes.empty()) detachNodes(nodes, false);
+    // An edit from a detach() can bring back a node of this batch. Apply such
+    // edits once the whole batch is out.
+    if (deferEdits([&] {
+          if (!resourceNodes.empty()) detachNodes(resourceNodes);
+          if (!nodes.empty()) detachNodes(nodes, false);
+        }))
+      synchronizeSceneNodes();
   }
   retainedNodeValues_.clear();
 }
@@ -594,41 +627,40 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
   for (const auto &child : children) walk(child, 1);
 
   const auto removed = dropped.empty() ? std::unordered_set<const X3DNode *>{} : unreachableBelow(edit);
-  if (!removed.empty()) {
-    // Edits made while its events drain are applied afterwards.
-    state_->resyncScene_ = false;
-    state_->synchronizingScene_ = true;
-    struct Reset {
-      bool &flag;
-      ChildEdit *&draining;
-      ~Reset() { flag = false; draining = nullptr; }
-    } reset{state_->synchronizingScene_, draining_};
-    NodeRefs refs;
-    for (const auto *n : removed)
-      if (auto known = state_->nodeRefs_.extract(n)) refs.insert(std::move(known));
+  state_->resyncScene_ = false;
+  {
+    // Edits made while the removal's events drain, or by a system that a node
+    // leaves or joins, are applied afterwards.
+    const Deferring deferring{*state_, draining_};
     draining_ = &edit;
-    endSceneNodes(removed, refs);
-    draining_ = nullptr;
-    if (state_->parents_.valid())
-      state_->parents_.forget(removed, [this](const X3DNode &n, auto &&visit) { forEachReferencedNode(n, visit); });
-    for (const auto *n : removed) sceneNodes_.erase(n);
-    releaseSceneNodes(removed, refs);
+    edit.arriving = &seen;
+    if (!removed.empty()) {
+      NodeRefs refs;
+      for (const auto *n : removed)
+        if (auto known = state_->nodeRefs_.extract(n)) refs.insert(std::move(known));
+      endSceneNodes(removed, refs);
+      if (state_->parents_.valid())
+        state_->parents_.forget(removed, [this](const X3DNode &n, auto &&visit) { forEachReferencedNode(n, visit); });
+      for (const auto *n : removed) sceneNodes_.erase(n);
+      releaseSceneNodes(removed, refs);
+    }
+    // Without a LayerSet every node is on layer zero.
+    // The writes have already advanced the topology.
+    if (state_->layersValid_ && layersTopology_ + !edit.joined + edit.steps == sceneTopologyRevision_ && !state_->layers_.layerSet() &&
+        orderedProtoPeers().empty() && authorFields_->entryCount() == 0) {
+      for (const auto *n : removed) state_->layers_.removeLayerZero(n);
+      for (const auto &n : added) state_->layers_.addLayerZero(n.get());
+      layersTopology_ = sceneTopologyRevision_;
+    }
+    for (const auto &n : added) {
+      sceneNodes_.insert(n.get());
+      state_->nodeRefs_[n.get()] = n;
+    }
+    edit.arriving = nullptr;
+    for (const auto &n : added) freezeStaticChildren(n.get(), cascade_.frozen_);
+    for (const auto &n : added) attachNode(n.get());
   }
-  // Without a LayerSet every node is on layer zero.
-  // The writes have already advanced the topology.
-  if (state_->layersValid_ && layersTopology_ + !edit.joined + edit.steps == sceneTopologyRevision_ && !state_->layers_.layerSet() &&
-      orderedProtoPeers().empty() && authorFields_->entryCount() == 0) {
-    for (const auto *n : removed) state_->layers_.removeLayerZero(n);
-    for (const auto &n : added) state_->layers_.addLayerZero(n.get());
-    layersTopology_ = sceneTopologyRevision_;
-  }
-  for (const auto &n : added) {
-    sceneNodes_.insert(n.get());
-    state_->nodeRefs_[n.get()] = n;
-  }
-  for (const auto &n : added) freezeStaticChildren(n.get(), cascade_.frozen_);
-  for (const auto &n : added) attachNode(n.get());
-  return removed.empty() || !std::exchange(state_->resyncScene_, false);
+  return !std::exchange(state_->resyncScene_, false);
 }
 
 bool X3DExecutionContext::applyDeferredEdits(ChildEdit &edit) {
@@ -642,6 +674,9 @@ bool X3DExecutionContext::applyDeferredEdits(ChildEdit &edit) {
     if (i == kMaxDeferredEdits) return false;
     ChildEdit next = std::move(edit.deferred[i]);
     if (!sceneNodes_.contains(next.parent)) {
+      // The parent left without what this write took from it.
+      for (const auto *old : next.replaced)
+        if (sceneNodes_.contains(old)) return false;
       state_->parents_.discard(); // the edges below it changed unseen
       continue;
     }

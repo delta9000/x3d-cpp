@@ -778,7 +778,8 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
   if (!a.node) return;
   // An unattached node can be edited immediately without its lifetime
   // extending to the next scene tick.
-  const bool track = ticking_ || !sceneGraphBuilt_ || sceneNodes_.contains(a.node);
+  const bool track = ticking_ || !sceneGraphBuilt_ || sceneNodes_.contains(a.node) ||
+                     (draining_ && draining_->arriving && draining_->arriving->contains(a.node));
   FieldWriteEffects effect;
   if (prepared) {
     effect = *prepared;

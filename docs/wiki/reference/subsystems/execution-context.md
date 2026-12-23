@@ -120,6 +120,10 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
   A node-field write made while those removal events drain (a `beforeDetach`
   handler, or a ROUTE it fires) does not re-enter the walk: it triggers another
   pass after the current one, which reports only the nodes that newly left.
+  A graph edit made in a system's `attach` or `detach` waits too, until every
+  node of the running edit, or of the Inline that loads or unloads, has joined
+  or left. A system so sees one `attach` and one `detach` for each stay of a
+  node in the scene.
 - A node-field write recomputes reachability only when it can change it: a
   write to a node outside the scene changes nothing, and a write that keeps
   every node it replaced among the node's children attaches just the new

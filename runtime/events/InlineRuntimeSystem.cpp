@@ -214,46 +214,51 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       for (const auto &mount : expansions) edit.parents.push_back(mount.node.get());
     }
   }
-  X3DExecutionContext::AttachmentLists lists;
-  std::size_t next = 0;
-  for (const auto &[geometryParent, mounted, end] : expansions) {
-    if (!geometryParent) {
-      auto *node = mounted.get();
-      loaded_[node] = {mounted, {}, {}, inline_detail::readUrl(*node), generation(node),
-                       true, urlWrites(node)};
-      if (!order.empty()) {
-        while (next < end) ctx.attachOwnedNode(order[next++], &lists);
-      } else {
-        for (const auto &root : scene_.expandedInlineScenes.at(mounted)->rootNodes)
-          ctx.attachNewSubtree(root.get());
+  // An edit from an attach() waits until the whole mount is attached.
+  const bool edited = ctx.deferEdits([&] {
+    X3DExecutionContext::AttachmentLists lists;
+    std::unordered_set<const X3DNode *> joined; // two roots can share nodes
+    std::size_t next = 0;
+    for (const auto &[geometryParent, mounted, end] : expansions) {
+      if (!geometryParent) {
+        auto *node = mounted.get();
+        loaded_[node] = {mounted, {}, {}, inline_detail::readUrl(*node), generation(node),
+                         true, urlWrites(node)};
+        if (!order.empty()) {
+          while (next < end) ctx.attachOwnedNode(order[next++], &lists);
+        } else {
+          for (const auto &root : scene_.expandedInlineScenes.at(mounted)->rootNodes)
+            ctx.attachNewSubtree(root.get(), joined);
+        }
+        continue;
       }
-      continue;
+      auto original = scene_.expandedInlines.at(mounted.get());
+      Loaded &entry = loaded_[original.get()];
+      if (entry.geometry != mounted) {
+        entry = {original, mounted, {}, inline_detail::readUrl(*original),
+                 generation(original.get()), smoothOf(*original), urlWrites(original.get())};
+        ctx.attachNewSubtree(mounted.get(), joined);
+      }
+      entry.parents.push_back(geometryParent);
     }
-    auto original = scene_.expandedInlines.at(mounted.get());
-    Loaded &entry = loaded_[original.get()];
-    if (entry.geometry != mounted) {
-      entry = {original, mounted, {}, inline_detail::readUrl(*original),
-               generation(original.get()), smoothOf(*original), urlWrites(original.get())};
-      ctx.attachNewSubtree(mounted.get());
-    }
-    entry.parents.push_back(geometryParent);
-  }
-  detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
-    if (!original || seen_.count(original.get())) return;
-    auto [node, parents] = geometryPlacement(geometry);
-    if (node) {
-      loaded_[original.get()] = {original, node, std::move(parents),
-                                 inline_detail::readUrl(*original), generation(original.get()),
-                                 smoothOf(*original), urlWrites(original.get())};
-      attach(original.get(), ctx);
-    }
+    detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
+      if (!original || seen_.count(original.get())) return;
+      auto [node, parents] = geometryPlacement(geometry);
+      if (node) {
+        loaded_[original.get()] = {original, node, std::move(parents),
+                                   inline_detail::readUrl(*original), generation(original.get()),
+                                   smoothOf(*original), urlWrites(original.get())};
+        attach(original.get(), ctx);
+      }
+    });
+    for (std::size_t i = oldPeers; i < scene_.protoPeerNodes.size(); ++i)
+      ctx.attachNewSubtree(scene_.protoPeerNodes[i].get(), joined);
   });
-  for (std::size_t i = oldPeers; i < scene_.protoPeerNodes.size(); ++i)
-    ctx.attachNewSubtree(scene_.protoPeerNodes[i].get());
   for (std::size_t i = oldRoutes; i < scene_.resolvedInlineRoutes.size(); ++i) {
     const auto &r = scene_.resolvedInlineRoutes[i];
     if (r.from && r.to) ctx.addRoute({r.from.get(), r.fromField}, {r.to.get(), r.toField});
   }
+  if (edited) ctx.synchronizeSceneNodes();
   // Scene ROUTEs this load bound (IMPORTed endpoints) get buildRoutes'
   // checks and PROTO interface resolution; rejections reach lateRoutes_.
   std::vector<std::size_t> bound;
@@ -517,7 +522,7 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
   const bool singleSite = !old.geometry && nodes.size() <= kMaxGraphWalkVisits &&
       std::none_of(nodes.begin(), nodes.end(),
                    [](const auto *node) { return hasNodeKind(node, kKindInline); });
-  ctx.retireResourceNodes(nodes, inlineNode);
+  const bool edited = ctx.deferEdits([&] { ctx.retireResourceNodes(nodes, inlineNode); });
   auto touches = [&](const ResolvedProtoRoute &r) {
     return nodes.count(r.from.get()) || nodes.count(r.to.get());
   };
@@ -577,6 +582,12 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
   loaded_.erase(inlineNode);
   attempted_.erase(inlineNode);
   scene_.resolveRoutes();
+  if (edited) {
+    // The edits a detach() made can reach new nodes, but not the content that left.
+    ctx.inlineScenes_.erase(old.original);
+    if (old.geometry) ctx.sceneNodes_.insert(inlineNode); // attached all along
+    ctx.synchronizeSceneNodes();
+  }
   ctx.removeInlineTree(scene_, old.original, nodes);
   // An exported node can still be used outside this placement. Only
   // advertise a local removal if the entire child left the graph.

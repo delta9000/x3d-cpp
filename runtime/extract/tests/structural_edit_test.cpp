@@ -6,6 +6,7 @@
 #include "TransformSystem.hpp"
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
+#include "X3DSystem.hpp"
 #include "doctest/doctest.h"
 #include "x3d/nodes/Shape.hpp"
 
@@ -251,6 +252,35 @@ struct World {
   }
 };
 
+// Edits the scene from its callbacks, and counts what it is attached to.
+struct Meddler : System {
+  World *world = nullptr;
+  std::map<const X3DNode *, int> attached;
+  bool inAttach = false, inBefore = false, inDetach = false;
+  int edits = 0; // left in this step
+
+  void meddle(bool enabled) {
+    if (!enabled || edits <= 0 || world->below(4)) return;
+    --edits;
+    world->edit();
+  }
+  void attach(X3DNode *node, X3DExecutionContext &) override {
+    CHECK(++attached[node] == 1);
+    meddle(inAttach);
+  }
+  void beforeDetach(X3DNode *, X3DExecutionContext &) override { meddle(inBefore); }
+  void detach(X3DNode *node, X3DExecutionContext &) override {
+    CHECK(--attached[node] == 0);
+    meddle(inDetach);
+  }
+  std::set<const X3DNode *> nodes() const {
+    std::set<const X3DNode *> out;
+    for (const auto &[node, count] : attached)
+      if (count) out.insert(node);
+    return out;
+  }
+};
+
 } // namespace
 
 TEST_SUITE_BEGIN("structural_edit");
@@ -282,6 +312,63 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
   CHECK(scopedRemovals > 50);
   CHECK(scopedLights > 50);
   MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes");
+}
+
+TEST_CASE("random edits from the callbacks of a system keep the scene whole") {
+  const std::string inlines = "<Inline DEF='I0' url='\"plain.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
+                              "<Inline DEF='I1' url='\"shared.x3d\"' load='false'/></Transform>";
+  for (unsigned seed = 1; seed <= 60; ++seed) {
+    CAPTURE(seed);
+    World world(seed, seed % 2 ? inlines : "");
+    auto &ctx = world.session->context();
+    const auto meddler = std::make_shared<Meddler>();
+    meddler->world = &world;
+    ctx.addSystem(meddler);
+    for (const auto *node : ctx.sceneNodes()) meddler->attached[node] = 1;
+    const unsigned where = 1 + seed % 7;
+    meddler->inAttach = where & 1;
+    meddler->inBefore = where & 2;
+    meddler->inDetach = where & 4;
+    for (int step = 1; step <= 12; ++step) {
+      CAPTURE(step);
+      meddler->edits = 4;
+      for (std::size_t i = 0, n = 1 + world.below(3); i < n; ++i) world.edit();
+      world.session->tick(world.time += 1);
+      world.apply(world.session->delta());
+      world.check();
+      CHECK(meddler->nodes() == std::set<const X3DNode *>(ctx.sceneNodes().begin(), ctx.sceneNodes().end()));
+    }
+    meddler->edits = 0;
+  }
+}
+
+TEST_CASE("a loading Inline attaches a node that two of its roots share once") {
+  // With a second PROTO body node a mount indexes the whole scene again.
+  const std::string proto = "<ProtoDeclare name='P'><ProtoBody><Group/><Group/></ProtoBody></ProtoDeclare>"
+                            "<ProtoInstance name='P'/>";
+  for (const std::string &extra : {std::string{}, proto}) {
+    CAPTURE(extra);
+    World world(1, extra + "<Inline DEF='I0' url='\"twice.x3d\"' load='false'/>");
+    auto &ctx = world.session->context();
+    const auto meddler = std::make_shared<Meddler>();
+    meddler->world = &world;
+    ctx.addSystem(meddler);
+    for (const auto *node : ctx.sceneNodes()) meddler->attached[node] = 1;
+    world.send(world.sites[0], "load", true);
+    world.session->tick(world.time += 1);
+    CHECK(meddler->nodes() == std::set<const X3DNode *>(ctx.sceneNodes().begin(), ctx.sceneNodes().end()));
+  }
+}
+
+TEST_CASE("a node written in a tick can go before the delta") {
+  World world(1, "");
+  auto loose = world.session->createNodes("<Transform><Shape><Box/></Shape></Transform>")[0];
+  world.send(loose, "translation", SFVec3f{1, 0, 0});
+  world.session->tick(world.time += 1);
+  loose.reset();
+  const auto delta = world.session->delta();
+  CHECK_FALSE(delta.replacement);
+  CHECK(delta.updatedTransform.empty());
 }
 
 TEST_CASE("removing children keeps every other placement live") {

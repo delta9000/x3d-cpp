@@ -588,6 +588,8 @@ private:
                                           const X3DNode *mount = nullptr) const;
   void attachNode(X3DNode *node);
   using AttachmentLists = std::unordered_map<std::uint64_t, std::vector<System *>>;
+  /// Attach only what `seen` does not hold yet, and add it there.
+  void attachNewSubtree(X3DNode *root, std::unordered_set<const X3DNode *> &seen);
   void attachOwnedNode(X3DNode *node, AttachmentLists *lists = nullptr);
 
   struct InitialTree;
@@ -598,12 +600,14 @@ private:
     std::vector<const X3DNode *> dropped, retired, kept;
     const X3DNode *parent = nullptr;
     std::size_t steps = 0;  // further writes of this list while its removals drained
-    std::vector<ChildEdit> deferred{}; // edits made while the removals drained
+    std::vector<ChildEdit> deferred{}; // edits made while the removals drained or new nodes attached
+    const NodeSet *arriving = nullptr; // new nodes that sceneNodes_ does not hold yet
     bool joined = false;    // one of those, applied after the first
     bool scoped = false;    // the whole scene was not walked
     bool echo = false;      // this write repeats the list of the edit before it
   };
-  ChildEdit *draining_ = nullptr; // the edit whose removals are draining
+  struct Deferring;
+  ChildEdit *draining_ = nullptr; // the edit whose removals drain or whose nodes attach
   void recordChildEdit(const X3DNode *parent, const MFNode &before, std::uint64_t revision,
                        ChildEdit &&edit);
   PlacementEdit placementEdit_;
@@ -639,6 +643,9 @@ private:
   void rebuildStaticMembership(const NodeSet &nodes);
   friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
   void synchronizeSceneNodes();
+  /// Run `change` while the scene edits that callbacks make in it only wait.
+  /// True when there were any: synchronizeSceneNodes() then applies them.
+  bool deferEdits(const std::function<void()> &change);
   void synchronizeSceneNodesOnce();
   void flushDetachedNodes();
 
