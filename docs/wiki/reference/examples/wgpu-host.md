@@ -385,7 +385,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs thirteen CAVE tests, including `draw_into_host_targets`
+The task also runs fifteen CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,
@@ -405,6 +405,7 @@ change the picture.
 `unflagged_edits` edits a projector, an EnvironmentLight and an inactive layer's
 Background and Fog in `tests/unflagged.x3d`, and compares each frame with an
 independent snapshot.
+`undrawn_frames` applies 40 deltas between two draws.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
 `retained_cave_views` requires exact
