@@ -299,6 +299,15 @@ private:
 // capped at its logBytes), the value stack is restored to its entry
 // height, and false is returned.
 
+// The error on the stack top as text. Past the deadline every call into Duktape
+// throws, Error.prototype.toString included, so the timeout is named here.
+std::string errorText(duk_context *ctx) {
+  duk_memory_functions memory;
+  duk_get_memory_functions(ctx, &memory);
+  if (x3d_duk_exec_timeout_check(memory.udata)) return "RangeError: execution timeout";
+  return duk_safe_to_string(ctx, -1);
+}
+
 template <typename Fn>
 bool protectedRun(duk_context *ctx, const std::string &what, Fn fn) {
   ScopedActiveSai active(stashedSai(ctx));
@@ -311,7 +320,7 @@ bool protectedRun(duk_context *ctx, const std::string &what, Fn fn) {
       &fn, 0 /*nargs*/, 1 /*nrets: undefined, or the error*/);
   if (rc != DUK_EXEC_SUCCESS)
     if (SaiContext *sai = stashedSai(ctx))
-      sai->printError(what + " error: " + duk_safe_to_string(ctx, -1) + "\n");
+      sai->printError(what + " error: " + errorText(ctx) + "\n");
   duk_pop(ctx);
   return rc == DUK_EXEC_SUCCESS;
 }
@@ -877,9 +886,14 @@ std::any ecmascript::toValue(duk_context *ctx, duk_idx_t i, X3DFieldType type) {
         return SFTime(duk_to_number(c, j));
       });
     case X3DFieldType::MFString:
-      return toMF<MFString>(ctx, i, X3DFieldType::MFString, [](duk_context *c, duk_idx_t j) {
+      return toMF<MFString>(ctx, i, X3DFieldType::MFString,
+                            [left = ScriptEngine::kMaxMFStringBytes](duk_context *c, duk_idx_t j) mutable {
         duk_size_t length = 0;
         const char *s = duk_to_lstring(c, j, &length);
+        if (length > left)
+          (void)duk_range_error(c, "MFString value has over %lu bytes of text",
+                                (unsigned long)ScriptEngine::kMaxMFStringBytes);
+        left -= length;
         return SFString(s ? s : "", length);
       });
     case X3DFieldType::MFColor:
@@ -1603,7 +1617,7 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       ScopedActiveSai active(&sai);
       // Length-delimited: a NUL inside the source must not truncate it.
       if (duk_peval_lstring(ctx, source.data(), source.size()) != 0) {
-        sai.printError(std::string("eval error: ") + duk_safe_to_string(ctx, -1) + "\n");
+        sai.printError("eval error: " + errorText(ctx) + "\n");
       } else {
         ok = true;
       }
@@ -1826,6 +1840,12 @@ void readbackAuthorGlobals(Entry &e) {
     if (!value.has_value()) continue;
     // Output-only readback is published by the cascade when it admits the
     // event. The JS global already holds the script's own assigned value.
+    try {
+      e.sai->chargeOwnField(info.x3dName, value);
+    } catch (const std::length_error &error) {
+      e.sai->printError("readback of '" + info.x3dName + "' error: " + error.what() + "\n");
+      continue;
+    }
     if (!output)
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
     e.sai->setField(e.node, info.x3dName, std::move(value));

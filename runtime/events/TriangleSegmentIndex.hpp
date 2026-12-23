@@ -27,6 +27,14 @@ public:
 
   explicit TriangleSegmentIndex(const extract::MeshData &mesh);
 
+  /** @brief Whether the box from `min` to `max` meets the box of the whole mesh. */
+  bool reaches(const SFVec3f &min, const SFVec3f &max) const {
+    if (nodes_.empty()) return false;
+    const Box &all = nodes_[0].box;
+    return min.x <= all.max.x && max.x >= all.min.x && min.y <= all.max.y && max.y >= all.min.y &&
+           min.z <= all.max.z && max.z >= all.min.z;
+  }
+
   /**
    * @brief The nearest hit past the fraction `after` of the segment; the
    *        earlier triangle wins a tie. The default ignores the surface a

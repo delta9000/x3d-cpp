@@ -1099,6 +1099,54 @@ TEST_CASE("browser services: nodes a Script adds in one callback all join the sc
   }
 }
 
+TEST_CASE("browser services: what Scripts make the host hold has one cap") {
+  // Each prepareEvents() runs one step; `catch` prints what it was refused.
+  const auto log = [](const Engine &engine, const std::string &step, std::size_t limit = std::size_t{8} << 20) {
+    auto session = start(engine,
+        "<Transform DEF='T'/><Script DEF='S' directOutput='true'>"
+        "<field name='out' type='MFFloat' accessType='outputOnly'/>"
+        "<field name='text' type='SFString' accessType='inputOutput'/><![CDATA[ecmascript:"
+        " var s = 'aaaaaaaaaa', scene = Browser.currentScene, i = 0;"
+        " for (var k = 0; k < 5; k++) s = s + s + s + s + s + s + s + s + s + s;"
+        " function prepareEvents() { try { " + step + " i++; } catch (e) { Browser.print('refused after ' + i + ';'); } }"
+        "]]></Script>");
+    session->scripts()->setNativeMemoryLimit(limit);
+    for (int tick = 0; tick < 20; ++tick) session->tick(tick * 0.1);
+    CHECK(session->scripts()->nativeMemory().used() <= limit);
+    return scriptLog(*session);
+  };
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    CHECK(log(engine, "scene.createNode('WorldInfo').title = s;").find("refused after 8;") == 0);
+    CHECK(log(engine, "scene.setMetaData('m' + i, s);").find("refused after 8;") == 0);
+    CHECK(log(engine, "scene.updateNamedNode(s + i, scene.getNamedNode('T'));").find("refused after 4;") == 0);
+    CHECK(log(engine, "Browser.createX3DFromString('<Group>' + new Array(1001).join('<Group/>') + '</Group>');")
+              .find("refused after 8;") == 0);
+    CHECK(log(engine, "var a = []; a.length = 300000; out = a;", std::size_t{1} << 20).find("bytes of field values") != std::string::npos);
+    CHECK(log(engine, "text = s + s + s + s + s + s + s + s + s + i;").find("bytes of field values") !=
+          std::string::npos);
+    // Replacing a value, an entry or a small field gives the old bytes back.
+    CHECK(log(engine, "scene.getNamedNode('T').children = [];"
+                      " if (!i) { n = scene.createNode('WorldInfo'); } n.title = s + s + i;"
+                      " scene.setMetaData('m', s + s + i); scene.setMetaData('k' + i, s);"
+                      " scene.removeMetaData('k' + i); text = i % 2 ? s : '';") == "");
+  }
+}
+
+TEST_CASE("browser services: a queued world request is bounded") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Group DEF='G'/><Script DEF='S' directOutput='true'><![CDATA[ecmascript: function initialize() {"
+        " var s = new Array(200001).join('a');"
+        " try { Browser.createX3DFromURL(new MFString(s, s, s, s, s, s),"
+        " Browser.currentScene.getNamedNode('G'), 'addChildren'); }"
+        " catch (e) { Browser.print(String(e)); } }]]></Script>");
+    INFO(scriptLog(*session));
+    CHECK(scriptLog(*session).find("over 1 MiB") != std::string::npos);
+  }
+}
+
 TEST_CASE("browser services: createX3DFromString stops at the call budget") {
   // 100,000 PROTO instances: far more parsing than a 200 ms call allows.
   for (const auto &engine : engines()) {

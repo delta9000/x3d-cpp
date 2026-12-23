@@ -252,10 +252,10 @@ class StyledVoxel(PixelModel):
             if facing > 0.02 if front else facing < -0.02:
                 return texel, facing
 
-    def volume(self, style, fields, inside=""):
+    def volume(self, style, fields, inside="", layers=1):
         return scene(
             '<VolumeData dimensions="1.5 1.5 1"><PixelTexture3D containerField="voxels" '
-            f'image="4 1 1 1 {packed(*self.voxel, 255)}"/>'
+            f'image="4 1 1 {layers}{f" {packed(*self.voxel, 255)}" * layers}"/>'
             f'<{style} containerField="renderStyle" {fields}>'
             '<PixelTexture3D containerField="surfaceNormals" '
             f'image="3 1 1 1 {packed(*self.normal)}"/>{inside}</{style}></VolumeData>'

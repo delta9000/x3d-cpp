@@ -2971,8 +2971,8 @@ typedef struct duk_hthread duk_context;
 #undef DUK_USE_EXEC_INDIRECT_BOUND_CHECK
 #undef DUK_USE_EXEC_PREFER_SIZE
 #define DUK_USE_EXEC_REGCONST_OPTIMIZE
-/* x3d-cpp local change: bound script run time. Duktape calls this every few
- * hundred thousand bytecode instructions with the heap udata (the backend's
+/* x3d-cpp local change: bound script run time. Duktape calls this every
+ * 16K bytecode instructions, or as much work in built-ins, with the heap udata (the backend's
  * per-script HeapState); a nonzero return interrupts execution with a
  * RangeError, and keeps doing so until the backend disarms the deadline, so a
  * script cannot catch its way past it. Defined in EcmaScriptBackend.cpp.

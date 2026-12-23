@@ -62,12 +62,12 @@ compression removed. The other four images are unchanged.
 
   duktape           runtime/script/vendor/duktape/         MIT
                     (see runtime/script/vendor/duktape/DUKTAPE_LICENSE.txt;
-                     opt-in, -DX3D_CPP_BUILD_DUKTAPE=ON; changed so that a
-                     property read honours a Proxy in the prototype chain,
-                     marked x3d-cpp in duktape.c)
+                     opt-in, -DX3D_CPP_BUILD_DUKTAPE=ON; local changes marked
+                     "x3d-cpp" in duktape.c and duk_config.h)
   quickjs-ng 0.15.1 runtime/script/vendor/quickjs/         MIT
                     (see runtime/script/vendor/quickjs/QUICKJS_LICENSE.txt;
-                     upstream commit fd0a021, unmodified)
+                     upstream commit fd0a021, with local changes marked
+                     "x3d-cpp" in quickjs.c and libunicode.c)
   stb_image.h       third_party/                          MIT OR Public Domain
                     (PoC renderer; also TextureResolver decode Backend A,
                      -DX3D_CPP_BUILD_STB=ON)
