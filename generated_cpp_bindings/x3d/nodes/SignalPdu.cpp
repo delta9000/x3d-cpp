@@ -1097,14 +1097,14 @@ static void cloneFields(const SignalPdu &src, SignalPdu &dst, Remap &remap) {
   dst.X3DBoundedObject::setBboxDisplay(src.X3DBoundedObject::getBboxDisplay());
   dst.X3DBoundedObject::setBboxSizeUnchecked(
       src.X3DBoundedObject::getBboxSize());
-  dst.setData(src.getData());
+  dst.shareData(src);
   dst.setDataLength(src.getDataLength());
   dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
   dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
   dst.setEncodingScheme(src.getEncodingScheme());
   dst.setEntityID(src.getEntityID());
   dst.setGeoCoords(src.getGeoCoords());
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
   dst.emitIsNetworkReader(src.getIsNetworkReader());

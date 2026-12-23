@@ -26,7 +26,7 @@ The boundary this module owns: anything that takes two or more SF*/MF* values an
 | `runtime/math/Aabb.hpp` | Axis-aligned bounding box (float). Stateful `expand(point)`, `unionWith(Aabb)`, `transformed(Mat4)` (all-8-corners method), `center()`, `size()`, and static factory `fromCenterSize`. Empty box is the union identity. |
 | `runtime/math/Vec3.hpp` | `vec3::` free functions on `SFVec3f`: `add`, `sub`, `scale`, `dot`, `cross`, `length`, `normalize` (degenerate input returned unchanged) and `normalizeOrZero` (degenerate input becomes zero; caller picks the threshold). The runtime systems use these instead of private copies. |
 | `runtime/math/Ray.hpp` | Origin + direction struct (`SFVec3f` both), plus `pointAt(t)` for evaluating a position along the ray. |
-| `runtime/math/Intersect.hpp` | Six free intersection functions returning `std::optional<float>` (entry parameter `t >= 0`): `rayAabb`, `raySphere`, `rayTriangle`, `rayTriangleBary` (with barycentric (u,v) out-params for texcoord interpolation), `rayCone` (X3D §13.3.2 geometry, `side`/`bottom` flags), `rayCylinder` (X3D §13.3.3 geometry, `side`/`top`/`bottom` flags). `rayTube` returns both crossings of an infinite cylinder. The sphere, cone and cylinder quadratics solve in `double`, so a shape much smaller than its distance keeps its radius. |
+| `runtime/math/Intersect.hpp` | Six free intersection functions returning an `std::optional` (entry parameter `t >= 0`): `rayAabb`, `raySphere`, `rayTriangle`, `rayTriangleBary` (with barycentric (u,v) out-params for texcoord interpolation), `rayCone` (X3D §13.3.2 geometry, `side`/`bottom` flags), `rayCylinder` (X3D §13.3.3 geometry, `side`/`top`/`bottom` flags). The cone and cylinder return `SolidHit`: the entry parameter and the surface hit (`Side`, `Top` or `Bottom`). `rayTube` returns both crossings of an infinite cylinder. The sphere, cone and cylinder quadratics solve in `double`, so a shape much smaller than its distance keeps its radius. |
 | `runtime/math/tests/` | Unit test executables: `mat4_test.cpp`, `mat4_inverse_test.cpp`, `aabb_test.cpp`, `intersect_test.cpp`, `vec_math_audit_test.cpp`. |
 
 `Mat4.hpp` has one intra-runtime dependency: `runtime/math/Interpolation.hpp` for the `Quat` type and `quatFromRotation`/`rotationFromQuat` helpers it uses in `Mat4::rotation` and `rotationFromMatrix`. `Vec3.hpp` depends only on `X3Dtypes.hpp`. All other math headers depend only on `Mat4.hpp` (and transitively `X3Dtypes.hpp` and `Interpolation.hpp`).
@@ -84,16 +84,16 @@ struct Ray {
   SFVec3f pointAt(float t) const;
 };
 
-// --- Intersect.hpp — all return std::optional<float> (entry t >= 0) ---
+// --- Intersect.hpp — entry t >= 0 ---
 std::optional<float> rayAabb(const Ray &, const Aabb &);
 std::optional<float> raySphere(const Ray &, float radius);
 std::optional<float> rayTriangle(const Ray &, const SFVec3f &v0, const SFVec3f &v1, const SFVec3f &v2);
 std::optional<float> rayTriangleBary(const Ray &, const SFVec3f &v0, const SFVec3f &v1,
                                      const SFVec3f &v2, float &u, float &v);
-std::optional<float> rayCone(const Ray &, float bottomRadius, float height,
-                              bool side = true, bool bottom = true);
-std::optional<float> rayCylinder(const Ray &, float radius, float height,
-                                  bool side = true, bool top = true, bool bottom = true);
+std::optional<SolidHit> rayCone(const Ray &, float bottomRadius, float height,
+                                bool side = true, bool bottom = true);
+std::optional<SolidHit> rayCylinder(const Ray &, float radius, float height,
+                                    bool side = true, bool top = true, bool bottom = true);
 ```
 
 `rayTriangle` delegates to `rayTriangleBary` and discards the barycentric

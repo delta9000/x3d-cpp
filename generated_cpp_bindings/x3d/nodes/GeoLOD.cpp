@@ -624,19 +624,19 @@ static void cloneFields(const GeoLOD &src, GeoLOD &dst, Remap &remap) {
   dst.X3DBoundedObject::setBboxSizeUnchecked(
       src.X3DBoundedObject::getBboxSize());
   dst.setCenterUnchecked(src.getCenter());
-  dst.setChild1UrlUnchecked(src.getChild1Url());
-  dst.setChild2UrlUnchecked(src.getChild2Url());
-  dst.setChild3UrlUnchecked(src.getChild3Url());
-  dst.setChild4UrlUnchecked(src.getChild4Url());
+  dst.shareChild1Url(src);
+  dst.shareChild2Url(src);
+  dst.shareChild3Url(src);
+  dst.shareChild4Url(src);
   dst.emitChildren(remap(src.getChildren()));
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.emitLevel_changed(src.getLevel_changed());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setRangeUnchecked(src.getRange());
   dst.setRootNodeUnchecked(remap(src.getRootNode()));
-  dst.setRootUrlUnchecked(src.getRootUrl());
+  dst.shareRootUrl(src);
   dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

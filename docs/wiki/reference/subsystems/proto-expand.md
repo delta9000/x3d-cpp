@@ -145,6 +145,8 @@ noopProtoResolver(const std::vector<std::string> &, const std::string &);
 exact generated type, `cloneFields` uses typed getters and the same data
 setters and output emitters as reflection. It skips input-only handlers
 and preserves omitted `HAnimMotion.endFrame` and `frameIndex` values.
+Large values are not copied: the instance and the declaration share them until
+one is written ([ADR-0132](../../explanation/decisions/0132-shared-field-storage.md)).
 All SFNode and MFNode fields, including metadata and IS nodes, use the
 instance's clone map. Expansion uses that map to locate IS targets and
 copy authored-field marks and URL provenance.

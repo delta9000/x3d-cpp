@@ -729,8 +729,7 @@ static void cloneFields(const NurbsTrimmedSurface &src,
       src.X3DNurbsSurfaceGeometryNode::getUClosed());
   dst.X3DNurbsSurfaceGeometryNode::setUDimensionUnchecked(
       src.X3DNurbsSurfaceGeometryNode::getUDimension());
-  dst.X3DNurbsSurfaceGeometryNode::setUKnotUnchecked(
-      src.X3DNurbsSurfaceGeometryNode::getUKnot());
+  dst.X3DNurbsSurfaceGeometryNode::shareUKnot(src);
   dst.X3DNurbsSurfaceGeometryNode::setUOrderUnchecked(
       src.X3DNurbsSurfaceGeometryNode::getUOrder());
   dst.X3DNurbsSurfaceGeometryNode::setUTessellation(
@@ -739,14 +738,12 @@ static void cloneFields(const NurbsTrimmedSurface &src,
       src.X3DNurbsSurfaceGeometryNode::getVClosed());
   dst.X3DNurbsSurfaceGeometryNode::setVDimensionUnchecked(
       src.X3DNurbsSurfaceGeometryNode::getVDimension());
-  dst.X3DNurbsSurfaceGeometryNode::setVKnotUnchecked(
-      src.X3DNurbsSurfaceGeometryNode::getVKnot());
+  dst.X3DNurbsSurfaceGeometryNode::shareVKnot(src);
   dst.X3DNurbsSurfaceGeometryNode::setVOrderUnchecked(
       src.X3DNurbsSurfaceGeometryNode::getVOrder());
   dst.X3DNurbsSurfaceGeometryNode::setVTessellation(
       src.X3DNurbsSurfaceGeometryNode::getVTessellation());
-  dst.X3DNurbsSurfaceGeometryNode::setWeightUnchecked(
-      src.X3DNurbsSurfaceGeometryNode::getWeight());
+  dst.X3DNurbsSurfaceGeometryNode::shareWeight(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

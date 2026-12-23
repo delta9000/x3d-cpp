@@ -175,7 +175,8 @@ PickResult X3DExecutionContext::pick(const Ray &worldRay) const {
   pickCalls_.fetch_add(1, std::memory_order_relaxed);
   const layout::FrameSource frames = frameSource();
   return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(), cameraWorldUp(),
-                           x3d::kMaxGraphWalkVisits, &transforms_, PickLayer{}, &frames);
+                           x3d::kMaxGraphWalkVisits, &transforms_, PickLayer{}, &frames,
+                           std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
 }
 
 PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer) const {
@@ -183,7 +184,8 @@ PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer) 
   const layout::FrameSource frames = frameSource();
   return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
                            cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
-                           PickLayer{true, layer}, &frames);
+                           PickLayer{true, layer}, &frames,
+                           std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
 }
 
 PickResult X3DExecutionContext::pickForView(const Ray &worldRay, std::size_t index) const {
@@ -193,7 +195,8 @@ PickResult X3DExecutionContext::pickForView(const Ray &worldRay, std::size_t ind
   const auto frames = frameSource(index);
   return pick_.pickClosest(worldRay, bounds_, eye->position, eye->up,
                            kMaxGraphWalkVisits, &transforms_,
-                           PickLayer{true, activeLayer(), &forcedLodLevels(index)}, &frames);
+                           PickLayer{true, activeLayer(), &forcedLodLevels(index)}, &frames,
+                           std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
 }
 
 bool X3DExecutionContext::visitPicks(
@@ -205,7 +208,8 @@ bool X3DExecutionContext::visitPicks(
   const auto frames = frameSource(view);
   return pick_.visitHits(worldRay, bounds_, eye ? eye->position : cameraWorldPosition(scope),
                          eye ? eye->up : cameraWorldUp(scope), kMaxGraphWalkVisits, &transforms_,
-                         layer, &frames, visit);
+                         layer, &frames, visit,
+                         std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
 }
 
 PickResult X3DExecutionContext::pickPointer() const {

@@ -1133,7 +1133,7 @@ static void cloneFields(const ReceiverPdu &src, ReceiverPdu &dst,
   dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
   dst.setEntityID(src.getEntityID());
   dst.setGeoCoords(src.getGeoCoords());
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());
   dst.emitIsNetworkReader(src.getIsNetworkReader());

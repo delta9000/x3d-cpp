@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Reader.size", "2 1 3"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

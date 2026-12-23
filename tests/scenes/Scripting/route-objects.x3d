@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A script adds a route, reads the X3DRoute that addRoute returns, and removes the route with it."/>
+  </head>
+  <Scene>
+    <Transform DEF="Source"/>
+    <Transform DEF="Target">
+      <Shape><Appearance><Material diffuseColor="0.9 0.5 0.1"/></Appearance><Box size="2 2 2"/></Shape>
+    </Transform>
+    <Script DEF="Router" directOutput="true" mustEvaluate="true">
+      <field name="add" type="SFBool" accessType="inputOnly"/>
+      <field name="remove" type="SFBool" accessType="inputOnly"/>
+      <field name="routeSource" type="SFString" accessType="outputOnly"/>
+      <field name="count" type="SFInt32" accessType="outputOnly"/>
+      <field name="source" type="SFNode" accessType="initializeOnly"><Transform USE="Source"/></field>
+      <field name="target" type="SFNode" accessType="initializeOnly"><Transform USE="Target"/></field>
+      <![CDATA[ecmascript:
+var route = null;
+function add(value) {
+  route = Browser.currentScene.addRoute(source, 'translation', target, 'translation');
+  count = Browser.currentScene.routes.length;
+  routeSource = route.sourceField;
+}
+function remove(value) {
+  Browser.currentScene.deleteRoute(route);
+  count = Browser.currentScene.routes.length;
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

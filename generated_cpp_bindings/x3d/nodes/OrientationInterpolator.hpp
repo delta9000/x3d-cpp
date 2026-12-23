@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFRotation;
 using x3d::core::NodeVisitor;
 using x3d::core::SFRotation;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -37,7 +38,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFRotation &getKeyValue() const { return _keyValue; }
+  const MFRotation &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -47,6 +48,14 @@ public:
   void setKeyValue(const MFRotation &value);
 
   void setKeyValue(MFRotation &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const OrientationInterpolator &source) {
+    _keyValue = source._keyValue;
+  }
 
   /**
    * SFRotation; access: outputOnly. Borrows the stored value.
@@ -82,7 +91,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFRotation _keyValue;
+  SharedField<MFRotation> _keyValue;
 
   SFRotation _value_changed;
 };

@@ -562,9 +562,13 @@ void Tracer::projectSample(const VolumeStyle &s, Projected &pr, const Rgba &voxe
   const float thr = s.intensityThreshold;
   const bool better = !pr.found || (isMax ? I > pr.best : I < pr.best);
   if (thr > 0) {
-    // LMIP: once past the threshold, the first local extremum.
+    // LMIP: once past the threshold, the first local extremum. A level stretch
+    // is not one yet: only a sample that turns back, by more than the rounding
+    // of interpolation, settles it.
+    constexpr float kLevel = 1e-4f;
     const bool past = isMax ? pr.best > thr : pr.best < thr;
-    if (pr.found && past && !better) {
+    const bool turned = isMax ? I < pr.best - kLevel : I > pr.best + kLevel;
+    if (pr.found && past && turned) {
       pr.settled = true;
       return;
     }

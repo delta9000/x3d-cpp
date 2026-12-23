@@ -302,7 +302,7 @@ cases each, every model below had 0 differing cases.
 | Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
-| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals |
+| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, ProjectedIntensity (CI runs it at 1 seed) |
 | Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
 
 ShaderProgramSources fails: it checks author GLSL shaders, which the CPU

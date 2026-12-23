@@ -18,6 +18,7 @@ using x3d::core::SFBool;
 using x3d::core::SFFloat;
 using x3d::core::SFInt32;
 using x3d::core::SFTime;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -67,7 +68,7 @@ public:
    * @details buffer is a memory-resident audio asset that can contain one or
    * more channels.
    */
-  const MFFloat &getBuffer() const { return _buffer; }
+  const MFFloat &getBuffer() const { return _buffer.get(); }
 
   /**
    * Access: inputOutput.
@@ -84,6 +85,14 @@ public:
    */
 
   void setBufferUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareBuffer(const BufferAudioSource &source) {
+    _buffer = source._buffer;
+  }
 
   /**
    * SFTime; access: inputOutput. Borrows the stored value.
@@ -408,7 +417,7 @@ private:
 
   static void validateSampleRate(const SFFloat &value);
 
-  MFFloat _buffer;
+  SharedField<MFFloat> _buffer;
 
   SFTime _bufferDuration;
 

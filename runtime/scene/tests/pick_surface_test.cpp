@@ -5,6 +5,7 @@
 #include "MeshBuilder.hpp"
 #include "PickMesh.hpp"
 #include "RuntimeSession.hpp"
+#include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/sdk.hpp"
 
@@ -153,6 +154,52 @@ TEST_CASE("a pick on Text meets the glyphs the host lays out") {
   CHECK_FALSE(hits(7.5f, 0.2f));
 }
 
+// The first pick after a change scans such a face set and the next ones search
+// boxes over it. Neither tessellates, and both agree with the tessellated mesh.
+TEST_CASE("an IndexedFaceSet of triangles picks as its mesh does") {
+  std::mt19937 random(5);
+  std::uniform_real_distribution<float> unit(0, 1);
+  auto session = load("<Shape><IndexedFaceSet DEF='F' ccw='false' creaseAngle='1'><Coordinate DEF='C'/></IndexedFaceSet></Shape>");
+  auto &ctx = session->context();
+  const auto node = [&](const char *def) { return session->scene().resolve(def).get(); };
+  double now = 0;
+  int hits = 0;
+  for (const int triangles : {1, 64, 65, 700}) { // 65 have fewer corners than there are points
+    std::vector<int> corners;
+    for (int i = 0; i < triangles; ++i) {
+      for (int k = 0; k < 3; ++k) corners.push_back(static_cast<int>(random() % 300)); // some repeat a corner
+      corners.push_back(-1);
+    }
+    REQUIRE(ctx.writeField(node("F"), "coordIndex", std::any(corners)) == FieldWriteResult::Ok);
+    for (int edit = 0; edit < 4; ++edit) {
+      std::vector<SFVec3f> points;
+      for (int i = 0; i < 300; ++i) points.push_back({20 * unit(random), 10 * unit(random), 15 * unit(random)});
+      if (edit == 3) points[static_cast<std::size_t>(corners[0])].y = NAN; // left to the tessellator
+      REQUIRE(ctx.writeField(node("C"), "point", std::any(points)) == FieldWriteResult::Ok);
+      session->tick(now += 1);
+      const auto mesh = extract::buildLocalMesh(node("F"), ctx.geoProjection());
+      const auto built = extract::buildLocalMeshCallCount();
+      for (int k = 0; k < 40; ++k) {
+        CAPTURE(triangles);
+        CAPTURE(edit);
+        CAPTURE(k);
+        const Ray ray = down(20 * unit(random), 15 * unit(random));
+        const auto want = closestTriangle(mesh, ray);
+        const auto got = ctx.pick(ray);
+        REQUIRE(got.hit == want.has_value());
+        if (!want) continue;
+        ++hits;
+        CHECK(got.triangleIndex == want->triangleIndex);
+        CHECK(got.barycentric == want->barycentric);
+        if (edit != 3) CHECK(got.texCoord == want->texCoord); // else projected over NaN
+        CHECK(vec3::dot(got.normal, want->normal) == doctest::Approx(1)); // normalized once more
+      }
+      if (edit != 3) CHECK(extract::buildLocalMeshCallCount() == built);
+    }
+  }
+  CHECK(hits > 200);
+}
+
 TEST_CASE("a write drops the pick meshes that read the node, and no other") {
   auto session = load("<Shape DEF='S'><ElevationGrid DEF='G' xDimension='2' zDimension='2' xSpacing='10' "
                       "zSpacing='10' height='0 10 0 10'/></Shape>"
@@ -221,4 +268,60 @@ TEST_CASE("boxes over a mesh's triangles change no ray's hit and no sweep's") {
       }
     }
   CHECK(found > 1000);
+}
+
+TEST_CASE("a pick between a removal and the next tick leaves the removed node out") {
+  // A Shape held by a field other than children.
+  auto session = load("<CADFace DEF='F'><Shape containerField='shape'><Box/></Shape></CADFace>");
+  auto &ctx = session->context();
+  const Ray ray{{0, 0, 5}, {0, 0, -1}};
+  REQUIRE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("F").get(), "shape", std::any(SFNode{})) == FieldWriteResult::Ok);
+  CHECK_FALSE(ctx.pick(ray).hit);
+}
+
+TEST_CASE("a pick follows a GeoLocation whose GeoOrigin moves") {
+  // 0.001 degrees along the equator, 111 m.
+  auto session = load("<Transform><GeoLocation DEF='L' geoCoords='0 0.001 0'><GeoOrigin DEF='O' containerField='geoOrigin' "
+                      "geoCoords='0 0 0'/><Shape DEF='S'><Box size='4 4 4'/></Shape></GeoLocation></Transform>");
+  auto &ctx = session->context();
+  const auto shape = session->scene().resolve("S");
+  const auto toward = [&](const SFVec3f &at) { return Ray{{at.x + 50, at.y, at.z}, {-1, 0, 0}}; };
+  const auto before = ctx.worldTransform(shape.get()).transformPoint({0, 0, 0});
+  REQUIRE(ctx.pick(toward(before)).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("O").get(), "geoCoords", std::any(SFVec3d{0, 0.002, 0})) == FieldWriteResult::Ok);
+  session->tick(1);
+  const auto now = ctx.worldOf(shape.get()).transformPoint({0, 0, 0}); // from the live fields
+  REQUIRE(std::fabs(now.y - before.y) + std::fabs(now.z - before.z) > 50);
+  CHECK(ctx.pick(toward(now)).hit);
+  CHECK_FALSE(ctx.pick(toward(before)).hit);
+  CHECK(ctx.worldTransform(shape.get()).transformPoint({0, 0, 0}) == now);
+}
+
+TEST_CASE("a pick reports no hit in a frame with a zero scale") {
+  auto session = load("<Transform translation='0.5 0 0' scale='1 1 0'><Shape><Box/></Shape></Transform>"
+                      "<Transform translation='0 0 -5'><Shape DEF='Behind'><Box/></Shape></Transform>");
+  const auto hit = session->context().pick(Ray{{0, 0, 5}, {0, 0, -1}});
+  REQUIRE(hit.hit);
+  CHECK(hit.node == session->scene().resolve("Behind").get());
+}
+
+TEST_CASE("a pick finds the nearest object along a ray of any length") {
+  auto session = load("<Transform translation='0 0 -5'><Shape><Sphere/></Shape></Transform><Shape DEF='Near'><Box/></Shape>");
+  for (const float length : {1.0f, 1e15f, 1e20f, 1e30f}) {
+    CAPTURE(length);
+    CHECK(session->context().pick(Ray{{0, 0, 10}, {0, 0, -length}}).node == session->scene().resolve("Near").get());
+  }
+}
+
+TEST_CASE("a pick follows a small geometry edit under a large scale") {
+  auto session = load("<Transform scale='1000000 1000000 1000000'><Shape>"
+                      "<Box DEF='B' size='0.000001 0.000001 0.000001'/></Shape></Transform>");
+  auto &ctx = session->context();
+  const Ray ray{{2, 0, 20}, {0, 0, -1}};
+  REQUIRE_FALSE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(session->scene().resolve("B").get(), "size", std::any(SFVec3f{8e-6f, 8e-6f, 8e-6f})) ==
+          FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(ctx.pick(ray).hit); // 8 units wide now
 }

@@ -12,6 +12,7 @@ using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -42,7 +43,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFFloat &getGroundAngle() const { return _groundAngle; }
+  const MFFloat &getGroundAngle() const { return _groundAngle.get(); }
 
   /**
    * Access: inputOutput.
@@ -60,10 +61,18 @@ public:
   void setGroundAngleUnchecked(const MFFloat &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGroundAngle(const X3DBackgroundNode &source) {
+    _groundAngle = source._groundAngle;
+  }
+
+  /**
    * MFColor; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFColor &getGroundColor() const { return _groundColor; }
+  const MFColor &getGroundColor() const { return _groundColor.get(); }
 
   /**
    * Access: inputOutput.
@@ -81,10 +90,18 @@ public:
   void setGroundColorUnchecked(const MFColor &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareGroundColor(const X3DBackgroundNode &source) {
+    _groundColor = source._groundColor;
+  }
+
+  /**
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFFloat &getSkyAngle() const { return _skyAngle; }
+  const MFFloat &getSkyAngle() const { return _skyAngle.get(); }
 
   /**
    * Access: inputOutput.
@@ -102,10 +119,18 @@ public:
   void setSkyAngleUnchecked(const MFFloat &value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSkyAngle(const X3DBackgroundNode &source) {
+    _skyAngle = source._skyAngle;
+  }
+
+  /**
    * MFColor; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFColor &getSkyColor() const { return _skyColor; }
+  const MFColor &getSkyColor() const { return _skyColor.get(); }
 
   /**
    * Access: inputOutput.
@@ -121,6 +146,14 @@ public:
    */
 
   void setSkyColorUnchecked(const MFColor &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSkyColor(const X3DBackgroundNode &source) {
+    _skyColor = source._skyColor;
+  }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -219,13 +252,13 @@ private:
 
   static void validateTransparency(const SFFloat &value);
 
-  MFFloat _groundAngle;
+  SharedField<MFFloat> _groundAngle;
 
-  MFColor _groundColor;
+  SharedField<MFColor> _groundColor;
 
-  MFFloat _skyAngle;
+  SharedField<MFFloat> _skyAngle;
 
-  MFColor _skyColor;
+  SharedField<MFColor> _skyColor;
 
   SFFloat _transparency;
 };

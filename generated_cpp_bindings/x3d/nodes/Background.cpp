@@ -568,24 +568,20 @@ std::shared_ptr<X3DNode> createBackground() {
 }
 
 static void cloneFields(const Background &src, Background &dst, Remap &remap) {
-  dst.setBackUrl(src.getBackUrl());
+  dst.shareBackUrl(src);
   dst.X3DBindableNode::emitBindTime(src.X3DBindableNode::getBindTime());
-  dst.setBottomUrl(src.getBottomUrl());
-  dst.setFrontUrl(src.getFrontUrl());
-  dst.X3DBackgroundNode::setGroundAngleUnchecked(
-      src.X3DBackgroundNode::getGroundAngle());
-  dst.X3DBackgroundNode::setGroundColorUnchecked(
-      src.X3DBackgroundNode::getGroundColor());
+  dst.shareBottomUrl(src);
+  dst.shareFrontUrl(src);
+  dst.X3DBackgroundNode::shareGroundAngle(src);
+  dst.X3DBackgroundNode::shareGroundColor(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DBindableNode::emitIsBound(src.X3DBindableNode::getIsBound());
-  dst.setLeftUrl(src.getLeftUrl());
+  dst.shareLeftUrl(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setRightUrl(src.getRightUrl());
-  dst.X3DBackgroundNode::setSkyAngleUnchecked(
-      src.X3DBackgroundNode::getSkyAngle());
-  dst.X3DBackgroundNode::setSkyColorUnchecked(
-      src.X3DBackgroundNode::getSkyColor());
-  dst.setTopUrl(src.getTopUrl());
+  dst.shareRightUrl(src);
+  dst.X3DBackgroundNode::shareSkyAngle(src);
+  dst.X3DBackgroundNode::shareSkyColor(src);
+  dst.shareTopUrl(src);
   dst.X3DBackgroundNode::setTransparencyUnchecked(
       src.X3DBackgroundNode::getTransparency());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

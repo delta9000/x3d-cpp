@@ -334,7 +334,7 @@ PickResult pick(const Ray &worldRay) const;  // index-backed (see below)
 Mat4 worldOf(const X3DNode *node) const;   // parent-group frame of a sensor node
 ```
 
-`pick()` threads the live viewer pose and the context's `TransformSystem` into an index-backed `pickClosest`: the placement index is rebuilt only when the hierarchy changes, refit when a transform or the `BoundsSystem` revision changes, so a pick costs a broad phase over geometry-bearing placements instead of a whole-graph walk. Billboard placements are re-resolved per pick (view-dependent). See [Lazy pick index](system-pointing.md#lazy-pick-index).
+`pick()` threads the live viewer pose and the context's `TransformSystem` into an index-backed `pickClosest`: the placement index is rebuilt only when the hierarchy changes, refit when a transform or the `BoundsSystem` revision changes, so a pick costs a broad phase over geometry-bearing placements instead of a whole-graph walk. A placement under a Billboard is resolved for the current viewer when the ray comes near it. See [Lazy pick index](system-pointing.md#lazy-pick-index).
 
 The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boundViewpointWorldPose()`, and so `cameraWorldPosition()`/`cameraWorldUp()`) is memoized. It is recomputed when the bound viewpoint changes, the scene topology revision moves, or a transform-bearing ancestor on its path is written.
 

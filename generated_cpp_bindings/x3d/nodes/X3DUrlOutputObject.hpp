@@ -5,6 +5,7 @@
 
 namespace x3d::nodes {
 using x3d::core::MFString;
+using x3d::core::SharedField;
 
 /**
  * @class X3DUrlOutputObject
@@ -30,7 +31,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFString &getUrl() const { return _url; }
+  const MFString &getUrl() const { return _url.get(); }
 
   /**
    * Access: inputOutput.
@@ -40,8 +41,14 @@ public:
 
   void setUrl(MFString &&value);
 
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareUrl(const X3DUrlOutputObject &source) { _url = source._url; }
+
 private:
-  MFString _url;
+  SharedField<MFString> _url;
 };
 
 } // namespace x3d::nodes

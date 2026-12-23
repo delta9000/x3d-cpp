@@ -370,7 +370,7 @@ static void cloneFields(const FontLibrary &src, FontLibrary &dst,
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DUrlObject::setLoad(src.X3DUrlObject::getLoad());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.X3DUrlObject::setUrl(src.X3DUrlObject::getUrl());
+  dst.X3DUrlObject::shareUrl(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

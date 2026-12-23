@@ -271,7 +271,7 @@ std::shared_ptr<X3DNode> createFogCoordinate() {
 
 static void cloneFields(const FogCoordinate &src, FogCoordinate &dst,
                         Remap &remap) {
-  dst.setDepthUnchecked(src.getDepth());
+  dst.shareDepth(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

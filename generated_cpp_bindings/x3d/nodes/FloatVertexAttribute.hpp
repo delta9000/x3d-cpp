@@ -11,6 +11,7 @@ using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFInt32;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -57,7 +58,7 @@ public:
    * @details value specifies an arbitrary collection of floating-point values
    * that will be passed to the shader as per-vertex information.
    */
-  const MFFloat &getValue() const { return _value; }
+  const MFFloat &getValue() const { return _value.get(); }
 
   /**
    * Access: inputOutput.
@@ -67,6 +68,14 @@ public:
   void setValue(const MFFloat &value);
 
   void setValue(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareValue(const FloatVertexAttribute &source) {
+    _value = source._value;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -102,7 +111,7 @@ protected:
 private:
   SFInt32 _numComponents;
 
-  MFFloat _value;
+  SharedField<MFFloat> _value;
 };
 
 } // namespace x3d::nodes

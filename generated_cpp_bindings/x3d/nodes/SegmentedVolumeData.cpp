@@ -521,7 +521,7 @@ static void cloneFields(const SegmentedVolumeData &src,
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setRenderStyle(remap(src.getRenderStyle()));
-  dst.setSegmentEnabled(src.getSegmentEnabled());
+  dst.shareSegmentEnabled(src);
   dst.setSegmentIdentifiers(remap(src.getSegmentIdentifiers()));
   dst.X3DVolumeDataNode::setVisible(src.X3DVolumeDataNode::getVisible());
   dst.setVoxels(remap(src.getVoxels()));

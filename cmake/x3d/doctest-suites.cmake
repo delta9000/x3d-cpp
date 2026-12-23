@@ -55,7 +55,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/binding_stack_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/binding_system_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/bind_time_conformance_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/binding_stack_audit_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/binding_stack_audit_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/pick_turning_test.cpp")
     set(_x3d_view_dependent_suites
         view_dependent_billboard_lod
         view_dependent_proximity_sensor

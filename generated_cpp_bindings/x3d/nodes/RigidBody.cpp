@@ -959,7 +959,7 @@ static void cloneFields(const RigidBody &src, RigidBody &dst, Remap &remap) {
   dst.setEnabled(src.getEnabled());
   dst.setFiniteRotationAxis(src.getFiniteRotationAxis());
   dst.setFixed(src.getFixed());
-  dst.setForces(src.getForces());
+  dst.shareForces(src);
   dst.setGeometry(remap(src.getGeometry()));
   dst.setInertia(src.getInertia());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
@@ -970,7 +970,7 @@ static void cloneFields(const RigidBody &src, RigidBody &dst, Remap &remap) {
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setOrientation(src.getOrientation());
   dst.setPosition(src.getPosition());
-  dst.setTorques(src.getTorques());
+  dst.shareTorques(src);
   dst.setUseFiniteRotation(src.getUseFiniteRotation());
   dst.setUseGlobalGravity(src.getUseGlobalGravity());
   dst.X3DBoundedObject::setVisible(src.X3DBoundedObject::getVisible());

@@ -9,8 +9,8 @@ texture coordinate is computed from the clause and from 13.3.1, not read back.
 Inputs per tick: at most one pointer move and one button edge, written in that
 order; a set_ event only in a tick with no pointer input, since 4.4.8.3 makes
 the order of simultaneous events insignificant. Rays that pass within a small
-margin of a box edge, or hit two boxes at nearly the same distance, are drawn
-again, so whether a ray hits is never decided by rounding.
+margin of a box edge, meet a face almost edge-on, or hit two boxes at nearly the
+same distance are drawn again, so whether a ray hits is never decided by rounding.
 """
 
 from __future__ import annotations
@@ -145,6 +145,7 @@ class Box:
 
 
 MARGIN = 2e-3      # relative: a ray this close to an edge is drawn again
+GRAZING = 0.02     # cosine: on a face seen this edge-on rounding moves the hit point too far
 
 
 class Pick:
@@ -173,6 +174,9 @@ def pick(sensed: Box, others: list[Box], origin, dirn) -> Pick:
     if index != 0:
         return Pick(False, robust=robust)
     _, face, local = hits[0]
+    if isinstance(face, tuple):
+        along = xm.normalize(direction(sensed.from_world, dirn))
+        robust = robust and abs(along[face[0]]) > GRAZING
     return Pick(True, t, face, local, robust)
 
 

@@ -337,7 +337,7 @@ std::shared_ptr<X3DNode> createPixelTexture() {
 static void cloneFields(const PixelTexture &src, PixelTexture &dst,
                         Remap &remap) {
   dst.X3DTextureNode::setDescription(src.X3DTextureNode::getDescription());
-  dst.setImage(src.getImage());
+  dst.shareImage(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DTexture2DNode::setRepeatSUnchecked(src.X3DTexture2DNode::getRepeatS());

@@ -67,6 +67,19 @@ bool mayHitBox(const Ray &ray, const Aabb &box, double limit) {
   return nearT <= farT + std::abs(farT) * 8 * std::numeric_limits<double>::epsilon();
 }
 
+NarrowHit onUnmappedTriangle(NarrowHit hit, const Aabb &bounds, const SFVec3f &a,
+                             const SFVec3f &b, const SFVec3f &c) {
+  // The projection depends on the mesh only through its box.
+  extract::MeshData mesh;
+  mesh.positions = {bounds.min, bounds.max, a, b, c};
+  mesh.indices = {2, 3, 4};
+  extract::mesh_detail::generateDefaultTexCoords(mesh);
+  const auto triangle = std::exchange(hit.triangleIndex, 0u);
+  hit = *finish(mesh, hit);
+  hit.triangleIndex = triangle;
+  return hit;
+}
+
 std::optional<NarrowHit> closestTriangle(const extract::MeshData &mesh, const Ray &local) {
   if (mesh.topology != extract::Topology::Triangles) return std::nullopt;
   std::optional<NarrowHit> best;
@@ -80,6 +93,18 @@ PickMesh::PickMesh(extract::MeshData mesh) {
   mesh_.indices = std::move(mesh.indices);
   mesh_.texcoords = std::move(mesh.texcoords);
   mesh_.splats = std::move(mesh.splats);
+  buildBoxes();
+}
+
+PickMesh::PickMesh(std::vector<SFVec3f> points, std::vector<std::uint32_t> indices)
+    : unmapped_(true) {
+  mesh_.topology = extract::Topology::Triangles;
+  mesh_.positions = std::move(points);
+  mesh_.indices = std::move(indices);
+  buildBoxes();
+}
+
+void PickMesh::buildBoxes() {
   if (mesh_.topology != extract::Topology::Triangles) return;
   triangleIndices_ = mesh_.indices.size() / 3 * 3;
   if (!triangleIndices_) return;
@@ -103,7 +128,13 @@ std::optional<NarrowHit> PickMesh::closest(const Ray &local) const {
     testTriangles(mesh_, local, first, last, best);
   };
   descend(enter, test);
-  return finish(mesh_, best);
+  if (!best || !unmapped_) return finish(mesh_, best);
+  Aabb bounds;
+  for (const Aabb &box : levels_.back()) bounds.unionWith(box);
+  const auto corner = [&](std::size_t k) -> const SFVec3f & {
+    return mesh_.positions[mesh_.indices[std::size_t{best->triangleIndex} * 3 + k]];
+  };
+  return onUnmappedTriangle(*best, bounds, corner(0), corner(1), corner(2));
 }
 
 } // namespace x3d::runtime

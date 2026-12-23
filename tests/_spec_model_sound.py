@@ -9,7 +9,11 @@ from tests._spec_test_detail import outs_at
 from tests.spec_models import framework as fw
 from tests.spec_models import (
     sound,
+    sound_signals,
+    sound_spatial,
 )
+
+AUDIO_CLOCK = fw.Clock(125, 0.0, 6)
 
 
 def test_clip_cycle_uses_pitch_and_ignores_changes_while_active() -> None:
@@ -42,3 +46,86 @@ def test_spatial_sound_distance_curves_at_three_reference_distances() -> None:
     assert sound.spatial_attenuation("LINEAR", 6, 2, 10, 1) == pytest.approx(0.5)
     assert sound.spatial_attenuation("INVERSE", 6, 2, 10, 1) == pytest.approx(1 / 3)
     assert sound.spatial_attenuation("EXPONENTIAL", 6, 2, 10, 2) == pytest.approx(1 / 9)
+
+
+def test_biquad_first_samples_of_an_impulse() -> None:
+    # At a quarter of the sample rate cos w0 = 0 and sin w0 = 1; Q = 1 gives alpha = 1/2.
+    low = sound_signals.biquad_coefficients("LOWPASS", 2000, 1, 0)
+    assert low == pytest.approx((1 / 3, 2 / 3, 1 / 3, 0, 1 / 3))
+    # y0 = 1/3, y1 = 2/3, y2 = 1/3 - y0 / 3, y3 = -y1 / 3
+    assert sound_signals.biquad([1, 0, 0, 0], low) == pytest.approx([1 / 3, 2 / 3, 2 / 9, -2 / 9])
+    # A peak of 20 log10(4) dB: A = 2, so b0 = 1 + A / 2 = 2 and a0 = 1 + 1 / (2 A) = 1.25.
+    peak = sound_signals.biquad_coefficients("PEAKING", 2000, 1, 40 * math.log10(2))
+    assert peak == pytest.approx((1.6, 0, 0, 0, 0.6))
+
+
+@pytest.mark.parametrize("kind, at_zero, at_nyquist", [
+    ("LOWPASS", 1, 0), ("HIGHPASS", 0, 1), ("BANDPASS", 0, 0), ("NOTCH", 1, 1), ("ALLPASS", 1, 1),
+    ("PEAKING", 1, 1), ("LOWSHELF", 4, 1), ("HIGHSHELF", 1, 4),
+])
+def test_biquad_gain_at_the_ends_of_the_spectrum(kind, at_zero, at_nyquist) -> None:
+    b0, b1, b2, a1, a2 = sound_signals.biquad_coefficients(kind, 1000, 2, 20 * math.log10(4))
+    assert (b0 + b1 + b2) / (1 + a1 + a2) == pytest.approx(at_zero, abs=1e-9)
+    assert (b0 - b1 + b2) / (1 - a1 + a2) == pytest.approx(at_nyquist, abs=1e-9)
+
+
+def test_processors_on_a_few_samples() -> None:
+    assert sound_signals.delayed([4, 8, 0], 1.25) == pytest.approx([0, 3, 7])
+    assert [sound_signals.shape(x, [-1, 0, 0.5]) for x in (-2, -0.5, 0.5, 2)] == [-1, -0.5, 0.25, 0.5]
+    assert sound_signals.convolved([1, 2, 0], [0.5, 0, 1]) == [0.5, 1, 1]
+    # The RMS of 0.5 0.5 is 0.5.
+    assert sound_signals.response_scale([0.5, 0.5], 44100) == pytest.approx(0.0025)
+
+
+def test_compressor_gain_moves_ten_decibels_in_its_attack_and_release_times() -> None:
+    model = sound_signals.CompressorSignal(random.Random(0), fw.Clock(125, 0.0, 16))
+    model.now = {"threshold": -20.0, "ratio": 2.0, "attack": 0.01, "release": 0.02, "gain": 1.0}
+    model.planes = [[1.0] * 100 + [0.1] * 200]
+    _, moves = model.envelope([])
+    # 20 dB over at 2:1 asks for 10 dB, 80 frames away at 8 kHz; back takes 160.
+    assert moves[39][1] == pytest.approx(5)
+    assert moves[79][1] == moves[99][1] == pytest.approx(10)
+    assert moves[179][1] == pytest.approx(5)
+    assert moves[259][1] == pytest.approx(0, abs=1e-9)
+
+
+def test_oscillator_series() -> None:
+    assert sound_signals.harmonics("SQUARE", 3)[1] == (0, 0)
+    assert sound_signals.harmonics("SQUARE", 3)[2][1] == pytest.approx(4 / (3 * math.pi))
+    assert sound_signals.harmonics("SAWTOOTH", 2)[1][1] == pytest.approx(-1 / math.pi)
+    assert sound_signals.harmonics("TRIANGLE", 3)[2][1] == pytest.approx(-8 / (9 * math.pi ** 2))
+    assert sound_signals.wave_value([(1, 0), (0, 1)], 0.125) == pytest.approx(math.sqrt(0.5) + 1)
+    assert sound_signals.detuned(440, 1200) == 880
+
+
+def test_a_loop_runs_to_its_end_and_returns_to_its_start() -> None:
+    model = sound_signals.BufferPlayback(random.Random(0), AUDIO_CLOCK)
+    model.sample_rate, model.rate, model.detune = 8000, 1.0, 0.0
+    model.loop, model.frames, model.loop_start, model.loop_end = True, 128, 40, 64
+    at = model.positions()
+    assert at[62:66] == [62, 63, 40, 41]
+    assert model.seams()[:2] == [64, 88]
+    model.loop, model.loop_start, model.loop_end = False, 0, 0
+    assert model.positions()[126:130] == [126, 127, -1, -1]
+
+
+def test_speaker_mixes() -> None:
+    assert sound_signals.mixed([1], 6) == [0, 0, 1, 0, 0, 0]
+    assert sound_signals.mixed([1, 2, 3, 4], 2) == [2, 3]
+    assert sound_signals.mixed([1, 2, 3, 4], 2, discrete=True) == [1, 2]
+    half = math.sqrt(0.5)
+    assert sound_signals.mixed([1, 2, 4, 8, 2, 6], 2) == pytest.approx([1 + 6 * half, 2 + 10 * half])
+
+
+def test_pan_cone_and_intensity() -> None:
+    assert sound_spatial.azimuth((1, 0, -1), 0) == pytest.approx(45)
+    assert sound_spatial.azimuth((1, 0, 1), 0) == pytest.approx(45)
+    # Turned a quarter left, the listener looks along -x.
+    assert sound_spatial.azimuth((-1, 0, 0), math.pi / 2) == pytest.approx(0)
+    assert sound_spatial.azimuth((0, 0, -1), math.pi / 2) == pytest.approx(90)
+    assert sound_spatial.equal_power([1.0], 0) == pytest.approx((math.sqrt(0.5), math.sqrt(0.5)))
+    assert sound_spatial.equal_power([1.0, 0.5], 90) == pytest.approx((0, 1.5))
+    assert sound_spatial.equal_power([1.0, 0.5], 0) == pytest.approx((1, 0.5))
+    assert sound_spatial.cone_gain(0.75, 1, 2, 0.5) == pytest.approx(0.75)
+    assert sound_spatial.intensity_gain(0.5) == pytest.approx(10 ** -0.5)
+    assert sound_spatial.intensity_gain(0) == 0

@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -37,7 +38,7 @@ public:
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  const MFString &getBackUrl() const { return _backUrl; }
+  const MFString &getBackUrl() const { return _backUrl.get(); }
 
   /**
    * Access: inputOutput.
@@ -49,11 +50,17 @@ public:
   void setBackUrl(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareBackUrl(const Background &source) { _backUrl = source._backUrl; }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  const MFString &getBottomUrl() const { return _bottomUrl; }
+  const MFString &getBottomUrl() const { return _bottomUrl.get(); }
 
   /**
    * Access: inputOutput.
@@ -65,11 +72,19 @@ public:
   void setBottomUrl(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareBottomUrl(const Background &source) {
+    _bottomUrl = source._bottomUrl;
+  }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  const MFString &getFrontUrl() const { return _frontUrl; }
+  const MFString &getFrontUrl() const { return _frontUrl.get(); }
 
   /**
    * Access: inputOutput.
@@ -81,11 +96,17 @@ public:
   void setFrontUrl(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareFrontUrl(const Background &source) { _frontUrl = source._frontUrl; }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  const MFString &getLeftUrl() const { return _leftUrl; }
+  const MFString &getLeftUrl() const { return _leftUrl.get(); }
 
   /**
    * Access: inputOutput.
@@ -97,11 +118,17 @@ public:
   void setLeftUrl(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareLeftUrl(const Background &source) { _leftUrl = source._leftUrl; }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  const MFString &getRightUrl() const { return _rightUrl; }
+  const MFString &getRightUrl() const { return _rightUrl.get(); }
 
   /**
    * Access: inputOutput.
@@ -113,11 +140,17 @@ public:
   void setRightUrl(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareRightUrl(const Background &source) { _rightUrl = source._rightUrl; }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Image background panorama between ground/sky backdrop and scene's
    * geometry.
    */
-  const MFString &getTopUrl() const { return _topUrl; }
+  const MFString &getTopUrl() const { return _topUrl.get(); }
 
   /**
    * Access: inputOutput.
@@ -127,6 +160,12 @@ public:
   void setTopUrl(const MFString &value);
 
   void setTopUrl(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareTopUrl(const Background &source) { _topUrl = source._topUrl; }
 
   std::string nodeTypeName() const override;
 
@@ -150,17 +189,17 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFString _backUrl;
+  SharedField<MFString> _backUrl;
 
-  MFString _bottomUrl;
+  SharedField<MFString> _bottomUrl;
 
-  MFString _frontUrl;
+  SharedField<MFString> _frontUrl;
 
-  MFString _leftUrl;
+  SharedField<MFString> _leftUrl;
 
-  MFString _rightUrl;
+  SharedField<MFString> _rightUrl;
 
-  MFString _topUrl;
+  SharedField<MFString> _topUrl;
 };
 
 } // namespace x3d::nodes

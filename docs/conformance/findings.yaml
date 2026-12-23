@@ -8315,3 +8315,80 @@
   status: closed
   summary: "Screen-space error and viewer requests use distance to the transformed box, ellipsoid or WGS84 region solid."
   note: "x3d_tiles checks analytic distances, request boundaries and refinement thresholds for sheared and degenerate boxes, transformed spheres and geographic regions. The minimum supported ellipsoidal height is -6300000 metres."
+
+- id: PICK-CONE-TEXCOORD-T
+  nodes: [TouchSensor, Cone]
+  clause: "13.3.2, 20.4.4"
+  severity: minor
+  status: fixed
+  fields: [TouchSensor.hitTexCoord_changed]
+  summary: "hitTexCoord_changed on a Cone's side ran from 1 at the base to 0 at the apex, opposite to the drawn texture."
+  note: "The TouchPrimitive spec model checks hit points, normals and texture coordinates on the sides and caps of Sphere, Cone and Cylinder."
+
+- id: PICK-CAP-ABSOLUTE-TOLERANCE
+  nodes: [TouchSensor, Cone, Cylinder]
+  clause: "20.4.4"
+  severity: minor
+  status: fixed
+  fields: [TouchSensor.hitNormal_changed, TouchSensor.hitTexCoord_changed]
+  summary: "A Cone or Cylinder hit was assigned to a cap by an absolute distance of 1e-4, so very large or very small dimensions gave the wrong surface's normal."
+  note: "rayCone and rayCylinder return the surface they hit. Checked by the TouchPrimitive spec model."
+
+- id: TEXTURE-PROPERTIES-FILTER-DEFAULTS
+  nodes: [TextureProperties]
+  clause: "18.4.9"
+  severity: minor
+  status: fixed
+  kind: uom
+  fields: [TextureProperties.magnificationFilter, TextureProperties.minificationFilter, TextureProperties.textureCompression]
+  summary: "The UOM gives FASTEST as the default of magnificationFilter, minificationFilter and textureCompression; the field table gives DEFAULT."
+  note: "The bindings follow the field table through an entry in x3d_cpp_gen/conformance/errata.py. Checked by the TextureProperties spec model."
+
+- id: VOL-LMIP-LEVEL-STRETCH
+  nodes: [ProjectionVolumeStyle]
+  clause: "41.4.8"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [ProjectionVolumeStyle.intensityThreshold]
+  summary: "MAX with an intensityThreshold stopped at two equal samples even when the intensity then rose; the first maximum is now the first value the ray falls from."
+  note: "The clause says first maximum value without defining a level stretch. The CPU tracer, the GL shader and the WebGPU shader share the reading. Checked by the ProjectedIntensity pixel model."
+
+- id: SOUND-LOOP-END-ROUNDING
+  nodes: [BufferAudioSource, Delay]
+  clause: "16.4.5, 16.3.4"
+  severity: low
+  status: fixed
+  fields: [BufferAudioSource.loopStart, BufferAudioSource.loopEnd, Delay.tailTime]
+  summary: "A loop bound or tailTime that single precision stores just past a whole frame played one frame too many."
+  note: "Times convert to frames with single-precision rounding removed. Checked by the BufferPlayback and ProcessorSignal spec models."
+
+- id: SCRIPT-ROUTE-OBJECTS
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19777-1 7.4"
+  severity: minor
+  status: fixed
+  summary: "addRoute returned undefined and deleteRoute accepted only four arguments, so a script could not delete the route it added through its X3DRoute."
+  note: "Scene Scripting/route-objects."
+
+- id: SCRIPT-SFIMAGE-SIZE
+  nodes: [Script]
+  clause: "ISO/IEC 19777-1 7.6.4"
+  severity: low
+  status: fixed
+  summary: "SFImage in a script had only x and y, not width and height."
+  note: "Scene Scripting/image-dimensions."
+
+- id: V41-HANIM-POSE-CENTER
+  nodes: [HAnimPose]
+  clause: "26.3.5"
+  severity: low
+  status: open
+  kind: interpretation
+  fields: [HAnimPose.children]
+  summary: "HAnimPose sends its joints' translation, rotation and scale to the skeleton but not their center."
+  note: >-
+    The working draft of ISO/IEC 19774-1 2.1 (6.6) lists center among the values a
+    pose sets. A pose joint written without a center has the default 0 0 0, which
+    would move every skeleton joint's center to the origin, so the runtime leaves
+    centers alone until the draft settles.

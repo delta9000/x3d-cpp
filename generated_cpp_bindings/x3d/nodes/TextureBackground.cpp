@@ -699,19 +699,15 @@ static void cloneFields(const TextureBackground &src, TextureBackground &dst,
   dst.X3DBindableNode::emitBindTime(src.X3DBindableNode::getBindTime());
   dst.setBottomTexture(remap(src.getBottomTexture()));
   dst.setFrontTexture(remap(src.getFrontTexture()));
-  dst.X3DBackgroundNode::setGroundAngleUnchecked(
-      src.X3DBackgroundNode::getGroundAngle());
-  dst.X3DBackgroundNode::setGroundColorUnchecked(
-      src.X3DBackgroundNode::getGroundColor());
+  dst.X3DBackgroundNode::shareGroundAngle(src);
+  dst.X3DBackgroundNode::shareGroundColor(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DBindableNode::emitIsBound(src.X3DBindableNode::getIsBound());
   dst.setLeftTexture(remap(src.getLeftTexture()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setRightTexture(remap(src.getRightTexture()));
-  dst.X3DBackgroundNode::setSkyAngleUnchecked(
-      src.X3DBackgroundNode::getSkyAngle());
-  dst.X3DBackgroundNode::setSkyColorUnchecked(
-      src.X3DBackgroundNode::getSkyColor());
+  dst.X3DBackgroundNode::shareSkyAngle(src);
+  dst.X3DBackgroundNode::shareSkyColor(src);
   dst.setTopTexture(remap(src.getTopTexture()));
   dst.X3DBackgroundNode::setTransparencyUnchecked(
       src.X3DBackgroundNode::getTransparency());

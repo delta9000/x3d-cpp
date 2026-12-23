@@ -168,11 +168,44 @@ std::vector<float> numbers(const Action &a, std::size_t count) {
   return out;
 }
 
+/** The sound system of a run, which knows the node behind each destination. */
+class NamedSoundSystem : public x3d::runtime::SoundSystem {
+public:
+  using SoundSystem::SoundSystem;
+  void attach(X3DNode *node, x3d::runtime::X3DExecutionContext &ctx) override {
+    const auto before = destinationCount();
+    SoundSystem::attach(node, ctx);
+    if (destinationCount() > before) nodes_.push_back(node);
+  }
+  void detach(X3DNode *node, x3d::runtime::X3DExecutionContext &ctx) override {
+    SoundSystem::detach(node, ctx);
+    std::erase(nodes_, node);
+  }
+  const X3DNode *destinationNode(std::size_t index) const {
+    return index < nodes_.size() ? nodes_[index] : nullptr;
+  }
+
+private:
+  std::vector<const X3DNode *> nodes_;
+};
+
+/** One rendered stereo block as a feed item: the samples of each side. */
+std::string samplesJson(const std::string &name, const std::vector<float> &block) {
+  std::string out = jstr(name) + ": {";
+  for (std::size_t side = 0; side < 2; ++side) {
+    out += side ? ", \"right\": [" : "\"left\": [";
+    for (std::size_t i = side; i < block.size(); i += 2)
+      out += (i > 1 ? ", " : "") + num(block[i]);
+    out += "]";
+  }
+  return out + "}";
+}
+
 int runScene(const std::string &scenePath, const std::string &scenarioPath,
              std::string &out, std::ostream &errors) {
   const Scenario sc = readScenario(scenarioPath);
 
-  std::shared_ptr<x3d::runtime::SoundSystem> sound;
+  std::shared_ptr<NamedSoundSystem> sound;
   std::unique_ptr<sdk::RuntimeSession> session;
   std::size_t scripts = 0;
   bool scriptEngine = false, physics = false;
@@ -195,7 +228,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     configureScripts(options);
 #endif
     if (sc.audio) {
-      sound = std::make_shared<x3d::runtime::SoundSystem>(
+      sound = std::make_shared<NamedSoundSystem>(
           std::make_shared<x3d::runtime::BuiltinDspBackend>());
       sound->setAssetResolver(options.assetResolver);
       sound->setAudioDecoder(x3d::runtime::firstAudioDecoderOf({
@@ -365,6 +398,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       }
       if (ctx.postEvent(node, field, std::move(value)) != sdk::FieldWriteResult::Ok)
         scenarioError(a.line, "send was refused: " + spec);
+    } else if (verb == "samples") {
+      if (!sound) scenarioError(a.line, "samples needs the audio directive");
     } else if (verb != "feed" && verb != "mesh") {
       scenarioError(a.line, "unknown action '" + verb + "'");
     }
@@ -398,19 +433,23 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     const double dt = 1.0 / sc.fps;
     for (long k = 0; k < sc.ticks; ++k) {
       const double rel = static_cast<double>(k) * dt;
-      bool wantFeed = false, wantMesh = false;
+      bool wantFeed = false, wantMesh = false, wantSamples = false;
       for (; next < sc.actions.size() && sc.actions[next].t <= rel + 1e-9; ++next) {
         apply(sc.actions[next]);
         wantFeed = wantFeed || sc.actions[next].words[0] == "feed";
         wantMesh = wantMesh || sc.actions[next].words[0] == "mesh";
+        wantSamples = wantSamples || sc.actions[next].words[0] == "samples";
       }
       events.clear();
       unformatted.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
-      std::string audioFeed;
+      std::string audioFeed, samples;
       if (sound) {
         for (std::size_t i = 0; i < sound->destinationCount(); ++i) {
           sound->renderStereo(64, 8000, audioBlock, i);
+          if (const auto *node = sound->destinationNode(i); wantSamples && node)
+            if (const auto name = tracer.nameOf(node); !name.empty())
+              samples += (samples.empty() ? "" : ", ") + samplesJson(name, audioBlock);
           if (i != 0 || !wantFeed) continue;
           double left = 0, right = 0;
           const auto frames = audioBlock.size() / 2;
@@ -460,8 +499,14 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
              std::to_string(delta.updatedSkinPose.size()) + "]}";
       out += k + 1 < sc.ticks ? ",\n" : "\n";
 
-      if (wantFeed) {
-        auto snapshot = feedJson(*session, live, tracer, defs);
+      if (wantFeed || wantSamples) {
+        // Sampled destinations are items of the frame, beside the drawn ones.
+        auto snapshot = wantFeed ? feedJson(*session, live, tracer, defs)
+                                 : std::string("{\"items\": {}}");
+        if (!samples.empty()) {
+          const auto items = snapshot.find('{', 1) + 1;
+          snapshot.insert(items, samples + (snapshot[items] == '}' ? "" : ", "));
+        }
         snapshot.pop_back();
         feeds += std::string(feeds.empty() ? "" : ",\n") + "    {\"tick\": " +
                  std::to_string(k) + ", \"t\": " + tbuf + ", \"feed\": " +

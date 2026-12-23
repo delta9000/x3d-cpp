@@ -25,8 +25,8 @@ side of these calls, and their limits, are in
 | `currentSpeed`, `getCurrentSpeed()` | Bound viewpoint travel over the last tick interval, in m/s |
 | `getWorldURL()` | `ScriptOptions::worldUrl` (C ABI `world_url`); empty when unset |
 | `print(text)`, `println(text)` | Append to the script's captured log; `println` is an alias of `print` |
-| `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE. A missing or null node throws (INVALID_NODE) |
-| `deleteRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput` |
+| `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE. A missing or null node throws (INVALID_NODE). Returns an X3DRoute: `sourceNode`, `sourceField`, `destinationNode`, `destinationField` |
+| `deleteRoute(route)`, `deleteRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`. `route` comes from `addRoute` or `currentScene.routes` |
 | `createX3DFromString(text)`, `createVrmlFromString(text)` | See [Scene creation](#scene-creation) |
 | `createX3DFromURL(url, node, field)`, `createVrmlFromURL` | See [Scene creation](#scene-creation) |
 | `loadURL(url, parameter)`, `replaceWorld(nodes)` | See [World requests](#world-requests) |
@@ -111,7 +111,7 @@ also accepted where a value is expected.
 | `SFVec2f/2d/3f/3d/4f/4d` | Components | `add`, `subtract`, `multiply`, `divide`, `negate`, `dot`, `length`, `normalize`, `toString`; `cross` on the 3-component types |
 | `SFColor`, `SFColorRGBA` | Components | `setHSV`, `getHSV`, `toString` |
 | `SFRotation` | Four numbers, axis and angle, or from and to vectors | `getAxis`, `setAxis`, `inverse`, `multiply`, `multVec`, `slerp`, `toString` |
-| `SFImage` | Width, height, components, pixels | |
+| `SFImage` | Width, height, components, pixels | Properties `width`, `height`, `comp`, `array`; `x` and `y` are the VRML97 names of the size |
 | Every `MF*` | Elements | MF values are plain JS arrays: `new MFVec3f(a, b)` returns an `Array` |
 
 - Index access (`v[0]`, `c[2]`, `r[3]`) reads and writes the named component.

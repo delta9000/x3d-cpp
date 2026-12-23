@@ -705,7 +705,7 @@ static void cloneFields(const WaveShaper &src, WaveShaper &dst, Remap &remap) {
   dst.X3DSoundProcessingNode::setChannelInterpretation(
       src.X3DSoundProcessingNode::getChannelInterpretation());
   dst.setChildren(remap(src.getChildren()));
-  dst.setCurve(src.getCurve());
+  dst.shareCurve(src);
   dst.X3DTimeDependentNode::setDescription(
       src.X3DTimeDependentNode::getDescription());
   dst.X3DTimeDependentNode::emitElapsedTime(

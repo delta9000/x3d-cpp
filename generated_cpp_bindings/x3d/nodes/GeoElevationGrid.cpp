@@ -821,8 +821,8 @@ static void cloneFields(const GeoElevationGrid &src, GeoElevationGrid &dst,
   dst.setCreaseAngleUnchecked(src.getCreaseAngle());
   dst.setGeoGridOriginUnchecked(src.getGeoGridOrigin());
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
-  dst.setHeightUnchecked(src.getHeight());
+  dst.shareGeoSystem(src);
+  dst.shareHeight(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setNormal(remap(src.getNormal()));

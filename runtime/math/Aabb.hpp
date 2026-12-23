@@ -6,6 +6,7 @@
 #include "Mat4.hpp"      // Mat4, SFVec3f
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace x3d::runtime {
 
@@ -42,6 +43,15 @@ struct Aabb {
   }
   SFVec3f size() const {
     return empty ? SFVec3f{0,0,0} : SFVec3f{max.x-min.x, max.y-min.y, max.z-min.z};
+  }
+  // Contains every finite point.
+  static Aabb everywhere() {
+    constexpr float far = std::numeric_limits<float>::max();
+    return {{-far, -far, -far}, {far, far, far}, false};
+  }
+  Aabb grownBy(float pad) const {
+    if (empty) return *this;
+    return {{min.x - pad, min.y - pad, min.z - pad}, {max.x + pad, max.y + pad, max.z + pad}, false};
   }
   static Aabb fromCenterSize(const SFVec3f &c, const SFVec3f &s) {
     Aabb r;

@@ -531,7 +531,7 @@ ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<x3d::nodes::X3DNod
   const float priority = geombounds::getField<float>(*tp, "texturePriority", 0.0f);
   s.texturePriority = std::isfinite(priority) ? std::clamp(priority, 0.0f, 1.0f) : 0.0f;
   s.textureCompression =
-      compressionFromToken(enumToken(*tp, "textureCompression", "FASTEST"));
+      compressionFromToken(enumToken(*tp, "textureCompression", "DEFAULT"));
   // Back-derive the legacy repeat bools so a bool-only consumer stays sane.
   s.repeatS = (s.boundaryModeS == BoundaryMode::Repeat ||
                s.boundaryModeS == BoundaryMode::MirroredRepeat);

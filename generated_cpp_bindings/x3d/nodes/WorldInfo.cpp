@@ -247,7 +247,7 @@ std::shared_ptr<X3DNode> createWorldInfo() {
 }
 
 static void cloneFields(const WorldInfo &src, WorldInfo &dst, Remap &remap) {
-  dst.setInfo(src.getInfo());
+  dst.shareInfo(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setTitle(src.getTitle());

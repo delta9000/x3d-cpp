@@ -573,7 +573,7 @@ static void cloneFields(const TriangleStripSet &src, TriangleStripSet &dst,
       src.X3DComposedGeometryNode::getNormalPerVertex());
   dst.X3DComposedGeometryNode::setSolidUnchecked(
       src.X3DComposedGeometryNode::getSolid());
-  dst.setStripCountUnchecked(src.getStripCount());
+  dst.shareStripCount(src);
   dst.X3DComposedGeometryNode::setTangent(
       remap(src.X3DComposedGeometryNode::getTangent()));
   dst.X3DComposedGeometryNode::setTexCoord(

@@ -13,6 +13,7 @@ using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -47,7 +48,7 @@ public:
    * @details buffer is a memory-resident audio asset that can contain one or
    * more channels.
    */
-  const MFFloat &getBuffer() const { return _buffer; }
+  const MFFloat &getBuffer() const { return _buffer.get(); }
 
   /**
    * Access: inputOutput.
@@ -64,6 +65,12 @@ public:
    */
 
   void setBufferUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareBuffer(const Convolver &source);
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
@@ -145,7 +152,7 @@ private:
 
   static void validateBuffer(const MFFloat &value);
 
-  MFFloat _buffer;
+  SharedField<MFFloat> _buffer;
 
   MFNode _children;
 

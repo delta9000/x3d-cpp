@@ -83,7 +83,9 @@ one processor's tail can feed another processor. The first sample at or
 after the tail duration is silent. Gain and Analyser always have a
 zero tail (§16.4.12, §16.4.1). A stopped Gain emits silence, and a stopped
 Analyser continues passing PCM through with measurement suspended. A negative
-or non-finite `tailTime` is zero. Starting again ends the tail. Pausing
+or non-finite `tailTime` is zero. `tailTime`, `loopStart` and `loopEnd` are
+SFFloat, so a value within float precision of a whole sample frame means that
+frame. Starting again ends the tail. Pausing
 suspends processing without a tail.
 
 ### Oversampling

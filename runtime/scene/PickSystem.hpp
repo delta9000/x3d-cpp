@@ -88,6 +88,8 @@ public:
   // Placements narrow-phase tested during the last pick: those whose box the
   // ray met no farther away than the closest hit.
   std::uint64_t lastCandidateTests() const;
+  // Billboard, layout and particle placements resolved during the last pick.
+  std::uint64_t lastLiveFrames() const;
 
   // The bound viewer pose threaded in by the caller (X3DExecutionContext::
   // pick) so Billboard nodes orient view-facing during the pick-path world
@@ -101,17 +103,22 @@ public:
   // own entry + world AABB). It is rebuilt only when `ts`'s revision changes (a
   // structural re-index or a transform re-accumulation) or `maxVisits` changes;
   // world AABBs are refit only where the TransformSystem or BoundsSystem logs a
-  // change. A BoxTree over them finds the ones the ray meets. Billboard-affected
-  // placements are view-dependent, so they stay out of the tree and are
-  // recomputed from the path on every pick. Pass `ts` to enable the cache;
+  // change. A BoxTree over them finds the ones the ray meets. What a Billboard
+  // turns has a box there that holds it for every viewer, and particles have
+  // the box of their system; the frame and exact box of either is resolved from
+  // the path only when the ray meets that box. Placements in §36 layout frames
+  // stay out of the tree and are resolved on every pick. Pass `ts` to enable the cache;
   // with `ts == nullptr` the index is rebuilt every call, with no lifetime coupling.
+  // `unsettled` lists the transform writes `ts` has not propagated: they already
+  // move what a Billboard turns and particles, and nothing else.
   PickResult pickClosest(const Ray &worldRay, const BoundsSystem &bounds,
                          const SFVec3f &cameraPos = {0, 0, 0},
                          const SFVec3f &cameraUp = {0, 1, 0},
                          std::size_t maxVisits = kMaxGraphWalkVisits,
                          const TransformSystem *ts = nullptr,
                          PickLayer layerSelect = {},
-                         const layout::FrameSource *frames = nullptr) const;
+                         const layout::FrameSource *frames = nullptr,
+                         std::span<const DirtyTracker *const> unsettled = {}) const;
 
   // Visit the nearest surface of each candidate placement. The visitor returns
   // the remaining distance limit (infinity to count every hit). Borrow the
@@ -121,9 +128,10 @@ public:
   bool visitHits(const Ray &worldRay, const BoundsSystem &bounds,
                  const SFVec3f &cameraPos, const SFVec3f &cameraUp, std::size_t maxVisits,
                  const TransformSystem *ts, PickLayer layerSelect,
-                 const layout::FrameSource *frames, Visit visit) const {
+                 const layout::FrameSource *frames, Visit visit,
+                 std::span<const DirtyTracker *const> unsettled = {}) const {
     return visitHitsImpl(worldRay, bounds, cameraPos, cameraUp, maxVisits, ts,
-                         layerSelect, frames, std::ref(visit));
+                         layerSelect, frames, std::ref(visit), unsettled);
   }
 
   /// The world frame of a path's last node as the pick sees it: ancestor
@@ -142,7 +150,8 @@ public:
   /**
    * @brief Source of the current particle surface of a §40 ParticleSystem in
    *        its local frame (null when none is pickable). Without a source,
-   *        particle systems do not pick.
+   *        particle systems do not pick. After the particles change, call
+   *        invalidateMeshes() with the system.
    */
   using ParticleSource = std::function<std::shared_ptr<const extract::MeshData>(const X3DNode *)>;
   void setParticleSource(ParticleSource source);
@@ -201,7 +210,8 @@ private:
   bool visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
                      const SFVec3f &cameraPos, const SFVec3f &cameraUp, std::size_t maxVisits,
                      const TransformSystem *ts, PickLayer layerSelect,
-                     const layout::FrameSource *frames, const HitVisitor &visit) const;
+                     const layout::FrameSource *frames, const HitVisitor &visit,
+                     std::span<const DirtyTracker *const> unsettled) const;
 
   static bool isSplats(const X3DNode *n);
   static bool isParticles(const X3DNode *n);
@@ -223,15 +233,28 @@ private:
                                              const Ray &local, NurbsWeightMode mode,
                                              const PickSystem *cache = nullptr);
 
+  void trackSources(const X3DNode &geom) const;
+  // Whether to scan an IndexedFaceSet of `triangles` triangles for this pick,
+  // rather than index it.
+  bool scanInstead(const X3DNode &geom, std::size_t triangles) const;
+  void forgetMesh(const X3DNode *geometry) const;
+
+  // What decides where a placement is, besides the transforms above it.
+  enum class Frame : unsigned char {
+    Still,   // nothing
+    Turning, // the viewer, through a Billboard, or the simulation of its particles
+    Surface, // the camera and surface, through a §36 layout frame
+  };
+
   // Lazily-maintained index entry: one per geometry-bearing placement (per path).
   struct Placement {
     extract::PathKey path; // root→geometry-bearing node chain
     X3DNode *node = nullptr;
     Mat4 worldM;           // cached; its world box is tree_.box(i)
-    bool viewDependent = false; // Billboard, layout or particles: neither is cached
+    Frame frame = Frame::Still; // worldM is set only for Still
   };
 
-  void enumerate(const X3DNode *n, const Mat4 &worldM, bool billboardSeen,
+  void enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
                  const BoundsSystem &bounds, extract::PathKey &path,
                  WalkBudget &budget, std::vector<Aabb> &boxes) const;
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
@@ -250,6 +273,10 @@ private:
                   const TransformSystem &ts, std::size_t first, std::size_t last) const;
   bool refitChanged(const BoundsSystem &bounds, const TransformSystem &ts) const;
   void refitAabbs(const BoundsSystem &bounds) const;
+  // A world box around every place a Turning placement can take.
+  Aabb reachBox(const Placement &p, const BoundsSystem &bounds) const;
+  void refitUnsettled(const BoundsSystem &bounds,
+                      std::span<const DirtyTracker *const> unsettled) const;
   static Mat4 transposeLinear(const Mat4 &inv);
   bool worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode *target, bool named,
                   Mat4 &out, std::unordered_set<const X3DNode *> &visited,
@@ -291,7 +318,9 @@ private:
   // BoundsSystem revisions.
   mutable std::vector<Placement> placements_;
   mutable BoxTree tree_;
-  mutable std::vector<std::size_t> viewDependent_;
+  mutable std::vector<std::size_t> surfacePlaced_, particles_;
+  mutable std::vector<std::size_t> unsettledBoxes_; // hold writes not yet propagated
+  mutable bool particlesMoved_ = true, hasTurning_ = false;
   // The placements under one placement of a transform node are a contiguous
   // range; a DEF/USE node has several.
   mutable std::unordered_map<const X3DNode *, std::vector<std::pair<std::size_t, std::size_t>>>
@@ -305,6 +334,7 @@ private:
   // by what they read, those of dropped meshes included.
   mutable std::unordered_map<const X3DNode *, PickMesh> meshCache_;
   mutable std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> meshReaders_;
+  mutable std::unordered_set<const X3DNode *> scanned_; // triangle lists picked once unindexed
   mutable std::unordered_set<const X3DNode *> untrackedMeshes_; // they read too many nodes
   extract::FontMetrics fontMetrics_;
   extract::FontShaper fontShaper_;
@@ -315,6 +345,7 @@ private:
   mutable CollisionIndex collidables_;
   mutable std::uint64_t lastIndexVisits_ = 0;
   mutable std::uint64_t lastCandidateTests_ = 0;
+  mutable std::uint64_t lastLiveFrames_ = 0;
 };
 
 } // namespace x3d::runtime

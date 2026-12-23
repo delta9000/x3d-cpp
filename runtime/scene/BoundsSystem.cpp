@@ -36,14 +36,6 @@ bool identical(const Aabb &a, const Aabb &b) {
          std::memcmp(&a.max, &b.max, sizeof(a.max)) == 0;
 }
 
-bool equalish(const Aabb &a, const Aabb &b) {
-  if (a.empty != b.empty) return false;
-  if (a.empty) return true;
-  auto f = [](float x, float y) { return (x - y) * (x - y) < 1e-10f; };
-  return f(a.min.x,b.min.x) && f(a.min.y,b.min.y) && f(a.min.z,b.min.z) &&
-         f(a.max.x,b.max.x) && f(a.max.y,b.max.y) && f(a.max.z,b.max.z);
-}
-
 } // namespace
 
 void BoundsSystem::setFontMetrics(extract::FontMetrics fm, extract::FontShaper shaper) {
@@ -52,6 +44,11 @@ void BoundsSystem::setFontMetrics(extract::FontMetrics fm, extract::FontShaper s
 }
 
 void BoundsSystem::setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
+
+std::optional<Aabb> BoundsSystem::particleBounds(const X3DNode *system) const {
+  if (!particleSource_) return std::nullopt;
+  return particleSource_(system);
+}
 
 void BoundsSystem::buildBounds(const Scene &scene, const TransformSystem &ts) {
   buildInitialBounds(scene, ts, nullptr);
@@ -166,13 +163,12 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
     Entry &entry = found->second;
     const Aabb before = entry.box;
     refresh(n, entry, ts, fieldsChanged);
-    // A sub-epsilon change can grow under an ancestor's scale. Only the
-    // public revision uses the tolerance; propagation compares float bits.
+    // Any change counts: a small one can grow under an ancestor's scale.
     const bool boxChanged = !identical(before, entry.box);
     if (boxChanged) {
       dirty.markDirty(n, DirtyBounds);
       changedBounds_.add(revision_ + 1, n);
-      changed |= !equalish(before, entry.box);
+      changed = true;
     }
     const bool forwardFields = fieldsChanged && entry.fieldsReadAbove;
     if (boxChanged || forwardFields || (fieldsChanged && entry.geoFrame && !entry.box.empty))
@@ -350,7 +346,7 @@ void BoundsSystem::rebuildDirty(DirtyTracker &dirty, const TransformSystem &ts) 
   for (const auto *n : postorder_) {
     const auto &entry = local_.at(n);
     auto it = before.find(n);
-    if (it == before.end() || !equalish(it->second.box, entry.box)) {
+    if (it == before.end() || !identical(it->second.box, entry.box)) {
       dirty.markDirty(n, DirtyBounds);
       changed = true;
     }

@@ -518,16 +518,16 @@ std::shared_ptr<X3DNode> createNurbsTextureCoordinate() {
 
 static void cloneFields(const NurbsTextureCoordinate &src,
                         NurbsTextureCoordinate &dst, Remap &remap) {
-  dst.setControlPoint(src.getControlPoint());
+  dst.shareControlPoint(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setUDimensionUnchecked(src.getUDimension());
-  dst.setUKnotUnchecked(src.getUKnot());
+  dst.shareUKnot(src);
   dst.setUOrderUnchecked(src.getUOrder());
   dst.setVDimensionUnchecked(src.getVDimension());
-  dst.setVKnotUnchecked(src.getVKnot());
+  dst.shareVKnot(src);
   dst.setVOrderUnchecked(src.getVOrder());
-  dst.setWeightUnchecked(src.getWeight());
+  dst.shareWeight(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

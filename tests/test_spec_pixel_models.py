@@ -22,7 +22,9 @@ from tests._spec_pixel_comparison import (  # noqa: F401
 )
 from tests._spec_pixel_compositing import (  # noqa: F401
     test_authored_fog_depth_interpolates_past_short_and_excess_lists,
+    test_cartoon_bands_take_the_midpoint_colour_41_4_3,
     test_clip_planes_intersect_in_parent_coordinates,
+    test_edge_blend_and_projection_styles_41_4,
     test_layer_vertex_alpha_replaces_material_alpha_before_texture_multiplication,
     test_layout_units_and_placement_follow_clause_36,
     test_mask_at_cutoff_occludes_and_opaque_ignores_alpha,

@@ -14,6 +14,7 @@ using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFFloat;
 using x3d::core::SFTime;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -57,7 +58,7 @@ public:
    * @details avatarSize triplet values define three separate parameters: (a)
    * collisionDistance between user and geometry, i.
    */
-  const MFFloat &getAvatarSize() const { return _avatarSize; }
+  const MFFloat &getAvatarSize() const { return _avatarSize.get(); }
 
   /**
    * Access: inputOutput.
@@ -74,6 +75,14 @@ public:
    */
 
   void setAvatarSizeUnchecked(const MFFloat &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareAvatarSize(const NavigationInfo &source) {
+    _avatarSize = source._avatarSize;
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -149,7 +158,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Camera transition between viewpoints.
    */
-  const MFString &getTransitionType() const { return _transitionType; }
+  const MFString &getTransitionType() const { return _transitionType.get(); }
 
   /**
    * Access: inputOutput.
@@ -160,11 +169,19 @@ public:
   void setTransitionType(MFString &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareTransitionType(const NavigationInfo &source) {
+    _transitionType = source._transitionType;
+  }
+
+  /**
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Enter one or more quoted SFString values: "EXAMINE" "WALK" "FLY"
    * "LOOKAT" "EXPLORE" "ANY" "NONE".
    */
-  const MFString &getType() const { return _type; }
+  const MFString &getType() const { return _type.get(); }
 
   /**
    * Access: inputOutput.
@@ -174,6 +191,12 @@ public:
   void setType(const MFString &value);
 
   void setType(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareType(const NavigationInfo &source) { _type = source._type; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -263,7 +286,7 @@ private:
 
   static void validateVisibilityLimit(const SFFloat &value);
 
-  MFFloat _avatarSize;
+  SharedField<MFFloat> _avatarSize;
 
   SFBool _headlight;
 
@@ -273,9 +296,9 @@ private:
 
   SFTime _transitionTime;
 
-  MFString _transitionType;
+  SharedField<MFString> _transitionType;
 
-  MFString _type;
+  SharedField<MFString> _type;
 
   SFFloat _visibilityLimit;
 };

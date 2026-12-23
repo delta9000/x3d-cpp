@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::PeriodicWaveTypeChoices;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -39,7 +40,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details imaginary coefficients for defining a waveform.
    */
-  const MFFloat &getOptionsImag() const { return _optionsImag; }
+  const MFFloat &getOptionsImag() const { return _optionsImag.get(); }
 
   /**
    * Access: inputOutput.
@@ -50,10 +51,18 @@ public:
   void setOptionsImag(MFFloat &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOptionsImag(const PeriodicWave &source) {
+    _optionsImag = source._optionsImag;
+  }
+
+  /**
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details real coefficients for defining a waveform.
    */
-  const MFFloat &getOptionsReal() const { return _optionsReal; }
+  const MFFloat &getOptionsReal() const { return _optionsReal.get(); }
 
   /**
    * Access: inputOutput.
@@ -62,6 +71,14 @@ public:
   void setOptionsReal(const MFFloat &value);
 
   void setOptionsReal(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOptionsReal(const PeriodicWave &source) {
+    _optionsReal = source._optionsReal;
+  }
 
   /**
    * PeriodicWaveTypeChoices; access: inputOutput. Borrows the stored value.
@@ -99,9 +116,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFFloat _optionsImag;
+  SharedField<MFFloat> _optionsImag;
 
-  MFFloat _optionsReal;
+  SharedField<MFFloat> _optionsReal;
 
   PeriodicWaveTypeChoices _type{PeriodicWaveTypeChoices::SQUARE};
 };

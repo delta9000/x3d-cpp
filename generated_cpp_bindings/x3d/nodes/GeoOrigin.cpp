@@ -279,7 +279,7 @@ std::shared_ptr<X3DNode> createGeoOrigin() {
 
 static void cloneFields(const GeoOrigin &src, GeoOrigin &dst, Remap &remap) {
   dst.setGeoCoords(src.getGeoCoords());
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setRotateYUpUnchecked(src.getRotateYUp());

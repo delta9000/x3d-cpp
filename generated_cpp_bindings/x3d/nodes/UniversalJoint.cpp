@@ -688,8 +688,7 @@ static void cloneFields(const UniversalJoint &src, UniversalJoint &dst,
   dst.X3DRigidJointNode::setBody2(remap(src.X3DRigidJointNode::getBody2()));
   dst.emitBody2AnchorPoint(src.getBody2AnchorPoint());
   dst.emitBody2Axis(src.getBody2Axis());
-  dst.X3DRigidJointNode::setForceOutput(
-      src.X3DRigidJointNode::getForceOutput());
+  dst.X3DRigidJointNode::shareForceOutput(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setStop1BounceUnchecked(src.getStop1Bounce());

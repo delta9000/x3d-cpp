@@ -562,7 +562,7 @@ static void cloneFields(const StreamAudioDestination &src,
   dst.X3DSoundDestinationNode::setMediaDeviceID(
       src.X3DSoundDestinationNode::getMediaDeviceID());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setStreamIdentifier(src.getStreamIdentifier());
+  dst.shareStreamIdentifier(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

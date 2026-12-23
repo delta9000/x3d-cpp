@@ -9,6 +9,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFString;
 using x3d::core::NodeVisitor;
 using x3d::core::SFString;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -37,7 +38,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details Additional information about this model.
    */
-  const MFString &getInfo() const { return _info; }
+  const MFString &getInfo() const { return _info.get(); }
 
   /**
    * Access: inputOutput.
@@ -46,6 +47,12 @@ public:
   void setInfo(const MFString &value);
 
   void setInfo(MFString &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareInfo(const WorldInfo &source) { _info = source._info; }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -81,7 +88,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFString _info;
+  SharedField<MFString> _info;
 
   SFString _title;
 };

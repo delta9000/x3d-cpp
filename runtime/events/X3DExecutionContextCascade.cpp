@@ -115,14 +115,19 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   struct Guard {
     bool &ref;
     const PickSystem &pick;
+    DirtyTracker &dirty, &pending;
+    bool opened = false; // dirty holds this tick's marks and pending is empty
     int exceptions = std::uncaught_exceptions();
-    Guard(bool &r, const PickSystem &p) : ref(r), pick(p) { ref = true; }
+    Guard(bool &r, const PickSystem &p, DirtyTracker &d, DirtyTracker &next)
+        : ref(r), pick(p), dirty(d), pending(next) { ref = true; }
     ~Guard() {
       ref = false;
-      // A tick that throws never propagates its writes.
-      if (std::uncaught_exceptions() > exceptions) pick.invalidateOrder();
+      // A tick that throws leaves its writes for the next one to propagate.
+      if (std::uncaught_exceptions() <= exceptions) return;
+      if (opened) std::swap(dirty, pending);
+      pick.invalidateOrder();
     }
-  } guard{ticking_, state_->pick_};
+  } guard{ticking_, state_->pick_, dirty_, pendingDirty_};
 
   // Count completed advances independently of simulation time, which may repeat.
   // Increment after the re-entrancy guard so a nested no-op creates no advance.
@@ -150,6 +155,7 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   }
   dirty_.clear();                       // drop last tick's changed-set
   std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
+  guard.opened = true;
   cascade_.beginTimestamp();            // open the tick's single timestamp
   for (const auto &s : systems_) s->beginTick(now, *this);
   bool placedStaticChildren = false;

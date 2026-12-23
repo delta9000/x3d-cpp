@@ -43,6 +43,8 @@ const char *const kUsage =
     "    at T nav-key N down|up              1 forward, 2 back, 3 left, 4 right\n"
     "    at T nav-move F R U                 held travel, each in [-1, 1]\n"
     "    at T feed                           snapshot the render feed\n"
+    "    at T samples                        the 64 stereo frames each sound\n"
+    "                                        destination renders (needs audio)\n"
     "    at T mesh                           dump every item's mesh streams and\n"
     "                                        texture descriptors\n"
     "  T counts from tick 0. An action runs before the first tick at or after T.\n"

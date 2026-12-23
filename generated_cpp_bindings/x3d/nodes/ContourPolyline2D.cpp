@@ -239,8 +239,7 @@ std::shared_ptr<X3DNode> createContourPolyline2D() {
 
 static void cloneFields(const ContourPolyline2D &src, ContourPolyline2D &dst,
                         Remap &remap) {
-  dst.X3DNurbsControlCurveNode::setControlPoint(
-      src.X3DNurbsControlCurveNode::getControlPoint());
+  dst.X3DNurbsControlCurveNode::shareControlPoint(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.X3DNode::setDEF(src.X3DNode::getDEF());

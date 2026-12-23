@@ -3,6 +3,7 @@
 #include "DirtyTracker.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
+#include "GeometryFields.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneEdge.hpp"
@@ -41,19 +42,24 @@ Mat4 TransformSystem::worldTransform(const X3DNode *n) const {
 
 Mat4 TransformSystem::worldTransformAny(const X3DNode *n, const DirtyTracker *dirty) const {
   if (!n) return Mat4::identity();
-  const auto local = [&](const X3DNode *a) {
+  const auto local = [&](const X3DNode *a, const Placement &placement) {
+    // Until the next propagate() a frame in the index can be gone already.
+    if (placement.lifetime.expired()) return placement.local;
     if (dirty && !(dirty->flags(a) & (DirtyLocalTransform | DirtyField)) &&
         !hasNodeKind(a, kKindGeoLocation | kKindGeoTransform))
-      if (const Mat4 *cached = cachedLocal(a)) return *cached;
+      return placement.local;
     return localMatrix(a, geoProjection());
   };
   // Only non-Transform nodes have a nearestTransform_ entry. Every
   // indexed Transform has a world_ entry, including roots with no parent.
   if (auto it = nearestTransform_.find(n); it != nearestTransform_.end()) n = it->second;
-  auto parent = world_.find(n);
-  if (parent == world_.end()) return Mat4::identity();
-  Mat4 m = local(n);
-  for (const X3DNode *a = parent->second.parent; a; a = parentOf(a)) m = local(a) * m;
+  auto placed = world_.find(n);
+  if (placed == world_.end()) return Mat4::identity();
+  Mat4 m = local(n, placed->second);
+  while (const X3DNode *a = placed->second.parent) {
+    if ((placed = world_.find(a)) == world_.end()) break;
+    m = local(a, placed->second) * m;
+  }
   return m;
 }
 
@@ -75,6 +81,17 @@ Mat4 TransformSystem::worldTransformUnder(const X3DNode *parent, const X3DNode *
 const Mat4 *TransformSystem::cachedLocal(const X3DNode *n) const {
   auto it = world_.find(n);
   return it == world_.end() ? nullptr : &it->second.local;
+}
+
+std::vector<const X3DNode *> TransformSystem::framesOf(const X3DNode *geoOrigin) const {
+  std::vector<const X3DNode *> frames;
+  for (const auto &[n, placement] : world_) {
+    const auto live = placement.lifetime.lock();
+    if (live && hasNodeKind(n, kKindGeoLocation | kKindGeoTransform | kKindEspduTransform) &&
+        geombounds::getNode(*n, "geoOrigin").get() == geoOrigin)
+      frames.push_back(n);
+  }
+  return frames;
 }
 
 void TransformSystem::propagate(DirtyTracker &dirty) {

@@ -11,6 +11,7 @@ using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::SFBool;
 using x3d::core::SFFloat;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * MFFloat; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFFloat &getKey() const { return _key; }
+  const MFFloat &getKey() const { return _key.get(); }
 
   /**
    * Access: inputOutput.
@@ -45,6 +46,12 @@ public:
   void setKey(const MFFloat &value);
 
   void setKey(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKey(const X3DSequencerNode &source) { _key = source._key; }
 
   /**
    * SFBool; access: inputOnly.
@@ -105,7 +112,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFFloat _key;
+  SharedField<MFFloat> _key;
 
   /**
    * Empty callbacks leave input events unhandled.

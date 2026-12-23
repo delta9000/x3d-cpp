@@ -71,7 +71,7 @@ def gen_reflection_header() -> str:
     lines.append(" * @brief A borrowed, type-tagged pointer to a field's stored value.")
     lines.append(" * @details `data` points at the node's member; `type` is the member's")
     lines.append(" *          C++ type (the same type `get` boxes). The pointer stays valid")
-    lines.append(" *          while the node lives; a later write changes what it reads.")
+    lines.append(" *          while the node lives and the field is not written.")
     lines.append(" *          Both are null when the field has no stored value to borrow.")
     lines.append(" */")
     lines.append("struct FieldView {")

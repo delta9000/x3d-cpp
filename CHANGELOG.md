@@ -20,6 +20,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- PROTO instances and repeated Inlines share their field data with the
+  declaration until a field is written, and share meshes that carry a
+  `TextureTransform`. 400 instances of a 29,000-point mesh take 29 MB, down
+  from 380 MB; 400 textured instances of a 6,400-point mesh take 26 MB, down
+  from 787 MB. A reference returned by a node getter is valid until that field
+  is written; it used to read the new value.
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.
@@ -36,6 +42,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   EnvironmentLights. They walked the whole scene on every call, also for a cube
   with `update` NONE. In a scene of 10,000 shapes a call takes under 1 µs, or
   about 40 µs with a cube on an EnvironmentLight, down from about 20 ms.
+- Picking resolves only the Billboards and particle systems the ray comes near,
+  and searches boxes over an IndexedFaceSet of triangles from the second pick
+  on. A pick among 10,000 Billboards takes about 40 µs, down from 12 to 17 ms,
+  and one among 1,000 particle systems about 10 µs, down from 0.6 to 1 ms. A
+  pick on an IndexedFaceSet of a million triangles takes under 5 µs, down from
+  14 to 19 ms; the second pick after an edit builds the boxes, in about 30 ms.
 - Native wgpu host: the CAVE path keeps its surfaces when a texture projector
   casts shadows, when an EnvironmentLight samples a generated cube map and when
   the first layer is not the active one. It drew the whole scene again for every
@@ -44,6 +56,24 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A write to a GeoOrigin moves the pick surface of still content under a
+  GeoLocation, GeoTransform or EspduTransform.
+- TouchSensor `hitTexCoord_changed` on a Cone's side runs from 0 at the base to
+  1 at the apex, as the drawn texture does. It was upside down.
+- Picking a Cone or Cylinder tells its caps from its side at any scale. With
+  dimensions in the hundreds or in the ten-thousandths, some hits returned the
+  normal and texture coordinate of the wrong surface.
+- An unauthored `TextureProperties.magnificationFilter`, `minificationFilter`
+  or `textureCompression` is `DEFAULT`, as in the standard's field table, in
+  place of the `FASTEST` the object model gives.
+- ProjectionVolumeStyle MAX with an `intensityThreshold` shows the first maximum
+  past the threshold. It stopped on a level stretch that went on to rise. The
+  CPU, OpenGL and WebGPU renderers share the rule.
+- A looping BufferAudioSource no longer plays the frame at `loopEnd`, and a
+  processing node's `tailTime` no longer runs one sample long, when the time in
+  single precision lies just past a whole frame.
+- Scripts: `addRoute` returns an X3DRoute that `deleteRoute` accepts, and
+  SFImage has `width` and `height`.
 - Native wgpu host: the CAVE path draws the cube maps of an EnvironmentLight
   that is switched on after the scene has loaded. It drew none until another
   edit replaced an item or a material.
@@ -52,6 +82,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `x3d_doc_load_file` with `extensions` set reads gzip-compressed files.
 - `JoltOptions::maxBodiesPerWorld` below 4 no longer gives Jolt a contact cache
   smaller than it accepts.
+- A pick between the removal of a Shape held by a field other than `children`
+  (`CADFace.shape`, `HAnimHumanoid.skin`) and the next tick read freed memory. So
+  did a world transform asked for a shared node after its first ancestor was
+  destroyed.
+- Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
+  moves.
+- Rays hit Cylinder and Cone sides under a scale of a million or more, and find
+  the nearest object whatever the length of their direction. In a frame with a zero scale a pick hits nothing; it reported
+  points off the ray.
+- Picks see a geometry edit smaller than 0.00001 units under a large scale, and
+  all of a Text in a context without font metrics.
+- After a tick that throws, as from a host system, the next tick propagates the
+  writes it left. World transforms, bounds and picks kept the old values.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a
@@ -80,6 +123,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   a material edit no longer decodes its image files again.
 
 ### Added
+
+- [Spec models](docs/wiki/reference/spec-models/index.md) check rendered audio
+  samples (filters, delay, wave shaping, convolution, compression, oscillators,
+  buffer playback, channel mixing, spatial sound), contact response, Script
+  value types and scene services, HAnimPose, HAnimMotion channels, LOOKAT
+  navigation, PolylineEmitter, touch hits on curved primitives, GeoTouchSensor,
+  nested PROTOs, ComposedShader fields, Appearance children, TextureProperties,
+  displayed bounding boxes and four more volume styles.
+- `x3d run`: the scenario action `at T samples` reports the audio at each sound
+  destination, and feeds carry samplers, material properties, shader programs,
+  bounding boxes, rendered textures, generated cube maps and environment lights.
 
 - The browser WebGPU viewer draws opaque items with equal meshes and textures
   as [instances](docs/wiki/reference/examples/webgpu.md#instanced-drawing), and

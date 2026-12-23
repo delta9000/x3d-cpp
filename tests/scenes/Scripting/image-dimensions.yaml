@@ -1,0 +1,13 @@
+title: SFImage gives a script its width and height
+component: Scripting
+spec: ["ISO/IEC 19777-1 §7.6.4 SFImage"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Reader.read, value: true}
+expect:
+  - field: Reader.size
+    at: 0.1
+    equals: "2 1 3"
+    why: "ISO/IEC 19777-1 §7.6.4, Table 7.15: width and height are the dimensions in pixels and comp the number of components; the image is 2 by 1 with 3."

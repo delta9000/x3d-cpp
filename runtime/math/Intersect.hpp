@@ -66,7 +66,7 @@ inline std::optional<float> raySphere(const Ray &ray, float radius) {
   const SFVec3d o{ray.origin.x, ray.origin.y, ray.origin.z};
   const SFVec3d d{ray.direction.x, ray.direction.y, ray.direction.z};
   const double a = d.x*d.x + d.y*d.y + d.z*d.z;
-  if (a < 1e-20) return std::nullopt;
+  if (!(a > 0)) return std::nullopt;
   const auto t = firstAhead(rayRoots(a, o.x*d.x + o.y*d.y + o.z*d.z,
                                      o.x*o.x + o.y*o.y + o.z*o.z - double(radius)*radius));
   if (!t) return std::nullopt;
@@ -76,9 +76,9 @@ inline std::optional<float> raySphere(const Ray &ray, float radius) {
 // rayTube — the crossings with the infinite cylinder x^2 + z^2 = radius^2.
 inline std::optional<RayRoots> rayTube(const Ray &ray, float radius) {
   const double ox = ray.origin.x, oz = ray.origin.z;
-  const double dx = ray.direction.x, dz = ray.direction.z;
+  const double dx = ray.direction.x, dy = ray.direction.y, dz = ray.direction.z;
   const double a = dx*dx + dz*dz;
-  if (a <= 1e-12) return std::nullopt;
+  if (a <= 1e-12 * (a + dy*dy)) return std::nullopt; // along the axis
   return rayRoots(a, ox*dx + oz*dz, ox*ox + oz*oz - double(radius)*radius);
 }
 
@@ -126,6 +126,14 @@ inline std::optional<float> rayTriangle(const Ray &ray, const SFVec3f &v0,
   return rayTriangleBary(ray, v0, v1, v2, u, v);
 }
 
+// Which surface of a cone or cylinder a ray met first.
+enum class SolidSurface { Side, Top, Bottom };
+
+struct SolidHit {
+  float t = 0.0f;
+  SolidSurface surface = SolidSurface::Side;
+};
+
 // rayCone — X3D §13.3.2: axis=Y, apex at (0,+height/2,0), base circle radius
 // bottomRadius at y=-height/2. `side` enables the lateral surface; `bottom`
 // enables the base disk cap. Returns the minimum non-negative t, or nullopt.
@@ -133,9 +141,9 @@ inline std::optional<float> rayTriangle(const Ray &ray, const SFVec3f &v0,
 // side-less cone won't over-accept. Degenerate inputs (r<=0, h<=0) return
 // nullopt. The lateral quadric is double-sheeted; we reject the mirror sheet
 // (hit y > height/2) to stay on the real cone.
-inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
-                                    float height, bool side = true,
-                                    bool bottom = true) {
+inline std::optional<SolidHit> rayCone(const Ray &ray, float bottomRadius,
+                                       float height, bool side = true,
+                                       bool bottom = true) {
   if (bottomRadius <= 0.0f || height <= 0.0f) return std::nullopt;
   const double ox = ray.origin.x, oy = ray.origin.y, oz = ray.origin.z;
   const double dx = ray.direction.x, dy = ray.direction.y, dz = ray.direction.z;
@@ -143,10 +151,12 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
   // k = bottomRadius / height (slope of the cone, tangent of half-angle)
   const double k = double(bottomRadius) / height;
   const double k2 = k * k;
+  // A scaled frame makes the local direction long or short.
+  const double length = std::hypot(dx, dy, dz);
 
-  std::optional<float> best;
-  auto keep = [&](double t) {
-    if (t >= 0.0 && (!best || t < *best)) best = float(t);
+  std::optional<SolidHit> best;
+  auto keep = [&](double t, SolidSurface surface) {
+    if (t >= 0.0 && (!best || t < best->t)) best = SolidHit{float(t), surface};
   };
 
   // Lateral surface
@@ -158,13 +168,13 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
     const double A = dx*dx + dz*dz - k2*dy*dy;
     const double B = ox*dx + oz*dz + k2*ay*dy;
     const double C = ox*ox + oz*oz - k2*ay*ay;
-    if (std::fabs(A) < 1e-12) {
+    if (std::fabs(A) < 1e-12 * length * length) {
       // Linear (ray nearly parallel to cone slope on xz projection).
       // 2*B*t + C = 0  =>  t = -C/(2B)
-      if (std::fabs(B) > 1e-12) {
+      if (std::fabs(B) > 1e-12 * length) {
         double t = -C / (2.0 * B);
         double hy = oy + t * dy;
-        if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t);
+        if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t, SolidSurface::Side);
       }
     } else {
       if (const auto roots = rayRoots(A, B, C)) {
@@ -172,18 +182,18 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
           double hy = oy + t * dy;
           // Must be within the valid cone segment and not on the mirror sheet
           // (y must be <= halfH — the apex).
-          if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t);
+          if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t, SolidSurface::Side);
         }
       }
     }
   }
 
   // Bottom disk cap (y = -halfH, x²+z² <= bottomRadius²)
-  if (bottom && std::fabs(dy) > 1e-12) {
+  if (bottom && std::fabs(dy) > 1e-12 * length) {
     double t = (-halfH - oy) / dy;
     if (t >= 0.0) {
       double hx = ox + t * dx, hz = oz + t * dz;
-      if (hx*hx + hz*hz <= double(bottomRadius)*bottomRadius) keep(t);
+      if (hx*hx + hz*hz <= double(bottomRadius)*bottomRadius) keep(t, SolidSurface::Bottom);
     }
   }
 
@@ -193,18 +203,18 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
 // rayCylinder — X3D §13.3.3: axis=Y, radius `radius`,
 // caps at y = ±height/2. `side` enables the lateral tube; `top` the top disk
 // (y=+halfH); `bottom` the bottom disk (y=-halfH). Returns min non-negative t.
-inline std::optional<float> rayCylinder(const Ray &ray, float radius,
-                                        float height, bool side = true,
-                                        bool top = true, bool bottom = true) {
+inline std::optional<SolidHit> rayCylinder(const Ray &ray, float radius,
+                                           float height, bool side = true,
+                                           bool top = true, bool bottom = true) {
   if (radius <= 0.0f || height <= 0.0f) return std::nullopt;
   const double ox = ray.origin.x, oy = ray.origin.y, oz = ray.origin.z;
   const double dx = ray.direction.x, dy = ray.direction.y, dz = ray.direction.z;
   const double halfH = height * 0.5;
   const double r2 = double(radius) * radius;
 
-  std::optional<float> best;
-  auto keep = [&](double t) {
-    if (t >= 0.0 && (!best || t < *best)) best = float(t);
+  std::optional<SolidHit> best;
+  auto keep = [&](double t, SolidSurface surface) {
+    if (t >= 0.0 && (!best || t < best->t)) best = SolidHit{float(t), surface};
   };
 
   // Lateral surface
@@ -212,25 +222,25 @@ inline std::optional<float> rayCylinder(const Ray &ray, float radius,
     if (const auto roots = rayTube(ray, radius)) {
       for (double t : {roots->t1, roots->t2}) {
         const double hy = oy + t * dy;
-        if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t);
+        if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t, SolidSurface::Side);
       }
     }
   }
 
   // Cap intersections (ray vs horizontal disk)
-  if (std::fabs(dy) > 1e-12) {
+  if (std::fabs(dy) > 1e-12 * std::hypot(dx, dy, dz)) {
     if (top) {
       double t = (halfH - oy) / dy;
       if (t >= 0.0) {
         double hx = ox + t * dx, hz = oz + t * dz;
-        if (hx*hx + hz*hz <= r2) keep(t);
+        if (hx*hx + hz*hz <= r2) keep(t, SolidSurface::Top);
       }
     }
     if (bottom) {
       double t = (-halfH - oy) / dy;
       if (t >= 0.0) {
         double hx = ox + t * dx, hz = oz + t * dz;
-        if (hx*hx + hz*hz <= r2) keep(t);
+        if (hx*hx + hz*hz <= r2) keep(t, SolidSurface::Bottom);
       }
     }
   }

@@ -5,7 +5,9 @@ what a coordinate means in each, and 25.2.2 and 25.2.5 how a browser turns
 one into a local coordinate: geocentric, in double precision, less the
 GeoOrigin's geocentric coordinate, then cast to single precision. 25.3.7
 gives GeoPositionInterpolator, which interpolates within its own frame and
-sends the result both as given and as a local coordinate.
+sends the result both as given and as a local coordinate. GeoTouchSensor
+(25.3.9) is a TouchSensor beside a Box within metres of its GeoOrigin that also
+gives the hit point back in the frame of its own geoSystem.
 
 The conversions are the textbook ones, written here from their definitions:
 geodetic to geocentric on an ellipsoid of Table 25.3, the transverse Mercator
@@ -19,8 +21,10 @@ import random
 from dataclasses import dataclass
 
 from . import x3dmath as xm
+from ._pointing_detail import point
 from .framework import ANY, NEVER, OPEN, Prediction, Rule, Send, Want, encode, exact
 from .interpolation import KeyframeModel, random_fraction, random_keys
+from .pointing_touch import TouchSensor
 
 # Table 25.3: semi-major axis (m) and inverse flattening.
 ELLIPSOIDS = {
@@ -54,6 +58,24 @@ def gd_to_gc(lat: float, lon: float, h: float, ell: str = "WE") -> tuple:
     return ((n + h) * math.cos(phi) * math.cos(lam),
             (n + h) * math.cos(phi) * math.sin(lam),
             (n * (1.0 - e2) + h) * math.sin(phi))
+
+
+def gc_to_gd(gc: tuple, ell: str = "WE") -> tuple:
+    """(latitude, longitude, height) of a geocentric point away from the poles.
+
+    Fixed point of tan(latitude) = (z + e2 N sin(latitude)) / p.
+    """
+    a, inv_f = ELLIPSOIDS[ell]
+    f = 1.0 / inv_f
+    e2 = f * (2.0 - f)
+    x, y, z = gc
+    p = math.hypot(x, y)
+    phi = math.atan2(z, p * (1.0 - e2))
+    for _ in range(20):
+        n = a / math.sqrt(1.0 - e2 * math.sin(phi) ** 2)
+        phi = math.atan2(z + e2 * n * math.sin(phi), p)
+    n = a / math.sqrt(1.0 - e2 * math.sin(phi) ** 2)
+    return math.degrees(phi), math.degrees(math.atan2(y, x)), p / math.cos(phi) - n
 
 
 def _krueger(ell: str):
@@ -163,6 +185,10 @@ class GeoSystem:
         if self.lon360 and lon < 0:
             lon += 360.0
         return (lon, lat, h) if self.longitude_first else (lat, lon, h)
+
+    def from_gc(self, gc: tuple) -> tuple:
+        """The coordinate, in this frame, of a geocentric point."""
+        return tuple(gc) if self.kind == "GC" else self.from_gd(*gc_to_gd(gc, self.ellipsoid))
 
     def attribute(self) -> str:
         return " ".join(f'"{s}"' for s in self.strings)
@@ -412,4 +438,73 @@ class GeoPositionInterpolator(KeyframeModel):
         return p
 
 
-MODELS = [GeoPositionInterpolator]
+class GeoTouchSensor(TouchSensor):
+    """25.3.9: a TouchSensor that also says where on Earth the hit point is."""
+
+    node = "GeoTouchSensor"
+    outputs = {**TouchSensor.outputs, "hitGeoCoord_changed": "SFVec3d"}
+    hover_outputs = (*TouchSensor.hover_outputs, "hitGeoCoord_changed")
+    covers = (*TouchSensor.covers, "hitGeoCoord_changed", "geoOrigin", "geoSystem")
+
+    rules = {
+        **TouchSensor.rules,
+        "hit-gd": Rule(
+            "25.2.4", "hitGeoCoord_changed in GD is latitude, longitude (or the reverse with "
+            "\"longitude_first\") in degrees and the height above the ellipsoid in metres."),
+        "hit-utm": Rule(
+            "25.2.4", "hitGeoCoord_changed in UTM is northing, easting (or the reverse with "
+            "\"easting_first\") in the zone and hemisphere geoSystem names, and the height."),
+        "hit-gc": Rule(
+            "25.2.5", "hitGeoCoord_changed in GC is the hit point plus the GeoOrigin's "
+            "geocentric coordinate, in double precision."),
+        "hit-wm": Rule(
+            "25.2.4", "hitGeoCoord_changed in Web Mercator is the EPSG:3857 easting and northing "
+            "and the height above the WGS84 ellipsoid.", "reading"),
+        "hit-ellipsoid": Rule(
+            "25.2.3", "hitGeoCoord_changed on another ellipsoid of Table 25.3 is found with that "
+            "ellipsoid's shape and the same centre and axes (no datum shift).", "reading"),
+    }
+
+    def configure_sensor(self, rng: random.Random) -> None:
+        # An ancestor Transform would move the Earth with the sensor, so the
+        # only Transform is the one between the sensor and the Box.
+        self.outer = ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0), (1.0, 1.0, 1.0))
+        lat, lon = random_region(rng)
+        self.system = random_system(rng, lat, lon)
+        osys = random_system(rng, lat, lon)
+        coords = osys.from_gd(lat, lon, rng.uniform(-50.0, 3000.0))
+        self.origin = (osys, tuple(float(xm.fmt64(c)) for c in coords))
+
+    def sensor_xml(self, name: str) -> str:
+        osys, coords = self.origin
+        return (f"<GeoTouchSensor DEF=\"{name}\" geoSystem='{self.system.attribute()}'"
+                f"{self.enabled_attr()}><GeoOrigin containerField=\"geoOrigin\" "
+                f"geoSystem='{osys.attribute()}' geoCoords=\"{encode('SFVec3d', coords)}\"/>"
+                "</GeoTouchSensor>")
+
+    def on_move(self, p, k, st, ray, hit):
+        super().on_move(p, k, st, ray, hit)
+        if not hit.over:
+            return
+        osys, coords = self.origin
+        gc = xm.add(osys.to_gc(coords), point(self.geometry_to_sensor, hit.local))
+        value = self.system.from_gc(gc)
+        metres = 5e-5 + max(SERIES_ERROR[self.system.kind], SERIES_ERROR[osys.kind])
+        atol, values = (metres,) * 3, (value,)
+        if self.system.kind == "WM":        # its scale grows with latitude
+            stretch = 1.0 / math.cos(math.radians(gc_to_gd(gc)[0]))
+            atol = (metres * stretch, metres * stretch, metres)
+        elif self.system.kind == "GD":
+            east = 1 if not self.system.longitude_first else 0
+            degree = metres / 1.1e5
+            atol = [degree, degree, metres]
+            atol[east] /= math.cos(math.radians(value[1 - east]))
+            atol = tuple(atol)
+            # Whether a longitude is written in -180..180 or 0..360 is not stated.
+            values = tuple(tuple(c + (turn if i == east else 0.0) for i, c in enumerate(value))
+                           for turn in (0.0, 360.0, -360.0))
+        rule = "hit-" + ("ellipsoid" if self.system.ellipsoid != "WE" else self.system.kind.lower())
+        p.emit(k, "hitGeoCoord_changed", Want(values, atol=atol), rule)
+
+
+MODELS = [GeoPositionInterpolator, GeoTouchSensor]

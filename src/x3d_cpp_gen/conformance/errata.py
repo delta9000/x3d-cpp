@@ -26,6 +26,25 @@ ERRATA: List[Dict[str, Any]] = [
     *(
         {
             "version": version,
+            "nodes": ["TextureProperties"],
+            "field": field,
+            "type": "SFString",
+            "attr": "default",
+            "from": "FASTEST",
+            "to": "DEFAULT",
+            "reason": "The UOM gives FASTEST where the field table gives DEFAULT.",
+            "corrected_in": "unresolved (vendored UOM)",
+            "evidence": (
+                f"ISO/IEC 19775-1:2023 §18.4.9 TextureProperties field table: "
+                f'`SFString [in,out] {field} "DEFAULT"`.'
+            ),
+        }
+        for version in ("4.0", "4.1")
+        for field in ("magnificationFilter", "minificationFilter", "textureCompression")
+    ),
+    *(
+        {
+            "version": version,
             "nodes": ["SpotLight"],
             "field": field,
             "type": "SFFloat",
