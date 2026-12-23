@@ -30,7 +30,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_snapshot` | Starts a fresh baseline for a [registered view](views.md#multiple-views) or the tracked viewer (`X3D_VIEW_NONE`) and returns all live placement IDs in `added`. |
 | `x3d_session_delta` | Returns changes from the latest tick, for a view as above. The first call returns a baseline. Repeating the call with no changes returns an empty delta. A different view than the last replaces the live set. |
 | `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
-| `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. |
+| `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. Session calls from the `image_handler` return `X3D_ERR_BUSY`. Before the first extraction the file is valid and has no meshes. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_order` | Writes the live placement IDs in [scene order](../subsystems/extract-deltas.md#placement-identity) into a caller buffer and reports the total. Draw in this order: it decides coplanar surfaces and blended surfaces at one distance. Read it again after a delta with added IDs. Minor 7. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
@@ -75,6 +75,11 @@ both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
 Use the live IDs from the snapshot and deltas for item lookup. After a
 [scoped Inline batch](../subsystems/extract-deltas.md#scoped-structural-deltas),
 keep the IDs and mesh identities of unaffected placements.
+
+| Data | Read from |
+|---|---|
+| Items and their meshes, materials and other `x3d_session_item_*` data, `x3d_session_lights`, LocalFogs, bounds | The last extraction |
+| Cameras, environments, layers, projectors, EnvironmentLights | The scene at the call, which is ahead of the items between a tick and the next extraction |
 
 ### Placement facts
 

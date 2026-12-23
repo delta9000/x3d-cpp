@@ -4,7 +4,8 @@
 Joins CODE FACTS (auto-derived, cannot rot) with JUDGMENTS (authored in
 docs/conformance/findings.yaml) into one machine model (docs/conformance/model.json)
 and the node reference (docs/wiki/reference/nodes/: one page per component and per
-node), the errata page (docs/wiki/reference/errata.md) and the spec model rules
+node), the status page (docs/wiki/reference/conformance-status.md), the errata page
+(docs/wiki/reference/errata.md) and the spec model rules
 (docs/wiki/reference/spec-models/rules.md).
 
   facts    : node exists?  extracts?  has a System wired?  component/level/profile?
@@ -22,8 +23,8 @@ The outputs are not committed: every wiki build renders them first
 (scripts/mkdocs_hooks.py), so parallel branches never conflict over them.
 
 CLI:
-  conformance_view.py generate           write model.json, the node reference, the errata page
-                                         and the spec model rules
+  conformance_view.py generate           write model.json, the node reference, the status page,
+                                         the errata page and the spec model rules
   conformance_view.py check              gate: validate findings + render every output in memory (CI)
 """
 from __future__ import annotations
@@ -619,6 +620,7 @@ def _finding_components(f: dict, nodes: dict[str, NodeFact], registry: dict) -> 
 # Rendering (the node reference under docs/wiki/reference/)
 REPO_BLOB = "https://github.com/delta9000/x3d-cpp/blob/main"
 NODES_DIR = pathlib.Path("docs") / "wiki" / "reference" / "nodes"
+STATUS_PAGE = pathlib.Path("docs") / "wiki" / "reference" / "conformance-status.md"
 ERRATA_PAGE = pathlib.Path("docs") / "wiki" / "reference" / "errata.md"
 SPEC_RULES_PAGE = pathlib.Path("docs") / "wiki" / "reference" / "spec-models" / "rules.md"
 BEHAVES_TEXT = {
@@ -706,7 +708,8 @@ def render_index(model: dict) -> str:
           "the bindings use, the node's findings, the scenes that test it and the "
           "[spec models](../spec-models/index.md) that check it. "
           "Corrections to the UOM and deliberate departures from the standard are "
-          "collected on the [errata](../errata.md) page.", ""]
+          "collected on the [errata](../errata.md) page. The "
+          "[conformance status](../conformance-status.md) page lists every known gap.", ""]
     sev = s["open_by_severity"]
     parts = [f"{sev[k]} {k}" for k in sorted(sev, key=lambda k: SEVERITY_ORDER.get(k, 9))]
     L += ["| Measure | Value |", "|---|---|",
@@ -879,6 +882,95 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
     return "\n".join(L)
 
 
+def _node_linker(model: dict):
+    """Names -> links to their node pages, from a page in docs/wiki/reference/."""
+    comp_of = {n["name"]: c["name"] for c in model["components"] for n in c["nodes"]}
+
+    def links(names) -> str:
+        return ", ".join(f"[{x}](nodes/{comp_of[x]}/{x}.md)" if x in comp_of else x for x in names)
+    return links
+
+
+def clause_evidence(repo: pathlib.Path) -> list[dict]:
+    """The requirements register's clauses with the models and scenes that cite them."""
+    if not (repo / "docs" / "conformance" / "requirements.json").exists():
+        return []
+    from scripts.requirements_register import evidence
+    return evidence()
+
+
+def render_status(model: dict, clauses: list[dict]) -> str:
+    """The one-page answer to what is known to be missing and how much is tested."""
+    nodes = [n for c in model["components"] for n in c["nodes"]]
+    opens = _sorted_findings([f for f in model["findings"] if f.get("status") in OPEN_STATUSES])
+    gaps = [f for f in opens if is_gap(f)]
+    readings = [f for f in opens if not is_gap(f)]
+    deviations = _sorted_findings([f for f in model["findings"] if f.get("kind") == "deviation"])
+    node_links = _node_linker(model)
+
+    def tested(n: dict) -> int:
+        return len(set(n["field_models"]) | set(n["field_scenes"]))
+
+    def share(part: int, whole: int) -> str:
+        return f"{part:,} of {whole:,} ({100 * part / whole:.0f}%)" if whole else "—"
+
+    def finding_table(findings: list[dict], what: str) -> list[str]:
+        if not findings:
+            return ["None recorded."]
+        out = [f"| {what} | Nodes | Clause | Severity | Finding |", "|---|---|---|---|---|"]
+        for f in findings:
+            where = node_links(f.get("nodes") or f.get("interfaces") or [])
+            out.append(f"| {_md(f['summary'])} | {where} | {_md(f.get('clause', ''))} "
+                       f"| {f['severity']} | `{f['id']}` |")
+        return out
+
+    L = _frontmatter("Conformance status",
+                     "What x3d-cpp is known to leave out of the X3D standard, where it departs from it on purpose, and how much of it the tests reach.",
+                     ["reference", "conformance"])
+    L += ["# Conformance status", "",
+          _generated_note("`docs/conformance/`, `tests/scenes/` and `tests/spec_models/`"), "",
+          "x3d-cpp aims at the published X3D 4.0 standard (ISO/IEC 19775-1:2023) and the 4.1 "
+          "draft. Nobody has certified it. This page lists the gaps that are known and shows how "
+          "far the tests reach. A node without a gap here may still have one that nobody has found.", "",
+          "## Summary", "", "| Question | Answer |", "|---|---|",
+          f"| Known gaps in the runtime | {len(gaps)} |",
+          f"| Open questions in the standard | {len(readings)} |",
+          f"| Deliberate departures from the standard | {len(deviations)} |",
+          f"| Nodes in at least one test scene | {share(sum(1 for n in nodes if n['scenes']), len(nodes))} |",
+          f"| Nodes that a spec model checks | {share(sum(1 for n in nodes if n['field_models']), len(nodes))} |",
+          f"| Fields that a scene or a spec model uses | {share(sum(map(tested, nodes)), sum(n['field_count'] for n in nodes))} |"]
+    if clauses:
+        L.append("| Normative sentences (\"shall\") in a clause that a test cites | "
+                 + share(sum(c["sentences"] for c in clauses if c["models"] or c["scenes"]),
+                         sum(c["sentences"] for c in clauses)) + " |")
+    L += ["", "A [scene](scene-suite.md) is a small world with hand-written expectations. A "
+          "[spec model](spec-models/index.md) is an executable reading of a clause, compared with the "
+          "runtime over random cases, and is the stronger evidence. A cited clause is one that a test "
+          "looks at, not one that it covers in full; see the "
+          "[requirements register](requirements-register.md).", "",
+          "## Known gaps", "", *finding_table(gaps, "What is missing"), "",
+          "## Open questions in the standard", "",
+          "The standard is silent, ambiguous or contradicts itself here, and the runtime's reading may "
+          "change.", "", *finding_table(readings, "Question"), "",
+          "## Deliberate departures", "", *finding_table(deviations, "What differs"), "",
+          "The [errata page](errata.md) also lists the settled readings and the corrections to the X3D "
+          "object model.", "",
+          "## Tests by component", "",
+          "The three test columns count fields. Untested fields are those that no scene and no spec model "
+          "uses, which is where an unknown gap is most likely. Unit tests are not counted.", "",
+          "| Component | Nodes | Fields | In spec models | In scenes | Untested | Known gaps |",
+          "|---|---|---|---|---|---|---|"]
+    for c in model["components"]:
+        ns = c["nodes"]
+        total = sum(n["field_count"] for n in ns)
+        found = sum(1 for f in _open_findings(c, model) if is_gap(f))
+        L.append(f"| [{c['name']}](nodes/{c['name']}/index.md) | {len(ns)} | {total} "
+                 f"| {sum(len(n['field_models']) for n in ns)} | {sum(len(n['field_scenes']) for n in ns)} "
+                 f"| {total - sum(map(tested, ns))} | {found or '—'} |")
+    L += ["", "The [node reference](nodes/index.md) breaks this down to each field.", ""]
+    return "\n".join(L)
+
+
 def render_errata(model: dict, erratum_records: list[dict], addition_records: list[dict],
                   level_records: list[dict]) -> str:
     L = _frontmatter("Errata and deviations",
@@ -897,9 +989,7 @@ def render_errata(model: dict, erratum_records: list[dict], addition_records: li
           "Each overlay is guarded by the value it replaces, so it stops applying once "
           "a corrected UOM is vendored.", ""]
 
-    def node_links(names) -> str:
-        comp_of = {n["name"]: c["name"] for c in model["components"] for n in c["nodes"]}
-        return ", ".join(f"[{x}](nodes/{comp_of[x]}/{x}.md)" if x in comp_of else x for x in names)
+    node_links = _node_linker(model)
 
     L += ["## UOM corrections", "",
           "| Version | Field | Correction | Reason | Upstream |", "|---|---|---|---|---|"]
@@ -1031,6 +1121,7 @@ def render_outputs(repo: pathlib.Path, model: dict) -> dict[pathlib.Path, str]:
     out = {
         pathlib.Path("docs/conformance/model.json"): json.dumps(model, indent=2, sort_keys=True) + "\n",
         NODES_DIR / "index.md": render_index(model),
+        STATUS_PAGE: render_status(model, clause_evidence(repo)),
         ERRATA_PAGE: render_errata(model, ERRATA, FIELD_ADDITIONS, COMPONENT_LEVELS),
     }
     if (repo / "tests" / "spec_models" / "__init__.py").exists():

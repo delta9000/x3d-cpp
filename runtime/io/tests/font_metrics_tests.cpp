@@ -5,6 +5,8 @@
 
 #include <map>
 #include <string>
+#include <thread>
+#include <vector>
 
 using namespace x3d::runtime::extract;
 
@@ -42,4 +44,29 @@ TEST_CASE("font metrics: stb_truetype glyph metrics and failures") {
   CHECK((fm(FontKey{"SANS", "PLAIN", kAbsentEmoji}).failed()));   //.notdef → Failed
   CHECK((fm(FontKey{"UNMAPPED", "PLAIN", 'A'}).failed()));        // family not in map
   CHECK((fm(FontKey{"SANS", "BOLD", 'A'}).failed()));            // style out of scope
+}
+
+TEST_CASE("font metrics: threads share one FontMetrics from its first use") {
+  // Two sessions given the same options may ask from different threads
+  // (native-host-contract.md, "Sharing callbacks between sessions").
+  const auto faces = liberationFaces();
+  FontMetrics alone = x3d::runtime::io::stbtt::makeStbttFontMetrics(faces);
+  std::vector<GlyphResult> expected;
+  for (const auto& [family, path] : faces) expected.push_back(alone(FontKey{family, "PLAIN", 'A'}));
+
+  for (int round = 0; round < 20; ++round) {
+    FontMetrics shared = x3d::runtime::io::stbtt::makeStbttFontMetrics(faces);
+    std::vector<std::vector<GlyphResult>> got(4);
+    std::vector<std::thread> threads;
+    for (auto& mine : got)
+      threads.emplace_back([&, copy = shared] {
+        for (const auto& [family, path] : faces) mine.push_back(copy(FontKey{family, "PLAIN", 'A'}));
+      });
+    for (auto& thread : threads) thread.join();
+    for (const auto& mine : got)
+      for (std::size_t i = 0; i < expected.size(); ++i) {
+        CHECK(mine[i].ready());
+        CHECK(mine[i].metrics.advanceEm == expected[i].metrics.advanceEm);
+      }
+  }
 }

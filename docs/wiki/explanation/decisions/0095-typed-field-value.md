@@ -1,8 +1,8 @@
 ---
 title: "ADR-0095: One typed field value for every field type"
-summary: FieldValue tags a value with its X3DFieldType and stores the generated C++ type; std::any stays inside the reflection thunks, and a strict text codec reads FieldValues for protocols and tools.
+summary: FieldValue holds a value of any X3D type with its type tag, and a strict text codec reads and writes it.
 tags: [adr, reflection, values, sdk]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - 0094-x3drc-control-protocol.md
   - ../../reference/subsystems/sdk-facade.md
@@ -11,8 +11,9 @@ related:
 
 # ADR-0095: One typed field value for every field type
 
-- Status: Accepted
-- Date: 2026-12-04
+## Status
+
+Accepted (2026-12-04)
 
 ## Context
 
@@ -45,3 +46,9 @@ reads junk as 0, which a protocol must reject instead.
 - Writing an SFDouble `FieldValue` to an SFTime field is `TypeMismatch`, which the `std::any`
   path cannot detect.
 - MFBool keeps `std::vector<bool>`, the generated storage type, so it has no flat span.
+
+## Related
+
+- [ADR-0094: External control through the X3DRC wire protocol](0094-x3drc-control-protocol.md)
+- [SDK facade](../../reference/subsystems/sdk-facade.md)
+- [Codec writers](../../reference/subsystems/codecs-writers.md)

@@ -24,6 +24,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 |---|---|
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
+| `gen_preloads.py` | Adds a preload link for the wasm runtime and every module a staged page imports (`index.html`, `embed.html`, `playground.html`, `tiles.html`) |
 | `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`; events `load`, `unload`, `anchor`, `loadurl`, `error`, and `resource` when a file the world asked for arrives or fails). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
@@ -81,6 +82,31 @@ Copy `build-web/site/` into your site as `viewer/`, and serve it over http;
 <script type="module" src="viewer/x3d-element.js"></script>
 <x3d-viewer src="scene.x3d" style="height: 400px"></x3d-viewer>
 ```
+
+The server should compress `.wasm` and `.js` responses and send `.wasm` as
+`application/wasm`. To skip a round trip per import level, copy the
+`<!-- preloads -->` links from the staged `embed.html` into the page's head,
+with `viewer/` in front of each `href`, and add
+`<link rel="preload" href="scene.x3d" as="fetch" crossorigin>` for the world.
+
+## Load time
+
+A first visit to `embed.html?src=worlds/lab.x3d` downloads 2.8 MB gzipped in
+31 requests: 2.58 MB is `x3d_viewer.wasm` (7.39 MB uncompressed) and 0.05 MB
+the shaders. The time from opening the page to submitting the first frame:
+
+| Network | Without preloads | With preloads |
+|---|---|---|
+| Local, no throttling | 0.41 s | 0.37 s |
+| 5 Mbit/s, 28 ms latency | 5.03 s | 4.85 s |
+| 8.1 Mbit/s, 165 ms latency | 4.72 s | 3.43 s |
+
+Median of three cold loads in headless Chromium over HTTP/2 with gzip,
+2026-12-23, on a machine without a GPU. The GPU's own time for the first frame,
+mostly compiling the surface shader, comes on top and is not measured here.
+On a slow network the wasm download is nearly all of the wait. Its code is
+spread over the whole runtime (no function is over 100 kB), so only splitting
+the module or leaving components out would shrink it much.
 
 ## Controls
 

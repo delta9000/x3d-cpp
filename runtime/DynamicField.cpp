@@ -125,6 +125,9 @@ struct DynamicFieldStore::NodeEntry {
   std::unordered_map<std::string, std::any> initialValues; ///< authored defaults for reload
   std::unordered_map<std::string, std::size_t> declared; ///< name -> infos idx
   std::vector<FieldInfo> infos;                      ///< synthesized reflection
+  /// authorFieldList() as the store counting in `listDrops` last built it.
+  std::shared_ptr<const std::vector<FieldInfo>> list;
+  std::shared_ptr<DropCounter> listDrops;
 };
 
 DynamicFieldStore::DynamicFieldStore() : drops_(std::make_shared<DropCounter>(0)) {}
@@ -159,9 +162,16 @@ void DynamicFieldStore::addAuthorField(const X3DNode &node, const AuthorFieldDec
 }
 
 std::vector<FieldInfo> DynamicFieldStore::authorFields(const X3DNode &node) const {
+  return *authorFieldList(node);
+}
+
+std::shared_ptr<const std::vector<FieldInfo>>
+DynamicFieldStore::authorFieldList(const X3DNode &node) const {
+  static const auto none = std::make_shared<const std::vector<FieldInfo>>();
   std::shared_ptr<NodeEntry> entry = find(&node);
-  if (!entry) return {};
+  if (!entry) return none;
   std::lock_guard<std::mutex> lock(entry->mutex);
+  if (entry->list && entry->listDrops == drops_) return entry->list;
   auto infos = entry->infos;
   // Imported entries share values, not diagnostics. A copied writable view
   // attributes rejected writes to the store through which it was obtained,
@@ -175,7 +185,9 @@ std::vector<FieldInfo> DynamicFieldStore::authorFields(const X3DNode &node) cons
         writeValue(*e, *drops, name, value);
     };
   }
-  return infos;
+  entry->list = std::make_shared<const std::vector<FieldInfo>>(std::move(infos));
+  entry->listDrops = drops_;
+  return entry->list;
 }
 
 bool DynamicFieldStore::hasAuthorFields(const X3DNode &node) const {
@@ -358,6 +370,7 @@ void DynamicFieldStore::addOne(const std::shared_ptr<NodeEntry> &entry,
   }
 
   std::lock_guard<std::mutex> lock(entry->mutex);
+  entry->list.reset();
   // Seed the live value store. inputOnly/outputOnly start with no persistent
   // value (empty std::any); initializeOnly/inputOutput take the boxed default.
   if (decl.access == AccessType::InitializeOnly ||

@@ -149,7 +149,7 @@ inline glsl::vec3 skyboxColor(const glsl::vec3 &dir, const SkyboxTextures &sb,
 // X3D Background sky/ground sphere (§Background). `angleFromUp` ∈ [0,π] is the
 // angle between the view ray and +Y (0 = zenith, π = nadir). The sky ramp keys
 // off the zenith; the ground ramp keys off the nadir and occludes the sky where
-// it is defined. A lone skyColor with no angles stays flat (the old clear).
+// it is defined. A lone skyColor with no angles stays flat.
 inline glsl::vec3 skyGroundColor(float angleFromUp,
                                  const std::vector<SFColor> &skyColor,
                                  const std::vector<float> &skyAngle,
@@ -693,14 +693,16 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   // §24.4.2: both the selected range and the fragment distance use
   // the same scaled fog frame.
-  FogParams globalFog;
-  {
-    const ex::FogDesc &fd = pass.layer.fog;
-    globalFog.color = glsl::vec3(fd.color);
-    globalFog.type = (fd.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
-    globalFog.visibilityRange = fd.visibilityRange;
-    globalFog.eyeToFogDistance = fd.worldToFogDistance * cameraToWorld;
-  }
+  const std::vector<ex::LocalFogDesc> &localFogs = extractor.snapshotLocalFogs();
+  auto fogParams = [&](const ex::RenderItem &it) {
+    const ex::FogDesc fd = ex::fogOfItem(it, pass.layer.fog, localFogs);
+    FogParams fog;
+    fog.color = glsl::vec3(fd.color);
+    fog.type = (fd.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
+    fog.visibilityRange = fd.visibilityRange;
+    fog.eyeToFogDistance = fd.worldToFogDistance * cameraToWorld;
+    return fog;
+  };
 
   // Partition opaque and transparent items.
   std::vector<ex::RenderItemId> opaque;
@@ -771,14 +773,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
     // §24.4.3: an item inside a LocalFog's grouping scope is fogged by that
     // LocalFog (nearest wins); otherwise the bound global Fog applies.
-    FogParams fog = globalFog;
-    if (it.localFog >= 0 && it.localFog < (int)extractor.snapshotLocalFogs().size()) {
-      const ex::LocalFogDesc &lf = extractor.snapshotLocalFogs()[it.localFog];
-      fog.color = glsl::vec3(lf.color);
-      fog.type = (lf.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
-      fog.visibilityRange = lf.visibilityRange;
-      fog.eyeToFogDistance = lf.worldToFogDistance * cameraToWorld;
-    }
+    const FogParams fog = fogParams(it);
     const bool boxDefault = ex::texture3DBoxDefault(it.material.textures);
     std::vector<Vertex> verts = toVertices(mesh, boxDefault);
     raster.setTexcoords3BoxDefault(boxDefault);
@@ -869,7 +864,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
-  drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, viewRT, projection, region);
+  drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, pass.layer.fog, localFogs, viewRT, projection, region);
   drawSplats(fb, splats, viewRT, projection, region);
 }
 

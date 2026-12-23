@@ -1,8 +1,8 @@
 ---
 title: "ADR-0055: H-Anim Skinning Through a Descriptor With a Reference CPU Skinner"
-summary: A humanoid's skin compiles into an immutable SkinBinding (bind positions/normals, variable-width per-vertex joint influences, inverse bind matrices, Joint displacers); each tick a SkinPose palette is evaluated from the live skeleton. Extraction publishes the binding and a palette-only delta for GPU renderers and exposes the reference CPU skinner (the one implementation of the math) for everyone else. Bind pose follows HAnim v2 binding fields when authored and the v1 rest pose otherwise. The SDK never writes deformed coordinates back into skinCoord.
+summary: Extraction gives renderers a compact skin description and joint matrices, and a reference CPU skinner defines the result.
 tags: [adr, hanim, skinning, extraction]
-updated: 2026-09-27
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/hanim.md
   - ../../reference/subsystems/extract.md
@@ -12,16 +12,14 @@ related:
 
 # ADR-0055: H-Anim Skinning Through a Descriptor With a Reference CPU Skinner
 
-Status: superseded by ADR-0055 amendment
-
 ## Status
 
 Accepted. Supersedes [ADR-0032](0032-hanimdisplacer-routable-coordpoint.md).
 
 ## Context
 
-X3D §26 delegates H-Anim semantics to ISO/IEC 19774. Until now only the
-skeleton worked: HAnimHumanoid and HAnimJoint are transforms, so rigid segment
+X3D §26 delegates H-Anim semantics to ISO/IEC 19774. Only the
+skeleton worked before: HAnimHumanoid and HAnimJoint are transforms, so rigid segment
 geometry follows the joints. Skin deformation (HAN-1), HAnimDisplacer (HAN-2,
 HANIM-DISP) and HAnimMotion (HAN-3) were not implemented.
 

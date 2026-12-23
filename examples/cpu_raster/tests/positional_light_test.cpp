@@ -124,8 +124,7 @@ int main() {
     CHECK(offAxis < onAxis - 0.1f);
   }
 
-  // F) Regression guard: directional lights still work through the same
-  // path (the refactor must not break the original case).
+  // F) Directional lights work through the same path.
   {
     ex::LightDesc d;
     d.type = ex::LightDesc::Type::Directional;

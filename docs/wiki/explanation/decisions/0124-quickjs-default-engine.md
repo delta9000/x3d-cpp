@@ -1,8 +1,8 @@
 ---
 title: "ADR-0124: QuickJS is the default ECMAScript engine"
-summary: quickjs-ng is vendored and runs Script nodes in every default build, the C ABI and the in-tree tools; Duktape stays as an opt-in ES5 engine behind X3D_CPP_BUILD_DUKTAPE.
+summary: quickjs-ng is vendored and runs Scripts in every default build; Duktape is an opt-in ES5 engine.
 tags: [adr, ecmascript, quickjs, duktape, script]
-updated: 2026-12-15
+updated: 2026-12-23
 related:
   - 0013-js-engine-choice.md
   - 0022-scriptengine-second-backend-swap-test.md
@@ -50,7 +50,8 @@ Static archive text and data, engine plus backend: QuickJS 1.68 MB, Duktape
 
 ## Decision
 
-- quickjs-ng 0.15.1 is vendored, unmodified, in `runtime/script/vendor/quickjs/`.
+- quickjs-ng 0.15.1 is vendored in `runtime/script/vendor/quickjs/`, with local
+  changes for the call budget ([ADR-0048](0048-script-node-handles.md)).
   `X3D_CPP_BUILD_QUICKJS` defaults to ON and needs no network.
 - QuickJS runs Scripts in `x3d sim`, `x3d validate`, `x3d_scene_run`,
   `x3drc-serve`, the Script fuzz harness and the C ABI (`X3D_C_API_SCRIPT_ENGINE`
@@ -73,4 +74,9 @@ Static archive text and data, engine plus backend: QuickJS 1.68 MB, Duktape
 - `x3d_cpp::ecmascript` is now `x3d_cpp::duktape`, the C ABI engine value
   `ECMASCRIPT` is now `DUKTAPE`, and `x3d_build_info.script_engine` names Duktape
   `"duktape"`.
-- A quickjs-ng update replaces the vendored files and the version in `NOTICE`.
+- A quickjs-ng update replaces the vendored files and the version in `NOTICE`, and
+  carries the local changes over.
+
+## Related
+
+- [Script execution](../../reference/subsystems/system-script.md)

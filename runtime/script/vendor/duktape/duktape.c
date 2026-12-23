@@ -8188,7 +8188,7 @@ DUK_INTERNAL_DECL void duk_hbufobj_promote_plain(duk_hthread *thr, duk_idx_t idx
  * impact on execution performance low.
  */
 #if defined(DUK_USE_INTERRUPT_COUNTER)
-#define DUK_HTHREAD_INTCTR_DEFAULT (256L * 1024L)
+#define DUK_HTHREAD_INTCTR_DEFAULT (16L * 1024L) /* x3d-cpp: was 256K */
 #endif
 
 /*
@@ -11263,6 +11263,14 @@ DUK_INTERNAL_DECL void duk_call_setup_propcall_error(duk_hthread *thr, duk_tval 
 
 /* bytecode execution */
 DUK_INTERNAL_DECL void duk_js_execute_bytecode(duk_hthread *exec_thr);
+
+/* x3d-cpp local change: only bytecode counted towards the execution timeout
+ * check, so one built-in call over an array-like with a huge length, or a loop
+ * of slow built-ins, ran far past it. Built-in code charges its work to the
+ * interrupt counter here (a unit is about a nanosecond) and throws the same
+ * RangeError once the timeout check says so.
+ */
+DUK_INTERNAL_DECL void duk_js_charge_work(duk_hthread *thr, duk_size_t units);
 
 #endif /* DUK_JS_H_INCLUDED */
 /* #include duk_numconv.h */
@@ -17775,6 +17783,7 @@ DUK_EXTERNAL duk_bool_t duk_get_prop_literal_raw(duk_hthread *thr, duk_idx_t obj
 
 DUK_EXTERNAL duk_bool_t duk_get_prop_index(duk_hthread *thr, duk_idx_t obj_idx, duk_uarridx_t arr_idx) {
 	DUK_ASSERT_API_ENTRY(thr);
+	duk_js_charge_work(thr, 16);
 
 	obj_idx = duk_require_normalize_index(thr, obj_idx);
 	duk_push_uarridx(thr, arr_idx);
@@ -17940,6 +17949,7 @@ DUK_EXTERNAL duk_bool_t duk_put_prop_literal_raw(duk_hthread *thr, duk_idx_t obj
 
 DUK_EXTERNAL duk_bool_t duk_put_prop_index(duk_hthread *thr, duk_idx_t obj_idx, duk_uarridx_t arr_idx) {
 	DUK_ASSERT_API_ENTRY(thr);
+	duk_js_charge_work(thr, 16);
 
 	obj_idx = duk_require_normalize_index(thr, obj_idx);
 	duk_push_uarridx(thr, arr_idx);
@@ -18022,6 +18032,7 @@ DUK_EXTERNAL duk_bool_t duk_del_prop_literal_raw(duk_hthread *thr, duk_idx_t obj
 
 DUK_EXTERNAL duk_bool_t duk_del_prop_index(duk_hthread *thr, duk_idx_t obj_idx, duk_uarridx_t arr_idx) {
 	DUK_ASSERT_API_ENTRY(thr);
+	duk_js_charge_work(thr, 16);
 
 	obj_idx = duk_require_normalize_index(thr, obj_idx);
 	duk_push_uarridx(thr, arr_idx);
@@ -18105,6 +18116,7 @@ DUK_EXTERNAL duk_bool_t duk_has_prop_literal_raw(duk_hthread *thr, duk_idx_t obj
 
 DUK_EXTERNAL duk_bool_t duk_has_prop_index(duk_hthread *thr, duk_idx_t obj_idx, duk_uarridx_t arr_idx) {
 	DUK_ASSERT_API_ENTRY(thr);
+	duk_js_charge_work(thr, 16);
 
 	obj_idx = duk_require_normalize_index(thr, obj_idx);
 	duk_push_uarridx(thr, arr_idx);
@@ -25804,6 +25816,7 @@ DUK_INTERNAL void duk_concat_2(duk_hthread *thr) {
 	                 len > (duk_size_t) DUK_HSTRING_MAX_BYTELEN)) {
 		goto error_overflow;
 	}
+	duk_js_charge_work(thr, len >> 2);
 	buf = (duk_uint8_t *) duk_push_fixed_buffer_nozero(thr, len);
 	DUK_ASSERT(buf != NULL);
 
@@ -26902,6 +26915,7 @@ DUK_LOCAL duk_small_int_t duk__array_sort_compare(duk_hthread *thr, duk_int_t id
 	DUK_ASSERT(h1 != NULL);
 	DUK_ASSERT(h2 != NULL);
 
+	duk_js_charge_work(thr, DUK_HSTRING_GET_BYTELEN(h1) >> 4);
 	ret = duk_js_string_compare(h1, h2); /* retval is directly usable */
 	goto pop_ret;
 
@@ -39438,6 +39452,8 @@ DUK_LOCAL duk_bool_t duk__json_enc_value(duk_json_enc_ctx *js_ctx, duk_idx_t idx
 	duk_tval *tv_key;
 	duk_small_int_t c;
 
+	duk_js_charge_work(thr, 32);
+
 	DUK_DDD(DUK_DDDPRINT("duk__json_enc_value: idx_holder=%ld, holder=%!T, key=%!T",
 	                     (long) idx_holder,
 	                     (duk_tval *) duk_get_tval(thr, idx_holder),
@@ -42862,6 +42878,7 @@ duk__str_search_shared(duk_hthread *thr, duk_hstring *h_this, duk_hstring *h_sea
 
 		if ((t == firstbyte) && ((duk_size_t) (p_end - p) >= (duk_size_t) q_blen)) {
 			DUK_ASSERT(q_blen > 0);
+			duk_js_charge_work(thr, 1 + ((duk_size_t) q_blen >> 4));
 			if (duk_memcmp((const void *) p, (const void *) q_start, (size_t) q_blen) == 0) {
 				return cpos;
 			}
@@ -43469,6 +43486,7 @@ DUK_INTERNAL duk_ret_t duk_bi_string_prototype_replace(duk_hthread *thr) {
 
 			while (p <= p_end) {
 				DUK_ASSERT(p + q_blen <= DUK_HSTRING_GET_DATA(h_input) + DUK_HSTRING_GET_BYTELEN(h_input));
+				duk_js_charge_work(thr, 1 + ((duk_size_t) q_blen >> 4));
 				if (duk_memcmp((const void *) p, (const void *) q_start, (size_t) q_blen) == 0) {
 					duk_dup_0(thr);
 					h_match = duk_known_hstring(thr, -1);
@@ -43851,6 +43869,7 @@ DUK_INTERNAL duk_ret_t duk_bi_string_prototype_split(duk_hthread *thr) {
 			while (p <= p_end) {
 				DUK_ASSERT(p + q_blen <= DUK_HSTRING_GET_DATA(h_input) + DUK_HSTRING_GET_BYTELEN(h_input));
 				DUK_ASSERT(q_blen > 0); /* no issues with empty memcmp() */
+				duk_js_charge_work(thr, 1 + ((duk_size_t) q_blen >> 4));
 				if (duk_memcmp((const void *) p, (const void *) q_start, (size_t) q_blen) == 0) {
 					/* never an empty match, so step 13.c.iii can't be triggered */
 					goto found;
@@ -57218,6 +57237,7 @@ DUK_INTERNAL void duk_hobject_enumerator_create(duk_hthread *thr, duk_small_uint
 
 	enum_target = duk_require_hobject(thr, -1);
 	DUK_ASSERT(enum_target != NULL);
+	duk_js_charge_work(thr, ((duk_size_t) DUK_HOBJECT_GET_ENEXT(enum_target) + DUK_HOBJECT_GET_ASIZE(enum_target)) * 16);
 
 	duk_push_bare_object(thr);
 	res = duk_known_hobject(thr, -1);
@@ -68476,6 +68496,8 @@ DUK_LOCAL duk_int_t duk__handle_call_raw(duk_hthread *thr, duk_idx_t idx_func, d
 		/* For native calls must be NULL so we don't sync back */
 		DUK_ASSERT(thr->ptr_curr_pc == NULL);
 
+		duk_js_charge_work(thr, 1024);
+
 		/* XXX: native funcptr could come out of call setup. */
 		if (func) {
 			rc = ((duk_hnatfunc *) func)->func(thr);
@@ -79076,6 +79098,21 @@ DUK_LOCAL duk_small_uint_t duk__handle_return(duk_hthread *thr, duk_activation *
 
 #if defined(DUK_USE_INTERRUPT_COUNTER)
 
+
+DUK_INTERNAL void duk_js_charge_work(duk_hthread *thr, duk_size_t units) {
+	if (DUK_LIKELY(thr->interrupt_counter > 0 && units < (duk_size_t) thr->interrupt_counter)) {
+		thr->interrupt_counter -= (duk_int_t) units;
+		return;
+	}
+	thr->interrupt_init = 0;
+	thr->interrupt_counter = 0; /* on a timeout, bytecode throws again at once */
+	if (DUK_USE_EXEC_TIMEOUT_CHECK(thr->heap->heap_udata)) {
+		DUK_ERROR_RANGE(thr, "execution timeout");
+		DUK_WO_NORETURN(return;);
+	}
+	thr->interrupt_init = DUK_HTHREAD_INTCTR_DEFAULT;
+	thr->interrupt_counter = DUK_HTHREAD_INTCTR_DEFAULT - 1;
+}
 #define DUK__INT_NOACTION 0 /* no specific action, resume normal execution */
 #define DUK__INT_RESTART  1 /* must "goto restart_execution", e.g. breakpoints changed */
 
@@ -82838,6 +82875,7 @@ DUK_INTERNAL duk_double_t duk_js_tonumber(duk_hthread *thr, duk_tval *tv) {
 			DUK_ERROR_TYPE(thr, DUK_STR_CANNOT_NUMBER_COERCE_SYMBOL);
 			DUK_WO_NORETURN(return 0.0;);
 		}
+		duk_js_charge_work(thr, DUK_HSTRING_GET_BYTELEN(h));
 		duk_push_hstring(thr, h);
 		return duk__tonumber_string_raw(thr);
 	}
@@ -83556,6 +83594,7 @@ DUK_INTERNAL duk_bool_t duk_js_compare_helper(duk_hthread *thr, duk_tval *tv_x, 
 		DUK_ASSERT(h2 != NULL);
 
 		if (DUK_LIKELY(!DUK_HSTRING_HAS_SYMBOL(h1) && !DUK_HSTRING_HAS_SYMBOL(h2))) {
+			duk_js_charge_work(thr, DUK_HSTRING_GET_BYTELEN(h1) >> 4);
 			rc = duk_js_string_compare(h1, h2);
 			duk_pop_2_unsafe(thr);
 			if (rc < 0) {
@@ -92138,6 +92177,7 @@ DUK_LOCAL const duk_uint8_t *duk__match_regexp(duk_re_matcher_ctx *re_ctx, const
 	for (;;) {
 		duk_small_int_t op;
 
+		duk_js_charge_work(re_ctx->thr, 8);
 		if (re_ctx->steps_count >= re_ctx->steps_limit) {
 			DUK_ERROR_RANGE(re_ctx->thr, DUK_STR_REGEXP_EXECUTOR_STEP_LIMIT);
 			DUK_WO_NORETURN(return NULL;);

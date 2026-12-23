@@ -347,6 +347,8 @@ public:
   /// First-path transforms. The tracked variant reads context writes since propagation.
   Mat4 worldTransform(const X3DNode *n) const;
   Mat4 worldTransformAny(const X3DNode *n) const;
+  /// The rotations alone along that path (TransformSystem::worldRotationAny).
+  Mat4 worldRotationAny(const X3DNode *n) const;
   Mat4 worldTransformTracked(const X3DNode *n) const;
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const;
   std::uint64_t transformRevision() const;
@@ -574,8 +576,6 @@ private:
   FieldAddress canonical(const FieldAddress &a) const;
   void installFieldWriteObserver();
   std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
-  X3DNode *boundBindable(const std::string &category) const;
-  X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
   bool wouldContain(const X3DNode &node, const std::any &value) const;
   bool mayBecomeRoot(const Scene &scene, const std::shared_ptr<X3DNode> &node) const;

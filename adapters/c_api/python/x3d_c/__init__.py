@@ -1,22 +1,41 @@
-"""Embed x3d-cpp with its C ABI. A Library loads sessions and tilesets."""
+"""Run X3D scenes in this process through the x3d-cpp C API.
+
+    from x3d_c import Library
+
+    with Library().load_file("world.x3d") as scene:
+        scene.tick(0)
+        for item in scene.snapshot().added:
+            print(scene.item_transform(item), scene.item_mesh(item).vertex_count)
+
+A Library loads a file or text into a Session, which runs, or a Document, which does not.
+Failed native calls raise X3DError. `x3d_c.abi` holds the C structs and constants.
+"""
 from __future__ import annotations
 
 from array import array
 import ctypes as C
-from dataclasses import dataclass, field, fields, make_dataclass
+from dataclasses import dataclass, field, fields
 import itertools
 import os
 import threading
 import warnings
 from typing import Any, Callable, Mapping, Sequence
 
-from . import _fields
-from . import _layout as abi
+from . import _fields, abi
 from ._fields import Image
-from ._layout import FieldType, PickSource, ResourceKind, ResourceStatus, X3D_C_API_VERSION
+from ._layout import FieldType, PickSource, ResourceKind, ResourceStatus, Status, X3D_C_API_VERSION
 from ._native import open_library
 from ._records import Guard, copied, cstring as _cstring, options as _options, record
-from ._records import text as _text, texts, unsigned as _unsigned
+from ._records import renamed, text as _text, texts, unsigned as _unsigned
+
+__all__ = [
+    "Library", "Document", "Session", "Node", "Metadata", "Listener", "Cancel",
+    "Tileset", "TileSelection", "TileContent", "TileLimits", "TileView", "OriginFrame",
+    "RenderChanges", "Mesh", "Material", "Texture", "ItemInfo", "Bounds", "Light", "Camera",
+    "Layer", "Environment", "View", "ViewEye", "PickHit", "PointerTarget", "Navigation",
+    "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "Meta", "BuildInfo",
+    "X3DError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
+]
 
 PENDING = ResourceStatus.PENDING
 Resolver = Callable[[str, ResourceKind], bytes | ResourceStatus | None]
@@ -27,15 +46,25 @@ ENCODINGS = {"xml": abi.X3D_ENCODING_XML, "classic": abi.X3D_ENCODING_CLASSIC,
 
 
 class X3DError(RuntimeError):
-    """A nonzero C ABI status and its thread-local error message."""
+    """A native call failed. `status` is its Status, `message` the library's own text."""
 
-    def __init__(self, status, message):
-        self.status = status
-        super().__init__(message)
+    def __init__(self, status: int, message: str):
+        super().__init__(status, message)
+        try:
+            self.status = Status(status)
+        except ValueError:  # from a newer library
+            self.status = status
+        self.message = message
+
+    def __str__(self):
+        return f"{getattr(self.status, 'name', self.status)}: {self.message}"
 
 
 @dataclass(frozen=True)
 class RenderChanges:
+    """What a snapshot or delta changed, as tuples of placement IDs and flags. Apply `removed`
+    before `added`: IDs are reused. `truncated` marks a walk that stopped at a budget, and
+    `replacement` is the X3D_REPLACEMENT_* reason a delta replaced every placement, else 0."""
     added: tuple[int, ...]
     removed: tuple[int, ...]
     updated_transform: tuple[int, ...]
@@ -47,21 +76,26 @@ class RenderChanges:
     fog_changed: bool
     lights_changed: bool
     truncated: bool
-    replacement: int            # x3d_replacement_reason, 0 for an ordinary delta
+    replacement: int
 
 
 @dataclass(frozen=True)
 class Mesh:
-    """A copy of one placement's mesh. Arrays are flat; None marks an absent stream."""
-    positions: array            # 'f', 3 per vertex
-    normals: array | None       # 'f', 3 per vertex
-    indices: array              # 'I'
-    texcoords: array | None     # 'f', 2 per vertex (set 0)
-    colors: array | None        # 'f', RGBA per vertex
-    tangents: array | None      # 'f', 4 per vertex
-    fog_depths: array | None    # 'f', 1 per vertex
+    """A copy of one placement's mesh, in its local coordinates.
+
+    The streams are flat array('f') values: 3 floats per vertex in `positions` and `normals`,
+    2 in `texcoords` (set 0), 4 in `colors` (RGBA) and `tangents`, 1 in `fog_depths`. An absent
+    stream is None. `indices` is an array('I'). `topology` is X3D_TRIANGLES, X3D_LINES or
+    X3D_POINTS; `ccw` and `solid` give the winding and back-face culling."""
+    positions: array
+    normals: array | None
+    indices: array
+    texcoords: array | None
+    colors: array | None
+    tangents: array | None
+    fog_depths: array | None
     vertex_count: int
-    topology: int               # 1 triangles, 2 lines, 3 points
+    topology: int
     ccw: bool
     solid: bool
     glyph_mesh: bool
@@ -72,10 +106,10 @@ class Mesh:
 
 # Each has the members of the C struct of its name, documented in x3d_c.h: arrays as
 # tuples, text as str, flags as bools.
-Material = record("Material", abi.x3d_material_data, "A placement's x3d_material_data.")
+Material = record("Material", abi.x3d_material_data, "A placement's material. `model` says which of the members apply.")
 Texture = record(
     "Texture", abi.x3d_texture_data,
-    "An x3d_texture_data. `rgba` is bytes, or None without pixels; `stages` holds the MultiTexture "
+    "A texture and its sampler. `rgba` is bytes, or None without pixels; `stages` holds the MultiTexture "
     "stages, cube faces or 3D slices.",
     ("repeat_s", "repeat_t", "repeat_r", "generate_mipmaps", "has_tex_coord_gen"),
     {"urls": "urls", "url_count": None, "rgba": "rgba", "stage_count": "stages",
@@ -111,29 +145,35 @@ BuildInfo = record("BuildInfo", abi.x3d_build_info,
 
 @dataclass(frozen=True)
 class Field:
-    """A field of a node. `access` is an X3D_ACCESS_* value."""
+    """A field of a node. `type` is None for one the C API cannot carry, and `access` is an
+    X3D_ACCESS_* value."""
     name: str
-    type: FieldType | None      # None for a type the C API cannot carry.
+    type: FieldType | None
     access: int
 
 
 @dataclass(frozen=True)
 class ViewEye:
+    """The eye of a View, in world coordinates."""
     position: tuple[float, float, float]
     up: tuple[float, float, float] = (0, 1, 0)
 
 
 @dataclass(frozen=True)
 class View:
-    """One view the host draws. Without an eye, a perspective matrix gives its own centre."""
-    world_to_clip: Sequence[float]         # Column-major.
+    """One view the host draws, for Session.set_views(). `world_to_clip` is column-major, and
+    `pixels` is the width and height. `zero_to_one` says that clip depth runs from 0 to w and
+    not from -w to w. Without an eye, a perspective matrix gives its own centre."""
+    world_to_clip: Sequence[float]
     eye: ViewEye | None = None
-    pixels: tuple[int, int] | None = None  # Width and height; None when unknown.
-    zero_to_one: bool = False              # Clip depth 0..w, else -w..w.
+    pixels: tuple[int, int] | None = None
+    zero_to_one: bool = False
 
 
 @dataclass(frozen=True)
 class PickHit:
+    """A pick result in world coordinates. `item_id` is None for a
+    placement that no snapshot or delta has listed yet."""
     item_id: int | None
     distance: float
     point: tuple[float, float, float]
@@ -142,7 +182,7 @@ class PickHit:
 
 @dataclass(frozen=True)
 class TileLimits:
-    """Zero keeps the corresponding SDK budget."""
+    """Budgets of a Tileset. Zero keeps the default."""
     json_bytes: int = 0
     content_bytes: int = 0
     resident_bytes: int = 0
@@ -166,6 +206,8 @@ class OriginFrame:
 
 @dataclass(frozen=True)
 class TileView:
+    """An eye for Tileset.tick(), in X3D world coordinates. A column-major
+    `world_to_clip` culls what the view cannot see and replaces `vertical_fov`, in radians."""
     eye: tuple[float, float, float] = (0, 0, 0)
     vertical_fov: float = 0.7853981633974483
     height_pixels: float = 1080
@@ -180,7 +222,7 @@ def _view(value):
 
 def _vector(values, count, component=C.c_double):
     if len(values) != count:
-        raise ValueError(f"expected {count} components")
+        raise ValueError(f"expected {count} components, not {len(values)}")
     return (component * count)(*values)
 
 
@@ -207,7 +249,7 @@ def _resource_handler(lib, guard, resolve):
         if result is None:
             return ResourceStatus.FAILED
         if not isinstance(result, bytes):
-            raise TypeError("resolver must return bytes, None, or PENDING")
+            raise TypeError(f"a resolver returns bytes, None or PENDING, not {type(result).__name__}")
         status = lib.x3d_resource_reply_data(reply, *_bytes(result))
         # The library reports bytes past a limit from the call that asked for them.
         return ResourceStatus.FAILED if status else ResourceStatus.READY
@@ -221,12 +263,23 @@ def _bytes(source):
     if isinstance(source, str):
         source = source.encode("utf-8")
     if not isinstance(source, bytes):
-        raise TypeError("source must be str or bytes")
+        raise TypeError(f"expected str or bytes, not {type(source).__name__}")
     # The cast pointer holds the c_char_p, which holds the bytes.
     return C.cast(C.c_char_p(source), C.POINTER(C.c_uint8)), len(source)
 
 
+def _name(value):
+    """A str argument as the C string the calls take."""
+    if not isinstance(value, str):
+        raise TypeError(f"expected str, not {type(value).__name__}")
+    return _cstring(value.encode("utf-8"))
+
+
 class Library:
+    """The loaded C library. Without a path, the X3D_C_LIBRARY environment variable names it,
+    else the system loader finds it. Raises OSError when it cannot be loaded and ImportError
+    when it has another ABI version."""
+
     def __init__(self, path: str | os.PathLike | None = None):
         self._lib = open_library(path)
 
@@ -237,6 +290,7 @@ class Library:
 
     @property
     def build_info(self) -> BuildInfo:
+        """The library's version, ABI, script engine, physics backend and feature bits."""
         info = abi.x3d_build_info()
         self._ok(self._lib.x3d_get_build_info(C.byref(info), C.sizeof(info)))
         return BuildInfo._of(info)
@@ -245,20 +299,23 @@ class Library:
         if status:
             raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
 
-    def cancel(self) -> Cancel:
-        """A flag any thread may set to stop the work it is given to as an option."""
+    def create_cancel(self) -> Cancel:
+        """A flag for the `cancel` option, which any thread may set to stop the work."""
         return Cancel(self)
 
     def load_file(self, path: str | os.PathLike, *, resolver: Resolver | None = None,
                   load: Options | None = None, session: Options | None = None) -> Session:
-        """Load from disk. The optional resolver serves subsequent session requests."""
+        """Run a file. The document and the Inline and EXTERNPROTO files it names load from disk;
+        the resolver serves what the session requests later. `load` and `session` set
+        x3d_load_options and x3d_session_options members by name."""
         with self.read_file(path, load=load) as doc:
             return doc.open(resolver=resolver, session=session)
 
     def load_string(self, source: str | bytes, *, base_dir: str | os.PathLike | None = None,
                     resolver: Resolver | None = None, load: Options | None = None,
                     session: Options | None = None) -> Session:
-        """Auto-detect the encoding. Use the resolver during both load and ticks."""
+        """Run XML, Classic VRML or JSON text or bytes. The resolver serves the load and the ticks.
+        Relative urls resolve from `base_dir`, by default the current directory."""
         with self.read_string(source, base_dir=base_dir, resolver=resolver, load=load) as doc:
             return doc.open(session=session)
 
@@ -273,7 +330,8 @@ class Library:
 
     def read_string(self, source: str | bytes, *, base_dir: str | os.PathLike | None = None,
                     resolver: Resolver | None = None, load: Options | None = None) -> Document:
-        """Parse text or bytes. The resolver supplies its Inline and EXTERNPROTO documents."""
+        """Parse text or bytes without running it. The resolver supplies its Inline and
+        EXTERNPROTO documents."""
         data, size = _bytes(source)
         doc = Document(self._lib, resolver)
         options = _options(abi.x3d_load_options, load, doc._guard,
@@ -311,9 +369,8 @@ class Library:
     def load_tileset(self, source: str | bytes, document_uri: str, *, resolver: Resolver,
                      inline_resolver: Resolver | None = None, limits: TileLimits = TileLimits(),
                      origin: OriginFrame = OriginFrame()) -> Tileset:
-        """Resolve tile bytes with resolver and model urls with inline_resolver (or resolver without one).
-
-        glTF and GLB models, embedded ones included, are imported by the adapter."""
+        """Open a 3D Tiles tileset from its JSON. `resolver` supplies tiles and `inline_resolver`
+        the models they name, by default the same one. The library imports the glTF models."""
         data, size = _bytes(source)
         tiles = Tileset(self._lib, self._lib.x3d_tileset_destroy, resolver, inline_resolver)
         options = abi.x3d_tileset_options()
@@ -325,17 +382,18 @@ class Library:
         for member in fields(TileLimits):
             setattr(options, member.name, _unsigned(getattr(limits, member.name)))
         tiles._check(self._lib.x3d_tileset_create(
-            data, size, _cstring(document_uri.encode("utf-8")), C.byref(options),
+            data, size, _name(document_uri), C.byref(options),
             C.byref(tiles._ptr)))
         return tiles
 
 
 def _optional(value):
-    return None if value is None else _cstring(value.encode("utf-8"))
+    return None if value is None else _name(value)
 
 
 class Cancel:
-    """An x3d_cancel. Pass it as the `cancel` member of load or session options."""
+    """Stops work from any thread. Make one with Library.create_cancel() and pass it as the
+    `cancel` member of load, session or GLB options."""
 
     def __init__(self, library: Library):
         self._free = library._lib.x3d_cancel_free
@@ -344,6 +402,7 @@ class Cancel:
         library._ok(self._lib.x3d_cancel_create(C.byref(self._as_parameter_)))
 
     def request(self):
+        """Stop the work it governs, which raises X3DError with Status.CANCELLED."""
         self._lib.x3d_cancel_request(self._as_parameter_)
 
     def reset(self):
@@ -456,6 +515,8 @@ class _Handle:
                               ResourceWarning)
 
     def close(self):
+        """Release it. Closing again does nothing; X3DError with Status.BUSY means that another
+        thread's call is still running."""
         if self._ptr:
             self._handle  # Not from its resolver.
         pointer = self._lib.take()
@@ -505,12 +566,14 @@ class _Handle:
 
 
 class Document(_Handle):
-    """A parsed scene that is not running: validate, write or edit it, then open() it.
-    The x3d_doc_* editing calls take its `handle`."""
+    """A parsed scene that is not running: validate, write or edit it, then open() it. The
+    x3d_doc_* editing calls take its `handle`. `warnings` lists what a model import could not
+    map. Use it in a with block or close() it."""
+
+    warnings: tuple[Diagnostic, ...] = ()
 
     def __init__(self, lib, resolver=None):
         super().__init__(lib, lib.x3d_doc_free, resolver)
-        self.warnings: tuple[Diagnostic, ...] = ()  # What a model import could not map.
 
     def _create(self, function, *args):
         try:
@@ -550,12 +613,15 @@ class Document(_Handle):
         return scene
 
     def validate(self) -> tuple[Diagnostic, ...]:
+        """What the document breaks in the standard's rules; empty for a valid one."""
         found = C.c_void_p()
         self._check(self._lib.x3d_doc_validate(self._handle, C.byref(found)))
         return self._diagnostics(found)
 
     def write(self, encoding: str = "xml") -> bytes:
         """The document as "xml", "classic" or "json"."""
+        if encoding not in ENCODINGS:
+            raise ValueError(f"unknown encoding {encoding!r}: expected 'xml', 'classic' or 'json'")
         return self._buffer(self._lib.x3d_doc_write, ENCODINGS[encoding])
 
     @property
@@ -591,6 +657,7 @@ class Node:
 
     @property
     def type(self) -> str:
+        """Its X3D node type, such as "Transform"."""
         scene = self._session
         name = abi.x3d_string()
         scene._check(scene._lib.x3d_session_node_type(scene._handle, self._node, C.byref(name)))
@@ -604,6 +671,7 @@ class Node:
 
     @property
     def fields(self) -> tuple[Field, ...]:
+        """Every field it has, author fields included."""
         scene, lib = self._session, self._session._lib
         found = []
         for i in range(scene._count(lib.x3d_session_field_count, self._node)):
@@ -614,7 +682,7 @@ class Node:
 
 
 class Listener:
-    """A callback on one field; remove() ends it."""
+    """A callback on one field, from Session.listen()."""
 
     def __init__(self, session, token, native_id):
         self._session = session
@@ -622,6 +690,7 @@ class Listener:
         self._id = native_id
 
     def remove(self):
+        """End the callback. Removing it again does nothing."""
         scene = self._session
         if self._token in scene._listeners:
             scene._check(scene._lib.x3d_session_remove_field_listener(scene._handle, self._id))
@@ -629,8 +698,11 @@ class Listener:
 
 
 class Session(_Handle):
-    """Use a session returned by Library in a with block. Any thread may use it, one at a time.
-    Where a method takes a node, pass a Node or a DEF name."""
+    """A running scene, from Library.load_file(), Library.load_string() or Document.open().
+
+    Use it in a with block or close() it. Any thread may use it, one at a time. Where a method
+    takes a node, pass a Node or a DEF name. An `item` is a placement ID of the last snapshot
+    or delta, and a `view` an index into the views of set_views(), or None for the viewer."""
 
     def __init__(self, lib, resolver):
         super().__init__(lib, lib.x3d_session_destroy, resolver)
@@ -640,6 +712,7 @@ class Session(_Handle):
         self._listener = self._guard.native(abi.x3d_field_listener, self._heard)
 
     def tick(self, now_seconds: float):
+        """Advance to this absolute time and deliver the queued writes, events and input."""
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
 
     def set_views(self, views: Sequence[View]):
@@ -658,9 +731,11 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_set_views(self._handle, native, len(native)))
 
     def snapshot(self, view: int | None = None) -> RenderChanges:
+        """Every placement to draw, as `added`. Later deltas count from here."""
         return self._changes(self._lib.x3d_session_snapshot, view)
 
     def delta(self, view: int | None = None) -> RenderChanges:
+        """What changed since the last snapshot or delta."""
         return self._changes(self._lib.x3d_session_delta, view)
 
     def item_order(self) -> tuple[int, ...]:
@@ -671,17 +746,19 @@ class Session(_Handle):
         return tuple(ids[:min(self._count(*args, ids, count), count)])
 
     def item_transform(self, item: int) -> tuple[float, ...]:
-        """Column-major world matrix from the latest snapshot or delta."""
+        """The placement's column-major world matrix."""
         matrix = (C.c_float * 16)()
         self._check(self._lib.x3d_session_item_transform(
             self._handle, _unsigned(item, C.c_uint32), matrix))
         return tuple(matrix)
 
-    def item_mesh(self, item: int) -> Mesh:
-        """Copy the placement's mesh from the latest snapshot or delta."""
+    def item_mesh(self, item: int, *, deformed: bool = False) -> Mesh:
+        """Copy the placement's mesh. `deformed` gives an H-Anim skin in its current pose instead
+        of its rest pose."""
+        get = self._lib.x3d_session_item_deformed_mesh if deformed else self._lib.x3d_session_item_mesh
         mesh = C.c_void_p()
         try:
-            self._check(self._lib.x3d_session_item_mesh(
+            self._check(get(
                 self._handle, _unsigned(item, C.c_uint32), C.byref(mesh)))
             data = abi.x3d_mesh_data()
             self._check(self._lib.x3d_mesh_view(mesh, C.byref(data), C.sizeof(data)))
@@ -703,7 +780,7 @@ class Session(_Handle):
             self._lib.x3d_mesh_free(mesh)
 
     def item_material(self, item: int) -> Material:
-        """Copy the placement's front material from the latest snapshot or delta."""
+        """Copy the placement's material, the front one where faces differ."""
         return self._material(item, lambda front: self._material_data(front))
 
     def item_back_material(self, item: int) -> Material | None:
@@ -835,8 +912,9 @@ class Session(_Handle):
         return Bounds._of(box)
 
     def write_glb(self, *, image_resolver: Resolver | None = None, **options) -> bytes:
-        """The scene as binary glTF. The resolver supplies image bytes for texture urls; without
-        one they stay urls. Keywords set the other x3d_glb_options members."""
+        """The placements of the last snapshot or delta, their lights, camera and animation as
+        binary glTF, without meshes before the first one. The resolver supplies image bytes for
+        texture urls, which stay urls without it. Keywords set x3d_glb_options members."""
         native = _options(abi.x3d_glb_options, options, self._guard, ("image_handler", "image_user"))
         native.image_handler = _resource_handler(self._lib, self._guard, image_resolver)
         return self._buffer(self._lib.x3d_session_write_glb, C.byref(native))
@@ -844,7 +922,7 @@ class Session(_Handle):
     def render_audio(self, frames: int, channels: int = 2, sample_rate: float = 48000) -> array:
         """The next `frames` of the mix, interleaved. Needs the enable_audio session option."""
         if not 0 < frames <= 16384 or not 0 < channels <= 32:
-            raise ValueError("expected 1 to 16384 frames and 1 to 32 channels")
+            raise ValueError(f"expected 1 to 16384 frames and 1 to 32 channels, not {frames} and {channels}")
         out = (C.c_float * (frames * channels))()
         self._check(self._lib.x3d_session_render_audio(self._handle, out, frames, channels, sample_rate))
         return array("f", bytes(out))
@@ -862,12 +940,13 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_set_pointer(self._handle, C.byref(pointer)))
 
     def pointer_target(self) -> PointerTarget:
+        """What is under the pointer, for cursor feedback."""
         return PointerTarget._of(self._struct(abi.x3d_pointer_target, self._lib.x3d_session_pointer_target))
 
     def key(self, character: str, down: bool):
         """Press or release a character key."""
         self._check(self._lib.x3d_session_key_character(
-            self._handle, _cstring(character.encode("utf-8")), bool(down)))
+            self._handle, _name(character), bool(down)))
 
     def action_key(self, code: int, down: bool):
         """Press or release a KeySensor action key, 1 to 20."""
@@ -883,6 +962,7 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_set_viewer_pose(self._handle, matrix))
 
     def navigation(self) -> Navigation:
+        """The navigation mode, speed and avatar size, and the bound viewpoint's index."""
         return Navigation._of(self._struct(abi.x3d_navigation_data, self._lib.x3d_session_navigation))
 
     def viewpoints(self) -> tuple[Viewpoint, ...]:
@@ -909,13 +989,15 @@ class Session(_Handle):
         return self._diagnostics(found)
 
     def pick(self, origin, direction, view: int | None = None) -> PickHit | None:
-        """Nearest hit on a world ray. An indexed ray tests the navigation layer."""
+        """The nearest hit on a world ray, or None. With a view, its eye chooses the LOD levels
+        and turns the Billboards."""
         query = abi.x3d_pick_query(source=PickSource.RAY)
         query.ray = abi.x3d_ray(_vector(origin, 3, C.c_float), _vector(direction, 3, C.c_float))
         return self._nearest(view, query)
 
     def pick_pixel(self, view: int, x: float, y: float) -> PickHit | None:
-        """Nearest hit through a lower-left pixel of a registered view."""
+        """The nearest hit through a pixel of a registered view, or None. Pixels count from the
+        lower left of its `pixels` size."""
         return self._nearest(view, abi.x3d_pick_query(source=PickSource.PIXEL, x=x, y=y))
 
     def _nearest(self, view, query):
@@ -955,24 +1037,28 @@ class Session(_Handle):
         """The node a path text names, such as "Inline::Name" or "/roots/0/children/1"."""
         node = C.c_void_p()
         self._check(self._lib.x3d_session_find_path(
-            self._handle, _cstring(path.encode("utf-8")), C.byref(node)))
+            self._handle, _name(path), C.byref(node)))
         return Node(self, node)
 
     def _node(self, node):
+        if not isinstance(node, (Node, str)):
+            raise TypeError(f"expected a Node or a DEF name, not {type(node).__name__}")
         if isinstance(node, Node):
             if node._session is not self:
                 raise ValueError("the node belongs to another session")
             return node._node
         found = C.c_void_p()
         self._check(self._lib.x3d_session_find_def(
-            self._handle, _cstring(node.encode("utf-8")), C.byref(found)))
+            self._handle, _name(node), C.byref(found)))
         return found
 
-    def get_field(self, node: str | Node, field: str):
+    def get_field(self, node: str | Node, field: str) -> Any:
+        """The field's current value: a number, bool or str, a tuple of components for a vector,
+        colour, rotation or matrix, an Image, or a tuple of those for an MF field."""
         return self._read(self._node(node), field)
 
     def _read(self, node, field):
-        name = _cstring(field.encode("utf-8"))
+        name = _name(field)
         owned = C.c_void_p()
         try:
             self._check(self._lib.x3d_session_get_field(self._handle, node, name, C.byref(owned)))
@@ -983,7 +1069,8 @@ class Session(_Handle):
             self._lib.x3d_field_value_free(owned)
 
     def set_field(self, node: str | Node, field: str, value):
-        """Queue a write to an inputOutput field for the next tick."""
+        """Queue a write to an inputOutput field for the next tick. Takes the values get_field()
+        returns, and any sequence for a tuple."""
         self._send(self._lib.x3d_session_set_field, node, field, value)
 
     def post_event(self, node: str | Node, field: str, value):
@@ -992,19 +1079,25 @@ class Session(_Handle):
 
     def _send(self, send, node, field, value):
         node = self._node(node)
-        name = _cstring(field.encode("utf-8"))
+        name = _name(field)
         desc = self._struct(abi.x3d_field_desc, self._lib.x3d_session_find_field, node, name)
-        encoded = _fields.encode(desc.type, value)
+        try:
+            encoded = _fields.encode(desc.type, value)
+        except (TypeError, ValueError, OverflowError) as error:
+            kind = FieldType(desc.type).name if desc.type else "no C type"
+            raise renamed(error, f"{field} ({kind})") from None
         self._check(send(self._handle, node, name, C.byref(encoded)))
 
     def listen(self, node: str | Node, field: str, callback: Callable[[Any], None]) -> Listener:
         """Call `callback(value)` for each event of the field, inside the tick that delivers it.
         An exception from it is raised by that tick, after the tick completes."""
+        if not callable(callback):
+            raise TypeError(f"expected a callable, not {type(callback).__name__}")
         token, native = next(self._tokens), C.c_uint64()
         self._listeners[token] = callback
         try:
             self._check(self._lib.x3d_session_add_field_listener(
-                self._handle, self._node(node), _cstring(field.encode("utf-8")), self._listener,
+                self._handle, self._node(node), _name(field), self._listener,
                 token, C.byref(native)))
         except BaseException:
             del self._listeners[token]
@@ -1035,7 +1128,7 @@ class Session(_Handle):
     def create_nodes(self, source: str, capacity: int = 256) -> tuple[Node, ...]:
         """Parse X3D text into at most `capacity` new root nodes outside the scene, to insert()."""
         nodes = (C.c_void_p * _unsigned(capacity))()
-        n = self._count(self._lib.x3d_session_create_nodes, _cstring(source.encode("utf-8")),
+        n = self._count(self._lib.x3d_session_create_nodes, _name(source),
                         nodes, capacity)
         return tuple(Node(self, C.c_void_p(nodes[i])) for i in range(n))
 
@@ -1051,14 +1144,16 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_remove(self._handle, *self._slot(parent, field), _unsigned(index)))
 
     def add_route(self, source: str | Node, output: str, target: str | Node, input: str):
+        """Route the `output` field of one node to the `input` field of another."""
         self._route(self._lib.x3d_session_add_route, source, output, target, input)
 
     def remove_route(self, source: str | Node, output: str, target: str | Node, input: str):
+        """Take out a ROUTE of the scene or of add_route()."""
         self._route(self._lib.x3d_session_remove_route, source, output, target, input)
 
     def _route(self, edit, source, output, target, input):
-        self._check(edit(self._handle, self._node(source), _cstring(output.encode("utf-8")),
-                         self._node(target), _cstring(input.encode("utf-8"))))
+        self._check(edit(self._handle, self._node(source), _name(output),
+                         self._node(target), _name(input)))
 
     def item_metadata(self, item: int) -> tuple[Metadata, ...]:
         """Metadata along a live item's path, from the outermost group to the shape."""
@@ -1077,14 +1172,16 @@ class Session(_Handle):
 
 
 class Metadata(Node):
-    """A metadata node of a session."""
+    """A metadata node of a session. A set's members are its `children`, or `metadata[name]`."""
 
     @property
     def name(self) -> str:
+        """Its name field."""
         return self._session._read(self._node, "name")
 
     @property
     def reference(self) -> str:
+        """Its reference field: the standard or class that defines it."""
         return self._session._read(self._node, "reference")
 
     @property
@@ -1094,6 +1191,7 @@ class Metadata(Node):
 
     @property
     def children(self) -> tuple[Metadata, ...]:
+        """The members of a MetadataSet, or the metadata of another node."""
         lib = self._session._lib
         return self._session._metadata(self._node, lib.x3d_session_metadata_count,
                                        lib.x3d_session_metadata_at)
@@ -1114,9 +1212,13 @@ class Metadata(Node):
 
 
 class Tileset(_Handle):
+    """An open 3D Tiles tileset, from Library.load_tileset(). Use it in a with block."""
+
     def tick(self, views: Sequence[TileView], maximum_error_pixels: float = 16) -> TileSelection:
+        """Select the tiles that show at most this error to every view, requesting what is
+        missing. No views release the resident tiles. Close the selection after use."""
         if len(views) > 16:
-            raise ValueError("expected at most 16 views")
+            raise ValueError(f"expected at most 16 views, not {len(views)}")
         inputs = (abi.x3d_tile_view * len(views))()
         for v, native in zip(views, inputs):
             native.struct_size = C.sizeof(native)
@@ -1138,16 +1240,18 @@ class Tileset(_Handle):
 
 
 class TileSelection(_Handle):
-    """Owns the selected scenes independently of subsequent ticks."""
+    """The tiles one tick selected. It outlives later ticks and the tileset."""
 
     @property
     def pending(self) -> bool:
+        """Whether requests are outstanding, so that another tick may refine the selection."""
         pending = C.c_uint8()
         self._check(self._lib.x3d_tile_selection_pending(self._handle, C.byref(pending)))
         return bool(pending.value)
 
     @property
     def errors(self) -> tuple[str, ...]:
+        """Why content of the visible tiles could not load."""
         count = C.c_size_t()
         self._check(self._lib.x3d_tile_selection_error_count(self._handle, C.byref(count)))
         errors = []
@@ -1159,6 +1263,7 @@ class TileSelection(_Handle):
 
     @property
     def contents(self) -> tuple[TileContent, ...]:
+        """The models to draw."""
         count = C.c_size_t()
         self._check(self._lib.x3d_tile_selection_count(self._handle, C.byref(count)))
         contents = []
@@ -1174,6 +1279,8 @@ class TileSelection(_Handle):
 
 @dataclass(frozen=True)
 class TileContent:
+    """One selected model: where it came from, its tile content group (or None) and the number
+    of places to draw it. Readable while its selection is open."""
     tileset_uri: str
     uri: str
     group: int | None
@@ -1183,6 +1290,7 @@ class TileContent:
 
     @property
     def placements(self) -> tuple[tuple[float, ...], ...]:
+        """The column-major matrix, in double precision, of each place to draw the model."""
         selection = self._selection
         matrix = (C.c_double * 16)()
         result = []
@@ -1194,7 +1302,7 @@ class TileContent:
 
     def open_scene(self, *, resolver: Resolver | None = None,
                    session: Options | None = None) -> Session:
-        """Create an independent session for this model in its local coordinates."""
+        """Run this model in a session of its own, in its local coordinates."""
         with self.document() as doc:
             return doc.open(resolver=resolver, session=session)
 

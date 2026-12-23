@@ -33,6 +33,7 @@
 #include <cmath>
 #include <iterator>
 #include <utility>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -118,6 +119,8 @@ public:
 
   /// Bound on queued world requests and on pending createX3DFromURL fetches.
   static constexpr std::size_t kMaxQueued = 256;
+  /// Bound on the url list, and on the parameter list, of one of them.
+  static constexpr std::size_t kMaxRequestBytes = std::size_t{1} << 20;
 
   /**
    * @brief Register a further language engine.
@@ -153,6 +156,17 @@ public:
     for (auto &entry : scripts_) entry->sai.setSceneFactory(sceneFactory_);
   }
 
+  /**
+   * @brief Cap the field values, nodes and names all Scripts together make the
+   *        host hold (NativeMemory), in bytes. NativeMemory::kDefaultLimit by
+   *        default.
+   * @details Their engines' heap limits do not cover these. A write or a
+   *          creation past the cap raises an error in the script. Takes effect
+   *          at once.
+   */
+  void setNativeMemoryLimit(std::size_t bytes) { nativeMemory_->setLimit(bytes); }
+  const NativeMemory &nativeMemory() const { return *nativeMemory_; }
+
   /// Set native quotas before enrolling scripts, so top-level code is covered.
   void setResourceLimits(SaiContext::ResourceLimits limits) {
     if (!scripts_.empty())
@@ -181,6 +195,7 @@ public:
           runScript(e, [&] { e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle)); });
       }
     }
+    entries_.clear();
     scripts_.clear();
   }
 
@@ -216,8 +231,10 @@ public:
         return sceneCapabilitiesFor(script, ctx);
       });
       scripts_.back()->sai.setResourceLimits(resourceLimits_);
+      scripts_.back()->sai.setNativeMemory(nativeMemory_);
       scripts_.back()->sai.setBrowserHooks(hooksFor(script));
       e = scripts_.back().get();
+      entries_[script] = e;
     }
     if (!urlListener_) {
       // §29.2.2: a url event replaces the program; the old one is shut down
@@ -242,6 +259,7 @@ public:
     // Hidden from entryFor at once; freed now or when the walk in progress ends.
     e->detached = true;
     e->script = nullptr;
+    entries_.erase(script);
     e->deferred.clear();
     // A Script that removes itself is shut down when its function returns.
     if (e->running) return;
@@ -492,7 +510,7 @@ public:
 
   /**
    * @brief The script's IO-free body: sourceCode if non-empty, else inline url.
-   * @details §3.3 of the design (file-authored x3d::nodes::Script un-tabling): readers write
+   * @details Readers write
    *          an inline `<![CDATA[...]]>` block / JSON source member / VRML body
    *          into x3d::nodes::Script.sourceCode, so prefer it. When sourceCode is empty (the
    *          programmatic / inline-url path) fall back to the url inline scheme
@@ -627,9 +645,8 @@ private:
   }
 
   Entry *entryFor(x3d::nodes::Script *script) {
-    for (auto &up : scripts_)
-      if (!up->detached && up->script == script) return up.get();
-    return nullptr;
+    const auto it = entries_.find(script);
+    return it == entries_.end() ? nullptr : it->second;
   }
 
   /// Load `source` with `engine` if it takes it; on success the Entry runs on it.
@@ -849,6 +866,13 @@ private:
 
   ModelCapabilities sceneCapabilitiesFor(const X3DNode *script, const X3DExecutionContext &ctx) const;
 
+  /// Queued requests wait on the native heap, so their text is bounded.
+  static void requireShort(const std::vector<std::string> &list) {
+    std::size_t bytes = list.size() * sizeof(std::string);
+    for (const auto &text : list) bytes += text.size();
+    if (bytes > kMaxRequestBytes) throw std::length_error("Browser: a url or parameter list is over 1 MiB");
+  }
+
   BrowserHooks hooksFor(x3d::nodes::Script *script) {
     BrowserHooks h;
     h.scene = [this] { return scene_; };
@@ -859,11 +883,13 @@ private:
                                      std::string field) {
       if (creations_.size() >= kMaxQueued)
         throw std::length_error("createX3DFromURL: too many fetches in flight");
+      requireShort(url);
       creations_.push_back({script, std::move(url), node, std::move(field)});
     };
     h.loadScene = [this, script](std::vector<std::string> url) {
       if (creations_.size() >= kMaxQueued)
         throw std::length_error("createX3DFromURL: too many fetches in flight");
+      requireShort(url);
       const auto id = nextSceneId_++;
       creations_.push_back({script, std::move(url), {}, {}, id});
       return id;
@@ -890,6 +916,9 @@ private:
         throw std::logic_error("Browser: this host takes no loadURL or replaceWorld requests");
       if (requests_.size() >= kMaxQueued)
         throw std::length_error("Browser: too many world requests in one tick");
+      requireShort(r.url);
+      requireShort(r.parameter);
+      if (r.nodes.size() > resourceLimits_.createdRoots) throw std::length_error("replaceWorld: too many root nodes");
       r.baseUrl = baseFor(script);
       requests_.push_back(std::move(r));
     };
@@ -1005,7 +1034,10 @@ private:
   SaiContext::SceneFactory sceneFactory_;
   ProtoDeclarationResolver protoResolver_;
   SaiContext::ResourceLimits resourceLimits_;
+  std::shared_ptr<NativeMemory> nativeMemory_ = std::make_shared<NativeMemory>();
   std::vector<std::unique_ptr<Entry>> scripts_;
+  /// The entry of each enrolled Script; detached ones are left out.
+  std::unordered_map<const x3d::nodes::Script *, Entry *> entries_;
   // §29.2.5 once-per-timestamp guard for the prepareEvents phase.
   bool havePrepared_ = false;
   std::uint64_t preparedGen_ = 0;

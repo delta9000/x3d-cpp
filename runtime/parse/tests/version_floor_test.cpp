@@ -1,6 +1,6 @@
 #include "doctest/doctest.h"
 // version_floor_test.cpp
-// : a VRML97 (#VRML V2.0) source — and any sub-3.0 version token — must
+// A VRML97 (#VRML V2.0) source — and any sub-3.0 version token — must
 // floor to a valid X3D version (3.0) at read time, so no writer ever emits the
 // invalid `#X3D V2.0` header. A version >= 3.0 (incl. future) is left untouched.
 #include "VrmlWriter.hpp"

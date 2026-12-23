@@ -232,17 +232,28 @@ std::optional<FieldValue> readFieldValue(const nodes::X3DNode &node,
 }
 
 bool sameFieldValue(core::X3DFieldType type, const std::any &a, const std::any &b) {
-  const auto fa = FieldValue::fromAny(type, a);
-  const auto fb = FieldValue::fromAny(type, b);
-  if (!fa || !fb) return false;
-  if (*fa == *fb) return true;
-  auto sameSpan = [](auto x, auto y) {
+  if (type == core::X3DFieldType::MFEnum) { // a token string or a list
+    const auto fa = FieldValue::fromAny(type, a);
+    const auto fb = FieldValue::fromAny(type, b);
+    return fa && fb && *fa == *fb;
+  }
+  constexpr auto sameSpan = [](auto x, auto y) {
     if (x.empty() || x.size() != y.size()) return false;
     for (std::size_t i = 0; i < x.size(); ++i)
       if (!(x[i] == y[i]) && !(x[i] != x[i] && y[i] != y[i])) return false;
     return true;
   };
-  return sameSpan(fa->floats(), fb->floats()) || sameSpan(fa->doubles(), fb->doubles());
+  // The values are compared in place: they can be large arrays.
+  return std::visit(
+      [&](const auto &slot) {
+        using T = std::decay_t<decltype(slot)>;
+        const auto *x = std::any_cast<T>(&a);
+        const auto *y = std::any_cast<T>(&b);
+        if (!x || !y) return false;
+        return *x == *y || sameSpan(flat<float>(*x), flat<float>(*y)) ||
+               sameSpan(flat<double>(*x), flat<double>(*y));
+      },
+      FieldValue(type).storage());
 }
 
 } // namespace x3d::runtime
@@ -1444,13 +1455,17 @@ static void recordValueDiagnostic(const std::string &node, const std::string &fi
   activeValueSink->push_back({node, field, std::move(shown), std::move(problem)});
 }
 
+void noteEnumSyntax(const std::string &node, const FieldInfo &field, const std::string &wire) {
+  recordValueDiagnostic(node, field.x3dName, wire,
+                        "contains a value outside the declared vocabulary");
+}
+
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
   if (!activeValueSink) return;
   for (const auto &token : parseMFString(wire)) {
     if (std::ranges::find(field.enumTokens, std::string_view(token)) != field.enumTokens.end())
       continue;
-    recordValueDiagnostic("Layout", field.x3dName, wire,
-                          "contains a value outside the declared vocabulary");
+    noteEnumSyntax("Layout", field, wire);
     return;
   }
 }

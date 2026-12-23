@@ -223,7 +223,7 @@ class IndexedFaceSet(MeshModel):
         self.ccw = rng.random() < 0.7
         self.solid = rng.random() < 0.6
         self.crease = rng.choice([0.0, 0.0, 0.25, 0.5, 0.8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.2, 5.0])
-        nf, nc, npts = len(out), len(self.coord_index), len(self.points)
+        nf, npts = len(out), len(self.points)
         corners = [i for i in self.coord_index]      # positions of the -1 markers too
 
         def index_list(count: int, per_vertex: bool) -> list[int]:

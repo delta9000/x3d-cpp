@@ -2,7 +2,7 @@
 title: "ADR-0090: Live audio through host hooks"
 summary: Stream and microphone sources pull PCM from a host callback; stream destinations push rendered blocks to a host sink.
 tags: [adr, sound, audio, seam]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - 0050-audio-pcm-and-ellipsoid-seam.md
   - 0087-audio-analysis-and-convolution.md
@@ -47,3 +47,9 @@ of them.
 - Backends that switch over `NodeKind` or `Param` add `Stream` and the
   `Loop`, `LoopStart` and `LoopEnd` buffer parameters.
 - The host chooses the rate, block size and channel count of every stream.
+
+## Related
+
+- [ADR-0050: Decoded PCM and the Sound Ellipsoid Cross the AudioBackend Seam](0050-audio-pcm-and-ellipsoid-seam.md)
+- [ADR-0087: Analyser snapshots and Convolver impulse responses](0087-audio-analysis-and-convolution.md)
+- [Sound](../../reference/subsystems/sound.md)

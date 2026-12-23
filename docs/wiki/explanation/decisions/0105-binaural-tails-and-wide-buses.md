@@ -1,8 +1,8 @@
 ---
 title: "ADR-0105: Binaural HRTF, processing tails, wide buses and live routing"
-summary: The built-in backend renders SpatialSound.enableHRTF with a spherical-head structural model, renders processor output after the last input frame or stop for tailTime, carries up to 32 channels with the Web Audio mixing rules, and the runtime rewires a node when its routing lists change.
+summary: The built-in audio backend adds head-related filtering, effect tails and up to 32 channels.
 tags: [adr, sound, seam]
-updated: 2026-12-06
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/sound.md
   - 0020-sound-seam.md

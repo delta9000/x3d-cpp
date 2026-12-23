@@ -3,6 +3,7 @@
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 #include "Particles.hpp"
+#include "ParticleSystemSim.hpp"
 #include "TriangleSegmentIndex.hpp"
 #include "Vec3.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
@@ -10,6 +11,7 @@
 #include "x3d/nodes/LinePickSensor.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +20,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <vector>
 
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
@@ -692,4 +695,98 @@ TEST_CASE("Particles: a PolylineEmitter without an index uses every point") {
   float far = 0;
   for (const SFVec3f &p : frameOf(*s).positions) far = std::max(far, p.x);
   CHECK(far > 4500.0f);
+}
+
+TEST_CASE("Particles: a large system catches up after a pause in a bounded number of steps") {
+  const auto fallen = [](int count) {
+    auto s = session("<ParticleSystem maxParticles='" + std::to_string(count) +
+                     "' particleLifetime='100' lifetimeVariation='0'>"
+                     "<ExplosionEmitter containerField='emitter' speed='0' mass='1' variation='0'/>"
+                     "<ForcePhysicsModel containerField='physics' force='0 -1 0'/></ParticleSystem>");
+    s->tick(0.0);
+    s->tick(10.0);
+    s->delta();
+    REQUIRE(frameOf(*s).size() == std::size_t(count));
+    return -frameOf(*s).positions[0].y;
+  };
+  // n steps over t seconds overshoot the fall t^2 / 2 by 1/n of it.
+  CHECK(fallen(100) == doctest::Approx(50.0 * (1 + 1.0 / 600)).epsilon(1e-4));
+  CHECK(fallen(1 << 17) == doctest::Approx(50.0 * (1 + 1.0 / 32)).epsilon(1e-4));
+}
+
+TEST_CASE("Particles: a geometry write rebuilds only the meshes that read it") {
+  auto s = session("<ParticleSystem DEF='PS' geometryType='GEOMETRY' maxParticles='5' particleLifetime='50'>"
+                   "<ExplosionEmitter containerField='emitter' speed='0' variation='0'/>"
+                   "<IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate DEF='Mine' point='0 0 0 1 0 0 0 1 0'/>"
+                   "</IndexedFaceSet></ParticleSystem>"
+                   "<Shape><IndexedFaceSet coordIndex='0 1 2 -1'>"
+                   "<Coordinate DEF='Other' point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape>");
+  run(*s, 0.0, 0.1);
+  const auto *sim = s->context().findSystem<ParticleSystemSim>();
+  REQUIRE(sim != nullptr);
+  const auto *ps = named(*s, "PS");
+  const auto mesh = sim->pickMesh(ps);
+  REQUIRE(mesh != nullptr);
+  const x3d::core::MFVec3f moved{{0, 0, 0}, {3, 0, 0}, {0, 3, 0}};
+  REQUIRE(s->context().writeField(named(*s, "Other"), "point", moved) == FieldWriteResult::Ok);
+  CHECK(sim->pickMesh(ps) == mesh);
+  for (const float reach : {3.0f, 5.0f}) { // the rebuilt mesh is tracked too
+    REQUIRE(s->context().writeField(named(*s, "Mine"), "point",
+                                    x3d::core::MFVec3f{{0, 0, 0}, {reach, 0, 0}, {0, reach, 0}}) ==
+            FieldWriteResult::Ok);
+    CHECK(sim->bounds(ps).max.x == doctest::Approx(reach));
+    REQUIRE(sim->pickMesh(ps) != nullptr);
+    CHECK(sim->pickMesh(ps)->positions[1].x == doctest::Approx(reach));
+  }
+}
+
+TEST_CASE("Particles: emitters and boundaries follow writes to the coordinates they read") {
+  auto s = session("<ParticleSystem maxParticles='400' particleLifetime='1' lifetimeVariation='0'>"
+                   "<PolylineEmitter containerField='emitter' speed='4' variation='0' direction='1 0 0'"
+                   " coordIndex='0 1 -1'><Coordinate DEF='Line' point='0 0 0 0 1 0'/></PolylineEmitter>"
+                   "<BoundedPhysicsModel containerField='physics'><IndexedFaceSet solid='false'"
+                   " coordIndex='0 1 2 3 -1'><Coordinate DEF='Wall' point='1 -9 -9 1 9 -9 1 9 9 1 -9 9'/>"
+                   "</IndexedFaceSet></BoundedPhysicsModel></ParticleSystem>");
+  const auto extent = [&] {
+    Aabb box;
+    for (const SFVec3f &p : frameOf(*s).positions) box.expand(p);
+    return box;
+  };
+  run(*s, 0.0, 2.0);
+  CHECK(extent().max.x <= 1.0f);
+  CHECK(extent().max.y <= 1.0f);
+  REQUIRE(s->context().writeField(named(*s, "Line"), "point",
+                                  x3d::core::MFVec3f{{0, 5, 0}, {0, 6, 0}}) == FieldWriteResult::Ok);
+  REQUIRE(s->context().writeField(named(*s, "Wall"), "point",
+                                  x3d::core::MFVec3f{{2, -9, -9}, {2, 9, -9}, {2, 9, 9}, {2, -9, 9}}) ==
+          FieldWriteResult::Ok);
+  run(*s, 2.02, 4.5);
+  CHECK(extent().min.y >= 5.0f);
+  CHECK(extent().max.x > 1.5f);
+  CHECK(extent().max.x <= 2.0f);
+}
+
+TEST_CASE("Particles: visiblePlacements follows the live particles of every geometry type") {
+  for (const char *type : {"POINT", "LINE", "QUAD", "TRIANGLE", "SPRITE", "GEOMETRY"}) {
+    CAPTURE(std::string(type));
+    auto s = session("<ParticleSystem geometryType='" + std::string(type) +
+                     "' maxParticles='200' particleLifetime='50' particleSize='0.2 0.2'>"
+                     "<PointEmitter containerField='emitter' position='-3 0 0' speed='1' variation='0'"
+                     " direction='1 0 0'/><Box size='0.2 0.2 0.2'/></ParticleSystem>");
+    const auto id = particleItem(*s);
+    // World x from -4 to -2, around the emitter, then from 6 to 8.
+    const std::array<ViewVolume, 2> views{{
+        {Mat4::translation({3, 0, 0}), ClipDepth::MinusOneToOne, {}, {4000, 4000}},
+        {Mat4::translation({-7, 0, 0}), ClipDepth::MinusOneToOne, {}, {4000, 4000}}}};
+    const auto mask = [&] {
+      std::vector<std::uint16_t> masks(s->extractor().itemCount());
+      s->extractor().visiblePlacements(views, masks);
+      return masks[id];
+    };
+    run(*s, 0.0, 3.0);
+    REQUIRE_FALSE(frameOf(*s).empty());
+    CHECK(mask() == 0b01);
+    run(*s, 3.02, 14.0);
+    CHECK(mask() == 0b11);
+  }
 }

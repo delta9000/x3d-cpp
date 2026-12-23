@@ -1565,7 +1565,29 @@ class x3d_tile_content(C.Structure):
 _verify(x3d_tile_content, 56, 8, (0, 16, 32, 40, 48))
 
 
+class Status(IntEnum):
+    """How a native call ended: the X3D_ERR_* values."""
+    OK = 0
+    ARGUMENT = 1
+    PARSE = 2
+    LIMIT = 3
+    NOT_FOUND = 4
+    TYPE = 5
+    NOT_WRITABLE = 6
+    NOT_READABLE = 7
+    UNSUPPORTED = 8
+    DETACHED = 9
+    BUSY = 10
+    MEMORY = 12
+    INTERNAL = 13
+    SESSION_FAILED = 14
+    IO = 15
+    PENDING = 16
+    CANCELLED = 17
+
+
 class FieldType(IntEnum):
+    """The type of an X3D field."""
     SFBOOL = 1
     MFBOOL = 2
     SFINT32 = 3
@@ -1615,6 +1637,7 @@ class FieldType(IntEnum):
 
 
 class ResourceKind(IntEnum):
+    """What a resolver is asked for."""
     INLINE = 1
     EXTERNPROTO = 2
     TEXTURE = 3
@@ -1628,12 +1651,14 @@ class ResourceKind(IntEnum):
 
 
 class PickSource(IntEnum):
+    """Where a pick ray comes from."""
     POINTER = 0
     RAY = 1
     PIXEL = 2
 
 
 class ResourceStatus(IntEnum):
+    """The answer of a C resource callback."""
     READY = 1
     PENDING = 2
     FAILED = 3

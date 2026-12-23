@@ -21,6 +21,13 @@ endif()
 target_include_directories(x3d_cpu_raster PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party")
 target_compile_features(x3d_cpu_raster PRIVATE cxx_std_20)
+# The rasterizer is in headers, so main.cpp holds the per-pixel code. The pixel
+# models and scene comparisons start this program thousands of times: optimize
+# it when the build type is unset.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
+   AND NOT X3D_CPP_SAN AND NOT X3D_CPP_FUZZ AND NOT MSVC)
+    target_compile_options(x3d_cpu_raster PRIVATE -O2)
+endif()
 target_compile_definitions(x3d_cpu_raster PRIVATE
     "X3D_CPURASTER_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\""
     "X3D_CPURASTER_SHADER_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/shaders\"")

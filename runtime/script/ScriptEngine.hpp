@@ -110,6 +110,11 @@ public:
   /// raises a RangeError in the script instead of converting.
   static constexpr std::uint32_t kMaxMFLength = std::uint32_t{1} << 22;
 
+  /// Most text, in UTF-8 bytes, one MFString value converts to. Its elements
+  /// can all be the same script string, which the script's heap holds once and
+  /// the field once per element.
+  static constexpr std::size_t kMaxMFStringBytes = std::size_t{1} << 26;
+
   /// Default cap on a script's heap, in bytes.
   static constexpr std::size_t kDefaultMemoryLimit = std::size_t{256} << 20;
 
@@ -151,7 +156,6 @@ public:
    *          effect at once, for scripts already loaded too. Zero disables it.
    */
   void setTotalMemoryLimit(std::size_t bytes) { total_->limit = bytes; }
-  std::size_t totalMemoryLimit() const { return total_->limit; }
   /// Bytes currently allocated by this engine's script heaps.
   std::size_t totalMemoryUsed() const { return total_->used; }
 

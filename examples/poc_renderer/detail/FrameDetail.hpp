@@ -101,7 +101,8 @@ private:
 
 struct VolumePass {
   explicit VolumePass(const std::string &shaderDir);
-  void draw(const View &viewParams, VolumeItems &volumeItems);
+  void draw(const View &viewParams, const std::vector<ex::LocalFogDesc> &localFogs,
+            VolumeItems &volumeItems);
   void prune();
   void releaseTexturesAndVao();
 

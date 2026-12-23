@@ -1,18 +1,18 @@
 """Copy between Python field values and the arrays used by x3d_value."""
 import ctypes as C
 from operator import index
-
 from typing import NamedTuple
 
 from ._layout import FieldType, x3d_image, x3d_string, x3d_value
 
 
 class Image(NamedTuple):
-    """An SFImage: rows bottom to top, `components` bytes per pixel."""
+    """An SFImage value: rows bottom to top, `components` (0 to 4) bytes per pixel."""
     width: int
     height: int
     components: int
     pixels: bytes
+
 
 # Storage of one X3D element, shared by its SF and MF forms.
 _ELEMENTS = {
@@ -32,14 +32,15 @@ _ELEMENTS = {
 def _format(tag):
     name = FieldType(tag).name
     if name[2:] not in _ELEMENTS:
-        raise TypeError(f"the C field API cannot carry {name}")
+        raise TypeError("the C API carries no node values: use children(), insert() and remove()"
+                        if name.endswith("NODE") else f"the C API cannot carry {name}")
     storage, width = _ELEMENTS[name[2:]]
     return name.startswith("MF"), storage, width
 
 
 def _sequence(value):
-    if isinstance(value, (str, bytes)):
-        raise TypeError("expected a sequence of field elements")
+    if isinstance(value, (str, bytes)) or not hasattr(value, "__iter__"):
+        raise TypeError(f"expected a sequence, not {type(value).__name__}")
     return tuple(value)
 
 
@@ -50,9 +51,12 @@ def encode(tag, value):
     if width > 1:
         tuples = [_sequence(item) for item in elements]
         if any(len(item) != width for item in tuples):
-            raise ValueError(f"{FieldType(tag).name} requires {width} components per element")
+            raise ValueError(f"expected {width} components per element")
         flat = [v for item in tuples for v in item]
     if storage is x3d_string:
+        for s in flat:
+            if not isinstance(s, str):
+                raise TypeError(f"expected str, not {type(s).__name__}")
         strings = [s.encode("utf-8", "surrogateescape") for s in flat]
         flat = [x3d_string(C.cast(C.c_char_p(s), C.POINTER(C.c_char)), len(s)) for s in strings]
     elif storage is x3d_image:
@@ -61,7 +65,7 @@ def encode(tag, value):
             # The C call reads width * height * components bytes from `pixels`.
             if min(i.width, i.height, i.components) < 0 or \
                     len(i.pixels) != i.width * i.height * i.components:
-                raise ValueError("SFImage needs width * height * components pixel bytes")
+                raise ValueError("expected width * height * components pixel bytes")
         buffers = [(C.c_uint8 * len(i.pixels)).from_buffer_copy(bytes(i.pixels)) for i in images]
         flat = [x3d_image(index(i.width), index(i.height), index(i.components),
                           C.cast(b, C.POINTER(C.c_uint8))) for i, b in zip(images, buffers)]
@@ -72,10 +76,10 @@ def encode(tag, value):
     elif storage is C.c_int32:
         flat = [index(i) for i in flat]
         if any(i < -2**31 or i >= 2**31 for i in flat):
-            raise OverflowError("SFInt32 component outside signed 32-bit range")
+            raise OverflowError("value outside the signed 32-bit range")
     elif storage is C.c_uint8:
         if any(v not in (False, True) for v in flat):
-            raise ValueError("SFBool component must be True or False")
+            raise ValueError("expected True or False")
         flat = [bool(v) for v in flat]
     array = (storage * len(flat))(*flat)
     # The cast retains the array and its strings until set_field has copied them.

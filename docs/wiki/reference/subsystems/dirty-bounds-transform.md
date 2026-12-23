@@ -58,10 +58,12 @@ public:
   void buildIndex(const Scene &scene);          // call once at scene load
   Mat4 worldTransform(const X3DNode *n) const;  // first-path world; non-Transform nodes inherit the nearest Transform ancestor on the first path; identity if not indexed
   Mat4 worldTransformAny(const X3DNode *n, const DirtyTracker *dirty = nullptr) const; // any node: Transform = own world; non-Transform = nearest ancestor Transform's world (walked UP via the parent index, computed live each call so mid-tick `setF` on translation is reflected immediately — unlike the cached `worldTransform`, which only refreshes via `propagate()` at tick end). With `dirty`, a non-geo Transform that `dirty` does not mark reuses `cachedLocal` (X3DExecutionContext::worldTransformTracked; ViewDependentSystem's per-tick LOD pass)
+  Mat4 worldRotationAny(const X3DNode *n) const; // the rotations alone along that path (§24.2.1 backgrounds); a non-uniform scale above a rotation does not skew it
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n's world through one parent edge (live); a DEF/USE node under two parents has a distinct world per parent
   void propagate(DirtyTracker &dirty);           // per-tick incremental pass (local transforms + DirtyChildren re-index)
   std::uint64_t revision() const;               // monotonic; bumps on any world-matrix or index change (cheap cache key)
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection);
+  static Mat4 localRotation(const X3DNode *n, const geo::GeoProjection &projection); // the rotation field, within the node's geographic frame if it has one
   static bool isTransform(const X3DNode *n);    // shared predicate
 };
 
@@ -86,7 +88,7 @@ Key properties:
 
 - Dirty, transform and bounds state live in side tables keyed by node pointer. `DirtyTracker` stores nodes and flags in first-write order. A matching first write overwrites the previous tick's flags. Repeated writes merge flags only into entries already marked this tick. A pointer index handles changes in order.
 - For a tree captured at creation or during an Inline mount, the transform index stores the original parent edges and weak node identities in preorder. The first `DirtyChildren` comparison expands this list into mutable adjacency and lifetime tables. The expansion uses the captured edges even when an edit has already removed a child. Shared graphs build the tables at load time. See [ADR-0115](../../explanation/decisions/0115-session-load.md).
-- Each bounds entry holds its parent and child lists. Each list stores up to two edges directly and uses the same space for a vector on the third edge. Unloading an Inline releases the vector if at most two children remain. The bounds index pools storage for its entries so a later Inline mount can reuse space released by an unload.
+- Each bounds entry holds its parent and child lists. An edge holds the neighbour's entry as well as its node, so propagation climbs a deep hierarchy without a table lookup. Dropping an entry drops the edges to it. Each list stores up to two edges directly and uses the same space for a vector on the third edge. Unloading an Inline releases the vector if at most two children remain. The bounds index pools storage for its entries so a later Inline mount can reuse space released by an unload.
 - When scene capture produces a verified forest, `X3DExecutionContext::indexSceneTree` passes the same preorder to the transform and bounds indexes. `BoundsSystem::buildSubtree` visits each placement once. It passes field dependencies down from geometry and geographic frames, then computes each local box in child order and assigns its postorder position. Late Inline mounts sort just before their Inline without renumbering existing entries.
 - Incremental propagation — `TransformSystem::propagate` visits two kinds of change.
     - For a `DirtyLocalTransform` it finds the minimal set of subtree roots (dirtied, no dirtied ancestor) and re-accumulates world matrices down from each.

@@ -1,9 +1,10 @@
 ---
 title: C API
-summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, ownership, threading, status codes and ABI versions."
+summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, struct growth and ABI versions."
 tags: [reference, c-api, sdk]
 updated: 2026-12-23
 related:
+  - calling-rules.md
   - documents.md
   - sessions.md
   - views.md
@@ -32,9 +33,12 @@ preset, which also turns on X3DRC, external Script hosts and the extensions
 ([what an install holds](../../how-to/build-and-install.md#install-the-c-library-and-the-tools)).
 To start, follow [Run your first scene from C](../../tutorials/first-scene-c.md);
 [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md) covers interaction and editing.
+The comments in `x3d_c.h` state the errors, ownership and limits of each call
+and struct member.
 
 | Page | Covers |
 |---|---|
+| [Calling rules](calling-rules.md) | Ownership and lifetimes, threads, what each callback may call, status codes, default limits |
 | [Documents](documents.md) | Loading, validation, import, editing, load limits and cancel, the resource handler |
 | [Sessions](sessions.md) | Session creation and ticks, fields and listeners, introspection, interaction, picking |
 | [Views and visibility](views.md) | Host view volumes, per-view extraction and picking, placement visibility masks, projection and camera-fit helpers |
@@ -114,6 +118,7 @@ or return C++ types and stay in the C++ SDK
 | `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |
 | `SessionOptions::disNetwork` and `disOptions` | DIS nodes stay standalone; the feed carries their PDU visuals |
 | `SessionOptions::hostCapabilities` | `x3d_doc_profile_shortfalls` before `x3d_session_create` |
+| `ScriptSystem::setNativeMemoryLimit` | The [default cap](../subsystems/system-script.md#limits), 512 MiB, on what Scripts make the host hold |
 | `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |
 | `SoundSystem::setListener`, `setMovieAudioDecoder`, `setAudioInputOpener` and `setAudioOutputSink` | The scene's listener; movies are silent; the host plays what [`x3d_session_render_audio`](services.md#audio) returns |
 | X3DRC server limits, audit trail, remote binding and stdio (`x3drc::ServerOptions`, `WebSocketOptions`) | [`x3d_session_x3drc_listen`](sessions.md#x3drc) uses the default limits on a loopback port. The installed `x3drc-serve` has options for them |
@@ -148,56 +153,7 @@ argument, is column-major.
 SFNode and MFNode values do not cross the field calls: walk and edit node
 fields with [the session edit calls](sessions.md#editing-a-running-scene).
 
-## Ownership and threading
-
-| Object or view | Lifetime and threading |
-|---|---|
-| Document | Free with `x3d_doc_free` or transfer via `x3d_session_create`. A rejected argument or missing feature leaves it usable; once construction starts, creation clears `*doc` even on failure. Serialize access to each document. |
-| Tileset | Tick and destroy from any thread, one call at a time; a call that meets another thread's call gets `X3D_ERR_BUSY`. The controller copies the inputs. Keep both handlers and their user data alive until destruction. A handler that ticks or destroys its own tileset gets `X3D_ERR_BUSY`. |
-| Tile selection | Owned by the caller across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
-| Session | Any thread may call, one at a time: the host synchronizes hand-overs ([ADR-0125](../../explanation/decisions/0125-caller-synchronized-sessions.md)). A call that meets another thread's call in progress gets `X3D_ERR_BUSY`; a callback re-enters on its own thread. `x3d_session_destroy` works from any thread while no call is in progress, and returns `X3D_ERR_BUSY` from inside one. Audio rendering follows the same rule, so a host that pulls audio on a device thread serializes it with its ticks. |
-| Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
-| Names and strings | Type and field names last until their session or document is freed. DEF names, descriptions and ROUTE names last until the next tick or edit. Strings of an owned result last until that result is freed. |
-| Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks run and return normally on the ticking thread. |
-| Diagnostics, buffers, field values, meshes, deltas, materials, shader programs, lights, environments, projector, EnvironmentLight and generated cube map lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
-| Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
-| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory` and for the life of a session given the handler. The handler runs on the thread inside the call that needs the bytes. |
-| Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
-| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture_at` belong to the session and last until its next call of that function, `x3d_session_rendered_texture_camera` or `x3d_session_rendered_texture_environment`. |
-| Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
-
-Release functions accept NULL. Outputs that receive an owned result must
-refer to an empty slot or uninitialized storage. Release the previous result
-before reusing its slot.
-
-Disconnect [X3DRC](sessions.md#x3drc) or destroy listening sessions before
-exit or unloading the library so their I/O threads stop. Other live handles
-are leaked at process exit. The library runs no handle teardown then. The `x3d_c_exit_leak` behavior test (also
-run under ASan and UBSan) and the Python binding test cover this.
-
-## Status codes and version
-
-All fallible calls return an `x3d_status`. A successful call clears
-`x3d_last_error()`. A failed call sets it to a diagnostic message. Caller
-logic can branch on the status code. C++ exceptions are contained within
-the adapter.
-
-| Status | Meaning |
-|---|---|
-| `X3D_OK` | Operation completed. |
-| `X3D_ERR_ARGUMENT` | Missing or malformed argument, including a node from another session. |
-| `X3D_ERR_IO` | The named file could not be opened or read. |
-| `X3D_ERR_PARSE` | Input could not be parsed. |
-| `X3D_ERR_LIMIT`, `X3D_ERR_MEMORY` | A resource limit or allocation failure prevented the operation. |
-| `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
-| `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
-| `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
-| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, audio rendering was called with audio disabled, `scripts` was requested from a library built without an engine, `script_host` from one built without external Script hosts, or room input was submitted to a session loaded without extensions. |
-| `X3D_ERR_BUSY` | A callback attempted to tick, extract, render audio, or destroy its own session, the shader validator made a session call, or another thread called while a call was in progress. Value 11, formerly `X3D_ERR_THREAD`, is retired. |
-| `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
-| `X3D_ERR_SESSION_FAILED` | A previous tick, extraction or audio render failed after it started. Only `x3d_session_failure`, `x3d_session_x3drc_disconnect` and destruction are available. The message ends with the first failure's text, and `x3d_session_failure` returns its status and text. |
-| `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
-| `X3D_ERR_CANCELLED` | An `x3d_cancel` was requested or `timeout_seconds` passed. The session stays usable. |
+## Versions
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
@@ -255,4 +211,4 @@ agree on the size depends on who fills the struct:
 - [Use x3d-cpp from C](../../how-to/use-x3d-cpp-from-c.md)
 - [ADR-0089: C API ABI](../../explanation/decisions/0089-c-api-abi.md) and
   [ADR-0122: API roles](../../explanation/decisions/0122-api-roles.md)
-- [Python C API binding](../subsystems/python-c-api.md)
+- [Python API](../python-api.md) and its [C API binding](../subsystems/python-c-api.md)

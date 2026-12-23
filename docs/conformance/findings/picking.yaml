@@ -1,0 +1,12 @@
+- id: PICKED-GEOMETRY-NODE
+  nodes: [LinePickSensor, PointPickSensor, PrimitivePickSensor, VolumePickSensor]
+  component: Picking
+  clause: "38.2.3, 38.3.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [LinePickSensor.pickedGeometry, PointPickSensor.pickedGeometry, PrimitivePickSensor.pickedGeometry, VolumePickSensor.pickedGeometry]
+  summary: "38.3.2 says pickedGeometry holds the nodes found to intersect the picking geometry, not whether that is the geometry node, its Shape or the entry of pickTarget; the runtime reports the geometry node."
+  note: >-
+    An object inside an Inline is reported as the Inline (38.2.3). Rules one and wrapper of the
+    models in tests/spec_models/picking_targets.py.

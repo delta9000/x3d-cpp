@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfenv>
 #include <cmath>
 #include <optional>
 #include "CoreTypes.hpp"
@@ -160,6 +161,28 @@ inline std::optional<SFVec4f> tryTransformPlane(const Mat4 &m, const SFVec4f &p)
 inline Mat4 transformMatrix(const SFVec3f &translation, const SFRotation &rotation,
                             const SFVec3f &scale, const SFVec3f &center,
                             const SFRotation &scaleOrientation) {
+  // A zero scaleOrientation angle leaves T * C * R * S * -C, which needs no
+  // general product. Large or non-finite operands and directed rounding can
+  // make the skipped identity products observable (NaNs and signed zeros).
+  const auto small = [](float v) { return std::abs(v) < 1e9f; };
+  const auto smallVec = [&](const SFVec3f &v) { return small(v.x) && small(v.y) && small(v.z); };
+  if (scaleOrientation.angle == 0 && small(scaleOrientation.x) && small(scaleOrientation.y) &&
+      small(scaleOrientation.z) && small(rotation.x) && small(rotation.y) && small(rotation.z) &&
+      small(rotation.angle) && smallVec(translation) && smallVec(scale) && smallVec(center) &&
+      std::fegetround() == FE_TONEAREST) {
+    Mat4 r = Mat4::rotation(rotation);
+    const float s[3] = {scale.x, scale.y, scale.z};
+    const float c[3] = {center.x, center.y, center.z};
+    const float t[3] = {translation.x, translation.y, translation.z};
+    // The leading zero gives a zero sum the sign the general product gives it.
+    for (int col = 0; col < 3; ++col)
+      for (int row = 0; row < 3; ++row)
+        r.m[col * 4 + row] = 0.0f + r.m[col * 4 + row] * s[col];
+    for (int row = 0; row < 3; ++row)
+      r.m[12 + row] = 0.0f + r.m[row] * -c[0] + r.m[4 + row] * -c[1] + r.m[8 + row] * -c[2] +
+                      (0.0f + c[row] + t[row]);
+    return r;
+  }
   Mat4 T = Mat4::translation(translation);
   Mat4 C = Mat4::translation(center);
   Mat4 Cinv = Mat4::translation(SFVec3f{-center.x, -center.y, -center.z});

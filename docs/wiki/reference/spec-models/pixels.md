@@ -69,7 +69,8 @@ in these CTests (label `gl_pixel_models`):
 | `x3d_poc_spec_pbr_pixels_gl` | PhysicallyLitFace | 1.52 |
 | `x3d_poc_spec_environment_pixels_gl` | EnvironmentLitSquares | 1.52 |
 | `x3d_poc_spec_curved_pixels_gl` | SpherePixels, CylinderPixels, ConePixels, CreasePixels | 1.02 |
-| `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, ProjectedIntensity | 1.02 |
+| `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, EdgeAndSilhouette, BlendedVolumes, ProjectedIntensity, WeightTables, BoundaryOpacity, ComposedStyles, IsoContours, ShadedVoxel | 1.02 |
+| `x3d_poc_spec_background_pixels_gl` | BackgroundPanorama | 1.02 |
 | `x3d_poc_spec_image_and_shader_pixels_gl` | PngTextureFormats, ShaderProgramSources | 1.52 |
 
 The [WebGPU renderer](../examples/webgpu.md#pixel-models) runs through
@@ -187,6 +188,20 @@ projector samples use square images and a direction along negative Z.
 Cube images are solid to isolate face selection. The generated-coordinate
 cases cover flat normals and the six modes listed above.
 
+## BackgroundPanorama
+
+One bound Background or TextureBackground and nothing else, seen through a
+Viewpoint: sky and ground bands, up to six images of one
+to four components given by url or by texture node, `transparency` over a lower
+layer, a bound Fog, and translated, rotated and scaled ancestors of the node
+(§24.2.1, §24.3.1). An image is four solid quadrants, so its place and
+direction can be told apart.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A ray within a texel of a quadrant's or a face's edge; a ray at the angle where a band's colour jumps |
+| Not generated | Decreasing or too few angles, MovieTexture, MultiTexture and generated faces, a USE'd background, geographic ancestors |
+
 ## LayoutRectangles
 
 One to three `LayoutLayer` nodes in a `LayerSet`, each with up to two nested
@@ -198,6 +213,18 @@ image so every pixel has a predicted colour.
 |---|---|
 | No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
 | Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
+
+## LayerViewports
+
+One to four `Layer` nodes in a `LayerSet` over a grey backdrop, each filled
+with one colour and clipped by its own `viewport` and by up to two nested
+`Viewport` nodes. `order` can leave a layer out or name one that does not
+exist.
+
+| Left open or not modelled | |
+|---|---|
+| No predicted colour | A pixel centre within a pixel of a clip edge, since a renderer can place the edge on a whole pixel |
+| Not generated | How a view is scaled into its clip rectangle ([ADR-0035](../../explanation/decisions/0035-viewport-clipboundary-glviewport.md)), an `order` that repeats a layer, content outside the `LayerSet`, `pickable`, edits at run time |
 
 ## Curved geometry and crease shading
 
@@ -253,6 +280,21 @@ the blended, cartoon, edge and silhouette styles (§41.4.1, §41.4.3, §41.4.5,
 §41.4.11). `ProjectedIntensity` stacks slabs of equal voxels and predicts MAX,
 MIN and AVERAGE; under an `intensityThreshold` the first maximum is the first
 value the ray falls from (§41.4.8, finding `VOL-LMIP-LEVEL-STRETCH`).
+
+Five models stack and combine styles on volumes whose first visible sample
+hides the rest:
+
+| Model | Clauses | Predictions |
+|---|---|---|
+| WeightTables | §41.4.1 | One weight of a BlendedVolumeStyle from a table, and the style on its own voxels, on and off |
+| BoundaryOpacity | §41.4.2 | Where a BoundaryEnhancementVolumeStyle leaves a ramp visible, by its three factors |
+| ComposedStyles | §41.4.4, §41.4.9 | Transfer functions and edge enhancements in sequence, nested and disabled, on a whole volume or by segment |
+| IsoContours | §41.4.6, §41.3.3 | The nearest visible of several surfaces: `contourStepSize`, the style of each, disabled styles, `gradients` |
+| ShadedVoxel | §41.4.10 | The lighting equation with materials, light scope and attenuation, fog and shadows |
+
+Partial opacities are left out: they build up along the ray by a step the
+clause leaves to the browser. `ShadedVolumeStyle.phaseFunction` has no check,
+since the node has no asymmetry parameter to tell its two values apart.
 
 ## ShadowedFace and GaussianSplats
 

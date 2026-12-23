@@ -65,6 +65,10 @@ Mat4 X3DExecutionContext::worldTransformAny(const X3DNode *n) const {
   return transforms_.worldTransformAny(n);
 }
 
+Mat4 X3DExecutionContext::worldRotationAny(const X3DNode *n) const {
+  return transforms_.worldRotationAny(n);
+}
+
 Mat4 X3DExecutionContext::worldTransformTracked(const X3DNode *n) const {
   return transforms_.worldTransformAny(n, &dirty_);
 }

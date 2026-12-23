@@ -1,8 +1,8 @@
 ---
 title: "ADR-0092: DIS through a PDU-struct network seam"
-summary: The DIS nodes exchange plain PDU structs with a host dis::Network; the optional UDP backend encodes them with open-dis-cpp and moves them with asio.
+summary: DIS nodes exchange plain PDU structs with a host network interface; an optional UDP backend encodes them.
 tags: [adr, dis, network]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - ../../reference/subsystems/dis.md
   - ../../reference/subsystems/event-cascade.md
@@ -57,3 +57,7 @@ duplicates maintained libraries.
 - Network input is bounded: buffered PDUs, datagrams per receive and managed
   entities are capped, and non-finite numbers are zeroed.
 - PDUs are version 6 on the wire, the version the X3D DIS nodes describe.
+
+## Related
+
+- [Event cascade](../../reference/subsystems/event-cascade.md)

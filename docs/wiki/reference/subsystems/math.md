@@ -22,7 +22,7 @@ The boundary this module owns: anything that takes two or more SF*/MF* values an
 
 | File | Role |
 |---|---|
-| `runtime/math/Mat4.hpp` | Column-major 4×4 float matrix. Builders (`identity()`, `translation`, `scale`, `rotation`), multiplication, `transformPoint` (w=1), `transformDirection` (w=0), `inverse` (adjugate form; returns `identity()` on near-singular). Free functions: `transformMatrix` (full X3D `T*C*R*SR*S*SR⁻¹*C⁻¹` composition) and `rotationFromMatrix` (Shepperd quaternion-from-matrix to `SFRotation`). |
+| `runtime/math/Mat4.hpp` | Column-major 4×4 float matrix. Builders (`identity()`, `translation`, `scale`, `rotation`), multiplication, `transformPoint` (w=1), `transformDirection` (w=0), `inverse` (adjugate form; returns `identity()` on near-singular). Free functions: `transformMatrix` (full X3D `T*C*R*SR*S*SR⁻¹*C⁻¹` composition; a zero `scaleOrientation` angle takes a shorter path with the same result bit for bit) and `rotationFromMatrix` (Shepperd quaternion-from-matrix to `SFRotation`). |
 | `runtime/math/Aabb.hpp` | Axis-aligned bounding box (float). Stateful `expand(point)`, `unionWith(Aabb)`, `transformed(Mat4)` (all-8-corners method), `center()`, `size()`, and static factory `fromCenterSize`. Empty box is the union identity. |
 | `runtime/math/Vec3.hpp` | `vec3::` free functions on `SFVec3f`: `add`, `sub`, `scale`, `dot`, `cross`, `length`, `normalize` (degenerate input returned unchanged) and `normalizeOrZero` (degenerate input becomes zero; caller picks the threshold). The runtime systems use these instead of private copies. |
 | `runtime/math/Ray.hpp` | Origin + direction struct (`SFVec3f` both), plus `pointAt(t)` for evaluating a position along the ray. |

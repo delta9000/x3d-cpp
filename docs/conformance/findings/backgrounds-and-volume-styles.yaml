@@ -1,0 +1,84 @@
+- id: BACKGROUND-ROTATION-UNDER-SCALE
+  nodes: [Background, TextureBackground]
+  interfaces: [X3DBackgroundNode]
+  component: EnvironmentalEffects
+  clause: "24.2.1"
+  severity: minor
+  status: fixed
+  summary: "A background's orientation was read from its world matrix, so a non-uniform scale above a rotated Transform skewed the sky, the ground and the panorama."
+  note: >-
+    BackgroundDesc::orientation is the product of the ancestors' rotations
+    (TransformSystem::worldRotationAny); a geographic ancestor adds its tangent
+    frame. Found by the BackgroundPanorama pixel model (rules rotation and
+    scale). Tests: background_desc_test.
+
+- id: VOLUME-SHADED-FOG
+  nodes: [ShadedVolumeStyle, Fog, LocalFog]
+  component: VolumeRendering
+  clause: "41.4.10, 17.2.2.3"
+  severity: major
+  status: fixed
+  fields: [ShadedVolumeStyle.lighting]
+  summary: "The fog term of ShadedVolumeStyle's lighting equation was left out, so a lit volume stood clear in a foggy scene."
+  note: >-
+    VolumeTraceOptions takes the fog and the viewer's position, and the four
+    example renderers pass the volume's LocalFog or the bound Fog. No other
+    volume style has fog in its equation, so none is fogged. The OpenGL,
+    WebGPU and wgpu shaders do the same. Pixel model ShadedVoxel (rule
+    shade-fog). Tests: volume_render_test.
+
+- id: VOLUME-SHADOW-OPACITY
+  nodes: [ShadedVolumeStyle]
+  component: VolumeRendering
+  clause: "41.4.10"
+  severity: major
+  status: fixed
+  fields: [ShadedVolumeStyle.shadows]
+  summary: "Without an OpacityMapVolumeStyle, volume shadows took the voxel's first colour component as its opacity: a dark opaque voxel cast no shadow."
+  note: >-
+    Shadows use the voxels' own alpha, the opacity the volume is drawn with. On
+    an iso-surface, whose own opacity is 1, the data around it keeps the default
+    ramp; the clause does not say what lies between the surfaces. Pixel model
+    ShadedVoxel (rule shade-shadow). Tests: volume_render_test.
+
+- id: VOLUME-DISABLED-PART-STYLE
+  nodes: [SegmentedVolumeData, IsoSurfaceVolumeData, BlendedVolumeStyle, ComposedVolumeStyle]
+  interfaces: [X3DVolumeRenderStyleNode]
+  component: VolumeRendering
+  clause: "41.3.3, 41.4.1"
+  severity: major
+  status: fixed
+  fields: [SegmentedVolumeData.renderStyle, IsoSurfaceVolumeData.renderStyle, BlendedVolumeStyle.renderStyle]
+  summary: "A segment, an iso-surface or the second volume of a BlendedVolumeStyle was drawn with the default style when its own style was disabled; the clause says what a disabled style renders is not drawn."
+  note: >-
+    A disabled style on the second volume gives it colour and opacity 0, as
+    though it were not provided: a reading, since the clause speaks of the
+    volume data as a whole. A disabled style inside a ComposedVolumeStyle is
+    skipped, which the clause does not decide. Pixel models ComposedStyles,
+    IsoContours and WeightTables (rules composed-enabled, iso-disabled and
+    blend-style-off). Tests: volume_render_test.
+
+- id: BACKGROUND-TRANSPARENCY-READING
+  nodes: [Background, TextureBackground]
+  component: EnvironmentalEffects
+  clause: "24.3.1, 35.2.1"
+  severity: low
+  status: closed
+  fields: [Background.transparency, TextureBackground.transparency]
+  summary: "The clause names transparency without a description. It is read as a mix with the layers below."
+  note: "The backdrop of a layer covers the layers below by one less its transparency; panorama images use their own alpha only. Pixel model BackgroundPanorama (rule transparency)."
+
+- id: VOLUME-STYLE-READINGS
+  nodes: [IsoSurfaceVolumeData, SegmentedVolumeData]
+  component: VolumeRendering
+  clause: "41.4.6, 41.4.9"
+  severity: low
+  status: closed
+  fields: [IsoSurfaceVolumeData.contourStepSize, IsoSurfaceVolumeData.gradients, SegmentedVolumeData.segmentIdentifiers]
+  summary: "Three points the volume clauses leave open: which style the added contour surfaces start with, how gradients encodes negative components, and what replaces ignored segment identifiers."
+  note: >-
+    The surfaces that contourStepSize adds take the styles after the first from
+    the smallest value in [0, 1]. gradients maps [0, 1] to [-1, 1], as
+    surfaceNormals does. When segmentIdentifiers is ignored for its size, every
+    voxel is in segment 0. Pixel models IsoContours (rules contour-styles and
+    gradients) and ComposedStyles (rule segment-size).

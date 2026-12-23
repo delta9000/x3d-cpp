@@ -138,16 +138,18 @@ inline Hsv rgbToHsv(const SFColor &c) {
  * @brief Convert HSV (hue in degrees) back to an RGB color.
  */
 inline SFColor hsvToRgb(const Hsv &in) {
-  if (in.s == 0.0f) {
+  const float hue = in.h / 60.0f;
+  // A color component past the float range leaves no hue: the result is grey.
+  if (in.s == 0.0f || !std::isfinite(hue)) {
     return SFColor{in.v, in.v, in.v};
   }
-  float hue = in.h / 60.0f;
-  int i = static_cast<int>(std::floor(hue));
-  float f = hue - static_cast<float>(i);
+  const float sector = std::floor(hue);
+  const int i = static_cast<int>(std::fmod(sector, 6.0f)); // in range for any finite hue
+  float f = hue - sector;
   float p = in.v * (1.0f - in.s);
   float q = in.v * (1.0f - in.s * f);
   float t = in.v * (1.0f - in.s * (1.0f - f));
-  switch (((i % 6) + 6) % 6) {
+  switch ((i + 6) % 6) {
   case 0:
     return SFColor{in.v, t, p};
   case 1:

@@ -240,10 +240,6 @@ private:
   double lastNow_ = 0;
 };
 
-/** @brief Attach a DisSystem to `ctx` (attachStandardRuntime does). */
-std::shared_ptr<DisSystem> installDis(X3DExecutionContext &ctx,
-                                      std::shared_ptr<dis::Network> network = nullptr);
-
 } // namespace x3d::runtime
 
 #endif // X3D_RUNTIME_DIS_SYSTEM_HPP
