@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -62,7 +63,7 @@ public:
    * @details Minimum and maximum extents of view in units of local coordinate
    * system.
    */
-  const MFFloat &getFieldOfView() const { return _fieldOfView; }
+  const MFFloat &getFieldOfView() const { return _fieldOfView.get(); }
 
   /**
    * Access: inputOutput.
@@ -72,6 +73,14 @@ public:
   void setFieldOfView(const MFFloat &value);
 
   void setFieldOfView(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareFieldOfView(const OrthoViewpoint &source) {
+    _fieldOfView = source._fieldOfView;
+  }
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -109,7 +118,7 @@ public:
 private:
   SFVec3f _centerOfRotation;
 
-  MFFloat _fieldOfView;
+  SharedField<MFFloat> _fieldOfView;
 
   SFVec3f _position;
 };

@@ -12,6 +12,7 @@ using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
 using x3d::core::SFInt32;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -84,7 +85,7 @@ public:
    * MFInt32; access: inputOutput. Borrows the stored value.
    * @details The order list defines the order in which layers are rendered.
    */
-  const MFInt32 &getOrder() const { return _order; }
+  const MFInt32 &getOrder() const { return _order.get(); }
 
   /**
    * Access: inputOutput.
@@ -100,6 +101,12 @@ public:
    */
 
   void setOrderUnchecked(const MFInt32 &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOrder(const LayerSet &source) { _order = source._order; }
 
   std::string nodeTypeName() const override;
 
@@ -150,7 +157,7 @@ private:
 
   MFNode _layers;
 
-  MFInt32 _order;
+  SharedField<MFInt32> _order;
 };
 
 } // namespace x3d::nodes

@@ -10,6 +10,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFVec4f;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -39,7 +40,7 @@ public:
    * @details set of x-y-z-w orthogonal vector values for a surface, applied
    * either per-vertex or per-face to a mesh.
    */
-  const MFVec4f &getVector() const { return _vector; }
+  const MFVec4f &getVector() const { return _vector.get(); }
 
   /**
    * Access: inputOutput.
@@ -56,6 +57,12 @@ public:
    */
 
   void setVectorUnchecked(const MFVec4f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareVector(const Tangent &source) { _vector = source._vector; }
 
   std::string nodeTypeName() const override;
 
@@ -91,7 +98,7 @@ protected:
 private:
   static void validateVector(const MFVec4f &value);
 
-  MFVec4f _vector;
+  SharedField<MFVec4f> _vector;
 };
 
 } // namespace x3d::nodes

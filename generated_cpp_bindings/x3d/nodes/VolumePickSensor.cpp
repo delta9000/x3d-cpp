@@ -488,7 +488,7 @@ static void cloneFields(const VolumePickSensor &src, VolumePickSensor &dst,
   dst.X3DPickSensorNode::setMatchCriterion(
       src.X3DPickSensorNode::getMatchCriterion());
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.X3DPickSensorNode::setObjectType(src.X3DPickSensorNode::getObjectType());
+  dst.X3DPickSensorNode::shareObjectType(src);
   dst.X3DPickSensorNode::emitPickedGeometry(
       remap(src.X3DPickSensorNode::getPickedGeometry()));
   dst.X3DPickSensorNode::setPickingGeometry(

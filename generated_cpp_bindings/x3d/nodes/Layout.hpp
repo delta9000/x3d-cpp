@@ -12,6 +12,7 @@ using x3d::core::LayoutScaleModeChoices;
 using x3d::core::LayoutUnitsChoices;
 using x3d::core::MFFloat;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -69,7 +70,7 @@ public:
    * @details The values of the offset field are used to translate the location
    * of this rectangle after the initial alignment.
    */
-  const MFFloat &getOffset() const { return _offset; }
+  const MFFloat &getOffset() const { return _offset.get(); }
 
   /**
    * Access: inputOutput.
@@ -79,6 +80,12 @@ public:
   void setOffset(const MFFloat &value);
 
   void setOffset(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareOffset(const Layout &source) { _offset = source._offset; }
 
   /**
    * std::vector<LayoutUnitsChoices>; access: inputOutput. Borrows the stored
@@ -123,7 +130,7 @@ public:
    * @details The two values in the size field define the width and height of
    * the layout rectangle.
    */
-  const MFFloat &getSize() const { return _size; }
+  const MFFloat &getSize() const { return _size.get(); }
 
   /**
    * Access: inputOutput.
@@ -133,6 +140,12 @@ public:
   void setSize(const MFFloat &value);
 
   void setSize(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareSize(const Layout &source) { _size = source._size; }
 
   /**
    * std::vector<LayoutUnitsChoices>; access: inputOutput. Borrows the stored
@@ -175,13 +188,13 @@ public:
 private:
   std::vector<LayoutAlignChoices> _align;
 
-  MFFloat _offset;
+  SharedField<MFFloat> _offset;
 
   std::vector<LayoutUnitsChoices> _offsetUnits;
 
   std::vector<LayoutScaleModeChoices> _scaleMode;
 
-  MFFloat _size;
+  SharedField<MFFloat> _size;
 
   std::vector<LayoutUnitsChoices> _sizeUnits;
 };

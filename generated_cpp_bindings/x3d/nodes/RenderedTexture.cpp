@@ -689,7 +689,7 @@ static void cloneFields(const RenderedTexture &src, RenderedTexture &dst,
   dst.setColorDepth(src.getColorDepth());
   dst.setDepthMap(src.getDepthMap());
   dst.X3DTextureNode::setDescription(src.X3DTextureNode::getDescription());
-  dst.setDimensions(src.getDimensions());
+  dst.shareDimensions(src);
   dst.setEnabled(src.getEnabled());
   dst.setHeightUnchecked(src.getHeight());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
@@ -704,7 +704,7 @@ static void cloneFields(const RenderedTexture &src, RenderedTexture &dst,
       remap(src.X3DTexture2DNode::getTextureProperties()));
   dst.setUpdate(src.getUpdate());
   dst.setUpdateInterval(src.getUpdateInterval());
-  dst.X3DUrlOutputObject::setUrl(src.X3DUrlOutputObject::getUrl());
+  dst.X3DUrlOutputObject::shareUrl(src);
   dst.setWidth(src.getWidth());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

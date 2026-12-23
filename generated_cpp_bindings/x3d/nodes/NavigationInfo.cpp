@@ -617,7 +617,7 @@ std::shared_ptr<X3DNode> createNavigationInfo() {
 
 static void cloneFields(const NavigationInfo &src, NavigationInfo &dst,
                         Remap &remap) {
-  dst.setAvatarSizeUnchecked(src.getAvatarSize());
+  dst.shareAvatarSize(src);
   dst.X3DBindableNode::emitBindTime(src.X3DBindableNode::getBindTime());
   dst.setHeadlight(src.getHeadlight());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
@@ -626,8 +626,8 @@ static void cloneFields(const NavigationInfo &src, NavigationInfo &dst,
   dst.setSpeedUnchecked(src.getSpeed());
   dst.emitTransitionComplete(src.getTransitionComplete());
   dst.setTransitionTimeUnchecked(src.getTransitionTime());
-  dst.setTransitionType(src.getTransitionType());
-  dst.setType(src.getType());
+  dst.shareTransitionType(src);
+  dst.shareType(src);
   dst.setVisibilityLimitUnchecked(src.getVisibilityLimit());
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());

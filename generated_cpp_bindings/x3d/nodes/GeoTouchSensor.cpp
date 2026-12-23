@@ -501,7 +501,7 @@ static void cloneFields(const GeoTouchSensor &src, GeoTouchSensor &dst,
   dst.X3DSensorNode::setDescription(src.X3DSensorNode::getDescription());
   dst.X3DSensorNode::setEnabled(src.X3DSensorNode::getEnabled());
   dst.setGeoOriginUnchecked(remap(src.getGeoOrigin()));
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.emitHitGeoCoord_changed(src.getHitGeoCoord_changed());
   dst.emitHitNormal_changed(src.getHitNormal_changed());
   dst.emitHitPoint_changed(src.getHitPoint_changed());

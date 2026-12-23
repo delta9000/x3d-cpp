@@ -1630,7 +1630,7 @@ static void cloneFields(const TransmitterPdu &src, TransmitterPdu &dst,
   dst.setEntityID(src.getEntityID());
   dst.setFrequencyUnchecked(src.getFrequency());
   dst.setGeoCoords(src.getGeoCoords());
-  dst.setGeoSystemUnchecked(src.getGeoSystem());
+  dst.shareGeoSystem(src);
   dst.setInputSource(src.getInputSource());
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DSensorNode::emitIsActive(src.X3DSensorNode::getIsActive());

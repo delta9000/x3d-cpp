@@ -729,7 +729,7 @@ static void cloneFields(const ElevationGrid &src, ElevationGrid &dst,
   dst.setColorPerVertexUnchecked(src.getColorPerVertex());
   dst.setCreaseAngleUnchecked(src.getCreaseAngle());
   dst.setFogCoord(remap(src.getFogCoord()));
-  dst.setHeightUnchecked(src.getHeight());
+  dst.shareHeight(src);
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setNormal(remap(src.getNormal()));

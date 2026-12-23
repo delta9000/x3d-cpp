@@ -13,6 +13,7 @@ using x3d::core::RangeDiagnostic;
 using x3d::core::SFBool;
 using x3d::core::SFInt32;
 using x3d::core::SFNode;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -138,7 +139,7 @@ public:
    * MFDouble; access: initializeOnly. Borrows the stored value.
    * @details
    */
-  const MFDouble &getUKnot() const { return _uKnot; }
+  const MFDouble &getUKnot() const { return _uKnot.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -146,6 +147,14 @@ public:
    */
 
   void setUKnotUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareUKnot(const X3DNurbsSurfaceGeometryNode &source) {
+    _uKnot = source._uKnot;
+  }
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -202,7 +211,7 @@ public:
    * MFDouble; access: initializeOnly. Borrows the stored value.
    * @details
    */
-  const MFDouble &getVKnot() const { return _vKnot; }
+  const MFDouble &getVKnot() const { return _vKnot.get(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
@@ -210,6 +219,14 @@ public:
    */
 
   void setVKnotUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareVKnot(const X3DNurbsSurfaceGeometryNode &source) {
+    _vKnot = source._vKnot;
+  }
 
   /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
@@ -240,7 +257,7 @@ public:
    * MFDouble; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFDouble &getWeight() const { return _weight; }
+  const MFDouble &getWeight() const { return _weight.get(); }
 
   /**
    * Access: inputOutput.
@@ -256,6 +273,14 @@ public:
    */
 
   void setWeightUnchecked(const MFDouble &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareWeight(const X3DNurbsSurfaceGeometryNode &source) {
+    _weight = source._weight;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -337,7 +362,7 @@ private:
 
   SFInt32 _uDimension;
 
-  MFDouble _uKnot;
+  SharedField<MFDouble> _uKnot;
 
   SFInt32 _uOrder;
 
@@ -347,13 +372,13 @@ private:
 
   SFInt32 _vDimension;
 
-  MFDouble _vKnot;
+  SharedField<MFDouble> _vKnot;
 
   SFInt32 _vOrder;
 
   SFInt32 _vTessellation;
 
-  MFDouble _weight;
+  SharedField<MFDouble> _weight;
 };
 
 } // namespace x3d::nodes

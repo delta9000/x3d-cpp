@@ -15,6 +15,7 @@ using x3d::core::SFBool;
 using x3d::core::SFNode;
 using x3d::core::SFRotation;
 using x3d::core::SFVec3f;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -56,7 +57,9 @@ public:
    * of the environment map to produce an irradiance map corresponding to glTF
    * irradianceCoefficients field.
    */
-  const MFFloat &getDiffuseCoefficients() const { return _diffuseCoefficients; }
+  const MFFloat &getDiffuseCoefficients() const {
+    return _diffuseCoefficients.get();
+  }
 
   /**
    * Access: inputOutput.
@@ -68,6 +71,14 @@ public:
   void setDiffuseCoefficients(const MFFloat &value);
 
   void setDiffuseCoefficients(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareDiffuseCoefficients(const EnvironmentLight &source) {
+    _diffuseCoefficients = source._diffuseCoefficients;
+  }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -185,7 +196,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFFloat _diffuseCoefficients;
+  SharedField<MFFloat> _diffuseCoefficients;
 
   SFNode _diffuseTexture;
 

@@ -16,6 +16,7 @@ using x3d::core::SFBool;
 using x3d::core::SFInt32;
 using x3d::core::SFString;
 using x3d::core::SFTime;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -81,7 +82,7 @@ public:
    * MFBool; access: inputOutput. Borrows the stored value.
    * @details boolean values for each channel indicating whether enabled.
    */
-  const MFBool &getChannelsEnabled() const { return _channelsEnabled; }
+  const MFBool &getChannelsEnabled() const { return _channelsEnabled.get(); }
 
   /**
    * Access: inputOutput.
@@ -90,6 +91,14 @@ public:
   void setChannelsEnabled(const MFBool &value);
 
   void setChannelsEnabled(MFBool &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareChannelsEnabled(const HAnimMotion &source) {
+    _channelsEnabled = source._channelsEnabled;
+  }
 
   /**
    * SFTime; access: outputOnly. Borrows the stored value.
@@ -356,7 +365,7 @@ public:
    * frame, then by joint, and then by transformation Sets of floats in the
    * values array matching the order listed in joints and channels fields.
    */
-  const MFFloat &getValues() const { return _values; }
+  const MFFloat &getValues() const { return _values.get(); }
 
   /**
    * Access: inputOutput.
@@ -367,6 +376,12 @@ public:
   void setValues(const MFFloat &value);
 
   void setValues(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareValues(const HAnimMotion &source) { _values = source._values; }
 
   std::string nodeTypeName() const override;
 
@@ -450,7 +465,7 @@ private:
 
   SFString _channels;
 
-  MFBool _channelsEnabled;
+  SharedField<MFBool> _channelsEnabled;
 
   SFTime _cycleTime;
 
@@ -490,7 +505,7 @@ private:
 
   SFInt32 _startFrame;
 
-  MFFloat _values;
+  SharedField<MFFloat> _values;
 };
 
 } // namespace x3d::nodes

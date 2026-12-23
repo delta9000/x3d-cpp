@@ -229,7 +229,7 @@ static void cloneFields(const Polypoint2D &src, Polypoint2D &dst,
                         Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.setPoint(src.getPoint());
+  dst.sharePoint(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

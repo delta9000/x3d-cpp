@@ -8,6 +8,7 @@ namespace x3d::nodes {
 using x3d::core::FieldTable;
 using x3d::core::MFVec3f;
 using x3d::core::NodeVisitor;
+using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -36,7 +37,7 @@ public:
    * @details Output values for linear interpolation, each corresponding to an
    * input-fraction value in the key array.
    */
-  const MFVec3f &getKeyValue() const { return _keyValue; }
+  const MFVec3f &getKeyValue() const { return _keyValue.get(); }
 
   /**
    * Access: inputOutput.
@@ -48,11 +49,19 @@ public:
   void setKeyValue(MFVec3f &&value);
 
   /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareKeyValue(const NormalInterpolator &source) {
+    _keyValue = source._keyValue;
+  }
+
+  /**
    * MFVec3f; access: outputOnly. Borrows the stored value.
    * @details Linearly interpolated output value determined by current key time
    * and corresponding keyValue pair.
    */
-  const MFVec3f &getValue_changed() const { return _value_changed; }
+  const MFVec3f &getValue_changed() const { return _value_changed.get(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -60,6 +69,14 @@ public:
    * and corresponding keyValue pair.
    */
   void emitValue_changed(const MFVec3f &value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareValue_changed(const NormalInterpolator &source) {
+    _value_changed = source._value_changed;
+  }
 
   std::string nodeTypeName() const override;
 
@@ -81,9 +98,9 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  MFVec3f _keyValue;
+  SharedField<MFVec3f> _keyValue;
 
-  MFVec3f _value_changed;
+  SharedField<MFVec3f> _value_changed;
 };
 
 } // namespace x3d::nodes

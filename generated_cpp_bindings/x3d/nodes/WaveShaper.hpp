@@ -12,6 +12,7 @@ using x3d::core::MFFloat;
 using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SharedField;
 using x3d::core::WaveShaperOversampleChoices;
 using x3d::core::X3DVersion;
 
@@ -69,7 +70,7 @@ public:
    * @details The curve field is an array of floating-point numbers describing
    * the distortion to apply.
    */
-  const MFFloat &getCurve() const { return _curve; }
+  const MFFloat &getCurve() const { return _curve.get(); }
 
   /**
    * Access: inputOutput.
@@ -79,6 +80,12 @@ public:
   void setCurve(const MFFloat &value);
 
   void setCurve(MFFloat &&value);
+
+  /**
+   * Take the value of `source` without copying it. The nodes store it once
+   * until either writes the field.
+   */
+  void shareCurve(const WaveShaper &source) { _curve = source._curve; }
 
   /**
    * WaveShaperOversampleChoices; access: inputOutput. Borrows the stored value.
@@ -122,7 +129,7 @@ public:
 private:
   MFNode _children;
 
-  MFFloat _curve;
+  SharedField<MFFloat> _curve;
 
   WaveShaperOversampleChoices _oversample{WaveShaperOversampleChoices::NONE};
 };

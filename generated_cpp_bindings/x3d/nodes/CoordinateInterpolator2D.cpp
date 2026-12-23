@@ -329,10 +329,10 @@ std::shared_ptr<X3DNode> createCoordinateInterpolator2D() {
 static void cloneFields(const CoordinateInterpolator2D &src,
                         CoordinateInterpolator2D &dst, Remap &remap) {
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
-  dst.X3DInterpolatorNode::setKey(src.X3DInterpolatorNode::getKey());
-  dst.setKeyValue(src.getKeyValue());
+  dst.X3DInterpolatorNode::shareKey(src);
+  dst.shareKeyValue(src);
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
-  dst.emitValue_changed(src.getValue_changed());
+  dst.shareValue_changed(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());

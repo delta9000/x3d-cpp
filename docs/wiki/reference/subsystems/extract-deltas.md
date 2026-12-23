@@ -44,6 +44,7 @@ Selection deltas are decided in
   hash hit. Eligible are the polygonal, `ElevationGrid`, `Extrusion`, line and
   point geometries with no metadata and only standard attribute nodes; `Text`,
   NURBS, geospatial, HAnim-displaced and extension geometry are built per node.
+  Copies under equal TextureTransforms share the baked mesh too.
   `GeomId` stays per node, and a write rebuilds only the written node's mesh,
   so the copies diverge. A geometry rebuilt by `delta()` is not re-shared until
   the next full snapshot.

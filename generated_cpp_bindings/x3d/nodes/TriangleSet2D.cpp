@@ -262,7 +262,7 @@ static void cloneFields(const TriangleSet2D &src, TriangleSet2D &dst,
   dst.X3DNode::setIS(remap(src.X3DNode::getIS()));
   dst.X3DNode::setMetadata(remap(src.X3DNode::getMetadata()));
   dst.setSolidUnchecked(src.getSolid());
-  dst.setVertices(src.getVertices());
+  dst.shareVertices(src);
   dst.X3DNode::setDEF(src.X3DNode::getDEF());
   dst.X3DNode::setUSE(src.X3DNode::getUSE());
   dst.X3DNode::setClass_(src.X3DNode::getClass_());
