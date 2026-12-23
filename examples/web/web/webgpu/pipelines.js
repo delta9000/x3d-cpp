@@ -70,8 +70,10 @@ export function sharedPipelines(device) {
     };
     shared.splatPipelines = new Map();
     // Volumes read the depth buffer; with MSAA they read sample 0 of the multisampled depth.
-    const volModule = { 1: device.createShaderModule({ label: 'volume', code: SHADERS.volume }),
-      4: device.createShaderModule({ label: 'volume-msaa', code: SHADERS['volume-msaa'] }) };
+    // Compiled on first use: most worlds have no volume.
+    const volModules = {};
+    const volModule = n => volModules[n] ??= device.createShaderModule(n === 4 ?
+      { label: 'volume-msaa', code: SHADERS['volume-msaa'] } : { label: 'volume', code: SHADERS.volume });
     const volLayout = multisampled => device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
@@ -83,8 +85,8 @@ export function sharedPipelines(device) {
       let p = shared.volPipelines.get(`${fmt}:${n}`);
       if (!p) shared.volPipelines.set(`${fmt}:${n}`, p = device.createRenderPipeline({ multisample: { count: n },
         layout: device.createPipelineLayout({ bindGroupLayouts: [shared.volLayout[n]] }),
-        vertex: { module: volModule[n], entryPoint: 'vs' },
-        fragment: { module: volModule[n], entryPoint: 'fs', constants: { byteTarget: fmt === 'rgba8unorm' || fmt === 'bgra8unorm' },
+        vertex: { module: volModule(n), entryPoint: 'vs' },
+        fragment: { module: volModule(n), entryPoint: 'fs', constants: { byteTarget: fmt === 'rgba8unorm' || fmt === 'bgra8unorm' },
           targets: [{ format: fmt, blend: {
           color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
         primitive: { topology: 'triangle-list' },

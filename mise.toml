@@ -207,6 +207,7 @@ cp build-web/wasm/x3d_viewer_pagejs.js build-web/wasm/x3d_viewer_pagejs.wasm bui
 cat adapters/x3drc/ecmascript/ecmascript_host.js examples/web/web/x3d-script-worker.js > build-web/site/x3d-script-worker.js
 python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
 python3 examples/web/gen_shaders.py examples/web/shaders/modules.json build-web/site/webgpu/shaders.js
+python3 examples/web/gen_preloads.py build-web/site index.html embed.html playground.html tiles.html
 """
 
 [tasks.web-compile]
