@@ -487,7 +487,7 @@ struct WebSocketListener::Impl {
     for (auto &name : hosts) name = lower(name);
     const std::string host = hostName(h["host"]);
     if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) {
-      refuse(c, 403, "Forbidden", "host not allowed");
+      refuse(c, 403, "Forbidden", "this Host name is not allowed; the policy's hosts lists the names");
       return true;
     }
     if (target == "/" && !options.consolePage.empty() && !h.count("upgrade")) {
@@ -513,7 +513,7 @@ struct WebSocketListener::Impl {
     };
     if (!has("upgrade", "websocket") || !has("connection", "upgrade") ||
         h["sec-websocket-version"] != "13" || h["sec-websocket-key"].empty()) {
-      refuse(c, 400, "Bad Request", "a WebSocket upgrade is required");
+      refuse(c, 400, "Bad Request", "X3DRC needs a WebSocket upgrade (version 13); connect with ws://");
       return true;
     }
     // No Origin header means a non-browser client; look it up without inserting it.
@@ -522,12 +522,12 @@ struct WebSocketListener::Impl {
                            origin->second == "http://" + h["host"];
     if (origin != h.end() && !ownOrigin &&
         std::find(policy.origins.begin(), policy.origins.end(), origin->second) == policy.origins.end()) {
-      refuse(c, 403, "Forbidden", "origin not allowed");
+      refuse(c, 403, "Forbidden", "this Origin is not allowed; the policy's origins lists the origins");
       return true;
     }
     const auto protocols = commaList(h["sec-websocket-protocol"]);
     if (std::find(protocols.begin(), protocols.end(), "x3drc.0") == protocols.end()) {
-      refuse(c, 400, "Bad Request", "the x3drc.0 subprotocol is required");
+      refuse(c, 400, "Bad Request", "the WebSocket subprotocol x3drc.0 is required");
       return true;
     }
     ChannelInfo info;
@@ -538,7 +538,7 @@ struct WebSocketListener::Impl {
       const auto role = lower(auth.substr(0, 7)) == "bearer " ? policy.roleOf(trim(auth.substr(7)))
                                                               : std::nullopt;
       if (!role) {
-        refuse(c, 401, "Unauthorized", "unknown token");
+        refuse(c, 401, "Unauthorized", "the server's policy has no such bearer token");
         return true;
       }
       info.preauthorized = role;

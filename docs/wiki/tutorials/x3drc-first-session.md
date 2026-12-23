@@ -14,7 +14,7 @@ related:
 
 In this tutorial you run a scene in one process and drive it from another. You serve a
 spinning box and a lamp with `x3drc-serve`, connect from Python, and read, watch and change
-the scene while it runs. It takes about ten minutes.
+the scene while it runs. It takes about ten minutes, plus about five to build the server.
 
 You need a checkout of x3d-cpp, CMake, a C++20 compiler and Python 3.10 or newer.
 
@@ -212,6 +212,7 @@ server with Ctrl-C.
 | Run the server with other options, or over stdio | [Serve a scene over X3DRC](../how-to/x3drc-serve-a-scene.md) |
 | Decide what each client may see and write | [Write an X3DRC policy](../how-to/x3drc-write-a-policy.md) |
 | Write a Python controller | [Drive a scene from Python](../how-to/x3drc-python-client.md) |
+| Write a client in another language | [Write your own X3DRC client](../how-to/x3drc-write-a-client.md) |
 | Give an AI agent the scene | [Connect an MCP agent](../how-to/x3drc-mcp-agent.md) |
 | Inspect a scene in a browser | [Use the browser console](../how-to/x3drc-browser-console.md) |
 | Serve your own host's scene | [Embed the X3DRC server](../how-to/x3drc-embed-the-server.md) |
