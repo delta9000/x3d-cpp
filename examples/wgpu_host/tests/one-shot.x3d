@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- Images that the runtime asks the host to draw once: a RenderedTexture
+       with update NONE and a GeneratedCubeMapTexture with NEXT_FRAME_ONLY. -->
+  <Scene>
+    <LayerSet activeLayer="1" order="1">
+      <Layer>
+        <Viewport DEF="Frame" containerField="viewport" clipBoundary="0 1 0 1"/>
+        <Viewpoint position="0 0 6"/>
+        <Background skyColor="0.1 0.2 0.4"/>
+        <Transform translation="-1.2 0 0">
+          <Shape>
+            <Appearance>
+              <Material/>
+              <RenderedTexture DEF="Picture" dimensions="32 32 4">
+                <Background DEF="Inner" containerField="background" skyColor="0.8 0.6 0.1"/>
+                <Viewpoint containerField="viewpoint" position="0 0 5"/>
+                <Shape containerField="scene"><Appearance><Material diffuseColor="0 0 0" emissiveColor="0 0.7 0.3"/></Appearance>
+                  <Sphere/></Shape>
+              </RenderedTexture>
+            </Appearance>
+            <Box/>
+          </Shape>
+        </Transform>
+        <Transform translation="1.2 0 0">
+          <Shape>
+            <Appearance><Material/><GeneratedCubeMapTexture DEF="Mirror" update="NEXT_FRAME_ONLY" size="32"/></Appearance>
+            <Sphere/>
+          </Shape>
+        </Transform>
+        <Transform DEF="Other" translation="0 1.5 -1"><Shape><Appearance><Material/></Appearance><Box size="0.4 0.4 0.4"/></Shape></Transform>
+      </Layer>
+    </LayerSet>
+  </Scene>
+</X3D>
