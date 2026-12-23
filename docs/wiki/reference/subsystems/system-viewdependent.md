@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD and environmental sensor events, multiple view volumes, and per-eye LOD selection and Billboard rotation.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - ../../explanation/decisions/0118-multiview.md
   - ../../explanation/architecture.md
@@ -192,7 +192,7 @@ int lodSelectLevel(const X3DNode &lod, double distToCenter);
 - `attachViewDependent` is declared in `runtime/events/X3DSceneBridge.hpp` and defined in `X3DSceneBridge.cpp`. The caller invokes `attachViewDependent(scene, ctx)` after `ctx.buildSceneGraph(scene)`.
 - In `runtime/extract/SceneExtractor.cpp`, `placementFrame()` and `worldAlongPath()` call `billboardLocalMatrix()` for the current path. `visitPlacementChildren()` (`runtime/scene/PlacementTraversal.cpp`) calls `traversedChild()` to select the Switch child or LOD level. See [Extract](extract.md).
 - `PickSystem.cpp` calls `billboardLocalMatrix` so ray picks use the view-rotated geometry.
-- [Host view volumes](#multiple-views) replace the bound-viewpoint frustum. With no finite matrices each sensor uses its own layer's bound Viewpoint. The fallback uses the drawing surface aspect ratio. `fieldOfView` sets the angle along the shorter dimension, so a 2∶1 surface doubles the horizontal extent at any given depth and a 1∶2 surface doubles the vertical extent. The fallback tests four side planes and a plane through the eye, with no far plane.
+- [Host view volumes](#multiple-views) replace the bound-viewpoint frustum. With no finite matrices each sensor uses its own layer's bound Viewpoint. The fallback uses the drawing surface aspect ratio. `fieldOfView` sets the angle along the shorter dimension, so a 2∶1 surface doubles the horizontal extent at any given depth and a 1∶2 surface doubles the vertical extent. The fallback tests four side planes and a plane through the eye, with no far plane. An OrthoViewpoint's volume is the box of its extents, fitted to the surface as the render camera is.
 - Each supplied matrix defines six planes. A VisibilitySensor box counts as visible if it may meet any supplied frustum. A frustum excludes a box when one plane has all eight world-space corners strictly outside it.
 - Active-path reachability — `update` walks `ctx.sceneRoots()` honouring `Switch.whichChoice` and the selected `LOD` level (ADR-0034) and deactivates unreachable sensors after a complete walk. A truncated walk preserves the state of unvisited sensors.
 - Observer hooks (`setLevelChangedHook`, `setSensorHook`) — test/integration seam; not for production. Production consumers read sensor state by listening on the cascade or reading stored field values.

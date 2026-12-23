@@ -2,7 +2,7 @@
 title: Navigation
 summary: EXAMINE, EXPLORE, FLY, WALK, LOOKAT and NONE navigation, zoom/pan/analog-move gestures, viewAll and reset, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
 tags: [subsystem, navigation, examine, explore, fly, walk, lookat, collision, head-pose, viewall]
-updated: 2026-12-03
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
@@ -46,6 +46,7 @@ handled by the embedding application reach its Anchor callback.
 | `runtime/events/ViewpointOffset.hpp` | Per-viewpoint user offset (`Mat4 local`); navigation accumulates into this rather than the authored fields |
 | `runtime/events/tests/navigation_test.cpp` | Unit test (doctest case `navigation_test` in the `x3d_events_tests` target) covering the modes |
 | `runtime/events/tests/navigation_gestures_test.cpp` | Zoom, pan and move gestures per mode, viewAll (field and request, OrthoViewpoint), reset, EXPLORE modifiers and Shift-click over a TouchSensor |
+| `runtime/extract/tests/navigation_view_session_test.cpp` | Sessions: views at the poles, moving viewpoints, layer switches, OrthoViewpoint, avatar clearance far from the origin |
 | `runtime/events/tests/collision_test.cpp` | Unit test (doctest case `collision_test`): FLY/WALK collision, Collision events, enabled gating, proxy, step height, line geometry |
 
 Camera rotations use the shared `rotationFromMatrix` in `Mat4.hpp` and `quatMul`
@@ -115,7 +116,7 @@ struct HeadPose {
 - `X3DExecutionContext::viewpointOffset(vp)` / `setViewpointOffset(vp, off)` — reads and writes the `ViewpointOffset` (a `Mat4 local`) for a given viewpoint node. Navigation accumulates the orbit / fly / lookat delta here; it is composited as `worldOf(vp) · authoredPose · navOffset · headPose` by the execution context to form the final camera matrix.
 
 - `X3DExecutionContext::pick(ray, layer)` — used by LOOKAT on a button-down edge to find the picked node in the active layer, with that layer's pointer ray (`PointerState::rayFor`). Returns a `PickResult` with `hit`, `node`, and a world-space hit point.
-- Navigation applies to `LayerSet.activeLayer` only: `boundViewpoint()` and `boundNavigationInfo()` answer for that layer (§35.4.2).
+- Navigation applies to `LayerSet.activeLayer` only: `boundViewpoint()` and `boundNavigationInfo()` answer for that layer (§35.4.2). Switching `activeLayer` leaves every layer's view where it was; in WALK and FLY the avatar is checked against the geometry of the layer it arrives in, as at a bind.
 
 - `X3DExecutionContext::worldBounds(node)` — returns the world-space `Aabb` of the picked node; LOOKAT uses the bbox center and half-diagonal to compute the framing standoff distance.
 
@@ -127,8 +128,11 @@ struct HeadPose {
 
 ### EXAMINE orbit algorithm
 
-- Drag deltas in normalized-screen units drive a yaw (about world +Y) and
-  pitch (about the local right vector, clamped near the poles).
+- Drag deltas in normalized-screen units change the eye's azimuth about the
+  viewpoint's +Y and its elevation. Elevation stops just short of the poles
+  (the pitch limit FLY uses), so a drag never turns the view over.
+- A view from straight above or below the pivot has no azimuth. The orbit then
+  starts from the side the bottom of the view points to.
 - The eye is rotated about `centerOfRotation`; `commitEye` recomputes the
   offset so the effective local eye becomes the new position/orientation pair.
 - Angular sensitivity: dragging one full screen unit (the whole viewport
@@ -179,7 +183,8 @@ Without host projections the Viewpoint supplies the extents.
   pitch); pitch is clamped to ±(π/2 − ε) to prevent gimbal flip.
 - On mode switch or viewpoint bind change, the scalars are re-decomposed from
   the current effective orientation via `decomposeLookRotation` (forward
-  direction → yaw/pitch).
+  direction → yaw/pitch). Within about half a degree of straight up or down
+  the yaw comes from the camera's right axis, which rounding cannot turn round.
 - Held forward/back keys translate along the effective view direction,
   left/right keys strafe, all scaled by `NavigationInfo.speed * dt` (§23.4.4).
   `setMove` up travel is along +Y of the viewpoint's coordinate system, which
@@ -192,13 +197,13 @@ Without host projections the Viewpoint supplies the extents.
 
 FLY and WALK moves are collision-checked; EXAMINE orbits and LOOKAT transitions are not. `NavigationInfo.avatarSize` gives the collision radius, the eye height above the terrain and the step height (defaults 0.25, 1.6, 0.75); like `speed`, it is scaled by the bound Viewpoint's transform hierarchy.
 
-- Blocking. The user's movement sweeps the avatar along the motion direction, including the lower body above the step plane in WALK. It stops at the first surface that touches the avatar radius.
+- Blocking. The user's movement sweeps the avatar along the motion direction, including the lower body above the step plane in WALK. It stops at the first surface that touches the avatar radius, short of it by the rounding of the coordinates (about 2 micrometres near the origin, 2 millimetres 1 km away), so the next move starts in front of the surface.
 - Scene motion. A viewpoint moved by the scene, through its own fields or an ancestor Transform, passes through geometry in every mode; the eye stays where the scene puts it. Contact is still sampled where it arrives.
 - Viewpoint destinations. The initial bind, an instantaneous jump, and the completion of an animated bind check the avatar at the destination in WALK and FLY (§7.2.2: as if the user had navigated there). The other modes let the user pass through geometry, so they keep the authored pose. An overlap moves the eye to surface clearance through the viewpoint's user offset and reports contact there. Jumps skip obstacles between their endpoints (§23.3.1).
 - What collides. `PickSystem::castCollidable` applies the Collision rules: all geometry collides except line and point geometry; a Collision with `enabled` FALSE removes its whole subtree, nested Collision nodes included; a Collision with a `proxy` collides only through the proxy; a Switch contributes its chosen child and an LOD the level displayed to the canonical viewer. Billboards collide unrotated. A ParticleSystem collides by its live QUAD, TRIANGLE or GEOMETRY particles ([Particle systems](particles.md)). A pick sensor's `pickTarget` and `pickedGeometry` are not placements.
 - Cost. `CollisionIndex` keeps a world box for every placement whose geometry could collide, in every Switch, LOD and Collision branch, so a query tests only what the avatar can reach. The first query after the hierarchy changes builds the index in about the time of one walk of the scene. Transform and geometry writes update the boxes they affect, including writes from the current tick that are not propagated yet. Collision, Switch and LOD fields are read on each query. The query walks the whole scene instead while a node reference or `visible` written in the current tick is not propagated, and for a scene over the walk's visit limit or with more than 4,000,000 stored path steps. A mesh is tested through the boxes of its `PickMesh`, except at a viewpoint destination, where every triangle counts toward whether the avatar is inside. A direct C++ setter that bypasses the context reaches the index only with a later change; call `markBoundsChanged` for geometry changed that way.
 - Events. When contact with geometry inside enabled Collision nodes begins, each enclosing group gets `isActive` TRUE and `collideTime`; an avatar already within `avatarSize[0]` of the geometry collides too: FLY and WALK probe that distance around the eye along the viewpoint's axes (WALK leaves out up and down) on the first tick and again whenever world placements or the scene structure change, so geometry moved into a still avatar collides in the next tick, once its placement is propagated (a scene without a Collision node skips this probe; whether it has one is recomputed when the scene topology revision or node count changes, so a Collision added at run time counts from the next tick); a stationary avatar resting against the geometry stays in contact; `isActive` FALSE follows when the collision no longer occurs. Geometry outside any Collision node blocks but fires nothing.
-- WALK. Motion stays in the viewpoint-local horizontal plane. Each tick a downward ray keeps the eye `avatarSize[1]` above the ground: rising ground (a step no taller than `avatarSize[2]`; taller ones were blocked) lifts the eye at once, and falling integrates gravity (9.81, scaled into the viewpoint frame) until the eye is back at height. With no ground below, the avatar hovers.
+- WALK. Motion stays in the viewpoint-local horizontal plane. Each tick a downward ray keeps the eye `avatarSize[1]` above the ground: rising ground (a step no taller than `avatarSize[2]`; taller ones were blocked) lifts the eye at once, and falling integrates gravity (9.81, scaled into the viewpoint frame) until the eye is back at height. A bind, a layer switch and a mode change start from rest. With no ground below, the avatar hovers.
 
 ### LOOKAT transition
 
@@ -207,6 +212,10 @@ FLY and WALK moves are collision-checked; EXAMINE orbits and LOOKAT transitions 
   converts to viewpoint-local frame, and starts a linear
   position/`slerp`-rotation animation from the current effective eye to the
   target.
+- The view keeps the viewpoint's +Y up (§23.3.1).
+- With an OrthoViewpoint the transition also changes `fieldOfView` to
+  `±radius`, since distance does not change what an orthographic view shows.
+  Host projections keep their own extents.
 - The transition reads `NavigationInfo.transitionTime` when it starts, using
   one second when no NavigationInfo is bound.
 - `TELEPORT` transition type completes in a single tick.

@@ -488,3 +488,25 @@ TEST_CASE("visibility hint delta: small head motion, moving items and new items 
   f.event(nav, "visibilityLimit", 8.0f);
   for (int i = 0; i < 80; ++i) move(z + 0.17f);
 }
+
+TEST_CASE("visibility hint delta: Layout edits and surface sizes move the items they place") {
+  // §36: the frame follows fields and the surface, not a Transform.
+  auto vp = viewpoint(1.05f);
+  set(vp, "nearDistance", 1.0f);
+  auto layout = createX3DNode("Layout");
+  set(layout, "size", MFFloat{0.1f, 0.1f});
+  auto group = createX3DNode("LayoutGroup");
+  set(group, "layout", layout);
+  set(group, "children", std::vector<Node>{shape()});
+  Fixture f({vp, group});
+  f.ctx.setSurface({600, 600});
+  f.tick();
+  CHECK_FALSE(f.under(group).beyondVisibilityLimit);
+  f.event(layout, "offset", MFFloat{0.5f, 0});
+  CHECK(f.under(group).beyondVisibilityLimit);
+  f.event(layout, "offset", MFFloat{0.2f, 0});
+  CHECK_FALSE(f.under(group).beyondVisibilityLimit);
+  f.ctx.setSurface({1200, 600}); // twice as wide, so twice as far to the side
+  f.tick();
+  CHECK(f.under(group).beyondVisibilityLimit);
+}

@@ -10,15 +10,19 @@
 #define X3D_RUNTIME_VIEWPOINT_BIND_SYSTEM_HPP
 
 #include "GeometryFields.hpp" // geombounds::getField
-#include "HeadPose.hpp"
 #include "Interpolation.hpp"  // slerpRotation
+#include "Layering.hpp"       // LayerIndex
 #include "Mat4.hpp"           // rotationFromMatrix
 #include "ViewpointOffset.hpp"
 #include "X3DExecutionContext.hpp"
 
 #include "x3d/nodes/NavigationInfo.hpp" // NavigationTransitionTypeValues
 
+#include <algorithm>
 #include <memory>
+#include <optional>
+#include <unordered_map>
+#include <vector>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
@@ -26,75 +30,74 @@ namespace x3d::runtime {
 
 class ViewpointBindSystem {
 public:
-  // The read already bound the first viewpoint (BindingSystem::bindDefaults),
-  // so start from that state rather than treating it as a bind in the first
-  // timestamp.
+  // The read already bound each layer's first viewpoint
+  // (BindingSystem::bindDefaults), so start from that state rather than
+  // treating it as a bind in the first timestamp.
   void start(X3DExecutionContext &ctx) {
-    lastVp_ = ctx.boundViewpoint();
-    ctx.viewpointMarks().setPendingBind(BindTransition::None);
+    for (const X3DNode *layer : layersOf(ctx)) views_[layer].viewpoint = ctx.boundViewpoint(layer);
+    (void)ctx.viewpointMarks().takePendingBinds();
   }
 
+  // §35.2.3: each layer has its own stack, viewer and transitions. A change of
+  // LayerSet.activeLayer moves navigation to another layer; it binds nothing.
   void onPostCascade(X3DExecutionContext &ctx) {
-    X3DNode *cur = ctx.boundViewpoint();
-    const BindTransition kind = ctx.viewpointMarks().pendingBind();
-    if (cur && cur == lastVp_ && kind == BindTransition::Reselect && ctx.viewpointRetainsOffsets(cur)) {
-      ctx.viewpointMarks().setPendingBind(BindTransition::None);
-    } else if (cur != lastVp_ || kind == BindTransition::Reselect) {
-      anim_.active = false; // a new bind supersedes any in-flight transition
-      onBind(ctx, cur, kind);
-      lastVp_ = cur;
-      ctx.viewpointMarks().setPendingBind(BindTransition::None); // consume
-    } else if (anim_.active && cur == anim_.vp) {
-      if (ctx.viewpointMarks().framed(ctx.activeLayer(), ctx.tickGeneration())) anim_.active = false;
-      else advance(ctx);
+    const auto layers = layersOf(ctx);
+    const auto pending = ctx.viewpointMarks().takePendingBinds();
+    if (views_.size() > layers.size())
+      std::erase_if(views_, [&](const auto &entry) {
+        return std::find(layers.begin(), layers.end(), entry.first) == layers.end();
+      });
+    for (const X3DNode *layer : layers) {
+      const auto found = pending.find(layer);
+      update(ctx, layer, views_[layer], found == pending.end() ? BindTransition::None : found->second);
     }
-    lastBase_ = ctx.viewerBasePose();
-    lastHead_ = headTransform(ctx);
-    lastCam_ = lastBase_ * lastHead_;
-    haveCam_ = true;
   }
 
 private:
-  struct Anim {
-    bool active = false;
-    X3DNode *vp = nullptr;
-    X3DNode *nav = nullptr;
-    Mat4 from = Mat4::identity();
-    Mat4 to = Mat4::identity();
-    double t0 = 0.0, dur = 0.0;
-  } anim_;
+  // A running transition. The end is the viewpoint's own offset, so the view
+  // arrives where the viewpoint is by then, and keeps nothing of the way.
+  struct Transition {
+    Mat4 from;          // the world eye at the bind
+    ViewpointOffset to; // the offset the bind rules gave the viewpoint
+    NodeId navigation;  // the NavigationInfo that hears of the end, if any
+    double start = 0.0, duration = 0.0;
+  };
+  // Poses exclude head tracking and a host's world pose: those stay live over
+  // whatever the bind rules do to the eye beneath them.
+  struct View {
+    X3DNode *viewpoint = nullptr;
+    std::optional<Mat4> eye; // the world eye after the last pass
+    std::optional<Transition> transition;
+  };
+  std::unordered_map<const X3DNode *, View> views_;
 
-  // Bind rules keep operating on the relative camera while a host owns the
-  // effective world camera. Clearing the override resumes this ordinary state.
-  static Mat4 headTransform(const X3DExecutionContext &ctx) {
-    const HeadPose &h = ctx.headPose();
-    return Mat4::translation(h.position) * Mat4::rotation(h.orientation);
+  static std::vector<const X3DNode *> layersOf(const X3DExecutionContext &ctx) {
+    const auto &index = ctx.layerIndex();
+    return index.layerSet() ? index.layers() : std::vector<const X3DNode *>{nullptr};
   }
 
-  static Mat4 relativeCamera(const X3DExecutionContext &ctx) {
-    return ctx.viewerBasePose() * headTransform(ctx);
-  }
-
-  // Choose the offset so the effective camera equals `targetCam` (§23.3.1):
-  //   Onew = Ocur · head · currentCam⁻¹ · targetCam · head⁻¹   (all public API).
-  static void driveCameraTo(X3DExecutionContext &ctx, X3DNode *vp, const Mat4 &targetCam) {
-    const Mat4 Ocur = ctx.viewpointOffset(vp).local;
-    const Mat4 currentCam = relativeCamera(ctx);
-    const Mat4 head = headTransform(ctx);
-    ViewpointOffset off;
-    off.local = Ocur * head * currentCam.inverse() * targetCam * head.inverse();
-    ctx.setViewpointOffset(vp, off);
-  }
-
-  void preserveCamera(X3DExecutionContext &ctx, X3DNode *vp, const Mat4 &authored) {
-    if (const auto inverse = authored.tryInverse()) {
-      const Mat4 head = headTransform(ctx);
-      const Mat4 eye = head.m == lastHead_.m ? lastBase_ : lastCam_ * head.inverse();
-      ctx.setViewpointOffset(vp, ViewpointOffset{
-          *inverse * eye, ViewpointOffset::ContinuousBind{authored, eye}});
-    } else {
-      driveCameraTo(ctx, vp, lastCam_);
+  static void update(X3DExecutionContext &ctx, const X3DNode *layer, View &view, BindTransition kind) {
+    X3DNode *cur = ctx.boundViewpoint(layer);
+    // Unbinding and binding a viewpoint in one timestamp binds it anew.
+    const bool rebound = cur && (kind == BindTransition::Push || kind == BindTransition::UrlPush ||
+                                 kind == BindTransition::UrlJump);
+    if (cur && cur == view.viewpoint && kind == BindTransition::Reselect && ctx.viewpointRetainsOffsets(cur)) {
+      // The view stays where the user took it.
+    } else if (cur != view.viewpoint || kind == BindTransition::Reselect || rebound) {
+      view.transition.reset(); // a new bind supersedes any in-flight transition
+      onBind(ctx, layer, view, cur, kind);
+      view.viewpoint = cur;
+    } else if (view.transition) {
+      if (ctx.viewpointMarks().framed(layer, ctx.tickGeneration())) view.transition.reset();
+      else advance(ctx, layer, view);
     }
+    view.eye = ctx.viewerBasePose(layer);
+  }
+
+  // Leave the eye where it was, relative to a newly bound viewpoint.
+  static void preserveEye(X3DExecutionContext &ctx, X3DNode *vp, const Mat4 &authored, const Mat4 &eye) {
+    if (const auto inverse = authored.tryInverse())
+      ctx.setViewpointOffset(vp, ViewpointOffset{*inverse * eye, ViewpointOffset::ContinuousBind{authored, eye}});
   }
 
   // Rigid interpolation of two camera matrices: lerp position, slerp rotation.
@@ -117,14 +120,20 @@ private:
     return false;
   }
 
-  void onBind(X3DExecutionContext &ctx, X3DNode *vp, BindTransition kind) {
+  static void land(X3DExecutionContext &ctx, const X3DNode *layer) {
+    if (layer == ctx.activeLayer()) ctx.viewpointMarks().markLanding();
+  }
+
+  static void onBind(X3DExecutionContext &ctx, const X3DNode *layer, View &view, X3DNode *vp,
+                     BindTransition kind) {
+    const auto moved = [&] { return view.eye && camsDiffer(*view.eye, ctx.viewerBasePose(layer)); };
     if (!vp) {
-      if (kind == BindTransition::PopContinuous && haveCam_) {
-        auto *fallback = ctx.navigationViewpoint();
-        preserveCamera(ctx, fallback, ctx.viewpointLocalPose(*fallback));
+      if (kind == BindTransition::PopContinuous && view.eye) {
+        auto *fallback = ctx.navigationViewpoint(layer);
+        preserveEye(ctx, fallback, ctx.viewpointLocalPose(*fallback), *view.eye);
       } else if (kind == BindTransition::Pop) {
-        ctx.viewpointMarks().markLanding();
-        if (haveCam_ && camsDiffer(lastCam_, relativeCamera(ctx))) ctx.viewpointMarks().markJump(ctx.tickGeneration());
+        land(ctx, layer);
+        if (moved()) ctx.viewpointMarks().markJump(layer, ctx.tickGeneration());
       }
       return;
     }
@@ -136,45 +145,50 @@ private:
     // §23.3.1: a continuous bind preserves the current pose. An un-jump
     // uses the resumed viewpoint's stored offset regardless of retention.
     if (kind == BindTransition::PopContinuous || (!pop && !jump)) {
-      if (haveCam_) preserveCamera(ctx, vp, ctx.boundViewpointWorldPose());
+      if (view.eye) preserveEye(ctx, vp, ctx.boundViewpointWorldPose(layer), *view.eye);
       return;
     }
     if (!pop && !ctx.viewpointRetainsOffsets(vp)) {
       ctx.setViewpointOffset(vp, ViewpointOffset{});
     }
 
-    // 2. animate the effective camera from the old view to the target,
+    // 2. animate the eye from the old view to the target,
     //    unless `TELEPORT` / zero transitionTime / no prior view. The transition is
     //    governed by the binding viewpoint's own navigationInfo if it names one
     //    (that NavigationInfo is becoming bound), else the currently-bound one.
-    const Mat4 targetCam = relativeCamera(ctx);
     SFNode niField = geombounds::getField<SFNode>(*vp, "navigationInfo", nullptr);
-    X3DNode *nav = niField ? niField.get() : ctx.boundNavigationInfo();
+    X3DNode *nav = niField ? niField.get() : ctx.boundNavigationInfo(layer);
     const double dur = nav ? geombounds::getField<double>(*nav, "transitionTime", 1.0) : 0.0;
-    if (haveCam_ && dur > 0.0 && !urlJump && !isTeleport(nav) && camsDiffer(lastCam_, targetCam)) {
-      anim_ = Anim{true, vp, nav, lastCam_, targetCam, ctx.now(), dur};
-      driveCameraTo(ctx, vp, lastCam_); // start the animation at the old camera
+    if (dur > 0.0 && !urlJump && !isTeleport(nav) && moved()) {
+      view.transition = Transition{*view.eye, ctx.viewpointOffset(vp), ctx.idOf(nav), ctx.now(), dur};
+      advance(ctx, layer, view); // start the animation at the old eye
     } else {
-      ctx.viewpointMarks().markLanding();
-      if (haveCam_ && camsDiffer(lastCam_, targetCam)) {
-        ctx.viewpointMarks().markJump(ctx.tickGeneration());
+      land(ctx, layer);
+      if (moved()) {
+        ctx.viewpointMarks().markJump(layer, ctx.tickGeneration());
         // §23.4.4: instantaneous transitions also signal completion.
         if (nav) ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
       }
     }
   }
 
-  void advance(X3DExecutionContext &ctx) {
-    double t = anim_.dur > 0.0 ? (ctx.now() - anim_.t0) / anim_.dur : 1.0;
-    if (t < 0.0) t = 0.0;
-    if (t >= 1.0) {
-      driveCameraTo(ctx, anim_.vp, anim_.to);
-      anim_.active = false;
-      ctx.viewpointMarks().markLanding();
-      if (anim_.nav) ctx.postPhysicalEvent(anim_.nav, "transitionComplete", std::any(SFBool{true}));
-    } else {
-      driveCameraTo(ctx, anim_.vp, rigidLerp(anim_.from, anim_.to, static_cast<float>(t)));
+  static void advance(X3DExecutionContext &ctx, const X3DNode *layer, View &view) {
+    const Transition &way = *view.transition;
+    X3DNode *vp = ctx.boundViewpoint(layer);
+    const double t = std::max(0.0, (ctx.now() - way.start) / way.duration);
+    if (t < 1.0) {
+      const Mat4 authored = ctx.boundViewpointWorldPose(layer);
+      if (const auto inverse = authored.tryInverse()) {
+        const Mat4 eye = rigidLerp(way.from, way.to.worldEye(authored), static_cast<float>(t));
+        ctx.setViewpointOffset(vp, ViewpointOffset{*inverse * eye});
+      }
+      return;
     }
+    ctx.setViewpointOffset(vp, way.to);
+    land(ctx, layer);
+    if (X3DNode *nav = ctx.nodeById(way.navigation))
+      ctx.postPhysicalEvent(nav, "transitionComplete", std::any(SFBool{true}));
+    view.transition.reset();
   }
 
   // Forward and up together detect every rotation, including roll.
@@ -187,12 +201,6 @@ private:
     const float du = (ua.x-ub.x)*(ua.x-ub.x)+(ua.y-ub.y)*(ua.y-ub.y)+(ua.z-ub.z)*(ua.z-ub.z);
     return dp > 1e-12f || df > 1e-12f || du > 1e-12f;
   }
-
-  X3DNode *lastVp_ = nullptr;
-  Mat4 lastBase_ = Mat4::identity();
-  Mat4 lastHead_ = Mat4::identity();
-  Mat4 lastCam_ = Mat4::identity();
-  bool haveCam_ = false;
 };
 
 /// Runs the bind rules ahead of the systems that read the viewer, so a bind,
