@@ -1,5 +1,6 @@
 #include "c_api_feed_test_detail.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -355,6 +356,54 @@ TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {
     x3d_mesh_free(mesh);
   }
   CHECK(attributed == 1);
+}
+
+TEST_CASE("C feed: every particle geometry type and its mesh") {
+  const struct { const char *name; x3d_particle_type type; x3d_topology topology; size_t corners; } cases[] = {
+      {"LINE", X3D_PARTICLE_LINE, X3D_LINES, 2},        {"POINT", X3D_PARTICLE_POINT, X3D_POINTS, 1},
+      {"QUAD", X3D_PARTICLE_QUAD, X3D_TRIANGLES, 6},    {"SPRITE", X3D_PARTICLE_SPRITE, X3D_TRIANGLES, 6},
+      {"TRIANGLE", X3D_PARTICLE_TRIANGLE, X3D_TRIANGLES, 6}, {"GEOMETRY", X3D_PARTICLE_GEOMETRY, X3D_TRIANGLES, 36}};
+  for (const auto &c : cases) {
+    CAPTURE(c.name);
+    Session s(std::string("<X3D profile='Full' version='4.0'><Scene><ParticleSystem maxParticles='4' "
+                          "particleLifetime='10' lifetimeVariation='0' particleSize='2 1' geometryType='") +
+              c.name + "'><PointEmitter containerField='emitter' speed='1' direction='0 1 0' mass='1'/>"
+                       "<Box containerField='geometry'/></ParticleSystem></Scene></X3D>");
+    const uint32_t id = s.first(X3D_ITEM_PARTICLES);
+    REQUIRE(id != Session::kNone);
+    for (int i = 1; i <= 30; ++i) REQUIRE(x3d_session_tick(s.session, i * 0.1) == X3D_OK);
+    x3d_particles *particles = nullptr;
+    REQUIRE(x3d_session_item_particles(s.session, id, &particles) == X3D_OK);
+    x3d_particle_data p{};
+    REQUIRE(x3d_particles_view(particles, &p, sizeof p) == X3D_OK);
+    CHECK(p.type == c.type);
+    CHECK(p.colors == nullptr);
+    const size_t count = p.count;
+    x3d_particles_free(particles);
+    REQUIRE(count > 0);
+
+    // World axes of a camera that looks down +X: right is -Z, up is +Y.
+    const float right[] = {0, 0, -1}, up[] = {0, 1, 0};
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_particle_mesh(s.session, id, right, up, &mesh) == X3D_OK);
+    x3d_mesh_data m{};
+    REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
+    CHECK(m.topology == c.topology);
+    CHECK((m.index_count ? m.index_count : m.vertex_count) == count * c.corners);
+    if (c.type == X3D_PARTICLE_SPRITE) {
+      float width = 0, depth = 0;
+      for (size_t v = 0; v < 6; ++v) {
+        width = std::max(width, std::fabs(m.positions[3 * v] - m.positions[0]));
+        depth = std::max(depth, std::fabs(m.positions[3 * v + 2] - m.positions[2]));
+      }
+      CHECK(width == doctest::Approx(0));
+      CHECK(depth == doctest::Approx(2)); // particleSize.x along the camera's right
+    }
+    x3d_mesh_free(mesh);
+  }
+  Session plain("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>");
+  x3d_mesh *mesh = nullptr;
+  CHECK(x3d_session_item_particle_mesh(plain.session, plain.items[0], nullptr, nullptr, &mesh) == X3D_ERR_ARGUMENT);
 }
 
 TEST_SUITE_END();

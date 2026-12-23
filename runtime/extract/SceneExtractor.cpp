@@ -324,11 +324,11 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   // tag each RenderItem with the lights whose scope covers its PathKey.
   if (census_.lights) {
     LightSystem ls = lightSystem();
-    lights_ = ls.collect(scene_, ctx_.geoProjection(), lightBudget,
+    setLights(ls.collect(scene_, ctx_.geoProjection(), lightBudget,
                          eyeWorld(), &lightDeps_,
-                         upWorld());
+                         upWorld()));
   } else {
-    lights_.clear(); // no light node is reachable: nothing to collect or track
+    setLights({}); // no light node is reachable: nothing to collect or track
     lightDeps_.eye = eyeWorld();
     lightDeps_.up = upWorld();
   }
@@ -1201,9 +1201,7 @@ void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
 }
 
 void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
-  indices.clear();
-  for (std::size_t i = 0; i < lights_.size(); ++i)
-    if (lightApplies(lights_[i], path)) indices.push_back(i);
+  lightScopes_.along(lights_, path, indices);
 }
 
 void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {

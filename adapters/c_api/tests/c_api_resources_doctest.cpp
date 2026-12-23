@@ -4,6 +4,7 @@
 #include "doctest/doctest.h"
 #include "c_api_test_calls.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -1093,4 +1094,115 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
     CHECK(camera.view[14] == doctest::Approx(std::string_view(fragment) == "#Named" ? -30 : -10));
     REQUIRE(x3d_session_destroy(session) == X3D_OK);
   }
+}
+
+namespace {
+
+// The reasons of every Inline load a world reports, over a few ticks.
+std::vector<x3d_resource_reason> loadReasons(Host &host, const std::string &xml) {
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, "https://example.test", fetch, &host,
+                        &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  for (int i = 0; i < 4; ++i) REQUIRE(x3d_session_tick(session, i * 0.1) == X3D_OK);
+  size_t cursor = 0, count = 0;
+  x3d_resource_diagnostics *list = nullptr;
+  REQUIRE(x3d_session_inline_diagnostics(session, &cursor, &list) == X3D_OK);
+  REQUIRE(x3d_resource_diagnostics_count(list, &count) == X3D_OK);
+  std::vector<x3d_resource_reason> reasons;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_resource_diagnostic d{};
+    REQUIRE(x3d_resource_diagnostics_at(list, i, &d, sizeof d) == X3D_OK);
+    CHECK(d.detail.size > 0);
+    reasons.push_back(d.reason);
+  }
+  x3d_resource_diagnostics_free(list);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  return reasons;
+}
+
+bool has(const std::vector<x3d_resource_reason> &reasons, x3d_resource_reason reason) {
+  return std::find(reasons.begin(), reasons.end(), reason) != reasons.end();
+}
+
+} // namespace
+
+TEST_CASE("C API: a load report says why the resource was refused") {
+  Host host;
+  SUBCASE("a document that loads itself is a cycle") {
+    host.delivered["https://example.test/loop.x3d"] =
+        "<X3D profile='Full' version='4.0'><Scene><Inline url='\"loop.x3d\"'/></Scene></X3D>";
+    CHECK(has(loadReasons(host, "<X3D profile='Full' version='4.0'><Scene>"
+                                "<Inline url='\"loop.x3d\"'/></Scene></X3D>"),
+              X3D_RESOURCE_REASON_CYCLE));
+  }
+  SUBCASE("content above the containing profile is a capability mismatch") {
+    host.delivered["https://example.test/big.x3d"] =
+        "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
+    CHECK(has(loadReasons(host, "<X3D profile='Interactive' version='4.0'><head>"
+                                "<component name='Networking' level='3'/></head><Scene>"
+                                "<Inline url='\"big.x3d\"'/></Scene></X3D>"),
+              X3D_RESOURCE_REASON_CAPABILITY_MISMATCH));
+  }
+  SUBCASE("a mistake inside the fetched document names its source") {
+    host.delivered["https://example.test/typo.x3d"] =
+        "<X3D profile='Full' version='4.0'><Scene><Transform translation='a b c'/>"
+        "<Shape><Box colour='1 0 0'/></Shape></Scene></X3D>";
+    CHECK(has(loadReasons(host, "<X3D profile='Full' version='4.0'><Scene>"
+                                "<Inline url='\"typo.x3d\"'/></Scene></X3D>"),
+              X3D_RESOURCE_REASON_SOURCE));
+  }
+  SUBCASE("an EXTERNPROTO that disagrees with its PROTO is an interface mismatch") {
+    host.delivered["https://example.test/proto.x3d"] =
+        "<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='P'><ProtoInterface>"
+        "<field name='a' type='SFFloat' accessType='initializeOnly' value='1'/></ProtoInterface>"
+        "<ProtoBody><Group/></ProtoBody></ProtoDeclare></Scene></X3D>";
+    host.delivered["https://example.test/user.x3d"] =
+        "<X3D profile='Full' version='4.0'><Scene><ExternProtoDeclare name='P' url='\"proto.x3d#P\"'>"
+        "<field name='a' type='SFVec3f' accessType='initializeOnly'/></ExternProtoDeclare>"
+        "<ProtoInstance name='P'/></Scene></X3D>";
+    CHECK(has(loadReasons(host, "<X3D profile='Full' version='4.0'><Scene>"
+                                "<Inline url='\"user.x3d\"'/></Scene></X3D>"),
+              X3D_RESOURCE_REASON_INTERFACE_MISMATCH));
+  }
+  SUBCASE("a document without the geometry an InlineGeometry names is malformed") {
+    host.delivered["https://example.test/shapes.x3d"] =
+        "<X3D profile='Full' version='4.0'><Scene><Shape><Box DEF='B'/></Shape></Scene></X3D>";
+    CHECK(has(loadReasons(host, "<X3D profile='Full' version='4.1'><Scene><Shape>"
+                                "<InlineGeometry url='\"shapes.x3d#Missing\"'/></Shape></Scene></X3D>"),
+              X3D_RESOURCE_REASON_MALFORMED));
+  }
+}
+
+TEST_CASE("C API: Browser.replaceWorld copies a world in a session without a resource handler") {
+  if (!x3d_test_build().script_engine) return;
+  const std::string xml =
+      "<X3D profile='Full' version='4.0'><Scene><Transform DEF='A' translation='5 0 0'/>"
+      "<Script DEF='S' directOutput='true'><![CDATA[ecmascript: function initialize() {"
+      " Browser.replaceWorld(new MFNode(Browser.currentScene.getNamedNode('A'))); }]]>"
+      "</Script></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  WorldRequests seen;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.scripts = 1;
+  options.browser_handler = onBrowserRequest;
+  options.browser_user = &seen;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  REQUIRE(seen.worldStatus == X3D_OK);
+  REQUIRE(seen.next != nullptr);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  x3d_session *next = nullptr;
+  REQUIRE(x3d_session_create(&seen.next, nullptr, &next) == X3D_OK);
+  REQUIRE(x3d_session_tick(next, 0) == X3D_OK);
+  CHECK(translationX(next, "A") == 5);
+  CHECK(x3d_session_destroy(next) == X3D_OK);
 }
