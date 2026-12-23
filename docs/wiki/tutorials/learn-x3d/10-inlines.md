@@ -43,9 +43,3 @@ and the outer world brings one in under a local name with `IMPORT`:
 After the IMPORT, `TreeLeaves` works in ROUTEs like any DEF name.
 
 Next: [Lesson 11: Characters with H-Anim](11-characters.md).
-
-## Where next
-
-- Every node, field and default: the [node reference](../../reference/nodes/index.md).
-- Run a world in your own program: [Load, run and extract your first scene](../first-scene.md).
-- Watch a file on your disk in the browser as you edit it: [View a scene while you edit it](../../how-to/view-a-scene-live.md).

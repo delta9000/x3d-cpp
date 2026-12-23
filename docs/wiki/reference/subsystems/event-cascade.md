@@ -16,6 +16,12 @@ single logical timestamp. It owns breadth-first delivery, per-ROUTE guards,
 scoped generated-output admission, field-alias normalization, and the quiescence
 signal used by the tick re-evaluation loop.
 
+Hosts reach it through the execution context: post and listen with the calls in
+[Event injection and direct writes](execution-context.md#event-injection-and-direct-writes)
+and [Field-write listeners](execution-context.md#field-write-listeners). The
+place of the cascade in a tick is in
+[What one tick does](execution-context.md#what-one-tick-does).
+
 ## Purpose and supported scope
 
 [ISO/IEC 19775-1:2023 §4.4.8.3](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/concepts.html#ExecutionModel)

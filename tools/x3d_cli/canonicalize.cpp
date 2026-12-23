@@ -1,14 +1,14 @@
+#include "../cli_args.hpp"
+#include "../cli_report.hpp"
 #include "detail.hpp"
 
 #include "x3d/document.hpp"
 
-#include <exception>
 #include <iostream>
 
 namespace x3d::cli {
 
-using detail::parseInput;
-using detail::surfaceWarnings;
+using detail::loadInput;
 using detail::writeOutput;
 
 int cmdCanonicalize(const std::vector<std::string> &args) {
@@ -16,85 +16,39 @@ int cmdCanonicalize(const std::vector<std::string> &args) {
     static const char *kUsage =
         "usage: x3d canonicalize <input> [-o <output>]\n"
         "\n"
-        "  Emit the X3D Canonical Form (X3DC14N) of a scene.\n"
+        "  Write a scene in X3D Canonical Form (X3DC14N): the same scene always gives\n"
+        "  the same bytes, for diffs, deduplication, version control and signatures.\n"
         "\n"
-        "  The canonical form is a deterministic, byte-stable XML serialization\n"
-        "  suitable for diffing, deduplication, VCS storage, and signatures.\n"
-        "  Input: any supported encoding (XML/ClassicVRML/VRML97/JSON; gzip OK).\n"
-        "  Output: always X3DC14N XML (sorted attrs, single-quoted, DTD line,\n"
-        "          minimal number format, 2-space indent).\n"
+        "  <input> is any encoding 'x3d convert' reads. The output is always XML, with\n"
+        "  sorted single-quoted attributes, a DOCTYPE, the shortest number format and\n"
+        "  two-space indentation.\n"
         "\n"
-        "  -o <output>  write to file; stdout if omitted\n"
+        "  Options:\n"
+        "    -o <output>    output file; '-', or no -o, is stdout\n"
         "\n"
-        "  Exit codes: 0 ok, 1 usage error, 2 parse/IO failure.\n";
+        "  Exit codes: 0 ok, 1 usage error, 2 parse or IO failure.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
         return 1;
     }
+    Args a(args);
+    if (a.wantsHelp()) {
+        std::cout << kUsage;
+        return 0;
+    }
 
     std::string inPath;
     std::string outPath;
-
-    for (int i = 0; i < static_cast<int>(args.size()); ++i) {
-        const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "--help" || a == "-h") {
-            std::cout << kUsage;
-            return 0;
-        } else if (a == "-o") {
-            if (i + 1 >= static_cast<int>(args.size())) {
-                std::cerr << "error: -o requires an argument\n" << kUsage;
-                return 1;
-            }
-            if (!outPath.empty()) {
-                std::cerr << "error: multiple output paths\n" << kUsage;
-                return 1;
-            }
-            outPath = args[static_cast<size_t>(++i)];
-        } else if (!a.empty() && a[0] == '-') {
-            std::cerr << "error: unknown option: " << a << "\n" << kUsage;
-            return 1;
-        } else if (inPath.empty()) {
-            inPath = a;
-        } else {
-            std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
-            return 1;
-        }
-    }
-
-    if (inPath.empty()) {
-        std::cerr << "error: missing input file\n" << kUsage;
-        return 1;
-    }
+    while (a.next())
+        if (!a.output("-o", outPath)) a.input(inPath);
+    if (inPath.empty()) throw UsageError("missing input file");
 
     // Parse (any encoding).
-    sdk::X3DDocument doc;
-    try {
-        doc = parseInput(inPath);
-    } catch (const std::exception &e) {
-        std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
-        return 2;
-    }
-    surfaceWarnings(doc);
+    sdk::X3DDocument doc = loadInput(inPath);
+    printWarnings(doc, std::cerr);
 
-    // Serialize to canonical form.
-    std::string output;
-    try {
-        sdk::CanonicalXmlWriter w;
-        output = w.writeDocument(doc);
-    } catch (const std::exception &e) {
-        std::cerr << "error: canonicalization failed: " << e.what() << "\n";
-        return 2;
-    }
-
-    // Write.
-    try {
-        writeOutput(outPath, output);
-    } catch (const std::exception &e) {
-        std::cerr << "error: " << e.what() << "\n";
-        return 2;
-    }
-
+    writeOutput(outPath, sdk::CanonicalXmlWriter{}.writeDocument(doc));
     return 0;
 }
 
