@@ -345,7 +345,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     # Last, so that the CI batches of the other sources stay as they are.
     target_sources(x3d_extract_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_shared_content_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/field_edit_feed_test.cpp")
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_extract_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)
@@ -389,6 +390,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
             x3d_extract_tests_spine 2 "untrusted input: a long coincident spine is checked in one pass"
             x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*"
             x3d_extract_tests_structural_edits 23 "indexes and the feed after random edits*"
+            x3d_extract_tests_field_edits 10 "the feed after random field writes*"
             x3d_extract_tests_callback_edits 24 "random edits from the callbacks*"
             x3d_extract_tests_geographic_edits 24 "GeoOrigin and geographic writes*"
             x3d_extract_tests_geolod_edits 24 "GeoLOD tiles that load, swap*")

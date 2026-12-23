@@ -1,0 +1,26 @@
+- id: LAYER-LIGHT-VIEWER
+  nodes: [LayerSet, LOD, Billboard, LocalFog]
+  component: Layering
+  clause: "35.2.3"
+  severity: major
+  status: fixed
+  summary: "Lights and LocalFogs below an LOD or a Billboard of a layer other than the navigation layer followed the navigation layer's viewer."
+  note: "Each layer's own viewer chooses the LOD level and turns the Billboard. Test: lights and local fogs follow the viewer of their own layer, in field_edit_feed_test.cpp."
+
+- id: LAYER-PROJECTOR-SCOPE
+  nodes: [LayerSet, EnvironmentLight, TextureProjector, TextureProjectorParallel]
+  component: Layering
+  clause: "35.2.3"
+  severity: major
+  status: fixed
+  summary: "projectorApplies() and environmentLightApplies(), and the C ABI calls behind them, let a global projector or EnvironmentLight reach items of other layers."
+  note: "Test: projectors and EnvironmentLights reach only their own layer, in scene_extractor_layers_test.cpp."
+
+- id: LAYOUT-LIGHT-FRAME
+  nodes: [LayoutGroup, LayoutLayer, ScreenGroup, LocalFog, TextureProjector, EnvironmentLight]
+  component: Layout
+  clause: "36.2"
+  severity: major
+  status: fixed
+  summary: "Lights, texture projectors, EnvironmentLights and LocalFogs under a layout node ignored its frame, so they stood away from the content beside them."
+  note: "Test: lights, projectors and fogs share the layout frame of the content beside them, in layout_test.cpp."

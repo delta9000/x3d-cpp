@@ -41,9 +41,6 @@ struct LightDependencies {
     const X3DNode *selected = nullptr;
   };
   std::vector<Selection> lodSelections;
-  // Billboard frames depend on both tracked eye and camera roll.
-  bool viewDependent = false;
-  SFVec3f eye{}, up{};
   void clear();
 };
 
@@ -72,11 +69,13 @@ public:
                                 LightDependencies *deps = nullptr,
                                 const SFVec3f &upWorld = {0, 1, 0});
 
-  // The viewer of a RenderedTexture's scene (its camera), for Billboard and
-  // LOD choices there. Unset: the navigation layer's viewer.
-  std::function<std::pair<SFVec3f, SFVec3f>(const X3DNode *)> renderedView;
-  // An indexed display eye belongs to the navigation layer only.
-  std::function<std::pair<SFVec3f, SFVec3f>(const PathKey &)> placementView;
+  // The eye that sees a placement, for LOD choices: each layer and each
+  // RenderedTexture's scene has its own. Unset: the eye passed to collect().
+  std::function<SFVec3f(const PathKey &)> placementEye;
+  // The world frame a node gives its children, from the frame above it and the
+  // path to its parent. Unset: Transforms, and Billboards that face the viewer
+  // passed to collect().
+  std::function<Mat4(const X3DNode &, const Mat4 &, const PathKey &)> placementFrame;
   const ForcedLodLevels *forcedLodLevels = nullptr;
   // Every node on a path to a DirectionalLight, PointLight or SpotLight, when
   // the caller knows them: collect() visits no other node.
@@ -114,15 +113,14 @@ private:
                           const std::unordered_set<const X3DNode *> *only = nullptr) {
     if (!renderedTextures) return;
     for (const X3DNode *texture : rendered::collect(scene)) {
-      auto view = renderedView ? renderedView(texture) : std::make_pair(eyeWorld, upWorld);
       const auto children = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
           *texture, "children", {});
       std::vector<const X3DNode *> path{texture};
       std::unordered_set<const X3DNode *> walkedChildren;
       for (const auto &child : children)
         if (child && walkedChildren.insert(child.get()).second)
-          walk(scene, child.get(), Mat4::identity(), texture, leaf, budget, view.first, projection,
-               1, deps, &path, view.second, only);
+          walk(scene, child.get(), Mat4::identity(), texture, leaf, budget, eyeWorld, projection,
+               1, deps, &path, upWorld, only);
     }
   }
 
@@ -149,27 +147,21 @@ private:
     // USE-cyclic / pathologically deep graph (this walk runs before the
     // extractor's own walk in fullSnapshot, so it must be self-safe too).
     if (depth >= kMaxNestingDepth) return;
-    Mat4 here = TransformSystem::isTransform(n)
-        ? worldM * TransformSystem::localMatrix(n, projection) : worldM;
-
-    const bool billboard = n->nodeTypeName() == "Billboard";
-    if (billboard) {
-      const auto [eye, up] = placementView ? placementView(*path) : std::pair{eyeWorld, upWorld};
-      here = worldM * billboardLocalMatrix(worldM, eye, up,
+    Mat4 here = worldM;
+    if (placementFrame)
+      here = placementFrame(*n, worldM, *path);
+    else if (TransformSystem::isTransform(n))
+      here = worldM * TransformSystem::localMatrix(n, projection);
+    else if (n->nodeTypeName() == "Billboard")
+      here = worldM * billboardLocalMatrix(worldM, eyeWorld, upWorld,
           geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0}));
-    }
     const bool track = deps != nullptr;
     auto record = [&] {
       deps->nodes.insert(path->begin(), path->end());
       deps->nodes.insert(n);
     };
     if (leaf(n, here, scopeRoot, *path)) {
-      if (track) {
-        record();
-        // Only a light below a Billboard moves with the eye; a Billboard with
-        // no light under it must not re-collect lights on every head move.
-        if (billboardDepth_ > 0) deps->viewDependent = true;
-      }
+      if (track) record();
       return;
     }
 
@@ -183,7 +175,7 @@ private:
         record(); // a selection change can expose or hide a light
       }
       path->push_back(n);
-      const auto eye = placementView && typeName == "LOD" ? placementView(*path).first : eyeWorld;
+      const auto eye = placementEye && typeName == "LOD" ? placementEye(*path) : eyeWorld;
       auto child = traversedChild(*n, here, eye, forcedLodLevels, *path);
       if (track && typeName == "LOD") deps->lodSelections.push_back({*path, child.get()});
       if (child)
@@ -193,7 +185,6 @@ private:
       return;
     }
     path->push_back(n);
-    if (billboard) ++billboardDepth_;
     auto descend = [&](const std::shared_ptr<X3DNode> &child) {
       walk(scene, child.get(), here, childScope, leaf, budget, eyeWorld, projection,
            depth + 1, deps, path, upWorld, only);
@@ -215,11 +206,8 @@ private:
         descend(c);
       });
     }
-    if (billboard) --billboardDepth_;
     path->pop_back();
   }
-
-  mutable int billboardDepth_ = 0; // Billboards enclosing the node being walked
 };
 
 } // namespace x3d::runtime::extract
