@@ -696,6 +696,87 @@ index 9be55634d..88081134e 100644
  
      return _DecodeIntegers(workingSpace, numInts, ints);
  }
+diff --git a/src/io-util.cc b/src/io-util.cc
+index eecf80e58..b83b24afe 100644
+--- a/src/io-util.cc
++++ b/src/io-util.cc
+@@ -53,7 +53,6 @@
+ // Assume Posix
+ #include <sys/mman.h>
+ #include <sys/stat.h>
+-#include <wordexp.h>
+ 
+ #ifndef TINYUSDZ_MMAP_SUPPORTED
+ #define TINYUSDZ_MMAP_SUPPORTED (1)
+@@ -392,64 +391,10 @@ bool UnmapFile(const MMapFileHandle &handle, std::string *err) {
+ #endif
+ }
+ 
+-std::string ExpandFilePath(const std::string &_filepath, void *) {
+-  std::string filepath = _filepath;
+-  if (filepath.size() > 2048) {
+-    // file path too large.
+-    // TODO: Report warn.
+-    filepath.resize(2048);
+-  }
+-
+-#ifdef _WIN32
+-  // Assume input `filepath` is encoded in UTF-8
+-  std::wstring wfilepath = UTF8ToWchar(filepath);
+-  DWORD wlen = ExpandEnvironmentStringsW(wfilepath.c_str(), nullptr, 0);
+-  wchar_t *wstr = new wchar_t[wlen];
+-  ExpandEnvironmentStringsW(wfilepath.c_str(), wstr, wlen);
+-
+-  std::wstring ws(wstr);
+-  delete[] wstr;
+-  return WcharToUTF8(ws);
+-
+-#else
+-
+-#if defined(TINYUSDZ_BUILD_IOS) || defined(TARGET_OS_IPHONE) || \
+-    defined(TARGET_IPHONE_SIMULATOR) || defined(__ANDROID__) || \
+-    defined(__EMSCRIPTEN__) || defined(__OpenBSD__) || defined(__wasi__)
+-  // no expansion
+-  std::string s = filepath;
+-#else
+-  std::string s;
+-  wordexp_t p;
+-
+-  if (filepath.empty()) {
+-    return s;
+-  }
+-
+-  // Quote the string to keep any spaces in filepath intact.
+-  std::string quoted_path = "\"" + filepath + "\"";
+-  // char** w;
+-  // TODO: wordexp() is a awful API. Implement our own file path expansion
+-  // routine. Set NOCMD for security.
+-  int ret = wordexp(quoted_path.c_str(), &p, WRDE_NOCMD);
+-  if (ret) {
+-    // err
+-    s = filepath;
+-    return s;
+-  }
+-
+-  // Use first element only.
+-  if (p.we_wordv) {
+-    s = std::string(p.we_wordv[0]);
+-    wordfree(&p);
+-  } else {
+-    s = filepath;
+-  }
+-
+-#endif
+-
+-  return s;
+-#endif
++// The path names a file as it is: wordexp() substituted shell variables in it
++// and could open another file, and a path over 2048 bytes was cut short.
++std::string ExpandFilePath(const std::string &filepath, void *) {
++  return filepath;
+ }
+ 
+ #ifdef _WIN32
 diff --git a/src/prim-reconstruct.cc b/src/prim-reconstruct.cc
 index ef0ec8aec..1fe93b2c8 100644
 --- a/src/prim-reconstruct.cc
