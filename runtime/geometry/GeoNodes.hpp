@@ -83,20 +83,40 @@ inline std::vector<SFVec3f> toWorld(const X3DNode &n, const std::vector<SFVec3d>
   return out;
 }
 
-/// §25.3.2: grid columns advance east/longitude, rows north/latitude.
-inline SFVec3d gridCoordinate(const X3DNode &n, int i, int j, double elevation) {
-  const SFVec3d o = fieldOf<SFVec3d>(n, "geoGridOrigin", {0,0,0});
-  const double x = static_cast<double>(i) * fieldOf<double>(n, "xSpacing", 1.0);
-  const double z = static_cast<double>(j) * fieldOf<double>(n, "zSpacing", 1.0);
-  const GeoSystem sys = systemOf(n);
-  if (sys.frame == GeoSystem::Frame::GD)
-    return sys.longitudeFirst ? SFVec3d{o.x + x, o.y + z, elevation}
-                              : SFVec3d{o.x + z, o.y + x, elevation};
-  if (sys.frame == GeoSystem::Frame::UTM)
-    return sys.eastingFirst ? SFVec3d{o.x + x, o.y + z, elevation}
-                            : SFVec3d{o.x + z, o.y + x, elevation};
-  return SFVec3d{o.x + x, o.y + z, elevation};
-}
+/// The lattice of a GeoElevationGrid (§25.3.2). Columns advance east/longitude,
+/// rows north/latitude. Its fields are read once for all vertices.
+class GridLattice {
+public:
+  GridLattice(const X3DNode &n, const GeoProjection &p)
+      : system_(systemOf(n)), origin_(originOf(n, p)), projection_(p),
+        corner_(fieldOf<SFVec3d>(n, "geoGridOrigin", {0, 0, 0})),
+        xSpacing_(fieldOf<double>(n, "xSpacing", 1.0)), zSpacing_(fieldOf<double>(n, "zSpacing", 1.0)) {}
+
+  SFVec3d coordinate(int i, int j, double elevation) const {
+    const double x = static_cast<double>(i) * xSpacing_;
+    const double z = static_cast<double>(j) * zSpacing_;
+    const bool eastFirst = system_.frame == GeoSystem::Frame::GD ? system_.longitudeFirst
+                         : system_.frame != GeoSystem::Frame::UTM || system_.eastingFirst;
+    return eastFirst ? SFVec3d{corner_.x + x, corner_.y + z, elevation}
+                     : SFVec3d{corner_.x + z, corner_.y + x, elevation};
+  }
+  bool toWorld(int i, int j, double elevation, SFVec3f &out) const {
+    SFVec3d gc;
+    if (!toGeocentric(system_, coordinate(i, j, elevation), gc, projection_)) return false;
+    out = origin_.toWorld(gc);
+    return true;
+  }
+  bool tangentFrame(int i, int j, double elevation, Mat4 &out) const {
+    return geo::tangentFrame(system_, coordinate(i, j, elevation), origin_, out, projection_);
+  }
+
+private:
+  GeoSystem system_;
+  OriginFrame origin_;
+  const GeoProjection &projection_;
+  SFVec3d corner_;
+  double xSpacing_, zSpacing_;
+};
 
 /// The world matrix of the local tangent frame at a coordinate authored on
 /// `n` (+X east, +Y up, −Z north; §25.3.3): GeoLocation's placement,
@@ -104,6 +124,40 @@ inline SFVec3d gridCoordinate(const X3DNode &n, int i, int j, double elevation) 
 inline bool tangentFrameOf(const X3DNode &n, const SFVec3d &coords, Mat4 &out,
                            const GeoProjection &p) {
   return tangentFrame(systemOf(n), coords, originOf(n, p), out, p);
+}
+
+/// `local` applied in the tangent frame at a coordinate authored on `n`
+/// (GeoTransform, §25.3.10): frame * local * inverse(frame). The offsets cancel
+/// in double, so without a GeoOrigin, where the frame lies an earth radius from
+/// the world's origin, an identity `local` still moves nothing.
+inline bool transformInTangentFrame(const X3DNode &n, const SFVec3d &coords, const Mat4 &local,
+                                    Mat4 &out, const GeoProjection &p) {
+  const GeoSystem sys = systemOf(n);
+  const OriginFrame origin = originOf(n, p);
+  double lat, lon, h;
+  SFVec3d gc;
+  if (!toGeodetic(sys, coords, lat, lon, h, p) ||
+      !p.geodeticToGeocentric(sys.ellipsoid, lat, lon, h, gc)) return false;
+  const LocalBasis b = localBasis(lat, lon);
+  const SFVec3d axes[3] = {origin.rotate(b.east), origin.rotate(b.up), origin.rotate(b.south)};
+  const SFVec3d at = origin.toWorldD(gc);
+  const auto part = [](const SFVec3d &v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; };
+  double linear[3][3] = {};
+  for (int row = 0; row < 3; ++row)
+    for (int col = 0; col < 3; ++col)
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+          linear[row][col] += part(axes[i], row) * (local.m[j * 4 + i] - (i == j)) * part(axes[j], col);
+  out = Mat4::identity();
+  for (int row = 0; row < 3; ++row) {
+    double offset = 0;
+    for (int i = 0; i < 3; ++i)
+      offset += part(axes[i], row) * local.m[12 + i] - linear[row][i] * part(at, i);
+    for (int col = 0; col < 3; ++col)
+      out.m[col * 4 + row] = static_cast<float>((row == col) + linear[row][col]);
+    out.m[12 + row] = static_cast<float>(offset);
+  }
+  return true;
 }
 
 /// Inverse of toWorld for outputs such as geoCoord_changed / hitGeoCoord_changed.

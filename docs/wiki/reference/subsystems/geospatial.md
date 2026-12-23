@@ -23,7 +23,7 @@ X3D Geospatial nodes (§25) author positions in a spatial reference frame named 
 | `runtime/io/proj/ProjGeoProjection.{hpp,cpp}` | Optional PROJ backend (`X3D_CPP_BUILD_PROJ`): ellipsoid cart/UTM conversions and a configured vertical geoid grid. |
 | `runtime/io/proj/tests/proj_geo_swap_test.cpp` | Grid swap-test against the built-in backend on six ellipsoids, including polar and antimeridian cases; checked-in small geoid fixture and optional external grid case. |
 | `runtime/math/GeoFrame.hpp` | SDK-side conversions shared by every backend: authored coordinate ↔ geodetic ↔ geocentric (axis order, degrees, geoid heights, Web Mercator), the local east/up/south basis, `OriginFrame` (GeoOrigin, `rotateYUp`), `tangentFrame`; and the immutable built-in default. Every shared conversion helper requires an explicit projection reference. |
-| `runtime/geometry/GeoNodes.hpp` | Node glue: `systemOf`, `originOf`, `toWorld` (one point or a list), `fromWorld`, `tangentFrameOf` — reads `geoSystem`, `geoOrigin`, `geoCoords`, `rotateYUp` by reflection. |
+| `runtime/geometry/GeoNodes.hpp` | Node glue: `systemOf`, `originOf`, `toWorld` (one point or a list), `fromWorld`, `tangentFrameOf`, `transformInTangentFrame` (a transform about a geographic centre, in double precision) and `GridLattice` (the points of a GeoElevationGrid) — reads `geoSystem`, `geoOrigin`, `geoCoords`, `rotateYUp` by reflection. |
 | `runtime/geometry/GeometryBounds.cpp` | Converts GeoCoordinate points for bounds and meshes and computes GeoElevationGrid bounds. |
 | `runtime/geometry/MeshBuilderElevationGrid.cpp` | Builds the GeoElevationGrid mesh. Grid heights are absolute elevations, so `geoGridOrigin.z` is not added. |
 | `runtime/scene/TransformSystem.cpp` | GeoLocation tangent placement and GeoTransform tangent-frame TRS, shared by scene walks. |
@@ -72,15 +72,35 @@ node converts through it:
   GeoProximitySensor (tangent box at `center`, the X3D 3.3 name of
   `geoCenter`, in geoSystem coordinates and not scaled by UNIT; a zero `center`
   falls back to `geoCenter`; `geoCoord_changed`);
-  GeoTouchSensor (`hitGeoCoord_changed`); GeoLOD loads rootUrl when rootNode is
-  empty, waits for all specified child URLs before switching, and unloads
-  children outside range. The children output and extractor use the displayed set.
+  GeoTouchSensor (`hitGeoCoord_changed`); GeoLOD tiles (below).
 - Optional PROJ implementation: enable `X3D_CPP_BUILD_PROJ`. Its numerical comparison tests are in `runtime/io/proj/tests/proj_geo_swap_test.cpp`.
 
 Set `X3D_GEOID_GRID` to a local GTX or GTG grid to exercise the PROJ backend's
 geoid lookup in the swap-test; without it that case is skipped.
 
-GeoLOD checks scene capabilities while resolving its authored URL candidates.
+## GeoLOD tiles
+
+`InlineRuntimeSystem` runs a GeoLOD that has a URL. A GeoLOD without one is
+handled by `ViewDependentSystem`. See
+[ADR-0054](../../explanation/decisions/0054-geolod-tiles-navigation-scale.md).
+
+| Situation | Behaviour |
+|---|---|
+| Outside `range` | Shows `rootNode`, or `rootUrl` when `rootNode` is empty. With neither it shows nothing. |
+| Inside `range` | Requests every child URL and switches when all have loaded. Until then the root stays. |
+| Leaving `range` | Shows the root and releases the child tiles. A root that is still loading leaves the children in place until it arrives. |
+| Authored `rootNode` while tiles show | Not drawn, picked or collided with. Its nodes stay attached and its ROUTEs run, as under a hidden LOD level. |
+| UNIT statements in a tile file | Apply to that tile. |
+| PROTO instances in a tile | Their hidden nodes run while the tile is displayed and stop when it is hidden. |
+| ROUTEs in a tile | Connected while the tile is displayed. |
+| A tile file that names itself, directly or through another GeoLOD or Inline | The repeated load is refused with one `Cycle` warning. |
+| A system that edits the scene while a tile's nodes join or leave | Allowed. The edit applies after the join or leave completes. |
+
+URL candidates are checked against the scene's capabilities.
+
+The `children` output and `level_changed` follow the displayed set, and every
+scene walk uses that set.
+
 GeoMetadata exposes its summary, data targets and ordered link resolution
 through extraction.
 

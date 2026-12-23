@@ -184,6 +184,27 @@ void checkWorld(GeoWorld &w, float scale, float locationHeight=10, float cameraH
 }
 }
 
+TEST_CASE("a GeoTransform without a GeoOrigin moves its content only by its own fields") {
+  SFNode transform = createX3DNode("GeoTransform");
+  for (const SFVec3d center : {SFVec3d{40.123, -80.456, 100}, SFVec3d{-33.9, 151.2, 0}, SFVec3d{89.5, 12, 3000}}) {
+    CAPTURE(center.x);
+    author(transform, "geoCenter", center);
+    author(transform, "translation", SFVec3f{0, 0, 0});
+    const Mat4 still = TransformSystem::localMatrix(transform.get(), geo::builtinProjection());
+    SFVec3f at;
+    REQUIRE(geo::toWorld(*transform, center, at, geo::builtinProjection()));
+    CHECK((still.transformPoint(at) == at));
+    author(transform, "translation", SFVec3f{0, 64, 0});
+    const Mat4 raised = TransformSystem::localMatrix(transform.get(), geo::builtinProjection());
+    SFVec3f above;
+    REQUIRE(geo::toWorld(*transform, {center.x, center.y, center.z + 64}, above, geo::builtinProjection()));
+    const SFVec3f got = raised.transformPoint(at);
+    CHECK(std::abs(got.x - above.x) <= 1);
+    CHECK(std::abs(got.y - above.y) <= 1);
+    CHECK(std::abs(got.z - above.z) <= 1);
+  }
+}
+
 TEST_CASE("geo ownership: interleaved worlds retain projection across full delta dirty pick and camera") {
   auto ownerA = std::make_shared<OwnershipProjection>(1);
   auto ownerB = std::make_shared<OwnershipProjection>(3);

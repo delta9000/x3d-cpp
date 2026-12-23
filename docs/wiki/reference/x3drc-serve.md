@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: "Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes."
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -38,7 +38,7 @@ At least one of `--listen` and `--stdio` is required.
 | `--java` | Off | Add the Java Script engine ([Run Java Scripts](../how-to/run-java-scripts.md)); needs a build with a JDK 17+ |
 | `--java-classpath CP` | Empty | Classes and jars for `java:` url entries, `:`-separated; implies `--java` |
 | `--limit NAME=VALUE` | See below | Override one server limit; repeatable |
-| `--help`, `-h` | | Print usage and exit 2 |
+| `--help`, `-h` | | Print usage on stdout and exit 0 |
 
 ## Limits
 
@@ -85,13 +85,13 @@ against the scene's directory.
 
 | Stream | Content |
 |---|---|
-| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, errors, Java host messages, and the audit log under `--audit -` |
-| stdout | Under `--stdio`, the protocol; otherwise nothing |
+| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, a note when the policy exposes nothing to its observers and operators, errors, Java host messages, and the audit log under `--audit -` |
+| stdout | Under `--stdio`, the protocol; the usage under `--help`; otherwise nothing |
 
 ## Exit codes
 
 | Code | When |
 |---|---|
-| 0 | Stopped by a signal, or stdin closed under `--stdio` |
+| 0 | Stopped by a signal, stdin closed under `--stdio`, or `--help` |
 | 1 | The scene failed to load, or a transport could not start (for example the port is in use) |
 | 2 | Bad options, a policy error, an unreadable `--console` or `--audit` file, or `--java` in a build without the Java host |
