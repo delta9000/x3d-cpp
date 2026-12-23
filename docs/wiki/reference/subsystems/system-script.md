@@ -237,6 +237,10 @@ three quarters of the stack left on the entering thread when that is smaller
 (512 KiB secondary threads on macOS, for one). The limit is measured again
 whenever a different thread enters the runtime ([ADR-0125](../../explanation/decisions/0125-caller-synchronized-sessions.md)).
 
+SFImage pixels a script writes convert as ECMAScript's ToUint32 does, so a
+pixel built with bitwise operators, such as `(0xFF << 24) | 0x11`, keeps its
+bits although JavaScript holds it as a negative number.
+
 `EcmaScriptBackend::pushValue` and `toValue` are public static marshalling
 functions for unit tests.
 

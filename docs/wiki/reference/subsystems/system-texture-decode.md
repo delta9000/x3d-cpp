@@ -102,7 +102,8 @@ the image.
 | JPEG, JPEG-LS, JPEG 2000 and other encapsulated syntaxes, PALETTE COLOR | rejected (Failed) |
 
 Without a window, monochrome values map from the volume's minimum-maximum
-range to 0-255. MONOCHROME1 is inverted so that higher values are darker.
+range to 0-255. Values that a huge rescale slope takes to infinity do not set
+that range. MONOCHROME1 is inverted so that higher values are darker.
 Sides are at most 4096, the volume at most 2^28 texels, and sequences nest
 at most 16 deep.
 

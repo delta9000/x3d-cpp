@@ -536,9 +536,9 @@ SFImage toSFImage(JSContext *c, JSValueConst obj, std::size_t &pixelBudget) {
     img.data.reserve(count * static_cast<std::size_t>(nc));
     for (uint32_t p = 0; p < count; ++p) {
       JsValue cell(c, JS_GetPropertyUint32(c, arr.get(), p));
-      double d = 0.0;
-      if (cell.isException() || JS_ToFloat64(c, &d, cell.get()) < 0) break;
-      unsigned long packed = static_cast<unsigned long>(d);
+      // Bitwise operators make a pixel with a high red byte negative: wrap it.
+      uint32_t packed = 0;
+      if (cell.isException() || JS_ToUint32(c, &packed, cell.get()) < 0) break;
       for (int b = nc - 1; b >= 0; --b)
         img.data.push_back(
             static_cast<unsigned char>((packed >> (8 * b)) & 0xFF));

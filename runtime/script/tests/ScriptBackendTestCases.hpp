@@ -1603,6 +1603,28 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     store.erase(fix.script);
   }
 
+  SUBCASE("SFImage pixels wrap to 32 bits, as bitwise operators leave them") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorField(fix.script,
+                         AuthorFieldDecl{"img", X3DFieldType::SFImage, AccessType::OutputOnly, {}});
+    ScriptHandle h = loadSource(backend, fix,
+        "function go(v, t) {"
+        "  img = { x: 2, y: 2, comp: 4, array: [(0xFF << 24) | 0x11, -1, NaN, 0x80000001] };"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
+    const auto value = store.getValue(fix.script, "img");
+    REQUIRE(value.has_value());
+    CHECK(std::any_cast<SFImage>(value).data ==
+          std::vector<unsigned char>{0xFF, 0, 0, 0x11, 0xFF, 0xFF, 0xFF, 0xFF,
+                                     0, 0, 0, 0, 0x80, 0, 0, 1});
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
   SUBCASE("Browser.addRoute with missing arguments throws") {
     Fixture fix;
     fix.script.setDirectOutputUnchecked(true);

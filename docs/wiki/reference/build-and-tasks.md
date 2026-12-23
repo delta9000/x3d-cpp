@@ -218,7 +218,9 @@ The `ci` preset and `scripts/validate-examples.sh` (for the CPU rasterizer) enab
 ## Sanitizer and fuzz gates
 
 Use `mise run build-san` for the instrumented behavior suite. The `san` preset
-uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds the
+uses Debug. Both `san` and `fuzz` add `float-cast-overflow` (a NaN or huge
+floating-point value converted to an integer), which `undefined` leaves out.
+`mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds the
 `fuzz` preset and runs each harness for SECONDS (default 60):
 
 | Harness | Source | Input |

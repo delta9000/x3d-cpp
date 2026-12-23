@@ -629,7 +629,9 @@ SFImage toSFImage(duk_context *c, duk_idx_t idx, std::size_t &pixelBudget) {
     img.data.reserve(count * static_cast<std::size_t>(nc));
     for (duk_uarridx_t p = 0; p < count; ++p) {
       duk_get_prop_index(c, arr, p);
-      unsigned long packed = static_cast<unsigned long>(duk_get_uint(c, -1));
+      // Bitwise operators make a pixel with a high red byte negative: wrap it,
+      // which duk_get_uint would clamp to 0.
+      const duk_uint32_t packed = duk_is_number(c, -1) ? duk_to_uint32(c, -1) : 0;
       duk_pop(c);
       for (int b = nc - 1; b >= 0; --b) {
         img.data.push_back(
