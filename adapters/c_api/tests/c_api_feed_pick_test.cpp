@@ -43,7 +43,7 @@ TEST_CASE("C pixel picks and pivot pans share the registered stereo views") {
   size_t count = 0;
   x3d_pick_hit hit{};
   for (uint32_t i : {0u, 1u}) {
-    const float x = i ? 240 : 280, y = i ? 300 : 150;
+    const float x = i ? 240.f : 280.f, y = i ? 300.f : 150.f;
     REQUIRE(pickPixel(s, i, x, y, nullptr, 0, &count) == X3D_OK);
     CHECK(count == 1);
     REQUIRE(pickPixel(s, i, x, y, &hit, 1, &count) == X3D_OK);

@@ -4,6 +4,8 @@
 #include "doctest/doctest.h"
 #include "io/file/FileResolver.hpp"
 
+#include <fstream>
+
 using namespace x3d::runtime;
 using x3d::runtime::extract::AssetKind;
 
@@ -38,4 +40,30 @@ TEST_CASE("FileResolver: explicit local file URIs stay inside the confinement ro
   CHECK(otherRoot("file://" + path, AssetKind::Texture).failed());
   CHECK(otherRoot("file://" + path.substr(0, path.size() - 6) +
                   "texture/%2e%2e/f1.bin", AssetKind::Texture).failed());
+}
+
+TEST_CASE("FileResolver: UTF-8 names open the files they spell on every platform") {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / u8"x3d_sc\u00e8ne_\u65e5\u672c";
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  std::ofstream(dir / u8"\u00e9t\u00e9.x3d")
+      << "<X3D profile='Immersive' version='4.0'><Scene><Inline url='\"\xe6\xa3\xae.x3d\"'/></Scene></X3D>";
+  std::ofstream(dir / u8"\u68ee.x3d")
+      << "<X3D profile='Immersive' version='4.0'><Scene><Group DEF='Forest'/></Scene></X3D>";
+  const std::string root = pathText(dir);
+
+  const auto document = x3d::codec::parseFile(root + "/\xc3\xa9t\xc3\xa9.x3d");
+  CHECK(document.protoWarnings.empty());
+  CHECK(document.scene.expandedInlineScenes.size() == 1);
+
+  const auto resolve = io::file::makeFileResolver(root);
+  const auto forest = resolve("\xe6\xa3\xae.x3d", AssetKind::Inline);
+  REQUIRE(forest.ready());
+  CHECK(resolve("\xe6\xa3\xaf.x3d", AssetKind::Inline).failed());
+  CHECK(io::file::makeFileDocumentResolver(root)(genericPathText(dir / u8"\u68ee.x3d"), AssetKind::Inline).bytes ==
+        forest.bytes);
+  // Bytes that are not UTF-8 name no file here, and do not throw.
+  CHECK(resolve("\xff\xfe.x3d", AssetKind::Inline).failed());
+  fs::remove_all(dir);
 }

@@ -2,6 +2,7 @@
 #include "TexturePlan.hpp"
 
 #include "AssetDocumentResolvers.hpp"
+#include "FilePath.hpp"
 #include "PathConfine.hpp"
 #include "../io/ktx2/Ktx2Input.hpp"
 
@@ -64,7 +65,7 @@ std::string lower(std::string s) {
 }
 
 std::string extensionOf(const std::string &name) {
-  const std::string e = fs::path(name).extension().string();
+  const std::string e = pathText(utf8Path(name).extension());
   return e.empty() ? "" : lower(e.substr(1));
 }
 
@@ -155,19 +156,19 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
       if (face) refs.push_back(&*face);
   if (refs.empty()) return plan;
 
-  const fs::path assetsDir = fs::path(opts.assetsRoot.empty() ? "." : opts.assetsRoot) / "assets";
+  const fs::path assetsDir = utf8Path(opts.assetsRoot.empty() ? "." : opts.assetsRoot) / "assets";
   std::error_code ec;
   fs::create_directories(assetsDir, ec);
   if (ec) {
-    rep.failed.push_back("cannot create " + assetsDir.string() + ": " + ec.message());
+    rep.failed.push_back("cannot create " + pathText(assetsDir) + ": " + ec.message());
     return plan;
   }
 
   std::string urlPrefix = "assets";
   {
     const auto rel = fs::absolute(assetsDir).lexically_normal().lexically_relative(
-        fs::absolute(opts.documentDir.empty() ? "." : opts.documentDir).lexically_normal());
-    if (!rel.empty()) urlPrefix = rel.generic_string();
+        fs::absolute(utf8Path(opts.documentDir.empty() ? "." : opts.documentDir)).lexically_normal());
+    if (!rel.empty()) urlPrefix = genericPathText(rel);
   }
 
   std::unordered_map<std::uint64_t, std::string> urlByHash;
@@ -190,16 +191,16 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
         rep.failed.push_back(*ref.externalPath + ": absolute or outside the texture root");
         continue;
       }
-      const fs::path p = *confined;
-      const bool loaded = decodeKtx2 ? io::ktx2::readTextureFile(p, bytes)
-                                     : io::detail::readFile(p, bytes);
+      const fs::path p = utf8Path(*confined);
+      const bool loaded = decodeKtx2 ? io::ktx2::readTextureFile(*confined, bytes)
+                                     : io::detail::readFile(*confined, bytes);
       if (!loaded) {
         if (decodeKtx2 && fs::is_regular_file(p, ec)) rep.failed.push_back(key + ": could not read texture");
         else rep.missing.push_back(*ref.externalPath);
         continue;
       }
       sourcePath = p;
-      ext = extensionOf(p.string());
+      ext = extensionOf(*confined);
     } else {
       const int idx = *ref.embeddedIndex;
       if (idx < 0 || static_cast<std::size_t>(idx) >= scene.embedded.size()) {
@@ -258,7 +259,7 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
         }
         decodePath = temp;
       }
-      const TexturePixelResult res = opts.decoder(decodePath.string());
+      const TexturePixelResult res = opts.decoder(pathText(decodePath));
       if (!temp.empty()) fs::remove(temp, ec);
       if (!res.ready() || !res.pixels || res.pixels->width == 0 || res.pixels->height == 0 ||
           res.pixels->rgba.size() < static_cast<std::size_t>(res.pixels->width) *
@@ -282,7 +283,7 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
 
     const std::string fileName = stem + "." + outExt;
     if (!writeFile(assetsDir / fileName, out)) {
-      rep.failed.push_back(key + ": cannot write " + (assetsDir / fileName).string());
+      rep.failed.push_back(key + ": cannot write " + pathText(assetsDir / fileName));
       continue;
     }
     ++rep.written;

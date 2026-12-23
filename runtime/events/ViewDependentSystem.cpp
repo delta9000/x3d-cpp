@@ -115,7 +115,7 @@ void ViewDependentSystem::update(double now, X3DExecutionContext &ctx) {
   std::optional<std::pair<const X3DNode *, SFVec3f>> viewer;
   for (auto &[node, state] : lodLevel_) {
     int &last = state.level;
-    const std::uint32_t kind = nodeKind(node);
+    const auto kind = nodeKind(node);
     if (kind & kKindGeoLOD) {
       // URL-backed GeoLODs are driven by InlineRuntimeSystem, which waits for
       // the requested tile set before changing the displayed level.

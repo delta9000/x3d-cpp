@@ -129,9 +129,9 @@ struct SidecarReader {
     std::vector<std::string> dirs{me.resolver->current_working_path()};
     dirs.insert(dirs.end(), searchPaths.begin(), searchPaths.end());
     for (const std::string &dir : dirs) {
-      const auto file = std::filesystem::path(dir) / name;
+      const auto file = utf8Path(dir) / utf8Path(name);
       if (!sidecarFile(file, me.root)) continue;
-      *out = file.lexically_normal().string();
+      *out = pathText(file.lexically_normal());
       return 0;
     }
     return -1;
@@ -139,8 +139,8 @@ struct SidecarReader {
   static int size(const char *file, std::uint64_t *bytes, std::string *err, void *self) {
     const auto &me = *static_cast<SidecarReader *>(self);
     std::error_code ec;
-    const auto path = sidecarFile(file, me.root);
-    if (path) *bytes = std::filesystem::file_size(*path, ec);
+    const auto path = sidecarFile(utf8Path(file), me.root);
+    if (path) *bytes = std::filesystem::file_size(utf8Path(*path), ec);
     if (path && !ec && *bytes <= me.left) return 0;
     *err += std::string("could not read '") + file + "' within the model's size limit\n";
     return -1;
@@ -148,9 +148,9 @@ struct SidecarReader {
   static int read(const char *file, std::uint64_t capacity, std::uint8_t *data, std::uint64_t *bytes, std::string *,
                   void *self) {
     auto &me = *static_cast<SidecarReader *>(self);
-    const auto path = sidecarFile(file, me.root);
+    const auto path = sidecarFile(utf8Path(file), me.root);
     if (!path || capacity > me.left) return -1;
-    std::ifstream in(*path, std::ios::binary);
+    std::ifstream in(utf8Path(*path), std::ios::binary);
     in.read(reinterpret_cast<char *>(data), static_cast<std::streamsize>(capacity));
     *bytes = static_cast<std::uint64_t>(in.gcount());
     me.left -= static_cast<std::size_t>(*bytes);

@@ -549,7 +549,7 @@ TEST_CASE("camera feed: indexed pixel rays follow the selected wall and its fini
     session->fullSnapshot(i);
     auto camera = session->extractor().camera();
     float range = 0;
-    auto ray = cameraRay(camera, {10,20,800,600}, i ? 310 : 110, i ? 220 : 120, &range);
+    auto ray = cameraRay(camera, {10,20,800,600}, i ? 310.f : 110.f, i ? 220.f : 120.f, &range);
     CHECK(near(ray.origin.x, i ? .25f : -.25f));
     CHECK(near(ray.origin.y, 0));
     CHECK(near(ray.origin.z, 9));

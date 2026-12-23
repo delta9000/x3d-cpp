@@ -117,7 +117,7 @@ TEST_CASE("Unbound viewer: FLY moves the default camera and reports each pose to
     session->tick(0.5);
     CHECK(ctx.boundViewpoint() == nullptr);
     CHECK(ctx.viewpoints(nullptr).size() == (pop ? 1 : 0));
-    CHECK((poses == std::vector<std::pair<double, float>>{{0, 10}, {0.25, 9.5f}, {0.5, 9}}));
+    CHECK((poses == std::vector<std::pair<double, float>>{{0, 10.f}, {0.25, 9.5f}, {0.5, 9.f}}));
     CHECK(ctx.cameraWorldPosition().z == doctest::Approx(9));
     sameMatrix(session->extractor().camera().viewMatrix,
                Mat4::translation(SFVec3f{0, 0, -9}));

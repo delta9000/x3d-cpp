@@ -93,7 +93,7 @@ TEST_CASE("encoding lex audit: inflate") {
 
   // Bad magic (1f 8c instead of 1f 8b).
   std::string badMagic = gz;
-  badMagic[1] = 0x8c;
+  badMagic[1] = '\x8c';
   CHECK_MESSAGE((threwRuntimeError([&] { inflateGzip(badMagic); })),
         "inflate: bad magic throws runtime_error");
 

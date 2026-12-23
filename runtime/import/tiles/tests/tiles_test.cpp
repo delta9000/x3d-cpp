@@ -56,7 +56,7 @@ Bytes container(std::string kind, std::string ft, Bytes bin, Bytes payload={}, u
   return out;
 }
 Bytes composite(Bytes a, Bytes b) {
-  auto out = bytes("cmpt"); word(out,1); word(out,16+a.size()+b.size()); word(out,2);
+  auto out = bytes("cmpt"); word(out,1); word(out,static_cast<std::uint32_t>(16+a.size()+b.size())); word(out,2);
   append(out,a); append(out,b);
   return out;
 }

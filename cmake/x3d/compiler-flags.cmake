@@ -11,6 +11,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     # instead of Windows' 1 MB: inputs at the nesting caps (RecursionLimits.hpp)
     # recurse deeper than 1 MB holds in an unoptimized build.
     string(APPEND CMAKE_EXE_LINKER_FLAGS " /STACK:8388608")
+    # C4996 asks for the Windows-only *_s variants of standard functions.
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
     add_compile_options(-Wall -Wextra)
     # No fused multiply-add contraction (ADR-0128): Clang contracts by default
@@ -19,6 +21,16 @@ else()
     # golden trace. cl.exe does not contract under its default /fp:precise.
     add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-ffp-contract=off>)
 endif()
+# On Windows, give a program UTF-8 command-line arguments and file names (Windows
+# 10 1903 and later) instead of the system code page's, and long paths where the
+# system allows them. No effect elsewhere.
+set(X3D_CPP_UTF8_MANIFEST "${CMAKE_CURRENT_LIST_DIR}/utf8.manifest")
+function(x3d_utf8_executable target)
+    if(MSVC)
+        target_sources(${target} PRIVATE "${X3D_CPP_UTF8_MANIFEST}")
+    endif()
+endfunction()
+
 option(X3D_CPP_WERROR "Treat compiler warnings as errors (the merge gate enables this via the ci preset)" OFF)
 if(X3D_CPP_WERROR)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")

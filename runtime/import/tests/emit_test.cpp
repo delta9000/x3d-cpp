@@ -269,7 +269,7 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
 TEST_CASE("emit: relocating skin and rigid joint meshes preserves their original fog") {
   imp::ImportScene s;
   auto mesh = triangle(-1);
-  mesh.influences = {{{0, 1}}, {{0, 1}}, {{1, 1}}};
+  mesh.influences = {{{0, 1.f}}, {{0, 1.f}}, {{1, 1.f}}};
   s.meshes.push_back(mesh);
   s.nodes.resize(4);
   s.roots = {0, 3};

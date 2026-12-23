@@ -186,7 +186,7 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
       return Mat4::translation(t) * Mat4::rotation(r);
     return transformMatrix(t, r, s, c, sr);
   }
-  const std::uint32_t kind = nodeKind(n);
+  const auto kind = nodeKind(n);
   if (kind & kKindGeoLocation) {
     Mat4 frame;
     return geo::tangentFrameOf(*n, geo::fieldOf<SFVec3d>(*n, "geoCoords", {0,0,0}), frame, projection)

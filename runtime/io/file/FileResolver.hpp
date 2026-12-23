@@ -7,6 +7,7 @@
 #define X3D_RUNTIME_IO_FILE_FILE_RESOLVER_HPP
 
 #include "AssetResolver.hpp"
+#include "FilePath.hpp"
 #include "PathConfine.hpp"
 #include "X3DParse.hpp" // detail::activeConfineRoot()
 
@@ -23,9 +24,10 @@ inline extract::AssetResult readLocalAsset(const std::string &urlIn, const std::
   const std::string url = urlIn.substr(0, urlIn.find('#'));
   const auto confined = x3d::codec::confineLocalIncludePath(url, base, root);
   if (!confined) return extract::AssetResult::makeFailed();
+  const auto file = utf8Path(*confined);
   std::error_code ec;
-  if (!std::filesystem::is_regular_file(*confined, ec)) return extract::AssetResult::makeFailed();
-  std::ifstream f(*confined, std::ios::binary);
+  if (!std::filesystem::is_regular_file(file, ec)) return extract::AssetResult::makeFailed();
+  std::ifstream f(file, std::ios::binary);
   if (!f) return extract::AssetResult::makeFailed();
   return extract::AssetResult::makeReady(
       std::vector<std::uint8_t>(std::istreambuf_iterator<char>(f), {}));
@@ -42,9 +44,9 @@ inline extract::AssetResolver makeFileResolver(std::string baseDir = "") {
 /// parse-time loaders (assetResolversFrom, assetResolversWithGltf) pass them.
 inline extract::AssetResolver makeFileDocumentResolver(std::string root) {
   return [root = std::move(root)](const std::string &url, extract::AssetKind) {
-    const auto relative = std::filesystem::path(url).lexically_relative(root);
+    const auto relative = utf8Path(url).lexically_relative(utf8Path(root));
     if (relative.empty()) return extract::AssetResult::makeFailed();
-    return detail::readLocalAsset(relative.generic_string(), root, root);
+    return detail::readLocalAsset(genericPathText(relative), root, root);
   };
 }
 

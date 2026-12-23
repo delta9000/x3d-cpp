@@ -1567,6 +1567,17 @@ if ! "$CLI" import --list-backends | grep -q '^assimp:'; then
     check "import .obj names the Assimp option" "$(grep -q -- '-DX3D_CPP_BUILD_ASSIMP=ON' <<< "$out" && echo said)" "said"
 fi
 
+# File names outside ASCII, on the command line and in a scene's urls.
+mkdir "$TD/scène_日本"
+cp "$FIXTURE_XML" "$TD/scène_日本/森.x3d"
+printf '%s' '<X3D version="4.0"><Scene><Inline url='"'"'"森.x3d"'"'"'/></Scene></X3D>' > "$TD/scène_日本/été.x3d"
+"$CLI" convert "$TD/scène_日本/été.x3d" -o "$TD/scène_日本/sortie_é.x3dv" 2>"$TD/unicode.err"
+check "convert reads and writes non-ASCII file names" "$?" "0"
+check "convert loads an Inline with a non-ASCII url" "$(cat "$TD/unicode.err")" ""
+check "convert keeps the url as UTF-8" "$(grep -c '森.x3d' "$TD/scène_日本/sortie_é.x3dv")" "1"
+"$CLI" validate "$TD/scène_日本/absent_é.x3d" >"$TD/unicode.err" 2>&1
+check "messages print file names as UTF-8" "$(grep -q 'absent_é.x3d' "$TD/unicode.err" && echo said)" "said"
+
 echo ""
 if [[ "$failures" -gt 0 ]]; then
     echo "x3d_cli_test: $failures failure(s)"

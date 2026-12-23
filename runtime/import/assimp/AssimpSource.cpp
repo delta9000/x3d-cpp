@@ -638,7 +638,7 @@ public:
   }
 
 private:
-  bool allowed(const char *file) const { return file == model_ || sidecarFile(file, root_); }
+  bool allowed(const char *file) const { return file == model_ || sidecarFile(utf8Path(file), root_); }
 
   std::string model_, root_;
 };

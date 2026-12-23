@@ -215,6 +215,18 @@ MSVC also builds with `/utf-8`, since sources hold UTF-8 literals, and its
 executables reserve an 8 MB stack (`/STACK`), as Linux and macOS give, for
 inputs at the nesting caps.
 
+## File names on Windows
+
+The runtime and the C ABI take and return file names as UTF-8 on every
+platform (`runtime/FilePath.hpp`), whatever the system code page of the host
+process. Bytes that are not UTF-8 are read in that code page.
+
+`x3d_utf8_executable(<target>)` gives an MSVC program
+`cmake/x3d/utf8.manifest`: UTF-8 `argv` on Windows 10 1903 and later, and paths
+over 260 characters where the system allows them. `x3d`, `x3d_scene_run`,
+`x3d_cpu_raster` and `x3d_x3d2svg` have it. A C++ host whose `argv` is in the
+system code page can use the same function, or convert the arguments itself.
+
 ## Hardening
 
 `X3D_CPP_HARDEN` (default ON, not MSVC) defines `_GLIBCXX_ASSERTIONS` and

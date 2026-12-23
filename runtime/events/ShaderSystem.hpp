@@ -93,7 +93,7 @@ public:
       composed_.erase(composed);
     stages_.erase(node);
     if (appearances_.erase(node)) dirty_ = true;
-    if (lastSelected_.erase(node) | lastValid_.erase(node) | lastUnsupported_.erase(node))
+    if (std::size_t{lastSelected_.erase(node)} | lastValid_.erase(node) | lastUnsupported_.erase(node))
       dirty_ = true;
     forced_.erase(node);
     ctx.removeFieldWriteListeners(node);

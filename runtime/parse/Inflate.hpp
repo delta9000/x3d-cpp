@@ -4,7 +4,14 @@
 #ifndef X3D_INFLATE_HPP
 #define X3D_INFLATE_HPP
 
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4334) // tinfl widens a 32-bit shift; the shift count is at most 23
+#endif
 #include "tinfl.h"
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 #include "../RecursionLimits.hpp" // x3d::kMaxDecompressedBytes (decompressed-size cap)
 

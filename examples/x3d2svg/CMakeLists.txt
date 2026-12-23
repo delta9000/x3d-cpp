@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.21)
 
 add_executable(x3d_x3d2svg "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
 target_link_libraries(x3d_x3d2svg PRIVATE x3d_cpp::sdk)
+x3d_utf8_executable(x3d_x3d2svg)
 target_include_directories(x3d_x3d2svg PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(x3d_x3d2svg PRIVATE cxx_std_20)
 

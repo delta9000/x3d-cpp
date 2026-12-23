@@ -59,6 +59,7 @@ add_executable(x3d_cli
     ${_x3d_builtin_dsp_sources})
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
 _x3d_configure_scene_runner(x3d_cli)
+x3d_utf8_executable(x3d_cli)
 install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # `x3d view` serves the browser viewer staged by `mise run web`. From a build
 # tree it finds the checkout's build-web/site. The install holds the site as
@@ -122,6 +123,7 @@ add_executable(x3d_scene_run
     ${_x3d_scene_run_sources}
     ${_x3d_builtin_dsp_sources})
 _x3d_configure_scene_runner(x3d_scene_run)
+x3d_utf8_executable(x3d_scene_run)
 if(_x3d_ci_batches)
     _x3d_configure_scene_runner(x3d_scene_runner)
 endif()

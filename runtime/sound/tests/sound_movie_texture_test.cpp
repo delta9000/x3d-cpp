@@ -51,7 +51,7 @@ TEST_CASE("movie texture source lifecycle") {
     audio.sampleRate = 48000.0f;
     audio.samples.resize(48000);
     for (std::size_t i = 0; i < audio.samples.size(); ++i)
-      audio.samples[i] = 0.5f * std::sin(2.0 * 3.141592653589793 * 1000.0 * i / 48000.0);
+      audio.samples[i] = static_cast<float>(0.5 * std::sin(2.0 * 3.141592653589793 * 1000.0 * i / 48000.0));
     return audio;
   });
   X3DExecutionContext ctx;

@@ -527,8 +527,8 @@ struct TreeReader {
       auto scheme = field(*implicit,"subdivisionScheme").str();
       if (scheme != "OCTREE" && scheme != "QUADTREE") invalid("unknown subdivision scheme");
       spec->branches = scheme == "OCTREE" ? 8 : 4;
-      spec->levels = count(field(*implicit,"availableLevels"),std::min<std::size_t>(64,limits.depth)-depth);
-      spec->subtreeLevels = count(field(*implicit,"subtreeLevels"),64);
+      spec->levels = static_cast<unsigned>(count(field(*implicit,"availableLevels"),std::min<std::size_t>(64,limits.depth)-depth));
+      spec->subtreeLevels = static_cast<unsigned>(count(field(*implicit,"subtreeLevels"),64));
       if (!spec->levels || !spec->subtreeLevels) invalid("empty implicit hierarchy");
       std::size_t nodes, leaves;
       subtreeDimensions(*spec,nodes,leaves,limits);
