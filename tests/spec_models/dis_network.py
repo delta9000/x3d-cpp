@@ -229,8 +229,8 @@ class EntityWriter(NetworkModel):
               "articulationParameterDesignatorArray", "articulationParameterChangeIndicatorArray",
               "articulationParameterIdPartAttachedToArray", "articulationParameterTypeArray",
               "fired1", "fired2", *MUNITION, *TARGET, *BURST, "eventNumber", "fireMissionIndex",
-              "firingRange", "munitionStartPoint", "detonationLocation", "detonationRelativeLocation",
-              "detonationResult", "collisionType", "enabled", *outputs)
+              "firingRange", "munitionStartPoint", "munitionEndPoint", "detonationLocation",
+              "detonationRelativeLocation", "detonationResult", "collisionType", "enabled", *outputs)
     rules = {
         "interval": Rule("28.2.3", "A networkWriter sends its state every writeInterval seconds, "
                          "the first at once; 0 sends none.", "reading"),
@@ -247,6 +247,8 @@ class EntityWriter(NetworkModel):
         "set-articulation": Rule("28.3.3", "set_articulationParameterValueN stores the value and adds "
                                  "one to its change indicator."),
         "fire": Rule("28.3.3", "fired1 or fired2 becoming TRUE sends a Fire PDU with the munition fields."),
+        "munition-path": Rule("28.3.3", "The Fire PDU's velocity points from munitionStartPoint to "
+                              "munitionEndPoint; no field gives its speed.", "reading"),
         "detonation": Rule("28.3.3", "A written detonationResult sends a Detonation PDU with the "
                            "munition fields.", "reading"),
         "collision": Rule("28.3.3", "A written collisionType sends a Collision PDU.", "reading"),
@@ -271,7 +273,7 @@ class EntityWriter(NetworkModel):
         self.marking = "".join(rng.choice("ABCXYZ019") for _ in range(rng.choice((0, 4, 11, 14))))
         self.vectors = {name: vector(rng) for name in
                         ("translation", "linearVelocity", "linearAcceleration", "munitionStartPoint",
-                         "detonationLocation", "detonationRelativeLocation")}
+                         "munitionEndPoint", "detonationLocation", "detonationRelativeLocation")}
         self.range = f32(rng.uniform(0, 5000))
         self.rotation = orientation(rng)
         n = rng.choice((0, 1, 3, 9))
@@ -379,6 +381,8 @@ class EntityWriter(NetworkModel):
                     want |= {"fireMissionIndex": values["fireMissionIndex"], "range": self.range,
                              "location": frame.point(values["munitionStartPoint"])}
                     p.emit(tick, "firedTime", exact(now), "event-outputs")
+                    path = [b - a for a, b in zip(values["munitionStartPoint"], values["munitionEndPoint"])]
+                    checks.append(self.heads(frame.heading(path)))
                 if kind == "Detonation":
                     want |= {"result": values["detonationResult"],
                              "location": frame.point(values["detonationLocation"]),
@@ -394,6 +398,16 @@ class EntityWriter(NetworkModel):
                 if not any(n in events for n in names):
                     checks.append(count_check(kind.lower(), kind, 0))
         return p
+
+    @staticmethod
+    def heads(path):
+        def check(item):
+            found = sent(item, "Fire")
+            if len(found) != 1 or not any(found[0]["velocity"]):
+                return False
+            speed, length = math.hypot(*found[0]["velocity"]), math.hypot(*path)
+            return all(abs(v / speed - c / length) < 1e-5 for v, c in zip(found[0]["velocity"], path))
+        return FrameCheck("", "munition-path", f"a Fire velocity along {path}", check, "pdus")
 
     @staticmethod
     def same_turn(matrix):
@@ -428,7 +442,7 @@ PARTS = {"articulationParameterCount": "SFInt32", "articulationParameterDesignat
          "articulationParameterTypeArray": "MFInt32", "articulationParameterArray": "MFFloat"}
 EVENT_FIELDS = {**dict.fromkeys((*TARGET, *MUNITION, *BURST, "eventNumber", "fireMissionIndex",
                                  "detonationResult", "collisionType"), "SFInt32"),
-                "firingRange": "SFFloat", "munitionStartPoint": "SFVec3f",
+                "firingRange": "SFFloat", "munitionStartPoint": "SFVec3f", "munitionEndPoint": "SFVec3f",
                 "detonationLocation": "SFVec3f", "detonationRelativeLocation": "SFVec3f",
                 "fired1": "SFBool", "isDetonated": "SFBool", "isCollided": "SFBool"}
 
@@ -464,6 +478,8 @@ class EntityReader(NetworkModel):
                           "reading"),
         "rtp": Rule("28.2.3", "isRtpHeaderHeard reports a PDU with an RTP header."),
         "fire": Rule("28.3.3", "A Fire PDU sets fired1, firedTime and the munition fields."),
+        "munition-path": Rule("28.3.3", "munitionEndPoint lies from munitionStartPoint along the "
+                              "munition's velocity, firingRange away.", "reading"),
         "detonation": Rule("28.3.3", "A Detonation PDU sets isDetonated, detonateTime and its fields."),
         "collision": Rule("28.3.3", "A Collision PDU sets isCollided, collideTime and the other entity."),
         "disabled": Rule("20.4.1", "A disabled network sensor reads nothing and is not active.", "reading"),
@@ -625,6 +641,9 @@ class EntityReader(NetworkModel):
         if kind == "Fire":
             put |= {"fireMissionIndex": f["fireMissionIndex"], "firingRange": f["range"],
                     "munitionStartPoint": self.frame.local_point(f["location"]), "fired1": True}
+            along = f["range"] / math.hypot(*f["velocity"])
+            end = self.frame.local_point([c + v * along for c, v in zip(f["location"], f["velocity"])])
+            values["munitionEndPoint"] = exact(end, atol=max(self.position[1], 2e-5)), "munition-path"
             p.emit(tick, "firedTime", time, rule)
         elif kind == "Detonation":
             put |= {"detonationResult": f["result"], "detonationLocation": self.frame.local_point(f["location"]),
@@ -928,6 +947,110 @@ class EntityArrivals(NetworkModel):
         return FrameCheck(item, "place", f"drawn at DIS {[place for place, _ in places]}", check)
 
 
+class ManagedEntity(NetworkModel):
+    """The new node a DISEntityManager sends for an entity, as a Script receives it."""
+
+    node = "DISEntityManager"
+    root = "Group"
+    parts = {"M": "DISEntityManager", "Read": "Script"}
+    READ = {"translation": "SFVec3f", "rotation": "SFRotation", "linearVelocity": "SFVec3f",
+            "linearAcceleration": "SFVec3f", **dict.fromkeys(("siteID", "applicationID", "entityID"), "SFInt32"),
+            **STATE_FIELDS, **PARTS}
+    script_fields = {"Read": {"seen_" + f: (t, "outputOnly") for f, t in READ.items()}}
+    stored = {f"Read.seen_{f}": t for f, t in READ.items()}
+    covers = ("M.addedEntities",)
+    ticks = 6
+    clocks = [(16, 0.0), (16, 100.0)]
+    rules = {
+        "identity": Rule("28.3.1", "The new node reads the entity whose state was heard."),
+        "place": Rule("28.3.3", "It is where the first state puts the entity, in X3D axes.", "reading"),
+        "state": Rule("28.3.1", "It holds the values of the entity's first state.", "reading"),
+    }
+
+    def draw(self, rng):
+        self.tick = rng.randrange(1, 4)
+        self.state = {
+            "entity": self.ids, "forceId": rng.randrange(1, 4), "type": [rng.randrange(1, 256) for _ in range(7)],
+            "location": vector(rng), "linearVelocity": vector(rng, 9), "linearAcceleration": vector(rng, 4),
+            "orientation": (f32(rng.uniform(-3, 3)), f32(rng.uniform(-1.4, 1.4)), f32(rng.uniform(-3, 3))),
+            "deadReckoning": rng.randrange(1, 10), "marking": "".join(rng.choice("ABC12") for _ in range(5)),
+            "articulation": [c for i in range(rng.choice((1, 3))) for c in
+                             (0, rng.randrange(1, 9), i + 1, rng.randrange(1, 4096), rng.choice((1.5, -2.25)))]}
+        self.sends.append(pdu(self.tick, self.port, "EntityState", self.state))
+
+    def xml(self, name):
+        fields = "".join(f'<field name="seen_{f}" type="{t}" accessType="outputOnly"/>' for f, t in self.READ.items())
+        code = " ".join(f"seen_{f} = e.{f};" for f in self.READ)
+        return (f'<Group DEF="{name}"><DISEntityManager DEF="{name}_M" address="{ADDRESS}" port="{self.port}"/>'
+                f'<Script DEF="{name}_Read"><field name="added" type="MFNode" accessType="inputOnly"/>{fields}'
+                f"<![CDATA[ecmascript: function added(all) {{ if (!all.length) return; var e = all[0]; {code} }}"
+                f']]></Script><ROUTE fromNode="{name}_M" fromField="addedEntities" toNode="{name}_Read" '
+                'toField="added"/></Group>')
+
+    def predict(self, sends):
+        p = Prediction()
+        if not sends:
+            return p
+        s = self.state
+        want = {"translation": (exact(x3d_axes(s["location"]), atol=1e-5), "place"),
+                "rotation": (exact(FLAT.local_rotation(euler_matrix(*s["orientation"]))), "place"),
+                **{f: (exact(x3d_axes(s[f]), atol=1e-5), "state") for f in ("linearVelocity", "linearAcceleration")},
+                **{f: (exact(v), "identity") for f, v in zip(("siteID", "applicationID", "entityID"), self.ids)},
+                "forceID": (exact(s["forceId"]), "state"), "marking": (exact(s["marking"]), "state"),
+                "deadReckoning": (exact(s["deadReckoning"]), "state"),
+                **{f: (exact(v), "state") for f, v in zip(TYPE, s["type"])}}
+        records = [s["articulation"][i:i + 5] for i in range(0, len(s["articulation"]), 5)]
+        for i, field in enumerate(PARTS):
+            want[field] = exact([rec[i - 1] for rec in records] if i else len(records)), "state"
+        for field, (value, rule) in want.items():
+            p.store(self.tick, f"Read.seen_{field}", value, rule)
+        return p
+
+
+class LateReader(NetworkModel):
+    """A node that starts to read where another node has read all along."""
+
+    node = "EspduTransform"
+    parts = {"Early": "EspduTransform"}
+    stored = {"marking": "SFString", "Early.marking": "SFString"}
+    covers = ("networkMode", "marking")
+    ticks = 12
+    clocks = [(16, 0.0), (8, 100.0)]
+    rules = {
+        "early": Rule("28.2.3", "Every reader of an address and port takes the PDUs of its entity."),
+        "before": Rule("28.2.3", "A node that is not a networkReader takes nothing from the network, then "
+                       "or once it becomes one.", "reading"),
+        "after": Rule("28.2.3", "A node that has become a networkReader takes the PDUs that arrive."),
+    }
+
+    def draw(self, rng):
+        self.starts = rng.randrange(4, 7)
+        self.arrivals = [(rng.randrange(1, self.starts), "FIRST"), (rng.randrange(self.starts + 2, 10), "SECOND")]
+        for tick, marking in self.arrivals:
+            self.sends.append(pdu(tick, self.port, "EntityState", {"entity": self.ids, "marking": marking}))
+        self.sends.append(Send(self.starts, "set_networkMode", "SFString", "networkReader"))
+
+    def xml(self, name):
+        every = f'readInterval="{self.step!r}" marking="OWN"'
+        return (f'<EspduTransform DEF="{name}_Early" {self.common("networkReader", every)}/>'
+                f'<EspduTransform DEF="{name}" {self.common("standAlone", every)}/>')
+
+    def predict(self, sends):
+        p = Prediction()
+        ticks = {s.tick for s in sends if s.field == "pdu"}
+        reads = any(s.field == "set_networkMode" for s in sends)
+        heard = {tick: marking for tick, marking in self.arrivals if tick in ticks}
+        early = late = "OWN"
+        for tick in range(self.clock.ticks):
+            if tick in heard:
+                early = heard[tick]
+                if reads and tick > self.starts:
+                    late = early
+            p.store(tick, "Early.marking", exact(early), "early")
+            p.store(tick, "marking", exact(late), "before" if late == "OWN" else "after")
+        return p
+
+
 TransmitterRadio, ReceiverRadio, SignalRadio = (radio(node) for node in RADIOS)
 
-MODELS = [EntityWriter, EntityReader, EntityArrivals, TransmitterRadio, ReceiverRadio, SignalRadio]
+MODELS = [EntityWriter, EntityReader, EntityArrivals, ManagedEntity, LateReader, TransmitterRadio, ReceiverRadio, SignalRadio]

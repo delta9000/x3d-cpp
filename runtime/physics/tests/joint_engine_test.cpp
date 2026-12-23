@@ -215,6 +215,21 @@ TEST_CASE("MotorJoint torques spin body1 and report the motor angle") {
   CHECK(m->getMotor1AngleRate() > 0.0f);
 }
 
+TEST_CASE("MotorJoint motor1Axis stays put in the world while body1 turns (§37.4.9)") {
+  auto body = sphereBody({0, 0, 0});
+  body->setAngularVelocity({3, 0, 0}); // a quarter turn in about 31 frames
+  auto m = std::make_shared<MotorJoint>();
+  m->setBody1(body);
+  m->setMotor1Axis({0, 0, 1});
+  m->setAxis1Torque(0.1f);
+  Sim sim(MFNode{body}, MFNode{m}, {0, 0, 0});
+  sim.run(30);
+  const SFVec3f spin = body->getAngularVelocity();
+  CHECK(spin.x == doctest::Approx(3.0f).epsilon(0.01));
+  CHECK(std::fabs(spin.y) < 0.01f);
+  CHECK(spin.z > 0.05f);
+}
+
 TEST_CASE("SliderJoint sliderForce drives the body to the stop") {
   auto travel = [](float bounce, float *peak) {
     auto base = fixedBody({-0.6f, 0, 0}); // behind the slide, on the axis
