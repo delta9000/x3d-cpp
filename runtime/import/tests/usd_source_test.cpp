@@ -8,6 +8,7 @@
 #include "doctest/doctest.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -300,6 +301,18 @@ TEST_CASE("usd: layers and textures outside the model's directory are not read")
   CHECK(textured("./mesh.usda").embedded.size() == 1);
   CHECK(textured((t.dir / "outside.usda").string()).embedded.empty());
 }
+
+#ifndef _WIN32
+TEST_CASE("usd: a model's path is opened as written, not expanded by a shell") {
+  TempScene t;
+  const std::string body = "def Mesh \"R\" {\n" + kTriangle + "}";
+  REQUIRE(::setenv("X3D_USD_TEST", "other", 1) == 0);
+  t.file("other.usda", "def Xform \"R\" {}");
+  CHECK(imp::UsdSource{}.load(t.file("$X3D_USD_TEST.usda", body)).meshes.size() == 1);
+  CHECK(imp::UsdSource{}.load(t.file("a\\b `c` \"d\".usda", body)).meshes.size() == 1);
+  ::unsetenv("X3D_USD_TEST");
+}
+#endif
 
 TEST_CASE("usd: joint weights without a skeleton load as a rigid mesh") {
   // The skeleton index stayed -1 and was used.

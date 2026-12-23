@@ -723,7 +723,7 @@ TEST_CASE("a LayoutLayer's content is drawn only inside its rectangle (36.4.3)")
   // The rectangle spans x 16..47 and y 12..35 of the 64 x 48 frame.
   checkPixel(frame, 16, 12, {1, 0, 0});
   checkPixel(frame, 47, 35, {1, 0, 0});
-  for (const auto [x, y] : {std::pair{15, 24}, std::pair{48, 24}, std::pair{32, 11},
+  for (const auto &[x, y] : {std::pair{15, 24}, std::pair{48, 24}, std::pair{32, 11},
                             std::pair{32, 36}, std::pair{2, 2}}) {
     CAPTURE(x);
     CAPTURE(y);

@@ -16,6 +16,33 @@ if(_x3d_ci_batches)
     set(_x3d_scene_run_sources "$<TARGET_OBJECTS:x3d_scene_runner>")
 endif()
 
+# x3d_cli, x3d_scene_run and the shared runner objects take the same optional
+# backends, so an object never needs a library that its executable lacks.
+# Without QuickJS, Scripts are inert (reported, not a failure). Without Jolt,
+# attachPhysics is the documented no-op; X3D_HAVE_PHYSICS comes from the library.
+function(_x3d_configure_scene_runner target)
+    target_include_directories(${target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
+    target_link_libraries(${target} PRIVATE x3d_cpp::sdk)
+    if(TARGET x3d_quickjs)
+        target_link_libraries(${target} PRIVATE x3d_quickjs)
+        target_compile_definitions(${target} PRIVATE X3D_SIM_HAVE_SCRIPT=1)
+    endif()
+    if(TARGET x3d_physics_jolt)
+        target_link_libraries(${target} PRIVATE x3d_physics_jolt)
+    endif()
+    if(TARGET x3d_mpg123)
+        target_link_libraries(${target} PRIVATE x3d_mpg123)
+        target_compile_definitions(${target} PRIVATE X3D_HAVE_MPG123=1)
+    endif()
+    if(TARGET x3drc_script_host)
+        target_link_libraries(${target} PRIVATE x3drc_script_host)
+        target_compile_definitions(${target} PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
+    endif()
+endfunction()
+
 add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/canonicalize.cpp"
@@ -31,11 +58,7 @@ add_executable(x3d_cli
     ${_x3d_scene_run_sources}
     ${_x3d_builtin_dsp_sources})
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
-target_include_directories(x3d_cli PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
-target_link_libraries(x3d_cli PRIVATE x3d_cpp::sdk)
+_x3d_configure_scene_runner(x3d_cli)
 install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # `x3d view` serves the browser viewer staged by `mise run web`. From a build
 # tree it finds the checkout's build-web/site. The install holds the site as
@@ -73,15 +96,6 @@ elseif(TARGET x3d_ktx2)
     target_link_libraries(x3d_cli PRIVATE x3d_ktx2)
     target_compile_definitions(x3d_cli PRIVATE X3D_IMPORT_HAVE_KTX2=1)
 endif()
-# `x3d sim` drives the behavior runtime; link the QuickJS backend so Script
-# nodes actually run when it is available (it lives behind X3D_CPP_BUILD_QUICKJS,
-# ON by default, independent of X3D_CPP_BUILD_TESTS). When absent (explicitly
-# turned OFF), sim degrades cleanly: scripts are inert (reported, not a
-# failure). The compile define gates the optional ScriptSystem include.
-if(TARGET x3d_quickjs)
-    target_link_libraries(x3d_cli PRIVATE x3d_quickjs)
-    target_compile_definitions(x3d_cli PRIVATE X3D_SIM_HAVE_SCRIPT=1)
-endif()
 # With X3DRC and a JDK, `x3d sim --java` runs Java Scripts in the external
 # host (adapters/x3drc); the jar path is the build tree's.
 if(TARGET x3drc AND TARGET x3drc_java_host)
@@ -99,16 +113,6 @@ if(TARGET x3drc AND TARGET x3drc_java_host)
             TIMEOUT 300 LABELS java)
     endif()
 endif()
-# When the Jolt backend is built (X3D_CPP_BUILD_PHYSICS=ON) link it so `x3d sim`
-# simulates §37 rigid bodies; X3D_HAVE_PHYSICS comes transitively from the lib.
-# OFF (default) => attachPhysics is the documented no-op; x3d_cli is unchanged.
-if(TARGET x3d_physics_jolt)
-    target_link_libraries(x3d_cli PRIVATE x3d_physics_jolt)
-endif()
-if(TARGET x3drc_script_host)
-    target_link_libraries(x3d_cli PRIVATE x3drc_script_host)
-    target_compile_definitions(x3d_cli PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
-endif()
 
 # Scene-suite runner: one scene under a timed input
 # scenario, printed as events, field changes and render-feed snapshots.
@@ -117,29 +121,6 @@ add_executable(x3d_scene_run
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_main.cpp"
     ${_x3d_scene_run_sources}
     ${_x3d_builtin_dsp_sources})
-# Keep the scene runner's feature flags identical in both executables.
-function(_x3d_configure_scene_runner target)
-    target_include_directories(${target} PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
-    target_link_libraries(${target} PRIVATE x3d_cpp::sdk)
-    if(TARGET x3d_quickjs)
-        target_link_libraries(${target} PRIVATE x3d_quickjs)
-        target_compile_definitions(${target} PRIVATE X3D_SIM_HAVE_SCRIPT=1)
-    endif()
-    if(TARGET x3d_physics_jolt)
-        target_link_libraries(${target} PRIVATE x3d_physics_jolt)
-    endif()
-    if(TARGET x3d_mpg123)
-        target_link_libraries(${target} PRIVATE x3d_mpg123)
-        target_compile_definitions(${target} PRIVATE X3D_HAVE_MPG123=1)
-    endif()
-    if(TARGET x3drc_script_host)
-        target_link_libraries(${target} PRIVATE x3drc_script_host)
-        target_compile_definitions(${target} PRIVATE X3D_SCENE_RUN_HAVE_SCRIPT_HOST=1)
-    endif()
-endfunction()
 _x3d_configure_scene_runner(x3d_scene_run)
 if(_x3d_ci_batches)
     _x3d_configure_scene_runner(x3d_scene_runner)
