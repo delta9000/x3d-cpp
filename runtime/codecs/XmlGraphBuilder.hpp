@@ -2,6 +2,7 @@
 #ifndef X3D_XML_GRAPH_BUILDER_HPP
 #define X3D_XML_GRAPH_BUILDER_HPP
 
+#include "LiveInstances.hpp"
 #include "WriteNodeGuard.hpp"
 #include "WriterOptions.hpp"
 
@@ -53,8 +54,10 @@ class XmlGraphBuilder {
 public:
   explicit XmlGraphBuilder(
       XmlGraphPolicy policy,
-      const runtime::DynamicFieldStore *authorFields = nullptr)
-      : policy_(std::move(policy)), authorFields_(authorFields) {}
+      const runtime::DynamicFieldStore *authorFields = nullptr,
+      LiveInstances instances = {})
+      : policy_(std::move(policy)), authorFields_(authorFields),
+        instances_(std::move(instances)) {}
 
   void writeSceneInto(xml::Element *element, const runtime::Scene &scene,
                       const std::vector<runtime::Unit> *units = nullptr);
@@ -77,6 +80,7 @@ private:
   // Document units: dimensional values are written back in them (REQ-UNIT).
   const std::vector<runtime::Unit> *units_ = nullptr;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
+  LiveInstances instances_;
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
   const runtime::ProtoBody *bodyOrder_ = nullptr;
 

@@ -127,6 +127,9 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     if (it != scene_->expandedSources.end())
       source = &it->second;
   }
+  const auto live = !source && instances_ ? instances_(*node) : nullptr;
+  if (live)
+    source = live.get();
   auto wrapper =
       std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node);
   const auto *placed = scene_ && !source && wrapper

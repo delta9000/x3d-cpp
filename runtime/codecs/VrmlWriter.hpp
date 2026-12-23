@@ -3,6 +3,7 @@
 #ifndef X3D_VRML_WRITER_HPP
 #define X3D_VRML_WRITER_HPP
 
+#include "LiveInstances.hpp"
 #include "WriteNodeGuard.hpp"
 #include "WriterOptions.hpp"
 
@@ -56,6 +57,12 @@ public:
 
   std::string writeDocument(const runtime::X3DDocument &doc);
 
+  /// Serialize a single subtree. Pass its owner to include author fields, and
+  /// `instances` to write a PROTO instance as one, not as its expansion.
+  std::string writeNode(const std::shared_ptr<X3DNode> &node,
+                        const runtime::DynamicFieldStore *authorFields = nullptr,
+                        LiveInstances instances = {});
+
 private:
   friend class Vrml97Writer;
   // ClassicVRML (ISO 19776-2) writes booleans as TRUE/FALSE, not the XML/JSON
@@ -100,6 +107,7 @@ private:
   // Declared document version: enum tokens are written in its spelling.
   std::string version_;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
+  LiveInstances instances_;
   // Borrowed ProtoBody connections; null outside body serialization.
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
   vrml97::WriteScope *vrml97_ = nullptr;

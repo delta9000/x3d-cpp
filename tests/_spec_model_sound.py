@@ -9,6 +9,8 @@ from tests._spec_test_detail import outs_at
 from tests.spec_models import framework as fw
 from tests.spec_models import (
     sound,
+    sound_analysis,
+    sound_motion,
     sound_signals,
     sound_spatial,
 )
@@ -115,6 +117,9 @@ def test_speaker_mixes() -> None:
     assert sound_signals.mixed([1, 2, 3, 4], 2, discrete=True) == [1, 2]
     half = math.sqrt(0.5)
     assert sound_signals.mixed([1, 2, 4, 8, 2, 6], 2) == pytest.approx([1 + 6 * half, 2 + 10 * half])
+    assert sound_signals.mixed([1, 2, 3, 6], 1) == [3]
+    # The low-frequency channel, 8 here, is dropped.
+    assert sound_signals.mixed([1, 2, 4, 8, 2, 6], 1) == pytest.approx([3 * half + 4 + 4])
 
 
 def test_pan_cone_and_intensity() -> None:
@@ -129,3 +134,37 @@ def test_pan_cone_and_intensity() -> None:
     assert sound_spatial.cone_gain(0.75, 1, 2, 0.5) == pytest.approx(0.75)
     assert sound_spatial.intensity_gain(0.5) == pytest.approx(10 ** -0.5)
     assert sound_spatial.intensity_gain(0) == 0
+
+
+def test_spectrum_of_a_constant_and_of_a_wave() -> None:
+    assert sound_analysis.transform([1, 0, 0, 0]) == pytest.approx([1, 1, 1, 1])
+    assert sound_analysis.transform([0, 1, 0, 0]) == pytest.approx([1, -1j, -1, 1j])
+    # A Blackman window is 0.42 - 0.5 cos + 0.08 cos, so a constant fills three bins.
+    assert sound_analysis.spectrum((1.0,) * 32)[:4] == pytest.approx([0.42, 0.25, 0.04, 0], abs=1e-12)
+    wave = tuple(math.cos(2 * math.pi * 8 * i / 32) for i in range(32))
+    assert sound_analysis.spectrum(wave)[7:10] == pytest.approx([0.125, 0.21, 0.125])
+
+
+def test_decibels_span_the_bytes() -> None:
+    assert sound_analysis.scaled_decibels(0.01, -40, 0) == pytest.approx(0)
+    assert sound_analysis.scaled_decibels(0.1, -40, 0) == pytest.approx(127.5)
+    assert sound_analysis.scaled_decibels(0, -40, 0) == -math.inf
+    assert sound_analysis.magnitude(None) == 0
+    assert sound_analysis.magnitude(-20) == pytest.approx(0.1)
+
+
+def test_doppler_ratio_of_approach_and_retreat() -> None:
+    ahead, still = (0, 0, -10), (0, 0, 0)
+    # At a third of the speed of sound: approaching c / (c - v) = 3/2, listening (c + v) / c = 4/3.
+    third = sound_motion.SPEED_OF_SOUND / 3
+    assert sound_motion.doppler_ratio(ahead, (0, 0, third), still) == pytest.approx(1.5)
+    assert sound_motion.doppler_ratio(ahead, (0, 0, -third), still) == pytest.approx(0.75)
+    assert sound_motion.doppler_ratio(ahead, still, (0, 0, -third)) == pytest.approx(4 / 3)
+    assert sound_motion.doppler_ratio(ahead, (0, 0, -third), (0, 0, -third)) == pytest.approx(1)
+    assert sound_motion.doppler_ratio(ahead, (third, 0, 0), (0, third, 0)) == pytest.approx(1)
+
+
+def test_ear_delay_round_a_sphere() -> None:
+    assert sound_motion.ear_delay(0, 0.0875) == 0
+    # To the side: the radius, and a quarter of the way round.
+    assert sound_motion.ear_delay(1, 0.343) == pytest.approx(0.001 * (1 + math.pi / 2))
