@@ -1,6 +1,7 @@
 #include "ParticleSystemSim.hpp"
 
 #include "Aabb.hpp"
+#include "CollisionIndex.hpp"
 #include "Interpolation.hpp"
 #include "MeshBuilder.hpp"
 #include "NodeKind.hpp"
@@ -89,7 +90,7 @@ void ParticleSystemSim::detach(X3DNode *node, X3DExecutionContext &ctx) {
 }
 
 void ParticleSystemSim::onWrite(const FieldAddress &a) {
-  if (hasNodeKind(a.node, kKindPickMeshSource)) invalidateMeshes();
+  if (hasNodeKind(a.node, kKindPickMeshSource)) geometryWritten(a.node);
   // A system switched off and on again between two steps restarts too.
   if (a.field == "enabled" && hasNodeKind(a.node, kKindParticleSystem)) {
     auto *ps = dynamic_cast<x3d::nodes::ParticleSystem *>(a.node);
@@ -197,6 +198,37 @@ const extract::MeshData *ParticleSystemSim::particleGeometry(const X3DNode *syst
 void ParticleSystemSim::invalidateMeshes() {
   meshes_.clear();
   emitterMeshes_.clear();
+  sources_.clear();
+  untracked_ = false;
+  for (auto &[node, state] : states_) {
+    state.pickMesh.reset();
+    state.box.reset();
+  }
+}
+
+bool ParticleSystemSim::Sources::include(const X3DNode *node) const {
+  return !complete || std::find(nodes.begin(), nodes.end(), node) != nodes.end();
+}
+
+ParticleSystemSim::Sources ParticleSystemSim::track(const X3DNode &geometry) const {
+  Sources result;
+  result.nodes = CollisionIndex::geometrySources(geometry, context_->inlineScenes(), result.complete);
+  sources_.insert(result.nodes.begin(), result.nodes.end());
+  if (!result.complete) untracked_ = true;
+  return result;
+}
+
+void ParticleSystemSim::geometryWritten(const X3DNode *written) {
+  if (!CollisionIndex::changesOnlyReaders(written)) return invalidateMeshes();
+  // Scenes that animate geometry the particles never read end here.
+  if (!untracked_ && !sources_.contains(written)) return;
+  const auto reads = [&](const auto &cached) { return cached.second.sources.include(written); };
+  std::erase_if(meshes_, reads);
+  std::erase_if(emitterMeshes_, reads);
+  if (meshes_.empty() && emitterMeshes_.empty()) {
+    sources_.clear();
+    untracked_ = false;
+  }
   for (auto &[node, state] : states_) {
     state.pickMesh.reset();
     state.box.reset();
@@ -271,7 +303,8 @@ ParticleSystemSim::ParticleMesh *ParticleSystemSim::cachedMesh(const SFNode &geo
   }
   if (it == meshes_.end())
     it = meshes_.emplace(key, CachedMesh{geometry,
-                                        {extract::buildLocalMesh(key, *projection_), {}, {}}}).first;
+                                        {extract::buildLocalMesh(key, *projection_), {}, {}},
+                                        track(*key)}).first;
   return it->second.data.mesh.indices.empty() ? nullptr : &it->second.data;
 }
 
@@ -309,7 +342,7 @@ extract::MeshData ParticleSystemSim::buildEmitterMesh(const SFNode &coord, const
 std::optional<ParticleSystemSim::Sample> ParticleSystemSim::onSurface(std::mt19937 &rng, ParticleMesh &surface) {
   const extract::MeshData &m = surface.mesh;
   if (m.topology != extract::Topology::Triangles) return std::nullopt;
-  std::vector<double> &areas = surface.areas;
+  std::vector<double> &areas = surface.measures;
   if (areas.empty()) {
     double sum = 0.0;
     areas.reserve(m.indices.size() / 3);
@@ -342,14 +375,19 @@ std::optional<ParticleSystemSim::Sample> ParticleSystemSim::onSurface(std::mt199
   return s;
 }
 
-std::optional<SFVec3f> ParticleSystemSim::onPolyline(std::mt19937 &rng, const extract::MeshData &m) {
-  std::vector<double> lengths;
-  double total = 0.0;
-  for (std::size_t i = 0; i + 1 < m.indices.size(); i += 2) {
-    total += vec3::length(vec3::sub(m.positions[m.indices[i + 1]], m.positions[m.indices[i]]));
-    lengths.push_back(total);
+std::optional<SFVec3f> ParticleSystemSim::onPolyline(std::mt19937 &rng, ParticleMesh &line) {
+  const extract::MeshData &m = line.mesh;
+  std::vector<double> &lengths = line.measures;
+  if (lengths.empty()) {
+    double sum = 0.0;
+    lengths.reserve(m.indices.size() / 2);
+    for (std::size_t i = 0; i + 1 < m.indices.size(); i += 2) {
+      sum += vec3::length(vec3::sub(m.positions[m.indices[i + 1]], m.positions[m.indices[i]]));
+      lengths.push_back(sum);
+    }
   }
   if (lengths.empty()) return std::nullopt;
+  const double total = lengths.back();
   if (!(total > 0.0)) return m.positions[m.indices[0]];
   const double pick = uniform(rng, 0.0f, 1.0f) * total;
   const auto seg = static_cast<std::size_t>(std::min<std::ptrdiff_t>(
@@ -372,8 +410,8 @@ ParticleSystemSim::Sample ParticleSystemSim::sampleEmitter(const x3d::nodes::X3D
     s.direction = randomUnit(rng);
   } else if (auto *l = dynamic_cast<const x3d::nodes::PolylineEmitter *>(&e)) {
     // No coordinates: a point source at the local origin.
-    if (const auto *mesh = emitterMesh(*l, false))
-      if (auto at = onPolyline(rng, mesh->mesh)) s.position = *at;
+    if (auto *mesh = emitterMesh(*l, false))
+      if (auto at = onPolyline(rng, *mesh)) s.position = *at;
     s.direction = directionOr(rng, l->getDirection());
   } else if (auto *sf = dynamic_cast<const x3d::nodes::SurfaceEmitter *>(&e)) {
     // The surface normal; a non-solid surface emits from a random side.
@@ -421,6 +459,19 @@ void ParticleSystemSim::spawn(const x3d::nodes::ParticleSystem &ps, const x3d::n
 }
 
 void ParticleSystemSim::bounce(const std::vector<Boundary> &bounds, Particle &p, SFVec3f start) {
+  // Many steps never come near a surface. The margin exceeds what `gap` and
+  // `past` below add to the travel.
+  const auto larger = [](const SFVec3f &v) { return std::max({std::fabs(v.x), std::fabs(v.y), std::fabs(v.z)}); };
+  const float margin = 2e-5f + 32 * std::numeric_limits<float>::epsilon() * std::max(larger(start), larger(p.position)) +
+                       2e-4f * larger(vec3::sub(p.position, start));
+  const SFVec3f lo{std::min(start.x, p.position.x) - margin, std::min(start.y, p.position.y) - margin,
+                   std::min(start.z, p.position.z) - margin};
+  const SFVec3f hi{std::max(start.x, p.position.x) + margin, std::max(start.y, p.position.y) + margin,
+                   std::max(start.z, p.position.z) + margin};
+  if (std::none_of(bounds.begin(), bounds.end(), [&](const Boundary &b) {
+        return !(b.inside(start, margin) && b.inside(p.position, margin)) && b.triangles.reaches(lo, hi);
+      }))
+    return;
   // Every start below is on the near side of the surfaces, so any hit past it
   // counts. Only a newborn may start on one: its emitter can lie on the boundary.
   for (int k = 0;; ++k) {
@@ -535,6 +586,7 @@ void ParticleSystemSim::emit(const x3d::nodes::ParticleSystem &ps,
 
 void ParticleSystemSim::advance(x3d::nodes::ParticleSystem &ps, State &s, double now, X3DExecutionContext &ctx) {
   projection_ = &ctx.geoProjection();
+  context_ = &ctx;
   auto *emitter = dynamic_cast<const x3d::nodes::X3DParticleEmitterNode *>(ps.getEmitter().get());
   const bool enabled = ps.getEnabled();
   const auto setActive = [&](bool active) {

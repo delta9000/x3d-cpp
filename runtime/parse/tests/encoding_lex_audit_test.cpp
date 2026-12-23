@@ -4,13 +4,16 @@
 #include "Encoding.hpp"
 #include "Inflate.hpp"
 #include "JsonLite.hpp"
+#include "NumberRun.hpp"
 #include "VrmlTokenizer.hpp"
 
+#include <any>
 #include <cstdint>
 #include <cstring>
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using x3d::codec::Encoding;
@@ -170,7 +173,7 @@ TEST_CASE("encoding lex audit: VRML tokenizer") {
         "tok: \\\" -> \", \\\\ -> \\ in string lexeme");
 
   // Bare-token number lexing: ".5" "+.5" "-1.5" "1.".
-  auto single = [](const std::string &s) {
+  auto single = [](std::string_view s) {
     VrmlTokenizer t(s);
     return t.next();
   };
@@ -198,6 +201,71 @@ TEST_CASE("encoding lex audit: VRML tokenizer") {
   CHECK_MESSAGE((one.kind == VrmlToken::Kind::Number && one.text == "1"),
         "tok: '- 1' splits: '1' is Number");
   CHECK_MESSAGE((tail.isWord("tail")), "tok: '- 1' splits: 'tail' follows");
+}
+TEST_CASE("VrmlTokenizer resumes after a value read from the source") {
+  const std::string_view text = "a [\n1\n2 ] \"x\ny\" # note\n  tail";
+  VrmlTokenizer t(text);
+  t.next();
+  REQUIRE(t.peek().isPunct('['));
+  t.skipTo(text.find(']') + 1);
+  const VrmlToken str = t.next();
+  CHECK(str.text == "x\ny");
+  CHECK(str.line == 3);
+  CHECK(str.col == 5);
+  const VrmlToken tail = t.next();
+  CHECK(tail.isWord("tail"));
+  CHECK(tail.line == 5);
+  CHECK(tail.col == 3);
+  CHECK(t.atEnd());
+
+  // A string with an escape stays valid after later tokens are read.
+  VrmlTokenizer escaped(R"("a\"b" "c\\d" "e\nf" "g\" )");
+  const VrmlToken first = escaped.next();
+  const VrmlToken second = escaped.next();
+  const VrmlToken third = escaped.next();
+  const VrmlToken open = escaped.next(); // unterminated: runs to the end
+  CHECK(first.text == "a\"b");
+  CHECK(second.text == "c\\d");
+  CHECK(third.text == "e\\nf");
+  CHECK(open.text == "g\" ");
+  CHECK(escaped.atEnd());
+}
+
+TEST_CASE("readNumbers decodes well-formed runs and declines the rest") {
+  using x3d::codec::readNumbers;
+  using x3d::core::SFVec3f;
+  using x3d::core::X3DFieldType;
+  const auto read = [](X3DFieldType type, std::string_view text, std::size_t &pos) {
+    pos = 0;
+    return readNumbers(type, text, pos);
+  };
+  std::size_t pos = 0;
+  auto points = read(X3DFieldType::MFVec3f, " 1,2 -3 # 9 ] 9\n .5 5. 1e2]tail", pos);
+  REQUIRE(points.has_value());
+  CHECK(std::any_cast<std::vector<SFVec3f> &>(points) ==
+        std::vector<SFVec3f>{{1, 2, -3}, {0.5f, 5, 100}});
+  CHECK(pos == std::string_view(" 1,2 -3 # 9 ] 9\n .5 5. 1e2]").size());
+
+  auto scale = read(X3DFieldType::SFVec3f, "1 2 3}", pos);
+  REQUIRE(scale.has_value());
+  CHECK(std::any_cast<SFVec3f>(scale) == SFVec3f{1, 2, 3});
+  CHECK(pos == 5);
+
+  auto none = read(X3DFieldType::MFInt32, " ]", pos);
+  REQUIRE(none.has_value());
+  CHECK(std::any_cast<std::vector<int> &>(none).empty());
+
+  // Left to the general decoder, which reports or repairs them.
+  for (const char *text : {"1 2]", "1 2 +3]", "1 2 x]", "1 2 3e99]", "1 2 nan]", "1 2 3f]", "1 2 3 ["}) {
+    CAPTURE(text);
+    CHECK_FALSE(read(X3DFieldType::MFVec3f, text, pos).has_value());
+    CHECK(pos == 0);
+  }
+  for (const char *text : {"0x1F]", "2147483648]", "1.5]"}) {
+    CAPTURE(text);
+    CHECK_FALSE(read(X3DFieldType::MFInt32, text, pos).has_value());
+  }
+  CHECK_FALSE(read(X3DFieldType::MFString, "1]", pos).has_value());
 }
 // 4. JsonLite: numberLexeme, BOM, trailing ws, escapes, \uXXXX, surrogate.
 TEST_CASE("encoding lex audit: JSON lite") {
@@ -302,6 +370,43 @@ TEST_CASE("JsonLite DOM stays within a fixed multiple of its input") {
   REQUIRE(doc->array().size() == std::size_t(1) << 19);
   CHECK(doc->at(12345).numberLexeme() == "0");
   CHECK_THROWS_AS(doc->at(std::size_t(1) << 19), std::out_of_range);
+}
+
+TEST_CASE("JsonLite leaves an array of numbers as text in a borrowed document") {
+  const std::string text = R"({"p":[ 1, -2.5e3 ,0 ],"m":[1,"a"],"n":[[1,2],[]],"s":"x\ty"})";
+  const auto doc = x3d::json::parseCompleteBorrowed(text);
+  const auto *points = doc->member("p");
+  REQUIRE(points);
+  CHECK(points->isArray());
+  CHECK(points->isNumberList());
+  CHECK(points->numberCount() == 3);
+  CHECK(points->numberList() == " 1, -2.5e3 ,0 ");
+  CHECK(points->array().empty());
+  std::vector<std::string> lexemes;
+  points->forEachNumber([&](std::string_view number) { lexemes.emplace_back(number); });
+  CHECK(lexemes == std::vector<std::string>{"1", "-2.5e3", "0"});
+
+  CHECK_FALSE(doc->member("m")->isNumberList());
+  CHECK(doc->member("m")->array().size() == 2);
+  CHECK(doc->member("n")->at(0).isNumberList());
+  CHECK_FALSE(doc->member("n")->at(1).isNumberList());
+  CHECK(doc->member("s")->str() == "x\ty");
+
+  // The tree does not grow with the length of a number list.
+  std::string list = "[0";
+  for (int i = 1; i < 100000; ++i) list += ",0";
+  list += ']';
+  CHECK(x3d::json::parseCompleteBorrowed(list).storageBytes() < 64);
+
+  for (const char *bad : {"[1,]", "[1,2", "[01]", "[1.]", "[+1]", "[1 2]", "[1,2}", "[-]", "[1e]"}) {
+    CAPTURE(bad);
+    const std::string source = bad;
+    CHECK_THROWS_AS(x3d::json::parseCompleteBorrowed(source), std::runtime_error);
+    std::string owned, borrowed;
+    try { parseComplete(source); } catch (const std::runtime_error &e) { owned = e.what(); }
+    try { x3d::json::parseCompleteBorrowed(source); } catch (const std::runtime_error &e) { borrowed = e.what(); }
+    CHECK(owned == borrowed);
+  }
 }
 
 TEST_CASE("JsonLite reports truncated and malformed containers") {

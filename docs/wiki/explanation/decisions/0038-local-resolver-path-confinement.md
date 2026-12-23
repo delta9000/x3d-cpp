@@ -51,7 +51,9 @@ Both default resolvers route the url through one helper,
    paths and other file authorities.
 2. Resolve relative paths against `baseDir` and canonicalize the result with
    `std::filesystem::weakly_canonical`. This resolves `.`, `..`, and symlinks
-   even when the target does not yet exist.
+   even when the target does not yet exist. A relative path that names no file
+   is percent-decoded once (`my%20box.glb` names `my box.glb`), except when it
+   holds an encoded separator or NUL.
 3. **Confine** the result to `confineRoot`'s subtree: if the canonical path is
    not `confineRoot` itself or strictly under it (`lexically_relative` begins
    with `..`), reject it.

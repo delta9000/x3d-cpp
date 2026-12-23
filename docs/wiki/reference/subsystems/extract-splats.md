@@ -178,7 +178,7 @@ exports uncompressed splats.
 
 | Direction | Behaviour |
 |---|---|
-| Export (`writeGlb`) | One point primitive per distinct mesh with `KHR_gaussian_splatting` (`kernel` `ellipse`, `colorSpace` from the node), `SCALE`, `ROTATION`, `OPACITY` and `SH_DEGREE_l_COEF_n` float attributes for every complete degree, `COLOR_0` as the fallback colour. `GltfWriteReport::splats` counts them. |
+| Export (`writeGlb`) | One point primitive per distinct mesh with `KHR_gaussian_splatting` (`kernel` `ellipse`, `colorSpace` from the node), `SCALE`, `ROTATION`, `OPACITY` and `SH_DEGREE_l_COEF_n` float attributes for every complete degree, `COLOR_0` as the fallback colour (linear, as glTF stores it). `GltfWriteReport::splats` counts them. |
 | Import (glTF backend) | A point primitive with the extension and its required attributes becomes a GaussianSplats node (DEF/USE shared), and the document version becomes 4.1. `EmitReport::splats` counts them. Quantised attributes are read through their normalisation, and SPZ payloads as [above](#capture-files). |
 
 ## Picking and bounds

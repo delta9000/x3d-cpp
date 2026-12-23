@@ -7,6 +7,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -290,6 +291,50 @@ TEST_CASE("C API interaction: each bit enables its own input calls") {
   CHECK(x3d_session_create(&doc, &options, &session) == X3D_ERR_ARGUMENT);
   CHECK(doc != nullptr);
   x3d_doc_free(doc);
+}
+
+TEST_CASE("C API tileset: each hierarchy limit refuses a tileset past it") {
+  const std::string json = R"({"asset": {"version": "1.1"}, "geometricError": 100, "root": {
+    "boundingVolume": {"sphere": [0, 0, 0, 2]}, "geometricError": 4, "refine": "REPLACE", "children": [
+      {"boundingVolume": {"sphere": [0, 0, 0, 2]}, "geometricError": 0, "content": {"uri": "a"}},
+      {"boundingVolume": {"sphere": [0, 0, 0, 2]}, "geometricError": 0, "content": {"uri": "b"}}]}})";
+  x3d_tileset_options options{};
+  options.struct_size = sizeof options;
+  options.asset_handler = [](void *, const char *, x3d_resource_kind, x3d_resource_reply *) {
+    return x3d_resource_status{X3D_RESOURCE_PENDING};
+  };
+  const auto create = [&](const x3d_tileset_options &with) {
+    x3d_tileset *set = nullptr;
+    const x3d_status status = x3d_tileset_create(reinterpret_cast<const uint8_t *>(json.data()), json.size(),
+                                                 "set/root.json", &with, &set);
+    CHECK((set != nullptr) == (status == X3D_OK));
+    CHECK(x3d_tileset_destroy(set) == X3D_OK);
+    return status;
+  };
+  struct Limit {
+    size_t x3d_tileset_options::*member;
+    size_t enough;
+  };
+  for (const Limit limit : {Limit{&x3d_tileset_options::tiles, 3}, Limit{&x3d_tileset_options::depth, 2},
+                            Limit{&x3d_tileset_options::children, 2},
+                            Limit{&x3d_tileset_options::json_bytes, json.size()}}) {
+    CAPTURE(limit.enough);
+    x3d_tileset_options with = options;
+    with.*limit.member = limit.enough;
+    CHECK(create(with) == X3D_OK);
+    with.*limit.member = limit.enough - 1;
+    CHECK(create(with) != X3D_OK);
+  }
+  x3d_tileset_options loose = options;
+  loose.content_bytes = loose.resident_bytes = 1u << 20;
+  loose.instances = loose.points = loose.metadata_values = loose.subtree_bits = 1000;
+  loose.requests_per_tick = loose.in_flight_requests = 4;
+  CHECK(create(loose) == X3D_OK);
+  for (int axis = 0; axis < 3; ++axis) {
+    x3d_tileset_options bad = options;
+    bad.origin[axis] = std::numeric_limits<double>::quiet_NaN();
+    CHECK(create(bad) == X3D_ERR_ARGUMENT);
+  }
 }
 
 TEST_SUITE_END();

@@ -157,6 +157,13 @@ from tests._spec_model_sound import (  # noqa: F401
     test_speaker_mixes,
     test_spectrum_of_a_constant_and_of_a_wave,
 )
+from tests._spec_model_views_and_groups import (  # noqa: F401
+    test_child_edits_10_2_1,
+    test_disabled_load_sensor_is_silent_7_3_7,
+    test_inline_refresh_interval_and_limit_9_3_2,
+    test_retained_offset_23_3_1,
+    test_transform_matrix_10_4_4,
+)
 from tests._spec_test_detail import CLOCK, MODELS, instance
 from tests.spec_models import framework as fw
 from tests.spec_models import (

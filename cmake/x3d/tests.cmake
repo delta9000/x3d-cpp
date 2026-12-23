@@ -12,6 +12,7 @@ if(X3D_CPP_BUILD_TESTS)
         set(_x3d_c_api_suites
             c_api_audio
             c_api_document
+            c_api_every_call
             c_api_feed_external
             c_api_feed_geometry
             c_api_feed_layers
@@ -44,6 +45,14 @@ if(X3D_CPP_BUILD_TESTS)
             X3D_C_TEST_GLB="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/twobox.glb"
             X3D_C_TEST_BVH="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/mixed-order.bvh"
             X3D_C_TEST_SPZ="${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures/splats/v4_degree4.spz")
+        # One X3D_C_CALL(name) line per function the version script exports.
+        file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/x3d_c.map" _x3d_c_calls
+            REGEX "^    x3d_[a-z0-9_]+;$")
+        list(TRANSFORM _x3d_c_calls REPLACE "^    (x3d_[a-z0-9_]+);$" "X3D_C_CALL(\\1)")
+        list(JOIN _x3d_c_calls "\n" _x3d_c_calls)
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/c_api_tests/c_api_calls.inc"
+            CONTENT "${_x3d_c_calls}\n")
+        target_include_directories(x3d_c_api_doctest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/c_api_tests")
         find_package(Threads REQUIRED)
         target_link_libraries(x3d_c_api_doctest PRIVATE x3d_cpp::c_api_static x3d_doctest_main Threads::Threads)
 
