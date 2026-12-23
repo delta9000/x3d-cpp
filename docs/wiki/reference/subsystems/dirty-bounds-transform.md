@@ -58,10 +58,12 @@ public:
   void buildIndex(const Scene &scene);          // call once at scene load
   Mat4 worldTransform(const X3DNode *n) const;  // first-path world; non-Transform nodes inherit the nearest Transform ancestor on the first path; identity if not indexed
   Mat4 worldTransformAny(const X3DNode *n, const DirtyTracker *dirty = nullptr) const; // any node: Transform = own world; non-Transform = nearest ancestor Transform's world (walked UP via the parent index, computed live each call so mid-tick `setF` on translation is reflected immediately — unlike the cached `worldTransform`, which only refreshes via `propagate()` at tick end). With `dirty`, a non-geo Transform that `dirty` does not mark reuses `cachedLocal` (X3DExecutionContext::worldTransformTracked; ViewDependentSystem's per-tick LOD pass)
+  Mat4 worldRotationAny(const X3DNode *n) const; // the rotations alone along that path (§24.2.1 backgrounds); a non-uniform scale above a rotation does not skew it
   Mat4 worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n's world through one parent edge (live); a DEF/USE node under two parents has a distinct world per parent
   void propagate(DirtyTracker &dirty);           // per-tick incremental pass (local transforms + DirtyChildren re-index)
   std::uint64_t revision() const;               // monotonic; bumps on any world-matrix or index change (cheap cache key)
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection);
+  static Mat4 localRotation(const X3DNode *n, const geo::GeoProjection &projection); // the rotation field, within the node's geographic frame if it has one
   static bool isTransform(const X3DNode *n);    // shared predicate
 };
 

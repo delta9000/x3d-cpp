@@ -37,6 +37,10 @@ struct VolumeTraceOptions {
   Mat4 world = Mat4::identity();
   /// The lights that reach the volume (RenderItem::lights resolved).
   std::vector<LightDesc> lights;
+  /// The fog of the volume (its LocalFog, else the bound Fog) and the viewer's
+  /// world position. ShadedVolumeStyle mixes it into its lit colour (§41.4.10).
+  FogDesc fog;
+  x3d::core::SFVec3f eye{0, 0, 0};
 };
 
 /// (s, t, r) of the volume-local point `p`.

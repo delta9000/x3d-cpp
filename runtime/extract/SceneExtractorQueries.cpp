@@ -35,6 +35,18 @@ bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
 }
 
+FogDesc fogOfItem(const RenderItem &item, const FogDesc &bound,
+                  const std::vector<LocalFogDesc> &localFogs) {
+  if (item.localFog < 0 || item.localFog >= static_cast<int>(localFogs.size())) return bound;
+  const LocalFogDesc &local = localFogs[static_cast<std::size_t>(item.localFog)];
+  FogDesc fog;
+  fog.color = local.color;
+  fog.fogType = local.fogType;
+  fog.visibilityRange = local.visibilityRange;
+  fog.worldToFogDistance = local.worldToFogDistance;
+  return fog;
+}
+
 bool lightApplies(const LightDesc &L, const PathKey &path) {
   // §18.4.7: lights in a RenderedTexture's scene light only that scene.
   if (rendered::sceneOfPath(L.path) != rendered::sceneOfPath(path)) return false;
@@ -452,19 +464,14 @@ BackgroundDesc SceneExtractor::background(const X3DNode *layer) const {
 
 BackgroundDesc SceneExtractor::Impl::computeBackground(const X3DNode *layer) const {
   const X3DNode *b = ctx_.boundBackground(layer);
-  return backgroundOf(b, b ? ctx_.worldTransformAny(b) : Mat4::identity());
+  return backgroundOf(b, b ? ctx_.worldRotationAny(b) : Mat4::identity());
 }
 
-BackgroundDesc SceneExtractor::Impl::backgroundOf(const X3DNode *b, Mat4 world) const {
+BackgroundDesc SceneExtractor::Impl::backgroundOf(const X3DNode *b, Mat4 orientation) const {
   BackgroundDesc bg;
   if (b) {
     bg.node = b;
-    if (orthonormalizeRotation(world)) {
-      world.m[3] = world.m[7] = world.m[11] = 0.0f;
-      world.m[12] = world.m[13] = world.m[14] = 0.0f;
-      world.m[15] = 1.0f;
-      bg.orientation = world;
-    }
+    if (orthonormalizeRotation(orientation)) bg.orientation = orientation; // else not finite
     bg.skyColor = geombounds::getField<std::vector<SFColor>>(*b, "skyColor", {});
     bg.skyAngle = geombounds::getField<std::vector<float>>(*b, "skyAngle", {});
     bg.groundColor =
@@ -524,7 +531,7 @@ std::vector<RenderedTextureDesc> SceneExtractor::Impl::renderedTextures() const 
           return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
               &n, x3d::nodes::InterfaceId::X3DBackgroundNode);
         }))
-      d.background = backgroundOf(bg->back(), frameAlong(*bg));
+      d.background = backgroundOf(bg->back(), rotationAlong(*bg));
     d.background = published_.handOut(t, std::move(d.background));
     if (auto f = findInRenderedScene(t, [](const X3DNode &n) { return n.nodeTypeName() == "Fog"; }))
       d.fog = fogOf(f->back(), frameAlong(*f));
@@ -689,6 +696,14 @@ Mat4 SceneExtractor::Impl::frameAlong(const PathKey &path) const {
   for (const X3DNode *n : path)
     if (TransformSystem::isTransform(n))
       world = world * TransformSystem::localMatrix(n, ctx_.geoProjection());
+  return world;
+}
+
+Mat4 SceneExtractor::Impl::rotationAlong(const PathKey &path) const {
+  Mat4 world = Mat4::identity();
+  for (const X3DNode *n : path)
+    if (TransformSystem::isTransform(n))
+      world = world * TransformSystem::localRotation(n, ctx_.geoProjection());
   return world;
 }
 
