@@ -6,6 +6,7 @@
 #include "NodeBuilder.hpp"
 #include "Vrml97Reader.hpp"
 #include "VrmlWriter.hpp"
+#include "X3DParse.hpp"
 #include "X3DRuntime.hpp"
 
 #include "x3d/nodes/Script.hpp"
@@ -167,3 +168,25 @@ TEST_CASE("round trip") {
 }
 
 } // namespace
+
+// The XML and JSON readers keep a node placed directly inside a Script or
+// shader in the bindings' `field` list. `field` also starts a VRML97 interface
+// declaration, so the saved list must still read as nodes.
+TEST_CASE("a node directly inside a Script survives saving as ClassicVRML") {
+  for (const std::string type : {"Script", "ComposedShader"}) {
+    CAPTURE(type);
+    const auto before = x3d::codec::parseDocument(
+        "<X3D version='4.0' profile='Full'><Scene><" + type + " DEF='S'>"
+        "<field name='on' type='SFBool' accessType='inputOutput' value='true'/>"
+        "<Transform DEF='Stray'/></" + type + "></Scene></X3D>",
+        x3d::codec::Encoding::XML);
+    const std::string saved = VrmlWriter{}.writeDocument(before);
+    CAPTURE(saved);
+    REQUIRE(saved.find("Stray") != std::string::npos);
+    runtime::X3DDocument after;
+    REQUIRE_NOTHROW(after = x3d::codec::parseDocument(saved, x3d::codec::Encoding::ClassicVRML));
+    CHECK(VrmlWriter{}.writeDocument(after) == saved);
+    REQUIRE(after.scene.rootNodes.size() == 1);
+    CHECK(find(effectiveFields(*after.scene.rootNodes[0], *after.scene.authorFields), "on") != nullptr);
+  }
+}

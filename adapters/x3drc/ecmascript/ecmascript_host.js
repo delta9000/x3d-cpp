@@ -163,9 +163,9 @@
         budget.left -= count;
         var mask = c >= 4 ? 0xFFFFFFFF : (1 << (8 * c)) - 1;
         for (var p = 0; p < count; ++p) {
-          var d = toNum(arr[p]);
-          var packed = d >= 0 && d < 18446744073709551616 ? (Math.floor(d) % 4294967296) : 0;
-          out.push(c >= 4 ? packed >>> 0 : packed & mask);
+          // Bitwise operators make a pixel with a high red byte negative: wrap it.
+          var packed = toNum(arr[p]) >>> 0;
+          out.push(c >= 4 ? packed : packed & mask);
         }
       }
       return out;

@@ -427,6 +427,7 @@ decodeDicom(const std::uint8_t *bytes, std::size_t n) {
   double lo = std::numeric_limits<double>::max(), hi = std::numeric_limits<double>::lowest();
   for (std::size_t i = 0; i < raw.size(); ++i) {
     values[i] = storedValue(raw[i], img) * img.slope + img.intercept;
+    if (!std::isfinite(values[i])) continue; // a huge slope overflows
     lo = std::min(lo, values[i]);
     hi = std::max(hi, values[i]);
   }
@@ -442,7 +443,9 @@ decodeDicom(const std::uint8_t *bytes, std::size_t n) {
     } else {
       t = hi > lo ? (v - lo) / (hi - lo) * 255.0 : 0.0;
     }
-    const auto b = static_cast<std::uint8_t>(std::clamp(t + 0.5, 0.0, 255.0));
+    t += 0.5;
+    // An overflowed value can make t NaN, which has no defined cast.
+    const auto b = t > 0.0 ? static_cast<std::uint8_t>(std::min(t, 255.0)) : std::uint8_t{0};
     return invert ? std::uint8_t(255 - b) : b;
   };
   for (std::uint64_t f = 0; f < d; ++f)

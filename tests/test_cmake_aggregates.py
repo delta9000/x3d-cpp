@@ -267,7 +267,7 @@ def test_sanitizer_configures_with_minimal_debug_information(
     )
     flags = shlex.split(node_command)
 
-    assert "-fsanitize=address,undefined" in flags
+    assert "-fsanitize=address,undefined,float-cast-overflow" in flags
     assert "-g" in flags
     assert "-g1" in flags
     assert flags.index("-g1") > flags.index("-g")
@@ -291,7 +291,7 @@ def test_fuzz_preset_instruments_compiled_runtime_layers(tmp_path: Path) -> None
             if target in entry["command"]
         )
         flags = shlex.split(command)
-        assert "-fsanitize=fuzzer-no-link,address,undefined" in flags, target
+        assert "-fsanitize=fuzzer-no-link,address,undefined,float-cast-overflow" in flags, target
         assert "-fno-omit-frame-pointer" in flags, target
 
     harness_command = next(

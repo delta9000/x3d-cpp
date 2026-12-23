@@ -503,6 +503,22 @@ std::vector<std::uint8_t> bytesOf(const std::string& s) { return {s.begin(), s.e
 
 }  // namespace
 
+TEST_CASE("DICOM values that overflow the rescale do not set the grey range") {
+  DicomWriter image;
+  image.image(1, 3, "MONOCHROME2", 1, 8, 8, false);
+  image.str(0x0028, 0x1053, "DS", "1e308");
+  image.element(0x7FE0, 0x0010, "OB", {0, 1, 2, 0});  // 0, 1e308, infinity
+  const std::string path =
+      writeTemp("overflow.dcm", dicomFile("1.2.840.10008.1.2.1", image.out));
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    const TexturePixelResult p = r(path);
+    REQUIRE((p.ready()));
+    CHECK((texel(*p.pixels, 0, 0, 0) == std::vector<int>{0, 0, 0, 255}));
+    CHECK((texel(*p.pixels, 0, 1, 0) == std::vector<int>{255, 255, 255, 255}));
+    CHECK((texel(*p.pixels, 0, 2, 0) == std::vector<int>{255, 255, 255, 255}));
+  }
+}
+
 TEST_CASE("texture_volume_dicom") {
   constexpr const char* kExplicitLE = "1.2.840.10008.1.2.1";
   // Explicit VR little endian, 16-bit MONOCHROME2, 2 columns x 2 rows x 2
