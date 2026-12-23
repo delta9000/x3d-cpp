@@ -721,11 +721,11 @@ void NavigationSystem::scaleGeoNavigation(X3DNode *vp, NavigationInfo *nav,
     }
   }
   if (!nav) return;
-  if (geoScaled_ && (nav->getAvatarSize() != scaledAvatar_ ||
-                     nav->getVisibilityLimit() != scaledVisibility_)) {
-    baseAvatar_ = nav->getAvatarSize();
+  // A field the author has written since replaces its own base only: the other
+  // still holds the scaled value.
+  if (geoScaled_ && nav->getAvatarSize() != scaledAvatar_) baseAvatar_ = nav->getAvatarSize();
+  if (geoScaled_ && nav->getVisibilityLimit() != scaledVisibility_)
     baseVisibility_ = nav->getVisibilityLimit();
-  }
   if (vp->nodeTypeName() != "GeoViewpoint") {
     if (geoScaled_) {
       nav->setAvatarSize(baseAvatar_);

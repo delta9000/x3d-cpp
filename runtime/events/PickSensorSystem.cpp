@@ -661,9 +661,9 @@ void PickSensorSystem::pickLine(const X3DNode &geom, const Mat4 &sensorWorld, co
       const SFVec3f la = inv.transformPoint(wa), lb = inv.transformPoint(wb);
       std::vector<SegmentHit> hits;
       if (bounds) {
-        if (auto t = rayAabb(Ray{la, vec3::sub(lb, la)}, box); t && *t <= 1.0f) {
-          const SFVec3f p = Ray{la, vec3::sub(lb, la)}.pointAt(*t);
-          hits.push_back(SegmentHit{*t, boxFaceNormal(box, p), {0, 0, 0}});
+        const Ray ray{la, vec3::sub(lb, la)};
+        if (auto t = rayAabb(ray, box); t && *t <= 1.0f) {
+          hits.push_back(SegmentHit{*t, boxFaceNormal(box, ray.pointAt(*t), ray.direction), {0, 0, 0}});
         }
       } else {
         hits = segmentHits(c.geometry, la, lb, ctx);
@@ -681,12 +681,20 @@ void PickSensorSystem::pickLine(const X3DNode &geom, const Mat4 &sensorWorld, co
   }
 }
 
-SFVec3f PickSensorSystem::boxFaceNormal(const Aabb &b, const SFVec3f &p) {
+// The outward normal of the box face at `p`, a point of the box's surface that a
+// segment along `d` meets. The faces of a box with no depth lie together, so the
+// segment meets the one that looks back along it.
+SFVec3f PickSensorSystem::boxFaceNormal(const Aabb &b, const SFVec3f &p, const SFVec3f &d) {
   const SFVec3f c = center(b);
-  const SFVec3f e{std::max(1e-6f, (b.max.x - b.min.x) * 0.5f),
-                  std::max(1e-6f, (b.max.y - b.min.y) * 0.5f),
-                  std::max(1e-6f, (b.max.z - b.min.z) * 0.5f)};
-  const float rx = (p.x - c.x) / e.x, ry = (p.y - c.y) / e.y, rz = (p.z - c.z) / e.z;
+  const SFVec3f e{(b.max.x - b.min.x) * 0.5f, (b.max.y - b.min.y) * 0.5f,
+                  (b.max.z - b.min.z) * 0.5f};
+  const float flat = 1e-6f * std::max({e.x, e.y, e.z});
+  if (e.x <= flat && d.x != 0) return {d.x > 0 ? -1.0f : 1.0f, 0, 0};
+  if (e.y <= flat && d.y != 0) return {0, d.y > 0 ? -1.0f : 1.0f, 0};
+  if (e.z <= flat && d.z != 0) return {0, 0, d.z > 0 ? -1.0f : 1.0f};
+  const float rx = e.x > flat ? (p.x - c.x) / e.x : 0.0f;
+  const float ry = e.y > flat ? (p.y - c.y) / e.y : 0.0f;
+  const float rz = e.z > flat ? (p.z - c.z) / e.z : 0.0f;
   const float ax = std::fabs(rx), ay = std::fabs(ry), az = std::fabs(rz);
   if (az >= ax && az >= ay) return {0, 0, rz >= 0 ? 1.0f : -1.0f};
   if (ax >= ay) return {rx >= 0 ? 1.0f : -1.0f, 0, 0};
