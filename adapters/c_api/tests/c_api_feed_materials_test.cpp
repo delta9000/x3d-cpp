@@ -1,6 +1,8 @@
 #include "c_api_feed_test_detail.hpp"
 
 #include <cmath>
+#include <map>
+#include <string>
 
 using c_api_feed_test_detail::Session;
 
@@ -135,6 +137,39 @@ TEST_CASE("C feed: back_material_constraint_met compares the back material's mod
   }
   CHECK(met == 1);
   CHECK(unmet == 1);
+}
+
+TEST_CASE("C feed: every material texture lands in its own slot") {
+  const auto slots = [](const std::string &material) {
+    Session s("<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>" + material +
+              "</Appearance><Box/></Shape></Scene></X3D>");
+    REQUIRE(s.items.size() == 1);
+    x3d_material *m = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items[0], &m) == X3D_OK);
+    x3d_material_data d{};
+    REQUIRE(x3d_material_view(m, &d, sizeof d) == X3D_OK);
+    std::map<std::string, x3d_texture_slot> out;
+    for (size_t i = 0; i < d.texture_count; ++i) {
+      x3d_texture_data t{};
+      REQUIRE(x3d_material_texture_at(m, i, &t, sizeof t) == X3D_OK);
+      REQUIRE(t.url_count == 1);
+      out[std::string(t.urls[0].data, t.urls[0].size)] = t.slot;
+    }
+    x3d_material_free(m);
+    return out;
+  };
+  const auto texture = [](const std::string &name) {
+    return "<ImageTexture containerField='" + name + "Texture' url='\"" + name + "\"'/>";
+  };
+  using Slots = std::map<std::string, x3d_texture_slot>;
+  CHECK(slots("<Material>" + texture("ambient") + texture("diffuse") + texture("emissive") + texture("normal") +
+              texture("occlusion") + texture("shininess") + texture("specular") + "</Material>") ==
+        Slots{{"ambient", X3D_TEXTURE_AMBIENT},     {"diffuse", X3D_TEXTURE_DIFFUSE},
+              {"emissive", X3D_TEXTURE_EMISSIVE},   {"normal", X3D_TEXTURE_NORMAL},
+              {"occlusion", X3D_TEXTURE_OCCLUSION}, {"shininess", X3D_TEXTURE_SHININESS},
+              {"specular", X3D_TEXTURE_SPECULAR}});
+  CHECK(slots("<PhysicalMaterial>" + texture("base") + texture("metallicRoughness") + "</PhysicalMaterial>") ==
+        Slots{{"base", X3D_TEXTURE_BASE_COLOR}, {"metallicRoughness", X3D_TEXTURE_METALLIC_ROUGHNESS}});
 }
 
 TEST_SUITE_END();

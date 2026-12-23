@@ -113,6 +113,82 @@ std::any roundTrip(ScriptEngine &backend, const std::any &v,
   return out;
 }
 
+// One built-in call can loop as long as its argument claims to be, and a
+// compare of two long strings costs more than thousands of statements.
+// For engines that interrupt a call in place; an external host is killed instead.
+inline void runBuiltinBudgetCases(ScriptEngine &backend) {
+  using Clock = std::chrono::steady_clock;
+  for (const char *body : {
+           "[].join.call({length: 4e9}, '');",
+           "[].reverse.call({length: 4e9});",
+           "[].shift.call({length: 4e9});",
+           "[].some.call({length: 4e9}, isNaN);",
+           "[].concat.call(big, big);",
+           "a.indexOf(b);",
+           "a.lastIndexOf(b);",
+           "a.split(b);",
+           "for (;;) +a;",
+           "for (;;) a.indexOf('c');",
+           "for (;;) a < a2;",
+           "var o = {}; for (var i = 0; i < 1e5; i++) o['k' + i] = i;"
+           " for (;;) for (var k in o) break;",
+           "JSON.stringify(big);",
+           "/^(a+)+$/.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab');",
+       }) {
+    INFO(std::string(body));
+    Fixture fix;
+    fix.ctx.authorFields().addAuthorField(
+        fix.script, AuthorFieldDecl{"ok", X3DFieldType::SFBool, AccessType::OutputOnly, {}});
+    const ScriptHandle h = loadSource(backend, fix,
+        "var half = 'a'; for (var k = 0; k < 19; k++) half += half; var a = half + half + 'c', a2 = half + half + 'd';"
+        "var b = half + 'b', big = []; big.length = 4e9;"
+        "function go(v, t) {" + std::string(body) + " ok = true; }"
+        "function fine(v, t) { ok = false; }");
+    INFO(fix.sai.log());
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.setCallBudget(std::chrono::milliseconds(50));
+    const auto begin = Clock::now();
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    // A generous bound: sanitizer builds are slow. Without the budget these
+    // take from minutes to centuries.
+    CHECK(Clock::now() - begin < std::chrono::seconds(10));
+    fix.ctx.process();
+    CHECK_FALSE(fix.ctx.authorFields().getValue(fix.script, "ok").has_value());
+    const std::string log = fix.sai.log();
+    INFO(log);
+    CHECK((log.find("interrupted") != std::string::npos || log.find("timeout") != std::string::npos));
+    backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
+    backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+    fix.ctx.process();
+    CHECK(fix.ctx.authorFields().getValue(fix.script, "ok").has_value());
+    backend.shutdown(h);
+    fix.ctx.authorFields().erase(fix.script);
+  }
+}
+
+// An MFString of one long string repeated is refused before it fills the host.
+// An external host's message limit refuses a much smaller one.
+inline void runLongMFStringCase(ScriptEngine &backend) {
+  Fixture fix;
+  fix.ctx.authorFields().addAuthorField(
+      fix.script, AuthorFieldDecl{"out", X3DFieldType::MFString, AccessType::OutputOnly, {}});
+  const ScriptHandle h = loadSource(backend, fix,
+      "var s = 'aaaaaaaaaa'; for (var k = 0; k < 17; k++) s += s;"
+      "function go(n, t) { var list = []; while (list.length < n) list.push(s); out = list; }");
+  REQUIRE(h != kInvalidScriptHandle);
+  backend.invoke(h, "go", std::any(2.0f), X3DFieldType::SFFloat, 1.0);
+  fix.ctx.process();
+  CHECK(fix.ctx.authorFields().getValue(fix.script, "out").has_value());
+  CHECK(fix.sai.log().empty());
+  backend.invoke(h, "go", std::any(100000.0f), X3DFieldType::SFFloat, 2.0);
+  CHECK(fix.sai.log().find("bytes of text") != std::string::npos);
+  fix.ctx.process();
+  const auto value = fix.ctx.authorFields().getValue(fix.script, "out");
+  CHECK(std::any_cast<const MFString &>(value).size() == 2);
+  backend.shutdown(h);
+  fix.ctx.authorFields().erase(fix.script);
+}
+
 // The cases both engines must pass, one SUBCASE each; call from a TEST_CASE.
 // Date cases keep their existing identifiers in each test binary.
 void runSharedCases(ScriptEngine &backend, const char *dateCase) {
@@ -677,7 +753,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((ctx.authorFields().getValue(script, "out").has_value() ==
                 c.firstReadbackEmits), (std::string("T15f: ") + c.what +
                 " is contained (no crash; emits only a valid value)"));
-      backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
+      backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
+    backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
       ctx.process();
       std::any ok = ctx.authorFields().getValue(script, "ok");
       CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), (std::string("T15f: script still works after ") + c.what));
@@ -1388,7 +1465,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       fix.ctx.process();
       std::any caught = store.getValue(fix.script, "caught");
       CHECK_MESSAGE((caught.has_value() && std::any_cast<bool>(caught)), "create: exhausting memory while returning nodes throws");
-      backend.invoke(h, "fine", std::any{}, X3DFieldType::SFBool, 0.0);
+      backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
+    backend.invoke(h, "fine", std::any{}, X3DFieldType::SFBool, 0.0);
       fix.ctx.process();
       std::any alive = store.getValue(fix.script, "alive");
       CHECK_MESSAGE((alive.has_value() && std::any_cast<bool>(alive)), "create: the script recovers after node conversion runs out of "
@@ -1404,6 +1482,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
   // together pass the engine's total: the second one's allocations fail, and
   // succeed once the first script is unloaded and its heap is returned.
   SUBCASE("T15k: engine-wide memory cap") {
+    backend.setCallBudget(std::chrono::seconds(60)); // a slow build joins for seconds
     backend.setMemoryLimit(std::size_t{16} << 20);
     backend.setTotalMemoryLimit(std::size_t{22} << 20);
     const std::size_t before = backend.totalMemoryUsed();
@@ -1444,6 +1523,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     ctx.authorFields().erase(otherScript);
     backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
     backend.setTotalMemoryLimit(ScriptEngine::kDefaultTotalMemoryLimit);
+    backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
   }
 
   // A field declared without a value holds its type's default: the script

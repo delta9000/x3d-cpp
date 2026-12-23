@@ -92,6 +92,24 @@ fragment and a Viewpoint with the same DEF hidden inside a prototype
 The validation suite checks the PROFILE and COMPONENT declarations at the
 document boundary (§7.2.5.2–§7.2.5.4).
 
+## Grouping and views
+
+`GroupingTree` builds a random tree of the ten grouping node types, with boxes
+as leaves. Events add, remove and replace children, set the Transform fields,
+hide groups and choose children. It checks which boxes are drawn, their world
+matrices, and the bounding boxes shown for `bboxDisplay` (§10.2.1–§10.4.4,
+§23.4.1–§23.4.3).
+
+`ViewpointCamera` compares the camera the host is given with the bound
+viewpoint: pose, `fieldOfView`, clipping distances and the offset the user
+travelled, kept or reset by `retainUserOffsets` on the viewpoint or its
+ViewpointGroup (§23.3.1, §23.4.4–§23.4.7). `ViewAllFraming` checks that
+`viewAll` aims at the scene and holds its whole bounding box in view.
+
+`InlineRefresh` marks the content of an Inline and checks when `autoRefresh`
+replaces it with a fresh copy, and that `autoRefreshTimeLimit` ends that
+(§9.3.2). `LoadSensorEnabled` switches a LoadSensor on and off around loads.
+
 ## DIS
 
 The four PDU mode models drive each of the three network modes with both
@@ -159,8 +177,8 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | LodLevels | An empty `range`; distances within 10% of a range; nested LODs; viewer poses from a Viewpoint other than one at the origin |
 | FlyNavigation | What a move does under EXAMINE, LOOKAT, EXPLORE, WALK or ANY (open); two axes at once; drags (yaw and pitch); terrain following; transitions between viewpoints |
 | CollisionEvents | Whether an avatar resting against geometry still collides, and so when `isActive` FALSE comes (open); where the blocked avatar stops; contact within 0.15 of a step of the threshold; glancing contact at a box's edge; WALK; line and point geometry |
-| ViewpointTransition | ANIMATE (open: browser-specific); `transitionComplete` at load (open); when a small sensor is entered during a LINEAR transition (open); unbinding back (the un-jump); `retainUserOffsets`; transitions in a scaled frame; a bind during a transition |
-| Metadata | MetadataString and MetadataSet values; `name` and `reference` |
+| ViewpointTransition | ANIMATE (open: browser-specific); `transitionComplete` at load (open); when a small sensor is entered during a LINEAR transition (open); unbinding back (the un-jump); transitions in a scaled frame; a bind during a transition |
+| Metadata | MetadataSet values |
 | GeoPositionInterpolator | `value_changed` under `rotateYUp` (open: the heading about +Y is not given); elevations above the WGS84 geoid; key values across the antimeridian or a UTM zone edge; points more than 2.5 degrees from the zone's central meridian; a UNIT statement for angles; `geoSystem` strings the clause does not list |
 | Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; length changes in CoordinateDamper and TexCoordDamper2D |
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; more than 1024 overlapping events; length changes in CoordinateChaser and TexCoordChaser2D |
@@ -184,7 +202,12 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | GeoLodTiles | A viewer on the range itself; a GeoLOD without a GeoOrigin; `rootNode` and `rootUrl` together; nested GeoLODs |
 | Entity models | `geoCoords` of a reader that change while it runs; attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
 | Radio models | `whichGeometry`; `geoCoords` |
-| SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice; `addChildren` and `removeChildren` |
+| SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice |
+| GroupingTree | A node in two places at once; `whichChoice` or a child list set in the tick of another edit to the same list; a box shown for a group without drawable content or inside a hidden or zero-scaled group (open); the tightness of a computed box; a Billboard with the viewer on its axis; Billboard `axisOfRotation` 0 0 0 (in BillboardFacing) |
+| ViewpointCamera | `jump` FALSE (in ViewpointTransition); the offset of a viewpoint that was unbound and is bound again (open); ViewpointGroup `center` and `size`, which act on the browser's viewpoint list; clipping distances no field gives (open) |
+| ViewAllFraming | How tightly the box is framed; a window that is not square |
+| InlineRefresh | An `autoRefreshTimeLimit` of 0; `autoRefresh` changed at run time; a refresh that fails |
+| LoadSensorEnabled | `timeOut`, since the runner's files load at once; `isActive` around a switch (open) |
 
 ## Related
 

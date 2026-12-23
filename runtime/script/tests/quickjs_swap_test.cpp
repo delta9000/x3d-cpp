@@ -3,6 +3,7 @@
 // Compare author fields and ROUTE targets after each tick under both engines.
 // Numeric traces use fixed-precision rounding to compare marshalled field
 // values without engine-specific formatting differences. See ADR-0022.
+#include "PatientEngine.hpp"
 #include "EcmaScriptBackend.hpp"
 #include "QuickJsBackend.hpp"
 #include "ScriptSystem.hpp"
@@ -51,8 +52,8 @@ struct BackendFactory {
 };
 
 const std::vector<BackendFactory> kBackends = {
-    {"duktape", [] { return std::make_shared<EcmaScriptBackend>(); }},
-    {"quickjs", [] { return std::make_shared<QuickJsBackend>(); }},
+    {"duktape", [] { return x3d::test::makePatientEngine<EcmaScriptBackend>(); }},
+    {"quickjs", [] { return x3d::test::makePatientEngine<QuickJsBackend>(); }},
 };
 
 // canonical stringification of a boxed field value (Risk 2). Floats/doubles are

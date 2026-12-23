@@ -2,7 +2,7 @@
 title: Spec models
 summary: How the executable clause readings under tests/spec_models generate cases, compare the runtime or a renderer with their predictions, and report the result.
 tags: [reference, testing, conformance, spec-models]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - behaviour.md
   - geometry.md
@@ -145,7 +145,8 @@ compare exactly. Rotations compare as rotation matrices, since axis-angle is
 not unique.
 
 Behaviour models can request render-feed and mesh snapshots at selected
-ticks. Each frame predicate names the placement and the rule that decides an
+ticks, and check a placement, a bounding box shown for `bboxDisplay` or the
+camera in them. Each frame predicate names the placement and the rule that decides an
 observed property. A predicate can leave the observation open, for example
 when a steady particle emitter has no samples and its clause gives no
 minimum birth rate.

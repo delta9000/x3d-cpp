@@ -66,6 +66,18 @@ TEST_CASE("confineLocalIncludePath") {
                   "broad root: absolute path is still blocked");
   }
 
+  SUBCASE("a relative url is percent-decoded, inside the same root") {
+    touch(root / "Content" / "base" / "my box.x3d");
+    touch(root / "Content" / "base" / "a%20b.x3d");
+    touch(root / "Content" / "base" / "a b.x3d");
+    const auto spaced = confineLocalIncludePath("my%20box.x3d", base, base);
+    REQUIRE(spaced);
+    CHECK(fs::path(*spaced).filename() == "my box.x3d");
+    CHECK(fs::path(*confineLocalIncludePath("a%20b.x3d", base, base)).filename() == "a%20b.x3d");
+    CHECK_FALSE(confineLocalIncludePath("%2e%2e/Tools/proto.x3d", base, base));
+    CHECK(fs::path(*confineLocalIncludePath("..%2fTools%2fproto.x3d", base, base)).parent_path() == fs::weakly_canonical(base));
+  }
+
   SUBCASE("equivalent spellings canonicalize to one key") {
     const auto a = confineLocalIncludePath("ok.x3d", base, base);
     const auto b = confineLocalIncludePath("./ok.x3d", base, base);

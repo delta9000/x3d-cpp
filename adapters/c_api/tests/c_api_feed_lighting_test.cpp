@@ -344,4 +344,38 @@ TEST_CASE("C feed: lights report their world-to-falloff transform") {
   CHECK(checked == 2);
 }
 
+TEST_CASE("C feed: a projector's MultiTexture and RenderedTexture keep their kind") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <TextureProjector DEF='M' location='0 0 5' direction='0 0 -1' global='true'>
+      <MultiTexture><PixelTexture image='1 1 1 0x40'/><PixelTexture image='1 1 1 0x80'/></MultiTexture>
+    </TextureProjector>
+    <TextureProjector DEF='R' location='0 5 0' direction='0 -1 0' global='true'>
+      <RenderedTexture width='32' height='16'/>
+    </TextureProjector>
+    <Shape><Appearance><Material/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  x3d_projectors *projectors = nullptr;
+  REQUIRE(x3d_session_projectors(s.session, &projectors) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_projectors_count(projectors, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  bool multi = false, rendered = false;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_texture_data texture{};
+    REQUIRE(x3d_projectors_texture(projectors, i, &texture, sizeof texture) == X3D_OK);
+    if (texture.source == X3D_TEXTURE_MULTI) {
+      multi = true;
+      CHECK(texture.stage_count == 2);
+    } else if (texture.source == X3D_TEXTURE_RENDERED) {
+      rendered = true;
+      CHECK(texture.width == 32);
+      CHECK(texture.height == 16);
+      CHECK(texture.target != 0);
+    }
+  }
+  CHECK(multi);
+  CHECK(rendered);
+  x3d_projectors_free(projectors);
+}
+
 TEST_SUITE_END();

@@ -22,6 +22,7 @@ from tests._spec_pixel_comparison import (  # noqa: F401
 )
 from tests._spec_pixel_compositing import (  # noqa: F401
     test_authored_fog_depth_interpolates_past_short_and_excess_lists,
+    test_background_rings_faces_and_turned_ancestors_24_2_1,
     test_cartoon_bands_take_the_midpoint_colour_41_4_3,
     test_clip_planes_intersect_in_parent_coordinates,
     test_edge_blend_and_projection_styles_41_4,
@@ -32,6 +33,7 @@ from tests._spec_pixel_compositing import (  # noqa: F401
     test_scoped_fog_uses_nearest_enabled_volume,
     test_visible_blend_layers_compose_by_depth,
     test_volume_disabled_style_contributes_no_colour,
+    test_volume_fog_shadow_and_disabled_styles_41_4,
     test_volume_normal_components_select_tone_mapping_and_fallback,
 )
 from tests._spec_pixel_lighting import (  # noqa: F401
