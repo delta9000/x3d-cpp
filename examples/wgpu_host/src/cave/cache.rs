@@ -2527,6 +2527,94 @@ fn cube_light_switched_on() -> Result<()> {
 // reuses and the last scene frees.
 #[test]
 #[ignore = "requires Vulkan"]
+fn unflagged_edits() -> Result<()> {
+    let g = Gpu::new()?;
+    let side = 128;
+    let open = || -> Result<std::rc::Rc<Session>> {
+        let session = Session::load(std::path::Path::new("tests/unflagged.x3d"), side, side)?;
+        session.fit.set(false);
+        Ok(session)
+    };
+    let (session, reference) = (open()?, open()?);
+    let active = session.active_layer()?;
+    let room = inverse(Mat4::from_cols_array(&session.layer_camera(active)?.view));
+    let head = super::tracked(room, 0.);
+    let eyes = super::walls(room, head, &[side; 12])?;
+    super::set_views(&session, &eyes)?;
+    super::set_views(&reference, &eyes)?;
+    let mut scene = session.tick(&g, 0., false)?;
+    reference.tick(&g, 0., false)?;
+    let images = Captures::new();
+    let mut targets = [super::Target {
+        size: [side; 2],
+        eyes: 0..12,
+        format: COLOR,
+        cache: Cache::new(&g, &scene, &images, Mode::Exact, [side; 2], COLOR)?,
+    }];
+    let mut previous = Vec::new();
+    let edits: [(_, _, _, &[f32]); 6] = [
+        (c"Sky", c"skyColor", X3D_MFCOLOR, &[0.7, 0.2, 0.2]),
+        (c"Mist", c"visibilityRange", X3D_SFFLOAT, &[12.]),
+        (c"Beam", c"location", X3D_SFVEC3F, &[0.5, 0., 6.]),
+        (c"Beam", c"intensity", X3D_SFFLOAT, &[0.5]),
+        (c"Glow", c"intensity", X3D_SFFLOAT, &[1.]),
+        (c"Glow", c"color", X3D_SFCOLOR, &[0.2, 1., 0.2]),
+    ];
+    // The last frame changes nothing and must keep the cache.
+    for (i, edit) in edits.iter().map(Some).chain([None]).enumerate() {
+        if let Some(&(def, field, type_, value)) = edit {
+            for s in [&session, &reference] {
+                unsafe {
+                    let node = out(|p| x3d_session_find_def(s.raw, def.as_ptr(), p))?;
+                    let data = value.as_ptr().cast();
+                    let value = x3d_value {
+                        type_,
+                        count: 1,
+                        data,
+                    };
+                    check(x3d_session_set_field(s.raw, node, field.as_ptr(), &value))?;
+                }
+            }
+        }
+        let t = (i + 1) as f64;
+        let items = targets[0].cache.as_ref().unwrap().items.clone();
+        let times = &mut Times::default();
+        let visibility = super::frame(
+            &g,
+            &mut scene,
+            &mut targets,
+            &images,
+            &eyes,
+            head,
+            t,
+            Mode::Exact,
+            times,
+        )?;
+        let c = targets[0].cache.as_mut().expect("lost the cache");
+        assert!(edit.is_some() || c.items == items, "rebuilt the cache");
+        c.draw(&g, &scene, 0, &eyes[0], &visibility, times)?;
+        let actual = Scene::readback(
+            &g,
+            g.device.create_command_encoder(&Default::default()),
+            c.outputs.as_ref().unwrap().0.texture(),
+        )?;
+        let mut snapshot = reference.tick(&g, t, false)?;
+        snapshot.lights.head = scene.lights.head;
+        let camera = Some(eyes[0].camera());
+        let expected = snapshot.pixels(&g, side, side, 1, camera, &mut Captures::new(), None)?;
+        let differ = actual.iter().zip(&expected).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{edit:?}");
+        assert!(
+            edit.is_none() || expected != previous,
+            "{edit:?} is invisible"
+        );
+        previous = expected;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires Vulkan"]
 fn shared_images() -> Result<()> {
     let g = Gpu::new()?;
     let session = Session::load(std::path::Path::new("tests/shared-images.x3d"), SIDE, SIDE)?;

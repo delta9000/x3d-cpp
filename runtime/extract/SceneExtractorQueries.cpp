@@ -358,7 +358,9 @@ std::vector<LightDesc> SceneExtractor::Impl::lights(const X3DNode *renderedTextu
   return out;
 }
 
+// A host reads both lists after every delta, so a scene without such nodes is not walked.
 std::vector<ProjectorDesc> SceneExtractor::Impl::projectors() {
+  if (censusCurrent() && !census_.projectors) return {};
   LightSystem ls = lightSystem();
   WalkBudget budget(meshOptions_.maxWalkVisits);
   std::vector<ProjectorDesc> out = ls.collectProjectors(
@@ -381,6 +383,7 @@ std::vector<ProjectorDesc> SceneExtractor::Impl::projectors() {
 }
 
 std::vector<EnvironmentLightDesc> SceneExtractor::Impl::environmentLights() {
+  if (censusCurrent() && !census_.environmentLights) return {};
   LightSystem ls = lightSystem();
   WalkBudget budget(meshOptions_.maxWalkVisits);
   std::vector<EnvironmentLightDesc> out = ls.collectEnvironmentLights(

@@ -244,6 +244,8 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   }
 
   census_.revision = edit.after;
+  census_.projectors |= incoming.projectors;
+  census_.environmentLights |= incoming.environmentLights;
   moveCensusLights(std::move(arrivedLights), above, paths);
   worldSources_.clear();
   worldSourcesRevision_.reset();
@@ -543,11 +545,13 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
   if (kind & kKindGeometry) ++geometries;
   lights = lights || (kind & kKindLight);
   localFogs = localFogs || (kind & kKindLocalFog);
+  projectors = projectors || (kind & kKindTextureProjector);
   renderedTextures = renderedTextures || (kind & kKindRenderedTexture);
   fontLibraries = fontLibraries || (kind & kKindFontLibrary);
   generatedCubes = generatedCubes || (kind & kKindGeneratedCubeMap);
   if (kind & kKindNurbsSet) nurbsSets.push_back(n);
   const auto type = n->nodeTypeName();
+  environmentLights = environmentLights || type == "EnvironmentLight";
   if (!scopedSelectionBlocked) {
     scopedSelectionBlocked =
         type == "ClipPlane" || type == "ScreenGroup" || type == "ScreenFontStyle" ||

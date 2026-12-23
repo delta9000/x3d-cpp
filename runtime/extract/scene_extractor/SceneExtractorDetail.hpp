@@ -483,6 +483,7 @@ struct SceneExtractor::Impl {
     std::size_t geometries = 0;
     bool lights = false, localFogs = false, renderedTextures = false, fontLibraries = false;
     bool generatedCubes = false;
+    bool projectors = false, environmentLights = false;
     // Some node keeps per-path state a subtree re-walk cannot rebuild alone
     // (ClipPlane scopes, layout frames and clips, HAnim skin and displacers,
     // DIS PDU visuals in walk order): selection changes re-walk the scene.
