@@ -13,8 +13,9 @@ related:
 
 # C API: sessions
 
-A session consumes a document and runs it. Status codes, ownership and field
-value layouts are on [C API](index.md); host views are on
+A session consumes a document and runs it. Status codes, ownership,
+threads and callbacks are on [Calling rules](calling-rules.md), field value layouts on
+[C API](index.md#field-representations); host views are on
 [Views and visibility](views.md) and the per-frame data on [Render feed](render-feed.md).
 
 ## Sessions, fields, and listeners
@@ -22,11 +23,12 @@ value layouts are on [C API](index.md); host views are on
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Starts a session that runs the document, with [`x3d_session_options`](#session-options) or, for NULL, standard runtime behavior. A rejected argument or a feature the library lacks leaves the document usable. Construction edits the scene in place, so once it starts the document is consumed and `*doc` cleared, on failure too. |
-| `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
+| `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed; another time is `X3D_ERR_ARGUMENT`. `X3D_ERR_CANCELLED` changes nothing. Any other failure ends the session: later calls return `X3D_ERR_SESSION_FAILED`. |
 | `x3d_session_tick_timed` | The same, filling `x3d_tick_timings` with the milliseconds spent in systems and the cascade, post-cascade hooks, transforms and bounds (`TickTimings`). Only the timed entry measures phases. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](services.md#audio). |
 | `x3d_session_set_views` | Registers the [host's views](views.md#multiple-views) before a tick. |
-| `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
+| `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. Works on a failed session; `X3D_ERR_BUSY` from a callback. |
+| `x3d_session_failure` | The status and text of the failure that ended the session, or `X3D_OK` and an empty message. Free the message in both cases. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](../subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_inline_diagnostics` | Inline load reports appended since the host's cursor (start at 0 to include parse-time reports), advancing the cursor. Deferred loads report during ticks. |
@@ -105,6 +107,17 @@ listener added during a callback starts with subsequent writes. A detached
 binding stops sending notifications. Its registration can still be removed
 by ID.
 
+| Field call | Status |
+|---|---|
+| Unknown field | `X3D_ERR_NOT_FOUND` |
+| Reading an inputOnly field, or listening to an inputOnly or initializeOnly one | `X3D_ERR_NOT_READABLE` |
+| Setting a field that is not inputOutput, or posting to one that is neither inputOnly nor inputOutput | `X3D_ERR_NOT_WRITABLE` |
+| A value with another type tag | `X3D_ERR_TYPE` |
+| A node field | `X3D_ERR_UNSUPPORTED`; see [Editing a running scene](#editing-a-running-scene) |
+| NULL or misaligned data, an SF count other than 1, a bool above 1, an unknown enum token | `X3D_ERR_ARGUMENT` |
+| An image whose size overflows | `X3D_ERR_LIMIT` |
+| Removing an unknown listener ID | `X3D_ERR_NOT_FOUND` |
+
 ## Node and field introspection
 
 | Function | Behavior |
@@ -126,14 +139,15 @@ is destroyed.
 These calls walk and change the scene of a running session, with the
 argument order and index rules of the [document edit calls](documents.md#editing-a-document)
 ([ADR-0126](../../explanation/decisions/0126-live-scene-edits-in-c.md)). A NULL
-parent names the root nodes and ignores the field; index `SIZE_MAX` appends.
+parent names the root nodes and ignores the field; an insert past the end, such
+as at `SIZE_MAX`, appends.
 Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 `insertNode`, `removeNode`, `addRoute`, `removeRoute`).
 
 | Function | Behavior |
 |---|---|
 | `x3d_session_child_count`, `x3d_session_child_at` | Nodes in a node field (an SFNode field holds zero or one), or the root nodes. A PROTO instance answers for its interface fields. Unknown field: `ERR_NOT_FOUND`; a field that holds no nodes: `ERR_TYPE`. |
-| `x3d_session_create_nodes` | Parses X3D text (XML, ClassicVRML or JSON; a whole document or a fragment of nodes) into new nodes outside the scene, with the parser's default limits and within the scene's declared profile and components. Writes the root nodes' handles to `out` and their number to `*count`. More roots than `capacity`: `ERR_LIMIT`, nothing created. Text that does not parse, has no nodes or exceeds the profile: `ERR_PARSE`. |
+| `x3d_session_create_nodes` | Parses X3D text (XML, ClassicVRML or JSON; a whole document or a fragment of nodes) into new nodes outside the scene, under the load limits of the session's document (`ERR_LIMIT`) and within the scene's declared profile and components. Writes the root nodes' handles to `out` and their number to `*count`. More roots than `capacity`: `ERR_LIMIT`, nothing created. Text that does not parse, has no nodes or exceeds the profile: `ERR_PARSE`. |
 | `x3d_session_insert` | Puts a created node, or a node in the scene (then shared, DEF/USE), at an index of an inputOutput node field or of the roots. An empty field takes the child's containerField. Unknown field: `ERR_NOT_FOUND`; not a node field: `ERR_TYPE`; not inputOutput: `ERR_NOT_WRITABLE`; a full SFNode field, a child that contains the parent, or a node the scene does not allow there (a second root placement, a StaticGroup boundary): `ERR_ARGUMENT`. |
 | `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
 | `x3d_session_add_route`, `x3d_session_remove_route` | ROUTEs between nodes in the scene, with the rules of a document ROUTE: output to input of one type, `set_x` and `x_changed` naming inputOutput `x`, PROTO interfaces followed. Unknown field, or no such ROUTE to remove: `ERR_NOT_FOUND`; direction or type: `ERR_TYPE`. |
@@ -142,7 +156,7 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 |---|---|
 | Timing | An edit changes the scene when it is made. Transforms, bounds, sensors and the render feed follow at the next tick, whose delta lists the added and removed items. Values queued with `x3d_session_set_field` are delivered at that tick, after the edits. |
 | Refusals | A refused edit changes nothing. Any other failure inside an edit fails the session, as a failed tick does. |
-| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` until it is placed. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF names stay local to it, and its Inline and EXTERNPROTO urls are not fetched while it is parsed. |
+| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` until it is placed. One that is never placed is freed with the session. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF names stay local to it, and its Inline and EXTERNPROTO urls are not fetched while it is parsed. |
 | Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. To move a node, insert it at its new place before removing the old one. |
 | Documents | A session edit is not written to any `x3d_doc`. A host that saves its edits makes them on a document as well. |
 | Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |
@@ -154,9 +168,9 @@ host's input. A call that needs a missing bit returns `X3D_ERR_UNSUPPORTED`.
 
 | Bit | Behavior | Calls that need it |
 |---|---|---|
-| `X3D_INTERACTION_SENSORS` | Pointing-device, touch and key-device sensors | The key calls; `x3d_session_set_pointer` needs any bit |
+| `X3D_INTERACTION_SENSORS` | Pointing-device, touch and key-device sensors | The KeySensor and StringSensor calls; `x3d_session_set_pointer` and `x3d_session_set_layer_rays` need any bit |
 | `X3D_INTERACTION_ANCHORS` | A click follows an Anchor | |
-| `X3D_INTERACTION_NAVIGATION` | NavigationInfo gestures move the viewer | The navigation gestures, `x3d_session_set_nav_key`, `x3d_session_set_nav_mode` |
+| `X3D_INTERACTION_NAVIGATION` | NavigationInfo gestures move the viewer | The `x3d_session_nav_*` gestures, `x3d_session_set_nav_key`, `x3d_session_set_nav_mode`, `x3d_session_view_offset`, `x3d_session_set_view_offset` |
 | `X3D_INTERACTION_ALL` | All three | |
 
 The queries and viewpoint calls work on any session: without

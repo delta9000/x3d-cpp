@@ -2,8 +2,10 @@
 title: Audit a requirement
 summary: Record normative requirements, code evidence, and unresolved behavior.
 tags: [how-to, conformance]
-updated: 2026-12-08
-related: []
+updated: 2026-12-23
+related:
+  - ../reference/subsystems/conformance-infra.md
+  - ../reference/x3d4-requirements-audit.md
 ---
 
 # Audit a requirement

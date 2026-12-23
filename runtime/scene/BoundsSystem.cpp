@@ -36,6 +36,8 @@ bool identical(const Aabb &a, const Aabb &b) {
          std::memcmp(&a.max, &b.max, sizeof(a.max)) == 0;
 }
 
+constexpr auto laterUpdate = [](const auto &a, const auto &b) { return a.order > b.order; };
+
 } // namespace
 
 void BoundsSystem::setFontMetrics(extract::FontMetrics fm, extract::FontShaper shaper) {
@@ -64,6 +66,22 @@ Aabb BoundsSystem::worldBounds(const X3DNode *n, const TransformSystem &ts) cons
   return localBounds(n).transformed(ts.worldTransform(n));
 }
 
+void BoundsSystem::schedule(const Edge &target, bool fieldsChanged) {
+  Entry &entry = *target.entry;
+  if (entry.queuedBy == propagation_) {
+    entry.fieldsChanged |= fieldsChanged;
+    return;
+  }
+  pending_.push_back({entry.order, target});
+  std::push_heap(pending_.begin(), pending_.end(), laterUpdate);
+  entry.queuedBy = propagation_;
+  entry.fieldsChanged = fieldsChanged;
+}
+
+void BoundsSystem::scheduleParents(const Entry &entry, bool fieldsChanged) {
+  for (const auto &parent : entry.parents) schedule(parent, fieldsChanged);
+}
+
 void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
   // A malformed cycle has no bottom-up update order. Reuse the bounded
   // build walk so even geometry reading fields across a back edge refreshes.
@@ -72,19 +90,9 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
     return;
   }
   // Postorder indices put a shared parent after every contributing child.
-  // A pending entry combines all placements and all reasons to refresh it.
-  struct Update { const X3DNode *node; bool fieldsChanged; };
-  std::map<Order, Update> pending;
-  auto schedule = [&](const X3DNode *node, const Entry &entry, bool fieldsChanged) {
-    auto &update = pending[entry.order];
-    update.node = node;
-    update.fieldsChanged |= fieldsChanged;
-  };
-  auto scheduleParents = [&](const Entry &entry, bool fieldsChanged) {
-    for (const X3DNode *p : entry.parents)
-      schedule(p, local_.at(p), fieldsChanged);
-  };
-  std::unordered_set<const X3DNode *> checkedParents;
+  // A queued entry combines all placements and all reasons to refresh it.
+  pending_.clear();
+  ++propagation_;
   std::vector<const X3DNode *> edited; // child lists differ from the index
   const auto changes = dirty.changes();
   const auto count = std::min(changes.size(), local_.size());
@@ -97,7 +105,7 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
     if (hint && hint->matches(n, matrixOnly)) continue;
     auto it = local_.find(n);
     if (it == local_.end()) continue;
-    const Entry &entry = it->second;
+    Entry &entry = it->second;
     if (!matrixOnly) {
       // Unclassified field writes can replace node references too. Validate
       // all such seeds before recomputing through any cached child pointer.
@@ -107,7 +115,7 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
         continue;
       }
       if (entry.kind.author || entry.kind.geometry || entry.kind.particles)
-        schedule(n, entry, true);
+        schedule({n, &entry}, true);
       else if (hint && entry.baseLeaf && !entry.fieldsReadAbove && !entry.transform)
         *hint = {n, false, entry.lifetime};
       // A Coordinate or FontStyle can change the geometry that reads it
@@ -117,8 +125,8 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
       if (hint && !entry.parents.size()) *hint = {n, true, {}};
       // Validate each containing node once: a field setter may have
       // detached another child before the transform write.
-      for (const auto *p : entry.parents) {
-        if (checkedParents.insert(p).second && childrenChanged(local_.at(p)))
+      for (const auto &[p, parent] : entry.parents) {
+        if (std::exchange(parent->checkedBy, propagation_) != propagation_ && childrenChanged(*parent))
           edited.push_back(p);
       }
     }
@@ -151,16 +159,23 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
         dirty.markDirty(n, DirtyBounds);
         changedBounds_.add(revision_ + 1, n);
       }
+    // An edit can drop a queued entry, and index a new node at its address.
+    std::erase_if(pending_, [&](const Update &update) {
+      const auto it = local_.find(update.target.node);
+      return it == local_.end() || &it->second != update.target.entry ||
+             it->second.queuedBy != propagation_;
+    });
+    std::make_heap(pending_.begin(), pending_.end(), laterUpdate);
     for (const auto *n : edited)
-      if (const auto it = local_.find(n); it != local_.end()) schedule(n, it->second, true);
+      if (const auto it = local_.find(n); it != local_.end()) schedule({n, &it->second}, true);
     changed = true;
   }
-  while (!pending.empty()) {
-    const auto [n, fieldsChanged] = pending.begin()->second;
-    pending.erase(pending.begin());
-    const auto found = local_.find(n);
-    if (found == local_.end()) continue; // an edit dropped it
-    Entry &entry = found->second;
+  while (!pending_.empty()) {
+    std::pop_heap(pending_.begin(), pending_.end(), laterUpdate);
+    const auto [n, target] = pending_.back().target;
+    pending_.pop_back();
+    Entry &entry = *target;
+    const bool fieldsChanged = entry.fieldsChanged;
     const Aabb before = entry.box;
     refresh(n, entry, ts, fieldsChanged);
     // Any change counts: a small one can grow under an ancestor's scale.
@@ -178,47 +193,47 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
 }
 
 BoundsSystem::Edges::View BoundsSystem::Edges::view() const {
-  if (const auto *many = std::get_if<std::vector<Node>>(&nodes_)) return *many;
-  const auto &first = std::get<Small>(nodes_);
-  return {first.data(), first[1] ? 2u : first[0] ? 1u : 0u};
+  if (const auto *many = std::get_if<std::vector<Edge>>(&edges_)) return *many;
+  const auto &first = std::get<Small>(edges_);
+  return {first.data(), first[1].node ? 2u : first[0].node ? 1u : 0u};
 }
 
-BoundsSystem::Edges::Edges(Node first) : nodes_(Small{first}) {}
+BoundsSystem::Edges::Edges(Edge first) : edges_(Small{first}) {}
 
-void BoundsSystem::Edges::append(Node next) {
-  if (auto *many = std::get_if<std::vector<Node>>(&nodes_)) {
+void BoundsSystem::Edges::append(Edge next) {
+  if (auto *many = std::get_if<std::vector<Edge>>(&edges_)) {
     many->push_back(next);
   } else {
-    auto &first = std::get<Small>(nodes_);
-    if (!first[0]) first[0] = next;
-    else if (!first[1]) first[1] = next;
-    else nodes_ = std::vector<Node>{first[0], first[1], next};
+    auto &first = std::get<Small>(edges_);
+    if (!first[0].node) first[0] = next;
+    else if (!first[1].node) first[1] = next;
+    else edges_ = std::vector<Edge>{first[0], first[1], next};
   }
 }
 
 void BoundsSystem::Edges::remove(const std::unordered_set<const X3DNode *> &nodes) {
-  if (auto *many = std::get_if<std::vector<Node>>(&nodes_)) {
-    std::erase_if(*many, [&](Node n) { return nodes.contains(n); });
+  if (auto *many = std::get_if<std::vector<Edge>>(&edges_)) {
+    std::erase_if(*many, [&](const Edge &edge) { return nodes.contains(edge.node); });
     // Release the backing store when a wide Inline is unloaded.
     if (many->size() <= 2) {
       Small first{};
       std::copy(many->begin(), many->end(), first.begin());
-      nodes_ = first;
+      edges_ = first;
     }
   } else {
-    auto &first = std::get<Small>(nodes_);
-    if (nodes.contains(first[1])) first[1] = nullptr;
-    if (nodes.contains(first[0])) first[0] = std::exchange(first[1], nullptr);
+    auto &first = std::get<Small>(edges_);
+    if (nodes.contains(first[1].node)) first[1] = {};
+    if (nodes.contains(first[0].node)) first[0] = std::exchange(first[1], {});
   }
 }
 
-void BoundsSystem::Edges::remove(Node node) {
-  if (auto *many = std::get_if<std::vector<Node>>(&nodes_)) {
-    std::erase(*many, node);
+void BoundsSystem::Edges::remove(const X3DNode *node) {
+  if (auto *many = std::get_if<std::vector<Edge>>(&edges_)) {
+    std::erase_if(*many, [&](const Edge &edge) { return edge.node == node; });
   } else {
-    auto &first = std::get<Small>(nodes_);
-    if (first[1] == node) first[1] = nullptr;
-    if (first[0] == node) first[0] = std::exchange(first[1], nullptr);
+    auto &first = std::get<Small>(edges_);
+    if (first[1].node == node) first[1] = {};
+    if (first[0].node == node) first[0] = std::exchange(first[1], {});
   }
 }
 
@@ -228,8 +243,8 @@ BoundsSystem::Edges::View::iterator BoundsSystem::Edges::end() const { return vi
 
 std::size_t BoundsSystem::Edges::size() const { return view().size(); }
 
-BoundsSystem::Entry::Entry(const SceneTreeEntry &placement)
-    : lifetime(placement.node), indexed(true), parents(placement.parent) {}
+BoundsSystem::Entry::Entry(const SceneTreeEntry &placement, Entry *parent)
+    : lifetime(placement.node), indexed(true), parents(Edge{placement.parent, parent}) {}
 
 void BoundsSystem::buildInitialBounds(const Scene &scene, const TransformSystem &ts,
                                       const std::vector<SceneTreeEntry> *tree) {
@@ -244,7 +259,7 @@ void BoundsSystem::buildInitialBounds(const Scene &scene, const TransformSystem 
     local_.reserve(tree->size());
     std::size_t nextOrder = 0;
     std::span<const SceneTreeEntry> remaining(*tree);
-    while (!remaining.empty()) buildSubtree(remaining, ts, false, nextOrder);
+    while (!remaining.empty()) buildSubtree(remaining, ts, nullptr, false, nextOrder);
     for (const auto &root : scene.rootNodes)
       if (root) local_.at(root.get()).root = true;
   } else {
@@ -257,27 +272,29 @@ void BoundsSystem::buildInitialBounds(const Scene &scene, const TransformSystem 
 // The membership walk already verified a depth-bounded forest. Each
 // subtree occupies a contiguous slice of the captured preorder.
 // Pass field dependencies down and finish boxes in original child order.
-void BoundsSystem::buildSubtree(std::span<const SceneTreeEntry> &remaining, const TransformSystem &ts,
-                                bool fieldsReadAbove, std::size_t &nextOrder) {
+BoundsSystem::Entry &BoundsSystem::buildSubtree(std::span<const SceneTreeEntry> &remaining,
+                                                const TransformSystem &ts, Entry *parent,
+                                                bool fieldsReadAbove, std::size_t &nextOrder) {
   const auto &placement = remaining.front();
   remaining = remaining.subspan(1);
   const auto *n = placement.node.get();
-  Entry &entry = local_.try_emplace(n, placement).first->second;
+  Entry &entry = local_.try_emplace(n, placement, parent).first->second;
   classify(*n, entry);
   entry.fieldsReadAbove = fieldsReadAbove;
   const bool readChildren = fieldsReadAbove || entry.kind.geometry || entry.geoFrame;
   while (!remaining.empty() && remaining.front().parent == n) {
-    entry.children.append(remaining.front().node.get());
-    buildSubtree(remaining, ts, readChildren, nextOrder);
+    const auto *child = remaining.front().node.get();
+    entry.children.append({child, &buildSubtree(remaining, ts, &entry, readChildren, nextOrder)});
   }
   entry.order = {nextOrder++, kLast};
   entry.baseLeaf = entry.kind.baseChildrenOnly && entry.children.size() == 0;
   // A fresh leaf with no override or particle source has only its own extent.
   if (entry.baseLeaf && !entry.kind.author && !entry.kind.particles) {
     if (entry.kind.geometry) entry.box = entry.geometry = geometryBounds(*n, ts);
-    return;
+    return entry;
   }
   refresh(n, entry, ts, true);
+  return entry;
 }
 
 void BoundsSystem::indexTree(std::span<const SceneTreeEntry> tree) {
@@ -287,8 +304,9 @@ void BoundsSystem::indexTree(std::span<const SceneTreeEntry> tree) {
     entry.lifetime = node;
     entry.indexed = true;
     if (parent) {
-      entry.parents.append(parent);
-      local_.at(parent).children.append(node.get());
+      Entry &above = local_.at(parent);
+      entry.parents.append({parent, &above});
+      above.children.append({node.get(), &entry});
     }
   }
 }
@@ -297,7 +315,7 @@ void BoundsSystem::refreshAncestors(const X3DNode *node, const TransformSystem &
   while (node) {
     auto &entry = local_.at(node);
     refresh(node, entry, ts, false);
-    node = entry.parents.size() ? *entry.parents.begin() : nullptr;
+    node = entry.parents.size() ? entry.parents.begin()->node : nullptr;
   }
 }
 
@@ -321,7 +339,7 @@ void BoundsSystem::finishMounts(const Scene::InlineScenes &scenes, const Transfo
     for (const auto *node = site.get(); node;) {
       const auto &entry = local_.at(node);
       if (!ancestors.try_emplace(entry.order, node).second) break;
-      node = entry.parents.size() ? *entry.parents.begin() : nullptr;
+      node = entry.parents.size() ? entry.parents.begin()->node : nullptr;
     }
   }
   inlineScenes_ = scenes;
@@ -366,28 +384,32 @@ bool BoundsSystem::syncChildren(const X3DNode *n, const TransformSystem &ts,
   forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
     if (!reportsOnly(f) && current.insert(c.get()).second) now.push_back(c);
   });
-  const std::vector<const X3DNode *> before(entry.children.begin(), entry.children.end());
+  const std::vector<Edge> before(entry.children.begin(), entry.children.end());
   std::unordered_set<const X3DNode *> kept;
-  for (const auto *c : before) {
+  for (const auto &[c, child] : before) {
     // A new node can reuse a destroyed child's address.
-    if (current.contains(c) && !local_.at(c).lifetime.expired()) kept.insert(c);
+    if (current.contains(c) && !child->lifetime.expired()) kept.insert(c);
     else dropEdge(n, c);
   }
 
   entry.children = {};
-  for (const auto &c : now) entry.children.append(c.get());
   entry.baseLeaf = entry.kind.baseChildrenOnly && now.empty();
   const auto size = local_.size();
   std::vector<const X3DNode *> arrivals;
   for (const auto &c : now) {
-    if (kept.contains(c.get())) continue;
+    if (kept.contains(c.get())) {
+      entry.children.append({c.get(), &local_.at(c.get())});
+      continue;
+    }
     if (const auto it = local_.find(c.get()); it != local_.end()) {
       // A USE of a node that now sorts after this parent needs a new order.
       if (it->second.lifetime.expired() || it->second.order >= entry.order) return false;
     } else {
       arrivals.push_back(c.get());
     }
-    local_[c.get()].parents.append(n);
+    Entry &child = local_[c.get()];
+    entry.children.append({c.get(), &child});
+    child.parents.append({n, &entry});
     index(c);
   }
   if (arrivals.empty()) return true;
@@ -401,8 +423,8 @@ bool BoundsSystem::syncChildren(const X3DNode *n, const TransformSystem &ts,
   for (const auto *c : postorder_) {
     const Entry &arrival = local_.at(c);
     const bool reads = arrival.kind.geometry || arrival.geoFrame;
-    for (const auto *child : arrival.children) {
-      const Entry &used = local_.at(child);
+    for (const auto &[_, child] : arrival.children) {
+      const Entry &used = *child;
       if (used.order >= first && used.order < end) continue; // arrived too
       ordered = ordered && !used.lifetime.expired() && used.order < first &&
                 (!reads || used.children.size() == 0);
@@ -427,7 +449,7 @@ void BoundsSystem::dropEdge(const X3DNode *parent, const X3DNode *child) {
     if (it == local_.end()) continue;
     it->second.parents.remove(from);
     if (it->second.root || it->second.parents.size() != 0) continue;
-    for (const auto *c : it->second.children) edges.emplace_back(to, c);
+    for (const auto &c : it->second.children) edges.emplace_back(to, c.node);
     local_.erase(it);
   }
 }
@@ -445,20 +467,22 @@ bool BoundsSystem::childrenChanged(const Entry &entry) const {
   bool expired = false;
   forEachSceneChild(inlineScenes_, n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
     if (reportsOnly(f)) return;
-    auto it = local_.find(c.get());
-    if (it == local_.end() || it->second.lifetime.expired()) expired = true;
-    if (now.empty() && next != end && *next == c.get()) {
+    if (now.empty() && next != end && next->node == c.get()) {
+      if (next->entry->lifetime.expired()) expired = true;
       ++next;
       return;
     }
-    if (now.empty()) now.insert(entry.children.begin(), next);
+    auto it = local_.find(c.get());
+    if (it == local_.end() || it->second.lifetime.expired()) expired = true;
+    if (now.empty())
+      for (auto seen = entry.children.begin(); seen != next; ++seen) now.insert(seen->node);
     now.insert(c.get());
   });
   if (expired) return true;
   if (now.empty()) return next != end;
   if (entry.children.size() != now.size()) return true;
-  for (const X3DNode *c : entry.children)
-    if (!now.count(c)) return true;
+  for (const auto &c : entry.children)
+    if (!now.count(c.node)) return true;
   return false;
 }
 
@@ -491,7 +515,7 @@ void BoundsSystem::markFieldDependencies() {
   for (auto it = postorder_.rbegin(); it != postorder_.rend(); ++it) {
     const Entry &entry = local_.at(*it);
     if (!(entry.kind.geometry || entry.geoFrame || entry.fieldsReadAbove)) continue;
-    for (const auto *c : entry.children) local_.at(c).fieldsReadAbove = true;
+    for (const auto &c : entry.children) c.entry->fieldsReadAbove = true;
   }
 }
 
@@ -508,8 +532,9 @@ void BoundsSystem::index(const std::shared_ptr<X3DNode> &node, std::size_t depth
   std::unordered_set<const X3DNode *> seenChildren;
   forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
     if (reportsOnly(f) || !seenChildren.insert(c.get()).second) return;
-    entry.children.append(c.get());
-    local_[c.get()].parents.append(n);
+    Entry &child = local_[c.get()];
+    entry.children.append({c.get(), &child});
+    child.parents.append({n, &entry});
     index(c, depth + 1);
   });
 }
@@ -582,7 +607,7 @@ void BoundsSystem::buildLocal(const X3DNode *n, const TransformSystem &ts, std::
     return;
   }
   entry.order = kInProgress;
-  for (const X3DNode *c : entry.children) buildLocal(c, ts, mountOrder);
+  for (const auto &c : entry.children) buildLocal(c.node, ts, mountOrder);
   entry.order = mountOrder == kLast ? Order{postorder_.size(), kLast}
                                     : Order{mountOrder, lateOrder_ + postorder_.size()};
   postorder_.push_back(n);
@@ -646,8 +671,8 @@ void BoundsSystem::refresh(const X3DNode *n, Entry &entry, const TransformSystem
     if (proxy && std::find(children.begin(), children.end(), proxy) == children.end())
       proxyOnly = proxy.get();
   }
-  for (const X3DNode *c : entry.children) {
-    const Entry &child = local_.at(c);
+  for (const auto &[c, childEntry] : entry.children) {
+    const Entry &child = *childEntry;
     // A DFS back edge contributed an empty box during the initial build.
     if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
     if (entry.kind.names && std::find(placed.begin(), placed.end(), c) == placed.end()) continue;

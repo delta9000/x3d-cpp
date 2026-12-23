@@ -578,8 +578,6 @@ private:
   FieldAddress canonical(const FieldAddress &a) const;
   void installFieldWriteObserver();
   std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
-  X3DNode *boundBindable(const std::string &category) const;
-  X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
   bool wouldContain(const X3DNode &node, const std::any &value) const;
   bool mayBecomeRoot(const Scene &scene, const std::shared_ptr<X3DNode> &node) const;

@@ -67,21 +67,29 @@ public:
 private:
   friend class X3DExecutionContext;
 
+  struct Entry;
+  // An indexed neighbour. Table entries keep their address until they are
+  // erased, and erasing one drops the edges to it, so propagation follows
+  // an edge without a lookup.
+  struct Edge {
+    const X3DNode *node;
+    Entry *entry;
+  };
+
   // A typical Shape has an appearance and a geometry. Keep both edges
   // inline and move the whole list to a vector on the third edge.
   class Edges {
-    using Node = const X3DNode *;
-    using View = std::span<const Node>;
-    using Small = std::array<Node, 2>;
-    std::variant<Small, std::vector<Node>> nodes_{Small{}};
+    using View = std::span<const Edge>;
+    using Small = std::array<Edge, 2>;
+    std::variant<Small, std::vector<Edge>> edges_{Small{}};
 
     View view() const;
 
   public:
     Edges() = default;
-    explicit Edges(Node first);
-    void append(Node next);
-    void remove(Node node);
+    explicit Edges(Edge first);
+    void append(Edge next);
+    void remove(const X3DNode *node);
     void remove(const std::unordered_set<const X3DNode *> &nodes);
     View::iterator begin() const;
     View::iterator end() const;
@@ -112,7 +120,7 @@ private:
   static constexpr Order kInProgress{kLast, 0};
   struct Entry {
     Entry() = default;
-    explicit Entry(const SceneTreeEntry &placement);
+    Entry(const SceneTreeEntry &placement, Entry *parent);
 
     std::weak_ptr<X3DNode> lifetime;
     Order order = kUnvisited;
@@ -123,6 +131,10 @@ private:
     bool transform = false;
     bool geoFrame = false;
     bool fieldsReadAbove = false;
+    // The propagation that last queued this entry, and the one that last
+    // compared its child list. fieldsChanged belongs to the queued update.
+    std::uint64_t queuedBy = 0, checkedBy = 0;
+    bool fieldsChanged = false;
     Edges parents, children;
     Aabb box;
     Aabb geometry;
@@ -148,8 +160,8 @@ private:
 
   void buildInitialBounds(const Scene &scene, const TransformSystem &ts,
                           const std::vector<SceneTreeEntry> *tree);
-  void buildSubtree(std::span<const SceneTreeEntry> &remaining, const TransformSystem &ts,
-                    bool fieldsReadAbove, std::size_t &nextOrder);
+  Entry &buildSubtree(std::span<const SceneTreeEntry> &remaining, const TransformSystem &ts,
+                      Entry *parent, bool fieldsReadAbove, std::size_t &nextOrder);
   void indexTree(std::span<const SceneTreeEntry> tree);
   void refreshAncestors(const X3DNode *node, const TransformSystem &ts);
   void addMount(const X3DNode *mount, std::span<const SceneTreeEntry> tree,
@@ -183,6 +195,15 @@ private:
   // Pool table nodes per index so retired Inline entries can be reused.
   std::pmr::unsynchronized_pool_resource entries_;
   std::pmr::unordered_map<const X3DNode *, Entry> local_{&entries_};
+  // A min-heap by order: children refresh before their parents.
+  struct Update {
+    Order order;
+    Edge target;
+  };
+  std::vector<Update> pending_;
+  std::uint64_t propagation_ = 0;
+  void schedule(const Edge &target, bool fieldsChanged);
+  void scheduleParents(const Entry &entry, bool fieldsChanged);
   std::vector<const X3DNode *> postorder_;
   std::size_t lateOrder_ = kLast;
   bool hasCycle_ = false;

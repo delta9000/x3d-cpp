@@ -898,10 +898,8 @@ void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &p
 
   // Cache the entry matrix (the world frame above this node) for O(subtree)
   // incremental re-walks. Keyed by node; the last-writer wins for a USE'd
-  // interior node (a documented narrowing — incremental re-walk of a USE'd
-  // grouping node resolves to its most-recently-walked placement; per-path
-  // entry-matrix keying is the BACKLOG follow-up if a USE'd group ever animates
-  // its children topology under two frames).
+  // interior node, so an incremental re-walk of a USE'd grouping node resolves
+  // to its most-recently-walked placement.
   entryMatrix_[n] = worldM;
 
   // RenderItem emission is anchored strictly on hasField("geometry") at a Shape
@@ -1203,6 +1201,17 @@ void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
 
 const LightSet &SceneExtractor::Impl::lightsAlong(const PathKey &path) const {
   return lightScopes_.along(lights_, path);
+}
+
+bool SceneExtractor::Impl::setLights(std::vector<LightDesc> lights) {
+  const bool retag = !std::equal(lights.begin(), lights.end(), lights_.begin(), lights_.end(),
+                                 [](const LightDesc &a, const LightDesc &b) {
+    return a.node == b.node && a.global == b.global && a.scopeRoot == b.scopeRoot &&
+           a.path == b.path && a.scopePath == b.scopePath;
+  });
+  lights_ = std::move(lights);
+  lightScopes_.assign(lights_);
+  return retag;
 }
 
 void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {

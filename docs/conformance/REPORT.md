@@ -1,12 +1,14 @@
-# X3D Structural Conformance Report
+# X3D structural conformance report
+
+Checks the nodes, fields and ROUTEs of each file in a corpus against the X3D object model of the version that the file declares. It says how clean the corpus is and says nothing about runtime behaviour.
 
 Corpus: `$X3D_CORPUS_DIR` — 16866 `.x3d` files found.
 
-**Validated 16717 files against their own-version oracle (Vc := Vd): 16660 structurally clean (99.66%).** Skipped (no manifest / unversioned): 133; parse errors: 16.
+**16660 of 16717 files checked have no error (99.66%).** Skipped for a missing or unknown version: 133. Not well-formed XML: 16.
 
-## Per-version scorecard
+## By X3D version
 
-| Version | Validated | Clean | Clean % | UOM manifest hash | Nodes |
+| Version | Checked | Clean | Clean % | Object model hash | Nodes in the model |
 |--------:|----------:|------:|--------:|:------------------|------:|
 | 3.0 | 2418 | 2381 | 98.47% | `336a5e2a31e5` | 189 |
 | 3.1 | 11481 | 11478 | 99.97% | `e88789ef0233` | 222 |
@@ -15,7 +17,7 @@ Corpus: `$X3D_CORPUS_DIR` — 16866 `.x3d` files found.
 | 4.0 | 258 | 250 | 96.9% | `c3ce06dc5df4` | 338 |
 | 4.1 | 303 | 302 | 99.67% | `5c380d6dcade` | 346 |
 
-## Findings by code (residual)
+## Errors by code
 
 | Code | Total | Files |
 |:-----|------:|------:|
@@ -24,7 +26,7 @@ Corpus: `$X3D_CORPUS_DIR` — 16866 `.x3d` files found.
 | ROUTE_ACCESS_ILLEGAL | 23 | 9 |
 | ROUTE_ENDPOINT_UNKNOWN | 20 | 8 |
 
-## Top unknown nodes (extension / version-skew / malformed)
+## Most frequent unknown nodes
 
 - `XvlFace` × 1413
 - `XvlFaces` × 79
@@ -42,7 +44,7 @@ Corpus: `$X3D_CORPUS_DIR` — 16866 `.x3d` files found.
 - `SmoothSurface` × 2
 - `ComposedShader` × 2
 
-## Cited UOM-errata corrections applied
+## Object model corrections applied
 
 - **3.0** `Viewpoint.orientation.accessType` initializeOnly → inputOutput (corrected upstream in 3.1) — X3D 3.0 UOM erratum: X3DViewpointNode.orientation declared initializeOnly but is inputOutput — the field is routable (animated viewpoints) and carries set_orientation/orientation_changed event aliases.
 - **3.0** `GeoViewpoint.orientation.accessType` initializeOnly → inputOutput (corrected upstream in 3.1) — X3D 3.0 UOM erratum: X3DViewpointNode.orientation declared initializeOnly but is inputOutput — the field is routable (animated viewpoints) and carries set_orientation/orientation_changed event aliases.

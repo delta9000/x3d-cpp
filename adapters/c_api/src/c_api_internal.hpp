@@ -135,7 +135,7 @@ struct x3d_session {
   // x3d_session_failure and the X3D_ERR_SESSION_FAILED message.
   x3d_status failureStatus = X3D_OK;
   std::string failureMessage;
-  bool inHook = false; // inside a shader, glyph or script-host callback
+  mutable bool inHook = false; // inside a callback that may not use the session
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
@@ -324,7 +324,7 @@ inline bool enterSession(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   enterSession(session);
-  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from this callback");
   if (session.failed)
     throw OwnedError{X3D_ERR_SESSION_FAILED,
                      "session failed and must be destroyed: " + session.failureMessage};

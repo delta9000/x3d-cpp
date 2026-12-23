@@ -449,7 +449,7 @@ x3d_status x3d_session_x3drc_disconnect(x3d_session *pointer) {
     // fault and otherwise wait, unserviced, until the session is destroyed.
     auto &session = required(pointer);
     enterSession(session);
-    require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader, glyph or script-host callback");
+    require(!session.inHook, X3D_ERR_BUSY, "no session calls from this callback");
     requireIdle(session);
 #if defined(X3D_C_X3DRC)
     session.remote.reset();

@@ -98,8 +98,7 @@ So there are two caches, both in `MeshCache` (`runtime/extract/scene_extractor/M
 * `baked_` — keyed by *(geometry node, serialized params)*; only ever
   populated when a `TextureTransform` is actually authored. The common
   untransformed case returns the raw mesh directly and allocates nothing extra,
-  because `applyTextureTransformsToMesh()` is a documented no-op on an empty
-  params list.
+  because baking an empty list of transforms leaves the mesh unchanged.
 
 Params are serialized field-by-field, **not** by hashing the struct's bytes:
 `TextureTransform2DParams` has padding after `hasMatrix`, and hashing

@@ -20,6 +20,7 @@ from .framework import (
     Rule,
     Send,
     Want,
+    encode,
     exact,
     one_of,
 )
@@ -148,12 +149,7 @@ class KeyframeModel(Model):
     def mf_type(self) -> str:
         return "M" + self.value_type[1:]
 
-    @property
-    def output_type(self) -> str:
-        return self.mf_type if self.multi else self.value_type
-
     def xml(self, name: str) -> str:
-        from .framework import encode
         return (f'<{self.node} DEF="{name}" key="{encode("MFFloat", self.key)}" '
                 f'keyValue="{encode(self.mf_type, self.key_value)}"{self.extra_attributes}/>')
 
@@ -371,6 +367,93 @@ class OrientationInterpolator(KeyframeModel):
         return (q[1] / sin, q[2] / sin, q[3] / sin, angle)
 
 
+def quat_exp(v):
+    """The unit quaternion of a rotation by 2|v| about v."""
+    a = xm.norm(v)
+    return (math.cos(a), *(xm.scale(v, math.sin(a) / a) if a > 1e-12 else v))
+
+
+def quat_log(q):
+    """The inverse of quat_exp, for the turn of at most pi."""
+    if q[0] < 0:
+        q = xm.scale(q, -1.0)
+    n = xm.norm(q[1:])
+    return xm.scale(q[1:], math.atan2(n, q[0]) / n) if n > 1e-12 else (0.0, 0.0, 0.0)
+
+
+def squad_controls(keys):
+    """Shoemake's inner quaternions; an end key is its own."""
+    inner = list(keys)
+    for i in range(1, len(keys) - 1):
+        back = quat_log(xm.quat_mul(xm.quat_conj(keys[i]), keys[i - 1]))
+        ahead = quat_log(xm.quat_mul(xm.quat_conj(keys[i]), keys[i + 1]))
+        inner[i] = xm.quat_mul(keys[i], quat_exp(xm.scale(xm.add(back, ahead), -0.25)))
+    return inner
+
+
+class SquadOrientationInterpolator(Model):
+    """19.4.13: spherical cubic interpolation through evenly spaced key rotations."""
+
+    node = "SquadOrientationInterpolator"
+    outputs = {"value_changed": "SFRotation"}
+    covers = ("set_fraction", "key", "keyValue", "value_changed")
+    rules = {
+        "at-key": Rule("19.4.13", "At a key the value is the key rotation."),
+        "clamp": Rule("19.2.2", "A fraction outside the keys gives the nearest end's key value.", "reading"),
+        "between": Rule("19.4.13", "Between keys the value is Shoemake's squad: slerp of the slerps of the keys "
+                                   "and of their inner quaternions, by 2h(1 - h).", "reading"),
+        "ends": Rule("19.4.13", "The inner quaternion of the first and last key is the key itself, for which "
+                                "the clause gives no rule (finding INTERP-SQUAD-END-KEYS).", "reading"),
+        "initial": KeyframeModel.rules["initial"],
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        # Turns between keys stay small, where every arc involved is the shortest one.
+        turns = [xm.quat(random_rotation(rng))]
+        for _ in range(rng.choice((1, 2, 3, 4, 4, 8))):
+            x, y, z, _ = random_rotation(rng)
+            turns.append(xm.quat_mul(turns[-1], xm.quat((x, y, z, rng.uniform(0.1, 1.2)))))
+        self.value = []
+        for q in turns:
+            axis = xm.scale(q[1:], 1 / max(xm.norm(q[1:]), 1e-9))
+            self.value.append(tuple(map(xm.f32, (*axis, 2 * math.atan2(xm.norm(q[1:]), q[0])))))
+        self.key = [i / 8 for i in range(len(turns))]
+        for k in range(self.clock.ticks):
+            if rng.random() < 0.7:
+                fraction = rng.choice((rng.randrange(-8, 72) / 64, rng.choice(self.key)))
+                self.sends.append(Send(k, "set_fraction", "SFFloat", fraction))
+
+    def xml(self, name: str) -> str:
+        return (f'<SquadOrientationInterpolator DEF="{name}" key="{encode("MFFloat", self.key)}" '
+                f'keyValue="{encode("MFRotation", self.value)}"/>')
+
+    def evaluate(self, t: float) -> tuple[tuple, str]:
+        if t < self.key[0] or t > self.key[-1]:
+            return self.value[0 if t < self.key[0] else -1], "clamp"
+        if t in self.key:
+            return self.value[self.key.index(t)], "at-key"
+        keys = [xm.quat(self.value[0])]
+        for v in self.value[1:]:
+            q = xm.quat(v)
+            keys.append(q if xm.dot(q, keys[-1]) >= 0 else xm.scale(q, -1.0))
+        inner = squad_controls(keys)
+        i = max(j for j, key in enumerate(self.key) if key < t)
+        h = (t - self.key[i]) / (self.key[i + 1] - self.key[i])
+        q = xm.slerp_unit(xm.slerp_unit(keys[i], keys[i + 1], h),
+                          xm.slerp_unit(inner[i], inner[i + 1], h), 2 * h * (1 - h))
+        n = xm.norm(q[1:])
+        axis = xm.scale(q[1:], 1 / n) if n > 1e-9 else (0.0, 0.0, 1.0)
+        return (*axis, 2 * math.atan2(n, q[0])), "ends" if i in (0, len(keys) - 2) else "between"
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        p.initial["value_changed"] = (exact(self.value[0]), "initial")
+        for s in sends:
+            want, rule = self.evaluate(s.value)
+            p.emit(s.tick, "value_changed", exact(want, tol=1e-4), rule)
+        return p
+
+
 def random_color(rng: random.Random):
     hsv = (rng.random(), rng.uniform(0.3, 1.0), rng.uniform(0.3, 1.0))
     return tuple(xm.f32(c) for c in xm.hsv_to_rgb(hsv))
@@ -525,7 +608,6 @@ class SplineModel(Model):
                 "closed": rng.random() < 0.5, "normalizeVelocity": rng.random() < 0.3}
 
     def xml(self, name: str) -> str:
-        from .framework import encode
         st, mf = self.state, "M" + self.value_type[1:]
         return (f'<{self.node} DEF="{name}" key="{encode("MFFloat", st["key"])}" '
                 f'keyValue="{encode(mf, st["keyValue"])}" '
@@ -729,7 +811,6 @@ class EaseInEaseOut(Model):
         return [(rng.choice(choices) / 16, rng.choice(choices) / 16) for _ in range(n)]
 
     def xml(self, name: str) -> str:
-        from .framework import encode
         return (f'<EaseInEaseOut DEF="{name}" key="{encode("MFFloat", self.key)}" '
                 f'easeInEaseOut="{encode("MFVec2f", self.ease)}"/>')
 
@@ -787,6 +868,6 @@ class EaseInEaseOut(Model):
 
 MODELS = [ScalarInterpolator, PositionInterpolator, PositionInterpolator2D,
           CoordinateInterpolator, CoordinateInterpolator2D, NormalInterpolator,
-          OrientationInterpolator, ColorInterpolator,
+          OrientationInterpolator, SquadOrientationInterpolator, ColorInterpolator,
           SplineScalarInterpolator, SplinePositionInterpolator, SplinePositionInterpolator2D,
           EaseInEaseOut]

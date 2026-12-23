@@ -99,7 +99,7 @@ private:
     std::unordered_map<X3DNode *, ChildState> children;
     bool active = false;
     bool terminal = false;           // burst emitted; idle until a watched-child reset
-    bool everEvaluated = false;      // R7 first-evaluation
+    bool everEvaluated = false;      // set by the first evaluation
     double activatedAt = 0.0;
     float lastProgress = -1.0f;
     std::uint64_t lastGen = 0;       // tick this sensor was last processed
