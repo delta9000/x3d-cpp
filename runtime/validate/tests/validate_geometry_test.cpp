@@ -904,4 +904,49 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
   CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
 }
 
+TEST_CASE("Contour2D segments join and close (27.4.1)") {
+  const auto issues = [](const std::string &segments) {
+    const std::string xml = "<X3D version='4.0' profile='Full'><Scene><Shape><NurbsTrimmedSurface><Contour2D "
+        "containerField='trimmingContour'>" + segments + "</Contour2D></NurbsTrimmedSurface></Shape></Scene></X3D>";
+    std::vector<std::string> found;
+    for (const auto &issue : only(parse(xml.c_str()), Category::Value))
+      if (issue.message.starts_with("Contour2D")) found.push_back(issue.message);
+    return found;
+  };
+  const auto line = [](const std::string &points) {
+    return "<ContourPolyline2D containerField='children' controlPoint='" + points + "'/>";
+  };
+  const auto curve = [](const std::string &points) {
+    return "<NurbsCurve2D containerField='children' order='3' controlPoint='" + points + "'/>";
+  };
+  using Messages = std::vector<std::string>;
+  CHECK(issues("").empty());
+  CHECK(issues(line("")).empty());
+  CHECK(issues(line("0 0 1 0 1 1 0 0")).empty());
+  CHECK(issues(line("0.1 0.1 0.9 0.1") + curve("0.9 0.1 0.9 0.9 0.1 0.9") + line("0.1 0.9 0.1 0.1")).empty());
+  CHECK(issues(line("0 0 1 0 1 1")) ==
+        Messages{"Contour2D.children must form a closed loop: the last point must repeat the first"});
+  CHECK(issues(line("0 0 1 0") + line("1 1 0 0")) ==
+        Messages{"Contour2D.children segment 2 must begin where segment 1 ends"});
+}
+
+TEST_CASE("CADFace.shape levels hold single shapes (32.4.2)") {
+  const auto issues = [](const std::string &shape) {
+    const std::string xml = "<X3D version='4.0' profile='Full'><Scene><CADPart><CADFace>" + shape +
+        "</CADFace></CADPart></Scene></X3D>";
+    std::vector<std::string> found;
+    for (const auto &issue : only(parse(xml.c_str()), Category::Value)) found.push_back(issue.message);
+    return found;
+  };
+  const std::string box = "<Shape><Box/></Shape>";
+  using Messages = std::vector<std::string>;
+  CHECK(issues("<Shape containerField='shape'><Box/></Shape>").empty());
+  CHECK(issues("<LOD containerField='shape' range='5'>" + box + "<Transform>" + box + "</Transform></LOD>").empty());
+  CHECK(issues("<Transform containerField='shape'><LOD range='5'>" + box + box + "</LOD></Transform>").empty());
+  CHECK(issues("<LOD containerField='shape'><Group>" + box + box + "</Group></LOD>") ==
+        Messages{"CADFace.shape LOD.children requires Shape or Transform, got Group"});
+  CHECK(issues("<Transform containerField='shape'><Switch/></Transform>") ==
+        Messages{"CADFace.shape Transform.children requires Shape, Transform or LOD, got Switch"});
+}
+
 TEST_SUITE_END();

@@ -310,8 +310,8 @@ still take 6,297 calls (15.0 ms before, 8.5 ms after).
 `mise run web-webgpu` runs the [pixel models](../spec-models/pixels.md) the
 renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). IsoContour
 compiles a pipeline per case (about 10 s each on SwiftShader), so it runs on a
-second browser on port 8791 beside the others. On 2026-12-11, at 8 seeds × 25
-cases each, every model below had 0 differing cases.
+second browser on port 8791 beside the others. The gate allows no differing
+case in any model below.
 
 | Area | Models |
 |---|---|
@@ -319,7 +319,7 @@ cases each, every model below had 0 differing cases.
 | Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
 | Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture |
 | Layout | LayoutRectangles |
-| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, ProjectedIntensity (CI runs it at 1 seed) |
+| Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, ProjectedIntensity |
 | Splats | GaussianSplats (filtered footprint and opacity at several viewing distances) |
 
 `off_axis.py`, part of `mise run web-webgpu-suite`, also compares 3,000 splats
