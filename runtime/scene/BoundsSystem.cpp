@@ -45,6 +45,11 @@ void BoundsSystem::setFontMetrics(extract::FontMetrics fm, extract::FontShaper s
 
 void BoundsSystem::setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
 
+std::optional<Aabb> BoundsSystem::particleBounds(const X3DNode *system) const {
+  if (!particleSource_) return std::nullopt;
+  return particleSource_(system);
+}
+
 void BoundsSystem::buildBounds(const Scene &scene, const TransformSystem &ts) {
   buildInitialBounds(scene, ts, nullptr);
 }
