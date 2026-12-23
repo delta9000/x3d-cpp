@@ -10,16 +10,18 @@
      the scene and saves it back. -->
 <style>
 :root { color-scheme: dark; --bg: #121316; --panel: rgba(27, 29, 33, .92); --ink: #e8e9ec; --muted: #9aa0aa;
-  --line: #2c2f35; --ok: #5fb87a; --warn: #e0b04a; --err: #e86a5f; }
+  --line: #2c2f35; --ok: #5fb87a; --warn: #e0b04a; --err: #e86a5f; --focus: #6c9cf0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+[hidden] { display: none !important; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; outline: none; }
+canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 header { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px 10px;
   align-items: center; pointer-events: none; }
 header > * { pointer-events: auto; }
 .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
-.name { font-weight: 650; }
+.name { font-weight: 650; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status[data-state="ok"]::before { content: "● "; color: var(--ok); }
 .status[data-state="warn"]::before { content: "● "; color: var(--warn); }
 .status[data-state="err"]::before { content: "● "; color: var(--err); }
@@ -27,20 +29,44 @@ header > * { pointer-events: auto; }
 button, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: 5px 9px; cursor: pointer; }
 button:hover, select:hover { border-color: #555b66; }
+button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+button[aria-expanded="true"] { border-color: var(--focus); }
+:is(button, select, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+select { max-width: 14em; text-overflow: ellipsis; }
+@media (pointer: coarse) { header :is(button, select) { min-height: 40px; min-width: 40px; } }
 .spacer { flex: 1; }
 #report { position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40vh; overflow: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-#report[hidden] { display: none; }
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 44px 8px 10px; }
+#report button { position: absolute; top: 4px; right: 4px; padding: 3px 8px; border-color: transparent; }
 #report ul { margin: 0; padding: 0; list-style: none; }
-#report li { padding: 2px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+#report li { padding: 2px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 #report .error { color: var(--err); }
 #report .warning { color: var(--warn); }
-#message { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
-#message[hidden] { display: none; }
-#editor { position: fixed; top: 48px; left: 8px; bottom: 8px; width: min(380px, calc(100vw - 16px)); overflow: auto;
+#message { position: fixed; inset: 0; display: grid; place-items: center; padding: 1em; pointer-events: none; }
+#message p { margin: 0; max-width: 36em; padding: 10px 14px; font-size: 14px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; overflow-wrap: anywhere; }
+#message.error p { border-color: var(--err); }
+#message.busy p::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .6em; vertical-align: -.05em;
+  border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { #message.busy p::before { animation: none; } }
+/* Over a world that keeps running, the message moves out of its way. */
+#message.beside { place-items: end center; padding-bottom: 12vh; }
+#help { position: fixed; right: 8px; max-width: calc(100vw - 16px); overflow: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+#help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+#help dt { font-weight: 600; } #help dd { margin: 0; color: var(--muted); }
+#editor { position: fixed; top: var(--below-header, 48px); left: 8px; bottom: 8px; width: min(380px, calc(100vw - 16px)); overflow: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-#editor[hidden] { display: none; }
 body.editing #report { left: calc(min(380px, calc(100vw - 16px)) + 16px); }
+@media (max-width: 720px) {
+  header { gap: 5px; }
+  header :is(button, .chip) { padding-inline: 7px; }
+  .spacer { display: none; }
+  header select { flex: 1 1 96px; min-width: 0; }
+  #editor { top: auto; height: 55dvh; width: auto; right: 8px; }
+  body.editing #report { left: 8px; z-index: 1; }
+}
 #editor h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 0 4px; }
 #editor h2:first-child { margin-top: 0; }
 #tree { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
@@ -69,18 +95,21 @@ input.bad, textarea.bad { border-color: var(--err); }
 </head>
 <body>
 <canvas id="view" aria-label="3D view"></canvas>
-<div id="message">Loading…</div>
+<div id="message" class="busy" role="status"><p>Starting the viewer…</p></div>
 <header>
   <span class="chip name" id="name"></span>
   <span class="chip status" id="status" data-state="">Connecting…</span>
-  <span class="chip muted" id="renderer"></span>
+  <span class="chip muted" id="renderer" hidden></span>
+  <button id="back" hidden></button>
   <span class="spacer"></span>
-  <select id="viewpoints" aria-label="Viewpoint" hidden></select>
+  <select id="viewpoints" aria-label="Viewpoint" title="Viewpoint" hidden></select>
+  <select id="modes" aria-label="Navigation mode" hidden></select>
   <button id="all" title="View all (End)">View all</button>
   <button id="reset" title="Return to the viewpoint (Home)">Reset</button>
-  <button id="toggle" title="Show or hide the validate report">Report</button>
+  <button id="toggle" title="Show or hide the validate report" aria-expanded="false" aria-controls="report">Report</button>
   <button id="undo" title="Undo the last edit (Ctrl+Z)" hidden disabled>Undo</button>
-  <button id="editToggle" title="Show or hide the scene editor" hidden>Edit</button>
+  <button id="editToggle" title="Show or hide the scene editor" aria-expanded="false" aria-controls="editor" hidden>Edit</button>
+  <button id="helpToggle" title="Controls" aria-label="Controls" aria-expanded="false" aria-controls="help">?</button>
 </header>
 <aside id="editor" hidden aria-label="Scene editor">
   <div id="editError" role="alert"></div>
@@ -96,7 +125,8 @@ input.bad, textarea.bad { border-color: var(--err); }
   <p class="muted" id="editNote"></p>
   <datalist id="nodeTypes"></datalist>
 </aside>
-<section id="report" hidden aria-live="polite"><ul id="items"></ul></section>
+<section id="report" hidden aria-label="Report"><button id="closeReport" title="Hide the report" aria-label="Hide the report">✕</button><ul id="items" aria-live="polite"></ul></section>
+<div id="help" hidden></div>
 <script type="module" src="./x3d-view.js"></script>
 </body>
 </html>

@@ -120,6 +120,7 @@ export class X3DTileset extends EventTarget {
     const b = this.b, M = this.M;
     // The u32 a getter writes (a uint8_t flag reads in its low byte).
     const read = (fn, ...args) => b.scoped(a => { const out = a.out(); this.browser._check(fn(sel, ...args, out)); return b.u32(out); });
+    const before = [this.pending, this.errors.length].join();
     this.pending = (read(b.fn.x3d_tile_selection_pending) & 0xff) !== 0;
     const errorCount = read(b.fn.x3d_tile_selection_error_count);
     this.errors = Array.from({ length: errorCount }, (_, i) => b.scoped(a => {
@@ -152,7 +153,8 @@ export class X3DTileset extends EventTarget {
       next.set(key, entry);
     }
     for (const [key, entry] of this.contents) if (!next.has(key)) this._release(entry);
-    const changed = next.size !== this.contents.size || [...next.keys()].some(k => !this.contents.has(k));
+    const changed = next.size !== this.contents.size || [...next.keys()].some(k => !this.contents.has(k))
+      || before !== [this.pending, this.errors.length].join();
     this.contents = next;
     if (changed) this.dispatchEvent(new CustomEvent('change', { detail: { contents: [...next.values()].map(e => e.uri), pending: this.pending, errors: this.errors } }));
   }
