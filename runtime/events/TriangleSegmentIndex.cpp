@@ -10,6 +10,7 @@ namespace x3d::runtime {
 
 namespace {
 
+constexpr float kEdge = 1e-6f;
 constexpr std::size_t kLeafSize = 4;
 constexpr std::array<float SFVec3f::*, 3> kAxes{&SFVec3f::x, &SFVec3f::y, &SFVec3f::z};
 
@@ -121,7 +122,8 @@ std::optional<TriangleSegmentIndex::Hit> TriangleSegmentIndex::firstHit(const SF
         if (!(t > after && t <= 1.0f)) continue;
         const float u = vec3::dot(tv, pv) * inv;
         const float v = vec3::dot(d, qv) * inv;
-        if (!(u >= 0.0f && v >= 0.0f && u + v <= 1.0f)) continue;
+        // A little past each edge, so rounding leaves no crack between neighbours.
+        if (!(u >= -kEdge && v >= -kEdge && u + v <= 1.0f + kEdge)) continue;
         if (!nearest || t < nearestT || (t == nearestT && tri.order < nearest->order)) {
           nearest = &tri;
           nearestT = t;

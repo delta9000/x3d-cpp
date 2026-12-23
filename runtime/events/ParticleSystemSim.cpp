@@ -46,6 +46,9 @@ float clearance(const SFVec3f &p) {
   return std::max(1e-5f, 8 * std::numeric_limits<float>::epsilon() * far);
 }
 
+// A few steps between floats near `at`.
+float floatSteps(float at) { return 4 * std::numeric_limits<float>::epsilon() * std::fabs(at); }
+
 bool finite(const SFVec3f &v) {
   return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
@@ -426,7 +429,13 @@ void ParticleSystemSim::bounce(const std::vector<Boundary> &bounds, Particle &p,
     // A particle that ends its step this close to a surface already reflects:
     // from closer, the next step could start past it.
     const float gap = std::max(std::max(clearance(start), clearance(p.position)), 4e-5f * length);
-    const SFVec3f reach = vec3::scale(travel, 1.0f + gap / length);
+    // Along a surface that adds less than a float step towards it, so every
+    // moving coordinate also goes on by a few of those.
+    const auto past = [&](float at, float d) {
+      return d * (1.0f + gap / length) +
+             (d == 0.0f ? 0.0f : std::copysign(floatSteps(at), d));
+    };
+    const SFVec3f reach{past(p.position.x, travel.x), past(p.position.y, travel.y), past(p.position.z, travel.z)};
     const SFVec3f end = vec3::add(start, reach);
     std::optional<TriangleSegmentIndex::Hit> hit;
     for (const Boundary &b : bounds) {
@@ -441,15 +450,20 @@ void ParticleSystemSim::bounce(const std::vector<Boundary> &bounds, Particle &p,
       return vec3::sub(v, vec3::scale(n, 2.0f * vec3::dot(v, n)));
     };
     const SFVec3f impact = vec3::add(start, vec3::scale(reach, hit->t));
-    // Continue from just before the impact: the way there was clear, so this
-    // point is on the right side of every surface.
-    start = vec3::add(start, vec3::scale(reach, std::max(0.0f, hit->t - gap / length)));
+    // Continue from where the particle was still `gap` off this surface, and at
+    // least a few float steps back in every coordinate, for a surface it was
+    // about to reach next. The way there was clear, so this point is on the
+    // right side of every surface.
+    float back = gap / std::max(-vec3::dot(n, travel), 1e-6f * length); // of the travel
+    for (const auto &[at, d] : {std::pair{impact.x, reach.x}, {impact.y, reach.y}, {impact.z, reach.z}})
+      if (d != 0.0f) back = std::max(back, floatSteps(at) / std::fabs(d));
+    start = vec3::add(start, vec3::scale(reach, std::max(0.0f, hit->t - back)));
     p.velocity = reflect(p.velocity);
     if (k + 1 == kMaxBounces) {
       p.position = start;
       return;
     }
-    const float left = std::max(0.0f, length - hit->t * (length + gap)) / length;
+    const float left = std::max(0.0f, length - hit->t * vec3::length(reach)) / length;
     p.position = vec3::add(impact, reflect(vec3::scale(travel, left)));
     const float off = vec3::dot(vec3::sub(p.position, impact), n);
     if (off < gap) p.position = vec3::add(p.position, vec3::scale(n, gap - off));
