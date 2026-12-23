@@ -2,7 +2,7 @@
 title: Geometry models
 summary: What the geometry spec models compare in the meshes a host receives, how they cover curves and curved surfaces, and the inputs they leave open.
 tags: [reference, testing, conformance, spec-models, geometry]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - index.md
   - rules.md
@@ -30,12 +30,25 @@ report format are on [Spec models](index.md); each model's rules are on
 | Computed positions | A model whose vertices the runtime computes (Extrusion) sets `position_tol`: an observed position within it of a predicted one is taken as that one. Predicted vertices closer than 0.01 apart leave the case open |
 | Surfaces | For curved primitives and parametric surfaces whose tessellation the clause leaves to the browser, the model names the parts of the surface instead of triangles. Every observed triangle must have its corners on one part and face its outside; each part's triangles must cover it once, so their edges pair up in opposite directions except along the part's rim; a part that exists must be drawn. Each corner's values are predicted from its position |
 | Curves | For Arc2D, Circle2D, NurbsCurve and a Disk2D drawn as a circle, the model names the curve instead of segments. Every observed segment must join two points of it, none twice; ordered by their place along the curve, the vertices must be joined each to the next (and round, for a closed curve), and an open curve's vertices must include both ends |
-| Per-corner values | Normal, colour and texture coordinate at each corner of a matched triangle, under the rule that decided each |
+| Per-corner values | Normal, colour, texture coordinate, tangent, fog depth and custom vertex attributes at each corner of a matched triangle, under the rule that decided each |
 | Mesh values | `solid`, and the absence of a colour stream when the node has no color node |
 
 Each matched triangle counts once, and each compared corner value once. A
 geometry difference is reported with the one-Shape scene of its case
 (`--repro`); the configuration is not shrunk.
+
+## Property nodes and events
+
+| Models | Configurations | Predict |
+|---|---|---|
+| `<Node>Streams` | Those of the node's first model, with `fogCoord`, `attrib` and, on the triangle sets and IndexedFaceSet, `tangent` nodes added; some use CoordinateDouble | The added values at every corner, beside all the first model predicts |
+| `<Node>Edits` | Those of `<Node>Streams`, Extrusion, Polypoint2D and TriangleSet2D, authored with other lists or other property nodes and brought to the drawn values by events | The mesh of the drawn values, whatever the node held before |
+
+An edit replaces a list of the geometry node (`set_coordIndex`, `fanCount`), a
+list of a property node (`Coordinate.point`), or a property node itself, which
+can also be added or removed with NULL. The events fall on ticks 1 to 3 and the
+mesh is read on tick 4. The state between two events can be one the clause
+leaves undefined, such as an index past the end of a shortened list.
 
 ## NURBS curves and surfaces
 
@@ -85,13 +98,14 @@ triangles.
 
 | Model | Left open |
 |---|---|
-| IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated); `set_*Index` events |
-| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; `set_height`; GeoElevationGrid |
+| IndexedFaceSet | Faces with fewer than three distinct vertices, indices out of range, concave faces under `convex` TRUE, faces sharing three vertices; index lists without the -1 markers of `coordIndex` and short attribute lists; authored normals facing against the face; a vertex whose faces `creaseAngle` does not split into groups within it of each other and beyond it of the rest, or where two faces meet within 0.001 rad of it; non-planar and self-intersecting faces (never generated) |
+| ElevationGrid | Fewer heights than the grid needs, short colour, normal or texture coordinate lists, authored normals facing against ccw, vertices where `creaseAngle` does not split the faces cleanly in both readings; spacings of zero or less; GeoElevationGrid |
 | Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
-| Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face; `set_*` events |
-| Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size; set_ events on `point` and `vertices` |
+| Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face |
+| Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size |
 | QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners; `set_index`; attrib and fogCoord |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
+| Property nodes | An `attrib` list whose length does not match the vertices (implementation specific, 31.2.2.4), an empty `depth` list, short tangent lists, tangents a browser generates |
 | Closed NURBS curves and surfaces | Texture coordinates; weights of a closed surface; normals where edges touch without a smooth closing (open) |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
 
