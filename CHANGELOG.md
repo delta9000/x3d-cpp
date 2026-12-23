@@ -53,6 +53,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   The descriptor and the C ABI still give them as authored.
 - A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
   (default 0.1 s; 0 for every frame) instead of every tick.
+- EnvironmentLight `diffuseCoefficients` are coefficients of irradiance, as in
+  glTF: the example renderers and `irradianceCoefficients()` divide them by π.
+  The descriptor and the C ABI still give them as authored.
 - `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`
   take the execution context as their first argument.
 - `x3d extract` without `-o` refuses to write binary to a terminal.
@@ -141,6 +144,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   expanded, and a path over 2048 bytes was cut short.
 - `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
   `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
+- An EnvironmentLight `diffuseTexture` with faces of one or two pixels no longer
+  gives too much light, a PhysicalMaterial no longer reflects more than its
+  environment holds, and a Material keeps irradiance above 1.
+- An entity that a DISEntityManager creates has the acceleration and
+  articulation parameters of its first Entity State PDU at once.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
