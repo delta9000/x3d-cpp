@@ -1,0 +1,49 @@
+- id: CONF-RBP-SOLVER-OVERFLOW
+  component: RigidBodyPhysics
+  nodes: [RigidBody, RigidBodyCollection, BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint, MotorJoint]
+  clause: "37.4.10, 37.4.11"
+  severity: major
+  status: fixed
+  fields: [RigidBody.linearVelocity, RigidBody.position, RigidBody.centerOfMass, RigidBodyCollection.constantForceMix]
+  summary: "Combined extreme values overflowed the engine's solver: a joint between bodies very far apart whose collection changed constantForceMix, or a shape far from its body with an extreme centerOfMass. A debug build stopped on an engine check; a release build could make the poses NaN. A linearVelocity past the 1e5 m/s limit could round to just above it and stop a debug build too."
+  note: "The lever from each body to the anchor is bounded, a body whose solved velocity is not finite is stopped for that step, and the smallest principal moment is kept positive (runtime/physics/jolt/jolt-finite-bodies.patch). Tests: physics_edit_test."
+
+- id: CONF-RBP-SURFACE-MASS
+  component: RigidBodyPhysics
+  nodes: [RigidBody]
+  clause: "37.4.10"
+  severity: major
+  status: fixed
+  fields: [RigidBody.mass]
+  summary: "A moving body whose mass is 0 or less and whose collidable is a triangle surface had no mass to derive: a debug build stopped, a release build gave it an infinite inverse mass."
+  note: "It takes the mass and inertia of the solid box around the surface at 1000 kg/m^3, as shapes with a volume take theirs. Tests: physics_edit_test."
+
+- id: PARTICLE-CATCH-UP-COST
+  component: ParticleSystems
+  nodes: [ParticleSystem]
+  clause: "40.2.5"
+  severity: minor
+  status: fixed
+  fields: [ParticleSystem.maxParticles]
+  summary: "After a pause a system near the 2^20 particle cap ran up to 600 sub-steps in one tick, which could take minutes with a boundary."
+  note: "One tick does at most 2^22 particle steps per system, in longer sub-steps. Tests: particles_test."
+
+- id: CONF-INTERP-COLOR-OVERFLOW
+  component: Interpolation
+  nodes: [ColorInterpolator]
+  clause: "19.4.1"
+  severity: minor
+  status: fixed
+  fields: [ColorInterpolator.keyValue]
+  summary: "A keyValue with components near the float limit, or not finite, gave a NaN hue whose conversion to an integer is undefined behaviour."
+  note: "Without a finite hue the blend is grey. Tests: interpolator_test."
+
+- id: DIS-CHANGE-INDICATOR-OVERFLOW
+  component: DIS
+  nodes: [EspduTransform]
+  clause: "28.3.3"
+  severity: minor
+  status: fixed
+  fields: [EspduTransform.articulationParameterChangeIndicatorArray]
+  summary: "set_articulationParameterValue0 to 7 overflowed a change indicator authored as 2147483647."
+  note: "The indicator counts on from its low byte. Tests: dis_test."

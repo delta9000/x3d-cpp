@@ -3,6 +3,7 @@
 #include "x3d/sdk.hpp"
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 namespace validate_test_detail {
@@ -17,6 +18,14 @@ inline std::vector<sdk::Diagnostic> only(const sdk::X3DDocument &doc, Category c
   auto diags = sdk::validate(doc).diagnostics;
   std::erase_if(diags, [&](const auto &d) { return d.category != category; });
   return diags;
+}
+
+/// A message without the "(DEF 'X', line N)" that ends it.
+inline std::string bare(std::string message) {
+  auto at = message.rfind(" (DEF '");
+  if (at == std::string::npos) at = message.rfind(" (line ");
+  if (at != std::string::npos && message.back() == ')') message.erase(at);
+  return message;
 }
 
 } // namespace validate_test_detail

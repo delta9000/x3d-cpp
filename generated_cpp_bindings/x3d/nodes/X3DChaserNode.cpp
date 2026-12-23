@@ -254,8 +254,9 @@ void X3DChaserNode::checkRangesDuration(const SFTime &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "duration",
-                                  "duration below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "duration",
+        x3d::core::rangeDetail("duration", value, "must be at least 0")});
 }
 
 } // namespace x3d::nodes

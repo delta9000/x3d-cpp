@@ -1,8 +1,8 @@
 ---
 title: "ADR-0086: A RenderedTexture's children are a separate scene in the render feed"
-summary: RenderedTexture is a TextureRef::Source::Rendered ref the consumer draws; its children are extracted as their own scene on paths that start at the texture node, kept out of the main scene's walks, and drawn on a schedule a runtime System decides.
+summary: "A RenderedTexture's children are extracted as their own scene, which the renderer draws into the texture on a schedule the runtime sets."
 tags: [adr, rendered-texture, render-feed, consumer, x3d-4.1]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - 0060-generated-cube-maps-local-frame.md
   - ../../reference/subsystems/extract-textures.md
@@ -11,8 +11,9 @@ related:
 
 # ADR-0086: A RenderedTexture's children are a separate scene in the render feed
 
-- Status: Accepted
-- Date: 2026-12-02
+## Status
+
+Accepted (2026-12-02)
 
 ## Context
 
@@ -76,3 +77,9 @@ also omits `children` and `enabled`; they are added as cited field additions
   is not placed in the world.
 - A Viewpoint in the texture's scene is placed by its Transform ancestors only;
   a Billboard or Layout frame above it is not applied.
+
+## Related
+
+- [ADR-0060: Generated Cube Maps and the Local Cube Frame](0060-generated-cube-maps-local-frame.md)
+- [Texture, material and light extraction](../../reference/subsystems/extract-textures.md)
+- [Extraction pipeline](../../reference/subsystems/extract.md)

@@ -73,9 +73,9 @@ SFFloat Contact::getDefaultBounce() { return 0; }
 
 void Contact::validateBounce(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("bounce below minimum of 0");
+    throw std::out_of_range("bounce must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("bounce above maximum of 1");
+    throw std::out_of_range("bounce must be at most 1");
 }
 
 void Contact::setBounce(const SFFloat &value) {
@@ -93,10 +93,10 @@ SFVec2f Contact::getDefaultFrictionCoefficients() { return SFVec2f{0, 0}; }
 
 void Contact::validateFrictionCoefficients(const SFVec2f &value) {
   if (value.x < 0.0f)
-    throw std::out_of_range("frictionCoefficients.x below minimum of 0");
+    throw std::out_of_range("frictionCoefficients.x must be at least 0");
 
   if (value.y < 0.0f)
-    throw std::out_of_range("frictionCoefficients.y below minimum of 0");
+    throw std::out_of_range("frictionCoefficients.y must be at least 0");
 }
 
 void Contact::setFrictionCoefficients(const SFVec2f &value) {
@@ -141,7 +141,7 @@ SFFloat Contact::getDefaultMinBounceSpeed() { return 0; }
 
 void Contact::validateMinBounceSpeed(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("minBounceSpeed below minimum of 0");
+    throw std::out_of_range("minBounceSpeed must be at least 0");
 }
 
 void Contact::setMinBounceSpeed(const SFFloat &value) {
@@ -161,9 +161,9 @@ SFFloat Contact::getDefaultSoftnessConstantForceMix() { return 0.0001f; }
 
 void Contact::validateSoftnessConstantForceMix(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("softnessConstantForceMix below minimum of 0");
+    throw std::out_of_range("softnessConstantForceMix must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("softnessConstantForceMix above maximum of 1");
+    throw std::out_of_range("softnessConstantForceMix must be at most 1");
 }
 
 void Contact::setSoftnessConstantForceMix(const SFFloat &value) {
@@ -179,9 +179,9 @@ SFFloat Contact::getDefaultSoftnessErrorCorrection() { return 0.8f; }
 
 void Contact::validateSoftnessErrorCorrection(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("softnessErrorCorrection below minimum of 0");
+    throw std::out_of_range("softnessErrorCorrection must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("softnessErrorCorrection above maximum of 1");
+    throw std::out_of_range("softnessErrorCorrection must be at most 1");
 }
 
 void Contact::setSoftnessErrorCorrection(const SFFloat &value) {
@@ -770,23 +770,29 @@ void Contact::checkRangesBounce(const SFFloat &value,
                                 const std::string &defName,
                                 std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "bounce",
-                                  "bounce below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "bounce",
+        x3d::core::rangeDetail("bounce", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "bounce",
-                                  "bounce above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "bounce",
+        x3d::core::rangeDetail("bounce", value, "must be at most 1")});
 }
 
 void Contact::checkRangesFrictionCoefficients(
     const SFVec2f &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.x < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frictionCoefficients",
-                                  "frictionCoefficients.x below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "frictionCoefficients",
+                        x3d::core::rangeDetail("frictionCoefficients.x",
+                                               value.x, "must be at least 0")});
 
   if (value.y < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frictionCoefficients",
-                                  "frictionCoefficients.y below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "frictionCoefficients",
+                        x3d::core::rangeDetail("frictionCoefficients.y",
+                                               value.y, "must be at least 0")});
 }
 
 void Contact::checkRangesMinBounceSpeed(const SFFloat &value,
@@ -794,8 +800,9 @@ void Contact::checkRangesMinBounceSpeed(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "minBounceSpeed",
-                                  "minBounceSpeed below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "minBounceSpeed",
+        x3d::core::rangeDetail("minBounceSpeed", value, "must be at least 0")});
 }
 
 void Contact::checkRangesSoftnessConstantForceMix(
@@ -804,11 +811,13 @@ void Contact::checkRangesSoftnessConstantForceMix(
   if (value < 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "softnessConstantForceMix",
-                        "softnessConstantForceMix below minimum of 0"});
+                        x3d::core::rangeDetail("softnessConstantForceMix",
+                                               value, "must be at least 0")});
   if (value > 1.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "softnessConstantForceMix",
-                        "softnessConstantForceMix above maximum of 1"});
+                        x3d::core::rangeDetail("softnessConstantForceMix",
+                                               value, "must be at most 1")});
 }
 
 void Contact::checkRangesSoftnessErrorCorrection(
@@ -817,11 +826,13 @@ void Contact::checkRangesSoftnessErrorCorrection(
   if (value < 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "softnessErrorCorrection",
-                        "softnessErrorCorrection below minimum of 0"});
+                        x3d::core::rangeDetail("softnessErrorCorrection", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "softnessErrorCorrection",
-                        "softnessErrorCorrection above maximum of 1"});
+                        x3d::core::rangeDetail("softnessErrorCorrection", value,
+                                               "must be at most 1")});
 }
 
 namespace factory_detail {

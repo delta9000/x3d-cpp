@@ -21,7 +21,7 @@ SFInt32 LineProperties::getDefaultLinetype() { return 1; }
 
 void LineProperties::validateLinetype(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("linetype below minimum of 0");
+    throw std::out_of_range("linetype must be at least 0");
 }
 
 void LineProperties::setLinetype(const SFInt32 &value) {
@@ -302,8 +302,9 @@ void LineProperties::checkRangesLinetype(const SFInt32 &value,
                                          const std::string &defName,
                                          std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "linetype",
-                                  "linetype below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "linetype",
+        x3d::core::rangeDetail("linetype", value, "must be at least 0")});
 }
 
 namespace factory_detail {

@@ -127,6 +127,10 @@ public:
    */
   std::vector<FieldInfo> authorFields(const X3DNode &node) const;
 
+  /// The same list, shared instead of copied. Never null. Later author-field
+  /// declarations make a new list and leave this one as it was.
+  std::shared_ptr<const std::vector<FieldInfo>> authorFieldList(const X3DNode &node) const;
+
   /** @brief True if `node` has at least one author field. */
   bool hasAuthorFields(const X3DNode &node) const;
 
@@ -229,18 +233,19 @@ std::optional<FieldInfo> findEffectiveField(const X3DNode &node,
   for (const FieldInfo &info : node.fields()) {
     if (!match(info)) continue;
     if (node.nodeTypeName() == "Script" && info.since > core::X3DVersion{3, 0}) {
-      auto author = store.authorFields(node);
-      for (FieldInfo &declared : author)
-        if (match(declared)) return std::move(declared);
-      if (std::ranges::any_of(author, [&](const FieldInfo &declared) {
+      const auto author = store.authorFieldList(node);
+      for (const FieldInfo &declared : *author)
+        if (match(declared)) return declared;
+      if (std::ranges::any_of(*author, [&](const FieldInfo &declared) {
             return declared.x3dName == info.x3dName;
           }))
         continue;
     }
     return info;
   }
-  for (FieldInfo &info : store.authorFields(node))
-    if (match(info)) return std::move(info);
+  const auto author = store.authorFieldList(node);
+  for (const FieldInfo &info : *author)
+    if (match(info)) return info;
   return std::nullopt;
 }
 

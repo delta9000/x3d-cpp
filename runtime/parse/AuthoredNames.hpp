@@ -2,6 +2,7 @@
 #define X3D_PARSE_AUTHORED_NAMES_HPP
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -28,6 +29,7 @@ class AuthoredNames {
     std::string name;
     const char *field;
     std::size_t offset;
+    std::uint32_t line;
   };
   struct Names {
     std::unordered_set<std::string> prototypes;

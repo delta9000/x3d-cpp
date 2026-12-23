@@ -24,7 +24,7 @@ SFFloat OscillatorSource::getDefaultFrequency() { return 440; }
 
 void OscillatorSource::validateFrequency(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("frequency below minimum of 0");
+    throw std::out_of_range("frequency must be at least 0");
 }
 
 void OscillatorSource::setFrequency(const SFFloat &value) {
@@ -574,8 +574,9 @@ void OscillatorSource::checkRangesFrequency(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frequency",
-                                  "frequency below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "frequency",
+        x3d::core::rangeDetail("frequency", value, "must be at least 0")});
 }
 
 namespace factory_detail {

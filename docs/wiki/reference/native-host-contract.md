@@ -51,6 +51,23 @@ and hand it to the frame thread between frames:
 - Callbacks run synchronously. Avoid concurrent mutation, extraction and
   reentrant calls.
 
+### Sharing callbacks between sessions
+
+Sessions on different threads need no locking between them. A callback
+(resolver, decoder, font metrics, C handler) runs on the thread inside the call
+that needs it. One given to sessions on different threads must allow concurrent
+calls. Of the backends in the SDK:
+
+| Backend | Shared between threads |
+|---|---|
+| `makeHttpResolver`, `makeFtpResolver`, `makeFileResolver`, `makeStbTextureResolver`, `makeWuffsTextureResolver`, `makeKtx2TextureResolver` | Yes |
+| `makeStbttFontMetrics`, `makeStbttFaceMetrics`, and the metrics of `makeStbttGlyphAtlas` and `makeStbttFaceAtlas` | Yes |
+| `makeUdpDisNetwork` | Yes: each session opens channels of its own |
+| `LoopbackNetwork` (DIS) | No: its channels share their queues without locking. Sessions that exchange PDUs over it run one at a time. |
+| `StbttFontLibrary` | No: `update` replaces the fonts that `metrics()` reads. Make one per session. |
+| `makePlMpegMovieDecoder` | No: copies share the decoding position of each url. Make one per session. |
+| `ScriptEngine` and physics backends | No: make one per session. |
+
 ## Input and view conventions
 
 | Call | Convention |

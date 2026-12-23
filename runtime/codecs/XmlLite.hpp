@@ -9,8 +9,8 @@
 // no DTD validation) — only what is needed to round-trip the X3D-XML encoding
 // emitted by the writer in this project, and to read typical hand-authored .x3d.
 //
-// Namespace x3d::xml. The authoring runtime supplies the warning sink
-// and the UTF-8 check the escapers use.
+// Namespace x3d::xml. The authoring runtime supplies the UTF-8 check the
+// escapers use.
 #ifndef X3D_XML_LITE_HPP
 #define X3D_XML_LITE_HPP
 
@@ -30,10 +30,12 @@
 
 namespace x3d::xml {
 
-/// Emit a non-fatal parser diagnostic. Under the "lenient read" policy a
-/// recovery (e.g. widening a too-eagerly-closed attribute value) must stay
-/// visible rather than silent, so we surface it on stderr.
-void xmlLiteWarn(const std::string &msg);
+/// Text that is not well-formed XML but was read anyway.
+struct Recovery {
+  std::size_t offset = 0; ///< where it is in the source
+  std::string message;
+  bool preserved = true;  ///< nothing the author wrote was dropped
+};
 
 /// One XML element: tag name, ordered attributes, and child elements. Text
 /// content is captured but X3D uses element/attribute structure, not mixed text.
@@ -213,14 +215,14 @@ inline std::string unescape(std::string_view s) {
       const std::uint32_t base = hex ? 16 : 10;
       std::uint32_t cp = 0;
       if (start == ent.size())
-        throw std::runtime_error("empty XML character reference");
+        throw std::runtime_error("XML: empty character reference '&" + std::string(ent) + ";'");
       for (std::size_t j = start; j < ent.size(); ++j) {
         const char c = ent[j];
         const std::uint32_t digit = c >= '0' && c <= '9' ? c - '0'
             : c >= 'a' && c <= 'f' ? c - 'a' + 10
             : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 16;
         if (digit >= base || cp > (0x10FFFFu - digit) / base)
-          throw std::runtime_error("invalid XML character reference");
+          throw std::runtime_error("XML: invalid character reference '&" + std::string(ent.substr(0, 16)) + ";'");
         cp = cp * base + digit;
       }
       // XML 1.0 Char production excludes controls, surrogates and FFFE/FFFF.
@@ -228,7 +230,8 @@ inline std::string unescape(std::string_view s) {
             (cp >= 0x20 && cp <= 0xD7FF) ||
             (cp >= 0xE000 && cp <= 0xFFFD) ||
             (cp >= 0x10000 && cp <= 0x10FFFF)))
-        throw std::runtime_error("invalid XML character reference code point");
+        throw std::runtime_error("XML: character reference '&" + std::string(ent.substr(0, 16)) +
+                                 ";' names a code point XML does not allow");
       if (cp < 0x80) {
         out += static_cast<char>(cp);
       } else if (cp < 0x800) {
@@ -269,7 +272,9 @@ public:
   /// Parse and return the single root element. Throws std::runtime_error on a
   /// structural error (unbalanced tags, EOF inside a tag, etc.); its message
   /// ends with the 1-based line and column where parsing stopped.
-  std::unique_ptr<Element> parse() {
+  /// Recoveries that did not stop the parse are appended to `recovered`.
+  std::unique_ptr<Element> parse(std::vector<Recovery> *recovered = nullptr) {
+    recovered_ = recovered;
     try {
       skipProlog();
       if (pos_ >= src_.size() || src_[pos_] != '<') {
@@ -279,18 +284,23 @@ public:
     } catch (const std::runtime_error &e) {
       // Typed errors (resource limits, cancellation) keep their type for callers that rethrow them.
       if (typeid(e) != typeid(std::runtime_error)) throw;
-      throw std::runtime_error(std::string(e.what()) + where());
+      throw std::runtime_error(std::string(e.what()) + where(pos_));
     }
   }
 
 private:
-  /// " at line L, column C" for the parse position (columns count bytes).
-  std::string where() const {
-    const std::size_t end = std::min(pos_, src_.size());
-    std::size_t line = 1, lineStart = 0;
+  /// " at line L, column C" for a source position (columns count bytes).
+  std::string where(std::size_t pos) const {
+    const std::size_t end = std::min(pos, src_.size());
+    std::size_t lineStart = 0;
     for (std::size_t i = 0; i < end; ++i)
-      if (src_[i] == '\n') { ++line; lineStart = i + 1; }
-    return " at line " + std::to_string(line) + ", column " + std::to_string(end - lineStart + 1);
+      if (src_[i] == '\n') lineStart = i + 1;
+    return " at line " + std::to_string(lineAt(end)) + ", column " +
+           std::to_string(end - lineStart + 1);
+  }
+  std::size_t lineAt(std::size_t offset) const {
+    return 1 + static_cast<std::size_t>(std::count(
+                   src_.begin(), src_.begin() + static_cast<std::ptrdiff_t>(offset), '\n'));
   }
 
   struct Borrow {};
@@ -300,6 +310,28 @@ private:
   std::string_view src_;
   std::size_t pos_ = 0;
   std::size_t depth_ = 0; // element nesting depth (DoS guard).
+  std::vector<Recovery> *recovered_ = nullptr;
+
+  // A hostile document gets few notes.
+  static constexpr std::size_t kMaxRecoveries = 100;
+
+  void noteRecovery(std::size_t offset, std::string message, bool preserved) {
+    if (recovered_ && recovered_->size() < kMaxRecoveries)
+      recovered_->push_back({offset, std::move(message), preserved});
+  }
+
+  /// Report the first attribute name an element repeats.
+  void checkRepeatedAttributes(const Element &el) {
+    if (!recovered_ || el.attributes.size() < 2) return;
+    std::vector<std::string_view> names;
+    names.reserve(el.attributes.size());
+    for (const auto &attribute : el.attributes) names.push_back(attribute.first);
+    std::sort(names.begin(), names.end());
+    const auto repeated = std::adjacent_find(names.begin(), names.end());
+    if (repeated != names.end())
+      noteRecovery(el.sourceOffset, "<" + el.name + "> repeats attribute '" + std::string(*repeated) +
+                                        "'; only one value is used", false);
+  }
 
   static bool isSpace(char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
@@ -412,6 +444,16 @@ private:
     else to += lineEnds(text);
   }
 
+  // A bad character reference is reported where its value starts.
+  template <class Decode> std::string decoded(std::size_t start, Decode &&decode) {
+    try {
+      return decode();
+    } catch (const std::runtime_error &) {
+      pos_ = start;
+      throw;
+    }
+  }
+
   std::unique_ptr<Element> parseElement() {
     // Precondition: src_[pos_] == '<' and not a comment/PI/decl.
     NestingGuard guard(depth_, "XML"); // bound parseElement<->parseContent.
@@ -426,7 +468,7 @@ private:
     for (;;) {
       skipSpace();
       if (pos_ >= src_.size()) {
-        throw std::runtime_error("XML: EOF inside start tag");
+        throw std::runtime_error("XML: end of file inside the <" + el->name + "> tag");
       }
       char c = src_[pos_];
       if (c == '/') {
@@ -434,10 +476,12 @@ private:
         if (pos_ + 1 >= src_.size() || src_[pos_ + 1] != '>') {
           throw std::runtime_error("XML: malformed self-closing tag");
         }
+        checkRepeatedAttributes(*el);
         pos_ += 2;
         return el;
       }
       if (c == '>') {
+        checkRepeatedAttributes(*el);
         ++pos_;
         break; // proceed to children/content
       }
@@ -451,14 +495,14 @@ private:
       ++pos_; // '='
       skipSpace();
       if (pos_ >= src_.size() || (src_[pos_] != '"' && src_[pos_] != '\'')) {
-        throw std::runtime_error("XML: expected quoted attribute value");
+        throw std::runtime_error("XML: attribute '" + std::string(key) + "' needs a quoted value");
       }
       char quote = src_[pos_++];
       std::size_t vstart = pos_;
       pos_ = src_.find(quote, pos_);
       if (pos_ == std::string::npos) {
         pos_ = vstart - 1; // report the opening quote
-        throw std::runtime_error("XML: unterminated attribute value");
+        throw std::runtime_error("XML: unterminated value of attribute '" + std::string(key) + "'");
       }
       // Lenient recovery for an inner same-kind quote inside the value (e.g.
       // single-quoted content that itself contains an apostrophe:
@@ -467,7 +511,7 @@ private:
       // other character, this quote almost certainly closed the value too early
       // and the *real* close is a later same-kind quote. Widen the value to the
       // first later same-kind quote that is itself followed by a well-formed
-      // close and lies before the start tag's '>', warn, and continue. Taking
+      // close and lies before the start tag's '>', note it, and continue. Taking
       // the first such quote, not the last, keeps a following attribute
       // (content='it's' title='x') out of the value. This shape cannot occur in
       // valid XML, so well-formed documents always take the unchanged path.
@@ -488,11 +532,11 @@ private:
               break;
             }
           if (close != std::string::npos) {
-            xmlLiteWarn("recovered attribute value for '" + std::string(key) +
-                        "' containing an inner " +
-                        (quote == '\'' ? std::string("apostrophe")
-                                       : std::string("quote")) +
-                        "; widened to the next quote that closes it");
+            noteRecovery(vstart - 1,
+                         "the value of attribute '" + std::string(key) + "' of <" + el->name +
+                             "> holds an unescaped " +
+                             (quote == '\'' ? "apostrophe" : "double quote") +
+                             "; it was read up to the next quote that closes it", true);
             pos_ = close;
           }
           // else: no later same-kind quote closes it before tag end: accept
@@ -501,7 +545,7 @@ private:
       }
       const std::string_view value(src_.data() + vstart, pos_ - vstart);
       ++pos_; // closing quote
-      el->attributes.emplace_back(key, attributeValue(value));
+      el->attributes.emplace_back(key, decoded(vstart, [&] { return attributeValue(value); }));
     }
 
     // Content: children + text until the matching end tag.
@@ -513,7 +557,7 @@ private:
     for (;;) {
       if (pos_ >= src_.size()) {
         pos_ = parent.sourceOffset; // report the element left open
-        throw std::runtime_error("XML: EOF before </" + parent.name + ">");
+        throw std::runtime_error("XML: end of file before </" + parent.name + ">, which closes the element opened");
       }
       if (src_[pos_] == '<') {
         if (src_.compare(pos_, 4, "<!--") == 0) {
@@ -531,6 +575,7 @@ private:
         }
         if (pos_ + 1 < src_.size() && src_[pos_ + 1] == '/') {
           // End tag.
+          const std::size_t tag = pos_;
           pos_ += 2;
           const auto close = parseName();
           skipSpace();
@@ -539,8 +584,10 @@ private:
           }
           ++pos_;
           if (close != parent.name) {
-            throw std::runtime_error("XML: mismatched end tag </" + std::string(close) +
-                                     "> for <" + parent.name + ">");
+            pos_ = tag;
+            throw std::runtime_error("XML: end tag </" + std::string(close) +
+                                     "> does not match <" + parent.name + "> opened at line " +
+                                     std::to_string(lineAt(parent.sourceOffset)) + ",");
           }
           return;
         }
@@ -573,7 +620,7 @@ private:
           if (chunk.find('&') == std::string_view::npos)
             appendText(parent.text, chunk);
           else
-            parent.text += unescape(lineEnds(chunk));
+            parent.text += decoded(start, [&] { return unescape(lineEnds(chunk)); });
         }
       }
     }
@@ -581,8 +628,9 @@ private:
 };
 
 /// Convenience: parse a full XML document string into its root element.
-inline std::unique_ptr<Element> parse(const std::string &source) {
-  return Parser::borrowing(source).parse();
+inline std::unique_ptr<Element> parse(const std::string &source,
+                                      std::vector<Recovery> *recovered = nullptr) {
+  return Parser::borrowing(source).parse(recovered);
 }
 
 } // namespace x3d::xml

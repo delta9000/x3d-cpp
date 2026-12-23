@@ -1,8 +1,8 @@
 ---
 title: "ADR-0111: Scripts on the page's JavaScript engine run in Workers behind the script-host wire"
-summary: The browser build can run ECMAScript Scripts on the page's own engine, one sandboxed Worker per Script, reached through ProxyScriptEngine and an embedder-supplied link; QuickJS stays the reference engine.
+summary: "The browser build can run Scripts on the page's own engine, each in a sandboxed Worker."
 tags: [adr, script, wasm, security, x3drc, c-api]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - ../external-script-hosts.md
   - ../../reference/examples/web.md
@@ -104,3 +104,9 @@ The page engine also loads `x3d-script-worker.js` (36 KB). Not checked:
 Firefox and Safari, other hardware, worlds with hundreds
 of Scripts (one Worker each), and Scripts that use `Browser.createX3DFromURL`
 or `loadURL`, which the traces do not reach.
+
+## Related
+
+- [Browser viewer](../../reference/examples/web.md)
+- [C API](../../reference/c-api/index.md)
+- [ADR-0102: Scripts in sessions and the C ABI](0102-scripts-in-sessions.md)

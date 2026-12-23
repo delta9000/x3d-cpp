@@ -1,0 +1,20 @@
+- id: GEOPROX-POSE-FRAME
+  nodes: [GeoProximitySensor]
+  component: Geospatial
+  clause: "25.3.8, 22.4.1"
+  severity: major
+  status: fixed
+  fields: [GeoProximitySensor.position_changed, GeoProximitySensor.orientation_changed, GeoProximitySensor.centerOfRotation_changed]
+  summary: "GeoProximitySensor reported the viewer's pose in the axes of its box, so position_changed was not the position that geoCoord_changed gives."
+  note: "25.3.8 pairs geoCoord_changed with the world position of position_changed, and 22.4.1 gives poses in the sensor's coordinate system. The tangent frame at geoCenter now places the box alone. Tests: GeoProximitySensor poses are in the sensor's coordinate system in view_dependent_proximity_sensor_test.cpp, the scene geo-proximity-sensor, and the GeoProximitySensor spec model."
+
+- id: GEOGRID-NORMAL-FRAME
+  nodes: [GeoElevationGrid]
+  component: Geospatial
+  clause: "25.3.2, 13.3.4"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  fields: [GeoElevationGrid.normal, GeoElevationGrid.normalPerVertex]
+  summary: "25.3.2 does not say in which axes the vectors of a GeoElevationGrid's Normal node are given."
+  note: "The runtime reads them as an ElevationGrid's, with +Y up, +X east and -Z north at the vertex, or at the initial vertex of a quadrilateral when normalPerVertex is FALSE. One vector then means the same slope anywhere on the Earth. Checked by the GeoElevationGrid spec model."

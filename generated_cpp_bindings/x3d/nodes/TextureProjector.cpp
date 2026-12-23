@@ -18,9 +18,9 @@ SFFloat TextureProjector::getDefaultFieldOfView() { return 0.7854f; }
 
 void TextureProjector::validateFieldOfView(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("fieldOfView below minimum of 0");
+    throw std::out_of_range("fieldOfView must be at least 0");
   if (value > 3.1416f)
-    throw std::out_of_range("fieldOfView above maximum of 3.1416");
+    throw std::out_of_range("fieldOfView must be at most 3.1416");
 }
 
 void TextureProjector::setFieldOfView(const SFFloat &value) {
@@ -653,11 +653,14 @@ void TextureProjector::checkRangesFieldOfView(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "fieldOfView",
-                                  "fieldOfView below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "fieldOfView",
+        x3d::core::rangeDetail("fieldOfView", value, "must be at least 0")});
   if (value > 3.1416f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "fieldOfView",
-                                  "fieldOfView above maximum of 3.1416"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "fieldOfView",
+                        x3d::core::rangeDetail("fieldOfView", value,
+                                               "must be at most 3.1416")});
 }
 
 namespace factory_detail {

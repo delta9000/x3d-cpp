@@ -221,9 +221,14 @@ struct RangeDiagnostic {
     std::string nodeType;   // e.g. "Material"
     std::string defName;    // DEF name if known, else ""
     std::string fieldName;  // e.g. "specularColor"
-    std::string detail;     // e.g. "specularColor.r above maximum of 1"
+    std::string detail;     // e.g. "specularColor.r is 2, must be at most 1"
+    std::uint32_t line = 0; // line of the node in the parsed file, 0 if unknown
+    /// `Type.field: detail`, then the DEF name and line that are known.
     std::string message() const;
 };
+
+/// "<label> is <value>, <rule>", the detail of a generated range check.
+std::string rangeDetail(const char* label, double value, const char* rule);
 
 /**
  * @brief Visitor over X3D nodes for hand-written codecs.

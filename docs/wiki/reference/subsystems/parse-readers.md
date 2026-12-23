@@ -27,15 +27,18 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   (lenient-read policy); only unrecoverable malformation throws.
 - The XML reader throws on an element or attribute name that is not an XML 1.0
   Name (`xml::isName` in `codecs/XmlLite.hpp`), such as `<">`.
-- An XML structural error (unbalanced or mismatched tags, an unterminated
-  attribute value, comment or CDATA section) ends its message with
-  `at line L, column C` (1-based; columns count bytes). An unterminated
+- An XML, JSON or ClassicVRML syntax error that stops the read ends its message
+  with `at line L, column C` (1-based; columns count bytes). A mismatched XML
+  end tag also names the line of the start tag, and an unterminated ClassicVRML
+  string names its opening quote. An unterminated
   attribute value names its opening quote, and an element left open at the end
   of input names its start tag. Resource-limit and cancellation errors keep
   their own type and message.
 - ClassicVRML content without a `#` header line is read from its first line;
   a header version with no leading integer (`#X3D Vbeta`) leaves the version
   undeclared, and an enum field with no value before `}` is skipped.
+- A JSON member that holds an array of objects (`-children`, `ROUTE`, `field`,
+  `component`, ...) may also hold one bare object.
 - JSON numbers are read with `std::from_chars` (independent of `LC_NUMERIC`); a
   magnitude past `double` overflows to infinity and one below it to zero. The
   magnitude is the decimal order of the first non-zero digit plus the exponent,
@@ -46,9 +49,10 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   with a leading `+`, a hexadecimal or out-of-range number, a partial tuple or
   another token goes through `FieldValueIO`, which repairs and reports it.
 - An XML attribute value with an inner same-kind quote (`content='it's'`) is
-  recovered with a warning: the value runs to the next same-kind quote that is
+  recovered with a `Syntax` warning: the value runs to the next same-kind quote that is
   followed by whitespace, `>`, `/` or the end of input, so a following
-  attribute is still read as its own.
+  attribute is still read as its own. An element that repeats an attribute is
+  read with a `Syntax` warning.
 
 ### Input-hardening (DoS guards)
 
@@ -170,9 +174,18 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - All three readers place children through `build::childField` and `build::attachChild` (`parse/NodeBuilder.hpp`).
     - MFNode children are collected while the parent's body is read and written to each field once (`build::ChildBatch`, `parse/NodeBuilder.hpp`), so a parent with n children reads in O(n). A child attached outside the parent's body, or to a field without a getter, is appended at once.
 
-- Reader-recovery diagnostics — `X3DDocument.readerWarnings` (`runtime/X3DProto.hpp`) is the structured channel for lenient-read recoveries that are not legal X3D: an unknown/misspelled node element (`UnknownNode`), an unknown/misspelled field name whose value is discarded, or a child placed or dropped because its containerField or JSON key names no field that can hold it (`UnknownField`; XML skips namespaced attributes such as `xmlns:*`), a ClassicVRML/VRML97 syntax recovery (`Syntax`: a stray token or `}`, a missing `}`, a skipped value, an assumed VRML97 header), and an unknown `profile=` token coerced to `Interchange` (`ProfileCoerced`, DIAG-PROFILE-COERCE).
-    - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `validate` (and so `x3d validate` and the cli-gate verdict) surfaces each as a `node`/`field`/`syntax`/`profile`/`value`/`use`/`version` diagnostic. A ClassicVRML message names the line of the node type or field token.
+- Reader-recovery diagnostics — `X3DDocument.readerWarnings` (`runtime/X3DProto.hpp`) is the structured channel for lenient-read recoveries that are not legal X3D: an unknown/misspelled node element (`UnknownNode`), an unknown/misspelled field name whose value is discarded, or a child placed or dropped because its containerField or JSON key names no field that can hold it (`UnknownField`; XML skips namespaced attributes such as `xmlns:*`), a syntax recovery (`Syntax`, listed below), and an unknown `profile=` token coerced to `Interchange` (`ProfileCoerced`, DIAG-PROFILE-COERCE).
+    - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `validate` (and so `x3d validate` and the cli-gate verdict) surfaces each as a `node`/`field`/`syntax`/`profile`/`value`/`use`/`version` diagnostic. Each warning holds the line it is about in `line`, and its message ends with `(line N)` ([message format](validation.md#message-format)). `parse/SourceLines.hpp` turns reader offsets into lines.
     - `preserved` is true when nothing was discarded (an opaque unknown node, a recovered missing `}`, an assumed header). `x3d convert` refuses a document with a discarded node, field or syntax recovery unless `--allow-lossy` is given.
+    - `Syntax` covers these cases:
+
+    | Encoding | Recovery |
+    |---|---|
+    | All | A USE of a name no earlier node has, dropped; a node replaced by a later one in the same SFNode field; an IMPORT without an `inlineDEF` or `importedDEF`, kept; an interface field with an unknown type or access type |
+    | ClassicVRML, VRML97 | A stray token or `}`, a missing `}`, an assumed VRML97 header, a number, string or list where a node belongs, an instance field without a value |
+    | JSON | A value that is not an object where a node or statement belongs. `null` counts as absent |
+    | XML | An unescaped quote inside an attribute value, a repeated attribute, a head statement out of place |
+
     - `Vrml97Reader::warnings()` keeps its own string list of the same recoveries for strict mode.
 
 - Version fit (ADR-0077, `runtime/X3DVersionFit.cpp`) — the front door runs `collectVersionWarnings(doc)` after the read and before PROTO and Inline expansion, so only authored content counts.
@@ -186,8 +199,8 @@ accepted; trailing garbage or another JSON value throws. The regression case
     | `requiredVersion(scene)` | The lowest version covering the authored content; `x3d validate` prints it as `version fit`. |
     | `collectVersionWarnings(doc)` | One `ReaderWarning{Kind::Version}` per entry of `versionUsesAbove(scene, declared)`, e.g. `IndexedFaceSet.tangent needs X3D 4.1 but the document declares 4.0`. Silent for an undeclared or non-`MAJOR.MINOR` version. The node is still read and typed. |
     - It parallels `rangeWarnings`/`protoWarnings`/`inlineWarnings`.
-    - A third kind, `Value`, records an authored value that `parseValue` coerced: an unparsable number token (read as 0), a short SF tuple (padded with 0), or a trailing partial MF tuple (dropped).
-    - Readers call `noteValueSyntax` for node fields and ProtoInstance fieldValues; `parseDocument` collects them through a thread-local `ValueDiagnosticScope` (`runtime/codecs/FieldValueIO.hpp`) and appends them after the read (VALIDATE-VALUE-SYNTAX).
+    - A third kind, `Value`, records an authored value that `parseValue` coerced: an unparsable number token (read as 0), a short SF tuple (padded with 0), a trailing partial MF tuple (dropped), or an enum token the field does not list (ignored).
+    - Readers check node fields, the default of a Script, shader or PROTO `field` (named `field.<name>`), and ProtoInstance fieldValues; `parseDocument` collects them through a thread-local `ValueDiagnosticScope` (`runtime/codecs/FieldValueIO.hpp`) and appends them after the read (VALIDATE-VALUE-SYNTAX).
     - A fourth kind, `CyclicUse`, records a USE dropped because it names an enclosing node (READ-CYCLIC-USE).
 
 - Enclosing USE — a reader registers a node's DEF before reading its body, so a USE inside that body can name the node itself or an ancestor. Attaching it would make the node contain itself, a `shared_ptr` cycle that leaks whenever the document is not passed to `buildSceneGraph`.
@@ -214,7 +227,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - This seam is the parse-reader touchpoint for the Script/SAI and author-shader runtimes; all other nodes are fully handled by the reflection layer.
     - Inline `<![CDATA[...]]>` source is mirrored into the node's `sourceCode` slot — `Script.sourceCode` for scripts, `ShaderPart.sourceCode` for a ComposedShader's GLSL stages and `ShaderProgram.sourceCode` for a ProgramShader's — so the runtime has a uniform source path. CR LF and CR in XML text read as LF (XML 1.0 §2.11). JSON source is read from `#sourceCode`, the Web3D schema's name, or `#sourceText`, its name in older files.
 
-- Instances in a PROTO body — an instance with a DEF, or one held in a node field value, is a `ProtoInstanceTemplate` node in the body, so a later USE in that body shares it; other instances are `ProtoBody::nestedInstances`. IS connections on nodes inside an instance's field values belong to the enclosing body. `<ProtoInstance USE>` (and its JSON form) with a name no earlier node has is dropped with a `Syntax` warning.
+- Instances in a PROTO body — an instance with a DEF, or one held in a node field value, is a `ProtoInstanceTemplate` node in the body, so a later USE in that body shares it; other instances are `ProtoBody::nestedInstances`. IS connections on nodes inside an instance's field values belong to the enclosing body. A field the prototype does not declare keeps its value: nodes, or the value as XML attribute text.
 
 - PROTO body order — direct body declarations, nodes and instances are recorded in `ProtoBody::statements`.
     - The statement records retain unused local/extern declarations and the point at which a nested declaration shadows an inherited name.
@@ -287,7 +300,7 @@ leading UTF-8 BOM and preserves the rest of the source, including whitespace.
 | `runtime/parse/JsonLite.hpp` | Bundled minimal JSON parser used by `JsonReader`, the glTF importer's extras and X3DRC (`x3d::json::parseComplete` returns a `Document`). A counting pass sizes one block for the whole tree; a `Value` is a 24-byte view into it (`str()`, `numberLexeme()`, `array()`, `object()`, `member()`, `at()`), so a document takes at most about 13 times its input size. `JsonReader` parses with `parseCompleteBorrowed`, which points numbers and unescaped strings at the input and keeps an array of numbers as one `Value` over its text (`isNumberList()`, `numberList()`) |
 | `runtime/parse/Inflate.hpp` | In-memory gzip decompression (`inflateGzip`) and raw DEFLATE (`inflateRaw`, used by the DICOM deflated transfer syntax) using `tinfl.h` (bundled); `parseFile()` calls `inflateGzip` when gzip magic is detected |
 | `runtime/parse/X3DProtoResolver.hpp` | `ProtoDeclarationResolver` typedef (a `std::function`) + `noopProtoResolver`; the seam for EXTERNPROTO resolution |
-| `runtime/parse/tests/` | Per-encoding and per-feature unit tests (see How it is tested) |
+| `runtime/parse/tests/` | Per-encoding and per-feature unit tests. `reader_text_test.cpp` compares the scene, warnings and errors for the inputs in `data/reader_text/` with the text there; add a malformed or unusual input as a case in those files |
 
 ## Interfaces and seams
 

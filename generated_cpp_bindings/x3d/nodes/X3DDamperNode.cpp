@@ -19,7 +19,7 @@ SFTime X3DDamperNode::getDefaultTau() { return 0.3; }
 
 void X3DDamperNode::validateTau(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("tau below minimum of 0");
+    throw std::out_of_range("tau must be at least 0");
 }
 
 void X3DDamperNode::setTau(const SFTime &value) {
@@ -324,11 +324,13 @@ void X3DDamperNode::checkRangesOrder(const SFInt32 &value,
                                      const std::string &defName,
                                      std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "order",
-                                  "order below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "order",
+        x3d::core::rangeDetail("order", value, "must be at least 0")});
   if (value > 5)
-    out.push_back(RangeDiagnostic{nodeType, defName, "order",
-                                  "order above maximum of 5"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "order",
+        x3d::core::rangeDetail("order", value, "must be at most 5")});
 }
 
 void X3DDamperNode::checkRangesTau(const SFTime &value,
@@ -336,8 +338,9 @@ void X3DDamperNode::checkRangesTau(const SFTime &value,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "tau", "tau below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "tau",
+        x3d::core::rangeDetail("tau", value, "must be at least 0")});
 }
 
 } // namespace x3d::nodes

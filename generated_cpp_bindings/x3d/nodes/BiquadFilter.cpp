@@ -54,7 +54,7 @@ SFFloat BiquadFilter::getDefaultFrequency() { return 350; }
 
 void BiquadFilter::validateFrequency(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("frequency below minimum of 0");
+    throw std::out_of_range("frequency must be at least 0");
 }
 
 void BiquadFilter::setFrequency(const SFFloat &value) {
@@ -70,7 +70,7 @@ SFFloat BiquadFilter::getDefaultQualityFactor() { return 1; }
 
 void BiquadFilter::validateQualityFactor(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("qualityFactor below minimum of 0");
+    throw std::out_of_range("qualityFactor must be at least 0");
 }
 
 void BiquadFilter::setQualityFactor(const SFFloat &value) {
@@ -785,8 +785,9 @@ void BiquadFilter::checkRangesFrequency(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frequency",
-                                  "frequency below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "frequency",
+        x3d::core::rangeDetail("frequency", value, "must be at least 0")});
 }
 
 void BiquadFilter::checkRangesQualityFactor(const SFFloat &value,
@@ -794,8 +795,9 @@ void BiquadFilter::checkRangesQualityFactor(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "qualityFactor",
-                                  "qualityFactor below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "qualityFactor",
+        x3d::core::rangeDetail("qualityFactor", value, "must be at least 0")});
 }
 
 namespace factory_detail {

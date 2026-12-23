@@ -29,6 +29,14 @@ expect:
     at: 0.5
     equals: "6378137 0 150"
     why: "§25.3.8: geoCoord_changed returns the geospatial coordinates of the viewer's position in the frame given by geoSystem, corresponding to the world position that position_changed returned; adding the GeoOrigin 6378137 0 0 gives 6378137 0 150"
+  - field: Zone.position_changed
+    at: 0.5
+    equals: "0 0 150"
+    why: "§22.4.1: position_changed is the viewer's position in the sensor's coordinate system, which nothing transforms here, so it is the world position 0 0 150 that §25.3.8 pairs with geoCoord_changed"
+  - field: Zone.position_changed
+    at: 1.5
+    equals: "0 500 0"
+    why: "§22.4.1: the tangent plane at the geoCenter turns the box, not the sensor's coordinate system, so the viewer at 0 500 0 is reported there"
   - event: Zone.exitTime
     during: [1.0, 1.4]
     count: 1

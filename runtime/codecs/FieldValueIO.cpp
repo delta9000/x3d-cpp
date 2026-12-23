@@ -232,17 +232,28 @@ std::optional<FieldValue> readFieldValue(const nodes::X3DNode &node,
 }
 
 bool sameFieldValue(core::X3DFieldType type, const std::any &a, const std::any &b) {
-  const auto fa = FieldValue::fromAny(type, a);
-  const auto fb = FieldValue::fromAny(type, b);
-  if (!fa || !fb) return false;
-  if (*fa == *fb) return true;
-  auto sameSpan = [](auto x, auto y) {
+  if (type == core::X3DFieldType::MFEnum) { // a token string or a list
+    const auto fa = FieldValue::fromAny(type, a);
+    const auto fb = FieldValue::fromAny(type, b);
+    return fa && fb && *fa == *fb;
+  }
+  constexpr auto sameSpan = [](auto x, auto y) {
     if (x.empty() || x.size() != y.size()) return false;
     for (std::size_t i = 0; i < x.size(); ++i)
       if (!(x[i] == y[i]) && !(x[i] != x[i] && y[i] != y[i])) return false;
     return true;
   };
-  return sameSpan(fa->floats(), fb->floats()) || sameSpan(fa->doubles(), fb->doubles());
+  // The values are compared in place: they can be large arrays.
+  return std::visit(
+      [&](const auto &slot) {
+        using T = std::decay_t<decltype(slot)>;
+        const auto *x = std::any_cast<T>(&a);
+        const auto *y = std::any_cast<T>(&b);
+        if (!x || !y) return false;
+        return *x == *y || sameSpan(flat<float>(*x), flat<float>(*y)) ||
+               sameSpan(flat<double>(*x), flat<double>(*y));
+      },
+      FieldValue(type).storage());
 }
 
 } // namespace x3d::runtime
@@ -481,7 +492,8 @@ double parseUnitConversionFactor(const std::string &s) {
   const auto [parsed, error] = std::from_chars(begin, end, value);
   if (begin == end || error != std::errc{} || parsed != end ||
       !std::isfinite(value) || value <= 0.0)
-    throw std::runtime_error("UNIT conversionFactor must be finite and positive");
+    throw std::runtime_error("UNIT conversionFactor must be finite and positive, not '" +
+                             s.substr(0, 40) + "'");
   return value;
 }
 
@@ -1280,6 +1292,7 @@ std::any typedFieldValue(X3DFieldType type, const std::any &v) {
 namespace {
 
 thread_local std::vector<ValueDiagnostic> *activeValueSink = nullptr;
+thread_local std::uint32_t activeValueLine = 0;
 
 std::string_view trimSpace(std::string_view v) {
   const auto plain = [](char c) {
@@ -1417,7 +1430,7 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
            std::to_string(n);
   if (shape.multiple && shape.width > 1 && n % shape.width != 0) {
     const std::size_t extra = n % shape.width;
-    return std::to_string(n) + " values is not a multiple of " +
+    return std::to_string(n) + (n == 1 ? " value" : " values") + " is not a multiple of " +
            std::to_string(shape.width) + "; the trailing " +
            std::to_string(extra) + (extra == 1 ? " value is" : " values are") +
            " dropped";
@@ -1427,7 +1440,8 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
 
 std::string ValueDiagnostic::message() const {
   std::string where = node.empty() ? field : node + "." + field;
-  return where + "=\"" + value + "\": " + problem;
+  return where + "=\"" + value + "\": " + problem +
+         (line != 0 ? " (line " + std::to_string(line) + ")" : std::string());
 }
 
 ValueDiagnosticScope::ValueDiagnosticScope(std::vector<ValueDiagnostic> &sink)
@@ -1441,7 +1455,24 @@ static void recordValueDiagnostic(const std::string &node, const std::string &fi
                                   const std::string &wire, std::string problem) {
   if (!activeValueSink) return;
   std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
-  activeValueSink->push_back({node, field, std::move(shown), std::move(problem)});
+  activeValueSink->push_back({node, field, std::move(shown), std::move(problem), activeValueLine});
+}
+
+void setValueDiagnosticLine(std::uint32_t line) noexcept { activeValueLine = line; }
+
+static std::string enumChoices(const FieldInfo &field) {
+  constexpr std::size_t shown = 8;
+  std::string list;
+  for (std::size_t i = 0; i < field.enumTokens.size() && i < shown; ++i)
+    list += (i ? ", " : "") + std::string(field.enumTokens[i]);
+  if (field.enumTokens.size() > shown) list += ", ...";
+  return list;
+}
+
+void noteEnumValue(const std::string &node, const FieldInfo &field, const std::string &wire) {
+  if (activeValueSink)
+    recordValueDiagnostic(node, field.x3dName, wire,
+                          "not one of " + enumChoices(field) + "; the default is kept");
 }
 
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
@@ -1450,7 +1481,7 @@ void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
     if (std::ranges::find(field.enumTokens, std::string_view(token)) != field.enumTokens.end())
       continue;
     recordValueDiagnostic("Layout", field.x3dName, wire,
-                          "contains a value outside the declared vocabulary");
+                          "'" + token + "' is not one of " + enumChoices(field));
     return;
   }
 }

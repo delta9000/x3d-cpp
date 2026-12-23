@@ -45,7 +45,7 @@ TEST_CASE("validate selects the HAnim edition in an X3D 3.x document") {
       R"(</Scene></X3D>)", x3d::sdk::Encoding::XML);
   const auto diags = only(doc, Category::HAnim);
   REQUIRE(diags.size() == 1);
-  CHECK(diags.front().message == "HAnimHumanoid 'New': non-standard site name 'custom'");
+  CHECK(bare(diags.front().message) == "HAnimHumanoid 'New': non-standard site name 'custom'");
 }
 
 TEST_CASE("validate checks X3D 4.0 HAnim joints in node fields after PROTO expansion") {
@@ -67,7 +67,7 @@ TEST_CASE("validate checks X3D 4.0 HAnim joints in node fields after PROTO expan
   const auto syntax = only(doc, Category::Syntax);
   REQUIRE(syntax.size() == 2);
   for (const auto &issue : syntax)
-    CHECK(issue.message == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
+    CHECK(bare(issue.message) == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
 }
 
 TEST_CASE("validate checks X3D 4.0 HAnim joint placement and hint lengths") {
@@ -84,7 +84,7 @@ TEST_CASE("validate checks X3D 4.0 HAnim joint placement and hint lengths") {
   const auto syntax = only(invalid, Category::Syntax);
   REQUIRE(syntax.size() == 2);
   for (const auto &issue : syntax)
-    CHECK(issue.message == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
+    CHECK(bare(issue.message) == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
 
   const auto values = only(invalid, Category::Value);
   REQUIRE(values.size() == 4);
@@ -93,7 +93,7 @@ TEST_CASE("validate checks X3D 4.0 HAnim joint placement and hint lengths") {
     CHECK(std::ranges::any_of(values, [&](const auto &issue) { return issue.message.starts_with(prefix); }));
   }
   CHECK(std::ranges::any_of(values, [](const auto &issue) {
-    return issue.message == "HAnimJoint.children requires HAnimJoint or HAnimSegment";
+    return bare(issue.message) == "HAnimJoint.children requires HAnimJoint or HAnimSegment";
   }));
 }
 
@@ -109,7 +109,7 @@ TEST_CASE("validate checks the X3D 4.0 HAnim joint weight range") {
   REQUIRE(issues.size() == 2);
   for (const auto &issue : issues) {
     CHECK(issue.severity == Severity::Error);
-    CHECK(issue.message == "HAnimJoint.skinCoordWeight requires values in [0, 1]");
+    CHECK(bare(issue.message) == "HAnimJoint.skinCoordWeight requires values in [0, 1]");
   }
 }
 
@@ -140,11 +140,11 @@ TEST_CASE("validate checks X3D 4.0 HAnimHumanoid reference types and edition") {
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 7);
   CHECK(std::ranges::any_of(issues, [](const auto &issue) {
-    return issue.message == "X3D 4.0 requires HAnimHumanoid.version 2.0";
+    return bare(issue.message) == "X3D 4.0 requires HAnimHumanoid.version 2.0";
   }));
   for (const auto *field : {"skeleton", "joints", "segments", "sites", "viewpoints", "motions"})
     CHECK(std::ranges::any_of(issues, [&](const auto &issue) {
-      return issue.message == std::string("HAnimHumanoid.") + field + " cannot reference Group";
+      return bare(issue.message) == std::string("HAnimHumanoid.") + field + " cannot reference Group";
     }));
 }
 
@@ -170,14 +170,14 @@ TEST_CASE("validate checks X3D 4.0 HAnim bind-pose configuration and field types
   for (const auto *message : {
            "HAnimHumanoid with BASIC skeletalConfiguration cannot specify bind-pose fields",
            "HAnimHumanoid with a custom skeletalConfiguration requires a bind-pose field",
-           "HAnimHumanoid.jointBindingPositions requires one value or one per joint",
+           "HAnimHumanoid.jointBindingPositions requires one value or one per joint (0), got 2",
            "HAnimHumanoid.skinBindingNormals cannot reference Coordinate",
            "HAnimHumanoid.skinCoord cannot reference Normal",
            "HAnimHumanoid.skin cannot reference WorldInfo"})
-    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == message; }));
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return bare(issue.message) == message; }));
   const auto ranges = only(doc, Category::Range);
   CHECK(std::ranges::any_of(ranges, [](const auto &issue) {
-    return issue.message == "HAnimHumanoid.jointBindingScales requires positive finite scale components";
+    return bare(issue.message) == "HAnimHumanoid.jointBindingScales requires positive finite scale components";
   }));
 }
 
@@ -202,16 +202,15 @@ TEST_CASE("validate checks HAnimSegment inertia cardinality and preserves author
   REQUIRE(ranges.size() == 3);
   CHECK(std::ranges::any_of(ranges, [](const auto &issue) {
     return issue.severity == Severity::Error &&
-           issue.message == "HAnimDisplacer.coordIndex requires nonnegative indices";
+           bare(issue.message) == "HAnimDisplacer.coordIndex requires nonnegative indices";
   }));
   for (const auto *field : {"HAnimSegment.mass", "HAnimSegment.momentsOfInertia"})
     CHECK(std::ranges::any_of(ranges, [&](const auto &issue) { return issue.message.starts_with(field); }));
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 2);
-  for (const auto &issue : issues) {
-    CHECK(issue.severity == Severity::Error);
-    CHECK(issue.message == "HAnimSegment.momentsOfInertia requires nine values");
-  }
+  for (const auto &issue : issues) CHECK(issue.severity == Severity::Error);
+  CHECK(bare(issues[0].message) == "HAnimSegment.momentsOfInertia requires nine values, got 0");
+  CHECK(bare(issues[1].message) == "HAnimSegment.momentsOfInertia requires nine values, got 8");
   const auto segment = std::dynamic_pointer_cast<x3d::nodes::HAnimSegment>(doc.scene.resolve("Segment"));
   REQUIRE(segment);
   REQUIRE(segment->getMetadata());

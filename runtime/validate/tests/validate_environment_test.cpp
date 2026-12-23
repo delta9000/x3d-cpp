@@ -126,7 +126,7 @@ TEST_CASE("validate checks expanded SpotLight literals and IS values in their so
     auto session = sdk::RuntimeSession::create(std::move(doc));
     const auto normalized = only(session->document(), Category::Range);
     REQUIRE(normalized.size() == 1);
-    CHECK(normalized.front().message == raw.front().message);
+    CHECK(bare(normalized.front().message) == bare(raw.front().message));
   }
 
   // The same concrete SpotLight receives a literal from the degree-based
@@ -333,11 +333,11 @@ TEST_CASE("validate checks authored grouping children and bounding box dimension
                          R"(</Scene></X3D>)");
   const auto childDiags = only(doc, Category::Value);
   REQUIRE(childDiags.size() == 2);
-  CHECK(childDiags[0].message == "Group.children repeats the same node");
-  CHECK(childDiags[1].message == "Group.children requires X3DChildNode, got Appearance");
+  CHECK(bare(childDiags[0].message) == "Group.children repeats the same node");
+  CHECK(bare(childDiags[1].message) == "Group.children requires X3DChildNode, got Appearance");
   const auto boundsDiags = only(doc, Category::Range);
   REQUIRE(boundsDiags.size() == 1);
-  CHECK(boundsDiags[0].message == "Group.bboxSize requires nonnegative dimensions or -1 -1 -1");
+  CHECK(bare(boundsDiags[0].message) == "Group.bboxSize requires nonnegative dimensions or -1 -1 -1");
 }
 
 TEST_CASE("validate checks Anchor parameters and LoadSensor target types") {
@@ -348,9 +348,11 @@ TEST_CASE("validate checks Anchor parameters and LoadSensor target types") {
       R"(</Scene></X3D>)");
   const auto diags = only(doc, Category::Value);
   REQUIRE(diags.size() == 4);
+  const char *rejected[] = {"missing", "=emptyKey", "bad key=value"};
   for (int i = 0; i < 3; ++i)
-    CHECK(diags[i].message == "Anchor.parameter requires keyword=value pairs");
-  CHECK(diags.back().message == "LoadSensor.children requires X3DUrlObject, got Group");
+    CHECK(bare(diags[i].message) ==
+          std::string("Anchor.parameter requires keyword=value pairs, got '") + rejected[i] + "'");
+  CHECK(bare(diags.back().message) == "LoadSensor.children requires X3DUrlObject, got Group");
 }
 
 TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex profiles") {
@@ -370,7 +372,7 @@ TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex
     const auto over = only(document(profile, "<Group>" + nine + "</Group>"), Category::Range);
     REQUIRE(over.size() == 1);
     CHECK(over.front().severity == Severity::Error);
-    CHECK(over.front().message == std::string(profile) +
+    CHECK(bare(over.front().message) == std::string(profile) +
           " allows at most eight simultaneous authored lights per presentation layer");
   }
   CHECK(only(document("Interchange", nine, "4.1"), Category::Range).empty());
@@ -434,8 +436,8 @@ TEST_CASE("validate checks background gradient cardinality") {
                              R"(</Scene></X3D>)");
   const auto issues = only(invalid, Category::Value);
   REQUIRE(issues.size() == 2);
-  CHECK(issues[0].message == "Background.skyColor requires one more value than skyAngle");
-  CHECK(issues[1].message == "TextureBackground.groundColor requires one more value than groundAngle");
+  CHECK(bare(issues[0].message) == "Background.skyColor requires one more value than skyAngle: 1 color(s), 1 angle(s)");
+  CHECK(bare(issues[1].message) == "TextureBackground.groundColor requires one more value than groundAngle: 1 color(s), 1 angle(s)");
 }
 
 TEST_CASE("validate checks authored LOD transition ranges") {
@@ -450,12 +452,12 @@ TEST_CASE("validate checks authored LOD transition ranges") {
   REQUIRE(ranges.size() == 3);
   for (const auto &issue : ranges) {
     CHECK(issue.severity == Severity::Error);
-    CHECK(issue.message == "LOD.range must be positive and strictly increasing");
+    CHECK(bare(issue.message) == "LOD.range must be positive and strictly increasing");
   }
   const auto values = only(doc, Category::Value);
   REQUIRE(values.size() == 1);
   CHECK(values.front().severity == Severity::Error);
-  CHECK(values.front().message == "LOD.children requires one more node than LOD.range values");
+  CHECK(bare(values.front().message) == "LOD.children requires one more node than LOD.range values: 1 child node(s), 1 range(s)");
 }
 
 TEST_SUITE_END();

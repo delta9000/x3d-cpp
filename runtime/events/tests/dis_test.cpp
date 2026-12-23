@@ -18,6 +18,7 @@
 #include "x3d/nodes/TransmitterPdu.hpp"
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -172,6 +173,13 @@ TEST_CASE("DIS: an EspduTransform writer sends its state and events") {
   CHECK(last.articulation[1].bits == 0x3F40000000000000ull); // the float, then 32 zero bits
   CHECK(last.articulation[1].changeIndicator == 1);
   CHECK(e.getArticulationParameterValue1_changed() == doctest::Approx(0.75)); // §28.3.3 output
+  // The indicator is a byte: any SFInt32 the scene holds counts on from its low byte.
+  REQUIRE(w.s->context().writeField(&e, "articulationParameterChangeIndicatorArray",
+                                    std::any(x3d::core::MFInt32{0, std::numeric_limits<int>::max()})) ==
+          FieldWriteResult::Ok);
+  REQUIRE(w.s->context().writeField(&e, "set_articulationParameterValue1", std::any(x3d::core::SFFloat{0.5f})) ==
+          FieldWriteResult::Ok);
+  CHECK(e.getArticulationParameterChangeIndicatorArray().at(1) == 0);
 
   // Events: fired1, a detonation result and a collision type.
   e.setMunitionStartPoint({0, 0, 0});

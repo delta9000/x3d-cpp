@@ -32,6 +32,9 @@ const Scene &containingScene(const Scene &scene, const std::shared_ptr<X3DNode> 
 // Read an Inline's `url` (MFString) via reflection; empty if absent.
 std::vector<std::string> readUrl(const X3DNode &inl);
 
+// Why nothing was loaded from `urls`, for an unresolved-URL warning.
+std::string unresolvedDetail(const std::vector<std::string> &urls);
+
 // Read an Inline's `load` (SFBool); default TRUE if absent.
 bool readLoad(const X3DNode &inl);
 

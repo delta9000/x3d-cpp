@@ -74,7 +74,7 @@ FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const 
   auto &context = session.runtime->context();
   if (auto iface = context.protoFieldInfo(node, name)) return std::move(*iface);
   if (auto field = runtime::findEffectiveField(node, context.authorFields(), name)) return std::move(*field);
-  throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
+  throw OwnedError{X3D_ERR_NOT_FOUND, node.nodeTypeName() + " has no field '" + name + "'"};
 }
 
 x3d_field_desc describe(const x3d_session &session, const FieldInfo &field) {
@@ -106,8 +106,8 @@ x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name
     auto &session = checkedSession(pointer);
     require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
     auto node = session.runtime->scene().resolve(def_name);
-    require(node && !session.runtime->context().isStaticDescendant(node.get()),
-            X3D_ERR_NOT_FOUND, "unknown DEF name");
+    if (!node || session.runtime->context().isStaticDescendant(node.get()))
+      throw OwnedError{X3D_ERR_NOT_FOUND, "no node has the DEF name '" + std::string(def_name) + "'"};
     const auto id = session.runtime->idOf(node);
     auto &handles = session.nodes[def_name];
     if (handles.empty() || handles.back()->id != id)

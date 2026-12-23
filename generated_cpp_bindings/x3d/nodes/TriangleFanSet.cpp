@@ -18,7 +18,7 @@ void TriangleFanSet::validateFanCount(const MFInt32 &value) {
   for (const auto &v : value) {
 
     if (v < 3)
-      throw std::out_of_range("fanCount below minimum of 3");
+      throw std::out_of_range("fanCount must be at least 3");
   }
 }
 
@@ -536,8 +536,9 @@ void TriangleFanSet::checkRangesFanCount(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < 3)
-      out.push_back(RangeDiagnostic{nodeType, defName, "fanCount",
-                                    "fanCount below minimum of 3"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "fanCount",
+          x3d::core::rangeDetail("fanCount", v, "must be at least 3")});
   }
 }
 

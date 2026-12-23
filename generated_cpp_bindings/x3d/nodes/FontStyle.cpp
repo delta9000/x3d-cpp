@@ -50,7 +50,7 @@ SFFloat FontStyle::getDefaultSize() { return 1.0f; }
 
 void FontStyle::validateSize(const SFFloat &value) {
   if (value <= 0.0f)
-    throw std::out_of_range("size not above exclusive minimum of 0");
+    throw std::out_of_range("size must be greater than 0");
 }
 
 void FontStyle::setSize(const SFFloat &value) {
@@ -64,7 +64,7 @@ SFFloat FontStyle::getDefaultSpacing() { return 1.0f; }
 
 void FontStyle::validateSpacing(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("spacing below minimum of 0");
+    throw std::out_of_range("spacing must be at least 0");
 }
 
 void FontStyle::setSpacing(const SFFloat &value) {
@@ -481,8 +481,9 @@ void FontStyle::checkRangesSize(const SFFloat &value,
                                 const std::string &defName,
                                 std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "size",
-                                  "size not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "size",
+        x3d::core::rangeDetail("size", value, "must be greater than 0")});
 }
 
 void FontStyle::checkRangesSpacing(const SFFloat &value,
@@ -490,8 +491,9 @@ void FontStyle::checkRangesSpacing(const SFFloat &value,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "spacing",
-                                  "spacing below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "spacing",
+        x3d::core::rangeDetail("spacing", value, "must be at least 0")});
 }
 
 namespace factory_detail {

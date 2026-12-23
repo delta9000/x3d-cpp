@@ -53,7 +53,7 @@ SFInt32 AudioDestination::getDefaultMaxChannelCount() { return 2; }
 
 void AudioDestination::validateMaxChannelCount(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("maxChannelCount below minimum of 0");
+    throw std::out_of_range("maxChannelCount must be at least 0");
 }
 
 void AudioDestination::setMaxChannelCount(const SFInt32 &value) {
@@ -544,8 +544,10 @@ void AudioDestination::checkRangesMaxChannelCount(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxChannelCount",
-                                  "maxChannelCount below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "maxChannelCount",
+                        x3d::core::rangeDetail("maxChannelCount", value,
+                                               "must be at least 0")});
 }
 
 namespace factory_detail {

@@ -48,9 +48,9 @@ SFInt32 HAnimPose::getDefaultLoa() { return -1; }
 
 void HAnimPose::validateLoa(const SFInt32 &value) {
   if (value < -1)
-    throw std::out_of_range("loa below minimum of -1");
+    throw std::out_of_range("loa must be at least -1");
   if (value > 5)
-    throw std::out_of_range("loa above maximum of 5");
+    throw std::out_of_range("loa must be at most 5");
 }
 
 void HAnimPose::setLoa(const SFInt32 &value) {
@@ -98,7 +98,7 @@ SFTime HAnimPose::getDefaultTransitionDuration() { return 0.0; }
 
 void HAnimPose::validateTransitionDuration(const SFTime &value) {
   if (value < 0.0)
-    throw std::out_of_range("transitionDuration below minimum of 0.0");
+    throw std::out_of_range("transitionDuration must be at least 0.0");
 }
 
 void HAnimPose::setTransitionDuration(const SFTime &value) {
@@ -524,19 +524,23 @@ void HAnimPose::checkRangesLoa(const SFInt32 &value,
                                const std::string &defName,
                                std::vector<RangeDiagnostic> &out) {
   if (value < -1)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "loa", "loa below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "loa",
+        x3d::core::rangeDetail("loa", value, "must be at least -1")});
   if (value > 5)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "loa", "loa above maximum of 5"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "loa",
+        x3d::core::rangeDetail("loa", value, "must be at most 5")});
 }
 
 void HAnimPose::checkRangesTransitionDuration(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transitionDuration",
-                                  "transitionDuration below minimum of 0.0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "transitionDuration",
+                        x3d::core::rangeDetail("transitionDuration", value,
+                                               "must be at least 0.0")});
 }
 
 namespace factory_detail {
