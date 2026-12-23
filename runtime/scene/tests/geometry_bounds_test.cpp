@@ -1,5 +1,6 @@
 #include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
+#include "MeshBuilder.hpp"
 #include "BoundsSystem.hpp"
 #include "TransformSystem.hpp"
 #include "TextExtract.hpp"
@@ -301,4 +302,51 @@ TEST_CASE("Text line metrics use the first Ready glyph and probe the face for em
   CHECK(fallback.lineBounds[0].height == 1.5f);
   CHECK(fallback.lineBounds[1].height == 1.0f);
   CHECK(fallback.lineBounds[2].height == 1.0f);
+}
+
+TEST_CASE("NURBS curve bounds cover weighted control points") {
+  // Premultiplied: weight 0.5 puts the hull corner at twice the stored point.
+  auto coord = createX3DNode("Coordinate");
+  setF(coord, "point", std::any(MFVec3f{{1, 0, 0}, {1, 1, 0}, {0, 1, 0}}));
+  auto curve = createX3DNode("NurbsCurve");
+  setF(curve, "controlPoint", std::any(coord));
+  setF(curve, "weight", std::any(MFDouble{0.5, 0.5, 0.5}));
+  auto flat = createX3DNode("NurbsCurve2D");
+  setF(flat, "controlPoint", std::any(std::vector<SFVec2d>{{1, 0}, {1, 1}, {0, 1}}));
+  setF(flat, "weight", std::any(MFDouble{0.5, 0.5, 0.5}));
+  auto swept = createX3DNode("NurbsSweptSurface");
+  setF(swept, "crossSectionCurve", std::any(flat));
+  setF(swept, "trajectoryCurve", std::any(curve));
+  auto swung = createX3DNode("NurbsSwungSurface");
+  setF(swung, "profileCurve", std::any(flat));
+  setF(swung, "trajectoryCurve", std::any(flat));
+  for (const auto &node : {curve, swept, swung}) {
+    CAPTURE(node->nodeTypeName());
+    const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+    REQUIRE_FALSE(mesh.positions.empty());
+    const auto box = localGeometryBounds(node.get(), geo::builtinProjection());
+    CHECK(contains(box, aabbOfPositions(mesh)));
+    CHECK(box.max.z >= aabbOfPositions(mesh).max.z - 1e-4f);
+  }
+}
+
+TEST_CASE("ElevationGrid bounds infer a missing dimension as the mesh does") {
+  auto grid = createX3DNode("ElevationGrid");
+  setF(grid, "xDimension", std::any(SFInt32{3}));
+  setF(grid, "height", std::any(MFFloat{0, 1, 0, 0, 2, 0}));
+  const auto mesh = buildLocalMesh(grid.get(), geo::builtinProjection());
+  REQUIRE_FALSE(mesh.positions.empty());
+  CHECK(contains(localGeometryBounds(grid.get(), geo::builtinProjection()), aabbOfPositions(mesh)));
+}
+
+TEST_CASE("Text bounds without metrics follow the writing direction and length") {
+  auto font = createX3DNode("FontStyle");
+  setF(font, "horizontal", std::any(false));
+  auto text = createX3DNode("Text");
+  setF(text, "string", std::any(MFString{"ABCDEFGHIJ"}));
+  setF(text, "length", std::any(MFFloat{20}));
+  setF(text, "fontStyle", std::any(font));
+  const auto mesh = buildLocalMesh(text.get(), geo::builtinProjection());
+  REQUIRE_FALSE(mesh.positions.empty());
+  CHECK(contains(localGeometryBounds(text.get(), geo::builtinProjection()), aabbOfPositions(mesh)));
 }

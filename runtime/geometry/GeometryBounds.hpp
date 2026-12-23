@@ -25,6 +25,10 @@ constexpr float kGeom2DPi = 3.14159265358979323846f;
 float geom2DArcSweep(float startAngle, float endAngle);
 void geom2DExpandArc(Aabb &out, float radius, float startAngle, float sweep);
 
+// An ElevationGrid that leaves one dimension at 0 takes it from the height
+// count when that divides evenly. The mesh and the bounds share the rule.
+void inferGridDimensions(int &xDimension, int &zDimension, std::size_t heights);
+
 std::vector<std::uint32_t> utf8ToCodepoints(const std::string &text);
 
 // FontStyleParams + the resolved (family, style) FontKey triple off the Text

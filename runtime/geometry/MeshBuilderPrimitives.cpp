@@ -252,23 +252,28 @@ void tessellateCylinder(MeshData &m, float radius, float height, int slices,
 bool Builder::buildPrimitive() {
   // Analytic primitives — no coord node; tessellated parametrically with
   // CCW outward winding + outward per-corner normals (compose under the same
-  // cull rule as composed meshes). Dispatched before the coord guard.
+  // cull rule as composed meshes). Dispatched before the coord guard. A
+  // negative dimension, outside the field's range, reads as its magnitude:
+  // the mesh would otherwise be inside out.
   if (t == "Box") {
     const SFVec3f size =
         geombounds::getField<SFVec3f>(*geom, "size", SFVec3f{2.0f, 2.0f, 2.0f});
-    tessellateBox(mesh, size);
+    tessellateBox(mesh, {std::fabs(size.x), std::fabs(size.y), std::fabs(size.z)});
     mesh.hasNormals = !mesh.normals.empty();
     return true;
   }
   if (t == "Sphere") {
-    const float radius = geombounds::getField<SFFloat>(*geom, "radius", 1.0f);
+    const float radius =
+        std::fabs(geombounds::getField<SFFloat>(*geom, "radius", 1.0f));
     tessellateSphere(mesh, radius, opt.sphereRings, opt.sphereSegments);
     mesh.hasNormals = !mesh.normals.empty();
     return true;
   }
   if (t == "Cone") {
-    const float br = geombounds::getField<SFFloat>(*geom, "bottomRadius", 1.0f);
-    const float h = geombounds::getField<SFFloat>(*geom, "height", 2.0f);
+    const float br =
+        std::fabs(geombounds::getField<SFFloat>(*geom, "bottomRadius", 1.0f));
+    const float h =
+        std::fabs(geombounds::getField<SFFloat>(*geom, "height", 2.0f));
     const bool side = geombounds::getField<SFBool>(*geom, "side", true);
     const bool bottom = geombounds::getField<SFBool>(*geom, "bottom", true);
     tessellateCone(mesh, br, h, opt.radialSlices, side, bottom);
@@ -276,8 +281,10 @@ bool Builder::buildPrimitive() {
     return true;
   }
   if (t == "Cylinder") {
-    const float radius = geombounds::getField<SFFloat>(*geom, "radius", 1.0f);
-    const float h = geombounds::getField<SFFloat>(*geom, "height", 2.0f);
+    const float radius =
+        std::fabs(geombounds::getField<SFFloat>(*geom, "radius", 1.0f));
+    const float h =
+        std::fabs(geombounds::getField<SFFloat>(*geom, "height", 2.0f));
     const bool side = geombounds::getField<SFBool>(*geom, "side", true);
     const bool top = geombounds::getField<SFBool>(*geom, "top", true);
     const bool bottom = geombounds::getField<SFBool>(*geom, "bottom", true);

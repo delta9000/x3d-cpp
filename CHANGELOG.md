@@ -123,6 +123,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   expanded, and a path over 2048 bytes was cut short.
 - `x3d run` plays MP3 in a build with `X3D_CPP_BUILD_MPG123=ON`, as
   `x3d_scene_run` does. The `ci-backends` preset did not link with that option.
+- A slanted straight Extrusion no longer twists at random, and a finely stepped
+  bend a few centimetres long keeps its shape. An authored empty `spine` or
+  `crossSection` draws nothing.
+- Concave faces with a hole reached through a bridge, or with a corner authored
+  twice, are drawn in full.
+- NURBS spheres and other surfaces with poles have proper normals there, and
+  NurbsSwungSurface normals are exact at its ends and seam.
+- Bounds hold weighted NURBS curves, an ElevationGrid that leaves out one
+  dimension, and vertical or stretched Text measured without a font.
+- Smoothing a vertex shared by thousands of triangles no longer costs the square
+  of their number. NURBS orders above 128 draw nothing, and a mesh keeps at most
+  32 texture coordinate sets and 32 vertex attributes.
+- Primitives with a negative size are no longer inside out.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
