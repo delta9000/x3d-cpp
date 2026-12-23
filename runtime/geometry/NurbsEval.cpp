@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace x3d::runtime::extract::nurbs {
@@ -91,6 +92,10 @@ void basisFuns(int span, double u, int order,
   }
 }
 
+bool validOrder(int order, std::size_t controls) {
+  return order >= 2 && order <= kMaxOrder && controls >= std::size_t(order);
+}
+
 bool validKnotDomain(const std::vector<double>& knot, int n, int order) {
   const double start = knot[order - 1], end = knot[n];
   int multiplicity = 0;
@@ -162,6 +167,14 @@ SurfaceSample evalSurface(const std::vector<SFVec3f>& cp,
     return {};
   const double x = s.x / s.w, y = s.y / s.w, z = s.z / s.w;
   SFVec3f Pt{float(x), float(y), float(z)};
+  // A tangent that cancels to the rounding of the float control points (at a
+  // collapsed row, such as a pole) has no direction, only noise.
+  const auto noise = [&](const HomogeneousPoint &d) {
+    constexpr double kUlp = std::numeric_limits<float>::epsilon();
+    return 2 * kUlp *
+           (std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)}) +
+            std::abs(d.w) * std::max({std::abs(x), std::abs(y), std::abs(z)}));
+  };
   // The common denominator does not affect the normal direction. Scale both
   // tangents before the cross product to keep small and large patches alike.
   const double ux = du.x - du.w * x, uy = du.y - du.w * y, uz = du.z - du.w * z;
@@ -169,20 +182,20 @@ SurfaceSample evalSurface(const std::vector<SFVec3f>& cp,
   const double us = std::max({std::abs(ux), std::abs(uy), std::abs(uz)});
   const double vs = std::max({std::abs(vx), std::abs(vy), std::abs(vz)});
   SFVec3f nrm{};
-  if (us > 0 && vs > 0) {
+  if (us > noise(du) && vs > noise(dv)) {
     const double nx = (uy / us) * (vz / vs) - (uz / us) * (vy / vs);
     const double ny = (uz / us) * (vx / vs) - (ux / us) * (vz / vs);
     const double nz = (ux / us) * (vy / vs) - (uy / us) * (vx / vs);
     const double length = std::hypot(nx, ny, nz);
-    if (length > 0)
+    if (length > 1e-9)
       nrm = {float(nx / length), float(ny / length), float(nz / length)};
   }
   return SurfaceSample{ Pt, nrm, SFVec2f{0,0} };
 }
 
 bool hasSurfaceNet(const SurfaceDef &s) {
-  return s.uOrder >= 2 && s.vOrder >= 2 && s.uDim >= s.uOrder &&
-         s.vDim >= s.vOrder &&
+  return s.uDim > 0 && s.vDim > 0 && validOrder(s.uOrder, s.uDim) &&
+         validOrder(s.vOrder, s.vDim) &&
          std::int64_t(s.uDim) * s.vDim == std::int64_t(s.cp.size());
 }
 
@@ -246,10 +259,47 @@ SurfaceSample sampleSurface(const SurfaceDef& s, double u, double v) {
   return sample;
 }
 
+// The unit tangent of a prepared curve at `u`, inside its valid domain.
+static bool curveTangent(const CurveDef &c, double u, SFVec3f &tangent) {
+  const int span = findSpan(static_cast<int>(c.cp.size()), c.order, u, c.knot);
+  std::vector<double> basis(c.order), derivatives(c.order);
+  basisFuns(span, u, c.order, c.knot, basis.data(), derivatives.data());
+  double h[4] = {}, d[4] = {};
+  for (int a = 0; a < c.order; ++a) {
+    const int idx = span - c.order + 1 + a;
+    const double w = c.w[idx];
+    const double scale = c.weightMode == NurbsWeightMode::Euclidean ? w : 1.0;
+    const double p[4] = {scale * c.cp[idx].x, scale * c.cp[idx].y,
+                              scale * c.cp[idx].z, w};
+    for (int k = 0; k < 4; ++k) {
+      h[k] += basis[a] * p[k];
+      d[k] += derivatives[a] * p[k];
+    }
+  }
+  if (!(h[3] > 0))
+    return false;
+  // d(H.xyz / H.w) = (dH.xyz - dH.w * C) / H.w; the positive H.w drops out
+  // of the direction.
+  double t[3], terms = 0;
+  for (int k = 0; k < 3; ++k) {
+    t[k] = d[k] - d[3] * (h[k] / h[3]);
+    terms = std::max(terms, std::abs(d[k]) + std::abs(d[3] * (h[k] / h[3])));
+  }
+  const double largest = std::max({std::abs(t[0]), std::abs(t[1]), std::abs(t[2])});
+  // A derivative that cancels to rounding noise is a cusp, not a tangent.
+  if (!(largest > 1e-12 * terms) || !std::isfinite(double(largest)))
+    return false;
+  for (auto &value : t)
+    value /= largest;
+  const double length = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+  tangent = {float(t[0] / length), float(t[1] / length), float(t[2] / length)};
+  return true;
+}
+
 } // namespace detail
 
 std::vector<SFVec3f> tessellateCurve(const CurveDef& in, int segments) {
-  if (in.order < 2 || (int)in.cp.size() < in.order || segments < 1) return {};
+  if (!detail::validOrder(in.order, in.cp.size()) || segments < 1) return {};
   const auto c = detail::prepareCurve(in);
   const int n = (int)c.cp.size();
   if (!detail::validKnotDomain(c.knot, n, c.order) ||
@@ -288,7 +338,7 @@ bool evalCurveAt(const CurveDef& in, double u, SFVec3f& point) {
 }
 
 bool evalCurveTangentAt(const CurveDef &in, double u, SFVec3f &tangent) {
-  if (in.order < 2 || in.cp.size() < std::size_t(in.order) || !std::isfinite(u))
+  if (!detail::validOrder(in.order, in.cp.size()) || !std::isfinite(u))
     return false;
   const auto c = detail::prepareCurve(in);
   const int n = static_cast<int>(c.cp.size());
@@ -296,39 +346,7 @@ bool evalCurveTangentAt(const CurveDef &in, double u, SFVec3f &tangent) {
       !detail::validControls(c.cp, c.w, c.weightMode))
     return false;
   u = std::clamp(u, c.knot[c.order - 1], c.knot[n]);
-  const int span = detail::findSpan(n, c.order, u, c.knot);
-  std::vector<double> basis(c.order), derivatives(c.order);
-  detail::basisFuns(span, u, c.order, c.knot, basis.data(), derivatives.data());
-  double h[4] = {}, d[4] = {};
-  for (int a = 0; a < c.order; ++a) {
-    const int idx = span - c.order + 1 + a;
-    const double w = c.w[idx];
-    const double scale = c.weightMode == NurbsWeightMode::Euclidean ? w : 1.0;
-    const double p[4] = {scale * c.cp[idx].x, scale * c.cp[idx].y,
-                              scale * c.cp[idx].z, w};
-    for (int k = 0; k < 4; ++k) {
-      h[k] += basis[a] * p[k];
-      d[k] += derivatives[a] * p[k];
-    }
-  }
-  if (!(h[3] > 0))
-    return false;
-  // d(H.xyz / H.w) = (dH.xyz - dH.w * C) / H.w; the positive H.w drops out
-  // of the direction.
-  double t[3], terms = 0;
-  for (int k = 0; k < 3; ++k) {
-    t[k] = d[k] - d[3] * (h[k] / h[3]);
-    terms = std::max(terms, std::abs(d[k]) + std::abs(d[3] * (h[k] / h[3])));
-  }
-  const double largest = std::max({std::abs(t[0]), std::abs(t[1]), std::abs(t[2])});
-  // A derivative that cancels to rounding noise is a cusp, not a tangent.
-  if (!(largest > 1e-12 * terms) || !std::isfinite(double(largest)))
-    return false;
-  for (auto &value : t)
-    value /= largest;
-  const double length = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
-  tangent = {float(t[0] / length), float(t[1] / length), float(t[2] / length)};
-  return true;
+  return detail::curveTangent(c, u, tangent);
 }
 
 std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,
@@ -348,15 +366,68 @@ std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,
   return samples;
 }
 
-std::vector<SFVec2f> tessellateCurve2D(const Curve2DDef &in, int segments) {
+static CurveDef liftCurve(const Curve2DDef &in) {
   CurveDef c;
   c.cp.reserve(in.cp.size());
   for (const auto &p : in.cp) c.cp.push_back(SFVec3f{p.x, p.y, 0.0f});
   c.w = in.w; c.knot = in.knot; c.order = in.order; c.closed = in.closed;
   c.weightMode = in.weightMode;
+  return c;
+}
+
+std::vector<SFVec2f> tessellateCurve2D(const Curve2DDef &in, int segments) {
   std::vector<SFVec2f> out;
-  for (const auto &p : tessellateCurve(c, segments))
+  for (const auto &p : tessellateCurve(liftCurve(in), segments))
     out.push_back(SFVec2f{p.x, p.y});
+  return out;
+}
+
+std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in, int segments) {
+  const CurveDef lifted = liftCurve(in);
+  if (!detail::validOrder(lifted.order, lifted.cp.size()) || segments < 1)
+    return {};
+  const auto c = detail::prepareCurve(lifted);
+  const int n = static_cast<int>(c.cp.size());
+  if (!detail::validKnotDomain(c.knot, n, c.order) ||
+      !detail::validControls(c.cp, c.w, c.weightMode))
+    return {};
+  const double lo = c.knot[c.order - 1], hi = c.knot[n];
+  const double step = (hi - lo) * 1e-6;
+  // The directions just before and just after a sample: they differ at a
+  // corner, and exist beside a cusp that has none itself.
+  const auto beside = [&](double u, SFVec3f &sum) {
+    SFVec3f t{};
+    if (!detail::curveTangent(c, std::clamp(u, lo, hi), t)) return;
+    sum = {sum.x + t.x, sum.y + t.y, 0};
+  };
+  std::vector<SFVec2f> out;
+  out.reserve(std::size_t(segments) + 1);
+  const auto push = [&](SFVec3f sum) {
+    const float length = std::hypot(sum.x, sum.y);
+    out.push_back(length > 1e-6f ? SFVec2f{sum.x / length, sum.y / length} : SFVec2f{});
+  };
+  // A curve that ends where it starts is one loop, smoothed like any other
+  // point of it.
+  SFVec3f first{}, last{};
+  const SFVec3f begin = detail::curvePoint(c, lo, std::vector<double>(c.order).data());
+  const SFVec3f end = detail::curvePoint(c, hi, std::vector<double>(c.order).data());
+  const float reach = std::max({std::abs(begin.x), std::abs(begin.y),
+                                std::abs(end.x), std::abs(end.y)});
+  const bool loop = std::hypot(begin.x - end.x, begin.y - end.y) <= 1e-6f * reach;
+  beside(lo + step, first);
+  beside(hi - step, last);
+  const SFVec3f both{first.x + last.x, first.y + last.y, 0};
+  for (int s = 0; s <= segments; ++s) {
+    if (s == 0 || s == segments) {
+      push(loop ? both : s == 0 ? first : last);
+      continue;
+    }
+    const double u = std::lerp(lo, hi, double(s) / segments);
+    SFVec3f sum{};
+    beside(u - step, sum);
+    beside(u + step, sum);
+    push(sum);
+  }
   return out;
 }
 
@@ -372,6 +443,14 @@ std::vector<SFVec3f> swungSurfaceGrid(const std::vector<SFVec2f> &profile,
                              profile[u].y,
                              profile[u].x * traj[v].y});
   return grid;
+}
+
+void fitSurfaceWork(int &uSeg, int &vSeg, double perSample) {
+  const double work = (uSeg + 1.0) * (vSeg + 1.0) * perSample;
+  if (!(work > kMaxSurfaceWork)) return;
+  const double scale = std::sqrt(kMaxSurfaceWork / work);
+  uSeg = std::max(1, static_cast<int>(uSeg * scale));
+  vSeg = std::max(1, static_cast<int>(vSeg * scale));
 }
 
 int tessellationToSegments(int tess, int numCP) {

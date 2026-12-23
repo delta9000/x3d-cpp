@@ -5837,6 +5837,61 @@
   summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
   note: >-
     Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-SPINE-FLOAT-TOLERANCE
+  nodes: [Extrusion, NurbsSweptSurface]
+  component: Geometry3D
+  clause: "13.3.5.3, 13.3.5.4.3"
+  severity: major
+  status: fixed
+  fields: [Extrusion.spine, NurbsSweptSurface.trajectoryCurve]
+  summary: "A straight spine at a slant twisted its cross-section at random where float rounding left its points off the line, and a bend of a few centimetres or less in fine steps was read as straight."
+  note: >-
+    Coincident and collinear were judged against a fixed 1e-7. They are now judged against the
+    rounding of the spine's own coordinates. Test: mesh_builder_degenerate_input_test.cpp.
+
+- id: EXT-EMPTY-SPINE
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.4.5"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.spine, Extrusion.crossSection]
+  summary: "An Extrusion with an authored empty spine or crossSection drew the field's default in its place, outside its bounds."
+  note: "Fewer than two distinct spine points render nothing. Test: mesh_builder_degenerate_input_test.cpp."
+
+- id: IFS-EAR-CLIP-REPEATED-CORNERS
+  nodes: [IndexedFaceSet, Extrusion]
+  component: Geometry3D
+  clause: "13.3.6"
+  severity: major
+  status: fixed
+  fields: [IndexedFaceSet.convex, Extrusion.convex]
+  summary: "With convex FALSE, a face whose ring reaches a hole through a bridge drew nothing, one with a corner authored twice was cut short, and a face about 1e-12 across drew nothing."
+  note: >-
+    A ring vertex at an ear corner's position now blocks the ear only when the ring runs from it into
+    the ear. Checked on 36,670 random rings for exact cover. Test: mesh_builder_degenerate_input_test.cpp.
+
+- id: NURBS-NORMALS-AT-POLES
+  nodes: [NurbsPatchSurface, NurbsTrimmedSurface, NurbsSwungSurface]
+  component: NURBS
+  clause: "27.4.4, 27.4.11"
+  severity: major
+  status: fixed
+  summary: "Normals were zero or rounding noise at the poles of a surface of revolution, and NurbsSwungSurface normals were tilted along its profile's ends and the seam of a closed trajectory."
+  note: >-
+    A patch vertex without a normal takes the one just beside it, and swung normals come from the
+    tangents of both curves. NurbsSurfaceInterpolator still sends no normal_changed at such a point
+    (NURBS-SURFACE-POINT-WITHOUT-NORMAL). Test: mesh_builder_degenerate_input_test.cpp.
+
+- id: NURBS-CURVE-BOUNDS-WEIGHTS
+  nodes: [NurbsCurve, NurbsCurve2D, NurbsSweptSurface, NurbsSwungSurface]
+  component: NURBS
+  clause: "27.4.3, 27.4.10, 27.4.11"
+  severity: minor
+  status: fixed
+  fields: [NurbsCurve.weight, NurbsCurve2D.weight]
+  summary: "Local bounds ignored the weights of premultiplied control points, so a curve or a surface made from curves could lie outside its bounds."
+  note: "Test: geometry_bounds_test.cpp."
 - id: CAD-QUADSET-INDEX-LIMIT
   nodes: [QuadSet, IndexedQuadSet]
   component: CADGeometry
