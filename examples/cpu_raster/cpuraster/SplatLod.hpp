@@ -118,7 +118,8 @@ struct Tree {
       hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
     }
     auto key = [](double x, double l, double h) {
-      return spread(h > l && std::isfinite(x) ? unsigned((x - l) * 1023 / (h - l)) : 0);
+      return spread(h > l && std::isfinite(x) && std::isfinite(h - l)
+                        ? unsigned((x - l) * 1023 / (h - l)) : 0);
     };
     for (std::size_t i = 0; i < n; ++i) {
       auto p = mesh.positions[i];

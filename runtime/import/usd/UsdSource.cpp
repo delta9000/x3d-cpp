@@ -8,6 +8,7 @@
 #include "UsdSource.hpp"
 
 #include "RecursionLimits.hpp"
+#include "SidecarFile.hpp"
 
 #include "composition.hh"
 #include "io-util.hh"
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -99,6 +101,63 @@ Mat4 instanceTransform(const Vec3 &t, const float q[4], const Vec3 &s) {
   return m;
 }
 
+/// Bytes one model may read from other files.
+constexpr std::size_t kMaxSidecarBytes = std::size_t{1} << 30;
+/// About the bytes its references, payloads, inherits and sublayers may copy.
+constexpr std::size_t kMaxComposedBytes = std::size_t{1} << 30;
+
+/// Opens the layers and textures a USD file names. It replaces tinyusdz's own
+/// lookup, which opens any path and expands shell variables in it.
+struct SidecarReader {
+  const tu::AssetResolutionResolver *resolver;
+  std::string root;
+  std::size_t left = kMaxSidecarBytes;
+
+  void attach(tu::AssetResolutionResolver &r) {
+    resolver = &r;
+    tu::AssetResolutionHandler h;
+    h.resolve_fun = resolve;
+    h.size_fun = size;
+    h.read_fun = read;
+    h.userdata = this;
+    r.register_wildcard_asset_resolution_handler(h);
+  }
+
+  static int resolve(const char *name, const std::vector<std::string> &searchPaths, std::string *out, std::string *,
+                     void *self) {
+    const auto &me = *static_cast<SidecarReader *>(self);
+    std::vector<std::string> dirs{me.resolver->current_working_path()};
+    dirs.insert(dirs.end(), searchPaths.begin(), searchPaths.end());
+    for (const std::string &dir : dirs) {
+      const auto file = std::filesystem::path(dir) / name;
+      if (!sidecarFile(file, me.root)) continue;
+      *out = file.lexically_normal().string();
+      return 0;
+    }
+    return -1;
+  }
+  static int size(const char *file, std::uint64_t *bytes, std::string *err, void *self) {
+    const auto &me = *static_cast<SidecarReader *>(self);
+    std::error_code ec;
+    const auto path = sidecarFile(file, me.root);
+    if (path) *bytes = std::filesystem::file_size(*path, ec);
+    if (path && !ec && *bytes <= me.left) return 0;
+    *err += std::string("could not read '") + file + "' within the model's size limit\n";
+    return -1;
+  }
+  static int read(const char *file, std::uint64_t capacity, std::uint8_t *data, std::uint64_t *bytes, std::string *,
+                  void *self) {
+    auto &me = *static_cast<SidecarReader *>(self);
+    const auto path = sidecarFile(file, me.root);
+    if (!path || capacity > me.left) return -1;
+    std::ifstream in(*path, std::ios::binary);
+    in.read(reinterpret_cast<char *>(data), static_cast<std::streamsize>(capacity));
+    *bytes = static_cast<std::uint64_t>(in.gcount());
+    me.left -= static_cast<std::size_t>(*bytes);
+    return in.bad() || !in.is_open() ? -1 : 0;
+  }
+};
+
 // tinyusdz's LoadUSDFromFile does not resolve composition arcs, so a composed
 // scene (external references and payloads) would load as empty Xforms.
 // Compose sublayers, then references, payloads, inherits and variants to a
@@ -110,11 +169,15 @@ bool loadComposedStage(const std::string &path, tu::Stage &stage, std::string &w
   tu::AssetResolutionResolver resolver;
   resolver.set_current_working_path(base);
   resolver.set_search_paths({base});
+  SidecarReader files{&resolver, sidecarRoot(path)};
+  files.attach(resolver);
+  tu::SetCompositionBudget(kMaxComposedBytes);
   tu::Layer src = root;
   {
     tu::Layer out;
     if (tu::CompositeSublayers(resolver, src, &out, &warn, &err)) src = std::move(out);
   }
+  bool inheritsOk = true, variantsOk = true; // a failure repeats, so stop there
   for (int i = 0; i < 64; ++i) {
     bool unresolved = false;
     if (src.check_unresolved_references()) {
@@ -129,18 +192,21 @@ bool loadComposedStage(const std::string &path, tu::Stage &stage, std::string &w
       if (!tu::CompositePayload(resolver, src, &out, &warn, &err)) return false;
       src = std::move(out);
     }
-    if (src.check_unresolved_inherits()) {
+    if (inheritsOk && src.check_unresolved_inherits()) {
       unresolved = true;
       tu::Layer out;
-      if (tu::CompositeInherits(src, &out, &warn, &err)) src = std::move(out);
+      inheritsOk = tu::CompositeInherits(src, &out, &warn, &err);
+      if (inheritsOk) src = std::move(out);
     }
-    if (src.check_unresolved_variant()) {
+    if (variantsOk && src.check_unresolved_variant()) {
       unresolved = true;
       tu::Layer out;
-      if (tu::CompositeVariant(src, &out, &warn, &err)) src = std::move(out);
+      variantsOk = tu::CompositeVariant(src, &out, &warn, &err);
+      if (variantsOk) src = std::move(out);
     }
     if (!unresolved) break;
   }
+  if (tu::SetCompositionBudget(kMaxComposedBytes) == 0) return false;
   return tu::LayerToStage(src, &stage, &warn, &err);
 }
 
@@ -226,7 +292,10 @@ public:
     if (tcps_ <= 0) tcps_ = 24.0;
     materials();
     meshes();
-    for (const auto &prim : stage_.root_prims()) collectInstancers(prim, "", instancers_);
+    for (const auto &prim : stage_.root_prims()) {
+      collectInstancers(prim, "", instancers_);
+      indexPrims(prim, "");
+    }
     for (const auto &n : rs_.nodes) out_.roots.push_back(flatten(n));
     skeletons();
     finishAnimation();
@@ -240,6 +309,8 @@ private:
   ImportScene &out_;
   double tcps_ = 24.0;
   std::map<std::string, InstanceSet> instancers_;
+  std::unordered_map<std::string, const tu::Prim *> primByPath_;
+  std::map<std::int64_t, int> embeddedByBuffer_; ///< USD buffer -> out_.embedded
   std::vector<std::vector<PendingTexture *>> matTextures_; ///< per IR material
   std::vector<std::vector<PendingTexture>> pending_;       ///< owns the above
   std::map<std::pair<int, bool>, int> materialVariant_;    ///< (usd material, doubleSided)
@@ -275,14 +346,18 @@ private:
     // else is referenced by its resolved path.
     if (!img.decoded && img.buffer_id >= 0 && static_cast<std::size_t>(img.buffer_id) < rs_.buffers.size() &&
         !rs_.buffers[static_cast<std::size_t>(img.buffer_id)].data.empty()) {
-      EmbeddedTexture e;
-      e.key = img.asset_identifier;
-      e.bytes = rs_.buffers[static_cast<std::size_t>(img.buffer_id)].data;
-      if (auto dot = img.asset_identifier.find_last_of('.'); dot != std::string::npos)
-        e.hintExt = img.asset_identifier.substr(dot + 1);
-      p.ref.embeddedIndex = static_cast<int>(out_.embedded.size());
-      out_.embedded.push_back(std::move(e));
+      const auto [it, added] = embeddedByBuffer_.emplace(img.buffer_id, static_cast<int>(out_.embedded.size()));
+      p.ref.embeddedIndex = it->second;
+      if (added) {
+        EmbeddedTexture e;
+        e.key = img.asset_identifier;
+        e.bytes = rs_.buffers[static_cast<std::size_t>(img.buffer_id)].data;
+        if (auto dot = img.asset_identifier.find_last_of('.'); dot != std::string::npos)
+          e.hintExt = img.asset_identifier.substr(dot + 1);
+        out_.embedded.push_back(std::move(e));
+      }
     } else {
+      if (img.asset_identifier.empty()) warn("a texture file is missing or outside the model's directory");
       p.ref.externalPath = img.asset_identifier;
     }
     auto wrap = [&](ty::UVTexture::WrapMode w) {
@@ -581,10 +656,16 @@ private:
   // ---- nodes -------------------------------------------------------------
 
   const tu::Prim *prim(const std::string &path) const {
-    const tu::Prim *p = nullptr;
-    std::string err;
-    if (path.empty() || !stage_.find_prim_at_path(tu::Path(path, ""), p, &err)) return nullptr;
-    return p;
+    const auto it = primByPath_.find(path);
+    return it == primByPath_.end() ? nullptr : it->second;
+  }
+
+  /// Stage::find_prim_at_path visits every prim per lookup.
+  void indexPrims(const tu::Prim &prim, const std::string &parentPath, std::size_t depth = 0) {
+    if (depth >= x3d::kMaxNestingDepth) return; // flatten() stops here too
+    const std::string path = parentPath + "/" + prim.element_name();
+    primByPath_.emplace(path, &prim);
+    for (const auto &child : prim.children()) indexPrims(child, path, depth + 1);
   }
 
   /// Prim hierarchy levels past kMaxNestingDepth are dropped (the emitter
@@ -1067,6 +1148,7 @@ ImportScene UsdSource::load(const std::string &path) {
   // tinyusdz decodes every image into raw texels.
   env.scene_config.load_texture_assets = false;
   tu::USDZAsset usdzAsset;
+  SidecarReader files{&env.asset_resolver, sidecarRoot(path)};
   if (usdz) {
     if (!tu::ReadUSDZAssetInfoFromFile(path, &usdzAsset, &warn, &err))
       throw std::runtime_error("could not read USDZ asset table of '" + path + "': " + err);
@@ -1076,6 +1158,7 @@ ImportScene UsdSource::load(const std::string &path) {
     env.asset_resolver = arr;
   } else {
     env.set_search_paths({tu::io::GetBaseDir(path)});
+    files.attach(env.asset_resolver);
   }
   if (!converter.ConvertToRenderScene(env, &rs))
     throw std::runtime_error("could not convert USD stage '" + path + "': " + converter.GetError());

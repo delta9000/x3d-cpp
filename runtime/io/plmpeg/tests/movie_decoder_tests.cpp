@@ -220,6 +220,58 @@ TEST_CASE("MovieDecoder: truncated input fails without crashing") {
   }
 }
 
+TEST_CASE("pl_mpeg stays inside its buffers on corrupt streams") {
+  using Bytes = std::vector<std::uint8_t>;
+  const auto join = [](std::initializer_list<Bytes> parts) {
+    Bytes out;
+    for (const Bytes &p : parts) out.insert(out.end(), p.begin(), p.end());
+    return out;
+  };
+  const auto decode = [](Bytes bytes) {
+    const auto dec = x3d::runtime::io::plmpeg::makePlMpegMovieDecoder(readyResolver(std::move(bytes)));
+    return dec("clip", 1.0);
+  };
+  // A 16x16 stream of one macroblock per picture. The end code and filler
+  // satisfy the decoder's minimum header size.
+  const Bytes sequence{0, 0, 1, 0xB3, 1, 0, 0x10, 0x13, 0xFF, 0xFF, 0xE0, 0};
+  const Bytes intra{0, 0, 1, 0, 0, 0x0F, 0xFF, 0xF8, 0, 0, 1, 1, 0x0B, 0x94, 0xA5, 0x22, 0x20};
+  Bytes end{0, 0, 1, 0xB7};
+  end.resize(144, 0xFF);
+  REQUIRE(decode(join({sequence, intra, intra, intra, end})).ready());
+
+  // A predicted macroblock whose half-pel vector reaches past the last row.
+  const Bytes halfPel{0, 0, 1, 0, 0, 0x17, 0xFF, 0xF8, 0x80, 0, 0, 1, 1, 0x0A, 0x48, 0x80};
+  CHECK(decode(join({sequence, intra, halfPel, halfPel, halfPel, halfPel, end})).ready());
+
+  // An invalid address increment leaves the slice before macroblock 0.
+  const Bytes before{0, 0, 1, 0, 0, 0x0F, 0xFF, 0xF8, 0, 0, 1, 1, 8, 3, 0x29, 0x4A, 0x44, 0x40};
+  CHECK(decode(join({sequence, before, end})).ready());
+
+  // A picture without slices shows a zeroed frame, not old heap contents.
+  const auto blank = decode(join({sequence, {0, 0, 1, 0, 0, 0x0F, 0xFF, 0xF8}, end}));
+  REQUIRE(blank.ready());
+  for (std::size_t i = 0; i < blank.frame.rgba.size(); i += 4) {
+    REQUIRE(blank.frame.rgba[i] == 0);
+    REQUIRE(blank.frame.rgba[i + 2] == 0);
+  }
+
+  // MP2: the "free format" bit rate index 0, which has no table entry.
+  const auto audio = x3d::runtime::io::plmpeg::makePlMpegMovieAudioDecoder();
+  auto freeFormat = readFixture(PLMPEG_FIXTURES_DIR, "red_tone.mpg");
+  for (std::size_t i = 0; i + 2 < freeFormat.size(); ++i)
+    if (freeFormat[i] == 0xFF && freeFormat[i + 1] == 0xFD) freeFormat[i + 2] &= 0x0F;
+  CHECK_FALSE(audio(freeFormat).ok);
+
+  // An audio track of zeros: the search for a frame header runs off its end.
+  Bytes silent{0, 0, 1, 0xBA, 0x21, 0, 1, 0, 1, 0x80, 0, 1, // pack header
+               0, 0, 1, 0xBB, 0, 8, 0x80, 0, 1, 4, 0, 0xFF, 0xC0, 0xE0, 0x20};
+  for (int packet = 0; packet < 2; ++packet) {
+    silent.insert(silent.end(), {0, 0, 1, 0xC0, 0, 41, 0x0F});
+    silent.insert(silent.end(), 40, 0);
+  }
+  CHECK_FALSE(audio(silent).ok);
+}
+
 TEST_CASE("MovieDecoder advances past rejected frames and stops at pending URLs") {
   const std::vector<std::string> urls{"", "transport.mpg", "empty.mpg", "short.mpg",
                                       "oversized.mpg", "missing-6.mpg", "missing-7.mpg",

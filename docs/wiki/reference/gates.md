@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - scene-suite.md
   - spec-models/index.md
@@ -39,7 +39,7 @@ C ABI. Pushes, schedules and dispatch select every class.
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 15 min per harness in the nightly run, 45 s otherwise) |
+| `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |

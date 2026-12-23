@@ -6,16 +6,17 @@
 // header stays decoder-free, so no stb header leaks to consumers.
 #include "StbttGlyphAtlas.hpp"
 #include "../ReadFile.hpp"
+#include "RecursionLimits.hpp"  // kMaxDecompressedBytes
+#include "StbttFace.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <utility>
 #include <memory>
 #include <string>
 #include <vector>
-
-#include "stb_truetype.h"  // declarations only (impl is in StbttFontMetrics.cpp)
 
 namespace x3d::runtime::io::stbtt {
 namespace {
@@ -30,11 +31,46 @@ constexpr std::uint32_t kLastCp = 0xff;   // Latin-1 Supplement end
 constexpr int kAtlasWidth = 512;
 constexpr int kPad = 2;
 
-// Raw unitsPerEm (head + 18, big-endian) — same exact-integer path as
-// StbttFontMetrics so the atlas's advanceEm bit-matches the metrics backend.
-std::uint16_t unitsPerEm(const stbtt_fontinfo& info) {
-  const unsigned char* p = info.data + info.head + 18;
-  return static_cast<std::uint16_t>((p[0] << 8) | p[1]);
+using detail::FontBytes;
+using detail::unitsPerEm;
+
+// A font's glyph boxes and outlines are untrusted. Ink larger than this many em
+// on a side is left out, and so is the ink of a font file past its work limit
+// (edge-pixels per square em pixel), far above what real fonts need.
+constexpr int kMaxInkEm = 8;
+constexpr double kMaxRasterWork = 1 << 17;
+
+struct Free {
+  void operator()(stbtt_vertex* v) const { std::free(v); }
+};
+
+// Whether the curve from a to b with control point c stays within [lo, hi].
+// Cubic outlines (CFF) need no check: their glyph box is that of the control points.
+bool within(int a, int c, int b, bool curve, int lo, int hi) {
+  if (b < lo || b > hi) return false;
+  if (!curve || (c >= lo && c <= hi)) return true;
+  const double extreme = a - double(a - c) * (a - c) / (a - 2.0 * c + b);
+  return extreme >= lo && extreme <= hi;
+}
+
+// Estimated cost of drawing a glyph in its w x h box. An edge costs the
+// scanlines and pixels it crosses, but one outside the box makes stb_truetype
+// test every pixel of the box.
+double rasterWork(const stbtt_fontinfo& font, int glyph, int w, int h) {
+  stbtt_vertex* raw = nullptr;
+  const int count = stbtt_GetGlyphShape(&font, glyph, &raw);
+  const std::unique_ptr<stbtt_vertex, Free> vertices(raw);
+  int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+  stbtt_GetGlyphBox(&font, glyph, &x0, &y0, &x1, &y1);
+  bool inside = true;
+  for (int i = 0, x = 0, y = 0; i < count && inside; ++i) {
+    const stbtt_vertex& v = raw[i];
+    const bool curve = v.type == STBTT_vcurve;
+    inside = within(x, v.cx, v.x, curve, x0, x1) && within(y, v.cy, v.y, curve, y0, y1);
+    x = v.x;
+    y = v.y;
+  }
+  return count * (64.0 + (inside ? double(w) + h : double(w) * h));
 }
 
 // One glyph slated for packing.
@@ -68,22 +104,23 @@ GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx) {
 GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx) {
   GlyphAtlasResult result;
   if (emPx < 8) emPx = 8;
+  std::map<const void*, double> work;  // spent per font file
 
   // Parse every face; the shared byte buffers outlive the bake (each
   // stbtt_fontinfo points into its buffer). The first face per (family, style)
   // wins.
   std::vector<stbtt_fontinfo> fonts;
+  std::vector<std::span<const unsigned char>> fontBytes;
   std::vector<std::string> families, styles;
   std::set<std::pair<std::string, std::string>> seenFaces;
   for (const FontFace& face : faces) {
-    if (!face.bytes || face.bytes->empty()) continue;
+    if (!face.bytes) continue;
     const std::string style = face.style.empty() ? "PLAIN" : face.style;
     if (!seenFaces.emplace(face.family, style).second) continue;
     stbtt_fontinfo fi{};
-    const int off = stbtt_GetFontOffsetForIndex(face.bytes->data(), face.index);
-    if (off < 0 || !stbtt_InitFont(&fi, face.bytes->data(), off)) continue;
-    if (unitsPerEm(fi) == 0) continue;
+    if (!detail::initFace(*face.bytes, face.index, fi)) continue;
     fonts.push_back(fi);
+    fontBytes.push_back(*face.bytes);
     families.push_back(face.family);
     styles.push_back(style);
   }
@@ -93,6 +130,7 @@ GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx) {
   std::vector<Cell> cells;
   for (std::size_t f = 0; f < fonts.size(); ++f) {
     stbtt_fontinfo& fi = fonts[f];
+    const FontBytes scope(fontBytes[f]);
     const float scalePx = stbtt_ScaleForMappingEmToPixels(&fi, static_cast<float>(emPx));
     const float upm = static_cast<float>(unitsPerEm(fi));
     int ascent = 0, descent = 0, lineGap = 0;
@@ -117,6 +155,11 @@ GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx) {
       c.iy0 = iy0;
       c.gw = (std::max)(0, ix1 - ix0);
       c.gh = (std::max)(0, iy1 - iy0);
+      const long long maxInk = static_cast<long long>(kMaxInkEm) * emPx;
+      double& spent = work[fi.data];
+      if (c.gw > maxInk || c.gh > maxInk || spent > kMaxRasterWork * emPx * emPx ||
+          (spent += rasterWork(fi, glyph, c.gw, c.gh)) > kMaxRasterWork * emPx * emPx)
+        c.gw = c.gh = 0;
       cells.push_back(c);
     }
   }
@@ -129,6 +172,8 @@ GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx) {
   for (const Cell& c : cells) atlasW = (std::max)(atlasW, c.gw + 2 * kPad);
   int x = kPad, yTop = kPad, rowH = 0;
   for (Cell& c : cells) {
+    const std::size_t bottom = static_cast<std::size_t>(yTop) + rowH + c.gh + 2 * kPad;
+    if (bottom * atlasW > kMaxDecompressedBytes) c.gw = c.gh = 0;
     const int cellW = (std::max)(1, c.gw);
     const int cellH = (std::max)(1, c.gh);
     if (x + cellW + kPad > atlasW) {
@@ -148,6 +193,7 @@ GlyphAtlasResult makeStbttFaceAtlas(const FontFaces& faces, int emPx) {
   for (const Cell& c : cells) {
     if (c.gw == 0 || c.gh == 0) continue;  // space / blank glyph
     stbtt_fontinfo& fi = fonts[c.fontIdx];
+    const FontBytes scope(fontBytes[c.fontIdx]);
     const float scalePx = stbtt_ScaleForMappingEmToPixels(&fi, static_cast<float>(emPx));
     const int glyph = stbtt_FindGlyphIndex(&fi, static_cast<int>(c.cp));
     stbtt_MakeGlyphBitmap(&fi, top.data() + static_cast<std::size_t>(c.yTop) * atlasW + c.x,

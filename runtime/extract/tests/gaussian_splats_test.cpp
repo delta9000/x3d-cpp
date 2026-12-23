@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -206,6 +207,36 @@ TEST_CASE("GaussianSplats: equal-distance order includes culled splats across pl
   REQUIRE(out.size() == expected.size());
   for (std::size_t i = 0; i < out.size(); ++i)
     CHECK(out[i].color.a == expected[i].opacity);
+}
+
+TEST_CASE("GaussianSplats: splats without a finite projection are left out") {
+  auto mesh = std::make_shared<MeshData>();
+  auto &splats = mesh->splats.emplace();
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  // The placement's scale overflows the odd centres to infinity minus infinity.
+  for (int i = 0; i < 40; ++i) {
+    mesh->positions.push_back(i % 2 ? SFVec3f{3e38f, 3e38f, 0} : SFVec3f{0, 0, -1.0f - static_cast<float>(i)});
+    splats.scales.push_back({0.1f, 0.1f, 0.1f});
+    splats.rotations.push_back({0, 0, 0, 1});
+    splats.opacities.push_back(i == 38 ? nan : 1.0f);
+    splats.sh.push_back({i == 36 ? nan : 0.0f, 0, 0});
+  }
+  RenderItem item;
+  item.mesh = mesh;
+  item.worldTransform.m[0] = 2;
+  item.worldTransform.m[4] = -2;
+  Mat4 proj = Mat4::identity();
+  proj.m[10] = -1.002002f;
+  proj.m[11] = -1;
+  proj.m[14] = -0.2002002f;
+  proj.m[15] = 0;
+  const auto out = projectSplats({&item}, Mat4::identity(), proj, 100, 100);
+  REQUIRE(out.size() == 19);
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    const auto &s = out[i];
+    CHECK(std::isfinite(s.x + s.y + s.radius + s.conicA + s.conicB + s.conicC + s.color.r));
+    if (i > 0) CHECK(out[i - 1].depth > s.depth);
+  }
 }
 
 TEST_CASE("GaussianSplats: picking hits a splat's one-sigma ellipsoid unless pointerEvents is FALSE") {

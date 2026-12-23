@@ -19,6 +19,30 @@ void MetadataBudget::consume(std::size_t n, std::size_t width) {
   bytes-=n*width;
 }
 
+void MetadataBudget::charge(std::size_t n) {
+  if (n>bytes) invalid("tile hierarchy byte budget");
+  bytes-=n;
+}
+
+const Value *MemberIndex::find(const Value &object, std::string_view name) {
+  const auto members=object.object();
+  if (members.size()<=16) return object.member(name);
+  auto [it,added]=sorted.try_emplace(&object);
+  auto &order=it->second;
+  if (added) {
+    order.reserve(members.size());
+    for (const auto &m:members) order.push_back(&m);
+    // Stable: a repeated name keeps meaning its first member.
+    std::ranges::stable_sort(order,{},&json::Member::first);
+  }
+  const auto found=std::ranges::lower_bound(order,name,{},&json::Member::first);
+  return found!=order.end() && (*found)->first==name ? &(*found)->second : nullptr;
+}
+const Value &MemberIndex::field(const Value &object, std::string_view name) {
+  if (auto *v=find(object,name)) return *v;
+  invalid("missing "+std::string(name));
+}
+
 Set metadataSet(std::string name, core::MFNode children) {
   parse_meter::chargeNode();
   auto s=std::make_shared<nodes::MetadataSet>();
@@ -245,7 +269,7 @@ Set inheritBatch(Rows &table,const Value &h,Bytes binary,MetadataBudget &budget)
   const auto &classes=field(h,"classes");
   if (!n || n<rows.size() || !classes.isArray() || classes.array().empty())
     invalid("invalid hierarchy instances or classes");
-  struct Class { Fields fields; std::size_t next=0; };
+  struct Class { Fields fields; const Value *name=nullptr; std::size_t next=0; };
   budget.consume(classes.array().size(),sizeof(Class));
   std::vector<Class> decoded;
   decoded.reserve(classes.array().size());
@@ -255,6 +279,7 @@ Set inheritBatch(Rows &table,const Value &h,Bytes binary,MetadataBudget &budget)
     remaining-=length;
     budget.consume(length,sizeof(core::MFNode));
     auto &cls=decoded.emplace_back();
+    cls.name=c.member("name");
     cls.fields.resize(length);
     batchColumns(cls.fields,field(c,"instances"),binary,budget,false);
   }
@@ -323,7 +348,9 @@ Set inheritBatch(Rows &table,const Value &h,Bytes binary,MetadataBudget &budget)
   std::vector<std::string_view> names;
   names.reserve(rows.size());
   for (std::size_t i=0;i<rows.size();++i) {
-    names.push_back(field(classes.at(classIds[i]),"name").str());
+    const auto *name=decoded[classIds[i]].name;
+    if (!name) invalid("missing name");
+    names.push_back(name->str());
     auto &properties=instances[i].properties;
     for (const auto &p:rows[i])
       properties.erase(std::dynamic_pointer_cast<nodes::X3DMetadataObject>(p)->getName());
@@ -394,22 +421,23 @@ bool sameValue(const Value &a,const Value &b) {
   return a.isNull();
 }
 
-Node entityProperty(std::string_view key,const Value *value,const Value &def,MetadataBudget &budget) {
-  const auto *sentinel=def.member("noData");
+Node entityProperty(std::string_view key,const Value *value,const Value &def,MetadataBudget &budget,
+                    MemberIndex &index) {
+  const auto *sentinel=index.find(def,"noData");
   if (!value || (sentinel && sameValue(*value,*sentinel))) {
-    if (auto *fallback=def.member("default")) return jsonProperty(key,*fallback,budget);
-    if (!value && def.member("required") && def.member("required")->boolean)
+    if (auto *fallback=index.find(def,"default")) return jsonProperty(key,*fallback,budget);
+    if (!value && index.find(def,"required") && index.find(def,"required")->boolean)
       invalid("missing required entity property");
     return {};
   }
-  const auto *scale=def.member("scale"), *offset=def.member("offset"), *norm=def.member("normalized");
+  const auto *scale=index.find(def,"scale"), *offset=index.find(def,"offset"), *norm=index.find(def,"normalized");
   if (!scale && !offset && !(norm && norm->boolean)) return jsonProperty(key,*value,budget);
-  const auto enc=encoding(field(def,"componentType").str());
-  const auto width=components(field(def,"type").str());
-  const bool array=def.member("array") && def.member("array")->boolean;
+  const auto enc=encoding(index.field(def,"componentType").str());
+  const auto width=components(index.field(def,"type").str());
+  const bool array=index.find(def,"array") && index.find(def,"array")->boolean;
   if (array && !value->isArray()) invalid("expected metadata array");
   const auto length=array ? value->array().size() : 1;
-  if (array && def.member("count") && count(*def.member("count"),SIZE_MAX)!=length)
+  if (array && index.find(def,"count") && count(*index.find(def,"count"),SIZE_MAX)!=length)
     invalid("metadata array length");
   if (length>budget.values/width) invalid("metadata component count");
   budget.consume(length*width,sizeof(double));
@@ -434,7 +462,7 @@ Node entityProperty(std::string_view key,const Value *value,const Value &def,Met
 }
 }
 
-Set entity(const Value *v, std::string_view name, MetadataBudget &budget,const Value *schema) {
+Set entity(const Value *v, std::string_view name, MetadataBudget &budget,const Value *schema,MemberIndex &index) {
   if (!v) return {};
   auto *properties=v->member("properties"), *type=v->member("class");
   if (!properties && !type) return {};
@@ -444,17 +472,17 @@ Set entity(const Value *v, std::string_view name, MetadataBudget &budget,const V
   budget.consume(type->str().size(),1);
   result->setReference(std::string(type->str()));
   core::MFNode children;
-  const auto *defs=schema ? field(field(*schema,"classes"),type->str()).member("properties") : nullptr;
+  const auto *defs=schema ? index.find(index.field(index.field(*schema,"classes"),type->str()),"properties") : nullptr;
   if (defs && !defs->isObject()) invalid("invalid class properties");
   if (properties) for (const auto &[key,item]:properties->object()) {
-    const auto *def=defs ? defs->member(key) : nullptr;
-    auto node=def ? entityProperty(key,&item,*def,budget) : jsonProperty(key,item,budget);
+    const auto *def=defs ? index.find(*defs,key) : nullptr;
+    auto node=def ? entityProperty(key,&item,*def,budget,index) : jsonProperty(key,item,budget);
     if (node) children.push_back(std::move(node));
   }
   if (defs) for (const auto &[key,def]:defs->object()) {
     budget.consume(1,sizeof(Node));
-    if (properties && properties->member(key)) continue;
-    if (auto node=entityProperty(key,nullptr,def,budget)) children.push_back(std::move(node));
+    if (properties && index.find(*properties,key)) continue;
+    if (auto node=entityProperty(key,nullptr,def,budget,index)) children.push_back(std::move(node));
   }
   result->setValue(std::move(children));
   return result;
@@ -471,8 +499,9 @@ unsigned propertyTexelBytes(const Value &def,std::string_view component) {
 
 Set structuralRows(const Value &table,const Value &schema,std::size_t n,const BufferView &view,
                    const PropertyColumn &column,MetadataBudget &budget) {
+  MemberIndex index;
   auto className=field(table,"class").str();
-  const auto &cls=field(field(schema,"classes"),className);
+  const auto &cls=index.field(index.field(schema,"classes"),className);
   Rows rows(n,budget);
   budget.consume(className.size(),1);
   rows.table->setReference(std::string(className));
@@ -481,7 +510,7 @@ Set structuralRows(const Value &table,const Value &schema,std::size_t n,const Bu
   const auto *definitions=cls.member("properties");
   if (props) for (const auto &[key,p]:props->object()) {
     if (!definitions) invalid("property missing from schema");
-    const auto &def=field(*definitions,key);
+    const auto &def=index.field(*definitions,key);
     const auto type=field(def,"type").str();
     const auto k=components(type);
     const auto *arr=def.member("array"), *fixed=def.member("count");
@@ -505,7 +534,7 @@ Set structuralRows(const Value &table,const Value &schema,std::size_t n,const Bu
     } else if (type=="BOOLEAN") {
       if (length/8+(length%8!=0)>values.size()) invalid("short boolean property");
     } else if (type=="ENUM") {
-      auto &e=field(field(schema,"enums"),field(def,"enumType").str());
+      auto &e=index.field(index.field(schema,"enums"),field(def,"enumType").str());
       auto *ct=e.member("valueType");
       enc=encoding(ct ? ct->str() : "UINT16");
       if (enc.floating) invalid("invalid enum component");
@@ -570,6 +599,9 @@ Set structuralRows(const Value &table,const Value &schema,std::size_t n,const Bu
         return true;
       };
       if (noData && matches(*noData)) {
+        // An absent value takes as much work to read as a present one.
+        budget.consume(end-first+1,1);
+        if (type=="STRING") budget.consume(strings.at(end)-strings.at(first),1);
         if (fallback) {
           if (!defaultValue) defaultValue=jsonProperty(key,*fallback,budget);
           budget.consume(1,sizeof(Node));
@@ -613,7 +645,7 @@ Set structuralRows(const Value &table,const Value &schema,std::size_t n,const Bu
     }
   }
   if (definitions) for (const auto &[key,def]:definitions->object()) {
-    if (props && props->member(key)) continue;
+    if (props && index.find(*props,key)) continue;
     if (auto *v=def.member("default")) {
       auto value=jsonProperty(key,*v,budget);
       budget.consume(n,sizeof(Node));

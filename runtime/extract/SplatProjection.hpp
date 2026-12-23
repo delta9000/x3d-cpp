@@ -59,7 +59,8 @@ inline M3 mul(const M3 &a, const M3 &b) {
 
 // `view` maps world to eye space (looking down -Z); `projection` is a
 // perspective matrix; the viewport is width x height pixels. Splats behind the
-// eye, outside the depth range or entirely off screen are left out.
+// eye, outside the depth range, entirely off screen or without a finite
+// projection are left out.
 inline std::vector<ProjectedSplat> projectSplats(const std::vector<const RenderItem *> &items,
                                                  const Mat4 &view, const Mat4 &projection,
                                                  int width, int height) {
@@ -108,9 +109,10 @@ inline std::vector<ProjectedSplat> projectSplats(const std::vector<const RenderI
     for (std::size_t splat = 0; splat < s.count(); ++splat) {
       const SFVec3f world = item->worldTransform.transformPoint(mesh.positions[splat]);
       const SFVec3f d{world.x - eye.x, world.y - eye.y, world.z - eye.z};
-      order.push_back({d.x * d.x + d.y * d.y + d.z * d.z, culled});
+      const float distance = d.x * d.x + d.y * d.y + d.z * d.z;
+      order.push_back({std::isnan(distance) ? 0 : distance, culled}); // NaN has no sort order
       const float opacity = s.opacities[splat];
-      if (opacity <= 0.0f) continue;
+      if (std::isnan(distance) || !(opacity > 0.0f)) continue;
       const SFVec3f t = view.transformPoint(world);
       const float z = -t.z;
       if (z <= 1e-4f) continue; // behind the eye
@@ -123,7 +125,7 @@ inline std::vector<ProjectedSplat> projectSplats(const std::vector<const RenderI
       o.x = (clipX / clipW * 0.5f + 0.5f) * w;
       o.y = (clipY / clipW * 0.5f + 0.5f) * h;
       o.depth = clipZ / clipW;
-      if (o.depth < -1.0f || o.depth > 1.0f) continue;
+      if (!(o.depth >= -1.0f && o.depth <= 1.0f)) continue;
 
       // Eye-space covariance A Σ Aᵀ, A = view rotation * model upper 3x3.
       const auto c6 = splatCovariance(s, splat);
@@ -147,6 +149,7 @@ inline std::vector<ProjectedSplat> projectSplats(const std::vector<const RenderI
       const float mid = 0.5f * (cov[0][0] + cov[1][1]);
       const float lambda = mid + std::sqrt(std::max(0.1f, mid * mid - det));
       o.radius = std::ceil(3.0f * std::sqrt(lambda));
+      if (!std::isfinite(o.x + o.y + o.radius + o.conicA + o.conicB + o.conicC)) continue;
       if (o.x + o.radius < 0 || o.x - o.radius > w || o.y + o.radius < 0 || o.y - o.radius > h)
         continue;
 

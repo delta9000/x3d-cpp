@@ -730,3 +730,28 @@ TEST_CASE("emit: two skins with disjoint joints under one ancestor share one hum
   REQUIRE(human);
   CHECK(human->getJoints().size() == 4);
 }
+
+TEST_CASE("emit: baking a morph animation is bounded") {
+  // 100,000 vertices at 20,000 keys would bake 24 GB of coordinates.
+  imp::ImportScene s;
+  imp::ImportMesh mesh;
+  mesh.topology = imp::ImportMesh::Topology::Points;
+  mesh.positions.resize(100000);
+  mesh.morphTargets.resize(1);
+  mesh.morphTargets[0].positions.resize(100000);
+  mesh.morphWeights = {0};
+  s.meshes.push_back(mesh);
+  s.nodes.resize(1);
+  s.nodes[0].meshIndices = {0};
+  s.roots = {0};
+  imp::AnimationChannel ch;
+  ch.target = 0;
+  ch.path = imp::AnimationChannel::Path::Weights;
+  for (int i = 0; i < 20000; ++i) ch.times.push_back(static_cast<float>(i));
+  ch.values.assign(ch.times.size(), 0.5f);
+  s.animations.push_back({"morph", {ch}});
+  CHECK_THROWS_WITH_AS(imp::emitDocument(s), doctest::Contains("import budget"), std::runtime_error);
+  s.animations[0].channels[0].times.resize(10);
+  s.animations[0].channels[0].values.resize(10);
+  CHECK_NOTHROW(imp::emitDocument(s));
+}

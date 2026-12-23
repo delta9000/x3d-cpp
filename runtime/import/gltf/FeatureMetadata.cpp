@@ -247,9 +247,11 @@ Set propertyTexture(const Value &binding,const Value &schema,const cgltf_data &d
   if (props && !props->isObject()) invalid("invalid texture properties");
   core::MFNode properties;
   const auto *defs=cls.member("properties");
+  if (defs) budget.consume(defs->object().size(),1); // read again for each primitive
+  MemberIndex index;
   if (props) for (const auto &[key,p]:props->object()) {
     if (!defs) invalid("missing texture class properties");
-    const auto &def=field(*defs,key);
+    const auto &def=index.field(*defs,key);
     auto channels=propertyTexelBytes(def,propertyComponent(def,schema));
     auto descriptor=textureBinding(p,data,prim,vertices,budget,channels);
     budget.consume(key.size(),1);
@@ -264,7 +266,7 @@ Set propertyTexture(const Value &binding,const Value &schema,const cgltf_data &d
     properties.push_back(std::move(descriptor));
   }
   if (defs) for (const auto &[key,def]:defs->object()) {
-    if (props && props->member(key)) continue;
+    if (props && index.find(*props,key)) continue;
     if (auto *fallback=def.member("default")) properties.push_back(jsonProperty(key,*fallback,budget));
     else if (def.member("required") && def.member("required")->boolean) invalid("missing required texture property");
   }

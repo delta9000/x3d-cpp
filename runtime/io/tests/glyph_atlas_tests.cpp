@@ -7,7 +7,7 @@
 #include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "doctest/doctest.h"
-#include "stb_truetype.h" // declarations only; test-private raster oracle
+#include "StbttFace.hpp" // stb_truetype declarations; test-private raster oracle
 #ifdef X3D_TEST_HARFBUZZ
 #include <hb.h>
 #include <hb-ot.h>
@@ -39,7 +39,120 @@ bool supported(std::uint32_t cp) {
 std::size_t inkCount(const std::vector<std::uint8_t>& bitmap) {
   return std::count_if(bitmap.begin(), bitmap.end(), [](auto p) { return p != 0; });
 }
+
+using Bytes = std::vector<unsigned char>;
+void put(Bytes& out, std::initializer_list<int> values) { // big-endian 16-bit
+  for (const int v : values) {
+    out.push_back(static_cast<unsigned char>(v >> 8));
+    out.push_back(static_cast<unsigned char>(v));
+  }
+}
+
+// A one-family TrueType file whose glyphs 1, 2, ... serve 'A', 'B', ...
+Bytes trueType(const std::vector<Bytes>& glyphs, int unitsPerEm = 1000) {
+  Bytes glyf, loca;
+  put(loca, {0, 0});
+  for (const Bytes& g : glyphs) {
+    glyf.insert(glyf.end(), g.begin(), g.end());
+    glyf.resize((glyf.size() + 1) / 2 * 2);
+    put(loca, {static_cast<int>(glyf.size() / 2)});
+  }
+  const int n = static_cast<int>(glyphs.size());
+  Bytes cmap, head, hhea(36), hmtx, maxp, name;
+  // One format 4 segment for the letters, one closing it.
+  put(cmap, {0, 1, 3, 1, 0, 12, 4, 32, 0, 4, 4, 1, 0, 64 + n, 0xFFFF, 0, 65, 0xFFFF, 1 - 65, 1, 0, 0});
+  put(head, {1, 0, 0, 0, 0, 0, 0x5F0F, 0x3CF5, 0, unitsPerEm, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000, 1000, 0, 8, 2, 0, 0, 0});
+  hhea[35] = static_cast<unsigned char>(n + 1);
+  for (int i = 0; i <= n; ++i) put(hmtx, {500, 0});
+  put(maxp, {1, 0, n + 1});
+  put(name, {0, 1, 18, 3, 1, 0x409, 1, 2, 0, 'T'});
+  const std::pair<const char*, const Bytes*> tables[] = {
+      {"cmap", &cmap}, {"glyf", &glyf}, {"head", &head}, {"hhea", &hhea},
+      {"hmtx", &hmtx}, {"loca", &loca}, {"maxp", &maxp}, {"name", &name}};
+  Bytes file, data;
+  put(file, {1, 0, 8, 0, 0, 0});
+  for (const auto& [tag, table] : tables) {
+    file.insert(file.end(), tag, tag + 4);
+    const int at = static_cast<int>(12 + 16 * std::size(tables) + data.size());
+    put(file, {0, 0, at >> 16, at, 0, static_cast<int>(table->size())});
+    data.insert(data.end(), table->begin(), table->end());
+  }
+  file.insert(file.end(), data.begin(), data.end());
+  return file;
+}
+
+Bytes compound(int count, int glyph) {
+  Bytes out;
+  put(out, {-1, 0, 0, 1000, 1000});
+  for (int i = 0; i < count; ++i) put(out, {i + 1 < count ? 0x22 : 0x02, glyph, 0});
+  return out;
+}
+
+Bytes triangle(int box) {
+  Bytes out;
+  put(out, {1, 0, 0, box, box, 2, 0, 0x0101});
+  out.push_back(1);
+  put(out, {0, 1000, 0, 0, 0, 1000}); // x deltas, then y deltas
+  return out;
+}
 } // namespace
+
+TEST_CASE("glyph_atlas_malformed_fonts") {
+  // Metrics and atlas of every glyph of a font given as bytes.
+  const auto load = [](Bytes bytes) {
+    auto shared = std::make_shared<const Bytes>(std::move(bytes));
+    FontFaces found = stbttFacesOf(shared);
+    if (found.empty()) return GlyphAtlasResult{};
+    const auto metrics = makeStbttFaceMetrics(found);
+    for (std::uint32_t cp = 0; cp < 128; ++cp) (void)metrics({found[0].family, "PLAIN", cp});
+    return makeStbttFaceAtlas(found, 64);
+  };
+  const auto sound = load(trueType({triangle(1000)}));
+  REQUIRE(sound.atlas.ok);
+  CHECK(sound.fontMetrics({"T", "PLAIN", 'A'}).metrics.sizeX == doctest::Approx(1.0));
+  CHECK(inkCount(sound.atlas.coverage) > 1000);
+
+  // A glyph made of itself, and nesting that would expand to 30^12 components.
+  CHECK(load(trueType({compound(1, 1)})).atlas.ok);
+  std::vector<Bytes> nested;
+  for (int i = 0; i < 12; ++i) nested.push_back(compound(30, i + 2));
+  nested.push_back(triangle(1000));
+  CHECK(load(trueType(nested)).atlas.ok);
+
+  // Glyph boxes of 32767 units: at 1 unit per em the atlas would take
+  // terabytes, and OpenType allows no fewer than 16.
+  CHECK_FALSE(load(trueType({triangle(32767)}, 1)).atlas.ok);
+  const auto huge = load(trueType({triangle(32767)}, 16));
+  REQUIRE(huge.atlas.ok);
+  CHECK(inkCount(huge.atlas.coverage) == 0);
+
+  // A contour of one off-curve point: its successor lies past the outline.
+  Bytes offCurve;
+  put(offCurve, {1, 0, 0, 1000, 1000, 0, 0, 0, 5, 5});
+  CHECK(load(trueType({offCurve})).atlas.ok);
+
+  // 9000 edges crossing the glyph's whole height outside its box.
+  Bytes zigzag;
+  put(zigzag, {1, 0, 0, 1000, 1000, 8999, 0});
+  zigzag.insert(zigzag.end(), 9000, 1);
+  for (int i = 0; i < 9000; ++i) put(zigzag, {i % 2 ? -900 : 900});
+  for (int i = 0; i < 9000; ++i) put(zigzag, {i % 2 ? -9000 : 9000});
+  CHECK(load(trueType(std::vector<Bytes>(5, zigzag))).atlas.ok);
+
+  // Every table offset past the end of the file, one at a time, and every
+  // truncation; a collection that claims 50000 fonts.
+  const Bytes font = trueType({triangle(1000)});
+  for (std::size_t table = 0; table < 8; ++table) {
+    Bytes bad = font;
+    bad[12 + 16 * table + 8] = 0x7F;
+    load(bad);
+  }
+  for (std::size_t size = 0; size < font.size(); ++size)
+    load(Bytes(font.begin(), font.begin() + static_cast<std::ptrdiff_t>(size)));
+  Bytes collection{'t', 't', 'c', 'f'};
+  put(collection, {1, 0, 0, 50000});
+  CHECK_FALSE(load(collection).atlas.ok);
+}
 
 TEST_CASE("glyph_atlas_latin1_coverage_and_metrics") {
   const auto fontFaces = faces();
@@ -58,6 +171,7 @@ TEST_CASE("glyph_atlas_latin1_coverage_and_metrics") {
       std::ifstream file(path, std::ios::binary);
       const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(file), {}};
       REQUIRE(!bytes.empty());
+      const detail::FontBytes scope(bytes);
       stbtt_fontinfo info{};
       REQUIRE(stbtt_InitFont(&info, bytes.data(), stbtt_GetFontOffsetForIndex(bytes.data(), 0)));
       const float scale = stbtt_ScaleForMappingEmToPixels(&info, static_cast<float>(emPx));
