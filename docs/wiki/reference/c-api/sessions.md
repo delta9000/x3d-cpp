@@ -58,7 +58,7 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 | `script_call_budget_ms`, `script_memory_bytes`, `script_total_memory_bytes`, `browser_name`, `browser_version` | Limits of the linked engine and what `Browser` reports ([Scripts](services.md#scripts)) |
 | `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |
 | `enable_audio`, `max_voices` | Attaches the built-in DSP backend, and how many sounds it plays at once ([Audio](services.md#audio)) |
-| `max_walk_visits`, `max_mesh_vertices` | Node visits of one extraction walk (1,000,000), past which `x3d_render_changes.truncated` is set, and vertices of one geometry (64,000,000), past which its mesh is empty |
+| `max_walk_visits`, `max_mesh_vertices` | Node visits of one extraction walk (1,000,000), and vertices of one geometry (64,000,000), past which it has no item. Either limit sets `x3d_render_changes.truncated` |
 | `sphere_rings`, `sphere_segments`, `radial_slices` | Tessellation of Sphere (16 bands by 16 segments) and of Cone and Cylinder (24 segments). More than 4096 is `X3D_ERR_ARGUMENT` |
 | `external_geometry` | Decodes geometry the session does not tessellate ([External geometry](render-feed.md#external-geometry)) |
 | `texture_decoder` | Decodes url textures for the feed, the 4.1 texture outputs and LoadSensor ([Texture decoding](render-feed.md#texture-decoding)) |

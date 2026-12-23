@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <utility>
 
 using c_api_feed_test_detail::Session;
 
@@ -201,10 +202,19 @@ TEST_CASE("Tessellation and extraction limits reach the extractor") {
     CHECK(doc != nullptr);
     x3d_doc_free(doc);
   }
-  SUBCASE("max_mesh_vertices empties a larger mesh") {
-    options.max_mesh_vertices = 10;
-    const Session capped(xml, &options);
-    for (uint32_t id : capped.items) CHECK(vertices(capped, id) == 0);
+  SUBCASE("max_mesh_vertices leaves a larger geometry out") {
+    const std::string mixed = scene(std::string(kShape) + "<Shape><Text string='\"ABCDEFGH\"'/></Shape>"
+                                    "<Shape><Box/></Shape>");
+    CHECK(Session(mixed).items.size() == 4);
+    options.max_mesh_vertices = 30; // Text has 32, Box 36
+    const Session capped(mixed, &options);
+    CHECK(capped.items.empty());
+    x3d_delta *delta = nullptr;
+    REQUIRE(x3d_session_snapshot(capped.session, X3D_VIEW_NONE, &delta) == X3D_OK);
+    x3d_render_changes changes{};
+    REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
+    CHECK(changes.truncated == 1);
+    x3d_delta_free(delta);
   }
   SUBCASE("max_walk_visits truncates the snapshot") {
     options.max_walk_visits = 1;
@@ -299,6 +309,7 @@ TEST_CASE("Physics clock and capacity reach the engine") {
   }
   SUBCASE("refused values keep the document") {
     SUBCASE("step") { options.physics_fixed_step = -1; }
+    SUBCASE("long step") { options.physics_fixed_step = 1.5; }
     SUBCASE("frame") { options.physics_max_frame = std::numeric_limits<double>::quiet_NaN(); }
     SUBCASE("bodies") { options.physics_max_bodies = 400001; }
     SUBCASE("threads") { options.physics_worker_threads = 257; }
@@ -354,6 +365,96 @@ TEST_CASE("x3d_session_invalidate_text asks for glyphs that failed") {
   REQUIRE(changes.added.count == 1);
   CHECK(vertices(s, changes.added.data[0]) == 8);
   x3d_delta_free(delta);
+}
+
+TEST_CASE("x3d_session_invalidate_text follows fonts that leave and return") {
+  bool installed = true;
+  auto options = sessionOptions();
+  options.glyph_user = &installed;
+  options.glyph_handler = [](void *user, const x3d_glyph_request *,
+                             x3d_glyph_metrics *) -> x3d_glyph_status {
+    return *static_cast<bool *>(user) ? X3D_GLYPH_READY : X3D_GLYPH_FAILED;
+  };
+  const Session s(scene("<Shape><Text string='\"AB\"'/></Shape><Switch DEF='W' whichChoice='0'>"
+                        "<Shape><Text string='\"CDE\"'/></Shape></Switch>"),
+                  &options);
+  REQUIRE(s.items.size() == 2);
+  double now = 0;
+  const auto choose = [&](int32_t choice) {
+    const x3d_node *node = nullptr;
+    REQUIRE(x3d_session_find_def(s.session, "W", &node) == X3D_OK);
+    const x3d_value value{X3D_SFINT32, 1, &choice};
+    REQUIRE(x3d_session_set_field(s.session, node, "whichChoice", &value) == X3D_OK);
+  };
+  // The added and removed counts of the next delta, after a tick or without one.
+  using Counts = std::pair<size_t, size_t>;
+  const auto next = [&](bool tick) {
+    if (tick) REQUIRE(x3d_session_tick(s.session, ++now) == X3D_OK);
+    x3d_delta *delta = nullptr;
+    REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
+    x3d_render_changes changes{};
+    REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
+    const Counts counts{changes.added.count, changes.removed.count};
+    x3d_delta_free(delta);
+    return counts;
+  };
+  const auto fonts = [&](bool on) {
+    installed = on;
+    REQUIRE(x3d_session_invalidate_text(s.session) == X3D_OK);
+  };
+  for (const bool tick : {false, true}) {
+    fonts(false);
+    CHECK(next(tick) == Counts{0, 2});
+    fonts(true);
+    CHECK(next(tick) == Counts{2, 0});
+  }
+  // A Text that the Switch dropped while it had no glyph stays out.
+  fonts(false);
+  CHECK(next(true) == Counts{0, 2});
+  choose(-1);
+  CHECK(next(true) == Counts{0, 0});
+  fonts(true);
+  CHECK(next(true) == Counts{1, 0});
+  choose(0);
+  CHECK(next(true) == Counts{1, 0});
+}
+
+TEST_CASE("x3d_world_document keeps the extensions of its session") {
+  const auto build = x3d_test_build();
+  if (!build.script_engine || !(build.features & X3D_FEATURE_EXTENSIONS)) return;
+  const std::string xml = scene(
+      "<Group DEF='A'/><Script directOutput='true'><![CDATA[ecmascript: function initialize() {"
+      " Browser.replaceWorld(new MFNode(Browser.currentScene.getNamedNode('A'))); }]]></Script>");
+  bool handler = false;
+  SUBCASE("local files") {}
+  SUBCASE("resource handler") { handler = true; }
+  x3d_load_options load{};
+  load.struct_size = sizeof load;
+  load.extensions = 1;
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load_with(xml.data(), xml.size(), &load, &doc) == X3D_OK);
+  x3d_doc *world = nullptr;
+  auto options = sessionOptions();
+  options.scripts = 1;
+  options.browser_user = &world;
+  options.browser_handler = [](void *user, const x3d_browser_request *request) {
+    CHECK(x3d_world_document(request->world, static_cast<x3d_doc **>(user)) == X3D_OK);
+  };
+  if (handler)
+    options.resource_handler = [](void *, const char *, x3d_resource_kind,
+                                  x3d_resource_reply *) -> x3d_resource_status {
+      return X3D_RESOURCE_FAILED;
+    };
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  REQUIRE(world != nullptr);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  REQUIRE(x3d_session_create(&world, nullptr, &session) == X3D_OK);
+  x3d_diagnostics *room = nullptr;
+  CHECK(x3d_session_room_diagnostics(session, &room) == X3D_OK);
+  x3d_diagnostics_free(room);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
 TEST_CASE("x3d_session_set_layer_rays gives each layer its own ray") {

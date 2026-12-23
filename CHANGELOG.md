@@ -106,6 +106,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- `invalidateText` (C: `x3d_session_invalidate_text`) lays out a Text again that
+  had glyphs, lost them to an earlier font change and has them back. It stayed
+  missing until its fields changed.
+- Geometry that became empty inside a Switch or LOD choice, and was then
+  deselected, no longer appears when it gets content again while hidden.
+- `MeshBuildOptions::maxMeshVertices` applies to Text.
+- `x3d_world_document` keeps `x3d_load_options.extensions`, so the session made
+  from it accepts room input and expands the SDK's extension EXTERNPROTOs.
+- `x3d_session_options.physics_fixed_step` above 1 second is
+  `X3D_ERR_ARGUMENT`. A huge step ended in poses that are not finite.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

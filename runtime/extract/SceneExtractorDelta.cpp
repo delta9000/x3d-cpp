@@ -578,9 +578,9 @@ void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNo
   if (!textInvalidated_) return;
   textInvalidated_ = false;
   std::unordered_set<const X3DNode *> texts;
-  for (RenderItemId id : liveIds_)
-    if (dynamic_cast<const x3d::nodes::Text *>(items_[id].geometry.node))
-      texts.insert(items_[id].geometry.node);
+  // Placed ones, also while they have no glyph to draw.
+  for (const auto &placed : geomDeps_)
+    if (dynamic_cast<const x3d::nodes::Text *>(placed.first)) texts.insert(placed.first);
   for (const auto &unplaced : unplacedGeometry_)
     if (dynamic_cast<const x3d::nodes::Text *>(unplaced.first)) texts.insert(unplaced.first);
   // A deselected Text keeps no stale layout for its reselection.

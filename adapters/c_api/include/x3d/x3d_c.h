@@ -1815,7 +1815,8 @@ typedef struct x3d_browser_request {
 typedef void (*x3d_browser_handler)(void *user, const x3d_browser_request *request);
 /* The REPLACE_WORLD nodes as a new document that shares no node with the
  * session: written as XML and read back, with the Scripts' and PROTO
- * instances' author fields; ROUTEs are not carried. Its Inline and
+ * instances' author fields; ROUTEs are not carried. It keeps the session's
+ * load limits and x3d_load_options.extensions. Its Inline and
  * EXTERNPROTO urls load as the session's do (resource_handler, else the local
  * file system) against base_url. Pass it to x3d_session_create
  * after the tick. Only during the handler. */
@@ -2075,8 +2076,8 @@ typedef struct x3d_session_options {
    * "4.1". Copied. */
   const char *browser_name;
   const char *browser_version;
-  /* Seconds of one physics step (1/60), and the longest elapsed time one tick
-   * integrates (0.25). Negative or not finite is X3D_ERR_ARGUMENT. */
+  /* Seconds of one physics step (1/60, at most 1), and the longest elapsed time
+   * one tick integrates (0.25). Negative or not finite is X3D_ERR_ARGUMENT. */
   double physics_fixed_step;
   double physics_max_frame;
   /* Bodies one RigidBodyCollection holds (1024, at most 400000); a body past
@@ -2087,7 +2088,8 @@ typedef struct x3d_session_options {
   uint32_t physics_worker_threads;
   /* Extraction limits: node visits of one snapshot or delta walk (1,000,000;
    * a walk past it sets x3d_render_changes.truncated), and vertices of one
-   * geometry (64,000,000; a mesh past it is empty). */
+   * geometry (64,000,000; a geometry past it has no item and also sets
+   * truncated). */
   uint64_t max_walk_visits;
   uint64_t max_mesh_vertices;
   /* Tessellation, each at most 4096: Sphere bands from pole to pole (16) and
