@@ -227,7 +227,7 @@ struct Input {
     wand.joystick[1] = -3; // clamped
     frame.struct_size = sizeof frame;
     frame.valid = 1;
-    for (int i = 0; i < 16; ++i) frame.room_from_world[i] = kIdentity[i];
+    for (int i = 0; i < 16; i += 5) frame.room_from_world[i] = 1;
     frame.room_from_world[12] = -10;
     frame.devices = devices;
     frame.device_count = 2;

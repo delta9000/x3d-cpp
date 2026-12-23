@@ -27,7 +27,7 @@ threads and callbacks are on [Calling rules](calling-rules.md), field value layo
 | `x3d_session_tick_timed` | The same, filling `x3d_tick_timings` with the milliseconds spent in systems and the cascade, post-cascade hooks, transforms and bounds (`TickTimings`). Only the timed entry measures phases. |
 | `x3d_session_render_audio` | Pulls interleaved samples from an audio-enabled session. See [Audio](services.md#audio). |
 | `x3d_session_set_views` | Registers the [host's views](views.md#multiple-views) before a tick. |
-| `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. Works on a failed session; `X3D_ERR_BUSY` from a callback. |
+| `x3d_session_destroy` | Runs each Script's `shutdown()`, frees the session and invalidates its node handles and listener IDs. Works on a failed session; `X3D_ERR_BUSY` from a callback. A session call from a handler that a `shutdown()` reaches is `X3D_ERR_BUSY` too. |
 | `x3d_session_failure` | The status and text of the failure that ended the session, or `X3D_OK` and an empty message. Free the message in both cases. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
 | `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](../subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
@@ -61,6 +61,7 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 | `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |
 | `enable_audio`, `max_voices` | Attaches the built-in DSP backend, and how many sounds it plays at once ([Audio](services.md#audio)) |
 | `max_walk_visits`, `max_mesh_vertices` | Node visits of one extraction walk (1,000,000), and vertices of one geometry (64,000,000), past which it has no item. Either limit sets `x3d_render_changes.truncated` |
+| `max_scene_vertices` | Vertices of all the distinct meshes the session keeps (64,000,000, minor 8). Geometry that does not fit has no item and sets `truncated` ([Walk limits](../subsystems/extract.md#walk-limits)) |
 | `sphere_rings`, `sphere_segments`, `radial_slices` | Tessellation of Sphere (16 bands by 16 segments) and of Cone and Cylinder (24 segments). More than 4096 is `X3D_ERR_ARGUMENT` |
 | `external_geometry` | Decodes geometry the session does not tessellate ([External geometry](render-feed.md#external-geometry)) |
 | `texture_decoder` | Decodes url textures for the feed, the 4.1 texture outputs and LoadSensor ([Texture decoding](render-feed.md#texture-decoding)) |

@@ -628,3 +628,23 @@ TEST_CASE("active() reports retirement without throwing") {
   ctx.reset();
   CHECK_FALSE(sai->active());
 }
+
+// Ids of destroyed nodes keep neither the table nor the nodes' allocations growing.
+TEST_CASE("the node handle table drops the ids of destroyed nodes") {
+  NodeHandleTable table;
+  const auto kept = std::make_shared<Transform>();
+  const auto keptId = table.intern(kept);
+  NodeHandleTable::Id last = keptId;
+  for (int i = 0; i < 1000; ++i) {
+    const auto node = std::make_shared<Transform>();
+    const auto id = table.intern(node);
+    CHECK_MESSAGE(id > last, "an id is never issued again");
+    last = id;
+  }
+  CHECK(table.size() <= 64);
+  CHECK(table.intern(kept) == keptId);
+  CHECK(table.resolve(keptId) == kept);
+  CHECK(table.resolve(last) == nullptr);
+  CHECK(table.resolve(last + 1) == nullptr);
+  CHECK(table.resolve(NodeHandleTable::kNull) == nullptr);
+}

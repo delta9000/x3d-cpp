@@ -496,9 +496,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   // the geometry walk skips (visible=FALSE, Collision.proxy)
   // and viewer-driven LOD choices there are covered too.
   // A structural edit can add or drop lights, and lightDeps_ can name retired nodes.
-  bool lightDirty = rewalked || structural || (selectionChanged && census_.lightPaths.belowSelection) || (lightDeps_.viewDependent &&
-      (lightDeps_.eye != eyeWorld() ||
-       lightDeps_.up != upWorld()));
+  bool lightDirty = rewalked || structural || (selectionChanged && census_.lightPaths.belowSelection) ||
+      std::ranges::any_of(lightFrames_, [&](const auto &frame) {
+        return worldAlongPath(frame.first, localXf).m != frame.second.m;
+      });
   // Bounds-only dirtiness (BoundsSystem flags every ancestor of anything
   // that moves) cannot move, enable or reselect a light; only field,
   // transform, child and selection changes on a dependency can.
@@ -832,6 +833,15 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
   };
   // Keep the source's placement scope. A Coordinate affects every use, but
   // an HAnimSegment or HAnimSite displacer only affects uses inside it.
+  // Activation advertises the complete record. Its frame and light indices
+  // may have changed while the placement was absent.
+  const auto activate = [&](RenderItemId id) {
+    RenderItem &rec = items_[id];
+    rec.worldTransform = worldAlongPath(rec.path, localXf);
+    rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_, rec.path);
+    tagLights(rec, rec.path);
+    delta.added.push_back(id);
+  };
   for (RenderItemId id : change.items) {
     RenderItem &rec = items_[id];
     rec.geometry.contentVersion = version;
@@ -844,9 +854,7 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
       } else if (liveIds_.count(id)) {
         delta.updatedGeometry.push_back(id);
       } else {
-        rec.worldTransform = worldAlongPath(rec.path, localXf);
-        rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_, rec.path);
-        delta.added.push_back(id);
+        activate(id);
       }
       continue;
     }
@@ -858,7 +866,7 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
       auto material = materialOf(appearance.get(), geom);
       for (auto *side = &material; side; side = side->backMaterial.get())
         enrichTextureRefs(side->textures, geom, appearance.get(), material.point.sprite);
-      mesh = meshes_.baked(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
+      mesh = cachedBakedMesh(geom, mesh, planTextureCoordinateBake(*mesh, material, appearance.get()));
     }
     setItemMesh(id, geom, std::move(mesh));
     if (rec.skin) {
@@ -873,12 +881,7 @@ void SceneExtractor::Impl::refreshGeometry(const X3DNode *geom, const GeometryCh
     } else if (liveIds_.count(id)) {
       delta.updatedGeometry.push_back(id);
     } else {
-      // Activation advertises the complete record. Its frame and light
-      // indices may have changed while the placement was absent.
-      rec.worldTransform = worldAlongPath(rec.path, localXf);
-      rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_, rec.path);
-      tagLights(rec, rec.path);
-      delta.added.push_back(id);
+      activate(id);
     }
   }
   auto pending = unplacedGeometry_.find(geom);
@@ -942,7 +945,7 @@ void SceneExtractor::Impl::refreshMaterial(RenderItemId id, RenderDelta &delta,
   if (geom && !rec.geometry_ext.is_packed() && appearance &&
       geombounds::getNode(*appearance, "textureTransform")) {
     auto raw = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
-    auto mesh = meshes_.baked(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
+    auto mesh = cachedBakedMesh(geom, raw, planTextureCoordinateBake(*raw, rec.material, appearance.get()));
     if (setItemMesh(id, geom, std::move(mesh))) {
       if (geometrySeen.insert(id).second) delta.updatedGeometry.push_back(id);
     }

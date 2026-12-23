@@ -188,6 +188,9 @@ struct SceneExtractor::Impl {
 
   // An LOD the geometry walk also selects is compared by selectionPlacements_.
   void dropCoveredLightSelections();
+  // True below a Billboard or a §36 layout node: its frame follows the viewer.
+  static bool hasViewFrame(const PathKey &path);
+  void recordLightFrames(const std::vector<LightDesc> &lights);
 
   RenderDelta replacementSnapshot(ReplacementReason reason);
 
@@ -387,7 +390,7 @@ struct SceneExtractor::Impl {
   // after the RenderItem record is in items_[id]. lights_ must be populated
   // before emit() is first called (fullSnapshot() does this).
   void tagLights(RenderItem &rec, const PathKey &path);
-  void lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const;
+  const LightSet &lightsAlong(const PathKey &path) const;
   // Replace lights_. True when some placement's index list can differ: the
   // same light placements in the same order with the same scopes keep them all.
   bool setLights(std::vector<LightDesc> lights);
@@ -400,7 +403,7 @@ struct SceneExtractor::Impl {
   int localFogAlong(const PathKey &path, bool inRenderedScene) const;
 
   struct SelectionTags {
-    std::vector<std::size_t> lights;
+    LightSet lights;
     int localFog = -1;
   };
   const SelectionTags *selectionTags_ = nullptr;
@@ -535,6 +538,9 @@ struct SceneExtractor::Impl {
   // crease smoothing to the first read.
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr, SnapshotMemo *memo = nullptr);
+  // MeshCache::baked(), noting geometry whose copy does not fit.
+  MeshRef cachedBakedMesh(const X3DNode *geom, MeshRef raw,
+                          const std::vector<TextureCoordinateBake> &plan);
 
   // Drop every cached mesh derived from `geom` so that the next lookup
   // rebuilds from current field state.
@@ -589,6 +595,7 @@ struct SceneExtractor::Impl {
   std::vector<LightDesc> lights_;
   LightScopes lightScopes_; // of lights_
   std::vector<LocalFogDesc> localFogs_;
+  FogScopes fogScopes_; // of localFogs_
 
   // enabled ClipPlanes currently in scope during the DFS walk — an
   // ordered stack, pushed as the walk passes a ClipPlane sibling and restored at
@@ -619,6 +626,8 @@ struct SceneExtractor::Impl {
   bool lodFramesPlain_ = false; // every entry has a cached frame
   void prepareLodFrames(LocalXfCache &cache);
   LightDependencies lightDeps_;
+  // The frame above each collected light that has one which follows the viewer.
+  std::vector<std::pair<PathKey, Mat4>> lightFrames_;
   // mutable: background(), camera() and fog() are const and record what they return.
   mutable PublishedViewState published_;
   // The lists projectedLightRevisions() last compared.

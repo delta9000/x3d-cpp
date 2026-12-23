@@ -15,7 +15,6 @@ namespace x3d::runtime::extract {
 void LightDependencies::clear() {
   nodes.clear();
   lodSelections.clear();
-  viewDependent = false;
 }
 
 namespace {
@@ -236,7 +235,6 @@ std::vector<LightDesc> LightSystem::collect(const Scene &scene,
                                             WalkBudget &budget, const SFVec3f &eyeWorld,
                                             LightDependencies *deps,
                                             const SFVec3f &upWorld) {
-  if (deps) { deps->eye = eyeWorld; deps->up = upWorld; }
   std::vector<LightDesc> out;
   auto leaf = [&](const X3DNode *n, const Mat4 &worldM, const X3DNode *scopeRoot,
                   const PathKey &path) {

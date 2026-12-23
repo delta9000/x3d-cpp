@@ -13,15 +13,21 @@
 namespace x3d::tiles::detail {
 
 void MetadataBudget::consume(std::size_t n, std::size_t width) {
-  if (n>values || n>bytes/width) invalid("metadata budget exceeded");
+  if (n>values || n>bytes/width) throw BudgetExceeded("metadata budget exceeded");
   parse_meter::checkFieldElements(n);
   values-=n;
   bytes-=n*width;
 }
 
 void MetadataBudget::charge(std::size_t n) {
-  if (n>bytes) invalid("tile hierarchy byte budget");
+  if (n>bytes) throw BudgetExceeded("tile hierarchy byte budget");
   bytes-=n;
+}
+
+void MetadataBudget::chargeIds(std::size_t n) {
+  if (n>bytes/sizeof(std::int32_t)) throw BudgetExceeded("feature ID byte budget");
+  parse_meter::checkFieldElements(n);
+  bytes-=n*sizeof(std::int32_t);
 }
 
 const Value *MemberIndex::find(const Value &object, std::string_view name) {

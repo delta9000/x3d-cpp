@@ -191,8 +191,12 @@ public:
       IterationGuard guard(*this);  // shutdown() handlers may re-enter attach/detach
       for (std::size_t i = 0; i < scripts_.size(); ++i) {
         Entry &e = *scripts_[i];
-        if (e.handle != kInvalidScriptHandle)
+        if (e.handle == kInvalidScriptHandle) continue;
+        try {
           runScript(e, [&] { e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle)); });
+        } catch (...) {
+          // The world is going away, from a destructor: the other Scripts still shut down.
+        }
       }
     }
     entries_.clear();
@@ -281,7 +285,7 @@ public:
     const std::uint64_t gen = ctx.tickGeneration();
     if (lastUpdateGen_ != gen) {
       lastUpdateGen_ = gen;
-      if (scene_) joinProtoPeers(ctx, *scene_);
+      if (scene_) syncProtoPeers(ctx, *scene_);
       measureFrame(now, ctx);
       runPendingReloads();
       retryPendingLoads(ctx);
@@ -610,7 +614,7 @@ private:
       return;
     }
     X3DExecutionContext &ctx = e.sai.context();
-    if (scene_) joinProtoPeers(ctx, *scene_);
+    if (scene_) syncProtoPeers(ctx, *scene_);
     if (!e.urlPending || e.reloading) return;
     e.reloading = true;
     while (e.urlPending && !e.detached) {
@@ -619,8 +623,10 @@ private:
       if (e.reloads >= kMaxReloads) break; // the rest waits for the next tick
       ++e.reloads;
       e.urlPending = false;
+      // As a call, so that `e` survives a shutdown() that removes the Script.
       if (e.handle != kInvalidScriptHandle)
-        e.engine->retire(std::exchange(e.handle, kInvalidScriptHandle));
+        runScript(e, [&] { e.engine->retire(std::exchange(e.handle, kInvalidScriptHandle)); });
+      if (e.detached) break;
       // A url change re-runs the preference list from the top; the
       // autoRefresh window restarts from the new load.
       e.urlCandidate = 0;
@@ -681,16 +687,21 @@ private:
    *          fails to load, an engine that is unavailable) gives way to the
    *          next. Returns false while nothing is loaded; the Script stays
    *          inert, a permitted delay (§29.2.3).
+   *          Top-level code runs here even in a program that then fails to
+   *          load. When it removed the Script or changed its url, the rest of
+   *          the list is dropped (see loadAndInitialize).
    */
   bool resolveAndLoad(Entry &e) {
-    const SFString &src = e.script->getSourceCode();
+    const auto superseded = [&e] { return e.detached || e.urlPending; };
+    // Copies: top-level code can replace both fields.
+    const SFString src = e.script->getSourceCode();
     if (!src.empty()) {
       for (auto &engine : engines_)
-        if (e.detached || tryLoad(e, *engine, src, {})) return e.handle != kInvalidScriptHandle;
+        if (superseded() || tryLoad(e, *engine, src, {})) return e.handle != kInvalidScriptHandle;
       return false;
     }
-    const MFString &url = e.script->getUrl();
-    for (; e.urlCandidate < url.size() && !e.detached; ++e.urlCandidate) {
+    const MFString url = e.script->getUrl();
+    for (; e.urlCandidate < url.size() && !superseded(); ++e.urlCandidate) {
       const std::string &u = url[e.urlCandidate];
       if (u.empty()) continue;
       std::optional<std::string> fetched;
@@ -699,7 +710,7 @@ private:
         const ScriptEngine::UrlUse use = engine->urlUse(u);
         if (use == ScriptEngine::UrlUse::Skip) continue;
         if (use == ScriptEngine::UrlUse::Direct) {
-          if (tryLoad(e, *engine, isInlineScheme(u) ? decodeInlineUrl(u) : u, u)) break;
+          if (tryLoad(e, *engine, isInlineScheme(u) ? decodeInlineUrl(u) : u, u) || superseded()) break;
           continue;
         }
         if (!fetchTried) {
@@ -720,7 +731,7 @@ private:
           }
         }
         if (fetched && tryLoad(e, *engine, *fetched, u)) break;
-        if (e.detached) break;
+        if (superseded()) break;
       }
       if (e.handle != kInvalidScriptHandle) {
         e.pendingFetch = false;
@@ -734,7 +745,7 @@ private:
 
   /// Say once, on the Script's log, that no url entry could be loaded.
   void logUrlFailure(Entry &e, const MFString &url) {
-    if (e.detached || e.urlFailureLogged) return;
+    if (e.detached || e.urlPending || e.urlFailureLogged) return;
     std::string tried;
     for (const auto &u : url) {
       if (u.empty()) continue;
@@ -762,11 +773,12 @@ private:
    */
   void loadAndInitialize(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) return; // already loaded
-    if (!resolveAndLoad(e)) return; // pending fetch / no content -> inert
+    const bool loaded = resolveAndLoad(e);
     if (e.detached || e.urlPending) {
       finishCall(e); // its top-level code removed it or changed its url
       return;
     }
+    if (!loaded) return; // pending fetch / no content -> inert
     runScript(e, [&] { e.engine->initialize(e.handle); });
     if (e.detached || e.handle == kInvalidScriptHandle) return;
     e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());

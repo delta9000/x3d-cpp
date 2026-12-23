@@ -1,6 +1,6 @@
 #pragma once
 
-#include "x3d/nodes/X3DTextureNode.hpp"
+#include "x3d/nodes/X3DSingleTextureNode.hpp"
 #include <string>
 
 namespace x3d::nodes {
@@ -15,7 +15,7 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/environmentalTexturing.html#X3DEnvironmentTextureNode
  */
-class X3DEnvironmentTextureNode : public virtual X3DTextureNode {
+class X3DEnvironmentTextureNode : public virtual X3DSingleTextureNode {
 public:
   X3DEnvironmentTextureNode() noexcept;
 

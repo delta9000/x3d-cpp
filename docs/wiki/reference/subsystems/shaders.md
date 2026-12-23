@@ -2,7 +2,7 @@
 title: Shaders
 summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; cpu_raster and the GL PoC run the program."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - materials.md
@@ -70,14 +70,15 @@ Pending. It emits:
   `refreshMaterial()` re-selects.
 - Replacing an SFNode or MFNode author field triggers a replacement snapshot
   that rebuilds dependencies on its new subtree.
-- Composed-geometry `attrib` children are extracted separately from the
+- The `attrib` children of composed geometry, ElevationGrid, and line and
+  point sets are extracted separately from the
   uniform binding plan.
 - `MeshData::vertexAttributes` contains one stream per supported
   `FloatVertexAttribute`, `Matrix3VertexAttribute`, or
   `Matrix4VertexAttribute`, with its authored `name`, scalar `components`
   count (1–4, 9, or 16), and vertex-major float `values`.
 - Values are expanded in lockstep with mesh positions using the coordinate
-  vertex index (including `coordIndex` for `IndexedFaceSet`).
+  vertex index (including `coordIndex`), or the grid vertex of an ElevationGrid.
 - A renderer binds these named streams as vertex attributes;
   `ShaderBindingPlan` remains a uniform classifier and does not bind vertex
   inputs.

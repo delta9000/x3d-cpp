@@ -349,6 +349,25 @@ public:
   void setName(SFString &&value);
 
   /**
+   * MFNode; access: inputOutput. Borrows the stored value.
+   * @details The poses field holds the HAnimPose nodes of the humanoid.
+   */
+  const MFNode &getPoses() const { return _poses; }
+
+  /**
+   * @details Permitted X3D node types: "HAnimPose"
+   */
+  static const std::vector<std::string> &acceptablePosesNodeTypes();
+
+  /**
+   * Access: inputOutput.
+   * @details The poses field holds the HAnimPose nodes of the humanoid.
+   */
+  void setPoses(const MFNode &value);
+
+  void setPoses(MFNode &&value);
+
+  /**
    * SFRotation; access: inputOutput. Borrows the stored value.
    * @details Orientation of children relative to local coordinate system.
    */
@@ -707,6 +726,8 @@ private:
   SharedField<MFBool> _motionsEnabled;
 
   SFString _name;
+
+  MFNode _poses;
 
   SFRotation _rotation;
 

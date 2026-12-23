@@ -661,6 +661,64 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
             ("4.1", "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#StreamAudioSource"),
         )
     ),
+    *(
+        {
+            "version": "4.1",
+            "nodes": [node],
+            "field": field,
+            "accessType": "inputOutput",
+            "reason": (
+                f"X3D 4.1 UOM omission: the draft standard's {node} field table declares "
+                f"{field}, but the 2026-12-20 UOM does not."
+            ),
+            "evidence": (
+                f"X3dUnifiedObjectModel-4.1.xml (2026-12-20) ConcreteNode {node} has no "
+                f"`{field}` field; the 4.1 CD field table for the node lists it."
+            ),
+            "source": f"ISO/IEC 19775-1 (X3D v4.1 CD) {clause}: `{row}`",
+            "source_url": (
+                "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/"
+                f"Part01/components/{page}.html#{node}"
+            ),
+            "corrected_in": "unresolved (UOM 2026-12-20)",
+            **shape,
+        }
+        for node, field, clause, page, row, shape in (
+            ("TimeSensor", "reverse", "§8.4.1 TimeSensor", "time",
+             "SFBool [in,out] reverse FALSE",
+             {"type": "SFBool", "default": "false",
+              "description": "The reverse field, when true, makes fraction_changed 1 minus the "
+                             "fraction of the current cycle."}),
+            ("HAnimHumanoid", "poses", "§26.3.2 HAnimHumanoid", "hanim",
+             "MFNode [in,out] poses [] [HAnimPose]",
+             {"type": "MFNode", "default": None, "acceptableNodeTypes": ["HAnimPose"],
+              "description": "The poses field holds the HAnimPose nodes of the humanoid."}),
+            ("HAnimJoint", "minAngle", "§26.3.3 HAnimJoint", "hanim",
+             "SFFloat [in,out] minAngle 0 (-∞,∞)",
+             {"type": "SFFloat", "default": "0",
+              "description": "The minAngle field is an informational lower limit of the joint angle."}),
+            ("HAnimJoint", "maxAngle", "§26.3.3 HAnimJoint", "hanim",
+             "SFFloat [in,out] maxAngle 0 (-∞,∞)",
+             {"type": "SFFloat", "default": "0",
+              "description": "The maxAngle field is an informational upper limit of the joint angle."}),
+            ("HAnimSite", "meshVertexIndex", "§26.3.7 HAnimSite", "hanim",
+             "SFInt32 [in,out] meshVertexIndex -1 [0,∞) or -1",
+             {"type": "SFInt32", "default": "-1", "minInclusive": "-1",
+              "description": "The meshVertexIndex field is the index of the mesh vertex at the "
+                             "site, or -1 for none."}),
+            ("HAnimSite", "purpose", "§26.3.7 HAnimSite", "hanim",
+             'SFString [in,out] purpose "" ["TIP", "POINT", "VIEW", "CONNECTION" ...]',
+             {"type": "SFString", "default": None,
+              "description": "The purpose field states what the site is for. It takes "
+                             "precedence over a suffix of the site's name."}),
+            ("BoundaryEnhancementVolumeStyle", "surfaceNormals",
+             "§41.4.2 BoundaryEnhancementVolumeStyle", "volume",
+             "SFNode [in,out] surfaceNormals NULL [X3DTexture3DNode]",
+             {"type": "SFNode", "default": "NULL", "acceptableNodeTypes": ["X3DTexture3DNode"],
+              "description": "The surfaceNormals field contains a 3D texture with at least "
+                             "three component values giving each voxel's surface normal."}),
+        )
+    ),
 ]
 
 

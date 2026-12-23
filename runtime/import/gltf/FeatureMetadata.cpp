@@ -84,7 +84,7 @@ void elements(cgltf_accessor base,F read) {
 
 Node ids(const cgltf_accessor *a,std::size_t vertices,std::size_t rows,
          std::optional<std::uint32_t> null,MetadataBudget &budget) {
-  budget.consume(vertices,sizeof(std::int32_t));
+  budget.chargeIds(vertices);
   if (a) {
     validateAttribute(*a,vertices,cgltf_type_scalar);
     if (a->normalized) invalid("normalized feature ID accessor");

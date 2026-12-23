@@ -167,12 +167,13 @@ fn sampleCube(slot : u32, dir : vec3f) -> vec4f {
   return a + (b - a) * t.y;
 }
 // §33 3D texture: slices stacked in one atlas (faces[0] = width, height, depth, bound;
-// faces[1] = repeat s, t, r, nearest). Texture3D.hpp sampleVolume after texture3d_matrix.
+// faces[1] = boundary mode of s, t, r, nearest). Texture3D.hpp volumeLookup and sampleVolume
+// after texture3d_matrix.
 fn volTexel(slot : u32, i : vec3i) -> vec4f {
   let d = vec3i(T.t[slot].faces[0].xyz); let r = T.t[slot].faces[1];
   var j = i;
   for (var a = 0; a < 3; a++) {
-    if (r[a] != 0.0) { j[a] = ((i[a] % d[a]) + d[a]) % d[a]; } else { j[a] = clamp(i[a], 0, d[a] - 1); }
+    if (r[a] == 1.0) { j[a] = ((i[a] % d[a]) + d[a]) % d[a]; } else { j[a] = clamp(i[a], 0, d[a] - 1); }
   }
   return load(slot, vec2i(j.x, j.y + j.z * d.y), 0u, 0u);
 }
@@ -182,11 +183,27 @@ fn sample3D(slot : u32, strIn : vec3f) -> vec4f {
   let st = m.xyz / select(1.0, m.w, m.w != 0.0);
   let d = T.t[slot].faces[0].xyz; let r = T.t[slot].faces[1];
   var c : vec3f;
+  var inside = 1.0;                              // the weight of taps within the image
   for (var a = 0; a < 3; a++) {
-    let x = st[a];
-    if (x != x || abs(x) > 3.4e38) { c[a] = 0.0; } else if (r[a] != 0.0) { c[a] = x - floor(x); } else { c[a] = clamp(x, -1.0, 2.0); }
+    var x = st[a];
+    if (r[a] == 5.0) {
+      let p = x - 2.0 * floor(x * 0.5);
+      x = select(p, 2.0 - p, p > 1.0);
+    } else if (r[a] == 2.0 || r[a] == 4.0) {
+      if (r.w != 0.0) {
+        if (r[a] == 4.0 && (x < 0.0 || x >= 1.0)) { inside = 0.0; }
+      } else {
+        let reach = select(0.0, 0.5 / d[a], r[a] == 4.0);
+        let at = clamp(x, -reach, 1.0 + reach) * d[a];
+        if (at < 0.5) { inside *= 0.5 + at; } else if (at > d[a] - 0.5) { inside *= d[a] + 0.5 - at; }
+      }
+    }
+    if (x != x || abs(x) > 3.4e38) { c[a] = 0.0; } else if (r[a] == 1.0) { c[a] = x - floor(x); } else { c[a] = clamp(x, -1.0, 2.0); }
   }
-  if (r.w != 0.0) { let o = volTexel(slot, vec3i(floor(c * d))); return select(o, decode(o), T.t[slot].srgb != 0u); }
+  if (r.w != 0.0) {
+    let o = volTexel(slot, vec3i(floor(c * d)));
+    return select(T.t[slot].border, select(o, decode(o), T.t[slot].srgb != 0u), inside == 1.0);
+  }
   let u = c * d - vec3f(0.5); let i0 = vec3i(floor(u)); let f = u - floor(u);
   var out = vec4f(0.0);
   for (var k = 0; k < 8; k++) {
@@ -194,7 +211,9 @@ fn sample3D(slot : u32, strIn : vec3f) -> vec4f {
     let w = select(1.0 - f.x, f.x, b.x == 1) * select(1.0 - f.y, f.y, b.y == 1) * select(1.0 - f.z, f.z, b.z == 1);
     out += volTexel(slot, i0 + b) * w;
   }
-  return select(out, decode(out), T.t[slot].srgb != 0u);
+  out = select(out, decode(out), T.t[slot].srgb != 0u);
+  if (inside == 1.0) { return out; }
+  return mix(T.t[slot].border, out, inside);
 }
 // Deterministic gradient noise (MaterialShader perlinNoise; Table 18.6 names no seed).
 fn perlinGrad(a : i32, b : i32, c : i32, dx : f32, dy : f32, dz : f32, seed : u32) -> f32 {
@@ -295,10 +314,10 @@ fn projected(P : Projector, world : vec3f, rgb : ptr<function, vec3f>) -> bool {
 }
 
 // §18.4.3 MultiTexture stage operator (MaterialShader multiCombine).
-fn combine(mode : u32, func : u32, a1 : vec4f, a2 : vec4f, diffuseAlpha : f32, factorAlpha : f32) -> vec4f {
+fn combine(mode : u32, a1 : vec4f, a2 : vec4f, previous : vec4f, diffuseAlpha : f32, factorAlpha : f32) -> vec4f {
   var r : vec4f;
   switch mode {
-    case 1u: { r = a2; }
+    case 1u: { r = previous; }                 // OFF
     case 2u: { r = a1; }
     case 3u: { r = a2; }
     case 4u: { r = a1 * a2 * 2.0; }
@@ -309,7 +328,7 @@ fn combine(mode : u32, func : u32, a1 : vec4f, a2 : vec4f, diffuseAlpha : f32, f
     case 9u: { r = a1 - a2; }
     case 10u: { r = a1 + a2 - a1 * a2; }
     case 11u, 12u, 13u, 14u: {
-      var al = a2.w;
+      var al = previous.w;
       if (mode == 11u) { al = diffuseAlpha; } else if (mode == 12u) { al = a1.w; } else if (mode == 13u) { al = factorAlpha; }
       r = a1 * al + a2 * (1.0 - al);
     }
@@ -319,6 +338,5 @@ fn combine(mode : u32, func : u32, a1 : vec4f, a2 : vec4f, diffuseAlpha : f32, f
     case 18u: { r = vec4f(dot(a1.xyz * 2.0 - vec3f(1.0), a2.xyz * 2.0 - vec3f(1.0))); }
     default: { r = a1 * a2; }
   }
-  if (func == 1u) { r = vec4f(1.0) - r; } else if (func == 2u) { r = vec4f(r.w); }
   return clamp(r, vec4f(0.0), vec4f(1.0));
 }

@@ -426,9 +426,9 @@ def report_geometry(args, name: str, cls: type[geo.MeshModel], differing: list[g
             print(f"       {m.line()}")
         if repro_dir:
             stem = f"{name}-{rule}-{case.seed}-{case.index}"
-            (repro_dir / f"{stem}.x3d").write_text(geo.repro(cls, case.seed, args.batch,
-                                                             case.index))
-            (repro_dir / f"{stem}.scenario").write_text(geo.SCENARIO)
+            scene, scenario = geo.repro(cls, case.seed, args.batch, case.index)
+            (repro_dir / f"{stem}.x3d").write_text(scene)
+            (repro_dir / f"{stem}.scenario").write_text(scenario)
             print(f"       repro: {repro_dir / stem}.x3d")
 
 

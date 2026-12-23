@@ -39,6 +39,7 @@ uniform int uStageIsVolume[kMaxStages];
 #if POC_MAX_STAGES > 4
 uniform sampler3D uStageVolume;
 uniform mat4      uStageVolumeMatrix;
+uniform ivec3     uStageVolumeClamp; // 1: boundary mode CLAMP holds s, t or r in [0, 1].
 uniform int       uVolumeFromUv; // 1: (stage uv, 0) instead of vVolumeCoord (§33.2.4).
 #endif
 
@@ -46,7 +47,8 @@ vec4 sampleVolumeStage(vec2 uv) {
 #if POC_MAX_STAGES > 4
     vec3 str = uVolumeFromUv != 0 ? vec3(uv, 0.0) : vVolumeCoord;
     vec4 c = uStageVolumeMatrix * vec4(str, 1.0);
-    return texture(uStageVolume, c.xyz / (c.w != 0.0 ? c.w : 1.0));
+    str = c.xyz / (c.w != 0.0 ? c.w : 1.0);
+    return texture(uStageVolume, mix(str, clamp(str, 0.0, 1.0), bvec3(uStageVolumeClamp)));
 #else
     return vec4(1.0);
 #endif
@@ -96,10 +98,10 @@ vec4 slotTexel(int k, vec4 sampled2D, vec3 posEye, vec3 normalEye) {
 // 10 BLENDDIFFUSEALPHA  11 BLENDTEXTUREALPHA  12 BLENDFACTORALPHA
 // 13 BLENDCURRENTALPHA  14 MODULATEALPHA_ADDCOLOR  15 MODULATEINVALPHA_ADDCOLOR
 // 16 MODULATEINVCOLOR_ADDALPHA  17 DOTPRODUCT3  18 OFF
-vec4 mtCombine(int mode, int func, vec4 a1, vec4 a2, float diffuseAlpha,
+vec4 mtCombine(int mode, vec4 a1, vec4 a2, vec4 previous, float diffuseAlpha,
                float factorAlpha) {
     vec4 r;
-    if (mode == 18)      r = a2;
+    if (mode == 18)      r = previous;
     else if (mode == 1)  r = a1;
     else if (mode == 2)  r = a2;
     else if (mode == 3)  r = a1 * a2 * 2.0;
@@ -111,7 +113,7 @@ vec4 mtCombine(int mode, int func, vec4 a1, vec4 a2, float diffuseAlpha,
     else if (mode == 9)  r = a1 + a2 - a1 * a2;
     else if (mode >= 10 && mode <= 13) {
         float t = mode == 10 ? diffuseAlpha : mode == 11 ? a1.a
-                : mode == 12 ? factorAlpha : a2.a;
+                : mode == 12 ? factorAlpha : previous.a;
         r = a1 * t + a2 * (1.0 - t);
     }
     else if (mode == 14) r = vec4(a1.rgb + a2.rgb * a1.a, a1.a * a2.a);
@@ -119,8 +121,6 @@ vec4 mtCombine(int mode, int func, vec4 a1, vec4 a2, float diffuseAlpha,
     else if (mode == 16) r = vec4((vec3(1.0) - a1.rgb) * a2.rgb + vec3(a1.a), a1.a * a2.a);
     else if (mode == 17) r = vec4(dot(a1.rgb * 2.0 - 1.0, a2.rgb * 2.0 - 1.0));
     else                 r = a1 * a2; // MODULATE, the default.
-    if (func == 1)      r = vec4(1.0) - r;
-    else if (func == 2) r = vec4(r.a);
     return clamp(r, 0.0, 1.0);
 }
 
@@ -135,9 +135,11 @@ vec4 mtStage(int i, vec4 texel, vec4 acc, vec3 diffuse, vec3 specular,
               : s == 2 ? vec4(specular, alpha0)
               : s == 1 ? vec4(diffuse, alpha0) : acc;
     float fa = uStageFactor[i].a;
-    vec4 rgb = mtCombine(uStageMode[i].x, uStageFunction[i], texel, arg2, alpha0, fa);
-    vec4 a = mtCombine(uStageMode[i].y, uStageFunction[i], texel, arg2, alpha0, fa);
-    return vec4(rgb.rgb, a.a);
+    vec4 r = vec4(mtCombine(uStageMode[i].x, texel, arg2, acc, alpha0, fa).rgb,
+                  mtCombine(uStageMode[i].y, texel, arg2, acc, alpha0, fa).a);
+    // The function applies to what the colour and alpha modes gave together.
+    if (uStageFunction[i] == 1) return vec4(1.0) - r;
+    return uStageFunction[i] == 2 ? vec4(r.a) : r;
 }
 
 // Fold the stages into `initial` (the surface colour). Samplers are indexed

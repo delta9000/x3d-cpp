@@ -1,0 +1,22 @@
+- id: SCRIPT-TEARDOWN-LIFETIME
+  nodes: [Script]
+  clause: "29.2.2; 29.2.3; 29.2.6"
+  severity: critical
+  status: fixed
+  summary: "Scripts could make the runtime use freed memory as they loaded, were replaced or shut down: a shutdown() that wrote to a node only its Script held, top-level code that changed its url or removed its Script before it failed, and a url change on a Script whose shutdown() removes it."
+  note: >-
+    A Script's write to a node outside the scene keeps that node until the event is delivered
+    (X3DExecutionContext::postEvent with an owner). ScriptSystem copies the url list it walks, stops
+    when the program replaced it or removed the Script, and runs a replaced program's shutdown() as
+    a counted call. An engine that throws from shutdown() no longer stops the other Scripts from
+    shutting down. Tests: session_scripts_test.cpp.
+
+- id: C-ABI-DESTROY-REENTRY
+  nodes: [Script]
+  clause: "29.2.3"
+  severity: major
+  status: fixed
+  summary: "A C ABI resource handler reached from a Script's shutdown() during x3d_session_destroy could tick, edit or destroy the session being destroyed."
+  note: >-
+    x3d_session_destroy marks the session as inside a hook, so such calls return X3D_ERR_BUSY.
+    Test: c_api_resources_doctest.cpp, handlers a Script's shutdown() reaches.

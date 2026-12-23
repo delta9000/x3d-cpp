@@ -26,6 +26,7 @@
 namespace x3d::nodes {
 class HAnimHumanoid;
 class HAnimMotion;
+class X3DEnvironmentalSensorNode;
 } // namespace x3d::nodes
 
 namespace x3d::runtime {
@@ -60,7 +61,9 @@ struct Collector {
   X3DVersion floor;
   std::set<VersionUse> uses;
   std::unordered_set<const nodes::X3DNode *> seen;
-  validation_detail::NodeTypeChecks<nodes::HAnimHumanoid, nodes::HAnimMotion> checks;
+  validation_detail::NodeTypeChecks<nodes::HAnimHumanoid, nodes::HAnimMotion,
+                                    nodes::X3DEnvironmentalSensorNode>
+      checks;
 
   /// A field use, listed only when it is newer than both the floor and the
   /// node type (the node's own entry covers fields as old as the type).

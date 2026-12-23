@@ -227,7 +227,7 @@ and is empty otherwise, including for the first delta. C hosts read
 | `DescriptorSource` | A source of a clip plane, LocalFog, shadow flag or humanoid configuration changed. |
 | `ZeroScale` | A Transform's scale became zero or stopped being zero. |
 | `SelectionWithEdit` | A Switch or LOD choice changed in the same tick as a structural edit. |
-| `ViewScopedFrame` | A clip plane or LocalFog below a Billboard moved with the viewer. |
+| `ViewScopedFrame` | A clip plane or LocalFog below a Billboard or a layout node moved with the viewer. |
 | `LayoutClip` | A `LayoutLayer`'s rectangle changed. |
 | `VisibilityHint` | A placement's `visibilityLimit` hint changed. |
 
@@ -293,11 +293,11 @@ branch that has no emitted item or reverse item dependency yet.
 - Dependencies are rebuilt on each replacement.
 - They are collected by the existing clip/fog walks, not by an additional
   per-tick scene traversal.
-- For ClipPlanes below a Billboard, the extractor also retains the
-  per-placement scope frame (including disabled planes and scopes without
-  items).
-- Each tick compares only those stored paths against the selected
-  eye and up vector; a changed frame replaces the baseline.
+- For ClipPlanes and enabled LocalFogs below a Billboard or a layout node, the extractor also
+  retains the per-placement scope frame (including disabled planes and scopes
+  without items).
+- Each tick compares only those stored paths against the eye and up vector of
+  the viewer that draws their layer; a changed frame replaces the baseline.
 - Billboard scalar edits participate in the scoped node dependencies too.
 - This adds O(recorded view-dependent clip-scope paths × path depth) checking;
   stable views and scenes without those scopes do not gain replacement walks.
@@ -321,6 +321,9 @@ branch that has no emitted item or reverse item dependency yet.
   scopes, shared placements, unrelated TRS, coalesced edits, and
   camera-only/shared-empty Billboard clip scopes with independent expected
   world-plane values.
+- `field_edit_feed_test.cpp` writes random fields of random scenes, applies each
+  delta through its documented channels, and compares every record, light, fog,
+  camera, background and visibility mask with a fresh extractor.
 - Shared enclosing LocalFog groups also have explicit expected per-placement
   ranges before and after ancestor scale changes.
 - This establishes delta/snapshot consistency and those snapshot semantics.

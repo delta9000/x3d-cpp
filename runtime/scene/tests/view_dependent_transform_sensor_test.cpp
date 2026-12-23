@@ -48,6 +48,25 @@ TEST_CASE("view dependent: transform sensor enter") {
   CHECK((feq((float)et, 2.0f)));
 }
 
+// X3D 4.1 §22.3.1: a size of -1 -1 -1 is unbounded.
+TEST_CASE("view dependent: an unbounded transform sensor holds its target anywhere") {
+  auto target = createX3DNode("Shape");
+  setF(target, "geometry", std::any(createX3DNode("Box")));
+  auto xf = createX3DNode("Transform");
+  setF(xf, "children", std::any(MFNode{target}));
+  setF(xf, "translation", std::any(SFVec3f{5000, 0, 0}));
+  auto ts = createX3DNode("TransformSensor");
+  setF(ts, "size", std::any(SFVec3f{-1, -1, -1}));
+  setF(ts, "targetObject", std::any(target));
+  Scene scene; scene.addRootNode(ts); scene.addRootNode(xf);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  auto vds = std::make_shared<ViewDependentSystem>();
+  vds->attach(ts.get(), ctx); ctx.addSystem(vds);
+  ctx.tick(1.0);
+  CHECK(getF<SFBool>(ts, "isActive"));
+  CHECK(getF<SFVec3f>(ts, "position_changed").x == doctest::Approx(5000));
+}
+
 // (2) Target leaves box → isActive FALSE + exitTime fired.
 TEST_CASE("view dependent: transform sensor exit") {
   auto target = createX3DNode("Shape");

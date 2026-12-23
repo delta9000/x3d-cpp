@@ -76,22 +76,21 @@ public:
     // §18.4.7: each RenderedTexture's scene, on paths starting at the
     // RenderedTexture; a LocalFog among its children covers that whole scene.
     for (const X3DNode *texture : rendered::collect(scene)) {
-      const SFVec3f eye = renderedEye ? renderedEye(texture) : eyeWorld;
       PathKey scenePath{texture};
       std::unordered_set<const X3DNode *> walkedChildren;
       for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
                *texture, "children", {}))
         if (child && walkedChildren.insert(child.get()).second)
-          walk(scene, child.get(), Mat4::identity(), scenePath, /*scopeDepth=*/1, out, budget, eye,
+          walk(scene, child.get(), Mat4::identity(), scenePath, /*scopeDepth=*/1, out, budget, eyeWorld,
                projection, frames, dependencies);
     }
     return out;
   }
 
-  // The viewer position of a RenderedTexture's scene, for LOD choices there.
-  // Unset: the navigation layer's viewer.
-  std::function<SFVec3f(const X3DNode *)> renderedEye;
-  std::function<std::pair<SFVec3f, SFVec3f>(const PathKey &)> placementView;
+  // As LightSystem::placementEye and placementFrame. Without a placementFrame
+  // only Transforms move a fog.
+  std::function<SFVec3f(const PathKey &)> placementEye;
+  std::function<Mat4(const X3DNode &, const Mat4 &, const PathKey &)> placementFrame;
   const ForcedLodLevels *forcedLodLevels = nullptr;
 
   // The legacy scalar distance is measured using the mean ancestor scale.
@@ -141,13 +140,8 @@ private:
     for (const X3DNode *ancestor : path)
       if (ancestor == n) return; // reject back-edges, not separate USE placements.
     const bool frame = TransformSystem::isTransform(n);
-    Mat4 here = frame
-        ? worldM * TransformSystem::localMatrix(n, projection) : worldM;
-    if (placementView && n->nodeTypeName() == "Billboard") {
-      const auto [eye, up] = placementView(path);
-      here = worldM * billboardLocalMatrix(worldM, eye, up,
-          geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0}));
-    }
+    const Mat4 here = placementFrame ? placementFrame(*n, worldM, path)
+        : frame ? worldM * TransformSystem::localMatrix(n, projection) : worldM;
 
     if (dynamic_cast<const x3d::nodes::LocalFog *>(n) != nullptr) {
       if (dependencies) {
@@ -166,7 +160,7 @@ private:
     const std::size_t childScopeDepth = hasChildScope(*n) ? path.size() : scopeDepth;
     const std::string typeName = n->nodeTypeName();
     if (typeName == "Switch" || typeName == "LOD") {
-      const auto eye = placementView && typeName == "LOD" ? placementView(path).first : eyeWorld;
+      const auto eye = placementEye && typeName == "LOD" ? placementEye(path) : eyeWorld;
       if (auto child = traversedChild(*n, here, eye, forcedLodLevels, path))
         walk(scene, child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
