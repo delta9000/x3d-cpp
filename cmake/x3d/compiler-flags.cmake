@@ -30,9 +30,11 @@ if(X3D_CPP_WERROR)
 endif()
 
 # The san preset enables ASan/UBSan; fuzz additionally supplies parser coverage.
+# `undefined` leaves float-cast-overflow out: a NaN or huge float converted to
+# an integer, which gives a different value on each architecture.
 option(X3D_CPP_SAN "Enable AddressSanitizer + UndefinedBehaviorSanitizer for every project target" OFF)
 if(X3D_CPP_SAN)
-    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
+    add_compile_options(-fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer -fno-sanitize-recover=all)
     # Line tables retain useful sanitizer stacks without full debugger records.
     add_compile_options(-g1)
     add_link_options(-fsanitize=address,undefined)
@@ -50,7 +52,7 @@ if(X3D_CPP_FUZZ)
     # target built for the fuzz graph with coverage and sanitizers, but keep the
     # libFuzzer main out of the libraries; x3d_parse_fuzz owns the driver below.
     add_compile_options(
-        -fsanitize=fuzzer-no-link,address,undefined
+        -fsanitize=fuzzer-no-link,address,undefined,float-cast-overflow
         -fno-omit-frame-pointer
         -fno-sanitize-recover=all)
     add_link_options(-fsanitize=address,undefined)

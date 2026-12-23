@@ -241,12 +241,14 @@ The `ci` preset and `scripts/validate-examples.sh` (for the CPU rasterizer) enab
 ## Sanitizer and fuzz gates
 
 Use `mise run build-san` for the instrumented behavior suite. The `san` preset
-uses Debug. `mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds the
+uses Debug. Both `san` and `fuzz` add `float-cast-overflow` (a NaN or huge
+floating-point value converted to an integer), which `undefined` leaves out.
+`mise run fuzz` (`scripts/fuzz.sh [SECONDS] [HARNESS...]`) builds the
 `fuzz` preset and runs each harness for SECONDS (default 60):
 
 | Harness | Source | Input |
 | --- | --- | --- |
-| `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding |
+| `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding; what was read is saved in all four and must read back |
 | `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
 | `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH/splat importers |
 | `x3d_draco_fuzz` | `runtime/import/tests/draco_fuzz.cpp` | a Draco payload in a glTF envelope |

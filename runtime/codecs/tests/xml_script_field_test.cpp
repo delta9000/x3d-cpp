@@ -12,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -196,5 +197,28 @@ TEST_CASE("XML Script author fields") {
     CHECK_MESSAGE((written.find("value=\"\"") == std::string::npos),
                   "node fields are written as children, not empty values");
     nodeChecks(reader.readDocument(written), "reparse");
+  }
+}
+
+// X3D 4 added Script.description, so a version 3 scene may declare a field of
+// that name. It replaces the built-in one and displaces no other declaration.
+TEST_CASE("saving a Script field named like a newer built-in keeps every declaration") {
+  codec::XmlReader reader;
+  const runtime::X3DDocument doc = reader.readDocument(
+      "<X3D profile='Immersive' version='3.0'><Scene><Script>"
+      "<field name='first' type='SFFloat' accessType='initializeOnly' value='1'/>"
+      "<field name='description' type='MFString' accessType='initializeOnly'/>"
+      "<field name='last' type='SFFloat' accessType='outputOnly'/>"
+      "</Script></Scene></X3D>");
+  for (const std::string &written : {codec::XmlWriter{}.writeDocument(doc),
+                                     codec::CanonicalXmlWriter{}.writeDocument(doc)}) {
+    CAPTURE(written);
+    const runtime::X3DDocument back = reader.readDocument(written);
+    const auto script = findScript(back.scene);
+    REQUIRE(script);
+    std::vector<std::string> names;
+    for (const FieldInfo &f : back.scene.authorFields->authorFields(*script))
+      names.push_back(f.x3dName);
+    CHECK(names == std::vector<std::string>{"first", "description", "last"});
   }
 }
