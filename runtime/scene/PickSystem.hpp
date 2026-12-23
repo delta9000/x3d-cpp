@@ -48,6 +48,13 @@ struct PickLayer {
   const ForcedLodLevels *levels = nullptr; // indexed view, otherwise the canonical table
 };
 
+// Where the avatar looks from: an LOD collides with the level shown there.
+struct CollisionViewer {
+  SFVec3f position{0, 0, 0};
+  SFVec3f up{0, 1, 0};
+  const layout::FrameSource *frames = nullptr;
+};
+
 struct PickResult {
   bool hit = false;
   // The layer the hit belongs to (null = layer 0).
@@ -174,15 +181,15 @@ public:
   /// picking it follows the Collision rules: a Collision with enabled FALSE
   /// removes its whole subtree (nested Collision nodes included); a Collision
   /// with a proxy collides through the proxy only, never its children; a Switch
-  /// contributes only its chosen child; an LOD collides with its first (most
-  /// detailed) level. Billboards are treated as plain groups. When `groups` is
+  /// contributes only its chosen child, and an LOD the level displayed to
+  /// `viewer`. Billboards are treated as plain groups. When `groups` is
   /// given it receives the enabled Collision nodes enclosing the hit, outermost
   /// first, so the caller can fire their isActive/collideTime. A supplied
   /// layer restricts traversal, with nullptr selecting the implicit layer.
   /// With `ts` the query searches an index of the collidable geometry;
   /// `unsettled` lists the field writes `ts` has not propagated. Without it, or
   /// while the hierarchy is being edited, the query walks the scene.
-  PickResult castCollidable(const Ray &worldRay, float maxDist,
+  PickResult castCollidable(const Ray &worldRay, float maxDist, const CollisionViewer &viewer,
                             std::vector<X3DNode *> *groups = nullptr,
                             std::size_t maxVisits = kMaxGraphWalkVisits,
                             std::optional<const X3DNode *> layer = std::nullopt,
@@ -295,10 +302,16 @@ private:
   std::optional<AvatarSurfaceHit> sweepGeometry(const AvatarSweep &sweep,
                                                 const X3DNode &geometry,
                                                 const Mat4 &world) const;
-  PickResult castIndexed(const Ray &worldRay, float maxDist, std::vector<X3DNode *> &groups,
+  /// Is the end of `path` in the levels its LODs display to the viewer?
+  bool shownTo(const CollisionViewer &viewer, const extract::PathKey &path) const {
+    return pathActive(path, viewer.position, viewer.up, forcedLodLevels_, viewer.frames);
+  }
+  PickResult castIndexed(const Ray &worldRay, float maxDist, const CollisionViewer &viewer,
+                         std::vector<X3DNode *> &groups,
                          std::optional<const X3DNode *> layer, const AvatarSweep *sweep) const;
   void collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &worldRay,
-                   float maxDist, std::vector<const X3DNode *> &path,
+                   float maxDist, const CollisionViewer &viewer,
+                   std::vector<const X3DNode *> &path,
                    std::vector<X3DNode *> &enclosing, WalkBudget &budget,
                    PickResult &best, std::vector<X3DNode *> &bestGroups,
                    const AvatarSweep *sweep) const;

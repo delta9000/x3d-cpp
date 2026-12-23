@@ -460,9 +460,7 @@ void Tracer::apply(const VolumeStyle &s, const Point &pt, Rgba &c) const {
                                        : 1.0f - (static_cast<float>(i) + 0.5f) / steps;
       col = cartoonMix(s.parallelColor, s.orthogonalColor, w);
     }
-    c.r = col.r;
-    c.g = col.g;
-    c.b = col.b;
+    c = {col.r, col.g, col.b, c.a * col.a};
     return;
   }
   case K::EdgeEnhancement: {

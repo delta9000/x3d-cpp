@@ -244,8 +244,10 @@ void CollisionIndex::indexSources(const X3DNode *geometry, const Scene::InlineSc
   if (!complete) untracked_.insert(geometry);
 }
 
-bool CollisionIndex::onCollisionPath(const extract::PathKey &path, std::vector<X3DNode *> &groups) {
+bool CollisionIndex::onCollisionPath(const extract::PathKey &path, std::vector<X3DNode *> &groups,
+                                     bool &underLod) {
   groups.clear();
+  underLod = false;
   for (std::size_t i = 0; i + 1 < path.size(); ++i) {
     const X3DNode *node = path[i];
     const X3DNode *next = path[i + 1];
@@ -260,9 +262,8 @@ bool CollisionIndex::onCollisionPath(const extract::PathKey &path, std::vector<X
       if (which < 0 || which >= static_cast<int>(children.size()) ||
           children[static_cast<std::size_t>(which)].get() != next)
         return false;
-    } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(node)) {
-      const auto &children = lod->getChildren();
-      if (children.empty() || children[0].get() != next) return false;
+    } else if (dynamic_cast<const x3d::nodes::LOD *>(node)) {
+      underLod = true;
     }
   }
   return true;

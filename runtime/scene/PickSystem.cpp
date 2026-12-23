@@ -270,6 +270,7 @@ Mat4 PickSystem::worldOf(const X3DNode *target,
 }
 
 PickResult PickSystem::castCollidable(const Ray &worldRay, float maxDist,
+                                      const CollisionViewer &viewer,
                                       std::vector<X3DNode *> *groups,
                                       std::size_t maxVisits,
                                       std::optional<const X3DNode *> layer,
@@ -279,14 +280,14 @@ PickResult PickSystem::castCollidable(const Ray &worldRay, float maxDist,
   PickResult best;
   std::vector<X3DNode *> enclosing, bestGroups;
   if (ts && collidables_.refresh(roots_, inlineScenes_, geoProjection(), *ts, unsettled, maxVisits)) {
-    best = castIndexed(worldRay, maxDist, bestGroups, layer, sweep);
+    best = castIndexed(worldRay, maxDist, viewer, bestGroups, layer, sweep);
     if (groups) *groups = std::move(bestGroups);
     return best;
   }
   std::vector<const X3DNode *> path;
   WalkBudget budget(maxVisits);
   const auto visit = [&](const X3DNode *root) {
-    collideWalk(root, Mat4::identity(), worldRay, maxDist, path, enclosing, budget,
+    collideWalk(root, Mat4::identity(), worldRay, maxDist, viewer, path, enclosing, budget,
                 best, bestGroups, sweep);
   };
   if (layer && *layer) {
@@ -304,6 +305,7 @@ PickResult PickSystem::castCollidable(const Ray &worldRay, float maxDist,
 // collideWalk's answer from the boxes the query can reach. An equal distance
 // goes to the earlier placement, as in the walk.
 PickResult PickSystem::castIndexed(const Ray &worldRay, float maxDist,
+                                   const CollisionViewer &viewer,
                                    std::vector<X3DNode *> &groups,
                                    std::optional<const X3DNode *> layer,
                                    const AvatarSweep *sweep) const {
@@ -314,7 +316,9 @@ PickResult PickSystem::castIndexed(const Ray &worldRay, float maxDist,
     const auto &[path, world] = collidables_.entry(index);
     if (!(layer && *layer) && path.size() > kMaxNestingDepth) return; // as the walk
     if (layer && (*layer ? layering::layerOfPath(path) != *layer : layering::isLayerSet(path[0]))) return;
-    if (!CollisionIndex::onCollisionPath(path, enclosing)) return;
+    bool underLod = false;
+    if (!CollisionIndex::onCollisionPath(path, enclosing, underLod)) return;
+    if (underLod && !shownTo(viewer, path)) return;
     const auto hit = measureAvatarSurface(*path.back(), world, worldRay, sweep);
     if (!hit || !(sweep || hit->distance <= maxDist)) return;
     if (best.hit && !(hit->distance < best.distance ||
@@ -1182,7 +1186,8 @@ std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
 }
 
 void PickSystem::collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &worldRay,
-                             float maxDist, std::vector<const X3DNode *> &path,
+                             float maxDist, const CollisionViewer &viewer,
+                             std::vector<const X3DNode *> &path,
                              std::vector<X3DNode *> &enclosing, WalkBudget &budget,
                              PickResult &best, std::vector<X3DNode *> &bestGroups,
                              const AvatarSweep *sweep) const {
@@ -1212,7 +1217,7 @@ void PickSystem::collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &wo
   }
 
   auto visit = [&](const X3DNode *c) {
-    collideWalk(c, childM, worldRay, maxDist, path, enclosing, budget, best, bestGroups, sweep);
+    collideWalk(c, childM, worldRay, maxDist, viewer, path, enclosing, budget, best, bestGroups, sweep);
   };
   if (isCollision) {
     if (auto proxy = geombounds::getNode(*n, "proxy")) {
@@ -1231,7 +1236,15 @@ void PickSystem::collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &wo
   } else if (type == "LOD") {
     const auto kids = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
         *n, "children", {});
-    if (!kids.empty() && kids[0]) visit(kids[0].get());
+    for (const auto &kid : kids) {
+      if (!kid) continue;
+      path.push_back(kid.get());
+      const bool shown = shownTo(viewer, path);
+      path.pop_back();
+      if (!shown) continue;
+      visit(kid.get());
+      break;
+    }
   } else {
     forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
       if (edge == SceneEdge::Placed) visit(c);

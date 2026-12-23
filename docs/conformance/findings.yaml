@@ -8380,6 +8380,32 @@
   summary: "SFImage in a script had only x and y, not width and height."
   note: "Scene Scripting/image-dimensions."
 
+- id: SCRIPT-SFNODE-IDENTITY
+  nodes: [Script]
+  clause: "29.2.4; ISO/IEC 19777-1 7.5"
+  severity: minor
+  status: fixed
+  summary: "Two references to one node in a script did not compare equal."
+  note: "Each engine keeps one object per live node (ADR-0048). Checked by browser_services_test."
+
+- id: LOD-COLLISION-LEVEL
+  nodes: [LOD, Collision, NavigationInfo]
+  clause: "23.4.2, 23.4.3"
+  severity: minor
+  status: fixed
+  fields: [LOD.children, LOD.range]
+  summary: "The avatar collided with an LOD's first child whatever level was displayed."
+  note: "Collision and terrain following use the level displayed to the canonical viewer, as picking does. Checked by collision_test and collision_index_test."
+
+- id: VOL-CARTOON-ALPHA
+  nodes: [CartoonVolumeStyle]
+  clause: "41.4.3"
+  severity: low
+  status: fixed
+  fields: [CartoonVolumeStyle.orthogonalColor, CartoonVolumeStyle.parallelColor]
+  summary: "CartoonVolumeStyle ignored the alpha of its interpolated colour."
+  note: "The clause interpolates alpha without saying how it meets the voxel's opacity. The CPU tracer, the GL shader and the WebGPU shader multiply the two, which leaves the default colours as they were. Checked by the CartoonBands pixel model."
+
 - id: V41-HANIM-POSE-CENTER
   nodes: [HAnimPose]
   clause: "26.3.5"

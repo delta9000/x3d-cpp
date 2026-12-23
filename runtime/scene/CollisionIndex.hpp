@@ -28,8 +28,8 @@ namespace geo { class GeoProjection; }
 /**
  * @brief Every placement whose geometry could collide, per path.
  * @details Holds all branches: a Collision's proxy and children, and every
- *          Switch and LOD child. onCollisionPath() reads the fields that choose
- *          between them, so a query sees those changes at once. Billboards are
+ *          Switch and LOD child. onCollisionPath() and the query's LOD test read the
+ *          fields that choose between them, so a query sees those changes at once. Billboards are
  *          plain groups here (§23.4.2 collides them unrotated).
  */
 class CollisionIndex {
@@ -59,10 +59,11 @@ public:
   const BoxTree &tree() const { return tree_; }
   const Entry &entry(std::size_t i) const { return entries_[i]; }
 
-  /// Do the Collision, Switch and LOD nodes on the path let its end collide?
-  /// Fills `groups` with the Collision nodes that enclose it, outermost first.
+  /// Do the Collision and Switch nodes on the path let its end collide? Fills
+  /// `groups` with the Collision nodes that enclose it, outermost first.
+  /// `underLod` tells that the answer also depends on the level an LOD displays.
   static bool onCollisionPath(const extract::PathKey &path,
-                              std::vector<x3d::nodes::X3DNode *> &groups);
+                              std::vector<x3d::nodes::X3DNode *> &groups, bool &underLod);
 
   static bool isLineOrPointGeometry(const std::string &type);
 

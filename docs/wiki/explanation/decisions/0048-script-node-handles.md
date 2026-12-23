@@ -155,6 +155,14 @@ gains exotic `get_property`/`set_property` hooks. Both route through
 `SaiContext::getField`/`setField`, so the `directOutput` gate still decides
 every cross-node write.
 
+## Amendment (2026-12-23): one object per node
+
+Every reference to a node was a new engine object, so `a == b` was false for two
+references to one node. Each engine now keeps the object it made for a handle id
+and returns it again. QuickJS holds it weakly: a class finalizer removes the
+entry. Duktape has no weak references, so its table holds the Proxy and drops
+the entries of destroyed nodes in amortized sweeps.
+
 ## Related
 
 - [Script / SAI Runtime subsystem](../../reference/subsystems/system-script.md)

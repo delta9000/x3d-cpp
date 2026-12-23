@@ -273,6 +273,8 @@ class CartoonBands(StyledVoxel):
                             "angle, interpolated in HSV; reading: hue takes the shorter way "
                             "round, as ColorInterpolator's does.", "reading"),
         "cartoon-back": Rule("41.4.3", "A surface facing away from the viewer is not rendered."),
+        "cartoon-alpha": Rule("41.4.3", "The band's colour has an alpha; reading: it scales the "
+                              "voxel's opacity, so a band whose alpha is 0 is not seen.", "reading"),
     }
     covers = {"CartoonVolumeStyle": ("parallelColor", "orthogonalColor", "colorSteps",
                                      "surfaceNormals")}
@@ -291,16 +293,24 @@ class CartoonBands(StyledVoxel):
                 break
         # orthogonalColor, parallelColor
         self.hsv = [(h, rng.uniform(0.3, 1.0), rng.uniform(0.3, 1.0)) for h in hues]
+        # Only the end bands: elsewhere the pixel would depend on the sample count.
+        place = int(self.steps * math.acos(abs(self.facing)) / (math.pi / 2))
+        self.alpha = [1, 1]
+        if place in (0, self.steps - 1) and rng.random() < 0.5:
+            self.alpha[rng.randrange(2)] = 0
 
     def scene(self):
         orthogonal, parallel = (" ".join(f"{c:.6f}" for c in xm.hsv_to_rgb(x)) for x in self.hsv)
-        return self.volume("CartoonVolumeStyle", f'orthogonalColor="{orthogonal} 1" '
-                           f'parallelColor="{parallel} 1" colorSteps="{self.steps}"')
+        return self.volume("CartoonVolumeStyle", f'orthogonalColor="{orthogonal} {self.alpha[0]}" '
+                           f'parallelColor="{parallel} {self.alpha[1]}" colorSteps="{self.steps}"')
 
     def colour(self, x, y, broken=None):
         if self.facing < 0 and broken != "cartoon-back":
             return SKY
         orthogonal, parallel = self.hsv
+        first = self.steps == 1 or math.acos(abs(self.facing)) / (math.pi / 2) * self.steps < 1
+        if self.alpha[0 if first else 1] == 0 and broken != "cartoon-alpha":
+            return SKY
         if self.steps == 1:
             return xm.hsv_to_rgb(parallel if broken == "cartoon-single" else orthogonal)
         turn = math.acos(abs(self.facing)) / (math.pi / 2)

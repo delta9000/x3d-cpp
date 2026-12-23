@@ -210,19 +210,44 @@ SaiContext *saiOf(JSContext *ctx) {
   return state ? state->sai : nullptr;
 }
 
-// The native X3DNode class id, registered once per runtime (Impl ctor) and kept
-// in the runtime opaque.
-JSClassID nodeClassOf(JSContext *ctx) {
-  return static_cast<JSClassID>(
-      reinterpret_cast<uintptr_t>(JS_GetRuntimeOpaque(JS_GetRuntime(ctx))));
+// The native X3DNode class of one runtime, and the live object of each node
+// handle. Two references to one node are the same object, so `==` compares
+// nodes. The table does not keep an object alive; its finalizer removes it.
+// Kept in the runtime opaque.
+struct NodeClass {
+  JSClassID id = 0;
+  std::unordered_map<NodeHandleTable::Id, JSValue> objects;
+};
+
+NodeClass &nodeClassOf(JSRuntime *rt) {
+  return *static_cast<NodeClass *>(JS_GetRuntimeOpaque(rt));
+}
+
+NodeHandleTable::Id nodeIdOf(JSRuntime *rt, JSValueConst v) {
+  return static_cast<NodeHandleTable::Id>(
+      reinterpret_cast<uintptr_t>(JS_GetOpaque(v, nodeClassOf(rt).id)));
+}
+
+void finalizeNode(JSRuntime *rt, JSValueConst v) {
+  nodeClassOf(rt).objects.erase(nodeIdOf(rt, v));
 }
 
 JSValue pushNode(JSContext *ctx, const SFNode &node) {
   SaiContext *sai = saiOf(ctx);
   if (!node || !sai || !sai->active()) return JS_NULL;
-  JSValue obj = JS_NewObjectClass(ctx, nodeClassOf(ctx));
-  if (JS_IsException(obj)) return obj;
+  NodeClass &nodes = nodeClassOf(JS_GetRuntime(ctx));
   const NodeHandleTable::Id id = sai->nodeHandles().intern(node);
+  if (const auto it = nodes.objects.find(id); it != nodes.objects.end())
+    return JS_DupValue(ctx, it->second);
+  // May collect garbage, which finalizes other node objects.
+  JSValue obj = JS_NewObjectClass(ctx, nodes.id);
+  if (JS_IsException(obj)) return obj;
+  try {
+    nodes.objects.emplace(id, obj);
+  } catch (...) {
+    JS_FreeValue(ctx, obj); // its opaque is unset: the finalizer finds no entry
+    throw;
+  }
   JS_SetOpaque(obj, reinterpret_cast<void *>(static_cast<uintptr_t>(id)));
   return obj;
 }
@@ -230,9 +255,7 @@ JSValue pushNode(JSContext *ctx, const SFNode &node) {
 SFNode extractNode(JSContext *ctx, JSValueConst v) {
   SaiContext *sai = saiOf(ctx);
   if (!sai || !sai->active()) return nullptr;
-  const auto bits =
-      reinterpret_cast<uintptr_t>(JS_GetOpaque(v, nodeClassOf(ctx)));
-  return sai->nodeHandles().resolve(static_cast<NodeHandleTable::Id>(bits));
+  return sai->nodeHandles().resolve(nodeIdOf(JS_GetRuntime(ctx), v));
 }
 
 // Structured-SF pushers — each returns a fresh owned JS object whose named
@@ -846,6 +869,7 @@ struct QuickJsBackend::Impl {
     SaiContext *sai = nullptr;  // SAI surface (not owned here)
     std::unique_ptr<Budget> budget;  // stable address: the interrupt opaque
     std::unique_ptr<CtxState> state;  // stable address: the context opaque
+    std::unique_ptr<NodeClass> nodes; // stable address: the runtime opaque
     // Each outputOnly field's value as this program last emitted it
     // (see readbackAuthorGlobals).
     std::unordered_map<std::string, std::any> lastOutput;
@@ -925,9 +949,8 @@ struct QuickJsBackend::Impl {
   }
 
   // A fresh runtime for one script: memory cap, interrupt handler on `budget`,
-  // and the native SFNode handle class (see pushNode). The class has no
-  // finalizer: the opaque slot holds an id, not an allocation.
-  static JSRuntime *newRuntime(Budget &budget, std::size_t memoryLimit,
+  // and the native SFNode handle class (see pushNode), kept in `nodes`.
+  static JSRuntime *newRuntime(Budget &budget, NodeClass &nodes, std::size_t memoryLimit,
                                ScriptEngine::MemoryTotal &total) {
     static const JSMallocFunctions kTotalMalloc{&totalCalloc, &totalMalloc,
                                                 &totalFree, &totalRealloc,
@@ -938,14 +961,13 @@ struct QuickJsBackend::Impl {
     JS_SetMemoryLimit(rt, memoryLimit);
     fitStackLimit(rt);
     JS_SetInterruptHandler(rt, &Impl::interruptHandler, &budget);
-    JSClassID nodeClass = 0;
-    JS_NewClassID(rt, &nodeClass);
+    JS_NewClassID(rt, &nodes.id);
     JSClassDef def{};
     def.class_name = "X3DNode";
     def.exotic = nodeExoticMethods();
-    JS_NewClass(rt, nodeClass, &def);
-    JS_SetRuntimeOpaque(rt, reinterpret_cast<void *>(
-                                static_cast<uintptr_t>(nodeClass)));
+    def.finalizer = finalizeNode;
+    JS_NewClass(rt, nodes.id, &def);
+    JS_SetRuntimeOpaque(rt, &nodes);
     return rt;
   }
 
@@ -1724,7 +1746,8 @@ QuickJsBackend::~QuickJsBackend() = default;
 std::string QuickJsBackend::syntaxError(std::string_view source) {
   // A runtime of its own under the same memory limit; compiling runs no code.
   Impl::Budget budget;
-  JSRuntime *rt = Impl::newRuntime(budget, memoryLimit(), memoryTotal());
+  NodeClass nodes;
+  JSRuntime *rt = Impl::newRuntime(budget, nodes, memoryLimit(), memoryTotal());
   if (!rt) throw std::bad_alloc();
   JSContext *ctx = JS_NewContext(rt);
   if (!ctx) {
@@ -1751,7 +1774,8 @@ std::string QuickJsBackend::syntaxError(std::string_view source) {
 ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
                                   const std::string &source, SaiContext &sai) {
   auto budget = std::make_unique<Impl::Budget>();
-  JSRuntime *rt = Impl::newRuntime(*budget, memoryLimit(), memoryTotal());
+  auto nodes = std::make_unique<NodeClass>();
+  JSRuntime *rt = Impl::newRuntime(*budget, *nodes, memoryLimit(), memoryTotal());
   if (!rt) return kInvalidScriptHandle;
   JSContext *ctx = JS_NewContext(rt);
   if (!ctx) {
@@ -1759,7 +1783,7 @@ ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
     return kInvalidScriptHandle;
   }
   Impl::Entry entry{rt, ctx, &scriptNode, &sai, std::move(budget),
-                    std::make_unique<CtxState>(), {}};
+                    std::make_unique<CtxState>(), std::move(nodes), {}};
   // The script's top level runs here too, so it gets a budget of its own.
   // Scoped so the deadline is disarmed before a failed load frees the entry.
   bool ok = false;

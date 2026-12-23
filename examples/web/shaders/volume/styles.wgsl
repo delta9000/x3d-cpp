@@ -118,7 +118,7 @@ fn applyLeaf(s : i32, p : vec3f, stp : vec3f, voxel : vec4f, cin : vec4f) -> vec
       if (i == 0) { w = 1.0; } else if (i == steps - 1) { w = 0.0; }
       col = cartoonMix(sv(s, 3u), sv(s, 2u), w);
     }
-    return vec4f(col.rgb, c.a);
+    return vec4f(col.rgb, c.a * col.a);
   }
   if (kind == 5u) {
     let a = abs(nv);

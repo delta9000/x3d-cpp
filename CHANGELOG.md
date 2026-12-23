@@ -105,6 +105,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - A looping BufferAudioSource no longer plays the frame at `loopEnd`, and a
   processing node's `tailTime` no longer runs one sample long, when the time in
   single precision lies just past a whole frame.
+- Scripts: two references to one node are equal under `==`, `===` and `indexOf`.
+- The avatar collides with the LOD level that is displayed. It always collided
+  with the first level, so it met detail that was not drawn, and was stopped by
+  an object whose far level is empty.
+- CartoonVolumeStyle multiplies a voxel's opacity by the alpha of its colour,
+  interpolated between `parallelColor` and `orthogonalColor`. The alpha was
+  ignored. The CPU, OpenGL and WebGPU renderers share the rule.
 - Scripts: `addRoute` returns an X3DRoute that `deleteRoute` accepts, and
   SFImage has `width` and `height`.
 - Native wgpu host: the CAVE path draws the cube maps of an EnvironmentLight

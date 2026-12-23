@@ -140,6 +140,7 @@ neither read nor forge ([ADR-0048](../explanation/decisions/0048-script-node-han
 | Write to an unknown, `outputOnly` or `initializeOnly` field | Throws `TypeError` |
 | Write without `directOutput` to another node | Throws |
 | Assign a handle to an SFNode or MFNode field | The field shares ownership of the node, as with DEF/USE |
+| `a == b`, `a === b`, `indexOf` | Two references to one node are equal |
 | `String(node)` | `[SFNode Transform]` |
 | Handle to a node the scene dropped | Resolves to null |
 

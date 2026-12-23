@@ -95,7 +95,7 @@ fit, and the opacity correction uses the widened step.
 |---|---|
 | OpacityMap | The voxel components index the transfer function's S, T, R in order (missing ones 0); the texel gives L → (L, L, L, 1), LA → (L, L, L, A), RGB → (R, G, B, 1), RGBA. NULL: colour kept, opacity = the scalar (the 256-entry alpha ramp) |
 | BoundaryEnhancement | `Og = Ov (retainedOpacity + boundaryOpacity |Δf|^opacityFactor)`, Δf the forward differences to the next voxel on each axis |
-| Cartoon | n·V split into `colorSteps` intervals over [0, π/2]: the first is `orthogonalColor`, the last `parallelColor`, the others the HSV interpolation at the interval's midpoint angle (alpha linear). n·V < 0 is not drawn. Opacity kept |
+| Cartoon | n·V split into `colorSteps` intervals over [0, π/2]: the first is `orthogonalColor`, the last `parallelColor`, the others the HSV interpolation at the interval's midpoint angle (alpha linear). n·V < 0 is not drawn. The voxel's opacity is multiplied by the colour's alpha |
 | Composed | Its styles in order |
 | EdgeEnhancement | `Cg = Cv` if `|n·V| ≥ cos(gradientThreshold)`, else `Cv |n·V| + edgeColor (1 − |n·V|)` |
 | Projection | MAX or MIN of the intensity (mean of the colour components) along the ray, AVERAGE its mean. With `intensityThreshold` > 0, MAX and MIN take the first local extremum past the threshold (LMIP); a level stretch counts only once the intensity turns back. RGB = intensity; alpha from the data, 1 without an alpha channel |

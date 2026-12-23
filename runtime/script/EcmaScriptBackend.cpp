@@ -105,18 +105,62 @@ private:
 duk_ret_t node_get(duk_context *ctx);
 duk_ret_t node_set(duk_context *ctx);
 constexpr const char *kStashNodeHandlerKey = "nodeHandler";
+constexpr const char *kStashNodesKey = "nodes";       // handle id -> Proxy
+constexpr const char *kStashNodeSweepKey = "nodeSweep"; // id that starts a sweep
+
+// With the handle table at the stack top: drop the handles of dead nodes once
+// as many ids were issued as handles were alive after the last sweep.
+void sweepNodes(duk_context *ctx, const NodeHandleTable &handles, NodeHandleTable::Id newest) {
+  constexpr duk_uint_t kMinSweep = 256;
+  duk_push_global_stash(ctx);
+  duk_get_prop_string(ctx, -1, kStashNodeSweepKey);
+  const bool due = newest >= duk_get_uint_default(ctx, -1, kMinSweep);
+  duk_pop(ctx); // [table stash]
+  if (due) {
+    duk_uint_t live = 0;
+    duk_enum(ctx, -2, DUK_ENUM_OWN_PROPERTIES_ONLY);
+    while (duk_next(ctx, -1, 0)) {
+      if (handles.alive(static_cast<NodeHandleTable::Id>(duk_to_uint(ctx, -1)))) {
+        ++live;
+        duk_pop(ctx);
+      } else {
+        duk_del_prop(ctx, -4); // consumes the key: [table stash enum]
+      }
+    }
+    duk_pop(ctx);
+    duk_push_uint(ctx, newest + std::max(live, kMinSweep));
+    duk_put_prop_string(ctx, -2, kStashNodeSweepKey);
+  }
+  duk_pop(ctx);
+}
 
 // The handle is a Proxy over an object holding the hidden id. Duktape passes
 // hidden-symbol keys straight to the target, so the id stays unreachable from
-// script and extractNode reads it through the Proxy unchanged.
+// script and extractNode reads it through the Proxy unchanged. A node keeps one
+// Proxy while it lives, so `==` compares nodes.
 void pushNode(duk_context *ctx, const SFNode &node) {
   SaiContext *sai = stashedSai(ctx);
   if (!node || !sai || !sai->active()) {
     duk_push_null(ctx);
     return;
   }
+  const NodeHandleTable::Id id = sai->nodeHandles().intern(node);
+  duk_push_global_stash(ctx);
+  if (!duk_get_prop_string(ctx, -1, kStashNodesKey)) {
+    duk_pop(ctx);
+    duk_push_object(ctx);
+    duk_dup(ctx, -1);
+    duk_put_prop_string(ctx, -3, kStashNodesKey);
+  }
+  duk_remove(ctx, -2); // drop the stash: [table]
+  if (duk_get_prop_index(ctx, -1, id)) {
+    duk_remove(ctx, -2);
+    return;
+  }
+  duk_pop(ctx);
+  sweepNodes(ctx, sai->nodeHandles(), id);
   duk_push_object(ctx);
-  duk_push_uint(ctx, sai->nodeHandles().intern(node));
+  duk_push_uint(ctx, id);
   duk_put_prop_string(ctx, -2, kNodeIdKey);
   // One shared handler per context, kept in the global stash.
   duk_push_global_stash(ctx);
@@ -130,8 +174,11 @@ void pushNode(duk_context *ctx, const SFNode &node) {
     duk_dup(ctx, -1);
     duk_put_prop_string(ctx, -3, kStashNodeHandlerKey);
   }
-  duk_remove(ctx, -2);   // drop the stash: [target handler]
+  duk_remove(ctx, -2);   // drop the stash: [table target handler]
   duk_push_proxy(ctx, 0);
+  duk_dup(ctx, -1);
+  duk_put_prop_index(ctx, -3, id);
+  duk_remove(ctx, -2);
 }
 
 // Resolve the JS node-handle object (or null) at index idx.

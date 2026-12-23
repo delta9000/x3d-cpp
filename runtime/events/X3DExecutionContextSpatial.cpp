@@ -232,15 +232,21 @@ PickResult X3DExecutionContext::collide(const Ray &worldRay, float maxDist,
                                         std::vector<X3DNode *> *groups) const {
   // A tick collides against writes that no propagation has seen yet.
   const std::array<const DirtyTracker *, 2> unsettled{&dirty_, &pendingDirty_};
-  return pick_.castCollidable(worldRay, maxDist, groups, kMaxGraphWalkVisits, activeLayer(),
-                              nullptr, &transforms_, unsettled);
+  const auto *layer = activeLayer();
+  const layout::FrameSource frames = frameSource();
+  return pick_.castCollidable(worldRay, maxDist,
+                              {cameraWorldPosition(layer), cameraWorldUp(layer), &frames}, groups,
+                              kMaxGraphWalkVisits, layer, nullptr, &transforms_, unsettled);
 }
 
 PickResult X3DExecutionContext::collideAvatar(const AvatarSweep &sweep,
                                               std::vector<X3DNode *> *groups) const {
   const std::array<const DirtyTracker *, 2> unsettled{&dirty_, &pendingDirty_};
-  return pick_.castCollidable(sweep.centerPath, sweep.travel, groups, kMaxGraphWalkVisits,
-                              activeLayer(), &sweep, &transforms_, unsettled);
+  const auto *layer = activeLayer();
+  const layout::FrameSource frames = frameSource();
+  return pick_.castCollidable(sweep.centerPath, sweep.travel,
+                              {cameraWorldPosition(layer), cameraWorldUp(layer), &frames}, groups,
+                              kMaxGraphWalkVisits, layer, &sweep, &transforms_, unsettled);
 }
 
 } // namespace x3d::runtime
