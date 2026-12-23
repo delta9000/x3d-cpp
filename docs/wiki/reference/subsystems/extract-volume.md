@@ -126,7 +126,7 @@ textures with fewer than three components use the implicit voxel gradient.
 | Renderer | Drawing |
 |---|---|
 | [CPU reference](../examples/cpu-raster.md) | `Tracer::trace` starts at reverse depth 1 and ends at the stored depth. A homogeneous endpoint with zero W supplies a direction for an unbounded ray. |
-| [Browser WebGPU](../examples/webgpu.md) and [native wgpu](../examples/wgpu-host.md) | Shared WGSL ray marches the volume using the scene depth. |
+| [Browser WebGPU](../examples/webgpu.md) and [native wgpu](../examples/wgpu-host.md) | A shared shader ray marches the volume using the scene depth. |
 | OpenGL PoC (`volume.frag`) | The same ray march per pixel over a full-viewport triangle, with the scene depth copied to a texture. Every volume texture is uploaded as a 3D texture (2D transfer and weight functions as one slice). Limits: 12 textures, 24 flattened style entries, 8 style chains (VolumeData style, iso styles or segments), 8 iso values, 8 lights, and no BlendedVolumeStyle inside a Blended style's `renderStyle`; beyond them the extra styles are dropped and a warning is printed |
 
 ## Bounds, picking and export

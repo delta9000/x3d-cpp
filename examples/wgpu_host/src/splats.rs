@@ -131,7 +131,7 @@ fn same_payloads(sources: &Sources, items: &[Placed]) -> bool {
         && (sources.iter().zip(items)).all(|((s, _), (_, t))| s.as_ptr() == Arc::as_ptr(t))
 }
 
-/// What `composite` projects: the inputs of project.wgsl after the frame.
+/// What `composite` projects: the inputs of project.slang after the frame.
 struct Drawn {
     inputs: [Buffer; 5],
     count: u32,
@@ -435,7 +435,7 @@ impl Batch {
     }
 }
 
-// Normalised model columns, the SH degree and the transfer of a placement (project.wgsl).
+// Normalised model columns, the SH degree and the transfer of a placement (project.slang).
 fn axes(model: Mat4, s: &Splats, lod: bool) -> [[f32; 4]; 3] {
     let m = DMat3::from_mat4(model.as_dmat4());
     let transfer = match (s.data.linear_color != 0, lod) {
@@ -539,7 +539,7 @@ impl Trees {
     }
 }
 
-/// The blocks of 256 slots that cut.wgsl dispatches, by placement.
+/// The blocks of 256 slots that cut.slang dispatches, by placement.
 struct CutShape {
     starts: Vec<u32>,
     blocks: Vec<u32>,
@@ -577,7 +577,7 @@ struct Cutter {
     sort: Sort,
 }
 impl Cutter {
-    // cut.wgsl: bytes of State before `starts`.
+    // cut.slang: bytes of the state before STARTS.
     const HEADER: u64 = 16 + 256 * 4;
 
     fn new(g: &Gpu, items: &[Placed], shape: CutShape, trees: Arc<Trees>) -> Result<Self> {
@@ -830,7 +830,7 @@ fn eye(view: Mat4) -> [f32; 4] {
     }
     out
 }
-/// The distance sort of sort.wgsl over `n` splats and its buffers. A stable one
+/// The distance sort of sort.slang over `n` splats and its buffers. A stable one
 /// keeps equal distances in input order, not in that of projectSplats.
 struct Sort {
     order: Buffer,

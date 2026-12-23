@@ -75,10 +75,10 @@ export function sharedPipelines(device) {
     const volModule = n => volModules[n] ??= device.createShaderModule(n === 4 ?
       { label: 'volume-msaa', code: SHADERS['volume-msaa'] } : { label: 'volume', code: SHADERS.volume });
     const volLayout = multisampled => device.createBindGroupLayout({ entries: [
-      { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+      { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled } },
-      ...[3, 4, 5, 6].map(binding => ({ binding, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }))] });
+      ...[3, 4, 5, 6, 7].map(binding => ({ binding, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } }))] });
     shared.volLayout = { 1: volLayout(false), 4: volLayout(true) };
     shared.volPipelines = new Map();
     shared.volPipeline = (fmt, n) => {
@@ -172,7 +172,7 @@ export const pipelineMethods = {
       vertex: captureCoordinates ? { module: this.module, entryPoint: 'vsCapture', constants: { environmentLighting } } :
         instanced ? { module, entryPoint: 'vsInstanced', buffers: [vertices, slots] } :
         { module, entryPoint: 'vs', constants: { environmentLighting, shadowPass }, buffers: [vertices] },
-      fragment: { module, entryPoint: instanced ? 'fsInstanced' : shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
+      fragment: { module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
         constants: instanced ? { byteTarget } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget },
         targets: shadowPass ? [] : [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',

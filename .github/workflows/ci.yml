@@ -514,7 +514,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
         with:
-          install_args: uv
+          install_args: uv conda:shader-slang
       - name: Install build tools
         run: |
           sudo apt-get update
@@ -574,7 +574,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
         with:
-          install_args: uv
+          install_args: uv conda:shader-slang
       - name: Install build tools
         run: |
           sudo apt-get update
@@ -654,6 +654,9 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          install_args: conda:shader-slang
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -671,7 +674,9 @@ jobs:
       - name: Build and compare on Mesa software Vulkan
         run: |
           mkdir -p ~/.cache/ccache ~/.cargo-wgpu
+          slang="$(mise where conda:shader-slang)"
           podman run --rm -v "$PWD:/src" -w /src -e CMAKE_BUILD_PARALLEL_LEVEL=4 \
+            -v "$slang:$slang:ro" -e SLANGC="$slang/bin/slangc" \
             -v "$HOME/.cache/ccache:/ccache" -e CCACHE_DIR=/ccache -e CCACHE_SLOPPINESS \
             -v "$HOME/.cargo-wgpu:/cargo" -e CARGO_HOME=/cargo \
             docker.io/library/fedora:44 bash -ec '

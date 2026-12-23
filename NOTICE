@@ -145,6 +145,8 @@ binaries you distribute that link it.
                      x3d_cpp::import for KHR_draco_mesh_compression; its
                      LICENSE installs as share/licenses/x3d_cpp/DRACO_LICENSE.)
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
+  Slang             github.com/shader-slang/slang            Apache-2.0 WITH LLVM-exception
+                    (examples/web/shaders; the compiler runs at build time only)
   Emscripten        emscripten.org                           MIT / UIUC   (examples/web, `mise run web`;
                     its JavaScript runtime is emitted into x3d_viewer.js)
   Native wgpu host (examples/wgpu_host, crates.io, versions in Cargo.lock)

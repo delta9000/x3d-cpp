@@ -263,7 +263,7 @@ The shared `item.mesh` carries each expanded corner's `sourceCoordIndex` and
   deformed sources). `SceneExtractor.hpp` states the formula; the C ABI
   reaches both as `x3d_session_item_skin` and `x3d_session_item_skin_pose`.
 - The WebGPU renderer in `examples/web` and the native wgpu host in
-  `examples/wgpu_host` skin on the GPU from them with the same `skin` WGSL
+  `examples/wgpu_host` skin on the GPU from them with the same `skin` shader
   module: a compute pass rewrites the positions and normals in the
   placement's vertex buffer at each pose, and only the pose arrays are
   uploaded per frame. A skin without bind positions falls back to

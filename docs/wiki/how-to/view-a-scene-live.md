@@ -32,8 +32,9 @@ cmake --build --preset dev --target x3d_cli
 ```
 
 `mise run` needs [mise](https://mise.jdx.dev/getting-started.html). Without it,
-run the commands under `[tasks.web]` in `mise.toml` in bash from the checkout
-root.
+install the [Slang](https://github.com/shader-slang/slang/releases) compiler
+`slangc` in the version `mise.toml` pins, and run the commands under
+`[tasks.web]` there in bash from the checkout root.
 
 A tool built in the checkout finds `build-web/site/` by itself. `cmake --install`
 copies a staged `build-web/site/` to `share/x3d_cpp/web/`, where the installed

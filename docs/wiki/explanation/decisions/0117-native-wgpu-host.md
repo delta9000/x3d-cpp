@@ -1,20 +1,21 @@
 ---
-title: "ADR-0117: One WGSL source for the browser and native wgpu hosts"
-summary: "The native example captures the browser renderer’s shader modules at build time and consumes the native C render feed."
+title: "ADR-0117: One shader source for the browser and native wgpu hosts"
+summary: "The browser and native renderers draw with one set of shader modules, and the native host consumes the C render feed."
 tags: [adr, rendering, webgpu, c-api]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
+  - 0133-slang-shaders.md
   - ../../reference/examples/wgpu-host.md
   - ../../reference/examples/webgpu.md
   - ../../reference/c-api/index.md
 ---
 
-# ADR-0117: One WGSL source for the browser and native wgpu hosts
+# ADR-0117: One shader source for the browser and native wgpu hosts
 
 ## Status
 
-Accepted. Amended 2026-12-22: the shared WGSL is files that both builds join. It
-was assembled in the browser modules and captured from them.
+Accepted. Amended by [ADR-0133](0133-slang-shaders.md): the shared source is
+Slang, and the native host selects options instead of adapting WGSL text.
 
 ## Context
 
@@ -24,23 +25,16 @@ independent versions of the shading equations.
 
 ## Decision
 
-Keep one set of WGSL files, `examples/web/shaders/`, as the source of the
-rendering equations. A module is a list of files in `modules.json`, and
-`gen_shaders.py` joins them for both hosts, so no JavaScript assembles shader
-text. The build of the [native example](../../reference/examples/wgpu-host.md)
-validates every module with naga and writes it to Cargo’s output directory.
+Keep one set of shader files, `examples/web/shaders/`, as the source of the
+rendering equations. `gen_shaders.py` builds the modules for both hosts, so no
+JavaScript or Rust assembles shader text. The build of the
+[native example](../../reference/examples/wgpu-host.md) validates every module
+with naga and writes it to Cargo’s output directory.
 
-The native host also builds Vulkan variants of five modules. Two volume
-variants lower a dynamically indexed pointer argument to a local copy and
-writeback for naga’s SPIR-V backend. The surface variant reads positions
-projected by the host and executes clip-plane discards after derivatives.
-The surface and volume variants preserve byte normalization and the CPU’s
-arithmetic order for texture filtering and volume blending.
-The surface, capture and resolve variants account for blending into a
-floating-point attachment and converting individual samples to bytes.
-Naga validates the variants before the build embeds them alongside the
-unmodified modules. Both the original and adapted sources remain
-available in the build directory.
+The native host builds with options for Vulkan and its floating-point
+attachments ([list](../../reference/examples/webgpu.md#shader-options)): the
+CPU’s coverage grid and arithmetic order, blending in the shader, and the
+conversion of individual samples to bytes.
 
 The native host links `x3d_c`. Bindgen reads the same public header as the
 WebAssembly binding generator, using the native target's integer widths and
@@ -58,8 +52,7 @@ target keys stay opaque 64-bit values.
 
 The native binary runs without
 Node, a browser or a WebAssembly runtime. Building it requires the browser
-sources, Node, Python and libclang. The build checks each source substitution so
-that an incompatible change to a shared function fails at build time.
+sources, the Slang compiler, Node, Python and libclang.
 
 Pipeline state, resource bindings and field offsets must agree with the shader
 interfaces in each host. Naga checks the shader code. The pixel models and

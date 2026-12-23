@@ -1,5 +1,5 @@
 // The casters of shadowed projectors as a tree the fragment shader walks
-// (ProjectorNode in shaders/surface/uniforms.wgsl), as the native host builds
+// (ProjectorNode in shaders/surface/data.slang), as the native host builds
 // it in src/occluders.rs.
 import { pointCoord32 } from './math.js';
 

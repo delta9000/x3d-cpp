@@ -29,7 +29,7 @@ LOD is opt-in. The runtime builds the hierarchy (`SplatHierarchy`) and takes
 the cut (`selectSplats`), and the C ABI exposes both as `x3d_splats_cut`. The
 runtime's cut is the reference. The cut is also defined so that a GPU can take
 it in a fixed number of passes, which a camera that moves every frame needs:
-the WebGPU and wgpu renderers do so in `cut.wgsl` and draw the same splats.
+the WebGPU and wgpu renderers do so in `cut.slang` and draw the same splats.
 A renderer chooses the threshold and budget.
 
 Cache a binary tree per immutable splat payload. Quantise

@@ -1,5 +1,5 @@
 //! The casters of shadowed projectors as a tree the fragment shader walks
-//! (`ProjectorNode` in `shaders/surface/uniforms.wgsl`). The browser renderer
+//! (`ProjectorNode` in `shaders/surface/data.slang`). The browser renderer
 //! builds the same tree in `web/webgpu/occluders.js`.
 use glam::{Mat4, Vec3};
 

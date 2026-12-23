@@ -117,7 +117,7 @@ SEAM_PATTERNS = {
         r"|texture_descriptors)\.py$",
         r"^scripts/spec_oracle\.py$",
     ),
-    # The native wgpu host against cpu_raster: the host, the WGSL and page
+    # The native wgpu host against cpu_raster: the host, the shaders and page
     # modules it embeds from the web renderer, the generated bindings and font,
     # the reference renderer, the C ABI and the gate's own files.
     "wgpu": (

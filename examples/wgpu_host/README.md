@@ -1,7 +1,7 @@
 # Native wgpu host (`x3d-wgpu`)
 
 A Rust program that draws X3D scenes on Vulkan through the x3d-cpp C ABI, with
-the WGSL of the browser renderer.
+the shaders of the browser renderer.
 
 ```sh
 mise run wgpu-pixels    # builds it, then compares it with the CPU rasterizer
