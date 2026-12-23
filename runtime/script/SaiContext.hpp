@@ -318,9 +318,11 @@ public:
    * @throws std::logic_error if the host supplied no scene factory.
    * @throws std::length_error when a native creation quota is exhausted.
    * @details Valid text without nodes gives no roots (ISO/IEC 19775-2 6.3.16).
-   * @throws std::runtime_error naming INVALID_X3D when the factory rejects the text.
+   * @throws std::runtime_error naming INVALID_X3D when the factory rejects the
+   *         text, or reports content that is not X3D. A `lenient` call (a
+   *         fetched file) prints that content to the log and keeps the rest.
    */
-  MFNode createX3DFromString(const std::string &text) {
+  MFNode createX3DFromString(const std::string &text, bool lenient = false) {
     requireActive();
     if (!sceneFactory_)
       throw std::logic_error(
@@ -352,6 +354,10 @@ public:
     } catch (const std::exception &e) {
       throw std::runtime_error(std::string("INVALID_X3D: ") + e.what());
     }
+    if (!made.problems.empty()) {
+      if (!lenient) throw std::runtime_error("INVALID_X3D: " + made.problems.front());
+      for (const auto &problem : made.problems) printError("createX3DFromURL: " + problem + "\n");
+    }
     retainCreated(made.roots);
     createdNames_ = std::move(made.names);
     return std::move(made.roots);
@@ -361,6 +367,11 @@ public:
   using CreatedNames = std::map<std::string, std::shared_ptr<X3DNode>>;
   const CreatedNames &createdNames() const { return createdNames_; }
   void clearCreatedNames() { createdNames_.clear(); }
+
+  /// What the createX3DFromURL callback now running receives: the root nodes,
+  /// or nothing when no url could be loaded.
+  const std::optional<MFNode> &loadedScene() const { return loadedScene_; }
+  void setLoadedScene(std::optional<MFNode> roots) { loadedScene_ = std::move(roots); }
 
   /// The deadline of the script call in progress, which bounds scene parsing
   /// (createX3DFromString); none while no call runs or without a call budget.
@@ -610,6 +621,7 @@ private:
   std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
   CreatedNames createdNames_;
+  std::optional<MFNode> loadedScene_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)
   std::function<bool()> active_;
 };

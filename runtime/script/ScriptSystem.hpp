@@ -11,6 +11,7 @@
 #define X3D_RUNTIME_SCRIPT_SYSTEM_HPP
 
 #include "BrowserHooks.hpp"
+#include "BrowserServices.hpp"
 #include "SaiContext.hpp"
 #include "ScriptEngine.hpp"
 
@@ -825,8 +826,10 @@ private:
     std::vector<std::string> url;
     std::weak_ptr<X3DNode> node;
     std::string field;
+    std::optional<std::int32_t> callback{}; ///< call the Script with this id instead
     std::size_t next = 0;
   };
+  std::int32_t nextSceneId_ = 1;
   std::vector<UrlCreation> creations_;
 
   // Browser.currentFrameRate / currentSpeed: the last frame's tick interval
@@ -849,6 +852,22 @@ private:
       if (creations_.size() >= kMaxQueued)
         throw std::length_error("createX3DFromURL: too many fetches in flight");
       creations_.push_back({script, std::move(url), node, std::move(field)});
+    };
+    h.loadScene = [this, script](std::vector<std::string> url) {
+      if (creations_.size() >= kMaxQueued)
+        throw std::length_error("createX3DFromURL: too many fetches in flight");
+      const auto id = nextSceneId_++;
+      creations_.push_back({script, std::move(url), {}, {}, id});
+      return id;
+    };
+    h.fetchScene = [this, script](const std::vector<std::string> &url) {
+      Entry *e = entryFor(script);
+      std::size_t next = 0;
+      MFNode nodes;
+      if (!e || !fetchSceneFrom(*e, url, next, true, nodes))
+        throw std::runtime_error(next < url.size() ? "URL_UNAVAILABLE: " + url[next] + " is still loading"
+                                                   : "URL_UNAVAILABLE: no url could be loaded");
+      return nodes;
     };
     h.request = [this, script](BrowserRequest r) {
       if (!acceptRequests_)
@@ -875,48 +894,81 @@ private:
     lastEye_ = eye;
   }
 
-  // Fetch each pending createX3DFromURL entry once per tick. Ready bytes are
-  // parsed with the scene factory and sent to node.field as the Script's own
-  // write (§29.4.1 gates); Failed or unparsable entries give way to the next
-  // url; the Script's log records a request that runs out of urls.
+  // Fetch and parse the first url entry from `next` on that loads. False with
+  // `next` at an entry the resolver answered Pending for, or past the end when
+  // none loads. Failed and unparsable entries give way to the next one.
+  bool fetchSceneFrom(Entry &e, const std::vector<std::string> &urls, std::size_t &next,
+                      bool acceptEmpty, MFNode &nodes) {
+    for (; next < urls.size(); ++next) {
+      const auto &url = urls[next];
+      if (url.empty()) continue;
+      try {
+        const auto r = fetchResource(e.script, url, extract::AssetKind::Inline);
+        if (r.pending()) return false;
+        if (!r.ready()) continue;
+        nodes = e.sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()), true);
+        if (nodes.empty() && !acceptEmpty) throw std::runtime_error("the file contains no nodes");
+        return true;
+      } catch (const std::bad_alloc &) {
+        throw;
+      } catch (const std::exception &ex) {
+        e.sai.print("createX3DFromURL: " + url + ": " + ex.what() + "\n");
+      }
+    }
+    return false;
+  }
+
+  // Continue each createX3DFromURL in flight once per tick. The roots go to
+  // node.field as the Script's own write (§29.4.1 gates), or to the Script's
+  // callback; the Script's log records a request that runs out of urls.
   void runUrlCreations() {
     IterationGuard guard(*this);  // a send may detach a Script; its Entry stays until the guard ends
     std::vector<UrlCreation> keep;
     for (auto &c : std::exchange(creations_, {})) {
       Entry *e = entryFor(c.script);
       const auto node = c.node.lock();
-      if (!e || !node) continue;
-      bool done = false, pending = false;
-      std::optional<Running> parsing; // bounds parsing by one call budget
-      if (e->engine) parsing.emplace(*e, *e->engine);
-      for (; c.next < c.url.size() && !done && !pending; ++c.next) {
-        const auto &url = c.url[c.next];
-        if (url.empty()) continue;
-        try {
-          const auto r = fetchResource(c.script, url, extract::AssetKind::Inline);
-          if (r.pending()) { pending = true; break; }
-          if (!r.ready()) continue;
-          MFNode nodes = e->sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()));
+      if (!e || (!node && !c.callback)) continue;
+      MFNode nodes;
+      bool done = false;
+      {
+        std::optional<Running> parsing; // bounds parsing by one call budget
+        if (e->engine) parsing.emplace(*e, *e->engine);
+        done = fetchSceneFrom(*e, c.url, c.next, c.callback.has_value(), nodes);
+        if (done && node) {
           e->sai.clearCreatedNames();
-          if (nodes.empty()) throw std::runtime_error("the file contains no nodes");
-          e->sai.setField(node, c.field, std::move(nodes));
-          done = true;
-        } catch (const std::bad_alloc &) {
-          throw;
-        } catch (const std::exception &ex) {
-          e->sai.print(std::string("createX3DFromURL: ") + c.url[c.next] + ": " + ex.what() + "\n");
+          try {
+            e->sai.setField(node, c.field, std::move(nodes));
+          } catch (const std::bad_alloc &) {
+            throw;
+          } catch (const std::exception &ex) {
+            e->sai.print("createX3DFromURL: " + c.url[c.next] + ": " + ex.what() + "\n");
+          }
         }
       }
-      parsing.reset();
       e->sai.commitDirectWrites(); // the roots go out now, as a function's writes do
       if (!e->running) finishCall(*e);
-      if (pending) keep.push_back(std::move(c));
-      else if (!done) e->sai.print("createX3DFromURL: no url could be loaded\n");
+      if (!done && c.next < c.url.size()) {
+        keep.push_back(std::move(c));
+        continue;
+      }
+      if (!done) e->sai.print("createX3DFromURL: no url could be loaded\n");
+      if (c.callback) callSceneLoaded(*e, *c.callback, done ? std::optional(std::move(nodes)) : std::nullopt);
     }
     // A creation started during this pass waits for the next tick.
     keep.insert(keep.end(), std::make_move_iterator(creations_.begin()),
                 std::make_move_iterator(creations_.end()));
     creations_ = std::move(keep);
+  }
+
+  void callSceneLoaded(Entry &e, std::int32_t id, std::optional<MFNode> roots) {
+    if (e.detached || e.handle == kInvalidScriptHandle) return;
+    e.sai.setLoadedScene(std::move(roots));
+    runScript(e, [&] {
+      e.engine->invoke(e.handle, browser::kSceneLoadedName, std::any(SFInt32(id)), X3DFieldType::SFInt32,
+                       e.sai.currentTime());
+    });
+    e.sai.setLoadedScene(std::nullopt);
+    e.sai.clearCreatedNames();
   }
 
   // The Script's own document directory: a non-empty Scene::nodeBaseUrls entry
