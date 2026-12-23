@@ -44,17 +44,34 @@ positive priority (the first registered wins ties), and `ImportOptions::backend`
 or `--backend` picks one by name. The Assimp and USD backends are optional
 source-tree libraries because they carry third-party dependencies.
 
-The tinyusdz patch adds USD composition (references, payloads, inherits,
-variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
-...) on every light type, and lets Tydra read a SkelAnimation whose
-`blendShapeWeights` carry only time samples. It also bounds the reader on
-malformed files and opens a model's path as written, without expanding shell
-variables in it.
+The USD backend composes and types the stage itself; tinyusdz reads the layers
+and Tydra converts meshes, materials and skeletons.
+
+| Step | Source |
+|---|---|
+| Opens layers, USDZ members and textures inside the model's directory | `UsdFiles.cpp` |
+| Composes sublayers, inherits, variants, references, payloads and specializes in USD's strength order, with layer offsets, list edits of relationship targets and instances | `UsdCompose.cpp` |
+| Builds the typed stage: tessellates implicit shapes (32 sides), converts double and half arrays, reads points and curves, drops what USD does not draw (`over` without `def`, `class`, purpose `guide` and `proxy`). A prim that cannot be read stays as a group | `UsdStage.cpp` |
+| Converts the Tydra scene to the `ImportScene` | `UsdSource.cpp` |
+
+The tinyusdz patch reads the full UsdLuxLightAPI inputs (colour, intensity,
+exposure, ...) on every light type and USDA syntax and value types that
+tinyusdz refused, triangulates polygons of any size, reads doubles from
+`.usdc` files correctly in optimized builds, and keeps one bad mesh or material
+from failing a file. It also bounds the reader on malformed files and opens a
+model's path as written, without expanding shell variables in it.
 
 The glTF, Assimp and USD backends open only the model and regular files in its
 directory tree (in the document's tree when a scene inlines the model):
 buffers, material libraries, layers and USD textures elsewhere are treated as missing
 ([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)).
+A USD asset whose references go up to a sibling directory therefore loads
+without them, with a warning for each. Import a root layer placed above both.
+
+Assimp's own readers are not safe on hostile files: some damaged MDL, COB, LWO
+and PLY files crash or stall version 5.3.1 before this backend sees their
+content. Read untrusted files of these formats in a separate process.
+
 A file can name one accessor, image or mesh any number of times, so an import
 also fails past these limits:
 
@@ -72,7 +89,8 @@ A USD file fails to load past these limits:
 | Nested dictionaries | 64 |
 | Assets nested through sublayers | 32 |
 | Memory for the values of one `.usdc` layer | 1 GiB |
-| Copies made by references, payloads, inherits and sublayers | about 1 GiB of prims, variants, properties, animation keys, relationship targets, text and metadata; each prim counts at least 8 KiB, each file opened 64 KiB. Loading peaks at two to three times the copies |
+| Prims of the composed stage | about 1 GiB of prims, properties, animation keys, relationship targets, text and metadata; each prim counts at least 8 KiB, each file opened 64 KiB. Equal instances count once, and an animated array outside a SkelAnimation counts one sample. Loading peaks at two to three times this size |
+| Composition arcs and target parents followed at once | 400 |
 | Bytes read from other files | 1 GiB for layers, 1 GiB for textures; a file past the limit is treated as missing |
 
 ## What each backend reads
@@ -83,11 +101,11 @@ the scene content listed below.
 
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
-| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing`; `KHR_node_visibility` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
-| Geometry | triangles, strips, fans, lines, points; positions, normals (flat facets when missing), `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points, [SPZ-compressed](extract-splats.md#capture-files) ones included | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing`; `KHR_node_visibility` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; visibility, static and animated; `instanceable` prims and PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
+| Geometry | triangles, strips, fans, lines, points; positions, normals (flat facets when missing), `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points, [SPZ-compressed](extract-splats.md#capture-files) ones included | triangulated faces, lines, points (vertices without faces are a point cloud); all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes, flat facets when a polygonal mesh (`subdivisionScheme` `none`) has no normals; the control cage of a subdivision surface; Cube, Sphere, Cylinder, Cone, Capsule and Plane; Points and BasisCurves; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
 | Feature metadata | `EXT_mesh_features` attribute, implicit and texture IDs, `EXT_structural_metadata` property tables, per-vertex property attributes, property texture descriptors and legacy `_BATCHID` on X3D Shapes. See [3D Tiles](3d-tiles.md#metadata-and-feature-picking). | — | — |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, volume of a transmissive material, pbrSpecularGlossiness); white, fully metallic and rough when a primitive names none | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
-| Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
+| Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA); separate roughness, metallic and opacity images [packed](#textures). A path is found by its longest suffix that exists below the model's directory, letter case aside, so `C:\work\Tex\Wood.png` finds `tex/wood.png` | external and USDZ-packed; wrap modes; any output channel, scale and bias of roughness, metallic, occlusion and opacity [packed](#textures); scale of colour textures as the material's colour; a texture without coordinates colours the surface with its texel at (0, 0); UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
 | Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
@@ -135,8 +153,12 @@ is imported opaque, since X3D has no per-texel transmission), and for files with
 several scenes. A volume is read as a tint of the transmissive surface: the
 thickness is scaled by the first node that shows the material, and a thickness
 texture counts as half the factor. Assimp warns for
-height, opacity, displacement and reflection maps. USD warns for texture
-scale/bias and channel layouts it cannot map, and drops DomeLight. Assimp
+height, displacement and reflection maps. A file with cameras, lights or
+animations and no mesh imports as that; Assimp's own stand-in mesh for a bare
+skeleton is off. USD keeps the first shape of a mesh with animated points,
+ignores the bias of colour textures, reads MaterialX only as far as tinyusdz
+does (no node graphs), and drops DomeLight, NURBS, tetrahedral meshes and
+volumes, each with a warning. Assimp
 walks the node tree with an explicit stack, so any depth is read; USD stops
 at `kMaxNestingDepth` (1000) levels, where the emitter cuts anyway. Assimp keeps its synthetic
 root node when a camera, light, animation channel or skin targets it.
@@ -150,10 +172,10 @@ warning in the report.
 
 | ImportScene | X3D |
 |---|---|
-| Node | `Transform` (translation, rotation, scale; a sheared matrix is approximated) |
+| Node | `Transform` (translation, rotation, scale; a sheared matrix through `scaleOrientation`) |
 | Hidden node | `Transform.visible FALSE`; lights below it get `on FALSE`, and skinned meshes `Shape.visible FALSE` |
 | Animated visibility | `BooleanSequencer` routed to the same fields |
-| Triangles without normals | `normalPerVertex FALSE` (glTF only) |
+| Triangles without normals | `normalPerVertex FALSE` (glTF, and polygonal USD meshes) |
 | Mesh | `Shape` with `IndexedTriangleSet`, `IndexedLineSet` or `PointSet`; `Coordinate`, `Normal`, `ColorRGBA` |
 | `KHR_gaussian_splatting` points, splat captures | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
 | UV sets | `TextureCoordinate`, or `MultiTextureCoordinate` with `mapping` `uv<n>` when a material uses more than one set |
@@ -208,7 +230,7 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Animated visibility of a light or skinned mesh with several hidden or animated ancestors | keeps its static state |
 | Texture on a set the mesh lacks; Phong-only slot on a PBR material and the reverse | texture dropped |
 | Triangles with out-of-range indices | dropped |
-| Node or joint matrix with shear | approximated by translation, rotation and scale |
+| Joint matrix, or animated node, with shear | approximated by translation, rotation and scale |
 | Singular inverse bind matrix | rest pose used |
 | Joint bound differently by two skins | first binding used |
 | Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
@@ -257,8 +279,18 @@ relative to the output document. PNG and JPEG bytes are copied unchanged
 unless `recompress` is set. Raw embedded pixels (Assimp) are written as PNG.
 Other images are decoded with `ImportOptions::decoder` (for example the stb
 `TextureResolver`) and written as PNG; with no decoder they are copied as they
-are and listed in `TexturePlanReport::notWebSafe`. External texture paths
-are confined like Inline urls ([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)):
+are and listed in `TexturePlanReport::notWebSafe`.
+
+PhysicalMaterial reads roughness from green and metallic from blue of one
+image, and every material reads opacity from the alpha of its base texture. A
+USD or Assimp material that keeps these in separate images, or in other
+channels, names an `ImportScene::packed` texture instead: four channels, each
+from an image with a scale and bias. `planTextures()` decodes the images and
+writes one PNG at the size of the largest. Without a decoder, or past 2³⁰
+packed texels per model, the material uses the roughness (or base) image as it
+is, and `TexturePlanReport::unpacked` names it.
+
+External texture paths are confined like Inline urls ([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)):
 an absolute path, or one that resolves (after `..` and symlinks) outside
 `ImportOptions::textureRoot` (by default the model's directory), is not read
 and is listed in `TexturePlanReport::failed`. `textures = false`
@@ -341,7 +373,7 @@ embedded images to a texture decoder. `x3d_scene_run` uses `sdk::meshInlineResol
 | Test | Covers |
 |---|---|
 | `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, splat captures, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document), and `assetResolversWithGltf` (pending buffers, texture urls, a glb nested in a fetched document, a data: model) |
-| `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `variants` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
+| `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `variants` job) | each backend on fixtures, USD composition, shapes and packed images (`usd_stage_test.cpp`), Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
 The round-trip oracle compares world-space triangles, colours, lights, and the
@@ -361,7 +393,7 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/bvh/BvhSource.cpp` | BVH backend |
 | `runtime/import/splats/SplatSource.cpp`, `Zstd.c` | Splat captures; the vendored Zstandard decoder under `x3d_` symbol names |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
-| `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
+| `runtime/import/usd/UsdSource.cpp`, `UsdFiles.cpp`, `UsdCompose.cpp`, `UsdStage.cpp`, `tinyusdz.patch` | USD backend |
 | `runtime/import/SidecarFile.hpp` | Confinement of the files a model names (glTF, Assimp, USD) |
 | `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver` (local files) and `assetResolversWithGltf` (host-fetched bytes): Inline loaders that import glTF, splats and mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |

@@ -53,9 +53,13 @@ std::optional<std::size_t> X3DExecutionContext::inlineDepth(const X3DNode *mount
         it->second.parents.size() > 1) return std::nullopt;
     // A resolver may have edited a containing transform directly, without
     // going through the cascade. Never inherit its old frame in that case.
-    if (it->second.transform &&
-        transforms_.world_.at(n).local != TransformSystem::localMatrix(n, geoProjection()))
-      return std::nullopt;
+    // One in a slot that places nothing (HAnimHumanoid.segments) has no frame.
+    if (it->second.transform) {
+      const auto placed = transforms_.world_.find(n);
+      if (placed == transforms_.world_.end() ||
+          placed->second.local != TransformSystem::localMatrix(n, geoProjection()))
+        return std::nullopt;
+    }
     if (it->second.parents.size() == 0) break;
     const auto &[parent, above] = *it->second.parents.begin();
     const auto &children = above->children;
@@ -261,6 +265,20 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   markSceneTopologyChanged();
   layersTopology_ = sceneTopologyRevision_;
   return {};
+}
+
+long X3DExecutionContext::inlineSnapshotOwners(const X3DNode *inl) const {
+  long owners = 0;
+  for (const Scene::InlineScenes *scenes : {&inlineScenes_, &transforms_.inlineScenes_, &bounds_.inlineScenes_,
+                                            &std::as_const(state_->pick_).inlineScenes_})
+    if (scenes->contains(inl)) ++owners;
+  return owners;
+}
+
+void X3DExecutionContext::dropInlineSnapshots(const X3DNode *inl) {
+  for (auto *scenes : {&inlineScenes_, &state_->transforms_.inlineScenes_, &state_->bounds_.inlineScenes_,
+                       &state_->pick_.inlineScenes_})
+    if (const auto it = scenes->find(inl); it != scenes->end()) scenes->erase(it);
 }
 
 bool X3DExecutionContext::removeInlineGraph(

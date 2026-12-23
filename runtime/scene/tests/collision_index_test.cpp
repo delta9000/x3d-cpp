@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -281,6 +282,47 @@ TEST_CASE("collision index keeps to one layer") {
     CHECK(found.path == walked.path);
     CHECK(found.layer == active);
   }
+}
+
+TEST_CASE("the walk of one layer shows its LOD level through the layer's own camera") {
+  Scene scene;
+  auto set = createX3DNode("LayerSet");
+  auto layer = createX3DNode("LayoutLayer");
+  auto lod = createX3DNode("LOD");
+  setF(lod, "range", std::any(std::vector<float>{5}));
+  for (int level = 0; level < 2; ++level) {
+    auto shape = createX3DNode("Shape");
+    setF(shape, "geometry", std::any(createX3DNode("Box")));
+    addChild(lod, shape);
+  }
+  addChild(layer, lod);
+  setF(layer, "layout", std::any(createX3DNode("Layout")));
+  setF(set, "layers", std::any(Nodes{layer}));
+  scene.addRootNode(set);
+  TransformSystem transforms;
+  transforms.buildIndex(scene);
+  PickSystem picks;
+  picks.build(scene);
+  layout::FrameSource frames;
+  frames.surface.width = frames.surface.height = 100;
+  frames.camera = [&](const X3DNode *of) {
+    extract::CameraDesc camera;
+    camera.viewMatrix = Mat4::translation({0, 0, of == layer.get() ? -20.0f : 0.0f});
+    return camera;
+  };
+  const Ray ray{{0, 0, 50}, {0, 0, -1}};
+  std::set<const X3DNode *> shown;
+  for (int z = 1; z < 40; ++z) {
+    CAPTURE(z);
+    const CollisionViewer viewer{{0, 0, static_cast<float>(z)}, {0, 1, 0}, &frames};
+    const auto walked = picks.castCollidable(ray, 100, viewer, nullptr, x3d::kMaxGraphWalkVisits, layer.get());
+    const auto found = picks.castCollidable(ray, 100, viewer, nullptr, x3d::kMaxGraphWalkVisits, layer.get(),
+                                            nullptr, &transforms);
+    REQUIRE(found.hit);
+    CHECK(walked.path == found.path);
+    shown.insert(found.node);
+  }
+  CHECK(shown.size() == 2);
 }
 
 TEST_CASE("collision query over the visit budget falls back to the walk") {

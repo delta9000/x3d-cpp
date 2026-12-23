@@ -321,7 +321,7 @@ jobs:
         run: ctest --preset san ${{ matrix.select }} --output-on-failure -j "$(nproc)"
 
   # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, Script-driven
-  # scene edits, binary decoders/importers and X3DRC requests. 45 s per harness
+  # scene edits, binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
   # on PRs, merges and the daytime schedules, 10 min each in the nightly run,
   # with corpora kept between runs. Four harnesses run at a time. The nightly
   # run and dispatches first minimize the corpora: a run replays its whole corpus

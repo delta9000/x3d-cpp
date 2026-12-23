@@ -19,6 +19,8 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <initializer_list>
+#include <limits>
 #include <random>
 #include <string>
 #include <type_traits>
@@ -37,6 +39,8 @@ constexpr int kEntityState = 1, kFire = 2, kDetonation = 3, kCollision = 4, kCre
 // parameter length are one byte; the antenna pattern length (octets) is capped
 // so a Transmitter PDU fits one datagram.
 constexpr std::size_t kMaxArticulation = 255, kMaxModulation = 255, kMaxAntennaPattern = 8192;
+// Signal PDU: fixed part, and where its data length (bits) and sample count sit.
+constexpr std::size_t kSignalFixed = 32, kSignalLengthAt = 28, kSignalSamplesAt = 30;
 // Transmitter PDU: fixed part, and where its two variable-part lengths sit.
 constexpr std::size_t kTransmitterFixed = 104, kAntennaLengthAt = 70, kModulationLengthAt = 100;
 
@@ -106,11 +110,15 @@ d::BurstDescriptor burst(const DIS::BurstDescriptor &b) {
 
 // open-dis 6 models the 64-bit articulation parameter value as a double, but
 // IEEE 1278.1 defines its layout per designator (an articulated part is a
-// 32-bit float then 32 zero bits). The records go through open-dis with a zero
-// value and the 64 bits are written and read here, at their offsets: each
-// record is 16 octets, its value the last 8.
+// 32-bit float then 32 zero bits). Written records go through open-dis with a
+// zero value and the 64 bits are written here, at their offsets: each record
+// is 16 octets, its value the last 8. Received records are read here entirely:
+// open-dis reads an Entity State's count as a signed char and drops every
+// record of a PDU with 128 or more.
 constexpr std::size_t kArticulationRecord = 16, kArticulationValueAt = 8;
 constexpr std::size_t kEntityStateArticulationAt = 144, kDetonationArticulationAt = 104;
+// Where the record counts sit.
+constexpr std::size_t kEntityStateCountAt = 19, kDetonationCountAt = 101;
 
 std::vector<DIS::ArticulationParameter> articulation(const std::vector<d::ArticulationParameter> &in) {
   std::vector<DIS::ArticulationParameter> out;
@@ -134,22 +142,6 @@ void writeArticulationValues(std::vector<std::uint8_t> &pdu, std::size_t first,
     for (int k = 0; k < 8; ++k) pdu[at + k] = static_cast<std::uint8_t>(in[i].bits >> (56 - 8 * k));
   }
 }
-/** @brief The records, their 64-bit values read from the PDU octets. */
-std::vector<d::ArticulationParameter> articulation(const std::vector<DIS::ArticulationParameter> &in,
-                                                   const std::uint8_t *pdu, std::size_t size, std::size_t first) {
-  std::vector<d::ArticulationParameter> out;
-  for (std::size_t i = 0; i < in.size(); ++i) {
-    const auto &a = in[i];
-    d::ArticulationParameter r{a.getParameterTypeDesignator(), a.getChangeIndicator(), a.getPartAttachedTo(),
-                               a.getParameterType()};
-    const std::size_t at = first + i * kArticulationRecord + kArticulationValueAt;
-    if (at + 8 <= size)
-      for (int k = 0; k < 8; ++k) r.bits = (r.bits << 8) | pdu[at + k];
-    out.push_back(r);
-  }
-  return out;
-}
-
 void header(DIS::Pdu &out, const d::Pdu &in) {
   out.setProtocolVersion(static_cast<unsigned char>(in.protocolVersion));
   out.setExerciseID(static_cast<unsigned char>(in.exercise));
@@ -331,8 +323,8 @@ struct Encoder {
     o.setSamples(static_cast<short>(b.samples));
     // dataLength is in bits and must agree with the payload.
     std::vector<std::uint8_t> data = b.data;
-    int bits = std::clamp(b.dataLength, 0, 32767);
-    if (bits == 0) bits = static_cast<int>(std::min<std::size_t>(data.size() * 8, 32760));
+    int bits = std::clamp(b.dataLength, 0, 65535);
+    if (bits == 0) bits = static_cast<int>(std::min<std::size_t>(data.size() * 8, 65528));
     // IEEE 1278.1 pads the data field to a 32-bit boundary; the padding is
     // not counted in dataLength.
     data.resize(static_cast<std::size_t>((bits + 31) / 32 * 4), 0);
@@ -343,22 +335,32 @@ struct Encoder {
 };
 
 std::uint16_t u16(const std::uint8_t *p) { return static_cast<std::uint16_t>((p[0] << 8) | p[1]); }
+std::uint32_t u32(const std::uint8_t *p) { return (std::uint32_t{u16(p)} << 16) | u16(p + 2); }
+
+/** @brief Read `count` articulation records. declaredSize() has checked that the PDU holds them. */
+std::vector<d::ArticulationParameter> articulation(const std::uint8_t *p, std::size_t count) {
+  std::vector<d::ArticulationParameter> out;
+  out.reserve(count);
+  for (; count > 0; --count, p += kArticulationRecord)
+    out.push_back({p[0], p[1], u16(p + 2), static_cast<std::int32_t>(u32(p + 4)),
+                   (std::uint64_t{u32(p + 8)} << 32) | u32(p + 12)});
+  return out;
+}
 
 /** @brief The byte size a PDU's own counts declare, or 0 for a type not read. */
 std::size_t declaredSize(const std::uint8_t *data, std::size_t size) {
   const auto at = [&](std::size_t offset) -> std::size_t { return offset < size ? data[offset] : 0; };
   switch (data[2]) {
-  case kEntityState: return kEntityStateArticulationAt + kArticulationRecord * at(19);
+  case kEntityState: return kEntityStateArticulationAt + kArticulationRecord * at(kEntityStateCountAt);
   case kFire: return 96;
-  case kDetonation: return kDetonationArticulationAt + kArticulationRecord * at(101);
+  case kDetonation: return kDetonationArticulationAt + kArticulationRecord * at(kDetonationCountAt);
   case kCollision: return 60;
   case kCreateEntity:
   case kRemoveEntity: return 28;
   case kReceiver: return 36;
   case kSignal: {
-    if (size < 30) return 32;
-    const auto bits = static_cast<std::int16_t>(u16(data + 28));
-    return 32 + static_cast<std::size_t>(std::max<int>(0, (bits + 7) / 8));
+    if (size < kSignalFixed) return kSignalFixed;
+    return kSignalFixed + (std::size_t{u16(data + kSignalLengthAt)} + 7) / 8;
   }
   case kTransmitter: {
     if (size < kTransmitterFixed) return kTransmitterFixed;
@@ -368,6 +370,20 @@ std::size_t declaredSize(const std::uint8_t *data, std::size_t size) {
   }
 }
 
+/**
+ * @brief Read a PDU's first Fixed octets with open-dis. The counts of its
+ *        variable parts, at `counts`, read as zero: their octets are read here.
+ */
+template <class In, std::size_t Fixed>
+In unmarshalFixed(const std::uint8_t *data, std::initializer_list<std::size_t> counts) {
+  std::array<char, Fixed> fixed;
+  std::memcpy(fixed.data(), data, Fixed);
+  for (const std::size_t at : counts) fixed[at] = 0;
+  DIS::DataStream ds(fixed.data(), Fixed, DIS::BIG);
+  In in;
+  in.unmarshal(ds);
+  return in;
+}
 template <class In> In unmarshal(const std::uint8_t *data, std::size_t size) {
   DIS::DataStream ds(reinterpret_cast<const char *>(data), size, DIS::BIG);
   In in;
@@ -392,7 +408,7 @@ std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
   const std::size_t need = declaredSize(data, size);
   if (need == 0 || size < need) return std::nullopt;
   try {
-    auto out = decodeChecked(data, size);
+    auto out = decodeChecked(data, need); // octets after the PDU are not read
     if (out) d::sanitize(*out);
     return out;
   } catch (const std::exception &) {
@@ -410,7 +426,7 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
                   std::uint32_t{data[7]};
   switch (data[2]) {
   case kEntityState: {
-    const auto in = unmarshal<DIS::EntityStatePdu>(data, size);
+    const auto in = unmarshalFixed<DIS::EntityStatePdu, kEntityStateArticulationAt>(data, {kEntityStateCountAt});
     d::EntityStatePdu b;
     b.entity = entityId(in.getEntityID());
     b.forceId = in.getForceId();
@@ -427,7 +443,7 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     b.appearance = static_cast<std::uint32_t>(in.getEntityAppearance());
     const char *chars = in.getMarking().getCharacters();
     b.marking.assign(chars, strnlen(chars, 11));
-    b.articulation = articulation(in.getArticulationParameters(), data, size, kEntityStateArticulationAt);
+    b.articulation = articulation(data + kEntityStateArticulationAt, data[kEntityStateCountAt]);
     out.body = b;
     break;
   }
@@ -447,7 +463,7 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     break;
   }
   case kDetonation: {
-    const auto in = unmarshal<DIS::DetonationPdu>(data, size);
+    const auto in = unmarshalFixed<DIS::DetonationPdu, kDetonationArticulationAt>(data, {kDetonationCountAt});
     d::DetonationPdu b;
     b.firing = entityId(in.getFiringEntityID());
     b.target = entityId(in.getTargetEntityID());
@@ -458,7 +474,7 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     b.burst = burst(in.getBurstDescriptor());
     b.relativeLocation = vec(in.getLocationInEntityCoordinates());
     b.result = in.getDetonationResult();
-    b.articulation = articulation(in.getArticulationParameters(), data, size, kDetonationArticulationAt);
+    b.articulation = articulation(data + kDetonationArticulationAt, data[kDetonationCountAt]);
     out.body = b;
     break;
   }
@@ -486,11 +502,8 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     break;
   }
   case kTransmitter: {
-    // Unmarshal the fixed part with both lengths zeroed; read the octets here.
-    std::array<std::uint8_t, kTransmitterFixed> fixed{};
-    std::memcpy(fixed.data(), data, kTransmitterFixed);
-    fixed[kAntennaLengthAt] = fixed[kAntennaLengthAt + 1] = fixed[kModulationLengthAt] = 0;
-    const auto in = unmarshal<DIS::TransmitterPdu>(fixed.data(), fixed.size());
+    const auto in = unmarshalFixed<DIS::TransmitterPdu, kTransmitterFixed>(
+        data, {kAntennaLengthAt, kAntennaLengthAt + 1, kModulationLengthAt});
     d::TransmitterPdu b;
     b.entity = entityId(in.getEntityId());
     b.radioId = in.getRadioId();
@@ -534,16 +547,17 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     break;
   }
   case kSignal: {
-    const auto in = unmarshal<DIS::SignalPdu>(data, size);
+    const auto in = unmarshalFixed<DIS::SignalPdu, kSignalFixed>(data, {kSignalLengthAt, kSignalLengthAt + 1});
     d::SignalPdu b;
     b.entity = entityId(in.getEntityId());
     b.radioId = in.getRadioId();
     b.encodingScheme = in.getEncodingScheme();
     b.tdlType = in.getTdlType();
-    b.sampleRate = static_cast<int>(in.getSampleRate());
-    b.samples = in.getSamples();
-    b.dataLength = in.getDataLength();
-    b.data = in.getData();
+    b.sampleRate = static_cast<int>(std::min<unsigned>(in.getSampleRate(), std::numeric_limits<int>::max()));
+    // Unsigned 16-bit fields that open-dis reads as signed.
+    b.samples = u16(data + kSignalSamplesAt);
+    b.dataLength = u16(data + kSignalLengthAt);
+    b.data.assign(data + kSignalFixed, data + size);
     out.body = b;
     break;
   }

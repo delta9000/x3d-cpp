@@ -401,12 +401,14 @@ inline glsl::vec4 clamp01(const glsl::vec4 &v) {
   return {glsl::clampf(v.x, 0.0f, 1.0f), glsl::clampf(v.y, 0.0f, 1.0f),
           glsl::clampf(v.z, 0.0f, 1.0f), glsl::clampf(v.w, 0.0f, 1.0f)};
 }
-inline glsl::vec4 multiCombine(std::string_view mode, std::string_view func,
-                               const glsl::vec4 &arg1, const glsl::vec4 &arg2,
-                               float diffuseAlpha = 1, float factorAlpha = 1) {
+// currentAlpha is the previous stage's alpha, whatever source arg2 has.
+// OFF is not among them: combineBaseStages leaves the running colour alone.
+inline glsl::vec4 multiCombine(std::string_view mode, const glsl::vec4 &arg1,
+                               const glsl::vec4 &arg2,
+                               float diffuseAlpha = 1, float factorAlpha = 1,
+                               float currentAlpha = 1) {
   glsl::vec4 r;
   if (mode == "MODULATE") r = arg1 * arg2;
-  else if (mode == "OFF") r = arg2;                              // texture disabled
   else if (mode == "REPLACE" || mode == "SELECTARG1") r = arg1;
   else if (mode == "SELECTARG2") r = arg2;
   else if (mode == "MODULATE2X") r = (arg1 * arg2) * 2.0f;
@@ -422,7 +424,7 @@ inline glsl::vec4 multiCombine(std::string_view mode, std::string_view func,
     float alpha = mode == "BLENDDIFFUSEALPHA"   ? diffuseAlpha
                   : mode == "BLENDTEXTUREALPHA" ? arg1.w
                   : mode == "BLENDFACTORALPHA"  ? factorAlpha
-                                                : arg2.w;
+                                                : currentAlpha;
     r = arg1 * alpha + arg2 * (1 - alpha);
   } else if (mode == "MODULATEALPHA_ADDCOLOR")
     r = glsl::vec4(arg1.xyz() + arg2.xyz() * arg1.w, arg1.w * arg2.w);
@@ -436,8 +438,6 @@ inline glsl::vec4 multiCombine(std::string_view mode, std::string_view func,
     r = glsl::vec4(glsl::dot(arg1.xyz() * 2 - glsl::vec3(1),
                              arg2.xyz() * 2 - glsl::vec3(1)));
   else r = arg1 * arg2; // MODULATE, the §18.4.3 default (and any unknown token).
-  if (func == "COMPLEMENT") r = glsl::vec4(1.0f) - r;         // (1 - x)
-  else if (func == "ALPHAREPLICATE") r = glsl::vec4(r.w);     // a -> rgb
   return clamp01(r);
 }
 // §18.4.3 source selects ARG2, replacing the previous stage colour.
@@ -572,10 +572,16 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
     // An unresolved/multisource stage samples white, so MODULATE is a no-op.
     const auto texel = sampleTexture(st.tex, st.coordinates, f);
     const auto arg2 = multiArg2(st, acc, diffuse, specular, initial.w);
-    acc = multiCombine(st.mode, st.function, texel, arg2, initial.w, st.factor.w);
-    if (st.alphaMode)
-      acc.w = multiCombine(*st.alphaMode, st.function, texel, arg2, initial.w,
-                           st.factor.w).w;
+    const auto run = [&](std::string_view mode) {
+      return mode == "OFF" ? acc : multiCombine(mode, texel, arg2, initial.w,
+                                                  st.factor.w, acc.w);
+    };
+    auto result = run(st.mode);
+    if (st.alphaMode) result.w = run(*st.alphaMode).w;
+    // The function applies to what the colour and alpha modes gave together.
+    if (st.function == "COMPLEMENT") result = glsl::vec4(1.0f) - result;
+    else if (st.function == "ALPHAREPLICATE") result = glsl::vec4(result.w);
+    acc = result;
   }
   return acc;
 }

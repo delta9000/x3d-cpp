@@ -16,6 +16,9 @@ struct MetadataBudget {
   std::size_t values, bytes;
   void consume(std::size_t n, std::size_t width);
   void charge(std::size_t n); // bytes alone
+  // One feature ID per vertex or point. The geometry limits bound their number,
+  // so they cost bytes and leave the value budget to properties.
+  void chargeIds(std::size_t n);
   template<class T> std::shared_ptr<T> node(std::string_view name) {
     consume(1,sizeof(T)+sizeof(Node)+64);
     consume(name.size(),1);

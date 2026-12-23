@@ -222,6 +222,7 @@ public:
                                                        NurbsWeightMode mode = NurbsWeightMode::Premultiplied);
 
 private:
+  friend class X3DExecutionContext;
   using HitVisitor = std::function<float(PickResult &&, const extract::PathKey &, std::size_t)>;
   bool visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
                      const SFVec3f &cameraPos, const SFVec3f &cameraUp, std::size_t maxVisits,
