@@ -6,7 +6,9 @@ from scripts.classify_ci_changes import CLASSES, classify
 
 
 def enabled_classes(paths: list[str]) -> set[str]:
-    return {name for name, enabled in classify(paths).items() if enabled}
+    result = classify(paths)
+    assert result["cpp_tests"] or not result["cpp"]  # the gcc job runs for every C++ change
+    return {name for name, enabled in result.items() if enabled and not (name == "cpp_tests" and result["cpp"])}
 
 
 @pytest.mark.parametrize(
@@ -17,8 +19,10 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["generated_cpp_bindings/x3d/nodes/Box.hpp"], {"cpp"}),
         (["examples/poc_renderer/main.cpp"], {"cpp", "examples"}),
         (["examples/cpu_raster/cpuraster/Raster.cpp"], {"cpp", "examples", "webgpu", "wgpu"}),
-        (["tests/spec_models/layout.py"], {"examples", "webgpu"}),
-        (["tests/spec_models/volume_pixels.py"], {"webgpu"}),
+        (["tests/spec_models/binding.py"], {"cpp_tests"}),
+        (["scripts/scene_relations.py"], {"cpp_tests", "physics"}),
+        (["tests/spec_models/layout.py"], {"cpp_tests", "examples", "webgpu"}),
+        (["tests/spec_models/volume_pixels.py"], {"cpp_tests", "webgpu"}),
         (["runtime/extract/SceneExtractor.cpp"], {"cpp", "webgpu"}),
         (["runtime/geometry/RenderItem.cpp"], {"cpp", "fontmetrics", "webgpu"}),
         (["runtime/events/TextureExtract.cpp"], {"cpp", "assets", "webgpu"}),
@@ -64,8 +68,8 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml"], {"generator"}),
         (["src/x3d_cpp_gen/parser.py"], {"generator"}),
         (["src/x3d_cpp_gen/emit/factory.py"], {"generator"}),
-        ([], set(CLASSES)),
-        (["unexpected/new-area/file.xyz"], set(CLASSES)),
+        ([], set(CLASSES) - {"cpp_tests"}),
+        (["unexpected/new-area/file.xyz"], set(CLASSES) - {"cpp_tests"}),
     ],
 )
 def test_change_classes(paths: list[str], expected: set[str]) -> None:
