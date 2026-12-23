@@ -90,6 +90,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   below it stays in the scene through another USE.
 - An HAnim skin follows a skinCoord or joint edit made in a tick that no delta
   read, and a joint added below a Segment or a Group of the skeleton.
+- `RenderDelta::fogChanged` is set when a Switch or LOD choice changes the
+  LocalFog list. Hosts that read the list on the flag kept the old fog.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.
