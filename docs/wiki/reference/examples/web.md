@@ -66,7 +66,8 @@ EXTERNPROTO and Script urls relative to the world. The loader returns
 `X3D_PENDING` until the bytes arrive; `loadString` retries, and an Inline
 loads on the tick after its bytes arrive. An Inline may name a `.glb` or
 `.gltf` model; its buffers are fetched the same way and its images load as
-textures. Set `browser.interactive = false`
+textures. A `#Name` fragment on the world's url opens it at the viewpoint with
+that DEF, or at the first viewpoint when there is none. Set `browser.interactive = false`
 before loading for a session without user navigation: the session then does
 not move the bound Viewpoint for avatar collision.
 

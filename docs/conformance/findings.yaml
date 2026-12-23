@@ -1007,6 +1007,59 @@
   status: fixed
   summary: Damper tolerance-based settle (isActive→FALSE when output within tolerance of destination) unimplemented.
   note: "Followers runtime shipped — DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp."
+- id: FOL-DAMPER-FLOAT-STALL
+  interfaces: [X3DDamperNode]
+  clause: "39.3.2"
+  severity: major
+  status: fixed
+  summary: "A damper of large values, or with tolerance 0, stopped short of its destination and stayed active for ever."
+  note: >-
+    The filters were floats: near the destination a frame's step rounded to nothing (a PositionDamper
+    at Earth radius ended 13.5 m short at 60 Hz). They are doubles now, and a transition also ends
+    when no float output can show the difference. Test: "Dampers of large values reach the
+    destination" in follower_conformance_test.cpp.
+- id: FOL-CLOCK-ORIGIN
+  interfaces: [X3DFollowerNode]
+  clause: "39.3.1, 39.3.2"
+  severity: minor
+  status: fixed
+  summary: "Dampers never moved while the host clock was below zero, a chaser started at -1 lost a frame, and a damper destination sent before the first tick jumped on an epoch clock."
+  note: "The 'not started' time is no longer a time a clock can have. Tests in follower_conformance_test.cpp."
+- id: FOL-CHASER-GROW
+  nodes: [CoordinateChaser, TexCoordChaser2D]
+  clause: "39.3.1"
+  severity: minor
+  status: fixed
+  summary: "Points that a longer destination added ran from 0 during the transition and jumped at its end."
+  note: "They start at the last point of the old value, as their deltas are taken. Test: \"CoordinateChaser moves the points a longer destination adds\"."
+- id: TIME-INTERVAL-REBASE
+  nodes: [TimeSensor]
+  clause: "8.4.1"
+  severity: minor
+  status: fixed
+  fields: [TimeSensor.cycleInterval]
+  summary: "Raising cycleInterval after very many short cycles made fraction_changed coarse or stuck."
+  note: >-
+    The phase origin moved back by past cycles times the new interval, beyond the resolution of a
+    double. It is now the start of the current cycle. Tests in timesensor_test.cpp.
+- id: INTERP-EXACT-KEY
+  interfaces: [X3DInterpolatorNode]
+  clause: "19.2.2"
+  severity: minor
+  status: fixed
+  summary: "At a fraction equal to an interior key, the linear interpolators sent a rounded blend instead of keyValue[i]."
+  note: "Test: \"linear interpolators send exactly keyValue[i] at key[i]\" in interpolator_conformance_test.cpp."
+- id: INTERP-SHORT-KEYVALUE
+  interfaces: [X3DInterpolatorNode]
+  clause: "19.3.1"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  summary: "With fewer keyValues than keys, interpolators sent a zero value or an empty array that no author wrote."
+  note: >-
+    The standard requires equal lengths and does not say what a mismatch does. A node with no
+    keyValue, or a multi-value node with fewer values than keys, now sends nothing; the splines and
+    Squad use the pairs that exist, as the linear interpolators do.
 - id: FOL-9
   nodes: [CoordinateChaser, CoordinateDamper, TexCoordChaser2D, TexCoordDamper2D]
   clause: "39.4.3, 39.4.4"
@@ -8534,61 +8587,45 @@
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
 
-- id: FOL-DAMPER-FLOAT-STALL
-  interfaces: [X3DDamperNode]
-  clause: "39.3.2"
-  severity: major
+- id: SOUND-LISTENER-DOPPLER-CLASSIC
+  nodes: [Sound, ListenerPointSource]
+  component: Sound
+  clause: "16.4.13, 16.4.17"
+  severity: minor
   status: fixed
-  summary: "A damper of large values, or with tolerance 0, stopped short of its destination and stayed active for ever."
+  fields: [ListenerPointSource.dopplerEnabled]
+  summary: "ListenerPointSource.dopplerEnabled shifted SpatialSound but not a moving Sound."
   note: >-
-    The filters were floats: near the destination a frame's step rounded to nothing (a PositionDamper
-    at Earth radius ended 13.5 m short at 60 Hz). They are doubles now, and a transition also ends
-    when no float output can show the difference. Test: "Dampers of large values reach the
-    destination" in follower_conformance_test.cpp.
+    16.4.13 shifts every moving sound source. A Sound plays to the view, so its shift
+    follows the motion between the Sound and the view; a connected listener's mix uses that
+    listener's motion. Test: "ListenerPointSource Doppler shifts a moving classic Sound" in
+    sound_spatial_test.cpp.
 
-- id: FOL-CLOCK-ORIGIN
-  interfaces: [X3DFollowerNode]
-  clause: "39.3.1, 39.3.2"
+- id: VALIDATE-CONTOUR-LOOP
+  nodes: [Contour2D, ContourPolyline2D, NurbsCurve2D]
+  component: NURBS
+  clause: "27.4.1"
   severity: minor
   status: fixed
-  summary: "Dampers never moved while the host clock was below zero, a chaser started at -1 lost a frame, and a damper destination sent before the first tick jumped on an epoch clock."
-  note: "The 'not started' time is no longer a time a clock can have. Tests in follower_conformance_test.cpp."
+  fields: [Contour2D.children]
+  summary: "Validation accepted a trimming contour whose segments do not join or close, and rendering dropped it without a diagnostic."
+  note: "Test: validate_geometry_test, \"Contour2D segments join and close\"."
 
-- id: FOL-CHASER-GROW
-  nodes: [CoordinateChaser, TexCoordChaser2D]
-  clause: "39.3.1"
+- id: VALIDATE-CADFACE-LEVELS
+  nodes: [CADFace, LOD, Transform]
+  component: CADGeometry
+  clause: "32.4.2"
   severity: minor
   status: fixed
-  summary: "Points that a longer destination added ran from 0 during the transition and jumped at its end."
-  note: "They start at the last point of the old value, as their deltas are taken. Test: \"CoordinateChaser moves the points a longer destination adds\"."
+  fields: [CADFace.shape]
+  summary: "Validation accepted CADFace LOD levels and Transform children other than Shape, Transform and LOD."
+  note: "Test: validate_geometry_test, \"CADFace.shape levels hold single shapes\"."
 
-- id: TIME-INTERVAL-REBASE
-  nodes: [TimeSensor]
-  clause: "8.4.1"
+- id: WEB-INITIAL-VIEWPOINT-FRAGMENT
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "23.3.1"
   severity: minor
   status: fixed
-  fields: [TimeSensor.cycleInterval]
-  summary: "Raising cycleInterval after very many short cycles made fraction_changed coarse or stuck."
-  note: >-
-    The phase origin moved back by past cycles times the new interval, beyond the resolution of a
-    double. It is now the start of the current cycle. Tests in timesensor_test.cpp.
-
-- id: INTERP-EXACT-KEY
-  interfaces: [X3DInterpolatorNode]
-  clause: "19.2.2"
-  severity: minor
-  status: fixed
-  summary: "At a fraction equal to an interior key, the linear interpolators sent a rounded blend instead of keyValue[i]."
-  note: "Test: \"linear interpolators send exactly keyValue[i] at key[i]\" in interpolator_conformance_test.cpp."
-
-- id: INTERP-SHORT-KEYVALUE
-  interfaces: [X3DInterpolatorNode]
-  clause: "19.3.1"
-  severity: minor
-  status: fixed
-  kind: interpretation
-  summary: "With fewer keyValues than keys, interpolators sent a zero value or an empty array that no author wrote."
-  note: >-
-    The standard requires equal lengths and does not say what a mismatch does. A node with no
-    keyValue, or a multi-value node with fewer values than keys, now sends nothing; the splines and
-    Squad use the pairs that exist, as the linear interpolators do.
+  summary: "The browser viewer ignored the #ViewpointName fragment of a world's url."
+  note: "X3DBrowser posts set_bind before the first tick. Test: examples/web/tests/initial_viewpoint.test.mjs."
