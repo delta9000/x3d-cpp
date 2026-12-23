@@ -241,7 +241,7 @@ no expected values, so it reaches behaviour no assertion states.
 | `classic` | The scene in the ClassicVRML encoding | ISO/IEC 19776-2 | |
 | `json` | The scene in the JSON encoding | ISO/IEC 19776-5 | |
 | `rename` | Every DEF name replaced, the new names sorting in the reverse order | §4.4.3 | A name the scene also spells in a string, a url or a script keeps its spelling |
-| `wrap` | Each run of root nodes moved under a Transform, or a Group, with default fields | §10.4.1, §10.4.4 | A scene with no root node to move, or with unnamed nodes of both types (their trace names would move) |
+| `wrap` | Each run of root nodes moved under a Transform, or a Group, with default fields | §10.4.1, §10.4.4 | A scene with no root node to move, with a Script that works on `rootNodes`, or with unnamed nodes of both types (their trace names would move) |
 | `attributes` | Every element's attributes in the reverse order | XML 1.0, 3.1 | |
 | `routes` | The ROUTE statements of each scope in the reverse order | §4.4.8.2 | A scene with no two ROUTEs in one scope |
 | `metadata` | A MetadataString added as the first child of every node without metadata | §7.2.4 | A scene with an unnamed MetadataString |
