@@ -64,6 +64,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   points off the ray.
 - Picks see a geometry edit smaller than 0.00001 units under a large scale, and
   all of a Text in a context without font metrics.
+- After a tick that throws, as from a host system, the next tick propagates the
+  writes it left. World transforms, bounds and picks kept the old values.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a
