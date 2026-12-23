@@ -133,7 +133,8 @@ writes them into `x3d_c/_layout.py` from the header, and a pytest checks
 that the committed file matches. Pass `scene.handle` where a function takes an
 `x3d_session *`. A library of an older C ABI minor lacks the newer functions;
 reaching one raises `AttributeError`.
-These raw calls return the C status instead of raising.
+These raw calls return the C status instead of raising, and nothing stops another
+thread from closing the handle during one.
 
 These parts of the C API have no method of their own and are reached this way:
 document editing (`doc.handle`), glyph atlases,

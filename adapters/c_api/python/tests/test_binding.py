@@ -342,7 +342,7 @@ class LifetimeTests(unittest.TestCase):
             scene.tick(3)
 
     def test_closing_during_another_threads_calls(self):
-        code = (f"import sys, threading; sys.path.insert(0, {str(PYTHON)!r})\n"
+        code = (f"import sys, threading, time; sys.path.insert(0, {str(PYTHON)!r})\n"
                 "from x3d_c import Library, X3DError\n"
                 f"lib = Library({LIB_PATH!r})\n"
                 "xml = '<X3D><Scene>' + '<Transform><Shape><Box/></Shape></Transform>' * 300 + '</Scene></X3D>'\n"
@@ -351,6 +351,7 @@ class LifetimeTests(unittest.TestCase):
                 "        try: scene.tick(0)\n"
                 "        except X3DError: pass\n"
                 "        except RuntimeError: return\n"
+                "        time.sleep(0.0002)\n"  # Or close() may never find it idle.
                 "def close(scene):\n"
                 "    while True:\n"
                 "        try: return scene.close()\n"

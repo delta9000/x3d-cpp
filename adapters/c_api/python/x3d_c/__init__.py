@@ -6,6 +6,7 @@ import ctypes as C
 from dataclasses import dataclass, field, fields, make_dataclass
 import itertools
 import os
+import threading
 import warnings
 from typing import Any, Callable, Mapping, Sequence
 
@@ -354,11 +355,56 @@ class Cancel:
             self._free(self._as_parameter_)
 
 
+class _Calls:
+    """The C functions as one handle calls them. A native call runs without the GIL and takes
+    its session a moment later, so close() on another thread could free the pointer in between.
+    The calls that hold it are counted here, and take() refuses while there is one."""
+
+    def __init__(self, lib, pointer):
+        self._library = lib
+        self._pointer = pointer
+        self._lock = threading.Lock()
+        self._users = 0
+
+    def __getattr__(self, name):
+        function = getattr(self._library, name)
+
+        def call(*args):
+            if not any(arg is self._pointer for arg in args):
+                return function(*args)
+            with self._lock:
+                if not self._pointer:
+                    raise RuntimeError("the handle is closed")
+                self._users += 1
+            try:
+                return function(*args)
+            finally:
+                with self._lock:
+                    self._users -= 1
+
+        setattr(self, name, call)
+        return call
+
+    def take(self) -> C.c_void_p:
+        """Move the pointer out, null if it is gone. The handle is closed until put back."""
+        with self._lock:
+            if self._users:
+                raise X3DError(abi.X3D_ERR_BUSY, "another call is using the handle")
+            pointer = C.c_void_p(self._pointer.value)
+            self._pointer.value = None
+            return pointer
+
+    def put(self, pointer):
+        with self._lock:
+            self._pointer.value = pointer.value
+
+
 class _Handle:
     def __init__(self, lib, release, *resolvers):
-        self._lib = lib
+        lib = getattr(lib, "_library", lib)
         self._release = release
         self._ptr = C.c_void_p()
+        self._lib = _Calls(lib, self._ptr)
         self._guard = Guard()
         self._guards = (self._guard,)
         self._handlers = tuple(_resource_handler(lib, self._guard, fn) for fn in resolvers)
@@ -411,13 +457,12 @@ class _Handle:
 
     def close(self):
         if self._ptr:
-            # Cleared first: the release runs without the GIL, and a call from
-            # another thread must not pick up a pointer that is being freed.
-            pointer = C.c_void_p(self._handle.value)
-            self._ptr.value = None
+            self._handle  # Not from its resolver.
+        pointer = self._lib.take()
+        if pointer:
             status = self._release(pointer)
             if status:
-                self._ptr.value = pointer.value
+                self._lib.put(pointer)
             else:
                 self._handlers = self._keep = ()
             self._check(status)
@@ -485,7 +530,7 @@ class Document(_Handle):
         """Run the document, which becomes closed. Without a resolver of its own the session uses
         the one the document was read with. `session` sets x3d_session_options members by name.
         Options the library refuses leave the document open."""
-        doc = self._handle
+        self._handle  # Open, and not from its resolver.
         scene = Session(self._lib, resolver)
         # A document's own handler may still be asked for deferred EXTERNPROTOs.
         scene._guards += (self._guard,)
@@ -493,12 +538,15 @@ class Document(_Handle):
                            ("resource_handler", "resource_user"))
         options.resource_handler = scene._handlers[0] if resolver is not None else self._handlers[0]
         scene._keep = (options, self._handlers, self._keep)
+        doc = self._lib.take()
         try:
             scene._check(self._lib.x3d_session_create(
                 C.byref(doc), C.byref(options), C.byref(scene._ptr)))
         except BaseException:
             scene.close()
             raise
+        finally:
+            self._lib.put(doc)  # Null once the session has it.
         return scene
 
     def validate(self) -> tuple[Diagnostic, ...]:
