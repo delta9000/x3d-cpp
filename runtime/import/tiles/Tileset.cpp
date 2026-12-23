@@ -15,6 +15,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <stdexcept>
 
 namespace x3d::tiles {
 
@@ -203,6 +204,7 @@ struct Tileset::Impl {
   detail::Usage usage; // outlives residents in root
   detail::Tile root;
   std::size_t generation = 0, requestSerial = 0;
+  bool ticking = false;
 
   Impl(detail::Bytes json, std::string url, runtime::extract::AssetResolver a,
        runtime::InlineResolver m, Limits l, runtime::geo::OriginFrame frame)
@@ -504,6 +506,13 @@ struct Tileset::Impl {
   }
 
   Selection tick(std::span<const View> views, double threshold) {
+    // A nested tick would release the resident that the outer one is fetching.
+    if (ticking) throw std::logic_error("3D Tiles: tick called from a resolver callback");
+    struct Reset {
+      bool &flag;
+      ~Reset() { flag = false; }
+    } reset{ticking};
+    ticking = true;
     if (views.size()>16 || !std::isfinite(threshold) || threshold<0) detail::invalid("invalid selection parameters");
     for (auto &v : views) {
       if (!std::isfinite(v.eye.x) || !std::isfinite(v.eye.y) || !std::isfinite(v.eye.z) ||

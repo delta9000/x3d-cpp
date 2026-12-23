@@ -21,8 +21,8 @@
 
 namespace x3d::runtime {
 
-float detail::damperCoefficient(double dt, double tau) {
-  return static_cast<float>(std::exp(-dt / tau));
+double detail::damperCoefficient(double dt, double tau) {
+  return std::exp(-dt / tau);
 }
 
 float detail::chaserResponse(double now, double start, double duration) {

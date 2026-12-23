@@ -2,7 +2,7 @@
 title: Time
 summary: TimeSensor system and the time-dependent node base that drives all time-indexed behaviors.
 tags: [subsystem, time, timesensor, time-dependent]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -57,7 +57,7 @@ sys->attach(timeSensorNode, ctx);
 | `active` | Whether the node is currently active. |
 | `paused` | Whether the node is paused (outputs frozen). |
 | `timeBase` | Effective activation origin, shifted forward by any paused spans so that `elapsed = now - timeBase` excludes paused intervals. |
-| `cycleBase` / `cycleInterval` / `lastCycleTick` | Cycle phase and last evaluated tick. Changing `cycleInterval` rebases cycle phase without changing elapsed time; an interval shorter than the elapsed cycle completes that cycle. |
+| `cycleBase` / `baseCycle` / `cycleInterval` / `lastCycleTick` | Start and index of the cycle that phase is counted from, and last evaluated tick. Changing `cycleInterval` rebases on the current cycle without changing elapsed time or the cycle count, so the clock keeps its resolution after any number of cycles; an interval shorter than the elapsed cycle completes that cycle. |
 | `pausedAt` | Tick when pausing took effect; the resume shift excludes the entire observed paused span. |
 | `activeStartTime` | `startTime` snapshotted at activation; the lifecycle uses this frozen value while active (spec §8.2.4.3 requires `set_startTime` to be ignored mid-run). |
 | `completed` / `completedStartTime` | Re-activation guard: a finished single-shot must not auto-restart unless a new `startTime` is set. |
