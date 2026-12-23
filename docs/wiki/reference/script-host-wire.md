@@ -48,7 +48,8 @@ The messages here are additions to X3DRC and are not part of the
 The host implements `org.web3d.x3d.sai` with the names and signatures of the Xj3D javadoc of that
 package. `X3DFieldTypes` uses Xj3D's numbers, so classes compiled against Xj3D (which inline the
 constants) see the same values; SFVec4f/4d, MFVec4f/4d and the matrix types, which Xj3D lacks, are
-numbered from 33.
+numbered from 33. The `x3drc_java_docs` build target writes the Javadoc of the package to
+`build/x3drc-javadoc/`.
 
 | Area | Provided |
 |---|---|
@@ -58,7 +59,7 @@ numbered from 33.
 | Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself, the same object wherever the scene names it |
 | Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getBrowserProperties` |
 | Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state, `updateProtoDeclaration`, `removeProtoDeclaration` and their EXTERNPROTO forms), `createProto`, `createInstance`, `loadNow` |
-| Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
+| Exceptions | All unchecked, under `X3DException`: `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
 
 Changes to the scene's tables (named nodes, imports, exports, metadata, root nodes) and writes to
 other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
@@ -162,7 +163,7 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 
 | Failure | Result |
 |---|---|
-| The program throws | Error response; logged; the Script keeps getting events |
+| The program throws | Error response; logged with the Script's DEF name, and from Java with the source lines in the Script's own code and up to five exceptions of the cause chain; the Script keeps getting events |
 | No reply within `callBudget()` (default 2 s) | That call fails and the cascade goes on. The host is busy: calls fail at once (the event is dropped, counted in `stats().dropped`) until its late reply arrives and is discarded. |
 | Busy for longer than `hangLimit` (default 10 s) | Killed, then restarted. With `hangLimit` 0 a call that overruns kills its host at once (its event is dropped) and the Script restarts at the next timestamp; the browser and C ABI hosts work this way. |
 | The host exits or crashes | Logged with the exit status. Restarted at the next timestamp, not inside the cascade it died in. |
@@ -188,7 +189,8 @@ process or a Worker each), so a kill or a crash takes that Script alone.
 | `x3drc_ecmascript_host_test` | The engine cases QuickJS and Duktape pass, run against `node_host.js` (needs Node) |
 | `x3d_c_script_host_test` | The same host behind the C ABI's `x3d_script_host` callbacks |
 | `x3drc_script_host_test` (label `java`) | A real JVM: cascades, nested calls, class loading, crashes, hangs, wire abuse, Browser services |
-| `x3drc_java_hosts` (label `java`) | `x3d sim` and `x3drc-serve` with and without `--java` |
+| `x3drc_java_hosts` (label `java`) | `x3d sim` and `x3drc-serve` with and without `--java`, and the example in `examples/java_script/` |
+| `x3drc_java_docs` (label `java`) | `javadoc` with every check on: a public member of `org.web3d.x3d.sai` without a complete comment fails |
 
 The Java tests need JDK 17 or newer. `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing
 JDK a configure error, and `mise run build-java` runs them.
