@@ -58,6 +58,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   destroyed.
 - Picks follow a GeoLocation, GeoTransform or EspduTransform whose GeoOrigin
   moves.
+- Rays hit Cylinder and Cone sides under a scale of a million or more, report the
+  face they hit from far away, and find the nearest object whatever the length of
+  their direction. In a frame with a zero scale a pick hits nothing; it reported
+  points off the ray.
 - A pick ray, and WALK's ground search, meet the surface of an ElevationGrid,
   GeoElevationGrid, Extrusion, NURBS patch, swept or swung surface, quad set,
   Text and filled 2D geometry. They met its bounding box, so a pointer above a

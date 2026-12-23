@@ -20,7 +20,7 @@ using Hits = std::vector<std::pair<float, std::uint32_t>>;
 
 Hits scan(const std::vector<Aabb> &boxes, const Ray &ray) {
   const auto &o = ray.origin, &d = ray.direction;
-  const float length = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  const float length = std::hypot(d.x, d.y, d.z);
   Hits hits;
   for (std::uint32_t i = 0; i < boxes.size(); ++i) {
     const auto &b = boxes[i];

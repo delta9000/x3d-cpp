@@ -150,8 +150,7 @@ std::vector<std::uint32_t> BoxTree::touching(const Aabb &region) const {
 
 BoxTree::RayQuery::RayQuery(const BoxTree &tree, const Ray &ray)
     : tree_(tree), ray_(ray),
-      length_(std::sqrt(ray.direction.x * ray.direction.x + ray.direction.y * ray.direction.y +
-                        ray.direction.z * ray.direction.z)),
+      length_(std::hypot(ray.direction.x, ray.direction.y, ray.direction.z)), // squares overflow
       finite_(finite(ray.origin) && finite(ray.direction) && std::isfinite(length_)) {
   if (!tree_.nodes_.empty()) addNode(0);
   for (const auto i : tree_.loose_) add(tree_.boxes_[i], i);

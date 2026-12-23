@@ -258,3 +258,11 @@ TEST_CASE("a pick reports no hit in a frame with a zero scale") {
   REQUIRE(hit.hit);
   CHECK(hit.node == session->scene().resolve("Behind").get());
 }
+
+TEST_CASE("a pick finds the nearest object along a ray of any length") {
+  auto session = load("<Transform translation='0 0 -5'><Shape><Sphere/></Shape></Transform><Shape DEF='Near'><Box/></Shape>");
+  for (const float length : {1.0f, 1e15f, 1e20f, 1e30f}) {
+    CAPTURE(length);
+    CHECK(session->context().pick(Ray{{0, 0, 10}, {0, 0, -length}}).node == session->scene().resolve("Near").get());
+  }
+}
