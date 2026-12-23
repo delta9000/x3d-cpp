@@ -88,6 +88,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   slope. These hits now carry a surface normal, texture coordinate and triangle.
 - A tick that removes and destroys a Transform no longer crashes when an LOD
   below it stays in the scene through another USE.
+- An HAnim skin follows a skinCoord or joint edit made in a tick that no delta
+  read, and a joint added below a Segment or a Group of the skeleton.
 - Text bounds in a session follow `meshOptions.fontMetrics` when no
   `fontShaper` is set.
 - Writing one geometry node no longer drops the cached pick mesh of the others.

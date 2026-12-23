@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace x3d::runtime::extract {
 
@@ -50,10 +51,10 @@ void SkinBindings::watch(const X3DNode *humanoid) {
   auto visit = [&](auto &&self, const X3DNode *node) -> void {
     if (!node || !visited.insert(node).second) return;
     if (TransformSystem::isTransform(node)) add(poseDeps_, node);
-    if (dynamic_cast<const nodes::HAnimJoint *>(node) != nullptr) {
-      add(bindingDeps_, node);
+    // compileBinding() finds a joint below any node that has children.
+    if (findField(*node, "children")) add(bindingDeps_, node);
+    if (dynamic_cast<const nodes::HAnimJoint *>(node) != nullptr)
       bindFrames_[node] = bindFrame(*node);
-    }
     forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
       if (field.x3dName == "displacers" && dynamic_cast<const nodes::HAnimJoint *>(node) != nullptr)
         addDisplacer(child.get());
@@ -82,6 +83,9 @@ std::unordered_set<const X3DNode *> SkinBindings::takeChanges(const X3DExecution
   std::unordered_set<const X3DNode *> changed;
   const auto gen = ctx.tickGeneration();
   if (syncedTick_ == gen) return changed;
+  // The changes of a tick that was never read are gone, so any binding can be stale.
+  if (ctx.droppedDirtyGeneration() > syncedTick_)
+    for (const auto &entry : std::exchange(bindings_, {})) ++versions_[entry.first];
   syncedTick_ = gen;
   if (bindingDeps_.empty()) return changed; // watch() indexes every humanoid.
   const auto &dirty = ctx.dirtyTracker();

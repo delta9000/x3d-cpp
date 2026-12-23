@@ -1,5 +1,6 @@
 #include "GeometryFields.hpp"
 #include "HAnimJointLimits.hpp"
+#include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
@@ -696,6 +697,41 @@ TEST_CASE("delta oracle: compiled skin inputs match a fresh extractor after edit
     CHECK(std::fabs(actual.positions[i].x - expected.positions[i].x) < 1e-4f);
     CHECK(std::fabs(actual.positions[i].y - expected.positions[i].y) < 1e-4f);
     CHECK(std::fabs(actual.positions[i].z - expected.positions[i].z) < 1e-4f);
+  }
+}
+
+TEST_CASE("delta oracle: a skin follows edits in a missed tick and joints added below a Segment") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.1'><Scene><HAnimHumanoid><HAnimJoint name='r' containerField='skeleton' "
+      "skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'><HAnimSegment DEF='S'><Group DEF='G'/></HAnimSegment></HAnimJoint>"
+      "<Coordinate DEF='C' containerField='skinCoord' point='0 0 0 1 0 0 0 1 0'/><Shape containerField='skin'>"
+      "<IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='C'/></IndexedFaceSet></Shape></HAnimHumanoid></Scene></X3D>"));
+  session->tick(1);
+  auto added = session->delta().added;
+  REQUIRE(added.size() == 1);
+  auto id = added.front();
+  const auto matchesFresh = [&] {
+    if (const auto delta = session->delta(); !delta.added.empty()) id = delta.added.front();
+    SceneExtractor fresh(session->context(), session->scene());
+    added = fresh.fullSnapshot().added;
+    REQUIRE(added.size() == 1);
+    CHECK((session->extractor().deformedMesh(id).positions == fresh.deformedMesh(added.front()).positions));
+  };
+  SUBCASE("a tick that no delta read") {
+    session->context().postEvent(session->scene().resolve("C").get(), "point", MFVec3f{{0,0,0},{5,0,0},{0,5,0}});
+    session->tick(2);
+    session->tick(3);
+    matchesFresh();
+  }
+  SUBCASE("a joint below a Segment or a Group") {
+    double now = 1;
+    for (const char *parent : {"S", "G"}) {
+      const auto joint = session->createNodes(
+          "<HAnimJoint translation='0 0 7' name='n' skinCoordIndex='1' skinCoordWeight='3'/>")[0];
+      session->context().postEvent(session->scene().resolve(parent).get(), "addChildren", MFNode{joint});
+      session->tick(++now);
+      matchesFresh();
+    }
   }
 }
 
