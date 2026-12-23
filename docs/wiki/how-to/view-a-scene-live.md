@@ -2,7 +2,7 @@
 title: View a scene while you edit it
 summary: Run `x3d view` to see a scene in the browser, reloaded on every save, with its validate report and Script errors; add `--edit` to edit it in the page.
 tags: [how-to, cli, view, browser, wasm, webgpu]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../reference/subsystems/cli-suite.md
   - ../reference/examples/web.md
@@ -53,7 +53,9 @@ x3d view: http://127.0.0.1:8040/  (scene.x3d; site /home/you/x3d-cpp/build-web/s
 `--open` opens the page in the default browser; without it, open the printed
 url. Pass `--port 0` when 8040 is taken. The page draws with WebGPU; in a
 browser without it, the page shows why in place of the world. Click, drag and
-use the keyboard as in any X3D browser; TouchSensors and Scripts run.
+use the keyboard as in any X3D browser; **?** lists the controls. TouchSensors
+and Scripts run, and an Anchor to another X3D world opens it with a button back
+to your scene.
 
 ## 3. Save from your editor
 
@@ -72,6 +74,13 @@ that breaks something turns the status chip red and opens the report:
 error [syntax] Script 'Shade': SyntaxError: Unexpected token ';'
 ```
 
+A save that does not parse leaves the last version that did on screen, and says
+so. A texture, Inline or Script file that does not load is a warning:
+
+```text
+warning [texture] textures/brick.png did not load: HTTP 404
+```
+
 The report also lists what Scripts print with `Browser.print` and the errors
 they raise while running:
 
@@ -80,7 +89,8 @@ error [script] Shade: touched error: ReferenceError: nosuch is not defined
 ```
 
 The world still loads, so the rest of the scene stays visible while you fix
-it. **Report** shows or hides the list. A reload keeps your view: the bound
+it. **Report** shows or hides the list; once closed it opens by itself only for
+a new problem. A reload keeps your view: the bound
 viewpoint and wherever you have zoomed, panned or flown to.
 
 ## 4. Edit in the page
