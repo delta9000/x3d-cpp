@@ -2,7 +2,7 @@
 title: Validation
 summary: Look up sdk::validate, its diagnostic categories, the profile and version fit, and non-throwing document loads.
 tags: [subsystem, validate, diagnostics, profile, version, load]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - cli-suite.md
   - parse-readers.md
@@ -98,6 +98,14 @@ With `ValidateOptions.assetFiles` set as well (C++ only; off by default, and on
 for `--assets`), the resolver is also asked for texture, movie and Script url
 lists, in any profile. A list of local candidates that resolves none of them is
 an `asset` warning (`DiagnosticCategory::Asset`).
+
+For X3D 4.0 documents, `Value` errors also cover NURBS trimming contours and CAD
+faces:
+
+| Node | Error |
+|---|---|
+| `Contour2D` | A segment that does not begin where the one before it ends, or a last point that does not repeat the first (§27.4.1). Rendering ignores such a contour. A contour with a segment that has no curve yet is not checked. |
+| `CADFace.shape` | An LOD level other than a Shape or Transform, or a Transform child other than a Shape, Transform or LOD, at any depth (§32.4.2) |
 
 A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`

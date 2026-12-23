@@ -8533,3 +8533,46 @@
     them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
+
+- id: SOUND-LISTENER-DOPPLER-CLASSIC
+  nodes: [Sound, ListenerPointSource]
+  component: Sound
+  clause: "16.4.13, 16.4.17"
+  severity: minor
+  status: fixed
+  fields: [ListenerPointSource.dopplerEnabled]
+  summary: "ListenerPointSource.dopplerEnabled shifted SpatialSound but not a moving Sound."
+  note: >-
+    16.4.13 shifts every moving sound source. A Sound plays to the view, so its shift
+    follows the motion between the Sound and the view; a connected listener's mix uses that
+    listener's motion. Test: "ListenerPointSource Doppler shifts a moving classic Sound" in
+    sound_spatial_test.cpp.
+
+- id: VALIDATE-CONTOUR-LOOP
+  nodes: [Contour2D, ContourPolyline2D, NurbsCurve2D]
+  component: NURBS
+  clause: "27.4.1"
+  severity: minor
+  status: fixed
+  fields: [Contour2D.children]
+  summary: "Validation accepted a trimming contour whose segments do not join or close, and rendering dropped it without a diagnostic."
+  note: "Test: validate_geometry_test, \"Contour2D segments join and close\"."
+
+- id: VALIDATE-CADFACE-LEVELS
+  nodes: [CADFace, LOD, Transform]
+  component: CADGeometry
+  clause: "32.4.2"
+  severity: minor
+  status: fixed
+  fields: [CADFace.shape]
+  summary: "Validation accepted CADFace LOD levels and Transform children other than Shape, Transform and LOD."
+  note: "Test: validate_geometry_test, \"CADFace.shape levels hold single shapes\"."
+
+- id: WEB-INITIAL-VIEWPOINT-FRAGMENT
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  summary: "The browser viewer ignored the #ViewpointName fragment of a world's url."
+  note: "X3DBrowser posts set_bind before the first tick. Test: examples/web/tests/initial_viewpoint.test.mjs."

@@ -106,6 +106,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A moving classic `Sound` shifts in pitch when the active `ListenerPointSource`
+  has `dopplerEnabled`. Only `SpatialSound` did before.
+- `x3d validate` reports a `Contour2D` whose segments do not join or close, which
+  rendering ignores, and a `CADFace` whose LOD or Transform holds a node other
+  than the shapes §32.4.2 allows.
+- The browser viewer opens `world.x3d#Name` at the viewpoint with that DEF.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
