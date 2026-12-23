@@ -45,10 +45,13 @@
   nodes: [CollisionCollection]
   clause: "37.4.4"
   severity: minor
-  status: open
-  fields: [CollisionCollection.surfaceSpeed, CollisionCollection.slipFactors]
-  summary: "surfaceSpeed and slipFactors do not act on the engine's own contacts, so a collider cannot make a conveyor belt or a slipping surface."
-  note: "The same parameters on Contact nodes sent to set_contacts are applied (RBP-SET-CONTACTS)."
+  status: fixed
+  fields: [CollisionCollection.surfaceSpeed, CollisionCollection.slipFactors, CollisionCollection.frictionCoefficients]
+  summary: "surfaceSpeed and slipFactors did not act on the engine's own contacts, so a collider could not make a conveyor belt or a slipping surface; the second friction coefficient was ignored."
+  note: >-
+    PhysicsBackend::setContactSurface; Jolt takes them through jolt-contact-friction.patch. The clause
+    names no friction directions, so direction 1 is world X on the contact plane. Scene
+    RigidBodyPhysics/conveyor-belt-and-slip, jolt_backend_test, contact_response_test.
 
 - id: PARTICLE-BOUNDARY-LEAKS
   component: ParticleSystems

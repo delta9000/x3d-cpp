@@ -1,10 +1,12 @@
 // Live scene edits on a running session (ADR-0126).
+#include "AssetDocumentResolvers.hpp"
 #include "RuntimeSession.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <any>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -120,6 +122,179 @@ TEST_CASE("created text keeps its ROUTEs, PROTO interfaces, body peers and autho
   session->tick(10);
   session->tick(10.25);
   CHECK(moved->getTranslation().x == doctest::Approx(2.5));
+}
+
+namespace {
+
+// A world at http://w/scenes whose files arrive when a test adds them.
+struct FetchingWorld {
+  std::map<std::string, std::string> files;
+  std::unique_ptr<RuntimeSession> session;
+
+  FetchingWorld() {
+    SessionOptions options;
+    options.baseUrl = "http://w/scenes";
+    options.assetResolver = [this](const std::string &url, extract::AssetKind) {
+      const auto file = files.find(url);
+      if (file == files.end()) return extract::AssetResult::makePending();
+      return extract::AssetResult::makeReady({file->second.begin(), file->second.end()});
+    };
+    options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver).inlineScene;
+    session = RuntimeSession::create(
+        x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene><Group DEF='Root'/><Transform DEF='Arm'/></Scene></X3D>",
+                                  x3d::codec::Encoding::XML, options.baseUrl),
+        options);
+    session->tick(0);
+  }
+  X3DNode *root() { return session->scene().resolve("Root").get(); }
+  MFNode place(const std::string &text) {
+    const auto made = session->createNodes(text);
+    for (const auto &node : made) session->insertNode(root(), "children", 99, node);
+    return made;
+  }
+};
+
+const std::string kBeamFile = R"(<X3D profile='Full' version='4.1'><Scene>
+    <ProtoDeclare name='Beam'><ProtoInterface>
+      <field name='at' type='SFVec3f' accessType='inputOutput' value='1 1 1'/></ProtoInterface><ProtoBody>
+      <Transform><IS><connect nodeField='translation' protoField='at'/></IS></Transform><TimeSensor/></ProtoBody></ProtoDeclare>
+    </Scene></X3D>)";
+const std::string kBeam = "<ExternProtoDeclare name='Beam' url='\"beam.x3d#Beam\"'>"
+                          "<field name='at' type='SFVec3f' accessType='inputOutput'/></ExternProtoDeclare>";
+
+} // namespace
+
+TEST_CASE("a ROUTE of created text to an IMPORTed node binds when the Inline loads") {
+  FetchingWorld world;
+  auto &session = *world.session;
+  const auto made = world.place(R"(<Inline DEF='In' url='"part.x3d"'/>
+      <IMPORT inlineDEF='In' importedDEF='Elbow' AS='Arm'/><IMPORT inlineDEF='In' importedDEF='Clock'/>
+      <PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 10 0 0'/>
+      <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='P' toField='set_fraction'/>
+      <ROUTE fromNode='P' fromField='value_changed' toNode='Arm' toField='set_translation'/>)");
+  REQUIRE(made.size() == 2);
+  session.tick(1);
+  world.files["http://w/scenes/part.x3d"] = R"(<X3D profile='Full' version='4.1'><Scene>
+      <Transform DEF='Joint'/><TimeSensor DEF='Clock' loop='true' cycleInterval='4'/>
+      <EXPORT localDEF='Joint' AS='Elbow'/><EXPORT localDEF='Clock'/></Scene></X3D>)";
+  session.tick(4);
+  session.tick(5);
+  const auto &scene = session.scene();
+  const auto child = scene.expandedInlineScenes.find(made[0].get());
+  REQUIRE(child != scene.expandedInlineScenes.end());
+  const auto joint = std::dynamic_pointer_cast<x3d::nodes::Transform>(child->second->resolve("Joint"));
+  REQUIRE(joint);
+  CHECK(joint->getTranslation().x == doctest::Approx(2.5));
+  // The names stay in the text: the scene's own Arm is untouched.
+  const auto own = std::dynamic_pointer_cast<x3d::nodes::Transform>(scene.resolve("Arm"));
+  REQUIRE(own);
+  CHECK(own->getTranslation().x == 0);
+  CHECK_FALSE(scene.resolve("Clock"));
+
+  // A new url gives new nodes, and the ROUTEs follow.
+  world.files["http://w/scenes/other.x3d"] = world.files["http://w/scenes/part.x3d"];
+  REQUIRE(session.context().writeField(made[0].get(), "url", std::any(MFString{"other.x3d"})) == FieldWriteResult::Ok);
+  session.tick(6);
+  session.tick(7);
+  const auto again = std::dynamic_pointer_cast<x3d::nodes::Transform>(
+      scene.expandedInlineScenes.find(made[0].get())->second->resolve("Joint"));
+  REQUIRE(again);
+  CHECK(again != joint);
+  CHECK(again->getTranslation().x == doctest::Approx(7.5));
+}
+
+TEST_CASE("an EXTERNPROTO instance in created text loads through the session's resolver") {
+  FetchingWorld world;
+  auto &session = *world.session;
+  auto &ctx = session.context();
+  const std::string text = kBeam + R"(<Transform><ProtoInstance DEF='B' name='Beam'><fieldValue name='at' value='3 0 0'/></ProtoInstance></Transform>
+      <PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 10 0 0'/>
+      <ROUTE fromNode='P' fromField='value_changed' toNode='B' toField='at'/>)";
+  const auto beamIn = [](const SFNode &holder) {
+    const auto group = std::dynamic_pointer_cast<x3d::nodes::Transform>(holder);
+    REQUIRE(group);
+    REQUIRE(group->getChildren().size() == 1);
+    return std::dynamic_pointer_cast<x3d::nodes::Transform>(group->getChildren()[0]);
+  };
+  const auto drive = [&](const SFNode &interpolator, double now) {
+    REQUIRE(ctx.postEvent(interpolator.get(), "set_fraction", std::any(SFFloat(0.5))) == FieldWriteResult::Ok);
+    session.tick(now);
+  };
+
+  SUBCASE("the file is there") {
+    world.files["http://w/scenes/beam.x3d"] = kBeamFile;
+    const auto made = world.place(text);
+    REQUIRE(made.size() == 2);
+    const auto beam = beamIn(made[0]);
+    REQUIRE(beam);
+    CHECK(beam->getTranslation().x == 3);
+    CHECK(session.scene().protoPeerNodes.size() == 1);
+    drive(made[1], 1);
+    CHECK(beam->getTranslation().x == 5);
+  }
+  SUBCASE("the file arrives after the nodes are placed") {
+    const auto made = world.place(text);
+    session.tick(1);
+    CHECK_FALSE(beamIn(made[0]));
+    world.files["http://w/scenes/beam.x3d"] = kBeamFile;
+    session.tick(2);
+    const auto beam = beamIn(made[0]);
+    REQUIRE(beam);
+    CHECK(beam->getTranslation().x == 3);
+    CHECK(session.scene().pendingExternInstances.empty());
+    CHECK(session.scene().pendingExternProtos.empty());
+    drive(made[1], 3);
+    CHECK(beam->getTranslation().x == 5);
+  }
+  SUBCASE("the file arrives before the nodes are placed") {
+    const auto made = session.createNodes(text);
+    session.tick(1);
+    session.tick(2);
+    world.files["http://w/scenes/beam.x3d"] = kBeamFile;
+    session.tick(3);
+    CHECK_FALSE(beamIn(made[0]));
+    for (const auto &node : made) session.insertNode(world.root(), "children", 99, node);
+    session.tick(4);
+    const auto beam = beamIn(made[0]);
+    REQUIRE(beam);
+    drive(made[1], 5);
+    CHECK(beam->getTranslation().x == 5);
+  }
+  SUBCASE("nodes that are dropped stop the load") {
+    session.createNodes(text);
+    CHECK(session.scene().pendingExternInstances.size() == 1);
+    session.tick(1);
+    CHECK(session.scene().pendingExternInstances.empty());
+    CHECK(session.scene().pendingExternProtos.empty());
+  }
+  SUBCASE("the instance is a root node and a ROUTE ends at an IMPORTed node") {
+    const auto made = world.place(kBeam + R"(<ProtoInstance DEF='B' name='Beam'/><Inline DEF='In' url='"part.x3d"'/>
+        <IMPORT inlineDEF='In' importedDEF='Joint'/>
+        <ROUTE fromNode='B' fromField='at' toNode='Joint' toField='translation'/>)");
+    session.tick(1);
+    world.files["http://w/scenes/beam.x3d"] = kBeamFile;
+    session.tick(2);
+    world.files["http://w/scenes/part.x3d"] =
+        "<X3D profile='Full' version='4.1'><Scene><Transform DEF='Joint'/><EXPORT localDEF='Joint'/></Scene></X3D>";
+    session.tick(3);
+    const auto placed = session.childNodes(world.root(), "children");
+    REQUIRE(placed.size() == 2);
+    REQUIRE(ctx.postEvent(placed[0].get(), "at", std::any(SFVec3f{6, 0, 0})) == FieldWriteResult::Ok);
+    session.tick(4);
+    REQUIRE(session.scene().expandedInlineScenes.contains(made[1]));
+    const auto joint = std::dynamic_pointer_cast<x3d::nodes::Transform>(
+        session.scene().expandedInlineScenes.find(made[1].get())->second->resolve("Joint"));
+    REQUIRE(joint);
+    CHECK(joint->getTranslation().x == 6);
+  }
+  SUBCASE("a file that does not load leaves a warning") {
+    world.files["http://w/scenes/beam.x3d"] = "not a scene";
+    const auto made = world.place(text);
+    session.tick(1);
+    CHECK_FALSE(beamIn(made[0]));
+    REQUIRE(session.document().protoWarnings.size() == 1);
+    CHECK(session.document().protoWarnings[0].kind == ProtoWarning::Kind::UnresolvedExtern);
+  }
 }
 
 TEST_CASE("live edits refuse what the scene rules refuse and leave the scene unchanged") {

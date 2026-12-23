@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
+#include "X3DProtoResolver.hpp"
 
 namespace x3d::runtime {
 
@@ -34,9 +35,19 @@ public:
     /// Content the parser recovered from that is not legal X3D (an unknown
     /// element or field, a value of the wrong form), one message each.
     std::vector<std::string> problems{};
+    /// EXTERNPROTOs that could not be loaded, one message each. Their
+    /// instances have no content; the text stays valid.
+    std::vector<std::string> unresolved{};
     /// What the text holds beside its nodes: author fields, ROUTEs, PROTO
     /// declarations and interfaces. Null when the parser does not report it.
     std::shared_ptr<Scene> scene{};
+  };
+  /// What the text may refer to outside itself.
+  struct References {
+    /// Loads its EXTERNPROTOs; null loads none.
+    x3d::codec::ProtoDeclarationResolver protos;
+    /// The directory its relative urls resolve against.
+    std::string baseUrl;
   };
   /// Valid text that holds no nodes. A Script gets a scene with no root nodes.
   struct NoNodes : std::runtime_error {
@@ -44,7 +55,7 @@ public:
   };
   using Simple = std::function<Roots(const std::string &, const Budget &)>;
   using Contextual = std::function<Roots(const std::string &, const Budget &, ModelCapabilities)>;
-  using Named = std::function<Content(const std::string &, const Budget &, ModelCapabilities)>;
+  using Named = std::function<Content(const std::string &, const Budget &, ModelCapabilities, const References &)>;
 
   // Keep a parser callable through the original two-argument API. When it is
   // installed in a Script, the same callable also accepts the containing scope.
@@ -64,8 +75,9 @@ public:
       if (auto *parser = simple.target<BoundParser>()) {
         factory_ = std::move(parser->parse);
       } else {
-        factory_ = [simple = std::move(simple)](const auto &text, const auto &budget, ModelCapabilities) {
-          return Content{simple(text, budget), {}, {}};
+        factory_ = [simple = std::move(simple)](const auto &text, const auto &budget, ModelCapabilities,
+                                               const References &) {
+          return Content{simple(text, budget), {}};
         };
       }
     }
@@ -78,22 +90,22 @@ public:
     return content(text, budget, containing).roots;
   }
   Content content(const std::string &text, const Budget &budget,
-                  ModelCapabilities containing = {}) const {
-    return factory_(text, budget, containing);
+                  ModelCapabilities containing = {}, const References &references = {}) const {
+    return factory_(text, budget, containing, references);
   }
 
 private:
   static Named unnamed(Contextual factory) {
     return [factory = std::move(factory)](const std::string &text, const Budget &budget,
-                                          ModelCapabilities containing) {
-      return Content{factory(text, budget, containing), {}, {}};
+                                          ModelCapabilities containing, const References &) {
+      return Content{factory(text, budget, containing), {}};
     };
   }
 
   struct BoundParser {
     Named parse;
     Roots operator()(const std::string &text, const Budget &budget) const {
-      return parse(text, budget, {}).roots;
+      return parse(text, budget, {}, {}).roots;
     }
   };
 

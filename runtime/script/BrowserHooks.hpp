@@ -6,6 +6,7 @@
 #define X3D_RUNTIME_SCRIPT_BROWSER_HOOKS_HPP
 
 #include "ProtoDeclarations.hpp"
+#include "SceneTextFactory.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -67,6 +68,8 @@ struct BrowserHooks {
   /// Make the content of a scene the Script created work in the running one
   /// (adoptFragment). Null: only its nodes are used.
   std::function<void(Scene &created)> adopt;
+  /// What a text the Script creates may load, and the directory of its urls.
+  std::function<SceneTextFactory::References()> references;
   /// Load the declaration's definition and make an instance of it.
   std::function<proto_declarations::Instance(const proto_declarations::Declaration &declaration)> instantiate;
   /// Browser.loadURL / replaceWorld, queued for the host.

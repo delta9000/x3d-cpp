@@ -13,12 +13,11 @@
   nodes: [Script]
   clause: "29.2.8; ISO/IEC 19777-1 7.6.11 to 7.6.22"
   severity: minor
-  status: open
+  status: fixed
   summary: "A Script array grown through length, or by assigning past its end, lost its output or sent 'undefined' strings; its unassigned elements should have the type's default."
   note: >-
-    The value that leaves the Script now has the defaults, in every script engine. Open: MF values
-    are plain JavaScript arrays, so a Script that reads an unassigned element itself gets undefined
-    instead of the default. Scene Scripting/unassigned-array-elements, shared script engine cases.
+    Such an element reads as the default in the Script and leaves it as the default, in every script
+    engine. Scene Scripting/unassigned-array-elements, shared script engine cases.
 
 - id: BIND-FIRST-ENCOUNTERED-EVENT
   nodes: [Background, TextureBackground, Fog, NavigationInfo, Viewpoint, OrthoViewpoint, GeoViewpoint]

@@ -7,6 +7,7 @@
       <field name="turns" type="MFRotation" accessType="outputOnly"/>
       <field name="words" type="MFString" accessType="outputOnly"/>
       <field name="counts" type="MFInt32" accessType="outputOnly"/>
+      <field name="read" type="MFString" accessType="outputOnly"/>
       <![CDATA[ecmascript:
         function go() {
           var p = new MFVec3f();
@@ -23,6 +24,10 @@
           var c = new MFInt32(7);
           c[3] = 9;
           counts = c;
+          var q = new MFVec4f();
+          q.length = 1;
+          read = new MFString(String(c[1]), '[' + w[1] + ']', String(p[2].z), String(r[0].z), String(q[0].w),
+                              String(c[4]));
         }
       ]]>
     </Script>

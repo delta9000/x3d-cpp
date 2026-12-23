@@ -183,6 +183,7 @@ private:
     /// settings last sent to the backend.
     SFVec3f gravity{0, 0, 0};
     std::optional<std::pair<float, float>> response;
+    ContactSurface surface;
     std::optional<SolverSettings> solver;
   };
 

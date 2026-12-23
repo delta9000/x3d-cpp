@@ -57,6 +57,8 @@ void PhysicsBackend::setContactResponse(WorldHandle, float, float) {}
 
 void PhysicsBackend::setContactSoftness(WorldHandle, const ContactSoftness &) {}
 
+void PhysicsBackend::setContactSurface(WorldHandle, const ContactSurface &) {}
+
 void PhysicsBackend::setBodyTransform(WorldHandle, BodyHandle, const SFVec3f &,
                                       const SFRotation &) {}
 

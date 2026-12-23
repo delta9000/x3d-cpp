@@ -141,7 +141,7 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 |---|---|
 | Timing | An edit changes the scene when it is made. Transforms, bounds, sensors and the render feed follow at the next tick, whose delta lists the added and removed items. Values queued with `x3d_session_set_field` are delivered at that tick, after the edits. |
 | Refusals | A refused edit changes nothing. Any other failure inside an edit fails the session, as a failed tick does. |
-| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` until it is placed. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF names stay local to it, and its Inline and EXTERNPROTO urls are not fetched while it is parsed. |
+| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` until it is placed. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the scene's do, and one still pending is filled in after its nodes are placed; its Inlines load once placed. |
 | Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. To move a node, insert it at its new place before removing the old one. |
 | Documents | A session edit is not written to any `x3d_doc`. A host that saves its edits makes them on a document as well. |
 | Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |

@@ -34,7 +34,8 @@ The codec writers serialize an in-memory `x3d::runtime::X3DDocument`.
 - Declaration and field `appinfo`/`documentation` are stored on
   `ProtoDeclaration`, `ExternProtoDeclaration`, and `ProtoField`, and
   preserved in XML, canonical XML, and JSON.
-- ClassicVRML carries them in the versioned x3d-cpp comment convention from
+- ClassicVRML carries them, and the `dir`, `http-equiv`, `lang` and `scheme`
+  of a `meta`, in the versioned x3d-cpp comments from
   [ADR-0062](../../explanation/decisions/0062-classic-prototype-metadata-comments.md).
 - Standard-only consumers may discard those comments; this is an SDK
   round-trip convention, not an ISO metadata production.

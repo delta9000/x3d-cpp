@@ -155,6 +155,9 @@ public:
     ExternCandidate candidate;
     std::vector<ProtoExpansionFrame> activeDeclarations;
     int depth = 0;
+    // Made at run time and not placed in the scene yet: it waits as long as
+    // its placeholder lives.
+    bool unplaced = false;
   };
   std::vector<PendingExternInstance> pendingExternInstances;
   // A mounted Inline retains its own loader and ancestry for deferred PROTOs.

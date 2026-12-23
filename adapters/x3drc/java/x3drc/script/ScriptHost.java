@@ -619,8 +619,11 @@ public final class ScriptHost {
         var scene = new Browsers.Detached(this, null, new ComponentInfo[0], nodeArray(call("createX3DFromString", x3d)));
         for (Object id : list(call("created.protos"))) scene.declare(Browsers.Proto.of(this, Fields.num(id)));
         String[] names = strings(call("created.names"));
+        String[] out = strings(call("created.exports")), into = strings(call("created.imports"));
         X3DNode[] nodes = nodeArray(call("created.nodes"));
         for (int i = 0; i < names.length; ++i) scene.updateNamedNode(names[i], nodes[i]);
+        for (int i = 0; i + 1 < out.length; i += 2) scene.updateExportedNode(out[i + 1], out[i]);
+        for (int i = 0; i + 2 < into.length; i += 3) scene.declareImport(into[i], scene.getNamedNode(into[i + 1]), into[i + 2]);
         return scene;
       }
 
@@ -786,6 +789,8 @@ public final class ScriptHost {
       }
 
       public String[] getNamedNodes() { return strings(call("namedNodes")); }
+
+      X3DNode exportedByInline(X3DNode inline, String name) { return node(call("inline.exported", refOf(inline), name)); }
 
       public X3DNode getImportedNode(String name) { return node(call("importedNode", name)); }
 

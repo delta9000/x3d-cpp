@@ -891,7 +891,8 @@ LoadResult loadDocument(const std::string &text, Encoding hint, const std::strin
 namespace {
 
 runtime::X3DDocument parseText(const std::string &text, const ParseLimits &limits,
-                               runtime::ModelCapabilities containing) {
+                               runtime::ModelCapabilities containing,
+                               const runtime::SceneTextFactory::References &references) {
   std::string source = text;
   stripUtf8Bom(source);
   const auto first = source.find_first_not_of(" \t\r\n");
@@ -919,7 +920,8 @@ runtime::X3DDocument parseText(const std::string &text, const ParseLimits &limit
     else
       source.insert(0, "#X3D V" + token + " utf8\nPROFILE " + profile + "\n");
   }
-  // No file access from text created at run time: both resolvers decline.
+  // Text created at run time reads only what the caller's resolver gives it. Its
+  // Inlines load once they are in the scene.
   const ProtoDeclarationResolver noProtos =
       [](const std::vector<std::string> &, const std::string &) {
         return ProtoDeclarationResolver::result_type{};
@@ -929,7 +931,8 @@ runtime::X3DDocument parseText(const std::string &text, const ParseLimits &limit
         return runtime::InlineResolver::result_type{};
       };
   runtime::X3DDocument doc =
-      parseDocument(source, encoding, "", noProtos, noInlines, "", limits);
+      parseDocument(source, encoding, references.baseUrl,
+                    references.protos ? references.protos : noProtos, noInlines, "", limits);
   if (containing.limitsReferences()) {
     const bool inherited = fragment ||
         (!doc.scene.sourceProfile && source.compare(first, 5, "#VRML") == 0);
@@ -980,18 +983,20 @@ std::vector<std::string> notLegalX3D(const runtime::X3DDocument &doc) {
 } // namespace
 
 runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &limits,
-                                    runtime::ModelCapabilities containing) {
-  auto doc = parseText(text, limits, containing);
+                                    runtime::ModelCapabilities containing,
+                                    const runtime::SceneTextFactory::References &references) {
+  auto doc = parseText(text, limits, containing, references);
   if (!hasNodes(doc))
     throw runtime::SceneTextFactory::NoNodes("createX3DFromString: the text contains no nodes");
   return doc;
 }
 
 runtime::SceneTextFactory::Simple makeStringSceneFactory() {
-  const auto parse = [](const std::string &text, const Budget &budget, runtime::ModelCapabilities containing) {
+  const auto parse = [](const std::string &text, const Budget &budget, runtime::ModelCapabilities containing,
+                        const runtime::SceneTextFactory::References &references) {
     ParseLimits limits;
     limits.budget = budget;
-    runtime::X3DDocument doc = parseText(text, limits, containing);
+    runtime::X3DDocument doc = parseText(text, limits, containing, references);
     if (!hasNodes(doc) && doc.scene.protoDeclarations.empty() && doc.scene.externProtoDeclarations.empty())
       throw runtime::SceneTextFactory::NoNodes("createX3DFromString: the text contains no nodes");
     runtime::SceneTextFactory::Content content;
@@ -1002,6 +1007,9 @@ runtime::SceneTextFactory::Simple makeStringSceneFactory() {
       if (node)
         content.names.emplace(name, node);
     content.problems = notLegalX3D(doc);
+    for (const auto &w : doc.protoWarnings)
+      if (w.kind == runtime::ProtoWarning::Kind::UnresolvedExtern)
+        content.unresolved.push_back("EXTERNPROTO " + w.instanceName + " could not be loaded: " + w.detail);
     content.scene = std::make_shared<runtime::Scene>(std::move(doc.scene));
     return content;
   };

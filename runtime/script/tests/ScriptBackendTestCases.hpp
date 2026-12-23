@@ -1667,6 +1667,79 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     store.erase(fix.script);
   }
 
+  // The Script itself reads the defaults too, in arrays it made and in field values.
+  SUBCASE("a script reads unassigned MF elements as defaults") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorFields(
+        fix.script,
+        {AuthorFieldDecl{"failed", X3DFieldType::SFString, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"grown", X3DFieldType::MFVec3f, AccessType::InputOutput,
+                         std::any(MFVec3f{{1, 2, 3}})},
+         AuthorFieldDecl{"times", X3DFieldType::MFTime, AccessType::InputOutput,
+                         std::any(x3d::core::MFTime{})}});
+    ScriptHandle h = backend.load(fix.script, R"JS(
+      function go(val, ts) {
+        var bad = [];
+        function check(name, ok) { if (!ok) bad.push(name); }
+        function same(name, got, want) { check(name + '=' + got, String(got) === want); }
+        function grow(type, want) {
+          var a = new type();
+          a.length = 2;
+          same(want, a[1], want);
+          check('past the end', a[2] === undefined && a[-1] === undefined && a.length === 2);
+          return a;
+        }
+        grow(MFVec2f, '0 0'); grow(MFVec2d, '0 0'); grow(MFVec3f, '0 0 0'); grow(MFVec3d, '0 0 0');
+        grow(MFVec4f, '0 0 0 1'); grow(MFVec4d, '0 0 0 1'); grow(MFQuaternion, '0 0 0 0');
+        grow(MFRotation, '0 0 1 0'); grow(MFColor, '0 0 0'); grow(MFColorRGBA, '0 0 0 0');
+        grow(MFMatrix3f, '1,0,0,0,1,0,0,0,1'); grow(MFMatrix3d, '1,0,0,0,1,0,0,0,1');
+        grow(MFMatrix4f, '1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1');
+        grow(MFMatrix4d, '1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1');
+        check('bool', grow(MFBool, 'false')[0] === false);
+        check('string', grow(MFString, '')[0] === '');
+        check('node', grow(MFNode, 'null')[0] === null);
+        check('int', grow(MFInt32, '0')[0] === 0);
+        grow(MFFloat, '0'); grow(MFDouble, '0'); grow(MFTime, '-1');
+        check('image', grow(MFImage, '[object Object]')[0].width === 0);
+
+        // Assigning past the end leaves the gap at the default, and changing a
+        // component of an element nobody assigned sticks.
+        var v = new MFVec3f(new SFVec3f(7, 7, 7));
+        v[3] = new SFVec3f(1, 2, 3);
+        v[2].y = 5;
+        same('gap', v[1], '0 0 0');
+        same('changed', v[2], '0 5 0');
+        check('elements are separate', v[1] !== v[2] && v[0].x === 7 && v.length === 4);
+        check('text', new MFFloat(1, 2).join() === '1,2');
+
+        // It is a plain array in every other way.
+        check('array', Array.isArray(v) && v.slice(3).length === 1 && v.push(v[0]) === 5);
+        var seen = 0;
+        grow(MFFloat, '0').concat([4]).forEach(function (x) { seen += 1 + x; });
+        check('visited ' + seen, seen === 5 || seen === 7);
+
+        grown.length = 3;
+        same('field element', grown[2], '0 0 0');
+        grown[2].z = 9;
+        times[1] = 4;
+        same('time element', times[0], '-1');
+        failed = bad.join('; ');
+      }
+    )JS", fix.sai);
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
+    const auto value = [&](const char *name) { return store.getValue(fix.script, name); };
+    REQUIRE(value("failed").has_value());
+    CHECK(std::any_cast<SFString>(value("failed")) == "");
+    CHECK(std::any_cast<MFVec3f>(value("grown")) == MFVec3f{{1, 2, 3}, {0, 0, 0}, {0, 0, 9}});
+    CHECK(std::any_cast<x3d::core::MFTime>(value("times")) == x3d::core::MFTime{-1, 4});
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
   // VrmlMatrix, X3DMatrix4 and X3DMatrix3, and the scalar constructors. Each
   // check adds its name to `failed` when it does not hold.
   SUBCASE("matrix objects and scalar constructors") {

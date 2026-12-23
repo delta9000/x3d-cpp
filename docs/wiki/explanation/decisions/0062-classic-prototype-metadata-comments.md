@@ -38,6 +38,17 @@ can separate the annotation from its token. Unknown versions, malformed JSON,
 and payloads with the wrong shape are ignored. Metadata never creates nodes or
 changes an interface default.
 
+The ClassicVRML `META` statement has only a name and a content. The other
+attributes of an XML `meta` go in a comment of the same kind before it:
+
+```text
+# x3d-cpp:meta-attributes-v1 {"lang": "en", "scheme": "W3CDTF"}
+META "modified" "2026-01-31"
+```
+
+The payload is a JSON object whose keys are among `dir`, `http-equiv`, `lang`
+and `scheme`, each with a string. A `meta` without them has no comment.
+
 These remain valid ClassicVRML comments. Other readers can ignore them and
 comment-stripping tools can remove them, losing metadata. This decision defines
 SDK round-trip behavior; it does not add a metadata production to ISO 19776-2.

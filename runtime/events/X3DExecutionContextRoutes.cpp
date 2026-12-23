@@ -199,6 +199,17 @@ void X3DExecutionContext::attachResolvedExterns(
       }
     }
   }
+  for (auto &route : scene.deferredProtoRoutes)
+    for (auto *end : {&route.source, &route.sink})
+      for (auto &[weak, field] : std::exchange(end->targets, {})) {
+        const auto node = weak.lock();
+        if (!node || !retired.contains(node.get())) {
+          end->targets.emplace_back(weak, field);
+          continue;
+        }
+        for (const auto &resolved : endpoints({node.get(), field}, end == &route.source))
+          end->targets.emplace_back(owners.at(resolved.node), resolved.field);
+      }
   for (const auto &splice : splices)
     state_->fieldListeners_.retargetFields(splice.placeholder.get(),
         [&](std::string &field, bool &protoOutput) -> const X3DNode * {

@@ -44,7 +44,7 @@ if(X3D_CPP_BUILD_PROJ)
 endif()
 
 # Optional Jolt implementation of PhysicsBackend.
-option(X3D_CPP_BUILD_PHYSICS "Build Jolt Physics backend (OFF default; fetches Jolt v5.5.0 and applies runtime/physics/jolt/jolt-soft-contacts.patch)" OFF)
+option(X3D_CPP_BUILD_PHYSICS "Build Jolt Physics backend (OFF default; fetches Jolt v5.5.0 and applies the patches in runtime/physics/jolt/)" OFF)
 
 if(X3D_CPP_BUILD_PHYSICS)
     include(FetchContent)
@@ -74,15 +74,26 @@ if(X3D_CPP_BUILD_PHYSICS)
         GIT_SHALLOW TRUE
         SOURCE_SUBDIR x3d-populate-only)
     FetchContent_MakeAvailable(JoltPhysics)
-    # The vendored patch gives Jolt's ContactSettings a normal spring, so a
-    # contact can be soft (§37 constantForceMix; see the physics subsystem page).
-    set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/jolt-soft-contacts.patch")
-    execute_process(
-        COMMAND git apply --reverse --check "${_x3d_jolt_patch}"
-        WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
-        RESULT_VARIABLE _x3d_jolt_patched
-        OUTPUT_QUIET ERROR_QUIET)
-    if(NOT _x3d_jolt_patched EQUAL 0)
+    # The vendored patches extend Jolt's ContactSettings: soft-contacts gives a
+    # contact a normal spring (§37 constantForceMix), and contact-friction,
+    # which goes on top of it, gives friction its own direction, a second
+    # coefficient and slip (§37 frictionCoefficients, slipFactors). See the
+    # physics subsystem page. The newest patch already in the tree tells which
+    # ones a populated source still needs.
+    set(_x3d_jolt_missing "")
+    foreach(_x3d_jolt_patch IN ITEMS jolt-contact-friction jolt-soft-contacts)
+        set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/${_x3d_jolt_patch}.patch")
+        execute_process(
+            COMMAND git apply --reverse --check "${_x3d_jolt_patch}"
+            WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
+            RESULT_VARIABLE _x3d_jolt_patched
+            OUTPUT_QUIET ERROR_QUIET)
+        if(_x3d_jolt_patched EQUAL 0)
+            break()
+        endif()
+        list(PREPEND _x3d_jolt_missing "${_x3d_jolt_patch}")
+    endforeach()
+    foreach(_x3d_jolt_patch IN LISTS _x3d_jolt_missing)
         execute_process(
             COMMAND git apply "${_x3d_jolt_patch}"
             WORKING_DIRECTORY "${joltphysics_SOURCE_DIR}"
@@ -90,7 +101,7 @@ if(X3D_CPP_BUILD_PHYSICS)
         if(NOT _x3d_jolt_apply EQUAL 0)
             message(FATAL_ERROR "could not apply ${_x3d_jolt_patch} to ${joltphysics_SOURCE_DIR}")
         endif()
-    endif()
+    endforeach()
     add_subdirectory("${joltphysics_SOURCE_DIR}/Build" "${joltphysics_BINARY_DIR}")
     x3d_dependency_scope_end()
 

@@ -80,7 +80,8 @@ MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLi
                                    std::size_t maxRoots) {
   Scene &scene = doc_.scene;
   X3DDocument made = codec::parseSceneText(
-      text, limits, ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents});
+      text, limits, ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents},
+      createdText_);
   Scene &fragment = made.scene;
   MFNode roots;
   for (const auto &root : fragment.rootNodes)
@@ -89,6 +90,8 @@ MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLi
     refuse(Kind::TooManyRoots, "the text has " + std::to_string(roots.size()) + " root nodes, more than " +
                                    std::to_string(maxRoots));
 
+  for (auto &warning : made.protoWarnings)
+    if (warning.kind == ProtoWarning::Kind::UnresolvedExtern) doc_.protoWarnings.push_back(std::move(warning));
   adoptFragment(ctx_, scene, fragment);
   return roots;
 }

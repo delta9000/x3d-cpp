@@ -44,6 +44,13 @@ std::shared_ptr<x3d::nodes::X3DNode> exportedNode(const Scene &scene, const std:
   return nullptr;
 }
 
+std::shared_ptr<x3d::nodes::X3DNode> exportedByInline(const Scene &scene, const x3d::nodes::X3DNode *inl,
+                                                      const std::string &name) {
+  if (!inl) return nullptr;
+  const auto child = scene.expandedInlineScenes.find(inl);
+  return child == scene.expandedInlineScenes.end() || !child->second ? nullptr : exportedNode(*child->second, name);
+}
+
 bool isImportAlias(const Scene &scene, std::string_view name) {
   return std::ranges::any_of(scene.imports, [&](const Import &i) {
     return !i.aliasConflict && i.alias() == name;

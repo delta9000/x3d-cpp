@@ -89,6 +89,20 @@ std::any createdNames(SaiContext &sai, std::vector<std::any> &) {
   return names;
 }
 
+std::any createdExports(SaiContext &sai, std::vector<std::any> &) { return sai.createdExports(); }
+
+std::any createdImports(SaiContext &sai, std::vector<std::any> &) { return sai.createdImports(); }
+
+// The node a loaded Inline exports. A created scene looks its imports up here,
+// since they are not names of the running scene.
+std::any importedFrom(SaiContext &sai, std::vector<std::any> &args) {
+  const auto &name = arg<SFString>(args, 1);
+  SFNode node = scene_names::exportedByInline(sceneOf(sai, "getImportedNode"), arg<SFNode>(args, 0).get(), name);
+  if (!node || sai.context().isStaticDescendant(node.get()))
+    throw std::invalid_argument("getImportedNode: INVALID_NAME '" + name + "'");
+  return node;
+}
+
 std::any createdNodes(SaiContext &sai, std::vector<std::any> &) {
   MFNode nodes;
   for (const auto &entry : sai.createdNames()) nodes.push_back(entry.second);
@@ -606,11 +620,14 @@ const std::vector<Op> &ops() {
       {"rootNodes", {}, T::MFNode, rootNodes},
       {"roots.set", {T::MFNode}, std::nullopt, setRootNodes},
       {"created.names", {}, T::MFString, createdNames},
+      {"created.exports", {}, T::MFString, createdExports},
+      {"created.imports", {}, T::MFString, createdImports},
       {"created.nodes", {}, T::MFNode, createdNodes},
       {"getNamedNode", {T::SFString}, T::SFNode, namedNode},
       {"defs.update", {T::SFString, T::SFNode}, std::nullopt, updateNamedNode},
       {"defs.remove", {T::SFString}, std::nullopt, removeNamedNode},
       {"imports.get", {T::SFString}, T::SFNode, importedNode},
+      {"inline.exported", {T::SFNode, T::SFString}, T::SFNode, importedFrom},
       {"imports.update", {T::SFNode, T::SFString, T::SFString}, std::nullopt,
        updateImportedNode},
       {"imports.remove", {T::SFString}, std::nullopt, removeImportedNode},
@@ -806,7 +823,8 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     return madeScene(fromString(text));
   };
   function madeScene(made) {
-    // created.nodes comes last: it lets go of the three.
+    // created.nodes comes last: it lets go of the others.
+    var out = call('created.exports'), into = call('created.imports'), exported = {}, imported = {};
     var own = declarations(call('created.protos')), kinds = [[], []];
     var names = {}, keys = call('created.names'), found = call('created.nodes');
     if (made.rootNodes === undefined)
@@ -825,6 +843,35 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     member('removeNamedNode', function (name) {
       if (!names['$' + name]) throw new Error("removeNamedNode: INVALID_NAME '" + name + "'");
       delete names['$' + name];
+    });
+    for (var e = 0; e < out.length; e += 2) exported['$' + out[e]] = names['$' + out[e + 1]];
+    for (var m = 0; m < into.length; m += 3) imported['$' + into[m]] = [names['$' + into[m + 1]], into[m + 2]];
+    function known(op, table, name) {
+      if (!table['$' + name]) throw new Error(op + ": INVALID_NAME '" + name + "'");
+      return table['$' + name];
+    }
+    member('getExportedNode', function (name) { return known('getExportedNode', exported, name); });
+    member('updateExportedNode', function (name, node) {
+      if (!String(name)) throw new Error("updateExportedNode: INVALID_NAME ''");
+      if (!node) throw new Error('updateExportedNode: INVALID_NODE');
+      exported['$' + name] = node;
+    });
+    member('removeExportedNode', function (name) {
+      known('removeExportedNode', exported, name);
+      delete exported['$' + name];
+    });
+    // An imported node can be read once its Inline has loaded.
+    member('getImportedNode', function (name) {
+      var from = known('getImportedNode', imported, name);
+      return call('inline.exported', from[0], from[1]);
+    });
+    member('updateImportedNode', function (inline, name, as) {
+      call('inline.exported', inline, String(name));
+      imported['$' + (as === undefined ? name : as)] = [inline, String(name)];
+    });
+    member('removeImportedNode', function (name) {
+      known('removeImportedNode', imported, name);
+      delete imported['$' + name];
     });
     for (var j = 0; j < own.length; j++) kinds[own[j].isExternProto ? 1 : 0].push(own[j]);
     declarationTable(made, function (external) { return kinds[external ? 1 : 0]; },

@@ -48,6 +48,11 @@ public:
   void setContactResponse(WorldHandle, float f, float r) override {
     called = true; friction = f; restitution = r;
   }
+  int surfaceCalls = 0;
+  ContactSurface surface;
+  void setContactSurface(WorldHandle, const ContactSurface &s) override {
+    ++surfaceCalls; surface = s;
+  }
   void setContactSoftness(WorldHandle, const ContactSoftness &s) override {
     ++softnessCalls; softness = s;
   }
@@ -150,6 +155,37 @@ TEST_CASE("the selector gates, not the value") {
   sys.attach(rbc.get(), ctx);
   CHECK_MESSAGE((backend->friction < 0.0f),
                 "SELECTOR gates (not value): no FRICTION_COEFFICIENT-2 -> friction unset even when coefficients non-zero");
+}
+
+TEST_CASE("surface speed, slip and the second friction coefficient are selected one by one") {
+  using enum AppliedParametersChoices;
+  auto backend = std::make_shared<RecordingBackend>();
+  auto sys = std::make_shared<PhysicsSystem>(backend);
+  X3DExecutionContext ctx;
+  auto rbc = makeColl({BOUNCE}, SFVec2f{0.5f, 0.25f}, 0.0f);
+  auto *cc = dynamic_cast<CollisionCollection *>(rbc->getCollider().get());
+  REQUIRE(cc != nullptr);
+  cc->setSurfaceSpeed(SFVec2f{2, 3});
+  cc->setSlipFactors(SFVec2f{0.1f, 0.2f});
+  sys->attach(rbc.get(), ctx);
+  ctx.addSystem(sys);
+  CHECK(backend->surfaceCalls == 0);
+
+  double t = 0.0;
+  auto select = [&](std::vector<AppliedParametersChoices> ap) {
+    cc->setAppliedParameters(ap);
+    ctx.tick(t += 1.0 / 60.0 + 1e-9);
+    ctx.tick(t += 1.0 / 60.0 + 1e-9);
+    return backend->surface;
+  };
+  CHECK(select({SPEED_1}) == ContactSurface{{2, 0}, {0, 0}, -1.0f});
+  CHECK(select({SPEED_2, SLIP_1}) == ContactSurface{{0, 3}, {0.1f, 0}, -1.0f});
+  CHECK(select({SLIP_2}) == ContactSurface{{0, 0}, {0, 0.2f}, -1.0f});
+  CHECK(select({FRICTION_COEFFICIENT_2}) == ContactSurface{{0, 0}, {0, 0}, 0.25f});
+  CHECK(backend->surfaceCalls == 4);
+  cc->setFrictionCoefficients(SFVec2f{0.5f, 0.5f});
+  CHECK(select({FRICTION_COEFFICIENT_2}) == ContactSurface{});
+  CHECK(backend->surfaceCalls == 5);
 }
 
 TEST_CASE("contact softness: the collection's unless the collider selects its own") {

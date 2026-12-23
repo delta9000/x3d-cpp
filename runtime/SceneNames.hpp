@@ -29,6 +29,9 @@ std::vector<std::string> exported(const Scene &scene);
 
 /// The node exported as `name`, or null.
 std::shared_ptr<x3d::nodes::X3DNode> exportedNode(const Scene &scene, const std::string &name);
+/// The node the loaded Inline `inl` exports as `name`, or null.
+std::shared_ptr<x3d::nodes::X3DNode> exportedByInline(const Scene &scene, const x3d::nodes::X3DNode *inl,
+                                                      const std::string &name);
 /// Whether a statement declares `name` as an import in this scope, even before load.
 bool isImportAlias(const Scene &scene, std::string_view name);
 /// The node imported as `alias` from a loaded Inline, or null (also while the

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <Transform DEF="Placement"/>
+    <Script DEF="Maker" directOutput="true">
+      <field name="make" type="SFBool" accessType="inputOnly"/>
+      <field name="move" type="SFVec3f" accessType="inputOnly"/>
+      <field name="exported" type="SFBool" accessType="outputOnly"/>
+      <field name="seen" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        var text = null;
+        function make() {
+          text = Browser.createX3DFromString(
+            "<Inline DEF='File' url='\"url-fallback-and-replacement.x3d\"'/>" +
+            "<IMPORT inlineDEF='File' importedDEF='Placement'/>" +
+            "<Transform DEF='Driver'/><Transform DEF='Echo'/>" +
+            "<EXPORT localDEF='Driver' AS='Handle'/>" +
+            "<ROUTE fromNode='Driver' fromField='translation_changed' toNode='Placement' toField='set_translation'/>" +
+            "<ROUTE fromNode='Placement' fromField='translation_changed' toNode='Echo' toField='set_translation'/>");
+          exported = text.getExportedNode('Handle').equals(text.getNamedNode('Driver'));
+          for (var i = 0; i < text.length; i++) Browser.currentScene.addRootNode(text[i]);
+          Browser.addRoute(text.getNamedNode('Echo'), 'translation_changed',
+                           Browser.currentScene.getNamedNode('Echo'), 'set_translation');
+        }
+        function move(value) {
+          seen = text.getImportedNode('Placement').translation;
+          text.getExportedNode('Handle').translation = value;
+        }
+      ]]>
+    </Script>
+    <Transform DEF="Echo"/>
+  </Scene>
+</X3D>

@@ -837,7 +837,7 @@
   clause: "37"
   severity: minor
   status: closed
-  summary: "CollisionCollection.frictionCoefficients (scalar, .x) and bounce are applied as per-contact combined friction/restitution via the Jolt ContactListener, now HONORING appliedParameters: FRICTION_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce (default [\"BOUNCE\"]). Demonstrated by a rear-wheel-drive vehicle that drives under tyre friction + a rebounding ball."
+  summary: "CollisionCollection.frictionCoefficients and bounce are applied as per-contact combined friction/restitution via the Jolt ContactListener, now HONORING appliedParameters: FRICTION_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce (default [\"BOUNCE\"]). Demonstrated by a rear-wheel-drive vehicle that drives under tyre friction + a rebounding ball."
   note: "contact_response_test.cpp: Selected scalar friction and bounce parameters cross the backend seam, including explicit zero values."
 
 # ── §30 Event utilities and §39 Followers ─────────────────────────────────────

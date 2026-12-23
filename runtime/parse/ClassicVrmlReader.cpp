@@ -124,15 +124,35 @@ std::optional<HeaderStatement> headerStatement(const VrmlToken &token) {
 // ignored as comments; metadata is attached only to the immediately next token.
 template <typename Declaration>
 void applyPrototypeMetadata(const VrmlToken &token, Declaration &declaration) {
-  if (token.prototypeMetadata.empty()) return;
+  const auto payload = token.annotationAfter(VrmlTokenizer::prototypeMetadataPrefix);
+  if (payload.empty()) return;
   try {
-    auto values = json::parseComplete(token.prototypeMetadata);
+    auto values = json::parseComplete(std::string(payload));
     if (!values->isArray() || values->array().size() != 2 ||
         !values->array()[0].isString() || !values->array()[1].isString()) return;
     declaration.appinfo = values->array()[0].str();
     declaration.documentation = values->array()[1].str();
   } catch (const std::runtime_error &) {
     // Comments must not make an otherwise valid scene fail to parse.
+  }
+}
+
+// The attributes of <meta> that META has no place for, in the same kind of comment.
+void applyMetaAttributes(const VrmlToken &token, runtime::Meta &meta) {
+  const auto payload = token.annotationAfter(VrmlTokenizer::metaAttributesPrefix);
+  if (payload.empty()) return;
+  try {
+    auto values = json::parseComplete(std::string(payload));
+    if (!values->isObject()) return;
+    for (const auto &[name, value] : values->object()) {
+      if (!value.isString()) continue;
+      if (name == "dir") meta.dir = value.str();
+      else if (name == "http-equiv") meta.httpEquiv = value.str();
+      else if (name == "lang") meta.lang = value.str();
+      else if (name == "scheme") meta.scheme = value.str();
+    }
+  } catch (const std::runtime_error &) {
+    // As above.
   }
 }
 } // namespace
@@ -312,8 +332,8 @@ void ClassicVrmlReader::parseHeaderStatements(VrmlTokenizer &tok,
       u.conversionFactor = parseUnitConversionFactor(expectWord(tok, "UNIT factor"));
       doc.head.units.push_back(std::move(u));
     } else {
-      tok.next();
       runtime::Meta m;
+      applyMetaAttributes(tok.next(), m);
       m.name = expectWord(tok, "META name");
       m.content = expectWord(tok, "META content");
       doc.head.meta.push_back(std::move(m));

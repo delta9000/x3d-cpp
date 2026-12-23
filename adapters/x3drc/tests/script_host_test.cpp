@@ -382,6 +382,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["imported"] == "Transform");
     CHECK(r["importUpdate"] == "Transform");
     CHECK(r["fromString"] == "Transform|1|In,T|Group");
+    CHECK(r["fromStringNames"] == "Group|E|waiting|Transform");
     CHECK(r["fromStream"] == "Group");
     CHECK(r["fromStreamCapabilities"] == "true");
     CHECK(r["importDocument"] == "Shape");

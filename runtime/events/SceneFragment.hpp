@@ -46,7 +46,9 @@ void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromF
 
 /// Make what `fragment` holds beside its nodes work in `scene`: author fields,
 /// PROTO interfaces, url bases, and the ROUTEs of the text and of its PROTO
-/// bodies. The nodes stay outside the scene; a PROTO body's peers wait in
+/// bodies. A ROUTE to an IMPORTed node binds when its Inline has loaded; an
+/// instance whose EXTERNPROTO is pending resumes after it is placed. The nodes
+/// stay outside the scene; a PROTO body's peers wait in
 /// Scene::pendingProtoPeers. Empties those tables of `fragment`.
 void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment);
 

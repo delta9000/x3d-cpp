@@ -428,6 +428,37 @@ TEST_CASE("JSON retains extended metadata attributes") {
   CHECK(after.head.meta[0].httpEquiv == "Content-Language");
 }
 
+TEST_CASE("ClassicVRML keeps extended metadata attributes in a comment") {
+  auto before = codec::XmlReader().readDocument(
+      "<X3D version='4.0'><head><meta name='a' content='1' dir='rtl' lang='fr'/>"
+      "<meta name='b' content='2'/><meta name='c' content='3' scheme='&quot;x&#10;# y'/>"
+      "<meta http-equiv='refresh' name='d' content='4'/></head><Scene/></X3D>");
+  const auto text = codec::VrmlWriter().writeDocument(before);
+  auto after = codec::ClassicVrmlReader().readDocument(text);
+  REQUIRE(after.head.meta.size() == 4);
+  for (std::size_t i = 0; i < 4; ++i) {
+    const auto &a = before.head.meta[i], &b = after.head.meta[i];
+    CHECK(a.name == b.name);
+    CHECK(a.content == b.content);
+    CHECK(a.dir == b.dir);
+    CHECK(a.httpEquiv == b.httpEquiv);
+    CHECK(a.lang == b.lang);
+    CHECK(a.scheme == b.scheme);
+  }
+  // VRML97 has no META, so nothing of it is left behind.
+  CHECK(codec::Vrml97Writer().writeDocument(before).find("x3d-cpp:meta") == std::string::npos);
+
+  // A payload that is not the expected JSON is a plain comment.
+  for (const char *bad : {"nonsense", "[1]", "{\"lang\": 5}", "{\"lang\": \"fr\"} x"}) {
+    auto doc = codec::ClassicVrmlReader().readDocument(
+        std::string("#X3D V4.0 utf8\nPROFILE Core\n# x3d-cpp:meta-attributes-v1 ") + bad +
+        "\nMETA \"n\" \"c\"\nGroup {}\n");
+    REQUIRE(doc.head.meta.size() == 1);
+    CHECK(doc.head.meta[0].lang.empty());
+    CHECK(doc.scene.rootNodes.size() == 1);
+  }
+}
+
 TEST_CASE("canonical output retains MFImage and every MFMatrix type") {
   const std::pair<const char *, const char *> fields[] = {
       {"MFImage", "1 1 3 16711680 1 1 4 4278255360"},

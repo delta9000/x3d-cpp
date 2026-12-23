@@ -407,6 +407,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                           // §31 events and extraction.
                           options.meshOptions.shaders,
                           std::move(options.assetResolverWithBase));
+    createdText_ = {scriptProtoResolver, options.baseUrl};
     // Inline updates may remove or mount a source before it is polled.
     ctx_.addSystem(std::make_shared<PendingExternSystem>(doc_, std::move(resolver), options.baseUrl));
     // §9.4.3: with a texture resolver, a LoadSensor's texture loads when it
@@ -444,9 +445,11 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
         std::move(so.browserVersion), std::move(scriptResolver));
     if (scriptResolverWithBase)
       scripts_->setResolverWithBase(std::move(scriptResolverWithBase), scriptBase);
+    else
+      scripts_->setBaseUrl(scriptBase);
     scripts_->setScene(&doc_.scene);
     scripts_->setDocument(&doc_);
-    scripts_->setProtoResolver(std::move(scriptProtoResolver));
+    scripts_->setProtoResolver(createdText_.protos);
     scripts_->setWorldUrl(std::move(so.worldUrl));
     browserHandler_ = std::move(so.browserHandler);
     scripts_->acceptBrowserRequests(bool(browserHandler_));

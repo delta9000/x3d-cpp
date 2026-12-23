@@ -1543,7 +1543,14 @@ std::vector<ExternProtoSplice> retryPendingExterns(
   for (auto &entry : pending) {
     auto &instance = entry.instance;
     auto placeholder = instance.placementTemplate.lock();
-    if (!placeholder || !isLive(placeholder.get())) continue;
+    if (!placeholder) continue;
+    if (!isLive(placeholder.get())) {
+      if (!entry.unplaced) continue;
+      if (std::ranges::find(scene.pendingExternProtos, entry.pendingUrl) == scene.pendingExternProtos.end())
+        scene.pendingExternProtos.push_back(entry.pendingUrl);
+      scene.pendingExternInstances.push_back(std::move(entry));
+      continue;
+    }
     std::shared_ptr<X3DNode> primary;
     try {
       ExpandGuard guard;

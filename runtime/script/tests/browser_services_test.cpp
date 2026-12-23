@@ -99,6 +99,9 @@ std::unique_ptr<RuntimeSession> start(const Engine &engine, const std::string &b
   options.baseUrl = "http://example.test";
   if (host) {
     options.assetResolverWithBase = host->withBase();
+    options.inlineResolver = codec::assetResolversFrom([fetch = host->withBase()](const std::string &url, extract::AssetKind kind) {
+                               return fetch(url, kind, "");
+                             }).inlineScene;
     options.scripts.browserHandler = [host](BrowserRequest r) {
       host->requests.push_back(std::move(r));
     };
@@ -1775,6 +1778,57 @@ TEST_CASE("browser services: text a Script parses keeps its ROUTEs, Script field
     REQUIRE(session->context().postEvent(live.resolve("Go").get(), "set_triggerTime", core::SFTime{1}) == FieldWriteResult::Ok);
     session->tick(1);
     CHECK(got == 6);
+  }
+}
+
+TEST_CASE("browser services: a scene made from text imports, exports and loads EXTERNPROTOs") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/lib.x3d"] = scene(kPulse);
+    host.files["http://example.test/bad.x3d"] = "no";
+    host.files["http://example.test/sub/made.x3d"] =
+        scene("<Inline DEF='Near' url='\"near.x3d\"'/><IMPORT inlineDEF='Near' importedDEF='N'/>");
+    auto session = start(engine, probe(R"JS(
+        var made, fetched, r = [];
+        function code(f) { try { return String(f()); } catch (e) { return e.code == X3DException.SAI_INVALID_NAME ? 'none' : String(e); } }
+        function initialize() {
+          var s = Browser.currentScene;
+          made = Browser.createX3DFromString("<ExternProtoDeclare name='Pulse' url='\"lib.x3d#Pulse\"'>" +
+            "<field name='size' type='SFVec3f' accessType='inputOutput'/></ExternProtoDeclare>" +
+            "<ExternProtoDeclare name='Gone' url='\"bad.x3d\"'/><ProtoInstance name='Gone'/>" +
+            "<ProtoInstance name='Pulse' DEF='P'/><Inline DEF='In' url='\"part.x3d\"'/><Transform DEF='T'/>" +
+            "<EXPORT localDEF='P' AS='Q'/><IMPORT inlineDEF='In' importedDEF='Arm' AS='A'/>" +
+            "<ROUTE fromNode='A' fromField='translation' toNode='T' toField='translation'/>");
+          r.push(made.getExportedNode('Q').size.z, code(function () { return made.getExportedNode('P'); }),
+                 code(function () { return made.getImportedNode('A'); }));
+          for (var i = 0; i < made.length; i++) s.addRootNode(made[i]);
+          fetched = Browser.createX3DFromURL(new MFString('sub/made.x3d'));
+          s.addRootNode(fetched[0]);
+          out = r.join();
+        }
+        function prepareEvents() {
+          ticks = ticks + 1;
+          if (ticks == 3) made.getImportedNode('A').translation = new SFVec3f(0, 8, 0);
+          if (ticks != 5) return;
+          r.push(made.getNamedNode('T').translation.y, fetched.getImportedNode('N').translation.x,
+                 code(function () { return Browser.currentScene.getImportedNode('A'); }));
+          made.updateImportedNode(made.getNamedNode('In'), 'Arm', 'B');
+          made.removeImportedNode('A');
+          made.updateExportedNode('E', made.getNamedNode('T'));
+          made.removeExportedNode('Q');
+          r.push(made.getImportedNode('B').translation.y, code(function () { return made.getImportedNode('A'); }),
+                 made.getExportedNode('E').translation.y, code(function () { return made.getExportedNode('Q'); }));
+          out = r.join();
+        }
+        )JS"), &host);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "3,none,none");
+    host.files["http://example.test/part.x3d"] = scene("<Transform DEF='Arm'/><EXPORT localDEF='Arm'/>");
+    host.files["http://example.test/sub/near.x3d"] = scene("<Transform DEF='N' translation='4 0 0'/><EXPORT localDEF='N'/>");
+    for (int now = 0; now < 7; ++now) session->tick(now);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "3,none,none,8,4,none,8,none,8,none");
   }
 }
 

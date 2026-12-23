@@ -42,6 +42,22 @@ void writePrototypeMetadata(std::ostringstream &os, const std::string &appinfo,
      << ", " << json::quote(documentation) << "]\n";
 }
 
+// META holds a name and a content only: the other attributes of <meta> go in a
+// comment before it, which ClassicVrmlReader reads back.
+void writeMetaAttributes(std::ostringstream &os, const runtime::Meta &meta) {
+  const std::pair<const char *, const std::string *> attributes[] = {
+      {"dir", &meta.dir}, {"http-equiv", &meta.httpEquiv}, {"lang", &meta.lang},
+      {"scheme", &meta.scheme}};
+  const char *before = "{";
+  for (const auto &[name, value] : attributes) {
+    if (value->empty()) continue;
+    if (*before == '{') os << VrmlTokenizer::metaAttributesPrefix;
+    os << before << json::quote(name) << ": " << json::quote(*value);
+    before = ", ";
+  }
+  if (*before != '{') os << "}\n";
+}
+
 void requireVrml97Literal(X3DFieldType type, std::string_view text) {
   // Nonfinite numbers have no literal in the VRML97 grammar. The numeric
   // formatter spells them "inf" or "nan", including within tuples and lists.
@@ -175,9 +191,11 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
     for (const auto &u : doc.head.units)
       os << "UNIT " << id(u.category) << " " << id(u.name) << " "
          << fmtDouble(u.conversionFactor) << "\n";
-    for (const auto &m : doc.head.meta)
+    for (const auto &m : doc.head.meta) {
+      writeMetaAttributes(os, m);
       os << "META \"" << vrmlEscapeString(m.name) << "\" \""
          << vrmlEscapeString(m.content) << "\"\n";
+    }
   }
   os << "\n";
 

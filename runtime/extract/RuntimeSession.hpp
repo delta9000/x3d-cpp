@@ -347,7 +347,10 @@ public:
   /// text's PROTO instances, ROUTEs and author fields (Script, shader) work in
   /// this session once the nodes are placed with insertNode; its DEF names stay
   /// local to the text. `limits` (SessionOptions::parseLimits when omitted)
-  /// bounds the parse as for a scene file.
+  /// bounds the parse as for a scene file. Its EXTERNPROTOs load through
+  /// SessionOptions::protoResolver (one still pending resumes once placed) and
+  /// its relative urls resolve against SessionOptions::baseUrl. A ROUTE to an
+  /// IMPORTed node binds when the Inline has loaded.
   /// Text with more than `maxRoots` root nodes is refused (Kind::TooManyRoots)
   /// before anything joins the session.
   MFNode createNodes(const std::string &text);
@@ -394,6 +397,7 @@ private:
 
   X3DDocument doc_;
   Budget budget_; // SessionOptions::budget
+  SceneTextFactory::References createdText_; // what createNodes text may load
   codec::ParseLimits parseLimits_; // SessionOptions::parseLimits without its budget
   X3DExecutionContext ctx_;
   BridgeResult bridge_;

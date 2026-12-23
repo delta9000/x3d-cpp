@@ -62,7 +62,9 @@ compression removed. The other four images are unchanged.
 
   duktape           runtime/script/vendor/duktape/         MIT
                     (see runtime/script/vendor/duktape/DUKTAPE_LICENSE.txt;
-                     opt-in, -DX3D_CPP_BUILD_DUKTAPE=ON)
+                     opt-in, -DX3D_CPP_BUILD_DUKTAPE=ON; changed so that a
+                     property read honours a Proxy in the prototype chain,
+                     marked x3d-cpp in duktape.c)
   quickjs-ng 0.15.1 runtime/script/vendor/quickjs/         MIT
                     (see runtime/script/vendor/quickjs/QUICKJS_LICENSE.txt;
                      upstream commit fd0a021, unmodified)
@@ -133,7 +135,8 @@ binaries you distribute that link it.
   Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON)
                     (fetched v5.5.0 and patched at configure time with
                      runtime/physics/jolt/jolt-soft-contacts.patch, which adds
-                     soft contacts; its LICENSE installs as
+                     soft contacts, and jolt-contact-friction.patch, which adds
+                     friction directions and slip; its LICENSE installs as
                      share/licenses/x3d_cpp/JOLT_LICENSE.)
   Draco             github.com/google/draco                  Apache-2.0   (-DX3D_CPP_BUILD_DRACO=ON)
                     (fetched 1.5.9; decoder sources only, compiled into
