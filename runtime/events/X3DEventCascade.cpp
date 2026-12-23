@@ -296,10 +296,11 @@ std::size_t EventCascade::process(bool freshTimestamp) {
     if (reflected && reflected->getEnumString && value.has_value()) {
       if (reflected->type == X3DFieldType::MFEnum) {
         std::string normalized;
-        forwarded = tokens ? parseEnumTokens(normalizedEnumInput(*norm.node, *reflected, *tokens, normalized))
-                           : parseEnumTokens(reflected->getEnumString(*norm.node));
-      } else if (reflected->type == X3DFieldType::SFEnum && !tokens) {
-        forwarded = reflected->getEnumString(*norm.node);
+        forwarded = parseEnumTokens(
+            tokens ? canonicalEnumTokens(normalizedEnumInput(*norm.node, *reflected, *tokens, normalized))
+                   : reflected->getEnumString(*norm.node));
+      } else if (reflected->type == X3DFieldType::SFEnum) {
+        forwarded = tokens ? canonicalEnumTokens(*tokens) : reflected->getEnumString(*norm.node);
       }
     }
     auto &routeValue = forwarded.has_value() ? forwarded : value;
@@ -584,7 +585,9 @@ bool EventCascade::acceptsEnumString(const X3DNode &node, const FieldInfo &field
       !scratchField->setEnumString || !scratchField->getEnumString)
     return false;
   std::string normalized;
-  const auto &input = normalizedEnumInput(node, field, tokens, normalized);
+  // An older version's spelling of a token (SLIP-2 for SLIP_2) reads back as
+  // the current one.
+  const auto input = canonicalEnumTokens(normalizedEnumInput(node, field, tokens, normalized));
   scratchField->setEnumString(*scratch, input);
   const auto parsed = scratchField->getEnumString(*scratch);
   return field.type == X3DFieldType::SFEnum

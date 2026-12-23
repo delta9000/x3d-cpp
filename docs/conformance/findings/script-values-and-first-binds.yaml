@@ -42,3 +42,14 @@
     applyVersionDefaults sets it, and the X3D writers always write beamWidth. The joint axes whose
     default changed in 4.0 from the zero vector keep the 4.0 default in 3.x files, since a zero axis
     describes no joint. Scene Lighting/spotlight-default-beam-width-in-3-3, version_fit_test.cpp.
+
+- id: SCRIPT-ENUM-FIELDS
+  nodes: [Script, FontStyle, Layout, Contact, CollisionCollection]
+  clause: "29.2.6, 29.4.1, 15.4.1, 36.4.1, 37.4.4"
+  severity: major
+  status: fixed
+  summary: "A Script read every node field with a fixed set of values (FontStyle.style, Layout.align, Contact.appliedParameters) as undefined and could not write it; events refused the X3D 4.0 spelling of such a value."
+  note: >-
+    SaiContext::fieldInfo describes such a field as the SFString or MFString it is, for every script
+    engine. EventCascade accepts both spellings and sends on the current one. Scene
+    Scripting/enumerated-node-fields, shared script engine cases, write_field_test.

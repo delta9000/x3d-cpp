@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <Scene>
+    <ProtoDeclare name="Label">
+      <ProtoInterface>
+        <field name="look" type="SFString" accessType="inputOutput" value="ITALIC"/>
+        <field name="place" type="MFString" accessType="inputOutput" value='"END" "FIRST"'/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Shape>
+          <Text string='"proto"'>
+            <FontStyle>
+              <IS>
+                <connect nodeField="style" protoField="look"/>
+                <connect nodeField="justify" protoField="place"/>
+              </IS>
+            </FontStyle>
+          </Text>
+        </Shape>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF="Tag" name="Label"/>
+    <Shape>
+      <Text string='"whole"'>
+        <FontStyle DEF="Whole" style="BOLD" justify='"MIDDLE" "END"'/>
+      </Text>
+    </Shape>
+    <Shape>
+      <Text string='"element"'>
+        <FontStyle DEF="Element"/>
+      </Text>
+    </Shape>
+    <Shape>
+      <Text string='"routed"'>
+        <FontStyle DEF="Routed"/>
+      </Text>
+    </Shape>
+    <CollisionCollection DEF="Surface" appliedParameters='"BOUNCE" "SLIP-2"'/>
+    <Script DEF="Editor" directOutput="true">
+      <field name="read" type="SFTime" accessType="inputOnly"/>
+      <field name="write" type="SFTime" accessType="inputOnly"/>
+      <field name="heard" type="MFString" accessType="inputOnly"/>
+      <field name="whole" type="SFNode" accessType="initializeOnly"><FontStyle USE="Whole"/></field>
+      <field name="element" type="SFNode" accessType="initializeOnly"><FontStyle USE="Element"/></field>
+      <field name="surface" type="SFNode" accessType="initializeOnly"><CollisionCollection USE="Surface"/></field>
+      <field name="tag" type="SFNode" accessType="initializeOnly"><ProtoInstance USE="Tag"/></field>
+      <field name="styles" type="MFString" accessType="outputOnly"/>
+      <field name="lists" type="MFString" accessType="outputOnly"/>
+      <field name="list" type="MFString" accessType="outputOnly"/>
+      <field name="routedStyle" type="SFString" accessType="outputOnly"/>
+      <field name="routedList" type="MFString" accessType="outputOnly"/>
+      <field name="echo" type="MFString" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function read() {
+          styles = new MFString(typeof whole.style, whole.style, element.style, tag.look);
+          lists = new MFString(whole.justify[0], whole.justify[1], String(whole.justify.length),
+                               surface.appliedParameters[1], tag.place[0]);
+          list = whole.justify;
+        }
+        function write() {
+          whole.style = 'BOLDITALIC';
+          whole.justify = new MFString('BEGIN', 'FIRST');
+          element.justify[0] = 'END';
+          surface.appliedParameters = new MFString('SLIP-1', 'SPEED_2');
+          routedStyle = 'ITALIC';
+          routedList = new MFString('MIDDLE', 'END');
+        }
+        function heard(value) { echo = value; }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Editor" fromField="routedStyle" toNode="Routed" toField="style"/>
+    <ROUTE fromNode="Editor" fromField="routedList" toNode="Routed" toField="justify"/>
+    <ROUTE fromNode="Whole" fromField="justify" toNode="Editor" toField="heard"/>
+  </Scene>
+</X3D>

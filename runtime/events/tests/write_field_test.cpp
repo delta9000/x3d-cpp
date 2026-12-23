@@ -375,6 +375,34 @@ TEST_CASE("writeField: every failure mode has its own answer") {
   }
 }
 
+TEST_CASE("write field: an enum token in the spelling of X3D 4.0 is accepted and sent on in the current one") {
+  const auto token = [](const X3DNode &node, const std::string &name) {
+    for (const auto &info : node.fields())
+      if (info.x3dName == name) return info.getEnumString(node);
+    return std::string("no such field");
+  };
+  std::string type, field, older, current;
+  SUBCASE("SFEnum") {
+    type = "TextureCoordinateGenerator", field = "mode", older = "SPHERE-LOCAL", current = "SPHERE_LOCAL";
+  }
+  SUBCASE("MFEnum") {
+    type = "CollisionCollection", field = "appliedParameters", older = "SLIP-1 SPEED_2", current = "SLIP_1 SPEED_2";
+  }
+  const auto from = createX3DNode(type), to = createX3DNode(type);
+  REQUIRE(from);
+  REQUIRE(to);
+  X3DExecutionContext ctx;
+  ctx.addRoute({from.get(), field}, {to.get(), field});
+  CHECK(ctx.postEvent(from.get(), field, std::any(older)) == FieldWriteResult::Ok);
+  ctx.process();
+  CHECK(token(*from, field) == current);
+  CHECK(token(*to, field) == current);
+
+  const auto written = createX3DNode(type);
+  CHECK(ctx.writeField(written.get(), field, std::any(older)) == FieldWriteResult::Ok);
+  CHECK(token(*written, field) == current);
+}
+
 TEST_CASE("write field: enum tokens update storage, dirty flags, and listeners") {
   std::shared_ptr<X3DNode> node;
   std::string field, valid, invalid;

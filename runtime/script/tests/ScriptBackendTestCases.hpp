@@ -6,6 +6,8 @@
 #include "ScriptSystem.hpp"
 #include "SaiContext.hpp"
 #include "X3DExecutionContext.hpp"
+#include "x3d/nodes/CollisionCollection.hpp"
+#include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -279,6 +281,51 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     REQUIRE(h != kInvalidScriptHandle);
     backend.initialize(h);
     CHECK(fix.sai.log() == "truetrue");
+  }
+
+  SUBCASE("a field with a fixed set of values is a string to the Script") {
+    Fixture fix;
+    fix.script.setDirectOutputUnchecked(true);
+    const auto style = std::make_shared<x3d::nodes::FontStyle>();
+    const auto surface = std::make_shared<x3d::nodes::CollisionCollection>();
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorField(fix.script, AuthorFieldDecl{"style", X3DFieldType::SFNode,
+                                                     AccessType::InitializeOnly, std::any(SFNode(style))});
+    store.addAuthorField(fix.script, AuthorFieldDecl{"surface", X3DFieldType::SFNode,
+                                                     AccessType::InitializeOnly, std::any(SFNode(surface))});
+    const auto token = [](const X3DNode &node, const char *name) {
+      for (const auto &info : node.fields())
+        if (info.x3dName == name) return info.getEnumString(node);
+      return std::string("no such field");
+    };
+    ScriptHandle h = loadSource(backend, fix,
+        "function show() {"
+        "  Browser.print(typeof style.style + ' ' + style.style + ' ' + style.justify.length + ' ' +"
+        "                style.justify[0] + ';'); }"
+        "function whole(v, t) {"
+        "  show(); style.style = 'BOLD'; style.justify = new MFString('MIDDLE', 'END');"
+        "  surface.appliedParameters = new MFString('BOUNCE', 'SLIP-2'); }"
+        "function part(v, t) {"
+        "  show(); Browser.print(surface.appliedParameters[1]);"
+        "  style.justify[0] = 'END'; surface.appliedParameters[1] = 'SPEED_1'; }"
+        "function wrong(v, t) { style.style = 'WIDE'; style.justify[0] = 'TOP'; }");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    const auto call = [&](const char *name) {
+      backend.invoke(h, name, std::any(SFBool(true)), X3DFieldType::SFBool, 0.0);
+      fix.functionReturned();
+    };
+    call("whole");
+    CHECK(token(*style, "style") == "BOLD");
+    CHECK(token(*style, "justify") == "MIDDLE END");
+    CHECK(token(*surface, "appliedParameters") == "BOUNCE SLIP_2");
+    call("part");
+    CHECK(token(*style, "justify") == "END END");
+    CHECK(token(*surface, "appliedParameters") == "BOUNCE SPEED_1");
+    call("wrong");
+    CHECK(token(*style, "style") == "BOLD");
+    CHECK(token(*style, "justify") == "END END");
+    CHECK(fix.sai.log() == "string PLAIN 1 BEGIN;string BOLD 2 MIDDLE;SLIP_2");
   }
 
   // load() succeeds for a trivial script; returns non-zero handle.
