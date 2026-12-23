@@ -45,6 +45,7 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/ScriptEngine.hpp` | Abstract backend seam; `ScriptHandle` is an opaque `uint64_t`, 0 is invalid |
 | `runtime/script/SaiContext.hpp` | In-process SAI surface bound to one Script node |
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
+| `runtime/script/ProtoDeclarations.hpp`, `.cpp` | `proto_declarations`: list, edit and load PROTO and EXTERNPROTO declarations and make instances of them |
 | `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet) |
 | `runtime/script/DeterministicDate.hpp` | QuickJS shim that routes `Date()` to the context clock; Duktape does the same through its `DUK_USE_DATE_GET_NOW` hook |
 | `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine (the default), one runtime per script; the header hides QuickJS behind a pImpl |
@@ -89,6 +90,7 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `addEngine(engine)` | Registers a further language engine, before the first `attach`. See [Engine selection](#engine-selection) |
 | `engineFor(script)` | The engine running the script; null while it is not loaded |
 | `setSceneFactory(SaiContext::SceneFactory)` | Parser behind `Browser.createX3DFromString` and `createVrmlFromString` for every script, enrolled now or later. Without one those calls throw |
+| `setProtoResolver(ProtoDeclarationResolver)` | Fetches the EXTERNPROTOs Scripts load or make instances of. Without one those loads fail. `RuntimeSession`, `x3d sim` and `x3drc-serve` set it |
 | `setResourceLimits(SaiContext::ResourceLimits)` | Must be called before the first `attach` |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
 | `deliverInputEvent(script, eventName, value, type, timestamp)` | Delivers one `inputOnly` event: invokes now when `mustEvaluate` is TRUE, otherwise queues it for the eventsProcessed flush |
@@ -155,7 +157,8 @@ handler would run twice.
 | `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch. Passes each endpoint's owner to `X3DExecutionContext::addRoute`, so a ROUTE to a created node ends with that node |
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
-| `createX3DFromString(text, lenient = false)` | Forwards to the scene factory. Throws `INVALID_X3D` for text with `SceneTextFactory::Content::problems`; `lenient`, which `createX3DFromURL` passes, logs them instead. Keeps the created roots alive for the script's lifetime |
+| `createX3DFromString(text, lenient = false)` | Forwards to the scene factory. Throws `INVALID_X3D` for text with `SceneTextFactory::Content::problems`; `lenient`, which `createX3DFromURL` passes, logs them instead. Keeps the created roots alive for the script's lifetime. The text's ROUTEs, author fields and PROTO bodies join the running scene through [`adoptFragment`](event-cascade.md#key-files) |
+| `holdDeclaration(declaration)`, `createInstance(id)`, `loadDeclaration(id)`, `declarationState(id)` | Number a PROTO or EXTERNPROTO declaration for the script; make an instance, start a load and read the load state by that number. Expansion stops at the deadline of the script call that asked |
 | `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
 | `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
 | `getName()`, `getVersion()`, `currentTime()`, `currentFrameRate()`, `print(text)` | The `Browser` object's data |
@@ -258,7 +261,8 @@ functions for unit tests.
 | Captured `print` log | `ResourceLimits::logBytes` | 1 MiB | Keeps the prefix; `logTruncated()` turns true |
 | Scene source text, cumulative | `ResourceLimits::sceneSourceBytes` | 16 MiB | Scene creation throws a catchable error |
 | Scene factory calls | `ResourceLimits::sceneCalls` | 4096 | Same; failed calls still count |
-| Retained created roots | `ResourceLimits::createdRoots` | 65536 | Same |
+| Retained created roots, PROTO instances included | `ResourceLimits::createdRoots` | 65536 | Same |
+| PROTO and EXTERNPROTO declarations a script has read | `ResourceLimits::heldDeclarations` | 4096 | The read throws a catchable error |
 
 A zero call budget, memory limit or total memory limit disables it. A zero resource limit is a
 zero quota. Resource limits are per `SaiContext`, never reset between callbacks

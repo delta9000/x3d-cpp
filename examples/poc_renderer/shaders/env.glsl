@@ -39,6 +39,12 @@ vec3 envIrradiance(int e, vec3 n) {
     return max(c, vec3(0.0));
 }
 
+// linearToSRGB for light a colour still multiplies: not cut off at 1.
+vec3 envEncode(vec3 E) {
+    return mix(pow(E, vec3(1.0 / 2.4)) * 1.055 - 0.055, E * 12.92,
+               lessThan(E, vec3(0.0031308)));
+}
+
 vec3 envSrgbToLinear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }

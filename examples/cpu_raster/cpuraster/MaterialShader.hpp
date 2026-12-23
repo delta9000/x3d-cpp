@@ -759,7 +759,7 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
         const EnvironmentEyeLight &E = *Lt.environment;
         lit = lit + (base * ai * textureAmbient) * Lt.color * Lt.ambientIntensity;
         const glsl::vec3 lc = Lt.color * Lt.intensity;
-        lit = lit + base * glsl::linearToSRGB(E.irradianceAt(N)) * lc;
+        lit = lit + base * glsl::encodeIrradiance(E.irradianceAt(N)) * lc;
         if (E.hasSpecular())
           lit = lit + specCol * E.specularDisplay.sampleCube(E.toEnvironment(glsl::reflect(-V, N))).xyz() * lc;
         continue;
@@ -893,7 +893,11 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
         if (E.hasSpecular())
           radiance = glsl::mix(E.specularLinear.sampleCube(E.toEnvironment(R)).xyz(), radiance,
                                roughness);
-        reflected = reflected + (diffColor * E.irradianceAt(N) +
+        // The dielectric's specular layer takes its share before the diffuse
+        // base, as (1 - F) does for the other lights.
+        const float diffuseShare =
+            1.0f - detail::envBRDFApprox(glsl::vec3(0.04f), roughness, NdV).x;
+        reflected = reflected + (diffColor * diffuseShare * E.irradianceAt(N) +
                                  radiance * detail::envBRDFApprox(F0, roughness, NdV)) * lc;
         continue;
       }

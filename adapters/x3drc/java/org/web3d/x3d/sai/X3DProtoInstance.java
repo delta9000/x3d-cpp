@@ -1,6 +1,6 @@
 package org.web3d.x3d.sai;
 
-/** An instance of a PROTO. The runtime expands instances at load, so none is created here. */
+/** An instance of a PROTO. Node handles of this binding implement it whatever their type. */
 public interface X3DProtoInstance extends X3DNode {
   int[] getImplementationTypes();
 }

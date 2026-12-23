@@ -3676,8 +3676,8 @@
   severity: minor
   status: closed
   kind: interpretation
-  summary: "The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException."
-  note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. PROTOs expand when the scene loads and no Script binding instances one later, so PROTO declarations are read-only (names, field definitions, EXTERNPROTO urls and load state). The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text keep the text's root nodes only, as ECMAScript's createX3DFromString does. x3drc_script_host_test checks each NotSupportedException."
+  summary: "The Java binding does not block on fetches or give node type constants: synchronous createX3DFromURL, getNodeType and getImplementationTypes throw NotSupportedException."
+  note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. createProto and createInstance throw InvalidNodeException while an EXTERNPROTO is not loaded. The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text list their root nodes, DEF names and PROTO declarations, not their ROUTEs. x3drc_script_host_test checks each NotSupportedException."
 - id: PAGE-ENGINE-SCRIPT-DEVIATIONS
   nodes: [Script]
   component: Scripting
@@ -4266,6 +4266,49 @@
     generated environment cubes from the light's origin; neither host casts
     EnvironmentLight shadows, and glTF export drops the light.
 
+- id: ENVIRONMENT-LIGHT-IRRADIANCE
+  nodes: [EnvironmentLight]
+  component: Lighting
+  clause: "ISO/IEC 19775-1 v4.1 draft 17.4.2"
+  severity: major
+  status: fixed
+  kind: interpretation
+  fields: [EnvironmentLight.diffuseCoefficients, EnvironmentLight.diffuseTexture, EnvironmentLight.specularTexture]
+  summary: "Authored diffuseCoefficients lit surfaces pi times too brightly."
+  note: >-
+    The draft says that the field corresponds to the irradianceCoefficients of glTF
+    EXT_lights_image_based, "spherical harmonic coefficients for irradiance". A diffuse surface
+    reflects irradiance times its colour over pi, so the renderers divide the authored values by pi;
+    before, they took them as already divided. Some exporters write coefficients that include the
+    1/pi, and scenes made with them look darker by that factor. The draft gives no lighting
+    equation. Further readings: diffuseTexture holds sRGB-encoded radiance that is convolved with
+    the cosine lobe to l = 2; a Material multiplies its colour by the sRGB-encoded irradiance;
+    the specular map is read along the reflected view ray. Pixel model EnvironmentLitSquares.
+
+- id: ENVIRONMENT-LIGHT-TERMS
+  nodes: [EnvironmentLight]
+  component: Lighting
+  clause: "ISO/IEC 19775-1 v4.1 draft 17.4.2"
+  severity: minor
+  status: fixed
+  fields: [EnvironmentLight.diffuseTexture]
+  summary: "A diffuseTexture of one-pixel faces gave about 1.9 times its light, a PhysicalMaterial reflected more than a uniform environment holds, and a Material lost irradiance above 1."
+  note: >-
+    projectIrradiance integrates at 16 or more points along each side of a face, the physical
+    diffuse term leaves out the specular layer's share, and the encoded irradiance is not cut off
+    before the material's colour multiplies it. Pixel model EnvironmentLitSquares,
+    environment_light_test.cpp.
+
+- id: DIS-MANAGED-ENTITY-FIRST-STATE
+  nodes: [DISEntityManager, EspduTransform]
+  component: DIS
+  clause: "28.3.1, 28.3.3"
+  severity: minor
+  status: fixed
+  fields: [EspduTransform.linearAcceleration, EspduTransform.articulationParameterArray, EspduTransform.articulationParameterCount]
+  summary: "An entity that a DISEntityManager created lacked the linearAcceleration and articulation parameters of its first Entity State PDU until the next one arrived."
+  note: "dis_test.cpp, DISEntityManager case."
+
 - id: V41-RENDERED-TEXTURE
   nodes: [RenderedTexture]
   component: Texturing
@@ -4533,6 +4576,31 @@
     declaration name. X3DConstants values are assigned by the runtime; the
     standard fixes the names only. A PROTO instance's text has its present field
     values and no declaration. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-PROTO-DECLARATIONS
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19777-1 7.3.3, 7.3.4, 7.8; ISO/IEC 19777-2; ISO/IEC 19775-2 6.4.9 to 6.4.14, 6.9"
+  severity: major
+  status: fixed
+  summary: "Scripts could not read or edit PROTO and EXTERNPROTO declarations from ECMAScript, or make instances of them from either language."
+  note: >-
+    An EXTERNPROTO load never blocks the script: newInstance starts it and
+    throws INVALID_NODE until the definition is there, and loadState reports
+    it. A created scene keeps its declarations until the script gives them to
+    currentScene. Tests: browser_services_test.cpp, x3drc_script_host_test.
+
+- id: SCRIPT-CREATE-FROM-STRING-ROUTES
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19775-2 6.3.16"
+  severity: major
+  status: fixed
+  summary: "createX3DFromString dropped the ROUTEs and Script author fields of the text, and PROTO instances in it had no working body."
+  note: >-
+    They join the running scene when their nodes do. IMPORT and EXPORT
+    statements in the text stay unused, and EXTERNPROTO urls are not fetched
+    while the text is read. Tests: browser_services_test.cpp.
 
 - id: SCRIPT-CREATE-FROM-URL-FORMS
   nodes: [Script]

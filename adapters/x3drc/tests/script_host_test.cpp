@@ -359,7 +359,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["version"] == "4.0");
     CHECK(r["named"].find("Probe") != std::string::npos);
     CHECK(r["routes"].find("Transform.translation->set_in") != std::string::npos);
-    CHECK(r["routes"].find("Transform.translation->color") != std::string::npos);
+    CHECK(r["routes"].find("Thing.translation->color") != std::string::npos);
     CHECK(r["routes"].find("@proto:") == std::string::npos);
     CHECK(r["probeFields"] == "true");
     CHECK(r["selfFields"] == "true");
@@ -371,7 +371,8 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["externs"] == "Far");
     CHECK(r["externState"] == "1"); // NOT_STARTED: no instance names it
     CHECK(r["externUrl"] == "far.x3d");
-    CHECK(r["createProto"] == "!NotSupportedException");
+    CHECK(r["createProto"] == "Thing 1.0 1.0");
+    CHECK(r["editProtos"] == "Thing,Made,Other Made 7 Thing,Made");
     CHECK(r["exports"] == "P");
     CHECK(r["exported"] == "Transform");
     CHECK(r["updateExport"] == "P,S2|P");
@@ -456,6 +457,16 @@ TEST_CASE("a listener on another node's field hears each event at its timestamp"
   w.rt->tick(4.0);
   CHECK(near(w.translation("Seen"), 4, 5, 6));
   CHECK(w.scriptField<SFInt32>("W", "seen") == 2);
+}
+
+TEST_CASE("unsent outputs read as defaults, and the wire and node identity stay intact") {
+  const std::string fields = field("vector", "SFVec3f", "outputOnly") + field("count", "SFInt32", "outputOnly") +
+                             field("list", "MFInt32", "inputOutput") + field("report", "SFString", "inputOutput", "-") +
+                             "<field name='me' type='SFNode' accessType='initializeOnly'><Script USE='U'/></field>";
+  World w(script("U", "java:Unset", fields));
+  w.rt->tick(0.5);
+  CHECK(w.scriptField<SFString>("U", "report") == "0.0,0.0,0.0 1 refused -1 true true");
+  CHECK(w.engine->hostAlive());
 }
 
 TEST_CASE("Java output uses the last assignment in the first admitted callback") {

@@ -37,6 +37,10 @@ fn envBRDF(F0 : vec3f, roughness : f32, NdV : f32) -> vec3f {
   let a = min(r.x*r.x, exp2(-9.28*NdV)) * r.x + r.y;
   return F0 * (-1.04*a + r.z) + (1.04*a + r.w);
 }
+// linearToSRGB for light a colour still multiplies: not cut off at 1.
+fn encodeIrradiance(E : vec3f) -> vec3f {
+  return select(1.055 * pow(E, vec3f(1.0 / 2.4)) - vec3f(0.055), E * 12.92, E < vec3f(0.0031308));
+}
 fn environmentTerm(i : u32, S : Surface, roughness : f32, N : vec3f, R : vec3f) -> vec3f {
   let rotation = transpose(environment[i].environmentToWorld);
   let localR = rotation * R;
@@ -52,7 +56,9 @@ fn environmentTerm(i : u32, S : Surface, roughness : f32, N : vec3f, R : vec3f) 
   if (S.physical) {
     var radiance = irradiance(i, select(localR, R, worldSH));
     if (hasSpecular) { radiance = specular + (radiance - specular) * roughness; }
-    return S.diffColor * ambient + (S.diffColor * diffuse + radiance * envBRDF(S.F0, roughness, S.NdV)) * direct;
+    // The dielectric's specular layer takes its share before the diffuse base.
+    let diffuseShare = 1.0 - envBRDF(vec3f(0.04), roughness, S.NdV).x;
+    return S.diffColor * ambient + (S.diffColor * diffuseShare * diffuse + radiance * envBRDF(S.F0, roughness, S.NdV)) * direct;
   }
-  return S.ambient * ambient + S.base * linearToSRGB(diffuse) * direct + S.specCol * specular * direct;
+  return S.ambient * ambient + S.base * encodeIrradiance(diffuse) * direct + S.specCol * specular * direct;
 }
