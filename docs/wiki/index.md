@@ -12,6 +12,12 @@ x3d-cpp is a headless C++20 X3D runtime SDK. It parses a scene, advances its
 behavior, and hands meshes, materials, lights and cameras to your renderer. The
 node bindings are generated from the X3D 4.1 Unified Object Model.
 
+[![A skinned H-Anim figure walking a circle](images/walker.webp)](https://delta9000.github.io/x3d-cpp/viewer/)
+
+The [demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) and the
+[playground](https://delta9000.github.io/x3d-cpp/viewer/playground.html) run in
+any browser with WebGPU.
+
 Choose a starting point:
 
 | You want to | Go to |
@@ -20,6 +26,7 @@ Choose a starting point:
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
 | Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |
+| Run a scene in a Python program | [Use x3d-cpp from Python](how-to/use-x3d-cpp-from-python.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | See a scene in the browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
 | Check whether a feature or node is supported | [SDK capabilities](reference/capabilities.md), [Node reference](reference/nodes/index.md) |

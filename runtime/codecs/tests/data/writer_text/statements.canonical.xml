@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile='Interchange' version='4.0' xmlns:xsd='http://www.w3.org/2001/XMLSchema-instance' xsd:noNamespaceSchemaLocation='https://www.web3d.org/specifications/x3d-4.0.xsd'>
+  <head>
+    <component level='1' name='Scripting'/>
+    <component level='3' name='Networking'/>
+    <unit category='length' conversionFactor='0.3048' name='ft'/>
+    <unit category='angle' conversionFactor='0.017453' name='degree'/>
+    <meta content='A &amp; "B"' name='title'/>
+    <meta content='me' dir='ltr' http-equiv='h' lang='en' name='creator' scheme='s'/>
+  </head>
+  <Scene>
+    <ExternProtoDeclare appinfo='ai' documentation='dd' name='Ext' url='"a.x3d#Ext" "b.x3d#Ext"'>
+      <field accessType='inputOutput' appinfo='fa' documentation='fd' name='x' type='SFFloat'/>
+      <field accessType='inputOnly' name='y' type='MFNode'/>
+    </ExternProtoDeclare>
+    <ProtoDeclare appinfo='pa' documentation='pd' name='P'>
+      <ProtoInterface>
+        <field accessType='initializeOnly' appinfo='xa' documentation='xd' name='size' type='SFVec3f' value='1 2 3'/>
+        <field accessType='inputOutput' name='label' type='SFString' value='hi "x"'/>
+        <field accessType='inputOnly' name='in' type='SFBool'/>
+        <field accessType='outputOnly' name='out' type='SFTime'/>
+        <field accessType='inputOutput' name='kids' type='MFNode'>
+          <Shape DEF='K'>
+            <Box containerField='geometry' size='1 1 1'/>
+          </Shape>
+          <Group/>
+        </field>
+        <field accessType='initializeOnly' name='one' type='SFNode'>
+          <Material DEF='M' diffuseColor='1 0 0'/>
+        </field>
+        <field accessType='initializeOnly' name='none' type='SFNode'/>
+        <field accessType='initializeOnly' name='empty' type='MFNode'/>
+        <field accessType='initializeOnly' name='names' type='MFString' value='"a" "b"'/>
+      </ProtoInterface>
+      <ProtoBody>
+        <ProtoDeclare name='Inner'>
+          <ProtoInterface>
+            <field accessType='inputOutput' name='s' type='SFVec3f' value='0 0 0'/>
+            <field accessType='inputOutput' name='t' type='SFString' value=''/>
+          </ProtoInterface>
+          <ProtoBody>
+            <Group/>
+            <Transform/>
+          </ProtoBody>
+        </ProtoDeclare>
+        <ExternProtoDeclare name='Ext2' url='"c.x3d"'/>
+        <Transform DEF='T'>
+          <Shape containerField='children'>
+            <Box containerField='geometry'>
+              <IS>
+                <connect nodeField='size' protoField='size'/>
+              </IS>
+            </Box>
+          </Shape>
+          <ProtoInstance DEF='N' containerField='children' name='Inner'>
+            <IS>
+              <connect nodeField='s' protoField='size'/>
+              <connect nodeField='t' protoField='label'/>
+            </IS>
+          </ProtoInstance>
+          <ProtoInstance containerField='children' name='Inner'/>
+        </Transform>
+        <TimeSensor DEF='TS'>
+          <IS>
+            <connect nodeField='enabled' protoField='in'/>
+            <connect nodeField='cycleTime' protoField='out'/>
+          </IS>
+        </TimeSensor>
+        <ProtoInstance name='Inner'/>
+        <Group>
+          <IS>
+            <connect nodeField='children' protoField='kids'/>
+          </IS>
+        </Group>
+        <Script DEF='PS'>
+          <IS>
+            <connect nodeField='z' protoField='size'/>
+          </IS>
+          <field accessType='inputOutput' name='z' type='SFVec3f'/>
+        </Script>
+        <ROUTE fromField='isActive' fromNode='TS' toField='visible' toNode='T'/>
+        <ROUTE fromField='isPaused' fromNode='TS' toField='visible' toNode='T'/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF='I1' name='P'>
+      <fieldValue name='size' value='4 5 6'/>
+      <fieldValue name='label' value='yo'/>
+      <fieldValue name='kids'>
+        <Group DEF='G'/>
+        <Transform/>
+      </fieldValue>
+      <fieldValue name='one'>
+        <Group USE='G'/>
+      </fieldValue>
+    </ProtoInstance>
+    <Group DEF='G3'>
+      <ProtoInstance containerField='children' name='P'/>
+      <ProtoInstance DEF='E' containerField='children' name='Ext'>
+        <fieldValue name='x' value='2.5'/>
+      </ProtoInstance>
+    </Group>
+    <ProtoInstance USE='I1'/>
+    <Script DEF='S' directOutput='true' url='"s.js" "t.js"'>
+      <field accessType='initializeOnly' name='n' type='SFNode'>
+        <Group USE='G3'/>
+      </field>
+      <field accessType='initializeOnly' name='ns' type='MFNode'>
+        <Shape/>
+        <Group USE='G'/>
+      </field>
+      <field accessType='initializeOnly' name='v' type='SFVec3f' value='1 2 3'/>
+      <field accessType='inputOnly' name='i' type='SFTime'/>
+      <field accessType='outputOnly' name='o' type='SFBool'/>
+      <![CDATA[ecmascript:
+function f() { return "]"; }]]>
+    </Script>
+    <Transform DEF='X' rotation='0 1 0 90' translation='1 0 0'>
+      <MetadataString containerField='metadata' name='it&apos;s' value='"a"'/>
+    </Transform>
+    <Transform DEF='X2' translation='1 0 0'>
+      <Shape containerField='children'>
+        <Appearance containerField='appearance'>
+          <Material containerField='material' diffuseColor='0.5 0.25 1'/>
+        </Appearance>
+        <IndexedFaceSet containerField='geometry' coordIndex='0 1 2 -1' solid='false'>
+          <Coordinate containerField='coord' point='0 0 0 1 0 0 0 1 0'/>
+        </IndexedFaceSet>
+      </Shape>
+      <Vendor DEF='V' a='1 2' b='text' c='"p" "q"' d='true'>
+        <Group/>
+        <Shape containerField='extra'/>
+      </Vendor>
+    </Transform>
+    <Inline DEF='IL' load='false' url='"q.x3d"'/>
+    <TimeSensor DEF='Z' loop='true'/>
+    <ROUTE fromField='isActive' fromNode='Z' toField='visible' toNode='X'/>
+    <ROUTE fromField='time' fromNode='Z' toField='i' toNode='S'/>
+    <IMPORT AS='B' importedDEF='A' inlineDEF='IL'/>
+    <IMPORT importedDEF='C' inlineDEF='IL'/>
+    <EXPORT AS='Y' localDEF='X'/>
+    <EXPORT localDEF='G3'/>
+  </Scene>
+</X3D>

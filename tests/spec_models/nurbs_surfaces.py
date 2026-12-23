@@ -162,6 +162,8 @@ class NurbsPatchSurface(MeshModel):
     covers = ("controlPoint", "weight", "uKnot", "vKnot", "uDimension", "vDimension",
               "uOrder", "vOrder", "uTessellation", "vTessellation", "solid", "texCoord",
               "uClosed", "vClosed")
+    also_covers = {"NurbsTextureCoordinate": ("controlPoint", "uDimension", "uKnot", "uOrder",
+                                              "vDimension", "vKnot", "vOrder")}
     rules = PATCH_RULES
     position_tol = EPS
 
@@ -279,6 +281,8 @@ class NurbsPatchSurface(MeshModel):
 class NurbsTrimmedSurface(NurbsPatchSurface):
     node = "NurbsTrimmedSurface"
     covers = NurbsPatchSurface.covers + ("trimmingContour",)
+    also_covers = {**NurbsPatchSurface.also_covers, "Contour2D": ("children",),
+                   "ContourPolyline2D": ("controlPoint",)}
     rules = dict(PATCH_RULES, trim=Rule("27.2.5", "A counterclockwise loop retains its inside and a nested clockwise loop cuts a hole."))
 
     def configure(self, rng: random.Random):

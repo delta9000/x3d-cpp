@@ -18,9 +18,9 @@ void FogCoordinate::validateDepth(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("depth below minimum of 0");
+      throw std::out_of_range("depth must be at least 0");
     if (v > 1.0f)
-      throw std::out_of_range("depth above maximum of 1");
+      throw std::out_of_range("depth must be at most 1");
   }
 }
 
@@ -256,11 +256,13 @@ void FogCoordinate::checkRangesDepth(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "depth",
-                                    "depth below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "depth",
+          x3d::core::rangeDetail("depth", v, "must be at least 0")});
     if (v > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "depth",
-                                    "depth above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "depth",
+          x3d::core::rangeDetail("depth", v, "must be at most 1")});
   }
 }
 

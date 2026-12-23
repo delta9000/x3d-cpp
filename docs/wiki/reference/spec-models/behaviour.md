@@ -38,6 +38,10 @@ and leaves event frequency unspecified.
 `HAnimSkin` compares every corner of a deformed skin: positions, normals and
 tangents, for authored, indexed, binding-pose and generated normals.
 
+`HAnimAttachment` compares the world position and bounds of a shape in an
+HAnimSegment and of one in an HAnimSite inside it, under random humanoid and site
+transforms, while both transforms and both child lists change.
+
 ## Sound
 
 `AudioClipTimeline` generates a single-channel uncompressed PCM wave at
@@ -45,7 +49,11 @@ tangents, for authored, indexed, binding-pose and generated normals.
 inactive and rejection during playback, finite and looping cycles, explicit
 stop, and pause and resume transitions. `AudioGraphActivation` checks timed
 oscillator activation and routing to a processor and terminal destination.
-Both enable the offline audio backend in the runner.
+Both enable the offline audio backend in the runner. `AudioNodeTimeline` runs the
+twelve other time-dependent audio nodes with random start, stop, pause and
+resume times, set in the file and by events, and checks `isActive`, `isPaused`,
+`elapsedTime` and the stored times. `AudioCounts` checks each `channelCount` and
+the `bufferLength` and `bufferDuration` of an authored buffer.
 
 The signal models compare the 64 rendered frames of a tick with samples computed
 from the formulas of the W3C Web Audio API, to which the clause refers.
@@ -59,9 +67,12 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
 | `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
 | `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
+| `ProcessorMixSignal` | The mixing of two inputs under each `channelCountMode` and `channelInterpretation`, at all seven processors |
+| `DisabledNodeSignal` | The bypass of each disabled processor and ChannelSelector, and the silence of a disabled source |
+| `StoppedProcessorSignal` | A processor's `stopTime`, its `tailTime` and the silence after it |
 | `AnalyserSignal` | The four data arrays: window, transform, decibels, smoothing, mono mix, a new `fftSize`, a stopped node |
-| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels |
-| `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move |
+| `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels, with an upright, pitched or rolled listener and with `location`, `direction` and the ellipsoids changed during the run |
+| `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move, level or up and down |
 | `HrtfSignal` | The time between the ears, the sharper onset at the nearer ear, the level both settle on |
 
 Five Sound scenes sample the audio graph with the same backend.
@@ -110,6 +121,18 @@ ViewpointGroup (§23.3.1, §23.4.4–§23.4.7). `ViewAllFraming` checks that
 replaces it with a fresh copy, and that `autoRefreshTimeLimit` ends that
 (§9.3.2). `LoadSensorEnabled` switches a LoadSensor on and off around loads.
 
+## Rigid body physics
+
+The models below run on the Jolt backend, 64 ticks a second, without gravity.
+
+| Model | Checks |
+|---|---|
+| `HingeMotors` | A DoubleAxisHingeJoint motor brings its hinge's rate to the desired velocity, in the same sense, with body 1 a fixed body or the world |
+| `MotorTorques` | A MotorJoint's torques on two spinning bodies: axis 1 fixed in the world, axis 2 carried by body 1, axis 3 by body 2 |
+| `MassDensity` | The spin a torque gives a body whose `massDensityModel` is a Box, Sphere or Cone |
+| `HingeLimitChange`, `SliderLimitChange` | A limit moved ahead of the body or past it, with `stopErrorCorrection` 0 and 1 |
+| `ContactValues` | Normal, position, depth and response parameters of the Contact a CollisionSensor sends, read by a Script |
+
 ## DIS
 
 The four PDU mode models drive each of the three network modes with both
@@ -130,6 +153,8 @@ a remote host would, and compare every PDU the scene sends.
 | `EntityWriter` | The PDUs of an EspduTransform that owns its entity: which, when, and every field |
 | `EntityReader` | The fields and drawn position of a remote entity, with dead reckoning by algorithms 1 to 9 |
 | `EntityArrivals` | The entities a DISEntityManager adds and removes, their models and places |
+| `ManagedEntity` | Every field of the node a DISEntityManager sends for a new entity, read by a Script |
+| `LateReader` | A node that becomes a reader on an address and port that another node reads already |
 | `GeocentricWriter`, `GeocentricReader`, `GeocentricArrivals` | The same with `geoCoords` in a random spatial reference frame (§25.2.3), written while a writer runs, and with managed entities anywhere on the globe |
 | `TransmitterRadio`, `ReceiverRadio`, `SignalRadio` | Both directions of each radio PDU |
 
@@ -161,6 +186,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | Key device sensors | Enabling an enabled sensor; two inputs in one tick; several sensors enabled in the file; key auto-repeat |
 | KeySensor | The release of a key pressed while the sensor was disabled; what the string terminator and deletion keys send |
 | ProximitySensor | Whether disabling sends the pose; a line between two outside positions that crosses the box (it would enter and leave in one timestamp); a viewer within 0.02 of a face; viewer motion and an event to the sensor in one tick; DEF/USE instances, insertion and removal, LOOKAT and Viewpoint binds (in the scene suite) |
+| GeoProximitySensor | As ProximitySensor; `rotateYUp`; an enclosing Transform; sensors without a GeoOrigin or more than a few metres from it |
 | TransformSensor | A Box target partly in the box, or nearer to it than its rotated bounds reach (which bounds count is not stated); whether disabling sends the pose; targets other than a Transform holding a Box; DEF/USE sensors, insertion and removal |
 | VisibilitySensor | A box neither well inside the view volume (its centre within 80% of half the field of view) nor wholly behind the viewer, since the view volume's width depends on the host's aspect ratio; near and far planes; DEF/USE sensors, insertion and removal |
 | StringSensor | `isActive` for a terminator with no string begun, or for a character while `isActive` is already TRUE or after deletion emptied the string; deleting from an empty string; a string after its sensor was disabled, until a terminator |
@@ -168,7 +194,8 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
-| Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, joint `stop*Bounce` |
+| Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, `stopErrorCorrection`, and `stopBounce` of joints other than SingleAxisHingeJoint |
+| MotorJoint, DoubleAxisHingeJoint motors | The angle and rate about an axis the torque does not turn (open); a body with unequal moments of inertia; torques on two axes at once; suspension fields; a motor against a stop or under `constantForceMix` above 0 |
 | Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; content outside the LayerSet (layer 0) beside layers; Inline and PROTO candidates for the first bind |
 | EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
 | ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |
@@ -193,7 +220,10 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | TouchPrimitive | A face first met from behind; hits within 5% of the axis or on the texture seam; bearings nearly edge-on |
 | GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
 | PrototypeTree | Several outputs with an IS to one interface output; IMPORT in a body |
-| Sound signals | HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
+| AudioNodeTimeline | A stop while paused; activation while the pause condition holds; a transition and an input in one tick; a `stopTime` sent after the node stopped; what `enabled` does to the clock; AudioClip (in `AudioClipTimeline`) |
+| SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `normalizeVelocity`; `key` and `keyValue` changed at run time |
+| HAnimAttachment | The `joints`, `segments`, `sites` and `viewpoints` lists, which name nodes without placing them; joint limits, which are hints |
+| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); `priority`; ListenerPointSource `gain`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |

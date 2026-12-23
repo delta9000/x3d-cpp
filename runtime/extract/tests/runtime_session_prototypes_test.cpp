@@ -40,7 +40,8 @@ TEST_CASE("validate reports HAnim joint placement after deferred EXTERNPROTO res
   const auto placementErrors = [&]() {
     return std::ranges::count_if(validate(session->document()).diagnostics, [](const auto &issue) {
       return issue.category == DiagnosticCategory::Syntax && issue.severity == DiagnosticSeverity::Error &&
-             issue.message == "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton";
+             issue.message.starts_with(
+                 "HAnimJoint must be a child of HAnimJoint or in HAnimHumanoid.skeleton");
     });
   };
   CHECK(placementErrors() == 0);

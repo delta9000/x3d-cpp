@@ -19,19 +19,19 @@ void ColorInterpolator::validateKeyValue(const MFColor &value) {
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      throw std::out_of_range("keyValue.r below minimum of 0");
+      throw std::out_of_range("keyValue.r must be at least 0");
     if (v.r > 1.0f)
-      throw std::out_of_range("keyValue.r above maximum of 1");
+      throw std::out_of_range("keyValue.r must be at most 1");
 
     if (v.g < 0.0f)
-      throw std::out_of_range("keyValue.g below minimum of 0");
+      throw std::out_of_range("keyValue.g must be at least 0");
     if (v.g > 1.0f)
-      throw std::out_of_range("keyValue.g above maximum of 1");
+      throw std::out_of_range("keyValue.g must be at most 1");
 
     if (v.b < 0.0f)
-      throw std::out_of_range("keyValue.b below minimum of 0");
+      throw std::out_of_range("keyValue.b must be at least 0");
     if (v.b > 1.0f)
-      throw std::out_of_range("keyValue.b above maximum of 1");
+      throw std::out_of_range("keyValue.b must be at most 1");
   }
 }
 
@@ -346,25 +346,31 @@ void ColorInterpolator::checkRangesKeyValue(const MFColor &value,
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "keyValue",
-                                    "keyValue.r below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "keyValue",
+          x3d::core::rangeDetail("keyValue.r", v.r, "must be at least 0")});
     if (v.r > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "keyValue",
-                                    "keyValue.r above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "keyValue",
+          x3d::core::rangeDetail("keyValue.r", v.r, "must be at most 1")});
 
     if (v.g < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "keyValue",
-                                    "keyValue.g below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "keyValue",
+          x3d::core::rangeDetail("keyValue.g", v.g, "must be at least 0")});
     if (v.g > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "keyValue",
-                                    "keyValue.g above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "keyValue",
+          x3d::core::rangeDetail("keyValue.g", v.g, "must be at most 1")});
 
     if (v.b < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "keyValue",
-                                    "keyValue.b below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "keyValue",
+          x3d::core::rangeDetail("keyValue.b", v.b, "must be at least 0")});
     if (v.b > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "keyValue",
-                                    "keyValue.b above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "keyValue",
+          x3d::core::rangeDetail("keyValue.b", v.b, "must be at most 1")});
   }
 }
 

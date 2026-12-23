@@ -434,6 +434,8 @@ TEST_CASE("FontLibrary descriptors change on a refresh so the backend fetches ag
   s->fullSnapshot();
   auto fonts = s->extractor().fontLibraries();
   REQUIRE(fonts.size() == 1);
+  CHECK(fonts[0].family == "Sign");
+  CHECK(fonts[0].urls == MFString{"sign.ttf"});
   CHECK(fonts[0].refreshGeneration == 0);
   s->tick(1.0);
   const auto refreshed = s->extractor().fontLibraries();

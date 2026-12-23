@@ -525,8 +525,9 @@ void IndexedLineSet::checkRangesColorIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "colorIndex",
-                                    "colorIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "colorIndex",
+          x3d::core::rangeDetail("colorIndex", v, "must be at least -1")});
   }
 }
 
@@ -537,8 +538,9 @@ void IndexedLineSet::checkRangesCoordIndex(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < -1)
-      out.push_back(RangeDiagnostic{nodeType, defName, "coordIndex",
-                                    "coordIndex below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "coordIndex",
+          x3d::core::rangeDetail("coordIndex", v, "must be at least -1")});
   }
 }
 

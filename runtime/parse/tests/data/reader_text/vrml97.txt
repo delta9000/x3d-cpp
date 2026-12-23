@@ -1,0 +1,119 @@
+=== USE of an unknown name
+#VRML V2.0 utf8
+Group { children [ USE X Shape { } ] }
+USE Y
+--- warnings
+Syntax: USE 'X' names no earlier node and was dropped (line 2)
+Syntax: USE 'Y' names no earlier node and was dropped (line 3)
+--- scene
+<X3D profile="Immersive" version="3.0">
+  <Scene>
+    <Group>
+      <Shape containerField="children"/>
+    </Group>
+  </Scene>
+</X3D>
+=== interface keywords
+#VRML V2.0 utf8
+PROTO P [ field SFInt32 a 1 exposedField SFVec3f v 1 2 3 eventIn SFBool i eventOut SFBool o ] { Transform { translation IS v } }
+P { a 2 }
+--- scene
+<X3D profile="Immersive" version="3.0">
+  <Scene>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="a" type="SFInt32" accessType="initializeOnly" value="1"/>
+        <field name="v" type="SFVec3f" accessType="inputOutput" value="1 2 3"/>
+        <field name="i" type="SFBool" accessType="inputOnly"/>
+        <field name="o" type="SFBool" accessType="outputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS>
+            <connect nodeField="translation" protoField="v"/>
+          </IS>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="P">
+      <fieldValue name="a" value="2"/>
+    </ProtoInstance>
+  </Scene>
+</X3D>
+=== script
+#VRML V2.0 utf8
+DEF S Script { field SFNode self USE S eventIn SFBool go eventOut SFTime t url "javascript: function go(v, t) { }" }
+--- scene
+<X3D profile="Immersive" version="3.0">
+  <Scene>
+    <Script DEF="S" url="&quot;javascript: function go(v, t) { }&quot;">
+      <field name="self" type="SFNode" accessType="initializeOnly">
+        <Script USE="S"/>
+      </field>
+      <field name="go" type="SFBool" accessType="inputOnly"/>
+      <field name="t" type="SFTime" accessType="outputOnly"/>
+    </Script>
+  </Scene>
+</X3D>
+=== level and choice
+#VRML V2.0 utf8
+LOD { range [ 1 2 ] level [ Group { } Shape { } ] }
+Switch { whichChoice 0 choice Shape { } }
+--- scene
+<X3D profile="Immersive" version="3.0">
+  <Scene>
+    <LOD range="1 2">
+      <Group containerField="children"/>
+      <Shape containerField="children"/>
+    </LOD>
+    <Switch whichChoice="0">
+      <Shape containerField="children"/>
+    </Switch>
+  </Scene>
+</X3D>
+=== nodes from X3D
+#VRML V2.0 utf8
+Shape { geometry IndexedTriangleSet { index [ 0 1 2 ] } }
+BooleanSequencer { }
+--- scene
+<X3D profile="Immersive" version="3.0">
+  <Scene>
+    <Shape>
+      <IndexedTriangleSet index="0 1 2" containerField="geometry"/>
+    </Shape>
+    <BooleanSequencer/>
+  </Scene>
+</X3D>
+=== statements from X3D
+#VRML V2.0 utf8
+PROFILE Core
+META "a" "b"
+Group { }
+--- scene
+<X3D profile="Core" version="3.0">
+  <head>
+    <meta name="a" content="b"/>
+  </head>
+  <Scene>
+    <Group/>
+  </Scene>
+</X3D>
+=== colour and material
+#VRML V2.0 utf8
+Shape { appearance Appearance { material Material { diffuseColor 1 0 0 shininess .5 } texture ImageTexture { url "a.png" repeatS FALSE } } }
+--- scene
+<X3D profile="Immersive" version="3.0">
+  <Scene>
+    <Shape>
+      <Appearance containerField="appearance">
+        <Material diffuseColor="1 0 0" shininess="0.5" containerField="material"/>
+        <ImageTexture repeatS="false" url="&quot;a.png&quot;" containerField="texture"/>
+      </Appearance>
+    </Shape>
+  </Scene>
+</X3D>
+=== other header
+#VRML V1.0 ascii
+Group { }
+--- error
+VRML 1.0 not supported (this reader handles VRML97 / V2.0)

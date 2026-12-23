@@ -29,7 +29,7 @@ void NavigationInfo::validateAvatarSize(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("avatarSize below minimum of 0");
+      throw std::out_of_range("avatarSize must be at least 0");
   }
 }
 
@@ -53,7 +53,7 @@ SFFloat NavigationInfo::getDefaultSpeed() { return 1; }
 
 void NavigationInfo::validateSpeed(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("speed below minimum of 0");
+    throw std::out_of_range("speed must be at least 0");
 }
 
 void NavigationInfo::setSpeed(const SFFloat &value) {
@@ -67,7 +67,7 @@ SFTime NavigationInfo::getDefaultTransitionTime() { return 1.0; }
 
 void NavigationInfo::validateTransitionTime(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("transitionTime below minimum of 0");
+    throw std::out_of_range("transitionTime must be at least 0");
 }
 
 void NavigationInfo::setTransitionTime(const SFTime &value) {
@@ -108,7 +108,7 @@ SFFloat NavigationInfo::getDefaultVisibilityLimit() { return 0; }
 
 void NavigationInfo::validateVisibilityLimit(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("visibilityLimit below minimum of 0");
+    throw std::out_of_range("visibilityLimit must be at least 0");
 }
 
 void NavigationInfo::setVisibilityLimit(const SFFloat &value) {
@@ -580,8 +580,9 @@ void NavigationInfo::checkRangesAvatarSize(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "avatarSize",
-                                    "avatarSize below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "avatarSize",
+          x3d::core::rangeDetail("avatarSize", v, "must be at least 0")});
   }
 }
 
@@ -590,24 +591,28 @@ void NavigationInfo::checkRangesSpeed(const SFFloat &value,
                                       const std::string &defName,
                                       std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "speed",
-                                  "speed below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "speed",
+        x3d::core::rangeDetail("speed", value, "must be at least 0")});
 }
 
 void NavigationInfo::checkRangesTransitionTime(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transitionTime",
-                                  "transitionTime below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transitionTime",
+        x3d::core::rangeDetail("transitionTime", value, "must be at least 0")});
 }
 
 void NavigationInfo::checkRangesVisibilityLimit(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "visibilityLimit",
-                                  "visibilityLimit below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "visibilityLimit",
+                        x3d::core::rangeDetail("visibilityLimit", value,
+                                               "must be at least 0")});
 }
 
 namespace factory_detail {

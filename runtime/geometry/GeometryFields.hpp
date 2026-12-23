@@ -6,7 +6,6 @@
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <any>
-#include <cassert>
 #include <memory>
 #include <typeinfo>
 #include <vector>
@@ -18,8 +17,8 @@ namespace geombounds {
 
 // Outcome of a reflection field read. Distinguishes an absent field
 // (returning a default is correct) from a field that is present but stored as a
-// different type than requested (a caller-side contract violation — e.g. reading
-// an SFVec3d `position` as SFVec3f — which must be surfaced, not silently hidden).
+// different type than requested: the caller reads an SFVec3d `position` as
+// SFVec3f, or the scene put another node type in the slot.
 enum class FieldRead { Ok, Absent, TypeMismatch };
 
 // Classify + read field `name` into `out`. `out` is assigned only on Ok.
@@ -43,19 +42,12 @@ FieldRead readField(const X3DNode &n, const char *name, T &out) {
   return FieldRead::Absent;
 }
 
-// Safe reflection read: returns dflt when the field is absent. A field that is
-// present but of the wrong type is a programming error (the caller asked for the
-// wrong T): assert in debug builds so tests fail loud; in release, degrade to the
-// default so production stays graceful. See FieldRead above.
+// Safe reflection read: returns dflt when the field is absent or holds another
+// type. The scene decides which node sits in a slot (a ColorRGBA under Text, a
+// Coordinate as texCoord), so another type is input and not a programming error.
 template <class T>
 T getField(const X3DNode &n, const char *name, T dflt) {
-  switch (readField(n, name, dflt)) {
-    case FieldRead::Ok:           return dflt; // readField wrote the value into dflt
-    case FieldRead::Absent:       return dflt;
-    case FieldRead::TypeMismatch:
-      assert(false && "getField: field present but stored type != requested type");
-      return dflt;
-  }
+  readField(n, name, dflt); // assigns only on Ok
   return dflt;
 }
 

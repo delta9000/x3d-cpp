@@ -323,19 +323,19 @@ def _render_constraints(name: str, x3d_type: X3DType,
         if lo is not None:
             out.append(
                 f'if ({target} < {_cmp_literal(lo, x3d_type)}) throw std::out_of_range('
-                f'"{label} below minimum of {lo}");')
+                f'"{label} must be at least {lo}");')
         if hi is not None:
             out.append(
                 f'if ({target} > {_cmp_literal(hi, x3d_type)}) throw std::out_of_range('
-                f'"{label} above maximum of {hi}");')
+                f'"{label} must be at most {hi}");')
         if lo_ex is not None:
             out.append(
                 f'if ({target} <= {_cmp_literal(lo_ex, x3d_type)}) throw std::out_of_range('
-                f'"{label} not above exclusive minimum of {lo_ex}");')
+                f'"{label} must be greater than {lo_ex}");')
         if hi_ex is not None:
             out.append(
                 f'if ({target} >= {_cmp_literal(hi_ex, x3d_type)}) throw std::out_of_range('
-                f'"{label} not below exclusive maximum of {hi_ex}");')
+                f'"{label} must be less than {hi_ex}");')
         return "\n".join(out)
 
     def body(prefix: str) -> str:
@@ -365,23 +365,24 @@ def _render_range_collect(name: str, x3d_type: X3DType,
     """
     comps = TypeRegistry.components(x3d_type)
 
-    def push(detail: str) -> str:
-        return f'out.push_back(RangeDiagnostic{{nodeType, defName, "{name}", "{detail}"}});'
+    def push(target: str, label: str, rule: str) -> str:
+        return (f'out.push_back(RangeDiagnostic{{nodeType, defName, "{name}", '
+                f'x3d::core::rangeDetail("{label}", {target}, "{rule}")}});')
 
     def group(target: str, label: str) -> str:
         out = []
         if lo is not None:
             out.append(f'if ({target} < {_cmp_literal(lo, x3d_type)}) '
-                       f'{push(f"{label} below minimum of {lo}")}')
+                       f'{push(target, label, f"must be at least {lo}")}')
         if hi is not None:
             out.append(f'if ({target} > {_cmp_literal(hi, x3d_type)}) '
-                       f'{push(f"{label} above maximum of {hi}")}')
+                       f'{push(target, label, f"must be at most {hi}")}')
         if lo_ex is not None:
             out.append(f'if ({target} <= {_cmp_literal(lo_ex, x3d_type)}) '
-                       f'{push(f"{label} not above exclusive minimum of {lo_ex}")}')
+                       f'{push(target, label, f"must be greater than {lo_ex}")}')
         if hi_ex is not None:
             out.append(f'if ({target} >= {_cmp_literal(hi_ex, x3d_type)}) '
-                       f'{push(f"{label} not below exclusive maximum of {hi_ex}")}')
+                       f'{push(target, label, f"must be less than {hi_ex}")}')
         return "\n".join(out)
 
     def body(prefix: str) -> str:

@@ -219,16 +219,14 @@ TEST_CASE("VrmlTokenizer resumes after a value read from the source") {
   CHECK(t.atEnd());
 
   // A string with an escape stays valid after later tokens are read.
-  VrmlTokenizer escaped(R"("a\"b" "c\\d" "e\nf" "g\" )");
+  VrmlTokenizer escaped(R"("a\"b" "c\\d" "e\nf")");
   const VrmlToken first = escaped.next();
   const VrmlToken second = escaped.next();
   const VrmlToken third = escaped.next();
-  const VrmlToken open = escaped.next(); // unterminated: runs to the end
+  CHECK_THROWS_WITH(VrmlTokenizer("a\n \"g\\\" "), "ClassicVRML: unterminated string opened at line 2, column 2");
   CHECK(first.text == "a\"b");
   CHECK(second.text == "c\\d");
   CHECK(third.text == "e\\nf");
-  CHECK(open.text == "g\" ");
-  CHECK(escaped.atEnd());
 }
 
 TEST_CASE("readNumbers decodes well-formed runs and declines the rest") {

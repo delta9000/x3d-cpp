@@ -155,10 +155,10 @@ Trs decompose(const Mat4 &mat, float *shear = nullptr) {
   return t;
 }
 
-// For a sheared joint bind, find the axes of its stretch. One-sided Jacobi
+// Finds the axes of a sheared matrix's stretch. One-sided Jacobi
 // rotations make the columns of M*axes orthogonal, so ordinary TRS
 // decomposition applies in that basis: M = R * axes * S * inverse(axes).
-SFRotation bindScaleAxes(const RtMat4 &local) {
+SFRotation scaleAxes(const RtMat4 &local) {
   RtMat4 basis = RtMat4::identity();
   RtMat4 columns = local;
   for (int sweep = 0; sweep < 12; ++sweep) {
@@ -190,14 +190,14 @@ SFRotation bindScaleAxes(const RtMat4 &local) {
   return rotationFromMatrix(basis);
 }
 
-// X3D sites and joints can express affine bind transforms with oriented scale.
+// X3D transforms, sites and joints can express any affine matrix with oriented scale.
 template <class Node>
-void setBindTransform(Node &node, const RtMat4 &matrix) {
+void setAffineTransform(Node &node, const RtMat4 &matrix) {
   float shear = 0;
   Trs trs = decompose(fromRt(matrix), &shear);
   SFRotation rotation = rotationOf(trs.rotation);
   if (shear > 1e-5f) {
-    const SFRotation axes = bindScaleAxes(matrix);
+    const SFRotation axes = scaleAxes(matrix);
     trs = decompose(fromRt(matrix * RtMat4::rotation(axes)));
     const SFRotation inverseAxes{axes.x, axes.y, axes.z, -axes.angle};
     rotation = rotationFromMatrix(RtMat4::rotation(rotationOf(trs.rotation)) *
@@ -207,7 +207,11 @@ void setBindTransform(Node &node, const RtMat4 &matrix) {
   node.setRotation(rotation);
   // H-Anim scale is (0,inf); a mirrored source bind keeps its negative axis
   // as authored data (a range warning on validation), not an import failure.
-  node.setScaleUnchecked({trs.scale.x, trs.scale.y, trs.scale.z});
+  const SFVec3f scale{trs.scale.x, trs.scale.y, trs.scale.z};
+  if constexpr (requires { node.setScaleUnchecked(scale); })
+    node.setScaleUnchecked(scale);
+  else
+    node.setScale(scale);
   node.setTranslation({trs.translation.x, trs.translation.y, trs.translation.z});
 }
 
@@ -1426,10 +1430,13 @@ private:
         groupAtNode_[static_cast<std::size_t>(node)] >= 0)
       return emitHumanoid(groupAtNode_[static_cast<std::size_t>(node)]);
     auto tr = std::make_shared<Transform>();
-    const Trs t = trsOf(node);
-    tr->setTranslation(vec3(t.translation));
-    tr->setRotation(rotationOf(t.rotation));
-    tr->setScale(vec3(t.scale));
+    if (const ImportNode &n = s_.nodes[static_cast<std::size_t>(node)]; n.trs) {
+      tr->setTranslation(vec3(n.trs->translation));
+      tr->setRotation(rotationOf(n.trs->rotation));
+      tr->setScale(vec3(n.trs->scale));
+    } else {
+      setAffineTransform(*tr, toRt(n.localTransform));
+    }
     MFNode children;
     ownContent(node, children);
     for (int c : s_.nodes[static_cast<std::size_t>(node)].childIndices)
@@ -1730,7 +1737,7 @@ private:
             setup(poseSite);
             sites.push_back(poseSite);
             define(joint, names_.make(def + "_joint", "Joint"));
-            setBindTransform(*joint, ibm->second);
+            setAffineTransform(*joint, ibm->second);
             // In skin coordinates the joint pivot is B_j * (0,0,0).
             const auto pivot = restoreBind->transformPoint({});
             joint->setCenter(pivot);
@@ -1787,7 +1794,7 @@ private:
       const std::string siteName = names_.make(def + "_bind", "BindSite");
       site->setName(siteName);
       define(site, siteName);
-      setBindTransform(*site, *restoreBind);
+      setAffineTransform(*site, *restoreBind);
       site->setChildren(std::move(children));
       sites.push_back(site);
       children = {site};

@@ -60,6 +60,7 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
   const auto kind = nodeKind(node);
   if (!(kind & (kKindInline | kKindGeoLOD)) || ctx.isStaticDescendant(node)) return;
   if ((kind & kKindInline) && seen_.insert(node).second) {
+    removed_.erase(node);
     inlines_.push_back(node);
     const auto mounted = scene_.expandedInlineScenes.find(node);
     if (mounted != scene_.expandedInlineScenes.end() && !inline_detail::isInlineGeometry(node))
@@ -97,6 +98,7 @@ void InlineRuntimeSystem::detach(X3DNode *node, X3DExecutionContext &) {
   inlines_.erase(std::remove(inlines_.begin(), inlines_.end(), node), inlines_.end());
   attempted_.erase(node);
   urlWrites_.erase(node);
+  if (loaded_.contains(node)) removed_[node] = ~std::uint64_t{0};
   scene_.pendingInlines.erase(node);
   scene_.pendingInlineFallbacks.erase(node);
 }
@@ -138,6 +140,9 @@ void InlineRuntimeSystem::expandSite(const SFNode &node, const auto &expanded) {
 
 void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
   finishReleases(ctx);
+  const bool poll = ctx.tickGeneration() != lastPoll_; // once per tick
+  lastPoll_ = ctx.tickGeneration();
+  if (poll && !removed_.empty()) releaseRemoved(ctx);
   std::vector<X3DNode *> lods;
   lods.reserve(geoLods_.size());
   for (const auto &[node, _] : geoLods_) lods.push_back(node);
@@ -161,8 +166,6 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
 
   // Inlines to (re)load this pass: new or changed urls, and, once per tick,
   // those whose content was pending.
-  const bool poll = ctx.tickGeneration() != lastPoll_;
-  lastPoll_ = ctx.tickGeneration();
   std::unordered_set<const X3DNode *> due;
   for (X3DNode *n : inlines_) {
     if (loaded_.contains(n)) continue;
@@ -460,6 +463,80 @@ void InlineRuntimeSystem::finishReleases(X3DExecutionContext &ctx) {
     releaseTile(tile, ctx);
   }
   ctx.resourceNodesChanged(scene_);
+}
+
+// An Inline that leaves the scene keeps its content while something else owns
+// it, because it can return. Once only the loader's own records do, nothing can
+// put it back: drop them, or each Inline that comes and goes stays in memory.
+void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
+  const auto revision = ctx.sceneTopologyRevision();
+  std::vector<Loaded> released;
+  std::vector<std::shared_ptr<Scene>> scopes; // their documents
+  std::unordered_set<const X3DNode *> nodes, peerRoots;
+  X3DExecutionContext::NodeRefs refs;
+  for (auto it = removed_.begin(); it != removed_.end();) {
+    X3DNode *node = it->first;
+    const auto entry = loaded_.find(node);
+    if (entry == loaded_.end()) { it = removed_.erase(it); continue; }
+    const SFNode &original = entry->second.original;
+    const auto mounted = scene_.expandedInlineScenes.find(node);
+    long owners = 1 + ctx.inlineSnapshotOwners(node); // Loaded::original
+    if (mounted != scene_.expandedInlineScenes.end()) ++owners;
+    if (it->second == revision || entry->second.geometry || original.use_count() > owners) { ++it; continue; }
+    if (mounted != scene_.expandedInlineScenes.end() && mounted->second) {
+      std::unordered_set<const X3DNode *> content, peers;
+      std::vector<X3DNode *> found;
+      for (const auto &root : mounted->second->rootNodes) ctx.collectSubtreeRefs(root, content, refs, found);
+      for (const auto &peer : mounted->second->protoPeerNodes) ctx.collectSubtreeRefs(peer, peers, refs, found);
+      // An edit can have placed a node of the content elsewhere in the scene.
+      // The hidden nodes of its PROTO instances are scene roots until now.
+      if (std::ranges::any_of(content, [&](const auto *n) {
+            return !peers.contains(n) && ctx.sceneNodes().contains(n);
+          })) {
+        it->second = revision;
+        ++it;
+        continue;
+      }
+      for (const auto &peer : mounted->second->protoPeerNodes) peerRoots.insert(peer.get());
+      nodes.merge(content);
+      nodes.merge(peers);
+      scopes.push_back(mounted->second);
+      scene_.expandedInlineScenes.erase(mounted);
+    }
+    nodes.insert(node);
+    refs.emplace(node, original);
+    ctx.dropInlineSnapshots(node);
+    released.push_back(std::move(entry->second));
+    loaded_.erase(node);
+    it = removed_.erase(it);
+  }
+  if (released.empty()) return;
+
+  const auto touches = [&](const ResolvedProtoRoute &r) {
+    return nodes.contains(r.from.get()) || nodes.contains(r.to.get());
+  };
+  std::erase_if(scene_.resolvedInlineRoutes, touches);
+  std::erase_if(scene_.resolvedProtoRoutes, touches);
+  if (std::erase_if(scene_.protoPeerNodes, [&](const SFNode &peer) { return peerRoots.contains(peer.get()); }))
+    ctx.resourceNodesChanged(scene_);
+  released.clear();
+  scopes.clear();
+  // A node that something else still owns keeps what is known about it.
+  const auto gone = [&](const auto &entry) {
+    const auto ref = refs.find(entry.first);
+    return ref != refs.end() && ref->second.expired();
+  };
+  std::erase_if(scene_.expandedSources, gone);
+  std::erase_if(scene_.protoRedirects, gone);
+  std::erase_if(scene_.expandedInlines, gone);
+  std::erase_if(scene_.deferredProtoRoutes, [](const auto &r) { return r.owner.expired(); });
+  std::erase_if(scene_.protoPeerPlacements,
+                [](const auto &p) { return p.primary.expired() || p.peer.expired(); });
+  const auto expired = [](const auto &entry) { return entry.first.expired(); };
+  std::erase_if(scene_.nodeBaseUrls, expired);
+  std::erase_if(scene_.protoInitialValueProfiles, expired);
+  std::erase_if(scene_.deferredInlineResolvers, expired);
+  std::erase_if(scene_.unitFieldSources, expired);
 }
 
 void InlineRuntimeSystem::showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,

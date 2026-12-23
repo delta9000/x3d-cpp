@@ -583,6 +583,42 @@ bool X3DExecutionContext::indexParents(const std::vector<const X3DNode *> &dropp
   });
 }
 
+std::unordered_set<const X3DNode *> X3DExecutionContext::removedInstances(const Scene &scene) {
+  const bool keepIndex = state_->parents_.valid() || indexParents({});
+  NodeSet placed, removed;
+  for (const auto &root : scene.rootNodes) placed.insert(root.get());
+  for (const auto &node : retainedNodes_) placed.insert(node.get());
+  // A peer is a scene root only on behalf of its instance.
+  std::unordered_map<const X3DNode *, const X3DNode *> instanceOf;
+  for (const auto &placement : scene.protoPeerPlacements)
+    if (const auto peer = placement.peer.lock()) instanceOf.emplace(peer.get(), placement.primary.lock().get());
+  std::unordered_map<const X3DNode *, const X3DNode *> reachedFrom; // climbing from one instance
+  std::vector<const X3DNode *> pending;
+  for (const auto &[_, instance] : instanceOf) {
+    if (!instance || placed.contains(instance) || removed.contains(instance)) continue;
+    reachedFrom.clear();
+    reachedFrom.emplace(instance, nullptr);
+    pending.assign(1, instance);
+    const X3DNode *top = nullptr;
+    while (!top && !pending.empty()) {
+      const auto *node = pending.back();
+      pending.pop_back();
+      const auto climb = [&](const X3DNode *parent) {
+        if (!parent || removed.contains(parent) || !reachedFrom.emplace(parent, node).second) return;
+        if (placed.contains(parent)) top = parent;
+        pending.push_back(parent);
+      };
+      if (const auto peer = instanceOf.find(node); peer != instanceOf.end()) climb(peer->second);
+      state_->parents_.eachParent(node, climb);
+    }
+    if (!top)
+      for (const auto &[node, from] : reachedFrom) removed.insert(node);
+    for (; top; top = reachedFrom.at(top)) placed.insert(top);
+  }
+  if (!keepIndex) state_->parents_.discard();
+  return removed;
+}
+
 // The nodes below `edit.dropped` that nothing in the scene names any more. A node
 // keeps its place through a parent outside those subtrees, or as a scene root.
 std::unordered_set<const X3DNode *> X3DExecutionContext::unreachableBelow(
@@ -632,7 +668,7 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
   }
   if (!dropped.empty()) purgeParkedRoutes();
   // A Script host stores an author field before the write that reports it.
-  if (!authorFields_->authorFields(*node).empty()) state_->parents_.discard();
+  if (authorFields_->hasAuthorFields(*node)) state_->parents_.discard();
   if (state_->parents_.valid()) {
     std::unordered_set<const X3DNode *> known(replaced.begin(), replaced.end());
     for (const auto &child : children)

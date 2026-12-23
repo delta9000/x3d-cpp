@@ -135,7 +135,8 @@ binaries you distribute that link it.
   Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON)
                     (fetched v5.5.0 and patched at configure time with
                      runtime/physics/jolt/jolt-soft-contacts.patch, which adds
-                     soft contacts; its LICENSE installs as
+                     soft contacts, and jolt-finite-bodies.patch, which keeps
+                     bodies finite when the solver overflows; its LICENSE installs as
                      share/licenses/x3d_cpp/JOLT_LICENSE.)
   Draco             github.com/google/draco                  Apache-2.0   (-DX3D_CPP_BUILD_DRACO=ON)
                     (fetched 1.5.9; decoder sources only, compiled into
@@ -172,7 +173,7 @@ binaries you distribute that link it.
   tinyusdz          github.com/lighttransport/tinyusdz       Apache-2.0   (-DX3D_CPP_BUILD_USD=ON)
                     (USD/USDZ mesh-import backend, runtime/import/usd/; fetched
                      via FetchContent and patched at configure time with
-                     runtime/import/usd/tinyusdz.patch (composition, light
+                     runtime/import/usd/tinyusdz.patch (USDA syntax, light
                      inputs, bounds on malformed files). Flag-gated OFF; the
                      default build does not link it, and it is not installed
                      with the SDK.)

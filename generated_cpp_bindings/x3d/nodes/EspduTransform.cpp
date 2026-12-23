@@ -250,7 +250,7 @@ SFTime EspduTransform::getDefaultReadInterval() { return 0.1; }
 
 void EspduTransform::validateReadInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("readInterval below minimum of 0");
+    throw std::out_of_range("readInterval must be at least 0");
 }
 
 void EspduTransform::setReadInterval(const SFTime &value) {
@@ -369,7 +369,7 @@ SFTime EspduTransform::getDefaultWriteInterval() { return 1.0; }
 
 void EspduTransform::validateWriteInterval(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("writeInterval below minimum of 0");
+    throw std::out_of_range("writeInterval must be at least 0");
 }
 
 void EspduTransform::setWriteInterval(const SFTime &value) {
@@ -2751,16 +2751,18 @@ void EspduTransform::checkRangesReadInterval(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "readInterval",
-                                  "readInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "readInterval",
+        x3d::core::rangeDetail("readInterval", value, "must be at least 0")});
 }
 
 void EspduTransform::checkRangesWriteInterval(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "writeInterval",
-                                  "writeInterval below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "writeInterval",
+        x3d::core::rangeDetail("writeInterval", value, "must be at least 0")});
 }
 
 namespace factory_detail {

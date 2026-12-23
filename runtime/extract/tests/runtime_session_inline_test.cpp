@@ -5,6 +5,7 @@
 #include "AssetDocumentResolvers.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 
@@ -588,6 +589,29 @@ TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
   CHECK(host.asked["memory://w/a.x3d"] == askedA); // loaded: no more requests
 }
 
+TEST_CASE("Session: a late Inline under a Transform that a humanoid does not place") {
+  // HAnimHumanoid lists its segments for reference: a Transform there has no frame.
+  for (const std::string slot : {"segments", "children"}) {
+    CAPTURE(slot);
+    bool ready = false;
+    SessionOptions options;
+    options.inlineResolver = [&](const auto &urls, const auto &) {
+      if (!ready) throw InlinePendingError(urls.at(0));
+      return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(
+          "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>").scene));
+    };
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><HAnimHumanoid><Transform containerField='" + slot +
+        "' translation='1 0 0'><Inline url='\"a\"'/></Transform></HAnimHumanoid></Scene></X3D>", x3d::codec::Encoding::XML), options);
+    session->tick(0);
+    CHECK(session->fullSnapshot().added.empty());
+    ready = true;
+    REQUIRE_NOTHROW(session->tick(1));
+    CHECK(session->fullSnapshot().added.empty());
+    CHECK(session->scene().pendingInlines.empty());
+  }
+}
+
 TEST_CASE("Session: a pending Inline that fails reports once and is not asked again") {
   unsigned asked = 0;
   bool fail = false;
@@ -641,6 +665,164 @@ TEST_CASE("Session: LoadSensor stays active while nested Inline content is pendi
   session->tick(0.3);
   CHECK(sensor->getIsLoaded());
   CHECK_FALSE(sensor->getIsActive());
+}
+
+namespace {
+
+/// A session whose Group G takes Inlines of `child`; "leaf" is a plain Box.
+struct InlineChurn {
+  int loads = 0;
+  bool ready = true;
+  std::unique_ptr<RuntimeSession> session;
+  double t = 0;
+  explicit InlineChurn(const std::string &child) {
+    SessionOptions options;
+    options.inlineResolver = [this, child](const auto &urls, const auto &) {
+      if (!ready) throw InlinePendingError(urls.at(0));
+      ++loads;
+      auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>" +
+          (urls.at(0) == "leaf" ? "<Shape><Box/></Shape>" : child) + "</Scene></X3D>");
+      return std::make_shared<Scene>(std::move(doc.scene));
+    };
+    session = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Group DEF='G'/><Group DEF='H'/></Scene></X3D>"), std::move(options));
+    session->fullSnapshot();
+    tick();
+  }
+  void tick(int count = 1) {
+    while (count-- > 0) {
+      session->tick(t += 0.1);
+      (void)session->delta();
+    }
+  }
+  static SFNode make() {
+    auto inl = std::make_shared<x3d::nodes::Inline>();
+    inl->setUrl({"child"});
+    return inl;
+  }
+  void put(const char *group, const MFNode &children) {
+    REQUIRE(session->context().writeField(session->scene().resolve(group).get(), "children", std::any(children)) ==
+            FieldWriteResult::Ok);
+  }
+};
+
+const std::string kMovingChild =
+    "<Transform DEF='X'><Shape><Box/></Shape></Transform><TimeSensor DEF='T' loop='true' cycleInterval='4'/>"
+    "<PositionInterpolator DEF='I' key='0 1' keyValue='0 0 0 8 0 0'/>"
+    "<ROUTE fromNode='T' fromField='fraction_changed' toNode='I' toField='set_fraction'/>"
+    "<ROUTE fromNode='I' fromField='value_changed' toNode='X' toField='translation'/>";
+
+} // namespace
+
+TEST_CASE("an Inline that leaves the scene is freed with its content") {
+  const std::string proto =
+      "<ProtoDeclare name='P'><ProtoBody><Group/><TimeSensor DEF='T' loop='true'/>"
+      "<PositionInterpolator DEF='I' key='0 1' keyValue='0 0 0 1 1 1'/>"
+      "<ROUTE fromNode='T' fromField='fraction_changed' toNode='I' toField='set_fraction'/>"
+      "</ProtoBody></ProtoDeclare><ProtoInstance name='P'/>";
+  for (const std::string &child : {std::string("<Transform><Shape><Box/></Shape></Transform>"), kMovingChild, proto,
+                                   std::string("<Transform><Inline url='leaf'/></Transform>")}) {
+    CAPTURE(child);
+    InlineChurn w(child);
+    const auto &scene = w.session->scene();
+    const auto nodes = w.session->context().sceneNodes().size();
+    const auto sizes = [&] {
+      return std::vector<std::size_t>{scene.expandedInlineScenes.size(), scene.nodeBaseUrls.size(),
+                                      scene.deferredInlineResolvers.size(), scene.resolvedInlineRoutes.size(),
+                                      scene.resolvedProtoRoutes.size(), scene.protoPeerNodes.size(),
+                                      scene.expandedSources.size()};
+    };
+    std::vector<std::weak_ptr<X3DNode>> gone;
+    std::vector<std::size_t> once;
+    for (int i = 0; i < 4; ++i) {
+      {
+        MFNode kids{InlineChurn::make(), InlineChurn::make()};
+        w.put("G", kids);
+        for (const auto &kid : kids) gone.push_back(kid);
+      }
+      w.tick(2);
+      REQUIRE(scene.expandedInlineScenes.size() >= 2);
+      for (const auto &root : scene.expandedInlineScenes.at(gone.back().lock())->rootNodes) gone.push_back(root);
+      w.put("G", {});
+      w.tick(4);
+      if (i == 0) once = sizes();
+    }
+    CHECK(std::ranges::all_of(gone, [](const auto &node) { return node.expired(); }));
+    CHECK(sizes() == once);
+    CHECK(scene.expandedInlineScenes.empty());
+    CHECK(scene.protoPeerNodes.empty());
+    CHECK(w.session->context().sceneNodes().size() == nodes);
+    CHECK(w.session->fullSnapshot().added.empty());
+  }
+}
+
+TEST_CASE("an Inline that can still return keeps its content") {
+  InlineChurn w(kMovingChild);
+  const auto inl = InlineChurn::make();
+  w.put("G", {inl});
+  w.tick(2);
+  REQUIRE(w.loads == 1);
+  const auto child = w.session->scene().expandedInlineScenes.at(inl);
+  const auto &moving = dynamic_cast<const x3d::nodes::Transform &>(*child->resolve("X"));
+  // Held outside the scene, then put back.
+  w.put("G", {});
+  w.tick(5);
+  CHECK(w.session->fullSnapshot().added.empty());
+  w.put("H", {inl});
+  w.tick();
+  const float before = moving.getTranslation().x;
+  w.tick(3);
+  CHECK(moving.getTranslation().x != before);
+  // Moved between two parents in one tick.
+  w.put("H", {});
+  w.put("G", {inl});
+  w.tick(3);
+  CHECK(w.session->fullSnapshot().added.size() == 1);
+  // Placed twice, removed once.
+  w.put("H", {inl});
+  w.put("G", {});
+  w.tick(3);
+  CHECK(w.session->fullSnapshot().added.size() == 1);
+  CHECK(w.loads == 1);
+  CHECK(w.session->scene().expandedInlineScenes.at(inl) == child);
+}
+
+TEST_CASE("content of a removed Inline that the scene still uses stays") {
+  InlineChurn w(kMovingChild);
+  {
+    const auto inl = InlineChurn::make();
+    w.put("G", {inl});
+    w.tick(2);
+    w.put("H", {w.session->scene().expandedInlineScenes.at(inl)->resolve("X")});
+  }
+  w.put("G", {});
+  w.tick(5);
+  CHECK(w.session->fullSnapshot().added.size() == 1);
+  CHECK(w.session->scene().expandedInlineScenes.size() == 1);
+  w.put("H", {});
+  w.tick(4);
+  CHECK(w.session->fullSnapshot().added.empty());
+  CHECK(w.session->scene().expandedInlineScenes.empty());
+}
+
+TEST_CASE("an Inline removed while its load is pending leaves nothing behind") {
+  InlineChurn w(kMovingChild);
+  w.ready = false;
+  std::weak_ptr<X3DNode> gone;
+  {
+    const auto inl = InlineChurn::make();
+    gone = inl;
+    w.put("G", {inl});
+  }
+  w.tick(2);
+  CHECK(w.session->scene().pendingInlines.size() == 1);
+  w.put("G", {});
+  w.tick(2);
+  w.ready = true;
+  w.tick(2);
+  CHECK(gone.expired());
+  CHECK(w.loads == 0);
+  CHECK(w.session->scene().pendingInlines.empty());
 }
 
 TEST_SUITE_END();

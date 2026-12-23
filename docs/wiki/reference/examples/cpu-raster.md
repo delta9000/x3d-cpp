@@ -51,8 +51,8 @@ it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 | PhysicalMaterial, smooth Sphere, Cylinder and Cone normals, `creaseAngle`, clip planes, scoped and authored fog, texture projectors, volume styles and author shader programs, each by its own [model](../spec-models/pixels.md#physicallylitface) | What each model leaves open is listed with it |
 | `GaussianSplats` checks the two filtered variances and opacity gains for rotated ellipses in perspective and orthographic views ([ADR-0116](../../explanation/decisions/0116-mip-splatting.md)). The splat render test checks two overlapping splats of different colour spaces over blue at 1× and 4× | Higher spherical harmonics |
 | `ShadowedFace` checks a clear and a blocked path for directional, point and spot lights, full and partial `shadowIntensity`, `castShadow`, scope, BLEND, MASK and a receiver outside the shadow frustum (§12.3.5, §12.4.2, §17.2.1.2, §17.2.2.8, §17.3.1) | Shadow edges, bias and cube-face ties follow [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) |
-| A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | JPEG and DDS decoding, mipmap filters, anisotropy, texture mappings, normal textures, 3D textures |
-| PNG formats, two MultiTexture stages, generated texture coordinates and the six faces of a cube map ([models](../spec-models/pixels.md#pngtextureformats)) | Other MultiTexture modes |
+| A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | JPEG and DDS decoding, mipmap filters, anisotropy |
+| PNG formats, MultiTexture stages with every mode, source and function, texture mapping names, normal textures, 3D textures, projector lights, generated texture coordinates and the six faces of a cube map ([models](../spec-models/pixels.md#pngtextureformats)) | ImageCubeMapTexture, generated cube maps, RenderedTexture |
 | Layout rectangles: `LayoutLayer` and nested `LayoutGroup` placement, alignment, offsets, `FRACTION`/`PIXEL`/`WORLD` units, `scaleMode` (`NONE`/`FRACTION`/`PIXEL`/`STRETCH`), `ScreenGroup`, `LayoutLayer` clipping and `LayerSet.order` (§35.4.2, §36.4.1–§36.4.3, §36.4.5) | `ScreenFontStyle`, `LayoutGroup.viewport`, `ImageTexture`, `Text` |
 
 Conventions the standard leaves to the renderer, fixed by ADR-0027: Material
@@ -248,13 +248,21 @@ byte-for-byte against committed golden PPMs without ffmpeg
 (`examples/cpu_raster/tests/golden/demos/`). Regenerate goldens after an intentional visual change
 with `mise run demos-bless`.
 
+### README pictures
+
+`mise run gallery` renders the walker animation and the campfire, garden and
+teapot stills at 4 samples per pixel. It needs `ffmpeg` with `libwebp`. The
+walker's 197 frames cover one lap of its path, so the picture loops.
+`docs/images/gallery/playground.png` is a browser screenshot of the
+[playground](web.md#playground-and-lessons) and is not rendered by the task.
+
 ### Kelp Forest flythrough
 
 `assets/kelp_flythrough/flythrough_kelp.x3d` flies a bound `Viewpoint` through
 the third-party NPS/MOVES Kelp Forest Exhibit, which is fetched on demand and
 not committed. Provenance and the required credit are in
 `examples/cpu_raster/assets/kelp_flythrough/README.md`. The committed outputs are
-the README hero `docs/images/gallery/anim-kelp.gif` and
+the README picture `docs/images/gallery/anim-kelp.gif` and
 `docs/videos/demos/kelp_flythrough.webm`.
 
 ```sh

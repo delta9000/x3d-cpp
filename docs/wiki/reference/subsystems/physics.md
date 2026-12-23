@@ -38,6 +38,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/jolt/JoltContacts.cpp` | Contact response, collection and reporting |
 | `runtime/physics/jolt/HookeConstraint.cpp` | Universal and DoubleAxisHinge axis row and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
+| `runtime/physics/jolt/jolt-finite-bodies.patch` | Bodies of the fetched Jolt source that stay finite when the solver overflows |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
 
@@ -175,8 +176,8 @@ collides with nothing (a Jolt `GHOST` object layer); its mass shape is its
 
 Collection and body fields configure mass, pose, velocities, gravity, forces
 and damping through backend parameters. Without an authored `inertia`, a Box,
-Sphere or Cylinder `massDensityModel` gives the inertia of the body's mass
-spread through that solid (Cylinder about Y); otherwise the engine derives it
+Sphere, Cone or Cylinder `massDensityModel` gives the inertia of the body's mass
+spread through that solid, about its centre of mass (Cone and Cylinder about Y); otherwise the engine derives it
 from the collision shape. Jolt integrates every rotation exactly, which is what
 `useFiniteRotation` and `finiteRotationAxis` ask for, so they need no setting.
 
@@ -316,9 +317,9 @@ relative to body1 along the axis.
 | DoubleAxisHingeJoint | `DoubleAxisHinge`: axis1 limited by min/maxAngle1, axis2 free, velocity motors from desiredAngularVelocity1/2 and maxTorque1/2, suspensionForce and suspensionErrorCorrection as a spring along axis1 | none | hinge1/hinge2Angle and rates, body1/body2AnchorPoint, body1/body2Axis |
 | MotorJoint | none | axis1/2/3Torque about motor1/2/3Axis for the first enabledAxes axes: +torque on body1, -torque on body2 | motor1/2/3Angle (computed when autoCalc is TRUE, else axis1/2/3Angle) and motor1/2/3AngleRate |
 
-Each axis rides a body after creation. anchorPoint and axis/axis1 ride body1
-for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2;
-motor1Axis and motor2Axis ride body1. Angles are measured from the bodies'
+Each axis but motor1Axis rides a body after creation. anchorPoint and axis/axis1 ride body1
+for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2 and
+motor2Axis rides body1; motor1Axis stays put in the world (§37.4.9). Angles are measured from the bodies'
 poses when the joint was built. body1AnchorPoint and body2AnchorPoint are
 the anchor as it rides each body, and body1Axis and body2Axis are axis1 as
 body1 carries it and axis2 as body2 carries it, each expressed in that body's
@@ -433,13 +434,20 @@ all but the first.
 | Value | Limit |
 |---|---|
 | `iterations` | 1000 (`kMaxSolverIterations`) |
-| Positions and anchors | 1e9 m per axis; an anchor stays within 1e5 m of body1's centre of mass |
+| Positions and anchors | 1e9 m per axis; an anchor stays within 1e5 m of each body's centre of mass |
 | Shape dimensions | 1e-4 m up to 1e6 m from the shape's origin on a moving body, 1e7 m on a fixed one |
-| `mass` | 1e-12 to 1e12 kg |
+| `mass` | 1e-12 to 1e12 kg; 0 or less takes the shape's mass at 1000 kg/m³, or that of the solid box around a surface without a volume |
 | `inertia` | Used while finite and positive definite in single precision, with its symmetric part; otherwise derived from the shape |
 | `centerOfMass` | 32 times the shape's extent |
 | Forces and torques | An acceleration of 1e9 m/s² or rad/s² |
 | Constraint force mixing | 1e-12 to 1e9 when above 0 |
+
+Values within these limits can still overflow the solver when they are combined.
+A body whose solved velocity is not finite is stopped for that step, and a
+position correction that is not finite is dropped, so poses stay finite. The
+smallest principal moment of inertia is kept positive when rounding loses it.
+Jolt itself asserts in these cases; `runtime/physics/jolt/jolt-finite-bodies.patch`
+changes that in the fetched source.
 
 ## Related
 

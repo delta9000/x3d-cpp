@@ -19,11 +19,26 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <span>
 #include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime::validation_detail {
+
+void locate(Diagnostics &out, std::size_t first, const X3DNode &node) {
+  const std::string &def = node.getDEF();
+  for (std::size_t i = first; i < out.size(); ++i) {
+    std::string &message = out[i].message;
+    if (message.find("(DEF '") != std::string::npos || message.find("(line ") != std::string::npos)
+      continue;
+    if (def.empty() || message.find("'" + def + "'") != std::string::npos)
+      message += lineSuffix(node.sourceLine());
+    else
+      message += " (DEF '" + def + "'" +
+                 (node.sourceLine() ? ", line " + std::to_string(node.sourceLine()) : "") + ")";
+  }
+}
 
 // --- coordIndex on indexed geometry -------------------------------------------
 
@@ -49,10 +64,12 @@ void walkCoordIndex(const X3DNode &root, Diagnostics &out,
     stack.pop_back();
     if (!seen.insert(node).second) continue;
     const std::string type = node->nodeTypeName();
+    const auto firstIssue = out.size();
     if (type == "IndexedFaceSet")
       coordIndexCheck<x3d::nodes::IndexedFaceSet>(*node, Category::IfsCoordIndex, "IndexedFaceSet", out);
     else if (type == "IndexedLineSet")
       coordIndexCheck<x3d::nodes::IndexedLineSet>(*node, Category::IlsCoordIndex, "IndexedLineSet", out);
+    locate(out, firstIssue, *node);
     forEachChild(*node, [&](const auto &child) { stack.push_back(child.get()); });
   }
 }
@@ -223,14 +240,15 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
   const auto indices = std::span<const int>(mesh.getCoordIndex());
   if (indices.empty()) return;
   const auto coordinates = indexedFacePoints(mesh);
-  bool coincident = false;
-  const bool outOfBounds = indexedAttributeCount(indices) > coordinates.size() ||
-      std::ranges::any_of(indices, [](int index) { return index < -1; });
-  bool nonPlanar = false;
-  bool crossed = false;
+  const auto outOfBounds = std::ranges::find_if(indices, [&](int index) {
+    return index < -1 || (index >= 0 && static_cast<std::size_t>(index) >= coordinates.size());
+  });
+  // The first face with each defect, counted from 0.
+  std::size_t faceNumber = 0;
+  std::optional<std::size_t> coincident, nonPlanar, crossed;
   const auto inspect = [&](std::span<const int> face) {
     if (face.size() < 3) {
-      coincident = true;
+      if (!coincident) coincident = faceNumber;
       return;
     }
     std::vector<FacePoint> points;
@@ -239,7 +257,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
       if (index < 0 || static_cast<std::size_t>(index) >= coordinates.size()) return;
       const auto &p = coordinates[index];
       if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
-        nonPlanar = true;
+        if (!nonPlanar) nonPlanar = faceNumber;
         return;
       }
       points.push_back({p.x, p.y, p.z});
@@ -251,7 +269,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
         std::none_of(std::next(second), points.end(), [&](const auto &p) {
           return p != points.front() && p != *second;
         })) {
-      coincident = true;
+      if (!coincident) coincident = faceNumber;
       return;
     }
 
@@ -277,26 +295,33 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     if (length == 0 || std::ranges::any_of(points, [&](const auto &p) {
           return std::abs(faceDot(normal, p)) > 1.0e-6 * length;
         })) {
-      nonPlanar = true;
+      if (!nonPlanar) nonPlanar = faceNumber;
       return;
     }
-    if (!crossed) crossed = faceEdgesCross(points, normal);
+    if (!crossed && faceEdgesCross(points, normal)) crossed = faceNumber;
   };
   std::size_t first = 0;
   for (std::size_t i = 0; i < indices.size(); ++i) {
     if (indices[i] != -1) continue;
     inspect(indices.subspan(first, i - first));
     first = i + 1;
+    ++faceNumber;
   }
   if (first < indices.size()) inspect(indices.subspan(first));
-  if (outOfBounds)
-    add(out, Category::Value, Severity::Error, "IndexedFaceSet coordIndex refers to a missing coordinate");
+  if (outOfBounds != indices.end())
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet coordIndex refers to a missing coordinate: " +
+        (*outOfBounds < 0 ? "an index below -1"
+                          : "index " + std::to_string(*outOfBounds) + ", but coord has " +
+                                std::to_string(coordinates.size()) + " point(s)"));
   if (coincident)
-    add(out, Category::Value, Severity::Error, "IndexedFaceSet face requires three non-coincident vertices");
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet face requires three non-coincident vertices: face " +
+        std::to_string(*coincident) + " of coordIndex");
   if (nonPlanar)
-    add(out, Category::Value, Severity::Error, "IndexedFaceSet face must define a planar polygon");
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet face must define a planar polygon: face " +
+        std::to_string(*nonPlanar) + " of coordIndex");
   if (crossed)
-    add(out, Category::Value, Severity::Error, "IndexedFaceSet face must be non-self-intersecting");
+    add(out, Category::Value, Severity::Error, "IndexedFaceSet face must be non-self-intersecting: face " +
+        std::to_string(*crossed) + " of coordIndex");
   indexedFaceAttributes(mesh, indices,
       static_cast<std::size_t>(std::ranges::count(indices, -1)) + (indices.back() != -1), out);
 }

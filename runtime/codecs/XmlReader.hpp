@@ -19,6 +19,7 @@
 #include "XmlLite.hpp"
 #include "parse/AuthoredNames.hpp"
 #include "parse/NodeBuilder.hpp"
+#include "parse/SourceLines.hpp"
 
 #include <algorithm>
 #include <any>
@@ -44,7 +45,15 @@ public:
     readerWarnings_.clear();
     protoWarnings_.clear();
     authoredNames_.clear();
-    auto root = xml::parse(xmlText);
+    statement_.reset();
+    lines_ = SourceLines(xmlText);
+    std::vector<xml::Recovery> recovered;
+    auto root = xml::parse(xmlText, &recovered);
+    for (auto &r : recovered) {
+      const StatementLines::Scope scope(statement_, lines_.lineAt(r.offset));
+      readerWarnings_.push_back(
+          {runtime::ReaderWarning::Kind::Syntax, std::move(r.message), r.preserved});
+    }
     runtime::X3DDocument doc;
     // An unversioned document reads as 3.0. Set here, not
     // via the X3DDocument member default (that is the 4.0 authoring default).
@@ -73,6 +82,7 @@ public:
       bool seenHead = false;
       bool seenScene = false;
       for (const auto &child : x3d->children) {
+        const StatementLines::Scope scope(statement_, lineOf(*child));
         if (child->name == "head") {
           if (checkHeaderOrder_ && (seenHead || seenScene))
             readerWarnings_.push_back(headerDiagnostic(
@@ -93,6 +103,7 @@ public:
     }
     authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
     doc.scene.resolveRoutes();
+    statement_.finish();
     doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                               readerWarnings_.end());
     doc.protoWarnings = std::move(protoWarnings_);
@@ -105,9 +116,13 @@ private:
   std::vector<runtime::ReaderWarning> readerWarnings_;
   std::vector<runtime::ProtoWarning> protoWarnings_;
   build::AuthoredNames authoredNames_;
+  SourceLines lines_;
+  StatementLines statement_{readerWarnings_, protoWarnings_};
   bool capturingProtoFieldValue_ = false;
   bool checkHeaderOrder_ = false;
   std::string documentVersion_;
+
+  std::uint32_t lineOf(const xml::Element &el) const { return lines_.lineAt(el.sourceOffset); }
 
   enum class HeadStatement { Component, Unit, Meta };
 
@@ -121,6 +136,7 @@ private:
   void readHead(const xml::Element &head, runtime::Head &out) {
     std::optional<HeadStatement> last;
     for (const auto &c : head.children) {
+      const StatementLines::Scope scope(statement_, lineOf(*c));
       const auto statement = headStatement(c->name);
       if (!statement) {
         if (checkHeaderOrder_)
@@ -161,6 +177,7 @@ private:
     for (auto &entry : scene.children) {
       // Discard this XML subtree once its graph nodes have been constructed.
       auto c = std::move(entry);
+      const StatementLines::Scope scope(statement_, lineOf(*c));
       if (readNestedStatement(*c, out, nullptr))
         continue;
       if (c->name == "ProtoDeclare") {
@@ -175,7 +192,7 @@ private:
           if (auto alias = out.resolve(*use))
             out.addRootNode(alias);
           else
-            noteUnresolvedInstanceUse(readerWarnings_, *use);
+            noteUnresolvedUse(readerWarnings_, "ProtoInstance", *use);
         } else {
           readProtoInstance(*c, out, /*parent=*/nullptr, /*parentSlot=*/"");
           auto &inst = out.protoInstances.back();
@@ -196,6 +213,7 @@ private:
   std::shared_ptr<X3DNode> readNode(const xml::Element &el,
                                     runtime::Scene &scene,
                                     runtime::ProtoBody *currentProtoBody = nullptr) {
+    const StatementLines::Scope scope(statement_, lineOf(el));
     if (checkHeaderOrder_ && (headStatement(el.name) || el.name == "head")) {
       const auto detail = el.name == "head" ? "XML head must be a child of X3D before Scene"
                                            : "XML " + el.name + " belongs in head";
@@ -203,13 +221,14 @@ private:
     }
     // USE: resolve to the existing shared node; ignore this element's fields.
     if (const std::string *use = el.attr("USE")) {
-      return scene.resolve(*use);
+      return build::resolveUse(scene, *use, el.name, readerWarnings_);
     }
 
     auto node = X3DNodeFactory::create(el.name);
     if (!node)
       return readUnknownNode(el, scene, currentProtoBody);
     parse_meter::chargeNode();
+    node->setSourceLine(lineOf(el));
 
     const FieldTable &table = node->fields();
 
@@ -266,6 +285,7 @@ private:
     // Recurse children into node fields by containerField.
     build::ChildBatch children(*node);
     for (const auto &childEl : el.children) {
+      const StatementLines::Scope scope(statement_, lineOf(*childEl));
       // Author <field> declarations on a Script are captured above (into the
       // DynamicFieldStore), not routed as node children.
       if (childEl->name == "field")
@@ -285,7 +305,7 @@ private:
         const std::string slot =
             childEl->attrOr("containerField", "children");
         if (childEl->attr("USE")) {
-          noteUnresolvedInstanceUse(readerWarnings_, *childEl->attr("USE"));
+          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *childEl->attr("USE"));
           continue;
         }
         // In a PROTO body a DEF'd instance is a template node, so that a USE
@@ -369,13 +389,15 @@ private:
       auto &routes = body ? body->routes : scene.routes;
       routes.emplace_back(el.attrOr("fromNode", ""), el.attrOr("fromField", ""),
                           el.attrOr("toNode", ""), el.attrOr("toField", ""));
+      routes.back().sourceLine = lineOf(el);
       authoredNames_.recordRoute(routes.back(), el.sourceOffset);
       return true;
     }
     if (el.name == "IMPORT") {
       auto &imports = body ? body->imports : scene.imports;
       authoredNames_.captureImport(
-          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", "")},
+          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", ""),
+           false, lineOf(el)},
           el.sourceOffset, imports, readerWarnings_);
       return true;
     }
@@ -383,6 +405,7 @@ private:
       runtime::Export exp;
       exp.localDEF = el.attrOr("localDEF", "");
       exp.as = el.attrOr("AS", "");
+      exp.sourceLine = lineOf(el);
       scene.exports.push_back(std::move(exp));
       return true;
     }
@@ -404,6 +427,7 @@ private:
                                            runtime::Scene &scene,
                                            runtime::ProtoBody *currentProtoBody) {
     auto node = std::make_shared<runtime::UnknownNode>(el.name);
+    node->setSourceLine(lineOf(el));
     readerWarnings_.push_back(
         {runtime::ReaderWarning::Kind::UnknownNode,
          "unknown node element <" + el.name +
@@ -428,6 +452,7 @@ private:
     captureAuthorFieldDecls(el, node, scene, currentProtoBody);
     OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
     for (const auto &childEl : el.children) {
+      const StatementLines::Scope scope(statement_, lineOf(*childEl));
       if (readNestedStatement(*childEl, scene, currentProtoBody))
         continue;
       // Statements that need a typed parent cannot hang off an opaque node.
@@ -447,7 +472,7 @@ private:
           !capturingProtoFieldValue_ &&
           !(childEl->attr("USE") && scene.resolve(*childEl->attr("USE")))) {
         if (childEl->attr("USE")) {
-          noteUnresolvedInstanceUse(readerWarnings_, *childEl->attr("USE"));
+          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *childEl->attr("USE"));
           continue;
         }
         const std::string slot = childEl->attrOr("containerField", "");
@@ -490,6 +515,7 @@ private:
     for (const auto &c : el.children) {
       if (c->name != "field")
         continue;
+      const StatementLines::Scope scope(statement_, lineOf(*c));
       runtime::AuthorFieldDecl d;
       d.x3dName = c->attrOr("name", "");
       d.access = accessTypeFromName(c->attrOr("accessType", "inputOutput"));
@@ -497,6 +523,8 @@ private:
           d.x3dName.empty())
         continue;
       d.type = fieldTypeFromName(c->attrOr("type", "SFString"));
+      build::checkInterfaceKeywords(el.name, d.x3dName, c->attrOr("type", ""),
+                                    c->attrOr("accessType", "inputOutput"), readerWarnings_);
       // Box the default only for fields that hold a persistent value.
       if ((d.access == AccessType::InitializeOnly ||
            d.access == AccessType::InputOutput)) {
@@ -511,7 +539,7 @@ private:
           else
             d.initialValue = SFNode(nodes.empty() ? nullptr : nodes.front());
         } else if (const std::string *v = c->attr("value")) {
-          d.initialValue = parseValue(d.type, *v);
+          d.initialValue = parseCheckedValue(el.name, d.x3dName, d.type, *v);
         }
       }
       decls.push_back(std::move(d));
@@ -536,6 +564,7 @@ private:
       ~CaptureScope() { flag = previous; }
     } capture(capturingProtoFieldValue_);
     auto decl = std::make_shared<runtime::ProtoDeclaration>();
+    decl->sourceLine = lineOf(el);
     decl->name = el.attrOr("name", "");
     authoredNames_.recordPrototype(decl->name, "ProtoDeclare", protoWarnings_);
     const build::AuthoredNames::LocalScope localNames(authoredNames_);
@@ -548,7 +577,7 @@ private:
     local.externProtoDeclarations = scene.externProtoDeclarations;
     for (const auto &c : el.children) {
       if (c->name == "ProtoInterface")
-        readProtoInterface(*c, local, decl->interface, &decl->body);
+        readInterfaceFields(*c, decl->name, local, decl->interface, &decl->body);
       else if (c->name == "ProtoBody")
         readProtoBody(*c, local, decl->body);
     }
@@ -567,6 +596,7 @@ private:
   std::shared_ptr<runtime::ExternProtoDeclaration>
   readExternProtoDeclare(const xml::Element &el, runtime::Scene &scene) {
     auto decl = std::make_shared<runtime::ExternProtoDeclaration>();
+    decl->sourceLine = lineOf(el);
     decl->name = el.attrOr("name", "");
     authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
     decl->appinfo = el.attrOr("appinfo", "");
@@ -575,43 +605,40 @@ private:
       decl->url = parseMFString(*u);
     // Extern interface <field>s carry no defaults, but reading them through the
     // shared path is harmless (no value attr / node child => no default).
-    readInterfaceFields(el, scene, decl->interface);
+    readInterfaceFields(el, decl->name, scene, decl->interface);
     build::checkPrototypeFieldNames(decl->interface, decl->name, "ExternProtoDeclare",
                                     build::InterfaceIdentifierSyntax::XmlNameToken, readerWarnings_);
     scene.declareExternProto(decl);
     return decl;
   }
 
-  /// <ProtoInterface>: a sequence of <field name type accessType value/>.
-  void readProtoInterface(const xml::Element &el, runtime::Scene &scene,
-                          std::vector<runtime::ProtoField> &out,
-                          runtime::ProtoBody *body = nullptr) {
-    readInterfaceFields(el, scene, out, body);
-  }
-
   /// Read every direct <field> child of `el` into `out` (shared by Proto and
-  /// ExternProto). For scalar fields a `value` attribute is boxed via
-  /// parseValue(type, value); for SF/MFNode fields any child node elements are
+  /// ExternProto; `prototype` is its name). For scalar fields a `value`
+  /// attribute is boxed via parseCheckedValue; for SF/MFNode fields any child node elements are
   /// read into nodeDefault.
-  void readInterfaceFields(const xml::Element &el, runtime::Scene &scene,
+  void readInterfaceFields(const xml::Element &el, const std::string &prototype,
+                           runtime::Scene &scene,
                            std::vector<runtime::ProtoField> &out,
                            runtime::ProtoBody *body = nullptr) {
     for (const auto &c : el.children) {
       if (c->name != "field")
         continue;
+      const StatementLines::Scope scope(statement_, lineOf(*c));
       runtime::ProtoField f;
       f.name = c->attrOr("name", "");
       f.appinfo = c->attrOr("appinfo", "");
       f.documentation = c->attrOr("documentation", "");
       f.type = fieldTypeFromName(c->attrOr("type", "SFString"));
       f.access = accessTypeFromName(c->attrOr("accessType", "inputOutput"));
+      build::checkInterfaceKeywords(prototype, f.name, c->attrOr("type", ""),
+                                    c->attrOr("accessType", "inputOutput"), readerWarnings_);
       if (f.type == X3DFieldType::SFNode || f.type == X3DFieldType::MFNode) {
         // Node-typed default: child element(s) are the default node(s).
         for (const auto &nc : c->children)
           if (auto n = readValueNode(*nc, scene, body))
             f.nodeDefault.push_back(std::move(n));
       } else if (const std::string *v = c->attr("value")) {
-        f.value = parseValue(f.type, *v);
+        f.value = parseCheckedValue(prototype, f.name, f.type, *v);
       }
       out.push_back(std::move(f));
     }
@@ -622,6 +649,7 @@ private:
   void readProtoBody(const xml::Element &el, runtime::Scene &local,
                      runtime::ProtoBody &out) {
     for (const auto &c : el.children) {
+      const StatementLines::Scope scope(statement_, lineOf(*c));
       if (readNestedStatement(*c, local, &out))
         continue;
       if (c->name == "IS") {
@@ -642,7 +670,7 @@ private:
       if (c->name == "ProtoInstance" &&
           !(c->attr("USE") && local.resolve(*c->attr("USE")))) {
         if (c->attr("USE")) {
-          noteUnresolvedInstanceUse(readerWarnings_, *c->attr("USE"));
+          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *c->attr("USE"));
           continue;
         }
         if (c->attr("DEF")) { // a template node a USE in this body can share
@@ -696,7 +724,9 @@ private:
                          const std::string &parentSlot,
                          runtime::ProtoBody *body = nullptr,
                          runtime::ProtoBody *valueBody = nullptr) {
+    const StatementLines::Scope scope(statement_, lineOf(el));
     runtime::ProtoInstance inst;
+    inst.sourceLine = lineOf(el);
     inst.name = el.attrOr("name", "");
     inst.DEF = el.attrOr("DEF", "");
     inst.USE = el.attrOr("USE", "");
@@ -727,8 +757,10 @@ private:
       }
       if (c->name != "fieldValue")
         continue;
+      const StatementLines::Scope valueScope(statement_, lineOf(*c));
       runtime::ProtoFieldValue fv;
       fv.name = c->attrOr("name", "");
+      build::checkInstanceField(inst, fv.name, protoWarnings_);
       // Node-typed override: child node element(s).
       bool hasNodeChild = false;
       const runtime::ProtoField *decl = inst.interfaceField(fv.name);

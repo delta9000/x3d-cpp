@@ -15,6 +15,7 @@ TEST_CASE("ecmascript backend: shared script-engine cases") {
   EcmaScriptBackend backend;
   backend.setCallBudget(x3d::test::kPatientCallBudget);
   runSharedCases(backend, "T17: ");
+  runInProcessCases(backend);
 }
 
 TEST_CASE("ecmascript backend: the call budget stops built-in functions") {

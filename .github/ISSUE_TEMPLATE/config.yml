@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Conformance gap (behavioral)
-    url: https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml
-    about: Behavioral / spec-conformance gaps live in findings.yaml (the gated source of truth), not as issues. Edit there, then `mise run conformance-gate`.
+  - name: Known conformance gaps
+    url: https://delta9000.github.io/x3d-cpp/reference/nodes/
+    about: Check whether a gap against the X3D standard is already recorded for the node. If it is not, a bug report with a scene is welcome.
+  - name: Documentation
+    url: https://delta9000.github.io/x3d-cpp/
+    about: Tutorials, how-to guides and reference.

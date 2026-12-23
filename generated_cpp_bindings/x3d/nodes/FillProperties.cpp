@@ -22,19 +22,19 @@ SFColor FillProperties::getDefaultHatchColor() { return SFColor{1, 1, 1}; }
 
 void FillProperties::validateHatchColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("hatchColor.r below minimum of 0");
+    throw std::out_of_range("hatchColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("hatchColor.r above maximum of 1");
+    throw std::out_of_range("hatchColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("hatchColor.g below minimum of 0");
+    throw std::out_of_range("hatchColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("hatchColor.g above maximum of 1");
+    throw std::out_of_range("hatchColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("hatchColor.b below minimum of 0");
+    throw std::out_of_range("hatchColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("hatchColor.b above maximum of 1");
+    throw std::out_of_range("hatchColor.b must be at most 1");
 }
 
 void FillProperties::setHatchColor(const SFColor &value) {
@@ -57,7 +57,7 @@ SFInt32 FillProperties::getDefaultHatchStyle() { return 1; }
 
 void FillProperties::validateHatchStyle(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("hatchStyle below minimum of 0");
+    throw std::out_of_range("hatchStyle must be at least 0");
 }
 
 void FillProperties::setHatchStyle(const SFInt32 &value) {
@@ -358,25 +358,31 @@ void FillProperties::checkRangesHatchColor(const SFColor &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchColor",
-                                  "hatchColor.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchColor",
+        x3d::core::rangeDetail("hatchColor.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchColor",
-                                  "hatchColor.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchColor",
+        x3d::core::rangeDetail("hatchColor.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchColor",
-                                  "hatchColor.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchColor",
+        x3d::core::rangeDetail("hatchColor.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchColor",
-                                  "hatchColor.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchColor",
+        x3d::core::rangeDetail("hatchColor.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchColor",
-                                  "hatchColor.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchColor",
+        x3d::core::rangeDetail("hatchColor.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchColor",
-                                  "hatchColor.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchColor",
+        x3d::core::rangeDetail("hatchColor.b", value.b, "must be at most 1")});
 }
 
 void FillProperties::checkRangesHatchStyle(const SFInt32 &value,
@@ -384,8 +390,9 @@ void FillProperties::checkRangesHatchStyle(const SFInt32 &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "hatchStyle",
-                                  "hatchStyle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "hatchStyle",
+        x3d::core::rangeDetail("hatchStyle", value, "must be at least 0")});
 }
 
 namespace factory_detail {

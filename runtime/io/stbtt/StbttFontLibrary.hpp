@@ -41,7 +41,7 @@ public:
   /// Glyph metrics over the library fonts, then the builtin ones; the first
   /// font for a (family, style) wins. A family a library's `family` names while
   /// its font is loading answers Pending. The function stays valid and follows
-  /// later updates.
+  /// later updates, so it must not run while another thread calls update().
   x3d::runtime::extract::FontMetrics metrics() const;
 
   /// The current atlas (empty without `atlasEmPx`); `atlasRevision()` changes

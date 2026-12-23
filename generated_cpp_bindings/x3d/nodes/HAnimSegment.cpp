@@ -59,7 +59,7 @@ SFFloat HAnimSegment::getDefaultMass() { return 0; }
 
 void HAnimSegment::validateMass(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("mass below minimum of 0");
+    throw std::out_of_range("mass must be at least 0");
 }
 
 void HAnimSegment::setMass(const SFFloat &value) {
@@ -77,7 +77,7 @@ void HAnimSegment::validateMomentsOfInertia(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("momentsOfInertia below minimum of 0");
+      throw std::out_of_range("momentsOfInertia must be at least 0");
   }
 }
 
@@ -612,8 +612,9 @@ void HAnimSegment::checkRangesMass(const SFFloat &value,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "mass", "mass below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "mass",
+        x3d::core::rangeDetail("mass", value, "must be at least 0")});
 }
 
 void HAnimSegment::checkRangesMomentsOfInertia(
@@ -622,8 +623,9 @@ void HAnimSegment::checkRangesMomentsOfInertia(
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "momentsOfInertia",
-                                    "momentsOfInertia below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "momentsOfInertia",
+          x3d::core::rangeDetail("momentsOfInertia", v, "must be at least 0")});
   }
 }
 

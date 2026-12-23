@@ -54,7 +54,7 @@ SFFloat ScreenFontStyle::getDefaultPointSize() { return 12.0f; }
 
 void ScreenFontStyle::validatePointSize(const SFFloat &value) {
   if (value <= 0.0f)
-    throw std::out_of_range("pointSize not above exclusive minimum of 0");
+    throw std::out_of_range("pointSize must be greater than 0");
 }
 
 void ScreenFontStyle::setPointSize(const SFFloat &value) {
@@ -70,7 +70,7 @@ SFFloat ScreenFontStyle::getDefaultSpacing() { return 1.0f; }
 
 void ScreenFontStyle::validateSpacing(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("spacing below minimum of 0");
+    throw std::out_of_range("spacing must be at least 0");
 }
 
 void ScreenFontStyle::setSpacing(const SFFloat &value) {
@@ -499,9 +499,9 @@ void ScreenFontStyle::checkRangesPointSize(const SFFloat &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "pointSize",
-                        "pointSize not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "pointSize",
+        x3d::core::rangeDetail("pointSize", value, "must be greater than 0")});
 }
 
 void ScreenFontStyle::checkRangesSpacing(const SFFloat &value,
@@ -509,8 +509,9 @@ void ScreenFontStyle::checkRangesSpacing(const SFFloat &value,
                                          const std::string &defName,
                                          std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "spacing",
-                                  "spacing below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "spacing",
+        x3d::core::rangeDetail("spacing", value, "must be at least 0")});
 }
 
 namespace factory_detail {

@@ -548,33 +548,39 @@ void DISEntityTypeMapping::checkRangesCategory(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "category",
-                                  "category below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "category",
+        x3d::core::rangeDetail("category", value, "must be at least 0")});
   if (value > 255)
-    out.push_back(RangeDiagnostic{nodeType, defName, "category",
-                                  "category above maximum of 255"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "category",
+        x3d::core::rangeDetail("category", value, "must be at most 255")});
 }
 
 void DISEntityTypeMapping::checkRangesCountry(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "country",
-                                  "country below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "country",
+        x3d::core::rangeDetail("country", value, "must be at least 0")});
   if (value > 65535)
-    out.push_back(RangeDiagnostic{nodeType, defName, "country",
-                                  "country above maximum of 65535"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "country",
+        x3d::core::rangeDetail("country", value, "must be at most 65535")});
 }
 
 void DISEntityTypeMapping::checkRangesDomain(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "domain",
-                                  "domain below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "domain",
+        x3d::core::rangeDetail("domain", value, "must be at least 0")});
   if (value > 255)
-    out.push_back(RangeDiagnostic{nodeType, defName, "domain",
-                                  "domain above maximum of 255"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "domain",
+        x3d::core::rangeDetail("domain", value, "must be at most 255")});
 }
 
 void DISEntityTypeMapping::checkRangesExtra(const SFInt32 &value,
@@ -582,11 +588,13 @@ void DISEntityTypeMapping::checkRangesExtra(const SFInt32 &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "extra",
-                                  "extra below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "extra",
+        x3d::core::rangeDetail("extra", value, "must be at least 0")});
   if (value > 255)
-    out.push_back(RangeDiagnostic{nodeType, defName, "extra",
-                                  "extra above maximum of 255"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "extra",
+        x3d::core::rangeDetail("extra", value, "must be at most 255")});
 }
 
 void DISEntityTypeMapping::checkRangesKind(const SFInt32 &value,
@@ -594,33 +602,39 @@ void DISEntityTypeMapping::checkRangesKind(const SFInt32 &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "kind", "kind below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "kind",
+        x3d::core::rangeDetail("kind", value, "must be at least 0")});
   if (value > 255)
-    out.push_back(RangeDiagnostic{nodeType, defName, "kind",
-                                  "kind above maximum of 255"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "kind",
+        x3d::core::rangeDetail("kind", value, "must be at most 255")});
 }
 
 void DISEntityTypeMapping::checkRangesSpecific(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specific",
-                                  "specific below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "specific",
+        x3d::core::rangeDetail("specific", value, "must be at least 0")});
   if (value > 255)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specific",
-                                  "specific above maximum of 255"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "specific",
+        x3d::core::rangeDetail("specific", value, "must be at most 255")});
 }
 
 void DISEntityTypeMapping::checkRangesSubcategory(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "subcategory",
-                                  "subcategory below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "subcategory",
+        x3d::core::rangeDetail("subcategory", value, "must be at least 0")});
   if (value > 255)
-    out.push_back(RangeDiagnostic{nodeType, defName, "subcategory",
-                                  "subcategory above maximum of 255"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "subcategory",
+        x3d::core::rangeDetail("subcategory", value, "must be at most 255")});
 }
 
 namespace factory_detail {

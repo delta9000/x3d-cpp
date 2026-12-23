@@ -3,6 +3,7 @@
 #include "UsdSource.hpp"
 
 #include "AssetImport.hpp"
+#include "UsdTestScene.hpp"
 #include "x3d/sdk.hpp"
 
 #include "doctest/doctest.h"
@@ -10,12 +11,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <string>
-#include <string_view>
 
 namespace imp = x3d::runtime::importer;
 namespace sdk = x3d::sdk;
+using namespace usdtest;
 
 namespace {
 std::string fixture(const std::string &name) { return std::string(X3D_IMPORT_FIXTURES) + "/usd/" + name; }
@@ -25,27 +25,6 @@ const imp::ImportNode *named(const imp::ImportScene &s, const std::string &n) {
   return nullptr;
 }
 
-/// A directory of USDA files, removed at the end of the test.
-struct TempScene {
-  std::filesystem::path dir = std::filesystem::temp_directory_path() / "x3d_usd_source_test";
-  TempScene() {
-    std::filesystem::remove_all(dir);
-    std::filesystem::create_directories(dir / "model");
-  }
-  ~TempScene() { std::filesystem::remove_all(dir); }
-  std::string file(const std::string &name, const std::string &body, const std::string &meta = "defaultPrim = \"R\"") {
-    const std::string path = (dir / "model" / name).string();
-    std::ofstream(path, std::ios::binary) << "#usda 1.0\n(\n" << meta << "\n)\n" << body << "\n";
-    return path;
-  }
-};
-std::string repeated(std::string_view s, int n) {
-  std::string out;
-  for (int i = 0; i < n; ++i) out += s;
-  return out;
-}
-const std::string kTriangle = "point3f[] points=[(0,0,0),(1,0,0),(0,1,0)]\n"
-                              "int[] faceVertexCounts=[3]\nint[] faceVertexIndices=[0,1,2]\n";
 } // namespace
 
 TEST_CASE("usd: registered for .usd, .usda, .usdc and .usdz") {
@@ -177,15 +156,17 @@ TEST_CASE("usd: a USDZ archive keeps its texture's original bytes") {
   CHECK(e.width == 0);
 }
 
-TEST_CASE("usd: a transformed texture on a uv set the mesh lacks is skipped") {
+TEST_CASE("usd: a transformed texture on a uv set the mesh lacks reads one texel") {
   // The material reads st1 through a UsdTransform2d; the mesh has no uv sets.
   // Baking read uvSets[1] of a one-element vector.
   const imp::ImportScene s = imp::UsdSource{}.load(fixture("uv_set_missing.usda"));
   REQUIRE(s.materials.size() == 1);
   REQUIRE(s.materials[0].textures.baseColor);
-  CHECK(s.materials[0].textures.baseColor->uvSet == 0); // the derived (baked) set
   REQUIRE(s.meshes.size() == 1);
-  for (const auto &set : s.meshes[0].uvSets) CHECK(set.empty());
+  for (const auto &set : s.meshes[0].uvSets) {
+    REQUIRE(set.size() == s.meshes[0].positions.size());
+    for (const auto &uv : set) CHECK((uv.x == set[0].x && uv.y == set[0].y));
+  }
 }
 
 TEST_CASE("usd: several references on one prim all compose") {
@@ -229,7 +210,7 @@ TEST_CASE("usd: every kind of copied content counts towards the composition limi
       prim("", "rel r = [" + repeated("</P>,", 20000) + "</P>]\n"),
       prim("", "custom string s = \"a\"\ncustom string[] t = [\"" + text + "\"]\n"),
       prim("customData = { string s = \"" + text + "\" }", ""),
-      prim("variantSets = \"v\"", "variantSet \"v\" = { \"a\" { custom string s = \"" + text + "\"\n} }\n"),
+      prim("variants = { string v = \"a\" }\nvariantSets = \"v\"", "variantSet \"v\" = { \"a\" { custom string s = \"" + text + "\"\n} }\n"),
   };
   for (const auto &def : defs)
     CHECK_THROWS_WITH(imp::UsdSource{}.load(t.file("copies.usda", referenced(def, 400))),
@@ -262,14 +243,17 @@ TEST_CASE("usd: nesting is bounded in prims, dictionaries and joints") {
   CHECK_THROWS(imp::UsdSource{}.load(t.file("dict.usda", "def Xform \"R\" {}",
                                            "customLayerData = {" + repeated("dictionary a = {", 20000) + repeated("}", 20001))));
   const std::string identity = "[((1,0,0,0),(0,1,0,0),(0,0,1,0),(0,0,0,1))]\n";
-  CHECK_THROWS(imp::UsdSource{}.load(t.file(
+  // The skinned mesh is left out.
+  const auto joints = imp::UsdSource{}.load(t.file(
       "joint.usda", "def SkelRoot \"R\" (prepend apiSchemas=[\"SkelBindingAPI\"]) { def Skeleton \"S\" {\nuniform token[] joints=[\"a" +
                         repeated("/a", 30000) + "\"]\nuniform matrix4d[] bindTransforms=" + identity +
                         "uniform matrix4d[] restTransforms=" + identity +
                         "}\ndef Mesh \"M\" (prepend apiSchemas=[\"SkelBindingAPI\"]) {\n" + kTriangle +
                         "rel skel:skeleton=</R/S>\n"
                         "int[] primvars:skel:jointIndices=[0,0,0] (elementSize=1 interpolation=\"vertex\")\n"
-                        "float[] primvars:skel:jointWeights=[1,1,1] (elementSize=1 interpolation=\"vertex\")\n} }")));
+                        "float[] primvars:skel:jointWeights=[1,1,1] (elementSize=1 interpolation=\"vertex\")\n} }"));
+  CHECK(joints.nodes.size() < 1000);
+  CHECK(!joints.warnings.empty());
   // An attribute with no name.
   CHECK_THROWS(imp::UsdSource{}.load(t.file("name.usda", "def Xform \"R\" { custom int[][] x = 1 }")));
 }

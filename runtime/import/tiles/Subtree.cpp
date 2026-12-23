@@ -121,7 +121,7 @@ struct Availability {
       row+=std::popcount(bits[byte]&((1u<<(index%8))-1));
     }
     auto entity=featureProperties(*table,row);
-    if (table->getReference().size()>memory) invalid("expanded metadata byte budget");
+    if (table->getReference().size()>memory) throw BudgetExceeded("expanded metadata byte budget");
     memory-=table->getReference().size();
     entity->setName(std::move(name));
     entity->setReference(table->getReference());
@@ -165,7 +165,7 @@ struct Expansion {
   std::size_t &remaining, &memory;
 
   void charge(std::size_t n) {
-    if (n>memory) invalid("expanded subtree byte budget");
+    if (n>memory) throw BudgetExceeded("expanded subtree byte budget");
     memory-=n;
   }
 
@@ -194,7 +194,7 @@ struct Expansion {
     const auto sources=static_cast<std::size_t>(std::ranges::count_if(contents,[&](const Availability &s) {
       return s.at(first+morton);
     }));
-    if (sources>memory/sizeof(Source)) invalid("expanded sources byte budget");
+    if (sources>memory/sizeof(Source)) throw BudgetExceeded("expanded sources byte budget");
     charge(sources*sizeof(Source));
     t.sources.reserve(sources);
     for (std::size_t i=0;i<contents.size();++i) {
@@ -217,7 +217,8 @@ struct Expansion {
       const auto child=morton*spec.branches+i;
       if (level+1==spec.subtreeLevels ? subtrees.at(child) : tiles.at(next+child)) children[n++]=i;
     }
-    if (n>limits.children || n>remaining || n>memory/sizeof(Tile)) invalid("implicit child limit");
+    if (n>limits.children) invalid("implicit child limit");
+    if (n>remaining || n>memory/sizeof(Tile)) throw BudgetExceeded("implicit child limit");
     t.children.reserve(n);
     for (unsigned i : std::span(children).first(n)) {
       const auto child=morton*spec.branches+i;

@@ -244,7 +244,8 @@ x3d_status x3d_doc_find_def(x3d_doc *pointer, const char *def_name, x3d_doc_node
     auto &doc = required(pointer);
     require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
     auto node = doc.doc().scene.resolve(def_name);
-    require(bool(node), X3D_ERR_NOT_FOUND, "unknown DEF name");
+    if (!node)
+      throw OwnedError{X3D_ERR_NOT_FOUND, "no node has the DEF name '" + std::string(def_name) + "'"};
     result = handleFor(doc, node);
   });
 }

@@ -16,8 +16,8 @@ def open_library(path):
         lib = C.CDLL(os.fspath(path))
     except OSError as error:
         raise OSError(
-            f"cannot load the x3d C library {os.fspath(path)!r} ({error}); set the "
-            "X3D_C_LIBRARY environment variable to the full path of the installed library"
+            f"cannot load the x3d C library {os.fspath(path)!r} ({error}); pass its "
+            "full path to Library() or set the X3D_C_LIBRARY environment variable to it"
         ) from error
     lib.x3d_abi_version.argtypes = []
     lib.x3d_abi_version.restype = C.c_uint32

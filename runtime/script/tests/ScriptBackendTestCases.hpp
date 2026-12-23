@@ -113,6 +113,62 @@ std::any roundTrip(ScriptEngine &backend, const std::any &v,
   return out;
 }
 
+// Cases for the engines that run in this process. An external host reads the
+// outputs after every call it gets, since its program can also run code between
+// calls (a promise).
+void runInProcessCases(ScriptEngine &backend) {
+  SUBCASE("outputs are collected only after script code ran") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorField(fix.script, AuthorFieldDecl{"level", X3DFieldType::SFFloat,
+                                                     AccessType::InputOutput, std::any(1.0f)});
+    store.addAuthorField(fix.script, AuthorFieldDecl{"count", X3DFieldType::SFInt32,
+                                                     AccessType::OutputOnly, {}});
+    store.addAuthorField(fix.script, AuthorFieldDecl{"out", X3DFieldType::SFVec3f,
+                                                     AccessType::OutputOnly, {}});
+    ScriptHandle h = loadSource(backend, fix,
+        "var reads = 0, tried = false;"
+        "function initialize() {"
+        "  var stored = level;"
+        "  Object.defineProperty(this, 'level', {"
+        "    get: function() { ++reads; return stored; },"
+        "    set: function(v) { stored = v; out = new SFVec3f(v, 0, 0); }});"
+        "}"
+        "function go(val, ts) { count = reads; }"
+        "function once(val, ts) {"
+        "  out = {get x() { if (!tried) { tried = true; throw new Error('not yet'); } return 4; },"
+        "         y: 5, z: 6};"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);  // reads `level` once
+    for (int tick = 1; tick <= 3; ++tick) {
+      backend.prepareEvents(h, tick);
+      backend.invoke(h, "absent", std::any(1.0), X3DFieldType::SFTime, tick);
+      backend.eventsProcessed(h, tick);
+    }
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 4.0);
+    fix.ctx.process();
+    CHECK(std::any_cast<SFInt32>(store.getValue(fix.script, "count")) == 1);
+
+    // An update can run a setter of the script's; what it assigned goes out.
+    store.setValue(fix.script, "level", std::any(3.0f));
+    backend.updateField(h, "level", std::any(3.0f), X3DFieldType::SFFloat);
+    backend.invoke(h, "set_level", std::any(3.0f), X3DFieldType::SFFloat, 5.0);
+    fix.ctx.process();
+    CHECK(std::any_cast<SFVec3f>(store.getValue(fix.script, "out")) == SFVec3f{3, 0, 0});
+
+    // A value that could not be read is tried again at the next collection.
+    backend.invoke(h, "once", std::any(1.0), X3DFieldType::SFTime, 6.0);
+    fix.ctx.process();
+    CHECK(std::any_cast<SFVec3f>(store.getValue(fix.script, "out")) == SFVec3f{3, 0, 0});
+    backend.eventsProcessed(h, 6.0);
+    fix.ctx.process();
+    CHECK(std::any_cast<SFVec3f>(store.getValue(fix.script, "out")) == SFVec3f{4, 5, 6});
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+}
+
 // One built-in call can loop as long as its argument claims to be, and a
 // compare of two long strings costs more than thousands of statements.
 // For engines that interrupt a call in place; an external host is killed instead.

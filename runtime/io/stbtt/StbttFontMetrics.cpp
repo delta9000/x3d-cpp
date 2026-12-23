@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -63,31 +64,34 @@ bool initFace(std::span<const unsigned char> b, int index, stbtt_fontinfo& info)
 
 namespace {
 
-// One initialized face: the byte buffer (stbtt_fontinfo points into it, so it
-// must outlive the info) + the parsed font info.
+// One font file: the byte buffer (stbtt_fontinfo points into it, so it must
+// outlive the info) + the parsed font info, read on first use.
 struct Face {
+  std::once_flag loaded;
   std::vector<unsigned char> bytes;
   stbtt_fontinfo info{};
   bool ok = false;
 };
 
-// Lazily load + init the face for a family path; cache by path.
+// The faces by family and by path. The maps never change after construction, so
+// sessions on several threads can share one FontMetrics.
 struct State {
-  FontFaceMap faces;
-  std::unordered_map<std::string, std::shared_ptr<Face>> cache;
+  explicit State(FontFaceMap map) : faces(std::move(map)) {
+    for (const auto& [family, path] : faces) byPath.try_emplace(path);
+  }
 
-  std::shared_ptr<Face> faceFor(const std::string& family) {
+  const FontFaceMap faces;
+  std::unordered_map<std::string, Face> byPath;
+
+  const Face* faceFor(const std::string& family) {
     const auto it = faces.find(family);
     if (it == faces.end()) return nullptr;
-    const std::string& path = it->second;
-    auto cached = cache.find(path);
-    if (cached != cache.end()) return cached->second;
-
-    auto face = std::make_shared<Face>();
-    face->ok = ::x3d::runtime::io::detail::readFile(path, face->bytes) &&
-               detail::initFace(face->bytes, 0, face->info);
-    cache.emplace(path, face);
-    return face;
+    Face& face = byPath.at(it->second);
+    std::call_once(face.loaded, [&] {
+      face.ok = ::x3d::runtime::io::detail::readFile(it->second, face.bytes) &&
+                detail::initFace(face.bytes, 0, face.info);
+    });
+    return face.ok ? &face : nullptr;
   }
 };
 
@@ -198,14 +202,12 @@ std::string nameString(std::span<const unsigned char> bytes, const stbtt_fontinf
 }  // namespace
 
 x3d::runtime::extract::FontMetrics makeStbttFontMetrics(FontFaceMap faces) {
-  auto state = std::make_shared<State>();
-  state->faces = std::move(faces);
-
+  auto state = std::make_shared<State>(std::move(faces));
   return [state](const FontKey& key) -> GlyphResult {
     if (!key.style.empty() && key.style != "PLAIN") return GlyphResult::makeFailed();
 
-    std::shared_ptr<Face> face = state->faceFor(key.family);
-    if (!face || !face->ok) return GlyphResult::makeFailed();
+    const Face* face = state->faceFor(key.family);
+    if (!face) return GlyphResult::makeFailed();
     return glyphMetrics(face->bytes, face->info, key.codepoint);
   };
 }

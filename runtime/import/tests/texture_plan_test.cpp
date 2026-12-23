@@ -4,11 +4,16 @@
 
 #include "doctest/doctest.h"
 
+#ifdef X3D_IMPORT_HAVE_STB
+#include "StbTextureResolver.hpp"
+#endif
+
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace imp = x3d::runtime::importer;
@@ -193,4 +198,61 @@ TEST_CASE("texture plan: external paths outside the texture root are not read") 
   CHECK_FALSE(imp::urlForRef(plan, *m.textures.normal).empty());
   CHECK(imp::urlForRef(plan, *m.textures.emissive).empty());
   CHECK(rep.failed.size() == 1);
+}
+
+TEST_CASE("texture plan: a packed texture takes each channel from its image") {
+  const fs::path out = freshDir("packed");
+  std::ofstream(out / "a.png") << "a";
+  std::ofstream(out / "b.png") << "b";
+  int decoded = 0;
+  const auto decoder = [&](const std::string &path) {
+    ++decoded;
+    const bool a = fs::path(path).stem() == "a";
+    x3d::runtime::extract::TexturePixels pixels;
+    pixels.width = a ? 1 : 2;
+    pixels.height = 1;
+    if (a) pixels.rgba = {10, 20, 30, 255};
+    else pixels.rgba = {100, 0, 0, 255, 200, 0, 0, 255};
+    return x3d::runtime::extract::TexturePixelResult::makeReady(std::move(pixels));
+  };
+  imp::TextureRef a, b;
+  a.externalPath = "a.png";
+  b.externalPath = "b.png";
+  imp::ImportScene s;
+  imp::PackedTexture pack;
+  pack.channels = {imp::PackedChannel{a, 0}, imp::PackedChannel{a, 1}, imp::PackedChannel::constant(1),
+                   imp::PackedChannel{b, imp::PackedChannel::kCoverage, -1.0f, 1.0f}};
+  pack.fallback = a;
+  imp::ImportMaterial m;
+  m.textures.baseColor = imp::addPacked(s, pack, a);
+  m.textures.emissive = imp::addPacked(s, pack, b);
+  CHECK(s.packed.size() == 1);
+  s.materials.push_back(m);
+
+  imp::TexturePlanOptions o;
+  o.assetsRoot = out.string();
+  o.documentDir = out.string();
+  o.modelDir = out.string();
+  o.decoder = decoder;
+  imp::TexturePlanReport rep;
+  imp::TexturePlan plan = imp::planTextures(s, o, &rep);
+  CHECK(rep.packed == 1);
+  CHECK(rep.written == 1);
+  CHECK(decoded == 2);
+  const std::string url = imp::urlForRef(plan, *m.textures.baseColor);
+  REQUIRE(url.size() > 4);
+#ifdef X3D_IMPORT_HAVE_STB
+  const auto read = x3d::runtime::io::stb::makeStbTextureResolver()((out / url).string());
+  REQUIRE(read.ready());
+  CHECK(read.pixels->width == 2);
+  CHECK(read.pixels->rgba == std::vector<std::uint8_t>{10, 20, 255, 155, 10, 20, 255, 55});
+#endif
+
+  // Without a decoder the fallback image stands in.
+  o.decoder = nullptr;
+  rep = {};
+  plan = imp::planTextures(s, o, &rep);
+  CHECK(rep.unpacked.size() == 1);
+  CHECK(readAll(out / imp::urlForRef(plan, *m.textures.baseColor)) == std::vector<std::uint8_t>{'a'});
+  CHECK(imp::urlForRef(imp::planTextureUrls(s, "http://h/"), *m.textures.baseColor).find("a.png") != std::string::npos);
 }

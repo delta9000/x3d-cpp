@@ -35,6 +35,16 @@ commands are in `mise.toml` for running by hand.
 `mise install` installs the tools pinned in `mise.toml`. Tasks use `uv run`
 for Python commands, so you don't need to activate a virtual environment.
 
+### Python and architectures
+
+| Part | Supported | Tested by |
+|---|---|---|
+| Generator and repository scripts (`pyproject.toml`) | Python 3.11 or later | `checks`, on 3.11 |
+| Python packages `x3d_c` and `x3drc` | Python 3.10 or later, no dependencies | `cpp-matrix` (`gcc-11`), on Ubuntu 22.04's 3.10 |
+| Processor architectures | x86-64 and arm64, 64-bit little-endian | `cpp-matrix` on Linux for both; `cross-platform` on macOS (arm64) and Windows (x86-64) |
+
+[Gate system](gates.md) says when each job runs.
+
 ## Build presets
 
 `CMakePresets.json` defines separate build directories:
@@ -233,6 +243,7 @@ floating-point value converted to an integer), which `undefined` leaves out.
 | `x3d_tiles_fuzz` | `runtime/import/tiles/tests/tiles_fuzz.cpp` | 3D Tiles manifests, subtrees and legacy containers |
 | `x3d_tileset_fuzz` | `runtime/import/tiles/tests/tileset_fuzz.cpp` | a script byte string and files that a host serves to `Tileset::tick` in any order |
 | `x3d_ktx2_fuzz` | `runtime/io/tests/ktx2_fuzz.cpp` | KTX2 textures; runs when named |
+| `x3d_dis_fuzz` | `runtime/io/dis/tests/dis_fuzz.cpp` | DIS datagrams, decoded and heard by a scene with a DISEntityManager and a reader of every kind |
 | `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
 
 Corpora persist under `build-fuzz/corpus/<harness>` and start from repository

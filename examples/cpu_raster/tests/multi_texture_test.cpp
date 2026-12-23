@@ -106,6 +106,20 @@ int main() {
     CHECK(near(o.x, k2));
   }
 
+  // OFF passes the accumulation on whatever source the stage names
+  {
+    g::vec4 o = shadeUnlit(
+        unlitWhite({stage(64, 0, "MODULATE"), stage(100, 1, "OFF", "FACTOR", "", 0.9f)}));
+    CHECK(near(o.x, k2));
+  }
+
+  // ALPHAREPLICATE copies the result of the alpha mode, not of the colour mode
+  {
+    g::vec4 o = shadeUnlit(
+        unlitWhite({stage(64, 0, "MODULATE,BLENDFACTORALPHA", "FACTOR", "ALPHAREPLICATE", 0.5f)}));
+    CHECK(near(o.x, 0.75f)); // 1 x 0.5 + 0.5 x 0.5
+  }
+
   // source=FACTOR selects arg2 from MultiTexture color/alpha
   {
     // White texel * factor 0.5, MODULATE against white base -> 0.5.

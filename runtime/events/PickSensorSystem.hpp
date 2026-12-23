@@ -175,7 +175,7 @@ private:
   void pickLine(const X3DNode &geom, const Mat4 &sensorWorld, const Mat4 &sensorInv, bool bounds,
                 const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
                 X3DExecutionContext &ctx);
-  static SFVec3f boxFaceNormal(const Aabb &b, const SFVec3f &p);
+  static SFVec3f boxFaceNormal(const Aabb &b, const SFVec3f &p, const SFVec3f &d);
   void pickPoint(const X3DNode &geom, const Mat4 &sensorWorld, bool bounds,
                  const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
                  X3DExecutionContext &ctx);

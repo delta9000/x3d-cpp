@@ -21,9 +21,9 @@ SFFloat AcousticProperties::getDefaultAbsorption() { return 0; }
 
 void AcousticProperties::validateAbsorption(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("absorption below minimum of 0");
+    throw std::out_of_range("absorption must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("absorption above maximum of 1");
+    throw std::out_of_range("absorption must be at most 1");
 }
 
 void AcousticProperties::setAbsorption(const SFFloat &value) {
@@ -47,9 +47,9 @@ SFFloat AcousticProperties::getDefaultDiffuse() { return 0; }
 
 void AcousticProperties::validateDiffuse(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("diffuse below minimum of 0");
+    throw std::out_of_range("diffuse must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("diffuse above maximum of 1");
+    throw std::out_of_range("diffuse must be at most 1");
 }
 
 void AcousticProperties::setDiffuse(const SFFloat &value) {
@@ -67,9 +67,9 @@ SFFloat AcousticProperties::getDefaultRefraction() { return 0; }
 
 void AcousticProperties::validateRefraction(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("refraction below minimum of 0");
+    throw std::out_of_range("refraction must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("refraction above maximum of 1");
+    throw std::out_of_range("refraction must be at most 1");
 }
 
 void AcousticProperties::setRefraction(const SFFloat &value) {
@@ -85,9 +85,9 @@ SFFloat AcousticProperties::getDefaultSpecular() { return 0; }
 
 void AcousticProperties::validateSpecular(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("specular below minimum of 0");
+    throw std::out_of_range("specular must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("specular above maximum of 1");
+    throw std::out_of_range("specular must be at most 1");
 }
 
 void AcousticProperties::setSpecular(const SFFloat &value) {
@@ -449,11 +449,13 @@ void AcousticProperties::checkRangesAbsorption(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "absorption",
-                                  "absorption below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "absorption",
+        x3d::core::rangeDetail("absorption", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "absorption",
-                                  "absorption above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "absorption",
+        x3d::core::rangeDetail("absorption", value, "must be at most 1")});
 }
 
 void AcousticProperties::checkRangesDiffuse(const SFFloat &value,
@@ -461,33 +463,39 @@ void AcousticProperties::checkRangesDiffuse(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuse",
-                                  "diffuse below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "diffuse",
+        x3d::core::rangeDetail("diffuse", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuse",
-                                  "diffuse above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "diffuse",
+        x3d::core::rangeDetail("diffuse", value, "must be at most 1")});
 }
 
 void AcousticProperties::checkRangesRefraction(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "refraction",
-                                  "refraction below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "refraction",
+        x3d::core::rangeDetail("refraction", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "refraction",
-                                  "refraction above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "refraction",
+        x3d::core::rangeDetail("refraction", value, "must be at most 1")});
 }
 
 void AcousticProperties::checkRangesSpecular(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specular",
-                                  "specular below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "specular",
+        x3d::core::rangeDetail("specular", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specular",
-                                  "specular above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "specular",
+        x3d::core::rangeDetail("specular", value, "must be at most 1")});
 }
 
 namespace factory_detail {

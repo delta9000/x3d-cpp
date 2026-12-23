@@ -65,6 +65,7 @@ struct DisOptions {
   int exercise = 1;            ///< exerciseID of written PDUs
   bool filterExercise = false; ///< read only PDUs of `exercise`
   std::size_t maxEntities = 1024; ///< entities one DISEntityManager creates at most
+  std::size_t maxNewEntities = 16; ///< entities one DISEntityManager creates per tick at most; the rest wait
   std::size_t maxLog = 4096;   ///< PDUs buffered per endpoint between reads
 };
 
@@ -95,6 +96,13 @@ private:
   enum class Kind { None, Espdu, Receiver, Signal, Transmitter, Manager };
   enum class Mode { StandAlone, Reader, Writer };
 
+  /// What a reader listens for: its kind of node, its entity and, for a radio node, its radio.
+  struct ReaderKey {
+    Kind kind = Kind::None;
+    dis::EntityId id;
+    int radio = 0;
+    auto operator<=>(const ReaderKey &) const = default;
+  };
   struct LogEntry {
     std::uint64_t seq;
     dis::Received received;
@@ -103,6 +111,9 @@ private:
     std::shared_ptr<dis::Channel> channel;
     std::vector<LogEntry> log;
     std::uint64_t nextSeq = 1;
+    /// The log's positions by reader, sorted, so that a reader does not scan
+    /// the PDUs of every other one. Empty after the log changed.
+    std::vector<std::pair<ReaderKey, std::size_t>> index;
   };
 
   struct NodeState {
@@ -129,9 +140,10 @@ private:
     dis::Vec3 angularVelocity;
     bool detonationPending = false, collisionPending = false;
     // Manager.
+    std::uint64_t managedTick = 0; // tickGeneration() of its last pass
     std::map<dis::EntityId, std::shared_ptr<X3DNode>> entities;
     std::map<dis::EntityId, double> entityHeard;
-    std::size_t refused = 0; // new entities dropped at maxEntities
+    std::map<dis::EntityId, dis::Received> waiting; // heard, not created yet: the newest Entity State
 
     x3d::nodes::EspduTransform *espdu(X3DNode *n) const;
   };
@@ -153,16 +165,18 @@ private:
   EndpointState *channelFor(NodeState &s, X3DNode *n);
   void pump(double now);
   void trimLogs();
+  static ReaderKey readerKey(const dis::Pdu &pdu);
+  static ReaderKey readerKey(X3DNode *n, Kind kind);
+  static bool managerReads(const x3d::nodes::DISEntityManager &m, const NodeState &s, const dis::Pdu &pdu);
 
   template <class F>
-  void consume(NodeState &s, EndpointState &ep, F &&f);
+  static void consume(NodeState &s, EndpointState &ep, const ReaderKey &key, F &&f);
   void announceMode(X3DNode *n, NodeState &s, X3DExecutionContext &ctx);
   void setActive(X3DNode *n, NodeState &s, bool active, X3DExecutionContext &ctx);
 
   // ── Readers ─────────────────────────────────────────────────────────────
 
   void read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &ctx);
-  static bool applies(const dis::Pdu &pdu, const dis::EntityId &id, int radio, Kind kind);
   static SFVec3f x3dOf(const dis::Vec3d &v);
   static SFVec3f x3dOf(const dis::Vec3 &v);
   static dis::Vec3d disOf(const SFVec3f &v);

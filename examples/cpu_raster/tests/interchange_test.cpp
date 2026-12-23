@@ -785,25 +785,25 @@ int main() {
 
   // Numeric operator oracles: Table 18.3, including separate RGB/alpha modes.
   g::vec4 arg1{0.2f, 0.4f, 0.6f, 0.25f}, arg2{0.8f, 0.6f, 0.4f, 0.75f};
-  CHECK(near(detail::multiCombine("ADDSMOOTH", "", arg1, arg2).x, 0.84f));
+  CHECK(near(detail::multiCombine("ADDSMOOTH", arg1, arg2).x, 0.84f));
   CHECK(
-      near(detail::multiCombine("BLENDTEXTUREALPHA", "", arg1, arg2).x, 0.65f));
+      near(detail::multiCombine("BLENDTEXTUREALPHA", arg1, arg2).x, 0.65f));
   CHECK(
-      near(detail::multiCombine("BLENDCURRENTALPHA", "", arg1, arg2).x, 0.35f));
-  CHECK(near(detail::multiCombine("BLENDDIFFUSEALPHA", "", arg1, arg2, 0.5f).x,
+      near(detail::multiCombine("BLENDCURRENTALPHA", arg1, arg2, 1, 1, arg2.w).x, 0.35f));
+  CHECK(near(detail::multiCombine("BLENDDIFFUSEALPHA", arg1, arg2, 0.5f).x,
              0.5f));
   CHECK(
-      near(detail::multiCombine("BLENDFACTORALPHA", "", arg1, arg2, 1, 0.5f).x,
+      near(detail::multiCombine("BLENDFACTORALPHA", arg1, arg2, 1, 0.5f).x,
            0.5f));
-  CHECK(near(detail::multiCombine("MODULATEALPHA_ADDCOLOR", "", arg1, arg2).x,
+  CHECK(near(detail::multiCombine("MODULATEALPHA_ADDCOLOR", arg1, arg2).x,
              0.4f));
   CHECK(
-      near(detail::multiCombine("MODULATEINVALPHA_ADDCOLOR", "", arg1, arg2).x,
+      near(detail::multiCombine("MODULATEINVALPHA_ADDCOLOR", arg1, arg2).x,
            0.8f));
   CHECK(
-      near(detail::multiCombine("MODULATEINVCOLOR_ADDALPHA", "", arg1, arg2).x,
+      near(detail::multiCombine("MODULATEINVCOLOR_ADDALPHA", arg1, arg2).x,
            0.89f));
-  CHECK(near(detail::multiCombine("DOTPRODUCT3", "", arg1, arg1).x, 0.44f));
+  CHECK(near(detail::multiCombine("DOTPRODUCT3", arg1, arg1).x, 0.44f));
   tex.hasTexCoordGen = false;
   tex.inlinePixels = SFImage{1, 1, 4, {128, 128, 128, 64}};
   tex.multiMode = "MODULATE, REPLACE";

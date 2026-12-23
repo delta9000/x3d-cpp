@@ -52,7 +52,7 @@ SFInt32 HAnimMotion::getDefaultEndFrame() { return 0; }
 
 void HAnimMotion::validateEndFrame(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("endFrame below minimum of 0");
+    throw std::out_of_range("endFrame must be at least 0");
 }
 
 void HAnimMotion::setEndFrame(const SFInt32 &value) {
@@ -75,7 +75,7 @@ SFTime HAnimMotion::getDefaultFrameDuration() { return 0.1; }
 
 void HAnimMotion::validateFrameDuration(const SFTime &value) {
   if (value <= 0)
-    throw std::out_of_range("frameDuration not above exclusive minimum of 0");
+    throw std::out_of_range("frameDuration must be greater than 0");
 }
 
 void HAnimMotion::setFrameDuration(const SFTime &value) {
@@ -98,7 +98,7 @@ SFInt32 HAnimMotion::getDefaultFrameIndex() { return 0; }
 
 void HAnimMotion::validateFrameIndex(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("frameIndex below minimum of 0");
+    throw std::out_of_range("frameIndex must be at least 0");
 }
 
 void HAnimMotion::setFrameIndex(const SFInt32 &value) {
@@ -119,9 +119,9 @@ SFInt32 HAnimMotion::getDefaultLoa() { return -1; }
 
 void HAnimMotion::validateLoa(const SFInt32 &value) {
   if (value < -1)
-    throw std::out_of_range("loa below minimum of -1");
+    throw std::out_of_range("loa must be at least -1");
   if (value > 5)
-    throw std::out_of_range("loa above maximum of 5");
+    throw std::out_of_range("loa must be at most 5");
 }
 
 void HAnimMotion::setLoa(const SFInt32 &value) {
@@ -161,7 +161,7 @@ SFInt32 HAnimMotion::getDefaultStartFrame() { return 0; }
 
 void HAnimMotion::validateStartFrame(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("startFrame below minimum of 0");
+    throw std::out_of_range("startFrame must be at least 0");
 }
 
 void HAnimMotion::setStartFrame(const SFInt32 &value) {
@@ -786,8 +786,9 @@ void HAnimMotion::checkRangesEndFrame(const SFInt32 &value,
                                       const std::string &defName,
                                       std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "endFrame",
-                                  "endFrame below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "endFrame",
+        x3d::core::rangeDetail("endFrame", value, "must be at least 0")});
 }
 
 void HAnimMotion::checkRangesFrameDuration(const SFTime &value,
@@ -797,7 +798,8 @@ void HAnimMotion::checkRangesFrameDuration(const SFTime &value,
   if (value <= 0)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "frameDuration",
-                        "frameDuration not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("frameDuration", value,
+                                               "must be greater than 0")});
 }
 
 void HAnimMotion::checkRangesFrameIndex(const SFInt32 &value,
@@ -805,8 +807,9 @@ void HAnimMotion::checkRangesFrameIndex(const SFInt32 &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "frameIndex",
-                                  "frameIndex below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "frameIndex",
+        x3d::core::rangeDetail("frameIndex", value, "must be at least 0")});
 }
 
 void HAnimMotion::checkRangesLoa(const SFInt32 &value,
@@ -814,11 +817,13 @@ void HAnimMotion::checkRangesLoa(const SFInt32 &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value < -1)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "loa", "loa below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "loa",
+        x3d::core::rangeDetail("loa", value, "must be at least -1")});
   if (value > 5)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "loa", "loa above maximum of 5"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "loa",
+        x3d::core::rangeDetail("loa", value, "must be at most 5")});
 }
 
 void HAnimMotion::checkRangesStartFrame(const SFInt32 &value,
@@ -826,8 +831,9 @@ void HAnimMotion::checkRangesStartFrame(const SFInt32 &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "startFrame",
-                                  "startFrame below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "startFrame",
+        x3d::core::rangeDetail("startFrame", value, "must be at least 0")});
 }
 
 namespace factory_detail {

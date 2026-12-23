@@ -343,8 +343,9 @@ void Cylinder::checkRangesHeight(const SFFloat &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "height",
-                                  "height not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "height",
+        x3d::core::rangeDetail("height", value, "must be greater than 0")});
 }
 
 void Cylinder::checkRangesRadius(const SFFloat &value,
@@ -352,8 +353,9 @@ void Cylinder::checkRangesRadius(const SFFloat &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
-                                  "radius not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "radius",
+        x3d::core::rangeDetail("radius", value, "must be greater than 0")});
 }
 
 namespace factory_detail {

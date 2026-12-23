@@ -10,6 +10,7 @@
 #include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/CollisionCollection.hpp"
 #include "x3d/nodes/CollisionSpace.hpp"
+#include "x3d/nodes/Cone.hpp"
 #include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
@@ -315,6 +316,11 @@ bool massDensityInertia(const xn::RigidBody &body, float mass, SFMatrix3f &out) 
     const float r = cyl->getRadius(), h = cyl->getHeight();
     iyy = 0.5f * mass * r * r;
     ixx = izz = mass * (3.0f * r * r + h * h) / 12.0f;
+  } else if (auto *cone = dynamic_cast<const xn::Cone *>(model)) {
+    // About the cone's centre of mass, a quarter of the height above its base.
+    const float r = cone->getBottomRadius(), h = cone->getHeight();
+    iyy = 0.3f * mass * r * r;
+    ixx = izz = mass * (0.15f * r * r + 0.0375f * h * h);
   } else {
     return false;
   }

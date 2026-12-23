@@ -378,7 +378,7 @@ impl Lights {
             for i in 0..out(|p| x3d_projectors_count(pp.0, p))?.min(MAX_PROJECTORS) {
                 let data = sized(|p, n| x3d_projectors_at(pp.0, i, p, n))?;
                 let t = sized(|p, n| x3d_projectors_texture(pp.0, i, p, n)).unwrap_or_default();
-                let [u, v] = wrap(&t);
+                let [u, v, _] = wrap(&t);
                 projectors.push(Projector {
                     data,
                     rect: [0.; 4],

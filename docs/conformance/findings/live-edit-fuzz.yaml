@@ -1,0 +1,17 @@
+- id: INLINE-UNPLACED-TRANSFORM
+  nodes: [Inline, HAnimHumanoid, Transform]
+  component: Networking
+  clause: "9.4.2, 26.3.2"
+  severity: major
+  status: fixed
+  summary: "An Inline that loaded late under a Transform an HAnimHumanoid does not place threw out of the session's tick."
+  note: "HAnimHumanoid.segments lists nodes for reference, so a Transform there has no frame. Test: a late Inline under a Transform that a humanoid does not place, in runtime_session_inline_test.cpp."
+
+- id: LAYER-LOD-COLLISION-UNSETTLED
+  nodes: [LOD, LayoutLayer, Layer, LayerSet]
+  component: Navigation
+  clause: "23.4.2, 23.4.3"
+  severity: minor
+  status: fixed
+  summary: "Between a scene edit and the next tick, collision in a layer chose an LOD level without the layer's own camera and region."
+  note: "The fallback walk now looks the level up by the whole path, as the index does. Test: the walk of one layer shows its LOD level through the layer's own camera, in collision_index_test.cpp."

@@ -54,13 +54,13 @@ inline void noteEnclosingUse(std::vector<runtime::ReaderWarning> &out,
                      " and was dropped (a node cannot contain itself)"});
 }
 
-/// Record a dropped `<ProtoInstance USE>` whose name no earlier node has. An
-/// instance without a prototype name would be written back as invalid text.
-inline void noteUnresolvedInstanceUse(std::vector<runtime::ReaderWarning> &out,
-                                      std::string_view name) {
+/// Record a dropped USE whose name no earlier node has. `typeName` is the XML
+/// element or JSON key that carries it, and is empty in ClassicVRML.
+inline void noteUnresolvedUse(std::vector<runtime::ReaderWarning> &out,
+                              std::string_view typeName, std::string_view name) {
   out.push_back({runtime::ReaderWarning::Kind::Syntax,
-                 "ProtoInstance USE '" + std::string(name) +
-                     "' names no earlier node and was dropped"});
+                 std::string(typeName) + (typeName.empty() ? "" : " ") + "USE '" +
+                     std::string(name) + "' names no earlier node and was dropped"});
 }
 
 /// Append `node` to a PROTO instance's node-typed field value unless it is

@@ -252,7 +252,6 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   worldSourcesRevision_.reset();
   lightDeps_.clear();
   geomDeps_.clear();
-  skins_.clearWatches();
   materialDeps_.clear();
   itemStateDeps_.clear();
   scopedStateDeps_.clear();
@@ -292,6 +291,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     // change.
     zeroScaled_.clear();
     pruneDeadNodeKeys();
+    skins_.clearWatches();
   } else if (textInvalidated_) {
     std::vector<const X3DNode *> texts;
     const auto addText = [&](const X3DNode *geom, const X3DNode * = nullptr) {
@@ -327,10 +327,10 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     setLights(ls.collect(scene_, ctx_.geoProjection(), lightBudget,
                          eyeWorld(), &lightDeps_,
                          upWorld()));
+    recordLightFrames(lights_);
   } else {
     setLights({}); // no light node is reachable: nothing to collect or track
-    lightDeps_.eye = eyeWorld();
-    lightDeps_.up = upWorld();
+    lightFrames_.clear();
   }
 
   // §24.4.4: collect all enabled LocalFogs once per snapshot. emit() tags each
@@ -338,15 +338,11 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
   if (census_.localFogs) {
     localFogs_ = localFogSystem().collect(scene_, ctx_.geoProjection(), fogBudget,
                                           eyeWorld(), &scopedStateDeps_);
-    // A fog distance frame below a Billboard changes with the selected eye.
-    if (selectedEye_) {
-      LocalXfCache local;
-      for (const auto &fog : localFogs_)
-        if (std::ranges::any_of(fog.scopePath, [](const auto *node) {
-              return hasNodeKind(node, kKindBillboard);
-            }))
-          viewScopedFrames_.emplace(fog.scopePath, worldAlongPath(fog.scopePath, local));
-    }
+    // A fog distance frame below a Billboard or a Layout changes with the viewer.
+    LocalXfCache local;
+    for (const auto &fog : localFogs_)
+      if (hasViewFrame(fog.scopePath))
+        viewScopedFrames_.emplace(fog.scopePath, worldAlongPath(fog.scopePath, local));
   } else {
     localFogs_.clear();
   }
@@ -411,6 +407,7 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
       walk(child.get(), Mat4::identity(), path, delta, externalAnswers, memo);
     }
   }
+  if (!retainPaths) skins_.dropUnwatched();
   liveIds_.clear();
   ++liveEpoch_;
   if (!snapped_) liveIds_.reserve(delta.added.size());
@@ -545,19 +542,32 @@ const std::string & SceneExtractor::Impl::baseUrlOf(const X3DNode *n) const {
 std::vector<LightDesc> SceneExtractor::Impl::collectTrackedLights(std::size_t &visits) {
   visits = 0;
   lightDeps_.clear();
-  if (!census_.lights) {
-    lightDeps_.eye = eyeWorld();
-    lightDeps_.up = upWorld();
-    return {};
-  }
+  lightFrames_.clear();
+  if (!census_.lights) return {};
   LightSystem ls = lightSystem();
   WalkBudget budget(kMaxGraphWalkVisits, &meshOptions_.budget);
   auto out = ls.collect(scene_, ctx_.geoProjection(), budget,
                         eyeWorld(), &lightDeps_,
                        upWorld());
+  recordLightFrames(out);
   visits = kMaxGraphWalkVisits - budget.remaining + (budget.tripped ? 1 : 0);
   dropCoveredLightSelections();
   return out;
+}
+
+// Lights below no such node must not be collected again on every head move.
+void SceneExtractor::Impl::recordLightFrames(const std::vector<LightDesc> &lights) {
+  lightFrames_.clear();
+  LocalXfCache local;
+  for (const LightDesc &light : lights)
+    if (hasViewFrame(light.path))
+      lightFrames_.emplace_back(light.path, worldAlongPath(light.path, local));
+}
+
+bool SceneExtractor::Impl::hasViewFrame(const PathKey &path) {
+  return std::ranges::any_of(path, [](const X3DNode *node) {
+    return hasNodeKind(node, kKindBillboard) || layout::isLayoutFrame(node);
+  });
 }
 
 void SceneExtractor::Impl::dropCoveredLightSelections() {
@@ -1200,6 +1210,17 @@ void SceneExtractor::Impl::tagLights(RenderItem &rec, const PathKey &path) {
 
 void SceneExtractor::Impl::lightsAlong(const PathKey &path, std::vector<std::size_t> &indices) const {
   lightScopes_.along(lights_, path, indices);
+}
+
+bool SceneExtractor::Impl::setLights(std::vector<LightDesc> lights) {
+  const bool retag = !std::equal(lights.begin(), lights.end(), lights_.begin(), lights_.end(),
+                                 [](const LightDesc &a, const LightDesc &b) {
+    return a.node == b.node && a.global == b.global && a.scopeRoot == b.scopeRoot &&
+           a.path == b.path && a.scopePath == b.scopePath;
+  });
+  lights_ = std::move(lights);
+  lightScopes_.assign(lights_);
+  return retag;
 }
 
 void SceneExtractor::Impl::tagLocalFog(RenderItem &rec, const PathKey &path) {

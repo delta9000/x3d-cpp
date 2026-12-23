@@ -11,19 +11,24 @@ does not install the C++ runtime.
 
 A tree of C++20 sources under `x3d/core/` and `x3d/nodes/`:
 
-- `x3d/core/` — the vocabulary: field value types, enums, and reflection support.
-- `x3d/nodes/` — one `.hpp`/`.cpp` pair per X3D node, in namespace `x3d::nodes`,
-  plus a node factory and an interface registry.
+| Path | Holds |
+|---|---|
+| `x3d/core/X3Dtypes.hpp` | Field value types, in namespace `x3d::core` |
+| `x3d/core/X3Denums.hpp` | Enumerated field values and their tokens |
+| `x3d/core/X3DReflection.hpp` | `FieldInfo` and the visitor behind each node's `fields()` |
+| `x3d/nodes/` | A `.hpp`/`.cpp` pair per X3D node and abstract type, in namespace `x3d::nodes` |
+| `x3d/nodes/X3DNodeFactory.*` | `createX3DNode("Box")` |
+| `x3d/nodes/X3DInterfaceRegistry.*` | Which abstract types each node implements |
 
-Node and field declarations, types and defaults are derived from the UOM.
-Generation substantially reduces structural drift — it does not prove runtime
-semantics or eliminate UOM errata. Behavioral conformance is not this package's
-concern; it is tested in the runtime repository.
+Node and field declarations, types and defaults come from the UOM. Where the UOM
+disagrees with the X3D standard, the generator corrects it; `--verbose` lists each
+correction. The nodes hold and check field values.
+Running a scene (events, sensors, scripts) is the job of the x3d-cpp runtime.
 
 ## Install
 
-Not yet published to PyPI — install from a checkout of the
-[x3d-cpp](https://github.com/delta9000/x3d-cpp) repository:
+You need Python 3.11 or later. The package is not on PyPI yet, so install it from
+a checkout of the [x3d-cpp](https://github.com/delta9000/x3d-cpp) repository:
 
 ```bash
 git clone https://github.com/delta9000/x3d-cpp
@@ -34,27 +39,67 @@ uv tool install .        # or: pip install .
 ## Use
 
 ```bash
-x3d-cpp-gen --out generated_cpp_bindings
+x3d-cpp-gen --no-test --out x3d_nodes
 ```
 
-The X3D 4.1 UOM ships inside the package, so no input file is required. Point it
-at another UOM revision with `--spec`:
+This writes the bindings for X3D 4.1, whose UOM ships inside the package. Compile
+every `.cpp` below `x3d/nodes/` as C++20 with the output directory on the include
+path. A `CMakeLists.txt` beside `x3d_nodes`:
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(demo CXX)
+file(GLOB nodes CONFIGURE_DEPENDS x3d_nodes/x3d/nodes/*.cpp)
+add_library(x3d_nodes STATIC ${nodes})
+target_include_directories(x3d_nodes PUBLIC x3d_nodes)
+target_compile_features(x3d_nodes PUBLIC cxx_std_20)
+add_executable(demo main.cpp)
+target_link_libraries(demo PRIVATE x3d_nodes)
+```
+
+and a `main.cpp`:
+
+```cpp
+#include <iostream>
+#include "x3d/core/X3DReflection.hpp"
+#include "x3d/nodes/Box.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
+int main() {
+  x3d::nodes::Box box;
+  std::cout << box.nodeTypeName() << " is " << box.getSize().x << " m wide\n";
+  auto sphere = x3d::nodes::createX3DNode("Sphere");
+  std::cout << sphere->nodeTypeName() << " has " << sphere->fields().size() << " fields\n";
+}
+```
 
 ```bash
-x3d-cpp-gen --spec X3dUnifiedObjectModel-4.0.xml --out out/
+cmake -B build -DCMAKE_UNITY_BUILD=ON && cmake --build build -j 4
+./build/demo
 ```
 
-## Supported UOM inputs
+```text
+Box is 2 m wide
+Sphere has 9 fields
+```
 
-Any `X3dUnifiedObjectModel-*.xml` revision. The spec version is auto-detected
-from the root element's `version` attribute; override it with `--spec-version X.Y`.
-The packaged default is 4.1. Known mistakes in a UOM revision are corrected as
-it is read; `--verbose` lists each correction.
+## Options
 
-If the UOM contains a field whose type the generator doesn't support, generation
-**fails closed** rather than silently emitting a node with fields missing. Pass
-`--allow-unsupported-fields` to opt out (the unsupported fields are skipped and
-listed in a warning).
+| Option | Default | Effect |
+|---|---|---|
+| `-o`, `--out` | `generated_cpp_bindings` | Output directory |
+| `-s`, `--spec` | The packaged 4.1 UOM | Another `X3dUnifiedObjectModel-*.xml`, such as [the 4.0 one](https://www.web3d.org/specifications/X3dUnifiedObjectModel-4.0.xml) |
+| `--spec-version` | The `version` attribute of the UOM's root element | The X3D version to generate for, such as `4.1` |
+| `--no-test` | | Skips the smoke test |
+| `--compiler` | `CXX`, else `g++` | C++ compiler command of the smoke test, such as `clang++` or `ccache g++`. An empty value is an error, not a skip |
+| `--clang-format` | `CLANG_FORMAT`, else `clang-format` | [Formatter](#formatting) of the output. An empty value turns formatting off |
+| `--templates` | The packaged ones | Directory of Jinja templates |
+| `--allow-unsupported-fields` | | Leaves out fields whose type the generator does not support, with a warning. Without it, such a field fails the run and is named |
+| `-v`, `--verbose` | | Lists every UOM correction and every changed file |
+| `--version` | | Prints the package version |
+
+The exit status is 0 on success, 1 when generation or the smoke test fails, and 2
+for an unusable argument or input file.
 
 ## Output directory
 
@@ -63,41 +108,32 @@ complete, so a failed run leaves earlier output alone. Unchanged files keep thei
 timestamps. C++ files there that the run did not generate, such as nodes of
 another UOM revision, are listed in a warning and not deleted.
 
-## Verification behavior
+## Smoke test
 
-The generator compiles and runs a smoke test over its own output, and **fails
-closed**: it will not report success for a test that never ran.
+Without `--no-test` the tool also writes `x3d/nodes/test.cpp`, compiles it with every
+node on every CPU (about half a minute on four cores) and runs it. The program creates
+each node and checks its field defaults. The run fails if the compiler is missing, the
+code does not compile or a check fails.
 
-| Option | Behavior |
-|---|---|
-| *(default)* | Generates, then compiles and runs the smoke test, using every CPU (about half a minute on four cores). **Fails** if the compiler is missing or the generated main is absent. |
-| `--no-test` | Skips the smoke test and succeeds. The one explicit opt-out. |
-| `--compiler` | C++ compiler command for the smoke test, such as `clang++` or `ccache g++` (env `CXX`, default `g++`). An empty value is an error, not a skip. |
-| `--clang-format` | Formatter executable (env `CLANG_FORMAT`); empty disables formatting. |
-
-The exit status is 0 on success, 1 when generation or the smoke test fails, and 2
-for an unusable argument or input file.
+`test.cpp` has a `main()`. Delete it before you compile the output into a program, or
+generate with `--no-test` as above.
 
 ## Formatting
 
-Output is formatted with `clang-format` when it is on your PATH. The style comes
-from the repository's `.clang-format`, which is **not** shipped inside the
-installed package: running the generator from a checkout picks it up
-automatically, while running it from an installed wheel elsewhere falls back to
-clang-format's built-in **LLVM** style.
+Output is formatted with `clang-format` when it is on your PATH; without it the tool
+prints a warning and leaves the files unformatted. The style is the repository's
+`.clang-format` when the generator runs from a checkout (`uv run x3d-cpp-gen`). The
+installed package does not contain that file and uses the built-in LLVM style.
 
-That distinction only matters if you need output byte-identical to the x3d-cpp
-repository's committed tree — there, formatting is part of a byte-exact golden
-contract and the formatter version is pinned exactly. For generating bindings for
-your own use, either style is fine.
+The difference matters only for output that must equal the bindings committed in
+x3d-cpp byte for byte. That also needs the formatter version the repository pins.
 
 ## Relation to x3d-cpp
 
 The [x3d-cpp](https://github.com/delta9000/x3d-cpp) repository commits this
-generator's output and gates it byte-for-byte, so the generated tree is a
-reviewed artifact rather than a build-time surprise. Use this package directly if
-you want to generate bindings from a different UOM revision, or to inspect what
-the runtime's node layer is derived from.
+generator's output and checks it byte for byte, so a program that uses the runtime
+already has the bindings. Use this package to generate them from another UOM
+revision, or for a program that needs only the node classes.
 
 ## License
 
