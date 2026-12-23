@@ -84,7 +84,7 @@ TEST_CASE("proto clone: images are shared, and a shared Convolver buffer counts 
   CHECK(texels->getImage().data.data() == texture->getImage().data.data());
 
   auto convolver = std::make_shared<Convolver>();
-  convolver->setBuffer(MFFloat{1, 2, 3});
+  convolver->setBuffer(MFFloat{1, 0.5f, -1});
   auto copy = std::dynamic_pointer_cast<Convolver>(deepClone(convolver));
   REQUIRE(copy);
   CHECK(copy->getBuffer().data() == convolver->getBuffer().data());
