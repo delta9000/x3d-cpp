@@ -5,11 +5,15 @@
 #include "PointingSensorSystem.hpp"
 #include "X3DDocument.hpp" // inline Scene::addRootNode
 #include "X3DExecutionContext.hpp"
+#include "X3DSceneBridge.hpp"
 
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
+#include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/Layer.hpp"
+#include "x3d/nodes/LayerSet.hpp"
 #include "x3d/nodes/PlaneSensor.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/SphereSensor.hpp"
@@ -160,6 +164,64 @@ TEST_CASE("pointing sensor: lowest sensor wins") {
   r.ctx.tick(1.0);
   CHECK_MESSAGE((sensorInner->getIsOver() == true), ("(2) lowest (inner) sensor resolves"));
   CHECK_MESSAGE((sensorOuter->getIsOver() == false), ("(2) outer sensor gets nothing"));
+}
+// A sensor among the scene's root nodes watches the other root nodes (§35.4.2:
+// they are the content of layer 0).
+TEST_CASE("pointing sensor: sensor at the scene root") {
+  auto sensor = std::make_shared<TouchSensor>();
+  Scene scene;
+  scene.addRootNode(sensor);
+  scene.addRootNode(boxShape());
+  Rig r; r.build(scene);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.tick(1.0);
+  CHECK(sensor->getIsOver() == true);
+}
+// Layer content is not beside the root nodes.
+TEST_CASE("pointing sensor: root sensor ignores geometry in a Layer") {
+  auto rootSensor = std::make_shared<TouchSensor>();
+  auto layerSensor = std::make_shared<TouchSensor>();
+  auto layer = std::make_shared<Layer>();
+  addChild(layer, boxShape());
+  auto set = std::make_shared<LayerSet>();
+  set->setLayers({layer});
+  set->setOrder({0, 1});
+  Scene scene;
+  scene.addRootNode(rootSensor);
+  scene.addRootNode(set);
+  Rig r; r.build(scene);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  const auto pick = r.ctx.pickPointer();
+  REQUIRE(pick.hit);
+  CHECK(resolvePointingSensors(r.ctx, pick).empty());
+  r.ctx.tick(1.0);
+  CHECK(rootSensor->getIsOver() == false);
+
+  addChild(layer, layerSensor);
+  const auto sensors = resolvePointingSensors(r.ctx, pick);
+  REQUIRE(sensors.size() == 1);
+  CHECK(sensors[0] == layerSensor.get());
+}
+// The root nodes of an inlined scene are beside each other too.
+TEST_CASE("pointing sensor: sensor at the root of an inlined scene") {
+  auto mount = std::make_shared<Inline>();
+  auto sensor = std::make_shared<TouchSensor>();
+  Scene scene;
+  scene.addRootNode(mount);
+  scene.expandedInlineScenes[mount] = std::make_shared<Scene>();
+  auto &inner = *scene.expandedInlineScenes[mount];
+  inner.addRootNode(sensor);
+  inner.addRootNode(boxShape());
+  Rig r; r.build(scene);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.tick(1.0);
+  CHECK(sensor->getIsOver() == true);
 }
 // (3) nearest geometry's sensor wins (two boxes at different depths).
 //     groupNear[sensorNear, boxNear@z=1]  groupFar[sensorFar, boxFar@z=-5]

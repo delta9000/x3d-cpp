@@ -68,21 +68,7 @@ export function sharedPipelines(device) {
         depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'always' } }));
       return p;
     };
-    const splatModule = device.createShaderModule({ label: 'splat', code: SHADERS['splat-project'] });
-    shared.splatLayout = device.createBindGroupLayout({ entries: [0, 1, 2, 3, 4].map(binding =>
-      ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } })) });
     shared.splatPipelines = new Map();
-    shared.splatPipeline = (fmt, n) => {
-      let p = shared.splatPipelines.get(`${fmt}:${n}`);
-      if (!p) shared.splatPipelines.set(`${fmt}:${n}`, p = device.createRenderPipeline({ multisample: { count: n },
-        layout: device.createPipelineLayout({ bindGroupLayouts: [frameLayout, shared.splatLayout] }),
-        vertex: { module: splatModule, entryPoint: 'vs' },
-        fragment: { module: splatModule, entryPoint: 'fs', targets: [{ format: fmt, blend: {
-          color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
-        primitive: { topology: 'triangle-list' },
-        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater' } }));
-      return p;
-    };
     // Volumes read the depth buffer; with MSAA they read sample 0 of the multisampled depth.
     const volModule = { 1: device.createShaderModule({ label: 'volume', code: SHADERS.volume }),
       4: device.createShaderModule({ label: 'volume-msaa', code: SHADERS['volume-msaa'] }) };

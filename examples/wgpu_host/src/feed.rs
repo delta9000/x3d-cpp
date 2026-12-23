@@ -208,7 +208,7 @@ impl Drop for Session {
 pub enum Content {
     Surface(Box<(Mesh, Material)>),
     Volume(Box<Volume>),
-    Splats(Splats),
+    Splats(std::sync::Arc<Splats>),
 }
 pub struct Item {
     pub id: u32,

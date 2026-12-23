@@ -27,9 +27,20 @@ cmake -B build -DX3D_CPP_BUILD_X3DRC=ON
 cmake --build build --target x3drc_serve     # writes build/x3drc-serve
 ```
 
-The adapter is POSIX only.
+The adapter is POSIX only. The commands below use `build/x3drc-serve`; from an install, use
+`bin/x3drc-serve` under the prefix.
 
 ## Serve over WebSocket
+
+Clients see only what a policy exposes. Save one as `policy.json`, with the DEF name and fields
+of a node in your scene in place of `Lamp` ([Write an X3DRC policy](x3drc-write-a-policy.md)):
+
+```json
+{
+  "tokens": {"op-secret": "operator"},
+  "expose": [{"at": "Lamp", "fields": ["intensity", "color"]}]
+}
+```
 
 ```sh
 build/x3drc-serve scene.x3d --policy policy.json --listen 127.0.0.1:8765
@@ -40,15 +51,18 @@ x3drc-serve: listening on ws://127.0.0.1:8765/x3drc
 ```
 
 Clients connect to `ws://127.0.0.1:8765/x3drc` with subprotocol `x3drc.0` and a token from
-the policy ([Write an X3DRC policy](x3drc-write-a-policy.md)). Without `--policy` no token is
+the policy. Without `--policy` no token is
 valid, so only stdio sessions can connect. `--listen 127.0.0.1:0` picks a free port and prints
 it.
 
 ## Serve one client over stdio
 
 ```sh
-build/x3drc-serve scene.x3d --stdio --stdio-role observer
+build/x3drc-serve scene.x3d --policy policy.json --stdio --stdio-role observer
 ```
+
+Without `--policy` nothing is exposed, so an observer or operator sees no nodes; an editor sees
+the whole scene.
 
 The process reads one JSON-RPC message per line on stdin and writes replies on stdout. The
 session needs no token: the role is fixed at launch (`--stdio-role`, else the policy's
@@ -69,7 +83,7 @@ build/x3drc-serve scene.x3d --policy policy.json --listen 0.0.0.0:8765 --allow-r
 
 | Want | Do |
 |---|---|
-| A different tick rate | `--rate 30` (1 to 1000 Hz) |
+| A different tick rate | `--rate 30` (0.001 to 1000 Hz) |
 | Start stopped | `--paused` |
 | Pause or resume a running server | `kill -USR1 <pid>`; scene time does not advance while paused |
 | Stop | Ctrl-C or `kill <pid>` |
@@ -82,6 +96,7 @@ build/x3drc-serve scene.x3d --policy policy.json --listen 0.0.0.0:8765 --allow-r
 ```text
 x3drc hello session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator
 x3drc accepted submission=u-1 session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator ops=1
+x3drc submitted submission=u-1 session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator tick=702
 x3drc processed submission=u-1 session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator tick=702 ops=applied
 ```
 

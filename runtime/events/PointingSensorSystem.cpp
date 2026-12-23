@@ -3,6 +3,7 @@
 #include "CoreTypes.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
+#include "Layering.hpp"
 #include "Mat4.hpp"
 #include "NodeKind.hpp"
 #include "PickSystem.hpp"
@@ -66,10 +67,11 @@ X3DNode *asEnabledPointingSensor(const X3DNode *n) {
   return const_cast<X3DNode *>(n);
 }
 
-std::vector<X3DNode *> enabledSensorChildrenOf(const X3DNode *group) {
+std::vector<X3DNode *> enabledSensorChildrenOf(const Scene::InlineScenes &inlines,
+                                               const X3DNode *group) {
   std::vector<X3DNode *> found;
   if (!group) return found;
-  forEachChildNode(*group, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+  forEachSceneChild(inlines, *group, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
     if (X3DNode *s = asEnabledPointingSensor(c.get()); s && !contains(found, s))
       found.push_back(s);
   });
@@ -145,16 +147,24 @@ PointingSensorSystem::~PointingSensorSystem() = default;
 // of that geometry. So we walk the path from the hit geometry upward and, at
 // each grouping ancestor, inspect its children for enabled sensor siblings;
 // the deepest such ancestor's sensors are the lowest ones and all activate.
-std::vector<X3DNode *> PointingSensorSystem::resolve(const PickResult &pick) {
+// An Inline is the parent of its scene's root nodes. Root nodes outside a
+// LayerSet are the content of layer 0 (§35.4.2), so they are siblings too.
+std::vector<X3DNode *> PointingSensorSystem::resolve(const X3DExecutionContext &ctx,
+                                                     const PickResult &pick) {
   if (!pick.hit) return {};
   const extract::PathKey &path = pick.path;
   // path.back() is the hit geometry-bearing node; its parent is path[n-2].
   for (std::size_t i = path.size(); i-- > 1;) {
     const X3DNode *parent = path[i - 1];
-    auto siblings = enabledSensorChildrenOf(parent);
+    auto siblings = enabledSensorChildrenOf(ctx.inlineScenes(), parent);
     if (!siblings.empty()) return siblings;
   }
-  return {};
+  std::vector<X3DNode *> found;
+  if (path.empty() || layering::isLayerSet(path[0])) return found;
+  for (const X3DNode *root : ctx.sceneRoots())
+    if (X3DNode *s = asEnabledPointingSensor(root); s && !contains(found, s))
+      found.push_back(s);
+  return found;
 }
 
 // Pointing sensors are resolved live from the pick path each tick, so attach()
@@ -253,7 +263,7 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
     std::vector<X3DNode *> resolved;
     if (ps.present) {
       pick = ctx.pickPointer();
-      if (pick.hit) resolved = resolve(pick);
+      if (pick.hit) resolved = resolve(ctx, pick);
     }
     // Per-motion behavior is type-specific. TouchSensor emits hit outputs
     // only while over; drag sensors track the bearing regardless of whether
@@ -305,7 +315,7 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
   if (ps.present && !ctx.pointerReservedForNavigation()) {
     pick = ctx.pickPointer();
     if (pick.hit)
-      resolved = resolve(pick);
+      resolved = resolve(ctx, pick);
   }
 
   // §20.2.1: every tied lowest sensor receives the same hover and press.

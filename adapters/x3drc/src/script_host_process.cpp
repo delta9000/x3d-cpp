@@ -137,6 +137,8 @@ public:
         how = WIFEXITED(status)     ? "exited with status " + std::to_string(WEXITSTATUS(status))
               : WIFSIGNALED(status) ? "was killed by signal " + std::to_string(WTERMSIG(status))
                                     : std::string();
+      if (!kill && WIFEXITED(status) && WEXITSTATUS(status) == 127)
+        how += " (command not found; for Java, set JAVA_HOME or put java on PATH)";
       pid_ = -1;
     }
     return how;

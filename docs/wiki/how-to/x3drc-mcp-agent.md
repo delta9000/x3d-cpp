@@ -18,6 +18,7 @@ their arguments are in the [MCP adapter reference](../reference/x3drc-python.md#
 ## 1. Install the client
 
 ```sh
+python3 -m venv .venv && . .venv/bin/activate
 pip install adapters/x3drc/python        # installs the x3drc-mcp command
 ```
 
@@ -31,18 +32,19 @@ Or put `adapters/x3drc/python` on `PYTHONPATH` and run `python -m x3drc.mcp`.
 | A file the adapter should serve itself | `x3drc-mcp --serve scene.x3d --policy policy.json --role operator` |
 
 `--serve` starts `x3drc-serve SCENE --stdio` as a child. It finds the binary through
-`--server-binary`, then `X3DRC_SERVE`, then `PATH`. `--role` is the session's role (default:
+`--server-binary`, then `X3DRC_SERVE`, then `PATH`; an install has it as `bin/x3drc-serve`. `--role` is the session's role (default:
 the policy's `stdio` role, else `operator`); use `observer` for an agent that should only look.
 
 ## 3. Add it to the agent's MCP configuration
 
-Most MCP clients take a command and arguments. For example:
+Most MCP clients take a command and arguments. Give the full path of `x3drc-mcp`, because the
+client does not run in your virtual environment. For example:
 
 ```json
 {
   "mcpServers": {
     "x3d-scene": {
-      "command": "x3drc-mcp",
+      "command": "/path/to/x3d-cpp/.venv/bin/x3drc-mcp",
       "args": ["--serve", "/path/to/scene.x3d", "--policy", "/path/to/policy.json"],
       "env": {"X3DRC_SERVE": "/path/to/x3d-cpp/build/x3drc-serve"}
     }

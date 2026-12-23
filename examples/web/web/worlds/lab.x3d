@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<X3D profile="Immersive" version="4.0">
+<X3D profile="Full" version="4.0">
   <head>
     <meta name="title" content="Navigation lab"/>
     <meta name="description" content="Every navigation type, several viewpoints, a TouchSensor, an Anchor and fields a page script can drive."/>

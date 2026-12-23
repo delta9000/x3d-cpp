@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Root.hitNormal_changed", "0 0 1"], ["Root.hitPoint_changed", "0.5 0 1"], ["Root.hitTexCoord_changed", "0.75 0.5"], ["Root.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Root.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Root.isActive", "false"], ["Root.touchTime", "0.30000000000000004"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Root.isOver", "false"], ["Nested.hitNormal_changed", "0 0 1"], ["Nested.hitPoint_changed", "0 0 1"], ["Nested.hitTexCoord_changed", "0.5 0.5"], ["Nested.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Nested.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Nested.isActive", "false"], ["Nested.touchTime", "0.7000000000000001"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Nested.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

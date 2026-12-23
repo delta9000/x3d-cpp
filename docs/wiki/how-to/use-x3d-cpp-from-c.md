@@ -14,13 +14,13 @@ x3d-cpp source tree, C and C++ compilers, CMake 3.21 or later, and Ninja.
 
 ## Install the C library
 
-Run these commands from the x3d-cpp checkout. Use the resulting
-`install-c-api` directory as the installation prefix in the next step.
+Run these commands from the x3d-cpp checkout, unless you already have an
+[install](build-and-install.md#install-the-c-library-and-the-tools).
 
 ```sh
 cmake --preset install
 cmake --build --preset install
-cmake --install build-install --prefix "$PWD/install-c-api"
+cmake --install build-install --prefix "$PWD/install"
 ```
 
 The prefix holds `libx3d_c` with the runtime linked in, `x3d/x3d_c.h` and the
@@ -98,7 +98,7 @@ Configure with the absolute path to the installation prefix. On Linux,
 build and run the program with the following commands.
 
 ```sh
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/x3d-cpp/install-c-api
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/x3d-cpp/install
 cmake --build build
 ./build/c_host
 ```

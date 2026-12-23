@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <TouchSensor DEF="Root"/>
+    <Shape DEF="Near"><Box/></Shape>
+    <Transform translation="4 0 0">
+      <TouchSensor DEF="Nested"/>
+      <Shape><Box/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

@@ -144,7 +144,13 @@ Policy Policy::load(const std::string &path) {
   if (!in) bad("cannot open " + path);
   std::ostringstream text;
   text << in.rdbuf();
-  return parse(text.str());
+  try {
+    return parse(text.str());
+  } catch (const std::bad_alloc &) {
+    throw;
+  } catch (const std::exception &e) {
+    throw std::runtime_error(path + ": " + e.what());
+  }
 }
 
 } // namespace x3d::x3drc

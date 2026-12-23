@@ -26,7 +26,7 @@ At least one of `--listen` and `--stdio` is required.
 
 | Option | Default | Effect |
 |---|---|---|
-| `--policy FILE` | No tokens, nothing exposed | [Policy](x3drc.md#roles-and-policy) file (JSON) |
+| `--policy FILE` | No tokens, nothing exposed; with `--listen` a note says no client can log in | [Policy](x3drc.md#roles-and-policy) file (JSON) |
 | `--listen HOST:PORT` | Off | WebSocket at `ws://HOST:PORT/x3drc`. Port 0 picks a free port; anything but 0 to 65535 is an error. `[::1]:PORT` for IPv6 |
 | `--allow-remote` | Off | Allow a non-loopback `--listen` host |
 | `--stdio` | Off | One session on stdin and stdout; the server exits when stdin closes |

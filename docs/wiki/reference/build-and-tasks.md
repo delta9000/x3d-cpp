@@ -20,6 +20,8 @@ The C++ build needs CMake 3.21 or later, Ninja, a C++20 compiler, a C compiler
 applies the vendored cgltf patch with `git apply`, also in a source archive
 without a `.git` directory). Presets and options that fetch dependencies need
 network access at configure time.
+The tasks run on [mise](https://mise.jdx.dev/getting-started.html); each one's
+commands are in `mise.toml` for running by hand.
 `mise install` installs the tools pinned in `mise.toml`. Tasks use `uv run`
 for Python commands, so you don't need to activate a virtual environment.
 
