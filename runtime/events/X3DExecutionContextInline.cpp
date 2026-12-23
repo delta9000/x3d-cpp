@@ -53,9 +53,13 @@ std::optional<std::size_t> X3DExecutionContext::inlineDepth(const X3DNode *mount
         it->second.parents.size() > 1) return std::nullopt;
     // A resolver may have edited a containing transform directly, without
     // going through the cascade. Never inherit its old frame in that case.
-    if (it->second.transform &&
-        transforms_.world_.at(n).local != TransformSystem::localMatrix(n, geoProjection()))
-      return std::nullopt;
+    // One in a slot that places nothing (HAnimHumanoid.segments) has no frame.
+    if (it->second.transform) {
+      const auto placed = transforms_.world_.find(n);
+      if (placed == transforms_.world_.end() ||
+          placed->second.local != TransformSystem::localMatrix(n, geoProjection()))
+        return std::nullopt;
+    }
     if (it->second.parents.size() == 0) break;
     const auto *parent = *it->second.parents.begin();
     const auto &children = bounds_.local_.at(parent).children;
