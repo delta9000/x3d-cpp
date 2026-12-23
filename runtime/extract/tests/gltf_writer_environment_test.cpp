@@ -344,4 +344,22 @@ TEST_CASE("glb: a scene with no viewpoint or light writes neither section") {
   CHECK(!has(g.json, "KHR_lights_punctual"));
 }
 
+TEST_CASE("glb: spot cones stay within pi/2 as written") {
+  const Glb g = exportScene("<SpotLight beamWidth='1.5707964' cutOffAngle='1.5707964'/>");
+  const auto json = x3d::json::parseComplete(g.json);
+  REQUIRE(json);
+  const auto &light = member(member(member(*json, "extensions"), "KHR_lights_punctual"), "lights").at(0);
+  const auto &spot = member(light, "spot");
+  CHECK(member(spot, "outerConeAngle").number <= std::numbers::pi / 2);
+  CHECK(member(spot, "innerConeAngle").number < member(spot, "outerConeAngle").number);
+}
+
+TEST_CASE("glb: a light with no radius lights nothing and is left out") {
+  // Without a range a glTF light would reach everything.
+  const Glb g = exportScene("<PointLight radius='0'/><PointLight radius='2'/>"
+                            "<SpotLight radius='0'/><DirectionalLight/>");
+  CHECK(g.report.lights == 2);
+  CHECK(count(g.json, "\"range\":") == 1);
+}
+
 TEST_SUITE_END();

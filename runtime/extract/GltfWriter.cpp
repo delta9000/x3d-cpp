@@ -117,7 +117,7 @@ void Writer::add(const RenderItem &item) {
                       "},\"indices\":" + std::to_string(acc.indices) +
                       ",\"material\":" + std::to_string(material) +
                       ",\"mode\":" + std::to_string(mode) + targets + "}]" +
-                      weights + "}");
+                      weights + nameMember(geometry) + "}");
     found = meshIndex_.emplace(key, static_cast<int>(meshes_.size()) - 1)
                 .first;
   }
@@ -133,10 +133,10 @@ void Writer::add(const RenderItem &item) {
   // whatever is left of its world matrix, so the composed matrix is still
   // exactly item.worldTransform at export time.
   Mat4 below = Mat4::identity();
-  const int parent = contentParent(item.path, below);
+  int parent = contentParent(item.path, below);
   const Mat4 local =
       parent < 0 ? item.worldTransform : below.inverse() * item.worldTransform;
-  if (!isIdentity(local)) node += "," + matrixJson(local);
+  if (!isIdentity(local)) node += "," + placement(parent, local);
   const int index = attach(parent, node);
   if (morph) morphNodes_[geometry].push_back(index);
   ++itemNodes_;

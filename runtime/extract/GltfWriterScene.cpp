@@ -10,6 +10,8 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
+#include <utility>
 
 namespace x3d::runtime::extract::gltf_detail {
 
@@ -88,6 +90,129 @@ std::string matrixJson(const Mat4 &m) {
   return "\"matrix\":[" + join(cells) + "]";
 }
 
+namespace {
+
+using Vec3d = std::array<double, 3>;
+
+double dot(const Vec3d &a, const Vec3d &b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+Vec3d cross(const Vec3d &a, const Vec3d &b) {
+  return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+          a[0] * b[1] - a[1] * b[0]};
+}
+
+// The unit quaternion of a rotation given by its columns.
+std::array<double, 4> quaternion(const std::array<Vec3d, 3> &c) {
+  // Take the largest of the four squared components, so no root is of a
+  // difference of nearly equal numbers.
+  const double x = 1 + c[0][0] - c[1][1] - c[2][2], y = 1 - c[0][0] + c[1][1] - c[2][2],
+               z = 1 - c[0][0] - c[1][1] + c[2][2], w = 1 + c[0][0] + c[1][1] + c[2][2];
+  std::array<double, 4> q;
+  if (w >= x && w >= y && w >= z)
+    q = {c[1][2] - c[2][1], c[2][0] - c[0][2], c[0][1] - c[1][0], w};
+  else if (x >= y && x >= z)
+    q = {x, c[0][1] + c[1][0], c[2][0] + c[0][2], c[1][2] - c[2][1]};
+  else if (y >= z)
+    q = {c[0][1] + c[1][0], y, c[1][2] + c[2][1], c[2][0] - c[0][2]};
+  else
+    q = {c[2][0] + c[0][2], c[1][2] + c[2][1], z, c[0][1] - c[1][0]};
+  const double len = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+  for (double &v : q) v /= len;
+  return q;
+}
+
+// M = T * U * S * V^T, the singular value decomposition of a matrix with
+// shear: one glTF node {T, U, S} and a child {V^T}.
+struct ShearSplit {
+  std::array<double, 4> outer, inner; // the rotations U and V^T
+  Vec3d scale;
+};
+
+// Set only when the columns of `m` are not perpendicular, which no single
+// translation, rotation and scale can express.
+std::optional<ShearSplit> splitShear(const Mat4 &m) {
+  if (!std::all_of(m.m.begin(), m.m.end(), [](float v) { return std::isfinite(v); }))
+    return std::nullopt;
+  // One-sided Jacobi: turn pairs of columns until they are perpendicular.
+  std::array<Vec3d, 3> a, v{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+  for (std::size_t c = 0; c < 3; ++c)
+    for (std::size_t r = 0; r < 3; ++r) a[c][r] = m.m[c * 4 + r];
+  const auto skew = [&](std::size_t p, std::size_t q, double tolerance) {
+    return std::fabs(dot(a[p], a[q])) >
+           tolerance * std::sqrt(dot(a[p], a[p]) * dot(a[q], a[q]));
+  };
+  // Float products of rotations and uniform scales stay well inside this.
+  if (!skew(0, 1, 1e-5) && !skew(0, 2, 1e-5) && !skew(1, 2, 1e-5)) return std::nullopt;
+  for (int sweep = 0; sweep < 30; ++sweep) {
+    bool turned = false;
+    for (const auto &[p, q] : {std::pair<std::size_t, std::size_t>{0, 1}, {0, 2}, {1, 2}}) {
+      if (!skew(p, q, 1e-14)) continue;
+      turned = true;
+      const double theta = 0.5 * std::atan2(2 * dot(a[p], a[q]), dot(a[p], a[p]) - dot(a[q], a[q]));
+      const double c = std::cos(theta), s = std::sin(theta);
+      for (auto *columns : {&a, &v})
+        for (std::size_t r = 0; r < 3; ++r) {
+          const double x = (*columns)[p][r], y = (*columns)[q][r];
+          (*columns)[p][r] = c * x + s * y;
+          (*columns)[q][r] = c * y - s * x;
+        }
+    }
+    if (!turned) break;
+  }
+  // Largest first, turning V with it, so a flat matrix has its zero last.
+  for (const auto &[p, q] : {std::pair<std::size_t, std::size_t>{0, 1}, {0, 2}, {1, 2}})
+    if (dot(a[p], a[p]) < dot(a[q], a[q])) {
+      std::swap(a[p], a[q]);
+      std::swap(v[p], v[q]);
+      for (std::size_t r = 0; r < 3; ++r) { a[q][r] = -a[q][r]; v[q][r] = -v[q][r]; }
+    }
+  // The two columns that are skewed are not zero, so at least one length is
+  // positive; the others are completed to a right-handed frame.
+  ShearSplit out;
+  std::array<Vec3d, 3> u;
+  for (std::size_t c = 0; c < 3; ++c) out.scale[c] = std::sqrt(dot(a[c], a[c]));
+  for (std::size_t r = 0; r < 3; ++r) u[0][r] = a[0][r] / out.scale[0];
+  if (out.scale[1] > 1e-12 * out.scale[0]) {
+    for (std::size_t r = 0; r < 3; ++r) u[1][r] = a[1][r] / out.scale[1];
+  } else {
+    const Vec3d axis = std::fabs(u[0][0]) < 0.6 ? Vec3d{1, 0, 0} : Vec3d{0, 1, 0};
+    u[1] = cross(u[0], axis);
+    const double len = std::sqrt(dot(u[1], u[1]));
+    for (double &x : u[1]) x /= len;
+    out.scale[1] = 0;
+  }
+  u[2] = cross(u[0], u[1]);
+  out.scale[2] = dot(u[2], a[2]); // negative for a mirroring matrix
+  out.outer = quaternion(u);
+  out.inner = quaternion(v);
+  for (std::size_t k = 0; k < 3; ++k) out.inner[k] = -out.inner[k]; // the transpose
+  return out;
+}
+
+} // namespace
+
+// The members that place a node at `m` below `parent`. A glTF matrix must
+// decompose into translation, rotation and scale. One with shear (a rotation
+// below a non-uniform scale) takes two nodes: this adds the outer one, moves
+// `parent` to it and returns the inner rotation.
+std::string Writer::placement(int &parent, const Mat4 &m) {
+  const auto split = splitShear(m);
+  if (!split) return matrixJson(m);
+  const auto &[u, v, s] = *split;
+  parent = attach(parent, "{\"translation\":" + array({m.m[12], m.m[13], m.m[14]}) +
+                              ",\"rotation\":" + array({u[0], u[1], u[2], u[3]}) +
+                              ",\"scale\":" + array({s[0], s[1], s[2]}));
+  return "\"rotation\":" + array({v[0], v[1], v[2], v[3]});
+}
+
+// Nodes placed at `m` below `parent`; returns the innermost.
+int Writer::attachFrame(int parent, const Mat4 &m) {
+  const std::string members = placement(parent, m);
+  return attach(parent, "{" + members);
+}
+
 void Writer::setEnvironment(const GltfSceneExtras &extras) {
   if (extras.background) {
     const BackgroundDesc &bg = *extras.background;
@@ -145,6 +270,11 @@ void Writer::addFogScopes(const std::vector<LocalFogDesc> &fogs) {
 }
 
 void Writer::add(const LightDesc &light) {
+  // 17.4.2-3: nothing beyond the radius is lit. glTF has no zero range, and
+  // a light without a range reaches everything.
+  if (light.type != LightDesc::Type::Directional && !(light.radius > 0.0f) &&
+      !fieldAnimated(light.node, "radius"))
+    return;
   std::string l = "{\"type\":";
   l += light.type == LightDesc::Type::Directional ? "\"directional\""
        : light.type == LightDesc::Type::Point ? "\"point\"" : "\"spot\"";
@@ -160,7 +290,7 @@ void Writer::add(const LightDesc &light) {
     // glTF: 0 <= inner < outer <= pi/2. X3D allows beamWidth > cutOffAngle
     // (full intensity out to the cutoff).
     const double outer =
-        std::clamp(double(light.cutOffAngle), 1e-4, 1.5707963267948966);
+        std::clamp(double(light.cutOffAngle), 1e-4, double(kMaxConeAngle));
     const double inner =
         std::clamp(double(light.beamWidth), 0.0, outer - 1e-5);
     l += ",\"spot\":{\"innerConeAngle\":" + num(inner) +
@@ -258,7 +388,7 @@ void Writer::add(const GltfCamera &camera) {
     if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(camera.node)) {
       // The keys rotate from an already projected geographic tangent frame.
       const Mat4 frame = local * Mat4::rotation({r.x, r.y, r.z, -r.angle});
-      if (!isIdentity(frame)) parent = attach(parent, "{" + matrixJson(frame));
+      if (!isIdentity(frame)) parent = attachFrame(parent, frame);
     } else {
       const SFVec3f p =
           geombounds::getVec3fLenient(*camera.node, "position", {0, 0, 10});
@@ -268,7 +398,7 @@ void Writer::add(const GltfCamera &camera) {
     const auto q = quaternion(r);
     node += ",\"rotation\":" + array({q[0], q[1], q[2], q[3]});
   } else if (!isIdentity(local)) {
-    node += "," + matrixJson(local);
+    node += "," + placement(parent, local);
   }
   const int index = attach(parent, node);
   if (moving) registerTarget(camera.node, index);
@@ -310,7 +440,7 @@ int Writer::frameNode(int parent, const Mat4 &below, const PathKey &path) {
   bool identity = true;
   for (std::size_t i = 0; i < 16; ++i)
     identity = identity && std::fabs(frame.m[i] - Mat4::identity().m[i]) < 1e-6f;
-  return identity ? parent : attach(parent, "{" + matrixJson(frame));
+  return identity ? parent : attachFrame(parent, frame);
 }
 
 // A leaf node that is itself an animation target.
@@ -375,12 +505,12 @@ int Writer::contentParent(const PathKey &path, Mat4 &below, bool *retainedFrame)
         (n->nodeTypeName() == "GeoLocation" || n->nodeTypeName() == "GeoTransform")) {
       const Mat4 local = TransformSystem::localMatrix(n, projection);
       TransformInstance instance;
-      instance.tail = attach(parent, "{" + matrixJson(since * local));
+      instance.tail = attachFrame(parent, since * local);
       instance.after = world * local;
       found = instances_.emplace(prefix, instance).first;
     }
     if (found == instances_.end()) {
-      if (!isIdentity(since)) parent = attach(parent, "{" + matrixJson(since));
+      if (!isIdentity(since)) parent = attachFrame(parent, since);
       const SFVec3f t = geombounds::getVec3fLenient(*n, "translation", {0, 0, 0});
       const SFVec3f c = geombounds::getVec3fLenient(*n, "center", {0, 0, 0});
       const SFVec3f sc = geombounds::getVec3fLenient(*n, "scale", {1, 1, 1});
