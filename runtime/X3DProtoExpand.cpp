@@ -240,7 +240,6 @@ std::shared_ptr<X3DNode> materializeCallerNode(
     if (!field.get || !field.set) continue;
     replaceField(field, [&](auto value) { field.set(*source, std::move(value)); });
   }
-  // A Script or shader field can hold an instance (§29.4.1).
   for (const FieldInfo &field : scene.authorFields->authorFields(*source)) {
     if (!field.get || field.access == AccessType::OutputOnly) continue;
     replaceField(field, [&](auto value) {
@@ -711,8 +710,13 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   std::unordered_set<const X3DNode *> activeTemplates;
   std::function<std::shared_ptr<X3DNode>(const std::shared_ptr<X3DNode> &)> cloneGraph;
   std::function<void(ProtoInstance &)> forwardNestedIs;
-  std::function<void(const std::shared_ptr<X3DNode> &)> materialize =
-      [&](const std::shared_ptr<X3DNode> &source) {
+  std::function<void(const std::shared_ptr<X3DNode> &)> materialize;
+  const auto materializeValue = [&](const std::any &value) {
+    if (const auto *child = std::any_cast<SFNode>(&value)) materialize(*child);
+    else if (const auto *children = std::any_cast<MFNode>(&value))
+      for (const auto &child : *children) materialize(child);
+  };
+  materialize = [&](const std::shared_ptr<X3DNode> &source) {
         if (!source || cloneMap.contains(source.get())) return;
         if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(source)) {
           if (!activeTemplates.insert(source.get()).second) {
@@ -750,20 +754,16 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
           return;
         }
         if (!visited.insert(source.get()).second) return;
-        const auto materializeField = [&](const FieldInfo &field) {
-          if (field.type == X3DFieldType::SFNode) {
-            auto child = std::any_cast<std::shared_ptr<X3DNode>>(field.get(*source));
-            materialize(child);
-          } else if (field.type == X3DFieldType::MFNode) {
-            const auto children = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(
-                field.get(*source));
-            for (const auto &child : children) materialize(child);
-          }
-        };
-        for (const FieldInfo &field : source->fields())
-          if (field.get && field.set) materializeField(field);
-        for (const FieldInfo &field : decl->authorFields->authorFields(*source))
-          if (field.get && field.access != AccessType::OutputOnly) materializeField(field);
+        for (const FieldInfo &field : source->fields()) {
+          if (!field.get || !field.set) continue;
+          if (field.isNode()) materializeValue(field.get(*source));
+        }
+        const DynamicFieldStore &authored =
+            decl->authorFields && decl->authorFields->hasAuthorFields(*source)
+                ? *decl->authorFields : *scene.authorFields;
+        for (const FieldInfo &field : authored.authorFields(*source))
+          if (field.isNode() && field.get && field.access != AccessType::OutputOnly)
+            materializeValue(authored.getValue(*source, field.x3dName));
       };
   cloneGraph = [&](const std::shared_ptr<X3DNode> &source) {
     materialize(source);

@@ -7,12 +7,13 @@
 #include "X3DProtoFieldOrder.hpp"
 
 #include "DynamicField.hpp"
+#include "FieldRead.hpp"
 #include "FieldValueIO.hpp"
 #include "ProtoNameMaps.hpp"
 #include "VersionHeader.hpp"
 #include "X3DRuntime.hpp"
 #include "parse/NodeBuilder.hpp"
-#include "x3d/nodes/Script.hpp"
+#include "InlineSource.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
@@ -48,6 +49,7 @@ std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
   std::ostringstream os;
   os << "{\n";
   os << "  \"X3D\": {\n";
+  os << "    \"encoding\": \"UTF-8\",\n";
   os << "    \"@profile\": " << jstr(doc.profileToken()) << ",\n";
   os << "    \"@version\": " << jstr(headerVersion(doc.version)) << ",\n";
   os << "    \"head\": {\n";
@@ -56,11 +58,7 @@ std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
   os << "    \"Scene\": {\n";
   os << "      \"-children\": [\n";
   writeSceneChildren(os, doc.scene, 4);
-  os << "      ]";
-  // ROUTE / IMPORT / EXPORT statements at scene scope, as sibling members of
-  // "-children" so the JsonReader can recover them (read/write symmetry).
-  writeSceneStatements(os, doc.scene, 3);
-  os << "\n";
+  os << "      ]\n";
   os << "    }\n";
   os << "  }\n";
   os << "}\n";
@@ -192,55 +190,40 @@ void JsonWriter::writeSceneChildren(std::ostringstream &os,
     firstWritten = false;
     writeJsonProtoInstance(os, inst, depth);
   }
+  writeStatements(os, s.imports, s.routes, s.exports, depth, firstWritten);
   os << "\n";
 }
 
-void JsonWriter::writeSceneStatements(std::ostringstream &os,
-                                      const runtime::Scene &scene, int depth) {
-  if (!scene.routes.empty()) {
-    os << ",\n";
+void JsonWriter::writeStatements(std::ostringstream &os,
+                                 const std::vector<runtime::Import> &imports,
+                                 const std::vector<runtime::Route> &routes,
+                                 const std::vector<runtime::Export> &exports,
+                                 int depth, bool &first) {
+  const auto begin = [&](const char *name) {
+    if (!first) os << ",\n";
+    first = false;
     pad(os, depth);
-    os << "\"ROUTE\": [\n";
-    for (std::size_t i = 0; i < scene.routes.size(); ++i) {
-      const runtime::Route &r = scene.routes[i];
-      pad(os, depth + 1);
-      os << "{ \"@fromNode\": " << jstr(r.fromNode)
-         << ", \"@fromField\": " << jstr(r.fromField)
-         << ", \"@toNode\": " << jstr(r.toNode)
-         << ", \"@toField\": " << jstr(r.toField) << " }"
-         << (i + 1 < scene.routes.size() ? "," : "") << "\n";
-    }
-    pad(os, depth);
-    os << "]";
+    os << "{ \"" << name << "\": { ";
+  };
+  for (const auto &im : imports) {
+    begin("IMPORT");
+    os << "\"@inlineDEF\": " << jstr(im.inlineDEF)
+       << ", \"@importedDEF\": " << jstr(im.importedDEF);
+    if (!im.as.empty()) os << ", \"@AS\": " << jstr(im.as);
+    os << " } }";
   }
-  if (!scene.imports.empty()) {
-    os << ",\n";
-    pad(os, depth);
-    os << "\"IMPORT\": [\n";
-    for (std::size_t i = 0; i < scene.imports.size(); ++i) {
-      const runtime::Import &im = scene.imports[i];
-      pad(os, depth + 1);
-      os << "{ \"@inlineDEF\": " << jstr(im.inlineDEF)
-         << ", \"@importedDEF\": " << jstr(im.importedDEF)
-         << ", \"@AS\": " << jstr(im.as) << " }"
-         << (i + 1 < scene.imports.size() ? "," : "") << "\n";
-    }
-    pad(os, depth);
-    os << "]";
+  for (const auto &r : routes) {
+    begin("ROUTE");
+    os << "\"@fromNode\": " << jstr(r.fromNode)
+       << ", \"@fromField\": " << jstr(r.fromField)
+       << ", \"@toNode\": " << jstr(r.toNode)
+       << ", \"@toField\": " << jstr(r.toField) << " } }";
   }
-  if (!scene.exports.empty()) {
-    os << ",\n";
-    pad(os, depth);
-    os << "\"EXPORT\": [\n";
-    for (std::size_t i = 0; i < scene.exports.size(); ++i) {
-      const runtime::Export &ex = scene.exports[i];
-      pad(os, depth + 1);
-      os << "{ \"@localDEF\": " << jstr(ex.localDEF)
-         << ", \"@AS\": " << jstr(ex.as) << " }"
-         << (i + 1 < scene.exports.size() ? "," : "") << "\n";
-    }
-    pad(os, depth);
-    os << "]";
+  for (const auto &ex : exports) {
+    begin("EXPORT");
+    os << "\"@localDEF\": " << jstr(ex.localDEF);
+    if (!ex.as.empty()) os << ", \"@AS\": " << jstr(ex.as);
+    os << " } }";
   }
 }
 
@@ -370,7 +353,6 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
   JsonWriter bodyWriter(options_);
   bodyWriter.aliases_ = aliases_;
   bodyWriter.version_ = version_;
-  bodyWriter.bodyNested_ = &d.body.nestedInstances;
   bodyWriter.authorFields_ = d.authorFields.get();
   bodyWriter.opaque_ = &d.opaqueChildren;
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
@@ -426,8 +408,6 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
   bool firstBody = true;
   // hand the body's IS list to the body writer so writeNode attaches an
   // "IS" member at every depth during the recursive descent.
-  // thread the nested-instance list so writeNode injects each Case-A
-  // instance inside its parent body node's child slot (not as a sibling).
   for (const auto &entry : d.body.orderedStatements()) {
     if (!firstBody)
       os << ",\n";
@@ -448,49 +428,10 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
       break;
     }
   }
+  writeStatements(os, d.body.imports, d.body.routes, {}, depth + 3, firstBody);
   os << "\n";
   pad(os, depth + 2);
   os << "]";
-
-  if (!d.body.imports.empty()) {
-    os << ",\n";
-    pad(os, depth + 2);
-    os << "\"IMPORT\": [\n";
-    for (std::size_t i = 0; i < d.body.imports.size(); ++i) {
-      const auto &imp = d.body.imports[i];
-      pad(os, depth + 3);
-      os << "{ \"@inlineDEF\": " << jstr(imp.inlineDEF)
-         << ", \"@importedDEF\": " << jstr(imp.importedDEF);
-      if (!imp.as.empty())
-        os << ", \"@AS\": " << jstr(imp.as);
-      os << " }";
-      if (i + 1 < d.body.imports.size())
-        os << ",";
-      os << "\n";
-    }
-    pad(os, depth + 2);
-    os << "]";
-  }
-
-  // Body ROUTEs.
-  if (!d.body.routes.empty()) {
-    os << ",\n";
-    pad(os, depth + 2);
-    os << "\"ROUTE\": [\n";
-    for (std::size_t i = 0; i < d.body.routes.size(); ++i) {
-      const auto &r = d.body.routes[i];
-      pad(os, depth + 3);
-      os << "{ \"@fromNode\": " << jstr(r.fromNode)
-         << ", \"@fromField\": " << jstr(r.fromField)
-         << ", \"@toNode\": " << jstr(r.toNode)
-         << ", \"@toField\": " << jstr(r.toField) << " }";
-      if (i + 1 < d.body.routes.size())
-        os << ",";
-      os << "\n";
-    }
-    pad(os, depth + 2);
-    os << "]";
-  }
 
   os << "\n";
   pad(os, depth + 1);
@@ -610,7 +551,7 @@ void JsonWriter::writeNode(std::ostringstream &os,
     writeMember(std::string("\"@USE\": ") + jstr(def));
   } else if (const auto *unknown = dynamic_cast<const runtime::UnknownNode *>(node.get())) {
     // An unknown node type: opaque values, children by field, character data
-    // as "#sourceText" lines (as for Script), and IS connections.
+    // as "#sourceCode" lines (as for Script), and IS connections.
     if (!def.empty()) {
       writeMember(std::string("\"@DEF\": ") + jstr(def));
       seen_.insert(node.get());
@@ -628,17 +569,8 @@ void JsonWriter::writeNode(std::ostringstream &os,
                           child.node);
     for (std::string &m : jsonChildGroups(kids, depth + 1))
       writeMember(m);
-    if (!unknown->text.empty()) {
-      std::string lines = "\"#sourceText\": [";
-      std::size_t start = 0;
-      for (bool first = true;; first = false) {
-        const auto end = unknown->text.find('\n', start);
-        lines += (first ? "" : ", ") + jstr(unknown->text.substr(start, end - start));
-        if (end == std::string::npos) break;
-        start = end + 1;
-      }
-      writeMember(lines + "]");
-    }
+    if (!unknown->text.empty())
+      writeMember(jsonSourceCode(unknown->text));
     std::string fieldsMember = jsonAuthorFields(*node);
     if (!fieldsMember.empty())
       writeMember(fieldsMember);
@@ -650,10 +582,9 @@ void JsonWriter::writeNode(std::ostringstream &os,
       writeMember(std::string("\"@DEF\": ") + jstr(def));
       seen_.insert(node.get());
     }
-    // a Script re-emits its inline source as "#sourceText"
-    // (handled below), so suppress the plain "@sourceCode" value member to
-    // avoid double-encoding the same body.
-    const bool isScript = dynamic_cast<const x3d::nodes::Script *>(node.get()) != nullptr;
+    // Script and shader source is written as "#sourceCode" below, not as an
+    // "@sourceCode" value member.
+    const std::string *source = inlineSource(*node);
     // Value attributes (defaults elided against a fresh factory instance).
     X3DNode *defaults = defaultFor(node->nodeTypeName());
     for (const FieldInfo &f : node->fields()) {
@@ -662,7 +593,7 @@ void JsonWriter::writeNode(std::ostringstream &os,
         continue;
       if (f.x3dName == "DEF" || f.x3dName == "USE" || f.x3dName == "IS")
         continue;
-      if (isScript && f.x3dName == "sourceCode")
+      if (source && f.x3dName == "sourceCode")
         continue;
       std::string val = jsonValue(*node, f);
       if (val.empty())
@@ -679,9 +610,7 @@ void JsonWriter::writeNode(std::ostringstream &os,
       beginMember();
       os << "\"@" << f.x3dName << "\": " << val;
     }
-    const bool hasOrder = bodyOrder_ &&
-        bodyOrder_->nodeStatements.contains(std::weak_ptr<X3DNode>(node));
-    if (hasOrder) {
+    if (bodyOrder_) {
       // JSON holds each "-field" key once per object.
       const auto entries = groupStatementsByField(
           *bodyOrder_, runtime::orderedNodeStatements(*bodyOrder_, node),
@@ -711,7 +640,10 @@ void JsonWriter::writeNode(std::ostringstream &os,
       }
       for (const auto &group : groups) {
         beginMember();
-        os << "\"-" << group.slot << "\": [\n";
+        const auto *slotField = runtime::findField(*node, group.slot);
+        const bool single = slotField && slotField->type == X3DFieldType::SFNode &&
+                            group.entries.size() == 1;
+        os << "\"-" << group.slot << (single ? "\":\n" : "\": [\n");
         bool first = true;
         for (const auto *entry : group.entries) {
           if (!first) os << ",\n";
@@ -732,11 +664,55 @@ void JsonWriter::writeNode(std::ostringstream &os,
             break;
           }
         }
+        if (single) continue;
         os << "\n";
         pad(os, depth + 1);
         os << "]";
       }
     } else {
+      // Programmatic placements share the member of the slot they occupy: a
+      // JSON object holds each key once.
+      std::vector<std::pair<std::string, std::vector<const runtime::ProtoInstance *>>> placed;
+      if (scene_)
+        for (const auto &inst : scene_->protoInstances) {
+          if (inst.expanded || inst.hasPlacementTemplate() || inst.parent.lock() != node)
+            continue;
+          const std::string slot = runtime::canonicalNodeSlot(
+              *node, inst.parentField.empty() ? inst.containerField : inst.parentField);
+          auto group = std::find_if(placed.begin(), placed.end(),
+                                    [&](const auto &g) { return g.first == slot; });
+          if (group == placed.end()) group = placed.insert(placed.end(), {slot, {}});
+          group->second.push_back(&inst);
+        }
+      const auto writeSlot = [&](const std::string &slot, bool sfNode,
+                                 std::span<const SFNode> children,
+                                 const std::vector<const runtime::ProtoInstance *> &instances) {
+        const auto live = std::count_if(children.begin(), children.end(),
+                                        [](const auto &child) { return child != nullptr; });
+        const auto total = static_cast<std::size_t>(live) + instances.size();
+        if (total == 0) return;
+        const bool single = sfNode && total == 1;
+        beginMember();
+        os << "\"-" << slot << (single ? "\":\n" : "\": [\n");
+        bool first = true;
+        const auto separate = [&] {
+          if (!first) os << ",\n";
+          first = false;
+        };
+        for (const auto &child : children) {
+          if (!child) continue;
+          separate();
+          writeNode(os, child, depth + 2);
+        }
+        for (const auto *instance : instances) {
+          separate();
+          writeJsonProtoInstance(os, *instance, depth + 2);
+        }
+        if (single) return;
+        os << '\n';
+        pad(os, depth + 1);
+        os << ']';
+      };
       for (const FieldInfo *cf : build::orderedChildFields(*node, scene_)) {
         if (!cf->isReadable()) continue;
         const auto value = cf->get(*node);
@@ -747,20 +723,13 @@ void JsonWriter::writeNode(std::ostringstream &os,
         } else {
           children = std::any_cast<const MFNode &>(value);
         }
-        if (children.empty()) continue;
-        beginMember();
-        os << "\"-" << cf->containerField << "\": [\n";
-        bool first = true;
-        for (const auto &child : children) {
-          if (!child) continue;
-          if (!first) os << ",\n";
-          first = false;
-          writeNode(os, child, depth + 2);
-        }
-        os << '\n';
-        pad(os, depth + 1);
-        os << ']';
+        std::vector<const runtime::ProtoInstance *> instances;
+        for (auto &group : placed)
+          if (group.first == cf->x3dName) instances = std::exchange(group.second, {});
+        writeSlot(cf->containerField, cf->type == X3DFieldType::SFNode, children, instances);
       }
+      for (const auto &group : placed) // slots the parent type does not have
+        writeSlot(group.first, false, {}, group.second);
     }
     // Unknown-type children parked beside this node, under their own fields.
     if (opaque_) {
@@ -776,35 +745,14 @@ void JsonWriter::writeNode(std::ostringstream &os,
     std::string fieldsMember = jsonAuthorFields(*node);
     if (!fieldsMember.empty())
       writeMember(fieldsMember);
-    if (isScript) {
-      std::string sourceMember = jsonScriptSource(*node);
-      if (!sourceMember.empty())
-        writeMember(sourceMember);
-    }
+    if (source && !source->empty())
+      writeMember(jsonSourceCode(*source));
     // re-emit IS connections bound to this node (at any depth) as an
     // "IS":{"connect":[{"@nodeField","@protoField"}]} member, matching the
     // shape JsonReader::collectJsonIsConnections parses.
     std::string is = jsonIsBlock(node);
     if (!is.empty())
       writeMember(is);
-    // inject Case-A nested ProtoInstances whose parent is this node,
-    // grouped by parentField, as "-<slot>": [ <instance> ] members — mirroring
-    // XmlWriter pushing them onto the parent element's children so the reader
-    // recovers parent == this node (not Case B). depth+1 keeps the instance
-    // text indented one level inside the slot array.
-    if (!hasOrder)
-      for (std::string &m : jsonNestedFor(node, depth + 1))
-        writeMember(m);
-
-    // Scene-level nested ProtoInstances: any un-expanded ProtoInstance in
-    // scene.protoInstances whose parent is this node. These are not in the
-    // node graph (expansion failed) and not scene-root (parent is live), so
-    // without this injection they are lost. Emit grouped by parentField slot
-    // (mirroring jsonNestedFor) so the reader recovers parent == this node.
-    if (scene_) {
-      for (std::string &m : jsonSceneNestedFor(node, depth + 1))
-        writeMember(m);
-    }
   }
 
   if (!firstMember) os << '\n';
@@ -829,91 +777,6 @@ std::string JsonWriter::jsonIsBlock(const std::shared_ptr<X3DNode> &node) {
            ", \"@protoField\": " + jstr(mine[i]->protoField) + " }";
   }
   out += " ] }";
-  return out;
-}
-
-std::vector<std::string>
-JsonWriter::jsonNestedFor(const std::shared_ptr<X3DNode> &node, int depth) {
-  std::vector<std::string> out;
-  if (!bodyNested_)
-    return out;
-  // Preserve declaration order; group consecutive-by-slot is not required by
-  // the reader (it merges repeated "-slot" keys), so emit one member per slot.
-  std::vector<std::string> slots;
-  for (const auto &ni : *bodyNested_) {
-    if (ni.parent.lock().get() != node.get())
-      continue;
-    const std::string slot =
-        ni.parentField.empty() ? ni.containerField : ni.parentField;
-    if (std::find(slots.begin(), slots.end(), slot) == slots.end())
-      slots.push_back(slot);
-  }
-  for (const std::string &slot : slots) {
-    std::ostringstream os;
-    os << "\"-" << slot << "\": [\n";
-    bool first = true;
-    for (const auto &ni : *bodyNested_) {
-      if (ni.parent.lock().get() != node.get())
-        continue;
-      const std::string s =
-          ni.parentField.empty() ? ni.containerField : ni.parentField;
-      if (s != slot)
-        continue;
-      if (!first)
-        os << ",\n";
-      first = false;
-      writeJsonProtoInstance(os, ni, depth + 1);
-    }
-    os << "\n";
-    pad(os, depth);
-    os << "]";
-    out.push_back(os.str());
-  }
-  return out;
-}
-
-std::vector<std::string>
-JsonWriter::jsonSceneNestedFor(const std::shared_ptr<X3DNode> &node,
-                               int depth) {
-  std::vector<std::string> out;
-  if (!scene_)
-    return out;
-  std::vector<std::string> slots;
-  for (const auto &inst : scene_->protoInstances) {
-    if (inst.expanded || inst.hasPlacementTemplate())
-      continue;
-    auto p = inst.parent.lock();
-    if (!p || p.get() != node.get())
-      continue;
-    const std::string slot =
-        inst.parentField.empty() ? inst.containerField : inst.parentField;
-    if (std::find(slots.begin(), slots.end(), slot) == slots.end())
-      slots.push_back(slot);
-  }
-  for (const std::string &slot : slots) {
-    std::ostringstream os;
-    os << "\"-" << slot << "\": [\n";
-    bool first = true;
-    for (const auto &inst : scene_->protoInstances) {
-      if (inst.expanded || inst.hasPlacementTemplate())
-        continue;
-      auto p = inst.parent.lock();
-      if (!p || p.get() != node.get())
-        continue;
-      const std::string s =
-          inst.parentField.empty() ? inst.containerField : inst.parentField;
-      if (s != slot)
-        continue;
-      if (!first)
-        os << ",\n";
-      first = false;
-      writeJsonProtoInstance(os, inst, depth + 1);
-    }
-    os << "\n";
-    pad(os, depth);
-    os << "]";
-    out.push_back(os.str());
-  }
   return out;
 }
 
@@ -1042,30 +905,15 @@ std::string JsonWriter::jsonAuthorFields(const X3DNode &node) {
   return out;
 }
 
-std::string JsonWriter::jsonScriptSource(const X3DNode &node) {
-  const auto *script = dynamic_cast<const x3d::nodes::Script *>(&node);
-  if (!script)
-    return "";
-  const std::string src = script->getSourceCode();
-  if (src.empty())
-    return "";
-  std::string out = "\"#sourceText\": [";
-  std::size_t start = 0;
-  bool first = true;
-  while (start <= src.size()) {
-    std::size_t nl = src.find('\n', start);
-    std::string line = src.substr(
-        start, nl == std::string::npos ? std::string::npos : nl - start);
-    if (!first)
-      out += ",";
-    first = false;
-    out += " " + jstr(line);
-    if (nl == std::string::npos)
-      break;
-    start = nl + 1;
+std::string JsonWriter::jsonSourceCode(const std::string &source) {
+  std::string out = "\"#sourceCode\": [";
+  for (std::size_t start = 0;;) {
+    const std::size_t end = source.find('\n', start);
+    out += (start == 0 ? "" : ", ") + jstr(source.substr(start, end - start));
+    if (end == std::string::npos) break;
+    start = end + 1;
   }
-  out += " ]";
-  return out;
+  return out + "]";
 }
 
 } // namespace x3d::codec

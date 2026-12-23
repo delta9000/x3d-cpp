@@ -36,8 +36,10 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from scripts.findings_register import load_findings  # noqa: E402
+
 SCENES = REPO / "tests" / "scenes"
-FINDINGS = REPO / "docs" / "conformance" / "findings.yaml"
 
 TOP_KEYS = {"title", "component", "spec", "covers", "run", "inputs", "expect", "requires"}
 RUN_KEYS = {"fps", "duration", "t0", "audio", "audioVoices"}
@@ -147,7 +149,7 @@ def known_nodes() -> dict[str, str]:
 
 
 def open_findings() -> set[str]:
-    return {f["id"] for f in yaml.safe_load(FINDINGS.read_text())
+    return {f["id"] for f in load_findings()
             if f.get("status") in ("open", "deferred")}
 
 
@@ -261,7 +263,7 @@ def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
         if exp.get("as", "value") not in ("value", "rotation"):
             raise SceneError(f"{what}: 'as' must be value or rotation")
         if "finding" in exp and exp["finding"] not in findings:
-            raise SceneError(f"{what}: finding '{exp['finding']}' is not open in findings.yaml")
+            raise SceneError(f"{what}: finding '{exp['finding']}' is not open in the findings register")
         if subject in ("field", "event"):
             node_of(case, exp[subject], what)
             covered.add(case.defs[exp[subject].split(".")[0]])
