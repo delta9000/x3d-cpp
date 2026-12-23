@@ -51,6 +51,7 @@ sets its own runtime search path. Loading checks the C ABI version.
 | `--samples 1\|4` | One sample by default. At four samples the resolve averages the stored bytes and rounds ties up. |
 | `--camera FILE` | Supply a [host view and projection](cpu-raster.md#host-camera) for a single render. |
 | `--splat-lod PX COUNT` | Merge Gaussian splats narrower than PX pixels and draw at most COUNT per layer ([level of detail](../subsystems/extract-splats.md#level-of-detail)), for a single render. |
+| `-h`, `--help` | Print the usage and exit. |
 | `--batch` | Read one tab-separated line per request with scene, output, width, height and samples. Print `ok` after each file. A batch shares the device and pipelines. Each request starts a fresh session. |
 | `--cave SCENE FRAMES [--live]` | Render [CAVE frames](#cave-frames) and print per-frame CPU times as CSV. `--live` selects live drawing. |
 

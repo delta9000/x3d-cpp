@@ -179,7 +179,7 @@ public final class ScriptHost {
       if (id == null) return;
       Map<String, Object> err = new LinkedHashMap<>();
       err.put("code", -32030.0);
-      err.put("message", t.toString());
+      err.put("message", Failure.describe(t));
       err.put("data", Map.of("kind", "script_error"));
       reply.put("error", err);
     }
@@ -204,6 +204,8 @@ public final class ScriptHost {
       return Map.of("hooks", hooks);
     }
     Instance s = scripts.get(sid);
+    // A Script whose load failed is shut down too; it has nothing to do here.
+    if (s == null && method.equals("script.shutdown")) return Map.of("outputs", List.of());
     if (s == null) throw new IllegalStateException("unknown script " + sid);
     if (method.equals("script.fieldChanged")) {
       s.fieldChanged((String) p.get("field"), p.get("value"));
@@ -284,14 +286,23 @@ public final class ScriptHost {
         cls = new ScriptClassLoader(this, bytes).main();
       } else if (p.get("className") instanceof String) {
         // A class on the host's own classpath, which the operator chose.
-        cls = Class.forName((String) p.get("className"), false, ScriptHost.class.getClassLoader());
+        String name = (String) p.get("className");
+        try {
+          cls = Class.forName(name, false, ScriptHost.class.getClassLoader());
+        } catch (ClassNotFoundException e) {
+          throw new LoadFailure("no class " + name + " on the host's classpath (--java-classpath adds to it)");
+        }
       } else {
         throw new IllegalArgumentException("a Java Script needs a .class url or java:ClassName");
       }
       // Check before anything of the class runs: static initializers and constructors too.
       if (!X3DScriptImplementation.class.isAssignableFrom(cls))
-        throw new IllegalArgumentException(cls.getName() + " does not implement X3DScriptImplementation");
-      impl = (X3DScriptImplementation) cls.getDeclaredConstructor().newInstance();
+        throw new LoadFailure(cls.getName() + " does not implement X3DScriptImplementation");
+      try {
+        impl = (X3DScriptImplementation) cls.getDeclaredConstructor().newInstance();
+      } catch (NoSuchMethodException | IllegalAccessException | InstantiationException e) {
+        throw new LoadFailure(cls.getName() + " must be a public, non-abstract class with a public constructor that takes no arguments");
+      }
       impl.setBrowser(browser);
       impl.setFields(self, Collections.unmodifiableMap(new LinkedHashMap<String, X3DField>(fields)));
     }
@@ -700,7 +711,12 @@ public final class ScriptHost {
 
       @SuppressWarnings("unchecked")
       public X3DNode getNamedNode(String name) {
-        Map<String, Object> r = (Map<String, Object>) sai("sai.getNode", new LinkedHashMap<>(Map.of("at", name)));
+        Map<String, Object> r;
+        try {
+          r = (Map<String, Object>) sai("sai.getNode", new LinkedHashMap<>(Map.of("at", name)));
+        } catch (InvalidFieldException e) { // the wire's not_found: here, no such node
+          throw new InvalidNodeException(e.getMessage());
+        }
         return nodeRef((String) r.get("node"), (String) r.get("type"));
       }
 

@@ -4,7 +4,7 @@
 // playground checks it (x3d-lesson.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { page } from './harness.mjs';
@@ -95,6 +95,32 @@ test('the lesson 11 walker validates and walks', async () => {
   const mesh = browser.itemMesh(skins[0], true).positions.slice();
   browser.tick(0.6);
   assert.notDeepEqual(browser.itemMesh(skins[0], true).positions, mesh, 'the skin moves');
+});
+
+test('each lesson leads to the next one', () => {
+  const names = readdirSync(lessons).filter(n => n.endsWith('.json')).sort();
+  names.forEach((name, i) => {
+    const { next } = JSON.parse(readFileSync(resolve(lessons, name), 'utf8'));
+    if (i === names.length - 1) { assert.equal(next, undefined); return; }
+    assert.equal(next.title, JSON.parse(readFileSync(resolve(lessons, names[i + 1]), 'utf8')).title);
+    assert.ok(existsSync(resolve(lessons, next.page.replace(/\/$/, '.md'))), `${name}: ${next.page} is a page`);
+  });
+});
+
+test('a source check takes attributes in any order and skips comments', () => {
+  const { exercises } = JSON.parse(readFileSync(resolve(lessons, '08-prototypes.json'), 'utf8'));
+  const checks = exercises[1].check.all;
+  const met = text => {
+    const checker = new LessonChecker(browser, []);
+    checker.begin(text);
+    return checks.every(c => checker.evaluate(c));
+  };
+  const answer = `<field value='1' type='SFFloat' accessType='initializeOnly' name='size'/>
+    <connect protoField='size' nodeField='radius'/>
+    <ProtoInstance name='Ball' DEF='C'><fieldValue value='0.5' name='size'/></ProtoInstance>`;
+  assert.equal(met(answer), true);
+  assert.equal(met(`<!-- ${answer} -->`), false);
+  assert.equal(met(answer.replace("DEF='C'", "DEF='C'/><ProtoInstance DEF='E'")), false, 'the size is on another instance');
 });
 
 test('every lesson scene is used by a lesson', () => {

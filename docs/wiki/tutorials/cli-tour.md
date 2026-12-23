@@ -2,30 +2,31 @@
 title: Tour the x3d command line
 summary: Convert, validate, simulate, drive, export, canonicalize and import one small scene with the x3d tool, without writing code.
 tags: [tutorial, cli]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md
+  - first-scene-c.md
 ---
 
 # Tour the x3d command line
 
-In this tutorial you take one small animated scene through every `x3d`
-subcommand: convert it to another encoding, validate it, watch its behavior
-run, drive it with input, export its geometry, write its canonical form, and
-import the exported model back. You write no code.
+In this tutorial you take one small animated scene through the `x3d` tool:
+convert it to another encoding, validate it, watch its behavior run, drive it
+with input, export its geometry, write its canonical form, and import the
+exported model back. You write no code.
 
-You need a C++20 compiler, a C compiler, CMake 3.21 or later, Ninja, `git`, and
-an x3d-cpp checkout. If you already ran the
+You need an x3d-cpp checkout, and a C++20 compiler, a C compiler, CMake 3.21 or
+later, Ninja and `git` to build it. If you already ran the
 [install](../how-to/build-and-install.md#install-the-c-library-and-the-tools),
-put its `bin/` on your `PATH`:
+run this in the checkout to put the tool on your `PATH`:
 
 ```sh
 export PATH="$PWD/install/bin:$PATH"
 ```
 
-Otherwise build the tool and put it on your `PATH` by running this in the
-checkout:
+Otherwise build the tool in the checkout, which takes about four minutes on four
+cores, and put it on your `PATH`:
 
 ```sh
 cmake --preset dev
@@ -33,9 +34,21 @@ cmake --build --preset dev --target x3d_cli
 export PATH="$PWD/build:$PATH"
 ```
 
+`PATH` changes only in this shell, so keep using it. `x3d --help` lists the
+subcommands.
+
 ## 1. Write the scene
 
-Make a working directory and save this as `spin.x3d`:
+Make a working directory outside the checkout:
+
+```sh
+mkdir ~/x3d-tour
+cd ~/x3d-tour
+```
+
+Save this as `spin.x3d` in it. The `TimeSensor` is a clock that repeats every
+four seconds, the `OrientationInterpolator` turns the clock's fraction into a
+rotation, and the two `ROUTE`s connect them to the box's `Transform`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -55,8 +68,6 @@ Make a working directory and save this as `spin.x3d`:
   </Scene>
 </X3D>
 ```
-
-Keep using the shell from the build, so that `x3d` finds the tool.
 
 ## 2. Convert it to ClassicVRML
 
@@ -145,8 +156,8 @@ and fields cover the scene; this one would also be valid as X3D 3.0. Add
 
 ## 4. Run the behavior
 
-`sim` ticks the scene and prints the fields that changed. Run four ticks at two
-ticks per second and watch one field:
+`sim` advances the scene's clock in steps called ticks and prints the fields
+that changed. Run four ticks at two ticks per second and watch one field:
 
 ```sh
 x3d sim spin.x3d --fps 2 --ticks 4 --watch Spin.rotation
@@ -200,10 +211,19 @@ x3d run spin.x3d stop.txt
 }
 ```
 
-`events` lists every delivery in cascade order, `changes` the watched fields
-that changed. At tick 2 the clock turns off and the box stops at a quarter
-turn. `x3d run --help` lists every scenario line, including `pointer` and
-`button` for clicking a TouchSensor.
+Read each line of `ticks` from left to right:
+
+- `events` lists every value delivered in that tick, in order: here the clock's
+  outputs, then the interpolator's, then the box's rotation.
+- `changes` lists the watched fields that changed.
+- `delta` counts what a renderer would have to update: items added, items
+  removed, then changed transforms, geometry, materials and skin poses. Tick 0
+  adds the box, and ticks 1 and 2 move it.
+
+At tick 2 the clock turns off, and at tick 3 nothing happens: the box has
+stopped at a quarter turn. `feeds` stays empty because the scenario has no
+`feed` line. `x3d run --help` lists every scenario line, including `pointer`
+and `button` for clicking a TouchSensor.
 
 ## 6. Export the geometry
 
@@ -215,8 +235,9 @@ x3d extract spin.x3d -o spin.stl
 extract: 12 triangle(s) written to 'spin.stl'
 ```
 
-A box is 12 triangles. Ask for glTF instead and the export keeps the material
-and the animation:
+A box is 12 triangles. The extension of the output file picks the format. STL
+holds only triangles; name a `.glb` file and the glTF export keeps the material
+and the animation too:
 
 ```sh
 x3d extract spin.x3d -o spin.glb
@@ -234,9 +255,15 @@ Open `spin.glb` in any glTF viewer to see the box turn.
 x3d canonicalize spin.x3d -o spin.canon.x3d
 ```
 
-The output is the same scene in X3D Canonical Form: a fixed DOCTYPE,
-single-quoted attributes and a fixed attribute order, which gives diff-based
-tools a deterministic form to compare.
+The command prints nothing on success. `spin.canon.x3d` is the same scene in X3D
+Canonical Form, with a fixed DOCTYPE, single-quoted attributes and a fixed
+attribute order. Two files that describe the same scene in different layouts
+have the same canonical form, so you can compare them with `diff`. Here is the
+line for the box:
+
+```xml
+        <Box containerField='geometry' size='2 1 1'/>
+```
 
 ## 8. Import the model back
 
@@ -260,20 +287,25 @@ humanoids: 0 (0 joints)
 animations: 1 (1 interpolators, 2 routes)
 ```
 
-`back.x3d` holds the box, its material and the turn again, now as a
-TimeSensor, an interpolator and two ROUTEs. `x3d import --list-backends` shows
-which model formats your build reads.
+`back.x3d` holds the box, its material and the turn, written the way glTF stores
+them: the `Box` is now an `IndexedTriangleSet`, the `Material` a
+`PhysicalMaterial`, and an extra `Transform` carries the animation. The
+TimeSensor, the interpolator and the two ROUTEs are back.
+`x3d import --list-backends` shows which model formats your build reads.
 
 ## What you did
 
 You converted, validated, simulated, drove, exported, canonicalized and
-imported a scene with seven subcommands. Each one is a thin layer over the SDK calls from
-[the first tutorial](first-scene.md).
+imported a scene with seven subcommands. The eighth, `x3d view`, shows a scene
+in the browser and needs the browser viewer, which is a separate build.
 
 ## Next steps
 
 - [CLI suite](../reference/subsystems/cli-suite.md) lists every option, the
   diagnostic categories and the loss rules for `convert`.
-- [View a scene while you edit it](../how-to/view-a-scene-live.md) shows the
-  scene in a browser and reloads it on every save.
+- [View a scene while you edit it](../how-to/view-a-scene-live.md) sets up
+  `x3d view`, which reloads the page on every save.
+- [Load, run and extract your first scene](first-scene.md) runs the same scene
+  from a C++ program, and [Run your first scene from C](first-scene-c.md) from a
+  C program.
 - [Add a CLI command](../how-to/add-a-cli-command.md) shows how to add another.

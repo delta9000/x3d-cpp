@@ -225,17 +225,33 @@ class BindingStack(Model):
             if sub in outside:
                 return [(state, (), ((sub, "readd"),))]
             gone = outside | {sub}
-            if sub not in dict(stacks).get(self.stack_of(sub), ()):
+            leaving = [n for n in (sub, self.links.get(sub)) if n and not self.placed(n, gone)]
+            if not leaving:
+                return [((stacks, gone), (), ((sub, "still-placed"),))]
+            leaving = [n for n in leaving if n in dict(stacks).get(self.stack_of(n), ())]
+            if not leaving:
                 return [((stacks, gone), (), ((sub, "readd"),))]
-            cur, changes, _ = apply_bind(stacks, sub, self.stack_of(sub), False)
-            kept = [((stacks, gone), (), ((sub, "removed"),))]
-            return kept + [((nxt, gone), more, rules) for nxt, more, rules
-                           in self.follow(cur, changes, ((sub, "removed"),))]
+            # Each node that leaves either keeps its place in its stack or
+            # leaves it as set_bind FALSE would.
+            why = tuple((n, "removed") for n in leaving)
+            outcomes = [((stacks, gone), (), why)]
+            for n in reversed(leaving):
+                for (cur, _), changes, rules in list(outcomes):
+                    nxt, more, _ = apply_bind(cur, n, self.stack_of(n), False)
+                    outcomes += [((last, gone), changes + caused, all_rules) for last, caused, all_rules
+                                 in self.follow(nxt, more, rules)]
+            return outcomes
         if verb == "addChildren":
             return [((stacks, outside - {sub}), (), ((sub, "readd"),))]
         cur, changes, rule = apply_bind(stacks, sub, self.stack_of(sub), s.value)
         return [((nxt, outside), more, rules)
                 for nxt, more, rules in self.follow(cur, changes, ((sub, rule),))]
+
+    def placed(self, sub: str, outside: frozenset) -> bool:
+        """Whether a node is in the scene graph: under its own Group, or as the
+        navigationInfo of a viewpoint that is."""
+        return sub not in outside or any(
+            nav == sub and vp not in outside for vp, nav in self.links.items())
 
     def follow(self, stacks: tuple, changes: list, rules: tuple) -> list[tuple]:
         """The navigationInfo set_bind events that viewpoint changes cause, in each order."""
@@ -339,7 +355,7 @@ class BindingStack(Model):
                 quiet = set()
                 for entry in rules:
                     sub, rule, why = (*entry, None)[:3]
-                    if rule in ("bind-top", "ignore", "remove", "readd") and sub not in touched:
+                    if rule in ("bind-top", "ignore", "remove", "readd", "still-placed") and sub not in touched:
                         quiet.add(sub)
                         for r in notes + ((why,) if why else ()):
                             p.note(r)
@@ -363,6 +379,8 @@ class ViewpointBinding(BindingStack):
                  "X0": "Fog"}
     rules = {
         **BIND_RULES,
+    "still-placed": Rule("7.2.2", "A NavigationInfo removed from its parent while a viewpoint in the "
+                         "scene graph still names it stays in the scene graph and in its stack."),
     "vp-nav-bind": Rule("23.3.1", "A viewpoint's navigationInfo node receives set_bind TRUE in "
                         "the timestamp the viewpoint is bound."),
     "vp-nav-unbind": Rule("23.3.1", "A viewpoint's navigationInfo node receives set_bind FALSE in "

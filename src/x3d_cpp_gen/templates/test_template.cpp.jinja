@@ -34,7 +34,6 @@ static long g_assertions_run = 0;
 
 {% for n in nodes_ctx %}
 static void test_{{ n.name }}() {
-  std::cout << "\nTesting {{ n.name }}..." << std::endl;
   try {
     x3d::nodes::{{ n.name }} inst;  // instantiation smoke test
     (void)inst;
@@ -66,13 +65,7 @@ int main() {
   test_pin_{{ loop.index }}();
   {% endfor %}
 
-  std::cout << "\nRan " << g_assertions_run << " default-value assertions."
-            << std::endl;
-
-  if (g_all_tests_passed) {
-    std::cout << "All tests passed successfully!" << std::endl;
-    return 0;
-  }
-  std::cerr << "\nSome tests failed." << std::endl;
-  return 1;
+  std::cout << "Smoke test: " << g_assertions_run << " default-value assertions "
+            << (g_all_tests_passed ? "passed." : "ran, some failed.") << std::endl;
+  return g_all_tests_passed ? 0 : 1;
 }

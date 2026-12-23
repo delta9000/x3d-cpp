@@ -2,6 +2,7 @@
   "title": "6 · Animation with ROUTEs",
   "scene": "06-animation.x3d",
   "solution": "06-animation.solution.x3d",
+  "next": { "title": "7 · Sensors and interaction", "page": "../07-interaction/" },
   "exercises": [
     { "task": "Make the ball fly along `Path`: route `Clock.fraction_changed` to `Path.set_fraction`, and `Path.value_changed` to `Ball.set_translation`.",
       "hint": "`<ROUTE fromNode=\"Clock\" fromField=\"fraction_changed\" toNode=\"Path\" toField=\"set_fraction\"/>`, then a second ROUTE from Path to Ball. ROUTEs go after the nodes they name.",

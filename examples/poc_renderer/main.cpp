@@ -1,6 +1,5 @@
 // OpenGL consumer of the headless runtime extraction API.
-// Usage: x3d_poc_renderer [--headless] [scene.x3d]
-// --headless parses and extracts the scene without creating a window or GL context.
+// Usage: kUsage below (x3d_poc_renderer --help).
 
 #include "detail/RendererDetail.hpp"
 #include <GLFW/glfw3.h>
@@ -33,6 +32,19 @@ using namespace poc::detail;
 using x3d::runtime::Mat4;
 using namespace x3d::core;
 using namespace x3d::nodes;
+
+const char *const kUsage =
+    "usage: x3d_poc_renderer [options] [scene.x3d]\n"
+    "  -w <px>, -H <px>         window and screenshot size (default 1280 x 720)\n"
+    "  -o, --screenshot <file>  write a P6 PPM after three frames and exit\n"
+    "  --animate <dir>          write frame_NNNN.ppm into an existing directory and exit\n"
+    "  --fps <n>                frames per second with --animate (default 30)\n"
+    "  --duration <s>           seconds to capture with --animate (default 4)\n"
+    "  --front                  ignore the Viewpoint; view all from the front, down -Z\n"
+    "  --pbr-shader <name>      fragment shader for PhysicalMaterial (default pbr.frag)\n"
+    "  --headless               extract and print counts; no window or GL context\n"
+    "  -h, --help               print this help\n"
+    "With no scene argument the bundled assets/multishape.x3d is used.\n";
 
 // Report GL errors and state diagnostics.
 void APIENTRY glDebugCallback(GLenum source, GLenum type, GLuint id,
@@ -89,26 +101,11 @@ bool poc::detail::loadFonts(x3d::runtime::io::stbtt::StbttFontLibrary &fonts,
 }
 
 int main(int argc, char **argv) {
-  // 0. Argument parsing. `--headless` (anywhere) runs the no-GL extraction
-  //    probe; the first non-flag argument is the scene path.
+  // 0. Arguments. X3D_POC_PBR_SHADER is the default of --pbr-shader.
   bool headless = false;
   std::string scenePath;
   RenderOptions options;
-  // --screenshot <path>: render a few frames, dump a PPM via glReadPixels,
-  // then exit (GL acceptance).
-  // --animate <dir>: drive the event graph at a fixed dt (frame/fps) and dump
-  // every frame as <dir>/frame_NNNN.ppm, then exit. Deterministic capture of the
-  // realtime GL loop (interpolators/sequencers/ROUTEs) for headless demo reels.
-  // --front: ignore any authored Viewpoint and frame the scene from a canonical
-  // straight-on front camera (eye on +Z, looking down -Z, bounding-sphere fit).
-  // Mirrors how the Web3D/NIST conformance set generates its `*-front.jpg`
-  // reference views, so screenshots line up apples-to-apples for the visual sweep.
-  // --pbr-shader or X3D_POC_PBR_SHADER selects a PBR fragment source.
-  // pbr.frag loads from this example; other names load from the SDK's
-  // runtime/import/shaders (usd_preview_surface.frag) or cpu_raster/shaders.
   if (const char *e = std::getenv("X3D_POC_PBR_SHADER"); e && *e) options.pbrShaderName = e;
-  // -w / -H: window (and screenshot) size in pixels; -o is --screenshot. The
-  // same three flags as x3d_cpu_raster, so one command line drives either.
   int windowWidth = 1280, windowHeight = 720;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -121,7 +118,19 @@ int main(int argc, char **argv) {
     else if (a == "--fps" && i + 1 < argc) options.animFps = std::atoi(argv[++i]);
     else if (a == "--duration" && i + 1 < argc) options.animDuration = std::atof(argv[++i]);
     else if (a == "--pbr-shader" && i + 1 < argc) options.pbrShaderName = argv[++i];
-    else if (scenePath.empty()) scenePath = a;
+    else if (a == "-h" || a == "--help") {
+      std::fputs(kUsage, stdout);
+      return 0;
+    } else if (!a.empty() && a[0] != '-' && scenePath.empty()) scenePath = a;
+    else {
+      std::fprintf(stderr, "[poc] unknown or incomplete option: %s\n%s", a.c_str(), kUsage);
+      return 1;
+    }
+  }
+  const double animFrames = options.animDuration * options.animFps;
+  if (options.animate && (options.animFps < 1 || !(animFrames >= 0.5 && animFrames <= 100000))) {
+    std::fprintf(stderr, "[poc] --animate needs --fps and --duration that give 1 to 100000 frames\n");
+    return 1;
   }
   if (scenePath.empty())
     scenePath = std::string(X3D_POC_ASSET_DIR) + "/multishape.x3d";
@@ -159,15 +168,17 @@ int main(int argc, char **argv) {
   ctx.tick(0.0); // resolve bindings + initial transforms/bounds.
 
   // Decode scene-relative image files once and retain the resolved pixels.
-  ex::TextureResolver textureResolver =
-      makeLocalTextureResolver(dirOf(scenePath));
+  // A url is relative to its own document, which may be an Inline elsewhere.
+  const std::string sceneDir = dirOf(scenePath);
+  const auto resolveTexture = [&sceneDir](const std::string &url, const std::string &base) {
+    return makeLocalTextureResolver(base.empty() ? sceneDir : base)(url);
+  };
 
   // bake a glyph atlas (stb_truetype, via the SDK's x3d_stbtt io module)
   // and wire it into the FontMetrics seam so Text renders real letterforms.
   // FontLibrary fonts (X3D 4.1) load relative to their document and join the
   // atlas; the atlas is rebaked and uploaded again when they arrive. The CPU
   // bake needs no GL; the atlas texture is uploaded later (GL path only).
-  const std::string sceneDir = dirOf(scenePath);
   x3d::runtime::io::stbtt::StbttFontLibrary fonts(
       resolveFontFaces(),
       ex::resourceResolverFrom(ex::AssetResolverWithBase(
@@ -181,7 +192,8 @@ int main(int argc, char **argv) {
   auto glReady = std::make_shared<bool>(false);
   meshOptions.shaders.resolver = x3d::runtime::io::file::makeFileResolver(dirOf(scenePath));
   meshOptions.shaders.validator = makeGlShaderValidator(glReady);
-  ex::SceneExtractor extractor(ctx, scene, meshOptions, textureResolver);
+  ex::SceneExtractor extractor(ctx, scene, meshOptions, ex::makeNullTextureResolver(),
+                               resolveTexture, sceneDir);
 
   // Extract diagnostics without creating a GL context or opening a display.
   // Load the scene's FontLibrary fonts; Text is laid out in them on the next
@@ -234,7 +246,7 @@ int main(int argc, char **argv) {
         }
       }
     }
-    std::fprintf(stderr, "[poc] headless b8: textured_items=%zu\n", texturedItems);
+    std::fprintf(stderr, "[poc] headless: textured_items=%zu\n", texturedItems);
 
     // Count URL textures with decoded pixels; inline textures bypass the resolver.
     std::size_t resolvedTextures = 0;
@@ -245,13 +257,13 @@ int main(int argc, char **argv) {
           ++resolvedTextures;
       }
     }
-    std::fprintf(stderr, "[poc] headless t-tex: resolved_textures=%zu\n",
+    std::fprintf(stderr, "[poc] headless: resolved_textures=%zu\n",
                  resolvedTextures);
 
     std::size_t glyphMeshItems = 0;
     for (ex::RenderItemId id = 0; id < items; ++id)
       if (extractor.item(id).mesh->isGlyphMesh) ++glyphMeshItems;
-    std::fprintf(stderr, "[poc] headless t-text: glyph_mesh_items=%zu\n",
+    std::fprintf(stderr, "[poc] headless: glyph_mesh_items=%zu\n",
                  glyphMeshItems);
     // §23.4.4: reserve a slot for the headlight independently of authored lights.
     bool headlightOn = true;
@@ -303,7 +315,7 @@ int main(int argc, char **argv) {
   // 2. GLFW + GL core-3.3 context (Wayland-native, X11/XWayland fallback).
   glfwSetErrorCallback(glfwErrorCallback);
   const char *osmesa = std::getenv("X3D_POC_OSMESA");
-  const bool offscreen = !options.screenshotPath.empty() && osmesa && std::string_view(osmesa) == "1";
+  const bool offscreen = (!options.screenshotPath.empty() || options.animate) && osmesa && std::string_view(osmesa) == "1";
   if (offscreen) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
   if (!glfwInit()) {
     std::fprintf(stderr, "[poc] glfwInit failed\n");

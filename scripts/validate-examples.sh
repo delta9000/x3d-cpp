@@ -108,7 +108,7 @@ fi
 # the fragment shader's MASK discard -> the frame is ~100% Background. The opaque
 # control (same panel, no alphaMode) renders solid -> Background clearly < 100%.
 # Background dominance detects whole-panel discard despite Mesa shading noise.
-echo "== poc MASK alpha-cutout gate (RND-1) =="
+echo "== poc MASK alpha-cutout gate =="
 MASK_DIR="$(mktemp -d)"
 poc_shot() { # $1 = out PPM, $2 = scene
   software_gl "$POC" --screenshot "$1" "$2" >/dev/null 2>&1
@@ -121,7 +121,7 @@ python3 scripts/check_screenshot_bg.py "$MASK_DIR/opaque.ppm" \
   --bg 0,0,153 --tol 30 --max 0.85 --label rnd1-control
 python3 scripts/check_screenshot_bg.py "$MASK_DIR/mask.ppm" \
   --bg 0,0,153 --tol 30 --min 0.99 --label rnd1-mask
-echo "OK: MASK cutout fully discarded; opaque control rendered (RND-1 guard)"
+echo "OK: MASK cutout fully discarded; opaque control rendered"
 
 # shape FillProperties GL pixel regression
 # Exercise the actual PoC shaders through --screenshot/glReadPixels under the
