@@ -2,7 +2,7 @@
 title: Verify a change
 summary: Run the gates that match what you changed before you open a pull request.
 tags: [how-to, contributing, gates]
-updated: 2026-12-08
+updated: 2026-12-23
 related:
   - ../reference/gates.md
   - ../reference/build-and-tasks.md
@@ -22,10 +22,12 @@ mise run ci      # Python tests, conformance and doc checks, C++ contracts, corp
 ```
 
 `mise run ci` mirrors the required CI gates. Get it green before opening the
-pull request. Without mise, the plain CMake build works:
+pull request. Without mise, run the commands of `mise run build` yourself:
 
 ```sh
-cmake -S . -B build -G Ninja && cmake --build build
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev -j "$(nproc)"
 ```
 
 ## 2. Add the checks `ci` does not cover

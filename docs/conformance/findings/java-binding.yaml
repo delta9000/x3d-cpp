@@ -1,0 +1,8 @@
+- id: JAVA-NAMED-NODE-EXCEPTION
+  component: Scripting
+  nodes: [Script]
+  clause: "ISO/IEC 19777-2 6.4.6"
+  severity: minor
+  status: fixed
+  summary: "Java's getNamedNode threw InvalidFieldException for a name no node has, where the binding names InvalidNodeException, and getBrowserProperties said PROTOTYPE_CREATE false although createProto works."
+  note: "Tests: x3drc_script_host_test (the unknown-name cases)."

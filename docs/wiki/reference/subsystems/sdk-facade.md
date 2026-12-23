@@ -23,8 +23,17 @@ Every header below includes the document operations in `x3d::sdk`.
 | `x3d/session.hpp` | Use the extraction API, run a session with interaction, physics and Script options, and access node paths and typed field values |
 | `x3d/sdk.hpp` | All of the above plus `SceneBuilder`, range and version checks and H-Anim |
 
-The [node inspection](#node-inspection) helpers are templates.
-The runtime library implements [glyph preparation](extract-text.md#glyph-preparation).
+### Which namespace a name is in
+
+| Namespace | Holds |
+|---|---|
+| `x3d::sdk` | The names a host uses: loading, sessions, input, every type that the render feed or a session returns, and the resource callbacks |
+| `x3d::core` | Field value types: `SFVec3f`, `SFRotation`, `MFString` |
+| `x3d::nodes` | Node classes, one header each: `x3d/nodes/Transform.hpp` |
+| `x3d::runtime`, `x3d::codec` | Where `x3d::sdk` takes its names from. Optional backends, such as a font or image decoder, are named here only |
+
+The examples write `namespace sdk = x3d::sdk;`. Those on the reference pages
+are compiled and run by the `x3d_sdk_reference_examples` test.
 
 ## Loading and execution
 
@@ -106,13 +115,7 @@ without naming runtime helpers. See
 [ADR-0071](../../explanation/decisions/0071-public-node-inspection.md).
 
 ```cpp
-sdk::forEachNode(session->scene(), [&](sdk::X3DNode *node) {
-    if (node->nodeTypeName() == "Viewpoint") {
-        auto label = sdk::readField<x3d::core::SFString>(*node, "description")
-                         .value_or("");
-        // Add node and label to the host's viewpoint menu.
-    }
-});
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:node-inspection"
 ```
 
 - The walk visits each node identity once, before its children, starting with

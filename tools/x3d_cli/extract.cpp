@@ -1,10 +1,11 @@
+#include "../cli_args.hpp"
+#include "../cli_report.hpp"
 #include "detail.hpp"
 
 #include "PathConfine.hpp"
 #include "stl_write.hpp"
 #include "x3d/extract.hpp"
 
-#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -12,14 +13,12 @@
 #include <fstream>
 #include <iostream>
 #include <map>
-#include <stdexcept>
 #include <system_error>
 #include <utility>
 
 namespace x3d::cli {
 
-using detail::parseInput;
-using detail::surfaceWarnings;
+using detail::loadInput;
 using x3d::core::SFVec3f;
 
 namespace {
@@ -81,118 +80,74 @@ int cmdExtract(const std::vector<std::string> &args) {
     static const char *kUsage =
         "usage: x3d extract <input> [-o <output.stl|output.glb>] [-f stl|glb]\n"
         "\n"
-        "  Export the tessellated geometry of an X3D scene. The format is -f, else\n"
-        "  the -o extension (.stl or .glb; any other needs -f), else STL on stdout.\n"
+        "  Export the geometry of an X3D scene as it stands before the first tick.\n"
         "\n"
-        "  glb: binary glTF 2.0. One node per placed shape with its world\n"
-        "  matrix, shared meshes for DEF/USE, normals, texture coordinates,\n"
-        "  vertex colours, lines and points, and materials (PhysicalMaterial\n"
-        "  directly, Material approximated, UnlitMaterial as\n"
-        "  KHR_materials_unlit). Local PNG/JPEG ImageTexture files and\n"
-        "  PixelTextures are embedded; an image that cannot be read is left as a\n"
-        "  url reference. Lights are written as\n"
-        "  KHR_lights_punctual. Viewpoint, OrthoViewpoint and GeoViewpoint become cameras.\n"
-        "  Scene and node extras carry background and fog.\n"
-        "  Interpolators driving a Transform, viewpoint or light pose become glTF\n"
-        "  animations, one per TimeSensor; ones driving material, light and\n"
-        "  camera properties use KHR_animation_pointer, and ones driving\n"
-        "  coordinates, normals, texture coordinates or a TextureTransform become\n"
-        "  morph targets.\n"
-        "  H-Anim humanoids become glTF skins; HAnimMotion and displacers animate.\n"
-        "  Not exported: movie, multi, cube and 3D textures.\n"
+        "  Options:\n"
+        "    -o <output>    output file; '-', or no -o, is stdout\n"
+        "    -f stl|glb     output format. Default: the output file's extension, and\n"
+        "                   STL for stdout\n"
         "\n"
-        "  stl: a single merged binary STL file (world-space, one triangle soup).\n"
-        "  The STL is produced by running the full SceneExtractor pipeline\n"
-        "  (parse → buildSceneGraph → fullSnapshot) and baking every RenderItem's\n"
-        "  local-frame triangles to world space using its per-path world transform.\n"
-        "  All geometry types supported by MeshBuilder are included, including\n"
-        "  NurbsCurve and NurbsPatchSurface. STL holds triangles only, so line and\n"
-        "  point geometry (IndexedLineSet, Circle2D, Polyline2D, PointSet, ...) is\n"
-        "  left out and reported to stderr, as are geometry types with no mesh\n"
-        "  (e.g. trimmed NURBS surfaces).\n"
+        "  glb: binary glTF 2.0.\n"
+        "    Shapes      one node per placed shape with its world matrix; shared\n"
+        "                meshes for DEF/USE; normals, texture coordinates, vertex\n"
+        "                colours, lines and points; H-Anim humanoids as skins\n"
+        "    Materials   PhysicalMaterial directly, Material approximated,\n"
+        "                UnlitMaterial as KHR_materials_unlit\n"
+        "    Textures    PixelTexture, and ImageTexture files (PNG, JPEG) under the\n"
+        "                input's directory, are embedded; other images stay urls.\n"
+        "                Movie, multi, cube and 3D textures are not exported\n"
+        "    Scene       lights as KHR_lights_punctual, viewpoints as cameras,\n"
+        "                background and fog as extras\n"
+        "    Animation   one per TimeSensor: interpolators that drive transforms,\n"
+        "                viewpoints, lights, materials, coordinates, normals or\n"
+        "                texture coordinates; HAnimMotion and displacers\n"
         "\n"
-        "  STL output: 80-byte header + N × 50-byte facet records.\n"
-        "    -o <output>  write to file; stdout if omitted (then the format is\n"
-        "                 STL unless -f glb)\n"
+        "  stl: one binary STL of every triangle in world space. STL has no lines or\n"
+        "  points, so those shapes are left out.\n"
         "\n"
-        "  Exit codes:\n"
-        "    0  ok (including scenes without geometry)\n"
-        "    1  usage error\n"
-        "    2  parse / IO failure\n";
+        "  Anything left out is listed on stderr.\n"
+        "\n"
+        "  Exit codes: 0 ok (also for a scene without geometry), 1 usage error, 2 parse\n"
+        "  or IO failure.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
         return 1;
     }
+    Args a(args);
+    if (a.wantsHelp()) {
+        std::cout << kUsage;
+        return 0;
+    }
 
     std::string inPath;
     std::string outPath;
     std::string format;
-
-    for (int i = 0; i < static_cast<int>(args.size()); ++i) {
-        const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "--help" || a == "-h") {
-            std::cout << kUsage;
-            return 0;
-        } else if (a == "-o") {
-            if (i + 1 >= static_cast<int>(args.size())) {
-                std::cerr << "error: -o requires an argument\n" << kUsage;
-                return 1;
-            }
-            if (!outPath.empty()) {
-                std::cerr << "error: multiple output paths\n" << kUsage;
-                return 1;
-            }
-            outPath = args[static_cast<size_t>(++i)];
-        } else if (a == "-f") {
-            if (i + 1 >= static_cast<int>(args.size())) {
-                std::cerr << "error: -f requires an argument\n" << kUsage;
-                return 1;
-            }
-            format = args[static_cast<size_t>(++i)];
-            if (format != "stl" && format != "glb") {
-                std::cerr << "error: unknown format: " << format << "\n" << kUsage;
-                return 1;
-            }
-        } else if (!a.empty() && a[0] == '-') {
-            std::cerr << "error: unknown option: " << a << "\n" << kUsage;
-            return 1;
-        } else if (inPath.empty()) {
-            inPath = a;
-        } else {
-            std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
-            return 1;
-        }
+    while (a.next())
+        if (!a.output("-o", outPath) && !a.value("-f", format)) a.input(inPath);
+    if (inPath.empty()) throw UsageError("missing input file");
+    if (!format.empty()) {
+        format = detail::toLower(format);
+        if (format != "stl" && format != "glb")
+            throw UsageError("unknown format '" + format + "'; use stl or glb");
+    } else if (outPath.empty()) {
+        format = "stl";
+    } else {
+        const std::string extension = detail::ext(outPath);
+        if (extension != ".glb" && extension != ".stl")
+            throw UsageError("cannot tell the output format from '" + outPath +
+                             "'; use a .stl or .glb name, or pass -f stl|glb");
+        format = extension.substr(1);
     }
-
-    if (inPath.empty()) {
-        std::cerr << "error: missing input file\n" << kUsage;
-        return 1;
-    }
-    if (format.empty()) {
-        const auto dot = outPath.rfind('.');
-        std::string ext = dot == std::string::npos ? "" : outPath.substr(dot);
-        for (char &c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (!outPath.empty() && ext != ".glb" && ext != ".stl") {
-            std::cerr << "error: cannot tell the output format from '" << outPath
-                      << "': use a .stl or .glb name, or pass -f stl|glb\n";
-            return 1;
-        }
-        format = ext == ".glb" ? "glb" : "stl";
-    }
+    if (outPath.empty() && detail::stdoutIsTerminal())
+        throw UsageError("not writing binary " + std::string(format == "glb" ? "GLB" : "STL") +
+                         " to a terminal; pass -o <output> or redirect stdout");
     const bool glb = format == "glb";
 
     // Parse.
-    sdk::X3DDocument doc;
-    try {
-        doc = parseInput(inPath);
-    } catch (const std::exception &e) {
-        std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
-        return 2;
-    }
-    surfaceWarnings(doc);
-    for (const auto &w : doc.inlineWarnings)
-        std::cerr << "warning: inline: " << detail::printable(w.detail) << "\n";
+    sdk::X3DDocument doc = loadInput(inPath);
+    printWarnings(doc, std::cerr);
+    printRouteWarnings(doc.scene, std::cerr);
 
     // Build scene graph + extract.
     std::string glbBytes;
@@ -295,41 +250,9 @@ int cmdExtract(const std::vector<std::string> &args) {
         note(glbReport.droppedShaders, "author shader(s) not exported");
     }
 
-    if (outPath.empty() && detail::stdoutIsTerminal()) {
-        std::cerr << "error: not writing binary " << (glb ? "GLB" : "STL")
-                  << " to a terminal; pass -o <output> or redirect stdout\n";
-        return 1;
-    }
-
-    // Write binary STL (or hand over the GLB).
-    std::string stlBytes;
-    try {
-        stlBytes = glb ? std::move(glbBytes)
-                       : x3d::cli::writeStlBinary(positions, normals);
-    } catch (const std::exception &e) {
-        std::cerr << "error: STL serialization failed: " << e.what() << "\n";
-        return 2;
-    }
-
-    // Write output (file or stdout).
-    try {
-        if (outPath.empty()) {
-            std::cout.write(stlBytes.data(), static_cast<std::streamsize>(stlBytes.size()));
-            if (!std::cout.flush())
-                throw std::runtime_error("write to stdout failed");
-        } else {
-            std::ofstream ofs(outPath, std::ios::binary | std::ios::trunc);
-            if (!ofs)
-                throw std::runtime_error("cannot open output file: " + outPath);
-            ofs.write(stlBytes.data(), static_cast<std::streamsize>(stlBytes.size()));
-            ofs.close();
-            if (!ofs)
-                throw std::runtime_error("write to '" + outPath + "' failed");
-        }
-    } catch (const std::exception &e) {
-        std::cerr << "error: " << e.what() << "\n";
-        return 2;
-    }
+    const std::string bytes =
+        glb ? std::move(glbBytes) : x3d::cli::writeStlBinary(positions, normals);
+    detail::writeOutput(outPath, bytes);
 
     std::cerr << "extract: ";
     if (glb)

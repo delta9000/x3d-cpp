@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from x3d_cpp_gen.conformance.manifest import Manifest
-from x3d_cpp_gen.generator import FIELD_TYPE_MAPPING, XS_TYPES
+from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES
 
 # Per-version node-count floors. A manifest below its floor is rejected: this is
 # the only defense against `findall == []` looking identical to an empty section.

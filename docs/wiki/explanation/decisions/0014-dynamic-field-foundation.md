@@ -15,8 +15,8 @@ Status: superseded by ADR-0057
 
 ## Status
 
-The side-table design remains in use. Its process-global ownership decision is
-superseded by [ADR-0057](0057-scene-owned-author-fields.md): Scene/declaration
+Superseded in part by [ADR-0057](0057-scene-owned-author-fields.md), which replaces the process-global ownership decision.
+The side-table design remains in use: Scene/declaration
 owners and explicit store parameters replace the global accessor. The original
 decision below is retained as history.
 

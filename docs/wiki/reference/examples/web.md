@@ -2,7 +2,7 @@
 title: Browser viewer
 summary: The C ABI compiled to WebAssembly, its page-script API, the playground and lesson format, 3D Tiles in the page, and Scripts on QuickJS or the page's engine.
 tags: [reference, examples, wasm, c-api]
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - index.md
   - webgpu.md
@@ -24,13 +24,14 @@ with Emscripten and a page-script API over it. Every page draws with the
 |---|---|
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`; events `load`, `anchor`, `loadurl`, `error`) and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`; events `load`, `unload`, `anchor`, `loadurl`, `error`, and `resource` when a file the world asked for arrives or fails). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also and `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tiles_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tiles_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
-| `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
+| `web/x3d-viewer-ui.js` | Shared by the viewer pages: the viewpoint and navigation pickers, the list of controls, full screen, and where an Anchor leads |
+| `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar (viewpoint, navigation mode, view all, reset, controls, full screen; `toolbar="none"` hides it) and loading and error messages over the view; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
 | `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
@@ -81,6 +82,28 @@ Copy `build-web/site/` into your site as `viewer/`, and serve it over http;
 <x3d-viewer src="scene.x3d" style="height: 400px"></x3d-viewer>
 ```
 
+## Controls
+
+`WebGPUCanvas` handles the input; the `?` button of `x3d view` and of
+`<x3d-viewer>` lists it.
+
+| Input | Effect |
+|---|---|
+| Drag | Orbit, look or move, by navigation mode |
+| Wheel or pinch | Zoom |
+| Right-drag or two fingers | Pan |
+| Arrows or W A S D | Move |
+| Double-click or End | View all |
+| Home | Return to the viewpoint |
+| Page Up, Page Down | Previous or next viewpoint |
+| Ctrl, Alt or Shift, in EXPLORE | Zoom, pan, or click to set the centre |
+| Any key | KeySensor and StringSensor; Enter ends a string and Backspace deletes |
+
+Ctrl, Alt and Command combinations never navigate, so the browser's own
+shortcuts keep working. A canvas that loses focus releases the keys it held.
+In a LayerSet scene the pointer picks in each layer with that layer's camera
+and viewport.
+
 ## Playground and lessons
 
 `playground.html` puts an X3D source editor beside the running world. Each edit
@@ -103,11 +126,16 @@ report keep working.
 | `?lesson=URL` | A lesson: its title, starting scene, solution and exercises |
 
 Only urls on the page's own origin open. Edits and finished exercises are kept
-in the browser's `localStorage` per lesson or scene; Reset restores the
-starting scene and clears the exercises.
+in the browser's `localStorage` per lesson or scene. Solution swaps the
+finished scene in and My version swaps the reader's back; the solution is
+neither stored nor checked against the exercises. Reset restores the starting
+scene and clears the exercises, and can be undone until the next edit. At
+720 px or narrower the world stays on top and tabs switch between the code and
+the exercises.
 
 A lesson is a JSON file: `title`, `scene` and `solution` (urls relative to the
-lesson) and `exercises`, each with `task` and `hint` text (backticks mark
+lesson), `next` (`title` and `page` of the lesson that follows, linked when
+every exercise is done; absent in the last lesson) and `exercises`, each with `task` and `hint` text (backticks mark
 code), a `check`, and optional `test` input. `LessonChecker` evaluates checks
 against the running world every 200 ms; an exercise stays done once it passes.
 
@@ -117,7 +145,7 @@ against the running world every 200 ms; an exercise stays done once it passes.
 | `{def, field, equals, tolerance}` | The running node's field holds the value; numbers within `tolerance` (default 0.01) |
 | `{def, field, changes: true}` | The field has taken two different values since the world loaded |
 | `{route: "A.out B.in"}` | The document routes `A.out` to `B.in`; `set_` and `_changed` are ignored |
-| `{source: regex}` | The source text matches |
+| `{source: regex}` | The source text, without its comments, matches |
 | `{all: [...]}`, `{any: [...]}`, `{not: check}` | Combinations |
 
 `test` lists the input that completes the exercise on the solution:

@@ -1,5 +1,6 @@
 // Field validation, event posting and dirty tracking.
 
+#include "execution_context/AnimationFields.hpp"
 #include "execution_context/X3DExecutionContextDetail.hpp"
 #include "execution_context/X3DEventCascadeDetail.hpp"
 #include "AppearanceFieldTypes.hpp"
@@ -26,14 +27,11 @@
 #include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/LineProperties.hpp"
-#include "x3d/nodes/OrientationInterpolator.hpp"
-#include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include "x3d/nodes/Sound.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Text.hpp"
-#include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/TransformSensor.hpp"
 #include "x3d/nodes/X3DFontStyleNode.hpp"
@@ -708,8 +706,11 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, bool i
   static constexpr std::string_view kBounds[] = {"size", "radius", "height", "bottomRadius",
       "point", "coord", "controlPoint", "crossSection", "spine", "scale",
       "geometry", "bboxSize", "string", "maxExtent"};
-  for (std::string_view f : kBounds)
-    if (field == f) { flags |= DirtyBounds; break; }
+  // A Transform's scale moves its box in the parent's frame, as its translation
+  // does. BoundsSystem reads that from DirtyLocalTransform.
+  if (flags != DirtyLocalTransform)
+    for (std::string_view f : kBounds)
+      if (field == f) { flags |= DirtyBounds; break; }
   if (flags & DirtyChildren) flags |= DirtyBounds;
   return {flags, isNodeField, nodeReferencesChanged, isTransformNode, bool(kind & kPickSources)};
 }
@@ -729,21 +730,7 @@ FieldWriteEffects prepareField(const X3DNode &node, const FieldInfo &info) {
         (typeid(node) == typeid(nodes::RigidBody) &&
          (name == "position" || name == "orientation" ||
           name == "linearVelocity" || name == "angularVelocity"));
-    using Slot = FieldWriteEffects::Slot;
-    if (typeid(node) == typeid(nodes::TimeSensor)) {
-      if (name == "elapsedTime") effects.slot = Slot::ElapsedTime;
-      if (name == "time") effects.slot = Slot::Time;
-      if (name == "fraction_changed") effects.slot = Slot::Fraction;
-    } else if (typeid(node) == typeid(nodes::PositionInterpolator)) {
-      if (name == "set_fraction") effects.slot = Slot::PositionInput;
-      if (name == "value_changed") effects.slot = Slot::PositionOutput;
-    } else if (typeid(node) == typeid(nodes::OrientationInterpolator)) {
-      if (name == "set_fraction") effects.slot = Slot::OrientationInput;
-      if (name == "value_changed") effects.slot = Slot::OrientationOutput;
-    } else if (typeid(node) == typeid(nodes::Transform)) {
-      if (name == "translation") effects.slot = Slot::Translation;
-      if (name == "rotation") effects.slot = Slot::Rotation;
-    }
+    prepareAnimationWrite(node, name, effects);
   }
   return effects;
 }

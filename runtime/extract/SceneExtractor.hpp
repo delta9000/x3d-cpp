@@ -1,3 +1,5 @@
+// Turns the running scene into a flat list of placements to draw, and reports
+// what changed after each tick.
 // Render placements use full path identity; geometry and material content may be
 // shared across USE placements. World matrices are accumulated along each path.
 // Producer and consumer share one thread; mutable caches are not thread-safe.
@@ -85,16 +87,14 @@ struct DisPduVisualDesc {
 
 class SceneExtractor {
 public:
-  // Holds the ctx (camera/dirty pull surface) and the scene (root traversal).
-  // X3DExecutionContext intentionally does not expose its roots, so the scene is
-  // passed alongside it — the PoC main owns both. Both must outlive the extractor.
-  // The embedder may supply MeshBuildOptions once for tessellation density and
-  // resource callbacks; geographic geometry uses the shared GeoProjection backend.
-  // The embedder may also supply a TextureResolver: the SDK never decodes
-  // image bytes — it threads the embedder's decoded pixels onto each emitted
-  // TextureRef.resolvedPixels (Source::Url only; Inline/Movie are skipped). The
-  // default is makeNullTextureResolver() (always Failed => the PoC white-fallback),
-  // so existing callers are source-compatible.
+  // `ctx` and `scene` are borrowed and must outlive the extractor; `ctx` must
+  // have been built from `scene`. `meshOptions` sets tessellation density, fonts,
+  // shaders and walk limits. The SDK never decodes image bytes: textureResolver
+  // returns the pixels of each url texture, which arrive on
+  // TextureRef::resolvedPixels. The default always answers Failed.
+  // textureResolverWithBase, when set, is used instead and also gets the source
+  // directory of the node, or `baseUrl`. resourceResolver loads the bytes of
+  // external geometry and GeoMetadata documents.
   SceneExtractor(const X3DExecutionContext &ctx, const Scene &scene,
                  MeshBuildOptions meshOptions = {},
                  TextureResolver textureResolver = makeNullTextureResolver(),
@@ -270,22 +270,19 @@ public:
   const X3DExecutionContext &context() const;
   const Scene &scene() const;
 
-  // camera — the bound Viewpoint resolved for the frame. viewMatrix from the ctx
-  // (first-path-resolved, documented). fieldOfView read reflection-generic; an
-  // OrthoViewpoint is surfaced ortho=true with its MFFloat {l,b,r,t} fieldOfView.
+  // camera — the navigation layer's camera for this frame: the bound viewpoint
+  // with navigation, head tracking or the host's viewer pose applied. A USE'd
+  // Viewpoint resolves through its first placement. An OrthoViewpoint sets
+  // ortho and orthoFieldOfView {l, b, r, t}.
   CameraDesc camera() const;
   // §35: the camera of `layer` (null = layer 0): its own bound Viewpoint. Only
   // the navigation layer follows navigation, head tracking and the host pose.
-  // OrthoViewpoint.fieldOfView is an MFFloat {l,b,r,t}, surfaced verbatim;
-  // perspective viewpoints carry an SFFloat min-dimension fieldOfView. A
-  // LayoutLayer without a Viewpoint has the default OrthoViewpoint (§36.4.3).
+  // A LayoutLayer without a Viewpoint has the default OrthoViewpoint (§36.4.3).
   CameraDesc camera(const X3DNode *layer) const;
 
-  // lights — world-resolved active lights (recomputed full each call for the PoC;
-  // few, cheap). Delegates to LightSystem's per-path accumulation (the worldOfRec
-  // idiom), so a USE'd light under two Transforms is not first-path-collapsed.
-  // For per-RenderItem light indices use snapshotLights() (the cached snapshot the
-  // lightsOf() indices are positions in); this fresh collect is for standalone use.
+  // lights — the active lights in world space, collected again on each call. A
+  // USE'd light gives one entry per placement. lightsOf() indices do not refer
+  // to this list; use snapshotLights() or lightFrame() with them.
   std::vector<LightDesc> lights() const;
   // §18.4.7: the lights of RenderedTexture `renderedTexture`'s scene (null:
   // the main scene, as lights()). Each scene's lights light only that scene.
@@ -333,11 +330,10 @@ public:
   // layer's carries the revision; another layer's is recomputed per call.
   BackgroundDesc background(const X3DNode *layer) const;
 
-  // fog — the bound Fog's colour/type/range (§24.4.2), read reflection-generic.
-  // visibilityRange is spec'd in the Fog node's local frame; it is surfaced here
-  // scaled by the Fog's world scale (uniform exact; non-uniform -> mean column
-  // norm, a documented approximation). fogChanged is surfaced for a caching
-  // consumer. visibilityRange 0 disables fog (consumer-side).
+  // fog — the bound Fog's colour, type and range (§24.4.2). visibilityRange is
+  // in world units: the authored range times the Fog's world scale (the mean
+  // axis scale when it is not uniform). 0 means no fog. fogChanged compares with
+  // the previous call for the same layer.
   FogDesc fog() const;
   // §35: the Fog bound in `layer` (null = layer 0).
   FogDesc fog(const X3DNode *layer) const;
