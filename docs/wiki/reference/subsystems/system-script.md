@@ -6,7 +6,7 @@ updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
-  - ../../how-to/supply-resources.md
+  - ../../how-to/run-scripts-in-your-host.md
   - routes.md
   - ../seam-matrix.md
   - ../../explanation/decisions/0013-js-engine-choice.md
@@ -35,7 +35,7 @@ use [X3DRC](../x3drc.md).
 
 What script code sees (the `Browser` object, field-type objects, node handles)
 is in the [Script ECMAScript API](../script-api.md). Wiring scripts into a host
-is in [Supply resources through the seams](../../how-to/supply-resources.md#run-scripts).
+is in [Run Scripts in your host](../../how-to/run-scripts-in-your-host.md).
 
 ## Key files
 
@@ -44,6 +44,7 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/ScriptSystem.hpp` | `System` that drives one or more engines and picks one per Script from its url; owns per-script state (SAI surface, handle, deferred events, url and refresh state) |
 | `runtime/script/ScriptEngine.hpp` | Abstract backend seam; `ScriptHandle` is an opaque `uint64_t`, 0 is invalid |
 | `runtime/script/SaiContext.hpp` | In-process SAI surface bound to one Script node |
+| `runtime/script/NativeMemory.hpp`, `.cpp` | Counts the field values, nodes and names Scripts make the host hold, against one limit for the scene |
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
 | `runtime/script/ProtoDeclarations.hpp`, `.cpp` | `proto_declarations`: list, edit and load PROTO and EXTERNPROTO declarations and make instances of them |
 | `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet), the matrix objects and the scalar and `SFNode` constructors ([Script API](../script-api.md#field-type-objects)) |
@@ -51,8 +52,8 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine (the default), one runtime per script; the header hides QuickJS behind a pImpl |
 | `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine (ES5, opt-in), one heap per script; the header hides Duktape behind a pImpl |
 | `runtime/script/EcmaScriptMarshal.hpp` | Duktape value marshalling and per-heap state; private to the backend and its tests, not installed |
-| `runtime/script/vendor/quickjs/` | Vendored quickjs-ng 0.15.1 |
-| `runtime/script/vendor/duktape/` | Vendored Duktape |
+| `runtime/script/vendor/quickjs/` | Vendored quickjs-ng 0.15.1, with local changes marked `x3d-cpp` that let the call budget stop built-in functions |
+| `runtime/script/vendor/duktape/` | Vendored Duktape 2.7.0, with local changes marked `x3d-cpp` for the call budget |
 | `runtime/script/tests/MockScriptEngine.hpp` | Recording engine for language-free lifecycle tests |
 
 ## Build targets
@@ -86,12 +87,13 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `setResolverWithBase(resolver, baseUrl)` | Fetches url entries and `createX3DFromURL` documents through a contextual resolver instead: each request carries the Script's recorded source base (`Scene::nodeBaseUrls`, see `setScene`), else `baseUrl`. Takes precedence over the plain resolver |
 | `setScene(scene)` | The running scene: `Browser.currentScene`, and each Script's source base. Borrowed; null (the default) gives no `currentScene` |
 | `setWorldUrl(url)` | `Browser.getWorldURL()` and `currentScene.worldURL` |
-| `acceptBrowserRequests(accept)`, `takeBrowserRequests()` | Queue `Browser.loadURL` and `replaceWorld` as `BrowserRequest`s (`BrowserHooks.hpp`) for the host to take after the tick; until accepted those calls throw. At most `kMaxQueued` (256) wait per tick |
+| `acceptBrowserRequests(accept)`, `takeBrowserRequests()` | Queue `Browser.loadURL` and `replaceWorld` as `BrowserRequest`s (`BrowserHooks.hpp`) for the host to take after the tick; until accepted those calls throw. At most `kMaxQueued` (256) wait per tick, each with at most `kMaxRequestBytes` (1 MiB) of text |
 | `addEngine(engine)` | Registers a further language engine, before the first `attach`. See [Engine selection](#engine-selection) |
 | `engineFor(script)` | The engine running the script; null while it is not loaded |
 | `setSceneFactory(SaiContext::SceneFactory)` | Parser behind `Browser.createX3DFromString` and `createVrmlFromString` for every script, enrolled now or later. Without one those calls throw |
 | `setProtoResolver(ProtoDeclarationResolver)` | Fetches the EXTERNPROTOs Scripts load or make instances of. Without one those loads fail. `RuntimeSession`, `x3d sim` and `x3drc-serve` set it |
 | `setResourceLimits(SaiContext::ResourceLimits)` | Must be called before the first `attach` |
+| `setNativeMemoryLimit(bytes)`, `nativeMemory()` | The cap on what Scripts make the host hold, and its account. See [Limits](#limits) |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
 | `deliverInputEvent(script, eventName, value, type, timestamp)` | Delivers one `inputOnly` event: invokes now when `mustEvaluate` is TRUE, otherwise queues it for the eventsProcessed flush |
 | `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). A `url` or `set_url` event on an enrolled Script runs it through a field-write listener, so the old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2). It retires the old program through `ScriptEngine::retire`, which the Duktape and QuickJS backends implement by sending the outputs shutdown() wrote as events (§29.2.3). A Script's program is replaced at most `kMaxReloads` (8) times per tick, so a program that sets its own url as it starts cannot reload without end; a later change waits for the next tick |
@@ -254,10 +256,12 @@ functions for unit tests.
 
 | Limit | Set with | Default | On breach |
 |---|---|---|---|
-| Time per call into script code (load, initialize, one invoke, prepareEvents, eventsProcessed, shutdown) | `ScriptEngine::setCallBudget()` | 2 s | Interrupted and logged as a script error; the script stays loaded. A load whose top level times out fails |
+| Time per call into script code (load, initialize, one invoke, prepareEvents, eventsProcessed, shutdown) | `ScriptEngine::setCallBudget()` | 2 s | Interrupted and logged as a script error; the script stays loaded. A load whose top level times out fails. Covers the inside of the engines' built-in functions; one that works through tens of megabytes in a single call can run about a second over |
 | Heap per script | `ScriptEngine::setMemoryLimit()` | 256 MiB | The allocation fails and becomes a contained out-of-memory error. One script at its cap leaves the others their full budget |
 | Heaps of all one engine's scripts together | `ScriptEngine::setTotalMemoryLimit()` | 1 GiB | The same, in whichever script allocates past it. Takes effect at once; `totalMemoryUsed()` reports the sum |
 | Elements converted from a script value to one MF field (or pixels to one SFImage, or pixels across all images of one MFImage) | `ScriptEngine::kMaxMFLength` (constant) | 2^22 | A `RangeError` in the script; the field gets no event. A script sets `length` for free, and the converted value lives outside the heap cap |
+| Text converted from a script value to one MFString | `ScriptEngine::kMaxMFStringBytes` (constant) | 64 MiB | A `RangeError` in the script. Elements that share one string in the script are separate copies in the field |
+| Field values Scripts write, nodes they create, and DEF, IMPORT, EXPORT and `<meta>` names they add, over the whole scene | `ScriptSystem::setNativeMemoryLimit()` | 512 MiB | The write or creation throws a catchable error; an output field gets no event and the log names it |
 | Captured `print` log | `ResourceLimits::logBytes` | 1 MiB | Keeps the prefix; `logTruncated()` turns true |
 | Scene source text, cumulative | `ResourceLimits::sceneSourceBytes` | 16 MiB | Scene creation throws a catchable error |
 | Scene factory calls | `ResourceLimits::sceneCalls` | 4096 | Same; failed calls still count |
@@ -267,7 +271,18 @@ functions for unit tests.
 A zero call budget, memory limit or total memory limit disables it. A zero resource limit is a
 zero quota. Resource limits are per `SaiContext`, never reset between callbacks
 or reloads, and are separate from heap limits; they do not account for parser
-expansion, native graph sizes, field writes or route creation.
+expansion or route creation.
+
+The native memory account charges a field for the last value a Script wrote to it, at
+its size in memory when over 256 bytes, and 1 KiB for each node of a created
+scene or instance. The charge ends when a smaller value replaces the value, when
+the node is destroyed, or, for created nodes, when the Script that made them
+unloads. It covers Scripts of every engine, Java and the browser's own included. A write
+the host or a ROUTE makes is not charged.
+
+There is no budget for all Scripts of one tick together: a scene with several
+Scripts that never return costs one call budget for each, every tick, and
+each entry of a `url` that is tried gets a budget of its own.
 
 Script errors (a throw in a handler, a syntax error at load, a call-budget
 interrupt, an out-of-memory error) go to the script's `SaiContext` log as one
@@ -334,7 +349,7 @@ Script conformance gaps are tracked as `SCRIPT-*` entries in
 - ISO/IEC 19775-1 §29 (Script component) and §4.4.8.3 (event model);
   ISO/IEC 19777-1 (ECMAScript binding).
 - [Script ECMAScript API](../script-api.md)
-- [Supply resources through the seams](../../how-to/supply-resources.md#run-scripts)
+- [Run Scripts in your host](../../how-to/run-scripts-in-your-host.md)
 - [ADR-0013: ECMAScript engine choice](../../explanation/decisions/0013-js-engine-choice.md)
 - [ADR-0124: QuickJS is the default ECMAScript engine](../../explanation/decisions/0124-quickjs-default-engine.md)
 - [ADR-0014: Dynamic field foundation](../../explanation/decisions/0014-dynamic-field-foundation.md)

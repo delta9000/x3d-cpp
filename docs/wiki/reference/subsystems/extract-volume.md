@@ -2,7 +2,7 @@
 title: Volume rendering
 summary: How X3D §41 volume data and render styles reach the render feed, the reference evaluator and the example renderers.
 tags: [subsystem, extract, volume-rendering]
-updated: 2026-12-13
+updated: 2026-12-23
 related:
   - extract.md
   - extract-textures.md
@@ -79,7 +79,8 @@ point `p`: slices lie in XY planes and depth increases along +Z.
 `traceVolume(prepareVolume(desc), origin, direction, options, tMax)` casts a
 volume-local ray and returns its colour with straight alpha.
 `VolumeTraceOptions` carries the local-to-world matrix, the lights reaching the
-volume (`LightDesc`) and the sample spacing. The ray samples once per voxel
+volume (`LightDesc`), its fog (`fogOfItem`), the viewer's position and the
+sample spacing. The ray samples once per voxel
 spacing, applies the style chain to every sample and composites front to back
 with opacity corrected for the step: `α = 1 − (1 − Og)^(step / spacing)`.
 A ray segment takes at most 65,536 samples: a longer one widens its step to
@@ -100,20 +101,22 @@ fit, and the opacity correction uses the widened step.
 | EdgeEnhancement | `Cg = Cv` if `|n·V| ≥ cos(gradientThreshold)`, else `Cv |n·V| + edgeColor (1 − |n·V|)` |
 | Projection | MAX or MIN of the intensity (mean of the colour components) along the ray, AVERAGE its mean. With `intensityThreshold` > 0, MAX and MIN take the first local extremum past the threshold (LMIP); a level stretch counts only once the intensity turns back. RGB = intensity; alpha from the data, 1 without an alpha channel |
 | SilhouetteEnhancement | `Og = Ov (silhouetteRetainedOpacity + silhouetteBoundaryOpacity (1 − |n·V|)^silhouetteSharpness)` |
-| Shaded | lighting TRUE: `Cg = CE + Σ falloff (ambient + diffuse + specular)` with ambient `Iia CD Ca`, diffuse `Ii CD (N·L)`, specular `Ii CS (N·H)^(shininess·128)`, falloff the light's attenuation, radius and spot factor (`lightFalloff`); `Og = Ov (1 − transparency)`. No material: CD is the voxel colour, CS = CE = 0, Ca = 0. lighting FALSE: `Cg = CD`. `shadows` attenuates each light by the opacity between the sample and the light |
+| Shaded | lighting TRUE: `Cg = CE + Σ falloff (ambient + diffuse + specular)` with ambient `Iia CD Ca`, diffuse `Ii CD (N·L)`, specular `Ii CS (N·H)^(shininess·128)`, falloff the light's attenuation, radius and spot factor (`lightFalloff`); `Og = Ov (1 − transparency)`. The result is mixed with the fog by the sample's distance from the viewer (Table 17.5). No material: CD is the voxel colour, CS = CE = 0, Ca = 0. lighting FALSE: `Cg = CD`, without fog. `shadows` attenuates each light by the opacity between the sample and the light |
 | ToneMapped | `Cg = Σ (cc warmColor + (1 − cc) coolColor)`, `cc = (1 + L·n) / 2`; opacity kept |
 | Blended | `Cg = clamp(Cv w1 + Cb w2)`, `Og = clamp(Ov w1 + Ob w2)` with (Cb, Ob) the second `voxels` through `renderStyle` (the default OpacityMap when NULL). Weights: CONSTANT, ALPHA1 (Ov), ALPHA2 (Ob), ONE_MINUS_ALPHA1, ONE_MINUS_ALPHA2, TABLE (the transfer function's first component at (Ov, Ob); Ov when NULL) |
 
-A disabled top-level `VolumeData` style suppresses the volume contribution.
-Within a composed style, disabled stages are skipped. Normal and gradient
+A part whose style is disabled is not drawn (§41.3.3): the whole VolumeData, the
+voxels of a segment or the surface of an iso value. A disabled style on a
+Blended style's second volume gives it colour and opacity 0. Within a composed
+style, disabled stages are skipped. Normal and gradient
 textures with fewer than three components use the implicit voxel gradient.
 
 | Choice the spec leaves open | Behaviour |
 |---|---|
 | Scalar field and normal | The voxels' first component; its central-difference gradient per voxel step; normal = −normalised gradient. An iso `gradients` texture is the gradient, a style's `surfaceNormals` the normal (RGB mapped to [−1, 1]) |
 | No gradient (homogeneous region) | The normal-based styles (Cartoon, EdgeEnhancement, SilhouetteEnhancement, lit Shaded, ToneMapped) leave colour and opacity unchanged |
-| Lighting frame | The volume's local frame (§41 defines V there); falloff uses the world position. Fog is the renderer's |
-| Shadow opacity | Through the first enabled OpacityMap of the chain, else the alpha ramp |
+| Lighting frame | The volume's local frame (§41 defines V there); falloff and fog use the world position. Only a lit Shaded style has fog in its equation, so the others are not fogged |
+| Shadow opacity | Through the first enabled OpacityMap of the chain, else the voxels' alpha. On an iso-surface, where Ov is 1, the alpha ramp of the data around it |
 | phaseFunction | The node has no Henyey-Greenstein asymmetry parameter, so that phase function is isotropic and both values give the same result |
 | IsoSurfaceVolumeData without styles | Surfaces in the voxel colour, opaque |
 
@@ -135,7 +138,7 @@ textures with fewer than three components use the implicit voxel gradient.
 
 ## How it is tested
 
-- `ctest -R x3d_extract_tests` (`volume_render_test.cpp`): the RenderItem and `VolumeDesc`, field-change refresh, the default OpacityMap, transfer functions, every style's equation, projection with LMIP, shadows, iso-surfaces and iso style selection, segments, picking.
+- `ctest -R x3d_extract_tests` (`volume_render_test.cpp`): the RenderItem and `VolumeDesc`, field-change refresh, the default OpacityMap, transfer functions, every style's equation, projection with LMIP, shadows, fog, disabled styles, iso-surfaces and iso style selection, segments, picking.
 - `examples/cpu_raster/tests/volume_render_test.cpp` and `examples/poc_renderer/tests/volume_gl_test.py` (the example renderers' ctest suites): coverage of the box, depth against geometry in front of and inside a volume, projection, and in GL iso-surfaces, segments, Shaded lighting and EdgeEnhancement.
 
 ## Related specs and ADRs

@@ -80,7 +80,8 @@ void VolumePass::prune() {
   }
 }
 
-void VolumePass::draw(const View &viewParams, VolumeItems &volumeItems) {
+void VolumePass::draw(const View &viewParams, const std::vector<ex::LocalFogDesc> &localFogs,
+                      VolumeItems &volumeItems) {
   const auto &[pass, camera, region, w, h, exclude, fixedRegion] = viewParams;
   const Mat4 &view = camera.viewMatrix;
   // §41 volumes, back to front: each ray stops at the depth of the
@@ -143,6 +144,16 @@ void VolumePass::draw(const View &viewParams, VolumeItems &volumeItems) {
         glUniform3f(loc(("uLCone" + k).c_str()), L.radius, L.beamWidth, L.cutOffAngle);
       }
     };
+    const x3d::core::SFVec3f eye = view.inverse().transformPoint({0, 0, 0});
+    glUniform3f(loc("uEye"), eye.x, eye.y, eye.z);
+    auto uploadVolumeFog = [&](const ex::RenderItem &item) {
+      const ex::FogDesc fog = ex::fogOfItem(item, pass.layer.fog, localFogs);
+      glUniform4f(loc("uFog"), fog.color.r, fog.color.g, fog.color.b, fog.visibilityRange);
+      glUniform1i(loc("uFogExponential"), fog.fogType == ex::FogDesc::Type::Exponential ? 1 : 0);
+      const auto &m = fog.worldToFogDistance.m;
+      const float linear[] = {m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]};
+      glUniformMatrix3fv(loc("uWorldToFog"), 1, GL_FALSE, linear);
+    };
     for (int t = 0; t < x3d::poc::VolumeGl::kMaxTextures; ++t)
       glUniform1i(loc(("uTex" + std::to_string(t)).c_str()), t);
     glBindVertexArray(volumeVao);
@@ -153,6 +164,7 @@ void VolumePass::draw(const View &viewParams, VolumeItems &volumeItems) {
       const auto invWorld = it->worldTransform.tryInverse();
       if (!invWorld) continue;
       uploadVolumeLights(*it);
+      uploadVolumeFog(*it);
       const ex::VolumeDesc &d = *g->desc;
       const x3d::poc::VolumeGl &f = g->flat;
       for (int t = 0; t < x3d::poc::VolumeGl::kMaxTextures; ++t) {

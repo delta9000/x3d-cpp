@@ -8,6 +8,8 @@ struct Vol {
   ids : vec4f,                    // voxels, gradients, segment identifiers, light count
   iso : vec4f,                    // surface tolerance, iso value count, top-level style count
   disabled : array<vec4u, 2>,     // one bit per 8-bit segment identifier
+  fog : vec4f,                    // colour, type (0 none, 1 LINEAR, 2 EXPONENTIAL)
+  eye : vec4f,                    // world position, fog visibilityRange
   lights : array<VLight>,
 };
 @group(0) @binding(0) var<storage, read> V : Vol;

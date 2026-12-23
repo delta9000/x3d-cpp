@@ -5,7 +5,7 @@ import { mul, invert, xformPoint, xformDir } from './math.js';
 // X3D §41 volumes (cpu_raster VolumeRender.hpp over runtime/extract/VolumeTrace.hpp): one ray per
 // pixel of the box's screen rectangle, marched front to back to the depth already drawn, the style
 // chain applied per sample; blended back to front over the frame without writing depth.
-const VOL_FRAME_FLOATS = 72, VOL_LIGHT_FLOATS = 40, VOL_STYLE_FLOATS = 60, VOL_TEX_WORDS = 8;
+const VOL_FRAME_FLOATS = 80, VOL_LIGHT_FLOATS = 40, VOL_STYLE_FLOATS = 60, VOL_TEX_WORDS = 8;
 
 export const volumeMethods = {
   // A §41 volume item: its data, styles and textures (x3d_session_item_volume), with the iso
@@ -67,7 +67,7 @@ export const volumeMethods = {
     const half = vol.dims.map(x => x / 2);
     const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half, topology: C.X3D_TRIANGLES },
       model: br.itemTransform(id), layer: info.layer, target: info.render_target,
-      castShadow: !!info.cast_shadow, viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
+      castShadow: !!info.cast_shadow, localFog: info.local_fog, viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
     // Opacity and blend weight tables use the same URL list, base and bottom-up pixels as materials.
     for (const { k, urls, base } of images) {
       const install = img => {
@@ -151,9 +151,9 @@ export const volumeMethods = {
       }
       if (S.kind === C.X3D_VOLUME_STYLE_BLENDED) {
         if (!v.textures[S.voxels]) return -1;
-        const on = S.child_count && v.styles[S.first_child].enabled;
-        ops.push(1, i, S.voxels, on ? 1 : 0);
-        if (on) emit(S.first_child);
+        const style = !S.child_count ? 0 : v.styles[S.first_child].enabled ? 1 : 2; // none, on, disabled
+        ops.push(1, i, S.voxels, style);
+        if (style === 1) emit(S.first_child);
         ops.push(2, i, 0, 0);
       } else if (S.kind !== C.X3D_VOLUME_STYLE_PROJECTION) ops.push(0, i, 0, 0);
       return S.kind === C.X3D_VOLUME_STYLE_OPACITY_MAP ? i : -1;
@@ -184,7 +184,8 @@ export const volumeMethods = {
     return it.vres = { atlas, tables };
   },
 
-  // Per-frame volume record (shaders/volume/types.wgsl Vol): camera, frame, region, lights in the volume's frame.
+  // Per-frame volume record (shaders/volume/types.wgsl Vol): camera, frame, region, the item's fog,
+  // lights in the volume's frame.
   _writeVolume(it, slot, view, proj, regionFb, headlight) {
     const v = it.volume, m = it.model, inv = invert(m);
     const lights = [];
@@ -199,6 +200,9 @@ export const volumeMethods = {
     f.set([v.voxels, v.gradients, v.segIds, lights.length], 56);
     f.set([v.tolerance, v.surfaces.length / 2, v.styleCount], 60);
     new Uint32Array(f.buffer).set(v.disabled, 64);
+    const fog = this._fogOf(it);
+    if (fog.visibility_range > 0) f.set([...fog.color, fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1], 72);
+    f.set([...xformPoint(invert(view), [0, 0, 0]), fog.visibility_range], 76);
     const norm = x => { const l = Math.hypot(...x); return l > 0 ? x.map(c => c / l) : [0, 0, 0]; };
     lights.forEach((L, i) => {
       const o = VOL_FRAME_FLOATS + i * VOL_LIGHT_FLOATS, kind = L.type === C.X3D_LIGHT_DIRECTIONAL ? 0 : L.type === C.X3D_LIGHT_POINT ? 1 : 2;
