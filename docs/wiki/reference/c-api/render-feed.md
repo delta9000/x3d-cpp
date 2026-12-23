@@ -90,8 +90,8 @@ A delta's change flags:
 | `updated_material`, `updated_skin_pose` | The listed placements have material or skin changes. Read them again with `x3d_session_item_material`, and `x3d_session_item_skin_pose` or `x3d_session_item_deformed_mesh`. |
 | `truncated` | The walk stopped at the graph-walk or mesh-vertex budget, so the delta describes part of the scene ([ADR-0099](../../explanation/decisions/0099-parse-budgets-and-cancellation.md)). It still applies. |
 | `replacement` | 0, or the `X3D_REPLACEMENT_*` [reason](../subsystems/extract-deltas.md#replacement-reasons) this delta removed and re-added every placement. |
-| `background_changed`, `lights_changed` | A snapshot initializes the state, or the extractor reports a changed background or light list. |
-| `camera_changed`, `fog_changed` | A snapshot or advancing delta requests a refresh, including when the values stay the same. |
+| `background_changed`, `camera_changed`, `fog_changed` | A snapshot, or a change to the active layer's Background, camera or Fog. `fog_changed` also covers the LocalFog list. Read `x3d_session_layer_environment` and `x3d_session_layer_camera` of the other layers after each delta: no flag reports them. |
+| `lights_changed` | A snapshot, or a changed light list. TextureProjector and EnvironmentLight nodes are not in it, so read those lists after each delta. |
 
 | Mesh array | Contents |
 |---|---|

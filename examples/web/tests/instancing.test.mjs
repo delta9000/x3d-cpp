@@ -108,6 +108,18 @@ test('moving, recolouring, removing and adding one instance reaches the draw', (
     assert.deepEqual(s.render().flatMap(d => d.x).sort((a, b) => a - b), [-8, -5, 0, 4]);
   }));
 
+test('a mirrored instance keeps its front faces', () => using(scene(shape(-4) + shape(0) + shape(4, { scale: '-1 1 1' })), s => {
+  const windings = [], pipeline = s.view._pipeline;
+  s.view._pipeline = function (topology, solid, ccw, ...rest) { windings.push(ccw); return pipeline.call(this, topology, solid, ccw, ...rest); };
+  assert.deepEqual(s.render().map(d => d.x), [[-4, 0], [4]]);
+  assert.deepEqual(windings, [true, false]);
+  windings.length = 0;
+  s.browser.node('T0').set('scale', [1, -1, 1]);
+  s.tick(1);
+  assert.deepEqual(s.render().map(d => d.x), [[-4], [0, 4]], 'a kept plan notices');
+  assert.deepEqual(windings, [true, false]);
+}));
+
 const PIXELS = "<PixelTexture image='1 2 3 0xff0000 0x00ff00'/>";
 test('blended, differently textured, lit-by-capture-path, line and point items keep their own draws', () => using(scene(
   shape(-20) + shape(-16) + shape(-12, { material: "transparency='0.5'" }) + shape(-8, { material: "transparency='0.5'" }) +

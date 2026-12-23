@@ -205,7 +205,7 @@ impl Images {
     }
 }
 
-fn field(key: &mut Vec<u8>, bytes: &[u8]) {
+pub fn field(key: &mut Vec<u8>, bytes: &[u8]) {
     key.extend_from_slice(&bytes.len().to_le_bytes());
     key.extend_from_slice(bytes);
 }
