@@ -108,6 +108,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 - XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
   XML requires. A scene file saved with Windows line ends kept the CRs.
+- A spatialized Sound pans every channel of a quad or 5.1 input. The centre and
+  surround channels played on both speakers wherever the source was.
+- A SpatialSound with `spatialize` FALSE keeps the channels of a wide input.
+- An Analyser mixes a 5.1 input to mono by the speaker equations. It averaged
+  all six channels.
+- Turning `enableHRTF` off and on again no longer replays earlier audio.
+- A Delay takes memory for the audio it has received. Twenty Delays with
+  `maxDelayTime` 180 took 1.3 GB on the first block.
+- A PeriodicWave with thousands of terms plays from a table, and terms from the
+  8,192nd on are ignored. 8,192 terms took five times real time.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

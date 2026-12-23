@@ -1,0 +1,13 @@
+title: A spatialized Sound pans every channel of a 5.1 input
+component: Sound
+spec: ["§16.2.3 Sound attenuation and spatialization", "§16.2.5 Sound effects processing", "§16.4.17 Sound"]
+covers: [Sound, BufferAudioSource]
+run: {fps: 8, duration: 0.5, audio: true}
+inputs:
+  - {at: 0.125, viewer: {position: [0, 0, 1]}}
+  - {at: 0.25, viewer: {position: [-1, 0, 0]}}
+  - {at: 0.375, viewer: {position: [1, 0, 0]}}
+expect:
+  - {feed: audio.rms, at: 0.125, equals: 0.855564, why: "§16.2.5: 5.1 mixes to 0.78033 left and 0.832107 right; §16.2.3: a source straight ahead plays at 0.75 on both sides."}
+  - {feed: audio.rms, at: 0.25, equals: 0.832107, why: "§16.2.3: a source at the right edge leaves the left speaker silent, so only 0.832107 on the right remains."}
+  - {feed: audio.rms, at: 0.375, equals: 0.78033, why: "§16.2.3: a source at the left edge leaves the right speaker silent, so only 0.78033 on the left remains."}

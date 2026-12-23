@@ -128,7 +128,9 @@ void BuiltinDspBackend::Impl::renderPanner(Node &n, Voice &voice, Pull pull) {
     pull.pitch *= dopplerRatio(np, dx, dy, dz, d);
   }
   const bool binaural = np.hrtf && np.spatialize;
-  AudioBlock in = sumInputs(n, pull, binaural ? 1 : 0, classicSound ? kMaxAudioChannels : 2);
+  // Panning places two sides, so a wider bus is mixed down to them first.
+  // Without it the source keeps its channels (§16.4.17).
+  AudioBlock in = sumInputs(n, pull, binaural ? 1 : 0, np.spatialize ? 2 : kMaxAudioChannels);
 
   // 2. Distance (or ellipsoid), cone, intensity and gain (Attenuation.hpp).
   const double distGain = listenerLevel(np);
@@ -176,7 +178,7 @@ void BuiltinDspBackend::Impl::renderPanner(Node &n, Voice &voice, Pull pull) {
     }
     return;
   }
-  voice.hrtf.primed = false;
+  voice.hrtf = {};
 
   // Fold the rear hemisphere onto the front for both stereo pan laws.
   const double azimuth = np.spatialize && std::hypot(sx, sz) > 1e-12

@@ -159,6 +159,20 @@ TEST_CASE("SpatialSound pans mixed stereo with the Web Audio equal-power law") {
   }
 }
 
+TEST_CASE("SpatialSound keeps wide channels while spatialize is FALSE") {
+  const MFFloat frame{0.5f, 0.25f, -0.125f, 1.0f, 0.75f, -0.5f};
+  auto source = buffer(frame);
+  source->setNumberOfChannels(6);
+  auto emitter = std::make_shared<SpatialSound>();
+  emitter->setChildren(MFNode{source});
+  emitter->setLocation(SFVec3f{1, 0, 0});
+  emitter->setSpatializeUnchecked(false);
+  SoundScene scene({emitter});
+  std::vector<float> out;
+  scene.sound->renderChannels(1, kRate, 6, out);
+  CHECK(out == frame);
+}
+
 TEST_CASE("SpatialSound obeys distance caps and cone boundaries") {
   auto emitter = std::make_shared<SpatialSound>();
   emitter->setChildren(MFNode{buffer({0.5f})});
@@ -265,6 +279,22 @@ TEST_CASE("SpatialSound HRTF delays and shadows the far ear") {
     double difference = 0.0;
     for (std::size_t i = 0; i < flat.size(); ++i) difference += std::abs(flat[i] - high[i]);
     CHECK(difference > 0.1);
+  }
+  SUBCASE("turning HRTF back on starts without earlier audio") {
+    MFFloat burst(8, 0.0f);
+    std::fill(burst.begin(), burst.begin() + 4, 1.0f);
+    auto input = buffer(burst);
+    input->setLoop(false);
+    HrtfRig rig({2, 0, 0}, input);
+    rig.listener->setInterauralDistance(0.6f);
+    SoundScene scene({rig.source, rig.listener}, rig.listener.get());
+    scene.stereo(8); // the far ear has not heard it yet
+    scene.ctx.postEvent(rig.source.get(), "enableHRTF", SFBool{false});
+    scene.ctx.tick(1);
+    scene.stereo(8);
+    scene.ctx.postEvent(rig.source.get(), "enableHRTF", SFBool{true});
+    scene.ctx.tick(2);
+    CHECK(rmsStereo(scene.stereo(256)) == 0.0);
   }
   SUBCASE("turning HRTF off returns to equal-power panning") {
     HrtfRig rig({2, 0, 0}, buffer({1}));

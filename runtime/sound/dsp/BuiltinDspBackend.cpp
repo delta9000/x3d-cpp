@@ -15,6 +15,7 @@
 namespace x3d::runtime {
 
 using dsp_detail::AudioBlock;
+using dsp_detail::mixInto;
 using dsp_detail::Node;
 
 namespace {
@@ -57,8 +58,10 @@ void mixSpeakerFrame(float *out, int b, const float *in, int a) {
   }
 }
 
-void mixInto(AudioBlock &out, const AudioBlock &in,
-             ChannelInterpretation interpretation) {
+} // namespace
+
+void dsp_detail::mixInto(AudioBlock &out, const AudioBlock &in,
+                         ChannelInterpretation interpretation) {
   out.providedFrames = std::max(out.providedFrames, in.providedFrames);
   if (out.channels == in.channels) {
     for (std::size_t i = 0; i < out.samples.size(); ++i)
@@ -79,8 +82,6 @@ void mixInto(AudioBlock &out, const AudioBlock &in,
   for (std::size_t f = 0; f < frames; ++f)
     for (int c = 0; c < shared; ++c) out.samples[f * b + c] += in.samples[f * a + c];
 }
-
-} // namespace
 
 int dsp_detail::clampChannels(int channels) { return std::clamp(channels, 1, kMaxAudioChannels); }
 
