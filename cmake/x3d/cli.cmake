@@ -42,7 +42,8 @@ install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # share/x3d_cpp/web when it is staged by the time `cmake --install` runs;
 # X3D_CPP_WEB_SITE names another staged site, which must exist.
 set(_x3d_checkout_site "${CMAKE_CURRENT_SOURCE_DIR}/build-web/site")
-target_compile_definitions(x3d_cli PRIVATE X3D_VIEW_CHECKOUT_SITE="${_x3d_checkout_site}")
+target_compile_definitions(x3d_cli PRIVATE X3D_VIEW_CHECKOUT_SITE="${_x3d_checkout_site}"
+    X3D_CLI_VERSION="${PROJECT_VERSION}")
 set(X3D_CPP_WEB_SITE "" CACHE PATH "Staged browser viewer to install for x3d view (empty: build-web/site when present)")
 if(X3D_CPP_WEB_SITE)
     if(NOT EXISTS "${X3D_CPP_WEB_SITE}/x3d-view.html")

@@ -1348,6 +1348,9 @@ ec=$("$CLI" run "$FIXTURE_XML" "$TD/bad_run.sc" >/dev/null 2>&1; echo $?)
 check "run rejects an unknown action" "$ec" "1"
 
 if [[ $POSIX == 1 ]]; then
+ver=$("$CLI" --version)
+check "--version names the tool and release" "$(echo "$ver" | grep -cE '^x3d [0-9]+\.[0-9]+\.[0-9]+$')" "1"
+
 # x3d view: the live-reload server, against a stub site.
 ec=$("$CLI" view --help >/dev/null 2>&1; echo $?)
 check "view --help exits 0" "$ec" "0"
@@ -1360,6 +1363,9 @@ check "view without a viewer site exits 1" "$?" "1"
 check "view names the missing viewer page" "$(grep -c 'x3d-view.html' "$TD/view_nosite.err")" "1"
 mkdir -p "$TD/view_site" "$TD/view_scene/sub"
 echo '<!doctype html><title>stub</title>' > "$TD/view_site/x3d-view.html"
+"$CLI" view "$FIXTURE_XML" --site "$TD/view_site" --port 0 >/dev/null 2>&1
+check "view refuses a site without the built runtime" "$?" "1"
+: > "$TD/view_site/x3d_viewer_pagejs.wasm"
 echo 'secret' > "$TD/view_secret.txt"
 cp "$FIXTURE_XML" "$TD/view_scene/world.x3d"
 view_out=$(python3 - "$CLI" "$TD" <<'PY' 2>&1

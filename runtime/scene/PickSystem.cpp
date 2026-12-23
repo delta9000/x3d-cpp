@@ -5,6 +5,7 @@
 #include "DirtyTracker.hpp"
 #include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
+#include "GeometryContent.hpp"
 #include "GeometryFields.hpp"
 #include "Intersect.hpp"
 #include "Layering.hpp"
@@ -15,6 +16,7 @@
 #include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 #include "Vec3.hpp"
+#include "X3DProtoClone.hpp"
 
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
@@ -30,6 +32,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -205,12 +208,22 @@ void PickSystem::invalidateMeshes(const X3DNode *written) const {
 }
 
 void PickSystem::forgetMesh(const X3DNode *geometry) const {
-  meshCache_.erase(geometry);
+  if (const auto it = meshCache_.find(geometry); it != meshCache_.end()) {
+    const std::weak_ptr<const SharedMesh> mesh = it->second;
+    const std::size_t hash = it->second->hash;
+    meshCache_.erase(it);
+    if (mesh.expired()) {
+      auto [entry, end] = meshesByContent_.equal_range(hash);
+      while (entry != end)
+        entry = entry->second.expired() ? meshesByContent_.erase(entry) : std::next(entry);
+    }
+  }
   scanned_.erase(geometry);
 }
 
 void PickSystem::clearMeshes() const {
   meshCache_.clear();
+  meshesByContent_.clear();
   scanned_.clear();
   meshReaders_.clear();
   untrackedMeshes_.clear();
@@ -504,12 +517,28 @@ extract::MeshBuildOptions PickSystem::meshOptions() const {
 }
 
 const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
-  if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) return it->second;
+  if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) return it->second->mesh;
+  trackSources(geom);
+
+  extract::geometry_content::ValueHashes values;
+  const auto hash = extract::geometry_content::hash(geom, values);
+  if (hash) {
+    const auto [first, end] = meshesByContent_.equal_range(*hash);
+    for (auto entry = first; entry != end; ++entry)
+      if (auto shared = entry->second.lock();
+          shared && extract::geometry_content::equal(*shared->content, geom))
+        return meshCache_.emplace(&geom, std::move(shared)).first->second->mesh;
+  }
+
   auto triangles = indexTriangles(geom);
   PickMesh mesh = triangles ? std::move(*triangles)
                             : PickMesh(extract::buildLocalMesh(&geom, geoProjection(), meshOptions()));
-  trackSources(geom);
-  return meshCache_.emplace(&geom, std::move(mesh)).first->second;
+  // The copy borrows `geom` only for the call and shares its field data.
+  const std::shared_ptr<X3DNode> borrowed(std::shared_ptr<X3DNode>(), const_cast<X3DNode *>(&geom));
+  auto built = std::make_shared<const SharedMesh>(
+      SharedMesh{std::move(mesh), hash ? deepClone(borrowed) : nullptr, hash.value_or(0)});
+  if (hash) meshesByContent_.emplace(*hash, built);
+  return meshCache_.emplace(&geom, std::move(built)).first->second->mesh;
 }
 
 void PickSystem::trackSources(const X3DNode &geom) const {

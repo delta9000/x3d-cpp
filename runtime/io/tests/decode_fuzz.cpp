@@ -1,6 +1,7 @@
 // libFuzzer harness for the binary asset decoders and importers: DDS, NRRD,
 // DICOM and .vol volume/texture decoders, WAV, and the glTF/GLB and BVH
-// importers through importFile (emit included, textures off).
+// importers through importFile (emit included, textures off), and .spz and .ply
+// Gaussian splats.
 // The first byte selects the decoder; the rest is the file.
 // Decode failures and import exceptions are expected; crashes and sanitizer
 // reports are failures.
@@ -59,7 +60,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
   const std::size_t n = size - 1;
   namespace io = x3d::runtime::io;
   try {
-  switch (data[0] % 8) {
+  switch (data[0] % 10) {
   case 0: (void)io::dds::decodeDds(b, n); break;
   case 1: (void)io::nrrd::decodeNrrd(b, n); break;
   case 2: (void)io::dicom::decodeDicom(b, n); break;
@@ -68,6 +69,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
   case 5: importBytes(b, n, ".glb"); break;
   case 6: importBytes(b, n, ".gltf"); break;
   case 7: importBytes(b, n, ".bvh"); break;
+  case 8: (void)x3d::runtime::importer::importSplats({b, n}, "input.spz"); break;
+  case 9: importBytes(b, n, ".ply"); break;
   }
   } catch (const std::bad_alloc &) {
     throw;

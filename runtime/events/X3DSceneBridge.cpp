@@ -699,14 +699,15 @@ BridgeResult X3DExecutionContext::bridgeInitialTree(Scene &scene) {
   return result;
 }
 
-std::vector<X3DNode *> resolvePointingSensors(const PickResult &pick) {
-  return PointingSensorSystem::resolve(pick);
+std::vector<X3DNode *> resolvePointingSensors(const X3DExecutionContext &ctx,
+                                              const PickResult &pick) {
+  return PointingSensorSystem::resolve(ctx, pick);
 }
 
 InteractionTargets resolveInteractionTargets(const X3DExecutionContext &ctx,
                                              const PickResult &pick) {
   InteractionTargets out;
-  if (ctx.findSystem<PointingSensorSystem>()) out.sensors = resolvePointingSensors(pick);
+  if (ctx.findSystem<PointingSensorSystem>()) out.sensors = resolvePointingSensors(ctx, pick);
   if (ctx.findSystem<AnchorSystem>()) out.anchor = resolveAnchor(pick);
   return out;
 }

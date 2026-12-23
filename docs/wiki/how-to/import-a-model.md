@@ -1,8 +1,8 @@
 ---
 title: Import a model
-summary: Convert a glTF, BVH, OBJ, FBX or USD file to X3D with `x3d import` or importFile().
+summary: Convert a glTF, BVH, OBJ, FBX, USD or Gaussian splat file to X3D with `x3d import` or importFile().
 tags: [how-to, import, gltf, bvh, usd, assimp, cli]
-updated: 2026-12-06
+updated: 2026-12-23
 related:
   - ../reference/subsystems/asset-import.md
   - ../reference/subsystems/gltf-export.md
@@ -15,8 +15,8 @@ What each format carries into X3D, and what is approximated, is in the
 
 ## 1. Build the backends you need
 
-The glTF and BVH backends are built in. Configure the optional backends as
-needed:
+Skip this step for glTF, BVH and Gaussian splats: every `x3d` reads them, the
+installed one included. Configure the optional backends as needed:
 
 ```sh
 # Assimp needs a system package, e.g. `apt-get install libassimp-dev`.
@@ -27,7 +27,7 @@ cmake --build --preset dev --target x3d_cli
 The `import` preset (`mise run build-import`) does the same in `build-import/`
 and runs the import tests. `X3D_CPP_BUILD_STB` lets the importer re-encode
 images that are not PNG or JPEG. `x3d import --list-backends` shows what the
-binary has.
+binary has. In step 2, run `build/x3d` to use the backends you just built.
 
 ## 2. Convert from the command line
 
@@ -56,6 +56,18 @@ x3d import capture.bvh -o out/capture.x3d --bvh-unit m --verify
 
 Omit `--bvh-unit` for a centimetre-based capture. Check that the output
 contains an `HAnimHumanoid` with an `HAnimMotion`. [BVH mapping and options](../reference/subsystems/asset-import.md#bvh)
+
+A Gaussian splat capture (`.spz`, or a `.ply` from 3D Gaussian Splatting or
+SuperSplat) becomes one GaussianSplats node:
+
+```sh
+x3d import garden.spz -o out/garden.x3d
+```
+
+To place one in a scene without converting it, name the file in an Inline:
+`<Inline url='"garden.spz"'/>`. If the scene lies on its side, wrap it in a
+Transform: a `.ply` does not say
+[which way is up](../reference/subsystems/extract-splats.md#capture-files).
 
 For an imported skin with Mixamo, CMU BVH, or VRM bone names, add `--hanim`.
 

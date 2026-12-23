@@ -77,7 +77,6 @@ target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
 set(_x3d_scene_extractor_sources
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GeometryContent.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBoxes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/PlacementVisibility.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshCache.cpp"
@@ -92,6 +91,7 @@ set(_x3d_scene_extractor_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/SceneExtractorScopedUpdates.cpp")
 
 set(_x3d_mesh_builder_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/GeometryContent.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderAttributes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/MeshBuilderComposed.cpp"
@@ -236,7 +236,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES
 endif()
 
 # Mesh import: the ImportScene IR, emit, texture plan, material GLSL and the
-# glTF and BVH backends. Optional Assimp / USD backends are separate
+# glTF, BVH and splat backends. Optional Assimp / USD backends are separate
 # source-tree libraries (cmake/x3d/import.cmake).
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/shaders/usd_preview_surface.frag"
     X3D_USD_PREVIEW_SURFACE_FRAG_CONTENT)
@@ -250,10 +250,12 @@ set(_x3d_meshoptimizer_sources
     "${_x3d_meshoptimizer_dir}/vertexcodec.cpp"
     "${_x3d_meshoptimizer_dir}/indexcodec.cpp"
     "${_x3d_meshoptimizer_dir}/vertexfilter.cpp")
+# Zstandard v1.5.7, decoder only, for .spz version 4
+set(_x3d_zstd_source "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/splats/Zstd.c")
 if(MSVC)
-    set_source_files_properties(${_x3d_meshoptimizer_sources} PROPERTIES COMPILE_OPTIONS /w)
+    set_source_files_properties(${_x3d_meshoptimizer_sources} ${_x3d_zstd_source} PROPERTIES COMPILE_OPTIONS /w)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    set_source_files_properties(${_x3d_meshoptimizer_sources} PROPERTIES COMPILE_OPTIONS -w)
+    set_source_files_properties(${_x3d_meshoptimizer_sources} ${_x3d_zstd_source} PROPERTIES COMPILE_OPTIONS -w)
 endif()
 add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/AssetImport.cpp"
@@ -263,12 +265,13 @@ add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/bvh/BvhSource.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/CgltfSource.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/FeatureMetadata.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/splats/SplatSource.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Metadata.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Subtree.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/TileTree.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/TileContainer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tiles/Tileset.cpp"
-    ${_x3d_meshoptimizer_sources})
+    ${_x3d_meshoptimizer_sources} ${_x3d_zstd_source})
 add_library(x3d_cpp::import ALIAS x3d_cpp_import)
 target_link_libraries(x3d_cpp_import PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_include_directories(x3d_cpp_import PRIVATE

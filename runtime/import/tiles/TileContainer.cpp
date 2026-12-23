@@ -94,9 +94,6 @@ SFVec3d unit(SFVec3d v) {
   if (len < 1e-12 || !std::isfinite(len)) invalid("invalid orientation");
   return {v.x/len,v.y/len,v.z/len};
 }
-SFVec3d cross(SFVec3d a, SFVec3d b) {
-  return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};
-}
 SFVec3d oct(double x, double y, double max) {
   x = 2*x/max-1; y = 2*y/max-1;
   double z = 1-std::abs(x)-std::abs(y);

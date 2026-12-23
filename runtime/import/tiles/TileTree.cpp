@@ -125,10 +125,6 @@ double dot(const SFVec3d &a, const SFVec3d &b) {
   return a.x*b.x + a.y*b.y + a.z*b.z;
 }
 
-SFVec3d cross(const SFVec3d &a, const SFVec3d &b) {
-  return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x};
-}
-
 SFVec3d combine(double s, const SFVec3d &a, double t, const SFVec3d &b) {
   return {s*a.x+t*b.x, s*a.y+t*b.y, s*a.z+t*b.z};
 }

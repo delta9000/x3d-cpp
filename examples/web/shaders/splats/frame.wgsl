@@ -1,5 +1,5 @@
-// Project in sorted order. Each bit in a tile marks one candidate in that
-// order, so overlapping ellipses never race to update a colour sample.
+// Project in sorted order. Each tile lists its candidates in that order,
+// so overlapping ellipses never race to update a colour sample.
 struct Frame { view : mat4x4f, proj : mat4x4f, counts : vec4u, viewport : vec4f };
 @group(0) @binding(0) var<uniform> F : Frame;
 struct Splat { centre : vec2f, depth : f32, radius : f32, conic : vec3f, color : vec4f };
@@ -20,9 +20,4 @@ fn lodLinear(c : vec3f) -> vec3f {
     y += (x * x / (y * y * y * y) - y) * 0.2;
   }
   return select(x * x * y, c / 12.92, c <= vec3f(0.04045));
-}
-fn tileBase(xy : vec2u, count : u32) -> u32 {
-  let tile = xy / F.counts.w;
-  let columns = (u32(F.viewport.x) + F.counts.w - 1u) / F.counts.w;
-  return (tile.y * columns + tile.x) * ((count + 31u) / 32u);
 }

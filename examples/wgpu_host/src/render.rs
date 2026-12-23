@@ -1,7 +1,7 @@
 use crate::cave::{Eye, Times, cpu};
 use crate::{
     camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
-    mesh::Mesh, splats::Batch,
+    mesh::Mesh,
 };
 use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
@@ -317,7 +317,7 @@ impl View<'_> {
         volumes.sort_by(|a, b| z(a.0, Vec3::ZERO).total_cmp(&z(b.0, Vec3::ZERO)));
 
         let splat_items = splats.len();
-        let splats = Batch::new(g, enc, &splats, view)?;
+        let splats = g.splats.borrow_mut().prepare(g, enc, &splats, view)?;
         let casters = lights.projector_triangles(
             g,
             Some(&self.scene.session),
@@ -459,7 +459,8 @@ impl View<'_> {
                 false,
                 None,
             );
-            batch.composite(g, enc, frame, color_view, depth_view);
+            let mut splats = g.splats.borrow_mut();
+            splats.composite(g, enc, batch, frame, color_view, depth_view);
             if let Some(stats) = times {
                 stats.drawn += splat_items;
                 stats.calls += 1;

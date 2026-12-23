@@ -38,11 +38,13 @@ Rules shared by every command:
 | Rule | Behavior |
 |---|---|
 | Help | `--help` or `-h` anywhere among a command's options prints its usage and exits 0 |
+| Version | `x3d --version` prints `x3d` and the release number |
 | Output path | A second `-o` (or a second output path) is a usage error, exit 1 |
 | Write failure | A failed write to stdout or to the output file exits 2 with an error |
 | Terminal text | Human-readable `validate` and `sim` output print scene control bytes (C0, DEL) as `\xNN` |
 
 `extract` takes its format from `-f`, else from a `.stl` or `.glb` output name.
+Without `-o` it writes to stdout, and refuses with exit 1 when stdout is a terminal.
 Any other output name without `-f` is a usage error, exit 1, and nothing is
 written. An Inline that did not load is named in a `warning: inline:` line on
 stderr.
@@ -168,10 +170,10 @@ walks through it.
 | Part | Behavior |
 |---|---|
 | Listener | `127.0.0.1` only, `--port` (default 8040; 0 picks a free port). A request whose `Host` is not `127.0.0.1:port` or `localhost:port` gets 403; methods other than GET and HEAD get 405, except the save |
-| Site | The staged viewer from `mise run web`: `--site`, then `$X3D_VIEW_SITE`, then `share/x3d_cpp/web` beside the installed tool, then the checkout's `build-web/site`. A site must hold `x3d-view.html` |
+| Site | The staged viewer from `mise run web`: `--site`, then `$X3D_VIEW_SITE`, then `share/x3d_cpp/web` beside the installed tool, then the checkout's `build-web/site`. A site must hold `x3d-view.html` and `x3d_viewer_pagejs.wasm` |
 | Routes | `/` is `x3d-view.html`; `/scene/<path>` reads under the scene's folder; `/x3d-view/events` is a server-sent event stream; any other path reads under the site. Paths with `..`, `\` or NUL, or that resolve outside their folder, get 404 |
 | Headers | Every response: COOP `same-origin`, COEP `require-corp`, CORP `same-origin`, `nosniff`, `no-store`. `x3d-script-worker.js` also gets the Script Worker CSP ([browser viewer](../examples/web.md#scripts-on-the-page-engine)) |
-| Watch | Polls the scene's folder every 300 ms (dotfiles skipped, 8 levels, 5,000 files). A change reloads once the folder has stayed the same for one poll, and prints `changed: <file> (reload N)` |
+| Watch | Polls the scene's folder every 300 ms (dotfiles skipped, 8 levels, 5,000 files; the scene file is always among them, and a note at start says when there are more). A change reloads once the folder has stayed the same for one poll, and prints `changed: <file> (reload N)` |
 | Event | `world` with `version`, `scene` (its url), `name`, `editable` and `report`, the `validate --json` report of the scene, with Script compile errors |
 | Save | `--edit` only, for `.x3d`, `.x3dv` and `.json` scenes (other extensions exit 1). `PUT /x3d-view/scene` replaces the scene file with the body: written to a dot-file beside it with the scene's permissions, then renamed over it, and printed as `saved: <file> (N bytes)`. A save needs `Origin: http://127.0.0.1:port` (or `localhost:port`) and `X3D-View-Save: 1`; otherwise, or without `--edit`, 403. No other path is written |
 | Limits | 64 clients, 16 KiB request head, 32 MiB request body (413 above it), a ping every 15 s |

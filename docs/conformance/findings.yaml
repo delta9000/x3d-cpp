@@ -4401,7 +4401,8 @@
     orientations, opacities and the spherical harmonics of every complete
     degree; projectSplats() gives renderers sorted screen-space splats. Bounds,
     pointer picking (pointerEvents) and glTF KHR_gaussian_splatting export and
-    import are wired. The CPU, browser WebGPU and native wgpu renderers blend
+    import are wired, and .spz and splat .ply captures import as the node.
+    The CPU, browser WebGPU and native wgpu renderers blend
     in linear light (ADR-0120). The OpenGL example encodes LIN_REC709_DISPLAY
     colours to sRGB before blending.
 
@@ -8491,3 +8492,18 @@
   fields: [RenderedTexture.update, RenderedTexture.updateInterval]
   summary: "update ALWAYS ignored updateInterval, and NEXT_FRAME_ONLY went back to NONE in the tick that drew the image."
   note: "Model RenderedCapture, scene Texturing/rendered-texture-interval, rendered_texture_test.cpp."
+
+- id: PDS-ROOT-SENSOR
+  nodes: [TouchSensor, PlaneSensor, CylinderSensor, SphereSensor, Inline]
+  component: PointingDeviceSensor
+  clause: "20.2.1, 35.4.2"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: "A pointing sensor among the root nodes of a scene, or of an inlined scene, never sensed anything."
+  note: >-
+    20.2.1 gives a sensor the geometry below its parent group and does not name the parent of a root
+    node. 35.4.2 makes the nodes outside a LayerSet the content of layer 0, so the runtime treats
+    them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
+    tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
+    "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.

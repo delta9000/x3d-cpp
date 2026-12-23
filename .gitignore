@@ -8,6 +8,7 @@ __pycache__/
 
 # Build / packaging
 build*/
+/install*/
 build-benchmarks/
 bench-scenes/
 .venv/

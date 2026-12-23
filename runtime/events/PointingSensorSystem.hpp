@@ -27,7 +27,8 @@ public:
 
   // All enabled sensors tied lowest in the hit hierarchy (§20.2.1).
   // Returns borrowed nodes without changing input state.
-  static std::vector<X3DNode *> resolve(const PickResult &pick);
+  static std::vector<X3DNode *> resolve(const X3DExecutionContext &ctx,
+                                        const PickResult &pick);
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
   void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override;

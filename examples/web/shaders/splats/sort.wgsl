@@ -38,21 +38,6 @@ fn histogram(@builtin(global_invocation_id) gid : vec3u) {
   for (var d = 0u; d < 16u; d++) { offsets[d * params.tiles + tile] = counts[d]; }
 }
 
-// Inclusive scan of per-lane totals, also used by the tie partitions.
-var<workgroup> sums : array<vec2u, 256>;
-fn scan(lane : u32, value : vec2u) -> vec2u {
-  var sum = value;
-  for (var stride = 1u; stride < 256u; stride *= 2u) {
-    sums[lane] = sum;
-    workgroupBarrier();
-    if (lane >= stride) { sum += sums[lane - stride]; }
-    workgroupBarrier();
-  }
-  sums[lane] = sum;
-  workgroupBarrier();
-  return sum - value;
-}
-
 @compute @workgroup_size(256)
 fn prefix(@builtin(local_invocation_index) lane : u32) {
   // Digit-major layout includes the bases of all preceding (larger) digits.
