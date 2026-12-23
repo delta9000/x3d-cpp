@@ -10,6 +10,7 @@
 #include "SaiContext.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BrowserServices.hpp"
+#include "NodeTypes.hpp"
 #include "DeterministicDate.hpp"
 #include "DynamicField.hpp"
 #include "FieldTypesPrelude.hpp"
@@ -958,7 +959,7 @@ struct ProxyScriptEngine::Impl {
         return {};
       }
       caller->issue(nid);
-      return Obj().str("node", nodeHandle(nid)).str("type", node->nodeTypeName()).done();
+      return Obj().str("node", nodeHandle(nid)).str("type", runtime::node_types::typeName(options.scene, *node)).done();
     }
     const std::optional<std::string> field = str(params, "field", err);
     if (!field) return {};
@@ -1213,44 +1214,6 @@ struct ProxyScriptEngine::Impl {
       if (nodes::X3DNode *vp = ctx.nodeById(usable[static_cast<std::size_t>(target)].id))
         (void)ctx.postPhysicalEvent(vp, "set_bind", std::any(core::SFBool{true}));
       return Obj().raw("value", "null").done();
-    }
-    if (*op == "protoDeclarations") {
-      // Read-only: PROTOs expand when the scene loads.
-      runtime::Scene *scene = sceneOf(sai, err);
-      if (!scene) return {};
-      const auto fieldsOf = [](const std::vector<runtime::ProtoField> &fields) {
-        Arr a;
-        for (const auto &f : fields)
-          a.raw(Obj().str("name", f.name).str("type", wireTypeName(f.type)).str("access", accessName(f.access)).done());
-        return a.done();
-      };
-      Arr a;
-      for (const auto &d : scene->protoDeclarations)
-        if (d) a.raw(Obj().str("name", d->name).raw("fields", fieldsOf(d->interface)).done());
-      for (const auto &d : scene->externProtoDeclarations) {
-        if (!d) continue;
-        Arr urls;
-        bool pending = false;
-        for (const auto &u : d->url) {
-          urls.str(u);
-          pending = pending || std::find(scene->pendingExternProtos.begin(), scene->pendingExternProtos.end(), u) !=
-                                   scene->pendingExternProtos.end();
-        }
-        // Fetched when first instanced: "used" once an instance names it.
-        const bool used = std::any_of(scene->protoInstances.begin(), scene->protoInstances.end(),
-                                      [&](const runtime::ProtoInstance &i) { return i.name == d->name; });
-        bool failed = false;
-        if (options.document)
-          for (const auto &w : options.document->protoWarnings)
-            failed = failed || (w.kind == runtime::ProtoWarning::Kind::UnresolvedExtern && w.instanceName == d->name);
-        a.raw(Obj()
-                  .str("name", d->name)
-                  .raw("fields", fieldsOf(d->interface))
-                  .raw("urls", urls.done())
-                  .str("state", failed ? "failed" : pending ? "loading" : used ? "loaded" : "unused")
-                  .done());
-      }
-      return Obj().raw("value", a.done()).done();
     }
     if (*op == "updateExportedNode" || *op == "removeExportedNode") {
       const std::optional<std::string> name = text(0);

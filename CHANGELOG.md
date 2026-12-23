@@ -12,6 +12,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `getFieldDefinitions`, `toXMLString` and `toVRMLString`, with the
   `X3DConstants` object. `Browser.createX3DFromURL` also takes a callback, and
   with a url alone returns the scene.
+- Scripts read and edit the scene's PROTO and EXTERNPROTO declarations and make
+  instances of them: `protos`, `externprotos`, `getProtoDeclaration`,
+  `updateProtoDeclaration`, `removeProtoDeclaration`, `createProto` and
+  `newInstance` in ECMAScript, and the matching Java methods, which threw
+  `NotSupportedException`. ROUTEs, Script fields and PROTO bodies in the text
+  given to `createX3DFromString` now work.
 - Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
   3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
   `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.

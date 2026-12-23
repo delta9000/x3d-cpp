@@ -7,8 +7,6 @@
 #include "x3d/nodes/StaticGroup.hpp"
 
 #include <algorithm>
-#include <functional>
-#include <unordered_map>
 #include <unordered_set>
 
 namespace x3d::runtime {
@@ -59,59 +57,6 @@ void write(X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info, std
   }
 }
 
-std::optional<FieldInfo> physicalEndpoint(const X3DExecutionContext &ctx, X3DNode &node,
-                                          const std::string &field) {
-  return findEffectiveField(node, ctx.authorFields(), resolveFieldAlias(&node, ctx.authorFields(), field));
-}
-
-bool isSource(AccessType access) {
-  return access == AccessType::OutputOnly || access == AccessType::InputOutput;
-}
-
-bool isSink(AccessType access) {
-  return access == AccessType::InputOnly || access == AccessType::InputOutput;
-}
-
-using OwnerOf = std::function<SFNode(const X3DNode *)>;
-
-// Bind a ROUTE with the rules of a document ROUTE. `ownerOf` names the owner
-// of each physical endpoint, so a ROUTE to a node outside the scene goes when
-// the node does.
-void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
-               const std::string &toField, const OwnerOf &ownerOf) {
-  const auto source = ctx.routeEndpoint(from, fromField, true);
-  if (!source) refuse(Kind::UnknownField, describe(from) + " has no field '" + fromField + "' that can send events");
-  const auto sink = ctx.routeEndpoint(to, toField, false);
-  if (!sink) refuse(Kind::UnknownField, describe(to) + " has no field '" + toField + "' that can receive events");
-  if (!isSource(source->access))
-    refuse(Kind::NotRouteable, describe(from) + "." + fromField + " is not an output");
-  if (!isSink(sink->access))
-    refuse(Kind::NotRouteable, describe(to) + "." + toField + " is not an input");
-  if (!sameWireType(source->type, sink->type))
-    refuse(Kind::TypeMismatch, "type mismatch routing '" + fromField + "' to '" + toField + "'");
-  for (const auto &out : source->targets)
-    for (const auto &in : sink->targets) ctx.addRoute(out, in, ownerOf(out.node), ownerOf(in.node));
-}
-
-// Every node reachable from `roots`, by address, with its owning pointer.
-std::unordered_map<const X3DNode *, SFNode> ownersBelow(const Scene &scene, const MFNode &roots) {
-  std::unordered_map<const X3DNode *, SFNode> owners;
-  std::function<void(const SFNode &, std::size_t)> walk = [&](const SFNode &node, std::size_t depth) {
-    if (!node || depth >= kMaxNestingDepth || !owners.emplace(node.get(), node).second) return;
-    forEachSceneChild(scene.expandedInlineScenes, *node,
-                      [&](const FieldInfo &, const SFNode &child) { walk(child, depth + 1); });
-    for (const auto &field : scene.authorFields->authorFields(*node)) {
-      if (!field.get || !field.isNode()) continue;
-      const std::any value = field.get(*node);
-      if (const auto *one = std::any_cast<SFNode>(&value)) walk(*one, depth + 1);
-      if (const auto *list = std::any_cast<MFNode>(&value))
-        for (const auto &child : *list) walk(child, depth + 1);
-    }
-  };
-  for (const auto &root : roots) walk(root, 0);
-  return owners;
-}
-
 } // namespace
 
 MFNode RuntimeSession::childNodes(const X3DNode *parent, const std::string &field) const {
@@ -144,42 +89,7 @@ MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLi
     refuse(Kind::TooManyRoots, "the text has " + std::to_string(roots.size()) + " root nodes, more than " +
                                    std::to_string(maxRoots));
 
-  // Author fields (Script, shader, PROTO-body nodes) and PROTO interfaces join
-  // this session's tables; their nodes are new, so no entry is replaced.
-  scene.authorFields->importFrom(*fragment.authorFields);
-  const bool instances = !fragment.expandedSources.empty();
-  for (auto &[node, instance] : fragment.expandedSources) scene.expandedSources.insert_or_assign(node, std::move(instance));
-  for (auto &[node, redirects] : fragment.protoRedirects) scene.protoRedirects.insert_or_assign(node, std::move(redirects));
-  for (const auto &placement : fragment.protoPeerPlacements)
-    if (auto peer = placement.peer.lock()) pendingPeers_.push_back({placement.primary, std::move(peer)});
-  if (instances) ctx_.rootNodesChanged(scene); // index the new PROTO interfaces
-
-  // The text's own ROUTEs bind as a document's would; ones the scene rules
-  // reject are left out, as the bridge leaves them out of a parsed scene.
-  MFNode reachable = roots;
-  reachable.insert(reachable.end(), fragment.protoPeerNodes.begin(), fragment.protoPeerNodes.end());
-  const auto owners = ownersBelow(fragment, reachable);
-  const OwnerOf ownerOf = [&](const X3DNode *node) {
-    const auto found = owners.find(node);
-    return found == owners.end() ? ctx_.sceneNodeRef(node) : found->second;
-  };
-  for (const auto &r : fragment.resolvedProtoRoutes) {
-    if (!r.from || !r.to) continue;
-    const auto source = physicalEndpoint(ctx_, *r.from, r.fromField);
-    const auto sink = physicalEndpoint(ctx_, *r.to, r.toField);
-    if (source && sink && isSource(source->access) && isSink(sink->access) &&
-        sameWireType(source->type, sink->type))
-      ctx_.addRoute({r.from.get(), source->x3dName}, {r.to.get(), sink->x3dName}, r.from, r.to);
-  }
-  fragment.resolveRoutes();
-  for (const Route &r : fragment.routes) {
-    auto from = r.from.lock(), to = r.to.lock();
-    if (!from || !to) continue;
-    try {
-      bindRoute(ctx_, *from, r.fromField, *to, r.toField, ownerOf);
-    } catch (const SceneEditError &) {
-    }
-  }
+  adoptFragment(ctx_, scene, fragment);
   return roots;
 }
 
@@ -210,18 +120,7 @@ void RuntimeSession::insertNode(X3DNode *parent, std::string field, std::size_t 
       write(ctx_, *parent, info, std::any(std::move(nodes)));
     }
   }
-  // PROTO body peers start running once their instance is in the scene.
-  bool joined = false;
-  std::erase_if(pendingPeers_, [&](PendingPeer &pending) {
-    const auto primary = pending.primary.lock();
-    if (!primary) return true;
-    if (!ctx_.sceneNodes().contains(primary.get())) return false;
-    scene.protoPeerNodes.push_back(pending.peer);
-    scene.protoPeerPlacements.push_back({primary, pending.peer});
-    joined = true;
-    return true;
-  });
-  if (joined) ctx_.rootNodesChanged(scene);
+  joinProtoPeers(ctx_, scene);
 }
 
 std::shared_ptr<X3DNode> RuntimeSession::removeNode(X3DNode *parent, const std::string &field,

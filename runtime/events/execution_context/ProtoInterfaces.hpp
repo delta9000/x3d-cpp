@@ -25,6 +25,8 @@ public:
   /// Instances that share a source are ordered as in `attached`.
   void index(const Scene &scene, const DynamicFieldStore &fields, const Owners &attached,
              const std::function<bool(const X3DNode *)> &removed);
+  /// Read one more instance of `scene`, whose body no other instance shares.
+  void add(const Scene &scene, const X3DNode *node, const DynamicFieldStore &fields);
   void removeNodes(const std::unordered_set<const X3DNode *> &nodes);
   void clearOutputs() { outputs_.clear(); }
 
@@ -54,6 +56,10 @@ private:
     std::optional<double> time;
     std::any value;
   };
+  using Removed = std::function<bool(const X3DNode *)>;
+  void read(const Scene &scope, X3DNode *node, const ProtoInstance &instance, const DynamicFieldStore &store,
+            const Removed &removed, std::unordered_map<FieldAddress, Output> &previous);
+
   std::unordered_map<FieldAddress, Field> fields_;
   std::unordered_map<FieldAddress, Output> outputs_;
   std::unordered_map<FieldAddress, std::vector<FieldAddress>> outputsBySource_;
