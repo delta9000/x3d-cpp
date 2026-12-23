@@ -185,8 +185,8 @@ unsafe extern "C" fn resource(
     X3D_RESOURCE_READY
 }
 fn mean(points: impl ExactSizeIterator<Item = Vec3>) -> Vec3 {
-    let n = points.len().max(1) as f64;
-    (points.map(Vec3::as_dvec3).sum::<glam::DVec3>() / n).as_vec3()
+    let n = points.len().max(1) as f32;
+    points.fold(Vec3::ZERO, |sum, p| sum + p) / n
 }
 pub fn has_feature(feature: impl Into<x3d_feature>) -> Result<bool> {
     let info = sized(|p, n| unsafe { x3d_get_build_info(p, n) })?;
@@ -214,6 +214,8 @@ pub enum Content {
 }
 pub struct Item {
     pub id: u32,
+    /// Place in the scene order, which every draw list follows.
+    pub rank: u32,
     pub info: x3d_item_info,
     pub model: Mat4,
     pub lo: Vec3,
@@ -301,6 +303,7 @@ pub struct Cube {
 }
 pub struct Scene {
     pub session: Rc<Session>,
+    /// Ordered by ID. Draw in the order of [`Item::rank`].
     pub items: Vec<Item>,
     pub layers: Vec<Layer>,
     pub lights: Lights,
@@ -530,6 +533,7 @@ impl Session {
             };
             Ok(Some(Item {
                 id,
+                rank: 0,
                 info,
                 model,
                 lo,
@@ -559,6 +563,17 @@ impl Session {
         }
     }
 
+    /// Set every item's rank from the current extraction. Items are ordered by ID.
+    pub(crate) fn rank(&self, items: &mut [Item]) -> Result<()> {
+        let order = indices(|p, n, c| unsafe { x3d_session_item_order(self.raw, p, n, c) })?;
+        for (rank, id) in order.into_iter().enumerate() {
+            if let Ok(i) = items.binary_search_by_key(&id, |it| it.id) {
+                items[i].rank = rank as u32;
+            }
+        }
+        Ok(())
+    }
+
     /// Import the current full extraction on one device, without ticking or
     /// consuming the session feed. Share the same snapshot across devices.
     pub fn snapshot(self: &Rc<Self>, g: &Gpu, delta: &Owned<x3d_delta>) -> Result<Scene> {
@@ -573,6 +588,8 @@ impl Session {
                     items.push(item);
                 }
             }
+            items.sort_unstable_by_key(|it| it.id);
+            self.rank(&mut items)?;
             let lights = Lights::read(g, self, &mut items)?;
             let fogs = self.local_fogs()?;
             let mut fit = self.fit.get();
