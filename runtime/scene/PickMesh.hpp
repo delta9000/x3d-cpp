@@ -4,7 +4,9 @@
 #define X3D_RUNTIME_PICK_MESH_HPP
 
 #include "Aabb.hpp"
+#include "BoxTree.hpp"
 #include "CoreTypes.hpp"
+#include "PrimitiveBoxes.hpp"
 #include "Ray.hpp"
 #include "RenderItemMesh.hpp"
 
@@ -27,9 +29,30 @@ struct NarrowHit {
   SFVec3f barycentric{0,0,0};
 };
 
+/// How wide lines and points are to a pointer, in pixels from their middle.
+struct PickWidth {
+  float pixels = 0;     ///< A line's, and the least a point has.
+  float pointScale = 0; ///< §12.4.7 PointProperties, halved: the size at no attenuation,
+  float pointMin = 0;   ///< and its bounds.
+  float pointMax = 0;
+  SFVec3f attenuation{1, 0, 0};
+  /// Of a point at this distance from the viewer.
+  float point(double distance) const;
+  /// At any distance.
+  float most() const;
+};
+
+/// The place on a line or point that a ray hits, in world coordinates.
+struct ThinHit {
+  SFVec3f point;
+  float distance = 0; ///< From the ray's origin.
+};
+
 /// Can the ray meet something in `box` at a parameter up to `limit`? Never
 /// rejects a box around a triangle that rayTriangle() hits there.
 bool mayHitBox(const Ray &ray, const Aabb &box, double limit);
+/// The parameter at which the ray enters `box`, where mayHitBox() accepts it.
+std::optional<double> boxEntry(const Ray &ray, const Aabb &box, double limit);
 
 /// Fill in the normal and texture coordinates of a hit on triangle a, b, c whose
 /// mesh has no TextureCoordinate: the default projection over `bounds`, the box
@@ -46,6 +69,10 @@ std::optional<NarrowHit> closestTriangle(const extract::MeshData &mesh, const Ra
  * @details Tessellators emit neighbouring triangles together, so the runs are
  *          compact and the boxes take one pass to build. Triangles in random
  *          order make every box large, and a query then tests them all.
+ *
+ *          Splats, segments and points get PrimitiveBoxes on their second
+ *          query. The first one tests each of them, so what changes between
+ *          picks never pays for boxes.
  */
 class PickMesh {
 public:
@@ -58,6 +85,17 @@ public:
 
   /// What closestTriangle() finds.
   std::optional<NarrowHit> closest(const Ray &local) const;
+
+  /// The nearest splat the ray enters (extract::raySplat), the first of equals.
+  std::optional<NarrowHit> closestSplat(const Ray &local) const;
+
+  /// Does the mesh hold lines or points to hit?
+  bool thin() const;
+
+  /// The nearest line or point of a mesh placed by `world` that a world ray
+  /// hits. `pixel` is the size of one pixel, `width` theirs in pixels.
+  std::optional<ThinHit> closestThin(const Ray &ray, const Mat4 &world, const RayReach &pixel,
+                                     const PickWidth &width) const;
 
   /// The first index of each run of triangles whose box touches `region`, and
   /// the index after the run, in index order.
@@ -72,6 +110,10 @@ public:
 
 private:
   void buildBoxes();
+  // Visit the primitives that `enter` and the closest hit leave, through boxes
+  // from the second query on.
+  template <class BoxOf, class Enter, class Test>
+  void visitPrimitives(std::size_t count, const BoxOf &boxOf, const Enter &enter, const Test &test) const;
 
   static constexpr std::size_t kRun = 8 * 3; // indices under one box of the lowest level
   static constexpr std::size_t kFan = 4;     // boxes under one box of the next level
@@ -96,6 +138,8 @@ private:
   bool unmapped_ = false;           // texture coordinates are made per hit
   std::size_t triangleIndices_ = 0; // whole triangles only
   std::vector<std::vector<Aabb>> levels_;
+  mutable std::optional<PrimitiveBoxes> primitives_;
+  mutable bool queried_ = false;
 };
 
 } // namespace x3d::runtime

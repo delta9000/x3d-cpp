@@ -10,6 +10,7 @@
 #define X3D_RUNTIME_LAYOUT_FRAMES_HPP
 
 #include "FieldRead.hpp"
+#include "NodeKind.hpp"
 #include "Vec3.hpp"
 #include "RenderItemView.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
@@ -86,9 +87,9 @@ inline bool isScreenText(const X3DNode &n) {
 // surface size?
 inline bool isLayoutFrame(const X3DNode *n) {
   if (!n) return false;
+  if (!hasNodeKind(n, kKindLayoutFrameSource)) return isScreenText(*n);
   if (n->nodeTypeName() == "ScreenGroup") return true;
-  if (layoutOf(*n)) return true;
-  return isScreenText(*n);
+  return layoutOf(*n) != nullptr;
 }
 
 // The parsed fields of one Layout node (§36.4.1). One value applies to both axes,
@@ -200,6 +201,26 @@ public:
   // The frame `n` gives its children, from the frame above it. `next` is the
   // child the path continues into (a viewport slot is not a child region).
   Mat4 enter(const X3DNode &n, const Mat4 &above, const X3DNode *next = nullptr) {
+    if (!hasNodeKind(&n, kKindLayoutFrameSource)) {
+      screenAlignedChild_ = nullptr;
+      return isScreenText(n) ? screenFrame(above, surface_.pixelsPerPoint) : above;
+    }
+    enterRegion(n, next);
+    const bool screenAligned = screenAlignedChild_ == &n;
+    const auto type = n.nodeTypeName();
+    // §36.4.5: the immediate ScreenGroup child of a zero-axis Billboard
+    // uses the screen axes even when the Billboard is off the optical axis.
+    screenAlignedChild_ =
+        type == "Billboard" && next && next->nodeTypeName() == "ScreenGroup" &&
+        detail::read<SFVec3f>(n, "axisOfRotation", {0, 1, 0}) == SFVec3f{}
+        ? next : nullptr;
+    if (type == "ScreenGroup") return screenFrame(above, 1.0f, screenAligned);
+    if (auto l = layoutOf(n)) return layoutFrame(*l, above);
+    return above;
+  }
+
+  // Apply the viewport regions of `n` alone. enter() does so too.
+  void enterRegion(const X3DNode &n, const X3DNode *next) {
     // Viewport regions in force for this node's layout: an enclosing Viewport
     // grouping node, and this node's own viewport slot (Layer, LayoutLayer,
     // LayoutGroup; §35.4.3, §36.4.2).
@@ -215,19 +236,6 @@ public:
           detail::read<std::vector<float>>(*vp, "clipBoundary", {0, 1, 0, 1})));
       rects_.clear();
     }
-
-    const bool screenAligned = screenAlignedChild_ == &n;
-    const auto type = n.nodeTypeName();
-    // §36.4.5: the immediate ScreenGroup child of a zero-axis Billboard
-    // uses the screen axes even when the Billboard is off the optical axis.
-    screenAlignedChild_ =
-        type == "Billboard" && next && next->nodeTypeName() == "ScreenGroup" &&
-        detail::read<SFVec3f>(n, "axisOfRotation", {0, 1, 0}) == SFVec3f{}
-        ? next : nullptr;
-    if (type == "ScreenGroup") return screenFrame(above, 1.0f, screenAligned);
-    if (auto l = layoutOf(n)) return layoutFrame(*l, above);
-    if (isScreenText(n)) return screenFrame(above, surface_.pixelsPerPoint);
-    return above;
   }
 
   // Meters per pixel at eye depth `depth` (positive in front of the camera), in

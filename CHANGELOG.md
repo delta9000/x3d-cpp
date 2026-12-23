@@ -106,6 +106,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- A pick hits a line or a point within 3 pixels, or as wide as LineProperties and
+  PointProperties draw it. Before, anywhere in the bounding box counted, which
+  hid what was behind, and an axis-aligned line or a single point was all but
+  impossible to hit.
+- A pick finds small Gaussian splats that are far away. Rounding made it miss
+  them, or hit beside them.
+- Picks no longer work out every §36 layout frame again while the camera is
+  still: 3 ms becomes 3 us with 1,000 LayoutGroups. Splats, lines and points
+  are searched through boxes from the second pick on: 21 ms becomes 0.2 ms for
+  a million splats.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.
