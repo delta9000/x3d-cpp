@@ -355,8 +355,19 @@ Mat4 SceneExtractor::entryMatrixOf(const X3DNode *n) const {
 }
 
 std::shared_ptr<const LightFrame> SceneExtractor::Impl::lightFrame() {
-  if (lightFrame_ && !lightFrameDirty_) return lightFrame_;
-  lightFrameDirty_ = false;
+  const bool sameSets = lightFrame_ && !lightFrameDirty_;
+  if (sameSets && (!lightValuesDirty_ || lightFrame_->lights == lights_)) {
+    lightValuesDirty_ = false;
+    return lightFrame_;
+  }
+  lightFrameDirty_ = lightValuesDirty_ = false;
+  if (sameSets) {
+    auto moved = std::make_shared<LightFrame>(*lightFrame_);
+    moved->lights = lights_;
+    moved->revision = ++lightFrameRevision_;
+    lightFrame_ = std::move(moved);
+    return lightFrame_;
+  }
   auto frame = std::make_shared<LightFrame>();
   frame->lights = lights_;
   frame->setOf.assign(items_.size(), LightFrame::kNoSet);

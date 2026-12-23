@@ -76,9 +76,9 @@ Selection deltas are decided in
   frame, including selections whose branch emits no mesh. For each LOD under
   ordinary Groups or Transforms, the extractor reuses its inverse placement
   matrix across viewer motion. It still reads the current eye, ranges, centers
-  and children. Transform edits invalidate the matrices. Switches, nested
-  selectors and view-dependent ancestors use the full path calculation, without
-  costing the other LODs their cached matrices.
+  and children. Transform edits invalidate the matrices. A Switch reads only
+  its `whichChoice`. Nested selectors and view-dependent ancestors use the full
+  path calculation, without costing the other LODs their cached matrices.
 - Switch and LOD selection changes re-walk only the switched placements'
   subtrees, retaining path IDs and immutable mesh caches. A scene with
   RenderedTextures, ClipPlanes, layout nodes, H-Anim nodes or DIS PDU visuals
@@ -163,6 +163,9 @@ every item while no item is added, removed or updated:
   and a moved light work the same way.
 - The cost is a walk of the paths to lights and a re-tag of the live items.
   No mesh or material is read again.
+- A light that only moves or changes a value such as `color` keeps every
+  placement's indices, so its cost is the walk alone. The new `lightFrame()`
+  has the same `sets` and `setOf`.
 
 The extractor takes a replacement snapshot for an Inline or child edit
 under any of the following conditions.
