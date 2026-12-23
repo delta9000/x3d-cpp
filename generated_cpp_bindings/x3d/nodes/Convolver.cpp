@@ -31,9 +31,9 @@ void Convolver::validateBuffer(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < -1.0f)
-      throw std::out_of_range("buffer below minimum of -1");
+      throw std::out_of_range("buffer must be at least -1");
     if (v > 1.0f)
-      throw std::out_of_range("buffer above maximum of 1");
+      throw std::out_of_range("buffer must be at most 1");
   }
 }
 
@@ -719,11 +719,13 @@ void Convolver::checkRangesBuffer(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < -1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "buffer",
-                                    "buffer below minimum of -1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "buffer",
+          x3d::core::rangeDetail("buffer", v, "must be at least -1")});
     if (v > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "buffer",
-                                    "buffer above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "buffer",
+          x3d::core::rangeDetail("buffer", v, "must be at most 1")});
   }
 }
 

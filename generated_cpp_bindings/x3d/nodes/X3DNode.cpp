@@ -3,14 +3,32 @@
 #include "x3d/core/X3DReflection.hpp"
 #include <utility>
 
+#include <cstdio>
+
 namespace x3d::core {
 std::string X3DVersion::str() const {
   return std::to_string(major) + "." + std::to_string(minor);
 }
 
 std::string RangeDiagnostic::message() const {
-  std::string who = defName.empty() ? nodeType : (nodeType + " DEF " + defName);
-  return who + "." + fieldName + ": " + detail;
+  std::string text = nodeType + "." + fieldName + ": " + detail;
+  if (!defName.empty() || line != 0) {
+    text += " (";
+    if (!defName.empty())
+      text += "DEF '" + defName + "'";
+    if (!defName.empty() && line != 0)
+      text += ", ";
+    if (line != 0)
+      text += "line " + std::to_string(line);
+    text += ")";
+  }
+  return text;
+}
+
+std::string rangeDetail(const char *label, double value, const char *rule) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.7g", value);
+  return std::string(label) + " is " + text + ", " + rule;
 }
 
 std::vector<std::string> parseEnumTokens(const std::string &s) {

@@ -9,31 +9,31 @@
 === reference to character 0
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#0;'/></Scene></X3D>
 --- error
-invalid XML character reference code point at line 1, column 70
+XML: character reference '&#0;' names a code point XML does not allow at line 1, column 65
 === reference to a surrogate
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#xD800;'/></Scene></X3D>
 --- error
-invalid XML character reference code point at line 1, column 74
+XML: character reference '&#xD800;' names a code point XML does not allow at line 1, column 65
 === reference to a noncharacter
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#xFFFE;'/></Scene></X3D>
 --- error
-invalid XML character reference code point at line 1, column 74
+XML: character reference '&#xFFFE;' names a code point XML does not allow at line 1, column 65
 === reference past the last code point
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#x110000;'/></Scene></X3D>
 --- error
-invalid XML character reference at line 1, column 76
+XML: invalid character reference '&#x110000;' at line 1, column 65
 === empty character reference
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#;'/></Scene></X3D>
 --- error
-empty XML character reference at line 1, column 69
+XML: empty character reference '&#;' at line 1, column 65
 === reference with a capital X
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#X41;'/></Scene></X3D>
 --- error
-invalid XML character reference at line 1, column 72
+XML: invalid character reference '&#X41;' at line 1, column 65
 === hexadecimal digit in a decimal reference
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='&#4A;'/></Scene></X3D>
 --- error
-invalid XML character reference at line 1, column 71
+XML: invalid character reference '&#4A;' at line 1, column 65
 === DOCTYPE with an internal subset
 <?xml version='1.0'?><!-- a --><!DOCTYPE X3D PUBLIC 'x' 'y' [ <!ENTITY a 'b'> <!-- > --> ]>
 <!-- c --><?pi x?><X3D version='4.0' profile='Immersive'><Scene><Group/></Scene></X3D>
@@ -68,7 +68,7 @@ XML: unterminated comment at line 1, column 1
 === apostrophe inside an attribute value
 <X3D version='4.0' profile='Immersive'><Scene><WorldInfo title='it's here' info='"x"'/><Group/></Scene></X3D>
 --- warnings
-Syntax (kept): XML: the value of attribute 'title' holds an unescaped apostrophe at line 1, column 64; it was read up to the next quote that closes it
+Syntax (kept): the value of attribute 'title' of <WorldInfo> holds an unescaped apostrophe; it was read up to the next quote that closes it (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -87,7 +87,7 @@ XML: malformed end tag </Group> at line 1, column 62
 === end tag of another element
 <X3D version='4.0' profile='Immersive'><Scene><Group></Shape></Scene></X3D>
 --- error
-XML: mismatched end tag </Shape> for <Group> at line 1, column 62
+XML: end tag </Shape> does not match <Group> opened at line 1, at line 1, column 54
 === attribute without a value
 <X3D version='4.0' profile='Immersive'><Scene><Group DEF/></Scene></X3D>
 --- error
@@ -95,7 +95,7 @@ XML: expected '=' after attribute name 'DEF' at line 1, column 57
 === attribute value without quotes
 <X3D version='4.0' profile='Immersive'><Scene><Group DEF=a/></Scene></X3D>
 --- error
-XML: expected quoted attribute value at line 1, column 58
+XML: attribute 'DEF' needs a quoted value at line 1, column 58
 === space inside an empty element tag
 <X3D version='4.0' profile='Immersive'><Scene><Group / ></Scene></X3D>
 --- error
@@ -138,7 +138,7 @@ var b;]]>
 === head twice
 <X3D version='4.0' profile='Core'><head><meta name='a' content='b'/></head><head><meta name='c' content='d'/></head><Scene><Group/></Scene></X3D>
 --- warnings
-Syntax (kept): XML head must appear at most once, before Scene
+Syntax (kept): XML head must appear at most once, before Scene (line 1)
 --- scene
 <X3D profile="Core" version="4.0">
   <head>
@@ -152,7 +152,7 @@ Syntax (kept): XML head must appear at most once, before Scene
 === head after Scene
 <X3D version='4.0' profile='Core'><Scene><Group/></Scene><head><meta name='c' content='d'/></head></X3D>
 --- warnings
-Syntax (kept): XML head must appear at most once, before Scene
+Syntax (kept): XML head must appear at most once, before Scene (line 1)
 --- scene
 <X3D profile="Core" version="4.0">
   <head>
@@ -165,9 +165,9 @@ Syntax (kept): XML head must appear at most once, before Scene
 === head statements out of order
 <X3D version='4.0' profile='Core'><head><meta name='c' content='d'/><unit category='length' name='a' conversionFactor='2'/><component name='Shape' level='1'/><bogus/></head><Scene><Group/></Scene></X3D>
 --- warnings
-Syntax (kept): XML unit is out of order in head
-Syntax (kept): XML component is out of order in head
-Syntax: XML bogus is not allowed in head
+Syntax (kept): XML unit is out of order in head (line 1)
+Syntax (kept): XML component is out of order in head (line 1)
+Syntax: XML bogus is not allowed in head (line 1)
 --- scene
 <X3D profile="Core" version="4.0">
   <head>
@@ -182,8 +182,8 @@ Syntax: XML bogus is not allowed in head
 === meta in Scene
 <X3D version='4.0' profile='Immersive'><Scene><meta name='a' content='b'/><Group/></Scene></X3D>
 --- warnings
-Syntax (kept): XML meta belongs in head
-UnknownNode (kept): unknown node element <meta> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+Syntax (kept): XML meta belongs in head (line 1)
+UnknownNode (kept): unknown node element <meta> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -194,7 +194,7 @@ UnknownNode (kept): unknown node element <meta> kept as opaque content (not inte
 === meta outside head
 <X3D version='4.0' profile='Core'><meta name='a' content='b'/><Scene><Group/></Scene></X3D>
 --- warnings
-Syntax: XML meta belongs in head
+Syntax: XML meta belongs in head (line 1)
 --- scene
 <X3D profile="Core" version="4.0">
   <Scene>
@@ -214,9 +214,9 @@ An X3D XML file requires an X3D root element
 === statements inside an unknown node
 <X3D version='4.0' profile='Immersive'><Scene><Vendor DEF='V' a='1' containerField='x'><ProtoDeclare name='P'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I' containerField='q'/><ProtoInstance USE='I'/><field name='f' type='SFInt32' accessType='initializeOnly' value='3'/><ROUTE fromNode='a' fromField='b' toNode='c' toField='d'/><IS/>text</Vendor></Scene></X3D>
 --- warnings
-UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
-UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded
-UnknownNode: <IS> inside unknown node element <Vendor> discarded
+UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
+UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded (line 1)
+UnknownNode: <IS> inside unknown node element <Vendor> discarded (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -236,9 +236,9 @@ UnknownNode: <IS> inside unknown node element <Vendor> discarded
 === unknown node in a prototype body
 <X3D version='4.0' profile='Immersive'><Scene><ProtoDeclare name='Q'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoDeclare name='P'><ProtoInterface><field name='z' type='SFInt32' accessType='initializeOnly' value='3'/></ProtoInterface><ProtoBody><Vendor><IS><connect nodeField='a' protoField='z'/></IS><ProtoDeclare name='R'/><ProtoInstance name='Q'/></Vendor></ProtoBody></ProtoDeclare><ProtoInstance name='P'/></Scene></X3D>
 --- warnings
-UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
-UnknownNode: <ProtoDeclare> inside unknown node element <Vendor> discarded
-UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded
+UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
+UnknownNode: <ProtoDeclare> inside unknown node element <Vendor> discarded (line 1)
+UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -265,11 +265,11 @@ UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded
 === USE of an unknown name
 <X3D version='4.0' profile='Immersive'><Scene><Shape USE='A'/><Group><Shape USE='B'/></Group><Script><field name='n' type='SFNode' accessType='initializeOnly'><Group USE='C'/></field></Script><Vendor><Group USE='D'/></Vendor></Scene></X3D>
 --- warnings
-Syntax: Shape USE 'A' names no earlier node and was dropped
-Syntax: Shape USE 'B' names no earlier node and was dropped
-Syntax: Group USE 'C' names no earlier node and was dropped
-UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
-Syntax: Group USE 'D' names no earlier node and was dropped
+Syntax: Shape USE 'A' names no earlier node and was dropped (line 1)
+Syntax: Shape USE 'B' names no earlier node and was dropped (line 1)
+Syntax: Group USE 'C' names no earlier node and was dropped (line 1)
+UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
+Syntax: Group USE 'D' names no earlier node and was dropped (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -283,11 +283,11 @@ Syntax: Group USE 'D' names no earlier node and was dropped
 === containerField that does not fit
 <X3D version='4.0' profile='Immersive'><Scene><Group><Box containerField='nope'/><Shape containerField='addChildren'/><Material/></Group><Shape><Group containerField='geometry'/><Box/><Sphere/></Shape></Scene></X3D>
 --- warnings
-UnknownField (kept): Box in 'nope' placed in 'children': Group has no field 'nope'
-UnknownField: Shape in 'addChildren' dropped: Group field 'addChildren' cannot hold a child node
-UnknownField (kept): Material in 'material' placed in 'children': Group has no field 'material'
-Syntax: Group in 'geometry' dropped: Shape holds one node there and a later Box replaces it
-Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
+UnknownField (kept): Box in 'nope' placed in 'children': Group has no field 'nope' (line 1)
+UnknownField: Shape in 'addChildren' dropped: Group field 'addChildren' cannot hold a child node (line 1)
+UnknownField (kept): Material in 'material' placed in 'children': Group has no field 'material' (line 1)
+Syntax: Group in 'geometry' dropped: Shape holds one node there and a later Box replaces it (line 1)
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -303,7 +303,7 @@ Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere
 === lists with brackets and commas
 <X3D version='4.0' profile='Immersive'><Scene><Switch whichChoice='0x1'/><IndexedFaceSet coordIndex='[0, 1 ,2 -1]'/><WorldInfo info='a b' title=' x '/><WorldInfo info='"a", "b"'/><WorldInfo info='["a" "b"]'/></Scene></X3D>
 --- warnings
-Value: IndexedFaceSet.coordIndex="[0, 1 ,2 -1]": '[0' is not an integer
+Value: IndexedFaceSet.coordIndex="[0, 1 ,2 -1]": '[0' is not an integer (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -317,7 +317,7 @@ Value: IndexedFaceSet.coordIndex="[0, 1 ,2 -1]": '[0' is not an integer
 === enum values
 <X3D version='4.0' profile='Immersive'><Scene><NavigationInfo type='"WALK" "ANY"'/><NavigationInfo type='WALK ANY'/><Fog fogType='EXPONENTIAL'/><Fog fogType='BOGUS'/><FontStyle justify='"MIDDLE" "END"' style='BOLD'/></Scene></X3D>
 --- warnings
-Value: Fog.fogType="BOGUS": contains a value outside the declared vocabulary
+Value: Fog.fogType="BOGUS": not one of LINEAR, EXPONENTIAL; the default is kept (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -331,8 +331,8 @@ Value: Fog.fogType="BOGUS": contains a value outside the declared vocabulary
 === booleans
 <X3D version='4.0' profile='Immersive'><Scene><Group visible='TRUE'/><Group visible='False'/><Group visible=' false '/><Group visible='0'/></Scene></X3D>
 --- warnings
-Value: Group.visible="False": 'False' is not true or false
-Value: Group.visible="0": '0' is not true or false
+Value: Group.visible="False": 'False' is not true or false (line 1)
+Value: Group.visible="0": '0' is not true or false (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -362,7 +362,7 @@ An X3D XML file requires an X3D root element
 === attribute twice
 <X3D version='4.0' profile='Immersive'><Scene><Group DEF='a' DEF='b'/></Scene></X3D>
 --- warnings
-Syntax: XML: <Group> repeats attribute 'DEF' at line 1, column 47; only one value is used
+Syntax: <Group> repeats attribute 'DEF'; only one value is used (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -380,11 +380,11 @@ Syntax: XML: <Group> repeats attribute 'DEF' at line 1, column 47; only one valu
 === unterminated tag
 <X3D version='4.0'><Scene><Group
 --- error
-XML: EOF inside start tag at line 1, column 33
+XML: end of file inside the <Group> tag at line 1, column 33
 === unterminated attribute
 <X3D version='4.0'><Scene><Group DEF='a/></Scene></X3D>
 --- error
-XML: unterminated attribute value at line 1, column 38
+XML: unterminated value of attribute 'DEF' at line 1, column 38
 === unterminated CDATA
 <X3D version='4.0' profile='Immersive'><Scene><Script><![CDATA[abc</Script></Scene></X3D>
 --- error
@@ -400,12 +400,12 @@ XML: unterminated CDATA at line 1, column 55
 === missing end tags
 <X3D version='4.0'><Scene><Group>
 --- error
-XML: EOF before </Group> at line 1, column 27
+XML: end of file before </Group>, which closes the element opened at line 1, column 27
 === names in lower case
 <X3D version='4.0' profile='Immersive'><Scene><group/><Shape><box/></Shape></Scene></X3D>
 --- warnings
-UnknownNode (kept): unknown node element <group> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
-UnknownNode (kept): unknown node element <box> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children)
+UnknownNode (kept): unknown node element <group> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
+UnknownNode (kept): unknown node element <box> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -418,7 +418,7 @@ UnknownNode (kept): unknown node element <box> kept as opaque content (not inter
 === DEF twice
 <X3D version='4.0' profile='Immersive'><Scene><Group DEF='A'/><Shape DEF='A'/><Shape USE='A'/></Scene></X3D>
 --- warnings
-NameConflict (kept): duplicate DEF 'A' in the same scope
+NameConflict (kept): duplicate DEF 'A' in the same scope (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -439,10 +439,10 @@ NameConflict (kept): duplicate DEF 'A' in the same scope
 === numbers
 <X3D version='4.0' profile='Immersive'><Scene><Transform translation='1.5e2 -.5 +3' scale=' 1,2 , 3 ' rotation='0 1 0'/><Transform translation='1 x 3'/><Transform translation='1 2 3 4'/><Transform translation=''/></Scene></X3D>
 --- warnings
-Value: Transform.rotation="0 1 0": expected 4 values, got 3
-Value: Transform.translation="1 x 3": 'x' is not a number
-Value: Transform.translation="1 2 3 4": expected 3 values, got 4
-Value: Transform.translation="": expected 3 values, got 0
+Value: Transform.rotation="0 1 0": expected 4 values, got 3 (line 1)
+Value: Transform.translation="1 x 3": 'x' is not a number (line 1)
+Value: Transform.translation="1 2 3 4": expected 3 values, got 4 (line 1)
+Value: Transform.translation="": expected 3 values, got 0 (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -468,7 +468,7 @@ Value: Transform.translation="": expected 3 values, got 0
 === import and export
 <X3D version='4.0' profile='Immersive'><Scene><Inline DEF='I'/><IMPORT inlineDEF='I' importedDEF='X'/><IMPORT inlineDEF='I' importedDEF='X' AS='Y'/><IMPORT inlineDEF='I' exportedDEF='X'/><EXPORT localDEF='I'/><EXPORT localDEF='I' AS='J'/></Scene></X3D>
 --- warnings
-Syntax (kept): IMPORT names no importedDEF and imports nothing
+Syntax (kept): IMPORT names no importedDEF and imports nothing (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -483,7 +483,10 @@ Syntax (kept): IMPORT names no importedDEF and imports nothing
 === prototype forms
 <X3D version='4.0' profile='Immersive'><Scene><ProtoDeclare name='P' appinfo='ai' documentation='doc'><ProtoInterface><field name='v' type='SFVec3f' accessType='inputOutput' value='1 2 3' appinfo='fi'/><field name='k' type='MFNode' accessType='inputOutput'><Group/><Shape/></field><field name='t' type='SFTime' accessType='outputOnly'/></ProtoInterface><ProtoBody><Transform><IS><connect nodeField='translation' protoField='v'/><connect nodeField='children' protoField='k'/></IS></Transform><ROUTE fromNode='a' fromField='b' toNode='c' toField='d'/></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I'><fieldValue name='v' value='4 5 6'/><fieldValue name='k'><Shape/></fieldValue><fieldValue name='other' value='x y'/></ProtoInstance><ProtoInstance USE='I'/><ProtoInstance name='Nope'/><ExternProtoDeclare name='E' url='"a.x3d#E"'><field name='a' type='SFInt32' accessType='inputOutput'/></ExternProtoDeclare></Scene></X3D>
 --- prototypes
-Nope: no completed declaration in scope
+P: the prototype has no field 'other'; the value is ignored (line 1)
+Nope: no ProtoDeclare or ExternProtoDeclare of this name comes before the ProtoInstance (line 1)
+P: a.b TO c.d: no node in the prototype body is DEF'd as 'a' (line 1)
+P: a.b TO c.d: no node in the prototype body is DEF'd as 'c' (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -523,8 +526,8 @@ Nope: no completed declaration in scope
 === second value for one node field
 <X3D version='4.0' profile='Immersive'><Scene><Shape><Box/><Sphere/><Appearance/><Appearance/></Shape></Scene></X3D>
 --- warnings
-Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
-Syntax: Appearance in 'appearance' dropped: Shape holds one node there and a later Appearance replaces it
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it (line 1)
+Syntax: Appearance in 'appearance' dropped: Shape holds one node there and a later Appearance replaces it (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -606,64 +609,64 @@ Syntax: Appearance in 'appearance' dropped: Shape holds one node there and a lat
 </Script>
 </Scene></X3D>
 --- warnings
-Value: field.SFVec2f1="1": expected 2 values, got 1
-Value: field.SFVec2d1="1": expected 2 values, got 1
-Value: field.SFVec3f1="1 2": expected 3 values, got 2
-Value: field.SFVec3d1="1 2": expected 3 values, got 2
-Value: field.SFVec4f1="1 2 3": expected 4 values, got 3
-Value: field.SFVec4d1="1 2 3": expected 4 values, got 3
-Value: field.SFColor1="1 2": expected 3 values, got 2
-Value: field.SFColorRGBA1="1 2 3": expected 4 values, got 3
-Value: field.SFRotation1="1 2 3": expected 4 values, got 3
-Value: field.SFMatrix3f1="1 2 3 4 5 6 7 8": expected 9 values, got 8
-Value: field.SFMatrix3d1="1 2 3 4 5 6 7 8": expected 9 values, got 8
-Value: field.SFMatrix4f1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15
-Value: field.SFMatrix4d1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15
-Value: field.SFVec2f2="": expected 2 values, got 0
-Value: field.SFVec2d2="": expected 2 values, got 0
-Value: field.SFVec3f2="1": expected 3 values, got 1
-Value: field.SFVec3d2="1": expected 3 values, got 1
-Value: field.SFVec4f2="1 2": expected 4 values, got 2
-Value: field.SFVec4d2="1 2": expected 4 values, got 2
-Value: field.SFColor2="1": expected 3 values, got 1
-Value: field.SFColorRGBA2="1 2": expected 4 values, got 2
-Value: field.SFRotation2="1 2": expected 4 values, got 2
-Value: field.SFMatrix3f2="1 2 3 4 5 6 7": expected 9 values, got 7
-Value: field.SFMatrix3d2="1 2 3 4 5 6 7": expected 9 values, got 7
-Value: field.SFMatrix4f2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14
-Value: field.SFMatrix4d2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14
-Value: field.SFVec2f0="": expected 2 values, got 0
-Value: field.SFVec2d0="": expected 2 values, got 0
-Value: field.SFVec3f0="": expected 3 values, got 0
-Value: field.SFVec3d0="": expected 3 values, got 0
-Value: field.SFVec4f0="": expected 4 values, got 0
-Value: field.SFVec4d0="": expected 4 values, got 0
-Value: field.SFColor0="": expected 3 values, got 0
-Value: field.SFColorRGBA0="": expected 4 values, got 0
-Value: field.SFRotation0="": expected 4 values, got 0
-Value: field.SFMatrix3f0="": expected 9 values, got 0
-Value: field.SFMatrix3d0="": expected 9 values, got 0
-Value: field.SFMatrix4f0="": expected 16 values, got 0
-Value: field.SFMatrix4d0="": expected 16 values, got 0
-Value: field.SFVec4fx="1": expected 4 values, got 1
-Value: field.SFVec4dx="1": expected 4 values, got 1
-Value: field.SFColorRGBAx="1": expected 4 values, got 1
-Value: field.SFRotationx="1": expected 4 values, got 1
-Value: field.SFBool="": expected 1 value, got 0
-Value: field.SFInt32="": expected 1 value, got 0
-Value: field.SFFloat="": expected 1 value, got 0
-Value: field.SFDouble="": expected 1 value, got 0
-Value: field.SFTime="": expected 1 value, got 0
-Value: field.MFVec2f="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped
-Value: field.MFVec2d="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped
-Value: field.MFVec3d="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped
-Value: field.MFVec4f="1 2 3 4 5": 5 values is not a multiple of 4; the trailing 1 value is dropped
-Value: field.MFVec4d="1 2 3 4 5": 5 values is not a multiple of 4; the trailing 1 value is dropped
-Value: field.MFColor="1 0 0 1": 4 values is not a multiple of 3; the trailing 1 value is dropped
-Value: field.MFColorRGBA="1 0 0 1 1": 5 values is not a multiple of 4; the trailing 1 value is dropped
-Value: field.MFRotation="0 0 1 2 0": 5 values is not a multiple of 4; the trailing 1 value is dropped
-Value: field.MFMatrix3f="1 2 3 4 5 6 7 8 9 10": 10 values is not a multiple of 9; the trailing 1 value is dropped
-Value: field.MFMatrix4d="1 2 3": 3 values is not a multiple of 16; the trailing 3 values are dropped
+Value: Script.SFVec2f1="1": expected 2 values, got 1 (line 3)
+Value: Script.SFVec2d1="1": expected 2 values, got 1 (line 4)
+Value: Script.SFVec3f1="1 2": expected 3 values, got 2 (line 5)
+Value: Script.SFVec3d1="1 2": expected 3 values, got 2 (line 6)
+Value: Script.SFVec4f1="1 2 3": expected 4 values, got 3 (line 7)
+Value: Script.SFVec4d1="1 2 3": expected 4 values, got 3 (line 8)
+Value: Script.SFColor1="1 2": expected 3 values, got 2 (line 9)
+Value: Script.SFColorRGBA1="1 2 3": expected 4 values, got 3 (line 10)
+Value: Script.SFRotation1="1 2 3": expected 4 values, got 3 (line 11)
+Value: Script.SFMatrix3f1="1 2 3 4 5 6 7 8": expected 9 values, got 8 (line 12)
+Value: Script.SFMatrix3d1="1 2 3 4 5 6 7 8": expected 9 values, got 8 (line 13)
+Value: Script.SFMatrix4f1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15 (line 14)
+Value: Script.SFMatrix4d1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15 (line 15)
+Value: Script.SFVec2f2="": expected 2 values, got 0 (line 17)
+Value: Script.SFVec2d2="": expected 2 values, got 0 (line 18)
+Value: Script.SFVec3f2="1": expected 3 values, got 1 (line 19)
+Value: Script.SFVec3d2="1": expected 3 values, got 1 (line 20)
+Value: Script.SFVec4f2="1 2": expected 4 values, got 2 (line 21)
+Value: Script.SFVec4d2="1 2": expected 4 values, got 2 (line 22)
+Value: Script.SFColor2="1": expected 3 values, got 1 (line 23)
+Value: Script.SFColorRGBA2="1 2": expected 4 values, got 2 (line 24)
+Value: Script.SFRotation2="1 2": expected 4 values, got 2 (line 25)
+Value: Script.SFMatrix3f2="1 2 3 4 5 6 7": expected 9 values, got 7 (line 26)
+Value: Script.SFMatrix3d2="1 2 3 4 5 6 7": expected 9 values, got 7 (line 27)
+Value: Script.SFMatrix4f2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14 (line 28)
+Value: Script.SFMatrix4d2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14 (line 29)
+Value: Script.SFVec2f0="": expected 2 values, got 0 (line 31)
+Value: Script.SFVec2d0="": expected 2 values, got 0 (line 32)
+Value: Script.SFVec3f0="": expected 3 values, got 0 (line 33)
+Value: Script.SFVec3d0="": expected 3 values, got 0 (line 34)
+Value: Script.SFVec4f0="": expected 4 values, got 0 (line 35)
+Value: Script.SFVec4d0="": expected 4 values, got 0 (line 36)
+Value: Script.SFColor0="": expected 3 values, got 0 (line 37)
+Value: Script.SFColorRGBA0="": expected 4 values, got 0 (line 38)
+Value: Script.SFRotation0="": expected 4 values, got 0 (line 39)
+Value: Script.SFMatrix3f0="": expected 9 values, got 0 (line 40)
+Value: Script.SFMatrix3d0="": expected 9 values, got 0 (line 41)
+Value: Script.SFMatrix4f0="": expected 16 values, got 0 (line 42)
+Value: Script.SFMatrix4d0="": expected 16 values, got 0 (line 43)
+Value: Script.SFVec4fx="1": expected 4 values, got 1 (line 45)
+Value: Script.SFVec4dx="1": expected 4 values, got 1 (line 46)
+Value: Script.SFColorRGBAx="1": expected 4 values, got 1 (line 47)
+Value: Script.SFRotationx="1": expected 4 values, got 1 (line 48)
+Value: Script.SFBool="": expected 1 value, got 0 (line 49)
+Value: Script.SFInt32="": expected 1 value, got 0 (line 50)
+Value: Script.SFFloat="": expected 1 value, got 0 (line 51)
+Value: Script.SFDouble="": expected 1 value, got 0 (line 52)
+Value: Script.SFTime="": expected 1 value, got 0 (line 53)
+Value: Script.MFVec2f="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped (line 58)
+Value: Script.MFVec2d="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped (line 59)
+Value: Script.MFVec3d="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped (line 60)
+Value: Script.MFVec4f="1 2 3 4 5": 5 values is not a multiple of 4; the trailing 1 value is dropped (line 61)
+Value: Script.MFVec4d="1 2 3 4 5": 5 values is not a multiple of 4; the trailing 1 value is dropped (line 62)
+Value: Script.MFColor="1 0 0 1": 4 values is not a multiple of 3; the trailing 1 value is dropped (line 63)
+Value: Script.MFColorRGBA="1 0 0 1 1": 5 values is not a multiple of 4; the trailing 1 value is dropped (line 64)
+Value: Script.MFRotation="0 0 1 2 0": 5 values is not a multiple of 4; the trailing 1 value is dropped (line 65)
+Value: Script.MFMatrix3f="1 2 3 4 5 6 7 8 9 10": 10 values is not a multiple of 9; the trailing 1 value is dropped (line 66)
+Value: Script.MFMatrix4d="1 2 3": 3 values is not a multiple of 16; the trailing 3 values are dropped (line 67)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -748,11 +751,11 @@ Value: field.MFMatrix4d="1 2 3": 3 values is not a multiple of 16; the trailing 
 <ProtoInstance name='P'><fieldValue name='k'><ProtoInstance name='Box'/></fieldValue></ProtoInstance>
 </Scene></X3D>
 --- prototypes
-Q: no completed declaration in scope
-Box: PROTO 'Box' shadows a built-in node type; declaration ignored
-Sphere: EXTERNPROTO 'Sphere' shadows a built-in node type; declaration ignored
-Text: EXTERNPROTO 'Text' shadows a built-in node type; declaration ignored
-Cone: PROTO 'Cone' shadows a built-in node type; declaration ignored
+Q: no ProtoDeclare or ExternProtoDeclare of this name comes before the ProtoInstance (line 5)
+Box: PROTO 'Box' shadows a built-in node type; declaration ignored (line 2)
+Sphere: EXTERNPROTO 'Sphere' shadows a built-in node type; declaration ignored (line 3)
+Text: EXTERNPROTO 'Text' shadows a built-in node type; declaration ignored (line 6)
+Cone: PROTO 'Cone' shadows a built-in node type; declaration ignored (line 5)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -824,12 +827,12 @@ Cone: PROTO 'Cone' shadows a built-in node type; declaration ignored
 </Script>
 </Scene></X3D>
 --- warnings
-Syntax: Script interface field 'a b' is not a valid identifier
-Syntax: Script interface field '×' is not a valid identifier
-Syntax: Script interface field '÷a' is not a valid identifier
-Syntax: Script interface field 'a×' is not a valid identifier
-Syntax: Script interface field ';' is not a valid identifier
-Syntax: Script interface field '' is not a valid identifier
+Syntax: Script interface field 'a b' is not a valid identifier (line 15)
+Syntax: Script interface field '×' is not a valid identifier (line 17)
+Syntax: Script interface field '÷a' is not a valid identifier (line 18)
+Syntax: Script interface field 'a×' is not a valid identifier (line 19)
+Syntax: Script interface field ';' is not a valid identifier (line 21)
+Syntax: Script interface field '' is not a valid identifier (line 32)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>

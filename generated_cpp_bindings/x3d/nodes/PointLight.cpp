@@ -20,13 +20,13 @@ SFVec3f PointLight::getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
 
 void PointLight::validateAttenuation(const SFVec3f &value) {
   if (value.x < 0.0f)
-    throw std::out_of_range("attenuation.x below minimum of 0");
+    throw std::out_of_range("attenuation.x must be at least 0");
 
   if (value.y < 0.0f)
-    throw std::out_of_range("attenuation.y below minimum of 0");
+    throw std::out_of_range("attenuation.y must be at least 0");
 
   if (value.z < 0.0f)
-    throw std::out_of_range("attenuation.z below minimum of 0");
+    throw std::out_of_range("attenuation.z must be at least 0");
 }
 
 void PointLight::setAttenuation(const SFVec3f &value) {
@@ -51,7 +51,7 @@ SFFloat PointLight::getDefaultRadius() { return 100; }
 
 void PointLight::validateRadius(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("radius below minimum of 0");
+    throw std::out_of_range("radius must be at least 0");
 }
 
 void PointLight::setRadius(const SFFloat &value) {
@@ -496,16 +496,22 @@ void PointLight::checkRangesAttenuation(const SFVec3f &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value.x < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attenuation",
-                                  "attenuation.x below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "attenuation",
+                        x3d::core::rangeDetail("attenuation.x", value.x,
+                                               "must be at least 0")});
 
   if (value.y < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attenuation",
-                                  "attenuation.y below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "attenuation",
+                        x3d::core::rangeDetail("attenuation.y", value.y,
+                                               "must be at least 0")});
 
   if (value.z < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attenuation",
-                                  "attenuation.z below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "attenuation",
+                        x3d::core::rangeDetail("attenuation.z", value.z,
+                                               "must be at least 0")});
 }
 
 void PointLight::checkRangesRadius(const SFFloat &value,
@@ -513,8 +519,9 @@ void PointLight::checkRangesRadius(const SFFloat &value,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
-                                  "radius below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "radius",
+        x3d::core::rangeDetail("radius", value, "must be at least 0")});
 }
 
 namespace factory_detail {

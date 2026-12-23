@@ -87,7 +87,10 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
       continue;
     }
     std::string message = w.detail;
-    if (!w.inlineDEF.empty()) message = "Inline DEF=" + w.inlineDEF + ": " + message;
+    // A SourceWarning names the loaded file instead.
+    if (w.kind != InlineWarning::Kind::SourceWarning)
+      message = (w.resource.nodeType.empty() ? "Inline" : w.resource.nodeType) +
+                (w.inlineDEF.empty() ? "" : " '" + w.inlineDEF + "'") + ": " + message;
     add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource);
   }
   // Content newer than the declared version is an error, like a profile
@@ -141,6 +144,7 @@ void humanoids(const X3DDocument &doc, Diagnostics &out) {
     // X3D 3.x defaults to HAnim 1.0. The generated enum can only store 2.x,
     // so check whether the reader accepted an explicit version.
     if (legacy && !doc.scene.authoredScalarFields.contains(node, "version")) return;
+    const auto firstIssue = out.size();
     const auto &label = humanoid->getDEF().empty() ? humanoid->getName() : humanoid->getDEF();
     for (const auto &d : hanim::validateHAnim(*humanoid)) {
       using Kind = hanim::HAnimDiagnostic::Kind;
@@ -150,6 +154,7 @@ void humanoids(const X3DDocument &doc, Diagnostics &out) {
       add(out, Category::HAnim, customName ? Severity::Warning : Severity::Error,
           "HAnimHumanoid" + (label.empty() ? "" : " '" + label + "'") + ": " + d.detail);
     }
+    locate(out, firstIssue, *node);
   };
   std::unordered_set<const X3DNode *> seen;
   auto visit = [&](auto &&self, const std::shared_ptr<X3DNode> &node) -> void {
@@ -204,10 +209,12 @@ void defNames(const X3DDocument &doc, Diagnostics &out) {
   for (const auto &[name, node] : doc.scene.defs)
     if (!isValidDefName(name)) bad.push_back(name);
   std::sort(bad.begin(), bad.end());
-  for (const auto &name : bad)
+  for (const auto &name : bad) {
+    const auto node = doc.scene.resolve(name);
     add(out, Category::DefName, Severity::Warning,
         "DEF '" + name + "' is not an XML Name (start with a letter or '_'; then letters, "
-        "digits, '_', '.', '-')");
+        "digits, '_', '.', '-')" + lineSuffix(node ? node->sourceLine() : 0));
+  }
 }
 
 // A relative path or a file: url. Other schemes (http:, data:, ecmascript:,
@@ -288,13 +295,12 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           satisfied = entry->second;
         }
         if (satisfied || candidates == 0) continue;
-        std::string message = type + "." + field.x3dName +
-            (node->getDEF().empty() ? "" : " (DEF '" + node->getDEF() + "')") +
-            " could not be resolved: " + first;
+        std::string message = type + "." + field.x3dName + " could not be resolved: " + first;
         if (candidates > 1) message += " (or " + std::to_string(candidates - 1) + " more)";
         const extract::ResourceDiagnostic resource{Reason::Unresolved, base, first, type,
                                                    node->getDEF(), field.x3dName};
         add(out, Category::Asset, Severity::Warning, std::move(message), &resource);
+        locate(out, out.size() - 1, *node);
       }
     }
   }

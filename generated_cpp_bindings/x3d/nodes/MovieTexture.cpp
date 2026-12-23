@@ -25,7 +25,7 @@ SFFloat MovieTexture::getDefaultPitch() { return 1.0f; }
 
 void MovieTexture::validatePitch(const SFFloat &value) {
   if (value <= 0.0f)
-    throw std::out_of_range("pitch not above exclusive minimum of 0");
+    throw std::out_of_range("pitch must be greater than 0");
 }
 
 void MovieTexture::setPitch(const SFFloat &value) {
@@ -850,8 +850,9 @@ void MovieTexture::checkRangesPitch(const SFFloat &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value <= 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "pitch",
-                                  "pitch not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "pitch",
+        x3d::core::rangeDetail("pitch", value, "must be greater than 0")});
 }
 
 namespace factory_detail {

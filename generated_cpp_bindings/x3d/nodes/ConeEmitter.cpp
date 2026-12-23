@@ -20,9 +20,9 @@ SFFloat ConeEmitter::getDefaultAngle() { return 0.7854f; }
 
 void ConeEmitter::validateAngle(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("angle below minimum of 0");
+    throw std::out_of_range("angle must be at least 0");
   if (value > 3.1416f)
-    throw std::out_of_range("angle above maximum of 3.1416");
+    throw std::out_of_range("angle must be at most 3.1416");
 }
 
 void ConeEmitter::setAngle(const SFFloat &value) {
@@ -36,19 +36,19 @@ SFVec3f ConeEmitter::getDefaultDirection() { return SFVec3f{0, 1, 0}; }
 
 void ConeEmitter::validateDirection(const SFVec3f &value) {
   if (value.x < -1.0f)
-    throw std::out_of_range("direction.x below minimum of -1");
+    throw std::out_of_range("direction.x must be at least -1");
   if (value.x > 1.0f)
-    throw std::out_of_range("direction.x above maximum of 1");
+    throw std::out_of_range("direction.x must be at most 1");
 
   if (value.y < -1.0f)
-    throw std::out_of_range("direction.y below minimum of -1");
+    throw std::out_of_range("direction.y must be at least -1");
   if (value.y > 1.0f)
-    throw std::out_of_range("direction.y above maximum of 1");
+    throw std::out_of_range("direction.y must be at most 1");
 
   if (value.z < -1.0f)
-    throw std::out_of_range("direction.z below minimum of -1");
+    throw std::out_of_range("direction.z must be at least -1");
   if (value.z > 1.0f)
-    throw std::out_of_range("direction.z above maximum of 1");
+    throw std::out_of_range("direction.z must be at most 1");
 }
 
 void ConeEmitter::setDirection(const SFVec3f &value) {
@@ -466,11 +466,13 @@ void ConeEmitter::checkRangesAngle(const SFFloat &value,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "angle",
-                                  "angle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "angle",
+        x3d::core::rangeDetail("angle", value, "must be at least 0")});
   if (value > 3.1416f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "angle",
-                                  "angle above maximum of 3.1416"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "angle",
+        x3d::core::rangeDetail("angle", value, "must be at most 3.1416")});
 }
 
 void ConeEmitter::checkRangesDirection(const SFVec3f &value,
@@ -478,25 +480,31 @@ void ConeEmitter::checkRangesDirection(const SFVec3f &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value.x < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.x below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.x", value.x, "must be at least -1")});
   if (value.x > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.x above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.x", value.x, "must be at most 1")});
 
   if (value.y < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.y below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.y", value.y, "must be at least -1")});
   if (value.y > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.y above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.y", value.y, "must be at most 1")});
 
   if (value.z < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.z below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.z", value.z, "must be at least -1")});
   if (value.z > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "direction",
-                                  "direction.z above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "direction",
+        x3d::core::rangeDetail("direction.z", value.z, "must be at most 1")});
 }
 
 namespace factory_detail {

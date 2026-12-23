@@ -80,7 +80,7 @@ void LineSet::validateVertexCount(const MFInt32 &value) {
   for (const auto &v : value) {
 
     if (v < 2)
-      throw std::out_of_range("vertexCount below minimum of 2");
+      throw std::out_of_range("vertexCount must be at least 2");
   }
 }
 
@@ -416,8 +416,9 @@ void LineSet::checkRangesVertexCount(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < 2)
-      out.push_back(RangeDiagnostic{nodeType, defName, "vertexCount",
-                                    "vertexCount below minimum of 2"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "vertexCount",
+          x3d::core::rangeDetail("vertexCount", v, "must be at least 2")});
   }
 }
 

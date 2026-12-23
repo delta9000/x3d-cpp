@@ -444,25 +444,37 @@ void ColorDamper::checkRangesInitialDestination(
     const SFColor &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialDestination",
-                                  "initialDestination.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialDestination",
+                        x3d::core::rangeDetail("initialDestination.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialDestination",
-                                  "initialDestination.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialDestination",
+                        x3d::core::rangeDetail("initialDestination.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialDestination",
-                                  "initialDestination.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialDestination",
+                        x3d::core::rangeDetail("initialDestination.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialDestination",
-                                  "initialDestination.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialDestination",
+                        x3d::core::rangeDetail("initialDestination.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialDestination",
-                                  "initialDestination.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialDestination",
+                        x3d::core::rangeDetail("initialDestination.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialDestination",
-                                  "initialDestination.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialDestination",
+                        x3d::core::rangeDetail("initialDestination.b", value.b,
+                                               "must be at most 1")});
 }
 
 void ColorDamper::checkRangesInitialValue(const SFColor &value,
@@ -470,25 +482,37 @@ void ColorDamper::checkRangesInitialValue(const SFColor &value,
                                           const std::string &defName,
                                           std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialValue",
-                                  "initialValue.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialValue",
+                        x3d::core::rangeDetail("initialValue.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialValue",
-                                  "initialValue.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialValue",
+                        x3d::core::rangeDetail("initialValue.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialValue",
-                                  "initialValue.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialValue",
+                        x3d::core::rangeDetail("initialValue.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialValue",
-                                  "initialValue.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialValue",
+                        x3d::core::rangeDetail("initialValue.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialValue",
-                                  "initialValue.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialValue",
+                        x3d::core::rangeDetail("initialValue.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "initialValue",
-                                  "initialValue.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "initialValue",
+                        x3d::core::rangeDetail("initialValue.b", value.b,
+                                               "must be at most 1")});
 }
 
 namespace factory_detail {

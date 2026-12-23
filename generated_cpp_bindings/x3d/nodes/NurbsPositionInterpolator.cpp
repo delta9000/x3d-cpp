@@ -49,7 +49,7 @@ SFInt32 NurbsPositionInterpolator::getDefaultOrder() { return 3; }
 
 void NurbsPositionInterpolator::validateOrder(const SFInt32 &value) {
   if (value < 2)
-    throw std::out_of_range("order below minimum of 2");
+    throw std::out_of_range("order must be at least 2");
 }
 
 void NurbsPositionInterpolator::setOrder(const SFInt32 &value) {
@@ -433,8 +433,9 @@ void NurbsPositionInterpolator::checkRangesOrder(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 2)
-    out.push_back(RangeDiagnostic{nodeType, defName, "order",
-                                  "order below minimum of 2"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "order",
+        x3d::core::rangeDetail("order", value, "must be at least 2")});
 }
 
 namespace factory_detail {

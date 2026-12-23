@@ -105,8 +105,8 @@ TEST_CASE("validate accepts spline velocity alternatives and diagnoses keyValue 
                                   sdk::JsonWriter().writeDocument(invalid)}) {
         const auto issues = only(sdk::parseDocument(encoded), Category::Value);
         REQUIRE(issues.size() == 1);
-        CHECK(issues.front().message == std::string(spline.node) +
-              ".keyValue requires exactly one value per key");
+        CHECK(bare(issues.front().message) == std::string(spline.node) +
+              ".keyValue requires exactly one value per key, got 3 keys and 1 value");
       }
       velocities += std::string(spline.tangent) + " ";
     }
@@ -137,7 +137,7 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
     const auto overflow = doc(node(type, keys + "1000"));
     const auto issues = only(overflow, Category::Range);
     REQUIRE(issues.size() == 1);
-    CHECK(issues.front().message == std::string(type) + ".key allows at most 1,000 key-value pairs in Full");
+    CHECK(bare(issues.front().message) == std::string(type) + ".key allows at most 1,000 key-value pairs in Full");
     sdk::ValidateOptions options;
     options.profile = false;
     CHECK(sdk::validate(overflow, options).valid());
@@ -200,7 +200,7 @@ TEST_CASE("validate enforces Annex B through E key counts for the profile node s
       } else {
         REQUIRE(over.size() == 1);
         const std::string unit = profile == "MedicalInterchange" ? "values" : "key-value pairs";
-        CHECK(over.front().message.ends_with("1,000 " + unit + " in " + std::string(profile)));
+        CHECK(bare(over.front().message).ends_with("1,000 " + unit + " in " + std::string(profile)));
       }
     }
   }
@@ -242,7 +242,7 @@ TEST_CASE("validate checks interpolator row widths and profile-specific normal t
       CHECK(issues.empty());
     } else {
       REQUIRE(issues.size() == 1);
-      CHECK(issues.front().message == std::string(c.type) + ".keyValue allows at most 15,000 " +
+      CHECK(bare(issues.front().message) == std::string(c.type) + ".keyValue allows at most 15,000 " +
           std::string(c.units) + " in " + std::string(c.profile));
       sdk::ValidateOptions options;
       options.profile = false;
@@ -259,8 +259,8 @@ TEST_CASE("validate checks authored NormalInterpolator vectors have unit length"
                          R"(</Scene></X3D>)");
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 2);
-  CHECK(issues[0].message == "NormalInterpolator.keyValue requires unit-length normals");
-  CHECK(issues[1].message == issues[0].message);
+  CHECK(bare(issues[0].message) == "NormalInterpolator.keyValue requires unit-length normals");
+  CHECK(bare(issues[1].message) == bare(issues[0].message));
 }
 
 TEST_CASE("validate checks interpolator arrays in unused PROTO declarations") {
@@ -273,7 +273,7 @@ TEST_CASE("validate checks interpolator arrays in unused PROTO declarations") {
       R"(</ProtoBody></ProtoDeclare></Scene></X3D>)");
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 1);
-  CHECK(issues.front().message == "PositionInterpolator.keyValue requires exactly one value per key");
+  CHECK(bare(issues.front().message) == "PositionInterpolator.keyValue requires exactly one value per key, got 2 keys and 1 value");
 }
 
 TEST_CASE("validate reports zero TimeSensor cycle intervals") {
@@ -336,7 +336,7 @@ TEST_CASE("validate checks nonzero cone and wind particle directions") {
   CHECK(std::ranges::all_of(issues, [](const auto &issue) { return issue.severity == Severity::Error; }));
   for (const std::string_view expected : {"ConeEmitter.direction must be nonzero",
                                          "WindPhysicsModel.direction must be nonzero"})
-    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return issue.message == expected; }));
+    CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return bare(issue.message) == expected; }));
 }
 
 TEST_CASE("validate rejects a zero SliderJoint axis") {
@@ -347,7 +347,7 @@ TEST_CASE("validate rejects a zero SliderJoint axis") {
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 1);
   CHECK(issues.front().severity == Severity::Error);
-  CHECK(issues.front().message == "SliderJoint.axis must be nonzero");
+  CHECK(bare(issues.front().message) == "SliderJoint.axis must be nonzero");
 }
 
 TEST_SUITE_END();

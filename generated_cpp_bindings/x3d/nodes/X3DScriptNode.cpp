@@ -22,7 +22,7 @@ SFTime X3DScriptNode::getDefaultAutoRefresh() { return 0; }
 
 void X3DScriptNode::validateAutoRefresh(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("autoRefresh below minimum of 0");
+    throw std::out_of_range("autoRefresh must be at least 0");
 }
 
 void X3DScriptNode::setAutoRefresh(const SFTime &value) {
@@ -43,7 +43,7 @@ SFTime X3DScriptNode::getDefaultAutoRefreshTimeLimit() { return 3600; }
 
 void X3DScriptNode::validateAutoRefreshTimeLimit(const SFTime &value) {
   if (value < 0)
-    throw std::out_of_range("autoRefreshTimeLimit below minimum of 0");
+    throw std::out_of_range("autoRefreshTimeLimit must be at least 0");
 }
 
 void X3DScriptNode::setAutoRefreshTimeLimit(const SFTime &value) {
@@ -406,16 +406,19 @@ void X3DScriptNode::checkRangesAutoRefresh(const SFTime &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "autoRefresh",
-                                  "autoRefresh below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "autoRefresh",
+        x3d::core::rangeDetail("autoRefresh", value, "must be at least 0")});
 }
 
 void X3DScriptNode::checkRangesAutoRefreshTimeLimit(
     const SFTime &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "autoRefreshTimeLimit",
-                                  "autoRefreshTimeLimit below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "autoRefreshTimeLimit",
+                        x3d::core::rangeDetail("autoRefreshTimeLimit", value,
+                                               "must be at least 0")});
 }
 
 } // namespace x3d::nodes

@@ -21,24 +21,24 @@ SFVec4f ClipPlane::getDefaultPlane() { return SFVec4f{0, 1, 0, 0}; }
 
 void ClipPlane::validatePlane(const SFVec4f &value) {
   if (value.x < -1.0f)
-    throw std::out_of_range("plane.x below minimum of -1");
+    throw std::out_of_range("plane.x must be at least -1");
   if (value.x > 1.0f)
-    throw std::out_of_range("plane.x above maximum of 1");
+    throw std::out_of_range("plane.x must be at most 1");
 
   if (value.y < -1.0f)
-    throw std::out_of_range("plane.y below minimum of -1");
+    throw std::out_of_range("plane.y must be at least -1");
   if (value.y > 1.0f)
-    throw std::out_of_range("plane.y above maximum of 1");
+    throw std::out_of_range("plane.y must be at most 1");
 
   if (value.z < -1.0f)
-    throw std::out_of_range("plane.z below minimum of -1");
+    throw std::out_of_range("plane.z must be at least -1");
   if (value.z > 1.0f)
-    throw std::out_of_range("plane.z above maximum of 1");
+    throw std::out_of_range("plane.z must be at most 1");
 
   if (value.w < -1.0f)
-    throw std::out_of_range("plane.w below minimum of -1");
+    throw std::out_of_range("plane.w must be at least -1");
   if (value.w > 1.0f)
-    throw std::out_of_range("plane.w above maximum of 1");
+    throw std::out_of_range("plane.w must be at most 1");
 }
 
 void ClipPlane::setPlane(const SFVec4f &value) {
@@ -283,32 +283,40 @@ void ClipPlane::checkRangesPlane(const SFVec4f &value,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out) {
   if (value.x < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.x below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.x", value.x, "must be at least -1")});
   if (value.x > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.x above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.x", value.x, "must be at most 1")});
 
   if (value.y < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.y below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.y", value.y, "must be at least -1")});
   if (value.y > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.y above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.y", value.y, "must be at most 1")});
 
   if (value.z < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.z below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.z", value.z, "must be at least -1")});
   if (value.z > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.z above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.z", value.z, "must be at most 1")});
 
   if (value.w < -1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.w below minimum of -1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.w", value.w, "must be at least -1")});
   if (value.w > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "plane",
-                                  "plane.w above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "plane",
+        x3d::core::rangeDetail("plane.w", value.w, "must be at most 1")});
 }
 
 namespace factory_detail {

@@ -18,9 +18,9 @@ void X3DBackgroundNode::validateGroundAngle(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("groundAngle below minimum of 0");
+      throw std::out_of_range("groundAngle must be at least 0");
     if (v > 1.5708f)
-      throw std::out_of_range("groundAngle above maximum of 1.5708");
+      throw std::out_of_range("groundAngle must be at most 1.5708");
   }
 }
 
@@ -42,19 +42,19 @@ void X3DBackgroundNode::validateGroundColor(const MFColor &value) {
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      throw std::out_of_range("groundColor.r below minimum of 0");
+      throw std::out_of_range("groundColor.r must be at least 0");
     if (v.r > 1.0f)
-      throw std::out_of_range("groundColor.r above maximum of 1");
+      throw std::out_of_range("groundColor.r must be at most 1");
 
     if (v.g < 0.0f)
-      throw std::out_of_range("groundColor.g below minimum of 0");
+      throw std::out_of_range("groundColor.g must be at least 0");
     if (v.g > 1.0f)
-      throw std::out_of_range("groundColor.g above maximum of 1");
+      throw std::out_of_range("groundColor.g must be at most 1");
 
     if (v.b < 0.0f)
-      throw std::out_of_range("groundColor.b below minimum of 0");
+      throw std::out_of_range("groundColor.b must be at least 0");
     if (v.b > 1.0f)
-      throw std::out_of_range("groundColor.b above maximum of 1");
+      throw std::out_of_range("groundColor.b must be at most 1");
   }
 }
 
@@ -76,9 +76,9 @@ void X3DBackgroundNode::validateSkyAngle(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("skyAngle below minimum of 0");
+      throw std::out_of_range("skyAngle must be at least 0");
     if (v > 3.1416f)
-      throw std::out_of_range("skyAngle above maximum of 3.1416");
+      throw std::out_of_range("skyAngle must be at most 3.1416");
   }
 }
 
@@ -104,19 +104,19 @@ void X3DBackgroundNode::validateSkyColor(const MFColor &value) {
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      throw std::out_of_range("skyColor.r below minimum of 0");
+      throw std::out_of_range("skyColor.r must be at least 0");
     if (v.r > 1.0f)
-      throw std::out_of_range("skyColor.r above maximum of 1");
+      throw std::out_of_range("skyColor.r must be at most 1");
 
     if (v.g < 0.0f)
-      throw std::out_of_range("skyColor.g below minimum of 0");
+      throw std::out_of_range("skyColor.g must be at least 0");
     if (v.g > 1.0f)
-      throw std::out_of_range("skyColor.g above maximum of 1");
+      throw std::out_of_range("skyColor.g must be at most 1");
 
     if (v.b < 0.0f)
-      throw std::out_of_range("skyColor.b below minimum of 0");
+      throw std::out_of_range("skyColor.b must be at least 0");
     if (v.b > 1.0f)
-      throw std::out_of_range("skyColor.b above maximum of 1");
+      throw std::out_of_range("skyColor.b must be at most 1");
   }
 }
 
@@ -138,9 +138,9 @@ SFFloat X3DBackgroundNode::getDefaultTransparency() { return 0; }
 
 void X3DBackgroundNode::validateTransparency(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("transparency below minimum of 0");
+    throw std::out_of_range("transparency must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("transparency above maximum of 1");
+    throw std::out_of_range("transparency must be at most 1");
 }
 
 void X3DBackgroundNode::setTransparency(const SFFloat &value) {
@@ -552,11 +552,13 @@ void X3DBackgroundNode::checkRangesGroundAngle(
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundAngle",
-                                    "groundAngle below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundAngle",
+          x3d::core::rangeDetail("groundAngle", v, "must be at least 0")});
     if (v > 1.5708f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundAngle",
-                                    "groundAngle above maximum of 1.5708"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundAngle",
+          x3d::core::rangeDetail("groundAngle", v, "must be at most 1.5708")});
   }
 }
 
@@ -566,25 +568,31 @@ void X3DBackgroundNode::checkRangesGroundColor(
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundColor",
-                                    "groundColor.r below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundColor",
+          x3d::core::rangeDetail("groundColor.r", v.r, "must be at least 0")});
     if (v.r > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundColor",
-                                    "groundColor.r above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundColor",
+          x3d::core::rangeDetail("groundColor.r", v.r, "must be at most 1")});
 
     if (v.g < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundColor",
-                                    "groundColor.g below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundColor",
+          x3d::core::rangeDetail("groundColor.g", v.g, "must be at least 0")});
     if (v.g > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundColor",
-                                    "groundColor.g above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundColor",
+          x3d::core::rangeDetail("groundColor.g", v.g, "must be at most 1")});
 
     if (v.b < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundColor",
-                                    "groundColor.b below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundColor",
+          x3d::core::rangeDetail("groundColor.b", v.b, "must be at least 0")});
     if (v.b > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "groundColor",
-                                    "groundColor.b above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "groundColor",
+          x3d::core::rangeDetail("groundColor.b", v.b, "must be at most 1")});
   }
 }
 
@@ -595,11 +603,13 @@ void X3DBackgroundNode::checkRangesSkyAngle(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyAngle",
-                                    "skyAngle below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyAngle",
+          x3d::core::rangeDetail("skyAngle", v, "must be at least 0")});
     if (v > 3.1416f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyAngle",
-                                    "skyAngle above maximum of 3.1416"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyAngle",
+          x3d::core::rangeDetail("skyAngle", v, "must be at most 3.1416")});
   }
 }
 
@@ -610,25 +620,31 @@ void X3DBackgroundNode::checkRangesSkyColor(const MFColor &value,
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyColor",
-                                    "skyColor.r below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyColor",
+          x3d::core::rangeDetail("skyColor.r", v.r, "must be at least 0")});
     if (v.r > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyColor",
-                                    "skyColor.r above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyColor",
+          x3d::core::rangeDetail("skyColor.r", v.r, "must be at most 1")});
 
     if (v.g < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyColor",
-                                    "skyColor.g below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyColor",
+          x3d::core::rangeDetail("skyColor.g", v.g, "must be at least 0")});
     if (v.g > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyColor",
-                                    "skyColor.g above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyColor",
+          x3d::core::rangeDetail("skyColor.g", v.g, "must be at most 1")});
 
     if (v.b < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyColor",
-                                    "skyColor.b below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyColor",
+          x3d::core::rangeDetail("skyColor.b", v.b, "must be at least 0")});
     if (v.b > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "skyColor",
-                                    "skyColor.b above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "skyColor",
+          x3d::core::rangeDetail("skyColor.b", v.b, "must be at most 1")});
   }
 }
 
@@ -636,11 +652,13 @@ void X3DBackgroundNode::checkRangesTransparency(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transparency",
-                                  "transparency below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transparency",
+        x3d::core::rangeDetail("transparency", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transparency",
-                                  "transparency above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transparency",
+        x3d::core::rangeDetail("transparency", value, "must be at most 1")});
 }
 
 } // namespace x3d::nodes

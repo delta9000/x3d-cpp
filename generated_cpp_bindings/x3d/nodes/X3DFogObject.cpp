@@ -17,19 +17,19 @@ SFColor X3DFogObject::getDefaultColor() { return SFColor{1, 1, 1}; }
 
 void X3DFogObject::validateColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("color.r below minimum of 0");
+    throw std::out_of_range("color.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("color.r above maximum of 1");
+    throw std::out_of_range("color.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("color.g below minimum of 0");
+    throw std::out_of_range("color.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("color.g above maximum of 1");
+    throw std::out_of_range("color.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("color.b below minimum of 0");
+    throw std::out_of_range("color.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("color.b above maximum of 1");
+    throw std::out_of_range("color.b must be at most 1");
 }
 
 void X3DFogObject::setColor(const SFColor &value) {
@@ -52,7 +52,7 @@ SFFloat X3DFogObject::getDefaultVisibilityRange() { return 0; }
 
 void X3DFogObject::validateVisibilityRange(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("visibilityRange below minimum of 0");
+    throw std::out_of_range("visibilityRange must be at least 0");
 }
 
 void X3DFogObject::setVisibilityRange(const SFFloat &value) {
@@ -69,33 +69,41 @@ void X3DFogObject::checkRangesColor(const SFColor &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.r below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.r", value.r, "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.r above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.r", value.r, "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.g below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.g", value.g, "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.g above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.g", value.g, "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.b below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.b", value.b, "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                  "color.b above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "color",
+        x3d::core::rangeDetail("color.b", value.b, "must be at most 1")});
 }
 
 void X3DFogObject::checkRangesVisibilityRange(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "visibilityRange",
-                                  "visibilityRange below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "visibilityRange",
+                        x3d::core::rangeDetail("visibilityRange", value,
+                                               "must be at least 0")});
 }
 
 } // namespace x3d::nodes

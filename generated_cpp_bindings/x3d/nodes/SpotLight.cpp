@@ -22,13 +22,13 @@ SFVec3f SpotLight::getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
 
 void SpotLight::validateAttenuation(const SFVec3f &value) {
   if (value.x < 0.0f)
-    throw std::out_of_range("attenuation.x below minimum of 0");
+    throw std::out_of_range("attenuation.x must be at least 0");
 
   if (value.y < 0.0f)
-    throw std::out_of_range("attenuation.y below minimum of 0");
+    throw std::out_of_range("attenuation.y must be at least 0");
 
   if (value.z < 0.0f)
-    throw std::out_of_range("attenuation.z below minimum of 0");
+    throw std::out_of_range("attenuation.z must be at least 0");
 }
 
 void SpotLight::setAttenuation(const SFVec3f &value) {
@@ -49,9 +49,9 @@ SFFloat SpotLight::getDefaultBeamWidth() { return 0.589049f; }
 
 void SpotLight::validateBeamWidth(const SFFloat &value) {
   if (value > 1.5707963267948966f)
-    throw std::out_of_range("beamWidth above maximum of 1.5707963267948966");
+    throw std::out_of_range("beamWidth must be at most 1.5707963267948966");
   if (value <= 0.0f)
-    throw std::out_of_range("beamWidth not above exclusive minimum of 0");
+    throw std::out_of_range("beamWidth must be greater than 0");
 }
 
 void SpotLight::setBeamWidth(const SFFloat &value) {
@@ -67,9 +67,9 @@ SFFloat SpotLight::getDefaultCutOffAngle() { return 1.570796f; }
 
 void SpotLight::validateCutOffAngle(const SFFloat &value) {
   if (value > 1.5707963267948966f)
-    throw std::out_of_range("cutOffAngle above maximum of 1.5707963267948966");
+    throw std::out_of_range("cutOffAngle must be at most 1.5707963267948966");
   if (value <= 0.0f)
-    throw std::out_of_range("cutOffAngle not above exclusive minimum of 0");
+    throw std::out_of_range("cutOffAngle must be greater than 0");
 }
 
 void SpotLight::setCutOffAngle(const SFFloat &value) {
@@ -91,7 +91,7 @@ SFFloat SpotLight::getDefaultRadius() { return 100; }
 
 void SpotLight::validateRadius(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("radius below minimum of 0");
+    throw std::out_of_range("radius must be at least 0");
 }
 
 void SpotLight::setRadius(const SFFloat &value) {
@@ -606,16 +606,22 @@ void SpotLight::checkRangesAttenuation(const SFVec3f &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value.x < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attenuation",
-                                  "attenuation.x below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "attenuation",
+                        x3d::core::rangeDetail("attenuation.x", value.x,
+                                               "must be at least 0")});
 
   if (value.y < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attenuation",
-                                  "attenuation.y below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "attenuation",
+                        x3d::core::rangeDetail("attenuation.y", value.y,
+                                               "must be at least 0")});
 
   if (value.z < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "attenuation",
-                                  "attenuation.z below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "attenuation",
+                        x3d::core::rangeDetail("attenuation.z", value.z,
+                                               "must be at least 0")});
 }
 
 void SpotLight::checkRangesBeamWidth(const SFFloat &value,
@@ -623,13 +629,14 @@ void SpotLight::checkRangesBeamWidth(const SFFloat &value,
                                      const std::string &defName,
                                      std::vector<RangeDiagnostic> &out) {
   if (value > 1.5707963267948966f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "beamWidth",
-                        "beamWidth above maximum of 1.5707963267948966"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "beamWidth",
+        x3d::core::rangeDetail("beamWidth", value,
+                               "must be at most 1.5707963267948966")});
   if (value <= 0.0f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "beamWidth",
-                        "beamWidth not above exclusive minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "beamWidth",
+        x3d::core::rangeDetail("beamWidth", value, "must be greater than 0")});
 }
 
 void SpotLight::checkRangesCutOffAngle(const SFFloat &value,
@@ -637,13 +644,15 @@ void SpotLight::checkRangesCutOffAngle(const SFFloat &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value > 1.5707963267948966f)
-    out.push_back(
-        RangeDiagnostic{nodeType, defName, "cutOffAngle",
-                        "cutOffAngle above maximum of 1.5707963267948966"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "cutOffAngle",
+        x3d::core::rangeDetail("cutOffAngle", value,
+                               "must be at most 1.5707963267948966")});
   if (value <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "cutOffAngle",
-                        "cutOffAngle not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("cutOffAngle", value,
+                                               "must be greater than 0")});
 }
 
 void SpotLight::checkRangesRadius(const SFFloat &value,
@@ -651,8 +660,9 @@ void SpotLight::checkRangesRadius(const SFFloat &value,
                                   const std::string &defName,
                                   std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
-                                  "radius below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "radius",
+        x3d::core::rangeDetail("radius", value, "must be at least 0")});
 }
 
 namespace factory_detail {

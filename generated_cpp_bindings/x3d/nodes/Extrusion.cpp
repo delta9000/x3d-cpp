@@ -572,8 +572,9 @@ void Extrusion::checkRangesCreaseAngle(const SFFloat &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "creaseAngle",
-                                  "creaseAngle below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "creaseAngle",
+        x3d::core::rangeDetail("creaseAngle", value, "must be at least 0")});
 }
 
 namespace factory_detail {

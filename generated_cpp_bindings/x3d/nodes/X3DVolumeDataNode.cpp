@@ -24,13 +24,13 @@ SFVec3f X3DVolumeDataNode::getDefaultDimensions() { return SFVec3f{1, 1, 1}; }
 
 void X3DVolumeDataNode::validateDimensions(const SFVec3f &value) {
   if (value.x <= 0.0f)
-    throw std::out_of_range("dimensions.x not above exclusive minimum of 0");
+    throw std::out_of_range("dimensions.x must be greater than 0");
 
   if (value.y <= 0.0f)
-    throw std::out_of_range("dimensions.y not above exclusive minimum of 0");
+    throw std::out_of_range("dimensions.y must be greater than 0");
 
   if (value.z <= 0.0f)
-    throw std::out_of_range("dimensions.z not above exclusive minimum of 0");
+    throw std::out_of_range("dimensions.z must be greater than 0");
 }
 
 void X3DVolumeDataNode::setDimensions(const SFVec3f &value) {
@@ -370,17 +370,20 @@ void X3DVolumeDataNode::checkRangesDimensions(
   if (value.x <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "dimensions",
-                        "dimensions.x not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("dimensions.x", value.x,
+                                               "must be greater than 0")});
 
   if (value.y <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "dimensions",
-                        "dimensions.y not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("dimensions.y", value.y,
+                                               "must be greater than 0")});
 
   if (value.z <= 0.0f)
     out.push_back(
         RangeDiagnostic{nodeType, defName, "dimensions",
-                        "dimensions.z not above exclusive minimum of 0"});
+                        x3d::core::rangeDetail("dimensions.z", value.z,
+                                               "must be greater than 0")});
 }
 
 } // namespace x3d::nodes

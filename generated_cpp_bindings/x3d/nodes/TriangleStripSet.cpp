@@ -18,7 +18,7 @@ void TriangleStripSet::validateStripCount(const MFInt32 &value) {
   for (const auto &v : value) {
 
     if (v < 3)
-      throw std::out_of_range("stripCount below minimum of 3");
+      throw std::out_of_range("stripCount must be at least 3");
   }
 }
 
@@ -541,8 +541,9 @@ void TriangleStripSet::checkRangesStripCount(
   for (const auto &v : value) {
 
     if (v < 3)
-      out.push_back(RangeDiagnostic{nodeType, defName, "stripCount",
-                                    "stripCount below minimum of 3"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "stripCount",
+          x3d::core::rangeDetail("stripCount", v, "must be at least 3")});
   }
 }
 

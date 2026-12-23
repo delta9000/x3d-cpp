@@ -20,7 +20,7 @@ SFInt32 LayerSet::getDefaultActiveLayer() { return 0; }
 
 void LayerSet::validateActiveLayer(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("activeLayer below minimum of 0");
+    throw std::out_of_range("activeLayer must be at least 0");
 }
 
 void LayerSet::setActiveLayer(const SFInt32 &value) {
@@ -47,7 +47,7 @@ void LayerSet::validateOrder(const MFInt32 &value) {
   for (const auto &v : value) {
 
     if (v < 0)
-      throw std::out_of_range("order below minimum of 0");
+      throw std::out_of_range("order must be at least 0");
   }
 }
 
@@ -318,8 +318,9 @@ void LayerSet::checkRangesActiveLayer(const SFInt32 &value,
                                       const std::string &defName,
                                       std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "activeLayer",
-                                  "activeLayer below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "activeLayer",
+        x3d::core::rangeDetail("activeLayer", value, "must be at least 0")});
 }
 
 void LayerSet::checkRangesOrder(const MFInt32 &value,
@@ -329,8 +330,9 @@ void LayerSet::checkRangesOrder(const MFInt32 &value,
   for (const auto &v : value) {
 
     if (v < 0)
-      out.push_back(RangeDiagnostic{nodeType, defName, "order",
-                                    "order below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "order",
+          x3d::core::rangeDetail("order", v, "must be at least 0")});
   }
 }
 

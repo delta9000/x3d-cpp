@@ -25,7 +25,7 @@ SFFloat X3DOneSidedMaterialNode::getDefaultNormalScale() { return 1; }
 
 void X3DOneSidedMaterialNode::validateNormalScale(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("normalScale below minimum of 0");
+    throw std::out_of_range("normalScale must be at least 0");
 }
 
 void X3DOneSidedMaterialNode::setNormalScale(const SFFloat &value) {
@@ -330,8 +330,9 @@ void X3DOneSidedMaterialNode::checkRangesNormalScale(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "normalScale",
-                                  "normalScale below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "normalScale",
+        x3d::core::rangeDetail("normalScale", value, "must be at least 0")});
 }
 
 } // namespace x3d::nodes

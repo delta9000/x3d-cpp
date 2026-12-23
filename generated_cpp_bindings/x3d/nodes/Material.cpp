@@ -40,9 +40,9 @@ SFFloat Material::getDefaultAmbientIntensity() { return 0.2f; }
 
 void Material::validateAmbientIntensity(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("ambientIntensity below minimum of 0");
+    throw std::out_of_range("ambientIntensity must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("ambientIntensity above maximum of 1");
+    throw std::out_of_range("ambientIntensity must be at most 1");
 }
 
 void Material::setAmbientIntensity(const SFFloat &value) {
@@ -81,19 +81,19 @@ SFColor Material::getDefaultDiffuseColor() { return SFColor{0.8f, 0.8f, 0.8f}; }
 
 void Material::validateDiffuseColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("diffuseColor.r below minimum of 0");
+    throw std::out_of_range("diffuseColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("diffuseColor.r above maximum of 1");
+    throw std::out_of_range("diffuseColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("diffuseColor.g below minimum of 0");
+    throw std::out_of_range("diffuseColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("diffuseColor.g above maximum of 1");
+    throw std::out_of_range("diffuseColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("diffuseColor.b below minimum of 0");
+    throw std::out_of_range("diffuseColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("diffuseColor.b above maximum of 1");
+    throw std::out_of_range("diffuseColor.b must be at most 1");
 }
 
 void Material::setDiffuseColor(const SFColor &value) {
@@ -137,19 +137,19 @@ SFColor Material::getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
 
 void Material::validateEmissiveColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("emissiveColor.r below minimum of 0");
+    throw std::out_of_range("emissiveColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("emissiveColor.r above maximum of 1");
+    throw std::out_of_range("emissiveColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("emissiveColor.g below minimum of 0");
+    throw std::out_of_range("emissiveColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("emissiveColor.g above maximum of 1");
+    throw std::out_of_range("emissiveColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("emissiveColor.b below minimum of 0");
+    throw std::out_of_range("emissiveColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("emissiveColor.b above maximum of 1");
+    throw std::out_of_range("emissiveColor.b must be at most 1");
 }
 
 void Material::setEmissiveColor(const SFColor &value) {
@@ -198,9 +198,9 @@ SFFloat Material::getDefaultOcclusionStrength() { return 1; }
 
 void Material::validateOcclusionStrength(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("occlusionStrength below minimum of 0");
+    throw std::out_of_range("occlusionStrength must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("occlusionStrength above maximum of 1");
+    throw std::out_of_range("occlusionStrength must be at most 1");
 }
 
 void Material::setOcclusionStrength(const SFFloat &value) {
@@ -240,9 +240,9 @@ SFFloat Material::getDefaultShininess() { return 0.2f; }
 
 void Material::validateShininess(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("shininess below minimum of 0");
+    throw std::out_of_range("shininess must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("shininess above maximum of 1");
+    throw std::out_of_range("shininess must be at most 1");
 }
 
 void Material::setShininess(const SFFloat &value) {
@@ -282,19 +282,19 @@ SFColor Material::getDefaultSpecularColor() { return SFColor{0, 0, 0}; }
 
 void Material::validateSpecularColor(const SFColor &value) {
   if (value.r < 0.0f)
-    throw std::out_of_range("specularColor.r below minimum of 0");
+    throw std::out_of_range("specularColor.r must be at least 0");
   if (value.r > 1.0f)
-    throw std::out_of_range("specularColor.r above maximum of 1");
+    throw std::out_of_range("specularColor.r must be at most 1");
 
   if (value.g < 0.0f)
-    throw std::out_of_range("specularColor.g below minimum of 0");
+    throw std::out_of_range("specularColor.g must be at least 0");
   if (value.g > 1.0f)
-    throw std::out_of_range("specularColor.g above maximum of 1");
+    throw std::out_of_range("specularColor.g must be at most 1");
 
   if (value.b < 0.0f)
-    throw std::out_of_range("specularColor.b below minimum of 0");
+    throw std::out_of_range("specularColor.b must be at least 0");
   if (value.b > 1.0f)
-    throw std::out_of_range("specularColor.b above maximum of 1");
+    throw std::out_of_range("specularColor.b must be at most 1");
 }
 
 void Material::setSpecularColor(const SFColor &value) {
@@ -338,9 +338,9 @@ SFFloat Material::getDefaultTransparency() { return 0; }
 
 void Material::validateTransparency(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("transparency below minimum of 0");
+    throw std::out_of_range("transparency must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("transparency above maximum of 1");
+    throw std::out_of_range("transparency must be at most 1");
 }
 
 void Material::setTransparency(const SFFloat &value) {
@@ -1086,11 +1086,15 @@ void Material::checkRangesAmbientIntensity(const SFFloat &value,
                                            const std::string &defName,
                                            std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "ambientIntensity",
-                                  "ambientIntensity below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "ambientIntensity",
+                        x3d::core::rangeDetail("ambientIntensity", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "ambientIntensity",
-                                  "ambientIntensity above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "ambientIntensity",
+                        x3d::core::rangeDetail("ambientIntensity", value,
+                                               "must be at most 1")});
 }
 
 void Material::checkRangesDiffuseColor(const SFColor &value,
@@ -1098,25 +1102,37 @@ void Material::checkRangesDiffuseColor(const SFColor &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuseColor",
-                                  "diffuseColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "diffuseColor",
+                        x3d::core::rangeDetail("diffuseColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuseColor",
-                                  "diffuseColor.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "diffuseColor",
+                        x3d::core::rangeDetail("diffuseColor.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuseColor",
-                                  "diffuseColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "diffuseColor",
+                        x3d::core::rangeDetail("diffuseColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuseColor",
-                                  "diffuseColor.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "diffuseColor",
+                        x3d::core::rangeDetail("diffuseColor.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuseColor",
-                                  "diffuseColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "diffuseColor",
+                        x3d::core::rangeDetail("diffuseColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "diffuseColor",
-                                  "diffuseColor.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "diffuseColor",
+                        x3d::core::rangeDetail("diffuseColor.b", value.b,
+                                               "must be at most 1")});
 }
 
 void Material::checkRangesEmissiveColor(const SFColor &value,
@@ -1124,25 +1140,37 @@ void Material::checkRangesEmissiveColor(const SFColor &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "emissiveColor",
-                                  "emissiveColor.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "emissiveColor",
+                        x3d::core::rangeDetail("emissiveColor.b", value.b,
+                                               "must be at most 1")});
 }
 
 void Material::checkRangesOcclusionStrength(const SFFloat &value,
@@ -1150,11 +1178,15 @@ void Material::checkRangesOcclusionStrength(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "occlusionStrength",
-                                  "occlusionStrength below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "occlusionStrength",
+                        x3d::core::rangeDetail("occlusionStrength", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "occlusionStrength",
-                                  "occlusionStrength above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "occlusionStrength",
+                        x3d::core::rangeDetail("occlusionStrength", value,
+                                               "must be at most 1")});
 }
 
 void Material::checkRangesShininess(const SFFloat &value,
@@ -1162,11 +1194,13 @@ void Material::checkRangesShininess(const SFFloat &value,
                                     const std::string &defName,
                                     std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "shininess",
-                                  "shininess below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "shininess",
+        x3d::core::rangeDetail("shininess", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "shininess",
-                                  "shininess above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "shininess",
+        x3d::core::rangeDetail("shininess", value, "must be at most 1")});
 }
 
 void Material::checkRangesSpecularColor(const SFColor &value,
@@ -1174,25 +1208,37 @@ void Material::checkRangesSpecularColor(const SFColor &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value.r < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specularColor",
-                                  "specularColor.r below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "specularColor",
+                        x3d::core::rangeDetail("specularColor.r", value.r,
+                                               "must be at least 0")});
   if (value.r > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specularColor",
-                                  "specularColor.r above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "specularColor",
+                        x3d::core::rangeDetail("specularColor.r", value.r,
+                                               "must be at most 1")});
 
   if (value.g < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specularColor",
-                                  "specularColor.g below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "specularColor",
+                        x3d::core::rangeDetail("specularColor.g", value.g,
+                                               "must be at least 0")});
   if (value.g > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specularColor",
-                                  "specularColor.g above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "specularColor",
+                        x3d::core::rangeDetail("specularColor.g", value.g,
+                                               "must be at most 1")});
 
   if (value.b < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specularColor",
-                                  "specularColor.b below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "specularColor",
+                        x3d::core::rangeDetail("specularColor.b", value.b,
+                                               "must be at least 0")});
   if (value.b > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "specularColor",
-                                  "specularColor.b above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "specularColor",
+                        x3d::core::rangeDetail("specularColor.b", value.b,
+                                               "must be at most 1")});
 }
 
 void Material::checkRangesTransparency(const SFFloat &value,
@@ -1200,11 +1246,13 @@ void Material::checkRangesTransparency(const SFFloat &value,
                                        const std::string &defName,
                                        std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transparency",
-                                  "transparency below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transparency",
+        x3d::core::rangeDetail("transparency", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "transparency",
-                                  "transparency above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "transparency",
+        x3d::core::rangeDetail("transparency", value, "must be at most 1")});
 }
 
 namespace factory_detail {

@@ -32,7 +32,7 @@ void Text::validateLength(const MFFloat &value) {
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      throw std::out_of_range("length below minimum of 0");
+      throw std::out_of_range("length must be at least 0");
   }
 }
 
@@ -54,7 +54,7 @@ SFFloat Text::getDefaultMaxExtent() { return 0.0f; }
 
 void Text::validateMaxExtent(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("maxExtent below minimum of 0");
+    throw std::out_of_range("maxExtent must be at least 0");
 }
 
 void Text::setMaxExtent(const SFFloat &value) {
@@ -427,8 +427,9 @@ void Text::checkRangesLength(const MFFloat &value, const std::string &nodeType,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "length",
-                                    "length below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "length",
+          x3d::core::rangeDetail("length", v, "must be at least 0")});
   }
 }
 
@@ -437,8 +438,9 @@ void Text::checkRangesMaxExtent(const SFFloat &value,
                                 const std::string &defName,
                                 std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxExtent",
-                                  "maxExtent below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxExtent",
+        x3d::core::rangeDetail("maxExtent", value, "must be at least 0")});
 }
 
 namespace factory_detail {

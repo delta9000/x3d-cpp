@@ -20,24 +20,24 @@ void ColorRGBA::validateColor(const MFColorRGBA &value) {
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      throw std::out_of_range("color.r below minimum of 0");
+      throw std::out_of_range("color.r must be at least 0");
     if (v.r > 1.0f)
-      throw std::out_of_range("color.r above maximum of 1");
+      throw std::out_of_range("color.r must be at most 1");
 
     if (v.g < 0.0f)
-      throw std::out_of_range("color.g below minimum of 0");
+      throw std::out_of_range("color.g must be at least 0");
     if (v.g > 1.0f)
-      throw std::out_of_range("color.g above maximum of 1");
+      throw std::out_of_range("color.g must be at most 1");
 
     if (v.b < 0.0f)
-      throw std::out_of_range("color.b below minimum of 0");
+      throw std::out_of_range("color.b must be at least 0");
     if (v.b > 1.0f)
-      throw std::out_of_range("color.b above maximum of 1");
+      throw std::out_of_range("color.b must be at most 1");
 
     if (v.a < 0.0f)
-      throw std::out_of_range("color.a below minimum of 0");
+      throw std::out_of_range("color.a must be at least 0");
     if (v.a > 1.0f)
-      throw std::out_of_range("color.a above maximum of 1");
+      throw std::out_of_range("color.a must be at most 1");
   }
 }
 
@@ -266,32 +266,40 @@ void ColorRGBA::checkRangesColor(const MFColorRGBA &value,
   for (const auto &v : value) {
 
     if (v.r < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.r below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.r", v.r, "must be at least 0")});
     if (v.r > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.r above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.r", v.r, "must be at most 1")});
 
     if (v.g < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.g below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.g", v.g, "must be at least 0")});
     if (v.g > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.g above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.g", v.g, "must be at most 1")});
 
     if (v.b < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.b below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.b", v.b, "must be at least 0")});
     if (v.b > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.b above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.b", v.b, "must be at most 1")});
 
     if (v.a < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.a below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.a", v.a, "must be at least 0")});
     if (v.a > 1.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "color",
-                                    "color.a above maximum of 1"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "color",
+          x3d::core::rangeDetail("color.a", v.a, "must be at most 1")});
   }
 }
 

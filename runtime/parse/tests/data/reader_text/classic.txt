@@ -3,6 +3,8 @@
 PROFILE Immersive
 PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
 P { a 2 nope 1 2 3 a 4 }
+--- prototypes
+P: the prototype has no field 'nope'; the value is ignored (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -26,6 +28,8 @@ P { a 2 nope 1 2 3 a 4 }
 PROFILE Immersive
 PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
 P { nope [ 1 2 3 ] a 4 }
+--- prototypes
+P: the prototype has no field 'nope'; the value is ignored (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -48,6 +52,9 @@ P { nope [ 1 2 3 ] a 4 }
 PROFILE Immersive
 PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
 P { nope [ "a b" "c" ] more "x y" a 4 }
+--- prototypes
+P: the prototype has no field 'nope'; the value is ignored (line 4)
+P: the prototype has no field 'more'; the value is ignored (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -72,7 +79,12 @@ PROFILE Immersive
 PROTO P [ inputOutput SFFloat a 1 ] { Group { } }
 P { nope Group { } more [ Group { } Shape { } ] none NULL u USE Z a 4 }
 --- warnings
-Syntax: USE 'Z' at line 4 names no earlier node and was dropped
+Syntax: USE 'Z' names no earlier node and was dropped (line 4)
+--- prototypes
+P: the prototype has no field 'nope'; the value is ignored (line 4)
+P: the prototype has no field 'more'; the value is ignored (line 4)
+P: the prototype has no field 'none'; the value is ignored (line 4)
+P: the prototype has no field 'u'; the value is ignored (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -103,10 +115,10 @@ Syntax: USE 'Z' at line 4 names no earlier node and was dropped
 PROFILE Immersive
 Vendor { ROUTE A.x TO B.y IMPORT I.n AS m EXPORT Q AS q PROTO P [ ] { Group { } } EXTERNPROTO E [ ] "u" kids [ NULL Group { } ] flag TRUE off FALSE list [ TRUE 1 "s" ] bad inner Group { } sourceCode "txt" }
 --- warnings
-UnknownNode (kept): unknown node 'Vendor' at line 3 kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children)
-Syntax: IMPORT must follow the Inline DEF 'I' in the same scope (alias 'm' discarded)
-Syntax: unreadable value for field 'bad' on unknown node 'Vendor' at line 3 (skipped)
-Syntax: unreadable value for field 'Group' on unknown node 'Vendor' at line 3 (skipped)
+UnknownNode (kept): unknown node 'Vendor' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children) (line 3)
+Syntax: IMPORT must follow the Inline DEF 'I' in the same scope (alias 'm' discarded) (line 3)
+Syntax: unreadable value for field 'bad' on unknown node 'Vendor' skipped (line 3)
+Syntax: unreadable value for field 'Group' on unknown node 'Vendor' skipped (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -130,8 +142,8 @@ PROFILE Immersive
 Group { children [ Shape { geometry Box { } ] }
 Transform { }
 --- warnings
-Syntax (kept): unexpected ']' inside Shape body at line 3 — treating node as closed (missing '}' / un-terminated array)
-Syntax (kept): missing '}' closing Shape node body at line 3 — recovered (enclosing container will close)
+Syntax (kept): unexpected ']' inside the Shape node; read as its missing '}' (line 3)
+Syntax (kept): missing '}' closing the Shape node; closed at the enclosing ']' (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -149,8 +161,8 @@ PROFILE Immersive
 Group { children [ Vendor { a 1 ] }
 Transform { }
 --- warnings
-UnknownNode (kept): unknown node 'Vendor' at line 3 kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children)
-Syntax (kept): missing '}' closing Vendor node body at line 3 — recovered (enclosing container will close)
+UnknownNode (kept): unknown node 'Vendor' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children) (line 3)
+Syntax (kept): missing '}' closing the Vendor node; closed at the enclosing ']' (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -195,9 +207,9 @@ Group { }
 COMPONENT Shape:2
 Shape { }
 --- warnings
-Syntax: COMPONENT must precede the ClassicVRML scene statements
-Syntax: ignored stray token 'COMPONENT' (type name not followed by '{') at line 4
-Syntax: ignored stray token 'Shape:2' (type name not followed by '{') at line 4
+Syntax: COMPONENT must precede the ClassicVRML scene statements (line 4)
+Syntax: ignored stray token 'COMPONENT' (type name not followed by '{') (line 4)
+Syntax: ignored stray token 'Shape:2' (type name not followed by '{') (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -211,7 +223,7 @@ PROFILE Immersive
 PROFILE Core
 Group { }
 --- warnings
-Syntax: PROFILE must appear once, immediately after the ClassicVRML header
+Syntax: PROFILE must appear once, immediately after the ClassicVRML header (line 3)
 --- scene
 <X3D profile="Core" version="4.0">
   <Scene>
@@ -225,7 +237,7 @@ META "a" "b"
 COMPONENT Shape:1
 Group { }
 --- warnings
-Syntax (kept): COMPONENT is out of order in the ClassicVRML header
+Syntax (kept): COMPONENT is out of order in the ClassicVRML header (line 4)
 --- scene
 <X3D profile="Core" version="4.0">
   <head>
@@ -316,7 +328,7 @@ Transform { }
 PROFILE Immersive
 DEF G Group { children [ Group { children USE G } ] }
 --- warnings
-CyclicUse: USE 'G' names an enclosing Group and was dropped (a node cannot contain itself)
+CyclicUse: USE 'G' names an enclosing Group and was dropped (a node cannot contain itself) (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -331,8 +343,8 @@ PROFILE Immersive
 Group { children [ USE X Shape { } ] }
 USE Y
 --- warnings
-Syntax: USE 'X' at line 3 names no earlier node and was dropped
-Syntax: USE 'Y' at line 4 names no earlier node and was dropped
+Syntax: USE 'X' names no earlier node and was dropped (line 3)
+Syntax: USE 'Y' names no earlier node and was dropped (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -349,7 +361,7 @@ EXPORT A AS b { junk { } }
 EXPORT { localDEF A AS c }
 Transform { }
 --- warnings
-Syntax: unexpected '{' after EXPORT at line 4 (skipped)
+Syntax: unexpected '{' block after EXPORT skipped (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -380,7 +392,7 @@ DEF I Inline { }
 IMPORT I AS Y
 Group { }
 --- warnings
-Syntax (kept): IMPORT names no importedDEF and imports nothing
+Syntax (kept): IMPORT names no importedDEF and imports nothing (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -430,25 +442,25 @@ WorldInfo { title "a\"b\\c\n" info "single" }
 PROFILE Immersive
 Group { children [ 
 --- error
-ClassicVRML parse error at line 3:20: expected ']' (MFNode list close)
+ClassicVRML: expected ']' (MFNode list close), got end of file at line 3, column 20
 === end of text in a node
 #X3D V4.0 utf8
 PROFILE Immersive
 Group { 
 --- error
-ClassicVRML parse error at line 3:9: unexpected EOF inside node body (missing '}')
+ClassicVRML: end of file inside the Group node opened at line 3 (missing '}'), at line 3, column 9
 === end of text in an unknown node
 #X3D V4.0 utf8
 PROFILE Immersive
 Vendor { a 1
 --- error
-ClassicVRML parse error at line 3:13: unexpected EOF inside node body (missing '}')
+ClassicVRML: end of file inside the Vendor node opened at line 3 (missing '}'), at line 3, column 13
 === ROUTE without TO
 #X3D V4.0 utf8
 PROFILE Immersive
 ROUTE A.x B.y
 --- error
-ClassicVRML parse error at line 3:11: ROUTE: expected 'TO'
+ClassicVRML: ROUTE: expected 'TO' at line 3, column 11
 === hexadecimal integers
 #X3D V4.0 utf8
 PROFILE Immersive
@@ -470,7 +482,7 @@ PROFILE Immersive
 PROTO P [ ] { Group { } DEF I Inline { } IMPORT I.X AS Y EXPORT I AS Z }
 P { }
 --- warnings
-Syntax: EXPORT inside a PROTO body discarded (§9.2.6): 'I'
+Syntax: EXPORT inside a PROTO body discarded (§9.2.6): 'I' (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -521,7 +533,7 @@ P { a 4 }
 PROFILE Immersive
 Transform { translation 1e39 -1e39 1 scale 3.4028235e38 1 1 center .5 5. -.5e1 }
 --- warnings
-Value: Transform.translation="1e39 -1e39 1": '1e39' is outside float range
+Value: Transform.translation="1e39 -1e39 1": '1e39' is outside float range (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -543,12 +555,12 @@ Transform { translation -0 0 -0.0 }
 PROFILE Immersive
 Shape { bogus 1 2 3 bogus2 [ [ 1 ] 2 ] bogus3 Group { children [ ] } bogus4 DEF Q Group { } bogus5 USE Q bogus6 { a { } } geometry Box { } }
 --- warnings
-UnknownField: unknown field 'bogus' on Shape at line 3 (skipped)
-UnknownField: unknown field 'bogus2' on Shape at line 3 (skipped)
-UnknownField: node 'Group' in unknown field 'bogus3' on Shape dropped
-UnknownField: node 'Group' in unknown field 'bogus4' on Shape dropped
-UnknownField: node 'Group' in unknown field 'bogus5' on Shape dropped
-UnknownField: unknown field 'bogus6' on Shape at line 3 (skipped)
+UnknownField: unknown field 'bogus' on Shape skipped (line 3)
+UnknownField: unknown field 'bogus2' on Shape skipped (line 3)
+UnknownField: node 'Group' in unknown field 'bogus3' on Shape dropped (line 3)
+UnknownField: node 'Group' in unknown field 'bogus4' on Shape dropped (line 3)
+UnknownField: node 'Group' in unknown field 'bogus5' on Shape dropped (line 3)
+UnknownField: unknown field 'bogus6' on Shape skipped (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -563,9 +575,9 @@ PROFILE Immersive
 Shape { geometry [ 1 2 3 ] appearance 5 }
 Transform { children 5 }
 --- warnings
-Syntax: value of node field 'geometry' at line 3 is not a node (skipped)
-Syntax: value of node field 'appearance' at line 3 is not a node (skipped)
-Syntax: non-node value in node list at line 4 (skipped)
+Syntax: the value of node field 'geometry' is not a node and was skipped (line 3)
+Syntax: the value of node field 'appearance' is not a node and was skipped (line 3)
+Syntax: '5' in a node list is not a node; the value is skipped (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -579,7 +591,7 @@ PROFILE Immersive
 EXTERNPROTO E [ inputOutput SFString s ] [ "a" "b" ]
 E { s "x" }
 --- prototypes
-E: a
+E: could not load 'a' or its 1 alternate url (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -597,7 +609,7 @@ PROFILE Immersive
 EXTERNPROTO E [ inputOutput SFString s ] "a"
 E { s "x" }
 --- prototypes
-E: a
+E: could not load 'a' (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -667,7 +679,7 @@ PROFILE Immersive
 } ] Group { ] } 5 "x"
 Transform { translation 1 2 3 }
 --- error
-ClassicVRML parse error at line 3:1: expected node type name, got '}'
+ClassicVRML: expected node type name, got '}' at line 3, column 1
 === numbers
 #X3D V4.0 utf8
 PROFILE Immersive
@@ -686,8 +698,8 @@ PROFILE Immersive
 Transform { translation 1 2 }
 Shape { geometry PointSet { coord Coordinate { point [ 1 2 3 4 ] } } }
 --- warnings
-Value: Transform.translation="1 2": expected 3 values, got 2
-Value: Coordinate.point="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped
+Value: Transform.translation="1 2": expected 3 values, got 2 (line 3)
+Value: Coordinate.point="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -715,8 +727,8 @@ PROFILE Immersive
 TimeSensor { loop maybe enabled FALSE }
 Switch { whichChoice 1.5 }
 --- warnings
-Value: TimeSensor.loop="maybe": 'maybe' is not true or false
-Value: Switch.whichChoice="1.5": '1.5' is not an integer
+Value: TimeSensor.loop="maybe": 'maybe' is not true or false (line 3)
+Value: Switch.whichChoice="1.5": '1.5' is not an integer (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -741,7 +753,7 @@ PROFILE Immersive
 WorldInfo { title "abc }
 Group { }
 --- error
-ClassicVRML parse error at line 4:10: unexpected EOF inside node body (missing '}')
+ClassicVRML: unterminated string opened at line 3, column 19
 === route in a node body
 #X3D V4.0 utf8
 PROFILE Immersive
@@ -764,7 +776,7 @@ DEF A Group { }
 DEF A Shape { }
 USE A
 --- warnings
-NameConflict (kept): duplicate DEF 'A' in the same scope
+NameConflict (kept): duplicate DEF 'A' in the same scope (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -778,7 +790,7 @@ NameConflict (kept): duplicate DEF 'A' in the same scope
 PROFILE Immersive
 Shape { geometry Box { } geometry Sphere { } }
 --- warnings
-Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it
+Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere replaces it (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -863,14 +875,14 @@ PROFILE Immersive
 PROTO P [ ]
 Group { }
 --- error
-ClassicVRML parse error at line 4:1: expected '{' (PROTO body open)
+ClassicVRML: expected '{' (PROTO body open), got 'Group' at line 4, column 1
 === EXTERNPROTO forms
 #X3D V4.0 utf8
 PROFILE Immersive
 EXTERNPROTO E [ initializeOnly SFInt32 a inputOnly SFBool b outputOnly SFBool c inputOutput MFNode d ] [ "a.x3dv" ]
 DEF I E { a 3 d [ Shape { } ] }
 --- prototypes
-E: a.x3dv
+E: could not load 'a.x3dv' (line 4)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -911,8 +923,8 @@ DEF S Script { initializeOnly SFString s "a" inputOutput MFVec2f m [ 1 2 3 4 ] i
 PROFILE Immersive
 Group { DEF P Shape { } }
 --- warnings
-UnknownField: unknown field 'DEF' on Group at line 3 (skipped)
-UnknownField: unknown field 'Shape' on Group at line 3 (skipped)
+UnknownField: unknown field 'DEF' on Group skipped (line 3)
+UnknownField: unknown field 'Shape' on Group skipped (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>

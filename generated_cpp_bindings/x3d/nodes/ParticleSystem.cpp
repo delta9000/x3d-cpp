@@ -80,9 +80,9 @@ SFFloat ParticleSystem::getDefaultLifetimeVariation() { return 0.25f; }
 
 void ParticleSystem::validateLifetimeVariation(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("lifetimeVariation below minimum of 0");
+    throw std::out_of_range("lifetimeVariation must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("lifetimeVariation above maximum of 1");
+    throw std::out_of_range("lifetimeVariation must be at most 1");
 }
 
 void ParticleSystem::setLifetimeVariation(const SFFloat &value) {
@@ -98,7 +98,7 @@ SFInt32 ParticleSystem::getDefaultMaxParticles() { return 200; }
 
 void ParticleSystem::validateMaxParticles(const SFInt32 &value) {
   if (value < 0)
-    throw std::out_of_range("maxParticles below minimum of 0");
+    throw std::out_of_range("maxParticles must be at least 0");
 }
 
 void ParticleSystem::setMaxParticles(const SFInt32 &value) {
@@ -114,7 +114,7 @@ SFFloat ParticleSystem::getDefaultParticleLifetime() { return 5; }
 
 void ParticleSystem::validateParticleLifetime(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("particleLifetime below minimum of 0");
+    throw std::out_of_range("particleLifetime must be at least 0");
 }
 
 void ParticleSystem::setParticleLifetime(const SFFloat &value) {
@@ -132,10 +132,10 @@ SFVec2f ParticleSystem::getDefaultParticleSize() {
 
 void ParticleSystem::validateParticleSize(const SFVec2f &value) {
   if (value.x < 0.0f)
-    throw std::out_of_range("particleSize.x below minimum of 0");
+    throw std::out_of_range("particleSize.x must be at least 0");
 
   if (value.y < 0.0f)
-    throw std::out_of_range("particleSize.y below minimum of 0");
+    throw std::out_of_range("particleSize.y must be at least 0");
 }
 
 void ParticleSystem::setParticleSize(const SFVec2f &value) {
@@ -884,8 +884,9 @@ void ParticleSystem::checkRangesColorKey(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "colorKey",
-                                    "colorKey below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "colorKey",
+          x3d::core::rangeDetail("colorKey", v, "must be at least 0")});
   }
 }
 
@@ -893,39 +894,50 @@ void ParticleSystem::checkRangesLifetimeVariation(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "lifetimeVariation",
-                                  "lifetimeVariation below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "lifetimeVariation",
+                        x3d::core::rangeDetail("lifetimeVariation", value,
+                                               "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "lifetimeVariation",
-                                  "lifetimeVariation above maximum of 1"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "lifetimeVariation",
+                        x3d::core::rangeDetail("lifetimeVariation", value,
+                                               "must be at most 1")});
 }
 
 void ParticleSystem::checkRangesMaxParticles(
     const SFInt32 &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0)
-    out.push_back(RangeDiagnostic{nodeType, defName, "maxParticles",
-                                  "maxParticles below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "maxParticles",
+        x3d::core::rangeDetail("maxParticles", value, "must be at least 0")});
 }
 
 void ParticleSystem::checkRangesParticleLifetime(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "particleLifetime",
-                                  "particleLifetime below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "particleLifetime",
+                        x3d::core::rangeDetail("particleLifetime", value,
+                                               "must be at least 0")});
 }
 
 void ParticleSystem::checkRangesParticleSize(
     const SFVec2f &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value.x < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "particleSize",
-                                  "particleSize.x below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "particleSize",
+                        x3d::core::rangeDetail("particleSize.x", value.x,
+                                               "must be at least 0")});
 
   if (value.y < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "particleSize",
-                                  "particleSize.y below minimum of 0"});
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "particleSize",
+                        x3d::core::rangeDetail("particleSize.y", value.y,
+                                               "must be at least 0")});
 }
 
 void ParticleSystem::checkRangesTexCoordKey(const MFFloat &value,
@@ -935,8 +947,9 @@ void ParticleSystem::checkRangesTexCoordKey(const MFFloat &value,
   for (const auto &v : value) {
 
     if (v < 0.0f)
-      out.push_back(RangeDiagnostic{nodeType, defName, "texCoordKey",
-                                    "texCoordKey below minimum of 0"});
+      out.push_back(RangeDiagnostic{
+          nodeType, defName, "texCoordKey",
+          x3d::core::rangeDetail("texCoordKey", v, "must be at least 0")});
   }
 }
 

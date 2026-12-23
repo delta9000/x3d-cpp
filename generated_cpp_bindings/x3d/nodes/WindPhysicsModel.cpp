@@ -21,7 +21,7 @@ SFFloat WindPhysicsModel::getDefaultGustiness() { return 0.1f; }
 
 void WindPhysicsModel::validateGustiness(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("gustiness below minimum of 0");
+    throw std::out_of_range("gustiness must be at least 0");
 }
 
 void WindPhysicsModel::setGustiness(const SFFloat &value) {
@@ -37,7 +37,7 @@ SFFloat WindPhysicsModel::getDefaultSpeed() { return 0.1f; }
 
 void WindPhysicsModel::validateSpeed(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("speed below minimum of 0");
+    throw std::out_of_range("speed must be at least 0");
 }
 
 void WindPhysicsModel::setSpeed(const SFFloat &value) {
@@ -53,9 +53,9 @@ SFFloat WindPhysicsModel::getDefaultTurbulence() { return 0; }
 
 void WindPhysicsModel::validateTurbulence(const SFFloat &value) {
   if (value < 0.0f)
-    throw std::out_of_range("turbulence below minimum of 0");
+    throw std::out_of_range("turbulence must be at least 0");
   if (value > 1.0f)
-    throw std::out_of_range("turbulence above maximum of 1");
+    throw std::out_of_range("turbulence must be at most 1");
 }
 
 void WindPhysicsModel::setTurbulence(const SFFloat &value) {
@@ -389,8 +389,9 @@ void WindPhysicsModel::checkRangesGustiness(const SFFloat &value,
                                             const std::string &defName,
                                             std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "gustiness",
-                                  "gustiness below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "gustiness",
+        x3d::core::rangeDetail("gustiness", value, "must be at least 0")});
 }
 
 void WindPhysicsModel::checkRangesSpeed(const SFFloat &value,
@@ -398,19 +399,22 @@ void WindPhysicsModel::checkRangesSpeed(const SFFloat &value,
                                         const std::string &defName,
                                         std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "speed",
-                                  "speed below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "speed",
+        x3d::core::rangeDetail("speed", value, "must be at least 0")});
 }
 
 void WindPhysicsModel::checkRangesTurbulence(
     const SFFloat &value, const std::string &nodeType,
     const std::string &defName, std::vector<RangeDiagnostic> &out) {
   if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "turbulence",
-                                  "turbulence below minimum of 0"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "turbulence",
+        x3d::core::rangeDetail("turbulence", value, "must be at least 0")});
   if (value > 1.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "turbulence",
-                                  "turbulence above maximum of 1"});
+    out.push_back(RangeDiagnostic{
+        nodeType, defName, "turbulence",
+        x3d::core::rangeDetail("turbulence", value, "must be at most 1")});
 }
 
 namespace factory_detail {

@@ -1305,7 +1305,7 @@ TEST_CASE("ClassicVRML syntax recoveries are Syntax reader warnings") {
   bool straysBrace = false, skipsValue = false;
   for (const auto *w : syntax) {
     if (w->detail.find("stray '}'") != std::string::npos) straysBrace = w->preserved;
-    if (w->detail.find("non-node value") != std::string::npos) skipsValue = !w->preserved;
+    if (w->detail.find("is not a node; the value is skipped") != std::string::npos) skipsValue = !w->preserved;
   }
   CHECK(straysBrace);
   CHECK(skipsValue);
@@ -1323,19 +1323,19 @@ TEST_CASE("ClassicVRML unknown-node warning names the type token's line") {
                                   codec::Encoding::ClassicVRML);
   const auto unknown = warningsOf(doc, ReaderWarning::Kind::UnknownNode);
   REQUIRE(unknown.size() == 1);
-  CHECK(unknown.front()->detail.find("at line 2") != std::string::npos);
+  CHECK(unknown.front()->detail.find("(line 2)") != std::string::npos);
   // A stray word followed by another word names its own line too.
   auto prose = codec::parseDocument("#X3D V4.0 utf8\nhello\n\n\nTransform {}\n",
                                     codec::Encoding::ClassicVRML);
   const auto stray = warningsOf(prose, ReaderWarning::Kind::Syntax);
   REQUIRE(stray.size() == 1);
   CHECK(stray.front()->detail.find("'hello'") != std::string::npos);
-  CHECK(stray.front()->detail.find("at line 2") != std::string::npos);
+  CHECK(stray.front()->detail.find("(line 2)") != std::string::npos);
   auto opaque = codec::parseDocument("#X3D V4.0 utf8\nBogusNode\n{\n}\n",
                                      codec::Encoding::ClassicVRML);
   const auto kept = warningsOf(opaque, ReaderWarning::Kind::UnknownNode);
   REQUIRE(kept.size() == 1);
-  CHECK(kept.front()->detail.find("at line 2") != std::string::npos);
+  CHECK(kept.front()->detail.find("(line 2)") != std::string::npos);
 }
 
 TEST_CASE("an inline Script url body stays in the url") {
