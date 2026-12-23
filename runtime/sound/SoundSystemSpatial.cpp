@@ -311,9 +311,12 @@ double SoundSystem::updateAudiblePanners(AudibleEmitter &emitter, NodeHandle des
   for (const auto *instance : instances) {
     const auto *placement = instance ? &instance->placement : nullptr;
     const auto *layer = placement ? placement->layer : ctx.layerOf(emitter.node);
-    auto *listener = spatial ? (hostListener_ ? hostListener_ : sceneListenerForLayer(layer, ctx)) : nullptr;
-    const NodeParams p = classic ? soundPannerParams(classic, ctx, placement)
-                                 : buildPannerParams(spatial, listener, ctx, placement);
+    auto *listener = hostListener_ ? hostListener_ : sceneListenerForLayer(layer, ctx);
+    NodeParams p = classic ? soundPannerParams(classic, ctx, placement)
+                           : buildPannerParams(spatial, listener, ctx, placement);
+    // §16.4.13: the listener's dopplerEnabled shifts every moving source. A
+    // Sound is heard from the view, so its shift follows motion along that line.
+    if (classic) p.dopplerEnabled = listener && listener->getDopplerEnabled();
 
     NodeHandle handle = emitter.panner;
     if (instance) {
@@ -332,14 +335,8 @@ double SoundSystem::updateAudiblePanners(AudibleEmitter &emitter, NodeHandle des
       }
     }
     primaryTraversed |= handle == emitter.panner;
-    if (classic) {
-      pushPannerPose(handle, p);
-      backend_->setParam(handle, Param::Gain, p.gain);
-      level = std::max(level, p.intensity * ellipsoidAttenuation(p));
-    } else {
-      pushListenerPanner(*spatial, handle, now, ctx, listener, p, placement);
-      level = std::max(level, listenerLevel(p));
-    }
+    pushListenerPanner(*emitter.node, handle, now, ctx, classic ? nullptr : listener, p, placement);
+    level = std::max(level, classic ? p.intensity * ellipsoidAttenuation(p) : listenerLevel(p));
   }
   if (!primaryTraversed) mutePlacement(emitter.panner);
   return level;

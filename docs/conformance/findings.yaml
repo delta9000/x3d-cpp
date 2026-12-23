@@ -2508,6 +2508,40 @@
     records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp,
     gltf_writer_container_test.cpp, core_diagnostics_test.cpp.
 
+- id: ENC-JSON-SCHEMA-SHAPE
+  nodes: [Script, ShaderPart, ShaderProgram, Shape]
+  component: Core
+  clause: "ISO/IEC 19776-5; Web3D x3d-4.0-JSONSchema.json"
+  severity: major
+  status: fixed
+  fields: [Script.sourceCode, ShaderPart.sourceCode, ShaderProgram.sourceCode]
+  summary: "JSON source under the schema's #sourceCode was discarded, and JSON output did not validate: SFNode fields were arrays, ROUTE, IMPORT and EXPORT sat beside -children, and encoding was missing."
+  note: >-
+    The reader takes #sourceCode and the older #sourceText, for shaders too. Tests: x3d_codecs_tests
+    encoding_interop_test.
+
+- id: ENC-CLASSIC-INLINE-SOURCE
+  nodes: [Script, ShaderPart, ShaderProgram]
+  component: Scripting
+  clause: "ISO/IEC 19776-2; ISO/IEC 19777-1 4.2"
+  severity: major
+  status: fixed
+  summary: "ClassicVRML output put inline source in a sourceCode field, which the encoding does not have, so other browsers lost the program; a VRML97 url could carry two schemes."
+  note: >-
+    Source is written as the first url entry: ecmascript: for a Script, a data URL for a shader.
+    Test: encoding_interop_test.
+
+- id: PROTO-BODY-INSTANCE-REUSE
+  nodes: [Script, Group]
+  component: Core
+  clause: "4.4.3, 4.4.4"
+  severity: major
+  status: fixed
+  summary: "Inside a PROTO body, USE of an instance produced a nameless instance, and IS on a node in a nested instance's field value was lost; an instance in a Script field and its USE elsewhere became two nodes."
+  note: >-
+    An instance with a DEF is a template node of the body, and expansion replaces instances held in
+    author fields. Test: encoding_interop_test, over XML, JSON and ClassicVRML.
+
 - id: ENC-NEGATIVE-ZERO
   nodes: [Transform]
   component: Core
@@ -8534,36 +8568,45 @@
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
 
-- id: ENC-JSON-SCHEMA-SHAPE
-  nodes: [Script, ShaderPart, ShaderProgram, Shape]
-  component: Core
-  clause: "ISO/IEC 19776-5; Web3D x3d-4.0-JSONSchema.json"
-  severity: major
+- id: SOUND-LISTENER-DOPPLER-CLASSIC
+  nodes: [Sound, ListenerPointSource]
+  component: Sound
+  clause: "16.4.13, 16.4.17"
+  severity: minor
   status: fixed
-  fields: [Script.sourceCode, ShaderPart.sourceCode, ShaderProgram.sourceCode]
-  summary: "JSON source under the schema's #sourceCode was discarded, and JSON output did not validate: SFNode fields were arrays, ROUTE, IMPORT and EXPORT sat beside -children, and encoding was missing."
+  fields: [ListenerPointSource.dopplerEnabled]
+  summary: "ListenerPointSource.dopplerEnabled shifted SpatialSound but not a moving Sound."
   note: >-
-    The reader takes #sourceCode and the older #sourceText, for shaders too. Tests: x3d_codecs_tests
-    encoding_interop_test.
+    16.4.13 shifts every moving sound source. A Sound plays to the view, so its shift
+    follows the motion between the Sound and the view; a connected listener's mix uses that
+    listener's motion. Test: "ListenerPointSource Doppler shifts a moving classic Sound" in
+    sound_spatial_test.cpp.
 
-- id: ENC-CLASSIC-INLINE-SOURCE
-  nodes: [Script, ShaderPart, ShaderProgram]
-  component: Scripting
-  clause: "ISO/IEC 19776-2; ISO/IEC 19777-1 4.2"
-  severity: major
+- id: VALIDATE-CONTOUR-LOOP
+  nodes: [Contour2D, ContourPolyline2D, NurbsCurve2D]
+  component: NURBS
+  clause: "27.4.1"
+  severity: minor
   status: fixed
-  summary: "ClassicVRML output put inline source in a sourceCode field, which the encoding does not have, so other browsers lost the program; a VRML97 url could carry two schemes."
-  note: >-
-    Source is written as the first url entry: ecmascript: for a Script, a data URL for a shader.
-    Test: encoding_interop_test.
+  fields: [Contour2D.children]
+  summary: "Validation accepted a trimming contour whose segments do not join or close, and rendering dropped it without a diagnostic."
+  note: "Test: validate_geometry_test, \"Contour2D segments join and close\"."
 
-- id: PROTO-BODY-INSTANCE-REUSE
-  nodes: [Script, Group]
-  component: Core
-  clause: "4.4.3, 4.4.4"
-  severity: major
+- id: VALIDATE-CADFACE-LEVELS
+  nodes: [CADFace, LOD, Transform]
+  component: CADGeometry
+  clause: "32.4.2"
+  severity: minor
   status: fixed
-  summary: "Inside a PROTO body, USE of an instance produced a nameless instance, and IS on a node in a nested instance's field value was lost; an instance in a Script field and its USE elsewhere became two nodes."
-  note: >-
-    An instance with a DEF is a template node of the body, and expansion replaces instances held in
-    author fields. Test: encoding_interop_test, over XML, JSON and ClassicVRML.
+  fields: [CADFace.shape]
+  summary: "Validation accepted CADFace LOD levels and Transform children other than Shape, Transform and LOD."
+  note: "Test: validate_geometry_test, \"CADFace.shape levels hold single shapes\"."
+
+- id: WEB-INITIAL-VIEWPOINT-FRAGMENT
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  summary: "The browser viewer ignored the #ViewpointName fragment of a world's url."
+  note: "X3DBrowser posts set_bind before the first tick. Test: examples/web/tests/initial_viewpoint.test.mjs."

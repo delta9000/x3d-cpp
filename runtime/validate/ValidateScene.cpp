@@ -10,6 +10,7 @@
 #include "InlineRuntimeSystem.hpp"
 #include "Layering.hpp"
 #include "MaterialSystem.hpp"
+#include "MeshBuilder.hpp"
 #include "NodeBuilder.hpp"
 #include "NodeTypeChecks.hpp"
 #include "PeriodicWaveCoefficients.hpp"
@@ -27,7 +28,9 @@
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/PeriodicWave.hpp"
+#include "x3d/nodes/CADFace.hpp"
 #include "x3d/nodes/ConeEmitter.hpp"
+#include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/ColorInterpolator.hpp"
 #include "x3d/nodes/ComposedCubeMapTexture.hpp"
 #include "x3d/nodes/ComposedTexture3D.hpp"
@@ -58,6 +61,8 @@
 #include "x3d/nodes/NormalInterpolator.hpp"
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/PixelTexture.hpp"
+#include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/PixelTexture3D.hpp"
 #include "x3d/nodes/PointProperties.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"
@@ -576,6 +581,57 @@ void textureCoordinateMappings(const nodes::MultiTextureCoordinate &multi,
   }
 }
 
+// §27.4.1: consecutive segments join, and the last ends where the first
+// begins. Surface tessellation drops a contour that does not.
+void contourLoop(const nodes::Contour2D &contour, Diagnostics &out) {
+  std::vector<std::pair<core::SFVec2d, core::SFVec2d>> segments;
+  for (const auto &child : contour.getChildren()) {
+    if (!child) continue;
+    const auto ends = extract::contourSegmentEnds(*child);
+    if (!ends) return; // no points yet, or a node that is diagnosed elsewhere
+    segments.push_back(*ends);
+  }
+  for (std::size_t i = 0; i < segments.size(); ++i) {
+    const auto &next = segments[(i + 1) % segments.size()].first;
+    if (extract::contourPointsJoin(segments[i].second, next)) continue;
+    add(out, Category::Value, Severity::Error,
+        i + 1 == segments.size()
+            ? std::string("Contour2D.children must form a closed loop: the last point must repeat the first")
+            : "Contour2D.children segment " + std::to_string(i + 2) + " must begin where segment " +
+                  std::to_string(i + 1) + " ends");
+    return;
+  }
+}
+
+// §32.4.2: the levels of a CADFace are single Shapes or Transforms, and its
+// Transforms hold Shapes, Transforms or LODs. Visits each node once.
+void cadFaceShape(const nodes::CADFace &face, Diagnostics &out) {
+  std::vector<const X3DNode *> pending{face.getShape().get()};
+  std::unordered_set<const X3DNode *> seen;
+  while (!pending.empty()) {
+    const X3DNode *node = pending.back();
+    pending.pop_back();
+    if (!node || !seen.insert(node).second) continue;
+    const auto *lod = dynamic_cast<const nodes::LOD *>(node);
+    const auto *transform = dynamic_cast<const nodes::Transform *>(node);
+    if (!lod && !transform) continue;
+    for (const auto &child : lod ? lod->getChildren() : transform->getChildren()) {
+      if (!child || dynamic_cast<const UnknownNode *>(child.get()) ||
+          dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
+        continue;
+      const bool allowed = dynamic_cast<const nodes::Shape *>(child.get()) ||
+                           dynamic_cast<const nodes::Transform *>(child.get()) ||
+                           (transform && dynamic_cast<const nodes::LOD *>(child.get()));
+      if (allowed) pending.push_back(child.get());
+      else
+        add(out, Category::Value, Severity::Error,
+            std::string("CADFace.shape ") + (lod ? "LOD.children requires Shape or Transform"
+                                                 : "Transform.children requires Shape, Transform or LOD") +
+                ", got " + child->nodeTypeName());
+    }
+  }
+}
+
 bool hasInterpolatorArrayInput(const Scene &scene, const X3DNode *node, std::string_view field) {
   const std::string setter = "set_" + std::string(field);
   const auto accepts = [&](const auto &route) {
@@ -726,7 +782,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       nodes::X3DViewpointNode, nodes::LOD, nodes::Sound, nodes::SpatialSound, nodes::LineSet,
       nodes::TriangleFanSet, nodes::TriangleStripSet, nodes::HAnimJoint, nodes::HAnimSegment,
       nodes::HAnimDisplacer, nodes::HAnimMotion, nodes::HAnimHumanoid, nodes::X3DBackgroundNode,
-      nodes::StaticGroup, nodes::X3DGroupingNode, nodes::LoadSensor, nodes::X3DChildNode> checks;
+      nodes::StaticGroup, nodes::X3DGroupingNode, nodes::LoadSensor, nodes::X3DChildNode,
+      nodes::Contour2D, nodes::CADFace> checks;
   ProfileFieldChecks fieldChecks;
   const bool checkProfile = options.profile;
   std::vector<const Scene *> scopes{&rootScene};
@@ -852,6 +909,10 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           add(out, Category::Value, Severity::Error, "Normal.vector requires unit-length normals");
         if (const auto *multi = match.as<nodes::MultiTextureCoordinate>())
           textureCoordinateMappings(*multi, out);
+        if (const auto *contour = match.as<nodes::Contour2D>())
+          contourLoop(*contour, out);
+        if (const auto *face = match.as<nodes::CADFace>())
+          cadFaceShape(*face, out);
         if (const auto *layout = match.as<nodes::Layout>())
           layoutValues(*layout, out);
         const auto checkDamperLengths = [&]<class Damper>(const Damper *damper) {
