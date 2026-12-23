@@ -1027,6 +1027,38 @@ TEST_CASE("x3drc websocket: a peer that stops reading is dropped closeTimeout af
   ::close(fd);
 }
 
+TEST_CASE("x3drc websocket: a peer that is still sending gets the close code") {
+  Harness h;
+  rc::WebSocketOptions wo;
+  wo.port = 0;
+  wo.closeTimeout = std::chrono::milliseconds(1000);
+  rc::WebSocketListener ws(*h.server, rc::Policy::parse(kPolicy), wo);
+  const int fd = wsConnect(ws.port());
+  const int accepted = acceptedSocket(fd, ws.port());
+  REQUIRE(accepted >= 0);
+  // An unmasked frame is a protocol error (1002). The peer reads nothing until
+  // the server has answered, and sends more after that.
+  REQUIRE(::send(fd, "\x81\x01x", 3, MSG_NOSIGNAL) == 3);
+  pollfd p{fd, POLLIN, 0};
+  REQUIRE(::poll(&p, 1, 5000) == 1);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  for (int i = 0; i < 3; ++i) {
+    CHECK(::send(fd, "more", 4, MSG_NOSIGNAL) == 4);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  std::string got;
+  char buf[256];
+  ssize_t n = 0;
+  while ((n = ::recv(fd, buf, sizeof buf, 0)) > 0) got.append(buf, static_cast<std::size_t>(n));
+  CHECK(n == 0); // an orderly end, not a reset
+  REQUIRE(got.size() >= 4);
+  CHECK(got[0] == '\x88');
+  CHECK(((std::uint8_t(got[2]) << 8) | std::uint8_t(got[3])) == 1002);
+  // A peer that never closes its side is dropped closeTimeout later.
+  CHECK(waitUntil([&] { return ::fcntl(accepted, F_GETFD) == -1 && errno == EBADF; }));
+  ::close(fd);
+}
+
 TEST_CASE("x3drc submit: appends cannot grow a field past maxMessageBytes") {
   rc::Limits limits;
   limits.maxMessageBytes = 2048;
