@@ -256,6 +256,10 @@ public:
 
   /// Ok means queued. Filters run on delivery.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value);
+  /// Queue the event and keep `node` alive until it is delivered or dropped. Scripts post to
+  /// nodes they made, whose only other owner can be the Script itself.
+  FieldWriteResult postEvent(const std::shared_ptr<X3DNode> &node, const std::string &field,
+                             std::any value);
   FieldWriteResult postPhysicalEvent(X3DNode *node, const std::string &field, std::any value);
   std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const;
   /// Typed values must match the declared field type.

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -317,4 +318,95 @@ TEST_CASE("session scripts: an SFNode USE reference can bind a viewpoint") {
   session->tick(2);
   CHECK(ctx.boundViewpoint() == first.get());
   CHECK(routed == std::vector<bool>{true, false});
+}
+
+namespace {
+
+SessionOptions scripted() {
+  SessionOptions options;
+  options.scripts = ecmascript();
+  return options;
+}
+
+// A root Script "S" running `program`, which can name itself `self`, beside a Group "G".
+std::string selfScript(const std::string &program) {
+  return scene("<Group DEF='G'/><Script DEF='S' directOutput='true' url='\"ecmascript:" + program +
+               "\" \"later.js\"'><field name='self' type='SFNode' accessType='initializeOnly'>"
+               "<Script USE='S'/></field></Script>");
+}
+
+} // namespace
+
+TEST_CASE("session scripts: a shutdown() write to a node only the Script holds outlives the Script") {
+  auto session = RuntimeSession::create(codec::parseDocument(scene(R"(
+    <Script DEF='S' directOutput='true'><![CDATA[ecmascript:
+      var made = Browser.currentScene.createNode('Transform');
+      function shutdown() { made.translation = new SFVec3f(1, 2, 3); }
+    ]]></Script>)")), scripted());
+  std::vector<core::SFVec3f> delivered;
+  session->context().addDeliveryTap([&](const auto &addr, const std::any &value, bool) {
+    if (addr.field == "translation") delivered.push_back(std::any_cast<core::SFVec3f>(value));
+  });
+  session->tick(0);
+  SUBCASE("world unloaded") { session.reset(); }
+  SUBCASE("Script removed between ticks") {
+    session->removeNode(nullptr, "", 0);
+    session->tick(1);
+  }
+  CHECK(delivered == std::vector<core::SFVec3f>{{1, 2, 3}});
+}
+
+TEST_CASE("session scripts: top-level code that fails after it replaced its url or removed its Script") {
+  const std::string me = "var me = Browser.currentScene.getNamedNode(&apos;S&apos;);";
+  SUBCASE("replaced url") {
+    // removeRootNode delivers the queued url while the program still loads.
+    auto session = RuntimeSession::create(codec::parseDocument(selfScript(
+        me + "me.url = new MFString(&apos;ecmascript:function initialize() { Browser.print(2); }&apos;);"
+             "Browser.currentScene.removeRootNode(Browser.currentScene.getNamedNode(&apos;G&apos;)); throw 1;")),
+        scripted());
+    session->tick(0);
+    std::string log;
+    session->scripts()->forEachScript([&](const auto &, const SaiContext &sai) { log += sai.log(); });
+    INFO(log);
+    CHECK(log.find("2") != std::string::npos);
+    CHECK(log.find("no entry could be loaded") == std::string::npos);
+  }
+  SUBCASE("removed Script") {
+    auto options = scripted();
+    options.scripts.engines.push_back(x3d::test::makePatientEngine<QuickJsBackend>());
+    auto session = RuntimeSession::create(codec::parseDocument(selfScript(
+        me + "Browser.currentScene.removeRootNode(me); throw 1;")), std::move(options));
+    session->tick(0);
+    CHECK(session->scene().rootNodes.size() == 1);
+  }
+}
+
+TEST_CASE("session scripts: a program whose shutdown() removes its Script can be replaced") {
+  auto session = RuntimeSession::create(codec::parseDocument(selfScript(
+      "function shutdown() { Browser.currentScene.removeRootNode(self); }")), scripted());
+  session->tick(0);
+  const auto script = session->scene().resolve("S");
+  session->context().writeField(script.get(), "url", std::any(core::MFString{"ecmascript:Browser.print(1);"}));
+  session->tick(1);
+  CHECK(session->scene().rootNodes.size() == 1);
+  CHECK_FALSE(session->scripts()->saiFor(dynamic_cast<nodes::Script *>(script.get())));
+}
+
+TEST_CASE("session scripts: an engine that throws from shutdown() does not stop the world unloading") {
+  struct Throwing : QuickJsBackend {
+    int calls = 0;
+    void shutdown(ScriptHandle handle) override {
+      QuickJsBackend::shutdown(handle);
+      ++calls;
+      throw std::runtime_error("shutdown");
+    }
+  };
+  auto engine = std::make_shared<Throwing>();
+  auto options = scripted();
+  options.scripts.engines = {engine};
+  auto session = RuntimeSession::create(
+      codec::parseDocument(scene("<Script url='\"ecmascript:var a;\"'/><Script url='\"ecmascript:var b;\"'/>")),
+      std::move(options));
+  session.reset();
+  CHECK(engine->calls == 2);
 }

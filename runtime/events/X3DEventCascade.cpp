@@ -194,7 +194,7 @@ std::size_t EventCascade::process(bool freshTimestamp) {
     const auto *animation = std::get_if<AnimationValue>(&d.payload);
     Boxed reflectedValue;
     if (animation) reflectedValue.value = box(*animation);
-    auto &[value, previousNodes] = animation ? reflectedValue : std::get<Boxed>(d.payload);
+    auto &[value, nodes] = animation ? reflectedValue : std::get<Boxed>(d.payload);
     // An empty value is a re-read request (editNodeList): deliver the
     // field's value as it stands now.
     if (!value.has_value() && posted.node) {
@@ -266,7 +266,7 @@ std::size_t EventCascade::process(bool freshTimestamp) {
       // Staged storage is already set. Keep the previous node slots alive
       // and supply them to the topology observer to account for removals.
       if (observer_)
-        observer_(norm, std::move(previousNodes), value, effects);
+        observer_(norm, std::move(nodes), value, effects);
       if (norm.node && !authorInputListeners_.empty() && !reflected)
         if (auto info = findEffectiveField(*norm.node, *authorFields_, norm.field))
           for (const auto &listener : authorInputListeners_)

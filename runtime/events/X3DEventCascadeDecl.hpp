@@ -260,7 +260,9 @@ private:
 
   struct Boxed {
     std::any value;
-    std::any previousNodes{};
+    // Kept until delivery: the node values a Staged write replaced, or the
+    // owner of a Seed's target that is not in the scene.
+    std::any nodes{};
   };
 
   struct Delivery {

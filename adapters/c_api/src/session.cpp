@@ -542,6 +542,9 @@ x3d_status x3d_session_destroy(x3d_session *session) {
     require(enterSession(*session), X3D_ERR_BUSY, "a session cannot be destroyed inside its own call");
     requireIdle(*session);
     require(!session->inHook, X3D_ERR_BUSY, "a session cannot be destroyed inside its own call");
+    // shutdown() handlers can still reach the resource and glyph handlers:
+    // their calls are refused as from any hook.
+    session->inHook = true;
     leaveGate(session->gate);
     delete session;
   });

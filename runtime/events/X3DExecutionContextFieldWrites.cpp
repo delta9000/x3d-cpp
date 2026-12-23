@@ -367,6 +367,18 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   return result;
 }
 
+FieldWriteResult X3DExecutionContext::postEvent(const std::shared_ptr<X3DNode> &node,
+                                                const std::string &field, std::any value) {
+  auto &pending = cascade_.pending_;
+  auto queued = pending.size();
+  const auto result = postEvent(node.get(), field, std::move(value));
+  // The context owns the nodes of the scene until their events are dropped.
+  if (sceneNodes_.contains(node.get())) return result;
+  for (; queued < pending.size(); ++queued)
+    if (auto *boxed = std::get_if<EventCascade::Boxed>(&pending[queued].payload)) boxed->nodes = node;
+  return result;
+}
+
 FieldWriteResult X3DExecutionContext::postPhysicalEvent(
     X3DNode *node, const std::string &field, std::any value) {
   if (!node) return FieldWriteResult::NullNode;
