@@ -13,6 +13,7 @@
 #include "X3DRoute.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -102,16 +103,20 @@ public:
     std::weak_ptr<X3DNode> peer;
   };
   std::vector<ProtoPeerPlacement> protoPeerPlacements;
-  // Peers of instances made at run time (SceneFragment.hpp): they join the
-  // scene when their primary does, and go with it if it never does.
+  // Peers whose primary is outside the scene (SceneFragment.hpp): an instance
+  // made at run time and not placed yet, or one that was removed. They join the
+  // scene when the primary does, and go with it if it never does.
   struct PendingProtoPeer {
     std::weak_ptr<X3DNode> primary;
     std::shared_ptr<X3DNode> peer;
   };
   std::vector<PendingProtoPeer> pendingProtoPeers;
+  // The scene topology syncProtoPeers() last checked the placements against.
+  std::uint64_t protoPeersCheckedAt = 0;
   // The keys instances made at run time have in expandedSources and
   // protoRedirects, with the node each one stands for.
   std::vector<std::pair<X3DNode *, std::weak_ptr<X3DNode>>> runtimeInstances;
+  std::size_t runtimeInstancesScanAt = 0; // their number that starts the next scan for unowned ones
 
   // Fetched-source diagnostics waiting for the parent expansion/session to
   // append them to X3DDocument::inlineWarnings. Drained after each session tick.
@@ -264,6 +269,14 @@ public:
            std::owner_less<std::weak_ptr<X3DNode>>> protoInitialValueProfiles;
 
   /**
+   * @brief Drop the weak-keyed records above whose node is destroyed.
+   * @details A record keeps its node's allocation, so scenes that gain and
+   *          lose nodes while they run call this. It scans once the records
+   *          have doubled since the last scan and does nothing before that.
+   */
+  void dropDeadNodeRecords();
+
+  /**
    * @brief Register a node under a DEF name (overwrites any prior binding).
    * @return The same shared_ptr, for convenience.
    */
@@ -302,6 +315,9 @@ public:
    *          serialization.
    */
   void resolveRoutes();
+
+private:
+  std::size_t nodeRecordsScanAt_ = 0; // see dropDeadNodeRecords()
 };
 
 // A loaded Inline contributes its child scene roots to the runtime graph.

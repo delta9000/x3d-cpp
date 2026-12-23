@@ -11,6 +11,7 @@
 #include <any>
 #include <atomic>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -176,6 +177,11 @@ public:
   /** @brief True if any entry, stale ones included, declares an SFNode or
    *         MFNode field, the only author fields that add graph edges. */
   bool hasNodeFields() const;
+
+  /// Every owning reference to a node that `node`'s author fields hold, the
+  /// authored defaults included. `visit` must not call back into this store.
+  void forEachHeldNode(const X3DNode &node,
+                       const std::function<void(const std::shared_ptr<X3DNode> &)> &visit) const;
 
   /** @brief Number of table entries, stale ones included (sweep diagnostics). */
   std::size_t entryCount() const;

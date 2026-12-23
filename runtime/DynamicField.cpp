@@ -232,6 +232,7 @@ void DynamicFieldStore::importFrom(const DynamicFieldStore &source,
         found->second != entry)
       throw std::logic_error("conflicting author-field owners for one node");
   }
+  if (table_.size() >= sweepAt_) sweep();
   for (const auto &[node, entry] : source.table_)
     if ((!nodes || nodes->count(node)) && !stale(*entry)) table_[node] = entry;
 }
@@ -244,6 +245,20 @@ void DynamicFieldStore::clear() {
 }
 
 std::size_t DynamicFieldStore::typeMismatchDrops() const { return drops_->load(); }
+
+void DynamicFieldStore::forEachHeldNode(
+    const X3DNode &node, const std::function<void(const std::shared_ptr<X3DNode> &)> &visit) const {
+  const auto entry = find(&node);
+  if (!entry) return;
+  std::lock_guard<std::mutex> lock(entry->mutex);
+  for (const auto *values : {&entry->values, &entry->initialValues})
+    for (const auto &[_, value] : *values) {
+      if (const auto *one = std::any_cast<SFNode>(&value); one && *one) visit(*one);
+      if (const auto *list = std::any_cast<MFNode>(&value))
+        for (const auto &child : *list)
+          if (child) visit(child);
+    }
+}
 
 std::size_t DynamicFieldStore::entryCount() const {
   std::lock_guard<std::mutex> lock(mutex_);
