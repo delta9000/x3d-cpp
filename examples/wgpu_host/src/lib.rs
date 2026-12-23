@@ -18,6 +18,7 @@ pub mod images;
 pub mod lighting;
 pub mod material;
 pub mod mesh;
+pub mod occluders;
 pub mod render;
 pub mod shadow;
 pub mod splats;

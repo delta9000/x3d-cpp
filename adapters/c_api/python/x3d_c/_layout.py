@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 5
+X3D_C_API_MINOR = 6
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -848,6 +848,17 @@ class x3d_environment_light_data(C.Structure):
     ]
 
 _verify(x3d_environment_light_data, 136, 8, (0, 12, 16, 20, 24, 32, 40, 52, 116, 117, 118, 120, 128))
+
+
+class x3d_projected_light_revisions(C.Structure):
+    _fields_ = [
+        ("projectors", C.c_uint64),
+        ("projector_bindings", C.c_uint64),
+        ("environment_lights", C.c_uint64),
+        ("environment_light_bindings", C.c_uint64),
+    ]
+
+_verify(x3d_projected_light_revisions, 32, 8, (0, 8, 16, 24))
 
 
 class x3d_rendered_texture_data(C.Structure):
@@ -1746,6 +1757,7 @@ FUNCTIONS = {
     "x3d_environment_lights_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_uint32, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
     "x3d_environment_lights_free": (None, [C.c_void_p]),
     "x3d_environment_lights_for_item": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_projected_light_revisions": (C.c_int32, [C.c_void_p, C.POINTER(x3d_projected_light_revisions), C.c_size_t]),
     "x3d_session_rendered_texture_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
     "x3d_session_rendered_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_rendered_texture_data), C.c_size_t]),
     "x3d_session_rendered_texture_camera": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_camera_data), C.c_size_t]),

@@ -1,6 +1,12 @@
-use crate::{feed::*, ffi::*, gpu::*};
+use crate::{
+    feed::*,
+    ffi::*,
+    gpu::*,
+    occluders::{self, Triangle},
+};
 use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
+use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
 
 // HAnim skinning on the GPU (ADR-0055) with the browser renderer's `skin`
@@ -116,6 +122,9 @@ pub struct Mesh {
     pub vb: Buffer,
     pub ib: Option<Buffer>,
     pub skin: Option<Box<Skin>>,
+    // Taken when the mesh first shadows a projector. A pose keeps the order.
+    triangle_order: OnceLock<Vec<u32>>,
+    triangles: OnceLock<Vec<Triangle>>,
 }
 thread_local! { static HASHED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
 // Bytes fingerprinted on this thread, for tests of incremental updates.
@@ -133,6 +142,17 @@ fn fingerprint(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u64 {
     h.finish()
 }
 impl Mesh {
+    /// The posed triangles, neighbours close together, for `occluders`.
+    pub fn caster_triangles(&self) -> &[Triangle] {
+        self.triangles.get_or_init(|| {
+            let corners = self.indices.as_chunks::<3>().0;
+            let triangle = |t: &[u32; 3]| t.map(|i| Vec3::from_slice(&self.vertices[i as usize]));
+            let order = (self.triangle_order)
+                .get_or_init(|| occluders::triangle_order(corners.iter().map(triangle)));
+            let ordered = order.iter().map(|&i| triangle(&corners[i as usize]));
+            ordered.collect()
+        })
+    }
     // Equal packed vertex and index data.
     // A skinned mesh draws its own pose and is never shared.
     pub fn same_data(&self, other: &Mesh) -> bool {
@@ -272,6 +292,8 @@ impl Mesh {
                 vb,
                 ib,
                 skin,
+                triangle_order: OnceLock::new(),
+                triangles: OnceLock::new(),
             };
             this.pose(g, s, id)?;
             Ok(this)
@@ -284,6 +306,7 @@ impl Mesh {
         let Some(skin) = self.skin.as_deref_mut() else {
             return Ok(());
         };
+        self.triangles = OnceLock::new();
         let (j, n, v) = (
             skin.joint_count as usize,
             skin.source_count as usize,

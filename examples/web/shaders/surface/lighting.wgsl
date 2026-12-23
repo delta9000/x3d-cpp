@@ -55,15 +55,27 @@ fn projectorVisibility(P : Projector, posEye : vec3f, dir : vec3f, dist : f32) -
   const epsilon = 1e-5;
   let origin = posEye * P.inverseScale + dir * epsilon;
   let limit = dist * P.inverseScale - epsilon;
-  for (var i = 0u; i < arrayLength(&projectorTriangles); i++) {
+  // No infinities, which WGSL need not keep. The host pads the boxes by more
+  // than this and the rounding move a distance.
+  let inverse = 1.0 / select(dir, vec3f(1e-20), abs(dir) < vec3f(1e-20));
+  let count = arrayLength(&projectorNodes);
+  for (var i = 0u; i < count;) {
+    let node = projectorNodes[i];
+    i++;
+    if (node.skip != 0u) {
+      let t0 = (node.a - origin) * inverse; let t1 = (node.b - origin) * inverse;
+      let lo = min(t0, t1); let hi = max(t0, t1);
+      let near = max(max(lo.x, lo.y), lo.z); let far = min(min(hi.x, hi.y), hi.z);
+      if (!(near <= far && far >= 0.0 && (P.parallel != 0u || near <= limit))) { i = node.skip; }
+      continue;
+    }
     // Intersect.hpp rayTriangleBary: two-sided, with a relative determinant
     // threshold of four times binary64 epsilon (2^-50).
-    let tri = projectorTriangles[i];
-    let e1 = tri.b - tri.a; let e2 = tri.c - tri.a;
+    let e1 = node.b - node.a; let e2 = node.c - node.a;
     let p = cross(dir, e2);
     let det = dot(e1, p);
     if (abs(det) <= 0x1p-50 * dot(abs(e1), abs(p))) { continue; }
-    let tv = origin - tri.a;
+    let tv = origin - node.a;
     let q = cross(tv, e1);
     let b = dot(tv, p) / det; let c = dot(dir, q) / det;
     let hit = dot(e2, q) / det;

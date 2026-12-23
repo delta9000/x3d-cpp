@@ -5,6 +5,7 @@ use crate::{
     gpu::*,
     images::*,
     material::{Captures, wrap},
+    occluders::{self, Caster},
 };
 use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
@@ -53,18 +54,6 @@ unsafe fn background_key(
         }
     }
     Ok(key)
-}
-// What a projector or EnvironmentLight samples: the image, its faces and its sampler.
-unsafe fn sampled_key(key: &mut Vec<u8>, t: &x3d_texture_data) {
-    let sampler = (
-        t.target,
-        t.stage_count,
-        wrap(t),
-        t.mag_filter,
-        t.border_color,
-    );
-    field(key, format!("{sampler:?}").as_bytes());
-    unsafe { identify(key, t) };
 }
 impl Environment {
     /// Read a layer again that no delta flag covers. True for a new background.
@@ -247,6 +236,35 @@ struct EnvironmentLight {
     words: [f32; ENV_BYTES / 4],
     authored: bool,
 }
+// Words of the atlas place and of the coefficients in `EnvironmentLight` in
+// shaders/surface/uniforms.wgsl.
+const ENV_REGION: usize = 20;
+const ENV_SH: usize = 36;
+// Everything but the atlas place. SAFETY: `e` is a live view into `ep`.
+unsafe fn environment_words(
+    ep: &Owned<x3d_environment_lights>,
+    e: &x3d_environment_light_data,
+    diffuse: u64,
+    specular: u64,
+) -> [f32; ENV_BYTES / 4] {
+    let mut f = [0.; ENV_BYTES / 4];
+    put(&mut f, 0, &e.environment_to_world[..12]);
+    put(&mut f, 12, &e.color.map(|x| x * e.intensity));
+    put(&mut f, 16, &e.color.map(|x| x * e.ambient_intensity));
+    let authored = !e.diffuse_coefficients.is_null();
+    uint(&mut f, 15, &[(!authored && diffuse != 0) as _]);
+    uint(&mut f, 19, &[(specular != 0) as u32]);
+    let coefficients = unsafe { slice(ep, e.diffuse_coefficients.cast::<[f32; 3]>(), 9) };
+    for (j, rgb) in coefficients.iter().enumerate() {
+        // Irradiance as authored; the shader reads irradiance / pi.
+        put(
+            &mut f,
+            ENV_SH + j * 4,
+            &rgb.map(|x| x * std::f32::consts::FRAC_1_PI),
+        );
+    }
+    f
+}
 pub struct Lights {
     pub list: Vec<x3d_light_data>,
     // World forward of a tracked head. The headlight points along it in
@@ -257,8 +275,7 @@ pub struct Lights {
     atlas: Texture,
     env: Vec<EnvironmentLight>,
     env_indices: Buffer,
-    // Everything about the projectors and EnvironmentLights that `read` used.
-    key: Vec<u8>,
+    revisions: x3d_projected_light_revisions,
 }
 pub struct Illumination {
     env: Buffer,
@@ -291,69 +308,64 @@ impl Lights {
         self.list = list;
         Ok(reusable)
     }
-    // Lists every projector and EnvironmentLight with the items it reaches.
-    fn projected_key(s: &Session, items: &[Item]) -> Result<Vec<u8>> {
-        let mut key = Vec::new();
+    /// Take new values of the projectors and EnvironmentLights, which no delta
+    /// flag covers, and say whether an EnvironmentLight changed. None: their
+    /// number, images or scopes changed, so `read` them again.
+    pub fn refresh_projected(&mut self, s: &Session) -> Result<Option<bool>> {
+        let last = self.revisions;
+        let now = Self::revisions(s)?;
+        if now.projector_bindings != last.projector_bindings
+            || now.environment_light_bindings != last.environment_light_bindings
+        {
+            return Ok(None);
+        }
         unsafe {
-            let mut scoped = false;
-            let pp = Owned(
-                out(|p| x3d_session_projectors(s.raw, p))?,
-                x3d_projectors_free,
-            );
-            let projectors = out(|p| x3d_projectors_count(pp.0, p))?;
-            for i in 0..projectors.min(MAX_PROJECTORS) {
-                let data = sized(|p, n| x3d_projectors_at(pp.0, i, p, n))?;
-                scoped |= data.global == 0;
-                field(&mut key, format!("{data:?}").as_bytes());
-                let t = sized(|p, n| x3d_projectors_texture(pp.0, i, p, n)).unwrap_or_default();
-                sampled_key(&mut key, &t);
-            }
-            let ep = Owned(
-                out(|p| x3d_session_environment_lights(s.raw, p))?,
-                x3d_environment_lights_free,
-            );
-            let lights = out(|p| x3d_environment_lights_count(ep.0, p))?;
-            for i in 0..lights {
-                let mut e = sized(|p, n| x3d_environment_lights_at(ep.0, i, p, n))?;
-                scoped |= e.global == 0;
-                let coefficients = slice(&ep, e.diffuse_coefficients, 27);
-                field(&mut key, bytemuck::cast_slice(coefficients));
-                e.diffuse_coefficients = std::ptr::null();
-                field(&mut key, format!("{e:?}").as_bytes());
-                for which in [X3D_ENVIRONMENT_DIFFUSE, X3D_ENVIRONMENT_SPECULAR] {
-                    let t = sized(|p, n| x3d_environment_lights_texture(ep.0, i, which, p, n))
-                        .unwrap_or_default();
-                    sampled_key(&mut key, &t);
-                    for k in 0..t.stage_count.min(FACES.len()) {
-                        let face = sized(|p, n| {
-                            x3d_environment_lights_texture_stage_at(ep.0, i, which, k, p, n)
-                        });
-                        sampled_key(&mut key, &face.unwrap_or_default());
-                    }
+            if now.projectors != last.projectors {
+                let pp = Owned(
+                    out(|p| x3d_session_projectors(s.raw, p))?,
+                    x3d_projectors_free,
+                );
+                for (i, p) in self.projectors.iter_mut().enumerate() {
+                    p.data = sized(|p, n| x3d_projectors_at(pp.0, i, p, n))?;
                 }
             }
-            if scoped {
-                for it in items {
-                    for list in [
-                        indices(|p, n, c| x3d_projectors_for_item(pp.0, s.raw, it.id, p, n, c))?,
-                        indices(|p, n, c| {
-                            x3d_environment_lights_for_item(ep.0, s.raw, it.id, p, n, c)
-                        })?,
-                    ] {
-                        field(&mut key, bytemuck::cast_slice(&list));
-                    }
+            let environment = now.environment_lights != last.environment_lights;
+            if environment {
+                let ep = Owned(
+                    out(|p| x3d_session_environment_lights(s.raw, p))?,
+                    x3d_environment_lights_free,
+                );
+                for (i, l) in self.env.iter_mut().enumerate() {
+                    let e = sized(|p, n| x3d_environment_lights_at(ep.0, i, p, n))?;
+                    l.words = environment_words(&ep, &e, l.diffuse.target, l.specular.target);
                 }
+            }
+            self.revisions = now;
+            Ok(Some(environment))
+        }
+    }
+    fn revisions(s: &Session) -> Result<x3d_projected_light_revisions> {
+        sized(|p, n| unsafe { x3d_session_projected_light_revisions(s.raw, p, n) })
+    }
+    /// Rewrite the values in `illum` without projecting its images again.
+    pub fn refresh_illumination(
+        &self,
+        illum: &Illumination,
+        mut write: impl FnMut(&Buffer, u64, &[u8]),
+    ) {
+        for (i, e) in self.env.iter().enumerate() {
+            let at = (i * ENV_BYTES) as u64;
+            // The atlas place and face sizes lie between the colours and the
+            // coefficients, which `prepare` fills in for an image.
+            write(&illum.env, at, bytemuck::cast_slice(&e.words[..ENV_REGION]));
+            if e.authored {
+                let coefficients = bytemuck::cast_slice(&e.words[ENV_SH..]);
+                write(&illum.env, at + 4 * ENV_SH as u64, coefficients);
             }
         }
-        Ok(key)
-    }
-    /// The projectors and EnvironmentLights differ from the ones read. No
-    /// delta flag covers them.
-    pub fn projected_changed(&self, s: &Session, items: &[Item]) -> Result<bool> {
-        Ok(Self::projected_key(s, items)? != self.key)
     }
     pub fn read(g: &Gpu, s: &Session, items: &mut [Item]) -> Result<Self> {
-        let key = Self::projected_key(s, items)?;
+        let revisions = Self::revisions(s)?;
         let limit = g.device.limits().max_texture_dimension_2d;
         let list = Self::read_list(s)?;
         unsafe {
@@ -446,27 +458,13 @@ impl Lights {
                 };
                 let diffuse = cube(X3D_ENVIRONMENT_DIFFUSE, e.has_diffuse_texture)?;
                 let specular = cube(X3D_ENVIRONMENT_SPECULAR, e.has_specular_texture)?;
-                let mut f = [0.; ENV_BYTES / 4];
-                put(&mut f, 0, &e.environment_to_world[..12]);
-                put(&mut f, 12, &e.color.map(|x| x * e.intensity));
-                put(&mut f, 16, &e.color.map(|x| x * e.ambient_intensity));
-                let authored = !e.diffuse_coefficients.is_null();
-                uint(&mut f, 15, &[(!authored && diffuse.target != 0) as _]);
-                uint(&mut f, 19, &[(specular.target != 0) as u32]);
-                for (j, rgb) in slice(&ep, e.diffuse_coefficients.cast::<[f32; 3]>(), 9)
-                    .iter()
-                    .enumerate()
-                {
-                    // Irradiance as authored; the shader reads irradiance / pi.
-                    put(&mut f, 36 + j * 4, &rgb.map(|x| x * std::f32::consts::FRAC_1_PI));
-                }
                 env.push(EnvironmentLight {
                     layer: e.layer,
                     target: e.target,
+                    words: environment_words(&ep, &e, diffuse.target, specular.target),
+                    authored: !e.diffuse_coefficients.is_null(),
                     diffuse,
                     specular,
-                    words: f,
-                    authored,
                 });
             }
             let mut env_ids = Vec::new();
@@ -509,7 +507,7 @@ impl Lights {
                 atlas,
                 env,
                 env_indices: g.storage(&env_ids),
-                key,
+                revisions,
             })
         }
     }
@@ -626,16 +624,18 @@ impl Lights {
         }
         Ok(Illumination { env, specular })
     }
-    /// Eye-space casters of the shadowed projectors and their scale. None when
-    /// no projector shadow can reach an item. Volumes need the session.
-    pub fn projector_triangles(
+    /// Eye-space tree of the shadowed projectors' casters and their scale. None when
+    /// no projector shadow can reach an item. Volumes need the session. The
+    /// tree replaces the content of `nodes`.
+    pub fn projector_casters(
         &self,
         g: &Gpu,
         session: Option<&Session>,
         items: &[&Item],
         bounds: &[&Item],
         view: Mat4,
-    ) -> Result<Option<(Vec<[f32; 4]>, f32)>> {
+        nodes: &mut Vec<[f32; 4]>,
+    ) -> Result<Option<f32>> {
         let active = self.projectors.iter().enumerate().any(|(i, p)| {
             p.casts_shadows() && items.iter().any(|it| it.projectors & (1 << i) != 0)
         });
@@ -669,37 +669,41 @@ impl Lights {
             1.
         };
         // Use indexed placements before particle expansion, clipping or material tests.
-        let mut vertices = Vec::new();
-        let limit = g.device.limits().max_storage_buffer_binding_size as usize / 16;
+        let mut volumes = Vec::new();
+        for it in items {
+            if it.info.cast_shadow != 0 && matches!(it.content, Content::Volume(_)) {
+                let session = session.context("a volume caster needs the session")?;
+                volumes.push(crate::mesh::Mesh::read(g, session, it.id, None)?);
+            }
+        }
+        let mut read = volumes.iter();
+        let mut casters = Vec::new();
         for it in items {
             if it.info.cast_shadow == 0 {
                 continue;
             }
-            let volume;
             let mesh = match &it.content {
                 Content::Surface(surface) => &surface.0,
-                Content::Volume(_) => {
-                    let session = session.context("a volume caster needs the session")?;
-                    volume = crate::mesh::Mesh::read(g, session, it.id, None)?;
-                    &volume
-                }
+                Content::Volume(_) => read.next().unwrap(),
                 Content::Splats(_) => continue,
             };
             if mesh.topology != X3D_TRIANGLES {
                 continue;
             }
-            let count = mesh.indices.len() / 3 * 3;
-            ensure!(
-                count <= limit - vertices.len(),
-                "projector triangles exceed storage binding limit"
-            );
-            let mv = view * it.model;
-            for &index in &mesh.indices[..count] {
-                let p = Vec3::from_slice(&mesh.vertices[index as usize]);
-                vertices.push((mv.transform_point3(p) * scale).extend(0.).to_array());
-            }
+            casters.push(Caster {
+                triangles: mesh.caster_triangles(),
+                center: it.model.transform_point3((it.lo + it.hi) / 2.),
+                transform: view * it.model,
+                scale,
+            });
         }
-        Ok((!vertices.is_empty()).then_some((vertices, scale)))
+        let limit = g.device.limits().max_storage_buffer_binding_size as usize / 48;
+        ensure!(
+            occluders::count(casters.iter().map(|c| c.triangles.len())) <= limit,
+            "projector casters exceed storage binding limit"
+        );
+        *nodes = occluders::build(casters, std::mem::take(nodes));
+        Ok((!nodes.is_empty()).then_some(scale))
     }
     // An item's packed light offset stays valid while its scoped light list,
     // layer and target are unchanged. Projector masks and EnvironmentLight
@@ -735,7 +739,7 @@ impl Lights {
         uniform: &Buffer,
         lights: &Buffer,
         shadow: &Texture,
-        triangles: &Buffer,
+        casters: &Buffer,
     ) -> BindGroup {
         g.group(
             &g.frame,
@@ -749,7 +753,7 @@ impl Lights {
                 Tex(&array_view(shadow)),
                 lights.as_entire_binding(),
                 self.indices.as_entire_binding(),
-                triangles.as_entire_binding(),
+                casters.as_entire_binding(),
             ],
         )
     }

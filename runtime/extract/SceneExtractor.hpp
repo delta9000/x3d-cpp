@@ -299,6 +299,18 @@ public:
   // (EnvironmentLight.hpp). Not tagged per RenderItem.
   std::vector<EnvironmentLightDesc> environmentLights();
 
+  // projectedLightRevisions — what changed in projectors() and
+  // environmentLights() since the last call. No delta() flag covers them, and
+  // this compares the lists without handing out their pixels.
+  struct ProjectedLightRevisions {
+    // Any value, then the changes that need more than new values: the number
+    // of lights, their textures, scopes, layers or whether an EnvironmentLight
+    // has diffuseCoefficients.
+    std::uint64_t projectors = 1, projectorBindings = 1;
+    std::uint64_t environmentLights = 1, environmentLightBindings = 1;
+  };
+  ProjectedLightRevisions projectedLightRevisions();
+
   // background — the bound Background value of the navigation layer: identity,
   // world orientation, sky/ground gradient, transparency and panorama faces
   // resolved through the TextureResolver (sharing the material texture memo), as

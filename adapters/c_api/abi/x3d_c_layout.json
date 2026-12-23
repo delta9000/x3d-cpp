@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 5,
+ "minor": 6,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -167,6 +167,7 @@
   "x3d_session_pick",
   "x3d_session_pointer_target",
   "x3d_session_post_event",
+  "x3d_session_projected_light_revisions",
   "x3d_session_projectors",
   "x3d_session_remove",
   "x3d_session_remove_field_listener",
@@ -1669,6 +1670,29 @@
     [
      "target",
      128
+    ]
+   ]
+  },
+  "x3d_projected_light_revisions": {
+   "growth": "size_argument",
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "projectors",
+     0
+    ],
+    [
+     "projector_bindings",
+     8
+    ],
+    [
+     "environment_lights",
+     16
+    ],
+    [
+     "environment_light_bindings",
+     24
     ]
    ]
   },

@@ -121,6 +121,9 @@ std::vector<ProjectorDesc> SceneExtractor::projectors() { return impl_->projecto
 std::vector<EnvironmentLightDesc> SceneExtractor::environmentLights() {
   return impl_->environmentLights();
 }
+SceneExtractor::ProjectedLightRevisions SceneExtractor::projectedLightRevisions() {
+  return impl_->projectedLightRevisions();
+}
 
 FogDesc SceneExtractor::fog() const { return fog(context().activeLayer()); }
 FogDesc SceneExtractor::fog(const X3DNode *layer) const {
@@ -398,6 +401,33 @@ std::vector<EnvironmentLightDesc> SceneExtractor::Impl::environmentLights() {
     L.specularTexture = std::move(refs[1]);
   }
   return out;
+}
+
+SceneExtractor::ProjectedLightRevisions SceneExtractor::Impl::projectedLightRevisions() {
+  const auto sameScope = [](const auto &a, const auto &b) {
+    return a.global == b.global && a.scopeRoot == b.scopeRoot && a.scopePath == b.scopePath &&
+           a.renderedScene == b.renderedScene;
+  };
+  const auto compare = [](auto current, auto &last, std::uint64_t &values,
+                          std::uint64_t &bindings, const auto &sameBindings) {
+    if (current == last) return;
+    ++values;
+    if (!std::ranges::equal(current, last, sameBindings)) ++bindings;
+    last = std::move(current);
+  };
+  auto &revisions = projectedLightRevisions_;
+  compare(projectors(), comparedProjectors_, revisions.projectors, revisions.projectorBindings,
+          [&](const ProjectorDesc &a, const ProjectorDesc &b) {
+            return sameScope(a, b) && a.texture == b.texture;
+          });
+  compare(environmentLights(), comparedEnvironmentLights_, revisions.environmentLights,
+          revisions.environmentLightBindings,
+          [&](const EnvironmentLightDesc &a, const EnvironmentLightDesc &b) {
+            return sameScope(a, b) && a.path == b.path &&
+                   a.hasDiffuseCoefficients() == b.hasDiffuseCoefficients() &&
+                   a.diffuseTexture == b.diffuseTexture && a.specularTexture == b.specularTexture;
+          });
+  return revisions;
 }
 
 BackgroundDesc SceneExtractor::background() const {
