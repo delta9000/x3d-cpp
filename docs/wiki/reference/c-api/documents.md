@@ -37,6 +37,9 @@ every default.
 | `x3d_doc_import_splats` | Imports the bytes of a splat capture a host fetched (`importSplats`). Minor 3. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
 
+File paths, `base_dir` included, are UTF-8 on every platform
+([File names on Windows](../build-and-tasks.md#file-names-on-windows)).
+
 Validation success means the diagnostics are available. Inspect their severity
 to determine whether the document has errors.
 
