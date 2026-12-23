@@ -24,10 +24,13 @@ namespace x3d::cpuraster {
 
 // Draw into `region` of `fb`. `lights` are the pass's world lights, of which
 // each volume takes those in scope (§17.2.1.2, ex::lightApplies); with
-// `headlight` the viewer's headlight (§23.4.4) joins them.
+// `headlight` the viewer's headlight (§23.4.4) joins them. A volume takes its
+// LocalFog, else `boundFog`.
 inline void drawVolumes(Framebuffer &fb,
                         const std::vector<const runtime::extract::RenderItem *> &items,
                         const std::vector<runtime::extract::LightDesc> &lights, bool headlight,
+                        const runtime::extract::FogDesc &boundFog,
+                        const std::vector<runtime::extract::LocalFogDesc> &localFogs,
                         const runtime::Mat4 &view, const runtime::Mat4 &proj,
                         const runtime::extract::ViewportRegion &region) {
   namespace ex = runtime::extract;
@@ -61,6 +64,8 @@ inline void drawVolumes(Framebuffer &fb,
     if (!invWorld) continue;
     ex::VolumeTraceOptions opt;
     opt.world = it->worldTransform;
+    opt.fog = ex::fogOfItem(*it, boundFog, localFogs);
+    opt.eye = invView.transformPoint({0, 0, 0});
     for (const ex::LightDesc &L : lights)
       if (ex::lightApplies(L, *it)) opt.lights.push_back(L);
     if (headlight) opt.lights.push_back(viewerLight);

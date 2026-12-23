@@ -493,6 +493,10 @@ float positionalLightFalloff(const SFVec3f &fromLight, float radius,
 // Scope is applied separately by LightFrame set membership.
 float lightFalloff(const LightDesc &light, const SFVec3f &pointWorld);
 
+// §17.2.2.3 Table 17.5: the share of a surface's own colour that fog leaves at
+// `distance` in the fog's frame. 1 without fog (visibilityRange 0).
+float fogInterpolant(bool exponential, float visibilityRange, float distance);
+
 // LightFrame — one coherent, immutable view of the lights and which of them
 // reach each placement (SceneExtractor::lightFrame()).
 //   * `lights` is the light list; every index below points into it.
@@ -605,10 +609,10 @@ struct BackgroundDesc {
   float transparency = 0.0f;
 
   // The bound Background/TextureBackground (null when none is bound) and its
-  // world orientation: the rotation of its world transform with translation,
-  // scale and shear removed (§24.2.1: ancestor rotations apply, translations
-  // and scales do not). A shared (USE'd) bindable node resolves through its
-  // first scene-graph path, as the bound Viewpoint does.
+  // world orientation: its ancestors' rotations, one after the other
+  // (§24.2.1: ancestor rotations apply, translations and scales do not). A
+  // shared (USE'd) bindable node resolves through its first scene-graph path,
+  // as the bound Viewpoint does.
   const X3DNode *node = nullptr;
   Mat4 orientation = Mat4::identity();
 

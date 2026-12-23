@@ -6,6 +6,7 @@
 #include "BaseUrls.hpp"
 #include "GeometryFields.hpp"
 #include "GeometryVersions.hpp"
+#include "LightScopes.hpp"
 #include "LightSystem.hpp"
 #include "LODSelection.hpp"
 #include "MeshBoxes.hpp"
@@ -95,9 +96,9 @@ struct SceneExtractor::Impl {
 
   BackgroundDesc computeBackground(const X3DNode *layer) const;
 
-  // The value of Background/TextureBackground `b` (null: none) whose world
-  // transform is `world`.
-  BackgroundDesc backgroundOf(const X3DNode *b, Mat4 world) const;
+  // The value of Background/TextureBackground `b` (null: none) turned by
+  // `orientation`, its ancestors' rotations.
+  BackgroundDesc backgroundOf(const X3DNode *b, Mat4 orientation) const;
 
   // The first node in RenderedTexture `texture`'s scene (depth first, document
   // order, not entering nested RenderedTexture scenes) that `match` accepts,
@@ -126,6 +127,9 @@ struct SceneExtractor::Impl {
 
   // The frame a node on `path` sits in: its ancestors' Transform matrices.
   Mat4 frameAlong(const PathKey &path) const;
+
+  // The rotations alone of those ancestors (TransformSystem::localRotation).
+  Mat4 rotationAlong(const PathKey &path) const;
 
   // A LightSystem whose RenderedTexture scenes are seen by their own cameras.
   LightSystem lightSystem() const;
@@ -580,6 +584,11 @@ struct SceneExtractor::Impl {
   // Populated before each snapshot or selection walk and refreshed by
   // advancing delta() calls.
   std::vector<LightDesc> lights_;
+  LightScopes lightScopes_; // of lights_
+  void setLights(std::vector<LightDesc> lights) {
+    lights_ = std::move(lights);
+    lightScopes_.assign(lights_);
+  }
   std::vector<LocalFogDesc> localFogs_;
 
   // enabled ClipPlanes currently in scope during the DFS walk — an

@@ -11,16 +11,15 @@
 
 namespace x3d::runtime::extract::mesh_detail {
 
-std::vector<std::array<int, 3>>
-earClipPolygon(const std::vector<SFVec3f> &poly) {
-  std::vector<std::array<int, 3>> tris;
+const std::vector<std::array<int, 3>> &EarClipper::clip(const std::vector<SFVec3f> &poly) {
+  tris.clear();
   const int n = static_cast<int>(poly.size());
   if (n < 3)
     return tris;
 
   // Work in double, relative to the first corner, so that a face far from the
   // origin keeps its normal.
-  std::vector<SFVec3d> rel(n);
+  rel.resize(n);
   for (int i = 0; i < n; ++i)
     rel[i] = {double(poly[i].x) - poly[0].x, double(poly[i].y) - poly[0].y,
               double(poly[i].z) - poly[0].z};
@@ -36,6 +35,11 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   const double nl = std::hypot(nrm.x, nrm.y, nrm.z);
   if (!(nl > 0) || !std::isfinite(nl))
     return tris; // fully degenerate ring.
+  if (n == 3) {
+    if (poly[0] != poly[1] && poly[1] != poly[2] && poly[2] != poly[0])
+      tris.push_back({0, 1, 2});
+    return tris;
+  }
   nrm = SFVec3d{nrm.x / nl, nrm.y / nl, nrm.z / nl};
 
   // Build an in-plane orthonormal basis (u,v) so v = nrm x u; a (u,v)
@@ -49,10 +53,7 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
                   nrm.x * u.y - nrm.y * u.x};
 
   // Project in double: a vertex on an ear's edge must not drift outside it.
-  struct P2 {
-    double x, y;
-  };
-  std::vector<P2> pp(n);
+  pp.resize(n);
   double minX = 0, maxX = 0, minY = 0, maxY = 0;
   for (int i = 0; i < n; ++i) {
     const SFVec3d &q = rel[i];
@@ -79,8 +80,7 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   auto samePoint = [&](int i, int j) { return poly[i] == poly[j]; };
 
   // A repeated corner bounds nothing: keep the first of each run.
-  std::vector<int> rem;
-  rem.reserve(n);
+  rem.clear();
   for (int i = 0; i < n; ++i)
     if (rem.empty() || !samePoint(rem.back(), i))
       rem.push_back(i);
@@ -159,6 +159,10 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   if (rem.size() == 3)
     tris.push_back({rem[0], rem[1], rem[2]});
   return tris;
+}
+
+std::vector<std::array<int, 3>> earClipPolygon(const std::vector<SFVec3f> &poly) {
+  return EarClipper{}.clip(poly);
 }
 
 namespace {
@@ -433,11 +437,14 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
     const bool triangles = convex && emitTriangleList(mesh, pts, idx, attrs, opt.maxMeshVertices,
                                                       pendingCrease && crease > 0.0f);
     if (!triangles) {
+      reserveIndexedRuns(idx);
       // A face is a maximal run between -1 separators. `pos` tracks the
       // positional offset within `idx` (so normalIndex/colorIndex/texCoordIndex
       // line up with coordIndex element-for-element). face counts faces (per-face
       // attributes).
-      std::vector<Corner> face;
+      std::vector<Corner> face, valid;
+      std::vector<SFVec3f> poly;
+      EarClipper clipper;
       int faceNo = 0;
       const auto flush = [&] {
         if (convex) {
@@ -448,16 +455,14 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
           // Gather the in-range corners (preserving order), ear-clip their
           // positions, then emit each ear via addTriangle (which owns
           // normal/ccw/attribute resolution).
-          std::vector<Corner> valid;
-          std::vector<SFVec3f> poly;
-          valid.reserve(face.size());
-          poly.reserve(face.size());
+          valid.clear();
+          poly.clear();
           for (const Corner &c : face)
             if (ok(c.coord)) {
               valid.push_back(c);
               poly.push_back(pts[c.coord]);
             }
-          for (const auto &tri : earClipPolygon(poly))
+          for (const auto &tri : clipper.clip(poly))
             addTriangle(valid[tri[0]], valid[tri[1]], valid[tri[2]]);
         }
         face.clear();

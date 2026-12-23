@@ -573,6 +573,72 @@ TEST_CASE("cgltf: transmission is read, and other unread extensions are reported
   CHECK_FALSE(warned("KHR_materials_transmission"));
 }
 
+TEST_CASE("cgltf: a required material extension imports with a warning") {
+  Buffer b;
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("sheen_required.gltf", triangleGltf(
+      b, "", ",\"extensionsUsed\":[\"KHR_materials_sheen\"],\"extensionsRequired\":[\"KHR_materials_sheen\"]")));
+  CHECK(s.meshes.size() == 1);
+  REQUIRE(s.warnings.size() == 1);
+  CHECK(s.warnings[0].find("KHR_materials_sheen") != std::string::npos);
+}
+
+TEST_CASE("cgltf: a transmission texture leaves the material opaque, a volume is read in world metres") {
+  Buffer b;
+  const std::string json = triangleGltf(
+      b, ",\"material\":0",
+      ",\"images\":[{\"uri\":\"t.png\"}],\"textures\":[{\"source\":0}],\"materials\":[{\"extensions\":{"
+      "\"KHR_materials_transmission\":{\"transmissionFactor\":1},"
+      "\"KHR_materials_volume\":{\"thicknessFactor\":2,\"attenuationDistance\":0.5,"
+      "\"attenuationColor\":[0.25,0.5,1]}}},{\"extensions\":{\"KHR_materials_transmission\":{"
+      "\"transmissionFactor\":1,\"transmissionTexture\":{\"index\":0}}}}]");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("volume.gltf", json));
+  REQUIRE(s.materials.size() == 2);
+  CHECK(s.materials[0].transmission == 1.0f);
+  CHECK(s.materials[0].thickness == doctest::Approx(2.0f));
+  CHECK(s.materials[0].attenuationDistance == 0.5f);
+  CHECK(s.materials[0].attenuationColor.x == 0.25f);
+  CHECK(s.materials[1].transmission == 0.0f);
+}
+
+TEST_CASE("cgltf: a primitive without a material or normals gets glTF's defaults") {
+  Buffer b;
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("defaults.gltf", triangleGltf(b, "", "")));
+  REQUIRE(s.meshes.size() == 1);
+  CHECK(s.meshes[0].flatNormals == s.meshes[0].normals.empty());
+  REQUIRE(s.materials.size() == 1);
+  CHECK(s.meshes[0].materialIndex == 0);
+  REQUIRE(s.materials[0].pbr.has_value());
+  CHECK(s.materials[0].pbr->metallic == 1.0f);
+  CHECK(s.materials[0].pbr->roughness == 1.0f);
+}
+
+TEST_CASE("cgltf: KHR_node_visibility and its animation are read") {
+  Buffer b;
+  const std::size_t t = b.floats({0, 1});
+  const std::size_t v = b.bytes.size();
+  b.bytes.insert(b.bytes.end(), {1, 0, 0, 0});
+  std::string json = triangleGltf(
+      b, "",
+      ",\"extensionsUsed\":[\"KHR_node_visibility\",\"KHR_animation_pointer\"],"
+      "\"extensionsRequired\":[\"KHR_node_visibility\"],"
+      "\"animations\":[{\"samplers\":[{\"input\":3,\"output\":4,\"interpolation\":\"STEP\"}],"
+      "\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"pointer\",\"extensions\":{\"KHR_animation_pointer\":"
+      "{\"pointer\":\"/nodes/0/extensions/KHR_node_visibility/visible\"}}}}]}]",
+      ",{\"bufferView\":3,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\",\"min\":[0],\"max\":[1]},"
+      "{\"bufferView\":4,\"componentType\":5121,\"count\":2,\"type\":\"SCALAR\"}",
+      ",{\"buffer\":0,\"byteOffset\":" + std::to_string(t) + ",\"byteLength\":8},{\"buffer\":0,\"byteOffset\":" +
+          std::to_string(v) + ",\"byteLength\":4}");
+  const auto node = json.find("{\"mesh\":0");
+  REQUIRE(node != std::string::npos);
+  json.insert(node + 1, "\"extensions\":{\"KHR_node_visibility\":{\"visible\":false}},");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("visibility.gltf", json));
+  CHECK_FALSE(s.nodes[0].visible);
+  REQUIRE(s.animations.size() == 1);
+  REQUIRE(s.animations[0].channels.size() == 1);
+  CHECK(s.animations[0].channels[0].path == imp::AnimationChannel::Path::Visibility);
+  CHECK(s.animations[0].channels[0].values == std::vector<float>{1, 0});
+}
+
 TEST_CASE("cgltf: a default scene with only environment extras imports no other scene's nodes") {
   const auto path = write("empty-environment.gltf", R"({
     "asset":{"version":"2.0"}, "scene":1,

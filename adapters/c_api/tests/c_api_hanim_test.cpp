@@ -229,4 +229,26 @@ TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
   x3d_session_destroy(session);
 }
 
+TEST_CASE("C API joint chain solving checks its arguments") {
+  const char xml[] = "<X3D profile='Full' version='4.0'><Scene><HAnimHumanoid><HAnimJoint DEF='J' "
+                     "name='l_shoulder' containerField='skeleton'/></HAnimHumanoid></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_node *joint = nullptr;
+  REQUIRE(x3d_session_find_def(session, "J", &joint) == X3D_OK);
+  const float at[] = {0, 1, 0}, target[] = {1, 0, 0}, bad[] = {0, 0, HUGE_VALF};
+  float rotations[4] = {};
+  CHECK(x3d_session_hanim_ik(session, &joint, 1, at, target, 0, -1, rotations) == X3D_OK);
+  CHECK(x3d_session_hanim_ik(session, &joint, 1, at, bad, 0, -1, rotations) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_hanim_ik(session, &joint, 1, at, target, 0, std::nanf(""), rotations) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_hanim_ik(session, &joint, 1, at, target, 0, -1, nullptr) == X3D_ERR_ARGUMENT);
+  const std::vector<const x3d_node *> longChain(4097, joint);
+  CHECK(x3d_session_hanim_ik(session, longChain.data(), longChain.size(), at, target, 0, -1, rotations) ==
+        X3D_ERR_LIMIT);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_SUITE_END();

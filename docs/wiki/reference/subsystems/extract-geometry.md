@@ -189,6 +189,11 @@ row of control points coincides, a mesh vertex takes the normal the surface has
 just beside it, or that of a triangle using the vertex. Positions and normals use
 single-precision mesh storage.
 
+`SurfaceSampler` evaluates the samples of a mesh. At a fixed parameter on one
+axis it reduces the control net to a curve and keeps that curve for the samples
+that follow, so a sample blends `order` points rather than `uOrder × vOrder`. A
+patch grid shares rows of constant v, a trimmed mesh its cuts of constant u.
+
 | Node | Mesh | Bounds |
 |---|---|---|
 | `NurbsCurve` | Expanded line pairs with `solid=false`. | AABB covering stored and dehomogenized control points for positive weights. |
