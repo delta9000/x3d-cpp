@@ -329,7 +329,7 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   auto mesh = triangle(-1);
   mesh.positions = {{0, 0, 100}, {100, 0, 100}, {0, 0, 200}};
   mesh.normals = {{0, -1, 0}, {0, -1, 0}, {0, -1, 0}};
-  mesh.influences = {{{0, 1}}, {{0, 1}}, {{0, 1}}};
+  mesh.influences = {{{0, 1.f}}, {{0, 1.f}}, {{0, 1.f}}};
   mesh.morphTargets = {{{{0, 0, 0}, {0, 0, 20}, {0, 0, 0}}, {}}};
   s.meshes.push_back(std::move(mesh));
   const std::vector<std::string> names = {

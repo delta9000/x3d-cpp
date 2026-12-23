@@ -327,7 +327,7 @@ TEST_CASE("geom2d: ArcClose2D PIE joins each arc endpoint to the centre, CHORD d
     return feq(v.x, x) && feq(v.y, y) && feq(v.z, 0);
   };
   // True when one triangle has corners at both (ax, ay) and (bx, by).
-  const auto edge = [&](const MeshData &m, double ax, double ay, double bx, double by) {
+  const auto edge = [&](const MeshData &m, float ax, float ay, float bx, float by) {
     for (std::size_t t = 0; t + 2 < m.positions.size(); t += 3) {
       bool hasA = false;
       bool hasB = false;
