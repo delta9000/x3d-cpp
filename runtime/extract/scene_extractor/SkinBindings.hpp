@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -39,11 +40,14 @@ public:
   void prune(const std::unordered_set<const X3DNode *> &live);
 
 private:
-  using Owners = std::unordered_map<const X3DNode *, std::vector<const X3DNode *>>;
-  Owners poseDeps_;
-  Owners bindingDeps_;
-  std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFRotation>> bindFrames_;
-  std::unordered_map<const X3DNode *, std::pair<MFInt32, MFVec3f>> displacerInputs_;
+  using Owners = std::vector<const X3DNode *>; // humanoids
+  struct Watch {
+    Owners pose;
+    Owners binding;
+    std::optional<std::pair<SFVec3f, SFRotation>> bindFrame; // a joint's center, scaleOrientation
+    std::optional<std::pair<MFInt32, MFVec3f>> displacer;       // coordIndex, displacements
+  };
+  std::unordered_map<const X3DNode *, Watch> watches_;
   std::unordered_map<const X3DNode *, std::shared_ptr<const hanim::SkinBinding>> bindings_;
   std::unordered_map<const X3DNode *, std::uint64_t> versions_;
   std::uint64_t syncedTick_ = UINT64_MAX;

@@ -50,7 +50,7 @@ for Python commands, so you don't need to activate a virtual environment.
 | `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, Duktape, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
 | `fuzz` | `build-fuzz/` | Clang; libFuzzer, AddressSanitizer, and UndefinedBehaviorSanitizer |
-| `bench` | `build-bench/` | Release with frame pointers; examples and benchmark tools (`x3d_cave_bench`, `x3d_runtime_tick_profile`); tests off. The [benchmark recipe](../how-to/measure-tick-phases.md#reproduce-the-runtime-benchmarks) uses it |
+| `bench` | `build-bench/` | Release with frame pointers; examples and benchmark tools (`x3d_cave_bench`, `x3d_runtime_tick_profile`); tests off. The [benchmark recipe](benchmarks.md#generated-scenes) uses it |
 
 `cmake --list-presets` prints them. A preset takes further options:
 `cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON`.
