@@ -32,6 +32,14 @@ if(X3D_CPP_ENABLE_DEV_TOOLING)
     endif()
 endif()
 
+# A Clang PCH records its headers' modification times. In a fresh checkout its
+# hash therefore changes, and ccache misses every compile that uses it. Ninja's
+# dependency files still rebuild the PCH when a header changes.
+if(X3D_CPP_ENABLE_DEV_TOOLING AND CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache"
+   AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-Xclang -fno-pch-timestamp>")
+endif()
+
 # Linker selection is directory-scoped but remains opt-in for consumers.
 if(X3D_CPP_ENABLE_DEV_TOOLING)
     find_program(X3D_MOLD mold)

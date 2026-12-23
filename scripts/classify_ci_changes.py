@@ -20,15 +20,26 @@ BUILD_SENSITIVE_PATTERNS = (
     r"^mise\.toml$",
     r"^vcpkg\.json$",
     r"^\.github/workflows/ci\.yml$",
-    # The C ABI links every backend seam.
-    r"^adapters/c_api/",
 )
+
+# Build-sensitive by directory, but no renderer or physics build uses them: the
+# test registrations, and the parts of the C ABI adapter that only its own tests
+# and bindings read.
+CPP_ONLY_PATTERNS = (
+    r"^cmake/x3d/(?:ci-batches|cli|doctest-suites|ext|fuzz|install|sdk-examples|test-suites|tests|x3drc)\.cmake$",
+    r"^adapters/c_api/(?:abi|python|tests)/",
+    r"^adapters/c_api/x3d_c\.map$",
+)
+
+# The source lists of the libraries that every build links. The wasm viewers
+# compile them with another toolchain.
+LIBRARY_PATTERNS = (r"^cmake/x3d/libraries\.cmake$",)
 
 CPP_PATTERNS = (
     r"^generated_cpp_bindings/",
     r"^include/",
     r"^runtime/",
-    r"^adapters/x3drc/",
+    r"^adapters/",
     r"^examples/",
     r"^third_party/",
     r"^tools/",
@@ -88,6 +99,7 @@ SEAM_PATTERNS = {
     # the public headers, the suite scenes and the gate's own files.
     "webgpu": (
         r"^examples/(?:web|cpu_raster)/",
+        r"^adapters/c_api/(?:include|src)/",
         r"^runtime/(?:extract|geometry)/",
         r"^runtime/events/(?:ShaderExtract|TextureExtract|Texture3D)\.(?:hpp|cpp)$",
         r"^runtime/scene/(?:PlacementTraversal|SceneEdge)\.(?:hpp|cpp)$",
@@ -99,10 +111,10 @@ SEAM_PATTERNS = {
     ),
     # The native wgpu host against cpu_raster: the host, the WGSL and page
     # modules it embeds from the web renderer, the generated bindings and font,
-    # the reference renderer and the gate's own files. The C ABI header is
-    # build-sensitive and selects every class.
+    # the reference renderer, the C ABI and the gate's own files.
     "wgpu": (
         r"^examples/wgpu_host/",
+        r"^adapters/c_api/(?:include|src)/",
         r"^examples/web/web/(?:webgpu/|x3d-webgpu\.js$|builtin-font\.js$)",
         r"^examples/web/(?:shaders/|(?:gen_bindings|gen_font8x8|gen_shaders)\.py$)",
         r"^examples/web/webgpu/off_axis\.py$",
@@ -113,7 +125,7 @@ SEAM_PATTERNS = {
     # 3D Tiles) for Emscripten; the page-module tests, including the Learn
     # X3D lesson checks, run on that build.
     "wasm": (
-        r"^adapters/c_api/",
+        r"^adapters/c_api/(?:include/|src/|CMakeLists\.txt$)",
         r"^runtime/import/",
         r"^include/x3d/(?:x3d_c|tiles)\.h(?:pp)?$",
         r"^examples/web/(?:CMakeLists\.txt|gen_bindings\.py)$",
@@ -154,6 +166,14 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
 
     for path in normalized:
         recognized = False
+
+        if _matches(path, CPP_ONLY_PATTERNS):
+            result["cpp"] = True
+            continue
+
+        if _matches(path, LIBRARY_PATTERNS):
+            result["cpp"] = result["wasm"] = True
+            continue
 
         if _matches(path, BUILD_SENSITIVE_PATTERNS):
             recognized = True

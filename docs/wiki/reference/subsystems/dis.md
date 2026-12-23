@@ -88,7 +88,7 @@ Received PDUs pass `dis::sanitize`, which zeroes NaN and infinite numbers.
 | `EspduTransform` writer | Sends CreateEntity, then Entity State every `writeInterval` (0 disables), with angular velocity from the rotation change since the last write. A `set_articulationParameterValueN` input stores the value and posts `articulationParameterValueN_changed`. Sends Fire when `fired1` or `fired2` becomes TRUE, Detonation when `detonationResult` or `detonationLocation` is written, Collision when `collisionType` is written; each event increments `eventNumber`. X3D has no munition speed, so the Fire velocity points from `munitionStartPoint` to `munitionEndPoint` with that distance as its magnitude; X3D has no collision mass or contact point, so those go out as zero. When it stops writing, turns reader or leaves the scene it sends an Entity State with the deactivated appearance bit, then RemoveEntity. `articulationParameterCount` is clamped to 0–255, the PDU's 8-bit count. `set_articulationParameterValue0`–`7` store the value and increment its change indicator. |
 | Radio nodes | `TransmitterPdu`, `ReceiverPdu` and `SignalPdu` read or write their PDU with every field the node has. `frequency` is SFInt32, so a received frequency above 2³¹−1 Hz saturates. |
 | `whichGeometry` | The radio nodes have no geometry of their own. `SceneExtractor::disPduVisuals()` lists each displayed placement whose `whichGeometry` is not −1, with its world frame and bounding box; non-zero `geoCoords` move that frame onto the globe in the node's `geoSystem` (the tangent frame, as for EspduTransform); the host draws a text trace for 0, its default PDU geometry for 1, and its own states for higher values. |
-| `DISEntityManager` | Hears Entity State PDUs for its `siteID`/`applicationID` (0 matches any), creates a reader `EspduTransform` for each new entity (up to `maxEntities`) with an `Inline` of the most specific matching `DISEntityTypeMapping` url (0 fields are wildcards), posts it on `addedEntities`, and posts `removedEntities` on a RemoveEntity naming it as the receiving entity, a deactivated appearance, or timeout. |
+| `DISEntityManager` | Hears Entity State PDUs for its `siteID`/`applicationID` (0 matches any), creates a reader `EspduTransform` for each new entity (up to `maxEntities`) with an `Inline` of the most specific matching `DISEntityTypeMapping` url (0 fields are wildcards) and every field of its first Entity State, posts it on `addedEntities`, and posts `removedEntities` on a RemoveEntity naming it as the receiving entity, a deactivated appearance, or timeout. |
 | Transform | `EspduTransform` composes like `Transform`. Non-zero `geoCoords` place it in the geocentric tangent frame at that point. |
 
 ### Coordinates
@@ -149,7 +149,8 @@ frequency outside 0 to 1.8·10¹⁹ Hz saturates.
 
 ## How it is tested
 
-- Spec models `EntityWriter`, `EntityReader`, `EntityArrivals`,
+- Spec models `EntityWriter`, `EntityReader`, `EntityArrivals`, their
+  `Geocentric` counterparts with `geoCoords`,
   `TransmitterRadio`, `ReceiverRadio` and `SignalRadio`
   ([rules](../spec-models/rules.md)): random scenes and PDUs compared, tick by
   tick, with predictions from the clause and the IEEE 1278.1 formulas. The runner

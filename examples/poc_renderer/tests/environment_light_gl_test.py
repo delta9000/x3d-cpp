@@ -28,7 +28,7 @@ TAN = math.tan(math.pi / 8)  # default fieldOfView
 
 
 def uniform(r, g, b):
-    f = 1 / 0.282095
+    f = math.pi / 0.282095
     return ' '.join(f'{r * f:g} {g * f:g} {b * f:g}' if k == 0 else '0 0 0' for k in range(9))
 
 

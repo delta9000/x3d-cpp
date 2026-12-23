@@ -286,6 +286,26 @@ def test_dis_geometry_by_hand_28_3_3() -> None:
     assert place(7) == pytest.approx((1 - 8 / math.pi, 0, 0), abs=1e-6)
 
 
+def test_dis_on_the_globe_by_hand_28_2_3() -> None:
+    from tests.spec_models.dis_geocentric import on_globe
+    from tests.spec_models.dis_network import FLAT
+    from tests.spec_models.geospatial import GeoSystem
+
+    # On the equator at longitude 90, 100 m up: the Earth's centre is 6,378,237 m
+    # below, east is DIS -x, up is DIS y and south is DIS -z.
+    place = on_globe(GeoSystem("GD", ("GD",)), (0.0, 90.0, 100.0))
+    assert place.origin == pytest.approx((0.0, 6378237.0, 0.0), abs=1e-6)
+    assert place.point((1, 2, 3)) == pytest.approx((-1.0, 6378239.0, -3.0), abs=1e-6)
+    assert place.heading((1, 0, 0)) == pytest.approx((-1, 0, 0), abs=1e-12)
+    assert place.local_point((-1.0, 6378239.0, -3.0)) == pytest.approx((1, 2, 3), abs=1e-6)
+    # An unturned body: its nose (body x) points east, its top (body z) up.
+    body = place.body((0, 0, 1, 0))
+    assert [row[0] for row in body] == pytest.approx([-1, 0, 0], abs=1e-12)
+    assert [row[2] for row in body] == pytest.approx([0, 1, 0], abs=1e-12)
+    for frame in (place, FLAT):
+        assert frame.local_rotation(frame.body((0, 1, 0, 0.5))) == pytest.approx((0, 1, 0, 0.5))
+
+
 def test_dis_entities_arrive_and_leave_28_3_1() -> None:
     from tests.spec_models.dis_network import EntityArrivals
 
