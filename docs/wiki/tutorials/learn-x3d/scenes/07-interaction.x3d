@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <X3D profile="Immersive" version="4.0">
   <Scene>
-    <Viewpoint description="Front" position="0 1 10"/>
+    <Viewpoint description="Front" position="0 3 10" orientation="1 0 0 -0.26"/>
     <PointLight DEF="Lamp" location="0 3 3" color="1 0.85 0.5" on="false"/>
 
     <Transform DEF="BallPos" translation="-2 0 0">

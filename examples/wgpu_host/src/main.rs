@@ -8,6 +8,19 @@ use std::{
 
 use x3d_wgpu::{cave, feed, gpu, material, splats::Lod};
 
+const USAGE: &str = "\
+usage: x3d-wgpu scene.x3d -o out.ppm [options]
+       x3d-wgpu --cave scene.x3d FRAMES [--live]
+       x3d-wgpu --batch
+  -o FILE               output image, binary PPM (required)
+  -w W, -H H            image size in pixels (default 96 x 96)
+  --samples 1|4         samples per pixel (default 1)
+  --camera FILE         view then reverse-Z projection, 32 column-major floats
+  --splat-lod PX COUNT  merge splats narrower than PX, draw at most COUNT per layer
+  --cave                time 12 CAVE views per frame and print CSV; --live draws in live mode
+  --batch               read scene, output, width, height, samples per line, tab-separated
+  -h, --help            print this help";
+
 fn render(
     g: &gpu::Gpu,
     path: &str,
@@ -51,10 +64,13 @@ fn render(
 }
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);
-    let path = args.next().context(
-        "usage: x3d-wgpu scene.x3d -o out.ppm [-w W -H H --samples 1|4] [--camera file] [--splat-lod PX COUNT] or x3d-wgpu --cave scene.x3d FRAMES [--live]",
-    )?;
-    let g = gpu::Gpu::new()?;
+    let Some(path) = args.next() else {
+        bail!("missing scene\n{USAGE}")
+    };
+    if path == "-h" || path == "--help" {
+        println!("{USAGE}");
+        return Ok(());
+    }
     if path == "--cave" {
         let scene = args.next().context("missing scene")?;
         let frames = args.next().context("missing frame count")?.parse()?;
@@ -63,11 +79,13 @@ fn main() -> Result<()> {
             Some("--live") => cave::Mode::Live,
             Some(other) => bail!("unknown option {other}"),
         };
+        let g = gpu::Gpu::new()?;
         cave::run(&g, Path::new(&scene), frames, mode)?;
         ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
         return Ok(());
     }
     if path == "--batch" {
+        let g = gpu::Gpu::new()?;
         // One tab-separated request per line. Reuse the device and pipelines,
         // but create an independent session and set of captures for each.
         for line in io::stdin().lock().lines() {
@@ -114,19 +132,12 @@ fn main() -> Result<()> {
                 let pixels = value.parse()?;
                 lod = Some(Lod { pixels, budget });
             }
-            _ => bail!("unknown option {key}"),
+            _ => bail!("unknown option {key}\n{USAGE}"),
         }
     }
-    render(
-        &g,
-        &path,
-        &output.context("missing -o")?,
-        w,
-        h,
-        n,
-        camera.as_deref(),
-        lod,
-    )?;
+    let output = output.context("missing -o")?;
+    let g = gpu::Gpu::new()?;
+    render(&g, &path, &output, w, h, n, camera.as_deref(), lod)?;
     ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
     Ok(())
 }

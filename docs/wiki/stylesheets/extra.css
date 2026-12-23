@@ -1,0 +1,16 @@
+/* Reference tables carry most of this wiki, so give them more width. */
+.md-grid {
+  max-width: 68rem;
+}
+
+/* The theme's light grey page title is hard to read. */
+.md-typeset h1 {
+  color: var(--md-default-fg-color);
+  font-weight: 400;
+}
+
+/* Keep a table's first column from collapsing to one word per line. */
+.md-typeset table:not([class]) th:first-child,
+.md-typeset table:not([class]) td:first-child {
+  min-width: 8rem;
+}

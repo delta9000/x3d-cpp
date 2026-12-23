@@ -1,12 +1,13 @@
 // x3d-lesson.js — the exercises of a lesson, checked against the running world. A lesson is a
-// JSON file: {title, scene, solution, exercises: [{task, hint, check, test}]}, with `scene` and
-// `solution` urls relative to it. A check is one of:
+// JSON file: {title, scene, solution, next, exercises: [{task, hint, check, test}]}, with its
+// urls relative to it. A check is one of:
 //   {def, type}                    the document has a node with that DEF name, of that type (a PROTO name for an instance)
 //   {def, field, equals[, tolerance]}  its field holds the value (numbers within tolerance, default 0.01)
 //   {def, field, changes: true}    its field takes two different values while the world runs
 //   {route: "A.out B.in"}          the document routes A.out to B.in (set_ and _changed ignored)
-//   {source: "regex"}              the source text matches
+//   {source: "regex"}              the source text matches, comments left out
 //   {all: [...]}, {any: [...]}, {not: check}
+// `next`, {title, page}, names the page of the next lesson, offered when every exercise is done.
 // `test` lists the input that makes the solution pass (used by the lesson tests, not the page):
 //   {pointer: {origin, direction, button}} for the next tick, or {wait: seconds}.
 
@@ -58,7 +59,7 @@ export class LessonChecker {
   }
   /** A new world: its source text and its `documentFacts`. */
   begin(text, facts = {}) {
-    this.text = text; this.routes = facts.routes || []; this.types = facts.types || new Map();
+    this.text = text.replace(/<!--[\s\S]*?-->/g, ''); this.routes = facts.routes || []; this.types = facts.types || new Map();
     this._seen = new Map();
   }
   /** Mark every exercise not done. */
