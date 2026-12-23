@@ -6,11 +6,11 @@ struct Placement { a0 : vec4f, a1 : vec4f, a2 : vec4f };
 @group(0) @binding(4) var<storage, read> placements : array<Placement>;
 @group(0) @binding(5) var<storage, read> sh : array<f32>;
 @group(0) @binding(6) var<storage, read_write> output : array<Splat>;
-@group(0) @binding(7) var<storage, read_write> masks : array<atomic<u32>>;
 @compute @workgroup_size(64)
 fn project(@builtin(global_invocation_id) id : vec3u) {
   let i = id.x + id.y * 65535u * 64u;
   if (i >= arrayLength(&order)) { return; }
+  output[i].radius = 0.0; // culled unless written below
   let index = order[i].y;
   let centre = centres[index];
   let w = F.viewport.x; let h = F.viewport.y;
@@ -68,12 +68,4 @@ fn project(@builtin(global_invocation_id) id : vec3u) {
   if (placement.a1.w == 0.0) { rgb = linear(rgb); }
   if (placement.a1.w == 2.0) { rgb = lodLinear(rgb); }
   output[i] = Splat(vec2f(sx, sy), ndc.z, r, vec3f(c / det, -b / det, a / det), vec4f(rgb, opacity));
-  let lo = vec2u(max(vec2f(0), vec2f(sx, sy) - r)) / F.counts.w;
-  let hi = vec2u(min(vec2f(w, h) - 1.0, vec2f(sx, sy) + r)) / F.counts.w;
-  for (var y = lo.y; y <= hi.y; y++) {
-    for (var x = lo.x; x <= hi.x; x++) {
-      let base = tileBase(vec2u(x,y) * F.counts.w, arrayLength(&order));
-      atomicOr(&masks[base + i / 32u], 1u << (i % 32u));
-    }
-  }
 }

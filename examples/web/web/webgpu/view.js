@@ -29,7 +29,7 @@ export class X3DWebGPUView {
     this.capturePool = []; this.captureParams = []; this.volumePool = []; this.retiredCaptures = [];
     // Capture targets whose one-shot draw a sync has seen but no render() has drawn yet.
     this.pendingCaptures = new Set();
-    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = new Map(); this.dashPool = [];
+    this.layers = []; this.framePool = []; this.bgPool = []; this.splatPool = new Map(); this.splatScratch = new Map(); this.dashPool = [];
     this.slotPool = []; this.batchPlans = new Map();
     this.frameGroups = new WeakMap(); this.bgGroups = new WeakMap(); this.staging = new WeakMap();
     Object.assign(this, { module: shared.module, frameLayout: shared.frameLayout, itemLayout: shared.itemLayout,
@@ -117,8 +117,7 @@ export class X3DWebGPUView {
   destroy() {
     this.destroyed = true;
     this.emptyEnvironment.destroy(); this.envIndices?.destroy();
-    this.splatQuads?.destroy();
-    for (const r of this.splatPool.values()) r.destroy();
+    for (const r of [...this.splatPool.values(), ...this.splatScratch.values()]) r.destroy();
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
     for (const b of this.lightPool) b.destroy();
     for (const r of [...this.envImages.values(), ...this.frameResources]) r.destroy();

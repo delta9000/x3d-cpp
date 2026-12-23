@@ -34,6 +34,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   from 380 MB; 400 textured instances of a 6,400-point mesh take 26 MB, down
   from 787 MB. A reference returned by a node getter is valid until that field
   is written; it used to read the new value.
+- WebGPU and native wgpu renderers: Gaussian splats keep a list of splats per
+  screen tile in place of one bit per splat and tile, so a pixel reads only the
+  splats near it and memory no longer grows with splats times tiles. The images
+  are the same. A million splats at 1280 × 720 take the native host 4.5 s on a
+  four-core software adapter, down from 62 s, loading included. A moved
+  placement uploads only its own splats, the native host keeps splat buffers
+  between frames, and the browser keeps a level-of-detail cut until the view
+  changes and computes a new one about four times faster.
 - Ray picking searches a tree of world boxes in place of testing every object
   in the scene. The hits are the same. In a scene of 10,000 still objects a
   pick takes about 9 µs, down from 95 µs.

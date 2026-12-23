@@ -1,6 +1,7 @@
-"""Byte-exact off-axis gate shared by the browser and native wgpu hosts."""
+"""Byte-exact off-axis and dense splat gates shared by the browser and native wgpu hosts."""
 import argparse
 from pathlib import Path
+import random
 import subprocess
 import tempfile
 
@@ -70,6 +71,36 @@ def run(cpu, gpu, root, samples):
             raise ValueError(f'{a} and {b} unexpectedly identical')
 
 
+def dense_splats(cpu, gpu, root, samples):
+    # 2100 of the splats cover all 36 tiles of 16 px, more pairs than the renderers
+    # reserve, so the tiles must grow. The rest are small and spread out.
+    rng = random.Random(1)
+    parts = [[], [], [], [], []]
+    for i in range(3000):
+        size = 9 if i < 2100 else .05
+        values = ([rng.uniform(-2, 2) for _ in range(3)], [size * rng.uniform(.5, 1) for _ in range(3)],
+                  [rng.gauss(0, 1) for _ in range(4)], [.1 if i < 2100 else rng.uniform(.3, 1)],
+                  [rng.uniform(-1.5, 1.5) for _ in range(3)])
+        for part, value in zip(parts, values):
+            part += value
+    fields = ['positions', 'scales', 'orientations', 'opacities', 'sphericalHarmonicsDegree0Coef0']
+    splats = ' '.join(f"{name}='{' '.join(f'{v:.6g}' for v in part)}'" for name, part in zip(fields, parts))
+    scene = root / 'splats.x3d'
+    scene.write_text(f"""<X3D profile='Full' version='4.1'><Scene><Viewpoint position='0 0 6'/>
+<Background skyColor='0 0 .2'/><Shape><Appearance><Material/></Appearance><Box size='1 1 1'/></Shape>
+<GaussianSplats {splats}/></Scene></X3D>""")
+    images = []
+    for binary in filter(None, (cpu, gpu)):
+        out = root / f'splats-{len(images)}.ppm'
+        subprocess.run([binary, scene, '-o', out, '-w', '96', '-H', '96', '--samples', str(samples)],
+                       check=True, timeout=300)
+        images.append(out.read_bytes().split(b'\n', 3)[3])
+    count = sum(images[0][i:i+3] != images[-1][i:i+3] for i in range(0, len(images[0]), 3))
+    print(f'{samples}x dense splats: {count} differing pixels')
+    if count or len(set(zip(*[iter(images[0])]*3))) < 100:
+        raise ValueError('dense splats')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('cpu')
@@ -78,3 +109,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         for samples in (1, 4):
             run(args.cpu, args.gpu, Path(tmp), samples)
+            dense_splats(args.cpu, args.gpu, Path(tmp), samples)
