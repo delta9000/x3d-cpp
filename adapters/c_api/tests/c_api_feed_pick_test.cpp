@@ -563,4 +563,61 @@ TEST_CASE("C feed visibility: a skin pose changes bounds without replacing its m
   CHECK(bits == 0);
 }
 
+TEST_CASE("C feed: projection helpers refuse cameras and walls without a projection") {
+  const float nan = std::nanf(""), inf = HUGE_VALF;
+  float m[16], view[16];
+  x3d_camera_data good{};
+  good.field_of_view = 0.8f;
+  good.near_plane = 0.1f;
+  good.far_plane = 100;
+  REQUIRE(x3d_reverse_projection(&good, sizeof good, 1, m) == X3D_OK);
+  for (const float aspect : {0.f, -1.f, nan, inf}) {
+    CAPTURE(aspect);
+    CHECK(x3d_reverse_projection(&good, sizeof good, aspect, m) == X3D_ERR_ARGUMENT);
+  }
+  for (const float n : {0.f, -1.f, nan}) {
+    CAPTURE(n);
+    x3d_camera_data camera = good;
+    camera.near_plane = n;
+    CHECK(x3d_reverse_projection(&camera, sizeof camera, 1, m) == X3D_ERR_ARGUMENT);
+  }
+  for (const float f : {0.1f, 0.f, nan}) {
+    CAPTURE(f);
+    x3d_camera_data camera = good;
+    camera.far_limited = 1;
+    camera.far_plane = f;
+    CHECK(x3d_reverse_projection(&camera, sizeof camera, 1, m) == X3D_ERR_ARGUMENT);
+  }
+  // A scene can author an unusable view: the matrix stays finite, with the default framing.
+  float standard[16];
+  good.field_of_view = 0.7854f;
+  REQUIRE(x3d_reverse_projection(&good, sizeof good, 1, standard) == X3D_OK);
+  for (const float fov : {nan, inf, 0.f, -1.f, 4.f}) {
+    CAPTURE(fov);
+    x3d_camera_data camera = good;
+    camera.field_of_view = fov;
+    REQUIRE(x3d_reverse_projection(&camera, sizeof camera, 1, m) == X3D_OK);
+    CHECK(std::equal(m, m + 16, standard));
+  }
+  for (const float extent : {nan, inf, -1.f}) {
+    CAPTURE(extent);
+    x3d_camera_data camera = good;
+    camera.ortho = 1;
+    camera.ortho_extent[0] = camera.ortho_extent[1] = -1;
+    camera.ortho_extent[2] = extent;
+    camera.ortho_extent[3] = 1;
+    REQUIRE(x3d_reverse_projection(&camera, sizeof camera, 1, m) == X3D_OK);
+    CHECK(std::all_of(m, m + 16, [](float x) { return std::isfinite(x); }));
+  }
+
+  const float eye[] = {0, 0, 1}, ll[] = {-1, -1, 0}, lr[] = {1, -1, 0}, ul[] = {-1, 1, 0};
+  const float behind[] = {0, 0, -1}, onWall[] = {0, 0, 0}, notFinite[] = {0, nan, 1};
+  REQUIRE(x3d_off_axis_projection(eye, ll, lr, ul, 0.1f, 10, 1, 1, m, view) == X3D_OK);
+  for (const float *bad : {behind, onWall, notFinite})
+    CHECK(x3d_off_axis_projection(bad, ll, lr, ul, 0.1f, 10, 1, 1, m, view) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_off_axis_projection(eye, ll, ll, ul, 0.1f, 10, 1, 1, m, view) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_off_axis_projection(eye, ll, lr, ul, 0, 10, 1, 1, m, view) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_off_axis_projection(eye, ll, lr, ul, 10, 10, 1, 1, m, view) == X3D_ERR_ARGUMENT);
+}
+
 TEST_SUITE_END();

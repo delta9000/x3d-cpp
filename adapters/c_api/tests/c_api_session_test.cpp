@@ -196,6 +196,36 @@ TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself an
   CHECK(x3d_session_destroy(session) == X3D_OK);
   std::filesystem::remove(policy);
 }
+TEST_CASE("C API: X3DRC refuses a policy without tokens or with unknown nodes and fields") {
+  if (!(x3d_test_build().features & X3D_FEATURE_X3DRC)) return;
+  const char xml[] = "<X3D profile='Full' version='4.0'><Scene><Transform DEF='Root'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("x3d_c_bad_policy_" + std::to_string(::getpid()) + ".json");
+  const std::string tokens = R"("tokens": {"policy-test-token-0123456789abcdef": "admin"})";
+  for (const std::string &policy : {
+           std::string("not json"), std::string("{}"), std::string(R"({"tokens": {}})"),
+           "{" + tokens + R"(, "expose": [{"at": "Missing", "fields": ["*"]}]})",
+           "{" + tokens + R"(, "expose": [{"type": "NoSuchNode", "fields": ["*"]}]})",
+           "{" + tokens + R"(, "expose": [{"at": "Root", "fields": ["noSuchField"]}]})"}) {
+    CAPTURE(policy);
+    std::ofstream(path) << policy;
+    uint16_t port = 42;
+    CHECK(x3d_session_x3drc_listen(session, path.string().c_str(), &port) == X3D_ERR_ARGUMENT);
+    CHECK(port == 0);
+    CHECK(x3d_session_tick(session, 0) == X3D_OK); // the refusal leaves the session running
+  }
+  std::ofstream(path) << "{" + tokens + R"(, "expose": [{"at": "Root", "fields": ["translation"]}]})";
+  uint16_t port = 0;
+  CHECK(x3d_session_x3drc_listen(session, path.string().c_str(), &port) == X3D_OK);
+  CHECK(port != 0);
+  std::filesystem::remove(path);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 #endif
 
 TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {

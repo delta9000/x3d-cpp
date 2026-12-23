@@ -2,6 +2,7 @@
 #include "c_api_test_calls.hpp"
 
 #include <array>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -795,6 +796,94 @@ TEST_CASE("C API Collision added at run time reports contacts") {
   CHECK_MESSAGE(log.size == 0, textOf(log));
   x3d_buffer_free(&log);
   CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API navigation and input calls refuse values that are not finite or in range") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interaction = X3D_INTERACTION_ALL;
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene><Viewpoint/><Shape><Box/></Shape></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_session *s = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &s) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, 0) == X3D_OK);
+
+  double now = 0;
+  for (const x3d_nav_mode mode : {X3D_NAV_NONE, X3D_NAV_EXAMINE, X3D_NAV_FLY, X3D_NAV_WALK, X3D_NAV_LOOKAT,
+                                  X3D_NAV_EXPLORE}) {
+    CAPTURE(mode);
+    REQUIRE(x3d_session_set_nav_mode(s, mode) == X3D_OK);
+    REQUIRE(x3d_session_tick(s, now += 0.01) == X3D_OK); // the mode used by the last tick
+    x3d_navigation_data nav{};
+    REQUIRE(x3d_session_navigation(s, &nav, sizeof nav) == X3D_OK);
+    CHECK(nav.mode == mode);
+  }
+  CHECK(x3d_session_set_nav_mode(s, 99) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_nav_mode(s, X3D_NAV_SCENE) == X3D_OK);
+
+  for (const float bad : {std::nanf(""), HUGE_VALF, -HUGE_VALF}) {
+    CAPTURE(bad);
+    CHECK(x3d_session_nav_zoom(s, bad) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_pan(s, bad, 0) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_pan(s, 0, bad) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_move(s, bad, 0, 0) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_move(s, 0, bad, 0) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_move(s, 0, 0, bad) == X3D_ERR_ARGUMENT);
+    x3d_pointer good{};
+    good.struct_size = sizeof good;
+    good.present = 1;
+    good.ray_direction[2] = -1;
+    REQUIRE(x3d_session_set_pointer(s, &good) == X3D_OK);
+    for (float x3d_pointer::*member : {&x3d_pointer::screen_x, &x3d_pointer::screen_y}) {
+      x3d_pointer pointer = good;
+      pointer.*member = bad;
+      CHECK(x3d_session_set_pointer(s, &pointer) == X3D_ERR_ARGUMENT);
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+      x3d_pointer origin = good, direction = good;
+      origin.ray_origin[axis] = direction.ray_direction[axis] = bad;
+      CHECK(x3d_session_set_pointer(s, &origin) == X3D_ERR_ARGUMENT);
+      CHECK(x3d_session_set_pointer(s, &direction) == X3D_ERR_ARGUMENT);
+      x3d_pick_query query{};
+      query.struct_size = sizeof query;
+      query.source = X3D_PICK_RAY;
+      query.ray.direction[2] = -1;
+      query.ray.origin[axis] = bad;
+      size_t count = 0;
+      CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT);
+    }
+    float matrix[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    matrix[13] = bad;
+    CHECK(x3d_session_set_view_offset(s, matrix) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_set_viewer_pose(s, matrix) == X3D_ERR_ARGUMENT);
+  }
+  x3d_pick_query query{};
+  query.struct_size = sizeof query;
+  size_t count = 0;
+  query.source = X3D_PICK_RAY;
+  CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT); // no direction
+  query.source = X3D_PICK_PIXEL;
+  CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT); // no view
+  query.source = 99;
+  CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT);
+
+  CHECK(x3d_session_modifier_key(s, 0, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_modifier_key(s, 4, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_nav_key(s, 99, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_string_key(s, 99) == X3D_ERR_ARGUMENT);
+  // One UTF-8 scalar value of each length, then what is not one.
+  for (const char *text : {"a", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80", "\xF4\x8F\xBF\xBF"}) {
+    CAPTURE(text);
+    CHECK(x3d_session_key_character(s, text, 1) == X3D_OK);
+  }
+  for (const char *text : {"", "ab", "\x80", "\xC0\x80", "\xE0\x80\x80", "\xED\xA0\x80", "\xF0\x80\x80\x80",
+                           "\xF4\x90\x80\x80", "\xF5\x80\x80\x80", "\xE2\x82", "\xC3\xA9x"}) {
+    CAPTURE(text);
+    CHECK(x3d_session_key_character(s, text, 1) == X3D_ERR_ARGUMENT);
+  }
+  CHECK(x3d_session_tick(s, 1) == X3D_OK);
+  CHECK(x3d_session_destroy(s) == X3D_OK);
 }
 
 TEST_SUITE_END();
