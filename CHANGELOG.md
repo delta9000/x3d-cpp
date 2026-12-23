@@ -23,7 +23,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   detail on the GPU, so a moving camera no longer waits for the CPU. Splats
   outside the view no longer use up the budget. The browser view's
   `splatCutMs` and `splatSelected` are gone.
-- C ABI minor 6: `x3d_session_item_order` (`SceneExtractor::placementOrder()`)
+- C ABI minor 7: `x3d_session_item_order` (`SceneExtractor::placementOrder()`)
   lists the live placements in the order a fresh snapshot gives them, for a host
   to draw in.
 - C ABI minor 5: `x3d_splats_parents` and `x3d_splats_lod_rows` give a host the

@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 6u
+#define X3D_C_API_MINOR 7u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -624,7 +624,7 @@ X3D_C_API x3d_status x3d_session_item_count(const x3d_session *session, size_t *
  * order: it decides which of two coplanar surfaces shows and how blended
  * surfaces at one distance stack. Read it again after a delta with `added` or
  * `replacement`; one that only removes keeps the order of the rest. Sized as
- * x3d_session_item_lights. Minor 6. */
+ * x3d_session_item_lights. Minor 7. */
 X3D_C_API x3d_status x3d_session_item_order(const x3d_session *session, uint32_t *ids,
                                             size_t capacity, size_t *count);
 X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint32_t id,
