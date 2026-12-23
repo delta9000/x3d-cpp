@@ -77,12 +77,13 @@ std::string XmlWriter::writeScene(const runtime::Scene &scene) {
 
 std::string
 XmlWriter::writeNode(const std::shared_ptr<X3DNode> &node,
-                     const runtime::DynamicFieldStore *authorFields) {
+                     const runtime::DynamicFieldStore *authorFields,
+                     LiveInstances instances) {
   XmlGraphBuilder graph({.formatValue = formatValue,
                          .authoredChildOrder = true,
                          .sortAttributes = false,
                          .options = options_},
-                        authorFields);
+                        authorFields, std::move(instances));
   auto el = graph.writeNodeElement(node, "");
   std::string out;
   if (el) {

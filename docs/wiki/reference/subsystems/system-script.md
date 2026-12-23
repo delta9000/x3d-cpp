@@ -155,7 +155,7 @@ handler would run twice.
 | `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch. Passes each endpoint's owner to `X3DExecutionContext::addRoute`, so a ROUTE to a created node ends with that node |
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
-| `createX3DFromString(text)` | Forwards to the scene factory; keeps the created roots alive for the script's lifetime |
+| `createX3DFromString(text, lenient = false)` | Forwards to the scene factory. Throws `INVALID_X3D` for text with `SceneTextFactory::Content::problems`; `lenient`, which `createX3DFromURL` passes, logs them instead. Keeps the created roots alive for the script's lifetime |
 | `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
 | `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
 | `getName()`, `getVersion()`, `currentTime()`, `currentFrameRate()`, `print(text)` | The `Browser` object's data |
@@ -178,7 +178,8 @@ a single native and an ES5 prelude; the script-side surface is in
 read and edit `Scene::defs`, `imports` and `exports` through `runtime/SceneNames.hpp`
 (`scene_names`), and the route list, supported profiles, encoding and document metadata
 through `runtime/script/SceneInfo.hpp` (`scene_info`); the [Java Script host](../../explanation/external-script-hosts.md)
-uses both. An IMPORT update rewires through `wireInlineImports`. `ScriptSystem::setDocument`
+uses both. Node type names, abstract types and the `X3DConstants` names come from
+`runtime/script/NodeTypes.hpp` (`node_types`). An IMPORT update rewires through `wireInlineImports`. `ScriptSystem::setDocument`
 gives the scripts the document (`RuntimeSession`, `x3d sim` and `x3drc-serve` set it).
 
 A write or route call that `directOutput` forbids throws `std::logic_error`,

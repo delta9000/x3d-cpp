@@ -36,6 +36,7 @@
     var ops = {};       // shared Browser services: name -> {args, result}
     var defaults = {};  // SF type -> its default, as a wire value
     var nodes = {};     // handle -> proxy
+    var nodeMethods = null; // the functions every node has (getNodeName, ...)
     var handleOf = typeof WeakMap === 'function' ? new WeakMap() : null;
     var fround = Math.fround;
 
@@ -242,7 +243,9 @@
             return function () { var n = typeName(); return n ? '[SFNode ' + n + ']' : '[SFNode]'; };
           }
           var r;
-          try { r = bridge.rpc('sai.getField', { at: at, field: name }); } catch (e) { return undefined; }
+          try { r = bridge.rpc('sai.getField', { at: at, field: name }); } catch (e) {
+            return nodeMethods ? nodeMethods[name] : undefined;
+          }
           var value = decode(r.type, r.value);
           // An inputOutput field's value writes its elements back to the
           // node (ISO/IEC 19777-1 §4.3.5.3), as the Duktape backend does.
@@ -255,12 +258,14 @@
           var fi;
           try { fi = bridge.rpc('sai.fieldInfo', { at: at, field: name }); } catch (e) {
             var err = rpcError(e);
-            if (err && err.kind === 'stale_handle') throw new TypeError('SFNode: INVALID_NODE (disposed node)');
-            if (err && err.kind === 'not_found') throw new TypeError("SFNode: INVALID_FIELD '" + name + "' on " + typeName());
+            if (err && err.kind === 'stale_handle') throw saiError('InvalidNodeException', 'SAI_DISPOSED', 'SFNode: DISPOSED node');
+            if (err && err.kind === 'not_found')
+              throw saiError('InvalidFieldException', 'SAI_INVALID_FIELD', "SFNode: INVALID_FIELD '" + name + "' on " + typeName());
             throw new TypeError('SFNode: ' + (err ? err.message : describe(e)));
           }
           if (fi.access !== 'inputOnly' && fi.access !== 'inputOutput')
-            throw new TypeError("SFNode: field '" + name + "' is not writable at run time");
+            throw saiError('InvalidFieldException', 'SAI_INVALID_ACCESS_TYPE',
+                           "SFNode: INVALID_ACCESS_TYPE: field '" + name + "' is not writable at run time");
           var v = encode(fi.type, value);
           try { bridge.rpc('sai.setField', { at: at, field: fi.name, value: v }); } catch (e2) {
             var err2 = rpcError(e2);
@@ -277,6 +282,12 @@
       };
     }
 
+    // An ISO/IEC 19777-1 6.4 exception object, as the in-process engines throw.
+    // The browser services define both globals, not writable.
+    function saiError(type, code, message) {
+      return new global[type](message, global.X3DException[code]);
+    }
+
     // A node field's value whose element writes go back to the node: the
     // write merges into the field's current value (with this call's staged
     // writes) and is sent as a direct write; the alias sees its own update.
@@ -290,9 +301,10 @@
         set: function (target, key, value) {
           var fi;
           try { fi = bridge.rpc('sai.getField', { at: at, field: field, pending: true }); } catch (e) {
-            throw new TypeError('SFNode: disposed node field');
+            throw saiError('InvalidNodeException', 'SAI_DISPOSED', 'SFNode: DISPOSED node');
           }
-          if (fi.access !== 'inputOutput') throw new TypeError('SFNode: field is not writable');
+          if (fi.access !== 'inputOutput')
+            throw saiError('InvalidFieldException', 'SAI_INVALID_ACCESS_TYPE', 'SFNode: INVALID_ACCESS_TYPE (the field is not writable)');
           var k = typeof key === 'string' ? key : null;
           var array = Array.isArray(target);
           var multi = type.charAt(0) === 'M';
@@ -482,6 +494,8 @@
         delete global.__x3d_field_protos;
         if (!r.ok || !protos) return false;
         if (!run('browser services', e.browserPrelude).ok) return false;
+        nodeMethods = global.Browser[e.nodeMethodsName];
+        delete global.Browser[e.nodeMethodsName];
         installOutputOnly();
         return run('eval', source).ok;
       },

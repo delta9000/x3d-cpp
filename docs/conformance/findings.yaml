@@ -4521,9 +4521,59 @@
     QuickJS exotic hooks), routed through SaiContext::getField/setField, so the
     directOutput gate and ADR-0029 write semantics apply. set_/_changed aliases
     accepted. Unknown names read as undefined; writes to unknown or non-input
-    fields throw. Not covered: the SFNode methods (getNodeName, getNodeType,
-    getFieldDefinitions, toVRMLString, toXMLString). Tests: ecmascript/quickjs
-    backend "node fields" cases.
+    fields throw. Tests: ecmascript/quickjs backend "node fields" cases.
+
+- id: SCRIPT-SFNODE-FUNCTIONS
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.10; ISO/IEC 19777-1 7.6.5, 7.9.13; ISO/IEC 19775-2 6.6"
+  severity: major
+  status: fixed
+  summary: "Node handles had no getNodeName, getNodeType, getFieldDefinitions, toXMLString or toVRMLString, and there was no X3DConstants object."
+  note: >-
+    getNodeName gives the node type name (19775-2 6.6.2), and a PROTO instance's
+    declaration name. X3DConstants values are assigned by the runtime; the
+    standard fixes the names only. A PROTO instance's text has its present field
+    values and no declaration. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-CREATE-FROM-URL-FORMS
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19777-1 7.3.2; ISO/IEC 19775-2 6.3.18"
+  severity: minor
+  status: fixed
+  summary: "Browser.createX3DFromURL had only the node-and-field form; the forms that return the scene and that call a function were missing."
+  note: >-
+    The returning form does not wait for a fetch: SAI_URL_UNAVAILABLE while the
+    resolver has not got the file. Tests: browser_services_test.cpp.
+
+- id: SCRIPT-CREATE-FROM-STRING-INVALID
+  nodes: [Script]
+  clause: "29.2.6; ISO/IEC 19775-2 6.3.16"
+  severity: minor
+  status: fixed
+  summary: "createX3DFromString accepted text with unknown node types, unknown fields or malformed values instead of throwing SAI_INVALID_X3D."
+  note: >-
+    A misplaced child and a missing header are still accepted. Files from
+    createX3DFromURL are read as a world is, with the problems logged. Model
+    ScriptScenes, browser_services_test.cpp.
+
+- id: SCRIPT-PAGE-ENGINE-FIELD-EXCEPTIONS
+  nodes: [Script]
+  clause: "29.2.10; ISO/IEC 19777-1 6.4"
+  severity: minor
+  status: fixed
+  summary: "On the browser's own engine, a write to an unknown or read-only field of a node threw a TypeError instead of InvalidFieldException."
+  note: "Tests: the shared script-engine cases, on QuickJS, Duktape and the Node host."
+
+- id: SCRIPT-EXTERNAL-HOST-SILENT-STOP
+  nodes: [Script]
+  clause: "29.2.7"
+  severity: minor
+  status: fixed
+  summary: "A Script on an external engine (the browser's, or Java) that never returned was stopped with nothing in its log."
+  note: >-
+    The Script's log now says that a call was interrupted, that its host ended or
+    that it stays stopped. Tests: x3drc_ecmascript_host_test, web-scripts.
 
 - id: FOL-10
   interfaces: [X3DFollowerNode]
