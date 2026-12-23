@@ -110,20 +110,16 @@ ul.keys li { margin: 2px 0; }
     </section>
     <section>
       <h2>Controls</h2>
-      <ul class="keys">
-        <li>Drag to orbit, look or fly (by mode)</li>
-        <li>Wheel or pinch to zoom; right-drag or two fingers to pan</li>
-        <li>Arrows or WASD to move</li>
-        <li>EXPLORE: Ctrl-drag zoom, Alt-drag pan, Shift-click sets the centre</li>
-        <li>Double-click or End: view all · Home: reset · PgUp/PgDn: viewpoints</li>
-      </ul>
+      <div id="controls"></div>
     </section>
   </aside>
 </main>
 <script type="module">
 import './x3d-element.js';
+import { controlsList } from './x3d-viewer-ui.js';
 const viewer = document.getElementById('viewer');
 const $ = id => document.getElementById(id);
+$('controls').append(controlsList());
 const COLORS = [[0.9, 0.45, 0.1], [0.2, 0.55, 0.95], [0.25, 0.75, 0.35], [0.85, 0.2, 0.45], [0.95, 0.85, 0.3]];
 const hex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 

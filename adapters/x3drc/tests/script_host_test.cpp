@@ -660,12 +660,12 @@ TEST_CASE("a slow handler costs one budget and the host comes back") {
               route("Source", "translation_changed", "S", "set_in") + route("S", "out", "Sink", "set_translation") +
               route("Source", "translation_changed", "Moved", "set_translation"),
           [&](ScriptHostOptions &o) {
-            o.hangLimit = milliseconds(5000);
+            o.hangLimit = kGenerousBudget; // never reached: the host is slow, not hung
             o.link = [command = o.command, &holdReplies] { return std::make_unique<HeldReplies>(command, holdReplies); };
-          },
-          milliseconds(200));
+          });
   w.rt->tick(0.5);
   holdReplies = true;
+  w.engine->setCallBudget(milliseconds(200)); // for the held call only
   w.set("Source", SFVec3f{1, 0, 0});
   const double first = w.tick(1.0);
   MESSAGE("slow handler: tick took " << first * 1000 << " ms");
@@ -678,6 +678,7 @@ TEST_CASE("a slow handler costs one budget and the host comes back") {
   CHECK(w.engine->stats().dropped > dropped);
   CHECK(near(w.translation("Sink"), 0, 0, 0));
   holdReplies = false;
+  w.engine->setCallBudget(kGenerousBudget);
   double time = 2.0;
   REQUIRE(waitUntil([&] {
     time += 1.0;

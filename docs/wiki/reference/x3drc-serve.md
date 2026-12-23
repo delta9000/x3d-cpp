@@ -59,6 +59,7 @@ milliseconds); a sign or a suffix is an error.
 | `maxInboundBytes` | 8388608 | received, not yet serviced |
 | `helloTimeoutMs` | 5000 | time before hello |
 | `queryPageMax` | 500 | `queryPageMax` |
+| `serviceBudgetMs` | 4 | how long to go on answering requests before returning to the clock |
 
 ## Clock
 

@@ -10,6 +10,7 @@ from collections.abc import Iterable
 
 CLASSES = (
     "audio", "quickjs", "assets", "fontmetrics", "examples", "webgpu", "wgpu", "physics", "wasm", "cpp",
+    "cpp_tests",
     "generator", "docs",
 )
 
@@ -48,6 +49,13 @@ CPP_PATTERNS = (
     r"^tests/scenes/",
     r"^scripts/scene_suite\.py$",
     r"^scripts/(?:authoring-footprint|validate-examples|verify_install_embed)\.sh$",
+)
+
+# Python that only the gcc job's CTest run uses, against the built runtime.
+# "cpp" always selects that job as well.
+CPP_TEST_PATTERNS = (
+    r"^tests/spec_models/",
+    r"^scripts/(?:check_c_exports|scene_relations|spec_oracle)\.py$",
 )
 
 GENERATOR_PATTERNS = (
@@ -185,6 +193,10 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
             recognized = True
             result["cpp"] = True
 
+        if _matches(path, CPP_TEST_PATTERNS):
+            recognized = True
+            result["cpp_tests"] = True
+
         if _matches(path, GENERATOR_PATTERNS):
             recognized = True
             result["generator"] = True
@@ -204,6 +216,7 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
         if not recognized:
             _enable_all(result)
 
+    result["cpp_tests"] |= result["cpp"]
     return result
 
 

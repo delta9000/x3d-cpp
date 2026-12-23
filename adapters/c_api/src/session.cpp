@@ -238,7 +238,10 @@ x3d_status x3d_get_build_info(x3d_build_info *out, size_t size) {
 const char *x3d_last_error(void) { return lastError; }
 
 x3d_status x3d_cancel_create(x3d_cancel **out) {
-  return boundary([&] { output(out) = new x3d_cancel; });
+  return boundary([&] {
+    auto &result = output(out);
+    result = new x3d_cancel;
+  });
 }
 
 void x3d_cancel_request(x3d_cancel *cancel) {
