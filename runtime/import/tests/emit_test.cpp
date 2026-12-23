@@ -710,7 +710,9 @@ TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {
   imp::EmitReport rep;
   const std::string xml = xmlOf(oneMesh(triangle(0), mat), &rep);
   CHECK(has(xml, "<PhysicalMaterial"));
-  CHECK(has(xml, "transparency=\"0.6\""));
+  // 0.6 of the light that ior 1.5 lets through two faces.
+  CHECK(materialOf<x3d::nodes::PhysicalMaterial>(oneMesh(triangle(0), mat))->getTransparency() ==
+        doctest::Approx(0.6f * 0.9216f));
   CHECK(has(xml, "alphaMode=\"BLEND\""));
   CHECK(rep.warnings.size() == 1);
 }

@@ -150,7 +150,8 @@ int Writer::floatAccessor(std::span<const float> data, int components,
 
 const MeshAccessors &Writer::accessorsFor(const MeshRef &ref, bool unlit) {
   // Only the colours depend on it: other meshes keep sharing one entry.
-  unlit = unlit && ref->hasColors;
+  // Splats in the linear colour space are linear already.
+  unlit = unlit && ref->hasColors && !(ref->splats && ref->splats->linearColor);
   auto found = meshAccessors_.find({ref.get(), unlit});
   if (found != meshAccessors_.end()) return found->second;
   const MeshData &mesh = *ref;
