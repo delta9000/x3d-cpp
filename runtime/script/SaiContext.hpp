@@ -105,7 +105,8 @@ public:
   }
 
   // Native resources are separate from the backend's JavaScript heap quota.
-  // These per-context lifetime limits do not reset between event callbacks.
+  // Scene calls and source text are counted per tick, so a Script can go on
+  // creating content; the other limits hold for the context's lifetime.
   // Source/root quotas are not a byte limit on an arbitrary host factory's
   // allocations: embedders must still bound parser expansion and scene memory.
   struct ResourceLimits {
@@ -348,6 +349,10 @@ public:
     if (!sceneFactory_)
       throw std::logic_error(
           "SaiContext::createX3DFromString: the host supplied no scene factory");
+    if (sceneCallsTick_ != ctx_.tickGeneration()) {
+      sceneCallsTick_ = ctx_.tickGeneration();
+      sceneCalls_ = sceneSourceBytes_ = 0;
+    }
     if (sceneCalls_ >= limits_.sceneCalls ||
         text.size() > limits_.sceneSourceBytes - sceneSourceBytes_ ||
         createdNodes_.size() >= limits_.createdRoots)
@@ -375,7 +380,7 @@ public:
       if (!lenient) throw std::runtime_error("INVALID_X3D: " + made.problems.front());
       for (const auto &problem : made.problems) printError("createX3DFromURL: " + problem + "\n");
     }
-    retainCreated(made.roots, made.scene ? nodeCount(*made.scene) : made.roots.size());
+    retainCreated(made.roots, made.scene ? nodeCount(*made.scene) : made.roots.size(), text.size());
     createdNames_ = std::move(made.names);
     if (made.scene) {
       createdDeclarations_ = proto_declarations::of(*made.scene, false);
@@ -475,9 +480,11 @@ public:
    *        createX3DFromString), charged to the created-root quota.
    * @param made How many nodes `nodes` and their descendants are, charged to
    *        nativeMemory() while the script lives.
+   * @param source Size of the text they came from, charged with them: their
+   *        field values can be as long as it.
    * @throws std::length_error when a quota cannot hold them; nothing is kept.
    */
-  void retainCreated(const MFNode &nodes, std::size_t made) {
+  void retainCreated(const MFNode &nodes, std::size_t made, std::size_t source = 0) {
     requireActive();
     const auto count = static_cast<std::size_t>(std::count_if(
         nodes.begin(), nodes.end(), [](const auto &node) { return bool(node); }));
@@ -490,7 +497,7 @@ public:
                                    limits_.createdRoots - required);
       createdNodes_.reserve(required + growth);
     }
-    createdNodeCharge_.add(made * NativeMemory::kNodeBytes);
+    if (made) createdNodeCharge_.add(made * NativeMemory::kNodeBytes + source);
     for (const auto &node : nodes)
       if (node) createdNodes_.push_back(node);
   }
@@ -705,7 +712,8 @@ private:
       if (n.get() == node) { found = n; return; }
       forEachChildNode(*n, [&](const FieldInfo &, const SFNode &child) { walk(child, depth + 1); });
     };
-    for (const auto &root : createdNodes_) walk(root, 0);
+    // Newest first: a Script mostly works on what it just made.
+    for (auto root = createdNodes_.rbegin(); !found && root != createdNodes_.rend(); ++root) walk(*root, 0);
     return found;
   }
 
@@ -725,6 +733,7 @@ private:
   NativeCharge createdNodeCharge_;
   std::size_t sceneSourceBytes_ = 0;
   std::size_t sceneCalls_ = 0;
+  std::uint64_t sceneCallsTick_ = 0; // the tick the two count
   bool logTruncated_ = false;
   std::string log_;
   NodeHandleTable nodeHandles_;

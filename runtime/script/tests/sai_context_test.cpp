@@ -554,10 +554,17 @@ TEST_CASE("native SAI resource budgets") {
     threw = true;
   }
   CHECK_MESSAGE((threw && calls == 2),
-                "empty-source calls cannot bypass lifetime budget");
+                "empty-source calls cannot bypass the budget");
   empty.print("x");
   CHECK_MESSAGE((empty.log().empty() && empty.logTruncated()),
                 "zero log quota discards output");
+  for (int tick = 1; tick <= 5; ++tick) {
+    ctx.tick(tick);
+    empty.createX3DFromString("");
+    empty.createX3DFromString("");
+    CHECK_THROWS_AS(empty.createX3DFromString(""), std::length_error);
+  }
+  CHECK_MESSAGE(calls == 12, "every tick has its own call budget");
 }
 
 } // namespace
@@ -596,6 +603,9 @@ TEST_CASE("native memory counts what a field holds now, until its node goes") {
     sai.setNativeMemory(shared);
     sai.retainCreated({std::make_shared<Transform>()}, 3);
     CHECK(shared->used() == 3 * NativeMemory::kNodeBytes);
+    sai.setSceneFactory([](const std::string &, const Budget &) { return MFNode{std::make_shared<Transform>()}; });
+    sai.createX3DFromString(std::string(5000, ' '));
+    CHECK(shared->used() == 4 * NativeMemory::kNodeBytes + 5000);
   }
   CHECK(shared->used() == 0);
 }
