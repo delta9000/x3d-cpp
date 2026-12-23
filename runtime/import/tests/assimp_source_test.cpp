@@ -17,6 +17,22 @@ imp::BackendRegistry withAssimp() {
   imp::addAssimpBackend(r);
   return r;
 }
+
+/// A model directory, removed at the end of the test.
+struct TempDir {
+  std::filesystem::path root = std::filesystem::temp_directory_path() / "x3d_assimp_source_files";
+  std::filesystem::path dir = root / "model";
+  TempDir() {
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(dir);
+  }
+  ~TempDir() { std::filesystem::remove_all(root); }
+  std::string file(const std::string &name, const std::string &body) {
+    std::filesystem::create_directories((dir / name).parent_path());
+    std::ofstream(dir / name, std::ios::binary) << body;
+    return (dir / name).string();
+  }
+};
 } // namespace
 
 TEST_CASE("assimp: registered for its formats, behind cgltf for glTF") {
@@ -60,6 +76,66 @@ TEST_CASE("assimp: a material library outside the model's directory is not read"
   CHECK(hasMaterial("red.mtl"));
   CHECK_FALSE(hasMaterial("../outside.mtl"));
   fs::remove_all(dir);
+}
+
+TEST_CASE("assimp: vertices alone are a point cloud, and an empty solid is dropped") {
+  TempDir t;
+  const auto cloud = imp::AssimpSource{}.load(t.file("cloud.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\n"));
+  REQUIRE(cloud.meshes.size() == 1);
+  CHECK(cloud.meshes[0].topology == imp::ImportMesh::Topology::Points);
+  CHECK(cloud.meshes[0].positions.size() == 3);
+
+  const auto solids = imp::AssimpSource{}.load(
+      t.file("solids.stl", "solid none\nendsolid none\nsolid one\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n"
+                           "vertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid one\n"));
+  REQUIRE(solids.meshes.size() == 1);
+  CHECK(solids.meshes[0].indices.size() == 3);
+}
+
+TEST_CASE("assimp: a file of lights alone loads without a made-up mesh") {
+  TempDir t;
+  const auto s = imp::AssimpSource{}.load(t.file(
+      "light.dae",
+      "<?xml version=\"1.0\"?><COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">"
+      "<asset><unit meter=\"1\"/><up_axis>Y_UP</up_axis></asset><library_lights><light id=\"L\" name=\"L\"><technique_common>"
+      "<point><color>1 1 1</color></point></technique_common></light></library_lights><library_visual_scenes>"
+      "<visual_scene id=\"S\"><node id=\"N\" name=\"N\"><instance_light url=\"#L\"/></node></visual_scene>"
+      "</library_visual_scenes><scene><instance_visual_scene url=\"#S\"/></scene></COLLADA>"));
+  CHECK(s.lights.size() == 1);
+  CHECK(s.meshes.empty());
+}
+
+TEST_CASE("assimp: a texture is found by the end of its path, letter case aside") {
+  TempDir t;
+  t.file("Textures/Wood 100%.png", "w");
+  t.file("../secret.png", "s");
+  t.file("m.obj", "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nusemtl m\nf 1/1 2/1 3/1\n");
+  const auto path = [&](const std::string &name) {
+    t.file("m.mtl", "newmtl m\nmap_Kd " + name + "\n");
+    for (const auto &m : imp::AssimpSource{}.load((t.dir / "m.obj").string()).materials)
+      if (m.textures.baseColor) return *m.textures.baseColor->externalPath;
+    return std::string();
+  };
+  CHECK(path("Textures/Wood 100%.png") == "Textures/Wood 100%25.png"); // written as a url
+  CHECK(path("C:\\work\\scene\\TEXTURES\\wood 100%.PNG") == "Textures/Wood 100%25.png");
+  CHECK(path("/home/x/textures/wood 100%.png") == "Textures/Wood 100%25.png");
+  CHECK(path("gone.png") == "gone.png");
+}
+
+TEST_CASE("assimp: an opacity map becomes the base texture's alpha") {
+  TempDir t;
+  t.file("d.png", "d");
+  t.file("a.png", "a");
+  t.file("m.mtl", "newmtl m\nmap_Kd d.png\nmap_d a.png\n");
+  const auto s = imp::AssimpSource{}.load(
+      t.file("m.obj", "mtllib m.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nusemtl m\nf 1/1 2/1 3/1\n"));
+  REQUIRE(s.packed.size() == 1);
+  CHECK(s.packed[0].channels[0].image->externalPath == "d.png");
+  CHECK(s.packed[0].channels[3].image->externalPath == "a.png");
+  CHECK(s.packed[0].channels[3].channel == imp::PackedChannel::kCoverage);
+  const auto &m = s.materials.at(static_cast<std::size_t>(s.meshes.at(0).materialIndex));
+  CHECK(m.textures.baseColor->packedIndex == 0);
+  CHECK(m.alpha == imp::AlphaMode::Blend);
 }
 
 TEST_CASE("assimp: glb with an embedded texture, camera and light") {

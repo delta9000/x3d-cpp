@@ -23,11 +23,15 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -35,6 +39,8 @@
 namespace x3d::runtime::importer {
 
 namespace {
+
+namespace fs = std::filesystem;
 
 // aiMatrix4x4 is row-major (a1..a4 is row 0); the IR is column-major.
 Mat4 toMat4(const aiMatrix4x4 &t) {
@@ -56,9 +62,70 @@ Vec3 cross(Vec3 a, Vec3 b) {
 }
 float dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
+/// Finds the image files a model names. The name is often a path on the
+/// machine that wrote the file ("C:\\work\\tex\\Wood.TGA"), so its longest
+/// suffix that exists below the model's directory counts, letter case aside.
+class TextureFiles {
+public:
+  explicit TextureFiles(const std::string &model) : dir_(utf8Path(model).parent_path()), root_(sidecarRoot(model)) {
+    if (dir_.empty()) dir_ = ".";
+  }
+
+  /// Relative to the model's directory; `name` with forward slashes when no
+  /// such file exists.
+  std::string find(std::string name) {
+    std::replace(name.begin(), name.end(), '\\', '/');
+    if (name.rfind("file://", 0) == 0) name.erase(0, 7);
+    if (sidecarFile(dir_ / utf8Path(name), root_)) return name;
+    std::vector<std::string> parts;
+    std::istringstream in(name);
+    for (std::string part; std::getline(in, part, '/');)
+      if (!part.empty() && part != "." && part != "..") parts.push_back(lower(part));
+    for (std::size_t first = parts.size() - std::min(parts.size(), kMaxParts); first < parts.size(); ++first) {
+      fs::path found;
+      for (std::size_t i = first; i < parts.size(); ++i) {
+        const auto &names = listing(found);
+        const auto it = names.find(parts[i]);
+        if (it == names.end()) {
+          found.clear();
+          break;
+        }
+        found /= utf8Path(it->second);
+      }
+      if (!found.empty() && sidecarFile(dir_ / found, root_)) return genericPathText(found);
+    }
+    return name;
+  }
+
+private:
+  static constexpr std::size_t kMaxParts = 16;
+  fs::path dir_;
+  std::string root_;
+  std::map<std::string, std::map<std::string, std::string>> listings_; ///< lower-case name -> name
+
+  static std::string lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+  }
+
+  const std::map<std::string, std::string> &listing(const fs::path &sub) {
+    const auto [it, added] = listings_.try_emplace(pathText(sub));
+    if (added) {
+      std::error_code ec;
+      for (fs::directory_iterator d(dir_ / sub, ec), end; !ec && d != end; d.increment(ec)) {
+        const std::string name = pathText(d->path().filename());
+        // Of names that differ in case only, the first in order counts.
+        const auto [entry, fresh] = it->second.try_emplace(lower(name), name);
+        if (!fresh) entry->second = std::min(entry->second, name);
+      }
+    }
+    return it->second;
+  }
+};
+
 class Reader {
 public:
-  Reader(const aiScene &s, ImportScene &out) : s_(s), out_(out) {}
+  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {}
 
   void run() {
     for (unsigned i = 0; i < s_.mNumMaterials; ++i) out_.materials.push_back(material(*s_.mMaterials[i]));
@@ -89,6 +156,7 @@ public:
 private:
   const aiScene &s_;
   ImportScene &out_;
+  TextureFiles files_;
   std::unordered_map<std::string, int> nodeByName_;
   std::map<int, bool> animated_;
   std::vector<int> meshSkin_; ///< skin index each mesh's influences use
@@ -123,7 +191,7 @@ private:
     if (tex && idx >= 0)
       ref.embeddedIndex = idx;
     else
-      ref.externalPath = p;
+      ref.externalPath = encodedPath(files_.find(p));
     ref.uvSet = static_cast<int>(uv);
     auto wrap = [&](aiTextureMapMode mode) {
       switch (mode) {
@@ -140,8 +208,28 @@ private:
     return ref;
   }
 
-  static bool sameImage(const std::optional<TextureRef> &a, const std::optional<TextureRef> &b) {
-    return a && b && a->externalPath == b->externalPath && a->embeddedIndex == b->embeddedIndex;
+  /// X3D reads roughness from green and metallic from blue of one image. A
+  /// format with an image for each stores a grey one.
+  std::optional<TextureRef> roughnessMetallic(const std::optional<TextureRef> &rough,
+                                              const std::optional<TextureRef> &metal) {
+    if (!rough && !metal) return std::nullopt;
+    if (rough && metal && sameImage(*rough, *metal)) return rough;
+    PackedTexture pack;
+    pack.channels = {PackedChannel::constant(1), rough ? PackedChannel{rough, 0} : PackedChannel::constant(1),
+                     metal ? PackedChannel{metal, 0} : PackedChannel::constant(1), PackedChannel::constant(1)};
+    pack.fallback = rough ? rough : metal;
+    return addPacked(out_, pack, *pack.fallback);
+  }
+
+  /// X3D reads opacity from the alpha of the base texture.
+  std::optional<TextureRef> withOpacity(const std::optional<TextureRef> &base, const TextureRef &opacity) {
+    if (base && sameImage(*base, opacity)) return base;
+    PackedTexture pack;
+    for (int c = 0; c < 3; ++c)
+      pack.channels[static_cast<std::size_t>(c)] = base ? PackedChannel{base, c} : PackedChannel::constant(1);
+    pack.channels[3] = {opacity, PackedChannel::kCoverage};
+    pack.fallback = base;
+    return addPacked(out_, pack, base ? *base : opacity);
   }
 
   ImportMaterial material(const aiMaterial &m) {
@@ -227,16 +315,14 @@ private:
     if (!t.metallicRoughness) {
       auto metal = texture(m, aiTextureType_METALNESS);
       auto rough = texture(m, aiTextureType_DIFFUSE_ROUGHNESS);
-      if (metal && rough && !sameImage(metal, rough))
-        warn("material '" + out.name +
-             "' has separate metallic and roughness images; X3D needs them packed, the "
-             "roughness image is used as the packed one");
-      t.metallicRoughness = rough ? rough : metal;
+      t.metallicRoughness = roughnessMetallic(rough, metal);
     }
     if (m.GetTextureCount(aiTextureType_HEIGHT) > 0 && !t.normal)
       warn("material '" + out.name + "' has a height (bump) map; X3D has no bump slot, it is dropped");
-    if (m.GetTextureCount(aiTextureType_OPACITY) > 0)
-      warn("material '" + out.name + "' has an opacity map; X3D reads alpha from the base texture, it is dropped");
+    if (const auto opacity = texture(m, aiTextureType_OPACITY)) {
+      t.baseColor = withOpacity(t.baseColor, *opacity);
+      if (out.alpha == AlphaMode::Opaque) out.alpha = AlphaMode::Blend;
+    }
     if (m.GetTextureCount(aiTextureType_DISPLACEMENT) > 0)
       warn("material '" + out.name + "' has a displacement map; dropped");
     if (m.GetTextureCount(aiTextureType_REFLECTION) > 0)
@@ -626,6 +712,54 @@ void applyFbxAxes(aiScene &s) {
   s.mRootNode->mTransformation = m * s.mRootNode->mTransformation;
 }
 
+/// Assimp's validation refuses a whole file for a mesh without vertices or
+/// faces, and for a scene without meshes. Drops the empty meshes, makes a mesh
+/// of vertices alone the point cloud it is, and marks a scene without meshes
+/// as such, so that validation accepts all three.
+void prepare(aiScene &s) {
+  unsigned kept = 0;
+  std::vector<unsigned> index(s.mNumMeshes);
+  for (unsigned i = 0; i < s.mNumMeshes; ++i) {
+    aiMesh *m = s.mMeshes[i];
+    if (!m || !m->mNumVertices || !m->mVertices) {
+      delete m;
+      index[i] = ~0u;
+      continue;
+    }
+    if (!m->mNumFaces) {
+      m->mPrimitiveTypes = aiPrimitiveType_POINT;
+      m->mFaces = new aiFace[m->mNumVertices];
+      m->mNumFaces = m->mNumVertices;
+      for (unsigned v = 0; v < m->mNumVertices; ++v) {
+        m->mFaces[v].mIndices = new unsigned[1]{v};
+        m->mFaces[v].mNumIndices = 1;
+      }
+    }
+    index[i] = kept;
+    s.mMeshes[kept++] = m;
+  }
+  if (kept != s.mNumMeshes) {
+    s.mNumMeshes = kept;
+    std::vector<aiNode *> nodes;
+    if (s.mRootNode) nodes.push_back(s.mRootNode);
+    while (!nodes.empty()) {
+      aiNode &n = *nodes.back();
+      nodes.pop_back();
+      unsigned used = 0;
+      for (unsigned i = 0; i < n.mNumMeshes; ++i) {
+        const unsigned m = n.mMeshes[i];
+        // An index outside the list stays for validation to refuse.
+        if (m >= index.size()) n.mMeshes[used++] = ~0u;
+        else if (index[m] != ~0u) n.mMeshes[used++] = index[m];
+      }
+      n.mNumMeshes = used;
+      // Validation refuses a null child.
+      std::copy_if(n.mChildren, n.mChildren + n.mNumChildren, std::back_inserter(nodes), [](aiNode *c) { return c; });
+    }
+  }
+  if (!s.mNumMeshes) s.mFlags |= AI_SCENE_FLAGS_INCOMPLETE;
+}
+
 /// Opens the model and, inside its directory tree, the files it names (an OBJ
 /// material library, for example).
 class ConfinedFiles : public Assimp::DefaultIOSystem {
@@ -650,17 +784,24 @@ ImportScene AssimpSource::load(const std::string &path) {
   importer.SetIOHandler(new ConfinedFiles(path)); // owned by the importer
   importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
   importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
+  // Otherwise a file without meshes gets a made-up one along its joints.
+  importer.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
   const unsigned flags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
                          aiProcess_GenSmoothNormals | aiProcess_SortByPType |
                          aiProcess_ValidateDataStructure | aiProcess_TransformUVCoords |
                          aiProcess_GenUVCoords;
-  const aiScene *scene = importer.ReadFile(path, flags);
+  const aiScene *scene = importer.ReadFile(path, 0);
+  if (scene) {
+    prepare(*const_cast<aiScene *>(scene));
+    scene = importer.ApplyPostProcessing(flags);
+  }
   if (!scene) throw std::runtime_error("assimp could not read '" + path + "': " + importer.GetErrorString());
-  if (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)
+  const bool useful = scene->mNumCameras || scene->mNumLights || scene->mNumAnimations;
+  if ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && (scene->mNumMeshes || !useful))
     throw std::runtime_error("assimp read '" + path + "' only partly (incomplete scene)");
   if (hasExtension(path, {".fbx"})) applyFbxAxes(*const_cast<aiScene *>(scene));
   ImportScene out;
-  Reader(*scene, out).run();
+  Reader(*scene, path, out).run();
   return out;
 }
 

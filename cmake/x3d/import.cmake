@@ -83,10 +83,14 @@ if(X3D_CPP_BUILD_USD)
     add_subdirectory("${tinyusdz_SOURCE_DIR}" "${tinyusdz_BINARY_DIR}" EXCLUDE_FROM_ALL)
     # Third-party code: X3D_CPP_WERROR's directory-wide -Werror must not apply.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(tinyusdz_static PRIVATE -w)
+        target_compile_options(tinyusdz_static PRIVATE -w -fno-strict-aliasing)
     endif()
 
-    add_library(x3d_import_usd STATIC "${_x3d_import_src}/usd/UsdSource.cpp")
+    add_library(x3d_import_usd STATIC
+        "${_x3d_import_src}/usd/UsdSource.cpp"
+        "${_x3d_import_src}/usd/UsdFiles.cpp"
+        "${_x3d_import_src}/usd/UsdCompose.cpp"
+        "${_x3d_import_src}/usd/UsdStage.cpp")
     target_link_libraries(x3d_import_usd PUBLIC x3d_cpp::import PRIVATE tinyusdz_static)
     target_include_directories(x3d_import_usd PUBLIC "${_x3d_import_src}/usd")
     target_include_directories(x3d_import_usd PRIVATE "${tinyusdz_SOURCE_DIR}/src")
@@ -162,7 +166,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     endif()
 
     if(TARGET x3d_import_usd)
-        add_executable(x3d_import_usd_test "${_x3d_import_src}/tests/usd_source_test.cpp")
+        add_executable(x3d_import_usd_test
+            "${_x3d_import_src}/tests/usd_source_test.cpp"
+            "${_x3d_import_src}/tests/usd_stage_test.cpp")
         target_link_libraries(x3d_import_usd_test PRIVATE x3d_import_usd x3d_cpp::sdk x3d_doctest_main)
         target_include_directories(x3d_import_usd_test PRIVATE "${_x3d_import_src}")
         target_compile_definitions(x3d_import_usd_test PRIVATE

@@ -1,0 +1,35 @@
+- id: USD-COMPOSITION-IMPORT
+  component: Networking
+  nodes: [Transform, IndexedTriangleSet, IndexedLineSet, PointSet]
+  clause: "OpenUSD: composition arcs, UsdGeom"
+  severity: major
+  status: fixed
+  fields: [Transform.visible, Transform.scale, Transform.translation]
+  summary: "USD import refused or misplaced most layered files: composition order, instances, implicit shapes, points, curves, visibility, polygons past four corners, doubles of binary files and transforms with both a default and time samples were wrong or missing."
+  note: >-
+    Not imported: animated mesh points (the first shape is kept), NURBS, tetrahedral meshes,
+    volumes, DomeLight, MaterialX node graphs, and files outside the model's directory. Tests:
+    usd_stage_test, usd_source_test.
+
+- id: IMPORT-SEPARATE-MATERIAL-IMAGES
+  component: Texturing
+  nodes: [PhysicalMaterial, Material]
+  clause: "12.4.4, 12.4.5"
+  severity: major
+  status: fixed
+  fields: [PhysicalMaterial.metallicRoughnessTexture, PhysicalMaterial.baseTexture, Material.diffuseTexture]
+  summary: "USD and Assimp materials with separate roughness, metallic or opacity images used the roughness image for both values and dropped the opacity image."
+  note: >-
+    The images are packed into the channels X3D reads. That needs an image decoder; without one the
+    old fallback applies and is reported. Tests: texture_plan_test, usd_stage_test,
+    assimp_source_test.
+
+- id: IMPORT-SHEARED-NODE
+  component: Grouping
+  nodes: [Transform]
+  clause: "10.4.4"
+  severity: minor
+  status: fixed
+  fields: [Transform.scaleOrientation, Transform.scale, Transform.rotation]
+  summary: "A sheared node matrix of an imported model was approximated although Transform holds it through scaleOrientation."
+  note: "An animated node is still approximated. Test: emit_test."

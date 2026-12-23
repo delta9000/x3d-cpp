@@ -124,11 +124,13 @@ def test_speaker_mixes() -> None:
 
 
 def test_pan_cone_and_intensity() -> None:
-    assert sound_spatial.azimuth((1, 0, -1), 0) == pytest.approx(45)
-    assert sound_spatial.azimuth((1, 0, 1), 0) == pytest.approx(45)
+    assert sound_spatial.azimuth((1, 0, -1), (0, 1, 0, 0)) == pytest.approx(45)
+    assert sound_spatial.azimuth((1, 0, 1), (0, 1, 0, 0)) == pytest.approx(45)
     # Turned a quarter left, the listener looks along -x.
-    assert sound_spatial.azimuth((-1, 0, 0), math.pi / 2) == pytest.approx(0)
-    assert sound_spatial.azimuth((0, 0, -1), math.pi / 2) == pytest.approx(90)
+    assert sound_spatial.azimuth((-1, 0, 0), (0, 1, 0, math.pi / 2)) == pytest.approx(0)
+    assert sound_spatial.azimuth((0, 0, -1), (0, 1, 0, math.pi / 2)) == pytest.approx(90)
+    # Rolled a quarter to the left, the listener's right ear points up.
+    assert sound_spatial.azimuth((0, 1, -1), (0, 0, 1, math.pi / 2)) == pytest.approx(45)
     assert sound_spatial.equal_power([1.0], 0) == pytest.approx((math.sqrt(0.5), math.sqrt(0.5)))
     assert sound_spatial.equal_power([1.0, 0.5], 90) == pytest.approx((0, 1.5))
     assert sound_spatial.equal_power([1.0, 0.5], 0) == pytest.approx((1, 0.5))

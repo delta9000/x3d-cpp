@@ -13,7 +13,7 @@ index 1a5a6a5e3..bb6158633 100644
        return true;
      }
 diff --git a/src/ascii-parser.cc b/src/ascii-parser.cc
-index f7d0b57da..f5167888b 100644
+index f7d0b57da..b00853b12 100644
 --- a/src/ascii-parser.cc
 +++ b/src/ascii-parser.cc
 @@ -935,6 +935,15 @@ bool AsciiParser::MaybeCustom() {
@@ -41,7 +41,367 @@ index f7d0b57da..f5167888b 100644
      PUSH_ERROR_AND_RETURN("PrimAttr name must not ends with `.`\n");
      return false;
    }
-@@ -4801,6 +4810,10 @@ bool AsciiParser::ParseBlock(const Specifier spec, const int64_t primIdx,
+@@ -1734,6 +1743,106 @@ bool AsciiParser::ReadUntilNewline(std::string *str) {
+   return true;
+ }
+ 
++// Reads a value whose type is unknown: up to the end of its line, a `;` or the
++// `)` that ends the metadata, outside of strings, asset paths and brackets.
++bool AsciiParser::ReadRawValue(std::string *str) {
++  std::string out;
++  size_t depth = 0;
++  while (!Eof()) {
++    char c;
++    if (!Char1(&c)) {
++      return false;
++    }
++    if ((c == '"') || (c == '\'') || (c == '@')) {
++      // The delimiter is one or three characters.
++      size_t n = 1;
++      char d;
++      while ((n < 3) && LookChar1(&d) && (d == c)) {
++        Char1(&d);
++        n++;
++      }
++      out.append(n, c);
++      if (n == 2) {
++        continue;  // empty
++      }
++      for (size_t run = 0; run < n;) {
++        if (Eof() || !Char1(&d)) {
++          return false;
++        }
++        out += d;
++        run = (d == c) ? run + 1 : 0;
++        if ((d == '\\') && (c != '@') && Char1(&d)) {
++          out += d;
++        }
++        if (d == '\n') {
++          _curr_cursor.row++;
++        }
++      }
++      continue;
++    }
++    if ((depth == 0) && ((c == ')') || (c == ';') || (c == '\n') || (c == '\r'))) {
++      if (c == ')') {
++        Rewind(1);
++      } else if (c == '\n') {
++        _curr_cursor.row++;
++      }
++      break;
++    }
++    if ((c == '(') || (c == '[') || (c == '{')) {
++      depth++;
++    } else if ((c == ')') || (c == ']') || (c == '}')) {
++      depth -= (depth > 0) ? 1 : 0;
++    } else if (c == '\n') {
++      _curr_cursor.row++;
++    }
++    out += c;
++  }
++  (*str) = std::move(out);
++  return true;
++}
++
++// `(offset = 10; scale = 2)` after a reference, payload or sublayer. Other
++// entries (customData) are skipped.
++bool AsciiParser::MaybeLayerOffset(LayerOffset *out) {
++  if (!SkipWhitespace()) {
++    return true;
++  }
++  char c;
++  if (!LookChar1(&c) || (c != '(')) {
++    return true;
++  }
++  if (!Expect('(')) {
++    return false;
++  }
++  while (!Eof()) {
++    if (!SkipCommentAndWhitespaceAndNewline(/* allow_semicolon */ true) ||
++        !LookChar1(&c)) {
++      return false;
++    }
++    if (c == ')') {
++      return Expect(')');
++    }
++    std::string name;
++    if (!ReadIdentifier(&name) || !SkipWhitespace() || !Expect('=') ||
++        !SkipWhitespace()) {
++      return false;
++    }
++    if ((name == "offset") || (name == "scale")) {
++      double value;
++      if (!ReadBasicType(&value)) {
++        return false;
++      }
++      ((name == "offset") ? out->_offset : out->_scale) = value;
++    } else {
++      std::string value;
++      if (!ReadRawValue(&value)) {
++        return false;
++      }
++    }
++  }
++  return false;
++}
++
+ bool AsciiParser::SkipUntilNewline() {
+   while (!Eof()) {
+     char c;
+@@ -1800,21 +1909,53 @@ bool AsciiParser::ParseStageMetaOpt() {
+ 
+   DCOUT("varname = " << varname);
+ 
+-  if (!IsStageMeta(varname)) {
+-    std::string msg = "'" + varname + "' is not a Stage Metadata variable.\n";
+-    PUSH_ERROR_AND_RETURN(msg);
+-    return false;
+-  }
+-
+   if (!Expect('=')) {
+     PUSH_ERROR_AND_RETURN("'=' expected in Stage Metadata opt.");
+     return false;
+   }
+ 
++  if (!IsStageMeta(varname)) {
++    std::string value;
++    if (!ReadRawValue(&value)) {
++      PUSH_ERROR_AND_RETURN("Failed to parse Stage metadatum " + varname);
++    }
++    PUSH_WARN("Stage metadatum `" << varname << "` ignored.");
++    return true;
++  }
++
+   if (!SkipWhitespace()) {
+     return false;
+   }
+ 
++  if (varname == "subLayers") {
++    if (!Expect('[')) {
++      return false;
++    }
++    while (!Eof()) {
++      char c;
++      if (!SkipCommentAndWhitespaceAndNewline() || !LookChar1(&c)) {
++        return false;
++      }
++      if (c == ']') {
++        return Expect(']');
++      }
++      value::AssetPath path;
++      bool triple_deliminated{false};
++      LayerOffset offset;
++      if (!ParseAssetIdentifier(&path, &triple_deliminated) ||
++          !MaybeLayerOffset(&offset) ||
++          !SkipCommentAndWhitespaceAndNewline() || !LookChar1(&c)) {
++        PUSH_ERROR_AND_RETURN("`subLayers` isn't an array of asset path");
++      }
++      _stage_metas.subLayers.push_back(path);
++      _stage_metas.subLayerOffsets.push_back(offset);
++      if ((c == ',') && !Expect(',')) {
++        return false;
++      }
++    }
++    return false;
++  }
++
+   const VariableDef &vardef = _supported_stage_metas.at(varname);
+   MetaVariable var;
+   if (!ParseMetaValue(vardef, &var)) {
+@@ -1831,16 +1972,6 @@ bool AsciiParser::ParseStageMetaOpt() {
+     } else {
+       PUSH_ERROR_AND_RETURN("`defaultPrim` isn't a token value.");
+     }
+-  } else if (varname == "subLayers") {
+-    std::vector<value::AssetPath> paths;
+-    if (var.get_value(&paths)) {
+-      DCOUT("subLayers = " << paths);
+-      for (const auto &item : paths) {
+-        _stage_metas.subLayers.push_back(item);
+-      }
+-    } else {
+-      PUSH_ERROR_AND_RETURN("`subLayers` isn't an array of asset path");
+-    }
+   } else if (varname == "upAxis") {
+     if (auto pv = var.get_value<value::token>()) {
+       DCOUT("upAxis = " << pv.value());
+@@ -2569,9 +2700,7 @@ bool AsciiParser::ParseReference(Reference *out, bool *triple_deliminated) {
+     }
+   }
+ 
+-  // TODO: LayerOffset and CustomData
+-
+-  return true;
++  return MaybeLayerOffset(&out->layerOffset);
+ }
+ 
+ bool AsciiParser::ParsePayload(Payload *out, bool *triple_deliminated) {
+@@ -2630,9 +2759,7 @@ bool AsciiParser::ParsePayload(Payload *out, bool *triple_deliminated) {
+     }
+   }
+ 
+-  // TODO: LayerOffset
+-
+-  return true;
++  return MaybeLayerOffset(&out->layerOffset);
+ }
+ 
+ bool AsciiParser::ParseMetaValue(const VariableDef &def, MetaVariable *outvar) {
+@@ -3128,10 +3255,8 @@ AsciiParser::ParsePrimMeta() {
+   SkipWhitespace();
+ 
+   if (!registered_meta) {
+-    // parse as string until newline
+-
+     std::string content;
+-    if (!ReadUntilNewline(&content)) {
++    if (!ReadRawValue(&content)) {
+       PUSH_ERROR("Failed to parse unregistered Prim metadata.");
+       return nonstd::nullopt;
+     }
+@@ -3242,7 +3367,7 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+     }
+   }
+ 
+-  if (!SkipWhitespaceAndNewline()) {
++  if (!SkipCommentAndWhitespaceAndNewline()) {
+     return false;
+   }
+ 
+@@ -3267,7 +3392,7 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+           out_meta->stringData.push_back(sdata);
+ 
+           DCOUT("Add triple-quoted string to attr meta:" << to_string(sdata));
+-          if (!SkipWhitespaceAndNewline()) {
++          if (!SkipCommentAndWhitespaceAndNewline()) {
+             return false;
+           }
+           continue;
+@@ -3275,7 +3400,7 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+           out_meta->stringData.push_back(sdata);
+ 
+           DCOUT("Add string to attr meta:" << to_string(sdata));
+-          if (!SkipWhitespaceAndNewline()) {
++          if (!SkipCommentAndWhitespaceAndNewline()) {
+             return false;
+           }
+           continue;
+@@ -3291,9 +3416,15 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+ 
+       bool supported = _supported_prop_metas.count(varname);
+       if (!supported) {
+-        PUSH_ERROR_AND_RETURN_TAG(
+-            kAscii,
+-            fmt::format("Unsupported Property metadatum name: {}", varname));
++        std::string value;
++        if (!SkipCommentAndWhitespaceAndNewline() || !Expect('=') ||
++            !ReadRawValue(&value) || !SkipCommentAndWhitespaceAndNewline()) {
++          PUSH_ERROR_AND_RETURN_TAG(
++              kAscii,
++              fmt::format("Failed to parse Property metadatum: {}", varname));
++        }
++        PUSH_WARN("Property metadatum `" << varname << "` ignored.");
++        continue;
+       }
+ 
+       {
+@@ -3305,7 +3436,7 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+         }
+       }
+ 
+-      if (!SkipWhitespaceAndNewline()) {
++      if (!SkipCommentAndWhitespaceAndNewline()) {
+         return false;
+       }
+ 
+@@ -3313,7 +3444,7 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+         return false;
+       }
+ 
+-      if (!SkipWhitespaceAndNewline()) {
++      if (!SkipCommentAndWhitespaceAndNewline()) {
+         return false;
+       }
+ 
+@@ -3455,7 +3586,7 @@ bool AsciiParser::ParseAttrMeta(AttrMeta *out_meta) {
+         }
+       }
+ 
+-      if (!SkipWhitespaceAndNewline()) {
++      if (!SkipCommentAndWhitespaceAndNewline()) {
+         return false;
+       }
+     }
+@@ -3740,6 +3871,32 @@ bool AsciiParser::ParsePrimProps(std::map<std::string, Property> *props,
+ 
+   DCOUT("type_name = " << type_name);
+ 
++  // `reorder nameChildren = [...]`, `reorder properties = [...]`
++  if (type_name == "reorder") {
++    std::string name, order;
++    return ReadIdentifier(&name) && SkipWhitespace() && Expect('=') &&
++           ReadRawValue(&order);
++  }
++
++  // Roles without a parser of their own are read as their plain type.
++  {
++    static const std::map<std::string, std::string> kPlainTypes = {
++        {value::kPoint3h, value::kHalf3},     {value::kNormal3h, value::kHalf3},
++        {value::kVector3h, value::kHalf3},    {value::kPoint3d, value::kDouble3},
++        {value::kNormal3d, value::kDouble3},  {value::kFrame4d, value::kMatrix4d},
++        {value::kTimeCode, value::kDouble},   {value::kColor3h, value::kHalf3},
++        {value::kColor4h, value::kHalf4},     {value::kVector4h, value::kHalf4},
++        {value::kVector4f, value::kFloat4},   {value::kVector4d, value::kDouble4},
++        {value::kTexCoord2h, value::kHalf2},  {value::kTexCoord2d, value::kDouble2},
++        {value::kTexCoord3h, value::kHalf3},  {value::kTexCoord3f, value::kFloat3},
++        {value::kTexCoord3d, value::kDouble3}, {value::kTexCoord4h, value::kHalf4},
++        {value::kTexCoord4f, value::kFloat4}, {value::kTexCoord4d, value::kDouble4}};
++    const auto it = kPlainTypes.find(type_name);
++    if (it != kPlainTypes.end()) {
++      type_name = it->second;
++    }
++  }
++
+   // `uniform` or `varying`
+ 
+   // Relation('rel')
+@@ -4035,7 +4192,10 @@ bool AsciiParser::ParsePrimProps(std::map<std::string, Property> *props,
+     }
+ 
+     if (c == '(') {
+-      PUSH_ERROR_AND_RETURN(fmt::format("Attribute connection cannot have attribute metadataum: {}", attr_name));
++      AttrMeta meta;
++      if (!ParseAttrMeta(&meta)) {
++        PUSH_ERROR_AND_RETURN(fmt::format("Failed to parse metadata of connection: {}", attr_name));
++      }
+     }
+ 
+     bool attr_exists = props->count(attr_name) && props->at(attr_name).is_attribute();
+@@ -4724,7 +4884,22 @@ bool AsciiParser::ParseVariantSet(
+       }
+ 
+       if (tok == "variantSet") {
+-        PUSH_ERROR_AND_RETURN("Nested `variantSet` is not supported yet.");
++        if (depth >= kMaxNestLevel) {
++          PUSH_ERROR_AND_RETURN("`variantSet`s nest too deeply.");
++        }
++        std::string setName;
++        std::map<std::string, VariantContent> nested;
++        if (!ReadBasicType(&tok) || !SkipWhitespace() ||
++            !ReadBasicType(&setName) || !SkipWhitespace() || !Expect('=') ||
++            !SkipWhitespace() ||
++            !ParseVariantSet(primIdx, parentPrimIdx, depth + 1, &nested)) {
++          PUSH_ERROR_AND_RETURN("Failed to parse nested `variantSet`.");
++        }
++        variantContent.variantSets.emplace(setName, std::move(nested));
++        if (!SkipCommentAndWhitespaceAndNewline()) {
++          return false;
++        }
++        continue;
+       }
+ 
+       Specifier child_spec{Specifier::Invalid};
+@@ -4801,6 +4976,10 @@ bool AsciiParser::ParseBlock(const Specifier spec, const int64_t primIdx,
  
    DCOUT("ParseBlock");
  
@@ -52,11 +412,44 @@ index f7d0b57da..f5167888b 100644
    if (!SkipCommentAndWhitespaceAndNewline()) {
      DCOUT("SkipCommentAndWhitespaceAndNewline failed");
      return false;
+@@ -5199,6 +5378,14 @@ bool AsciiParser::Parse(const uint32_t load_states,
+       spec = Specifier::Over;
+     } else if (tok == "class") {
+       spec = Specifier::Class;
++    } else if (tok == "reorder") {
++      // `reorder rootPrims = [...]`
++      std::string name, order;
++      if (!ReadBasicType(&tok) || !SkipWhitespace() || !ReadIdentifier(&name) ||
++          !SkipWhitespace() || !Expect('=') || !ReadRawValue(&order)) {
++        PUSH_ERROR_AND_RETURN("Failed to parse `reorder` statement.");
++      }
++      continue;
+     } else {
+       PUSH_ERROR_AND_RETURN("Invalid specifier token '" + tok + "'");
+     }
 diff --git a/src/ascii-parser.hh b/src/ascii-parser.hh
-index f470b32e6..227685e2e 100644
+index f470b32e6..045c71b85 100644
 --- a/src/ascii-parser.hh
 +++ b/src/ascii-parser.hh
-@@ -870,6 +870,11 @@ class AsciiParser {
+@@ -84,6 +84,7 @@ class AsciiParser {
+     /// Predefined Stage metas
+     ///
+     std::vector<value::AssetPath> subLayers;  // 'subLayers'
++    std::vector<LayerOffset> subLayerOffsets;  // one per `subLayers`
+     value::token defaultPrim;                 // 'defaultPrim'
+     value::StringData doc;                    // 'doc' or 'documentation'
+     nonstd::optional<Axis> upAxis;            // not specified = nullopt
+@@ -696,6 +697,9 @@ class AsciiParser {
+   // read until newline
+   bool ReadUntilNewline(std::string *str);
+ 
++  bool ReadRawValue(std::string *str);
++  bool MaybeLayerOffset(LayerOffset *out);
++
+ 
+   /// Parse magic
+   /// #usda FLOAT
+@@ -870,6 +874,11 @@ class AsciiParser {
    std::map<std::string, PrimConstructFunction> _prim_construct_fun_map;
    std::map<std::string, PostPrimConstructFunction> _post_prim_construct_fun_map;
  
@@ -68,529 +461,6 @@ index f470b32e6..227685e2e 100644
    bool _primspec_mode{false};
  
    // For composition. PrimSpec is typeless so single callback function only.
-diff --git a/src/composition.cc b/src/composition.cc
-index c1574ef20..22e84b677 100644
---- a/src/composition.cc
-+++ b/src/composition.cc
-@@ -131,6 +131,206 @@ bool IsBuiltinFileFormat(const std::string &name) {
-   return false;
- }
- 
-+// Composed prims nest at most this deep, as in the USDC reader.
-+constexpr uint32_t kMaxPrimDepth = 256;
-+// A PrimSpec and the typed Prim made from it.
-+constexpr size_t kPrimCost = 8192;
-+constexpr size_t kPropertyCost = sizeof(Property);
-+constexpr size_t kElementCost = 16;
-+// The bookkeeping of a std::map entry.
-+constexpr size_t kNodeCost = 64;
-+constexpr size_t kAssetCost = 65536;
-+
-+thread_local size_t g_composition_budget = size_t(1) << 30;
-+
-+bool Charge(size_t bytes, std::string *err) {
-+  if (bytes > g_composition_budget) {
-+    g_composition_budget = 0;
-+    PUSH_ERROR_AND_RETURN("Composition grows too large.");
-+  }
-+  g_composition_budget -= bytes;
-+  return true;
-+}
-+
-+// About the bytes a copy of each of these takes, itself included.
-+size_t CostOf(const std::string &s) { return sizeof(s) + s.size(); }
-+size_t CostOf(const value::token &t) { return sizeof(t) + t.str().size(); }
-+size_t CostOf(const value::StringData &s) { return sizeof(s) + s.value.size(); }
-+size_t CostOf(const value::AssetPath &a) {
-+  return sizeof(a) + a.GetAssetPath().size() + a.GetResolvedPath().size();
-+}
-+size_t CostOf(const Path &p) {
-+  // The last element of the prim part is stored twice.
-+  return sizeof(p) + 2 * p.prim_part().size() + p.prop_part().size();
-+}
-+size_t CostOf(const std::map<std::string, std::string> &m) {
-+  size_t bytes = 0;
-+  for (const auto &item : m) bytes += kNodeCost + CostOf(item.first) + CostOf(item.second);
-+  return bytes;
-+}
-+size_t CostOf(const Dictionary &dict);
-+size_t CostOf(const Reference &r) {
-+  return sizeof(r) + CostOf(r.asset_path) + CostOf(r.prim_path) + CostOf(r.customData);
-+}
-+size_t CostOf(const Payload &p) { return sizeof(p) + CostOf(p.asset_path) + CostOf(p.prim_path); }
-+
-+template <typename T>
-+size_t CostOf(const std::vector<T> &items) {
-+  size_t bytes = 0;
-+  for (const T &item : items) bytes += CostOf(item);
-+  return bytes;
-+}
-+template <typename T>
-+size_t CostOf(const std::pair<ListEditQual, std::vector<T>> &list) {
-+  return CostOf(list.second);
-+}
-+template <typename T>
-+size_t CostOf(const nonstd::optional<T> &item) {
-+  return item ? CostOf(item.value()) : 0;
-+}
-+
-+// Adds the cost of `v` when it holds a T.
-+template <typename T>
-+bool AddIfHeld(const value::Value &v, size_t *bytes) {
-+  const T *held = v.as<T>(/* strict */ true);
-+  if (held) (*bytes) += CostOf(*held);
-+  return held != nullptr;
-+}
-+template <typename T>
-+bool AddIfNumbers(const value::Value &v, size_t *bytes) {
-+  const std::vector<T> *held = v.as<std::vector<T>>(/* strict */ true);
-+  if (held) (*bytes) += sizeof(T) * held->size();
-+  return held != nullptr;
-+}
-+
-+size_t CostOf(const value::Value &v) {
-+  size_t bytes = sizeof(v);
-+  if (AddIfHeld<std::string>(v, &bytes) || AddIfHeld<value::token>(v, &bytes) ||
-+      AddIfHeld<value::StringData>(v, &bytes) || AddIfHeld<value::AssetPath>(v, &bytes) ||
-+      AddIfHeld<Dictionary>(v, &bytes) || AddIfHeld<std::vector<std::string>>(v, &bytes) ||
-+      AddIfHeld<std::vector<value::token>>(v, &bytes) ||
-+      AddIfHeld<std::vector<value::StringData>>(v, &bytes) ||
-+      AddIfHeld<std::vector<value::AssetPath>>(v, &bytes)) {
-+    return bytes;
-+  }
-+  // The numbers of more than 16 bytes, and those array_size() does not count.
-+  if (AddIfNumbers<value::double3>(v, &bytes) || AddIfNumbers<value::double4>(v, &bytes) ||
-+      AddIfNumbers<value::quatd>(v, &bytes) || AddIfNumbers<value::point3d>(v, &bytes) ||
-+      AddIfNumbers<value::vector3d>(v, &bytes) || AddIfNumbers<value::normal3d>(v, &bytes) ||
-+      AddIfNumbers<value::color3d>(v, &bytes) || AddIfNumbers<value::color4d>(v, &bytes) ||
-+      AddIfNumbers<value::texcoord3d>(v, &bytes) || AddIfNumbers<value::frame4d>(v, &bytes) ||
-+      AddIfNumbers<value::matrix2f>(v, &bytes) || AddIfNumbers<value::matrix3f>(v, &bytes) ||
-+      AddIfNumbers<value::matrix4f>(v, &bytes) || AddIfNumbers<value::matrix2d>(v, &bytes) ||
-+      AddIfNumbers<value::matrix3d>(v, &bytes) || AddIfNumbers<value::matrix4d>(v, &bytes)) {
-+    return bytes;
-+  }
-+  return bytes + (v.is_array() ? kElementCost * v.array_size() : 2 * kElementCost);
-+}
-+
-+// The readers bound how deep dictionaries nest.
-+size_t CostOf(const Dictionary &dict) {
-+  size_t bytes = 0;
-+  for (const auto &item : dict) {
-+    bytes += kNodeCost + CostOf(item.first) + CostOf(item.second.get_name()) +
-+             CostOf(item.second.get_raw_value());
-+  }
-+  return bytes;
-+}
-+
-+size_t CostOf(const AttrMetas &m) {
-+  return CostOf(m.comment) + CostOf(m.customData) + CostOf(m.connectability) +
-+         CostOf(m.outputName) + CostOf(m.renderType) + CostOf(m.sdrMetadata) +
-+         CostOf(m.displayName) + CostOf(m.displayGroup) + CostOf(m.bindMaterialAs) +
-+         CostOf(m.meta) + CostOf(m.stringData);
-+}
-+
-+size_t CostOf(const PrimMetas &m) {
-+  size_t bytes = 0;
-+  if (m.apiSchemas) {
-+    for (const auto &name : m.apiSchemas.value().names) bytes += sizeof(name) + name.second.size();
-+  }
-+  return bytes + CostOf(m._kind_str) + CostOf(m.assetInfo) + CostOf(m.customData) +
-+         CostOf(m.doc) + CostOf(m.comment) + CostOf(m.sdrMetadata) + CostOf(m.clips) +
-+         CostOf(m.references) + CostOf(m.payload) + CostOf(m.inherits) + CostOf(m.variantSets) +
-+         CostOf(m.variants) + CostOf(m.specializes) + CostOf(m.sceneName) +
-+         CostOf(m.displayName) + CostOf(m.unregisteredMetas) + CostOf(m.meta) +
-+         CostOf(m.primChildren) + CostOf(m.properties) + CostOf(m.inheritPaths) +
-+         CostOf(m.variantChildren) + CostOf(m.variantSetChildren);
-+}
-+
-+size_t CostOf(const Property &prop) {
-+  size_t bytes = kPropertyCost;
-+  if (!prop.is_attribute()) {
-+    const Relationship &rel = prop.get_relationship();
-+    return bytes + CostOf(rel.targetPath) + CostOf(rel.targetPathVector) + CostOf(rel.metas());
-+  }
-+  const Attribute &attr = prop.get_attribute();
-+  bytes += CostOf(attr.connections()) + CostOf(attr.metas()) + CostOf(attr.get_var().value_raw());
-+  for (const auto &sample : attr.get_var().ts_raw().get_samples()) {
-+    bytes += sizeof(sample) + CostOf(sample.value);
-+  }
-+  return bytes;
-+}
-+
-+// Charge for a copy of `ps` below `depth` levels of ancestors.
-+bool ChargePrimSpec(uint32_t depth, const PrimSpec &ps, std::string *err) {
-+  if (depth > kMaxPrimDepth) {
-+    PUSH_ERROR_AND_RETURN("PrimSpec tree too deep.");
-+  }
-+  size_t bytes = kPrimCost + CostOf(ps.name()) + CostOf(ps.metas()) + CostOf(ps.primChildren()) +
-+                 CostOf(ps.propertyNames()) + CostOf(ps.get_current_working_path()) +
-+                 CostOf(ps.get_asset_search_paths());
-+  for (const auto &prop : ps.props()) {
-+    bytes += kNodeCost + CostOf(prop.first) + CostOf(prop.second);
-+  }
-+  if (!Charge(bytes, err)) return false;
-+  for (const auto &child : ps.children()) {
-+    if (!ChargePrimSpec(depth + 1, child, err)) return false;
-+  }
-+  for (const auto &set : ps.variantSets()) {
-+    for (const auto &variant : set.second.variantSet) {
-+      if (!ChargePrimSpec(depth + 1, variant.second, err)) return false;
-+    }
-+  }
-+  return true;
-+}
-+
-+// `at` is the position in `path` of the '/' before `ps`'s name.
-+const PrimSpec *FindPrimSpec(const PrimSpec &ps, const std::string &path, size_t at) {
-+  const std::string &name = ps.name();
-+  if (path.compare(at + 1, name.size(), name) != 0) return nullptr;
-+  at += 1 + name.size();
-+  if (at == path.size()) return &ps;
-+  if (path[at] != '/' || !Charge(kElementCost * ps.children().size(), nullptr)) return nullptr;
-+  for (const auto &child : ps.children()) {
-+    if (const PrimSpec *found = FindPrimSpec(child, path, at)) return found;
-+  }
-+  return nullptr;
-+}
-+
-+// Layer::find_primspec_at keeps pointers across copies of the Layer, whose
-+// PrimSpecs composition replaces, and visits every prim. This one does neither.
-+bool FindPrimSpecInLayer(const Layer &layer, const Path &path, const PrimSpec **out, std::string *err) {
-+  const std::string name = path.full_path_name();
-+  if (path.is_valid() && path.is_absolute_path() && name.size() > 1) {
-+    const auto root = layer.primspecs().find(name.substr(1, name.find('/', 1) - 1));
-+    if (root != layer.primspecs().end()) (*out) = FindPrimSpec(root->second, name, 0);
-+  }
-+  if (*out) return true;
-+  PUSH_ERROR_AND_RETURN(fmt::format("Prim `{}` not found.", name));
-+}
-+
-+// Bounds a recursion that crosses assets, which no parser limit sees.
-+struct DepthScope {
-+  static uint32_t &depth() {
-+    thread_local uint32_t d = 0;
-+    return d;
-+  }
-+  DepthScope() { ++depth(); }
-+  ~DepthScope() { --depth(); }
-+};
-+constexpr uint32_t kMaxAssetDepth = 32;
-+
- bool ReplaceRootPrimPathRec(
-   uint32_t depth,
-   const Path &srcPrefix,
-@@ -229,6 +429,11 @@ bool LoadAsset(AssetResolutionResolver &resolver,
-         "[Internal error]. `dst_layer` output arg is nullptr.");
-   }
- 
-+  DepthScope scope;
-+  if (DepthScope::depth() > kMaxAssetDepth) {
-+    PUSH_ERROR_AND_RETURN("Assets nest too deeply.");
-+  }
-+
-   std::string asset_path = assetPath.GetAssetPath();
-   std::string ext = GetExtension(asset_path);
- 
-@@ -303,6 +508,7 @@ bool LoadAsset(AssetResolutionResolver &resolver,
-     PUSH_ERROR_AND_RETURN(
-         fmt::format("Failed to open asset `{}`.", resolved_path));
-   }
-+  if (!Charge(kAssetCost + asset.size(), err)) return false;
- 
-   DCOUT("Opened resolved assst: " << resolved_path
-                                   << ", asset_path: " << asset_path);
-@@ -349,17 +555,46 @@ bool LoadAsset(AssetResolutionResolver &resolver,
-       PUSH_ERROR_AND_RETURN(
-           fmt::format("Failed to open `{}` as Layer: {}", asset_path, _err));
-     }
-+
-+    // Recursively composite the loaded asset's own `subLayers` before merging.
-+    // A referenced/payloaded layer commonly defers its real content (geometry,
-+    // materials) to subLayers (e.g. OpenChessSet's *_payload.usd sublayers a
-+    // *_geom.usd). Without this, LoadAsset would return an empty layer and the
-+    // asset's prims would be dropped. The resolver's cwd/search paths are
-+    // already set to this asset's base dir (above), so relative subLayer paths
-+    // resolve correctly.
-+    if (!layer.metas().subLayers.empty()) {
-+      Layer composited_sublayers;
-+      if (CompositeSublayers(resolver, layer, &composited_sublayers, &_warn,
-+                             &_err)) {
-+        layer = std::move(composited_sublayers);
-+      } else {
-+        PUSH_WARN(fmt::format("Failed to composite subLayers of `{}`: {}",
-+                              asset_path, _err));
-+      }
-+    }
-   } else if (IsMtlxFileFormat(asset_path)) {
--    // primPath must be '</MaterialX>'
-+    // primPath must be '</MaterialX>'. Assets in the wild reference a sub-prim
-+    // (e.g. </MaterialX/Materials>); tinyusdz can't target that yet. Rather than
-+    // hard-fail the whole composition (which would drop all sibling geometry),
-+    // skip the MaterialX arc with a warning and leave an empty layer.
-     if (primPath.prim_part() != "/MaterialX") {
--      PUSH_ERROR_AND_RETURN("Prim path must be </MaterialX>, but got: " +
--                            primPath.prim_part());
-+      PUSH_WARN("MaterialX reference to a sub-prim path is unsupported; "
-+                "skipping. Prim path: " + primPath.prim_part());
-+      if (dst_primspec_root) {
-+        (*dst_primspec_root) = nullptr;
-+      }
-+      return true;
-     }
- 
-     PrimSpec ps;
-     if (!LoadMaterialXFromAsset(asset, asset_path, ps, &_warn, &_err)) {
--      PUSH_ERROR_AND_RETURN(
--          fmt::format("Failed to open mtlx asset `{}`", asset_path));
-+      PUSH_WARN(fmt::format("Failed to open mtlx asset `{}`; skipping.",
-+                            asset_path));
-+      if (dst_primspec_root) {
-+        (*dst_primspec_root) = nullptr;
-+      }
-+      return true;
-     }
- 
-     ps.name() = "MaterialX";
-@@ -714,11 +949,17 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
-   std::vector<std::string> search_paths = primspec.get_asset_search_paths();
- 
-   if (primspec.metas().references) {
--    const ListEditQual &qual = primspec.metas().references.value().first;
--    const auto &refecences = primspec.metas().references.value().second;
-+    // Copies: composing the first arc replaces `primspec` and its metadata.
-+    const ListEditQual qual = primspec.metas().references.value().first;
-+    const auto refecences = primspec.metas().references.value().second;
- 
-     if ((qual == ListEditQual::ResetToExplicit) ||
--        (qual == ListEditQual::Prepend)) {
-+        (qual == ListEditQual::Prepend) ||
-+        (qual == ListEditQual::Add)) {
-+      // `add` composites the same as `prepend`/explicit: the referenced `def`
-+      // content is pulled in via InheritPrimSpec. USD's `add` differs from
-+      // `prepend`/`append` only in list-op strength ordering, which is
-+      // irrelevant when flattening a single reference to a `def` asset.
-       for (const auto &reference : refecences) {
-         Layer layer;
-         const PrimSpec *src_ps{nullptr};
-@@ -727,7 +968,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
-           if (reference.prim_path.is_absolute_path()) {
-             // Inherit-like operation.
- 
--            if (!in_layer.find_primspec_at(reference.prim_path, &src_ps, err)) {
-+            if (!FindPrimSpecInLayer(in_layer, reference.prim_path, &src_ps, err)) {
-               return false;
-             }
- 
-@@ -763,6 +1004,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
-           return false;
-         }
- 
-+        if (!ChargePrimSpec(depth, *src_ps, err)) return false;
-         // `inherits` op
-         if (!InheritPrimSpec(primspec, *src_ps, warn, err)) {
-           PUSH_ERROR_AND_RETURN(fmt::format("Failed to reference layer `{}`",
-@@ -783,8 +1025,6 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
- 
-     } else if (qual == ListEditQual::Delete) {
-       PUSH_ERROR_AND_RETURN("`delete` references are not supported yet.");
--    } else if (qual == ListEditQual::Add) {
--      PUSH_ERROR_AND_RETURN("`add` references are not supported yet.");
-     } else if (qual == ListEditQual::Order) {
-       PUSH_ERROR_AND_RETURN("`order` references are not supported yet.");
-     } else if (qual == ListEditQual::Invalid) {
-@@ -798,7 +1038,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
-           if (reference.prim_path.is_absolute_path()) {
-             // Inherit-like operation.
- 
--            if (!in_layer.find_primspec_at(reference.prim_path, &src_ps, err)) {
-+            if (!FindPrimSpecInLayer(in_layer, reference.prim_path, &src_ps, err)) {
-               return false;
-             }
- 
-@@ -830,6 +1070,7 @@ bool CompositeReferencesRec(uint32_t depth, AssetResolutionResolver &resolver,
-           return false;
-         }
- 
-+        if (!ChargePrimSpec(depth, *src_ps, err)) return false;
-         // `over` op
-         if (!OverridePrimSpec(primspec, *src_ps, warn, err)) {
-           PUSH_ERROR_AND_RETURN(fmt::format("Failed to reference layer `{}`",
-@@ -880,11 +1121,15 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
-   std::vector<std::string> search_paths = primspec.get_asset_search_paths();
- 
-   if (primspec.metas().payload) {
--    const ListEditQual &qual = primspec.metas().payload.value().first;
--    const auto &payloads = primspec.metas().payload.value().second;
-+    const ListEditQual qual = primspec.metas().payload.value().first;
-+    const auto payloads = primspec.metas().payload.value().second;
- 
-     if ((qual == ListEditQual::ResetToExplicit) ||
--        (qual == ListEditQual::Prepend)) {
-+        (qual == ListEditQual::Prepend) ||
-+        (qual == ListEditQual::Add)) {
-+      // `add` composites the same as `prepend`/explicit (see
-+      // CompositeReferencesRec): pull the payloaded `def` content via
-+      // InheritPrimSpec rather than the `over`-only OverridePrimSpec path.
-       for (const auto &pl : payloads) {
-         std::string asset_path = pl.asset_path.GetAssetPath();
-         DCOUT("asset_path = " << asset_path);
-@@ -896,7 +1141,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
-           if (pl.prim_path.is_absolute_path()) {
-             // Inherit-like operation.
- 
--            if (!in_layer.find_primspec_at(pl.prim_path, &src_ps, err)) {
-+            if (!FindPrimSpecInLayer(in_layer, pl.prim_path, &src_ps, err)) {
-               return false;
-             }
- 
-@@ -927,6 +1172,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
-           return false;
-         }
- 
-+        if (!ChargePrimSpec(depth, *src_ps, err)) return false;
-         // `inherits` op
-         if (!InheritPrimSpec(primspec, *src_ps, warn, err)) {
-           PUSH_ERROR_AND_RETURN(
-@@ -946,13 +1192,11 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
-       }
- 
-     } else if (qual == ListEditQual::Delete) {
--      PUSH_ERROR_AND_RETURN("`delete` references are not supported yet.");
--    } else if (qual == ListEditQual::Add) {
--      PUSH_ERROR_AND_RETURN("`add` references are not supported yet.");
-+      PUSH_ERROR_AND_RETURN("`delete` payload is not supported yet.");
-     } else if (qual == ListEditQual::Order) {
--      PUSH_ERROR_AND_RETURN("`order` references are not supported yet.");
-+      PUSH_ERROR_AND_RETURN("`order` payload is not supported yet.");
-     } else if (qual == ListEditQual::Invalid) {
--      PUSH_ERROR_AND_RETURN("Invalid listedit qualifier to for `references`.");
-+      PUSH_ERROR_AND_RETURN("Invalid listedit qualifier to for `payload`.");
-     } else if (qual == ListEditQual::Append) {
-       for (const auto &pl : payloads) {
-         std::string asset_path = pl.asset_path.GetAssetPath();
-@@ -964,7 +1208,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
-           if (pl.prim_path.is_absolute_path()) {
-             // Inherit-like operation.
- 
--            if (!in_layer.find_primspec_at(pl.prim_path, &src_ps, err)) {
-+            if (!FindPrimSpecInLayer(in_layer, pl.prim_path, &src_ps, err)) {
-               return false;
-             }
- 
-@@ -995,6 +1239,7 @@ bool CompositePayloadRec(uint32_t depth, AssetResolutionResolver &resolver,
-           return false;
-         }
- 
-+        if (!ChargePrimSpec(depth, *src_ps, err)) return false;
-         // `over` op
-         if (!OverridePrimSpec(primspec, *src_ps, warn, err)) {
-           PUSH_ERROR_AND_RETURN(
-@@ -1081,7 +1326,7 @@ bool CompositeInheritsRec(uint32_t depth, const Layer &layer,
- 
-     const PrimSpec *inheritPrimSpec{nullptr};
- 
--    if (!layer.find_primspec_at(inheritPath, &inheritPrimSpec, err)) {
-+    if (!FindPrimSpecInLayer(layer, inheritPath, &inheritPrimSpec, err)) {
-       if (err) {
-         (*err) += "Inheirt primspec failed since Path <" +
-                   inheritPath.prim_part() + "> not found or is invalid.\n";
-@@ -1095,12 +1340,13 @@ bool CompositeInheritsRec(uint32_t depth, const Layer &layer,
-     (void)qual;
- 
-     if (inheritPrimSpec) {
-+      if (!ChargePrimSpec(depth, *inheritPrimSpec, err)) return false;
-       if (!InheritPrimSpec(primspec, *inheritPrimSpec, warn, err)) {
-         return false;
-       }
- 
--      // remove `inherits` metadataum.
--      primspec.metas().inherits.reset();
-+      // The base may inherit too; the caller composes until nothing is left.
-+      primspec.metas().inherits = inheritPrimSpec->metas().inherits;
- 
-     } else {
-       // ???
-@@ -1180,7 +1426,7 @@ bool CompositeReferences(AssetResolutionResolver &resolver,
-     }
-   }
- 
--  (*composited_layer) = dst;
-+  (*composited_layer) = std::move(dst);
- 
-   DCOUT("Composite `references` ok.");
-   return true;
-@@ -1251,7 +1497,7 @@ bool CompositePayload(AssetResolutionResolver &resolver, const Layer &in_layer,
-     }
-   }
- 
--  (*composited_layer) = dst;
-+  (*composited_layer) = std::move(dst);
- 
-   DCOUT("Composite `payload` ok.");
-   return true;
-@@ -1271,12 +1517,18 @@ bool CompositeVariant(const Layer &in_layer, Layer *composited_layer,
-     }
-   }
- 
--  (*composited_layer) = dst;
-+  (*composited_layer) = std::move(dst);
- 
-   DCOUT("Composite `variantSet` ok.");
-   return true;
- }
- 
-+size_t SetCompositionBudget(size_t bytes) {
-+  const size_t left = g_composition_budget;
-+  g_composition_budget = bytes;
-+  return left;
-+}
-+
- bool CompositeInherits(const Layer &in_layer, Layer *composited_layer,
-                        std::string *warn, std::string *err) {
-   if (!composited_layer) {
-@@ -1286,12 +1538,12 @@ bool CompositeInherits(const Layer &in_layer, Layer *composited_layer,
-   Layer dst = in_layer;  // deep copy
- 
-   for (auto &item : dst.primspecs()) {
--    if (!CompositeInheritsRec(/* depth */ 0, dst, item.second, warn, err)) {
-+    if (!CompositeInheritsRec(/* depth */ 0, in_layer, item.second, warn, err)) {
-       PUSH_ERROR_AND_RETURN("Composite `inherits` failed.");
-     }
-   }
- 
--  (*composited_layer) = dst;
-+  (*composited_layer) = std::move(dst);
- 
-   DCOUT("Composite `inherits` ok.");
-   return true;
-@@ -1528,7 +1780,7 @@ bool LayerToStage(const Layer &layer, Stage *stage_out, std::string *warn,
-     }
-   }
- 
--  (*stage_out) = stage;
-+  (*stage_out) = std::move(stage);
- 
-   return true;
- }
-diff --git a/src/composition.hh b/src/composition.hh
-index b3c54ea57..25c22f3dd 100644
---- a/src/composition.hh
-+++ b/src/composition.hh
-@@ -22,6 +22,14 @@ namespace tinyusdz {
- // Forward decl.
- class Stage;
- 
-+///
-+/// Composition (references, payloads, inherits, subLayers) copies PrimSpecs, so
-+/// a small file can ask for exponential growth. Each thread may copy or load
-+/// about `bytes` until the next call; past that, composition fails. Returns what
-+/// was left, 0 after such a failure.
-+///
-+size_t SetCompositionBudget(size_t bytes);
-+
- // USD asset loading state.
- enum class LoadState : uint32_t {
-   Toplevel = 1,        // load initial .usd(default)
 diff --git a/src/crate-reader.cc b/src/crate-reader.cc
 index a2a1f2ab2..d5ed8feab 100644
 --- a/src/crate-reader.cc
@@ -778,7 +648,7 @@ index eecf80e58..b83b24afe 100644
  
  #ifdef _WIN32
 diff --git a/src/prim-reconstruct.cc b/src/prim-reconstruct.cc
-index ef0ec8aec..1fe93b2c8 100644
+index ef0ec8aec..847f8c395 100644
 --- a/src/prim-reconstruct.cc
 +++ b/src/prim-reconstruct.cc
 @@ -3209,6 +3209,11 @@ bool ReconstructPrim<SphereLight>(
@@ -857,10 +727,30 @@ index ef0ec8aec..1fe93b2c8 100644
      PARSE_TYPED_ATTRIBUTE(table, prop, "guideRadius", DomeLight, light->guideRadius)
      PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:diffuse", DomeLight, light->diffuse)
      PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:specular", DomeLight,
+@@ -4094,6 +4128,10 @@ bool ReconstructShader<UsdUVTexture>(
+     PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:file", UsdUVTexture, texture->file)
+     PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:st", UsdUVTexture,
+                           texture->st)
++    PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:scale", UsdUVTexture,
++                          texture->scale)
++    PARSE_TYPED_ATTRIBUTE(table, prop, "inputs:bias", UsdUVTexture,
++                          texture->bias)
+     PARSE_TIMESAMPLED_ENUM_PROPERTY(table, prop, "inputs:sourceColorSpace",
+                        UsdUVTexture::SourceColorSpace, SourceColorSpaceHandler, UsdUVTexture,
+                        texture->sourceColorSpace, options.strict_allowedToken_check)
 diff --git a/src/prim-types.hh b/src/prim-types.hh
-index 3701fe082..ef2d0d588 100644
+index 3701fe082..f27ecf764 100644
 --- a/src/prim-types.hh
 +++ b/src/prim-types.hh
+@@ -2997,7 +2997,7 @@ struct XformOp {
+   nonstd::optional<T> get_value(double t = value::TimeCode::Default(), 
+           value::TimeSampleInterpolationType interp =
+                value::TimeSampleInterpolationType::Linear) const {
+-    if (is_timesamples()) {
++    if (has_timesamples()) {
+       T value{};
+       if (get_interpolated_value(&value, t, interp)) {
+         return value;
 @@ -3983,6 +3983,8 @@ class PrimSpec {
      }
    }
@@ -886,7 +776,7 @@ index 6ef55f2d9..86fcc2afe 100644
  
    // DCOUT(pprint::Indent(depth)
 diff --git a/src/stream-reader.hh b/src/stream-reader.hh
-index 3a5ce470f..d3cfba957 100644
+index 3a5ce470f..7532af5d5 100644
 --- a/src/stream-reader.hh
 +++ b/src/stream-reader.hh
 @@ -137,9 +137,10 @@ class StreamReader {
@@ -903,11 +793,192 @@ index 3a5ce470f..d3cfba957 100644
      }
  
      if (len > 0) {
+@@ -293,12 +294,12 @@ class StreamReader {
+       return false;
+     }
+ 
+-    float value{};
+-    if (!read4(reinterpret_cast<int *>(&value))) {
++    uint32_t bits{};
++    if (!read4(&bits)) {
+       return false;
+     }
+ 
+-    (*ret) = value;
++    memcpy(ret, &bits, sizeof(bits));
+ 
+     return true;
+   }
+@@ -308,12 +309,12 @@ class StreamReader {
+       return false;
+     }
+ 
+-    double value{};
+-    if (!read8(reinterpret_cast<uint64_t *>(&value))) {
++    uint64_t bits{};
++    if (!read8(&bits)) {
+       return false;
+     }
+ 
+-    (*ret) = value;
++    memcpy(ret, &bits, sizeof(bits));
+ 
+     return true;
+   }
 diff --git a/src/tydra/render-data.cc b/src/tydra/render-data.cc
-index 866e4683f..e6f38ba98 100644
+index 866e4683f..d70770562 100644
 --- a/src/tydra/render-data.cc
 +++ b/src/tydra/render-data.cc
-@@ -3237,8 +3237,10 @@ bool RenderSceneConverter::ConvertMesh(
+@@ -1666,6 +1666,7 @@ bool TriangulatePolygon(
+ 
+       std::vector<std::vector<Point2D>> polygon_2d;
+       // Single polygon only(no holes)
++      polygon_2d.push_back(polyline);
+ 
+       std::vector<uint32_t> indices = mapbox::earcut<uint32_t>(polygon_2d);
+       //  => result = 3 * faces, clockwise
+@@ -2356,6 +2357,8 @@ bool ListUVNames(const RenderMaterial &material,
+   };
+ 
+   fun_vec3(material.surfaceShader.diffuseColor);
++  fun_vec3(material.surfaceShader.emissiveColor);
++  fun_vec3(material.surfaceShader.specularColor);
+   fun_vec3(material.surfaceShader.normal);
+   fun_float(material.surfaceShader.metallic);
+   fun_float(material.surfaceShader.roughness);
+@@ -2915,7 +2918,7 @@ bool RenderSceneConverter::ConvertMesh(
+             "faceVertexIndices[{}] contains negative index value {}.", i,
+             indices[i]));
+       }
+-      if (size_t(indices[i]) > dst.points.size()) {
++      if (size_t(indices[i]) >= dst.points.size()) {
+         PUSH_ERROR_AND_RETURN(
+             fmt::format("faceVertexIndices[{}] {} exceeds points.size {}.", i,
+                         indices[i], dst.points.size()));
+@@ -3039,85 +3042,50 @@ bool RenderSceneConverter::ConvertMesh(
+   // key:slotId, value:texcoord data
+   std::unordered_map<uint32_t, VertexAttribute> uvAttrs;
+ 
+-  // We need Material info to get corresponding primvar name.
+-  if (rmaterial_map.empty()) {
+-    // No material assigned to the Mesh, but we may still want texcoords solely(
+-    // assign material after the conversion)
+-    // So find a primvar whose name matches default texcoord name.
+-    if (mesh.has_primvar(env.mesh_config.default_texcoords_primvar_name)) {
+-      DCOUT("uv primvar  with default_texcoords_primvar_name found.");
+-      auto ret = GetTextureCoordinate(
+-          env.stage, mesh, env.mesh_config.default_texcoords_primvar_name,
+-          env.timecode, env.tinterp);
+-      if (ret) {
+-        const VertexAttribute &vattr = ret.value();
+-
+-        // Use slotId 0
+-        uvAttrs[0] = vattr;
+-      } else {
+-        PUSH_WARN("Failed to get texture coordinate for `"
+-                  << env.mesh_config.default_texcoords_primvar_name
+-                  << "` : " << ret.error());
+-      }
++  // The primvars that the textures of this mesh's materials read, one slot
++  // each. Without any, the default primvar: a material may be assigned later.
++  {
++    std::vector<int> material_ids = {dst.material_id};
++    for (const auto &subset : dst.material_subsetMap) {
++      material_ids.push_back(subset.second.material_id);
+     }
+-  } else {
+-    for (auto mit = rmaterial_map.i_begin(); mit != rmaterial_map.i_end();
+-         mit++) {
+-      int64_t rmaterial_id = int64_t(mit->first);
+ 
+-      if ((rmaterial_id > -1) && (size_t(rmaterial_id) < materials.size())) {
+-        const RenderMaterial &material = materials[size_t(rmaterial_id)];
+-
+-        StringAndIdMap uvname_map;
+-        if (!ListUVNames(material, textures, uvname_map)) {
+-          DCOUT("Failed to list UV names");
+-          return false;
+-        }
+-
+-        for (auto it = uvname_map.i_begin(); it != uvname_map.i_end(); it++) {
+-          uint64_t slotId = it->first;
+-          std::string uvname = it->second;
+-
+-          if (!uvAttrs.count(uint32_t(slotId))) {
+-            // FIXME: Use GetGeomPrimvar() & ToVertexAttribute()
+-            auto ret = GetTextureCoordinate(env.stage, mesh, uvname,
+-                                            env.timecode, env.tinterp);
+-            if (ret) {
+-              const VertexAttribute &vattr = ret.value();
+-
+-              if (vattr.is_vertex()) {
+-                if (vattr.vertex_count() != num_vertices) {
+-                  PUSH_ERROR_AND_RETURN(fmt::format("Array length of texture coordinate `{}`(Prim path {}) must be {}, but got {}", uvname, abs_prim_path.prim_part(), num_vertices, vattr.vertex_count()));
+-                }
+-              } else if (vattr.is_constant()) {
+-                if (vattr.vertex_count() != 1) {
+-                  PUSH_ERROR_AND_RETURN(fmt::format("Array length of texture coordinate `{}`(Prim path {}) must be {}, but got {}", uvname, abs_prim_path.prim_part(), 1, vattr.vertex_count()));
+-                }
+-              } else if (vattr.is_uniform()) {
+-                if (vattr.vertex_count() != num_faces) {
+-                  PUSH_ERROR_AND_RETURN(fmt::format("Array length of texture coordinate `{}`(Prim path {}) must be {}, but got {}", uvname, abs_prim_path.prim_part(), num_faces, vattr.vertex_count()));
+-                }
+-              } else if (vattr.is_facevarying()) {
+-                if (vattr.vertex_count() != num_face_vertex_indices) {
+-                  PUSH_ERROR_AND_RETURN(fmt::format("Array length of texture coordinate `{}`(Prim path {}) must be {}, but got {}", uvname, abs_prim_path.prim_part(), num_face_vertex_indices, vattr.vertex_count()));
+-                }
+-              } else {
+-                PUSH_ERROR_AND_RETURN("Internal error. Unknown variability of texcoord attribute.");
+-                return false;
+-              }
++    StringAndIdMap uvname_map;
++    for (int material_id : material_ids) {
++      if ((material_id >= 0) && (size_t(material_id) < materials.size())) {
++        ListUVNames(materials[size_t(material_id)], textures, uvname_map);
++      }
++    }
++    const std::string &default_name =
++        env.mesh_config.default_texcoords_primvar_name;
++    if (!uvname_map.size() && mesh.has_primvar(default_name)) {
++      uvname_map.add(default_name, 0);
++    }
+ 
+-              uvAttrs[uint32_t(slotId)] = vattr;
+-            } else {
+-              PUSH_WARN("Failed to get texture coordinate for `"
+-                        << uvname << "` : " << ret.error());
+-            }
+-          }
+-        }
++    for (auto it = uvname_map.i_begin(); it != uvname_map.i_end(); it++) {
++      const std::string &uvname = it->second;
++      auto ret = GetTextureCoordinate(env.stage, mesh, uvname, env.timecode,
++                                      env.tinterp);
++      if (!ret) {
++        PUSH_WARN("Failed to get texture coordinate for `" << uvname << "` : "
++                                                           << ret.error());
++        continue;
+       }
++      const VertexAttribute &vattr = ret.value();
++      const size_t expected = vattr.is_vertex()     ? num_vertices
++                              : vattr.is_constant() ? 1
++                              : vattr.is_uniform()  ? num_faces
++                                                    : num_face_vertex_indices;
++      if (vattr.vertex_count() != expected) {
++        PUSH_WARN(fmt::format(
++            "Texture coordinate `{}` of {} ignored: it has {} items, not {}",
++            uvname, abs_prim_path.prim_part(), vattr.vertex_count(), expected));
++        continue;
++      }
++      uvAttrs[uint32_t(it->first)] = vattr;
+     }
+   }
+ 
+-
+   if (mesh.has_primvar(env.mesh_config.default_tangents_primvar_name)) {
+     GeomPrimvar pvar;
+ 
+@@ -3237,8 +3205,10 @@ bool RenderSceneConverter::ConvertMesh(
      }
  
      dst.normals.get_data().resize(normals.size() * sizeof(value::normal3f));
@@ -920,7 +991,7 @@ index 866e4683f..e6f38ba98 100644
      dst.normals.elementSize = 1;
      dst.normals.stride = sizeof(value::normal3f);
      dst.normals.format = VertexAttributeFormat::Vec3;
-@@ -3748,7 +3750,7 @@ bool RenderSceneConverter::ConvertMesh(
+@@ -3748,7 +3718,7 @@ bool RenderSceneConverter::ConvertMesh(
  
      // Explicit joint orders
      // If the mesh has `skel:joints`, remap jointIndex.
@@ -929,7 +1000,7 @@ index 866e4683f..e6f38ba98 100644
        std::vector<value::token> joints = mesh.get_joints();
        //if ((dst.skel_id >= 0) && joints.size()) {
        //  DCOUT("has explicit joint orders.\n");
-@@ -4403,8 +4405,16 @@ bool RenderSceneConverter::ConvertUVTexture(const RenderSceneConverterEnv &env,
+@@ -4403,8 +4373,16 @@ bool RenderSceneConverter::ConvertUVTexture(const RenderSceneConverterEnv &env,
      } else {
  
        Asset asset;
@@ -948,7 +1019,134 @@ index 866e4683f..e6f38ba98 100644
          
          // store resolved asset path.
          texImage.asset_identifier = resolvedPath;
-@@ -5843,7 +5853,7 @@ bool RenderSceneConverter::ConvertSkelAnimation(const RenderSceneConverterEnv &e
+@@ -4995,6 +4973,8 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShader(
+ 
+   PreviewSurfaceShader rshader;
+ 
++  // An input that cannot be read keeps its default value.
++
+   if (shader.useSpecularWorkflow.authored()) {
+     if (shader.useSpecularWorkflow.is_blocked()) {
+       PUSH_ERROR_AND_RETURN(
+@@ -5017,70 +4997,70 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShader(
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path,
+                                         shader.diffuseColor, "diffuseColor",
+                                         rshader.diffuseColor)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path,
+                                         shader.emissiveColor, "emissiveColor",
+                                         rshader.emissiveColor)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path,
+                                         shader.specularColor, "specularColor",
+                                         rshader.specularColor)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.normal,
+                                         "normal", rshader.normal)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.roughness,
+                                         "roughness", rshader.roughness)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.metallic,
+                                         "metallic", rshader.metallic)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.clearcoat,
+                                         "clearcoat", rshader.clearcoat)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(
+           env, shader_abs_path, shader.clearcoatRoughness, "clearcoatRoughness",
+           rshader.clearcoatRoughness)) {
+-    return false;
++    DropError();
+   }
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.opacity,
+                                         "opacity", rshader.opacity)) {
+-    return false;
++    DropError();
+   }
+   if (!ConvertPreviewSurfaceShaderParam(
+           env, shader_abs_path, shader.opacityThreshold, "opacityThreshold",
+           rshader.opacityThreshold)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.ior, "ior",
+                                         rshader.ior)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path, shader.occlusion,
+                                         "occlusion", rshader.occlusion)) {
+-    return false;
++    DropError();
+   }
+ 
+   if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path,
+                                         shader.displacement, "displacement",
+                                         rshader.displacement)) {
+-    return false;
++    DropError();
+   }
+ 
+   (*rshader_out) = rshader;
+@@ -5267,11 +5247,11 @@ bool MeshVisitor(const tinyusdz::Path &abs_path, const tinyusdz::Prim &prim,
+         if (!visitorEnv->converter->ConvertMaterial(*visitorEnv->env,
+                                                     bound_material_path,
+                                                     *bound_material, &rmat)) {
+-          if (err) {
+-            (*err) += fmt::format("Material conversion failed: {}",
+-                                  bound_material_path);
+-          }
+-          return false;
++          // Shade the mesh with a default material.
++          visitorEnv->converter->DropError();
++          rmat = RenderMaterial();
++          rmat.abs_path = bound_material_path.prim_part();
++          rmat.name = bound_material_path.element_name();
+         }
+ 
+         // Assign new material ID
+@@ -5464,13 +5444,9 @@ bool MeshVisitor(const tinyusdz::Path &abs_path, const tinyusdz::Prim &prim,
+               *visitorEnv->env, abs_path, *pmesh, material_path,
+               subset_material_path_map, visitorEnv->converter->materialMap,
+               material_subsets, blendshapes, &rmesh)) {
+-        if (err) {
+-          (*err) += fmt::format("Mesh conversion failed: {}",
+-                                abs_path.full_path_name());
+-          (*err) += "\n" + visitorEnv->converter->GetError() + "\n";
+-
+-        }
+-        return false;
++        // Leave this mesh out.
++        visitorEnv->converter->DropError();
++        return true;
+       }
+ 
+       uint64_t mesh_id = uint64_t(visitorEnv->converter->meshes.size());
+@@ -5843,7 +5819,7 @@ bool RenderSceneConverter::ConvertSkelAnimation(const RenderSceneConverterEnv &e
            weightsMap[blendShapes[i].str()].static_value = ws[i];
          }
  
@@ -957,6 +1155,24 @@ index 866e4683f..e6f38ba98 100644
          PUSH_ERROR_AND_RETURN(fmt::format("Internal error. `blendShapeWeights` attribute of SkelAnimation is invalid : {}", abs_path));
        }
  
+diff --git a/src/tydra/render-data.hh b/src/tydra/render-data.hh
+index 1b2d7f3c2..e7ca05ef7 100644
+--- a/src/tydra/render-data.hh
++++ b/src/tydra/render-data.hh
+@@ -1627,6 +1627,13 @@ class RenderSceneConverter {
+ 
+   const std::string &GetInfo() const { return _info; }
+   const std::string &GetWarning() const { return _warn; }
++
++  /// Turns the error so far into a warning: conversion goes on without the
++  /// part it is about.
++  void DropError() {
++    PushWarn(_err);
++    _err.clear();
++  }
+   const std::string &GetError() const { return _err; }
+ 
+   // Prim path <-> index for corresponding array
 diff --git a/src/tydra/scene-access.cc b/src/tydra/scene-access.cc
 index 3e42a5352..e86868a9d 100644
 --- a/src/tydra/scene-access.cc
@@ -1068,6 +1284,230 @@ index db71542b7..fee35c6f5 100644
      Path p = Path(joints[i].str(), "");
  
      if (!p.is_valid()) {
+diff --git a/src/usda-reader.cc b/src/usda-reader.cc
+index 550a05424..45f9f38eb 100644
+--- a/src/usda-reader.cc
++++ b/src/usda-reader.cc
+@@ -127,6 +127,7 @@ struct VariantNode {
+   PrimMeta metas;
+   std::map<std::string, Property> props;
+   std::vector<int64_t> primChildren;
++  std::map<std::string, std::map<std::string, VariantNode>> variantSets;  // nested
+ };
+ 
+ struct PrimNode {
+@@ -565,41 +566,13 @@ class USDAReader::Impl {
+           // NOTE: variantChildren setup is delayed. It will be processed ConstructPrimTreeRec()
+           //
+           std::map<std::string, std::map<std::string, VariantNode>> variantSets;
+-          for (const auto &variantContext : in_variants) {
+-            const std::string variant_name = variantContext.first;
+-
+-            // Convert VariantContent -> VariantNode
+-            std::map<std::string, VariantNode> variantNodes;
+-            for (const auto &item : variantContext.second) {
+-              VariantNode variant;
+-              if (!ReconstructPrimMeta(item.second.metas, &variant.metas)) {
+-                return nonstd::make_unexpected(fmt::format("Failed to process Prim metadataum in variantSet {} item {} ", variant_name, item.first));
+-              }
+-              variant.props = item.second.props;
+-
+-              // child Prim should be already reconstructed.
+-              for (const auto &childPrimIdx : item.second.primIndices) {
+-                if (childPrimIdx < 0) {
+-                  return nonstd::make_unexpected(fmt::format("[InternalError] Invalid primIndex found within VariantSet."));
+-                }
+-
+-                if (size_t(childPrimIdx) >= _primspec_nodes.size()) {
+-                  return nonstd::make_unexpected(fmt::format("[InternalError] Invalid primIndex found within VariantSet. variantChildPrimIdsx {} Exceeds _prim_nodes.size() {}", childPrimIdx, _primspec_nodes.size()));
+-                }
+-
+-                variant.primChildren.push_back(childPrimIdx);
+-
+-                //_primspec_nodes[size_t(childPrimIdx)].parent_is_variant = true;
+-              }
+-              DCOUT("Add variant: " << item.first);
+-              variantNodes.emplace(item.first, std::move(variant));
++          {
++            std::string variant_err;
++            if (!ToVariantNodes(in_variants, _primspec_nodes.size(), &variantSets, &variant_err)) {
++              return nonstd::make_unexpected(variant_err);
+             }
+-
+-            DCOUT("Add variantSet: " << variant_name);
+-            variantSets.emplace(variant_name, std::move(variantNodes));
+           }
+ 
+-
+           // Assign index for PrimSpec
+           // TODO: Use sample id table(= _prim_nodes)
+ 
+@@ -647,6 +620,7 @@ class USDAReader::Impl {
+             for (size_t i = 0; i < metas.subLayers.size(); i++) {
+               SubLayer sublayer;
+               sublayer.assetPath = metas.subLayers[i];
++              sublayer.layerOffset = metas.subLayerOffsets[i];
+               sublayers.push_back(sublayer);
+             }
+             _stage.metas().subLayers = sublayers;
+@@ -718,6 +692,39 @@ class USDAReader::Impl {
+     });
+   }
+ 
++  /// Converts the variants of a prim, those nested in variants included. The
++  /// child prims are already among the first `num_prims` prims.
++  bool ToVariantNodes(
++      const ascii::AsciiParser::VariantSetList &in, size_t num_prims,
++      std::map<std::string, std::map<std::string, VariantNode>> *out,
++      std::string *err) {
++    // The parser bounds the nesting.
++    for (const auto &set : in) {
++      std::map<std::string, VariantNode> nodes;
++      for (const auto &item : set.second) {
++        VariantNode variant;
++        if (!ReconstructPrimMeta(item.second.metas, &variant.metas)) {
++          (*err) += fmt::format("Failed to process Prim metadataum in variantSet {} item {} ", set.first, item.first);
++          return false;
++        }
++        variant.props = item.second.props;
++        for (const auto &child : item.second.primIndices) {
++          if ((child < 0) || (size_t(child) >= num_prims)) {
++            (*err) += "[InternalError] Invalid primIndex found within VariantSet.";
++            return false;
++          }
++          variant.primChildren.push_back(child);
++        }
++        if (!ToVariantNodes(item.second.variantSets, num_prims, &variant.variantSets, err)) {
++          return false;
++        }
++        nodes.emplace(item.first, std::move(variant));
++      }
++      out->emplace(set.first, std::move(nodes));
++    }
++    return true;
++  }
++
+   bool ReconstructPrimMeta(const ascii::AsciiParser::PrimMetaMap &in_meta,
+                            PrimMeta *out) {
+ 
+@@ -1060,8 +1067,8 @@ class USDAReader::Impl {
+         DCOUT("apiSchemas. type = " << var.type_name());
+         if (var.type_name() == "token[]") {
+           APISchemas apiSchemas;
+-          if ((listEditQual != ListEditQual::Prepend) && (listEditQual != ListEditQual::ResetToExplicit)) {
+-            PUSH_ERROR_AND_RETURN("(PrimMeta) " << "ListEdit op for `apiSchemas` must be empty or `prepend` in TinyUSDZ, but got `" << to_string(listEditQual) << "`");
++          if ((listEditQual == ListEditQual::Delete) || (listEditQual == ListEditQual::Order)) {
++            continue;
+           }
+           apiSchemas.listOpQual = listEditQual;
+ 
+@@ -1293,6 +1300,48 @@ class USDAReader::Impl {
+ 
+ namespace {
+ 
++bool ToPrimSpecRec(const size_t primSpecIdx,
++                   std::vector<PrimSpecNode> &primspec_nodes, PrimSpec &parent,
++                   std::string *err);
++
++// `variantChildrenIndices` records the prims that variants contain.
++bool ToVariantSetSpecs(
++    const std::map<std::string, std::map<std::string, VariantNode>> &nodes,
++    std::vector<PrimSpecNode> &primspec_nodes,
++    std::map<std::string, VariantSetSpec> *variantSets,
++    std::set<int64_t> *variantChildrenIndices, std::string *err) {
++  for (const auto &variantNodes : nodes) {
++    VariantSetSpec variantSet;
++    variantSet.name = variantNodes.first;
++    for (const auto &item : variantNodes.second) {
++      PrimSpec variant;  // variantNode can be represented as PrimSpec.
++      for (const int64_t vidx : item.second.primChildren) {
++        if (!variantChildrenIndices->insert(vidx).second) {
++          if (err) {
++            (*err) = fmt::format("variant primIdx {} is referenced multiple times.\n", vidx);
++          }
++          return false;
++        }
++        PrimSpec child;
++        if (!ToPrimSpecRec(size_t(vidx), primspec_nodes, child, err)) {
++          return false;
++        }
++        variant.children().emplace_back(std::move(child));
++      }
++      variant.metas() = item.second.metas;
++      variant.props() = item.second.props;
++      if (!ToVariantSetSpecs(item.second.variantSets, primspec_nodes,
++                             &variant.variantSets(), variantChildrenIndices,
++                             err)) {
++        return false;
++      }
++      variantSet.variantSet.emplace(item.first, std::move(variant));
++    }
++    variantSets->emplace(variantNodes.first, std::move(variantSet));
++  }
++  return true;
++}
++
+ // bottom up conversion.
+ bool ToPrimSpecRec(const size_t primSpecIdx,
+                         std::vector<PrimSpecNode> &primspec_nodes, PrimSpec &parent, std::string *err) {
+@@ -1310,54 +1359,9 @@ bool ToPrimSpecRec(const size_t primSpecIdx,
+ 
+   // Firstly process variants.
+   std::set<int64_t> variantChildrenIndices; // record variantChildren indices
+-  {
+-
+-    std::map<std::string, VariantSetSpec> variantSets;
+-    for (const auto &variantNodes : node.variantNodeMap) {
+-      DCOUT("variantSet " << variantNodes.first);
+-      VariantSetSpec variantSet;
+-      for (const auto &item : variantNodes.second) {
+-        DCOUT("variant " << item.first);
+-        PrimSpec variant; // variantNode can be represented as PrimSpec.
+-        for (const int64_t vidx : item.second.primChildren) {
+-          if (variantChildrenIndices.count(vidx)) {
+-            // Duplicated variant childrenIndices
+-            if (err) {
+-              (*err) = fmt::format("variant primIdx {} is referenced multiple times.\n", vidx);
+-            }
+-            return false;
+-          } else {
+-            // Add prim to variants
+-            if ((vidx >= 0) && (size_t(vidx) <= primspec_nodes.size())) {
+-
+-              PrimSpec variantChildPrim; // dummy
+-              if (!ToPrimSpecRec(size_t(vidx), primspec_nodes, variantChildPrim, err)) {
+-                return false;
+-              }
+-
+-              DCOUT(fmt::format("Added prim {} to variantSet {} : variant {}", variantChildPrim.name(), variantNodes.first, item.first));
+-              variant.children().emplace_back(variantChildPrim);
+-            } else {
+-              if (err) {
+-                (*err) = "primIndex exceeds prim_nodes.size()\n";
+-              }
+-              return false;
+-            }
+-
+-            variantChildrenIndices.insert(vidx);
+-          }
+-        }
+-
+-        variant.metas() = std::move(item.second.metas);
+-        variant.props() = std::move(item.second.props);
+-
+-        variantSet.name = variantNodes.first;
+-        variantSet.variantSet.emplace(item.first, std::move(variant));
+-      }
+-      DCOUT(fmt::format("Add {} to variantSet", variantNodes.first));
+-      variantSets.emplace(variantNodes.first, std::move(variantSet));
+-    }
+-    primspec.variantSets() = std::move(variantSets);
++  if (!ToVariantSetSpecs(node.variantNodeMap, primspec_nodes,
++                         &primspec.variantSets(), &variantChildrenIndices, err)) {
++    return false;
+   }
+ 
+   for (const auto &cidx : node.children) {
 diff --git a/src/usdc-reader.hh b/src/usdc-reader.hh
 index 93a6e4734..b06416b79 100644
 --- a/src/usdc-reader.hh

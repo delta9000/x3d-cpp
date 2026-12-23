@@ -8,10 +8,10 @@
 #include "UsdSource.hpp"
 
 #include "RecursionLimits.hpp"
-#include "SidecarFile.hpp"
+#include "UsdCompose.hpp"
+#include "UsdFiles.hpp"
+#include "UsdStage.hpp"
 
-#include "composition.hh"
-#include "io-util.hh"
 #include "prim-types.hh"
 #include "tinyusdz.hh"
 #include "tydra/render-data.hh"
@@ -23,12 +23,13 @@
 #include "xform.hh"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -103,112 +104,8 @@ Mat4 instanceTransform(const Vec3 &t, const float q[4], const Vec3 &s) {
 
 /// Bytes one model may read from other files.
 constexpr std::size_t kMaxSidecarBytes = std::size_t{1} << 30;
-/// About the bytes its references, payloads, inherits and sublayers may copy.
+/// About the bytes its composed stage may hold.
 constexpr std::size_t kMaxComposedBytes = std::size_t{1} << 30;
-
-/// Opens the layers and textures a USD file names. It replaces tinyusdz's own
-/// lookup, which opens any path and expands shell variables in it.
-struct SidecarReader {
-  const tu::AssetResolutionResolver *resolver;
-  std::string root;
-  std::size_t left = kMaxSidecarBytes;
-
-  void attach(tu::AssetResolutionResolver &r) {
-    resolver = &r;
-    tu::AssetResolutionHandler h;
-    h.resolve_fun = resolve;
-    h.size_fun = size;
-    h.read_fun = read;
-    h.userdata = this;
-    r.register_wildcard_asset_resolution_handler(h);
-  }
-
-  static int resolve(const char *name, const std::vector<std::string> &searchPaths, std::string *out, std::string *,
-                     void *self) {
-    const auto &me = *static_cast<SidecarReader *>(self);
-    std::vector<std::string> dirs{me.resolver->current_working_path()};
-    dirs.insert(dirs.end(), searchPaths.begin(), searchPaths.end());
-    for (const std::string &dir : dirs) {
-      const auto file = utf8Path(dir) / utf8Path(name);
-      if (!sidecarFile(file, me.root)) continue;
-      *out = pathText(file.lexically_normal());
-      return 0;
-    }
-    return -1;
-  }
-  static int size(const char *file, std::uint64_t *bytes, std::string *err, void *self) {
-    const auto &me = *static_cast<SidecarReader *>(self);
-    std::error_code ec;
-    const auto path = sidecarFile(utf8Path(file), me.root);
-    if (path) *bytes = std::filesystem::file_size(utf8Path(*path), ec);
-    if (path && !ec && *bytes <= me.left) return 0;
-    *err += std::string("could not read '") + file + "' within the model's size limit\n";
-    return -1;
-  }
-  static int read(const char *file, std::uint64_t capacity, std::uint8_t *data, std::uint64_t *bytes, std::string *,
-                  void *self) {
-    auto &me = *static_cast<SidecarReader *>(self);
-    const auto path = sidecarFile(utf8Path(file), me.root);
-    if (!path || capacity > me.left) return -1;
-    std::ifstream in(utf8Path(*path), std::ios::binary);
-    in.read(reinterpret_cast<char *>(data), static_cast<std::streamsize>(capacity));
-    *bytes = static_cast<std::uint64_t>(in.gcount());
-    me.left -= static_cast<std::size_t>(*bytes);
-    return in.bad() || !in.is_open() ? -1 : 0;
-  }
-};
-
-// tinyusdz's LoadUSDFromFile does not resolve composition arcs, so a composed
-// scene (external references and payloads) would load as empty Xforms.
-// Compose sublayers, then references, payloads, inherits and variants to a
-// fixpoint, and bake the layer into a Stage. USDZ archives are self-contained.
-bool loadComposedStage(const std::string &path, tu::Stage &stage, std::string &warn, std::string &err) {
-  tu::Layer root;
-  if (!tu::LoadLayerFromFile(path, &root, &warn, &err)) return false;
-  const std::string base = tu::io::GetBaseDir(path);
-  tu::AssetResolutionResolver resolver;
-  resolver.set_current_working_path(base);
-  resolver.set_search_paths({base});
-  SidecarReader files{&resolver, sidecarRoot(path)};
-  files.attach(resolver);
-  tu::SetCompositionBudget(kMaxComposedBytes);
-  tu::Layer src = std::move(root);
-  {
-    tu::Layer out;
-    if (tu::CompositeSublayers(resolver, src, &out, &warn, &err)) src = std::move(out);
-  }
-  bool inheritsOk = true, variantsOk = true; // a failure repeats, so stop there
-  for (int i = 0; i < 64; ++i) {
-    bool unresolved = false;
-    if (src.check_unresolved_references()) {
-      unresolved = true;
-      tu::Layer out;
-      if (!tu::CompositeReferences(resolver, src, &out, &warn, &err)) return false;
-      src = std::move(out);
-    }
-    if (src.check_unresolved_payload()) {
-      unresolved = true;
-      tu::Layer out;
-      if (!tu::CompositePayload(resolver, src, &out, &warn, &err)) return false;
-      src = std::move(out);
-    }
-    if (inheritsOk && src.check_unresolved_inherits()) {
-      unresolved = true;
-      tu::Layer out;
-      inheritsOk = tu::CompositeInherits(src, &out, &warn, &err);
-      if (inheritsOk) src = std::move(out);
-    }
-    if (variantsOk && src.check_unresolved_variant()) {
-      unresolved = true;
-      tu::Layer out;
-      variantsOk = tu::CompositeVariant(src, &out, &warn, &err);
-      if (variantsOk) src = std::move(out);
-    }
-    if (!unresolved) break;
-  }
-  if (tu::SetCompositionBudget(kMaxComposedBytes) == 0) return false;
-  return tu::LayerToStage(src, &stage, &warn, &err);
-}
 
 struct InstanceSet {
   std::vector<Mat4> transforms;
@@ -254,7 +151,7 @@ void collectInstancers(const tu::Prim &prim, const std::string &parentPath, std:
       set.transforms.push_back(instanceTransform({positions[i][0], positions[i][1], positions[i][2]}, q, s));
       set.prototypePaths.push_back(protoPaths[static_cast<std::size_t>(p)]);
     }
-    if (!set.transforms.empty()) out[absPath] = std::move(set);
+    out[absPath] = std::move(set);
   }
   for (const auto &child : prim.children()) collectInstancers(child, absPath, out, depth + 1);
 }
@@ -276,19 +173,42 @@ template <class Light> std::optional<float> extraFloat(const Light &l, const std
 
 /// One TextureRef plus what the IR cannot carry directly.
 struct PendingTexture {
+  std::optional<TextureRef> TextureSlots::*slot = nullptr;
   TextureRef ref;
+  int channel = 0;                   ///< the connected output; 0 for rgb
+  std::array<float, 4> gain{1, 1, 1, 1}, bias{0, 0, 0, 0}; ///< UsdUVTexture scale and bias
   std::string varname;
   bool transformed = false;
   Vec2 scale{1, 1}, translation{0, 0};
   float rotationDeg = 0;
+
+  bool adjusted(std::size_t first, std::size_t last) const {
+    for (std::size_t c = first; c <= last; ++c)
+      if (gain[c] != 1.0f || bias[c] != 0.0f) return true;
+    return false;
+  }
+  PackedChannel channelOf(int c) const {
+    return {ref, c, gain[static_cast<std::size_t>(c)], bias[static_cast<std::size_t>(c)]};
+  }
+  PackedChannel connected() const { return channelOf(channel); }
+  bool samplesLike(const PendingTexture &o) const {
+    return varname == o.varname && transformed == o.transformed && scale.x == o.scale.x && scale.y == o.scale.y &&
+           translation.x == o.translation.x && translation.y == o.translation.y && rotationDeg == o.rotationDeg &&
+           ref.wrapS == o.ref.wrapS && ref.wrapT == o.ref.wrapT;
+  }
 };
 
 class Reader {
 public:
-  Reader(const tu::Stage &stage, const ty::RenderScene &rs, ImportScene &out) : stage_(stage), rs_(rs), out_(out) {}
+  Reader(const UsdStage &usd, const std::map<std::string, std::string> &instances, const ty::RenderScene &rs,
+         ImportScene &out)
+      : usd_(usd), instances_(instances), stage_(usd.stage), rs_(rs), out_(out) {}
 
   void run() {
-    tcps_ = stage_.metas().timeCodesPerSecond.get_value();
+    const auto &metas = stage_.metas();
+    tcps_ = metas.timeCodesPerSecond.authored() || !metas.framesPerSecond.authored()
+                ? metas.timeCodesPerSecond.get_value()
+                : metas.framesPerSecond.get_value();
     if (tcps_ <= 0) tcps_ = 24.0;
     materials();
     meshes();
@@ -296,7 +216,9 @@ public:
       collectInstancers(prim, "", instancers_);
       indexPrims(prim, "");
     }
-    for (const auto &n : rs_.nodes) out_.roots.push_back(flatten(n));
+    for (const auto &n : rs_.nodes) indexNodes(n);
+    for (const auto &n : rs_.nodes)
+      if (const int root = flatten(n); root >= 0) out_.roots.push_back(root);
     skeletons();
     finishAnimation();
     bakeTextureTransforms();
@@ -304,27 +226,32 @@ public:
   }
 
 private:
+  const UsdStage &usd_;
+  const std::map<std::string, std::string> &instances_; ///< see UsdComposition
   const tu::Stage &stage_;
   const ty::RenderScene &rs_;
   ImportScene &out_;
   double tcps_ = 24.0;
   std::map<std::string, InstanceSet> instancers_;
   std::unordered_map<std::string, const tu::Prim *> primByPath_;
-  std::map<std::int64_t, int> embeddedByBuffer_; ///< USD buffer -> out_.embedded
+  std::map<std::string, int> embeddedByKey_; ///< image file -> out_.embedded
   std::vector<std::vector<PendingTexture *>> matTextures_; ///< per IR material
   std::vector<std::vector<PendingTexture>> pending_;       ///< owns the above
   std::map<std::pair<int, bool>, int> materialVariant_;    ///< (usd material, doubleSided)
   std::map<std::tuple<float, float, float, float, bool>, int> displayMaterial_;
   std::vector<std::vector<int>> meshParts_; ///< tydra mesh -> IR meshes
+  std::vector<std::vector<std::uint32_t>> meshVertices_;  ///< per IR mesh: Tydra's vertices; empty: all
   std::vector<std::vector<std::string>> meshTargetNames_; ///< per IR mesh
+  std::unordered_map<std::string, const ty::Node *> tydraNodes_;
   std::map<std::string, std::vector<int>> nodesBySkeleton_; ///< skeleton path -> skinned nodes
   std::map<int, std::vector<int>> skinnedNodeMeshes_;       ///< node -> tydra mesh ids
   std::map<std::string, int> nodeByPath_;
+  std::map<std::string, int> strokeMeshes_; ///< prim path -> IR mesh
   /// Raw-timecode channels; finishAnimation() converts times to seconds.
   std::vector<AnimationChannel> channels_;
 
-  /// ImportScene is a tree, so each PointInstancer instance copies its
-  /// prototype's nodes (meshes are shared). Instancing stops at this many nodes.
+  /// ImportScene is a tree, so each instance copies its prototype's nodes
+  /// (meshes are shared). Instancing stops at this many nodes.
   static constexpr std::size_t kMaxInstancedNodes = std::size_t{1} << 20;
 
   void warn(const std::string &w) {
@@ -335,7 +262,7 @@ private:
   // ---- materials ---------------------------------------------------------
 
   template <class T>
-  std::optional<PendingTexture> texture(const ty::ShaderParam<T> &param, const char *slot, const std::string &mat) {
+  std::optional<PendingTexture> texture(const ty::ShaderParam<T> &param) {
     if (!param.is_texture()) return std::nullopt;
     if (param.texture_id < 0 || static_cast<std::size_t>(param.texture_id) >= rs_.textures.size()) return std::nullopt;
     const ty::UVTexture &uv = rs_.textures[static_cast<std::size_t>(param.texture_id)];
@@ -346,19 +273,18 @@ private:
     // else is referenced by its resolved path.
     if (!img.decoded && img.buffer_id >= 0 && static_cast<std::size_t>(img.buffer_id) < rs_.buffers.size() &&
         !rs_.buffers[static_cast<std::size_t>(img.buffer_id)].data.empty()) {
-      const auto [it, added] = embeddedByBuffer_.emplace(img.buffer_id, static_cast<int>(out_.embedded.size()));
+      const auto [it, added] = embeddedByKey_.emplace(img.asset_identifier, static_cast<int>(out_.embedded.size()));
       p.ref.embeddedIndex = it->second;
       if (added) {
         EmbeddedTexture e;
         e.key = img.asset_identifier;
         e.bytes = rs_.buffers[static_cast<std::size_t>(img.buffer_id)].data;
-        if (auto dot = img.asset_identifier.find_last_of('.'); dot != std::string::npos)
-          e.hintExt = img.asset_identifier.substr(dot + 1);
+        e.hintExt = usdKeyExtension(img.asset_identifier);
         out_.embedded.push_back(std::move(e));
       }
     } else {
       if (img.asset_identifier.empty()) warn("a texture file is missing or outside the model's directory");
-      p.ref.externalPath = img.asset_identifier;
+      p.ref.externalPath = encodedPath(img.asset_identifier);
     }
     auto wrap = [&](ty::UVTexture::WrapMode w) {
       switch (w) {
@@ -379,14 +305,68 @@ private:
       p.translation = {uv.tx_translation[0], uv.tx_translation[1]};
       p.rotationDeg = uv.tx_rotation;
     }
-    const bool normal = std::string(slot) == "normal";
-    const bool identityScale = uv.scale[0] == 1 && uv.scale[1] == 1 && uv.scale[2] == 1 && uv.bias[0] == 0 &&
-                               uv.bias[1] == 0 && uv.bias[2] == 0;
-    const bool normalScale = uv.scale[0] == 2 && uv.scale[1] == 2 && uv.scale[2] == 2 && uv.bias[0] == -1 &&
-                             uv.bias[1] == -1 && uv.bias[2] == -1;
-    if (!(identityScale || (normal && normalScale)))
-      warn("material '" + mat + "': UsdUVTexture scale/bias on the " + slot + " texture ignored");
+    using Channel = ty::UVTexture::Channel;
+    const Channel c = uv.connectedOutputChannel;
+    p.channel = c == Channel::G ? 1 : c == Channel::B ? 2 : c == Channel::A ? 3 : 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+      p.gain[i] = uv.scale[i];
+      p.bias[i] = uv.bias[i];
+    }
     return p;
+  }
+
+  void ignoresAdjustment(const char *slot, const std::string &mat) {
+    warn("material '" + mat + "': UsdUVTexture scale/bias on the " + slot + " texture ignored");
+  }
+
+  /// The factor for a colour texture: its scale, as far as X3D can hold it.
+  Vec3 colourFactor(const std::optional<PendingTexture> &t, Vec3 value, const char *slot, const std::string &mat) {
+    if (!t) return value;
+    const auto &g = t->gain;
+    if (t->bias[0] != 0 || t->bias[1] != 0 || t->bias[2] != 0 || *std::min_element(g.begin(), g.begin() + 3) < 0 ||
+        *std::max_element(g.begin(), g.begin() + 3) > 1) {
+      ignoresAdjustment(slot, mat);
+      return {1, 1, 1};
+    }
+    return {g[0], g[1], g[2]};
+  }
+
+  /// X3D reads roughness from green and metallic from blue of one image, and
+  /// multiplies them by the material's values.
+  void roughnessMetallic(const std::optional<PendingTexture> &rough, const std::optional<PendingTexture> &metal,
+                         PbrParams &pbr, const std::string &mat, std::optional<PendingTexture> &out) {
+    if (!rough && !metal) return;
+    out = rough ? rough : metal;
+    if (rough && metal && !rough->samplesLike(*metal)) {
+      warn("material '" + mat + "': the metallic texture's own coordinates are ignored");
+    }
+    const bool direct = (rough ? rough->channel == 1 && !rough->adjusted(1, 1) : pbr.roughness == 0) &&
+                        (metal ? metal->channel == 2 && !metal->adjusted(2, 2) : pbr.metallic == 0) &&
+                        (!rough || !metal || sameImage(rough->ref, metal->ref));
+    if (!direct) {
+      PackedTexture pack;
+      pack.channels = {PackedChannel::constant(1), rough ? rough->connected() : PackedChannel::constant(1),
+                       metal ? metal->connected() : PackedChannel::constant(1), PackedChannel::constant(1)};
+      pack.fallback = out->ref;
+      out->ref = addPacked(out_, pack, out->ref);
+    }
+    if (rough) pbr.roughness = 1;
+    if (metal) pbr.metallic = 1;
+  }
+
+  /// X3D reads opacity from the alpha of the base colour texture.
+  void opacity(const std::optional<PendingTexture> &alpha, std::optional<PendingTexture> &base, const std::string &mat) {
+    if (!alpha) return;
+    if (base && !base->samplesLike(*alpha))
+      warn("material '" + mat + "': the opacity texture's own coordinates are ignored");
+    if (base && sameImage(base->ref, alpha->ref) && alpha->channel == 3 && !alpha->adjusted(3, 3)) return;
+    PackedTexture pack;
+    for (int c = 0; c < 3; ++c)
+      pack.channels[static_cast<std::size_t>(c)] = base ? PackedChannel{base->ref, c} : PackedChannel::constant(1);
+    pack.channels[3] = alpha->connected();
+    if (base) pack.fallback = base->ref;
+    if (!base) base = alpha;
+    base->ref = addPacked(out_, pack, base->ref);
   }
 
   void materials() {
@@ -394,15 +374,21 @@ private:
       ImportMaterial m;
       m.name = um.name;
       const ty::PreviewSurfaceShader &s = um.surfaceShader;
-      auto v3 = [](const ty::ShaderParam<ty::vec3> &p, bool tex) {
-        return tex ? Vec3{1, 1, 1} : Vec3{p.value[0], p.value[1], p.value[2]};
-      };
-      // A texture-connected input's value is only its fallback; X3D
-      // multiplies the texture by the factor, so the factor becomes 1.
-      m.diffuse = v3(s.diffuseColor, s.diffuseColor.is_texture());
-      m.emissive = v3(s.emissiveColor, s.emissiveColor.is_texture());
-      m.specular = v3(s.specularColor, s.specularColor.is_texture());
-      m.opacity = s.opacity.is_texture() ? 1.0f : s.opacity.value;
+      auto base = texture(s.diffuseColor);
+      auto normal = texture(s.normal);
+      auto emissive = texture(s.emissiveColor);
+      auto occlusion = texture(s.occlusion);
+      auto specular = texture(s.specularColor);
+      const auto alpha = texture(s.opacity);
+      const auto rough = texture(s.roughness);
+      const auto metal = texture(s.metallic);
+      auto v3 = [](const ty::ShaderParam<ty::vec3> &p) { return Vec3{p.value[0], p.value[1], p.value[2]}; };
+      // A connected input's own value is unused; X3D multiplies the texture by
+      // the material's value.
+      m.diffuse = colourFactor(base, v3(s.diffuseColor), "base colour", m.name);
+      m.emissive = colourFactor(emissive, v3(s.emissiveColor), "emissive", m.name);
+      m.specular = colourFactor(specular, v3(s.specularColor), "specular", m.name);
+      m.opacity = alpha ? 1.0f : s.opacity.value;
       m.useSpecularWorkflow = s.useSpecularWorkflow;
       m.ior = s.ior.value;
       m.clearcoat = s.clearcoat.value;
@@ -411,56 +397,47 @@ private:
       if (m.opacityThreshold > 0.0f) {
         m.alpha = AlphaMode::Mask;
         m.alphaCutoff = m.opacityThreshold;
-      } else if (m.opacity < 1.0f || s.opacity.is_texture()) {
+      } else if (m.opacity < 1.0f || alpha) {
         m.alpha = AlphaMode::Blend;
       }
       PbrParams p;
       p.baseColor = {m.diffuse.x, m.diffuse.y, m.diffuse.z, m.opacity};
-      p.metallic = s.metallic.is_texture() ? 1.0f : s.metallic.value;
-      p.roughness = s.roughness.is_texture() ? 1.0f : s.roughness.value;
-      m.pbr = p;
+      p.metallic = s.metallic.value;
+      p.roughness = s.roughness.value;
       if (s.useSpecularWorkflow)
         warn("material '" + m.name + "' uses the specular workflow; X3D PhysicalMaterial is metallic-roughness, "
              "the specular colour reaches only materialGlsl()");
       if (s.displacement.is_texture() || s.displacement.value != 0.0f)
         warn("material '" + m.name + "': displacement dropped");
+      std::optional<PendingTexture> packed;
+      roughnessMetallic(rough, metal, p, m.name, packed);
+      opacity(alpha, base, m.name);
+      m.pbr = p;
+      // The usual normal map scale 2 and bias -1 is what X3D applies itself.
+      if (normal && normal->adjusted(0, 2) &&
+          !(normal->gain[0] == 2 && normal->gain[1] == 2 && normal->gain[2] == 2 && normal->bias[0] == -1 &&
+            normal->bias[1] == -1 && normal->bias[2] == -1))
+        ignoresAdjustment("normal", m.name);
+      if (occlusion && (occlusion->channel != 0 || occlusion->adjusted(0, 0))) {
+        const PackedChannel c = occlusion->connected();
+        occlusion->ref = addPacked(out_, {{c, c, c, PackedChannel::constant(1)}, occlusion->ref}, occlusion->ref);
+      }
 
       pending_.emplace_back();
       auto &pend = pending_.back();
-      pend.reserve(8);
-      auto add = [&](std::optional<PendingTexture> t, std::optional<TextureRef> &slot) {
+      pend.reserve(6);
+      auto add = [&](const std::optional<PendingTexture> &t, std::optional<TextureRef> TextureSlots::*slot) {
         if (!t) return;
         pend.push_back(*t);
-        slot = t->ref;
+        pend.back().slot = slot;
+        m.textures.*slot = t->ref;
       };
-      add(texture(s.diffuseColor, "base colour", m.name), m.textures.baseColor);
-      add(texture(s.normal, "normal", m.name), m.textures.normal);
-      add(texture(s.emissiveColor, "emissive", m.name), m.textures.emissive);
-      add(texture(s.occlusion, "occlusion", m.name), m.textures.occlusion);
-      add(texture(s.specularColor, "specular", m.name), m.textures.specular);
-      // X3D packs roughness (G) and metallic (B) into one image.
-      if (s.roughness.is_texture() || s.metallic.is_texture()) {
-        const auto &r = s.roughness.is_texture() ? s.roughness : s.metallic;
-        add(texture(r, "metallic-roughness", m.name), m.textures.metallicRoughness);
-        auto chan = [&](const ty::ShaderParam<float> &q) {
-          return rs_.textures[static_cast<std::size_t>(q.texture_id)].connectedOutputChannel;
-        };
-        if (s.roughness.is_texture() && s.metallic.is_texture() &&
-            rs_.textures[static_cast<std::size_t>(s.roughness.texture_id)].texture_image_id !=
-                rs_.textures[static_cast<std::size_t>(s.metallic.texture_id)].texture_image_id)
-          warn("material '" + m.name + "' has separate roughness and metallic images; the roughness image is used "
-               "as the packed one");
-        if ((s.roughness.is_texture() && chan(s.roughness) != ty::UVTexture::Channel::G) ||
-            (s.metallic.is_texture() && chan(s.metallic) != ty::UVTexture::Channel::B))
-          warn("material '" + m.name + "' reads roughness/metallic from channels other than G/B; X3D reads G/B");
-      }
-      if (s.opacity.is_texture()) {
-        const bool fromBase = s.diffuseColor.is_texture() &&
-                              rs_.textures[static_cast<std::size_t>(s.opacity.texture_id)].texture_image_id ==
-                                  rs_.textures[static_cast<std::size_t>(s.diffuseColor.texture_id)].texture_image_id;
-        if (!fromBase)
-          warn("material '" + m.name + "' reads opacity from its own image; X3D reads alpha from the base texture");
-      }
+      add(base, &TextureSlots::baseColor);
+      add(normal, &TextureSlots::normal);
+      add(emissive, &TextureSlots::emissive);
+      add(occlusion, &TextureSlots::occlusion);
+      add(specular, &TextureSlots::specular);
+      add(packed, &TextureSlots::metallicRoughness);
       out_.materials.push_back(std::move(m));
       matTextures_.emplace_back();
       for (auto &t : pend) matTextures_.back().push_back(&t);
@@ -521,14 +498,17 @@ private:
         base.normals = vec3s(um.normals);
         if (base.normals.size() != n) base.normals.clear();
       }
-      std::uint32_t maxSlot = 0;
-      for (const auto &kv : um.texcoords) maxSlot = std::max(maxSlot, kv.first + 1);
-      base.uvSets.resize(maxSlot);
+      if (usd_.faceted.count(um.abs_path)) { // Tydra has made up smooth ones
+        base.normals.clear();
+        base.flatNormals = true;
+      }
+      std::vector<std::string> uvPrimvars; // per entry of base.uvSets
       for (const auto &kv : um.texcoords) {
         const ty::VertexAttribute &a = kv.second;
         if (a.format != ty::VertexAttributeFormat::Vec2 || a.vertex_count() != n) continue;
         const auto *f = static_cast<const float *>(a.buffer());
-        auto &set = base.uvSets[kv.first];
+        uvPrimvars.push_back(a.name);
+        auto &set = base.uvSets.emplace_back();
         for (std::size_t i = 0; i < n; ++i) set.push_back({f[2 * i], f[2 * i + 1]});
       }
       // displayColor: per vertex becomes Color, constant goes to the material.
@@ -604,16 +584,34 @@ private:
           if ((owner[f] < 0 ? rest : owner[f]) == part) faceList.push_back(f);
         if (faceList.empty()) continue;
         ImportMesh m;
+        std::vector<std::uint32_t> vertices;
         if (partMaterial.size() == 1) {
           m = base;
           m.indices.assign(idx.begin(), idx.begin() + static_cast<std::ptrdiff_t>(faces * 3));
         } else {
-          m = compact(base, idx, faceList);
+          m = compact(base, idx, faceList, vertices);
         }
         const int usdMat = partMaterial[static_cast<std::size_t>(part)];
         m.materialIndex = usdMat >= 0 ? materialFor(usdMat, um.doubleSided)
                                       : displayMaterial(display, displayOpacity, um.doubleSided);
+        // The sets the material's textures read, in uvPrimvars() order.
+        if (const auto wanted = uvPrimvarsOf(m.materialIndex); !wanted.empty()) {
+          std::vector<std::vector<Vec2>> sets(wanted.size());
+          for (std::size_t i = 0; i < wanted.size(); ++i) {
+            const auto found = std::find(uvPrimvars.begin(), uvPrimvars.end(), wanted[i]);
+            if (found != uvPrimvars.end()) {
+              sets[i] = m.uvSets[static_cast<std::size_t>(found - uvPrimvars.begin())];
+              continue;
+            }
+            // Without coordinates USD reads the texel at (0, 0) everywhere.
+            sets[i].assign(m.positions.size(), Vec2{0, 0});
+            if (!wanted[i].empty())
+              warn("mesh '" + base.name + "' has no texture coordinates '" + wanted[i] + "'; its texture is read at (0, 0)");
+          }
+          m.uvSets = std::move(sets);
+        }
         out_.meshes.push_back(std::move(m));
+        meshVertices_.push_back(std::move(vertices));
         meshTargetNames_.push_back(targetNames);
         parts.push_back(static_cast<int>(out_.meshes.size()) - 1);
       }
@@ -621,17 +619,28 @@ private:
     }
   }
 
-  /// The faces `faceList` of `base` with only the vertices they use.
+  /// The distinct primvars an IR material's textures read their coordinates
+  /// from; their order is that of the uv sets of its meshes.
+  std::vector<std::string> uvPrimvarsOf(int material) const {
+    std::vector<std::string> names;
+    if (material < 0 || static_cast<std::size_t>(material) >= matTextures_.size()) return names;
+    for (const PendingTexture *t : matTextures_[static_cast<std::size_t>(material)])
+      if (std::find(names.begin(), names.end(), t->varname) == names.end()) names.push_back(t->varname);
+    return names;
+  }
+
+  /// The faces `faceList` of `base` with only the vertices they use; `order`
+  /// receives those vertices' indices in `base`.
   static ImportMesh compact(const ImportMesh &base, const std::vector<std::uint32_t> &idx,
-                            const std::vector<std::size_t> &faceList) {
+                            const std::vector<std::size_t> &faceList, std::vector<std::uint32_t> &order) {
     ImportMesh m;
     m.name = base.name;
+    m.flatNormals = base.flatNormals;
     m.colorsHaveAlpha = base.colorsHaveAlpha;
     m.morphWeights = base.morphWeights;
     m.uvSets.resize(base.uvSets.size());
     m.morphTargets.resize(base.morphTargets.size());
     std::unordered_map<std::uint32_t, std::uint32_t> remap;
-    std::vector<std::uint32_t> order;
     for (std::size_t f : faceList)
       for (int k = 0; k < 3; ++k) {
         const std::uint32_t v = idx[f * 3 + static_cast<std::size_t>(k)];
@@ -668,9 +677,21 @@ private:
     for (const auto &child : prim.children()) indexPrims(child, path, depth + 1);
   }
 
+  void indexNodes(const ty::Node &n, std::size_t depth = 0) {
+    if (depth >= x3d::kMaxNestingDepth) return;
+    tydraNodes_.emplace(n.abs_path, &n);
+    for (const auto &child : n.children) indexNodes(child, depth + 1);
+  }
+
   /// Prim hierarchy levels past kMaxNestingDepth are dropped (the emitter
   /// would drop them too), which also bounds this recursion. -1: dropped.
-  int flatten(const ty::Node &un, std::size_t depth = 0) {
+  /// `instance`: these nodes repeat others.
+  int flatten(const ty::Node &un, std::size_t depth = 0, bool instance = false) {
+    if (!instance && usd_.abstract.count(un.abs_path)) return -1;
+    if (instance && out_.nodes.size() >= kMaxInstancedNodes) {
+      warn("instances past " + std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
+      return -1;
+    }
     if (depth >= x3d::kMaxNestingDepth) {
       warn("USD hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
       return -1;
@@ -696,37 +717,70 @@ private:
       light(*p, idx);
       xformAnimation(*p, idx);
     }
+    strokes(un.abs_path, idx);
+    visibility(un.abs_path, idx);
 
     const auto instIt = instancers_.find(un.abs_path);
     const InstanceSet *inst = instIt != instancers_.end() ? &instIt->second : nullptr;
     std::vector<int> children;
     for (const auto &child : un.children) {
-      const bool isPrototype =
-          inst && std::find(inst->prototypePaths.begin(), inst->prototypePaths.end(), child.abs_path) !=
-                      inst->prototypePaths.end();
-      if (isPrototype) {
-        for (std::size_t i = 0; i < inst->transforms.size(); ++i) {
-          if (inst->prototypePaths[i] != child.abs_path) continue;
-          if (out_.nodes.size() >= kMaxInstancedNodes) {
-            warn("PointInstancer '" + un.prim_name + "': instances past " +
-                 std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
-            break;
-          }
-          ImportNode in;
-          in.name = child.prim_name + "_" + std::to_string(i);
-          in.localTransform = inst->transforms[i];
-          const int instIdx = static_cast<int>(out_.nodes.size());
-          out_.nodes.push_back(in);
-          const int protoIdx = flatten(child, depth + 1);
-          out_.nodes[static_cast<std::size_t>(instIdx)].childIndices = {protoIdx};
-          children.push_back(instIdx);
-        }
-        continue; // a prototype is drawn only through its instances
+      // What lies under a PointInstancer is drawn only through its instances.
+      if (inst) break;
+      if (const int c = flatten(child, depth + 1, instance); c >= 0) children.push_back(c);
+    }
+    if (const auto it = instances_.find(un.abs_path); it != instances_.end())
+      if (const auto master = tydraNodes_.find(it->second); master != tydraNodes_.end())
+        for (const auto &child : master->second->children)
+          if (const int c = flatten(child, depth + 1, /*instance=*/true); c >= 0) children.push_back(c);
+    for (std::size_t i = 0; inst && i < inst->transforms.size(); ++i) {
+      const auto proto = tydraNodes_.find(inst->prototypePaths[i]);
+      if (proto == tydraNodes_.end()) continue;
+      if (out_.nodes.size() >= kMaxInstancedNodes) {
+        warn("instances past " + std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
+        break;
       }
-      if (const int c = flatten(child, depth + 1); c >= 0) children.push_back(c);
+      ImportNode in;
+      in.name = proto->second->prim_name + "_" + std::to_string(i);
+      in.localTransform = inst->transforms[i];
+      const int instIdx = static_cast<int>(out_.nodes.size());
+      out_.nodes.push_back(in);
+      if (const int protoIdx = flatten(*proto->second, depth + 1, /*instance=*/true); protoIdx >= 0)
+        out_.nodes[static_cast<std::size_t>(instIdx)].childIndices = {protoIdx};
+      children.push_back(instIdx);
     }
     out_.nodes[static_cast<std::size_t>(idx)].childIndices = children;
     return idx;
+  }
+
+  void strokes(const std::string &path, int node) {
+    const auto it = usd_.strokes.find(path);
+    if (it == usd_.strokes.end()) return;
+    auto [mesh, added] = strokeMeshes_.emplace(path, static_cast<int>(out_.meshes.size()));
+    if (added) {
+      const Vec4 &c = it->second.color;
+      out_.meshes.push_back(it->second.mesh);
+      out_.meshes.back().materialIndex =
+          displayMaterial(it->second.mesh.colors.empty() ? Vec3{c.x, c.y, c.z} : Vec3{1, 1, 1}, c.w, false);
+      meshVertices_.emplace_back();
+      meshTargetNames_.emplace_back();
+    }
+    out_.nodes[static_cast<std::size_t>(node)].meshIndices.push_back(mesh->second);
+  }
+
+  void visibility(const std::string &path, int node) {
+    const auto it = usd_.visibility.find(path);
+    if (it == usd_.visibility.end()) return;
+    out_.nodes[static_cast<std::size_t>(node)].visible = it->second.visible;
+    if (it->second.samples.size() < 2) return;
+    AnimationChannel ch;
+    ch.path = AnimationChannel::Path::Visibility;
+    ch.interpolation = AnimationChannel::Interpolation::Step;
+    ch.target = node;
+    for (const auto &[time, visible] : it->second.samples) {
+      ch.times.push_back(static_cast<float>(time));
+      ch.values.push_back(visible ? 1.0f : 0.0f);
+    }
+    channels_.push_back(std::move(ch));
   }
 
   void camera(const tu::Prim &p, int node) {
@@ -831,7 +885,9 @@ private:
     }
     if (t.times.empty()) return;
     ImportNode &n = out_.nodes[static_cast<std::size_t>(node)];
-    if (!n.trs) n.trs = decompose(n.localTransform);
+    n.trs = Trs{{t.values[0], t.values[1], t.values[2]},
+                {r.values[0], r.values[1], r.values[2], r.values[3]},
+                {s.values[0], s.values[1], s.values[2]}};
     channels_.push_back(std::move(t));
     channels_.push_back(std::move(r));
     channels_.push_back(std::move(s));
@@ -903,14 +959,11 @@ private:
           const std::size_t es = static_cast<std::size_t>(std::max(1, rm.joint_and_weights.elementSize));
           for (int part : meshParts_[static_cast<std::size_t>(meshId)]) {
             ImportMesh &m = out_.meshes[static_cast<std::size_t>(part)];
-            if (m.positions.size() != rm.points.size()) {
-              warn("skinned mesh '" + m.name + "' split by material subsets; its weights are dropped");
-              continue;
-            }
+            const auto &vertices = meshVertices_[static_cast<std::size_t>(part)];
             m.influences.assign(m.positions.size(), {});
             for (std::size_t v = 0; v < m.positions.size(); ++v)
               for (std::size_t k = 0; k < es; ++k) {
-                const std::size_t at = v * es + k;
+                const std::size_t at = (vertices.empty() ? v : vertices[v]) * es + k;
                 if (at >= ji.size() || at >= jw.size() || jw[at] <= 0) continue;
                 const int id = ji[at];
                 if (id < 0 || static_cast<std::size_t>(id) >= jointOf.size() || jointOf[static_cast<std::size_t>(id)] < 0)
@@ -1059,17 +1112,14 @@ private:
       std::size_t next = 0;
       for (auto *m : users) next = std::max(next, m->uvSets.size());
       std::map<std::tuple<int, float, float, float, float, float>, int> derived;
-      auto slotOf = [&](const PendingTexture &t) { return t.varname == "st1" ? 1 : 0; };
+      const auto primvars = uvPrimvarsOf(static_cast<int>(mi));
+      auto slotOf = [&](const PendingTexture &t) {
+        return static_cast<int>(std::find(primvars.begin(), primvars.end(), t.varname) - primvars.begin());
+      };
       ImportMaterial &mat = out_.materials[mi];
       TextureSlots &slots = mat.textures;
-      for (std::optional<TextureRef> *slot :
-           {&slots.baseColor, &slots.normal, &slots.emissive, &slots.occlusion, &slots.specular,
-            &slots.metallicRoughness}) {
-        if (!*slot) continue;
-        const PendingTexture *pt = nullptr;
-        for (const auto *t : texs)
-          if (t->ref.externalPath == (*slot)->externalPath && t->ref.embeddedIndex == (*slot)->embeddedIndex) pt = t;
-        if (!pt) continue;
+      for (const PendingTexture *pt : texs) {
+        std::optional<TextureRef> *slot = &(slots.*pt->slot);
         const int src = slotOf(*pt);
         (*slot)->uvSet = src;
         if (!pt->transformed) continue;
@@ -1132,40 +1182,38 @@ private:
 } // namespace
 
 ImportScene UsdSource::load(const std::string &path) {
-  std::string warn, err;
-  tu::Stage stage;
-  const bool usdz = tu::IsUSDZ(path);
-  const bool ok = usdz ? tu::LoadUSDFromFile(path, &stage, &warn, &err) : loadComposedStage(path, stage, warn, err);
-  if (!ok) throw std::runtime_error("could not read USD file '" + path + "': " + err);
+  UsdFiles files(path, kMaxSidecarBytes);
+  ImportScene out;
+  UsdComposition composed;
+  UsdStage usd;
+  try {
+    const std::string root = files.layerKey(path);
+    if (root.empty()) throw std::runtime_error("it is missing or holds no layer");
+    composed = composeUsd(files, root, kMaxComposedBytes, out.warnings);
+    usd = buildUsdStage(std::move(composed.layer), out.warnings);
+  } catch (const std::runtime_error &e) {
+    throw std::runtime_error("could not read USD file '" + path + "': " + e.what());
+  }
 
   ty::RenderScene rs;
   ty::RenderSceneConverter converter;
-  ty::RenderSceneConverterEnv env(stage);
+  ty::RenderSceneConverterEnv env(usd.stage);
   env.mesh_config.triangulate = true;
   env.mesh_config.build_vertex_indices = true;
   env.mesh_config.compute_tangents_and_binormals = false;
   // Keep textures as their original compressed bytes. With loading on,
   // tinyusdz decodes every image into raw texels.
   env.scene_config.load_texture_assets = false;
-  tu::USDZAsset usdzAsset;
-  SidecarReader files{&env.asset_resolver, sidecarRoot(path)};
-  if (usdz) {
-    if (!tu::ReadUSDZAssetInfoFromFile(path, &usdzAsset, &warn, &err))
-      throw std::runtime_error("could not read USDZ asset table of '" + path + "': " + err);
-    tu::AssetResolutionResolver arr;
-    if (!tu::SetupUSDZAssetResolution(arr, &usdzAsset))
-      throw std::runtime_error("could not set up USDZ asset resolution for '" + path + "'");
-    env.asset_resolver = arr;
-  } else {
-    env.set_search_paths({tu::io::GetBaseDir(path)});
-    files.attach(env.asset_resolver);
-  }
+  files.setLimit(kMaxSidecarBytes);
+  files.attach(env.asset_resolver);
   if (!converter.ConvertToRenderScene(env, &rs))
-    throw std::runtime_error("could not convert USD stage '" + path + "': " + converter.GetError());
+    throw std::runtime_error("could not convert USD stage '" + path + "': " + usdMessage(converter.GetError()));
 
-  ImportScene out;
-  Reader(stage, rs, out).run();
-  if (!converter.GetWarning().empty()) out.warnings.push_back("tinyusdz: " + converter.GetWarning());
+  Reader(usd, composed.instances, rs, out).run();
+  std::set<std::string> seen;
+  std::istringstream lines(converter.GetWarning());
+  for (std::string line; std::getline(lines, line);)
+    if (std::string w = usdMessage(line); !w.empty() && seen.insert(w).second) out.warnings.push_back("tinyusdz: " + w);
   return out;
 }
 

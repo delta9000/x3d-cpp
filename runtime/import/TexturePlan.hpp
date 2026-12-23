@@ -19,11 +19,12 @@ struct TexturePlan {
   std::unordered_map<std::string, std::string> urlByKey;
 };
 
-/// The key a TextureRef has in a TexturePlan: the external path, or
-/// "embedded:<index>".
+/// The key a TextureRef has in a TexturePlan: the external path,
+/// "embedded:<index>" or "packed:<index>".
 inline std::string textureKey(const TextureRef &ref) {
   if (ref.externalPath) return *ref.externalPath;
   if (ref.embeddedIndex) return "embedded:" + std::to_string(*ref.embeddedIndex);
+  if (ref.packedIndex) return "packed:" + std::to_string(*ref.packedIndex);
   return "";
 }
 
@@ -51,7 +52,8 @@ struct TexturePlanOptions {
   bool recompress = false;
   /// Decoder for images that are not PNG or JPEG (and for `recompress`). The
   /// image is then written as PNG. Without one, such an image is copied as it
-  /// is and reported in TexturePlanReport::notWebSafe.
+  /// is and reported in TexturePlanReport::notWebSafe, and a PackedTexture
+  /// falls back to one of its images (TexturePlanReport::unpacked).
   x3d::runtime::extract::TextureResolver decoder;
 };
 
@@ -59,8 +61,10 @@ struct TexturePlanReport {
   std::size_t written = 0;      ///< distinct image files written
   std::size_t deduplicated = 0; ///< references that reused an identical image
   std::size_t reencoded = 0;    ///< images written as PNG after decoding
+  std::size_t packed = 0;       ///< images assembled from channels of others
   std::vector<std::string> missing;    ///< keys whose bytes could not be read
   std::vector<std::string> notWebSafe; ///< copied without conversion (no decoder)
+  std::vector<std::string> unpacked;   ///< packed textures that use their fallback image
   std::vector<std::string> failed;     ///< decode or write failures
 };
 

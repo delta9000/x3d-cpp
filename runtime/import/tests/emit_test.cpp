@@ -847,3 +847,28 @@ TEST_CASE("emit: a hidden node hides its subtree and turns its lights off") {
   CHECK(has(xml, "toField=\"visible\""));
   CHECK(has(xml, "toField=\"on\""));
 }
+
+TEST_CASE("emit: a sheared node matrix is kept exactly") {
+  // No product of one translation, rotation and axis scale is a shear;
+  // Transform holds it through scaleOrientation.
+  imp::ImportScene s;
+  imp::ImportMesh mesh;
+  mesh.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+  mesh.indices = {0, 1, 2};
+  s.meshes.push_back(mesh);
+  imp::ImportNode n;
+  n.localTransform.m = {1, 0, 0, 0, 0.5f, 1, 0, 0, 0, 0.25f, 2, 0, 3, 4, 5, 1};
+  n.meshIndices = {0};
+  s.nodes.push_back(n);
+  s.roots = {0};
+  imp::ImportOptions o;
+  o.textures = false;
+  auto session = sdk::RuntimeSession::create(imp::importScene(s, "", o).document);
+  session->tick(0);
+  auto &ex = session->extractor();
+  const auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 1);
+  const auto &world = ex.item(snap.added[0]).worldTransform;
+  for (std::size_t i = 0; i < 16; ++i)
+    CHECK(world.m[i] == doctest::Approx(n.localTransform.m[i]).epsilon(1e-4));
+}
