@@ -127,15 +127,11 @@ Null/default rules:
 Texture enrichment
 
 ```cpp
-std::vector<TextureTransform2DParams>
-textureTransformParamsListOf(const X3DNode *appearance);
 std::vector<TextureCoordinateBake>
 planTextureCoordinateBake(const MeshData &mesh, MaterialDesc &material,
                           const X3DNode *appearance);
 void bakeTextureCoordinates(MeshData &mesh,
                             const std::vector<TextureCoordinateBake> &plan);
-void applyTextureTransformsToMesh(
-    MeshData &mesh, const std::vector<TextureTransform2DParams> &params);
 ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<X3DNode> &texNode);
 TexCoordGenDesc texCoordGenOf(const X3DNode *geom, bool *has, int channel = 0);
 void resolveTextureRefs(std::vector<TextureRef> &refs, const TextureResolver &resolver);
@@ -144,7 +140,7 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
                        const X3DNode *appearance = nullptr);
 ```
 
-- `applyTextureTransformsToMesh()` bakes §18.4.10 UV transforms into
+- `bakeTextureCoordinates()` bakes §18.4.10 UV transforms into
   surface `MeshData::texcoordSets` and keeps `texcoords` as the set-zero mirror.
   Glyph atlas coordinates follow the [Text mesh contract](extract-text.md#glyph-atlas-meshes).
 - A single transform applies to every set; a list selects transforms by set
