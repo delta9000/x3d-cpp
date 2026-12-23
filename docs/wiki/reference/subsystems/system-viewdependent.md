@@ -116,7 +116,7 @@ The [C API](../c-api/views.md#multiple-views) uses the same indices. In Python,
 call `session.set_views(views)` with one `View` per view. Pass `view=i` to `snapshot`, `delta` or
 `pick(origin, direction)`. Use `session.pick_pixel(i, x, y)` for a lower-left
 pixel in view `i`. Read each placement's column-major world matrix
-with [`session.item_transform(item_id)`](python-c-api.md#sessions) while that feed is live.
+with [`session.item_transform(item_id)`](../python-api.md#render-feed) while that feed is live.
 
 See [ADR-0118](../../explanation/decisions/0118-multiview.md) for the rules
 for layers, GeoLOD, offscreen scenes and other view-dependent behaviour.
