@@ -244,33 +244,57 @@ class Handshake(AcceptanceBase):
 
 
 class PendingUpgrades(unittest.TestCase):
-    def test_connections_past_the_pending_upgrade_cap_are_closed(self):
+    def test_idle_connections_past_the_pending_upgrade_cap_give_way(self):
         server = Server()
         idle = []
         try:
             for _ in range(16):  # WebSocketOptions::maxPendingHandshakes
                 idle.append(socket.create_connection(("127.0.0.1", server.port), timeout=5))
-            with socket.create_connection(("127.0.0.1", server.port), timeout=10) as extra:
-                self.assertEqual(extra.recv(1), b"")
-            # The earlier connections still occupy their slots when the extra is refused.
-            self.assertFalse(select.select(idle, [], [], 0)[0])
-            for s in idle:
-                s.close()
-            idle.clear()
-
-            def slot_released():
-                try:
-                    transport = WebSocketTransport(server.url, timeout=1)
-                except (ConnectionClosed, OSError):
-                    return False
-                with Client(transport, token="op-token") as c:
-                    self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
-                return True
-
-            self.assertTrue(wait_for(slot_released))
+            # A client still gets in; the oldest idle connection made room for it.
+            with server.connect() as c:
+                self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+            self.assertEqual(idle[0].recv(1), b"")
+            self.assertFalse(select.select(idle[1:], [], [], 0)[0])
         finally:
             for s in idle:
                 s.close()
+            server.stop()
+
+    def test_upgraded_connections_that_never_log_in_give_way(self):
+        server = Server(limits={"helloTimeoutMs": 60000})
+        idle = []
+        try:
+            for _ in range(16):  # Limits::maxSessions
+                idle.append(RawSession(server.url))
+            with server.connect() as c:
+                self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+            with self.assertRaises(ConnectionClosed) as closed:
+                for _ in idle[0].messages(timeout=10):
+                    pass
+            self.assertEqual(closed.exception.code, 4001)
+        finally:
+            for raw in idle:
+                raw.t.sock.close()
+            server.stop()
+
+    def test_refused_bearer_token_is_audited(self):
+        server = Server()
+        try:
+            status = raw_upgrade(server.port, {"Host": "127.0.0.1", "Sec-WebSocket-Protocol": "x3drc.0",
+                                               "Authorization": "Bearer guess"})
+            self.assertEqual(status, 401)
+            self.assertTrue(wait_for(lambda: any(a.startswith("auth_failed") for a in server.audit_lines())))
+            self.assertNotIn("guess", "".join(server.audit_lines()))
+        finally:
+            server.stop()
+
+    def test_request_head_over_16_kib_is_refused_even_when_complete(self):
+        server = Server()
+        try:
+            status = raw_upgrade(server.port, {"Host": "127.0.0.1", "Sec-WebSocket-Protocol": "x3drc.0",
+                                               "X-Pad": "x" * 20000})
+            self.assertEqual(status, 431)
+        finally:
             server.stop()
 
 
