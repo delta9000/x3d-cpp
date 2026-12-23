@@ -48,7 +48,7 @@ browser WebAssembly build omits Jolt. See [Physics](../subsystems/physics.md).
 |---|---|
 | `x3d_hanim_name_count`, `x3d_hanim_name_at` | The HAnim 2.0 standard names (`X3D_HANIM_JOINTS`, `_SEGMENTS`, `_SITES`): name, parent in the full hierarchy and first level of articulation, in static storage. A Site name appends `_pt`, `_tip` or `_view`. |
 | `x3d_session_hanim_mass` | §26.3.4 combined mass, centre of mass and inertia tensor (symmetric 3×3, about the centre, world axes) of an HAnimHumanoid's `segments`, each placed by its first-path world transform as of the last tick (`humanoidMassProperties`). `X3D_ERR_TYPE` for another node. |
-| `x3d_session_hanim_ik` | §26.3.3 stiffness-weighted CCD (`solveJointChainIK` with the scene's frame above the first joint): rotations that move an effector in the tip joint's frame toward a world target, root first, 4 floats each. The host writes them to the joints' `rotation`. `iterations` <= 0 uses 16 (at most 256); a negative `tolerance` uses 1e-4. Chains are limited to 4096 joints. |
+| `x3d_session_hanim_ik` | §26.3.3 stiffness-weighted CCD (`solveJointChainIK` with the scene's frame above the first joint): rotations that move an effector in the tip joint's frame toward a world target, root first, 4 floats each. The host writes them to the joints' `rotation`. `iterations` <= 0 uses 16 (at most 256); a negative `tolerance` uses 1e-4. A chain of more than 4096 joints is `X3D_ERR_LIMIT`; an empty chain or a non-finite point is `X3D_ERR_ARGUMENT`. |
 
 `X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` reports names and hierarchy
 against the same tables. See [H-Anim](../subsystems/hanim.md).
@@ -122,8 +122,8 @@ engine; a `script_host` has its own `call_budget_ms`.
 wrote since the previous call: `Browser.print` output and the errors their
 programs raised while loading or handling events, one `NAME: line` per line,
 `NAME` being the Script's DEF name or `Script`. An engine error always starts a
-line of its own. Each Script's log is bounded (`SaiContext` `logBytes`); output
-past the bound is dropped. The buffer is empty when nothing was written; free it
+line of its own. Each Script logs at most 1 MiB over its lifetime. Reading does not make
+room, and output past the bound is dropped. The buffer is empty when nothing was written; free it
 with `x3d_buffer_free`.
 
 With `scripts` set and `script_host` non-NULL, the session runs Scripts on an

@@ -164,6 +164,10 @@ math:
   then normalized.
 - Joint displacements are added after skinning, rotated by the owning joint's
   3×3.
+- A displacer whose weight is zero is skipped.
+- The blend uses the compiler's four-float vector type on SSE, NEON and Wasm
+  SIMD targets, and scalars elsewhere. Both add the same products in the same
+  order, so the result is the same bit for bit.
 
 The SDK never writes deformed values into `skinCoord.point`.
 

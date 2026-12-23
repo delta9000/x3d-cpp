@@ -15,17 +15,8 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
-#include <iostream>
 #include <string>
 #include <utility>
-
-namespace x3d::xml {
-
-void xmlLiteWarn(const std::string &msg) {
-  std::cerr << "X3D XML parser warning: " << msg << "\n";
-}
-
-} // namespace x3d::xml
 
 namespace x3d::codec {
 using namespace x3d::core;

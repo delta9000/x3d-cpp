@@ -1,9 +1,11 @@
 ---
 title: Supply resources through the seams
-summary: Wire texture, asset, font and script backends into a session and control file access at parse time.
+summary: Give a session your texture and asset callbacks, load without blocking, and control file access at parse time.
 tags: [how-to, seams, embedding]
 updated: 2026-12-23
 related:
+  - use-a-real-font.md
+  - run-scripts-in-your-host.md
   - ../reference/seam-matrix.md
   - ../explanation/seams.md
   - ../reference/native-host-contract.md
@@ -17,8 +19,9 @@ Choose a callback for the resources your host supplies.
 
 The session snippets assume you have linked `x3d_cpp::sdk`, included
 `x3d/sdk.hpp`, and declared `namespace sdk = x3d::sdk;`. They use `doc` for an
-already parsed document. The font and script recipes below are complete
-programs with their own build instructions.
+already parsed document. Fonts and Scripts have their own guides:
+[Use a real font](use-a-real-font.md) and
+[Run Scripts in your host](run-scripts-in-your-host.md).
 
 ## Pick the seam
 
@@ -60,9 +63,17 @@ Put `<ImageTexture url='"proc:checker"'/>` in a shape's `Appearance`. After
 
 ## Resolve URLs against the scene's location
 
-Set `sceneDirectory` to your fallback base. Supply your own `hostDecode`
-and `hostFetch` functions returning `sdk::TexturePixelResult` and
-`sdk::AssetResult`, respectively:
+Each url reaches your callbacks with the base of the document that holds it.
+`parseFile` records the file's directory. When you parse from memory, pass the
+directory yourself, or the base arrives empty:
+
+```cpp
+auto doc = sdk::parseDocument(text, sdk::Encoding::XML, sceneDirectory);
+```
+
+`options.baseUrl` covers only nodes that came from no document, such as those
+your host builds in code. Supply your own `hostDecode` and `hostFetch`
+functions returning `sdk::TexturePixelResult` and `sdk::AssetResult`:
 
 ```cpp
 sdk::SessionOptions options;
@@ -95,152 +106,6 @@ unloaded and the session asks again on each tick until it gets the bytes. A
 `Pending` EXTERNPROTO in the document being loaded makes `loadDocument` return
 `LoadResult::Status::Pending`; load again once the bytes arrive. See
 [ADR-0101](../explanation/decisions/0101-pending-inline-content.md).
-
-## Prepare the backend example
-
-The font and script recipes need a C++20 compiler, CMake 3.21 or later, Ninja,
-and an x3d-cpp checkout, because the bundled stb font adapter is a source-tree
-target. Create an empty directory outside the checkout and
-save this as `CMakeLists.txt`:
-
-```cmake
-cmake_minimum_required(VERSION 3.21)
-project(resource_host LANGUAGES CXX)
-
-add_subdirectory("${X3D_CPP_SOURCE_DIR}" x3d-cpp EXCLUDE_FROM_ALL)
-add_executable(resource_host main.cpp)
-target_link_libraries(resource_host PRIVATE
-  x3d_cpp::sdk x3d_stbtt x3d_cpp::quickjs)
-```
-
-Choose [Use a real font](#use-a-real-font) or [Run scripts](#run-scripts), then
-save that recipe's `main.cpp` beside `CMakeLists.txt` before configuring or
-building. Each recipe works independently. The first build compiles the SDK
-and takes a few minutes.
-
-## Use a real font
-
-First [prepare the backend example](#prepare-the-backend-example). Save the
-following program as `main.cpp`. It maps the scene's `SANS` family to a font
-file and passes its metrics through `SessionOptions::meshOptions`:
-
-```cpp
-#include "x3d/sdk.hpp"
-#include "StbttFontMetrics.hpp"
-#include <iostream>
-
-namespace sdk = x3d::sdk;
-
-int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::cerr << "usage: resource_host /path/to/font.ttf\n";
-    return 1;
-  }
-  auto metrics = x3d::runtime::io::stbtt::makeStbttFontMetrics(
-      {{"SANS", argv[1]}});
-  if (!metrics({"SANS", "PLAIN", 'A'}).ready()) {
-    std::cerr << "font or glyph unavailable\n";
-    return 1;
-  }
-
-  sdk::SessionOptions options;
-  options.meshOptions.fontMetrics = metrics;
-  auto doc = sdk::parseDocument(R"(
-    <X3D profile="Immersive" version="4.0"><Scene><Shape>
-      <Text string='"Wi"'><FontStyle family='"SANS"' style="PLAIN"/></Text>
-    </Shape></Scene></X3D>)");
-  auto session = sdk::RuntimeSession::create(std::move(doc), options);
-  auto snapshot = session->fullSnapshot();
-  std::cout << "glyph ready; placements=" << snapshot.added.size() << '\n';
-}
-```
-
-From your example directory, configure, build and run with the checkout's
-bundled font. Replace `/path/to/x3d-cpp` with your checkout path in both places:
-
-```sh
-cmake -S . -B build -G Ninja \
-  -DX3D_CPP_SOURCE_DIR=/path/to/x3d-cpp \
-  -DX3D_CPP_BUILD_TESTS=OFF -DX3D_CPP_ENABLE_DEV_TOOLING=OFF \
-  -DX3D_CPP_BUILD_STBTT=ON
-cmake --build build --target resource_host --parallel 2
-./build/resource_host /path/to/x3d-cpp/third_party/fonts/LiberationSans-Regular.ttf
-```
-
-```text
-glyph ready; placements=1
-```
-
-To draw rasterized glyphs, also supply a
-[glyph atlas](../reference/subsystems/extract-text.md#optional-glyph-atlas).
-See [Font metrics](../reference/subsystems/system-font-metrics.md) for the
-adapter contract.
-
-## Run scripts
-
-First [prepare the backend example](#prepare-the-backend-example). Save the
-following program as `main.cpp`, replacing it if you already tried the font
-recipe. It gives the session the bundled QuickJS backend, which runs every
-Script node in the scene:
-
-```cpp
-#include "x3d/sdk.hpp"
-#include "QuickJsBackend.hpp"
-#include <iostream>
-#include <memory>
-
-namespace sdk = x3d::sdk;
-
-int main() {
-  auto doc = sdk::parseDocument(R"(
-    <X3D profile="Immersive" version="4.0"><Scene>
-      <Script DEF="Reporter"><![CDATA[
-        function initialize() { Browser.print("script initialized\n"); }
-        function prepareEvents() { Browser.print("script tick\n"); }
-      ]]></Script>
-    </Scene></X3D>)");
-  sdk::SessionOptions options;
-  options.scripts.engines.push_back(std::make_shared<x3d::runtime::QuickJsBackend>());
-  options.scripts.browserName = "resource-host";
-  auto session = sdk::RuntimeSession::create(std::move(doc), std::move(options));
-  const auto &scripts = session->scripts();
-  auto reporter = session->scene().resolve("Reporter");
-  auto *script = dynamic_cast<x3d::nodes::Script *>(reporter.get());
-  if (!script || scripts->handleFor(script) == sdk::kInvalidScriptHandle) {
-    std::cerr << "script failed to load\n";
-    return 1;
-  }
-  session->tick(0.0);
-  std::cout << scripts->saiFor(script)->log();
-}
-```
-
-From your example directory, configure, build and run. Replace
-`/path/to/x3d-cpp` with your checkout path:
-
-```sh
-cmake -S . -B build -G Ninja \
-  -DX3D_CPP_SOURCE_DIR=/path/to/x3d-cpp \
-  -DX3D_CPP_BUILD_TESTS=OFF -DX3D_CPP_ENABLE_DEV_TOOLING=OFF \
-  -DX3D_CPP_BUILD_STBTT=ON
-cmake --build build --target resource_host --parallel 2
-./build/resource_host
-```
-
-```text
-script initialized
-script tick
-```
-
-External script URLs are fetched through `options.scripts.resolver`, or the
-session's asset resolvers when it is null; set `options.scripts.sceneFactory`
-for `Browser.createX3DFromString`. All `ScriptOptions` members are in
-[Scripts in a session](../reference/runtime-session.md#scripts-in-a-session).
-A host that needs `setResourceLimits` builds its own `sdk::ScriptSystem`,
-calls it before enrolling any script, and registers it with
-`ScriptSystem::attachTo(system, scene(), context())`. Call budget, heap and quota defaults are in
-[Script execution](../reference/subsystems/system-script.md#limits);
-what script code can call is in the [Script ECMAScript API](../reference/script-api.md).
 
 ## Control file access at parse time
 

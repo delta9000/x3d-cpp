@@ -99,6 +99,20 @@ struct MeshData {
   bool droppedForSize = false;
 };
 
+/// `mesh` with empty positions, normals and tangents, for a caller that
+/// writes all three. Naming every member makes a new one a compile error here.
+inline MeshData withoutSkinnedStreams(const MeshData &mesh) {
+  const auto &[positions, indices, normals, tangents, texcoords, texcoordSets, texcoords3,
+               texcoordSets3, colors, fogDepths, vertexAttributes, latticeIndex, sourceCoordIndex,
+               sourceNormalIndex, topology, ccw, solid, hasNormals, hasTangents, hasColors,
+               colorsHaveAlpha, isGlyphMesh, atlas, atlasRevision, splats, droppedForSize] = mesh;
+  (void)positions, (void)normals, (void)tangents;
+  return {{}, indices, {}, {}, texcoords, texcoordSets, texcoords3, texcoordSets3, colors,
+          fogDepths, vertexAttributes, latticeIndex, sourceCoordIndex, sourceNormalIndex, topology,
+          ccw, solid, hasNormals, hasTangents, hasColors, colorsHaveAlpha, isGlyphMesh, atlas,
+          atlasRevision, splats, droppedForSize};
+}
+
 } // namespace x3d::runtime::extract
 
 #endif // X3D_RUNTIME_EXTRACT_RENDERITEMMESH_HPP

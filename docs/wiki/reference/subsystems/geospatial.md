@@ -59,7 +59,7 @@ node converts through it:
 
 - Geometry and bounds: GeoCoordinate points; GeoElevationGrid lattices
   (east/longitude columns, north/latitude rows, absolute `height × yScale`,
-  authored normals rotated from the tangent frame). GeoMetadata.data and
+  authored normals read as +X east, +Y up, -Z north at the vertex). GeoMetadata.data and
   metadata references are not rendered.
 - Transforms: GeoLocation (tangent frame at `geoCoords`) and GeoTransform
   (TRS inside the `geoCenter` tangent frame).
@@ -71,7 +71,10 @@ node converts through it:
 - Behaviour: GeoPositionInterpolator interpolates in its geoSystem;
   GeoProximitySensor (tangent box at `center`, the X3D 3.3 name of
   `geoCenter`, in geoSystem coordinates and not scaled by UNIT; a zero `center`
-  falls back to `geoCenter`; `geoCoord_changed`);
+  falls back to `geoCenter`; the tangent frame places the box alone, so
+  `position_changed`, `orientation_changed` and `centerOfRotation_changed` are
+  in the sensor's own coordinate system, where `geoCoord_changed` is the
+  geographic form of `position_changed`);
   GeoTouchSensor (`hitGeoCoord_changed`); GeoLOD tiles (below).
 - Optional PROJ implementation: enable `X3D_CPP_BUILD_PROJ`. Its numerical comparison tests are in `runtime/io/proj/tests/proj_geo_swap_test.cpp`.
 

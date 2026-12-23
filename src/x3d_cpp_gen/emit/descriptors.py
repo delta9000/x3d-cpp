@@ -327,7 +327,7 @@ def _render_constraints(name: str, x3d_type: X3DType,
     """
     comps = TypeRegistry.components(x3d_type)
 
-    def group(target: str, suffix: str, label: str) -> str:
+    def group(target: str, label: str) -> str:
         """The 1-2 bound checks for a single (component or scalar) target."""
         out = []
         if lo is not None:
@@ -351,9 +351,9 @@ def _render_constraints(name: str, x3d_type: X3DType,
     def body(prefix: str) -> str:
         """Per-component groups, blank-line separated (matches clang-format)."""
         if comps:
-            groups = [group(f"{prefix}.{c}", c, f"{name}.{c}") for c in comps]
+            groups = [group(f"{prefix}.{c}", f"{name}.{c}") for c in comps]
         else:
-            groups = [group(prefix, "", name)]
+            groups = [group(prefix, name)]
         # A blank line separates consecutive component groups.
         return "\n\n".join(groups)
 

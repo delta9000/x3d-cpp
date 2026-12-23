@@ -1,0 +1,26 @@
+- id: INTERP-SQUAD-END-KEYS
+  component: Interpolation
+  nodes: [SquadOrientationInterpolator]
+  clause: "19.4.13"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [SquadOrientationInterpolator.value_changed]
+  summary: "The clause names Shoemake's squad without its formulas, and says nothing about the inner quaternions of the first and last key."
+  note: >-
+    Between keys the value is slerp(slerp(q0, q1, h), slerp(s0, s1, h), 2h(1 - h)) with Shoemake's
+    inner quaternions s; at an end key s is the key itself. The spec model SquadOrientationInterpolator
+    checks evenly spaced keys.
+
+- id: SOUND-NODE-CLOCK
+  component: Sound
+  nodes: [Gain, BiquadFilter, OscillatorSource, StreamAudioSource, MicrophoneSource, ListenerPointSource]
+  interfaces: [X3DSoundProcessingNode]
+  clause: "8.2.4.2, 16.3.4, 16.3.5"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "8.2.4 ends an active node without loop at the end of its cycle, and most audio nodes have neither a loop field nor a cycle."
+  note: >-
+    An audio node without a cycle runs from startTime until a later stopTime. Every running tick sends
+    elapsedTime, which leaves out the paused spans. The spec model AudioNodeTimeline checks twelve node types.

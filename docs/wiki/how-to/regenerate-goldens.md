@@ -2,7 +2,7 @@
 title: Regenerate the golden bindings
 summary: Regenerate committed bindings after an intentional generator change.
 tags: [how-to, golden]
-updated: 2026-12-02
+updated: 2026-12-23
 related:
   - ../reference/gates.md
   - ../explanation/decisions/0005-golden-files-in-git.md
@@ -21,12 +21,13 @@ From the checkout, install the pinned tools and regenerate:
 ```sh
 mise install
 mise run gen
-git status --short -- generated_cpp_bindings/ tools/x3d-cli/
-git diff -- generated_cpp_bindings/ runtime/validate/*.gen.inc
+git status --short
+git diff -- generated_cpp_bindings/ '*.gen.inc'
 ```
 
-`gen` updates the bindings and CLI profile tables. Review changed files
-and any new generated sources listed by `git status`. Include the intended
+`gen` writes the bindings, the profile tables in `runtime/validate/` and the
+field-default table in `runtime/codecs/tests/`. Review the changed files and any
+new generated sources that `git status` lists. Include the intended
 generated output with the generator change. Check that the golden comparison
 passes:
 

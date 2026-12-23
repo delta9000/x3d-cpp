@@ -12,8 +12,9 @@ related:
 
 This is an index of the current SDK surface. Subsystem pages describe contracts
 and configuration; the findings register (`docs/conformance/findings.yaml`) owns
-conformance status and remaining gaps, shown per node and field in the
-[node reference](nodes/index.md). Availability does not imply complete
+conformance status and remaining gaps, listed on the
+[conformance status](conformance-status.md) page and shown per node and field in
+the [node reference](nodes/index.md). Availability does not imply complete
 component or profile conformance.
 
 The render feed is experimental. See the

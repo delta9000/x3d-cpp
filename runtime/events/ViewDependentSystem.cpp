@@ -635,15 +635,18 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
   // §22.4.1: DEF/USE boxes form a union; ADR-0034 limits it to active paths.
   bool inside = false;
   bool occupiedPathPresent = false;
-  Mat4 w = Mat4::identity();
+  Mat4 sensor = Mat4::identity(); // the sensor's coordinate system
+  Mat4 box = Mat4::identity();    // the frame its box is aligned with
   for (const auto &placement : sensorPaths_[node]) {
     const Mat4 path = geographic ? placement.world * tangent : placement.world;
     if (last && placement.nodes == pst.path) {
-      w = path;
+      sensor = placement.world;
+      box = path;
       occupiedPathPresent = true;
     }
     if (insideBox(path.inverse().transformPoint(eyeWorld), center, size)) {
-      w = path;
+      sensor = placement.world;
+      box = path;
       pst.path = placement.nodes;
       inside = true;
       break;
@@ -655,9 +658,12 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
     if (!budgetExceeded_) leaveHierarchy(node, last, now, ctx);
     return;
   }
-  const Mat4 inv = w.inverse();
-  const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
   if (inside || last) {
+    // §22.4.1: poses are in the sensor's coordinate system. The tangent
+    // frame of a GeoProximitySensor (§25.3.8) places its box alone; its
+    // geographic coordinates live in the sensor's own system (ADR-0053).
+    const Mat4 inv = sensor.inverse();
+    const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
     // §22.4.1: pose outputs include the exit instant. Every entry (load,
     // enable, insertion, motion, a moved box) sends both, whatever was last
     // sent; between entry and exit each is sent when it changes (ENV-04).
@@ -672,10 +678,7 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
       if (geographic) {
         // §25.3.8: pair each position_changed with its geoSystem coordinate.
         SFVec3d coords;
-        // Geographic coordinates live in the sensor's local frame (ADR-0053):
-        // ancestor transforms place the geo content, so undo them first.
-        const Mat4 parent = w * tangent.inverse();
-        if (geo::fromWorld(*node, parent.inverse().transformPoint(eyeWorld), coords, ctx.geoProjection()))
+        if (geo::fromWorld(*node, eyeLocal, coords, ctx.geoProjection()))
           ctx.postPhysicalEvent(node, "geoCoord_changed", std::any(coords));
       }
     }
@@ -710,7 +713,7 @@ void ViewDependentSystem::updateProximity(X3DNode *node, bool &last, double now,
     double edge = now;
     const bool jumped = ctx.viewpointMarks().jumped(layer, ctx.tickGeneration());
     if (ms.has && now > ms.t && !jumped && !unboundedSize(size))
-      edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, inv, center, size, inside) *
+      edge = ms.t + segmentBoxFraction(ms.eyeWorld, eyeWorld, box.inverse(), center, size, inside) *
                         (now - ms.t);
     last = inside;
     ctx.postPhysicalEvent(node, "isActive", std::any(inside));

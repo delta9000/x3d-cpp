@@ -433,6 +433,44 @@ TEST_CASE("GeoProximitySensor reports GeoViewpoint geographic centerOfRotation")
   CHECK(cor.y == doctest::Approx(2).epsilon(0.001));
 }
 
+// At latitude 0, longitude 0 the box's tangent frame has +X along the world's
+// +Y. The poses stay in the sensor's own coordinate system, in which
+// geoCoord_changed is the geographic form of position_changed (25.3.8).
+TEST_CASE("GeoProximitySensor poses are in the sensor's coordinate system") {
+  auto origin = localGeoOrigin();
+  setF(origin, "rotateYUp", std::any(SFBool{false}));
+  auto ps = createX3DNode("GeoProximitySensor");
+  setF(ps, "geoOrigin", std::any(origin));
+  setF(ps, "geoSystem", std::any(std::vector<std::string>{"GC"}));
+  setF(ps, "geoCenter", std::any(SFVec3d{6378137, 0, 0}));
+  setF(ps, "size", std::any(SFVec3f{20, 2, 20}));
+  auto parent = createX3DNode("Transform");
+  setF(parent, "translation", std::any(SFVec3f{100, 0, 0}));
+  setF(parent, "children", std::any(MFNode{ps}));
+  auto vp = createX3DNode("Viewpoint");
+  setF(vp, "position", std::any(SFVec3f{100, 5, 0}));
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(parent);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  auto vds = std::make_shared<ViewDependentSystem>();
+  vds->attach(ps.get(), ctx); ctx.addSystem(vds);
+  ctx.tick(0.0);
+  REQUIRE(getF<SFBool>(ps, "isActive")); // the box is 20 wide along world Y, 2 along X
+  const SFVec3f position = getF<SFVec3f>(ps, "position_changed");
+  CHECK(position.x == doctest::Approx(0).epsilon(1e-3));
+  CHECK(position.y == doctest::Approx(5).epsilon(1e-3));
+  CHECK(position.z == doctest::Approx(0).epsilon(1e-3));
+  const SFVec3f forward = Mat4::rotation(getF<SFRotation>(ps, "orientation_changed"))
+                              .transformDirection({0, 0, -1});
+  CHECK(forward.x == doctest::Approx(0).epsilon(1e-5));
+  CHECK(forward.z == doctest::Approx(-1).epsilon(1e-5));
+  const SFVec3d coords = getF<SFVec3d>(ps, "geoCoord_changed");
+  CHECK(coords.x == doctest::Approx(6378137).epsilon(1e-9));
+  CHECK(coords.y == doctest::Approx(5).epsilon(1e-3));
+  setF(vp, "position", std::any(SFVec3f{105, 0, 0})); // up, out of the thin side
+  ctx.tick(1.0);
+  CHECK_FALSE(getF<SFBool>(ps, "isActive"));
+}
+
 // ADR-0053: geographic coordinates are placed in the node's local frame, with
 // ancestor transforms applied on top like any geometry. A viewer at world x=5
 // inside a sensor translated +5 stands at the sensor's own geographic origin.
