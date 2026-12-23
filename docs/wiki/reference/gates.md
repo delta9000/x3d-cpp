@@ -40,6 +40,7 @@ C ABI. Pushes, schedules and dispatch select every class.
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
 | `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
+| `cpp-clang` (current Clang, `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
@@ -48,7 +49,7 @@ C ABI. Pushes, schedules and dispatch select every class.
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (the whole behavior suite on macOS with Apple Clang and on Windows with MSVC, `dev` preset; ccache on macOS) | no | no | yes |
-| `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
+| `cpp-matrix` (GCC 11, Clang 14, current GCC, `-Werror`) | no | no | nightly and dispatch only |
 
 A scheduled run skips every job when its commit already went through a full
 scheduled run (`scripts/ci_scheduled_skip.py`). The nightly run needs an
@@ -117,7 +118,9 @@ a separate doctest source-file filter for each CTest name.
 
 | Rule | Why |
 |---|---|
-| Only runs on `main` (push, schedules, dispatch) save ccache and fuzz-corpus caches; pull requests restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Only runs on `main` (push, schedules, dispatch) save caches; pull requests and dispatches on other branches restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Before saving, a job drops the ccache entries that no compile used in the last hour (`ccache --evict-older-than 3600s`) | Restored caches kept growing to their size limit with objects of older commits |
+| `prune-caches` ends every run on `main`: `scripts/ci_prune_caches.py` keeps the newest `ccache-*` and `fuzz-corpus-*` entry of each kind and lists what is left with its size | Two merges filled the store and evicted the caches that only the scheduled runs save, so sanitizer, renderer, macOS and compiler matrix builds started cold |
 | `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | ccache requires these settings to reuse objects compiled with a precompiled header |
 
 `cpp-san` builds `x3d_sanitizer_tests` once (45-minute limit) and uploads the
