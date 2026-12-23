@@ -73,11 +73,20 @@ function call(method, params = {}) {
 
 function errorText(e) { return (e.data && e.data.kind ? e.data.kind + ": " : "") + e.message; }
 
+function dropPending() {
+  for (const p of pending.values()) p.reject({ message: "the connection closed" });
+  pending.clear();
+}
+
 function connect() {
-  if (ws) ws.close();
-  ws = new WebSocket($("url").value, ["x3drc.0"]);
+  if (ws) { ws.close(); ws = null; dropPending(); }
+  let sock;
+  try { sock = new WebSocket($("url").value, ["x3drc.0"]); } catch (e) { log("connect: " + e.message, "err"); return; }
+  ws = sock;
+  let opened = false;
   $("status").textContent = "connecting";
   ws.onopen = async () => {
+    opened = true;
     try {
       const params = { protocol: { min: "0.1", max: "0.1" }, client: { name: "x3drc-console", version: "0.1" } };
       if ($("token").value) params.auth = { token: $("token").value };
@@ -87,8 +96,15 @@ function connect() {
       refresh();
     } catch (e) { log("hello: " + errorText(e), "err"); }
   };
-  ws.onclose = (e) => { $("status").textContent = `disconnected (${e.code})`; ws = null; };
+  ws.onclose = (e) => {
+    if (ws !== sock) return; // a newer connection replaced this one
+    ws = null;
+    dropPending();
+    $("status").textContent = `disconnected (${e.code}${e.reason ? ": " + e.reason : ""})`;
+    if (!opened) log("cannot connect: no server at this URL, or the policy's hosts or origins refuse this page", "err");
+  };
   ws.onmessage = (e) => {
+    if (ws !== sock) return;
     const m = JSON.parse(e.data);
     if (m.id !== undefined && !m.method) {
       const p = pending.get(m.id);

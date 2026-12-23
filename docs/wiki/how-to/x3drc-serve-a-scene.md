@@ -2,7 +2,7 @@
 title: Serve a scene over X3DRC
 summary: Build x3drc-serve and run a scene file so other programs can control it over WebSocket or stdio.
 tags: [how-to, x3drc, control, websocket]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - ../reference/x3drc-serve.md
   - x3drc-write-a-policy.md
@@ -61,8 +61,8 @@ it.
 build/x3drc-serve scene.x3d --policy policy.json --stdio --stdio-role observer
 ```
 
-Without `--policy` nothing is exposed, so an observer or operator sees no nodes; an editor sees
-the whole scene.
+Without `--policy` nothing is exposed, so an observer or operator sees no nodes (the server prints
+a note); `--stdio-role editor` sees the whole scene.
 
 The process reads one JSON-RPC message per line on stdin and writes replies on stdout. The
 session needs no token: the role is fixed at launch (`--stdio-role`, else the policy's

@@ -52,24 +52,30 @@ volatile std::sig_atomic_t pauseToggles = 0;
 void onStop(int) { stopRequested = 1; }
 void onPause(int) { pauseToggles = pauseToggles + 1; }
 
-int usage() {
-  std::cerr << "usage: x3drc-serve SCENE [options]\n"
-               "  --policy FILE        tokens, exposed surface, origins and hosts (JSON)\n"
-               "  --listen HOST:PORT   serve WebSocket at ws://HOST:PORT/x3drc (port 0: any)\n"
-               "  --allow-remote       allow a non-loopback --listen host (put TLS in front)\n"
-               "  --stdio              serve one session on stdin/stdout\n"
-               "  --stdio-role ROLE    role of the stdio session (default: the policy's, else operator)\n"
-               "  --rate HZ            ticks per second (default 60)\n"
-               "  --paused             start with the clock stopped (SIGUSR1 toggles)\n"
-               "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
-               "  --console FILE       serve FILE (the browser console) at http://HOST:PORT/\n"
-               "  --java               run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM;\n"
-               "                       Script url files are then read from the scene's directory\n"
-               "  --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
-               "  --limit NAME=VALUE   override a limit (maxMessageBytes, maxQueuedSubmits,\n"
-               "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
-               "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
-               "                       maxInboundBytes, helloTimeoutMs, queryPageMax)\n";
+void usage(std::ostream &out) {
+  out << "usage: x3drc-serve SCENE [options]\n"
+         "  --policy FILE        tokens, exposed surface, origins and hosts (JSON)\n"
+         "  --listen HOST:PORT   serve WebSocket at ws://HOST:PORT/x3drc (port 0: any)\n"
+         "  --allow-remote       allow a non-loopback --listen host (put TLS in front)\n"
+         "  --stdio              serve one session on stdin/stdout\n"
+         "  --stdio-role ROLE    role of the stdio session (default: the policy's, else operator)\n"
+         "  --rate HZ            ticks per second (default 60)\n"
+         "  --paused             start with the clock stopped (SIGUSR1 toggles)\n"
+         "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
+         "  --console FILE       serve FILE (the browser console) at http://HOST:PORT/\n"
+         "  --java               run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM;\n"
+         "                       Script url files are then read from the scene's directory\n"
+         "  --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
+         "  --limit NAME=VALUE   override a limit (maxMessageBytes, maxQueuedSubmits,\n"
+         "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
+         "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
+         "                       maxInboundBytes, helloTimeoutMs, queryPageMax)\n"
+         "  --help               print this and exit\n";
+}
+
+/// A command line that cannot be run: one line that says why.
+int misuse(const std::string &why) {
+  std::cerr << "x3drc-serve: " << why << "\nSee x3drc-serve --help.\n";
   return 2;
 }
 
@@ -97,7 +103,8 @@ int main(int argc, char **argv) {
       else if (a == "--stdio-role") {
         const auto r = next();
         stdioRole = rc::roleFromName(r);
-        if (!stdioRole) throw std::runtime_error("unknown role " + r);
+        if (!stdioRole)
+          throw std::runtime_error("unknown role " + r + "; the roles are observer, operator, editor and admin");
       } else if (a == "--rate") {
         // The whole argument is the number; the bounds keep the tick period
         // within what the clock's duration type holds.
@@ -120,22 +127,23 @@ int main(int argc, char **argv) {
         if (eq == std::string::npos) throw std::runtime_error("--limit is NAME=VALUE");
         limits.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
       }
-      else if (a == "--help" || a == "-h") return usage();
+      else if (a == "--help" || a == "-h") {
+        usage(std::cout);
+        return 0;
+      }
       else if (!a.empty() && a[0] == '-') throw std::runtime_error("unknown option " + a);
       else if (scenePath.empty()) scenePath = a;
       else throw std::runtime_error("one scene only");
     } catch (const std::exception &e) {
-      std::cerr << "x3drc-serve: " << e.what() << "\n";
-      return usage();
+      return misuse(e.what());
     }
   }
-  if (scenePath.empty() || (!stdio && listen.empty())) {
-    if (argc > 1)
-      std::cerr << "x3drc-serve: " << (scenePath.empty() ? "no SCENE given" : "give --listen HOST:PORT, --stdio or both")
-                << "\n";
-    return usage();
+  if (argc == 1) {
+    usage(std::cerr);
+    return 2;
   }
-  if ( !(rate >= 0.001 && rate <= 1000)) return usage();
+  if (scenePath.empty()) return misuse("no SCENE given");
+  if (!stdio && listen.empty()) return misuse("give --listen HOST:PORT, --stdio or both");
 #ifndef X3DRC_HAVE_JAVA
   if (java) {
     std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
@@ -172,8 +180,7 @@ int main(int argc, char **argv) {
     else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
     else if (name == "queryPageMax") l.queryPageMax = value;
     else {
-      std::cerr << "x3drc-serve: unknown limit " << name << "\n";
-      return 2;
+      return misuse("unknown limit " + name);
     }
   }
   std::string consolePage;
@@ -247,6 +254,18 @@ int main(int argc, char **argv) {
     return 2;
   }
   rc::Server &server = *checked;
+  {
+    // Observers and operators see only what the policy exposes: say so when
+    // that is nothing, since such a session finds an empty scene.
+    const auto limited = [](rc::Role role) { return role < rc::Role::Editor; };
+    bool any = stdio && limited(stdioRole.value_or(options.policy.stdioRole));
+    if (!listen.empty())
+      for (const auto &[token, role] : options.policy.tokens) any = any || limited(role);
+    if (any && options.policy.expose.empty())
+      std::cerr << "x3drc-serve: the policy exposes nothing, so an observer or operator session sees no nodes "
+                   "(see --policy)"
+                << std::endl;
+  }
   std::unique_ptr<rc::WebSocketListener> ws;
   std::unique_ptr<rc::StdioTransport> io;
   try {

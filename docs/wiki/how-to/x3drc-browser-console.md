@@ -2,7 +2,7 @@
 title: Use the browser console
 summary: Serve the X3DRC browser console with x3drc-serve, browse nodes, watch field values live and edit writable fields.
 tags: [how-to, x3drc, console, browser]
-updated: 2026-12-04
+updated: 2026-12-23
 related:
   - x3drc-serve-a-scene.md
   - x3drc-write-a-policy.md

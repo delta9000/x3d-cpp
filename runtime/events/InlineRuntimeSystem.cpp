@@ -3,6 +3,7 @@
 #include "GeoNodes.hpp"
 #include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
+#include "UnitConversion.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
@@ -64,6 +65,9 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
     if (mounted != scene_.expandedInlineScenes.end() && !inline_detail::isInlineGeometry(node))
       loaded_.try_emplace(node, Loaded{mounted->first, {}, {}, inline_detail::readUrl(*node),
                                        0, true, urlWrites(node)});
+    // The count starts again for an Inline that returns with its content.
+    if (auto known = loaded_.find(node); known != loaded_.end())
+      known->second.urlWrites = urlWrites(node);
     // §9.4.2: a url set while loaded replaces the content, even when the
     // value is the one already loaded, so count every write.
     ctx.addNodeFieldWriteListener(
@@ -76,17 +80,19 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
               !lod->getChild2Url().empty() || !lod->getChild3Url().empty() ||
               !lod->getChild4Url().empty()))
     if (auto [state, inserted] = geoLods_.try_emplace(lod); inserted) {
-      state->second.baseUrl = baseUrl_;
-      for (const auto &[owner, base] : scene_.nodeBaseUrls) {
-        if (owner.lock().get() != lod) continue;
-        state->second.baseUrl = base;
-        break;
-      }
+      const auto base = scene_.nodeBaseUrls.find(ctx.sceneNodeRef(node));
+      state->second.baseUrl = base == scene_.nodeBaseUrls.end() ? baseUrl_ : std::string(base->second);
     }
 }
 
 void InlineRuntimeSystem::detach(X3DNode *node, X3DExecutionContext &) {
-  geoLods_.erase(node);
+  if (auto lod = geoLods_.find(node); lod != geoLods_.end()) {
+    auto &state = lod->second;
+    for (auto *tile : {&state.root, &state.children[0], &state.children[1], &state.children[2],
+                       &state.children[3]})
+      if (tile->group) departed_.push_back(std::move(*tile));
+    geoLods_.erase(node);
+  }
   if (!seen_.erase(node)) return;
   inlines_.erase(std::remove(inlines_.begin(), inlines_.end(), node), inlines_.end());
   attempted_.erase(node);
@@ -131,6 +137,7 @@ void InlineRuntimeSystem::expandSite(const SFNode &node, const auto &expanded) {
 }
 
 void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
+  finishReleases(ctx);
   std::vector<X3DNode *> lods;
   lods.reserve(geoLods_.size());
   for (const auto &[node, _] : geoLods_) lods.push_back(node);
@@ -241,16 +248,7 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       }
       entry.parents.push_back(geometryParent);
     }
-    detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
-      if (!original || seen_.count(original.get())) return;
-      auto [node, parents] = geometryPlacement(geometry);
-      if (node) {
-        loaded_[original.get()] = {original, node, std::move(parents),
-                                   inline_detail::readUrl(*original), generation(original.get()),
-                                   smoothOf(*original), urlWrites(original.get())};
-        attach(original.get(), ctx);
-      }
-    });
+    enrollInlineGeometry(ctx);
     for (std::size_t i = oldPeers; i < scene_.protoPeerNodes.size(); ++i)
       ctx.attachNewSubtree(scene_.protoPeerNodes[i].get(), joined);
   });
@@ -272,11 +270,37 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
 
 BridgeResult InlineRuntimeSystem::takeLateRoutes() { return std::exchange(lateRoutes_, {}); }
 
+// Follow the substituted InlineGeometry nodes that arrived inside other content.
+void InlineRuntimeSystem::enrollInlineGeometry(X3DExecutionContext &ctx) {
+  const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
+  detail::forEachInlineGeometry(scene_, [&](X3DNode *geometry, const SFNode &original) {
+    if (!original || seen_.count(original.get())) return;
+    auto [node, parents] = geometryPlacement(geometry);
+    if (!node) return;
+    loaded_[original.get()] = {original, node, std::move(parents), inline_detail::readUrl(*original),
+                               refresh ? refresh->generation(original.get()) : 0, smoothOf(*original),
+                               urlWrites(original.get())};
+    attach(original.get(), ctx);
+  });
+}
+
+// The document that a GeoLOD came from. A nested one came from a tile.
+const Scene &InlineRuntimeSystem::tileSource(const SFNode &lod) const {
+  for (const auto &[node, state] : geoLods_)
+    for (const auto &tile : state.shown())
+      if (tile.scene && tile.scene->nodeBaseUrls.contains(lod))
+        return inline_detail::containingScene(std::as_const(*tile.scene), lod);
+  return inline_detail::containingScene(std::as_const(scene_), lod);
+}
+
 void InlineRuntimeSystem::loadTile(Tile &state, const MFString &urls, const char *field,
-                                   const x3d::nodes::GeoLOD &lod, const Scene &source,
-                                   const std::string &base, std::uint64_t generation) {
+                                   const x3d::nodes::GeoLOD &lod, const std::string &base,
+                                   X3DExecutionContext &ctx) {
+  const auto generation = ctx.tickGeneration();
   if (urls.empty() || state.group || state.lastAttempt == generation) return;
   state.lastAttempt = generation;
+  const auto author = ctx.sceneNodeRef(&lod);
+  const Scene &source = tileSource(author);
   auto inl = std::make_shared<x3d::nodes::Inline>();
   inl->setUrl(urls);
   inl->setDEF(lod.getDEF());
@@ -291,14 +315,19 @@ void InlineRuntimeSystem::loadTile(Tile &state, const MFString &urls, const char
   origin.nodeType = "GeoLOD";
   origin.field = field;
   std::vector<InlineWarning> warnings;
-  expandInlines(tile, resolver_, base, warnings, {}, {}, &origin);
+  // The loader of a nested GeoLOD knows the documents it stands in, and
+  // refuses to load one of them again.
+  const auto retained = scene_.deferredInlineResolvers.find(author);
+  expandInlines(tile, retained == scene_.deferredInlineResolvers.end() ? resolver_ : retained->second,
+                base, warnings, {}, {}, &origin);
   for (auto &warning : warnings) {
     const auto &resource = warning.resource;
     using Reason = extract::ResourceDiagnostic::Reason;
+    const bool repeats = resource.reason == Reason::Cycle ||
+        (resource.reason == Reason::CapabilityMismatch && resource.nodeType == "GeoLOD");
     if (resource.reason == Reason::InterfaceMismatch ||
-        (resource.reason == Reason::CapabilityMismatch &&
-         (resource.nodeType != "GeoLOD" ||
-          state.reportedRejections.emplace(resource.url, warning.detail).second)))
+        (resource.reason == Reason::CapabilityMismatch && !repeats) ||
+        (repeats && state.reportedRejections.emplace(resource.url, warning.detail).second))
       scene_.pendingInlineWarnings.push_back(std::move(warning));
   }
   auto cursor = tile.pendingInlineFallbacks.extract(inl.get());
@@ -307,111 +336,165 @@ void InlineRuntimeSystem::loadTile(Tile &state, const MFString &urls, const char
   auto child = tile.expandedInlineScenes.find(inl.get());
   if (child == tile.expandedInlineScenes.end()) return;
   state.scene = std::move(child->second);
+  normalizeRuntimeUnits(*state.scene); // by the UNIT statements of its own document
   state.group = inline_detail::makeGroup(state.scene->rootNodes);
+  state.peers = state.scene->protoPeerNodes;
+  state.placements = state.scene->protoPeerPlacements;
+  inline_detail::hoistChildRoutes(*state.scene, state.routes);
 }
 
-void InlineRuntimeSystem::retireTile(Tile &tile, X3DExecutionContext &ctx) {
-  if (!tile.everAttached) { tile = {}; return; }
-  std::unordered_set<const X3DNode *> nodes;
-  auto collect = [&](X3DNode *n) { ctx.collectSubtreeNodes(n, nodes); };
-  collect(tile.group.get());
-  for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
-  std::vector<X3DNode *> nested;
-  for (const auto &[n, entry] : loaded_)
-    if (nodes.contains(n) || std::any_of(entry.parents.begin(), entry.parents.end(),
-                    [&](const X3DNode *p) { return p && nodes.count(p); }))
-      nested.push_back(n);
-  for (auto *n : nested) unload(n, ctx);
-  nodes.clear();
-  collect(tile.group.get());
-  for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
-  ctx.retireResourceNodes(nodes);
-  scene_.resolvedInlineRoutes.erase(std::remove_if(scene_.resolvedInlineRoutes.begin(),
-      scene_.resolvedInlineRoutes.end(), [&](const ResolvedProtoRoute &r) {
-        return nodes.count(r.from.get()) || nodes.count(r.to.get());
-      }), scene_.resolvedInlineRoutes.end());
-  tile = {};
-  std::erase_if(scene_.nodeBaseUrls, [](const auto &origin) { return origin.first.expired(); });
+// The nodes of a tile, with the PROTO peers of its Inlines but without the
+// tiles that a nested GeoLOD displays.
+std::unordered_set<const X3DNode *>
+InlineRuntimeSystem::tileContent(const Tile &tile, const X3DExecutionContext &ctx) const {
+  const auto collect = [&](const Tile &from) {
+    std::unordered_set<const X3DNode *> nodes;
+    ctx.collectSubtreeNodes(from.group.get(), nodes);
+    for (const auto &peer : from.scene->protoPeerNodes) ctx.collectSubtreeNodes(peer.get(), nodes);
+    for (std::size_t before = 0; before != nodes.size();) {
+      before = nodes.size();
+      for (const auto &[inl, child] : scene_.expandedInlineScenes)
+        if (child && nodes.contains(inl.get()))
+          for (const auto &peer : child->protoPeerNodes) ctx.collectSubtreeNodes(peer.get(), nodes);
+    }
+    return nodes;
+  };
+  auto nodes = collect(tile);
+  for (const auto &[lod, state] : geoLods_)
+    if (nodes.contains(lod))
+      for (const auto &nested : state.shown())
+        if (nested.group && &nested != &tile)
+          for (const auto *node : collect(nested)) nodes.erase(node);
+  return nodes;
+}
+
+void InlineRuntimeSystem::addToScene(Tile &tile) {
+  if (!tile.scene) return;
+  const Scene &child = *tile.scene;
+  scene_.expandedInlineScenes.insert(child.expandedInlineScenes.begin(), child.expandedInlineScenes.end());
+  scene_.expandedInlines.insert(child.expandedInlines.begin(), child.expandedInlines.end());
+  scene_.authorFields->importFrom(*child.authorFields);
+  scene_.nodeBaseUrls.insert(child.nodeBaseUrls.begin(), child.nodeBaseUrls.end());
+  scene_.deferredInlineResolvers.insert(child.deferredInlineResolvers.begin(),
+                                        child.deferredInlineResolvers.end());
+  scene_.pendingInlines.insert(child.pendingInlines.begin(), child.pendingInlines.end());
+  scene_.pendingInlineFallbacks.insert(child.pendingInlineFallbacks.begin(),
+                                       child.pendingInlineFallbacks.end());
+  const auto move = [](auto &from, auto &to) {
+    to.insert(to.end(), std::make_move_iterator(from.begin()), std::make_move_iterator(from.end()));
+    from.clear();
+  };
+  move(tile.peers, scene_.protoPeerNodes);
+  move(tile.placements, scene_.protoPeerPlacements);
+  scene_.resolvedInlineRoutes.insert(scene_.resolvedInlineRoutes.end(), tile.routes.begin(), tile.routes.end());
+}
+
+void InlineRuntimeSystem::takeFromScene(Tile &tile, const X3DExecutionContext &ctx) {
+  if (!tile.scene) return;
+  const auto nodes = tileContent(tile, ctx);
+  const auto take = [](auto &from, auto &to, const auto &belongs) {
+    const auto kept = std::stable_partition(from.begin(), from.end(),
+                                            [&](const auto &entry) { return !belongs(entry); });
+    to.insert(to.end(), std::make_move_iterator(kept), std::make_move_iterator(from.end()));
+    from.erase(kept, from.end());
+  };
+  take(scene_.protoPeerNodes, tile.peers, [&](const SFNode &peer) { return nodes.contains(peer.get()); });
+  take(scene_.protoPeerPlacements, tile.placements, [&](const Scene::ProtoPeerPlacement &placement) {
+    const auto peer = placement.peer.lock();
+    return peer && nodes.contains(peer.get());
+  });
+  tile.routes.clear();
+  take(scene_.resolvedInlineRoutes, tile.routes, [&](const ResolvedProtoRoute &route) {
+    return nodes.contains(route.from.get()) || nodes.contains(route.to.get());
+  });
+}
+
+// Drop a hidden tile and what the loader knows about its Inlines. The caller
+// then brings the context up to date.
+void InlineRuntimeSystem::releaseTile(Tile &tile, X3DExecutionContext &ctx) {
+  if (!tile.group) { tile = {}; return; }
+  Released out;
+  const auto nodes = tileContent(tile, ctx);
+  out.nodes.reserve(nodes.size());
+  for (const auto *node : nodes) {
+    if (auto owner = ctx.sceneNodeRef(node)) out.nodes.push_back(owner);
+    auto *live = const_cast<X3DNode *>(node);
+    const auto forget = [&](const SFNode &inl) {
+      if (auto child = scene_.expandedInlineScenes.find(inl); child != scene_.expandedInlineScenes.end()) {
+        out.inlineScenes.push_back(std::move(child->second));
+        scene_.expandedInlineScenes.erase(child);
+      }
+      loaded_.erase(inl.get());
+      attempted_.erase(inl.get());
+    };
+    if (auto site = loaded_.find(live); site != loaded_.end()) forget(SFNode(site->second.original));
+    if (auto geometry = scene_.expandedInlines.find(live); geometry != scene_.expandedInlines.end()) {
+      const SFNode original = geometry->second;
+      scene_.expandedInlines.erase(geometry);
+      detach(original.get(), ctx);
+      forget(original);
+      out.nodes.push_back(original);
+    }
+  }
+  out.tile = std::exchange(tile, {});
+  released_.push_back(std::move(out));
+}
+
+void InlineRuntimeSystem::finishReleases(X3DExecutionContext &ctx) {
+  if (released_.empty() && departed_.empty()) return;
+  // An InlineGeometry that arrived before its geometry is still attached.
+  std::unordered_set<const X3DNode *> attached;
+  for (const auto &released : released_)
+    for (const auto &weak : released.nodes)
+      if (const auto node = weak.lock(); node && !ctx.sceneNodes().contains(node.get())) {
+        if (ctx.attachedOwners_.contains(node.get())) attached.insert(node.get());
+        scene_.authorFields->erase(*node);
+      }
+  if (!attached.empty()) ctx.detachNodes(attached);
+  released_.clear();
+  std::erase_if(scene_.nodeBaseUrls, [](const auto &entry) { return entry.first.expired(); });
+  std::erase_if(scene_.deferredInlineResolvers, [](const auto &entry) { return entry.first.expired(); });
+  if (departed_.empty()) return;
+  for (auto &tile : std::exchange(departed_, {})) {
+    takeFromScene(tile, ctx);
+    releaseTile(tile, ctx);
+  }
+  ctx.resourceNodesChanged(scene_);
 }
 
 void InlineRuntimeSystem::showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,
                                      X3DExecutionContext &ctx) {
-  if (state.displayed >= 0) {
-    std::unordered_set<const X3DNode *> oldNodes;
-    auto collect = [&](X3DNode *n) { ctx.collectSubtreeNodes(n, oldNodes); };
-    for (const auto &n : lod->getChildren()) collect(n.get());
-    auto collectPeers = [&](const Tile &tile) {
-      if (tile.scene)
-        for (const auto &peer : tile.scene->protoPeerNodes) collect(peer.get());
-    };
-    if (state.displayed == 0) collectPeers(state.root);
-    else for (const auto &tile : state.children) collectPeers(tile);
-    if (state.displayed == 0 && !lod->getRootNode().empty())
-      state.authoredRootFields.importFrom(*scene_.authorFields, &oldNodes);
-    ctx.retireResourceNodes(oldNodes);
-    scene_.resolvedInlineRoutes.erase(std::remove_if(scene_.resolvedInlineRoutes.begin(),
-        scene_.resolvedInlineRoutes.end(), [&](const ResolvedProtoRoute &r) {
-          return oldNodes.count(r.from.get()) || oldNodes.count(r.to.get());
-        }), scene_.resolvedInlineRoutes.end());
-  }
+  const std::span<Tile> children(state.children);
+  if (state.displayed == 0) takeFromScene(state.root, ctx);
+  else if (state.displayed == 1)
+    for (auto &tile : children) takeFromScene(tile, ctx);
+  // Leaving range releases the child tiles.
+  if (level == 0)
+    for (auto &tile : children) releaseTile(tile, ctx);
+  state.displayed = level;
+
   MFNode displayed;
-  if (level == 0) {
-    scene_.authorFields->importFrom(state.authoredRootFields);
-    state.authoredRootFields.clear(); // the active Scene owns the entries again
-    displayed = lod->getRootNode();
-    if (displayed.empty() && state.root.group) displayed.push_back(state.root.group);
-  } else {
-    for (const Tile &tile : state.children)
-      if (tile.group) displayed.push_back(tile.group);
-  }
+  if (level == 0) displayed = lod->getRootNode();
+  std::vector<ResolvedProtoRoute> routes;
+  const auto show = [&](Tile &tile) {
+    if (!tile.group) return;
+    displayed.push_back(tile.group);
+    addToScene(tile);
+    routes.insert(routes.end(), tile.routes.begin(), tile.routes.end());
+  };
+  if (level == 1) std::ranges::for_each(children, show);
+  else if (displayed.empty()) show(state.root);
   lod->emitChildren(displayed);
   lod->emitLevel_changed(level);
   ctx.postPhysicalEvent(lod, "children", std::any(displayed));
   ctx.postPhysicalEvent(lod, "level_changed", std::any(static_cast<SFInt32>(level)));
   ctx.markActiveChildChanged(lod);
-  auto addRoutes = [&](Tile &tile) {
-    if (!tile.scene) return;
-    scene_.expandedInlineScenes.insert(tile.scene->expandedInlineScenes.begin(),
-                                       tile.scene->expandedInlineScenes.end());
-    scene_.authorFields->importFrom(*tile.scene->authorFields);
-    scene_.nodeBaseUrls.insert(tile.scene->nodeBaseUrls.begin(), tile.scene->nodeBaseUrls.end());
-    const auto first = scene_.resolvedInlineRoutes.size();
-    inline_detail::hoistChildRoutes(*tile.scene, scene_.resolvedInlineRoutes);
-    for (std::size_t i = first; i < scene_.resolvedInlineRoutes.size(); ++i) {
-      const auto &r = scene_.resolvedInlineRoutes[i];
-      if (r.from && r.to)
-        ctx.addRoute({r.from.get(), r.fromField}, {r.to.get(), r.toField});
-    }
-  };
-  if (level == 0) addRoutes(state.root);
-  else for (auto &tile : state.children) addRoutes(tile);
-  ctx.refreshSceneTopology(scene_);
-  ctx.markSceneTopologyChanged();
-  for (const auto &node : displayed) {
-    if (!node) continue;
-    ctx.attachNewSubtree(node.get());
-  }
-  auto attachPeers = [&](const Tile &tile) {
-    if (tile.scene)
-      for (const auto &peer : tile.scene->protoPeerNodes)
-        ctx.attachNewSubtree(peer.get());
-  };
-  if (level == 0) attachPeers(state.root);
-  else for (const auto &tile : state.children) attachPeers(tile);
-  if (level == 0) state.root.everAttached = static_cast<bool>(state.root.group);
-  else for (auto &tile : state.children)
-    if (tile.group) tile.everAttached = true;
-  if (level == 0 && !lod->getRootNode().empty()) {
-    std::unordered_set<const X3DNode *> active;
-    auto collect = [&](X3DNode *n) { ctx.collectSubtreeNodes(n, active); };
-    for (const auto &node : displayed) collect(node.get());
-    for (const Route &r : scene_.routes) {
-      auto from = r.from.lock(), to = r.to.lock();
-      if (from && to && (active.count(from.get()) || active.count(to.get())))
-        ctx.addRoute({from.get(), r.fromField}, {to.get(), r.toField});
-    }
-  }
-  state.displayed = level;
+  // Nodes join and leave here. A system can edit the scene meanwhile, so
+  // `state` is not used after it.
+  ctx.resourceNodesChanged(scene_);
+  enrollInlineGeometry(ctx);
+  for (const auto &r : routes)
+    if (r.from && r.to) ctx.addRoute({r.from.get(), r.fromField}, {r.to.get(), r.toField});
 }
 
 void InlineRuntimeSystem::updateGeoLod(X3DNode *node, GeoLodState &state, X3DExecutionContext &ctx) {
@@ -421,13 +504,9 @@ void InlineRuntimeSystem::updateGeoLod(X3DNode *node, GeoLodState &state, X3DExe
   if (!geo::toWorld(*lod, lod->getCenter(), center, ctx.geoProjection())) return;
   const SFVec3f eye = ctx.worldTransform(lod).inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(lod)));
   const bool near = vec3::length(vec3::sub(eye, center)) < lod->getRange();
-  const int wasDisplayed = state.displayed;
-  const auto author = ctx.sceneNodeRef(node);
-  const auto &source = inline_detail::containingScene(scene_, author);
-  const auto generation = ctx.tickGeneration();
-  const bool rootPending = lod->getRootNode().empty() && !state.root.group;
-  if (rootPending)
-    loadTile(state.root, lod->getRootUrl(), "rootUrl", *lod, source, state.baseUrl, generation);
+  const bool authored = !lod->getRootNode().empty();
+  const bool rootPending = !authored && !state.root.group;
+  if (rootPending) loadTile(state.root, lod->getRootUrl(), "rootUrl", *lod, state.baseUrl, ctx);
   bool childrenReady = false;
   if (near) {
     const MFString urls[4] = {lod->getChild1Url(), lod->getChild2Url(),
@@ -438,23 +517,19 @@ void InlineRuntimeSystem::updateGeoLod(X3DNode *node, GeoLodState &state, X3DExe
     for (int i = 0; i < 4; ++i) {
       if (urls[i].empty()) continue;
       requested = true;
-      loadTile(state.children[i], urls[i], fields[i], *lod, source, state.baseUrl, generation);
+      loadTile(state.children[i], urls[i], fields[i], *lod, state.baseUrl, ctx);
       ready &= static_cast<bool>(state.children[i].group);
     }
     childrenReady = requested && ready;
-  } else {
-    if (state.displayed == 1 &&
-        (!lod->getRootNode().empty() || state.root.group))
-      showGeoLod(lod, state, 0, ctx);
-    if (state.displayed != 1)
-      for (auto &tile : state.children) retireTile(tile, ctx);
+  } else if (state.displayed != 1) {
+    for (auto &tile : state.children) tile = {}; // loaded but never displayed
   }
-  if (state.displayed < 0)
-    showGeoLod(lod, state, childrenReady ? 1 : 0, ctx);
-  else if (childrenReady && state.displayed != 1)
-    showGeoLod(lod, state, 1, ctx);
-  else if (rootPending && state.root.group && wasDisplayed == 0)
-    showGeoLod(lod, state, 0, ctx);
+  // Out of range, the children stay until the root can take their place.
+  const bool rootReady = authored || state.root.group || lod->getRootUrl().empty();
+  if (state.displayed < 0) showGeoLod(lod, state, childrenReady ? 1 : 0, ctx);
+  else if (childrenReady && state.displayed != 1) showGeoLod(lod, state, 1, ctx);
+  else if (!near && state.displayed == 1 && rootReady) showGeoLod(lod, state, 0, ctx);
+  else if (rootPending && state.root.group && state.displayed == 0) showGeoLod(lod, state, 0, ctx);
 }
 
 std::uint64_t InlineRuntimeSystem::urlWrites(const X3DNode *n) const {
