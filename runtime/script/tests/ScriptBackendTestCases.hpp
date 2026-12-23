@@ -132,6 +132,23 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK_MESSAGE((src2 == "function foo() { }"), "T1b: decodeInlineSource javascript: strips prefix");
   }
 
+  SUBCASE("a refused write to a node throws the SAI exception object") {
+    Fixture fix;
+    fix.ctx.authorFields().addAuthorField(
+        fix.script, AuthorFieldDecl{"target", X3DFieldType::SFNode, AccessType::InitializeOnly,
+                                    std::any(SFNode(std::make_shared<Transform>()))});
+    ScriptHandle h = loadSource(backend, fix,
+        "function initialize() {"
+        " try { target.missing = 1; } catch (e) {"
+        "  Browser.print(e instanceof InvalidFieldException && e.code === X3DException.SAI_INVALID_FIELD); }"
+        " try { target.bboxSize = new SFVec3f(1, 1, 1); } catch (e) {"
+        "  Browser.print(e instanceof InvalidFieldException && e.code === X3DException.SAI_INVALID_ACCESS_TYPE); }"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    CHECK(fix.sai.log() == "truetrue");
+  }
+
   // load() succeeds for a trivial script; returns non-zero handle.
 
   SUBCASE("T2-T7: lifecycle of a trivial script") {

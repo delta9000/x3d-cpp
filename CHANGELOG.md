@@ -8,6 +8,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- ECMAScript node handles have `getNodeName`, `getNodeType`,
+  `getFieldDefinitions`, `toXMLString` and `toVRMLString`, with the
+  `X3DConstants` object. `Browser.createX3DFromURL` also takes a callback, and
+  with a url alone returns the scene.
 - Gaussian splat captures import as GaussianSplats: `.spz` (versions 1 to 4),
   3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply`, from
   `importFile`, `x3d import`, Inline urls and `importSplats` for fetched bytes.
@@ -48,6 +52,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- `Browser.createX3DFromString` throws `InvalidX3DException` for text with an
+  unknown node type or field, a malformed value, or a ProtoInstance without a
+  declaration.
+- A Script on the browser's engine or in a JVM that is stopped for running too
+  long says so in its log, so the web viewer's console shows it.
 - A RenderedTexture with `update` ALWAYS captures once per `updateInterval`
   (default 0.1 s; 0 for every frame) instead of every tick.
 - `x3d::runtime::resolvePointingSensors` and `PointingSensorSystem::resolve`

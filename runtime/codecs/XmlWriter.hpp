@@ -4,6 +4,7 @@
 #ifndef X3D_XML_WRITER_HPP
 #define X3D_XML_WRITER_HPP
 
+#include "LiveInstances.hpp"
 #include "WriterOptions.hpp"
 
 #include <memory>
@@ -39,9 +40,11 @@ public:
 
   /// Serialize a single subtree. Pass its owner to include author fields;
   /// without an owner this is generated-fields-only (plus Script source).
+  /// `instances` makes a PROTO instance a <ProtoInstance>, not its expansion.
   std::string
   writeNode(const std::shared_ptr<X3DNode> &node,
-            const runtime::DynamicFieldStore *authorFields = nullptr);
+            const runtime::DynamicFieldStore *authorFields = nullptr,
+            LiveInstances instances = {});
 
 private:
   WriterOptions options_;

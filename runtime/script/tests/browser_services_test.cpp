@@ -4,6 +4,7 @@
 #include "AssetDocumentResolvers.hpp"
 #include "FieldValueIO.hpp"
 #include "JsonWriter.hpp"
+#include "NodeTypes.hpp"
 #include "ProtoNameMaps.hpp"
 #include "RuntimeSession.hpp"
 #include "VrmlWriter.hpp"
@@ -20,12 +21,14 @@
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/WorldInfo.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -1407,6 +1410,216 @@ TEST_CASE("browser services: a handle does not stand for a later node") {
       session->tick(0.1 * i);
     }
     CHECK(title(*session) == "0,[SFNode Transform]");
+  }
+}
+
+TEST_CASE("browser services: a node reports its name, types and fields") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(R"(
+        function initialize() {
+          var s = Browser.currentScene, C = X3DConstants, t = s.getNamedNode('T'), p = s.getNamedNode('P');
+          function has(n, type) { return n.getNodeType().indexOf(type) >= 0; }
+          function field(n, name) {
+            var d = n.getFieldDefinitions();
+            for (var i = 0; i < d.length; i++) if (d[i].name == name) return d[i];
+          }
+          var f = field(t, 'translation'), size = field(p, 'size');
+          out = [t.getNodeName(), has(t, C.X3DGroupingNode), has(t, C.X3DChildNode), has(t, C.Transform),
+                 has(t, C.X3DGeometryNode), has(t, undefined),
+                 f.accessType == C.inputOutput, f.dataType == C.SFVec3f,
+                 p.getNodeName(), has(p, C.X3DProtoInstance), has(p, C.X3DGroupingNode), has(p, C.Transform),
+                 size.accessType == C.inputOutput, size.dataType == C.SFVec3f, field(p, 'scale') === undefined,
+                 field(s.getNamedNode('S'), 'ticks').accessType == C.initializeOnly,
+                 typeof t.nothing, typeof t.constructor].join();
+        })",
+        "<ProtoDeclare name='Sized'><ProtoInterface><field name='size' type='SFVec3f' "
+        "accessType='inputOutput' value='1 1 1'/></ProtoInterface><ProtoBody><Transform><IS>"
+        "<connect nodeField='scale' protoField='size'/></IS></Transform></ProtoBody></ProtoDeclare>"
+        "<ProtoInstance name='Sized' DEF='P'/>"));
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "Transform,true,true,true,false,false,true,true,"
+                             "Sized,true,true,false,true,true,true,true,undefined,undefined");
+  }
+}
+
+TEST_CASE("browser services: every built-in node type has a constant and abstract types") {
+  const auto &names = node_types::constantNames();
+  const std::set<std::string> known(names.begin(), names.end());
+  CHECK(known.size() == names.size());
+  for (const auto &[name, make] : nodes::X3DNodeFactory::registry()) {
+    CAPTURE(name);
+    const auto types = node_types::typesOf(nullptr, *make());
+    CHECK(types.back() == name);
+    CHECK(types.size() > 1); // at least X3DNode
+    for (const auto &type : types) CHECK(known.count(type) == 1);
+  }
+}
+
+TEST_CASE("browser services: node text parses back into the node") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(R"(
+        function initialize() {
+          var g = Browser.currentScene.getNamedNode('G'), texts = [g.toXMLString(), g.toVRMLString()], r = [];
+          for (var i = 0; i < 2; i++) {
+            var made = Browser.createX3DFromString(texts[i]), copy = made.rootNodes[0];
+            r.push(made.length, copy.equals(g), copy.children[0].translation.y,
+                   copy.children[0].children[0].equals(copy.children[2].children[0]),
+                   made.getNamedNode('B').equals(copy.children[0].children[0]));
+            Browser.print(texts[i]);
+          }
+          out = r.join();
+        })",
+        "<Group DEF='G'><Transform translation='1 2.5 3'><Shape DEF='B'><Box size='1 2 3'/></Shape></Transform>"
+        "<Script><field name='k' type='SFInt32' accessType='inputOutput' value='42'/></Script>"
+        "<Transform><Shape USE='B'/></Transform></Group>"));
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "1,false,2.5,true,true,1,false,2.5,true,true");
+  }
+}
+
+TEST_CASE("browser services: a PROTO instance's text is the instance with its present values") {
+  const std::string proto =
+      "<ProtoDeclare name='Sized'><ProtoInterface>"
+      "<field name='size' type='SFVec3f' accessType='inputOutput' value='1 1 1'/>"
+      "<field name='scale' type='SFInt32' accessType='inputOutput' value='3'/>"
+      "<field name='extra' type='SFInt32' accessType='initializeOnly' value='4'/>"
+      "<field name='parts' type='MFNode' accessType='inputOutput'/>"
+      "</ProtoInterface><ProtoBody><Transform><IS><connect nodeField='translation' protoField='size'/>"
+      "<connect nodeField='children' protoField='parts'/></IS></Transform></ProtoBody></ProtoDeclare>";
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(R"(
+        function initialize() {
+          var s = Browser.currentScene, p = s.getNamedNode('P');
+          p.size = new SFVec3f(5, 6, 7); p.scale = 9; p.parts = new MFNode(s.createNode('Group'));
+        }
+        function prepareEvents() {
+          if (Browser.currentScene.getNamedNode('P').scale != 9 || out) return;
+          var g = Browser.currentScene.getNamedNode('G');
+          out = [g.toXMLString(), g.toVRMLString()].join('').replace(/\s+/g, ' ').trim();
+        })",
+        proto + "<Group DEF='G'><ProtoInstance name='Sized' DEF='P'><fieldValue name='extra' value='8'/>"
+        "</ProtoInstance><ProtoInstance name='Sized'/></Group>"));
+    for (int i = 0; i < 3; ++i) session->tick(i);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) ==
+          "<Group DEF=\"G\"> <ProtoInstance name=\"Sized\" DEF=\"P\" containerField=\"children\"> "
+          "<fieldValue name=\"size\" value=\"5 6 7\"/> <fieldValue name=\"scale\" value=\"9\"/> "
+          "<fieldValue name=\"extra\" value=\"8\"/> <fieldValue name=\"parts\"> <Group/> </fieldValue> "
+          "</ProtoInstance> <ProtoInstance name=\"Sized\" containerField=\"children\"/> </Group> "
+          "DEF G Group { children [ DEF P Sized { size 5 6 7 scale 9 extra 8 parts Group { } } Sized { } ] }");
+  }
+}
+
+TEST_CASE("browser services: a disposed node's functions throw SAI_DISPOSED") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<WorldInfo DEF='W'/><Group DEF='Gone'/>" R"(
+        <Script DEF='S' directOutput='true'><field name='go' type='SFInt32' accessType='inputOnly'/>
+        <field name='out' type='SFString' accessType='outputOnly'/><![CDATA[ecmascript:
+          var kept;
+          function initialize() { kept = Browser.currentScene.getNamedNode('Gone'); }
+          function go() {
+            try { out = kept.getNodeName(); } catch (e) {
+              out = e.name + (e.code == X3DException.SAI_DISPOSED) + kept.equals(kept);
+            }
+          }]]></Script><ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>)");
+    session->tick(0);
+    auto &live = session->scene();
+    session->context().removeRootNode(live, live.resolve("Gone").get());
+    live.defs.erase("Gone");
+    session->tick(1);
+    REQUIRE(session->context().postEvent(live.resolve("S").get(), "go", core::SFInt32{1}) == FieldWriteResult::Ok);
+    session->tick(2);
+    CHECK(title(*session) == "InvalidNodeExceptiontruefalse");
+  }
+}
+
+TEST_CASE("browser services: createX3DFromURL calls back with the scene") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    auto session = start(engine, probe(R"(
+        var got = [];
+        function named(s, data) {
+          got.push(data.tag + ':' + s.rootNodes.length + s.getNamedNode('In').translation.x);
+          out = got.join();
+        }
+        function initialize() {
+          got.push(Browser.createX3DFromURL('late.x3d', 'named', { tag: 'name' }));
+          Browser.createX3DFromURL(new MFString('bad.x3d', 'late.x3d'),
+                                   function (s) { got.push('f' + s.length); out = got.join(); });
+        })"), &host);
+    session->tick(0);
+    CHECK(title(*session) == "");
+    host.files["http://example.test/late.x3d"] = scene("<Transform DEF='In' translation='4 0 0'/><Group/>");
+    session->tick(1);
+    CHECK(title(*session) == ",name:24"); // join() writes the null result as nothing
+    host.files["http://example.test/bad.x3d"] = "<X3D";
+    session->tick(2);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == ",name:24,f2");
+  }
+}
+
+TEST_CASE("browser services: a createX3DFromURL callback gets null when no url loads") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/bad.x3d"] = "<X3D";
+    auto session = start(engine, probe(
+        "function initialize() {"
+        "  Browser.createX3DFromURL('bad.x3d', function (s, d) { out = String(s) + d; }, 7);"
+        "  Browser.createX3DFromURL('bad.x3d', 'missing'); }"), &host);
+    session->tick(0);
+    session->tick(1);
+    CHECK(title(*session) == "null7");
+    CHECK(scriptLog(*session).find("no function missing") != std::string::npos);
+  }
+}
+
+TEST_CASE("browser services: createX3DFromURL without a callback returns a scene that is ready") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["http://example.test/now.x3d"] = scene("<Group DEF='A'/><Group/>");
+    host.files["http://example.test/bad.x3d"] = "<X3D";
+    auto session = start(engine, probe(R"(
+        function fails(url) {
+          try { Browser.createX3DFromURL(url); return 'no'; }
+          catch (e) { return e.name + (e.code == X3DException.SAI_URL_UNAVAILABLE); }
+        }
+        function initialize() {
+          var s = Browser.createX3DFromURL(new MFString('bad.x3d', 'now.x3d'));
+          out = [s.rootNodes.length, s.getNamedNode('A').equals(s[0]), fails('later.x3d'), fails('bad.x3d')].join();
+        })"), &host);
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "2,true,URLUnavailableExceptiontrue,URLUnavailableExceptiontrue");
+  }
+}
+
+TEST_CASE("browser services: createX3DFromString rejects text that is not X3D") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(R"JS(
+        function code(text) {
+          try { return Browser.createX3DFromString(text).length; }
+          catch (e) { return e.code == X3DException.SAI_INVALID_X3D ? 'X' : String(e); }
+        }
+        function initialize() {
+          out = [code('<Grupo/>'), code('<Group><Nope/></Group>'), code('Grupo { }'), code('Group { children Nope { } }'),
+                 code("<Group sise='1'/>"), code('Group { sise 1 }'), code("<Transform translation='1 x 3'/>"),
+                 code("<ProtoInstance name='Nope'/>"), code('Group { } }'),
+                 code("<Group class='a' id='b'/>"), code('Group { } Transform { translation 1, 2, 3 }')].join();
+        })JS"));
+    session->tick(0);
+    CAPTURE(scriptLog(*session));
+    CHECK(title(*session) == "X,X,X,X,X,X,X,X,X,1,2");
   }
 }
 

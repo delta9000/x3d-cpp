@@ -1,12 +1,17 @@
 #include "BrowserServices.hpp"
 
 #include "BrowserHooks.hpp"
+#include "FieldValueIO.hpp"
+#include "NodeTypes.hpp"
+#include "ProtoNameMaps.hpp"
 #include "SaiContext.hpp"
 #include "SceneInfo.hpp"
 #include "SceneNames.hpp"
 #include "X3DDocument.hpp"
 #include "ProfileFit.hpp"
 #include "X3DScene.hpp"
+#include "VrmlWriter.hpp"
+#include "XmlWriter.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <cctype>
@@ -281,10 +286,111 @@ std::any profileComponentList(SaiContext &, std::vector<std::any> &args) {
   return componentList(profileComponents(profileFromString(name)));
 }
 
+// What an SFNode says about itself (19777-1 7.6.5.4).
+X3DNode &describedNode(std::vector<std::any> &args) {
+  auto &node = arg<SFNode>(args, 0);
+  if (!node) throw std::invalid_argument("DISPOSED node");
+  return *node;
+}
+
+const Scene *sceneIfAny(SaiContext &sai) { return hooks(sai).scene ? hooks(sai).scene() : nullptr; }
+
+std::any sameNode(SaiContext &, std::vector<std::any> &args) {
+  const auto &node = arg<SFNode>(args, 0);
+  return SFBool(node && node == arg<SFNode>(args, 1));
+}
+
+std::any nodeName(SaiContext &sai, std::vector<std::any> &args) {
+  return SFString(node_types::typeName(sceneIfAny(sai), describedNode(args)));
+}
+
+std::any nodeTypes(SaiContext &sai, std::vector<std::any> &args) {
+  return MFString(node_types::typesOf(sceneIfAny(sai), describedNode(args)));
+}
+
+// Field definitions travel as name, accessType, dataType triples.
+std::any nodeFields(SaiContext &sai, std::vector<std::any> &args) {
+  MFString out;
+  for (const auto &field : scene_info::fields(sai.context(), sceneIfAny(sai), describedNode(args))) {
+    out.push_back(field.x3dName);
+    out.emplace_back(codec::accessTypeName(field.access));
+    out.emplace_back(codec::fieldTypeName(field.type));
+  }
+  return out;
+}
+
+// The node as text, or `fallback` when a writer cannot express it.
+template <class Write> SFString nodeText(Write &&write, const SFString &fallback) {
+  try {
+    if (SFString text = write(); !text.empty()) return text;
+  } catch (const std::bad_alloc &) {
+    throw;
+  } catch (const std::exception &) {
+  }
+  return fallback;
+}
+
+// Scripts change instances after they load, so a node's text takes the values
+// the interface fields have now and leaves out those still at their default.
+codec::LiveInstances liveInstances(SaiContext &sai) {
+  return [&sai](const X3DNode &node) -> std::shared_ptr<const ProtoInstance> {
+    const auto *source = node_types::protoInstanceOf(sceneIfAny(sai), node);
+    if (!source) return nullptr;
+    auto instance = std::make_shared<ProtoInstance>(*source);
+    const auto *fields = instance->externDeclaration ? &instance->externDeclaration->interface
+        : instance->declaration ? &instance->declaration->interface : nullptr;
+    if (!fields) return instance;
+    for (const auto &field : *fields) {
+      if (field.access != AccessType::InitializeOnly && field.access != AccessType::InputOutput) continue;
+      const auto mapped = sai.context().protoInterfaceField(&node, field.name);
+      if (!mapped) continue;
+      const auto &target = mapped->targets.front();
+      const auto stored = findEffectiveField(*target.node, sai.context().authorFields(), target.field);
+      if (!stored || !stored->get) continue;
+      std::any now = stored->get(*target.node);
+      if (stored->getEnumString) now = SFString(stored->getEnumString(*target.node));
+
+      std::erase_if(instance->fieldValues, [&](const auto &value) { return value.name == field.name; });
+      ProtoFieldValue value;
+      value.name = field.name;
+      if (const auto *one = std::any_cast<SFNode>(&now)) {
+        if (*one) value.nodeValue = {*one};
+      } else if (const auto *many = std::any_cast<MFNode>(&now)) {
+        value.nodeValue = *many;
+      } else {
+        const auto text = codec::formatValue(field.type, now);
+        if (field.value.has_value() && codec::formatValue(field.type, field.value) == text) continue;
+        value.value = std::move(now);
+      }
+      if (value.nodeValue.empty() && !value.value.has_value() && field.nodeDefault.empty()) continue;
+      instance->fieldValues.push_back(std::move(value));
+    }
+    return instance;
+  };
+}
+
+std::any nodeXml(SaiContext &sai, std::vector<std::any> &args) {
+  const std::string name = describedNode(args).nodeTypeName();
+  return nodeText([&] {
+    return codec::XmlWriter{}.writeNode(arg<SFNode>(args, 0), &sai.context().authorFields(), liveInstances(sai));
+  }, "<" + name + "/><!-- not reproducible -->");
+}
+
+std::any nodeVrml(SaiContext &sai, std::vector<std::any> &args) {
+  const std::string name = describedNode(args).nodeTypeName();
+  return nodeText([&] {
+    return codec::VrmlWriter{}.writeNode(arg<SFNode>(args, 0), &sai.context().authorFields(), liveInstances(sai));
+  }, name + " { } # not reproducible");
+}
+
+std::any constantNames(SaiContext &, std::vector<std::any> &) {
+  return MFString(node_types::constantNames());
+}
+
 std::any createNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &type = arg<SFString>(args, 0);
   SFNode node = isTypeName(type) ? x3d::nodes::createX3DNode(type) : nullptr;
-  if (!node) throw std::invalid_argument("createNode: unknown node type '" + type + "'");
+  if (!node) throw std::invalid_argument("createNode: INVALID_NAME '" + type + "'");
   sai.retainCreated({node});
   return node;
 }
@@ -323,6 +429,29 @@ std::any createFromUrl(SaiContext &sai, std::vector<std::any> &args) {
                            "another node");
   hooks(sai).createFromUrl(std::move(url), node, info->x3dName);
   return {};
+}
+
+// createX3DFromURL without a callback: the scene, if the host has it now.
+std::any fetchScene(SaiContext &sai, std::vector<std::any> &args) {
+  if (!hooks(sai).fetchScene)
+    throw std::logic_error("createX3DFromURL: this host fetches no urls");
+  return hooks(sai).fetchScene(arg<MFString>(args, 0));
+}
+
+// createX3DFromURL with a callback: the id that kSceneLoadedName is called
+// with once the url list has loaded or failed.
+std::any loadScene(SaiContext &sai, std::vector<std::any> &args) {
+  if (!hooks(sai).loadScene)
+    throw std::logic_error("createX3DFromURL: this host fetches no urls");
+  return SFInt32(hooks(sai).loadScene(std::move(arg<MFString>(args, 0))));
+}
+
+std::any sceneLoaded(SaiContext &sai, std::vector<std::any> &) {
+  return SFBool(sai.loadedScene().has_value());
+}
+
+std::any loadedRoots(SaiContext &sai, std::vector<std::any> &) {
+  return sai.loadedScene().value_or(MFNode{});
 }
 
 void request(SaiContext &sai, BrowserRequest r, const char *op) {
@@ -387,6 +516,17 @@ const std::vector<Op> &ops() {
       {"exports.update", {T::SFString, T::SFNode}, std::nullopt, updateExportedNode},
       {"exports.remove", {T::SFString}, std::nullopt, removeExportedNode},
       {"createNode", {T::SFString}, T::SFNode, createNode},
+      {"node.same", {T::SFNode, T::SFNode}, T::SFBool, sameNode},
+      {"node.name", {T::SFNode}, T::SFString, nodeName},
+      {"node.types", {T::SFNode}, T::MFString, nodeTypes},
+      {"node.fields", {T::SFNode}, T::MFString, nodeFields},
+      {"node.xml", {T::SFNode}, T::SFString, nodeXml},
+      {"node.vrml", {T::SFNode}, T::SFString, nodeVrml},
+      {"constants", {}, T::MFString, constantNames},
+      {"url.fetch", {T::MFString}, T::MFNode, fetchScene},
+      {"url.load", {T::MFString}, T::SFInt32, loadScene},
+      {"url.loaded", {}, T::SFBool, sceneLoaded},
+      {"url.roots", {}, T::MFNode, loadedRoots},
       {"document.head", {}, T::MFString, documentHead},
       {"document.meta", {}, T::MFString, documentMeta},
       {"meta.set", {T::SFString, T::SFString}, std::nullopt, setMetaData},
@@ -476,6 +616,7 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     ['INVALID_OPERATION_TIMING', E.Timing, X.SAI_INVALID_OPERATION_TIMING],
     ['IMPORTED_NODE', E.Imported, X.SAI_IMPORTED_NODE],
     ['NODE_IN_USE', E.InUse, X.SAI_NODE_IN_USE],
+    ['URL_UNAVAILABLE', E.UrlUnavailable, X.SAI_URL_UNAVAILABLE],
     ['NOT_SUPPORTED', E.Capability, X.SAI_INSUFFICIENT_CAPABILITY]];
   function translate(e) {
     if (!e || typeof e.code === 'number') return e;
@@ -498,9 +639,10 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     }
   };
   B.__x3dCapability = function (m) { return new E.Capability(m); };
-  B.__x3dGuarded = guarded;
+)JS"  // MSVC takes at most 16380 characters in one literal
+                                    R"JS(  B.__x3dGuarded = guarded;
 })((function () { return this; })(), Browser);
-(function (B) {
+(function (G, B) {
   var guarded = B.__x3dGuarded, call = guarded(B.__x3dBrowserCall), guard = B.__x3dGuard;
   var capability = B.__x3dCapability;
   delete B.__x3dBrowserCall;
@@ -518,10 +660,27 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   B.getCurrentSpeed = function () { return call('currentSpeed'); };
   B.getCurrentFrameRate = function () { return B.currentFrameRate; };
   B.getWorldURL = function () { return call('worldURL'); };
-  B.createX3DFromURL = function (url, node, event) {
-    call('createX3DFromURL', list(url), node, String(event));
+  // Table 7.3: (url) gives the scene, (url, callback[, data]) calls
+  // callback(scene, data) later. (url, node, field) is the VRML97 form.
+  var waiting = {};
+  B.createX3DFromURL = B.createVrmlFromURL = function (url, target, extra) {
+    if (target === undefined && extra === undefined)
+      return madeScene(call('url.fetch', list(url)));
+    if (typeof target === 'function' || typeof target === 'string') {
+      waiting[call('url.load', list(url))] = { callback: target, data: extra };
+      return null;
+    }
+    call('createX3DFromURL', list(url), target, String(extra));
   };
-  B.createVrmlFromURL = B.createX3DFromURL;
+  Object.defineProperty(G, 'createX3DFromURL callback', { value: function (id) {
+    var w = waiting[id];
+    if (!w) return;
+    delete waiting[id];
+    var made = call('url.loaded') ? madeScene(call('url.roots')) : null;
+    var f = typeof w.callback === 'string' ? G[w.callback] : w.callback;
+    if (typeof f !== 'function') throw new TypeError('no function ' + w.callback);
+    f(made, w.data);
+  } });
   B.loadURL = function (url, parameter) {
     call('loadURL', list(url), list(parameter === undefined ? new MFString() : parameter));
   };
@@ -530,8 +689,12 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   // a table of its own. The members are not enumerable, like rootNodes.
   var fromString = B.createX3DFromString;
   B.createX3DFromString = B.createVrmlFromString = function (text) {
-    var made = fromString(text), names = {}, keys = call('created.names');
-    var found = call('created.nodes');
+    return madeScene(fromString(text));
+  };
+  function madeScene(made) {
+    var names = {}, keys = call('created.names'), found = call('created.nodes');
+    if (made.rootNodes === undefined)
+      Object.defineProperty(made, 'rootNodes', { value: made, writable: true, configurable: true });
     for (var i = 0; i < keys.length; i++) names['$' + keys[i]] = found[i];
     function member(name, f) { Object.defineProperty(made, name, { value: guarded(f) }); }
     member('getNamedNode', function (name) {
@@ -548,7 +711,7 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
       delete names['$' + name];
     });
     return made;
-  };
+  }
   var scene = {};
   Object.defineProperty(scene, 'rootNodes', {
     get: function () { return call('rootNodes'); },
@@ -647,9 +810,41 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   scene.addMetaData = scene.setMetaData;
   scene.removeMetaData = function (name) { call('meta.remove', String(name)); };
   getter(B, 'currentScene', function () { return scene; });
+  // 19777-1 7.9.13; built when a Script first reads it.
+  var constants = null;
+  function X3DConstants() {
+    if (constants) return constants;
+    var names = call('constants'), made = {};
+    for (var i = 0; i < names.length; i++)
+      Object.defineProperty(made, names[i], { value: i + 1, enumerable: true });
+    return constants = Object.freeze(made);
+  }
+  Object.defineProperty(G, 'X3DConstants', { get: X3DConstants });
+  function definitions(list) {
+    var out = [], X = X3DConstants();
+    for (var i = 0; i + 2 < list.length; i += 3)
+      out.push(Object.freeze({ name: list[i], accessType: X[list[i + 1]], dataType: X[list[i + 2]] }));
+    return out;
+  }
+  // The functions of an SFNode (19777-1 7.6.5.4). The engine takes this object
+  // and offers its members on every node, behind the node's own fields. No
+  // prototype, so a node has no other names.
+  var methods = {
+    equals: function (other) { return call('node.same', this, other); },
+    getNodeName: function () { return call('node.name', this); },
+    getNodeType: function () {
+      var X = X3DConstants();
+      return Array.prototype.map.call(call('node.types', this), function (t) { return X[t]; });
+    },
+    getFieldDefinitions: function () { return definitions(call('node.fields', this)); },
+    toVRMLString: function () { return call('node.vrml', this); },
+    toXMLString: function () { return call('node.xml', this); }
+  };
+  B.__x3dNodeMethods = Object.create(null);
+  for (var m in methods) B.__x3dNodeMethods[m] = methods[m];
   guard(B);
   guard(scene);
-})(Browser);
+})((function () { return this; })(), Browser);
 )JS";
 
 } // namespace x3d::runtime::browser
