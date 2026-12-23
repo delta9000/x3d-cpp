@@ -66,7 +66,7 @@ inline std::optional<float> raySphere(const Ray &ray, float radius) {
   const SFVec3d o{ray.origin.x, ray.origin.y, ray.origin.z};
   const SFVec3d d{ray.direction.x, ray.direction.y, ray.direction.z};
   const double a = d.x*d.x + d.y*d.y + d.z*d.z;
-  if (a < 1e-20) return std::nullopt;
+  if (!(a > 0)) return std::nullopt;
   const auto t = firstAhead(rayRoots(a, o.x*d.x + o.y*d.y + o.z*d.z,
                                      o.x*o.x + o.y*o.y + o.z*o.z - double(radius)*radius));
   if (!t) return std::nullopt;
@@ -76,9 +76,9 @@ inline std::optional<float> raySphere(const Ray &ray, float radius) {
 // rayTube — the crossings with the infinite cylinder x^2 + z^2 = radius^2.
 inline std::optional<RayRoots> rayTube(const Ray &ray, float radius) {
   const double ox = ray.origin.x, oz = ray.origin.z;
-  const double dx = ray.direction.x, dz = ray.direction.z;
+  const double dx = ray.direction.x, dy = ray.direction.y, dz = ray.direction.z;
   const double a = dx*dx + dz*dz;
-  if (a <= 1e-12) return std::nullopt;
+  if (a <= 1e-12 * (a + dy*dy)) return std::nullopt; // along the axis
   return rayRoots(a, ox*dx + oz*dz, ox*ox + oz*oz - double(radius)*radius);
 }
 
@@ -143,6 +143,8 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
   // k = bottomRadius / height (slope of the cone, tangent of half-angle)
   const double k = double(bottomRadius) / height;
   const double k2 = k * k;
+  // A scaled frame makes the local direction long or short.
+  const double length = std::hypot(dx, dy, dz);
 
   std::optional<float> best;
   auto keep = [&](double t) {
@@ -158,10 +160,10 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
     const double A = dx*dx + dz*dz - k2*dy*dy;
     const double B = ox*dx + oz*dz + k2*ay*dy;
     const double C = ox*ox + oz*oz - k2*ay*ay;
-    if (std::fabs(A) < 1e-12) {
+    if (std::fabs(A) < 1e-12 * length * length) {
       // Linear (ray nearly parallel to cone slope on xz projection).
       // 2*B*t + C = 0  =>  t = -C/(2B)
-      if (std::fabs(B) > 1e-12) {
+      if (std::fabs(B) > 1e-12 * length) {
         double t = -C / (2.0 * B);
         double hy = oy + t * dy;
         if (t >= 0.0 && hy >= -halfH && hy <= halfH) keep(t);
@@ -179,7 +181,7 @@ inline std::optional<float> rayCone(const Ray &ray, float bottomRadius,
   }
 
   // Bottom disk cap (y = -halfH, x²+z² <= bottomRadius²)
-  if (bottom && std::fabs(dy) > 1e-12) {
+  if (bottom && std::fabs(dy) > 1e-12 * length) {
     double t = (-halfH - oy) / dy;
     if (t >= 0.0) {
       double hx = ox + t * dx, hz = oz + t * dz;
@@ -218,7 +220,7 @@ inline std::optional<float> rayCylinder(const Ray &ray, float radius,
   }
 
   // Cap intersections (ray vs horizontal disk)
-  if (std::fabs(dy) > 1e-12) {
+  if (std::fabs(dy) > 1e-12 * std::hypot(dx, dy, dz)) {
     if (top) {
       double t = (halfH - oy) / dy;
       if (t >= 0.0) {
