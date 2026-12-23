@@ -198,7 +198,7 @@ exports uncompressed splats.
 | [OpenGL PoC](../examples/poc-renderer.md) | Instanced quads from `projectSplats`. The fragment shader encodes `LIN_REC709_DISPLAY` to sRGB before blending. |
 
 The CPU and both WebGPU hosts [blend in linear light](../../explanation/decisions/0120-linear-splat-blending.md)
-and encode once per layer. The CPU and browser also support
+and encode once per layer. All three also support
 [optional splat LOD](../../explanation/decisions/0121-splat-lod.md).
 
 ## How it is tested

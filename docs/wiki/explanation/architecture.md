@@ -2,7 +2,7 @@
 title: Architecture
 summary: Layers and data flow from generated nodes to runtime consumers.
 tags: [explanation, architecture]
-updated: 2026-11-05
+updated: 2026-12-23
 related:
   - tick-model.md
   - seams.md
@@ -108,8 +108,11 @@ than their directory, and the includes still to remove.
 
 ## Floating-point reproducibility
 
-Do not assume bit-identical runtime results across compilers, architectures,
-backend choices, or operating systems. Scene math uses floating-point values;
-the build does not impose a global no-contraction policy. Use explicit numeric
-tolerances for cross-platform behavior tests. Physics has additional host
-fingerprint constraints in [ADR-0019](decisions/0019-physics-seam.md).
+x86-64, arm64 and MSVC builds of the runtime give the same numbers, because
+the build fuses no multiply and add and the runtime avoids platform math that
+rounds differently. The rules are in
+[Build and mise tasks](../reference/build-and-tasks.md#floating-point-determinism)
+and [ADR-0128](decisions/0128-portable-floating-point.md). Optional backends
+have their own arithmetic: use numeric tolerances when a test compares two
+backends. Physics has additional host fingerprint constraints in
+[ADR-0019](decisions/0019-physics-seam.md).

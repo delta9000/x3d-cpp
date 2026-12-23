@@ -40,10 +40,8 @@ every default.
 Validation success means the diagnostics are available. Inspect their severity
 to determine whether the document has errors.
 
-| Severity | Diagnostics |
-|---|---|
-| Warning | Range, PROTO and EXTERNPROTO expansion, Inline expansion, and reader recovery |
-| Error | Content newer than the declared X3D version, rejected ROUTEs, and unresolved ordinary DEF endpoints in scene ROUTEs |
+The severity of each category is on
+[Validation](../subsystems/validation.md#diagnostics).
 
 An unresolved IMPORT endpoint can bind when its Inline loads. Validation
 covers the checks in the table. File loading and session Inline resolution use

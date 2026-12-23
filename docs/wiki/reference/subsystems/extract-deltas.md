@@ -340,8 +340,7 @@ branch that has no emitted item or reverse item dependency yet.
   finite-to-unlimited clearing), eye motion and ancestor TRS.
 - Added/revived geometry gets its current hint even when the inputs changed
   while that placement was empty.
-- Packed emission now uses this same rule instead of always initializing the
-  hint to false.
+- Packed emission follows the same rule.
 - Unlimited-to-unlimited ticks do no per-item hint checking.
 - With a finite limit, changed eye/up/limit inputs require O(live items)
   distance comparisons; static placements reuse their stored world origins.
