@@ -312,7 +312,7 @@ renderer covers (`X3D_WEBGPU_SEEDS` sets the seeds, default 8). IsoContour
 compiles a pipeline per case (about 10 s each on SwiftShader), so it runs on a
 second browser on port 8791 beside the others. On 2026-12-11, at 8 seeds × 25
 cases each, every model below had 0 differing cases, and
-EnvironmentLitSquares had none on 2026-12-23.
+EnvironmentLitSquares had none in 25 cases on 2026-12-23.
 
 | Area | Models |
 |---|---|
