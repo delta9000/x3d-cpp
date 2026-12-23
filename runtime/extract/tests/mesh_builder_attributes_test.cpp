@@ -273,6 +273,62 @@ TEST_CASE("custom vertex attributes follow expanded coordinate vertices") {
   }
 }
 
+TEST_CASE("custom vertex attributes reach grids, lines and points") {
+  const auto weights = [](const std::shared_ptr<X3DNode> &g) {
+    auto f = createX3DNode("FloatVertexAttribute");
+    setF(f, "name", std::any(std::string("weights")));
+    setF(f, "numComponents", std::any(SFInt32{2}));
+    setF(f, "value", std::any(std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7}));
+    setF(g, "attrib", std::any(MFNode{f}));
+  };
+  const auto check = [](const X3DNode &g, const std::vector<int> &vertices) {
+    const MeshData mesh = buildLocalMesh(&g, geo::builtinProjection());
+    REQUIRE(mesh.positions.size() == vertices.size());
+    REQUIRE(mesh.vertexAttributes.size() == 1);
+    CHECK(mesh.vertexAttributes[0].name == "weights");
+    CHECK(mesh.vertexAttributes[0].components == 2);
+    std::vector<float> want;
+    for (int v : vertices) {
+      want.push_back(float(2 * v));
+      want.push_back(float(2 * v + 1));
+    }
+    CHECK(mesh.vertexAttributes[0].values == want);
+  };
+  const std::vector<SFVec3f> points{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}};
+
+  auto indexed = createX3DNode("IndexedLineSet");
+  attachCoord(indexed, points);
+  setF(indexed, "coordIndex", std::any(std::vector<int>{3, 1, 0, -1}));
+  weights(indexed);
+  check(*indexed, {3, 1, 1, 0});
+
+  auto lines = createX3DNode("LineSet");
+  attachCoord(lines, points);
+  setF(lines, "vertexCount", std::any(std::vector<int>{2, 2}));
+  weights(lines);
+  check(*lines, {0, 1, 2, 3});
+
+  auto set = createX3DNode("PointSet");
+  attachCoord(set, points);
+  weights(set);
+  check(*set, {0, 1, 2, 3});
+
+  auto grid = createX3DNode("ElevationGrid");
+  setF(grid, "xDimension", std::any(SFInt32{2}));
+  setF(grid, "zDimension", std::any(SFInt32{2}));
+  setF(grid, "height", std::any(std::vector<float>{0, 0, 0, 0}));
+  weights(grid);
+  const MeshData mesh = buildLocalMesh(grid.get(), geo::builtinProjection());
+  REQUIRE(mesh.positions.size() == 6);
+  REQUIRE(mesh.vertexAttributes.size() == 1);
+  REQUIRE(mesh.vertexAttributes[0].values.size() == 12);
+  for (std::size_t i = 0; i < 6; ++i) {
+    const int vertex = int(mesh.positions[i].x) + 2 * int(mesh.positions[i].z);
+    CHECK(mesh.vertexAttributes[0].values[2 * i] == float(2 * vertex));
+    CHECK(mesh.vertexAttributes[0].values[2 * i + 1] == float(2 * vertex + 1));
+  }
+}
+
 static void attachTangent(const std::shared_ptr<X3DNode> &g, std::vector<SFVec4f> v) {
   auto n = createX3DNode("Tangent");
   setF(n, "vector", std::any(std::move(v)));

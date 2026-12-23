@@ -1,0 +1,20 @@
+- id: ATTRIB-GRID-LINES-POINTS
+  nodes: [ElevationGrid, IndexedLineSet, LineSet, PointSet]
+  component: Rendering
+  clause: "31.2.2.4, 11.4.6, 11.4.10, 11.4.12, 13.3.4"
+  severity: major
+  status: fixed
+  fields: [ElevationGrid.attrib, IndexedLineSet.attrib, LineSet.attrib, PointSet.attrib]
+  summary: "The attrib nodes of an ElevationGrid, IndexedLineSet, LineSet or PointSet were dropped from the mesh."
+  note: "Found by the Streams spec models (tests/spec_models/geometry_streams.py). Every geometry with an attrib field now takes its values from the source vertex of each corner. Test: custom vertex attributes reach grids, lines and points in mesh_builder_attributes_test.cpp."
+
+- id: TANGENT-INDEXING
+  nodes: [IndexedFaceSet, Tangent]
+  component: Rendering
+  clause: "11.3.2"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [IndexedFaceSet.tangent, Tangent.vector]
+  summary: "The 4.1 draft §11.4.13 gives a Tangent node the order and count of the Normal node's values but names neither normalIndex nor normalPerVertex."
+  note: "Tangents are chosen as normals are: through normalIndex, and per face with normalPerVertex FALSE. Spec model rules tangent-vertex and tangent-face."
