@@ -2,7 +2,7 @@
 title: "ADR-0057: Scene-Owned Author Fields and Scoped Clone Services"
 summary: Explicit Scene and declaration owners replace the process-global author-field store and clone factory.
 tags: [adr, ownership, script, proto, dynamic-fields]
-updated: 2026-10-07
+updated: 2026-12-23
 related:
   - 0014-dynamic-field-foundation.md
   - ../../reference/subsystems/execution-context.md
@@ -41,9 +41,9 @@ swept the entry. These are unsuitable defaults for independently owned worlds.
 - Inline adoption shares entries for the same imported nodes. It does not copy
   their values or share the whole parent/child store. A conflicting live entry
   for the same node is rejected. Removing a parent's view preserves a retained
-  child's data; cached GeoLOD tiles import their entries again on redisplay. Authored
-  GeoLOD rootNode content uses a per-LOD entry view while inactive, because it
-  has no separate child Scene; redisplay returns those views to the active Scene.
+  child's data; GeoLOD tiles import their entries when displayed. Authored GeoLOD
+  rootNode content stays attached while tiles are displayed, so its entries stay in
+  the active Scene.
 - Entry ownership stays weak toward its node. Copied tracked FieldInfo thunks
   check node lifetime and identity before accessing values. The store/entry
   lock order remains consistent. Reference-based registration remains available

@@ -289,7 +289,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_edge_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/structural_edit_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/splat_lod_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/navigation_view_session_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/navigation_view_session_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/geo_lod_tiles_test.cpp")
     set(_x3d_gltf_writer_suites
         gltf_writer_animation
         gltf_writer_container
@@ -378,7 +379,9 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
             x3d_extract_tests_spine 2 "untrusted input: a long coincident spine is checked in one pass"
             x3d_extract_tests_selection 3 "*selection refresh matches a full snapshot*"
             x3d_extract_tests_structural_edits 23 "indexes and the feed after random edits*"
-            x3d_extract_tests_callback_edits 24 "random edits from the callbacks*")
+            x3d_extract_tests_callback_edits 24 "random edits from the callbacks*"
+            x3d_extract_tests_geographic_edits 24 "GeoOrigin and geographic writes*"
+            x3d_extract_tests_geolod_edits 24 "GeoLOD tiles that load, swap*")
     add_executable(x3d_placement_ids runtime/extract/tests/placement_ids.cpp)
     target_link_libraries(x3d_placement_ids PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_placement_ids COMMAND "${CMAKE_COMMAND}"
