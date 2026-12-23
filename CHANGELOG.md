@@ -115,6 +115,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- XML: CR LF and CR in Script, ShaderPart and ShaderProgram text read as LF, as
+  XML requires. A scene file saved with Windows line ends kept the CRs.
 - USD composition counts every kind of content it copies. Relationship targets,
   text, metadata and variants were barely counted, so a 36 KB file could take
   5 GB, and animation keys counted too much, so long animations were refused.

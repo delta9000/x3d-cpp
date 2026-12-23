@@ -1320,7 +1320,7 @@
   severity: minor
   status: fixed
   summary: With no bound Viewpoint the runtime viewer (camera and listener) sits at the Viewpoint default position (0 0 10) looking down -Z.
-  note: "ADR-0106 (supersedes ADR-0073's origin base): X3DExecutionContext::defaultViewerPose() is the camera base without a bound Viewpoint; head tracking composes after it, boundViewpoint() stays null and no node is created. A SpatialSound without a ListenerPointSource listens from the same view (16.4.13). Tests: default_viewer_test.cpp, viewer_world_pose_test.cpp, sound_breadth_test.cpp (no-listener SpatialSound); recorded scene-suite baselines carry the camera at (0 0 10)."
+  note: "ADR-0106 (supersedes ADR-0073's origin base): X3DExecutionContext::defaultViewerPose() is the camera base without a bound Viewpoint; head tracking composes after it, boundViewpoint() stays null and no node is created. A SpatialSound without a ListenerPointSource listens from the same view (16.4.13). Tests: default_viewer_test.cpp, viewer_world_pose_test.cpp, sound_spatial_test.cpp (no-listener SpatialSound); recorded scene-suite baselines carry the camera at (0 0 10)."
 - id: NAV-LOOKAT-SCALE
   nodes: [Viewpoint]
   clause: "23.4.4"
@@ -4824,7 +4824,7 @@
   summary: "Inline.visible and bboxDisplay were ignored, authored or sent: the loaded content was always drawn."
   note: >-
     The Group that stands in for a loaded Inline takes both fields at expansion (copyBoundedFields in
-    InlineExpand.hpp), and InlineRuntimeSystem forwards later writes to it. Tests: inline_runtime_test.cpp,
+    InlineExpand.hpp), and InlineRuntimeSystem forwards later writes to it. Tests: runtime_session_rendering_test.cpp,
     tests/scenes/Networking/inline.
 
 - id: LOADSENSOR-EMPTY-NESTED-INLINE
@@ -5478,7 +5478,7 @@
   severity: minor
   status: fixed
   summary: "SoundSystem picks up a scene ListenerPointSource when it attaches the scene; setListener stays as a host override."
-  note: "Each update selects the override, else the first enrolled listener in scene order that is enabled and isActive, else the view. SoundTimeSystem runs the listener's start/stop/pause lifecycle. Tests: sound_breadth_test.cpp scene listener cases (scene order, enabled toggles, stopTime, override, detach)."
+  note: "Each update selects the override, else the first enrolled listener in scene order that is enabled and isActive, else the view. SoundTimeSystem runs the listener's start/stop/pause lifecycle. Tests: sound_spatial_test.cpp scene listener cases (scene order, enabled toggles, stopTime, override, detach)."
 
 - id: SND-LISTENER-SINGLE
   nodes: [ListenerPointSource]
@@ -5488,7 +5488,7 @@
   status: closed
   kind: interpretation
   summary: "One ListenerPointSource is heard from at a time, as with one Web Audio AudioListener; a listener in an audio graph's children adds no signal."
-  note: "16.4.13 lets several listeners be active and says the node provides sound channels as output, without saying how a listener's output enters a graph. SoundSystem follows Web Audio, which X3D 4 sound is modelled on: one listener pose per context, as X_ITE also drives from its enabled ListenerPointSource nodes. The pose comes from the first enabled and active listener in scene order. sound_breadth_test.cpp covers the fallback to the next listener."
+  note: "16.4.13 lets several listeners be active and says the node provides sound channels as output, without saying how a listener's output enters a graph. SoundSystem follows Web Audio, which X3D 4 sound is modelled on: one listener pose per context, as X_ITE also drives from its enabled ListenerPointSource nodes. The pose comes from the first enabled and active listener in scene order. sound_spatial_test.cpp covers the fallback to the next listener."
 
 - id: SND-SOURCE-CHANNEL-MODE
   nodes: [BufferAudioSource, StreamAudioSource]
@@ -6911,7 +6911,7 @@
     SoundSystem used its pointer-keyed lookup table to publish observations.
     It now publishes in graph enrollment order, independent of the table and
     of the decoder or render backend. The recorded destination-channel-routing
-    scene and sound_breadth_test check the order of channelCount observations.
+    scene and sound_stream_output_test.cpp check the order of channelCount observations.
 
 
 - id: DIS-MODE-INITIALIZATION-EVENTS

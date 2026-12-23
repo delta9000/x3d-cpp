@@ -2,7 +2,7 @@
 title: Codec writers
 summary: Look up the XML, ClassicVRML, VRML97, JSON and canonical XML writers.
 tags: [subsystem, codecs, writers, xml, vrml, json, serialization]
-updated: 2026-12-12
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - canonical-xml.md
@@ -278,7 +278,7 @@ XmlWriter:
 
 - Value fields become XML attributes; `SFNode`/`MFNode` fields become child elements under the child's `containerField` name.
 - Enum fields use the `FieldInfo::getEnumString` thunk, respelled for the declared version by `enumTokensForDocVersion` (`VersionHeader.hpp`): a document declaring 4.0 or earlier gets `SPHERE-LOCAL`, 4.1 gets `SPHERE_LOCAL`. The JSON and ClassicVRML writers do the same; a bare `writeScene`/`writeNode` uses the 4.1 spelling.
-- A `Script` node's inline source is emitted as a `<![CDATA[...]]>` text body rather than an attribute; author `<field>` declarations from the `DynamicFieldStore` are emitted as `<field>` child elements. A literal `]]>` in the source is split across consecutive CDATA sections (`xml::cdataEscape`; the reader concatenates them back — ENC-CDATA-SCRIPT).
+- A `Script` node's inline source is emitted as a `<![CDATA[...]]>` text body rather than an attribute; author `<field>` declarations from the `DynamicFieldStore` are emitted as `<field>` child elements. A literal `]]>` in the source is split across consecutive CDATA sections (`xml::cdataEscape`; the reader concatenates them back — ENC-CDATA-SCRIPT). A CR in it goes between two sections as `&#xD;`.
 - ProtoBody re-emit uses a fresh `XmlGraphBuilder` with the same policy and isolated DEF/USE bookkeeping; `IS` connections are threaded via `bodyIsc_` so `<IS><connect>` blocks appear at any nesting depth inside the body.
 - Un-expanded `ProtoInstance`s that were not resolved (no graph node) are re-emitted from `scene.protoInstances` so they survive a round-trip. A `fieldValue` read without a declaration keeps its attribute text, which the XML and JSON writers write back; with a declaration, that text is parsed as the interface field's type (`typedFieldValue`).
 - C0 control characters other than tab, LF and CR, which XML 1.0 cannot carry even as character references, are written as U+FFFD in attribute values and CDATA (`xml::escape`, `xml::cdataEscape`, and the canonical writer's escaper).
@@ -319,7 +319,7 @@ CanonicalXmlWriter (X3DC14N):
 - `runtime::effectiveFields(script, store)` — used by `XmlWriter` and `CanonicalXmlWriter` to obtain the merged static + dynamic field list for `Script` nodes, so author `<field>` declarations are included in the emit.
 - Scene/declaration author owner — the VRML and JSON writers retrieve declarations from the current `Scene::authorFields` or `ProtoDeclaration::authorFields` store. Writers use the declaration owner for prototype bodies. Bare-node XML writing accepts an optional explicit store; without one it emits generated fields and Script source only. See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
 - `Script::getSourceCode()` — queried by `XmlWriter`, `JsonWriter`, and `CanonicalXmlWriter` to retrieve the inline source body for re-emit. `VrmlWriter` does not call `getSourceCode()` directly; it emits the `sourceCode` field value via the generic reflection `formatValue` path.
-- `FieldValueIO::formatValue` / `parseValue` — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.
+- `formatFieldValue` / `parseFieldValue` (`FieldValueIO.hpp`) — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.
 
 ## Related
 

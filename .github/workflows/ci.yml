@@ -30,9 +30,10 @@ concurrency:
 
 # ccache cannot reuse objects compiled with a precompiled header unless these
 # are sloppy; without them every PCH test suite recompiled on every run.
-# Caches are written only by runs on main (push, schedules, dispatch); pull
-# requests restore them and never save, so PR runs cannot evict main's caches
-# from the repository's 10 GB cache store.
+# The repository's cache store holds 10 GB, and GitHub evicts the least recently
+# used entry past that. Only runs on main save caches. Before saving, a job drops
+# the ccache entries it did not use (older than an hour, longer than any build
+# takes), and the prune-caches job deletes the entries that a newer one replaces.
 env:
   CCACHE_SLOPPINESS: pch_defines,time_macros
 
@@ -152,8 +153,10 @@ jobs:
           x3d_http_address_guard_test x3d_movie_tests x3drc_script_host_test x3d_cli x3drc_serve
       - name: ccache statistics
         run: ccache --show-stats
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -227,8 +230,10 @@ jobs:
       - name: ccache statistics
         if: ${{ !cancelled() }}
         run: ccache --show-stats
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -250,8 +255,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml g++ mold zstd
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-san-${{ github.sha }}
@@ -269,6 +274,14 @@ jobs:
         run: cmake --build --preset san --target x3d_sanitizer_tests
       - name: ccache statistics
         run: ccache --show-stats
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-san-${{ github.sha }}
       - name: Pack build tree
         run: tar --zstd -cf san-build.tar.zst --exclude='*.o' --exclude='*.a' build-san
       - name: Upload build tree
@@ -308,7 +321,9 @@ jobs:
   # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, Script-driven
   # scene edits, binary decoders/importers and X3DRC requests. 45 s per harness
   # on PRs, merges and the daytime schedules, 10 min each in the nightly run,
-  # with corpora kept between runs.
+  # with corpora kept between runs. Four harnesses run at a time. The nightly
+  # run and dispatches first minimize the corpora: a run replays its whole corpus
+  # before it tries new inputs, so a grown corpus leaves no time to fuzz.
   # Sanitizer failures and crashes fail the job and upload the reproducers.
   cpp-fuzz:
     name: C++ fuzz gate (libFuzzer)
@@ -333,15 +348,19 @@ jobs:
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
       - name: Fuzz
+        env:
+          X3D_FUZZ_MINIMIZE: ${{ (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch') && '1' || '' }}
         run: scripts/fuzz.sh ${{ github.event.schedule == '17 7 * * *' && 600 || 45 }}
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-fuzz-${{ github.sha }}
       - name: Save fuzz corpora
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: build-fuzz/corpus
@@ -383,8 +402,10 @@ jobs:
         run: >-
           cmake --build build-phys -j4 --target x3d_physics_jolt_test x3d_physics_system_test
           x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cli
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -430,8 +451,10 @@ jobs:
         env:
           X3D_POC_OSMESA: "1"
         run: scripts/validate-examples.sh
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -457,8 +480,8 @@ jobs:
             libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
             libosmesa6 libgl-dev
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-examples-${{ github.sha }}
@@ -518,8 +541,10 @@ jobs:
           ccache --show-stats
       - name: Page-module tests (interactive canvas, tiles helpers)
         run: mise run web-test
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -564,7 +589,7 @@ jobs:
           ~/emsdk/emsdk install "$EMSDK_VERSION"
           ~/emsdk/emsdk activate "$EMSDK_VERSION"
       - name: Save emsdk
-        if: steps.emsdk.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        if: steps.emsdk.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/emsdk
@@ -607,8 +632,10 @@ jobs:
           name: webgpu-suite-${{ github.run_id }}
           path: build-web/suite-*/
           retention-days: 7
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
       - name: Save ccache
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
@@ -625,13 +652,46 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-wgpu-${{ github.sha }}
+          restore-keys: ccache-wgpu-
+      - name: Restore cargo build
+        id: cargo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build-wgpu/cargo
+            ~/.cargo-wgpu
+          key: cargo-wgpu-${{ hashFiles('examples/wgpu_host/Cargo.lock') }}
       - name: Build and compare on Mesa software Vulkan
         run: |
+          mkdir -p ~/.cache/ccache ~/.cargo-wgpu
           podman run --rm -v "$PWD:/src" -w /src -e CMAKE_BUILD_PARALLEL_LEVEL=4 \
+            -v "$HOME/.cache/ccache:/ccache" -e CCACHE_DIR=/ccache -e CCACHE_SLOPPINESS \
+            -v "$HOME/.cargo-wgpu:/cargo" -e CARGO_HOME=/cargo \
             docker.io/library/fedora:44 bash -ec '
-              dnf -y install gcc-c++ cmake ninja-build git clang clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader vulkan-validation-layers
+              dnf -y install ccache gcc-c++ cmake ninja-build git clang clang-libs cargo nodejs python3 mesa-vulkan-drivers vulkan-loader vulkan-validation-layers
               bash examples/wgpu_host/check.sh
+              ccache --show-stats
+              ccache --evict-older-than 3600s
             '
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-wgpu-${{ github.sha }}
+      - name: Save cargo build
+        if: ${{ steps.cargo.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build-wgpu/cargo
+            ~/.cargo-wgpu
+          key: cargo-wgpu-${{ hashFiles('examples/wgpu_host/Cargo.lock') }}
 
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
   # run all of it, on the schedules and on dispatch. macOS keeps a ccache;
@@ -693,8 +753,11 @@ jobs:
       - name: (macOS) ccache statistics
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: ccache --show-stats
+      - name: (macOS) Trim ccache
+        if: runner.os == 'macOS'
+        run: ccache --evict-older-than 3600s
       - name: (macOS) Save ccache
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
@@ -712,8 +775,49 @@ jobs:
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
 
+  # Current Clang with warnings as errors. Pull requests and merges only build:
+  # Clang rejects code that GCC accepts, and Apple Clang and Clang 14 run on the
+  # schedules alone. The nightly run and dispatch also run the tests.
+  cpp-clang:
+    name: C++ build (clang, -Werror)
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install Clang + cmake + ninja + ccache
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang mold
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-clang-default-${{ github.sha }}
+          restore-keys: ccache-clang-default-
+      - name: Configure
+        env:
+          CC: clang
+          CXX: clang++
+        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
+      # Keep going, so one run lists every error.
+      - name: Build
+        run: cmake --build build -- -k 0
+      - name: ccache statistics
+        run: ccache --show-stats
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-clang-default-${{ github.sha }}
+      - name: Test
+        if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
+        run: ctest --test-dir build --output-on-failure -j "$(nproc)"
+
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
-  # compilers. The nightly run and dispatch only (the 4× build is too heavy for
+  # GCC. The nightly run and dispatch only (the 3× build is too heavy for
   # every PR push).
   cpp-matrix:
     name: C++ baseline matrix (${{ matrix.name }})
@@ -728,13 +832,12 @@ jobs:
           - { name: gcc-11,        os: ubuntu-22.04, apt: g++-11,  cc: gcc-11,  cxx: g++-11 }
           - { name: clang-14,      os: ubuntu-22.04, apt: clang-14, cc: clang-14, cxx: clang++-14 }
           - { name: gcc-default,   os: ubuntu-24.04, apt: g++,    cc: gcc,     cxx: g++ }
-          - { name: clang-default, os: ubuntu-24.04, apt: clang,  cc: clang,   cxx: clang++ }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml ${{ matrix.apt }}
-      - name: ccache cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-${{ matrix.name }}-${{ github.sha }}
@@ -747,5 +850,44 @@ jobs:
         run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
       - name: Build
         run: cmake --build build
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ matrix.name }}-${{ github.sha }}
       - name: Test
         run: ctest --test-dir build --output-on-failure -j "$(nproc)"
+
+  # Deletes this workflow's superseded cache entries, so the store keeps one of
+  # each kind instead of evicting the ones that only scheduled runs save.
+  prune-caches:
+    name: Delete superseded caches
+    needs:
+      - changes
+      - cpp
+      - variants
+      - cpp-san
+      - cpp-fuzz
+      - physics
+      - examples-gate
+      - wasm-compile
+      - examples-webgpu-pixels
+      - examples-wgpu-pixels
+      - cross-platform
+      - cpp-clang
+      - cpp-matrix
+    if: always() && github.ref == 'refs/heads/main' && needs.changes.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci_prune_caches.py
