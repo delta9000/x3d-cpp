@@ -40,6 +40,7 @@ C ABI. Pushes, schedules and dispatch select every class.
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
 | `cpp`, `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
+| `cpp-clang` (current Clang, `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
@@ -48,7 +49,7 @@ C ABI. Pushes, schedules and dispatch select every class.
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (the whole behavior suite on macOS with Apple Clang and on Windows with MSVC, `dev` preset; ccache on macOS) | no | no | yes |
-| `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | nightly and dispatch only |
+| `cpp-matrix` (GCC 11, Clang 14, current GCC, `-Werror`) | no | no | nightly and dispatch only |
 
 A scheduled run skips every job when its commit already went through a full
 scheduled run (`scripts/ci_scheduled_skip.py`). The nightly run needs an
@@ -64,7 +65,7 @@ before merging a risky change.
 | Job | Also covers |
 |---|---|
 | `cpp` | Backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
-| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, compares the library's reported features with the build options, and drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host. A failing variant does not stop the later ones. |
+| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), the MP3 decoder on the system libmpg123 (`x3d_mpg123_tests`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, compares the library's reported features with the build options, and drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host. A failing variant does not stop the later ones. |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The nine full 500-case GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |
@@ -117,7 +118,9 @@ a separate doctest source-file filter for each CTest name.
 
 | Rule | Why |
 |---|---|
-| Only runs on `main` (push, schedules, dispatch) save ccache and fuzz-corpus caches; pull requests restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Only runs on `main` (push, schedules, dispatch) save caches; pull requests and dispatches on other branches restore them (`actions/cache/restore`) and never save | Every PR run saved its own cache set, crowding `main`'s caches out of the repository's 10 GB store |
+| Before saving, a job drops the ccache entries that no compile used in the last hour (`ccache --evict-older-than 3600s`) | Restored caches kept growing to their size limit with objects of older commits |
+| `prune-caches` ends every run on `main`: `scripts/ci_prune_caches.py` keeps the newest `ccache-*` and `fuzz-corpus-*` entry of each kind and lists what is left with its size | Two merges filled the store and evicted the caches that only the scheduled runs save, so sanitizer, renderer, macOS and compiler matrix builds started cold |
 | `CCACHE_SLOPPINESS=pch_defines,time_macros` (workflow env), and the same setting on the ccache launcher with ccache 4.8+ (`cmake/x3d/dev-tooling.cmake`) | ccache requires these settings to reuse objects compiled with a precompiled header |
 
 `cpp-san` builds `x3d_sanitizer_tests` once (45-minute limit) and uploads the

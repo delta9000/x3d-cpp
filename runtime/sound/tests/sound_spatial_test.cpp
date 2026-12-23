@@ -342,6 +342,31 @@ TEST_CASE("ListenerPointSource Doppler shifts a stationary source as the listene
   CHECK(goertzel(moved, 900.0, kRate) < 0.01);
 }
 
+TEST_CASE("ListenerPointSource Doppler shifts a moving classic Sound") {
+  auto sound = std::make_shared<Sound>();
+  sound->setChildren({oscillator(900.0f)});
+  sound->setLocation({0.0f, 0.0f, -100.0f});
+  for (auto set : {&Sound::setMinFront, &Sound::setMinBack}) (sound.get()->*set)(500.0f);
+  for (auto set : {&Sound::setMaxFront, &Sound::setMaxBack}) (sound.get()->*set)(1000.0f);
+  auto listener = std::make_shared<ListenerPointSource>();
+  listener->setTrackCurrentView(true);
+  listener->setDopplerEnabled(true);
+  SoundScene rig({sound, listener});
+  CHECK(goertzel(rig.mono(4800), 900.0, kRate) > 0.45);
+
+  // 900 * 343 / (343 - 34.3) = 1000 Hz.
+  rig.ctx.postEvent(sound.get(), "location", SFVec3f{0.0f, 0.0f, -65.7f});
+  rig.ctx.tick(1);
+  const auto moved = rig.mono(4800);
+  CHECK(goertzel(moved, 1000.0, kRate) > 0.45);
+  CHECK(goertzel(moved, 900.0, kRate) < 0.01);
+
+  rig.ctx.postEvent(listener.get(), "dopplerEnabled", SFBool{false});
+  rig.ctx.postEvent(sound.get(), "location", SFVec3f{0.0f, 0.0f, -31.4f});
+  rig.ctx.tick(2);
+  CHECK(goertzel(rig.mono(4800), 900.0, kRate) > 0.45);
+}
+
 TEST_CASE("Doppler bounds the radial speed and ignores transverse motion") {
   BuiltinDspBackend dsp;
   NodeParams pcm;

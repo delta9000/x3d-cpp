@@ -2,7 +2,7 @@
 title: Asset resolution
 summary: AssetResolver carries URL bytes and status through a host callback, with local-file and libcurl HTTP/FTP implementations.
 tags: [subsystem, seam, asset-resolver, io, libcurl, file, ftp]
-updated: 2026-12-07
+updated: 2026-12-23
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -139,8 +139,9 @@ Enable `X3D_CPP_BUILD_CURL` to build `x3d_curl`.
 `makeFtpResolver`. Both perform synchronous requests through libcurl.
 
 HTTP permits HTTP/HTTPS only, including redirects; FTP has a separate protocol
-allowlist. The adapters apply byte and time bounds, a redirect cap, and
-post-DNS address checks. With `allowPrivateNetworks=false`, environment proxies
+allowlist. Both take an `HttpResolverOptions`: `maxBytes` (256 MiB) per
+response, `timeoutSeconds` (30) per transfer, `maxRedirects` (5) and
+`allowPrivateNetworks` (false). Addresses are checked after DNS resolution. With `allowPrivateNetworks=false`, environment proxies
 are disabled and connections to classified private or reserved addresses fail.
 Opting into private networks also permits environment proxies.
 
@@ -148,8 +149,7 @@ Opting into private networks also permits environment proxies.
 
 The CPU reference host composes file, HTTP, HTTPS, and FTP routes with the
 stb byte decoder. `runtime/io/tests/asset_resolver_swap_test.cpp` checks HTTP
-fixture bytes and missing assets. Despite its historical name, it is an HTTP
-contract test. `runtime/io/tests/file_resolver_test.cpp` checks confined files;
+fixture bytes and missing assets. `runtime/io/tests/file_resolver_test.cpp` checks confined files;
 `runtime/io/curl/tests/` checks HTTP address and transport policy.
 
 For conformance status, see the [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml).
