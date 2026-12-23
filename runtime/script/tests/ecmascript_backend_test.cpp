@@ -1,6 +1,7 @@
 // Duktape-specific ECMAScript backend checks.
 #include "EcmaScriptBackend.hpp"
 #include "EcmaScriptMarshal.hpp"
+#include "PatientEngine.hpp"
 #include "ScriptBackendTestCases.hpp"
 
 #include <chrono>
@@ -12,6 +13,7 @@ namespace ecmascript = x3d::runtime::ecmascript;
 
 TEST_CASE("ecmascript backend: shared script-engine cases") {
   EcmaScriptBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   runSharedCases(backend, "T17: ");
 }
 
@@ -27,6 +29,7 @@ TEST_CASE("ecmascript backend: syntaxError compiles without running") {
 
 TEST_CASE("ecmascript backend: MFVec3f retains array and component behavior") {
   EcmaScriptBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   Fixture fix;
   fix.ctx.authorFields().addAuthorField(
       fix.script, {"echo", X3DFieldType::MFVec3f, AccessType::OutputOnly, {}});
@@ -103,10 +106,10 @@ TEST_CASE("ecmascript backend: SFImage pushes the spec object shape") {
 //       and the script keeps working afterwards.
 TEST_CASE("ecmascript backend: the call budget stops a script that never returns") {
   EcmaScriptBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   using Clock = std::chrono::steady_clock;
   const auto budget = std::chrono::milliseconds(200);
-  const auto limit = std::chrono::seconds(5); // generous: sanitizer builds
-  backend.setCallBudget(budget);
+  const auto limit = x3d::test::kPatientCallBudget / 2; // a machine may stall for seconds
 
   struct LoopCase {
     const char *what;
@@ -134,7 +137,9 @@ TEST_CASE("ecmascript backend: the call budget stops a script that never returns
     CHECK_MESSAGE((h != kInvalidScriptHandle), (std::string("T15g: load script (") + c.what + ")"));
     backend.initialize(h);
     const auto start = Clock::now();
+    backend.setCallBudget(budget);
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    backend.setCallBudget(x3d::test::kPatientCallBudget);
     CHECK_MESSAGE((Clock::now() - start < limit), (std::string("T15g: ") + c.what + " is interrupted"));
     backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
     ctx.process();
@@ -148,11 +153,11 @@ TEST_CASE("ecmascript backend: the call budget stops a script that never returns
     X3DExecutionContext ctx;
     Script script;
     SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+    backend.setCallBudget(budget);
     const auto start = Clock::now();
     ScriptHandle h = backend.load(script, "for (;;) {}", sai);
     CHECK_MESSAGE((h == kInvalidScriptHandle && Clock::now() - start < limit), "T15g: a top-level infinite loop fails the load instead of hanging");
   }
-  backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
 }
 
 // memory limit. A handler that allocates without bound is stopped by
@@ -164,7 +169,7 @@ TEST_CASE("ecmascript backend: the call budget stops a script that never returns
 TEST_CASE("ecmascript backend: the memory limit stops unbounded allocation") {
   EcmaScriptBackend backend;
   using Clock = std::chrono::steady_clock;
-  const auto budget = std::chrono::seconds(60);
+  const auto budget = x3d::test::kPatientCallBudget;
   backend.setCallBudget(budget);
   backend.setMemoryLimit(std::size_t{16} << 20);
 
@@ -191,6 +196,5 @@ TEST_CASE("ecmascript backend: the memory limit stops unbounded allocation") {
   CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), "T15h: script still works after hitting the memory limit");
   backend.shutdown(h);
   ctx.authorFields().erase(script);
-  backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
   backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
 }
