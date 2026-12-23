@@ -141,6 +141,8 @@ std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
 
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options &opts) {
   if (opts.world_url) options.scripts.worldUrl = opts.world_url;
+  if (opts.browser_name) options.scripts.browserName = opts.browser_name;
+  if (opts.browser_version) options.scripts.browserVersion = opts.browser_version;
   if (opts.scripts) {
     std::shared_ptr<runtime::ScriptEngine> engine;
     if (opts.script_host) {
@@ -163,6 +165,17 @@ void configureScripts(x3d_session &session, sdk::SessionOptions &options, const 
 #endif
     } else {
       engine = makeScriptEngine();
+      if (engine) {
+        // The engine's 0 means no limit, which a C host asks for with the largest value.
+        if (const uint32_t ms = opts.script_call_budget_ms)
+          engine->setCallBudget(std::chrono::milliseconds(ms == UINT32_MAX ? 0 : ms));
+        const auto bytes = [](uint64_t value) {
+          return value >= SIZE_MAX ? std::size_t{0} : static_cast<std::size_t>(value);
+        };
+        if (opts.script_memory_bytes) engine->setMemoryLimit(bytes(opts.script_memory_bytes));
+        if (opts.script_total_memory_bytes)
+          engine->setTotalMemoryLimit(bytes(opts.script_total_memory_bytes));
+      }
     }
     require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
     options.scripts.engines.push_back(std::move(engine));
@@ -221,13 +234,15 @@ x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
       if (session.worldAssets) {
         const auto loaders = runtime::importer::assetResolversWithGltf(session.worldAssets);
         return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
-                                             loaders.proto, loaders.inlineScene);
+                                             loaders.proto, loaders.inlineScene, session.loadLimits);
       }
       return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
                                            x3d::codec::localFileProtoResolver,
-                                           x3d::codec::makeLocalFileInlineResolver(base));
+                                           x3d::codec::makeLocalFileInlineResolver(base),
+                                           session.loadLimits);
     }();
     result = new x3d_doc{std::move(document), base};
+    result->limits = session.loadLimits;
   });
 }
 

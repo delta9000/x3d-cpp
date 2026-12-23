@@ -29,6 +29,7 @@ if(X3D_CPP_BUILD_TESTS)
             c_api_physics
             c_api_scene_edit
             c_api_session
+            c_api_settings
             c_api_work_limits
             c_api_room
             c_api_contract)

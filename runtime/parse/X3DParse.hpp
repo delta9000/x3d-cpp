@@ -4,10 +4,10 @@
 
 #include "../InlineResolver.hpp"
 #include "Encoding.hpp"
+#include "ParseLimits.hpp"
 #include "X3DDocument.hpp"
 #include "X3DProtoResolver.hpp"
 #include "X3DReader.hpp"
-#include "../RecursionLimits.hpp"
 #include "../SceneTextFactory.hpp"
 
 #include <cstddef>
@@ -19,33 +19,6 @@
 #include <vector>
 
 namespace x3d::codec {
-
-/// Shared by all synchronous nested parseFile/parseDocument calls, including
-/// custom resolvers. Counts the top-level document in depth. Input bytes include
-/// every attempted file read and memory document; gzip additionally charges its
-/// decoded bytes. Limits bound input work, not the resulting scene's heap size.
-/// Only the outermost call chooses limits; each independent call resets them.
-/// Exhaustion throws ParseResourceLimitError naming the limit, never a
-/// recoverable URL warning. A set cancel flag or a passed deadline in `budget`
-/// throws OperationCancelled (a ParseResourceLimitError) at the next charge.
-/// Work counts (`maxNodes`, `maxProtoInstances`, `maxInlineLoads`) cover every
-/// nested Inline and EXTERNPROTO document and PROTO expansion. ADR-0099.
-struct ParseLimits {
-  std::size_t maxDocumentDepth = 64;
-  std::size_t maxInputBytes = 256u * 1024u * 1024u;
-  /// Built-in nodes created: read, cloned by PROTO expansion, or Inline groups.
-  std::size_t maxNodes = 10'000'000;
-  /// PROTO instances expanded, nested body instances counted per expansion.
-  std::size_t maxProtoInstances = 1'000'000;
-  /// Inline and InlineGeometry loads attempted.
-  std::size_t maxInlineLoads = 10'000;
-  /// Largest field value: MF value tokens, or SF/MFString characters.
-  std::size_t maxFieldElements = 64u * 1024u * 1024u;
-  /// MF element and string bytes copied by PROTO expansion, summed over every
-  /// instance: body fields, author fields and values forwarded through IS.
-  std::size_t maxClonedFieldBytes = 512u * 1024u * 1024u;
-  Budget budget;
-};
 
 /// Construct the reader for a known encoding, or null for Unknown.
 std::unique_ptr<X3DReader> makeReader(Encoding enc);
@@ -213,6 +186,11 @@ const char *loadStatusName(LoadResult::Status status);
 /// std::bad_alloc).
 LoadResult loadFile(const std::string &path, const std::string &confineRoot = "",
                     const ParseLimits &limits = {});
+
+/// parseFile with the given loaders, reporting failure in the result.
+LoadResult loadFile(const std::string &path, const std::string &confineRoot,
+                    const ParseLimits &limits, const ProtoDeclarationResolver &resolver,
+                    const runtime::InlineResolver &inlineResolver);
 
 /// parseDocument with the default loaders, reporting failure in the result.
 LoadResult loadDocument(const std::string &text, Encoding hint = Encoding::Unknown,

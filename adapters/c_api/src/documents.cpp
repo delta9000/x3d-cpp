@@ -13,7 +13,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <limits>
 
 using namespace x3d::c_api;
 
@@ -188,17 +187,13 @@ LoadSettings loadSettings(const x3d_load_options *options) {
   settings.extensions = opts.extensions != 0;
   extensionDecorator(settings.extensions); // X3D_ERR_UNSUPPORTED without the ext layer
   settings.limits.budget = budgetFor(opts.cancel, opts.timeout_seconds);
-  auto limit = [](std::size_t &target, uint64_t value) {
-    if (value)
-      target = static_cast<std::size_t>(
-          std::min<uint64_t>(value, std::numeric_limits<std::size_t>::max()));
-  };
   limit(settings.limits.maxInputBytes, opts.max_input_bytes);
   limit(settings.limits.maxDocumentDepth, opts.max_document_depth);
   limit(settings.limits.maxNodes, opts.max_nodes);
   limit(settings.limits.maxProtoInstances, opts.max_proto_instances);
   limit(settings.limits.maxInlineLoads, opts.max_inline_loads);
   limit(settings.limits.maxFieldElements, opts.max_field_elements);
+  limit(settings.limits.maxClonedFieldBytes, opts.max_cloned_field_bytes);
   return settings;
 }
 
@@ -216,22 +211,17 @@ x3d_status x3d_doc_load_file(const char *path, const x3d_load_options *options, 
     sdk::LoadResult loaded;
     if (settings.extensions) {
       // The extension declarations reach Inline documents only through the
-      // asset loaders, so the file is read as the memory path reads bytes.
-      auto bytes = runtime::io::file::detail::readLocalAsset(file.filename().string(), base, base);
-      if (!bytes.ready()) throw OwnedError{X3D_ERR_IO, "cannot read " + file.string()};
-      require(bytes.bytes.size() <= settings.limits.maxInputBytes, X3D_ERR_LIMIT,
-              "document exceeds the input byte limit");
+      // asset loaders.
       auto loaders = documentLoaders(nullptr, nullptr, base, true,
                                      x3d::codec::InlineExternProtos::Wait);
-      loaded = sdk::loadDocument(std::string(bytes.bytes.begin(), bytes.bytes.end()),
-                                 sdk::Encoding::Unknown, base, loaders.proto, loaders.inlineScene,
-                                 settings.limits);
+      loaded = sdk::loadFile(file.string(), "", settings.limits, loaders.proto, loaders.inlineScene);
     } else {
       loaded = sdk::loadFile(file.string(), "", settings.limits);
     }
     checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base)};
     result->extensions = settings.extensions;
+    result->limits = settings.limits;
   });
 }
 
@@ -267,6 +257,7 @@ x3d_status x3d_doc_load_memory(const uint8_t *data, size_t size, const x3d_load_
     result = new x3d_doc{std::move(loaded.document), std::move(base), std::move(pendingResolver),
                          std::move(deferredInline)};
     result->extensions = settings.extensions;
+    result->limits = settings.limits;
   });
 }
 

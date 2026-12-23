@@ -41,9 +41,7 @@ struct ParseSession {
   ParseLimits limits;
   std::size_t depth = 0;
   std::size_t bytes = 0;
-  parse_meter::Meter meter{{limits.maxNodes, limits.maxProtoInstances, limits.maxInlineLoads,
-                            limits.maxFieldElements, limits.maxClonedFieldBytes,
-                            limits.budget}, {}};
+  parse_meter::Meter meter = meterFor(limits);
   // Raw bytes of every file read in this parse, by path: an Inline or
   // EXTERNPROTO fan-out of one file reads it once and parses each use afresh.
   std::unordered_map<std::string, std::string> files;
@@ -57,11 +55,12 @@ thread_local ParseSession *activeSession = nullptr;
 struct ParseScope {
   ParseSession local;
   bool owns;
+  parse_meter::Meter *outerMeter = nullptr; // of an EXTERNPROTO retry
   explicit ParseScope(const ParseLimits &limits)
       : local{limits}, owns(activeSession == nullptr) {
     if (owns) {
       activeSession = &local;
-      parse_meter::active() = &local.meter;
+      outerMeter = std::exchange(parse_meter::active(), &local.meter);
     }
     if (activeSession->depth >= activeSession->limits.maxDocumentDepth) {
       if (owns) release();
@@ -77,7 +76,7 @@ struct ParseScope {
   }
   void release() {
     activeSession = nullptr;
-    parse_meter::active() = nullptr;
+    parse_meter::active() = outerMeter;
   }
   /// The outermost scope's counts, recorded on the document it returns.
   runtime::X3DDocument finish(runtime::X3DDocument doc) const {
@@ -551,7 +550,7 @@ runtime::X3DDocument detail::parseFetchedDocument(
     const std::string &text, Encoding hint, const std::string &baseUrl,
     const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
     const runtime::InlineResolver &inlineResolver) {
-  ParseScope scope({});
+  ParseScope scope(LoadLimitsScope::current());
   activeSession->spend(text.size());
   return scope.finish(parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, {}, documentUrl));
 }
@@ -582,7 +581,7 @@ localFileProtoResolver(const std::vector<std::string> &urls,
     ActiveFileGuard guard(activeFiles, path);
     std::shared_ptr<runtime::ProtoDeclaration> found;
     try {
-      runtime::X3DDocument sub = parseFile(path);
+      runtime::X3DDocument sub = parseFile(path, "", LoadLimitsScope::current());
       if (!frag.empty())
         found = sub.scene.findProto(frag);
       else if (!sub.scene.protoDeclarations.empty())
@@ -632,7 +631,7 @@ std::shared_ptr<const runtime::Scene> keepInlineParse(const runtime::Scene &pars
 
 // Charge what parsing the document again would charge, then copy it.
 std::shared_ptr<runtime::Scene> reuseInlineParse(const runtime::InlineLoadBatch::Entry &entry) {
-  ParseScope scope(ParseLimits{});
+  ParseScope scope(LoadLimitsScope::current());
   activeSession->spend(entry.bytes);
   std::size_t nodes = 0;
   auto copy = runtime::cloneInlineScene(*entry.scene, &nodes);
@@ -679,7 +678,7 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       const std::size_t bytesBefore = activeSession ? activeSession->bytes : 0;
       const std::size_t nodesBefore = activeSession ? activeSession->meter.counts.nodes : 0;
       runtime::X3DDocument sub =
-          parseFile(path, confineRoot); // recurses (expands sub-Inlines)
+          parseFile(path, confineRoot, LoadLimitsScope::current()); // recurses (expands sub-Inlines)
       using Reason = runtime::extract::ResourceDiagnostic::Reason;
       for (auto &warning : sub.readerWarnings)
         if (warning.resource.isAuthoredDocumentError())
@@ -862,6 +861,12 @@ const char *loadStatusName(LoadResult::Status status) {
 LoadResult loadFile(const std::string &path, const std::string &confineRoot,
                     const ParseLimits &limits) {
   return load([&] { return parseFile(path, confineRoot, limits); });
+}
+
+LoadResult loadFile(const std::string &path, const std::string &confineRoot,
+                    const ParseLimits &limits, const ProtoDeclarationResolver &resolver,
+                    const runtime::InlineResolver &inlineResolver) {
+  return load([&] { return parseFile(path, confineRoot, limits, resolver, inlineResolver); });
 }
 
 LoadResult loadDocument(const std::string &text, Encoding hint, const std::string &baseUrl,

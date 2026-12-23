@@ -2,7 +2,7 @@
 title: "C API: 3D Tiles"
 summary: "Stream an OGC 3D Tiles tileset through the C ABI, select content for host views, and read tile metadata and feature properties."
 tags: [reference, c-api, sdk, 3d-tiles]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - index.md
   - ../subsystems/3d-tiles.md
@@ -13,7 +13,7 @@ related:
 `x3d_tileset_create(json, size, document_uri, &options, &tileset)` takes the
 exact root JSON byte count and a nonempty URI for resolving relative paths.
 Zero-initialize `x3d_tileset_options` and set `struct_size` to its size in
-bytes. It must include `asset_user`. A redirected tileset, subtree, buffer or
+bytes. `asset_handler` is required. A redirected tileset, subtree, buffer or
 content file reports where it came from with
 [`x3d_resource_reply_url`](documents.md#resource-handler). Malformed root JSON returns
 `X3D_ERR_PARSE`. A root larger than `json_bytes` returns `X3D_ERR_LIMIT`.

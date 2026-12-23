@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 1u
+#define X3D_C_API_MINOR 2u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -35,9 +35,9 @@ extern "C" {
  *    writes the members that fit and zeroes the rest of the size, so a member
  *    the library does not know reads 0. On failure the whole size is zeroed.
  *  - One the host fills starts with struct_size, which the host sets to its
- *    sizeof. Zero, or a struct_size that stops before a member, keeps that
- *    member's default. The library sets struct_size in the ones it hands to a
- *    callback to fill: the callback writes only members that fit.
+ *    sizeof. A member left zero, or past struct_size, keeps its default. The
+ *    library sets struct_size in the ones it hands to a callback to fill: the
+ *    callback writes only members that fit.
  *  - One passed to a callback to read may grow at its end.
  *  - The rest never change: x3d_string, x3d_buffer, x3d_value, x3d_image,
  *    x3d_item_ids, x3d_bounds, x3d_view_eye, x3d_ray, x3d_pick_step and
@@ -179,7 +179,9 @@ X3D_C_API void x3d_cancel_free(x3d_cancel *cancel);
 /* Load settings. A stop by
  * cancel or timeout returns X3D_ERR_CANCELLED, a limit X3D_ERR_LIMIT. Work
  * counts cover every nested Inline and EXTERNPROTO document and PROTO
- * expansion. */
+ * expansion. A session made from the document applies the same limits to each
+ * document it loads while it runs, where an Inline or EXTERNPROTO past a limit
+ * stays unloaded, and to the text of x3d_session_create_nodes. */
 typedef struct x3d_load_options {
   uint32_t struct_size;
   x3d_encoding encoding;       /* Memory loads only. */
@@ -211,6 +213,10 @@ typedef struct x3d_load_options {
    * one, from the local file system under the base directory. A library built
    * without X3D_CPP_BUILD_EXT returns X3D_ERR_UNSUPPORTED. */
   uint8_t extensions;
+  /* Bytes of field arrays and strings that PROTO instances copy, summed over
+   * every instance. 0: 512 MiB. Raise it for large geometry in a PROTO that is
+   * instanced many times. Added in minor 2. */
+  uint64_t max_cloned_field_bytes;
 } x3d_load_options;
 /* NULL options keep every default. encoding, base_dir and the resource handler
  * do not apply: the file's own directory is the base and its Inline and
@@ -2009,6 +2015,45 @@ typedef struct x3d_session_options {
    * loaded. */
   x3d_texture_decoder texture_decoder;
   void *texture_decoder_user;
+
+  /* The members from here on were added in minor 2; 0 keeps each default. */
+
+  /* The linked engine's limits: wall-clock time of one call into script code
+   * (2000 ms), and heap bytes of one Script (256 MiB) and of all of them
+   * together (1 GiB). UINT32_MAX or UINT64_MAX removes a limit. With
+   * script_host, its own call_budget_ms applies and its process bounds memory. */
+  uint32_t script_call_budget_ms;
+  /* Physics: the most steps one tick takes (16); time past them is dropped. */
+  uint32_t physics_max_substeps;
+  uint64_t script_memory_bytes;
+  uint64_t script_total_memory_bytes;
+  /* Browser.getName() and getVersion() in Scripts. NULL: "x3d-cpp" and
+   * "4.1". Copied. */
+  const char *browser_name;
+  const char *browser_version;
+  /* Seconds of one physics step (1/60), and the longest elapsed time one tick
+   * integrates (0.25). Negative or not finite is X3D_ERR_ARGUMENT. */
+  double physics_fixed_step;
+  double physics_max_frame;
+  /* Bodies one RigidBodyCollection holds (1024, at most 400000); a body past
+   * it is not simulated. Memory grows by at least 10 KiB per body. */
+  uint32_t physics_max_bodies;
+  /* Physics threads, at most 256. Without any, results do not depend on the
+   * machine; with N they are repeatable only for the same N. */
+  uint32_t physics_worker_threads;
+  /* Extraction limits: node visits of one snapshot or delta walk (1,000,000;
+   * a walk past it sets x3d_render_changes.truncated), and vertices of one
+   * geometry (64,000,000; a mesh past it is empty). */
+  uint64_t max_walk_visits;
+  uint64_t max_mesh_vertices;
+  /* Tessellation, each at most 4096: Sphere bands from pole to pole (16) and
+   * segments around it (16), and segments around a Cone or Cylinder (24). */
+  uint32_t sphere_rings;
+  uint32_t sphere_segments;
+  uint32_t radial_slices;
+  /* Sound and SpatialSound nodes heard at once, the highest ranked by
+   * §16.2.2 first. Default: all of them. */
+  uint32_t max_voices;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *
@@ -2088,6 +2133,10 @@ X3D_C_API x3d_status x3d_session_body_state(const x3d_session *session, const x3
 /* The host changed atlas `atlas` (new glyphs drawn into it): the next delta
  * lists the Text placements using it in updated_geometry, even without a tick. */
 X3D_C_API x3d_status x3d_session_invalidate_glyphs(x3d_session *session, uint64_t atlas);
+/* The host's set of fonts changed: the next delta asks the glyph handler again
+ * and lays out every Text, including one that drew no glyph before. Added in
+ * minor 2. */
+X3D_C_API x3d_status x3d_session_invalidate_text(x3d_session *session);
 
 typedef uint32_t x3d_modifiers;
 enum { X3D_MODIFIER_SHIFT = 1, X3D_MODIFIER_CTRL = 2, X3D_MODIFIER_ALT = 4 };
@@ -2106,6 +2155,26 @@ typedef struct x3d_pointer {
  * position, and each tick takes one, so a click shorter than a frame is not
  * lost. A non-finite position or ray component is X3D_ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_set_pointer(x3d_session *session, const x3d_pointer *pointer);
+/* The pointer's ray in one layer of a LayerSet scene. Added in minor 2. */
+typedef struct x3d_layer_ray {
+  uint32_t struct_size;
+  int32_t layer;               /* x3d_layer_data.ordinal. */
+  float ray_origin[3];         /* World-space ray through the cursor, with this layer's camera. */
+  float ray_direction[3];
+  /* The farthest hit, as a world distance along the ray: the layer's far
+   * plane, or INFINITY. 0 where the cursor is outside the layer's viewport:
+   * the ray then steers a drag in progress and hits nothing. */
+  float pick_distance;
+} x3d_layer_ray;
+/* Rays for a LayerSet scene. Each layer has its own camera, so one cursor
+ * position is a different world ray in each. Pass one entry per layer, in
+ * x3d_session_layer_at order and each with the same struct_size, before the
+ * x3d_session_set_pointer call for that position. They are copied and stay
+ * until the next call; count 0 returns to the pointer's ray for every layer. A
+ * layer without an entry is not tested. ERR_ARGUMENT for an ordinal the scene
+ * does not have, or a ray that is not finite. Added in minor 2. */
+X3D_C_API x3d_status x3d_session_set_layer_rays(x3d_session *session, const x3d_layer_ray *rays,
+                                                size_t count);
 
 typedef int32_t x3d_nav_key;
 enum { X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4 };

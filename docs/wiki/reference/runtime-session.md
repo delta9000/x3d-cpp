@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-12-16
+updated: 2026-12-23
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -126,6 +126,7 @@ or checking an inventory for session admission.
 | `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual callback for LoadSensor and external geometry. Takes precedence over `assetResolver`. [External geometry contract](subsystems/extract-geometry.md#external-geometry) |
 | `inlineResolver` (`runtime::InlineResolver`) | Empty | A nonempty value enables the standard runtime's deferred Inline system and supplies its fallback loader |
 | `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, textures, LoadSensor, external geometry, and Anchor activation |
+| `parseLimits` (`ParseLimits`) | `{}` | Limits of each document loaded while the session runs (Inline, deferred EXTERNPROTO, `createNodes` text), counted afresh for each. The member's own `budget` is ignored; the session's applies. See [limits](subsystems/parse-readers.md#exposed-interface) |
 | `budget` (`x3d::Budget`) | Empty | Caller cancel flag and deadline. `create` checks it before and between the scene builds and runtime attachment, `tick` before the tick changes anything; a stop throws `OperationCancelled`. Also governs extraction unless `meshOptions.budget` is set ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)) |
 
 ### Precedence and resource boundaries
@@ -144,7 +145,8 @@ or checking an inventory for session admission.
   ancestry. When the runtime Inline system is enabled, that retained callback
   takes precedence over `inlineResolver` for its node. Supplying a fallback
   does not replace retained policies. See [Inline expansion](subsystems/inline-expand.md#seam-points).
-- Parsing happens before `create`. Session resolvers do not control earlier
+- Parsing happens before `create`, under the limits given to the parse call.
+  Session resolvers do not control earlier
   `parseFile` or `parseDocument` reads. See [Supply resources through the seams](../how-to/supply-resources.md).
 - Attachment order is: standard runtime, physics, interaction systems,
   `systems`, then scripts. Systems tick in that order, except the

@@ -2,7 +2,7 @@
 title: C API
 summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, ownership, threading, status codes and ABI versions."
 tags: [reference, c-api, sdk]
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - documents.md
   - sessions.md
@@ -66,6 +66,9 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |
 | Room and device input | `ext::installCaveInput`, `CaveInputSystem::submit`, `warnings` | `x3d_load_options.extensions`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics` | [Sessions](sessions.md#room-and-device-input) |
 | Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint_at`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
+| Limits of documents loaded at run time | `SessionOptions::parseLimits` | `x3d_load_options` of the session's document | [Documents](documents.md#load-options-and-cancel) |
+| Physics clock and capacity, Script and extraction limits, tessellation, voice count | `PhysicsOptions`, `JoltOptions`, `ScriptEngine`, `MeshBuildOptions`, `SoundSystem::setMaxVoices` | `x3d_session_options` | [Sessions](sessions.md#session-options) |
+| Pointer rays per layer | `X3DExecutionContext::setPointerLayerRays` | `x3d_session_set_layer_rays` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
 | Host view volumes and eyes | `RuntimeSession::setViews`, `ViewVolume`, `ViewEye`, `ClipDepth` | `x3d_session_set_views`, `x3d_view` | [Views](views.md#multiple-views) |
 | Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | The `view` argument of `x3d_session_snapshot`, `x3d_session_delta` and `x3d_session_pick` | [Views](views.md#multiple-views) |
@@ -100,7 +103,16 @@ or return C++ types and stay in the C++ SDK
 |---|---|
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
-| `ParseLimits::maxClonedFieldBytes` | The 512 MiB default applies; exceeding it returns `X3D_ERR_LIMIT`. The other load limits are in [`x3d_load_options`](documents.md#load-options-and-cancel) |
+| `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
+| `WriterOptions::significantDigits`, `Vrml97Writer`, `CanonicalXmlWriter` | `x3d_doc_write` emits XML, ClassicVRML and JSON with shortest round-trip numbers. The installed `x3d convert` covers the rest |
+| `ValidateOptions` (`fileHeader`, `resourceResolver`, `assetFiles`) | `x3d_doc_validate` checks the document alone. The installed `x3d validate --assets` checks its files |
+| `ImportOptions::recompress` and `decoder` | `x3d_doc_import_file` keeps the model's own images. The installed `x3d import --recompress` rewrites them |
+| `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |
+| `SessionOptions::disNetwork` and `disOptions` | DIS nodes stay standalone; the feed carries their PDU visuals |
+| `SessionOptions::hostCapabilities` | `x3d_doc_profile_shortfalls` before `x3d_session_create` |
+| `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |
+| `SoundSystem::setListener`, `setMovieAudioDecoder`, `setAudioInputOpener` and `setAudioOutputSink` | The scene's listener; movies are silent; the host plays what [`x3d_session_render_audio`](services.md#audio) returns |
+| X3DRC server limits, audit trail, remote binding and stdio (`x3drc::ServerOptions`, `WebSocketOptions`) | [`x3d_session_x3drc_listen`](sessions.md#x3drc) uses the default limits on a loopback port. The installed `x3drc-serve` has options for them |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
 ## Field representations
@@ -219,7 +231,7 @@ agree on the size depends on who fills the struct:
 |---|---|
 | Filled by the library (`x3d_item_info`, `x3d_mesh_data`, ...) | The call takes the host's size last: `x3d_session_item_info(session, id, &info, sizeof info)`. The library writes the members that fit and zeroes the rest, so a member it does not know reads 0. On failure the whole size is zeroed. |
 | `x3d_pick_hit` arrays | `hit_size` is the array stride, under the same rule |
-| Filled by the host (`x3d_load_options`, `x3d_view`, ...) | `struct_size` is the first member. A size that stops before a member keeps that member's default |
+| Filled by the host (`x3d_load_options`, `x3d_view`, ...) | `struct_size` is the first member. A member left zero, or past that size, keeps its default. A size under 4 is `X3D_ERR_ARGUMENT` |
 | Passed to a host callback to read (`x3d_anchor_activation`, `x3d_browser_request`, `x3d_glyph_request`, `x3d_external_geometry_request`) | May grow at the end |
 | `x3d_string`, `x3d_buffer`, `x3d_value`, `x3d_image`, `x3d_item_ids`, `x3d_bounds`, `x3d_view_eye`, `x3d_ray`, `x3d_pick_step`, `x3d_packed_attribute` | Never change |
 

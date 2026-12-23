@@ -294,7 +294,17 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
       session->cancel = opts.cancel;
       options.budget.cancel = &opts.cancel->requested;
     }
+    options.parseLimits = world.limits;
+    options.parseLimits.budget = {};
+    session->loadLimits = options.parseLimits;
     options.meshOptions.emitCollisionProxies = opts.emit_collision_proxies != 0;
+    limit(options.meshOptions.maxWalkVisits, opts.max_walk_visits);
+    limit(options.meshOptions.maxMeshVertices, opts.max_mesh_vertices);
+    require(std::max({opts.sphere_rings, opts.sphere_segments, opts.radial_slices}) <= 4096,
+            X3D_ERR_ARGUMENT, "tessellation counts must be at most 4096");
+    limit(options.meshOptions.sphereRings, opts.sphere_rings);
+    limit(options.meshOptions.sphereSegments, opts.sphere_segments);
+    limit(options.meshOptions.radialSlices, opts.radial_slices);
     if (opts.resource_handler) {
       options.assetResolver = assetResolverFor(opts.resource_handler, opts.resource_user);
       const auto mode = deferInlineExterns ? x3d::codec::InlineExternProtos::Defer
@@ -320,7 +330,7 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
       resolveAsset = runtime::io::file::makeFileResolver(options.baseUrl);
     options.meshOptions.shaders.resolver = resolveAsset;
     if (opts.enable_audio) {
-      enableAudio(*session, options, std::move(resolveAsset));
+      enableAudio(*session, options, std::move(resolveAsset), opts.max_voices);
     }
     if (opts.shader_validator)
       options.meshOptions.shaders.validator =
@@ -366,6 +376,14 @@ x3d_status x3d_session_invalidate_glyphs(x3d_session *pointer, uint64_t atlas) {
     auto &session = checkedSession(pointer);
     requireIdle(session);
     session.runtime->extractor().invalidateGlyphs(atlas);
+  });
+}
+
+x3d_status x3d_session_invalidate_text(x3d_session *pointer) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    session.runtime->extractor().invalidateText();
   });
 }
 
