@@ -288,7 +288,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_edge_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/structural_edit_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/geo_lod_tiles_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/splat_lod_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/splat_lod_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/navigation_view_session_test.cpp")
     set(_x3d_gltf_writer_suites
         gltf_writer_animation
         gltf_writer_container
@@ -332,7 +333,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     target_sources(x3d_extract_tests PRIVATE ${_x3d_runtime_session_test_sources})
     # Last, so that the CI batches of the other sources stay as they are.
     target_sources(x3d_extract_tests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_shared_content_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_shared_content_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp")
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_extract_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)

@@ -1,5 +1,6 @@
 #include "geometry/mesh_builder/MeshBuilderDetail.hpp"
 #include "GeoNodes.hpp"
+#include "GeometryBounds.hpp"
 #include "GeometryFields.hpp"
 
 #include <algorithm>
@@ -117,18 +118,7 @@ bool Builder::buildElevationGrid() {
     const float zs = geombounds::getField<float>(*geom, "zSpacing", 1.0f);
     const auto h =
         geombounds::getField<std::vector<float>>(*geom, "height", {});
-    // Some conformance scenes (ConformanceNist ElevationGrid/test_{x,z}Spacing)
-    // author only one dimension and leave the other at its 0 default, relying
-    // on the renderer to infer it from height.size(). Both are required per
-    // spec, but the NIST reference renders expect the inference, so derive the
-    // missing dimension from the height array when it divides evenly. An
-    // authored dimension of 1 is a grid with no quadrilaterals and stays so.
-    const std::size_t hn = h.size();
-    if (zd == 0 && xd >= 2 && hn > 0 && hn % static_cast<std::size_t>(xd) == 0)
-      zd = static_cast<int>(hn / static_cast<std::size_t>(xd));
-    else if (xd == 0 && zd >= 2 && hn > 0 &&
-             hn % static_cast<std::size_t>(zd) == 0)
-      xd = static_cast<int>(hn / static_cast<std::size_t>(zd));
+    geombounds::inferGridDimensions(xd, zd, h.size());
     if (xd >= 2 && zd >= 2 &&
         static_cast<std::size_t>(xd) * static_cast<std::size_t>(zd) <=
             h.size()) {

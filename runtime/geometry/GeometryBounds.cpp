@@ -103,15 +103,6 @@ Aabb pointsBounds(const std::shared_ptr<X3DNode> &coordNode,
   return r;
 }
 
-// X3DNurbsControlCurveNode "controlPoint" (MFVec2d) as 2D points.
-std::vector<SFVec2f> getControlCurvePoints(const std::shared_ptr<X3DNode> &n) {
-  std::vector<SFVec2f> out;
-  if (!n) return out;
-  for (const auto &p : getField<std::vector<SFVec2d>>(*n, "controlPoint", {}))
-    out.push_back(SFVec2f{(float)p.x, (float)p.y});
-  return out;
-}
-
 // Split an X3D enum token string on whitespace/quotes/commas (justify is
 // "MAJOR" or "MAJOR MINOR"; family/style are MFEnum token lists).
 std::vector<std::string> splitTokens(const std::string &s) {
@@ -162,6 +153,19 @@ void geom2DExpandArc(Aabb &out, float radius, float startAngle,
     if (rel < 0.0f) rel += twoPi;
     if (rel <= sweep + 1e-6f) add(startAngle + rel);
   }
+}
+
+void inferGridDimensions(int &xd, int &zd, std::size_t hn) {
+  // Some conformance scenes (ConformanceNist ElevationGrid/test_{x,z}Spacing)
+  // author only one dimension and leave the other at its 0 default, relying
+  // on the renderer to infer it from height.size(). Both are required per
+  // spec, but the NIST reference renders expect the inference, so derive the
+  // missing dimension from the height array when it divides evenly. An
+  // authored dimension of 1 is a grid with no quadrilaterals and stays so.
+  if (zd == 0 && xd >= 2 && hn > 0 && hn % static_cast<std::size_t>(xd) == 0)
+    zd = static_cast<int>(hn / static_cast<std::size_t>(xd));
+  else if (xd == 0 && zd >= 2 && hn > 0 && hn % static_cast<std::size_t>(zd) == 0)
+    xd = static_cast<int>(hn / static_cast<std::size_t>(zd));
 }
 
 // Text-layout inputs shared by bounds and TextExtract.hpp so both paths use
@@ -270,6 +274,59 @@ extract::FontMetricsCallback makeLayoutMetricsAdapter(
 
 namespace {
 
+/// The box of a primitive about the local origin. The mesh reads a negative
+/// dimension as its magnitude, so the box does too.
+Aabb centredBox(const SFVec3f &size) {
+  if (!std::isfinite(size.x) || !std::isfinite(size.y) || !std::isfinite(size.z)) return {};
+  return Aabb::fromCenterSize({0, 0, 0}, {std::fabs(size.x), std::fabs(size.y), std::fabs(size.z)});
+}
+
+/// Grow `box` by the hull of rational control points. The bounds path has no
+/// MeshBuildOptions, so cover both Euclidean and premultiplied control points
+/// for positive weights. False when a control point is not finite. `radius`
+/// receives the farthest hull point's distance from the origin.
+bool expandControlHull(Aabb &box, const std::vector<SFVec3f> &points, const X3DNode &owner,
+                       float *radius = nullptr) {
+  const auto add = [&](const SFVec3f &p) {
+    box.expand(p);
+    if (radius) *radius = std::max(*radius, std::hypot(p.x, p.y, p.z));
+  };
+  const auto weights = geombounds::getField<MFDouble>(owner, "weight", {});
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const auto p = points[i];
+    if (!(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)))
+      return false;
+    add(p);
+    if (weights.size() == points.size() && weights[i] > 0) {
+      const double w = weights[i];
+      if (std::max({std::abs(p.x), std::abs(p.y), std::abs(p.z)}) /
+              double(std::numeric_limits<float>::max()) <=
+          w)
+        add({float(p.x / w), float(p.y / w), float(p.z / w)});
+    }
+  }
+  return true;
+}
+
+/// The hull of a NurbsCurve's control points.
+Aabb curveHull(const X3DNode &curve, const geo::GeoProjection &projection) {
+  Aabb box;
+  const auto cp = geombounds::getNode(curve, "controlPoint");
+  if (!cp || !expandControlHull(box, geombounds::getPointsLenient(*cp, "point", projection), curve))
+    return {};
+  return box;
+}
+
+/// The hull of an X3DNurbsControlCurveNode's control points, z = 0.
+Aabb curveHull2D(const std::shared_ptr<X3DNode> &curve, float *radius = nullptr) {
+  Aabb box;
+  if (!curve) return box;
+  std::vector<SFVec3f> points;
+  for (const auto &p : geombounds::getField<std::vector<SFVec2d>>(*curve, "controlPoint", {}))
+    points.push_back({static_cast<float>(p.x), static_cast<float>(p.y), 0});
+  return expandControlHull(box, points, *curve, radius) ? box : Aabb{};
+}
+
 /// Local-frame AABB of a geometry node. Text uses its line layout when
 /// FontMetrics `fm` is supplied; otherwise it uses the heuristic.
 Aabb localGeometryBoundsImpl(const X3DNode *geom,
@@ -278,7 +335,6 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
                              const extract::FontShaper &shaper = {}) {
   using geombounds::geom2DArcSweep;
   using geombounds::geom2DExpandArc;
-  using geombounds::getControlCurvePoints;
   using geombounds::getField;
   using geombounds::getFloatLenient;
   using geombounds::getFloatsLenient;
@@ -317,23 +373,23 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     return box;
   }
   if (t == "Box")
-    return Aabb::fromCenterSize({0,0,0}, getField<SFVec3f>(*geom, "size", {2,2,2}));
+    return centredBox(getField<SFVec3f>(*geom, "size", {2,2,2}));
   // §41.2.1: a volume data node's box, centred on the local origin.
   if (dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(geom) != nullptr)
-    return Aabb::fromCenterSize({0,0,0}, getField<SFVec3f>(*geom, "dimensions", {1,1,1}));
+    return centredBox(getField<SFVec3f>(*geom, "dimensions", {1,1,1}));
   if (t == "Sphere") {
     float r = getField<float>(*geom, "radius", 1.0f);
-    return Aabb::fromCenterSize({0,0,0}, {2*r, 2*r, 2*r});
+    return centredBox({2*r, 2*r, 2*r});
   }
   if (t == "Cone") {
     float br = getField<float>(*geom, "bottomRadius", 1.0f);
     float h  = getField<float>(*geom, "height", 2.0f);
-    return Aabb::fromCenterSize({0,0,0}, {2*br, h, 2*br});
+    return centredBox({2*br, h, 2*br});
   }
   if (t == "Cylinder") {
     float r = getField<float>(*geom, "radius", 1.0f);
     float h = getField<float>(*geom, "height", 2.0f);
-    return Aabb::fromCenterSize({0,0,0}, {2*r, h, 2*r});
+    return centredBox({2*r, h, 2*r});
   }
   // Geometry2D (§14): XY-plane primitives, z = 0.
   if (t == "Arc2D") {
@@ -361,12 +417,12 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
   if (t == "Circle2D") {
     float r = getField<float>(*geom, "radius", 1.0f);
     if (!(r > 0.0f)) return {};
-    return Aabb::fromCenterSize({0,0,0}, {2*r, 2*r, 0});
+    return centredBox({2*r, 2*r, 0});
   }
   if (t == "Disk2D") {
     float ro = getField<float>(*geom, "outerRadius", 1.0f);
     if (!(ro > 0.0f)) return {};
-    return Aabb::fromCenterSize({0,0,0}, {2*ro, 2*ro, 0});
+    return centredBox({2*ro, 2*ro, 0});
   }
   if (t == "Polyline2D") {
     Aabb r2;
@@ -382,7 +438,7 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
   }
   if (t == "Rectangle2D") {
     SFVec2f sz = getField<SFVec2f>(*geom, "size", SFVec2f{2.0f, 2.0f});
-    return Aabb::fromCenterSize({0,0,0}, {sz.x, sz.y, 0.0f});
+    return centredBox({sz.x, sz.y, 0.0f});
   }
   if (t == "TriangleSet2D") {
     Aabb r2;
@@ -391,64 +447,41 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     return r2;
   }
   if (t == "NurbsCurve")
-    return pointsBounds(getNode(*geom, "controlPoint"), projection);
+    return curveHull(*geom, projection);
   if (t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface") {
     Aabb b;
     const auto cp = getNode(*geom, "controlPoint");
-    if (!cp) return b;
-    const auto points = getPointsLenient(*cp, "point", projection);
-    const auto weights = getField<MFDouble>(*geom, "weight", {});
-    for (std::size_t i = 0; i < points.size(); ++i) {
-      const auto p = points[i];
-      if (!(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)))
-        return {};
-      b.expand(p);
-      // The bounds path has no MeshBuildOptions. Cover both Euclidean and
-      // premultiplied control points for positive rational weights.
-      if (weights.size() == points.size() && weights[i] > 0) {
-        const double w = weights[i];
-        if (std::max({std::abs(p.x), std::abs(p.y), std::abs(p.z)}) /
-                double(std::numeric_limits<float>::max()) <=
-            w)
-          b.expand({float(p.x / w), float(p.y / w), float(p.z / w)});
-      }
-    }
+    if (!cp || !expandControlHull(b, getPointsLenient(*cp, "point", projection), *geom))
+      return {};
     return b;
   }
+  // The largest |x| and |y| over a box.
+  const auto reach = [](const Aabb &b) {
+    return SFVec2f{std::max(std::fabs(b.min.x), std::fabs(b.max.x)),
+                   std::max(std::fabs(b.min.y), std::fabs(b.max.y))};
+  };
   if (t == "NurbsSweptSurface") {
-    // Conservative: inflate the trajectory control hull by the cross-section's
-    // max radius (the swept surface lies in trajectory-hull ⊕ ball(rmax)).
-    auto trajNode = getNode(*geom, "trajectoryCurve");
-    const Aabb traj = pointsBounds(trajNode ? getNode(*trajNode, "controlPoint")
-                                            : nullptr, projection);
+    // Conservative: inflate the trajectory control hull by the cross-section
+    // hull's largest radius (the swept surface lies in trajectory-hull +
+    // ball(rmax)).
+    const auto trajNode = getNode(*geom, "trajectoryCurve");
+    const Aabb traj = trajNode ? curveHull(*trajNode, projection) : Aabb{};
     if (traj.empty) return {};
-    float rmax = 0.0f;
-    for (const auto &p : getControlCurvePoints(getNode(*geom, "crossSectionCurve")))
-      rmax = std::max(rmax, std::sqrt(p.x * p.x + p.y * p.y));
-    Aabb r;
-    r.expand({traj.min.x - rmax, traj.min.y - rmax, traj.min.z - rmax});
-    r.expand({traj.max.x + rmax, traj.max.y + rmax, traj.max.z + rmax});
-    return r;
+    float radius = 0.0f;
+    curveHull2D(getNode(*geom, "crossSectionCurve"), &radius);
+    return traj.grownBy(radius);
   }
   if (t == "NurbsSwungSurface") {
     // S = (px*tx, py, px*ty): y spans the profile height; x/z are bounded by
     // |px|*|t| over both control hulls.
-    const auto pf = getControlCurvePoints(getNode(*geom, "profileCurve"));
-    const auto tj = getControlCurvePoints(getNode(*geom, "trajectoryCurve"));
-    if (pf.empty() || tj.empty()) return {};
-    float pmax = 0.0f, ymin = pf[0].y, ymax = pf[0].y;
-    for (const auto &p : pf) {
-      pmax = std::max(pmax, std::fabs(p.x));
-      ymin = std::min(ymin, p.y);
-      ymax = std::max(ymax, p.y);
-    }
-    float tmax = 0.0f;
-    for (const auto &p : tj)
-      tmax = std::max(tmax, std::max(std::fabs(p.x), std::fabs(p.y)));
-    const float ext = pmax * tmax;
+    const Aabb profile = curveHull2D(getNode(*geom, "profileCurve"));
+    const Aabb traj = curveHull2D(getNode(*geom, "trajectoryCurve"));
+    if (profile.empty || traj.empty) return {};
+    const SFVec2f t2 = reach(traj);
+    const float px = reach(profile).x;
     Aabb r;
-    r.expand({-ext, ymin, -ext});
-    r.expand({ext, ymax, ext});
+    r.expand({-px * t2.x, profile.min.y, -px * t2.y});
+    r.expand({px * t2.x, profile.max.y, px * t2.y});
     return r;
   }
   // Generic mesh: any geometry carrying a Coordinate via "coord" or "controlPoint".
@@ -484,6 +517,7 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     float xs = getFloatLenient(*geom, "xSpacing", 1.0f);
     float zs = getFloatLenient(*geom, "zSpacing", 1.0f);
     auto hs = getFloatsLenient(*geom, "height");
+    geombounds::inferGridDimensions(xd, zd, hs.size());
     Aabb r;
     if (xd > 0 && zd > 0) {
       float ymin = 0, ymax = 0;
@@ -546,20 +580,26 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     }
     // Without font metrics, estimate width from the longest scalar count
     // times size * 0.6, capped by maxExtent;
-    // height ~ lineCount * size * spacing. Centered box (justification-agnostic).
+    // height ~ one line of `size` plus size * spacing per further line. Centered box (justification-agnostic).
     auto strs = getField<std::vector<std::string>>(*geom, "string", {});
-    float size = 1.0f, spacing = 1.0f;
-    if (auto fs = getNode(*geom, "fontStyle")) {
-      size = getField<float>(*fs, "size", 1.0f);
-      spacing = getField<float>(*fs, "spacing", 1.0f);
-    }
-    std::size_t maxLen = 0;
-    for (const auto &s : strs) maxLen = std::max(maxLen, x3d::codec::utf8::codepointCount(s));
-    float width = static_cast<float>(maxLen) * size * 0.6f;
+    std::string family, style;
+    const extract::FontStyleParams font = readFontStyleParams(*geom, family, style);
+    const float size = font.size > 0.0f ? font.size : 1.0f;
+    const float spacing = font.spacing >= 0.0f ? font.spacing : 1.0f;
+    // An authored length replaces the natural advance of its line, and vertical
+    // text advances along y.
+    const auto lengths = getField<std::vector<float>>(*geom, "length", {});
+    float width = 0.0f;
+    for (std::size_t i = 0; i < strs.size(); ++i)
+      width = std::max(width, i < lengths.size() && lengths[i] > 0.0f
+                                  ? lengths[i]
+                                  : static_cast<float>(x3d::codec::utf8::codepointCount(strs[i])) *
+                                        size * 0.6f);
     float maxExtent = getField<float>(*geom, "maxExtent", 0.0f);
     if (maxExtent > 0.0f) width = std::min(width, maxExtent);
-    float height = static_cast<float>(strs.empty() ? 1 : strs.size()) * size * spacing;
+    float height = (static_cast<float>(strs.empty() ? 0 : strs.size() - 1) * spacing + 1.0f) * size;
     if (width <= 0.0f && height <= 0.0f) return {};
+    if (!font.horizontal) std::swap(width, height);
     Aabb r;
     r.expand({-width, -height, 0});
     r.expand({ width,  height, 0});

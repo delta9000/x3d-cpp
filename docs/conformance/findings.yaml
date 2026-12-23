@@ -5837,6 +5837,61 @@
   summary: "A side quad was always split along the same diagonal, so a concave quad (a twist between coincident spine points makes one) drew a triangle outside it facing the other way."
   note: >-
     Found by the Extrusion spec model (rule sides). The split whose worse triangle faces the quad's normal more is taken. Test: mesh_builder_extrusion_scp_test.cpp.
+- id: EXT-SPINE-FLOAT-TOLERANCE
+  nodes: [Extrusion, NurbsSweptSurface]
+  component: Geometry3D
+  clause: "13.3.5.3, 13.3.5.4.3"
+  severity: major
+  status: fixed
+  fields: [Extrusion.spine, NurbsSweptSurface.trajectoryCurve]
+  summary: "A straight spine at a slant twisted its cross-section at random where float rounding left its points off the line, and a bend of a few centimetres or less in fine steps was read as straight."
+  note: >-
+    Coincident and collinear were judged against a fixed 1e-7. They are now judged against the
+    rounding of the spine's own coordinates. Test: mesh_builder_degenerate_input_test.cpp.
+
+- id: EXT-EMPTY-SPINE
+  nodes: [Extrusion]
+  component: Geometry3D
+  clause: "13.3.5.4.5"
+  severity: minor
+  status: fixed
+  fields: [Extrusion.spine, Extrusion.crossSection]
+  summary: "An Extrusion with an authored empty spine or crossSection drew the field's default in its place, outside its bounds."
+  note: "Fewer than two distinct spine points render nothing. Test: mesh_builder_degenerate_input_test.cpp."
+
+- id: IFS-EAR-CLIP-REPEATED-CORNERS
+  nodes: [IndexedFaceSet, Extrusion]
+  component: Geometry3D
+  clause: "13.3.6"
+  severity: major
+  status: fixed
+  fields: [IndexedFaceSet.convex, Extrusion.convex]
+  summary: "With convex FALSE, a face whose ring reaches a hole through a bridge drew nothing, one with a corner authored twice was cut short, and a face about 1e-12 across drew nothing."
+  note: >-
+    A ring vertex at an ear corner's position now blocks the ear only when the ring runs from it into
+    the ear. Checked on 36,670 random rings for exact cover. Test: mesh_builder_degenerate_input_test.cpp.
+
+- id: NURBS-NORMALS-AT-POLES
+  nodes: [NurbsPatchSurface, NurbsTrimmedSurface, NurbsSwungSurface]
+  component: NURBS
+  clause: "27.4.4, 27.4.11"
+  severity: major
+  status: fixed
+  summary: "Normals were zero or rounding noise at the poles of a surface of revolution, and NurbsSwungSurface normals were tilted along its profile's ends and the seam of a closed trajectory."
+  note: >-
+    A patch vertex without a normal takes the one just beside it, and swung normals come from the
+    tangents of both curves. NurbsSurfaceInterpolator still sends no normal_changed at such a point
+    (NURBS-SURFACE-POINT-WITHOUT-NORMAL). Test: mesh_builder_degenerate_input_test.cpp.
+
+- id: NURBS-CURVE-BOUNDS-WEIGHTS
+  nodes: [NurbsCurve, NurbsCurve2D, NurbsSweptSurface, NurbsSwungSurface]
+  component: NURBS
+  clause: "27.4.3, 27.4.10, 27.4.11"
+  severity: minor
+  status: fixed
+  fields: [NurbsCurve.weight, NurbsCurve2D.weight]
+  summary: "Local bounds ignored the weights of premultiplied control points, so a curve or a surface made from curves could lie outside its bounds."
+  note: "Test: geometry_bounds_test.cpp."
 - id: CAD-QUADSET-INDEX-LIMIT
   nodes: [QuadSet, IndexedQuadSet]
   component: CADGeometry
@@ -8788,6 +8843,109 @@
     them as siblings, and the root nodes of an inlined scene as children of the Inline. Tests:
     tests/scenes/PointingDeviceSensor/sensor-at-the-scene-root and the "scene root", "in a Layer" and
     "inlined scene" cases in runtime/events/tests/pointing_sensor_test.cpp.
+
+- id: NAV-COLLISION-ROUNDING
+  nodes: [NavigationInfo, Collision]
+  component: Navigation
+  clause: "23.4.2, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "WALK and FLY passed through a wall after resting against it."
+  note: >-
+    The stopped eye could round to just inside the avatar's clearance, and a sweep that starts past a
+    surface does not meet it. Of 3,000 random walls up to 3 km from the origin, FLY passed 95 and WALK
+    46 with the default avatar. Travel now stops short of the contact by the rounding of the
+    coordinates, and a blocked eye is not written back. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-TRANSITION-MOVING-VIEWPOINT
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: major
+  status: fixed
+  summary: "A viewpoint that moved during its transition was missed by the distance it moved."
+  note: >-
+    The transition aimed at the pose of the bind and stored the difference as a user offset for good.
+    Head motion during a transition went into that offset too. The target now follows the viewpoint, and
+    the head pose composes on top. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-LAYER-SWITCH-VIEW
+  nodes: [LayerSet, Layer, LayoutLayer, Viewpoint]
+  component: Layering
+  clause: "35.2.3, 35.4.2"
+  severity: major
+  status: fixed
+  summary: "Changing activeLayer moved the view across layers and dropped the user offset."
+  note: >-
+    The bind rules watched the active layer's viewpoint only, so a switch looked like a bind and a bind
+    in an inactive layer went unseen. Each layer now has its own bind state and transition. Clause
+    35.4.2 gives activeLayer the choice of the navigated layer and no bind. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-REBIND-ONE-TIMESTAMP
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "7.2.2, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: "A viewpoint unbound and bound again in one timestamp kept the user offset."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-POLE-VIEWS
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  summary: "A view from straight above rolled in EXAMINE and could walk backwards in WALK."
+  note: >-
+    EXAMINE could not leave the pole by an up or down drag, turned the view a quarter turn, and carried
+    a long drag over the pole. An orientation of 1.5708 lies just past vertical, where the view
+    direction's heading is reversed. The heading there now comes from the camera's right axis, and
+    elevation stops short of the poles. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-LOOKAT-UP-AND-ORTHO
+  nodes: [Viewpoint, OrthoViewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.3.1, 23.4.4, 23.4.5"
+  severity: minor
+  status: fixed
+  summary: "LOOKAT used the world up direction, and did not fit an object in an OrthoViewpoint."
+  note: >-
+    Up is +Y of the viewpoint's coordinate system. An orthographic view does not change with distance,
+    so LOOKAT writes fieldOfView as viewAll does. It read the extents as an angle before, which
+    aborted a debug build. Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: NAV-FALL-SPEED-CARRIED
+  nodes: [Viewpoint, NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: minor
+  status: fixed
+  summary: "A viewpoint bound during a WALK fall went on falling at the old speed."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: VISIBILITY-ORTHO-EXTENTS
+  nodes: [VisibilitySensor, OrthoViewpoint]
+  component: EnvironmentalSensor
+  clause: "22.4.3, 23.4.5"
+  severity: major
+  status: fixed
+  summary: "VisibilitySensor tested a perspective frustum while an OrthoViewpoint was bound."
+  note: >-
+    Test: runtime/extract/tests/navigation_view_session_test.cpp.
+
+- id: LAYOUT-VISIBILITY-HINT
+  nodes: [Layout, LayoutGroup, LayoutLayer, ScreenFontStyle, Viewpoint, NavigationInfo]
+  component: Layout
+  clause: "36.4.1, 23.3.1"
+  severity: minor
+  status: fixed
+  summary: "The visibility-limit hint of an item under a Layout went stale after a Layout edit or a surface size change."
+  note: >-
+    Test: runtime/extract/tests/scene_extractor_visibility_delta_test.cpp.
 
 - id: SOUND-LISTENER-DOPPLER-CLASSIC
   nodes: [Sound, ListenerPointSource]

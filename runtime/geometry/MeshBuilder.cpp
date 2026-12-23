@@ -10,6 +10,7 @@
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace x3d::runtime::extract {
@@ -151,7 +152,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   }
   if (dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(geom) != nullptr) {
     // §41.2.1: the volume's bounding box, centred on the local origin.
-    tessellateBox(mesh, geombounds::getField<SFVec3f>(*geom, "dimensions", SFVec3f{1, 1, 1}));
+    const auto size = geombounds::getField<SFVec3f>(*geom, "dimensions", SFVec3f{1, 1, 1});
+    tessellateBox(mesh, {std::fabs(size.x), std::fabs(size.y), std::fabs(size.z)});
     mesh.hasNormals = !mesh.normals.empty();
     return mesh;
   }

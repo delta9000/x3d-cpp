@@ -153,7 +153,8 @@ private:
   static Quat axisAngleQuat(const SFVec3f &axis, float angle);
   static SFVec3f rotateByQuat(const Quat &q, const SFVec3f &v);
   static void decomposeLookRotation(const Quat &q, float &yaw, float &pitch);
-  static SFRotation lookRotation(const SFVec3f &viewDir, const SFVec3f &upHint);
+  static SFVec3f levelHeading(const Quat &q);
+  static SFRotation lookRotation(const SFVec3f &viewDir, const Quat &current);
   void examineOrbit(X3DExecutionContext &ctx, X3DNode *vp, float dx, float dy);
   SFVec3f pivot(X3DExecutionContext &ctx, X3DNode *vp) const;
   void examineZoom(X3DExecutionContext &ctx, X3DNode *vp, float amount);
@@ -272,6 +273,8 @@ private:
     SFVec3f endPos{0,0,0};
     SFRotation startOri{0,0,1,0};
     SFRotation endOri{0,0,1,0};
+    // OrthoViewpoint.fieldOfView on the way; empty for other viewpoints.
+    MFFloat startExtents, endExtents;
   } lookat_;
 };
 

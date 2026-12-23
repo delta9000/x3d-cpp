@@ -323,7 +323,7 @@ branch that has no emitted item or reverse item dependency yet.
   is not positive, positive `NavigationInfo.visibilityLimit`.
 - A head-motion delta retests only the placements the eye has travelled far
   enough to carry across the limit (each is queued by its distance from it),
-  plus moved and view-dependent ones. A changed limit or placement set retests
+  plus moved ones and those under a Billboard or Layout frame. A changed limit or placement set retests
   all of them.
 - Nonpositive effective limits leave the hint false; equality is false.
 - This is neither a bounds test nor a frustum/occlusion guarantee.
