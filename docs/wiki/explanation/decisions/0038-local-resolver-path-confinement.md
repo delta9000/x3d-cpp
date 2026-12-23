@@ -30,7 +30,9 @@ url:
 
 1. Accept a relative path or a `file:` URI with an empty host or `localhost`.
    Reject bare absolute paths.
-2. Resolve `.`, `..` and symbolic links to a canonical path.
+2. Resolve `.`, `..` and symbolic links to a canonical path. A relative path that
+   names no file is percent-decoded once (`my%20box.glb` names `my box.glb`), except
+   when it holds an encoded separator or NUL.
 3. Reject the path if it lies outside the root. The resolver then tries the next
    url.
 

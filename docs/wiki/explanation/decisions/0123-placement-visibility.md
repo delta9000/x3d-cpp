@@ -46,7 +46,8 @@ world-bound cache on the first query. Accumulate changed IDs across deltas
 and refresh them from the current live set on demand. A full snapshot
 discards the cache. Skin pose deltas invalidate deformed bounds. A query
 before delta reads the current joints directly. Particle frames can change
-on every tick without a geometry delta.
+on every tick without a geometry delta. Their bounds come from the
+simulation (`ParticleSystemSim::bounds`), without expanding a mesh.
 
 Store ordinary world boxes by axis in blocks of sixteen placement IDs.
 Refit each changed block once. A union outside a plane rejects the block

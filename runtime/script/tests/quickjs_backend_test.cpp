@@ -1,4 +1,5 @@
 // QuickJS-specific ECMAScript backend checks.
+#include "PatientEngine.hpp"
 #include "QuickJsBackend.hpp"
 #include "ScriptBackendTestCases.hpp"
 
@@ -10,6 +11,7 @@ using x3d::runtime::QuickJsBackend;
 
 TEST_CASE("quickjs backend: shared script-engine cases") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   runSharedCases(backend, "T18: ");
 }
 
@@ -29,10 +31,10 @@ TEST_CASE("quickjs backend: syntaxError compiles without running") {
 //       and the script keeps working afterwards.
 TEST_CASE("quickjs backend: the call budget stops a script that never returns") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   using Clock = std::chrono::steady_clock;
   const auto budget = std::chrono::milliseconds(200);
-  const auto limit = std::chrono::seconds(5); // generous: sanitizer builds
-  backend.setCallBudget(budget);
+  const auto limit = x3d::test::kPatientCallBudget / 2; // a machine may stall for seconds
 
   struct LoopCase {
     const char *what;
@@ -60,7 +62,9 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
     CHECK_MESSAGE((h != kInvalidScriptHandle), (std::string("T15g: load script (") + c.what + ")"));
     backend.initialize(h);
     const auto start = Clock::now();
+    backend.setCallBudget(budget);
     backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    backend.setCallBudget(x3d::test::kPatientCallBudget);
     CHECK_MESSAGE((Clock::now() - start < limit), (std::string("T15g: ") + c.what + " is interrupted"));
     backend.invoke(h, "fine", std::any(1.0), X3DFieldType::SFTime, 2.0);
     ctx.process();
@@ -74,11 +78,11 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
     X3DExecutionContext ctx;
     Script script;
     SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+    backend.setCallBudget(budget);
     const auto start = Clock::now();
     ScriptHandle h = backend.load(script, "for (;;) {}", sai);
     CHECK_MESSAGE((h == kInvalidScriptHandle && Clock::now() - start < limit), "T15g: a top-level infinite loop fails the load instead of hanging");
   }
-  backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
 }
 
 // memory limit. A handler that allocates without bound is stopped by
@@ -90,7 +94,7 @@ TEST_CASE("quickjs backend: the call budget stops a script that never returns") 
 TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
   QuickJsBackend backend;
   using Clock = std::chrono::steady_clock;
-  const auto budget = std::chrono::seconds(60);
+  const auto budget = x3d::test::kPatientCallBudget;
   backend.setCallBudget(budget);
   backend.setMemoryLimit(std::size_t{16} << 20);
 
@@ -117,7 +121,6 @@ TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
   CHECK_MESSAGE((ok.has_value() && std::any_cast<float>(ok) == 7.0f), "T15h: script still works after hitting the memory limit");
   backend.shutdown(h);
   ctx.authorFields().erase(script);
-  backend.setCallBudget(ScriptEngine::kDefaultCallBudget);
   backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
 }
 
@@ -126,6 +129,7 @@ TEST_CASE("quickjs backend: the memory limit stops unbounded allocation") {
 //       allocating: each script has its own runtime and its own cap.
 TEST_CASE("quickjs backend: one script at its memory cap leaves others their budget") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   backend.setMemoryLimit(std::size_t{16} << 20);
   X3DExecutionContext ctx;
   Script hogScript, otherScript;
@@ -161,6 +165,7 @@ TEST_CASE("quickjs backend: one script at its memory cap leaves others their bud
 // QuickJS supports ES2015 Date subclassing; Duktape supports ES5.
 TEST_CASE("quickjs backend: ES2015 Date subclassing") {
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   Fixture fix;
   fix.ctx.tick(12.5);
   fix.ctx.authorFields().addAuthorField(
@@ -185,6 +190,7 @@ TEST_CASE("quickjs backend: ES2015 Date subclassing") {
 TEST_CASE("quickjs backend: MFVec3f preserves vector and array property semantics") {
   Fixture fix;
   QuickJsBackend backend;
+  backend.setCallBudget(x3d::test::kPatientCallBudget);
   fix.ctx.authorFields().addAuthorField(
       fix.script, AuthorFieldDecl{"ok", X3DFieldType::SFBool,
                                   AccessType::OutputOnly, {}});

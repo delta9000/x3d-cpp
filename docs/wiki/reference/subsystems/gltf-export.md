@@ -43,7 +43,7 @@ output does not depend on the process's `LC_NUMERIC` locale.
 | X3D 4.1 GaussianSplats (`MeshData::splats`) | A point primitive with `KHR_gaussian_splatting` (ellipse kernel, the node's colour space) and its `SCALE`, `ROTATION`, `OPACITY` and spherical-harmonic attributes; `GltfWriteReport::splats` counts them ([Gaussian splats](extract-splats.md)) |
 | `PhysicalMaterial` | `pbrMetallicRoughness` directly |
 | `Material` | Approximation: diffuse → base colour, metallic 0, roughness `(2 / (128·shininess + 2))^¼`. Specular colour and ambient intensity are lost |
-| `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour |
+| `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour, decoded from sRGB to glTF's linear space, as are its vertex colours and colour animation ([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)) |
 | `transparency` | base colour alpha |
 | `Appearance.alphaMode` | `Mask` → MASK with its cutoff; `Blend` → BLEND; `Opaque` → glTF's default OPAQUE; `Auto` → BLEND when the base colour alpha or a ColorRGBA alpha is below 1, a colour texture can lower the alpha (`MaterialDesc::alphaTexture`), or `transparency` is animated |
 | ColorRGBA | `COLOR_0` with its alpha, and base colour alpha 1 (the node replaces the material's alpha, §17.2.2.3); a Color node keeps the material's alpha |
@@ -282,7 +282,7 @@ Animated properties (`KHR_animation_pointer`):
 - X3D `fieldOfView` spans the smaller viewport dimension and is written as
   `yfov`, which is the same angle for a landscape viewport.
 - An OrthoViewpoint's off-centre extent is centred.
-- Colours are copied as authored with no sRGB/linear conversion.
+- Colours of lit materials are copied as authored with no sRGB/linear conversion.
 
 ## Related
 

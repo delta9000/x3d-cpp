@@ -649,6 +649,7 @@ x3d_session *interactiveSession(std::string_view xml) {
   options.struct_size = sizeof options;
   options.interaction = X3D_INTERACTION_ALL;
   options.scripts = x3d_test_build().script_engine ? 1 : 0;
+  options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
