@@ -26,6 +26,7 @@
 #include "x3d/nodes/Layer.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/Switch.hpp"
+#include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
@@ -579,7 +580,9 @@ const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
   trackSources(geom);
 
   extract::geometry_content::ValueHashes values;
-  const auto hash = extract::geometry_content::hash(geom, values);
+  // A Text can be meshed again once the host has its glyphs: keep it per node.
+  const auto hash = dynamic_cast<const x3d::nodes::Text *>(&geom)
+      ? std::nullopt : extract::geometry_content::hash(geom, values);
   if (hash) {
     const auto [first, end] = meshesByContent_.equal_range(*hash);
     for (auto entry = first; entry != end; ++entry)

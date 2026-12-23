@@ -23,20 +23,17 @@ namespace x3d::runtime::extract {
 
 struct TextureCoordinateBake;
 
-/// The finished copy of a raw mesh that every USE shares. The raw mesh keeps
-/// its identity for versions and texture bakes. An unfinished one is private
-/// to the extractor until its first publication.
+/// A raw mesh that still needs default UVs and normals smoothed at `crease`.
+/// It is private to the extractor until its first publication finishes it in
+/// place, so its identity for versions and texture bakes does not change.
 class MeshPublication {
 public:
-  MeshPublication() = default;
-  /// `pending` still needs default UVs and normals smoothed at `crease`.
   MeshPublication(std::shared_ptr<MeshData> pending, float crease)
     : pending_(std::move(pending)), crease_(crease) {}
 
   const MeshRef &published() const { return published_; }
   bool pending() const { return pending_ != nullptr; }
-  /// Publish on the first call: finish the pending mesh, else copy `raw`.
-  const MeshRef &finish(const MeshRef &raw);
+  const MeshRef &finish();
 
 private:
   MeshRef published_;
@@ -45,7 +42,9 @@ private:
 };
 
 /// Entries stay until clear() or evict(), so a full walk rebuilds every mesh and
-/// a delta rebuilds only the geometry that changed.
+/// a delta rebuilds only the geometry that changed. Geometry nodes with equal
+/// content (PROTO instances, Inline copies) share one mesh, whenever each is
+/// built: the first snapshot, a later arrival or a rebuild after a write.
 class MeshCache {
 public:
   struct Entry {
@@ -64,44 +63,29 @@ public:
     const std::unordered_map<const X3DNode *, const X3DNode *> &nurbsSets;
   };
 
-  /// Meshes that equal geometry shares within one snapshot walk.
-  class SnapshotMemo {
-  public:
-    // Only these exact generated types have all their mesh inputs in the key.
-    // The snapshot uses the same tessellation options and vertex cap throughout.
-    // Use float bits so signed zeros keep their original mesh representation.
-    using Key = std::array<std::uint32_t, 5>;
-    static std::optional<Key> keyOf(const X3DNode &node);
+  /// The mesh inputs of an exact Box, Sphere, Cone or Cylinder, as float bits
+  /// so signed zeros stay distinct; nullopt for any other type. Tessellation
+  /// options are fixed for the extractor's lifetime.
+  using PrimitiveKey = std::array<std::uint32_t, 5>;
+  static std::optional<PrimitiveKey> primitiveKey(const X3DNode &node);
 
-  private:
-    friend class MeshCache;
-    static constexpr std::size_t maxPrimitives = 256;
-    std::map<Key, Entry> primitives_;
-    // Meshes by geometry content (GeometryContent.hpp). `node` is the first
-    // geometry built with that content, compared field by field on a hash hit.
-    struct Built {
-      const X3DNode *node;
-      Entry entry;
-    };
-    std::unordered_multimap<std::size_t, Built> contents_;
-    geometry_content::ValueHashes valueHashes_;
-    // Texture bakes of the meshes above, by raw mesh and plan. `raw` keeps the
-    // key's address from being reused.
-    struct Bake {
-      MeshRef raw, baked;
-    };
-    std::map<std::pair<const MeshData *, std::string>, Bake> bakes_;
-  };
+  /// Fields can have been written since the last walk or delta: forget the
+  /// value hashes that are keyed by field storage.
+  void startPass() { valueHashes_.clear(); }
+  /// Stop offering the mesh of `geom` to equal geometry. Call it for every
+  /// written or released geometry before the first build of a pass. The node's
+  /// own entry stays until evict().
+  void withdraw(const X3DNode *geom);
 
   /// The mesh of `geom` before texture transforms, built on first use. `owner`
   /// is the HAnimSegment or HAnimSite whose displacers deform it, or null; each
-  /// owner gets its own mesh. The reference is valid until evict() or clear().
+  /// owner gets its own mesh. `deferNormals` leaves crease smoothing to the
+  /// publication. The reference is valid until evict() or clear().
   const Entry &raw(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
-                   SnapshotMemo *memo);
+                   bool deferNormals);
   /// `raw` with `plan` baked into its texture coordinates; `raw` for no plan.
-  /// Geometries that share `raw` through `memo` share the result too.
-  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan,
-                SnapshotMemo *memo = nullptr);
+  /// Geometries that share `raw` share the result too.
+  MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan);
 
   /// Swap a raw mesh of `geom` for its published copy. Before the first
   /// publication, leave it and return the slot that will finish it.
@@ -142,12 +126,30 @@ private:
   Entry build(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
               bool deferNormals);
 
-  std::unordered_map<const X3DNode *, Entry> raw_;
+  // Geometry by content hash, compared field by field on a hash hit. Every
+  // node here has a raw_ entry built from the fields it has now.
+  using Contents = std::multimap<std::size_t, const X3DNode *>;
+  std::optional<std::size_t> contentHash(const X3DNode &geom, const BuildInputs &inputs);
+
+  struct Slot {
+    Entry entry;
+    std::optional<Contents::iterator> content{};
+  };
+  std::unordered_map<const X3DNode *, Slot> raw_;
+  Contents contents_;
+  geometry_content::ValueHashes valueHashes_;
   std::map<std::pair<const X3DNode *, const X3DNode *>, Entry> displaced_; // (geometry, owner)
   // A bake depends on the raw mesh as well as the plan, since displaced
   // variants of one geometry differ. Raw entries keep the pointer keys alive.
   using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, MeshRef>>;
   std::unordered_map<const X3DNode *, BakedVariants> baked_;
+  // The same bakes by raw mesh and plan, for the other geometry sharing that
+  // mesh. An expired `raw` means its address may have been reused.
+  struct SharedBake {
+    std::weak_ptr<const MeshData> raw, baked;
+  };
+  std::map<std::pair<const MeshData *, std::string>, SharedBake> sharedBakes_;
+  std::size_t sharedBakesSweep_ = 64; // drop expired bakes at this size
 
   // Each Text's Ready atlases, including empty meshes suppressed by
   // conflicting atlas IDs.
