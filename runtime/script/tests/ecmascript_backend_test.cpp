@@ -15,6 +15,16 @@ TEST_CASE("ecmascript backend: shared script-engine cases") {
   runSharedCases(backend, "T17: ");
 }
 
+TEST_CASE("ecmascript backend: the call budget stops built-in functions") {
+  EcmaScriptBackend backend;
+  runBuiltinBudgetCases(backend);
+}
+
+TEST_CASE("ecmascript backend: an MFString of one long string repeated is refused") {
+  EcmaScriptBackend backend;
+  runLongMFStringCase(backend);
+}
+
 // syntaxError() compiles without running: it reports the error and accepts a
 // program whose top level would throw.
 TEST_CASE("ecmascript backend: syntaxError compiles without running") {

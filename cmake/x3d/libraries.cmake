@@ -193,6 +193,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DProtoExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneNames.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/NativeMemory.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/NodeTypes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/ProtoDeclarations.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/SceneInfo.cpp"
