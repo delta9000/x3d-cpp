@@ -676,7 +676,10 @@ std::vector<MovieDesc> SceneExtractor::movies() const {
     d.node = movie;
     if (movie->getLoad()) d.urls = movie->getUrl();
     d.baseUrl = impl_->baseUrlOf(movie);
-    if (refresh) d.refreshGeneration = refresh->generation(movie);
+    if (refresh) {
+      d.refreshGeneration = refresh->generation(movie);
+      d.refresh = refresh->refreshTick(movie);
+    }
     d.time = media->movieFrameTime(*movie);
     out.push_back(std::move(d));
   }

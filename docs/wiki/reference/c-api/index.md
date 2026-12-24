@@ -2,7 +2,7 @@
 title: C API
 summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, struct growth and ABI versions."
 tags: [reference, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - calling-rules.md
   - documents.md
@@ -71,6 +71,10 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |
 | Room and device input | `ext::installCaveInput`, `CaveInputSystem::submit`, `warnings` | `x3d_load_options.extensions`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics` | [Sessions](sessions.md#room-and-device-input) |
 | Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint_at`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
+| First, last, next and previous viewpoint | `X3DExecutionContext::stepViewpoint` | `x3d_session_change_viewpoint` | [Sessions](sessions.md#interaction) |
+| Analog move and look | `NavigationSystem::setMove`, `setLook` | `x3d_session_nav_move`, `x3d_session_nav_look` | [Sessions](sessions.md#interaction) |
+| Description, browser options and rendering properties | `X3DExecutionContext::browser`, `SessionOptions::browser` | `x3d_session_description`, `x3d_session_set_browser_option`, `x3d_session_set_rendering_properties` | [Services](services.md#the-browser-object) |
+| Requests made by autoRefresh | `extract::RefreshScope::current` | `x3d_resource_reply_refresh` | [Documents](documents.md#resource-handler) |
 | Limits of documents loaded at run time | `SessionOptions::parseLimits` | `x3d_load_options` of the session's document | [Documents](documents.md#load-options-and-cancel) |
 | Physics clock and capacity, Script and extraction limits, tessellation, voice count | `PhysicsOptions`, `JoltOptions`, `ScriptEngine`, `MeshBuildOptions`, `SoundSystem::setMaxVoices` | `x3d_session_options` | [Sessions](sessions.md#session-options) |
 | Pointer rays per layer | `X3DExecutionContext::setPointerLayerRays` | `x3d_session_set_layer_rays` | [Sessions](sessions.md#interaction) |

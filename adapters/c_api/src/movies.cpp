@@ -103,6 +103,7 @@ x3d_status x3d_session_movie_at(const x3d_session *pointer, size_t index,
     result.url_count = urls.size();
     result.base_url = desc.baseUrl.c_str();
     result.refresh_generation = desc.refreshGeneration;
+    result.refresh = desc.refresh;
     result.time = desc.time;
   });
 }

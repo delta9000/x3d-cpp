@@ -211,7 +211,7 @@ impl Material {
                         }
                     }
                 }
-                slot.texture = g.images.get(key, || {
+                slot.texture = g.images.get(s, key, || {
                     if composed_cube {
                         let faces = FACES.map(stage);
                         if faces.iter().all(Option::is_none) {

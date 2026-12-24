@@ -357,21 +357,22 @@ TEST_CASE("C feed: a MovieTexture autoRefresh changes refresh_generation") {
     <Shape><Appearance><MovieTexture url='"clip.mp4"' autoRefresh='1'/></Appearance><Box/></Shape>
   </Scene></X3D>)");
   REQUIRE(s.items.size() == 1);
-  const auto generation = [&] {
+  const auto texture = [&] {
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, s.items[0], &material) == X3D_OK);
     x3d_texture_data t{};
     REQUIRE(x3d_material_texture_at(material, 0, &t, sizeof t) == X3D_OK);
-    const uint64_t out = t.refresh_generation;
+    const std::pair out{t.refresh_generation, t.refresh};
     x3d_material_free(material);
     return out;
   };
-  CHECK(generation() == 0);
+  CHECK(texture() == std::pair<uint64_t, uint64_t>{0, 0});
   REQUIRE(x3d_session_tick(s.session, 1.0) == X3D_OK);
   x3d_delta *delta = nullptr;
   REQUIRE(x3d_session_delta(s.session, X3D_VIEW_NONE, &delta) == X3D_OK);
   x3d_delta_free(delta);
-  CHECK(generation() == 1);
+  CHECK(texture().first == 1);
+  CHECK(texture().second > 0);
 }
 
 TEST_CASE("C feed: MultiTexture source, function, color and alpha per stage") {

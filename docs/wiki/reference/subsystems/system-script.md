@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -92,6 +92,7 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `engineFor(script)` | The engine running the script; null while it is not loaded |
 | `setSceneFactory(SaiContext::SceneFactory)` | Parser behind `Browser.createX3DFromString` and `createVrmlFromString` for every script, enrolled now or later. Without one those calls throw |
 | `setProtoResolver(ProtoDeclarationResolver)` | Fetches the EXTERNPROTOs Scripts load or make instances of. Without one those loads fail. `RuntimeSession`, `x3d sim` and `x3drc-serve` set it |
+| `setTickBudget(milliseconds)`, `tickBudget()` | The time all Scripts together run in one tick; 0 is no limit. See [Time of one tick](#time-of-one-tick) |
 | `setResourceLimits(SaiContext::ResourceLimits)` | Must be called before the first `attach` |
 | `setNativeMemoryLimit(bytes)`, `nativeMemory()` | The cap on what Scripts make the host hold, and its account. See [Limits](#limits) |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
@@ -261,6 +262,7 @@ functions for unit tests.
 | Limit | Set with | Default | On breach |
 |---|---|---|---|
 | Time per call into script code (load, initialize, one invoke, prepareEvents, eventsProcessed, shutdown) | `ScriptEngine::setCallBudget()` | 2 s | Interrupted and logged as a script error; the script stays loaded. A load whose top level times out fails. Covers the inside of the engines' built-in functions; one that works through tens of megabytes in a single call can run about a second over |
+| Time of all Scripts together in one tick | `ScriptSystem::setTickBudget()`, `ScriptOptions::tickBudget` | None | The rest of their work [waits for the next tick](#time-of-one-tick) |
 | Heap per script | `ScriptEngine::setMemoryLimit()` | 256 MiB | The allocation fails and becomes a contained out-of-memory error. One script at its cap leaves the others their full budget |
 | Heaps of all one engine's scripts together | `ScriptEngine::setTotalMemoryLimit()` | 1 GiB | The same, in whichever script allocates past it. Takes effect at once; `totalMemoryUsed()` reports the sum |
 | Elements converted from a script value to one MF field (or pixels to one SFImage, or pixels across all images of one MFImage) | `ScriptEngine::kMaxMFLength` (constant) | 2^22 | A `RangeError` in the script; the field gets no event. A script sets `length` for free, and the converted value lives outside the heap cap |
@@ -285,9 +287,26 @@ charge ends when a smaller value replaces the value, when the node is destroyed,
 unloads. It covers Scripts of every engine, Java and the browser's own included. A write
 the host or a ROUTE makes is not charged.
 
-There is no budget for all Scripts of one tick together: a scene with several
-Scripts that never return costs one call budget for each, every tick, and
-each entry of a `url` that is tried gets a budget of its own.
+#### Time of one tick
+
+`ScriptSystem::setTickBudget` limits the time of all Scripts of one tick
+together. No call starts once the time is used, so a tick runs over by one call
+at most (a load is two, the program and `initialize()`). The rest waits:
+
+| Waiting | Later |
+|---|---|
+| Events | Run first in the next tick, with their own timestamps and in order for each Script. A Script keeps its latest 1024 (`kMaxCarried`) and logs once when older ones are dropped |
+| `eventsProcessed()` | Runs once the Script's waiting events have run |
+| `prepareEvents()` | Skipped for this tick |
+| Loads, reloads and url changes | The next tick with time left |
+
+The next tick starts with the first Script that had to wait, so each gets its
+turn. The first Script to wait logs that the time ran out, once for a session.
+Until the first tick the limit is the larger of the tick and call budgets, so
+that a world's Scripts can start together. Each entry of a `url` that is tried gets
+a call budget of its own.
+
+#### Errors
 
 Script errors (a throw in a handler, a syntax error at load, a call-budget
 interrupt, an out-of-memory error) go to the script's `SaiContext` log as one

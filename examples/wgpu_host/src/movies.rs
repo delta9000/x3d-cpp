@@ -107,9 +107,9 @@ impl Player {
     fn open(&self, assets: &dyn Assets) -> Option<Result<Movie, String>> {
         let mut problem = String::new();
         for url in &self.source.urls {
-            let bytes = match assets.read(&self.source.base, url) {
+            let bytes = match assets.read(&self.source.base, url, self.source.refresh) {
                 Asset::Ready(bytes) => bytes,
-                Asset::Pending => return None,
+                Asset::Pending | Asset::Old(_) => return None,
                 Asset::Failed => continue,
             };
             // Three planar frames in the decoder, and its picture, the newest
@@ -558,7 +558,7 @@ mod tests {
     fn movies_that_do_not_open() -> Result<()> {
         struct Web(Mutex<u32>);
         impl Assets for Web {
-            fn read(&self, _: &str, url: &str) -> Asset {
+            fn read(&self, _: &str, url: &str, _: u64) -> Asset {
                 let mut asked = lock(&self.0);
                 *asked += u32::from(url == "late.mpg");
                 match url {
@@ -588,6 +588,46 @@ mod tests {
         let problems = movies.take_problems();
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].starts_with("text.mpg: "), "{problems:?}");
+        Ok(())
+    }
+
+    // autoRefresh opens the movie again. A failed refresh keeps the one there is.
+    #[test]
+    fn a_refresh_opens_the_movie_again() -> Result<()> {
+        struct Web(Mutex<Vec<u64>>);
+        impl Assets for Web {
+            fn read(&self, _: &str, _: &str, refresh: u64) -> Asset {
+                let mut seen = lock(&self.0);
+                seen.push(refresh);
+                if seen.len() == 2 {
+                    return Asset::Failed;
+                }
+                let path = "../../runtime/io/plmpeg/tests/fixtures/gop_stereo.mpg";
+                Asset::Ready(fs::read(path).unwrap())
+            }
+        }
+        let world = r#"<X3D profile="Full" version="4.1"><Scene><Shape><Appearance>
+            <MovieTexture url='"a.mpg"' autoRefresh="1" autoRefreshTimeLimit="2.5" loop="true"/>
+            </Appearance><Box/></Shape></Scene></X3D>"#;
+        let world = x3d::Document::parse(world.as_bytes(), x3d::NoResolver, Default::default())?;
+        let world = RefCell::new(world.start(Default::default())?);
+        let web = Arc::new(Web(Mutex::default()));
+        let movies = Movies::new(web.clone());
+        let mut identities = Vec::new();
+        for time in [0., 0.5, 1., 1.5, 2., 2.5, 3., 3.5, 4.] {
+            world.borrow_mut().tick(time)?;
+            movies.settle(&world)?;
+            let key = world.borrow().movies()?[0].key;
+            assert!(movies.image(key, 64).is_some(), "at {time}");
+            identities.push(movies.identity(key));
+        }
+        identities.dedup();
+        assert_eq!(identities, [1, 3]);
+        let seen = lock(&web.0).clone();
+        assert!(
+            seen.len() == 3 && seen[0] == 0 && seen.is_sorted(),
+            "{seen:?}"
+        );
         Ok(())
     }
 }

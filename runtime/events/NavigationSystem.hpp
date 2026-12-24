@@ -96,6 +96,10 @@ public:
   /// keys: FLY/WALK travel at speed (up is FLY only); EXAMINE/EXPLORE zoom
   /// with forward and orbit with right and up.
   void setMove(float forward, float right, float up);
+  /// Analog turning held until changed, each in [-1, 1]: FLY/WALK turn the
+  /// view right and up; EXAMINE/EXPLORE orbit the eye right and up around the
+  /// point of rotation.
+  void setLook(float right, float up);
   /// Frame the whole scene on the next update (§23.4.6 viewAll behaviour).
   void viewAll();
   /// Return to the bound viewpoint's authored pose on the next update: clears
@@ -136,6 +140,12 @@ private:
   // per second at full deflection.
   static constexpr float kKeyZoomRate = 1.0f;
   static constexpr float kKeyOrbitRate = 1.0f;
+  // Held look: radians per second at full deflection.
+  static constexpr float kLookRate = 2.0f;
+  // Travel along the surfaces that stop the avatar: how many one move follows,
+  // and the least share of what is left of it that goes on.
+  static constexpr int kMaxSlides = 4;
+  static constexpr float kMinSlide = 5e-3f;
   // EXPLORE Shift-click moves the eye this fraction of the way to the new pivot.
   static constexpr float kExploreApproach = 0.2f;
 
@@ -169,7 +179,7 @@ private:
   void setPointOfRotation(X3DExecutionContext &ctx, X3DNode *vp, const PointerState &ps);
   bool frameScene(X3DExecutionContext &ctx, X3DNode *vp);
   void flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
-                 float dx, float dy, bool dragging, double dt, bool walk,
+                 float dx, float dy, double dt, bool walk,
                  const SFVec3f &impulse);
 
   // collision + terrain following (§23.4.2, §23.4.4)
@@ -190,7 +200,8 @@ private:
   SFVec3f resolveMove(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                       const SFVec3f &fromL, const SFVec3f &toL, bool walk);
   SFVec3f stopAtCollision(X3DExecutionContext &ctx, const Frame &f, const Avatar &a,
-                          const SFVec3f &from, const SFVec3f &to, bool walk);
+                          const SFVec3f &from, const SFVec3f &to, bool walk,
+                          std::optional<SFVec3f> &normal);
   void adjustBindingDestination(X3DExecutionContext &ctx, X3DNode *vp,
                                 NavigationInfo *nav, bool walk);
   bool followTerrain(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
@@ -226,6 +237,7 @@ private:
   // pending viewAll / reset requests.
   float zoom_ = 0.0f, panX_ = 0.0f, panY_ = 0.0f;
   float moveF_ = 0.0f, moveR_ = 0.0f, moveU_ = 0.0f;
+  float lookR_ = 0.0f, lookU_ = 0.0f;
   bool viewAllRequested_ = false, resetRequested_ = false;
   std::optional<Mat4> offsetRequested_;
   Mat4 viewOffset_ = Mat4::identity();

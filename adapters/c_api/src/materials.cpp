@@ -49,6 +49,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.sampler = ref.extSampler;
   t.hasTexCoordGen = ref.hasTexCoordGen;
   t.refreshGeneration = ref.refreshGeneration;
+  t.refresh = ref.refresh;
   t.sourceNode = ref.sourceNode;
   if (ref.hasTexCoordGen) {
     t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
@@ -188,6 +189,7 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   std::copy(t.generatedTransform.begin(), t.generatedTransform.end(), out.generated_transform);
   std::copy(t.texture3DMatrix.begin(), t.texture3DMatrix.end(), out.texture3d_matrix);
   out.refresh_generation = t.refreshGeneration;
+  out.refresh = t.refresh;
   return out;
 }
 

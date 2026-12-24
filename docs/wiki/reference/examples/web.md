@@ -2,7 +2,7 @@
 title: Browser viewer
 summary: The C ABI compiled to WebAssembly, its page-script API, the playground and lesson format, 3D Tiles in the page, and Scripts on QuickJS or the page's engine.
 tags: [reference, examples, wasm, c-api]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - webgpu.md
@@ -122,8 +122,8 @@ the module or leaving components out would shrink it much.
 | Wheel or pinch | Zoom |
 | Right-drag or two fingers | Pan |
 | Arrows or W A S D | Move |
-| Double-click or End | View all |
-| Home | Return to the viewpoint |
+| Double-click | View all |
+| Home, End | First or last viewpoint |
 | Page Up, Page Down | Previous or next viewpoint |
 | Ctrl, Alt or Shift, in EXPLORE | Zoom, pan, or click to set the centre |
 | Any key | KeySensor and StringSensor; Enter ends a string and Backspace deletes |

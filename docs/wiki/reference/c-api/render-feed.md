@@ -2,7 +2,7 @@
 title: "C API: render feed"
 summary: "Read placements, meshes, materials, textures, lights, layers and the other per-frame data a renderer draws, plus shader programs, Text glyphs and external geometry, through the C ABI."
 tags: [reference, c-api, sdk, rendering]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - views.md
@@ -119,7 +119,7 @@ A delta's change flags:
 
 | Texture source | What the descriptor carries |
 |---|---|
-| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 10). |
+| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 11). |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
 | `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoord_set3_at`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
@@ -247,7 +247,8 @@ ImageTexture, ImageCubeMapTexture and ImageTexture3D urls, including their uses
 as MultiTexture stages, cube faces and ComposedTexture3D slices. `url` is the
 authored entry (possibly a `data:` URL) and `base_url` the authoring
 document's directory; the host fetches and decodes. Without a decoder the
-session decodes nothing and texture data carries urls only.
+session decodes nothing and texture data carries urls only. `pixels.refresh` comes
+set: the number `x3d_resource_reply_refresh` gives, for a decoder that caches (minor 10).
 
 | Answer | Effect |
 |---|---|
@@ -264,7 +265,7 @@ extraction on the calling thread; session calls from it return
 ## Movies
 
 A library built with `X3D_CPP_BUILD_PLMPEG` (`X3D_FEATURE_MOVIES`) decodes MPEG-1
-movies with MP2 sound, from minor 10. The host fetches the files, chooses the thread that
+movies with MP2 sound, from minor 11. The host fetches the files, chooses the thread that
 decodes, and draws the pictures:
 
 1. After each tick, read the scene's MovieTextures with

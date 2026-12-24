@@ -29,8 +29,10 @@
 #include "x3d/nodes/Collision.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -90,6 +92,16 @@ void run(X3DExecutionContext &ctx, double t0, double t1) {
   for (double t = t0; t <= t1 + 1e-9; t += 0.05) ctx.tick(t);
 }
 
+// Tick as run() does. Returns the smallest `distance` of the eye on the way.
+template <class Distance> float closest(X3DExecutionContext &ctx, double t0, double t1, Distance distance) {
+  float least = std::numeric_limits<float>::infinity();
+  for (double t = t0; t <= t1 + 1e-9; t += 0.05) {
+    ctx.tick(t);
+    least = std::min(least, distance(cam(ctx)));
+  }
+  return least;
+}
+
 bool activeOf(const NodeP &c) { return dynamic_cast<Collision &>(*c).getIsActive(); }
 double collideTimeOf(const NodeP &c) { return dynamic_cast<Collision &>(*c).getCollideTime(); }
 
@@ -128,30 +140,32 @@ TEST_CASE("collision: WALK and FLY stop at geometry without a Collision node") {
   }
 }
 
-TEST_CASE("collision: a swept avatar stops at a bare box edge missed by the eye ray") {
+TEST_CASE("collision: a swept avatar goes round a bare box edge missed by the eye ray") {
   auto wall = boxAt({2, 2, 2}, {1.1f, 0, 0});
   auto world = makeWorld("FLY", {0, 0, 5}, {wall});
   auto &ctx = world->ctx;
   CHECK_FALSE(ctx.collide(Ray{{0, 0, 5}, {0, 0, -1}}, 10).hit);
   ctx.keys().setKey(NavigationSystem::kKeyForward, true);
-  run(ctx, 0, 1);
-  const float cornerClearance = std::sqrt(0.25f * 0.25f - 0.1f * 0.1f);
-  CHECK(cam(ctx).z == doctest::Approx(1.0f + cornerClearance));
-  ctx.keys().setKey(NavigationSystem::kKeyForward, false);
-  ctx.keys().setKey(NavigationSystem::kKeyBack, true);
-  run(ctx, 1.05, 1.1);
-  CHECK(cam(ctx).z == doctest::Approx(2.0f + cornerClearance));
+  // The box's side is the plane x = 0.1 between z = -1 and 1.
+  const auto toEdge = [](const SFVec3f &eye) {
+    return std::hypot(0.1f - eye.x, std::max(0.0f, std::fabs(eye.z) - 1.0f));
+  };
+  CHECK(closest(ctx, 0, 1, toEdge) >= 0.25f - 1e-3f);
+  CHECK(cam(ctx).x > -0.5f); // it leaves the edge along the tangent where it touched
+  CHECK(cam(ctx).z < -1);
 }
 
-TEST_CASE("collision: a transformed box's slanted face clips at its normal clearance") {
+TEST_CASE("collision: an avatar slides along a transformed box's slanted face at its normal clearance") {
   auto wall = boxAt({4, 4, 0.2f}, {0, 0, 0});
   constexpr float angle = 0.785398163f;
   setF(wall, "rotation", std::any(SFRotation{0, 1, 0, angle}));
   auto world = makeWorld("FLY", {0, 0, 5}, {wall});
   auto &ctx = world->ctx;
   ctx.keys().setKey(NavigationSystem::kKeyForward, true);
-  run(ctx, 0, 1);
-  CHECK(cam(ctx).z == doctest::Approx((0.1f + 0.25f) / std::cos(angle)));
+  const auto toCentrePlane = [](const SFVec3f &eye) { return std::sin(angle) * eye.x + std::cos(angle) * eye.z; };
+  CHECK(closest(ctx, 0, 0.75, toCentrePlane) == doctest::Approx(0.1f + 0.25f).epsilon(1e-3));
+  CHECK(cam(ctx).x > 0.1f);
+  CHECK(cam(ctx).z < (0.1f + 0.25f) / std::cos(angle) - 0.1f);
 }
 
 TEST_CASE("collision: a triangle mesh uses its surface for swept clearance") {
@@ -166,9 +180,11 @@ TEST_CASE("collision: a triangle mesh uses its surface for swept clearance") {
     auto world = makeWorld("FLY", {x, 0, 5}, {shape});
     auto &ctx = world->ctx;
     ctx.keys().setKey(NavigationSystem::kKeyForward, true);
-    run(ctx, 0, 1);
-    const float edgeStop = 1.0f + std::sqrt(0.25f * 0.25f - 0.1f * 0.1f);
-    CHECK(cam(ctx).z == doctest::Approx(x == 0.0f ? edgeStop : -5.0f));
+    // From 0 the avatar touches the edge at (0.1, 1) and goes round it; from -0.2 it passes.
+    const auto toEdge = [](const SFVec3f &eye) { return std::hypot(0.1f - eye.x, 1.0f - eye.z); };
+    CHECK(closest(ctx, 0, 1, toEdge) >= 0.25f - 1e-3f);
+    CHECK(cam(ctx).z < -4);
+    CHECK((cam(ctx).x < x) == (x == 0.0f));
   }
 }
 

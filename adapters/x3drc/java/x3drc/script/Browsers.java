@@ -17,12 +17,27 @@ final class Browsers {
   static final Map<String, Object> BROWSER_PROPERTIES = Map.of(
       "ABSTRACT_NODES", false,
       "CONCRETE_NODES", true,
-      "EXTERNAL_INTERACTIONS", true,
+      "EXTERNAL_INTERACTIONS", false,
       "PROTOTYPE_CREATE", true,
       "DOM_IMPORT", true,
       "XML_ENCODING", true,
       "CLASSIC_VRML_ENCODING", true,
-      "BINARY_ENCODING", false);
+      "COMPRESSED_BINARY_ENCODING", false);
+
+  /** A property list from the runtime: name, value type, value triples. */
+  static Map<String, Object> properties(String[] list) {
+    Map<String, Object> out = new java.util.LinkedHashMap<>();
+    for (int i = 0; i + 2 < list.length; i += 3) {
+      String value = list[i + 2];
+      out.put(list[i], switch (list[i + 1]) {
+        case "Boolean" -> (Object) Boolean.valueOf(value);
+        case "Integer" -> Integer.valueOf(value);
+        case "Float" -> Float.valueOf(value);
+        default -> value;
+      });
+    }
+    return java.util.Collections.unmodifiableMap(out);
+  }
 
   @SuppressWarnings("unchecked")
   static Map<String, Object> map(Object o) {

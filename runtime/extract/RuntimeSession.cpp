@@ -241,8 +241,8 @@ RuntimeSession::PointerTarget RuntimeSession::pointerTarget() const {
   const auto targets = interactionTargets(pick);
   result.sensor = !targets.sensors.empty();
   result.anchor = targets.anchor && !result.sensor;
-  if (result.anchor)
-    result.description = geombounds::getField<std::string>(*targets.anchor, "description", {});
+  const X3DNode *described = result.sensor ? targets.sensors.front() : targets.anchor;
+  if (described) result.description = geombounds::getField<std::string>(*described, "description", {});
   return result;
 }
 
@@ -394,6 +394,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   if (options.meshOptions.fontMetrics || options.meshOptions.fontShaper)
     ctx_.setTextBoundsMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
   ctx_.setPickMeshLimit(options.meshOptions.maxSceneVertices);
+  ctx_.browser() = std::move(options.browser);
   auto build = ctx_.buildForSession(doc_.scene, options.scripts.worldUrl, budget_);
   bridge_ = std::move(build.bridge);
   // Keep the captured order only through attachment. A later full snapshot
@@ -455,6 +456,7 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
       scripts_->setResolverWithBase(std::move(scriptResolverWithBase), scriptBase);
     else
       scripts_->setBaseUrl(scriptBase);
+    scripts_->setTickBudget(so.tickBudget);
     scripts_->setScene(&doc_.scene);
     scripts_->setDocument(&doc_);
     scripts_->setProtoResolver(createdText_.protos);

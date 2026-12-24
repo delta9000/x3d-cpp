@@ -5,7 +5,12 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
-use x3d_browser::{app, engine::Report, location};
+use x3d::ViewpointStep;
+use x3d_browser::{
+    app,
+    engine::{Command, Report},
+    location,
+};
 
 type Window<'a> = Harness<'a, app::App>;
 
@@ -172,4 +177,19 @@ fn a_bad_address_leaves_the_world_running() {
             .is_some_and(|e| e.contains("no such file"))
     );
     assert_eq!(title(&report), "Test room");
+}
+
+#[test]
+fn a_script_titles_the_window_and_steps_reach_the_world() {
+    let mut window = open("described.x3d");
+    wait(&mut window, "the description", |r| {
+        title(r) == "Described 32"
+    });
+    let bound = |r: &Report| r.navigation.as_ref().and_then(|n| n.viewpoint);
+    wait(&mut window, "a viewpoint", |r| bound(r) == Some(0));
+    let engine = &window.state().engine;
+    engine.send(Command::ViewpointStep(ViewpointStep::Last));
+    engine.send(Command::ViewpointStep(ViewpointStep::Previous));
+    engine.send(Command::Look([1., 0.]));
+    wait(&mut window, "the second", |r| bound(r) == Some(1));
 }

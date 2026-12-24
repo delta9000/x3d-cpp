@@ -58,6 +58,7 @@ struct MovieDesc {
   std::vector<std::string> urls; ///< In preference order; empty while load is FALSE.
   std::string baseUrl;
   std::uint64_t refreshGeneration = 0; ///< Changes when autoRefresh asks for the url again.
+  std::uint64_t refresh = 0;           ///< As TextureRef::refresh.
   double time = 0.0;                   ///< MediaTimeSystem::movieFrameTime().
 };
 

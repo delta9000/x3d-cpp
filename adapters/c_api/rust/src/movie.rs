@@ -62,6 +62,8 @@ pub struct MovieTexture {
     pub base: String,
     /// Changes when the world wants the urls loaded again.
     pub refresh_generation: u64,
+    /// As [`ResourceRequest::refresh`](crate::ResourceRequest::refresh).
+    pub refresh: u64,
     /// Seconds into the movie to show. Infinity asks for its last picture.
     pub time: f64,
 }
@@ -129,6 +131,7 @@ impl Session {
                     urls: strings(m.urls, m.url_count),
                     base: crate::document::text(m.base_url),
                     refresh_generation: m.refresh_generation,
+                    refresh: m.refresh,
                     time: m.time,
                 })
             })

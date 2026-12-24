@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -124,6 +124,7 @@ or checking an inventory for session admission.
 | `anchorCandidateHandler` (`AnchorCandidateHandler`) | Empty | Decides external Anchor urls one at a time, in place of `anchorActivationHandler`. See [Anchor activation](#anchor-activation) |
 | `disNetwork` (`std::shared_ptr<dis::Network>`), `disOptions` (`DisOptions`) | Null, `{}` | Transport and settings of the standard runtime's DIS nodes. Without a network every DIS node acts standalone. See [DIS](subsystems/dis.md) |
 | `physics` (`PhysicsOptions`) | No backend | With a `backend`, attaches §37 physics after the standard runtime with the given `fixedStep`, `maxSubsteps` and `maxFrame`; `physics()` returns the system. See [Physics](subsystems/physics.md#in-a-session) |
+| `browser` (`BrowserState`) | Empty | What Scripts read from the host through `Browser`: `setRenderingProperties`, `offerOption(name, value)` for each option the host honours, and `setDescription`. `context().browser()` is the running copy, which Scripts change |
 | `scripts` (`ScriptOptions`) | No engines | With one or more `engines`, attaches a `ScriptSystem` that runs every Script node; `scripts()` returns it. See [Scripts in a session](#scripts-in-a-session) |
 | `systems` (`std::vector<std::shared_ptr<runtime::System>>`) | Empty | Host Systems attached last, in vector order: each is offered every scene node, then added to the context. Null entries are skipped |
 
@@ -183,6 +184,7 @@ or checking an inventory for session admission.
 | `resolver` (`AssetResolver`) | Null | Fetches external Script url entries. Null uses `assetResolverWithBase` with each Script's source base, else `assetResolver`, else the IO-free null resolver |
 | `sceneFactory` (`SaiContext::SceneFactory`) | Empty | Parser behind `Browser.createX3DFromString` and `createX3DFromURL`; `codec::makeStringSceneFactory()` is the SDK's |
 | `worldUrl` (`std::string`) | Empty | Supplies `Browser.getWorldURL()`. A matching `#DEF` selects the initial Viewpoint even without a Script engine. A missing or ineligible name uses the normal default. |
+| `tickBudget` (`std::chrono::milliseconds`) | 0, no limit | Time of all Scripts together in one tick. The rest [waits for the next](subsystems/system-script.md#time-of-one-tick) |
 | `browserHandler` (`std::function<void(BrowserRequest)>`) | Null | Receives each `Browser.loadURL` and `replaceWorld` at the end of the tick that made it, in call order. Null: those calls throw in script code |
 
 Script fetches use `AssetKind::Script`; `createX3DFromURL` documents use
@@ -272,7 +274,7 @@ A viewpoint menu:
 |---|---|
 | `hit`, `point` | Whether the pointer is over geometry, and where in world space |
 | `sensor`, `anchor` | What would take a press: a pointing sensor or an Anchor. Never both, and neither while navigation holds the pointer |
-| `description` | The Anchor's description |
+| `description` | The description of that sensor or Anchor |
 
 A pointer that comes from a window position, and a pick at the same place:
 

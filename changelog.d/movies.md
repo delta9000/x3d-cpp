@@ -3,7 +3,7 @@
 - The [desktop browser](docs/wiki/reference/desktop-browser.md) and the
   [native wgpu host](docs/wiki/reference/examples/wgpu-host.md#movies) play
   MovieTextures: MPEG-1 movies with MP2 sound, decoded on threads of their own.
-- The C ABI (minor 10) [opens and decodes movies](docs/wiki/reference/c-api/render-feed.md#movies).
+- The C ABI (minor 11) [opens and decodes movies](docs/wiki/reference/c-api/render-feed.md#movies).
   `x3d_session_movie_at` lists a scene's MovieTextures with the time each shows,
   `x3d_movie_open` and `x3d_movie_frame_at` decode on any thread, and
   `x3d_session_set_movie` gives a movie's size, duration and sound to the session.

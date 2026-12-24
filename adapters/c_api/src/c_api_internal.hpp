@@ -32,7 +32,7 @@
 #include <utility>
 #include <vector>
 
-namespace x3d::runtime { class SoundSystem; }
+namespace x3d::runtime { class SoundSystem; class BrowserState; struct RenderingProperties; }
 namespace x3d::runtime::ext { class CaveInputSystem; }
 
 namespace sdk = x3d::sdk;
@@ -123,10 +123,12 @@ struct x3d_node {
 
 struct x3d_session {
   struct PendingEvent {
-    const x3d_node *node;
-    std::string field;
-    runtime::FieldValue value;
+    const x3d_node *node = nullptr; // null for `step`
+    std::string field = {};
+    runtime::FieldValue value = runtime::FieldValue{};
     bool viewpointSelection = false;
+    std::optional<runtime::X3DExecutionContext::ViewpointStep> step = {};
+    std::optional<int> layer = {};
   };
 
   mutable x3d::c_api::CallGate gate;
@@ -221,6 +223,7 @@ struct TextureCopy {
   std::array<float, 9> generatedTransform{1, 0, 0, 0, 1, 0, 0, 0, 1};
   std::array<float, 16> texture3DMatrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   uint64_t refreshGeneration = 0;
+  uint64_t refresh = 0;
   std::weak_ptr<sdk::X3DNode> sourceNode; // x3d_material_texture_node
 };
 } // namespace x3d::c_api
@@ -447,6 +450,10 @@ template <class T> void limit(T &target, uint64_t value) {
 
 // A Budget from a caller's cancel flag and timeout (seconds; <= 0: none).
 x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout);
+
+/// The host's rendering properties, and one browser option it honours.
+runtime::RenderingProperties renderingPropertiesOf(const x3d_rendering_properties &properties);
+void offerOption(runtime::BrowserState &state, const char *name, const char *value);
 
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user,
                                                  size_t limit = SIZE_MAX);

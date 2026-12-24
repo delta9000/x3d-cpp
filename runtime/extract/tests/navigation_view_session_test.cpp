@@ -300,4 +300,74 @@ TEST_CASE("an avatar pressed against a wall far from the origin stays in front o
   }
 }
 
+// A wall across the way at z = -1.5 (its face at -1), with `extra` geometry.
+Session facing(const char *mode, const std::string &extra = {}, const char *orientation = "0 1 0 -0.785398") {
+  return open(std::string("<NavigationInfo type='\"") + mode + "\"' speed='1' avatarSize='0.25 1.6 0.75'/>"
+              "<Viewpoint position='0 0 0' orientation='" + orientation + "'/><Collision>"
+              "<Transform translation='0 0 -1.5'><Shape><Box size='40 6 1'/></Shape></Transform>" + extra +
+              "</Collision>");
+}
+
+TEST_CASE("an avatar slides along a wall and stops in a corner") {
+  for (const char *mode : {"FLY", "WALK"}) {
+    CAPTURE(mode);
+    const auto run = [](const Session &s) {
+      s->tick(0);
+      s->navigation()->setMove(1, 0, 0); // 45 degrees to the wall
+      for (int i = 1; i <= 40; ++i) s->tick(0.1 * i);
+      return eye(s);
+    };
+    const auto along = run(facing(mode));
+    // 0.75 along the wall by the time it is reached, then the wall's share of the speed.
+    CHECK(along.z == doctest::Approx(-0.75f).epsilon(0.02));
+    CHECK(along.x == doctest::Approx(4 / std::sqrt(2.0f)).epsilon(0.03));
+    CHECK(std::fabs(along.y) < 1e-3f);
+
+    const auto corner = run(facing(mode, "<Transform translation='2.5 0 0'><Shape><Box size='1 6 40'/></Shape></Transform>"));
+    CHECK(corner.x == doctest::Approx(1.75f).epsilon(0.02));
+    CHECK(corner.z == doctest::Approx(-0.75f).epsilon(0.03));
+  }
+}
+
+TEST_CASE("an avatar going straight into a wall stays where it touches") {
+  for (const char *mode : {"FLY", "WALK"}) {
+    CAPTURE(mode);
+    const auto s = facing(mode, {}, "0 1 0 0");
+    s->tick(0);
+    s->navigation()->setMove(1, 0, 0);
+    for (int i = 1; i <= 100; ++i) s->tick(0.1 * i);
+    CHECK(std::fabs(eye(s).x) < 1e-3f);
+    CHECK(eye(s).z == doctest::Approx(-0.75f).epsilon(0.02));
+  }
+}
+
+TEST_CASE("a held look turns FLY and WALK at a steady rate and orbits EXAMINE") {
+  for (const char *mode : {"FLY", "WALK"}) {
+    for (const double step : {0.1, 0.025}) {
+      CAPTURE(mode);
+      CAPTURE(step);
+      const auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"'/><Viewpoint position='0 0 0'/>");
+      s->tick(0);
+      s->navigation()->setLook(1, 0);
+      const int steps = static_cast<int>(std::lround(0.5 / step));
+      for (int i = 1; i <= steps; ++i) s->tick(step * i);
+      // Half a second at 2 radians per second, to the right.
+      CHECK(near(forward(s), {std::sin(1.0f), 0, -std::cos(1.0f)}, 1e-2f));
+      s->navigation()->setLook(0, 5); // no more than full deflection
+      for (int i = steps + 1; i <= steps + steps / 5; ++i) s->tick(step * i);
+      CHECK(forward(s).y == doctest::Approx(std::sin(0.2f)).epsilon(0.02));
+      s->navigation()->setLook(0, 0);
+      const auto still = forward(s);
+      s->tick(10);
+      CHECK(near(forward(s), still));
+    }
+  }
+  const auto s = open("<NavigationInfo type='\"EXAMINE\"'/><Viewpoint position='0 0 10'/><Shape><Box/></Shape>");
+  s->tick(0);
+  s->navigation()->setLook(1, 0);
+  for (int i = 1; i <= 5; ++i) s->tick(0.1 * i);
+  CHECK(vec3::length(eye(s)) == doctest::Approx(10.0f));
+  CHECK(std::fabs(eye(s).x) == doctest::Approx(10 * std::sin(1.0f)).epsilon(0.02));
+}
+
 } // TEST_SUITE

@@ -95,6 +95,7 @@ X3D_C_7 {
     x3d_resource_diagnostics_count;
     x3d_resource_diagnostics_free;
     x3d_resource_reply_data;
+    x3d_resource_reply_refresh;
     x3d_resource_reply_url;
     x3d_reverse_projection;
     x3d_session_action_key;
@@ -106,13 +107,16 @@ X3D_C_7 {
     x3d_session_bind_viewpoint;
     x3d_session_body_state;
     x3d_session_bounds;
+    x3d_session_browser_option;
     x3d_session_camera;
+    x3d_session_change_viewpoint;
     x3d_session_check_anchor_world;
     x3d_session_child_at;
     x3d_session_child_count;
     x3d_session_create;
     x3d_session_create_nodes;
     x3d_session_delta;
+    x3d_session_description;
     x3d_session_destroy;
     x3d_session_environment;
     x3d_session_environment_lights;
@@ -161,6 +165,7 @@ X3D_C_7 {
     x3d_session_modifier_key;
     x3d_session_movie_at;
     x3d_session_movie_count;
+    x3d_session_nav_look;
     x3d_session_nav_move;
     x3d_session_nav_pan;
     x3d_session_nav_reset;
@@ -189,12 +194,15 @@ X3D_C_7 {
     x3d_session_room_diagnostics;
     x3d_session_route_report;
     x3d_session_script_log;
+    x3d_session_set_browser_option;
+    x3d_session_set_description;
     x3d_session_set_field;
     x3d_session_set_layer_rays;
     x3d_session_set_movie;
     x3d_session_set_nav_key;
     x3d_session_set_nav_mode;
     x3d_session_set_pointer;
+    x3d_session_set_rendering_properties;
     x3d_session_set_surface;
     x3d_session_set_view_offset;
     x3d_session_set_viewer_pose;

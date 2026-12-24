@@ -92,14 +92,18 @@ pub fn use_builtins(options: &mut x3d_session_options) {
 /// The image and movie files a world names, for the renderer to decode. Movies
 /// are read on threads of their own.
 pub trait Assets: Send + Sync {
-    /// `url` is as the world wrote it, relative to `base`.
-    fn read(&self, base: &str, url: &str) -> Asset;
+    /// `url` is as the world wrote it, relative to `base`. `refresh` is 0, or
+    /// larger for each later autoRefresh of the texture that names it.
+    fn read(&self, base: &str, url: &str, refresh: u64) -> Asset;
 }
 pub enum Asset {
     Ready(Vec<u8>),
     /// Still fetching. The renderer draws without the image and
     /// [`Session::awaits_images`] turns true. It asks for a movie again by itself.
     Pending,
+    /// The bytes from before a refresh, to show until the new ones arrive.
+    /// [`Session::awaits_images`] turns true.
+    Old(Vec<u8>),
     Failed,
 }
 
@@ -170,7 +174,7 @@ impl Resources {
     }
 }
 impl Assets for Resources {
-    fn read(&self, base: &str, url: &str) -> Asset {
+    fn read(&self, base: &str, url: &str, _: u64) -> Asset {
         Resources::read(self, Path::new(base), url).map_or(Asset::Failed, Asset::Ready)
     }
 }
@@ -207,6 +211,7 @@ pub struct Session {
     assets: Arc<dyn Assets>,
     awaits_images: Cell<bool>,
     pub(crate) movies: Movies,
+    old_image: Cell<bool>,
     pub fit: Cell<bool>,
     /// Draw every layer through the camera the world gives it, in each of its
     /// viewports' shape. Eyes then give only the size of the image.
@@ -369,6 +374,7 @@ impl Session {
             movies: Movies::new(assets.clone()),
             assets,
             awaits_images: Cell::default(),
+            old_image: Cell::default(),
             fit: Cell::default(),
             own_cameras: Cell::default(),
             splat_lod: Cell::default(),
@@ -379,9 +385,14 @@ impl Session {
         (!self.own_cameras.get()).then(|| eye.camera())
     }
 
-    pub(crate) fn asset(&self, base: &str, url: &str) -> Option<Vec<u8>> {
-        match self.assets.read(base, url) {
+    pub(crate) fn asset(&self, base: &str, url: &str, refresh: u64) -> Option<Vec<u8>> {
+        match self.assets.read(base, url, refresh) {
             Asset::Ready(bytes) => Some(bytes),
+            Asset::Old(bytes) => {
+                self.awaits_images.set(true);
+                self.old_image.set(true);
+                Some(bytes)
+            }
             Asset::Pending => {
                 self.awaits_images.set(true);
                 None
@@ -389,7 +400,11 @@ impl Session {
             Asset::Failed => None,
         }
     }
-    /// The last snapshot or delta wanted an image that is [`Asset::Pending`].
+    /// Whether an image read since the last call was [`Asset::Old`].
+    pub(crate) fn take_old_image(&self) -> bool {
+        self.old_image.take()
+    }
+    /// The last snapshot or delta wanted an image that has not arrived.
     /// Take a new snapshot when it has arrived.
     pub fn awaits_images(&self) -> bool {
         self.awaits_images.get()
@@ -467,7 +482,7 @@ impl Document {
         let files = resources.clone();
         let doc = x3d::Document::parse(
             &bytes,
-            move |url: &str, kind| files.resolve(url, kind),
+            move |r: x3d::ResourceRequest| files.resolve(r.url, r.kind),
             x3d::LoadOptions {
                 base,
                 cancel: options.cancel,
@@ -772,7 +787,7 @@ mod tests {
             assert!(read(url).is_none());
         }
         let default = Session::load(path, 64, 32)?;
-        assert!(default.asset("", "../Cargo.toml").is_none());
+        assert!(default.asset("", "../Cargo.toml", 0).is_none());
         let options = LoadOptions {
             root: Some(Path::new("src")),
             ..Default::default()

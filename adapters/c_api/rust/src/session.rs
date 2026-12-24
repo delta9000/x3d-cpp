@@ -8,6 +8,7 @@ use std::{
     ffi::c_void,
     ptr,
     sync::{Mutex, PoisonError},
+    time::Duration,
 };
 
 /// How to run a world.
@@ -25,6 +26,14 @@ pub struct SessionOptions {
     pub physics: bool,
     /// Mix sound for [`Session::render_audio`].
     pub audio: bool,
+    /// The time all Scripts together run in one tick, in whole milliseconds.
+    /// The rest of their work waits for the next tick. `None` has no limit.
+    pub script_tick_budget: Option<Duration>,
+    /// The browser options this program honours and their starting values, as
+    /// [`Session::set_browser_option`] sets them.
+    pub browser_options: Vec<(String, String)>,
+    /// What Scripts read about the renderer. `None` tells them nothing.
+    pub rendering: Option<RenderingProperties>,
 }
 impl Default for SessionOptions {
     fn default() -> Self {
@@ -36,8 +45,65 @@ impl Default for SessionOptions {
             scripts: crate::has_feature(X3D_FEATURE_SCRIPT_ENGINE),
             physics: true,
             audio: false,
+            script_tick_budget: None,
+            browser_options: Vec::new(),
+            rendering: None,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shading {
+    #[default]
+    Phong,
+    Gouraud,
+    Flat,
+    Wireframe,
+}
+
+/// What a program draws with, for `Browser.getRenderingProperties` in Scripts.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RenderingProperties {
+    pub shading: Shading,
+    /// Width and height in pixels.
+    pub max_texture_size: [u32; 2],
+    /// Textures one Shape can combine.
+    pub texture_units: u32,
+    /// Bits per pixel.
+    pub color_depth: u32,
+    /// Megabytes.
+    pub texture_memory: f32,
+    pub antialiased: bool,
+}
+impl RenderingProperties {
+    fn raw(&self) -> x3d_rendering_properties {
+        let shading = match self.shading {
+            Shading::Phong => c"Phong",
+            Shading::Gouraud => c"Gouraud",
+            Shading::Flat => c"Flat",
+            Shading::Wireframe => c"Wireframe",
+        };
+        x3d_rendering_properties {
+            struct_size: size_of::<x3d_rendering_properties>() as _,
+            shading: shading.as_ptr(),
+            max_texture_width: self.max_texture_size[0],
+            max_texture_height: self.max_texture_size[1],
+            texture_units: self.texture_units,
+            color_depth: self.color_depth,
+            texture_memory: self.texture_memory,
+            antialiased: self.antialiased.into(),
+        }
+    }
+}
+
+/// Where [`Session::change_viewpoint`] goes in a layer's viewpoint list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewpointStep {
+    First,
+    Last,
+    /// After the last comes the first.
+    Next,
+    Previous,
 }
 
 /// Where an Anchor or a Script wants to go.
@@ -223,6 +289,16 @@ impl Session {
         adjust: impl FnOnce(&mut x3d_session_options),
     ) -> Result<Self> {
         let url = c_string(&options.url)?;
+        let given: Vec<_> = (options.browser_options.iter())
+            .map(|(name, value)| Ok((c_string(name)?, c_string(value)?)))
+            .collect::<Result<_>>()?;
+        let offered: Vec<_> = (given.iter())
+            .map(|(name, value)| x3d_browser_option {
+                name: name.as_ptr(),
+                value: value.as_ptr(),
+            })
+            .collect();
+        let rendering = options.rendering.map(|r| r.raw());
         let callbacks = Box::into_raw(Box::new(Callbacks {
             events: Mutex::default(),
             resolver: doc.resolver.clone(),
@@ -245,10 +321,16 @@ impl Session {
             cancel: doc.cancel_ptr(),
             disable_physics: (!options.physics).into(),
             enable_audio: options.audio.into(),
+            script_tick_budget_ms: options.script_tick_budget.map_or(0, |t| {
+                u32::try_from(t.as_millis()).unwrap_or(u32::MAX).max(1)
+            }),
+            browser_options: offered.as_ptr(),
+            browser_option_count: offered.len(),
+            rendering_properties: rendering.as_ref().map_or(ptr::null(), ptr::from_ref),
             ..Default::default()
         };
         adjust(&mut raw_options);
-        // SAFETY: `url` outlives the call, and the session keeps the callbacks
+        // SAFETY: the strings and lists outlive the call, and the session keeps the callbacks
         // (which hold the resolver) and the cancel flag.
         let raw = ptr_out(|p| unsafe { x3d_session_create(&mut doc.raw, &raw_options, p) });
         let raw = match raw {
@@ -324,6 +406,37 @@ impl Session {
             .collect()
     }
 
+    /// The world's description, for a window title: the last that a Script
+    /// (`Browser.description`) or [`Session::set_description`] set. Empty at first.
+    pub fn description(&self) -> Result<String> {
+        let mut description = ptr::null();
+        check(unsafe { x3d_session_description(self.raw, &mut description) })?;
+        Ok(unsafe { text(description) })
+    }
+    pub fn set_description(&mut self, description: &str) -> Result<()> {
+        let description = c_string(description)?;
+        check(unsafe { x3d_session_set_description(self.raw, description.as_ptr()) })
+    }
+    /// Replaces [`SessionOptions::rendering`].
+    pub fn set_rendering(&mut self, properties: &RenderingProperties) -> Result<()> {
+        check(unsafe { x3d_session_set_rendering_properties(self.raw, &properties.raw()) })
+    }
+    /// Says that this program honours an option of ISO/IEC 19775-1 Table 9.2,
+    /// such as `TextureQuality`, and sets it. `Browser.setBrowserOption` in a
+    /// Script then changes it: read it back after a tick.
+    pub fn set_browser_option(&mut self, name: &str, value: &str) -> Result<()> {
+        let (name, value) = (c_string(name)?, c_string(value)?);
+        check(unsafe { x3d_session_set_browser_option(self.raw, name.as_ptr(), value.as_ptr()) })
+    }
+    /// The value of an option as the table spells it, or
+    /// [`Status::NotFound`](crate::Status::NotFound) for one this program has
+    /// not set.
+    pub fn browser_option(&self, name: &str) -> Result<String> {
+        let (name, mut value) = (c_string(name)?, ptr::null());
+        check(unsafe { x3d_session_browser_option(self.raw, name.as_ptr(), &mut value) })?;
+        Ok(unsafe { text(value) })
+    }
+
     /// The drawing surface in pixels, and the pixels in one point.
     pub fn set_surface(&mut self, size: [u32; 2], pixels_per_point: f32) -> Result<()> {
         check(unsafe { x3d_session_set_surface(self.raw, size[0], size[1], pixels_per_point) })?;
@@ -390,6 +503,19 @@ impl Session {
     /// Goes to a viewpoint on the next tick.
     pub fn bind_viewpoint(&mut self, index: usize) -> Result<()> {
         check(unsafe { x3d_session_bind_viewpoint(self.raw, index) })
+    }
+
+    /// Goes to a layer's first, last, next or previous usable viewpoint on the
+    /// next tick. Steps before one tick add up. `None` is the active layer.
+    pub fn change_viewpoint(&mut self, step: ViewpointStep, layer: Option<u32>) -> Result<()> {
+        let step = match step {
+            ViewpointStep::First => X3D_VIEWPOINT_FIRST,
+            ViewpointStep::Last => X3D_VIEWPOINT_LAST,
+            ViewpointStep::Next => X3D_VIEWPOINT_NEXT,
+            ViewpointStep::Previous => X3D_VIEWPOINT_PREVIOUS,
+        };
+        let layer = layer.map_or(-1, |n| i32::try_from(n).unwrap_or(i32::MAX));
+        check(unsafe { x3d_session_change_viewpoint(self.raw, step, layer) })
     }
 
     pub fn navigation(&self) -> Result<Navigation> {

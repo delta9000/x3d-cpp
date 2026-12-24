@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 10
+X3D_C_API_MINOR = 11
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -318,6 +318,10 @@ X3D_NAV_FLY = 3
 X3D_NAV_WALK = 4
 X3D_NAV_LOOKAT = 5
 X3D_NAV_EXPLORE = 6
+X3D_VIEWPOINT_FIRST = 1
+X3D_VIEWPOINT_LAST = 2
+X3D_VIEWPOINT_NEXT = 3
+X3D_VIEWPOINT_PREVIOUS = 4
 X3D_PICK_POINTER = 0
 X3D_PICK_RAY = 1
 X3D_PICK_PIXEL = 2
@@ -681,10 +685,11 @@ class x3d_texture_data(C.Structure):
         ("multi_color", C.c_float * 3),
         ("multi_alpha", C.c_float),
         ("components", C.c_uint32),
+        ("refresh", C.c_uint64),
         ("movie", C.c_uint64),
     ]
 
-_verify(x3d_texture_data, 336, 8, (0, 4, 8, 16, 24, 32, 36, 37, 40, 48, 52, 56, 64, 72, 80, 88, 92, 104, 120, 124, 128, 132, 136, 140, 144, 152, 160, 196, 264, 272, 276, 280, 288, 296, 304, 316, 320, 328))
+_verify(x3d_texture_data, 344, 8, (0, 4, 8, 16, 24, 32, 36, 37, 40, 48, 52, 56, 64, 72, 80, 88, 92, 104, 120, 124, 128, 132, 136, 140, 144, 152, 160, 196, 264, 272, 276, 280, 288, 296, 304, 316, 320, 328, 336))
 
 
 class x3d_session_movie_data(C.Structure):
@@ -695,10 +700,11 @@ class x3d_session_movie_data(C.Structure):
         ("url_count", C.c_size_t),
         ("base_url", C.c_char_p),
         ("refresh_generation", C.c_uint64),
+        ("refresh", C.c_uint64),
         ("time", C.c_double),
     ]
 
-_verify(x3d_session_movie_data, 56, 8, (0, 8, 16, 24, 32, 40, 48))
+_verify(x3d_session_movie_data, 64, 8, (0, 8, 16, 24, 32, 40, 48, 56))
 
 
 class x3d_movie_data(C.Structure):
@@ -1387,12 +1393,37 @@ class x3d_texture_pixels(C.Structure):
         ("layers", C.c_uint32),
         ("depth", C.c_uint32),
         ("components", C.c_uint32),
+        ("refresh", C.c_uint64),
     ]
 
-_verify(x3d_texture_pixels, 40, 8, (0, 8, 16, 20, 24, 28, 32))
+_verify(x3d_texture_pixels, 48, 8, (0, 8, 16, 20, 24, 28, 32, 40))
 
 
 x3d_texture_decoder = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.c_char_p, C.c_char_p, C.POINTER(x3d_texture_pixels))
+
+
+class x3d_rendering_properties(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("shading", C.c_char_p),
+        ("max_texture_width", C.c_uint32),
+        ("max_texture_height", C.c_uint32),
+        ("texture_units", C.c_uint32),
+        ("color_depth", C.c_uint32),
+        ("texture_memory", C.c_float),
+        ("antialiased", C.c_uint8),
+    ]
+
+_verify(x3d_rendering_properties, 40, 8, (0, 8, 16, 20, 24, 28, 32, 36))
+
+
+class x3d_browser_option(C.Structure):
+    _fields_ = [
+        ("name", C.c_char_p),
+        ("value", C.c_char_p),
+    ]
+
+_verify(x3d_browser_option, 16, 8, (0, 8))
 
 
 class x3d_session_options(C.Structure):
@@ -1439,9 +1470,13 @@ class x3d_session_options(C.Structure):
         ("radial_slices", C.c_uint32),
         ("max_voices", C.c_uint32),
         ("max_scene_vertices", C.c_uint64),
+        ("script_tick_budget_ms", C.c_uint32),
+        ("browser_options", C.POINTER(x3d_browser_option)),
+        ("browser_option_count", C.c_size_t),
+        ("rendering_properties", C.POINTER(x3d_rendering_properties)),
     ]
 
-_verify(x3d_session_options, 288, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280))
+_verify(x3d_session_options, 320, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312))
 
 
 class x3d_hanim_name(C.Structure):
@@ -1790,6 +1825,7 @@ FUNCTIONS = {
     "x3d_last_error": (C.c_char_p, []),
     "x3d_resource_reply_data": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint8), C.c_size_t]),
     "x3d_resource_reply_url": (C.c_int32, [C.c_void_p, C.c_char_p]),
+    "x3d_resource_reply_refresh": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint64)]),
     "x3d_cancel_create": (C.c_int32, [C.POINTER(C.c_void_p)]),
     "x3d_cancel_request": (None, [C.c_void_p]),
     "x3d_cancel_reset": (None, [C.c_void_p]),
@@ -1990,6 +2026,11 @@ FUNCTIONS = {
     "x3d_world_document": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_session_create": (C.c_int32, [C.POINTER(C.c_void_p), C.POINTER(x3d_session_options), C.POINTER(C.c_void_p)]),
     "x3d_session_script_log": (C.c_int32, [C.c_void_p, C.POINTER(x3d_buffer)]),
+    "x3d_session_description": (C.c_int32, [C.c_void_p, C.POINTER(C.c_char_p)]),
+    "x3d_session_set_description": (C.c_int32, [C.c_void_p, C.c_char_p]),
+    "x3d_session_set_rendering_properties": (C.c_int32, [C.c_void_p, C.POINTER(x3d_rendering_properties)]),
+    "x3d_session_set_browser_option": (C.c_int32, [C.c_void_p, C.c_char_p, C.c_char_p]),
+    "x3d_session_browser_option": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_char_p)]),
     "x3d_hanim_name_count": (C.c_int32, [C.c_uint32, C.POINTER(C.c_size_t)]),
     "x3d_hanim_name_at": (C.c_int32, [C.c_uint32, C.c_size_t, C.POINTER(x3d_hanim_name), C.c_size_t]),
     "x3d_session_hanim_mass": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_mass_properties), C.c_size_t]),
@@ -2007,6 +2048,7 @@ FUNCTIONS = {
     "x3d_session_nav_zoom": (C.c_int32, [C.c_void_p, C.c_float]),
     "x3d_session_nav_pan": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_move": (C.c_int32, [C.c_void_p, C.c_float, C.c_float, C.c_float]),
+    "x3d_session_nav_look": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_view_all": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_reset": (C.c_int32, [C.c_void_p]),
     "x3d_session_view_offset": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
@@ -2019,6 +2061,7 @@ FUNCTIONS = {
     "x3d_session_viewpoint_group_count": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_viewpoint_group_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(x3d_viewpoint_group_data), C.c_size_t]),
     "x3d_session_bind_viewpoint": (C.c_int32, [C.c_void_p, C.c_size_t]),
+    "x3d_session_change_viewpoint": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_int32]),
     "x3d_session_submit_room_frame": (C.c_int32, [C.c_void_p, C.POINTER(x3d_room_frame)]),
     "x3d_session_room_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_session_pointer_target": (C.c_int32, [C.c_void_p, C.POINTER(x3d_pointer_target), C.c_size_t]),

@@ -44,7 +44,7 @@ NodeHandle SoundSystem::updateUrlBuffer(Source *source) {
 
   DecodedAudio audio;
   std::string selected;
-  const auto status = load ? decodeAudioUrls(candidates, audio, selected)
+  const auto status = load ? decodeAudioUrls(source, candidates, audio, selected)
                            : ClipLoad::Failed;
   const bool pending = status == ClipLoad::Pending;
   NodeHandle fresh = kInvalidNodeHandle;

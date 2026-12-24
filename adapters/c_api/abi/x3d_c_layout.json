@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 10,
+ "minor": 11,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -95,6 +95,7 @@
   "x3d_resource_diagnostics_count",
   "x3d_resource_diagnostics_free",
   "x3d_resource_reply_data",
+  "x3d_resource_reply_refresh",
   "x3d_resource_reply_url",
   "x3d_reverse_projection",
   "x3d_session_action_key",
@@ -106,13 +107,16 @@
   "x3d_session_bind_viewpoint",
   "x3d_session_body_state",
   "x3d_session_bounds",
+  "x3d_session_browser_option",
   "x3d_session_camera",
+  "x3d_session_change_viewpoint",
   "x3d_session_check_anchor_world",
   "x3d_session_child_at",
   "x3d_session_child_count",
   "x3d_session_create",
   "x3d_session_create_nodes",
   "x3d_session_delta",
+  "x3d_session_description",
   "x3d_session_destroy",
   "x3d_session_environment",
   "x3d_session_environment_lights",
@@ -161,6 +165,7 @@
   "x3d_session_modifier_key",
   "x3d_session_movie_at",
   "x3d_session_movie_count",
+  "x3d_session_nav_look",
   "x3d_session_nav_move",
   "x3d_session_nav_pan",
   "x3d_session_nav_reset",
@@ -189,12 +194,15 @@
   "x3d_session_room_diagnostics",
   "x3d_session_route_report",
   "x3d_session_script_log",
+  "x3d_session_set_browser_option",
+  "x3d_session_set_description",
   "x3d_session_set_field",
   "x3d_session_set_layer_rays",
   "x3d_session_set_movie",
   "x3d_session_set_nav_key",
   "x3d_session_set_nav_mode",
   "x3d_session_set_pointer",
+  "x3d_session_set_rendering_properties",
   "x3d_session_set_surface",
   "x3d_session_set_view_offset",
   "x3d_session_set_viewer_pose",
@@ -1049,7 +1057,7 @@
   },
   "x3d_texture_data": {
    "growth": "size_argument",
-   "size": 336,
+   "size": 344,
    "align": 8,
    "members": [
     [
@@ -1201,14 +1209,18 @@
      320
     ],
     [
-     "movie",
+     "refresh",
      328
+    ],
+    [
+     "movie",
+     336
     ]
    ]
   },
   "x3d_session_movie_data": {
    "growth": "size_argument",
-   "size": 56,
+   "size": 64,
    "align": 8,
    "members": [
     [
@@ -1236,8 +1248,12 @@
      40
     ],
     [
-     "time",
+     "refresh",
      48
+    ],
+    [
+     "time",
+     56
     ]
    ]
   },
@@ -2949,7 +2965,7 @@
   },
   "x3d_texture_pixels": {
    "growth": "struct_size",
-   "size": 40,
+   "size": 48,
    "align": 8,
    "members": [
     [
@@ -2979,12 +2995,70 @@
     [
      "components",
      32
+    ],
+    [
+     "refresh",
+     40
+    ]
+   ]
+  },
+  "x3d_rendering_properties": {
+   "growth": "struct_size",
+   "size": 40,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "shading",
+     8
+    ],
+    [
+     "max_texture_width",
+     16
+    ],
+    [
+     "max_texture_height",
+     20
+    ],
+    [
+     "texture_units",
+     24
+    ],
+    [
+     "color_depth",
+     28
+    ],
+    [
+     "texture_memory",
+     32
+    ],
+    [
+     "antialiased",
+     36
+    ]
+   ]
+  },
+  "x3d_browser_option": {
+   "growth": "frozen",
+   "size": 16,
+   "align": 8,
+   "members": [
+    [
+     "name",
+     0
+    ],
+    [
+     "value",
+     8
     ]
    ]
   },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 288,
+   "size": 320,
    "align": 8,
    "members": [
     [
@@ -3154,6 +3228,22 @@
     [
      "max_scene_vertices",
      280
+    ],
+    [
+     "script_tick_budget_ms",
+     288
+    ],
+    [
+     "browser_options",
+     296
+    ],
+    [
+     "browser_option_count",
+     304
+    ],
+    [
+     "rendering_properties",
+     312
     ]
    ]
   },

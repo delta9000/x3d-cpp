@@ -2,7 +2,7 @@
 title: Asset resolution
 summary: AssetResolver carries URL bytes and status through a host callback, with local-file and libcurl HTTP/FTP implementations.
 tags: [subsystem, seam, asset-resolver, io, libcurl, file, ftp]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -115,6 +115,17 @@ loader then asks its resolver again, from the top of the url list:
 | MovieTexture | host | `MovieDesc::refreshGeneration` and `TextureRef::refreshGeneration` change, and the material is published as updated: the host opens the movie again. |
 | ShaderPart, ShaderProgram, PackagedShader | `SceneExtractor`, `ShaderSystem` | Re-selects the shaders of the Appearances using the node, fetching their part urls again, and re-reports validity. |
 | FontLibrary | host font backend | `FontLibraryDesc::refreshGeneration` changes, so `StbttFontLibrary::update` loads the library again. |
+
+A host that caches by url needs to know that a request wants newer bytes.
+During such a request `extract::RefreshScope::current()`
+(`runtime/AssetResolver.hpp`) is a number above 0, larger for a later refresh of
+any node and the same each time one refresh asks again. For every other request
+it is 0. The cache fetches the url again when the number is above the one its
+bytes were fetched for, and answers `Pending` meanwhile. The documents an Inline loads
+while it is refreshed carry its number. A C resource handler
+calls `x3d_resource_reply_refresh`, and a texture decoder reads
+`x3d_texture_pixels.refresh`. `TextureRef::refresh` (C: `x3d_texture_data.refresh`)
+is the number for a host that loads a texture's url itself.
 
 `TextureRef::refreshGeneration` (C: `x3d_texture_data.refresh_generation`)
 is set on every url texture, so a host that caches decoded images by url can

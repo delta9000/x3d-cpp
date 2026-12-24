@@ -259,8 +259,8 @@ namespace {
 
 /// Assemble + validate one supported candidate.
 void evaluate(const X3DNode &shader, const DynamicFieldStore *store,
-              const ShaderOptions &opts, ShaderCandidate &cand,
-              ShaderProgramDesc &desc) {
+              const ShaderOptions &opts, ShaderCandidate &cand, ShaderProgramDesc &desc,
+              const std::function<std::uint64_t(const X3DNode &)> &refreshOf) {
   desc.language = "GLSL";
   auto addStage = [&](const auto &part) -> bool {
     if (!hasStageSource(part)) return true;
@@ -272,6 +272,7 @@ void evaluate(const X3DNode &shader, const DynamicFieldStore *store,
     ShaderStageDesc s;
     s.stage = *stage;
     std::size_t next = 0;
+    const RefreshScope refreshing(refreshOf ? refreshOf(part) : 0);
     switch (resolveStageSource(part, part.getSourceCode(), opts, s, next, cand.error)) {
       case SourceState::Ready: break;
       case SourceState::Pending:
@@ -323,7 +324,8 @@ bool isSupportedShaderLanguage(const std::string &language) {
 ShaderSelection selectShader(const X3DNode *appearance,
                              const DynamicFieldStore *authorFields,
                              const ShaderOptions &opts,
-                             const ComposedShaderSelection &composedSelection) {
+                             const ComposedShaderSelection &composedSelection,
+                             const std::function<std::uint64_t(const X3DNode &)> &refreshOf) {
   ShaderSelection sel;
   auto *app = dynamic_cast<const x3d::nodes::Appearance *>(appearance);
   if (!app) return sel;
@@ -346,7 +348,7 @@ ShaderSelection selectShader(const X3DNode *appearance,
     if (composed && composedSelection) {
       chosen = composedSelection(*composed, cand, desc);
     } else {
-      shader_detail::evaluate(*s, authorFields, opts, cand, desc);
+      shader_detail::evaluate(*s, authorFields, opts, cand, desc, refreshOf);
       chosen = cand.valid;
     }
     sel.candidates.push_back(cand);
