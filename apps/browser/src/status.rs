@@ -3,6 +3,7 @@ use crate::{
     app::App,
     engine::Command,
     location,
+    microphone::Use,
     panel::{self, Panel},
     view::{self, Controls},
 };
@@ -40,6 +41,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.sound(ui);
+                self.microphone(ui);
                 self.controls(ui);
                 let (text, kind) = panel::summary(&self.tab().messages);
                 let shown = self.panel == Some(Panel::Messages);
@@ -94,6 +96,18 @@ impl App {
         drop(report);
         if stop {
             self.tab_mut().stop();
+        }
+    }
+
+    fn microphone(&mut self, ui: &mut Ui) {
+        let tab = self.tab();
+        if !tab.started || tab.engine.report().microphone != Use::On {
+            return;
+        }
+        let text = egui::RichText::new("Microphone on").color(ui.visuals().warn_fg_color);
+        let hint = "The world hears you. Click to switch it off";
+        if ui.button(text).on_hover_text(hint).clicked() {
+            self.answer_microphone(false);
         }
     }
 

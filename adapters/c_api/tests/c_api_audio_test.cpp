@@ -1,6 +1,7 @@
 #include "doctest/doctest.h"
 #include "c_api_test_calls.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -148,3 +149,61 @@ TEST_CASE("C API audio opt-in and pull argument checks") {
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("C API audio hears the microphone and streams through the host") {
+  const std::string xml = "<X3D version='4.1' profile='Full'><Scene><Viewpoint position='0 0 0'/>"
+      "<Sound><MicrophoneSource DEF='Mic' containerField='children' mediaDeviceID='desk'/></Sound>"
+      "<Sound><StreamAudioSource containerField='children' streamIdentifier='\"a\" \"b\"'/></Sound>"
+      "<Sound><MicrophoneSource containerField='children' enabled='false'/></Sound></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  struct Heard {
+    const x3d_node *microphone = nullptr;
+    std::string device, streams;
+    float rate = 0;
+    int calls = 0;
+    uint32_t channels = 1;
+  } heard;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.enable_audio = 1;
+  options.audio_input_user = &heard;
+  options.audio_input_handler = [](void *user, const x3d_audio_input_request *request, size_t size,
+                                   float *samples) -> uint32_t {
+    auto &h = *static_cast<Heard *>(user);
+    ++h.calls;
+    if (size != sizeof *request || request->frames != 64) return 0;
+    h.rate = request->sample_rate;
+    if (!request->microphone) {
+      for (size_t i = 0; i < request->stream_count; ++i)
+        h.streams.append(request->streams[i].data, request->streams[i].size);
+      return 0;
+    }
+    h.microphone = request->node;
+    h.device = request->media_device_id;
+    for (uint32_t i = 0; i < request->frames; ++i) samples[i] = 0.5f;
+    return h.channels;
+  };
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1.0) == X3D_OK);
+  std::array<float, 128> block{};
+  const auto peak = [&] {
+    REQUIRE(x3d_session_render_audio(session, block.data(), 64, 2, 8000.0f) == X3D_OK);
+    float loudest = 0;
+    for (const float sample : block) loudest = std::max(loudest, std::abs(sample));
+    return loudest;
+  };
+  CHECK(peak() > 0.1f);
+  CHECK(heard.calls == 2);
+  CHECK(heard.device == "desk");
+  CHECK(heard.streams == "ab");
+  CHECK(heard.rate == 8000.0f);
+  const x3d_node *microphone = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Mic", &microphone) == X3D_OK);
+  CHECK(heard.microphone == microphone);
+  heard.channels = 3;
+  peak();
+  CHECK(peak() == 0.0f);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}

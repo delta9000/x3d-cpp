@@ -47,7 +47,7 @@ fn host_driven_frame() -> Result<()> {
     });
     // Exercise the same frame with and without a host pipeline cache.
     let feature = wgpu::Features::PIPELINE_CACHE;
-    let mut cached = Gpu::request(feature)?;
+    let mut cached = Gpu::request(feature, |_| {})?;
     if cached.device.features().contains(feature) {
         // SAFETY: start empty, with no externally supplied cache data.
         cached.pipeline_cache = Some(unsafe {

@@ -113,8 +113,8 @@ world's own file is watched, not its Inlines, images or scripts.
 
 An Anchor that names a world opens it in its tab, or in a new one when its
 `parameter` has a `target` other than `_self`, `_parent` or `_top`. One that names
-a web page opens the system's web browser. A Script that asks for a web page or a
-new tab gets it only after the user agrees. The world in a hidden window or tab
+a web page opens the system's web browser. What a world does
+only after the user agrees is under [Permissions](#permissions). The world in a hidden window or tab
 keeps running, with its sound. There are at most 32 tabs.
 
 An empty tab lists the bookmarks and the recent worlds. The Tab key reaches every
@@ -147,7 +147,7 @@ what its Scripts changed, is not in it. A tileset cannot be saved.
 |---|---|
 | The world's file | The same bytes, unless the format or a url changes. Then it is written anew, without its comments and layout |
 | A file below the world's own folder | Goes to the same place below the copy's folder |
-| A file from elsewhere | Goes to a folder with the name of its server, and the urls that lead to it change |
+| A file from elsewhere | Goes to a folder with the name of its server, or to `files` for one on this machine, and the urls that lead to it change |
 | A url that leads to no saved file | Becomes a whole address in a world from the web, and stays as it is in a world from a file. The code of a Script and the urls inside a glTF model stay as they are |
 | VRML97 | Has no place for much of X3D. Messages lists what was left out |
 
@@ -208,6 +208,7 @@ do not add up to the 1 GiB a world may keep.
 | File | Content |
 |---|---|
 | `$XDG_CONFIG_HOME/x3d-browser/settings.json` | Sound on or off, the volume, and whether the last tabs open at start (off by default) |
+| `$XDG_CONFIG_HOME/x3d-browser/permissions.json` | What worlds [may do without asking](#permissions), up to 200 answers |
 | `$XDG_DATA_HOME/x3d-browser/bookmarks.json` | Up to 500 bookmarks |
 | `$XDG_STATE_HOME/x3d-browser/recent.json` | The last 20 worlds |
 | `$XDG_STATE_HOME/x3d-browser/session.json` | The size of the window, and the open tabs if they are to come back |
@@ -224,7 +225,7 @@ together hold at most 1 GiB.
 
 | World from | Files | Web |
 |---|---|---|
-| A file | Its own directory and below | Every `http` and `https` address |
+| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Every `http` and `https` address |
 | A public server | None | Public addresses only |
 | A server on this machine or the local network | None | Every `http` and `https` address |
 
@@ -234,6 +235,29 @@ get 100 ms of a frame. Shader programs run on
 the GPU without a time limit, so a hostile one can stall the display until the
 driver resets it. A world keeps at most 1 GiB of what it fetched from the web and can ask
 for at most 20,000 addresses.
+
+### Permissions
+
+A row above the world says what it wants and has the buttons to allow it, to allow it always,
+and to refuse.
+
+| A world wants | It is asked about | After "No" |
+|---|---|---|
+| To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world waits, and does not learn whether the file exists | The files count as missing until the world is loaded again |
+| To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried |
+| To hear the microphone | When a MicrophoneSource first sounds. The world is silent there until the answer | The microphone stays closed until the world is loaded again |
+| To exchange [DIS](subsystems/dis.md) messages | For each address and port. Its DIS nodes have no network until the answer | It gets no other address until it is loaded again |
+| To start an email, from a Script or an Anchor | Each time. Only the recipient, `cc`, the subject and the text reach the email program | The same for a Script. The next click on the Anchor asks again |
+
+While a world hears the microphone, "Microphone on" stands below it, and a click there switches
+it off until the world is loaded again. The browser opens the system's default microphone,
+whatever `mediaDeviceID` says, as long as an active MicrophoneSource leads to an output, and
+closes it a second after that. A StreamAudioSource is silent.
+
+"Always" holds for the web site a world is from, or for the one file. The settings list these
+answers and take them back. A world that opens pages within 2 seconds of each other is asked
+about again even then. An answer about a folder also holds when the world's file changes and
+loads again. A glTF file opened by itself gets no files from other folders.
 
 ## When something fails
 
@@ -252,7 +276,6 @@ program ends. The program can always be closed.
 ## Not covered
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
-- A microphone and DIS.
 - The inside of a StaticGroup in the scene panel, and saving what was changed there.
 - 3D Tiles inside another world, and servers of tiles that need a key.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
@@ -275,6 +298,7 @@ program ends. The program can always be closed.
 | `src/source.rs`, `src/shot.rs`, `src/save.rs` | The text of a world's file, the saved picture and the saved copy |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/inspect.rs`, `src/tree.rs` | What the scene panel knows of the world, and how it is shown |
+| `src/permit.rs` | What a world asks the user for, and the answers that are kept |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/tiles.rs` | The world around a tileset, and the tiles that come and go in it |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |

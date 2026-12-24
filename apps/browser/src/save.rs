@@ -335,6 +335,13 @@ fn place(world: &Url, resource: &Url) -> Option<String> {
         None => host.to_owned(),
     };
     let host = host.replace(['[', ']', ':'], "_");
+    if world.scheme() == "file" && resource.scheme() == "file" {
+        // Without the path to the user's files.
+        let shared = names.iter().zip(&folders).take_while(|(a, b)| a == b);
+        let shared = shared.count();
+        names.drain(..shared);
+        folders.drain(..shared);
+    }
     if (world.origin() == resource.origin()
         || world.scheme() == "file" && resource.scheme() == "file")
         && names.starts_with(&folders)
@@ -477,6 +484,8 @@ mod tests {
             assert_eq!(at(bad), None, "{bad}");
         }
         let file = url("file:///home/me/w/a.x3d");
+        let beside = place(&file, &url("file:///home/me/s/b.png"));
+        assert_eq!(beside, some("files/s/b.png"));
         assert_eq!(
             place(&file, &url("file:///home/me/w/t/b.png")),
             some("t/b.png")

@@ -86,7 +86,13 @@ bool clipSegment(uint seg, out Prim fa, out Prim fb, out float3 sa, out float3 s
 // The length in pixels of the segments before this one in its connected run.
 float patternOffset(uint seg) {
   uint first = seg;
-  while (first > 0u && indices[2u * first - 1u] == indices[2u * first]) { first--; }
+#ifdef LINE_QUADS
+  // The walk is quadratic in the length of the run, so a long one starts its pattern again.
+  let start = select(boundedPattern, seg - seg % 512u, 0u);
+#else
+  let start = 0u;
+#endif
+  while (first > start && indices[2u * first - 1u] == indices[2u * first]) { first--; }
   float distance = 0.0;
   for (uint i = first; i < seg; i++) {
     Prim fa; Prim fb; float3 sa; float3 sb;
@@ -118,6 +124,69 @@ VOut vsLine(uint vertex : SV_VertexID, uint seg : SV_InstanceID) {
   }
   return primOut(px, pz, fa, fb, t);
 }
+#ifdef LINE_QUADS
+// Whether the line pattern draws a fragment of vsSegment: `uv01` holds its place from the
+// segment's start and the segment, in pixels, and `uv23` the pattern.
+bool segmentOn(VOut v) {
+  let at = v.uv01.xy; let d = v.uv01.zw;
+  let lt = uint(v.uv23.y + 0.5);
+  // Where the segment is while its stamp covers the fragment. Every run of
+  // Table 12.3 is longer than that, so its first and last place tell.
+  var first = 0.0; var last = 1.0;
+  let reach = select(wideLine, stampSide(I.lineWidth) * 0.5, 0.0);
+  for (int k = 0; k < 2; k++) {
+    if (abs(d[k]) < 1e-3 || (!wideLine && abs(d[k]) < abs(d[1 - k]))) { continue; }
+    let middle = at[k] / d[k]; let side = reach / abs(d[k]);
+    first = max(first, middle - side); last = min(last, middle + side);
+  }
+  let size = length(d);
+  return linetypeOn(lt, v.uv23.x + first * size, v.uv23.z) || linetypeOn(lt, v.uv23.x + last * size, v.uv23.z);
+}
+// A target that need not equal the CPU rasterizer pixel for pixel draws each segment as one
+// polygon, which costs six or twelve vertices however long the segment is on screen.
+// A thin one is a pixel high along its minor axis and covers the pixels of the DDA steps.
+// A wide one is the square stamp swept from end to end.
+[shader("vertex")]
+VOut vsSegment(uint vertex : SV_VertexID, uint seg : SV_InstanceID) {
+  Prim fa; Prim fb; float3 sa; float3 sb;
+  if (!clipSegment(seg, fa, fb, sa, sb)) { return culled(); }
+  let d = sb.xy - sa.xy;
+  let way = select(d >= float2(0.0), float2(1.0), float2(-1.0));
+  bool end; float2 offset; float centre = 0.5; float beyond = 0.0;
+  if (wideLine) {
+    let side = stampSide(I.lineWidth);
+    static const uint fan[12] = { 0u, 1u, 2u, 0u, 2u, 3u, 0u, 3u, 4u, 0u, 4u, 5u };
+    static const float2 around[6] = {
+      float2(-1.0, -1.0), float2(1.0, -1.0), float2(1.0, -1.0),
+      float2(1.0, 1.0), float2(-1.0, 1.0), float2(-1.0, 1.0)
+    };
+    let k = fan[vertex % 12u];
+    end = k >= 2u && k <= 4u;
+    // The centre of a stamp with an odd side is the middle of a pixel.
+    centre = side * 0.5 - floor(side * 0.5);
+    offset = around[k] * way * side * 0.5 + centre;
+  } else {
+    static const uint corners[6] = { 0u, 1u, 2u, 2u, 1u, 3u };
+    let c = corner(corners[vertex % 6u]) - 0.5;
+    let flat = abs(d.x) >= abs(d.y);
+    let major = select(flat, abs(d.x), abs(d.y));
+    let along = select(major > 0.0, d / max(major, 1e-6), float2(1.0, 0.0));
+    end = c.x > 0.0;
+    // The polygon ends half a pixel past the end of the segment.
+    beyond = c.x / max(major, 1.0);
+    offset = along * c.x + select(flat, float2(0.0, c.y), float2(c.y, 0.0)) + centre;
+  }
+  let t = select(end, 1.0, 0.0);
+  let at = lerp(sa, sb, t);
+  let reach = t + beyond;
+  var o = primOut(at.xy + offset, clamp(lerp(sa.z, sb.z, reach), 0.0, 1.0), fa, fb, reach);
+  if (uint(dash[0]) > 1u) {
+    o.uv01 = float4(at.xy - sa.xy + offset - centre, d);
+    o.uv23 = float4(patternOffset(seg), dash[0], dash[1], 0.0);
+  }
+  return o;
+}
+#endif
 [shader("vertex")]
 VOut vsPoint(uint vertex : SV_VertexID, uint i : SV_InstanceID) {
   let a = primVertex(indices[i]);

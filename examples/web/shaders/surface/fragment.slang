@@ -16,6 +16,16 @@ float4 fsStamp(VOut v) : SV_Target {
   return primColor(float4(select(I.hasColors != 0u, v.color.rgb, I.material.emissive),
                          select(I.hasColors == 2u, v.color.a, I.material.diffuse.a)));
 }
+#ifdef LINE_QUADS
+[shader("fragment")]
+float4 fsSegment(VOut v) : SV_Target {
+  let on = v.uv23.y < 1.5 || segmentOn(v);
+  v.uv01 = float4(0.0); v.uv23 = float4(0.0);
+  let color = fsStamp(v);
+  if (!on) { discard; }
+  return color;
+}
+#endif
 float4 triangleColor(VOut v, bool front) {
   let color = shade(v, front, false);
   if (I.hatched != 0u && hatchAt(v.clip.xy, I.framebufferHeight)) {

@@ -277,6 +277,9 @@ x3d_status x3d_get_build_info(x3d_build_info *out, size_t size) {
 #if defined(X3D_HAVE_PLMPEG)
     info.features |= X3D_FEATURE_MOVIES;
 #endif
+#if defined(X3D_HAVE_DIS_UDP)
+    info.features |= X3D_FEATURE_DIS;
+#endif
   });
 }
 
@@ -386,8 +389,9 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
       resolveAsset = runtime::io::file::makeFileResolver(options.baseUrl);
     options.meshOptions.shaders.resolver = resolveAsset;
     if (opts.enable_audio) {
-      enableAudio(*session, options, std::move(resolveAsset), opts.max_voices);
+      enableAudio(*session, options, std::move(resolveAsset), opts);
     }
+    configureDis(options, opts);
     if (opts.shader_validator)
       options.meshOptions.shaders.validator =
           [validator = opts.shader_validator, user = opts.shader_user,

@@ -110,6 +110,19 @@ function(_x3d_c_link_plmpeg)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_plmpeg)
 
+# X3D_CPP_BUILD_DIS lets a session with a dis_handler use the network.
+function(_x3d_c_link_dis)
+    if(TARGET x3d_dis_udp)
+        set_target_properties(x3d_dis_udp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3d_dis_udp)
+            endif()
+        endforeach()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_dis)
+
 # x3d_get_build_info reports Draco when the glTF importer links the decoder.
 function(_x3d_c_report_draco)
     if(TARGET x3d_draco_decoder)

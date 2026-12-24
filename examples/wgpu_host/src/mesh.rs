@@ -55,14 +55,16 @@ impl Skin {
             );
             let limits = g.device.limits();
             let cap = limits.max_storage_buffer_binding_size as usize / 4;
-            ensure!(
-                v < u32::MAX as usize
-                    && v + n + 1 + 2 * k <= cap
-                    && 3 * (n + v) <= cap
-                    && 32 * j + 6 * n <= cap
-                    && v.div_ceil(64) <= limits.max_compute_workgroups_per_dimension as usize,
-                "skin exceeds storage binding limit"
-            );
+            // The SDK poses what the device cannot.
+            if v >= u32::MAX as usize
+                || v + n + 1 + 2 * k > cap
+                || 3 * (n + v) > cap
+                || STRIDE * v > cap
+                || 32 * j + 6 * n > cap
+                || v.div_ceil(64) > limits.max_compute_workgroups_per_dimension as usize
+            {
+                return Ok(None);
+            }
             let sources = slice(&skin, d.corner_sources, v).to_vec();
             let offsets = slice(&skin, d.influence_offsets, n + 1);
             ensure!(
@@ -111,6 +113,95 @@ impl Skin {
     }
 }
 
+/// Buffers that hold some primitives of a mesh, mostly all of them.
+pub struct Part {
+    pub vb: Buffer,
+    pub ib: Option<Buffer>,
+    pub count: u32,
+    // The bindings of `prim` without a line pattern.
+    primitive: OnceLock<BindGroup>,
+}
+impl Part {
+    fn new(g: &Gpu, vertices: &[[f32; STRIDE]], indices: &[u32], usage: Usage) -> Self {
+        let vb = if vertices.is_empty() {
+            g.buffer(&[0u32; 4], usage)
+        } else {
+            g.buffer(bytemuck::cast_slice::<_, f32>(vertices), usage)
+        };
+        let ib = (!indices.is_empty()).then(|| g.buffer(indices, Usage::STORAGE | Usage::INDEX));
+        Self {
+            vb,
+            ib,
+            count: corners(vertices, indices),
+            primitive: OnceLock::new(),
+        }
+    }
+    pub fn primitive(&self, g: &Gpu, mesh: &Mesh, m: &x3d_material_data) -> BindGroup {
+        let group = |dash: &Buffer| {
+            let ib = self.ib.as_ref().unwrap_or(&g.empty);
+            g.group(
+                &g.prim,
+                &[&self.vb, ib, dash].map(|b| b.as_entire_binding()),
+            )
+        };
+        let dashed =
+            mesh.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type);
+        if dashed {
+            group(&g.storage(&[m.line_type as f32, m.linewidth_scale.max(1.)]))
+        } else {
+            let plain = self.primitive.get_or_init(|| group(&g.empty));
+            plain.clone()
+        }
+    }
+}
+fn corners(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u32 {
+    (if indices.is_empty() {
+        vertices.len()
+    } else {
+        indices.len()
+    }) as u32
+}
+
+// Cuts a mesh into pieces of so many vertices and indices at most, whole
+// primitives of `corners` vertices each. The indices are inside the vertices.
+fn pieces(
+    vertices: &[[f32; STRIDE]],
+    indices: &[u32],
+    corners: usize,
+    [most_vertices, most_indices]: [usize; 2],
+    mut each: impl FnMut(&[[f32; STRIDE]], &[u32]),
+) {
+    if vertices.len() <= most_vertices && indices.len() <= most_indices {
+        return each(vertices, indices);
+    }
+    if indices.is_empty() {
+        let size = most_vertices / corners * corners;
+        return vertices.chunks(size).for_each(|piece| each(piece, &[]));
+    }
+    // Where a vertex is in the piece, if it is the piece's own.
+    let mut placed = vec![(u32::MAX, 0); vertices.len()];
+    let (mut own, mut picked, mut number) = (Vec::new(), Vec::new(), 0);
+    for primitive in indices.chunks(corners) {
+        if own.len() + corners > most_vertices || picked.len() + corners > most_indices {
+            each(&own, &picked);
+            own.clear();
+            picked.clear();
+            number += 1;
+        }
+        for &i in primitive {
+            let place = &mut placed[i as usize];
+            if place.0 != number {
+                *place = (number, own.len() as u32);
+                own.push(vertices[i as usize]);
+            }
+            picked.push(place.1);
+        }
+    }
+    if !picked.is_empty() {
+        each(&own, &picked);
+    }
+}
+
 /// Packed vertices and indices with their buffers. Equal meshes share one.
 pub struct Upload {
     pub vertices: Vec<[f32; STRIDE]>,
@@ -118,36 +209,58 @@ pub struct Upload {
     // Hash of the packed vertices and indices, taken once per immutable
     // upload. Equal meshes share instanced draws; a hit still compares bytes.
     pub fingerprint: u64,
-    pub vb: Buffer,
-    pub ib: Option<Buffer>,
-    // The bindings of `prim` without a line pattern.
-    primitive: OnceLock<BindGroup>,
+    topology: u32,
+    /// One, unless the device cannot bind that much at once.
+    pub parts: Arc<[Part]>,
+    // The buffers of a mesh in several parts for an author's program, whose
+    // vertex attributes follow the mesh's own vertices.
+    whole: OnceLock<Option<Part>>,
 }
 impl Upload {
     fn new(
         g: &Gpu,
         vertices: Vec<[f32; STRIDE]>,
         indices: Vec<u32>,
+        topology: u32,
         fingerprint: u64,
         usage: Usage,
     ) -> Self {
-        let vb = if vertices.is_empty() {
-            g.buffer(&[0u32; 4], usage)
-        } else {
-            g.buffer(bytemuck::cast_slice::<_, f32>(&vertices), usage)
+        let limits = g.device.limits();
+        let cap = (limits.max_storage_buffer_binding_size).min(limits.max_buffer_size) as usize;
+        let corners = match topology {
+            X3D_LINES => 2,
+            X3D_POINTS => 1,
+            _ => 3,
         };
-        let ib = (!indices.is_empty()).then(|| g.buffer(&indices, Usage::STORAGE | Usage::INDEX));
+        let mut parts = Vec::new();
+        let most = [cap / (4 * STRIDE), cap / 4];
+        pieces(&vertices, &indices, corners, most, |vertices, indices| {
+            parts.push(Part::new(g, vertices, indices, usage));
+        });
         Self {
             vertices,
             indices,
             fingerprint,
-            vb,
-            ib,
-            primitive: OnceLock::new(),
+            topology,
+            parts: parts.into(),
+            whole: OnceLock::new(),
         }
     }
-    fn holds(&self, vertices: &[[f32; STRIDE]], indices: &[u32]) -> bool {
-        self.indices == indices
+    /// The mesh in one pair of buffers to draw from, if the device can hold it.
+    pub(crate) fn whole(&self, g: &Gpu) -> Option<&Part> {
+        if let [part] = &self.parts[..] {
+            return Some(part);
+        }
+        let whole = self.whole.get_or_init(|| {
+            let size = size_of_val(&self.vertices[..]).max(size_of_val(&self.indices[..]));
+            let fits = size as u64 <= g.device.limits().max_buffer_size;
+            fits.then(|| Part::new(g, &self.vertices, &self.indices, Usage::VERTEX))
+        });
+        whole.as_ref()
+    }
+    fn holds(&self, vertices: &[[f32; STRIDE]], indices: &[u32], topology: u32) -> bool {
+        self.topology == topology
+            && self.indices == indices
             && bytemuck::cast_slice::<_, u8>(&self.vertices)
                 == bytemuck::cast_slice::<_, u8>(vertices)
     }
@@ -173,6 +286,7 @@ impl Uploads {
         g: &Gpu,
         vertices: Vec<[f32; STRIDE]>,
         indices: Vec<u32>,
+        topology: u32,
     ) -> Arc<Upload> {
         let fingerprint = fingerprint(&vertices, &indices);
         let mut table = table.borrow_mut();
@@ -186,11 +300,18 @@ impl Uploads {
         let uploads = table.live.entry(fingerprint).or_default();
         uploads.retain(|u| u.strong_count() > 0);
         let mut held = uploads.iter().filter_map(Weak::upgrade);
-        if let Some(upload) = held.find(|u| u.holds(&vertices, &indices)) {
+        if let Some(upload) = held.find(|u| u.holds(&vertices, &indices, topology)) {
             return upload;
         }
         let usage = Usage::STORAGE | Usage::VERTEX;
-        let upload = Arc::new(Upload::new(g, vertices, indices, fingerprint, usage));
+        let upload = Arc::new(Upload::new(
+            g,
+            vertices,
+            indices,
+            topology,
+            fingerprint,
+            usage,
+        ));
         uploads.push(Arc::downgrade(&upload));
         upload
     }
@@ -254,7 +375,7 @@ impl Mesh {
             && other.skin.is_none()
             && (Arc::ptr_eq(&self.upload, &other.upload)
                 || self.fingerprint == other.fingerprint
-                    && self.holds(&other.vertices, &other.indices))
+                    && self.holds(&other.vertices, &other.indices, other.upload.topology))
     }
     pub fn read(g: &Gpu, s: &Session, id: u32, particle: Option<Mat4>) -> Result<Self> {
         unsafe {
@@ -282,10 +403,9 @@ impl Mesh {
             );
             let m = sized(|p, n| x3d_mesh_view(mesh.0, p, n))?;
             let n = m.vertex_count;
-            let cap = g.device.limits().max_storage_buffer_binding_size as usize;
             ensure!(
-                n <= cap / (4 * STRIDE) && m.index_count <= cap / 4,
-                "mesh exceeds storage binding limit"
+                n < u32::MAX as usize && m.index_count < u32::MAX as usize,
+                "a mesh with too many vertices"
             );
             let positions = slice(&mesh, m.positions.cast::<[f32; 3]>(), n);
             let normals = slice(&mesh, m.normals.cast::<[f32; 3]>(), n);
@@ -347,14 +467,14 @@ impl Mesh {
             );
             let mut usage = Usage::STORAGE | Usage::VERTEX;
             let upload = if skin.is_none() && particle.is_none() {
-                Uploads::share(&g.uploads, g, vertices, indices)
+                Uploads::share(&g.uploads, g, vertices, indices, m.topology)
             } else {
                 // Particles are read anew for every eye, so a hash buys nothing. A
                 // skinned buffer can be read back to check it against the CPU skinner.
                 if skin.is_some() {
                     usage |= Usage::COPY_SRC;
                 }
-                Arc::new(Upload::new(g, vertices, indices, 0, usage))
+                Arc::new(Upload::new(g, vertices, indices, m.topology, 0, usage))
             };
             let skin = match skin {
                 Some(mut skin) => {
@@ -436,7 +556,7 @@ impl Mesh {
                     &pipeline.get_bind_group_layout(0),
                     &[
                         skin.params.as_entire_binding(),
-                        self.upload.vb.as_entire_binding(),
+                        self.upload.parts[0].vb.as_entire_binding(),
                         skin.indices.as_entire_binding(),
                         skin.bind.as_entire_binding(),
                         buffer.as_entire_binding(),
@@ -484,40 +604,25 @@ impl Mesh {
         Ok(())
     }
     pub fn count(&self) -> u32 {
-        (if self.ib.is_some() {
-            self.indices.len()
-        } else {
-            self.vertices.len()
-        }) as u32
-    }
-    pub fn triangles(&self, pass: &mut RenderPass) {
-        self.triangles_at(pass, 0);
+        corners(&self.vertices, &self.indices)
     }
     pub(crate) fn triangles_at(&self, pass: &mut RenderPass, slot: u32) {
-        pass.set_vertex_buffer(0, self.vb.slice(..));
-        if let Some(ib) = &self.ib {
-            pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
-            pass.draw_indexed(0..self.count(), 0, slot..slot + 1);
-        } else {
-            pass.draw(0..self.count(), slot..slot + 1);
+        for part in self.parts.iter() {
+            pass.set_vertex_buffer(0, part.vb.slice(..));
+            if let Some(ib) = &part.ib {
+                pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
+                pass.draw_indexed(0..part.count, 0, slot..slot + 1);
+            } else {
+                pass.draw(0..part.count, slot..slot + 1);
+            }
         }
     }
-    pub fn primitive(&self, g: &Gpu, m: &x3d_material_data) -> BindGroup {
-        let group = |dash: &Buffer| {
-            let ib = self.ib.as_ref().unwrap_or(&g.empty);
-            g.group(
-                &g.prim,
-                &[&self.vb, ib, dash].map(|b| b.as_entire_binding()),
-            )
-        };
-        let dashed =
-            self.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type);
-        if dashed {
-            group(&g.storage(&[m.line_type as f32, m.linewidth_scale.max(1.)]))
-        } else {
-            let plain = self.primitive.get_or_init(|| group(&g.empty));
-            plain.clone()
-        }
+    pub fn primitives(&self, g: &Gpu, m: &x3d_material_data) -> Vec<BindGroup> {
+        let parts = self.parts.iter();
+        parts.map(|part| part.primitive(g, self, m)).collect()
+    }
+    pub fn indexed(&self) -> bool {
+        !self.indices.is_empty()
     }
     pub fn shape(&self, m: &x3d_material_data) -> Shape {
         match self.topology {
@@ -534,9 +639,46 @@ impl Shape {
                 0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
                 0..count / 2,
             ),
+            Shape::Segments(wide) => pass.draw(0..if wide { 12 } else { 6 }, 0..count / 2),
             Shape::Points => pass.draw(0..4, 0..count),
             Shape::Capture => pass.draw(0..count * 2, 0..samples),
             _ => unreachable!(),
+        }
+    }
+}
+
+#[test]
+fn pieces_keep_every_primitive() {
+    let vertex = |i: usize| {
+        let mut v = [0.; STRIDE];
+        v[0] = i as f32;
+        v
+    };
+    let vertices: Vec<_> = (0..100).map(vertex).collect();
+    for corners in 1..=3 {
+        // Each primitive reaches far back, so pieces have to copy vertices.
+        let shared: Vec<u32> = (0..300).map(|i| i * 37 % 100).collect();
+        for indices in [&shared[..], &[]] {
+            let usable = vertices.len() / corners * corners;
+            let vertices = &vertices[..if indices.is_empty() { usable } else { 100 }];
+            for most in [[1000, 1000], [10, 1000], [1000, 10], [7, 8]] {
+                let (mut drawn, mut count) = (Vec::new(), 0);
+                pieces(vertices, indices, corners, most, |own, picked| {
+                    assert!(own.len() <= most[0] && picked.len() <= most[1]);
+                    let place = |i: &u32| own[*i as usize][0] as u32;
+                    if picked.is_empty() {
+                        drawn.extend(own.iter().map(|v| v[0] as u32));
+                    } else {
+                        drawn.extend(picked.iter().map(place));
+                    }
+                    assert_eq!(drawn.len() % corners, 0);
+                    count += 1;
+                });
+                let all: Vec<u32> = (0..vertices.len() as u32).collect();
+                assert_eq!(drawn, if indices.is_empty() { &all } else { indices });
+                let fits = vertices.len() <= most[0] && indices.len() <= most[1];
+                assert_eq!(count == 1, fits);
+            }
         }
     }
 }

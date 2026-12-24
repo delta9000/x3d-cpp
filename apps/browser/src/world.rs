@@ -5,17 +5,18 @@ use crate::{
     tiles::{self, Tiles},
     watch::Watch,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use std::{
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
     },
+    thread,
     time::{Duration, UNIX_EPOCH},
 };
 use url::Url;
 use x3d::{
-    Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity,
+    Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity, Status,
     sys::X3D_DIAGNOSTIC_INLINE,
 };
 use x3d_wgpu::feed::use_builtins;
@@ -66,7 +67,19 @@ pub fn open(
     let is = |extension: &str| url.path().to_ascii_lowercase().ends_with(extension);
     let mut model = true;
     let (doc, notes) = if bytes.starts_with(b"glTF") || is(".gltf") {
-        Document::import_gltf(&bytes, &name, base.as_str(), resolver(&assets))?
+        // Its buffers have to be here before it is a world.
+        loop {
+            match Document::import_gltf(&bytes, &name, base.as_str(), resolver(&assets)) {
+                Err(error) if error.status == Status::Pending => {
+                    if let Some(folder) = assets.asking() {
+                        bail!("it needs files from another folder, {}", folder.display());
+                    }
+                    ensure!(!load.stopped(), "stopped");
+                    thread::sleep(Duration::from_millis(10));
+                }
+                imported => break imported?,
+            }
+        }
     } else if is(".spz") || is(".ply") {
         Document::import_splats(&bytes, &name)?
     } else {
@@ -148,6 +161,8 @@ pub fn start(
         size: surface.size,
         pixels_per_point: surface.scale,
         audio: true,
+        audio_input: Some(assets.ear.input()),
+        dis: Some(assets.exercise.handler()),
         start_time: now(),
         script_tick_budget: Some(SCRIPTS),
         rendering: Some(drawn),

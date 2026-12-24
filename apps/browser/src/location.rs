@@ -86,10 +86,47 @@ pub fn is_world(url: &Url) -> bool {
 /// business with the user's files.
 pub fn may_open(from: &Url, to: &Url) -> bool {
     match to.scheme() {
-        "http" | "https" => true,
+        "http" | "https" | "mailto" => true,
         "file" => from.scheme() == "file",
         _ => false,
     }
+}
+
+/// The people an email address leads to.
+pub fn recipient(email: &Url) -> String {
+    let to = percent_encoding::percent_decode_str(email.path());
+    to.decode_utf8_lossy().into_owned()
+}
+
+// Some email programs attach any file that an address names.
+fn plain_email(url: &Url) -> Url {
+    let mut email = url.clone();
+    email.set_fragment(None);
+    let kept = url.query().map(|query| {
+        let kept = query.split('&').filter(|part| {
+            let name = part.split('=').next().unwrap_or("").to_ascii_lowercase();
+            matches!(&*name, "subject" | "body" | "cc")
+        });
+        kept.collect::<Vec<_>>().join("&")
+    });
+    email.set_query(kept.as_deref().filter(|kept| !kept.is_empty()));
+    email
+}
+
+/// Starts an email in the user's program for them.
+pub fn open_email(url: &Url) -> std::io::Result<()> {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut child = std::process::Command::new(program)
+        .arg(plain_email(url).as_str())
+        .spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// Whether an Anchor's parameters name a frame other than the world's own.
@@ -145,6 +182,15 @@ mod tests {
         let (web, file) = (url("https://a.b/c.x3d"), url("file:///a/b.x3d"));
         assert!(may_open(&web, &web) && may_open(&file, &web) && may_open(&file, &file));
         assert!(!may_open(&web, &file) && !may_open(&file, &url("javascript:x")));
+    }
+
+    #[test]
+    fn an_email_attaches_nothing() {
+        let text = "mailto:a%40b.c?subject=Hi%20you&Attach=/etc/passwd&body=x&attachment=y#z";
+        let url = Url::parse(text).unwrap();
+        let plain = "mailto:a%40b.c?subject=Hi%20you&body=x";
+        assert_eq!(plain_email(&url).as_str(), plain);
+        assert_eq!(recipient(&url), "a@b.c");
     }
 
     #[test]

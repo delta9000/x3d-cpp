@@ -1,14 +1,17 @@
 //! A desktop browser for X3D worlds on the x3d-cpp runtime.
 pub mod app;
 pub mod engine;
+pub mod exercise;
 mod failure;
-pub mod fetch;
+mod fetch;
 mod input;
 pub mod inspect;
 mod keys;
 pub mod location;
+mod microphone;
 mod pad;
 mod panel;
+mod permit;
 mod remote;
 mod save;
 pub mod shell;

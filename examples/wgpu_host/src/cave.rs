@@ -530,7 +530,7 @@ pub fn apply_delta(
             });
         }
         for &id in &changed {
-            if let Some(mut item) = scene.session.read_item(g, id)? {
+            if let Some(mut item) = scene.session.item(g, id) {
                 if !stale && scene.lights.scoped() {
                     let key = (item.lights, item.info.layer, item.info.render_target);
                     if let Some(&start) = offsets.get(&key) {
@@ -578,11 +578,12 @@ pub fn apply_delta(
                 continue;
             };
             if let Content::Surface(surface) = &mut scene.items[i].content {
-                surface.1 =
-                    crate::material::Material::read(g, &scene.session, id, &surface.0, false)?;
+                if let Some(material) = scene.session.material(g, id, &surface.0) {
+                    surface.1 = material;
+                }
             } else {
                 // Volumes and splats are never retained. Reread the item.
-                if let Some(item) = scene.session.read_item(g, id)? {
+                if let Some(item) = scene.session.item(g, id) {
                     scene.items[i] = item;
                 }
                 continue;

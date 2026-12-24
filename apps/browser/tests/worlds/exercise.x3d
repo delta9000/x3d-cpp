@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- Its box comes into view once the second entity has heard where the first is. -->
+  <head><meta name="title" content="Exercise"/></head>
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <EspduTransform networkMode="networkWriter" address="127.0.0.1" port="47118"
+        siteID="1" applicationID="2" entityID="3" writeInterval="0.05" translation="100 0 0"/>
+    <EspduTransform networkMode="networkReader" address="127.0.0.1" port="47118"
+        siteID="1" applicationID="2" entityID="3" readInterval="0.05">
+      <Transform translation="-100 0 0">
+        <Shape><Appearance><Material diffuseColor="0 0 0" emissiveColor="1 0 0"/></Appearance><Box size="6 6 6"/></Shape>
+      </Transform>
+    </EspduTransform>
+  </Scene>
+</X3D>
