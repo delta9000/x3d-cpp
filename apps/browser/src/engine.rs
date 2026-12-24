@@ -349,6 +349,7 @@ impl Worker {
                         running: None,
                         sound: None,
                         sound_at: None,
+                        silent: None,
                         opening: None,
                         generation: 0,
                         surface: Surface {
@@ -476,6 +477,8 @@ struct State {
     running: Option<Running>,
     sound: Option<Sound>,
     sound_at: Option<Instant>,
+    /// Why there is no sound, until a world is heard to need it.
+    silent: Option<String>,
     opening: Option<Opening>,
     generation: u64,
     surface: Surface,
@@ -852,8 +855,8 @@ impl State {
         }
         let first = self.sound_at.replace(Instant::now()).is_none();
         match Sound::open() {
-            Ok(sound) => self.sound = Some(sound),
-            Err(error) if first => self.message(format!("no sound: {error:#}")),
+            Ok(sound) => (self.sound, self.silent) = (Some(sound), None),
+            Err(error) if first => self.silent = Some(format!("no sound: {error:#}")),
             Err(_) => {}
         }
     }
@@ -912,6 +915,13 @@ impl State {
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            if self.silent.is_some() && !self.paused {
+                let mut unheard = vec![0.; (elapsed.min(0.1) * 48000.) as usize];
+                world.render_audio(&mut unheard, 1, 48000.)?;
+                if unheard.iter().any(|&sample| sample != 0.) {
+                    messages.extend(self.silent.take());
+                }
+            }
             let (microphone, problem) = running.microphone.follow(&running.assets.ear);
             messages.extend(problem);
             if !messages.is_empty()

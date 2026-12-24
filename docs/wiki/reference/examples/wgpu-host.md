@@ -334,7 +334,7 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
 | `set_headlight` | Draws every layer with this `feed::Headlight` instead of its NavigationInfo's. A RenderedTexture keeps its own. |
-| `set_polygons` | Draws surfaces filled, as lines or as points. The last two need a device with `Gpu::OUTLINES`, and show both sides of a surface. |
+| `set_polygons` | Draws surfaces filled, as lines or as points. Lines need a device with `POLYGON_MODE_LINE` and points one with `POLYGON_MODE_POINT` (together `Gpu::OUTLINES`; Metal and DirectX 12 have no points), and show both sides of a surface. |
 | `scene` | The items, layers and lights of the last draw. |
 
 `Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.

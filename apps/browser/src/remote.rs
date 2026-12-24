@@ -6,7 +6,6 @@ use eframe::egui::{self, Label, RichText};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
-    os::unix::fs::OpenOptionsExt,
 };
 use x3d::{Session, sys::X3D_FEATURE_X3DRC};
 
@@ -30,12 +29,12 @@ impl Remote {
         // An editor sees every node, and cannot change urls and Scripts.
         let policy = serde_json::json!({ "tokens": { token.as_str(): "editor" } });
         let path = std::env::temp_dir().join(format!("x3d-browser-{}.json", random()?));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)
-            .with_context(|| format!("cannot write {}", path.display()))?;
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file =
+            (options.open(&path)).with_context(|| format!("cannot write {}", path.display()))?;
         let port = file
             .write_all(policy.to_string().as_bytes())
             .map_err(anyhow::Error::from)

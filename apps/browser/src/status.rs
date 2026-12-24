@@ -9,12 +9,12 @@ use crate::{
     view::{self, Controls, Surfaces},
 };
 use eframe::egui::{
-    self, Align, Layout, PopupCloseBehavior, Rect, Slider, Ui,
+    self, Align, Layout, PopupCloseBehavior, RadioButton, Rect, Slider, Ui,
     containers::menu::{MenuButton, MenuConfig},
 };
 use std::time::Duration;
+use wgpu::Features;
 use x3d::{NavMode, Viewpoint, ViewpointStep};
-use x3d_wgpu::gpu::Gpu;
 
 fn mode_name(mode: NavMode) -> &'static str {
     match mode {
@@ -223,7 +223,7 @@ impl App {
     }
 
     fn controls(&mut self, ui: &mut Ui) {
-        let outlines = self.render.device.features().contains(Gpu::OUTLINES);
+        let features = self.render.device.features();
         let tab = &mut self.tabs[self.front];
         let (viewpoints, navigation, controls, headlight, view) = {
             let report = tab.engine.report();
@@ -368,16 +368,24 @@ impl App {
             ui.separator();
             ui.menu_button("Show", |ui| {
                 let shown = &mut tab.show;
-                ui.add_enabled_ui(outlines, |ui| {
-                    for (surfaces, name) in [
-                        (Surfaces::Filled, "Surfaces"),
-                        (Surfaces::Wireframe, "Wireframe"),
-                        (Surfaces::Points, "Points"),
-                    ] {
-                        ui.radio_value(&mut shown.surfaces, surfaces, name)
-                            .on_disabled_hover_text("The graphics device cannot draw them");
+                for (surfaces, name, needs) in [
+                    (Surfaces::Filled, "Surfaces", Features::empty()),
+                    (
+                        Surfaces::Wireframe,
+                        "Wireframe",
+                        Features::POLYGON_MODE_LINE,
+                    ),
+                    // Metal and DirectX have none.
+                    (Surfaces::Points, "Points", Features::POLYGON_MODE_POINT),
+                ] {
+                    let button = RadioButton::new(shown.surfaces == surfaces, name);
+                    let button = ui
+                        .add_enabled(features.contains(needs), button)
+                        .on_disabled_hover_text("The graphics device cannot draw them");
+                    if button.clicked() {
+                        shown.surfaces = surfaces;
                     }
-                });
+                }
                 ui.separator();
                 ui.checkbox(&mut shown.boxes, "Bounding boxes")
                     .on_hover_text("A box around each object");

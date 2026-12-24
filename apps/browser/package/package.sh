@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Builds the browser and puts it into a .deb and a .tar.gz in
-# build-browser/package/. With X3D_C_LIB_DIR and CARGO_TARGET_DIR set, it takes
+# Builds the browser and packages it in build-browser/package/. macOS and
+# Windows have scripts of their own. The rest here makes a .deb and a .tar.gz. With X3D_C_LIB_DIR and CARGO_TARGET_DIR set, it takes
 # the release build they name, made with the X3D_BROWSER_RUN_PATH below.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
+case $(uname) in
+  Darwin) exec bash "$here/macos.sh" ;;
+  MINGW* | MSYS*) exec bash "$here/windows.sh" ;;
+esac
 # shellcheck disable=SC2016 # $ORIGIN is for the loader.
 export X3D_BROWSER_RUN_PATH='$ORIGIN/../lib/x3d-browser'
 if [[ -z ${X3D_C_LIB_DIR:-} ]]; then
@@ -41,7 +45,7 @@ install -Dm 644 -t "$tree/share/mime/packages" "$here/x3d-browser.xml"
 install -Dm 644 -t "$tree/share/man/man1" "$here/x3d-browser.1"
 gzip -9n "$tree/share/man/man1/x3d-browser.1"
 install -Dm 644 -t "$doc" "$root/LICENSE" "$root/NOTICE"
-python3 "$here/licences.py" > "$doc/third-party.txt"
+python3 "$here/licences.py" x86_64-unknown-linux-gnu > "$doc/third-party.txt"
 install -m 644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$doc/rust-library.html"
 
 rm -rf "$out"

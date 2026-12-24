@@ -153,10 +153,12 @@ fn a_changed_file_loads_again() {
     assert!((place - place_after).length() < 2., "{place} {place_after}");
 
     // The open nodes stay open, the selected one selected, and a program that
-    // was let in may come back.
-    window.state().tab().engine.send(Command::Serve(true));
+    // was let in may come back. Windows has no listener.
+    window.state().tab().engine.send(Command::Serve(cfg!(unix)));
     let token = |r: &Report| r.remote.as_ref().map(|remote| remote.token.clone());
-    wait(&mut window, "the listener", |r| token(r).is_some());
+    wait(&mut window, "the listener", |r| {
+        token(r).is_some() == cfg!(unix)
+    });
     let let_in = token(&window.state().tab().engine.report());
     keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
     let tree = |r: &Report| r.tree.clone();
