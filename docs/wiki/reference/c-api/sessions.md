@@ -60,6 +60,7 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 | `text_handler` | Shapes whole lines of Text (minor 12, [Shaped lines](render-feed.md#shaped-lines)) |
 | `script_call_budget_ms`, `script_memory_bytes`, `script_total_memory_bytes`, `browser_name`, `browser_version` | Limits of the linked engine and what `Browser` reports ([Scripts](services.md#scripts)) |
 | `script_tick_budget_ms`, `browser_options`, `browser_option_count`, `rendering_properties` | The time of all Scripts in one tick, and [what Scripts and the host share](services.md#the-browser-object) (minor 10) |
+| `start_time` | The time in seconds at which the session starts (minor 19): what a Script's `initialize()` reads, and the earliest time of a tick. Set it when ticks carry [the time of day](../subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative) |
 | `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |
 | `enable_audio`, `max_voices` | Attaches the built-in DSP backend, and how many sounds it plays at once ([Audio](services.md#audio)) |
 | `audio_input_handler` | The sound of microphones and streams ([Audio](services.md#audio)). Minor 17 |

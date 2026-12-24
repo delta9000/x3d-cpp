@@ -119,7 +119,7 @@ A delta's change flags:
 
 | Texture source | What the descriptor carries |
 |---|---|
-| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 11). |
+| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`, a directory that often has no slash at its end; add one before joining it as a URL. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 11). |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
 | `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoord_set3_at`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |

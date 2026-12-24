@@ -12,7 +12,9 @@
 //                 MovieTexture.speed). Until the duration is known
 //                 (duration_changed is -1 before the media is loaded; a
 //                 BufferAudioSource without an authored sampleRate has no
-//                 knowable seconds) the node plays until its stopTime.
+//                 knowable seconds) the node plays until its stopTime. One
+//                 with a startTime before X3DExecutionContext::startedAt()
+//                 waits for the duration, as it may have ended long ago.
 // Decoding and playback are separate (the AudioBackend / MovieDecoder seams);
 // this System supplies timing outputs and the movie position for frame decoders.
 #ifndef X3D_RUNTIME_MEDIA_TIME_SYSTEM_HPP
@@ -174,6 +176,10 @@ protected:
     if (!(duration > 0.0) || !(std::fabs(rate) > 0.0))
       return std::numeric_limits<double>::infinity();
     return duration / std::fabs(rate);
+  }
+
+  bool awaitsCycleInterval(x3d::nodes::X3DTimeDependentNode *node) const override {
+    return std::fabs(playbackRate(node)) > 0.0 && std::isinf(readCycleInterval(node));
   }
 
 private:

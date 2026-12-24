@@ -1,6 +1,7 @@
 // x3d-viewer-ui.js — what the viewer pages and the <x3d-viewer> element share: the viewpoint and
 // navigation pickers, the list of controls, full screen, and where an Anchor or loadURL leads.
 import { SupersededError } from './x3d.js';
+import { resolveURL } from './webgpu/urls.js';
 
 /** Pointer, touch and keyboard input that WebGPUCanvas handles, as [input, effect]. */
 export const CONTROLS = [
@@ -74,7 +75,7 @@ export function linkOf({ urls, parameters, baseURL }, fallbackBase) {
   const name = urls.find(u => u && !u.startsWith('#'));
   if (!name) return null;
   let url;
-  try { url = new URL(name, baseURL || fallbackBase || document.baseURI); } catch { return null; }
+  try { url = resolveURL(name, baseURL || fallbackBase); } catch { return null; }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   return { url: url.href, world: /\.(x3d|x3dv|x3dj|json|wrl)$/i.test(url.pathname),
     target: parameters.find(p => p.startsWith('target='))?.slice(7) || '_blank' };

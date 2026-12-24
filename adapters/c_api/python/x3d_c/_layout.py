@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 18
+X3D_C_API_MINOR = 19
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1592,9 +1592,10 @@ class x3d_session_options(C.Structure):
         ("audio_input_user", C.c_void_p),
         ("dis_handler", x3d_dis_handler),
         ("dis_user", C.c_void_p),
+        ("start_time", C.c_double),
     ]
 
-_verify(x3d_session_options, 368, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360))
+_verify(x3d_session_options, 376, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360, 368))
 
 
 class x3d_hanim_name(C.Structure):

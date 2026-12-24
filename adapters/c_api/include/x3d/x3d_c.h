@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 18u
+#define X3D_C_API_MINOR 19u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -962,7 +962,8 @@ typedef struct x3d_texture_data {
   x3d_texture_source source;
   const x3d_string *urls;     /* Ordered fallbacks. */
   size_t url_count;
-  const char *base_url;       /* Directory or URL the urls are relative to. */
+  const char *base_url;       /* Directory the urls are relative to, often without a slash
+                               * at its end. Add one before joining it as a URL. */
   uint32_t texcoord_set;      /* Mesh texture coordinate set to sample: below the item mesh's
                                * texcoord_set_count, or 0 when it has none. */
   uint8_t repeat_s, repeat_t;
@@ -2658,6 +2659,10 @@ typedef struct x3d_session_options {
    * standalone. X3D_ERR_UNSUPPORTED without X3D_FEATURE_DIS. */
   x3d_dis_handler dis_handler;
   void *dis_user;
+  /* Added in minor 19. The time of day, or any other time in seconds, at which
+   * the session starts: what a Script's initialize() reads, and the earliest
+   * time of a tick. Not finite is X3D_ERR_ARGUMENT. */
+  double start_time;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *

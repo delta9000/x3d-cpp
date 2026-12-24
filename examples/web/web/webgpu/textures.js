@@ -1,3 +1,4 @@
+import { resolveURL } from './urls.js';
 // §18.2.2 whether a decoded image carries alpha, as the CPU decoders report it: a PNG by its colour
 // type (grey+alpha, RGBA) or a tRNS chunk, a JPEG never; any other format by a pixel alpha below 255.
 function imageAlpha(bytes, rgba) {
@@ -360,7 +361,7 @@ export const textureMethods = {
     let error = '';
     for (const u of urls) {
       try {
-        const res = await fetch(new URL(u, base || document.baseURI));
+        const res = await fetch(resolveURL(u, base));
         if (!res.ok) { error = `HTTP ${res.status}`; continue; }
         const blob = await res.blob(), head = new Uint8Array(await blob.arrayBuffer());
         if (cube && String.fromCharCode(...head.subarray(0, 4)) === 'DDS ') {
@@ -386,7 +387,7 @@ export const textureMethods = {
       } catch (e) { error = e.message; }   // next url
     }
     if (error) this.browser.dispatchEvent(new CustomEvent('resource',
-      { detail: { url: new URL(urls.at(-1), base || document.baseURI).href, kind: 'texture', state: 'failed', error } }));
+      { detail: { url: resolveURL(urls.at(-1), base).href, kind: 'texture', state: 'failed', error } }));
     return null;
   }
 };

@@ -786,7 +786,7 @@ Cone: PROTO 'Cone' shadows a built-in node type; declaration ignored (line 5)
     </Group>
     <ProtoInstance name="P">
       <fieldValue name="k">
-        <ProtoInstance name="Box"/>
+        <Box/>
       </fieldValue>
     </ProtoInstance>
   </Scene>

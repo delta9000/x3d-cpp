@@ -1,6 +1,9 @@
 //! Image files decoded on threads of their own, so that a world with many
 //! images is drawn before they are all ready.
-use crate::images::{Image, decode};
+use crate::{
+    feed::Asset,
+    images::{Image, decode},
+};
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, VecDeque},
@@ -121,6 +124,7 @@ pub(crate) enum Found {
     Image(Image),
     /// Its bytes are missing or are no image.
     Nothing,
+    /// Its bytes are on their way or are being decoded.
     Decoding,
 }
 
@@ -141,7 +145,7 @@ impl Drop for Decoder {
     }
 }
 impl Decoder {
-    pub fn find(&self, name: Name, limit: u32, read: impl FnOnce() -> Option<Vec<u8>>) -> Found {
+    pub fn find(&self, name: Name, limit: u32, read: impl FnOnce() -> Asset) -> Found {
         let mut jobs = self.jobs.borrow_mut();
         if let Some(job) = jobs.get(&name) {
             if job.failed() {
@@ -154,8 +158,10 @@ impl Decoder {
             self.wanted.borrow_mut().push(job.clone());
             return Found::Decoding;
         }
-        let Some(bytes) = read() else {
-            return Found::Nothing;
+        let bytes = match read() {
+            Asset::Ready(bytes) | Asset::Old(bytes) => bytes,
+            Asset::Pending => return Found::Decoding,
+            Asset::Failed => return Found::Nothing,
         };
         if bytes.len() < SMALL {
             return decode(&bytes, limit).map_or(Found::Nothing, Found::Image);

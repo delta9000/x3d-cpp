@@ -207,6 +207,61 @@ TEST_CASE("proto_shadow_instance_becomes_builtin") {
   CHECK(std::any_cast<float>(field(disk, "outerRadius")) == doctest::Approx(5.0f));
 }
 
+// GeoVRML 1.0 files declare the Geo nodes as EXTERNPROTOs whose double values
+// are strings or single floats; the built-in nodes take them as numbers.
+TEST_CASE("proto_shadow_geovrml_values") {
+  const char *vrml =
+      "#VRML V2.0 utf8\n"
+      "EXTERNPROTO GeoOrigin [ exposedField MFString geoSystem\n"
+      "  exposedField SFString geoCoords ] \"urn:web3d:geovrml:1.0/protos/GeoOrigin.wrl\"\n"
+      "EXTERNPROTO GeoCoordinate [ field SFNode geoOrigin field MFString geoSystem\n"
+      "  field MFString point ] \"urn:web3d:geovrml:1.0/protos/GeoCoordinate.wrl\"\n"
+      "EXTERNPROTO GeoElevationGrid [ field SFString geoGridOrigin field MFFloat height\n"
+      "  field SFInt32 xDimension field SFInt32 zDimension\n"
+      "  field SFString xSpacing field SFString zSpacing ]\n"
+      "  \"urn:web3d:geovrml:1.0/protos/GeoElevationGrid.wrl\"\n"
+      "Shape { geometry PointSet { coord GeoCoordinate {\n"
+      "  geoOrigin DEF ORIGIN GeoOrigin { geoSystem [ \"UTM\", \"Z11\" ]\n"
+      "    geoCoords \"8.16778e+06 258126 0\" }\n"
+      "  point [ \"34.5 -118.25 10\", \"35 -119 20\" ] } } }\n"
+      "Shape { geometry GeoElevationGrid { geoGridOrigin \"-90 -180 0\"\n"
+      "  xDimension 2 zDimension 2 xSpacing \"4.34\" zSpacing \"wide\"\n"
+      "  height [ 1 2 3 4.5 ] } }\n";
+  auto doc = codec::parseDocument(vrml, codec::Encoding::ClassicVRML);
+  auto field = [](const std::shared_ptr<nodes::X3DNode> &n, const char *name) {
+    for (const auto &f : n->fields())
+      if (f.x3dName == name) return f.get(*n);
+    return std::any{};
+  };
+  auto child = [&](const std::shared_ptr<nodes::X3DNode> &n, const char *name) {
+    return std::any_cast<std::shared_ptr<nodes::X3DNode>>(field(n, name));
+  };
+  REQUIRE(doc.scene.rootNodes.size() == 2);
+  const auto coord = child(child(doc.scene.rootNodes[0], "geometry"), "coord");
+  REQUIRE(coord);
+  const auto points = std::any_cast<core::MFVec3d>(field(coord, "point"));
+  REQUIRE(points.size() == 2);
+  CHECK(points[0].y == -118.25);
+  CHECK(points[1].z == 20.0);
+  const auto origin = child(coord, "geoOrigin");
+  REQUIRE(origin);
+  // An instance inside another instance's field becomes the built-in as well.
+  REQUIRE(origin->nodeTypeName() == "GeoOrigin");
+  CHECK(doc.scene.expandedSources.empty());
+  CHECK(std::any_cast<core::SFVec3d>(field(origin, "geoCoords")).x == 8167780.0);
+  const auto grid = child(doc.scene.rootNodes[1], "geometry");
+  REQUIRE(grid);
+  CHECK(std::any_cast<core::SFVec3d>(field(grid, "geoGridOrigin")).y == -180.0);
+  CHECK(std::any_cast<double>(field(grid, "xSpacing")) == 4.34);
+  CHECK(std::any_cast<core::MFDouble>(field(grid, "height")) == core::MFDouble{1, 2, 3, 4.5});
+  // Text that is no number keeps the default and is reported.
+  CHECK(std::any_cast<double>(field(grid, "zSpacing")) == 1.0);
+  int mismatches = 0;
+  for (const auto &w : doc.protoWarnings)
+    if (w.kind == runtime::ProtoWarning::Kind::InterfaceMismatch) ++mismatches;
+  CHECK(mismatches == 1);
+}
+
 TEST_CASE("proto_shadow_classicvrml") {
   const char *vrml =
       "#X3D V4.0 utf8\n"

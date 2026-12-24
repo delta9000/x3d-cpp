@@ -348,6 +348,8 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
     options.parseLimits = world.limits;
     options.parseLimits.budget = {};
     session->loadLimits = options.parseLimits;
+    require(std::isfinite(opts.start_time), X3D_ERR_ARGUMENT, "start_time must be finite");
+    options.startTime = opts.start_time;
     options.meshOptions.emitCollisionProxies = opts.emit_collision_proxies != 0;
     limit(options.meshOptions.maxWalkVisits, opts.max_walk_visits);
     limit(options.meshOptions.maxMeshVertices, opts.max_mesh_vertices);
@@ -425,6 +427,7 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
     const std::unique_ptr<x3d_doc> consumed(std::exchange(source, nullptr));
     session->runtime = sdk::RuntimeSession::create(consumed->take(), std::move(options));
     if (extensions) installRoomInput(*session);
+    if (opts.start_time != 0.0) session->lastTick = opts.start_time;
     result = session.release();
   });
 }
