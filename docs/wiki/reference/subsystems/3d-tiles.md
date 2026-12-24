@@ -25,7 +25,7 @@ for (const auto &content : selected.contents) {
 
 Here `host.place` attaches or draws one placement in the embedding application. Each content record owns an X3D scene, its resolved tile URI, the declaring tileset URI, the optional content group index in the declaring document, and column-major model-to-world matrices. A composite can yield several records with the same URI. Hosts replace their displayed set at each tick and release old selections when finished. `tiles::documentOf(*content->scene)` returns an independent `X3DDocument` for a session of its own: cloned nodes with sharing kept, DEF names, base URLs and scene-level ROUTEs, without PROTO declarations, Inline loader state or the tileset's resolvers. See [ADR-0112](../../explanation/decisions/0112-3d-tiles.md).
 
-To make the tiles part of a running scene, give their nodes to a grouping node of it. `ManagedChildren` (`runtime/extract/ManagedChildren.hpp`) adds and removes what changed between two calls, and `placedDocumentOf` returns a content's graph under a Transform per placement:
+To make the tiles part of a running scene, give their nodes to a grouping node of it. `x3d::runtime::ManagedChildren` in `x3d/session.hpp` adds and removes what changed between two calls, and `placedDocumentOf` returns a content's graph under a Transform per placement:
 
 ```cpp
 std::vector<x3d::runtime::ManagedChildren::Entry> entries;

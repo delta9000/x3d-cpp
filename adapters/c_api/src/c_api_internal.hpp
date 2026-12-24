@@ -5,7 +5,6 @@
 
 #include "AssetDocumentResolvers.hpp"
 #include "FieldValue.hpp"
-#include "ManagedChildren.hpp"
 #include "ShaderTranslate.hpp"
 #include "x3d/sdk.hpp"
 #include "x3d/tiles.hpp"

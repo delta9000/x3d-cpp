@@ -62,7 +62,7 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Control | Effect |
 |---|---|
 | Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, or a site's name |
-| Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, or a splat capture |
+| Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
 | Stop, Esc | Ends a load. The world before it goes on. The status line shows the bytes that have arrived |
 | Close the world, Esc | Leaves a world that has not responded for 3 seconds |
@@ -130,6 +130,21 @@ Text is drawn in the system's fonts, with its edges smoothed.
 A world has room for some 4,000 different letters, in a texture of 4096 by 4096 texels.
 What no longer fits is left out. A line is cut off after 64 KiB.
 
+## 3D Tiles
+
+The address of a tileset's JSON file, mostly called `tileset.json`, opens a world around
+the tileset: a sky, two lights, and a viewpoint that sees all of it from the south, or
+stands closer where the tileset has nothing to show from there.
+The tiles in view load until at most 16 pixels of detail are missing, and make way
+as the user moves on. They are [part of the scene](c-api/tiles.md#tiles-in-a-running-scene),
+so the double click, collision and every navigation type work on them. The world's
+speed is a twentieth of the tileset's radius per second.
+
+The status line shows whether tiles are on their way, and Messages lists the ones that
+failed. A hidden window loads no tiles. The [limits of the tile controller](subsystems/3d-tiles.md#selection-and-limits)
+apply. The bytes of a tile are let go 10 seconds after it has them, so they
+do not add up to the 1 GiB a world may keep.
+
 ## What it keeps
 
 | File | Content |
@@ -179,7 +194,8 @@ program ends. The program can always be closed.
 ## Not covered
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
-- A microphone, DIS and 3D Tiles.
+- A microphone and DIS.
+- 3D Tiles inside another world, and servers of tiles that need a key.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
 - Colour fonts. Emoji are drawn in the Text's colour, from another font.
 - Frames, and what an Anchor's `parameter` field says besides `target`.
@@ -199,6 +215,7 @@ program ends. The program can always be closed.
 | `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
+| `src/tiles.rs` | The world around a tileset, and the tiles that come and go in it |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
 | `src/text/` | The system's fonts: which has a character, the shaping of a line, and the texture with the glyphs |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |

@@ -3,6 +3,7 @@ use crate::{
     error::{Result, check, out, sized},
     resource::{self, Shared},
     sys::*,
+    tiles::TileSelection,
 };
 use std::{
     ffi::c_void,

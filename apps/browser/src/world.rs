@@ -63,7 +63,7 @@ pub fn open(
         }
         let mut text = bytes.clone();
         if tiles::is_tileset(&bytes) {
-            let (set, around) = tiles::open(&found, &assets)?;
+            let (set, around) = tiles::open(&found, &assets, surface.size)?;
             tiles = Some(set);
             text = around.into_bytes().into();
             // The file is mostly called tileset.json.

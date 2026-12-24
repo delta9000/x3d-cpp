@@ -225,3 +225,36 @@ fn the_user_lights_and_crosses_a_world_their_own_way() {
     let (both, _) = find(&mut window, RED);
     assert!(both < near / 2, "{near} {both}");
 }
+
+#[test]
+fn a_tileset_shows_the_detail_the_view_needs() {
+    let mut window = open("tiles/tileset.json");
+    let loaded = |r: &Report| title(r) == "tiles" && r.camera.is_some() && r.pending == 0;
+    wait(&mut window, "the tiles", loaded);
+    redraw(&mut window);
+    const COARSE: [u8; 3] = [255, 0, 0];
+    const FINE: [u8; 3] = [0, 255, 0];
+    let (near, on_tile) = find(&mut window, FINE);
+    assert!(near > 20_000, "{near}");
+    // The text that counts the errors is red too.
+    const TEXT: usize = 400;
+    assert!(find(&mut window, COARSE).0 < TEXT);
+    let messages = format!("{:?}", window.state().tab().messages);
+    assert_eq!(messages.matches("gone.glb").count(), 1, "{messages}");
+
+    // The coarse tile takes over far away.
+    window.state().tab().engine.send(Command::Zoom(-1.8));
+    redraw(&mut window);
+    redraw(&mut window);
+    let far = find(&mut window, COARSE).0;
+    assert!((TEXT..near / 9).contains(&far), "{far}");
+    assert_eq!(find(&mut window, FINE).0, 0);
+
+    // The tiles are objects of the world: a double click goes to one.
+    clicks(&mut window, on_tile, 2);
+    std::thread::sleep(Duration::from_secs(2));
+    redraw(&mut window);
+    redraw(&mut window);
+    let again = find(&mut window, FINE).0;
+    assert!(again > 20_000, "{again}");
+}

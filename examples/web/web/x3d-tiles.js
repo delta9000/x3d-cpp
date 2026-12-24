@@ -14,9 +14,7 @@ export function tilesetFrame(browser, text) {
   return b.scoped(a => {
     const bytes = M.lengthBytesUTF8(text), src = a.bytes(bytes + 1);
     M.stringToUTF8(text, src, bytes + 1);
-    const out = a.struct('x3d_tileset_frame');
-    browser._check(b.fn.x3d_tileset_frame_of(src, bytes, out, STRUCTS.x3d_tileset_frame.size));
-    return b.read('x3d_tileset_frame', out);
+    return browser._read('x3d_tileset_frame', b.fn.x3d_tileset_frame_of, src, bytes);
   });
 }
 

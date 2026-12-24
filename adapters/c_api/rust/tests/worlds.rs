@@ -464,3 +464,65 @@ fn viewpoint_steps_and_a_held_look_move_the_view() {
     assert!((view[2] + 0.5f32.sin()).abs() < 1e-3, "{view:?}");
     assert!(s.look(f32::NAN, 0.).is_err());
 }
+
+#[test]
+fn a_tileset_streams_into_a_running_world() {
+    let json = br#"{"asset": {"version": "1.1"}, "geometricError": 9, "root": {
+        "boundingVolume": {"sphere": [0, 0, 0, 1]}, "geometricError": 0,
+        "contents": [{"uri": "box.gltf"}, {"uri": "gone.gltf"}]}}"#;
+    let model = br#"{"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "nodes": [{"name": "Empty"}]}"#;
+    let mut asked = 0;
+    let resolver = move |request: ResourceRequest| {
+        asked += 1;
+        match request.url {
+            _ if asked == 1 => Answer::Pending,
+            "http://a.b/box.gltf" => Answer::ready(&model[..]),
+            _ => Answer::Failed,
+        }
+    };
+    let frame = tileset_frame(json).unwrap();
+    assert_eq!((frame.origin, frame.radius), ([0.; 3], 1.));
+    assert_eq!(tileset_frame(b"{}").unwrap_err().status, Status::Parse);
+    let options = TilesetOptions {
+        origin: frame.origin,
+        basis: Some(frame.basis),
+        ..Default::default()
+    };
+    let mut tiles = Tileset::new(json, "http://a.b/tileset.json", resolver, &options).unwrap();
+    let mut s = start(world("<Group DEF='Tiles'/>"));
+    s.tick(0.).unwrap();
+    let camera = s.camera().unwrap();
+    let mut select = || tiles.tick(&camera, [400, 200], 16.).unwrap();
+    assert!(select().pending().unwrap());
+    let shown = (0..9)
+        .map(|_| select())
+        .find(|shown| !shown.pending().unwrap())
+        .unwrap();
+    assert_eq!(shown.count().unwrap(), 1);
+    let errors = shown.errors().unwrap();
+    assert!(
+        errors.len() == 1 && errors[0].contains("gone.gltf"),
+        "{errors:?}"
+    );
+
+    let mut time = 0.;
+    for (tiles, there) in [(Some(&shown), 1), (None, 0)] {
+        s.show_tiles("Tiles", tiles).unwrap();
+        time += 1.;
+        s.tick(time).unwrap();
+        let children = out(|p| unsafe {
+            let mut group = std::ptr::null();
+            check(sys::x3d_session_find_def(
+                s.as_ptr(),
+                c"Tiles".as_ptr(),
+                &mut group,
+            ))
+            .unwrap();
+            sys::x3d_session_child_count(s.as_ptr(), group, c"children".as_ptr(), p)
+        });
+        assert_eq!(children.unwrap(), there);
+    }
+    let missing = s.show_tiles("Nowhere", Some(&shown)).unwrap_err();
+    assert_eq!(missing.status, Status::NotFound);
+}
