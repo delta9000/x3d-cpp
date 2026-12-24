@@ -49,8 +49,8 @@ governs refinement. Zero views releases all loaded content and permits NULL.
 
 | Function | Result |
 |---|---|
-| `x3d_tileset_frame_of` | Where to put a tileset shown by itself, from its root JSON: `origin` and `basis` for the options, and the `center` and `radius` of the root's bounding volume in the X3D world, for a first Viewpoint. A root more than 1,000 km from the earth's centre counts as earth-fixed. Its origin is its transform's translation, or the centre of its volume where the transform has none, with east, up and south as +X, +Y and +Z. Any other root keeps its origin and its +Z becomes +Y. |
-| `x3d_session_show_tiles` | Makes the children of a grouping node hold the selected contents at their placements. Call it after each `x3d_tileset_tick`. Content the last call showed keeps its nodes, new content is added and the rest removed. Children the host or the scene put there stay. A NULL selection removes the tiles. |
+| `x3d_tileset_frame_of` (minor 14) | Where to put a tileset shown by itself, from its root JSON: `origin` and `basis` for the options, and the `center` and `radius` of the root's bounding volume in the X3D world, for a first Viewpoint. A root more than 1,000 km from the earth's centre counts as earth-fixed. Its origin is its transform's translation, or the centre of its volume where the transform has none, with east, up and south as +X, +Y and +Z. Any other root keeps its origin and its +Z becomes +Y. |
+| `x3d_session_show_tiles` (minor 14) | Makes the children of a grouping node hold the selected contents at their placements. Call it after each `x3d_tileset_tick`. Content the last call showed keeps its nodes, new content is added and the rest removed. Children the host or the scene put there stay. A NULL selection removes the tiles. |
 
 Shown this way, the contents share the scene's lights, picking, collision,
 navigation and render feed. The alternative is a session per content, from
