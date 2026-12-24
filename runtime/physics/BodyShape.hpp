@@ -17,6 +17,7 @@
 namespace x3d::nodes {
 class X3DNode;
 class X3DNBodyCollidableNode;
+class CollisionCollection;
 class RigidBody;
 class RigidBodyCollection;
 }
@@ -98,6 +99,12 @@ bool buildBodyShape(const nodes::RigidBody &body, const geo::GeoProjection &proj
                     const ColliderFilter *filter = nullptr,
                     const std::vector<PlacedCollidable> *placed = nullptr);
 
+/// The same for a list of top-level collidables.
+bool buildBodyShape(const MFNode &collidables, const geo::GeoProjection &projection,
+                    const extract::MeshBuildOptions &options, BodyShape &out,
+                    const ColliderFilter *filter = nullptr,
+                    const std::vector<PlacedCollidable> *placed = nullptr);
+
 /**
  * @brief The ColliderFilter of a RigidBodyCollection's collider (§37.3.2,
  *        §37.4.4, §37.4.6).
@@ -112,12 +119,24 @@ bool buildBodyShape(const nodes::RigidBody &body, const geo::GeoProjection &proj
 ColliderFilter colliderFilter(const nodes::RigidBodyCollection &collection,
                               std::vector<const nodes::X3DNode *> *spaces = nullptr);
 
+/// The same for one CollisionCollection; null gives an empty filter.
+ColliderFilter colliderFilter(const nodes::CollisionCollection *collider,
+                              std::vector<const nodes::X3DNode *> *spaces = nullptr);
+
+/// The CollidableShapes and CollidableOffsets a CollisionCollection lists,
+/// itself or through its CollisionSpaces, each once.
+std::vector<SFNode> listedCollidables(const nodes::CollisionCollection &collider);
+
+/// `collidables` and every collidable their CollidableOffsets hold.
+void addWithNested(const MFNode &collidables, std::unordered_set<const nodes::X3DNode *> &out);
+
 /**
  * @brief Every node the shape of `body` is built from: its collidables, their
  *        Shapes, and each geometry with the nodes below it that place its
  *        surface. Colours, normals and texture coordinates are left out.
  */
 std::vector<const nodes::X3DNode *> shapeSources(const nodes::RigidBody &body);
+std::vector<const nodes::X3DNode *> shapeSources(const MFNode &collidables);
 
 /// §37.4.10 massDensityModel as a shape for a body that collides with nothing:
 /// a Box, Sphere or Cylinder; anything else is a unit sphere.

@@ -1,0 +1,51 @@
+title: A collidable that no RigidBody holds stands still, and bodies collide with it
+component: RigidBodyPhysics
+spec:
+- §37.4.4 CollisionCollection
+- §37.4.5 CollisionSensor
+- §37.4.11 RigidBodyCollection
+covers:
+- CollidableShape
+- CollisionSensor
+run:
+  fps: 30
+  duration: 2.5
+requires:
+- physics
+expect:
+- field: Ball1.position
+  at: 0.9
+  min: -0.1 0.4 -0.1
+  max: 0.1 0.6 0.1
+  why: '§37.4.4, §37.4.11: the collection''s collider lists the floor and the ball, so their collision
+    is resolved and the ball rests on the floor, whose top is at 0.'
+- field: Touch1.isActive
+  at: 0.9
+  equals: true
+  why: '§37.4.5: isActive is TRUE while the listed floor and ball touch.'
+- field: Floor1.translation
+  at: 0.9
+  equals: 0 -0.1 0
+  why: '§37.4.10: only a RigidBody moves its collidables, and no body holds the floor.'
+- field: Ball1.position
+  at: 2.5
+  min: -0.1 0.9 -0.1
+  max: 0.1 1.2 0.1
+  why: '§37.3.1: translation places the collidable, so raising the floor''s top to 0.5 over a
+    second lifts the ball resting on it.'
+- field: Touch2.isActive
+  at: 0.9
+  equals: true
+  why: '§37.4.5: the sensor lists the floor and the ball, which touch.'
+- field: Ball2.position
+  at: 0.9
+  min: 9.9 0.4 -0.1
+  max: 10.1 0.6 0.1
+  why: '§37.4.5: bodies collide with or without a collider, so the ball rests on the floor the sensor
+    lists beside it.'
+- field: Ball3.position
+  at: 0.6
+  min: 19.9 0.5 -0.1
+  max: 20.1 1.1 0.1
+  why: '§37.4.11: the contacts routed to set_contacts act on the bodies, and with bounce 1 the ball
+    is back above the floor.'

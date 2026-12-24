@@ -50,6 +50,7 @@ public:
   void removeSensor(x3d::nodes::CollisionSensor *sensor);
 
   bool hasSensors() const { return !sensors_.empty(); }
+  const std::vector<x3d::nodes::CollisionSensor *> &sensors() const { return sensors_; }
 
   void report(const std::vector<ResolvedContact> &contacts,
               X3DExecutionContext &ctx);

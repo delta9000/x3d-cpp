@@ -4,6 +4,7 @@
 #include "doctest/doctest.h"
 #include "x3d/nodes/BallJoint.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
+#include "x3d/nodes/Contact.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/physics.hpp"
 
@@ -532,4 +533,103 @@ TEST_CASE("Physics edit: a moving surface without a mass, and a shape far from i
     w.run(30);
     CHECK(std::isfinite(w.y("B")));
   }
+}
+
+namespace {
+
+// A ball over a floor no RigidBody holds, listed by the collection's collider.
+const std::string kScenery =
+    "<CollidableShape DEF='Ground' translation='0 0 0'><Shape DEF='GroundLook' containerField='shape'>"
+    "<Box DEF='GroundBox' size='20 1 20'/></Shape></CollidableShape>"
+    "<RigidBodyCollection DEF='C' autoDisable='true' disableTime='0.1'>" + body("B", "0 2 0", "autoDisable='true'") +
+    "<CollisionCollection DEF='Hits' bounce='0' containerField='collider'>"
+    "<CollidableShape USE='Ground' containerField='collidables'/>"
+    "<CollidableShape USE='BShape' containerField='collidables'/></CollisionCollection>"
+    "</RigidBodyCollection>"
+    "<CollisionSensor DEF='Touch'><CollisionCollection USE='Hits' containerField='collider'/>"
+    "</CollisionSensor>";
+
+} // namespace
+
+TEST_CASE("Physics edit: a listed collidable without a body holds up what rests on it") {
+  World w(kScenery);
+  w.run(120);
+  CHECK(w.y("B") == doctest::Approx(1.0).epsilon(0.05));
+  CHECK_FALSE(w.awake("B"));
+  CHECK(w.touching("Touch")); // still, with the body asleep
+  CHECK(w.s->physics()->bodyCount() == 1);
+  const auto &sensor = dynamic_cast<const x3d::nodes::CollisionSensor &>(*w.node("Touch"));
+  REQUIRE(sensor.getContacts().size() == 1);
+  const auto &contact = dynamic_cast<const x3d::nodes::Contact &>(*sensor.getContacts()[0]);
+  const bool first = contact.getGeometry1() == w.node("Ground");
+  CHECK((first ? contact.getGeometry1() : contact.getGeometry2()) == w.node("Ground"));
+  CHECK((first ? contact.getBody1() : contact.getBody2()) == nullptr);
+  CHECK((first ? contact.getBody2() : contact.getBody1()) == w.node("B"));
+}
+
+TEST_CASE("Physics edit: moving, reshaping or disabling a collidable without a body moves what rests on it") {
+  {
+    World w(kScenery);
+    w.run(120);
+    for (int i = 1; i <= 50; ++i) {
+      w.write("Ground", "translation", SFVec3f{0, 0.01f * i, 0});
+      w.run(1);
+    }
+    w.run(60);
+    CHECK(w.y("B") == doctest::Approx(1.5).epsilon(0.05));
+    w.write("Ground", "translation", SFVec3f{100, 0, 0});
+    w.run(60);
+    CHECK(w.y("B") < 0);
+  }
+  {
+    World w(kScenery);
+    w.run(120);
+    w.remove("GroundLook", "geometry", "GroundBox");
+    w.add("GroundLook", "geometry", "<Box size='20 0.2 20'/>");
+    w.run(120);
+    CHECK(w.y("B") == doctest::Approx(0.6).epsilon(0.08));
+  }
+  for (const char *off : {"Ground", "Hits"}) {
+    CAPTURE(std::string(off));
+    World w(kScenery);
+    w.run(120);
+    w.write(off, "enabled", x3d::core::SFBool{false});
+    w.run(60);
+    CHECK(w.y("B") < 0);
+    CHECK_FALSE(w.touching("Touch"));
+  }
+}
+
+TEST_CASE("Physics edit: a collidable joins and leaves the scenery with the collider's list") {
+  World w(kScenery);
+  w.run(120);
+  w.remove("Hits", "collidables", "Ground");
+  w.run(60);
+  CHECK(w.y("B") < 0);
+  // One that a body holds is that body's, not scenery.
+  World held("<RigidBodyCollection DEF='C' gravity='0 0 0'>" +
+             body("A", "0 5 0", "linearVelocity='0 -1 0'") + body("B", "9 0 0") +
+             "<CollisionCollection containerField='collider'>"
+             "<CollidableShape USE='AShape' containerField='collidables'/>"
+             "<CollidableShape USE='BShape' containerField='collidables'/></CollisionCollection>"
+             "</RigidBodyCollection>");
+  held.run(60);
+  CHECK(held.y("A") == doctest::Approx(4.0).epsilon(0.01));
+}
+
+TEST_CASE("Physics edit: bodies a joint holds collide again once it is gone") {
+  // Two boxes overlapping by 0.1 m at their hinge.
+  World w("<RigidBodyCollection DEF='C' gravity='0 0 0' autoDisable='false'>" + body("A", "0 0 0") +
+          body("B", "0.9 0 0") +
+          "<SingleAxisHingeJoint DEF='J' axis='0 0 1' anchorPoint='0.45 0 0' containerField='joints'>"
+          "<RigidBody USE='A' containerField='body1'/><RigidBody USE='B' containerField='body2'/>"
+          "</SingleAxisHingeJoint></RigidBodyCollection>");
+  auto x = [&](const char *def) {
+    return dynamic_cast<const x3d::nodes::RigidBody &>(*w.node(def)).getPosition().x;
+  };
+  w.run(60);
+  CHECK(x("B") - x("A") == doctest::Approx(0.9).epsilon(0.001));
+  w.remove("C", "joints", "J");
+  w.run(60);
+  CHECK(x("B") - x("A") > 0.95f);
 }

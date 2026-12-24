@@ -205,6 +205,22 @@ leaving backend defaults intact otherwise, and again whenever one changes.
 | `preferAccuracy` | Twice the velocity- and position-solver steps |
 | `constantForceMix` | See [Constraint force mixing](#constraint-force-mixing) |
 
+## Collidables without a body
+
+A CollisionCollection may list a CollidableShape or CollidableOffset that no
+RigidBody of the scene holds, typically the ground. The clause does not say what
+it does; the runtime makes it an obstacle that never moves by itself. A
+collection's bodies collide with the obstacles its `collider` lists, and with
+those a CollisionSensor lists beside a collidable of one of the bodies.
+
+An obstacle stands where its `translation` and `rotation` put it; a Transform above it
+moves its picture, not the obstacle. A write to either moves it as a write to
+a fixed body's pose does, so a rising floor lifts what rests on it. In a
+Contact its `body1` or `body2` is NULL and its `geometry1` or `geometry2` is
+the CollidableShape. `bodyCount()` leaves it out. It takes one of the world's
+`maxBodiesPerWorld`, and `skippedCollidableCount()` counts one with no surface
+or no room.
+
 ## Run-time membership changes
 
 `bodies` and `joints` are read before each step, so a scene edit takes part in
@@ -331,6 +347,10 @@ bodies rest on each other. autoDamp takes at most the whole velocity away in a
 step, whatever the damping factor.
 
 ## Joints
+
+Two bodies a joint holds do not collide with each other while it exists: bodies
+overlap where they meet, and a contact there would fight the joint. No sensor
+reports them touching. MotorJoint holds nothing, so its bodies still collide.
 
 `JointDriver` builds one record per joint in a collection. A joint with one
 NULL body binds the other to the world. Angles, rates and limits are

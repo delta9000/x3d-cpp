@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="C1" autoDisable="false">
+      <RigidBody DEF="Anchor" containerField="bodies" fixed="true">
+        <CollidableShape DEF="AnchorShape" containerField="geometry"><Shape containerField="shape"><Box size="1 0.2 0.2"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Arm" containerField="bodies" position="0.9 0 0">
+        <CollidableShape DEF="ArmShape" containerField="geometry"><Shape containerField="shape"><Box size="1 0.2 0.2"/></Shape></CollidableShape>
+      </RigidBody>
+      <SingleAxisHingeJoint DEF="Hinge" containerField="joints" axis="0 0 1" anchorPoint="0.45 0 0">
+        <RigidBody USE="Anchor" containerField="body1"/><RigidBody USE="Arm" containerField="body2"/>
+      </SingleAxisHingeJoint>
+    </RigidBodyCollection>
+    <CollisionSensor DEF="Touch"><CollisionCollection containerField="collider"><CollidableShape USE="AnchorShape"/><CollidableShape USE="ArmShape"/></CollisionCollection></CollisionSensor>
+  </Scene>
+</X3D>
