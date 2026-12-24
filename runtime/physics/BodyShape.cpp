@@ -209,9 +209,16 @@ bool buildBodyShape(const xn::RigidBody &body, const geo::GeoProjection &project
                     const extract::MeshBuildOptions &options, BodyShape &out,
                     const ColliderFilter *filter,
                     const std::vector<PlacedCollidable> *placed) {
+  return buildBodyShape(body.getGeometry(), projection, options, out, filter, placed);
+}
+
+bool buildBodyShape(const MFNode &collidables, const geo::GeoProjection &projection,
+                    const extract::MeshBuildOptions &options, BodyShape &out,
+                    const ColliderFilter *filter,
+                    const std::vector<PlacedCollidable> *placed) {
   out = BodyShape{};
   Walker w{projection, options, out, filter, placed, kMaxCollisionTriangles, {}, {}, {}};
-  for (const SFNode &g : body.getGeometry()) w.walk(g, Placement{}, 0);
+  for (const SFNode &g : collidables) w.walk(g, Placement{}, 0);
   if (w.parts.empty()) return false;
   out.partNodes = std::move(w.nodes);
   if (w.parts.size() == 1 && isIdentity(w.placements.front())) {
@@ -251,9 +258,14 @@ void collectFilter(const SFNode &node, bool bounds, bool off, std::size_t depth,
 
 ColliderFilter colliderFilter(const xn::RigidBodyCollection &collection,
                               std::vector<const X3DNode *> *spaces) {
+  return colliderFilter(
+      dynamic_cast<const xn::CollisionCollection *>(collection.getCollider().get()), spaces);
+}
+
+ColliderFilter colliderFilter(const xn::CollisionCollection *cc,
+                              std::vector<const X3DNode *> *spaces) {
   ColliderFilter out;
   std::unordered_set<const X3DNode *> visited;
-  auto *cc = dynamic_cast<const xn::CollisionCollection *>(collection.getCollider().get());
   if (cc == nullptr) return out;
   out.allOff = !cc->getEnabled();
   for (const SFNode &c : cc->getCollidables())
@@ -261,13 +273,44 @@ ColliderFilter colliderFilter(const xn::RigidBodyCollection &collection,
   return out;
 }
 
+std::vector<SFNode> listedCollidables(const xn::CollisionCollection &collider) {
+  std::vector<SFNode> out;
+  std::unordered_set<const X3DNode *> seen;
+  auto add = [&](const MFNode &nodes, std::size_t depth, auto &self) -> void {
+    if (depth > kMaxCollidableNesting) return;
+    for (const SFNode &n : nodes) {
+      if (!n || !seen.insert(n.get()).second) continue;
+      if (auto *space = dynamic_cast<const xn::CollisionSpace *>(n.get()))
+        self(space->getCollidables(), depth + 1, self);
+      else if (dynamic_cast<const xn::X3DNBodyCollidableNode *>(n.get()))
+        out.push_back(n);
+    }
+  };
+  add(collider.getCollidables(), 0, add);
+  return out;
+}
+
+void addWithNested(const MFNode &collidables, std::unordered_set<const X3DNode *> &out) {
+  for (const SFNode &c : collidables) {
+    SFNode n = c;
+    while (n && out.insert(n.get()).second) {
+      auto *offset = dynamic_cast<const xn::CollidableOffset *>(n.get());
+      n = offset ? offset->getCollidable() : nullptr;
+    }
+  }
+}
+
 std::vector<const X3DNode *> shapeSources(const xn::RigidBody &body) {
+  return shapeSources(body.getGeometry());
+}
+
+std::vector<const X3DNode *> shapeSources(const MFNode &collidables) {
   std::vector<const X3DNode *> out;
   std::unordered_set<const X3DNode *> seen;
   auto add = [&](const X3DNode *n) {
     if (n != nullptr && seen.insert(n).second) out.push_back(n);
   };
-  for (const SFNode &g : body.getGeometry()) add(g.get());
+  for (const SFNode &g : collidables) add(g.get());
   // `out` grows as it is walked, so nesting needs no recursion.
   for (std::size_t i = 0; i < out.size(); ++i) {
     if (auto *offset = dynamic_cast<const xn::CollidableOffset *>(out[i])) {

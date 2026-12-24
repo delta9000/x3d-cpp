@@ -1,0 +1,36 @@
+- id: CONF-RBP-BODILESS-COLLIDABLE
+  component: RigidBodyPhysics
+  nodes: [CollidableShape, CollidableOffset, CollisionCollection, CollisionSensor, RigidBodyCollection]
+  clause: "37.4.4, 37.4.5, 37.4.11"
+  severity: major
+  status: fixed
+  fields: [RigidBodyCollection.collider, CollisionCollection.collidables, CollisionSensor.collider, CollisionSensor.isActive]
+  summary: "A CollidableShape listed in a CollisionCollection but held by no RigidBody took no part in the simulation: bodies fell through a floor written that way, and a CollisionSensor never reported it."
+  note: >-
+    The clause does not say what such a collidable does. The runtime reads it as an immovable
+    obstacle to the bodies listed with it, by the collection's collider or by a CollisionSensor.
+    Web3D's physics examples write their ground both ways. Tests: physics_edit_test; scene
+    floor-without-a-body.
+
+- id: CONF-RBP-JOINTED-CONTACT
+  component: RigidBodyPhysics
+  nodes: [BallJoint, SingleAxisHingeJoint, SliderJoint, DoubleAxisHingeJoint, UniversalJoint]
+  clause: "37.2.4.1"
+  severity: major
+  status: fixed
+  summary: "Two bodies held by a joint also collided with each other, so shapes that touch at the joint fought it and could throw the bodies away at over 1,000 m/s."
+  note: >-
+    The clause does not say whether jointed bodies collide. The runtime leaves out contact between
+    the two bodies of a joint for as long as the joint holds them. Tests: physics_edit_test; scene
+    jointed-bodies-overlap.
+
+- id: CONF-RBP-LIGHT-BODY-CHAIN
+  component: RigidBodyPhysics
+  nodes: [RigidBody, BallJoint]
+  clause: "37.4.10"
+  severity: minor
+  status: open
+  summary: "In a chain of joined bodies whose masses span 1e5 (10,000 kg, 1 kg, 0.1 kg), a light end body that swings into the heavy one is thrown at up to 150 m/s after some seconds."
+  note: >-
+    Seen in Web3D's BallJointExample.x3d. The contact with the heavy body and the joint chain pull the
+    light body two ways. With collision off the same chain stays below 1.1 m/s.

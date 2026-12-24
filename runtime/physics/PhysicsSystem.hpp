@@ -107,7 +107,7 @@ public:
    *  engine refused them (world capacity). */
   std::size_t droppedBodyCount() const;
 
-  /** Count enabled CollidableShapes left out of an enrolled body's shape:
+  /** Count enabled CollidableShapes left out of a body's shape or of the scenery:
    *  geometry with no surface (lines, points, empty) or past
    *  kMaxCollisionTriangles. */
   std::size_t skippedCollidableCount() const;
@@ -161,6 +161,19 @@ private:
     BodyConfig config{}; // the fields the engine's body was last built from
   };
 
+  /// A collidable the collection's collider, or a CollisionSensor watching its
+  /// bodies, lists while no RigidBody holds it: scenery, at the world
+  /// placement its translation and rotation give.
+  struct Scenery {
+    SFNode node;
+    BodyHandle handle = kInvalidBodyHandle; ///< invalid: no shape to collide with
+    std::vector<const X3DNode *> sources;
+    std::size_t skippedParts = 0;
+    bool reshape = true;
+    bool moved = false;
+    bool moving = false; ///< carrying a kinematic velocity this tick
+  };
+
   /// Per-RigidBodyCollection state beyond its world.
   struct CollectionState {
     WorldHandle world = kInvalidWorldHandle;
@@ -175,6 +188,7 @@ private:
     bool retryDropped = false;
     /// What a sleeping body rests on may have changed: wake the collection.
     bool wake = false;
+    std::vector<Scenery> scenery;
     /// The latest set_contacts value, applied on each step of the next tick.
     MFNode contacts;
     /// The contact softness last sent to the backend; empty until the first send.
@@ -190,6 +204,11 @@ private:
   void syncContactSoftness();
   void syncCollectionSettings();
   void syncBodies(X3DExecutionContext &ctx);
+  void syncScenery(X3DExecutionContext &ctx);
+  void placeScenery(CollectionState &state, Scenery &s, const ColliderFilter &filter,
+                    X3DExecutionContext &ctx);
+  void removeScenery(CollectionState &state, const Scenery &s);
+  void noteSceneryWrite(const X3DNode *node, std::string_view field);
   static BodyConfig configOf(const xn::RigidBody &b);
   static MassProperties massOf(const xn::RigidBody &body);
   static bool shapeOf(const xn::RigidBody &body, X3DExecutionContext &ctx,
@@ -239,6 +258,10 @@ private:
   std::unordered_set<const X3DNode *> sources_;
   /// Shape sources and bodies written since the last step.
   std::unordered_set<const X3DNode *> touched_;
+  /// What the colliders, sensors and bodies list may have changed.
+  bool sceneryDirty_ = true;
+  /// Every collection's Scenery sources.
+  std::unordered_set<const X3DNode *> scenerySources_;
   /// Offsets of collidables whose body left the engine, for when it returns.
   struct Parked {
     std::weak_ptr<X3DNode> owner;
@@ -260,7 +283,7 @@ private:
   /// A body resolved to its scene nodes + a stable enrolment ordinal, keyed by
   /// (world, handle) so contacts (per-world handles) map back to the scene.
   struct BodyRef {
-    SFNode bodyNode;    // the RigidBody, as an SFNode (for Contact.body1/2)
+    SFNode bodyNode;    // the RigidBody, for Contact.body1/2; null for Scenery
     std::vector<SFNode> partNodes; // the CollidableShape of each shape part
     std::uint32_t ordinal = 0;  // stable enrolment order -> deterministic pairKey
     // The CollidableShape a contact on part `i` touched (Contact.geometry1/2).

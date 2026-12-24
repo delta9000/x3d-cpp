@@ -15,7 +15,9 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -71,6 +73,9 @@ struct JointStop {
 // serialises these callbacks; the mutex keeps it correct under a thread pool too.
 class ContactCollector : public JPH::ContactListener {
 public:
+  JPH::ValidateResult OnContactValidate(const JPH::Body &b1, const JPH::Body &b2,
+                                        JPH::RVec3Arg base,
+                                        const JPH::CollideShapeResult &hit) override;
   void OnContactAdded(const JPH::Body &b1, const JPH::Body &b2,
                       const JPH::ContactManifold &manifold,
                       JPH::ContactSettings &ioSettings) override;
@@ -95,6 +100,9 @@ public:
   float springStep = 0.0f;
   void refreshSpring(float h);
   void drain(std::vector<ContactPoint> &out);
+  // The bodies a joint holds together, each pair's lower handle first. Read
+  // while a step runs, changed only between steps.
+  std::set<std::pair<BodyHandle, BodyHandle>> jointed;
 
 private:
   void applyResponse(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold,
@@ -116,6 +124,7 @@ struct JoltWorld {
   // parallel: the axis row of a Universal or DoubleAxisHinge joint, else null
   std::vector<JPH::Ref<HookeConstraint>> hookes;
   std::vector<std::size_t> freeConstraints; // slots removeConstraint emptied
+  bool jointsChanged = false;               // the next step refreshes the jointed pairs
   std::unique_ptr<ContactCollector> contacts;  // per-world contact buffer
   bool optimized = false;           // broadphase optimized after bulk insertion
   // The step length the soft springs were computed for (ODE's softness
@@ -149,6 +158,7 @@ inline JPH::Vec3 boundedLength(const SFVec3f &v, float limit) {
 JPH::Body *bodyPtrForHandle(const JoltWorld &w, BodyHandle h);
 bool bothAdded(const JPH::BodyInterface &bi, const JPH::TwoBodyConstraint &c);
 JPH::SpringSettings odeSpring(float erp, float cfm, float h);
+void refreshJointedPairs(JoltWorld &w);
 void refreshJointSprings(JoltWorld &w, float h);
 void applyJointStops(JoltWorld &w, float h);
 

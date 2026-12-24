@@ -12,6 +12,15 @@ using namespace JPH;
 
 namespace x3d::runtime::jolt {
 
+// Jointed bodies overlap where they meet: their contact would fight the joint.
+ValidateResult ContactCollector::OnContactValidate(const Body &b1, const Body &b2, RVec3Arg,
+                                                   const CollideShapeResult &) {
+  if (jointed.empty()) return ValidateResult::AcceptAllContactsForThisBodyPair;
+  return jointed.contains(std::minmax<BodyHandle>(b1.GetUserData(), b2.GetUserData()))
+             ? ValidateResult::RejectAllContactsForThisBodyPair
+             : ValidateResult::AcceptAllContactsForThisBodyPair;
+}
+
 void ContactCollector::OnContactAdded(const Body &b1, const Body &b2,
                                       const ContactManifold &manifold,
                                       ContactSettings &ioSettings) {

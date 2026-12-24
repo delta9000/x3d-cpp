@@ -38,6 +38,7 @@ void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
     if (two && (two->GetBody1() == ptr || two->GetBody2() == ptr)) {
       w.physics->RemoveConstraint(c.GetPtr());
       c = nullptr;
+      w.jointsChanged = true;
       if (w.hookes[j] != nullptr) w.physics->RemoveConstraint(w.hookes[j].GetPtr());
       w.hookes[j] = nullptr;
     }
