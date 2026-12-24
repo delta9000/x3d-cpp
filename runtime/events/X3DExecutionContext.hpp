@@ -602,13 +602,18 @@ public:
   /// Keep unreachable nodes live without making them render roots.
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
+  /// Whether a node of `value` (SFNode or MFNode) contains `node`, or is it. A
+  /// Script field that names an ancestor does not count.
+  bool wouldContain(const X3DNode &node, const std::any &value) const;
+
 private:
   using NodeSet = std::unordered_set<const X3DNode *>;
+  FieldWriteResult nodeWriteResult(const std::vector<FieldAddress> &targets, const std::any &value);
+  FieldWriteResult nodeWriteResult(X3DNode *node, const std::string &field, const std::any &value);
   FieldAddress canonical(const FieldAddress &a) const;
   void installFieldWriteObserver();
   std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
-  bool wouldContain(const X3DNode &node, const std::any &value) const;
   bool mayBecomeRoot(const Scene &scene, const std::shared_ptr<X3DNode> &node) const;
   bool wouldCrossStaticGroup(const std::any &value, const NodeSet *stagedNodes = nullptr,
                              const NodeSet *stagedFrozen = nullptr) const;
@@ -662,7 +667,8 @@ private:
   struct ChildEdit {
     std::vector<const X3DNode *> replaced;
     std::vector<const X3DNode *> dropped, retired, kept;
-    const X3DNode *parent = nullptr;
+    std::vector<std::shared_ptr<X3DNode>> added; // new to the scene
+    const X3DNode *parent = nullptr;             // null for the root list
     std::size_t steps = 0;  // further writes of this list while its removals drained
     std::vector<ChildEdit> deferred{}; // edits made while the removals drained or new nodes attached
     const NodeSet *arriving = nullptr; // new nodes that sceneNodes_ does not hold yet
@@ -672,8 +678,10 @@ private:
   };
   struct Deferring;
   ChildEdit *draining_ = nullptr; // the edit whose removals drain or whose nodes attach
-  void recordChildEdit(const X3DNode *parent, const MFNode &before, std::uint64_t revision,
-                       ChildEdit &&edit);
+  void recordChildEdit(const X3DNode *parent, const MFNode &before, const MFNode &now,
+                       std::uint64_t revision, ChildEdit &&edit);
+  void recordPeerEdit(const Scene &scene, const std::vector<const X3DNode *> &peers,
+                      std::uint64_t revision, ChildEdit &&edit);
   PlacementEdit placementEdit_;
   struct InlineMount {
     X3DNode *geometryParent;
@@ -723,6 +731,10 @@ private:
                      const FieldWriteEffects *prepared);
   void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
   bool editChildren(const X3DNode *node, ChildEdit &edit);
+  bool editRoots(const Scene &scene);
+  void indexRoots(const Scene &scene, const MFNode &arrived, const NodeSet &departed, const MFNode &added);
+  void settleChildLists();
+  void rebuildRoots(Scene &scene);
   bool applyDeferredEdits(ChildEdit &edit);
   template <class F> void forEachReferencedNode(const X3DNode &node, F &&visit) const;
   bool indexParents(const std::vector<const X3DNode *> &dropped);

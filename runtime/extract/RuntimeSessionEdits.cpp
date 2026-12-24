@@ -3,10 +3,13 @@
 
 #include "RuntimeSession.hpp"
 #include "FieldTypeMatch.hpp"
+#include "RouteDiagnostics.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <unordered_set>
 
 namespace x3d::runtime {
@@ -54,6 +57,20 @@ void write(X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info, std
     refuse(Kind::NotWritable, describe(parent) + "." + info.x3dName + " cannot be written");
   default:
     refuse(Kind::Refused, "the scene refuses this node in " + describe(parent) + "." + info.x3dName);
+  }
+}
+
+// ISO/IEC 19775-1 gives each node field the node types it holds.
+void refuseWrongType(const X3DExecutionContext &ctx, X3DNode &parent, const std::string &field,
+                     const X3DNode &child) {
+  const auto check = [&](const X3DNode &holder, const std::string &name) {
+    if (!nodes::X3DInterfaceRegistry::acceptsChild(holder, name, child))
+      refuse(Kind::Refused, describe(parent) + "." + field + " does not take " + describe(child) + " nodes");
+  };
+  if (const auto iface = ctx.protoInterfaceField(&parent, field, false)) {
+    for (const auto &target : iface->targets) check(*target.node, target.field);
+  } else {
+    check(parent, field);
   }
 }
 
@@ -125,7 +142,8 @@ MFNode RuntimeSession::createNodes(const std::string &text) {
 }
 
 MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLimits &limits,
-                                   std::size_t maxRoots) {
+                                   std::size_t maxRoots, std::vector<SceneTextProblem> *problems) {
+  if (problems) problems->clear();
   Scene &scene = doc_.scene;
   X3DDocument made = codec::parseSceneText(
       text, limits, ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents},
@@ -134,6 +152,10 @@ MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLi
   if (made.scene.rootNodes.size() > maxRoots)
     refuse(Kind::TooManyRoots, "the text has " + std::to_string(made.scene.rootNodes.size()) + " root nodes, more than " +
                                    std::to_string(maxRoots));
+  if (problems) {
+    *problems = codec::sceneTextProblems(made);
+    std::ranges::move(routeDiagnostics(made.scene), std::back_inserter(*problems));
+  }
   return createNodes(std::move(made));
 }
 
@@ -151,6 +173,10 @@ void RuntimeSession::insertNode(X3DNode *parent, std::string field, std::size_t 
   if (!child) throw std::invalid_argument("insertNode: null child");
   Scene &scene = doc_.scene;
   if (!parent) {
+    using Registry = nodes::X3DInterfaceRegistry;
+    if (!Registry::interfacesOf(child->nodeTypeName()).empty() && child->nodeTypeName() != "LayerSet" &&
+        !Registry::nodeImplements(child.get(), nodes::InterfaceId::X3DChildNode))
+      refuse(Kind::Refused, describe(*child) + " cannot be a root node");
     if (!ctx_.addRootNode(scene, child, index))
       refuse(Kind::Refused, "the scene refuses " + describe(*child) + " as a root node");
   } else {
@@ -159,10 +185,9 @@ void RuntimeSession::insertNode(X3DNode *parent, std::string field, std::size_t 
       if (field == "value" && !findEffectiveField(*parent, ctx_.authorFields(), field)) field = "metadata";
     }
     const auto info = writableNodeField(ctx_, *parent, field);
-    std::unordered_set<const X3DNode *> below;
-    ctx_.collectSubtreeNodes(child.get(), below);
-    if (below.contains(parent))
+    if (ctx_.wouldContain(*parent, std::any(child)))
       refuse(Kind::Contains, describe(*child) + " contains " + describe(*parent));
+    refuseWrongType(ctx_, *parent, info.x3dName, *child);
     auto nodes = currentNodes(*parent, info);
     if (info.type == X3DFieldType::SFNode) {
       if (!nodes.empty())

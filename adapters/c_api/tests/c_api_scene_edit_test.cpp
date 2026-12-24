@@ -106,9 +106,34 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   CHECK(x3d_session_remove(session, root, "children", 9) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_session_create_nodes(session, "<Shape><Nope/>", made, 2, &count) == X3D_ERR_PARSE);
   CHECK(x3d_session_create_nodes(session, "   ", made, 2, &count) == X3D_ERR_PARSE);
+  CHECK(x3d_session_insert(session, root, "children", 0, made[0]) == X3D_ERR_ARGUMENT); // a Box
   REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
   CHECK(count == 1);
   CHECK(x3d_session_tick(session, 3) == X3D_OK);
+
+  // What a text lost, until the next one is made.
+  const auto lost = [&](const char *text) {
+    std::vector<x3d_diagnostic_category> kinds;
+    x3d_diagnostics *found = nullptr;
+    REQUIRE(x3d_session_create_nodes(session, text, made, 2, &count) == X3D_OK);
+    REQUIRE(x3d_session_create_diagnostics(session, &found) == X3D_OK);
+    size_t problems = 0;
+    REQUIRE(x3d_diagnostics_count(found, &problems) == X3D_OK);
+    for (size_t i = 0; i < problems; ++i) {
+      x3d_diagnostic one{};
+      REQUIRE(x3d_diagnostics_at(found, i, &one, sizeof one) == X3D_OK);
+      CHECK(one.message[0] != 0);
+      kinds.push_back(one.category);
+    }
+    x3d_diagnostics_free(found);
+    return kinds;
+  };
+  using Kinds = std::vector<x3d_diagnostic_category>;
+  CHECK(lost("<Group DEF='G'><Nope/></Group>"
+             "<Transform DEF='T'><ROUTE fromNode='G' fromField='visible' toNode='T' toField='scale'/></Transform>") ==
+        Kinds{X3D_DIAGNOSTIC_READER, X3D_DIAGNOSTIC_ROUTE});
+  CHECK(lost("<Group/>").empty());
+  CHECK(x3d_session_create_diagnostics(session, nullptr) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

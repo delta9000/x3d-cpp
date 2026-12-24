@@ -163,7 +163,7 @@ x3d_status x3d_session_create_nodes(x3d_session *pointer, const char *text, cons
     std::vector<std::shared_ptr<sdk::X3DNode>> roots;
     edit(session, [&] {
       try {
-        roots = session.runtime->createNodes(text, session.loadLimits, capacity);
+        roots = session.runtime->createNodes(text, session.loadLimits, capacity, &session.createProblems);
       } catch (const x3d::ParseResourceLimitError &e) {
         throw OwnedError{X3D_ERR_LIMIT, e.what()};
       } catch (const std::invalid_argument &e) { // content beyond the scene's profile
@@ -183,6 +183,18 @@ x3d_status x3d_session_create_nodes(x3d_session *pointer, const char *text, cons
       out[i] = slot.get();
     }
     made = roots.size();
+  });
+}
+
+x3d_status x3d_session_create_diagnostics(const x3d_session *pointer, x3d_diagnostics **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto list = std::make_unique<x3d_diagnostics>();
+    for (const auto &problem : checkedSession(pointer).createProblems)
+      list->entries.push_back(problem.isRoute
+          ? x3d_diagnostics::Entry{X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR, problem.message}
+          : x3d_diagnostics::Entry{X3D_DIAGNOSTIC_READER, X3D_DIAGNOSTIC_WARNING, problem.message});
+    result = list.release();
   });
 }
 

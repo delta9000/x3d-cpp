@@ -403,10 +403,13 @@ public:
   /// its relative urls resolve against SessionOptions::baseUrl. A ROUTE to an
   /// IMPORTed node binds when the Inline has loaded.
   /// Text with more than `maxRoots` root nodes is refused (Kind::TooManyRoots)
-  /// before anything joins the session.
+  /// before anything joins the session. `problems`, when given, receives what
+  /// the reader dropped or replaced (codec::sceneTextProblems) and each ROUTE of
+  /// the text that does not bind; the rest of the text still becomes nodes.
   MFNode createNodes(const std::string &text);
   MFNode createNodes(const std::string &text, const codec::ParseLimits &limits,
-                     std::size_t maxRoots = static_cast<std::size_t>(-1));
+                     std::size_t maxRoots = static_cast<std::size_t>(-1),
+                     std::vector<SceneTextProblem> *problems = nullptr);
   /// The same with the root nodes of a document of the host's own making,
   /// whatever its profile. Its PROTO instances must be expanded.
   MFNode createNodes(X3DDocument made);
@@ -414,7 +417,9 @@ public:
   /// Put `child` into node field `field` of `parent` at `index` (past the
   /// end appends), or into the root nodes for a null parent. An empty field
   /// takes the child's containerField. A node already in the scene is shared
-  /// (DEF/USE). An SFNode field must be empty first.
+  /// (DEF/USE). An SFNode field must be empty first. A node of a type that the
+  /// field does not take (ISO/IEC 19775-1), such as a Box in `children`, is
+  /// refused; nodes of a type registered by the host are not checked.
   void insertNode(X3DNode *parent, std::string field, std::size_t index,
                   std::shared_ptr<X3DNode> child);
 

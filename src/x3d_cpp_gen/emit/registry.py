@@ -33,6 +33,28 @@ def interfaces_of(node_name: str, nodes: Dict[str, X3DNode],
     return sorted(b for b in chain if b in abstract)
 
 
+def child_rules(nodes: Dict[str, X3DNode]):
+    """The node types each node field of a concrete node accepts.
+
+    Returns ``(lists, rows)``: the distinct (node names, interface names) pairs
+    and ``(node, field, index into lists)``, both sorted. A field that takes any
+    node (no acceptableNodeTypes, or X3DNode) has no row."""
+    abstract = {n.name for n in nodes.values() if n.is_abstract}
+    found = {}
+    for node in nodes.values():
+        if node.is_abstract:
+            continue
+        for field in node.fields:
+            types = set(field.acceptable_node_types or ())
+            # IS, field and fieldValue are statements, not nodes.
+            if field.type not in ("SFNode", "MFNode") or not types & set(nodes) or "X3DNode" in types:
+                continue
+            found[node.name, field.x3d_name] = (tuple(sorted(types - abstract)),
+                                                tuple(sorted(types & abstract)))
+    lists = sorted(set(found.values()))
+    return lists, [(node, field, lists.index(types)) for (node, field), types in sorted(found.items())]
+
+
 def gen_interface_registry_header(nodes: Dict[str, X3DNode]) -> str:
     ids = interface_ids(nodes)
     lines: List[str] = []
@@ -43,6 +65,7 @@ def gen_interface_registry_header(nodes: Dict[str, X3DNode]) -> str:
     lines.append("#include <cstdint>")
     lines.append("#include <span>")
     lines.append("#include <string>")
+    lines.append("#include <string_view>")
     lines.append("#include <vector>")
     lines.append("")
     lines.append("namespace x3d::nodes {")
@@ -69,6 +92,9 @@ def gen_interface_registry_header(nodes: Dict[str, X3DNode]) -> str:
     lines.append("    static bool nodeImplements(const X3DNode* node, InterfaceId iface);")
     lines.append("    /// All node-type names implementing ``iface`` (built once, sorted).")
     lines.append("    static const std::vector<std::string>& nodesImplementing(InterfaceId iface);")
+    lines.append("    /// Whether the X3D node definitions let ``child`` stand in this node field. True for a")
+    lines.append("    /// field that takes any node, and when either type or the field is not theirs.")
+    lines.append("    static bool acceptsChild(const X3DNode& parent, std::string_view field, const X3DNode& child);")
     lines.append("};")
     lines.append("")
     lines.append("} // namespace x3d::nodes")
@@ -89,7 +115,9 @@ def gen_interface_registry_source(nodes: Dict[str, X3DNode],
     lines.append('#include "x3d/nodes/X3DNode.hpp"')
     lines.append("")
     lines.append("#include <algorithm>")
+    lines.append("#include <iterator>")
     lines.append("#include <unordered_map>")
+    lines.append("#include <utility>")
     lines.append("")
     lines.append("namespace x3d::nodes {")
     lines.append("")
@@ -104,6 +132,26 @@ def gen_interface_registry_source(nodes: Dict[str, X3DNode],
     lines.append("    };")
     lines.append("    return t;")
     lines.append("}")
+    lines.append("")
+    lists, rules = child_rules(nodes)
+    lines.append("// What a node field accepts: these node types, and those that implement an interface.")
+    lines.append("struct ChildTypes { std::vector<std::string_view> nodes; std::vector<InterfaceId> interfaces; };")
+    lines.append("const std::vector<ChildTypes>& childTypes() {")
+    lines.append("    static const std::vector<ChildTypes> t = {")
+    for concrete, ifaces in lists:
+        names = ", ".join(f'"{n}"' for n in concrete)
+        ids = ", ".join(f"InterfaceId::{i}" for i in ifaces)
+        lines.append(f"        {{{{{names}}}, {{{ids}}}}},")
+    lines.append("    };")
+    lines.append("    return t;")
+    lines.append("}")
+    lines.append("")
+    lines.append("// Sorted by node type, then field. `types` indexes childTypes().")
+    lines.append("struct ChildRule { std::string_view node, field; std::uint8_t types; };")
+    lines.append("constexpr ChildRule kChildRules[] = {")
+    for node, field, index in rules:
+        lines.append(f'    {{"{node}", "{field}", {index}}},')
+    lines.append("};")
     lines.append("}  // namespace")
     lines.append("")
     lines.append("std::span<const InterfaceId>")
@@ -123,6 +171,22 @@ def gen_interface_registry_source(nodes: Dict[str, X3DNode],
     lines.append("")
     lines.append("bool X3DInterfaceRegistry::nodeImplements(const X3DNode* node, InterfaceId iface) {")
     lines.append("    return node && nodeImplements(node->nodeTypeName(), iface);")
+    lines.append("}")
+    lines.append("")
+    lines.append("bool X3DInterfaceRegistry::acceptsChild(const X3DNode& parent, std::string_view field,")
+    lines.append("                                        const X3DNode& child) {")
+    lines.append("    const std::string node = parent.nodeTypeName(), type = child.nodeTypeName();")
+    lines.append("    const auto key = std::pair<std::string_view, std::string_view>(node, field);")
+    lines.append("    const auto rule = std::lower_bound(std::begin(kChildRules), std::end(kChildRules), key,")
+    lines.append("        [](const ChildRule& r, const auto& k) { return std::pair(r.node, r.field) < k; });")
+    lines.append("    if (rule == std::end(kChildRules) || rule->node != node || rule->field != field) return true;")
+    lines.append("    const auto known = table().find(type);")
+    lines.append("    if (known == table().end()) return true;")
+    lines.append("    const auto& accepted = childTypes()[rule->types];")
+    lines.append("    return std::find(accepted.nodes.begin(), accepted.nodes.end(), type) != accepted.nodes.end() ||")
+    lines.append("           std::any_of(accepted.interfaces.begin(), accepted.interfaces.end(), [&](InterfaceId i) {")
+    lines.append("               return std::find(known->second.begin(), known->second.end(), i) != known->second.end();")
+    lines.append("           });")
     lines.append("}")
     lines.append("")
     lines.append("const std::vector<std::string>&")

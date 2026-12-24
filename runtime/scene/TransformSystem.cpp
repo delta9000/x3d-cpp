@@ -268,6 +268,40 @@ void TransformSystem::buildInitialIndex(const Scene &scene, const std::vector<Sc
   ++revision_;
 }
 
+bool TransformSystem::indexes(const X3DNode *n) const {
+  return lifetime_.contains(n) || world_.contains(n) || nearestTransform_.contains(n);
+}
+
+bool TransformSystem::editRoots(const Scene &scene, std::span<const SFNode> arrived,
+                                const std::unordered_set<const X3DNode *> &departed,
+                                std::span<const SFNode> added) {
+  if (!initialEdges_.empty()) expandInitialEdges();
+  keptBySharing_.clear();
+  sharedEdgeRemoved_ = false;
+  for (const X3DNode *root : departed) {
+    if (const auto references = refCount_.find(root); references != refCount_.end() && references->second > 1)
+      return false;
+    eraseSubtree(root, nullptr);
+  }
+  const auto indexed = [&](const auto &nodes) {
+    return std::ranges::any_of(nodes, [&](const auto &n) { return lifetime_.contains(&*n); });
+  };
+  if (indexed(keptBySharing_) || indexed(added)) return false;
+  roots_.clear();
+  for (const auto &root : scene.rootNodes) roots_.push_back(root.get());
+  for (const auto &root : arrived) walk(root, nullptr, nullptr);
+  walkNamed(nullptr);
+  std::unordered_set<const X3DNode *> fresh;
+  for (const auto &node : added) fresh.insert(node.get());
+  for (const auto &node : added)
+    if (const auto below = directChildren_.find(node.get()); below != directChildren_.end())
+      if (std::ranges::any_of(below->second, [&](const auto *child) { return !fresh.contains(child); }))
+        return false;
+  ++structureRevision_;
+  ++revision_;
+  return true;
+}
+
 const X3DNode *TransformSystem::parentOf(const X3DNode *n) const {
   auto it = world_.find(n);
   return it == world_.end() ? nullptr : it->second.parent;

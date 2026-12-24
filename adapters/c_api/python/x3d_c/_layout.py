@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 19
+X3D_C_API_MINOR = 20
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -2147,6 +2147,7 @@ FUNCTIONS = {
     "x3d_outline_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_outline_row), C.c_size_t]),
     "x3d_outline_free": (None, [C.c_void_p]),
     "x3d_session_create_nodes": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_create_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_session_insert": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.c_void_p]),
     "x3d_session_remove": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t]),
     "x3d_session_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),

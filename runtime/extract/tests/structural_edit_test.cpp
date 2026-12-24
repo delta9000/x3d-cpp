@@ -51,6 +51,8 @@ struct World {
   std::vector<LightDesc> lights;
   std::vector<LocalFogDesc> fogs;
   int scopedRemovals = 0, scopedLights = 0;
+  bool hostEdits = false; // edit() also inserts and removes through the session
+  std::vector<Node> prototypes; // instances made so far
   std::vector<PathKey> environments; // the scopes and nodes at the last check
   std::size_t projectors = 0;
   bool scoped = false; // the last delta kept its baseline
@@ -147,7 +149,47 @@ struct World {
     return node;
   }
 
+  // PROTO instances, some with body nodes beside the first one.
+  Node makeInstance() {
+    static const char *const bodies[] = {
+        "<Transform translation='0 1 0'><Shape><Box/></Shape></Transform>",
+        "<Transform DEF='T'><Shape><Cone/></Shape></Transform><TimeSensor DEF='C' loop='true'/><PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 1 0 0'/>"
+        "<ROUTE fromNode='C' fromField='fraction_changed' toNode='P' toField='set_fraction'/><ROUTE fromNode='P' fromField='value_changed' toNode='T' toField='translation'/>",
+        "<Group><Shape><Sphere/></Shape></Group><Group><PointLight/><Shape><Box/></Shape></Group>",
+        "<Group DEF='G'><PointLight/></Group><Script DEF='S'><field name='group' type='SFNode' accessType='inputOutput'><Group USE='G'/></field></Script>"};
+    const auto node = session->createNodes("<ProtoDeclare name='P'><ProtoInterface/><ProtoBody>" +
+                                           std::string(bodies[below(std::size(bodies))]) +
+                                           "</ProtoBody></ProtoDeclare><ProtoInstance name='P'/>")[0];
+    groups.push_back(node);
+    prototypes.push_back(node);
+    return node;
+  }
+
+  // What a host does between two ticks: one node at a place in the root list or
+  // in a group, which can be the place another one just left.
+  void hostEdit() {
+    X3DNode *parent = below(2) ? nullptr : groups[below(groups.size())].get();
+    if (parent && !session->context().sceneNodes().contains(parent)) parent = nullptr;
+    const auto count = session->childNodes(parent, "children").size();
+    if (count && below(5) < 2) {
+      try {
+        const auto gone = session->removeNode(parent, "children", below(count));
+        if (below(2)) loose.push_back(gone);
+      } catch (const SceneEditError &) { // the list holds a node that now contains the parent
+      }
+      return;
+    }
+    Node child = below(3) == 0 ? makeInstance() : make();
+    if (!loose.empty() && below(3) == 0) child = loose[below(loose.size())];
+    else if (!prototypes.empty() && below(6) == 0) child = prototypes[below(prototypes.size())];
+    try {
+      session->insertNode(parent, "children", below(count + 2), child);
+    } catch (const SceneEditError &) { // it is there already, or holds the parent
+    }
+  }
+
   void edit() {
+    if (hostEdits && below(2)) return hostEdit();
     if (!sites.empty() && below(4) == 0) {
       const auto &site = sites[below(sites.size())];
       static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "environment.x3d"};
@@ -295,6 +337,17 @@ struct World {
     const auto &scene = session->scene();
     std::set<const X3DNode *> reachable, known(ctx.sceneNodes().begin(), ctx.sceneNodes().end());
     x3d::runtime::detail::forEachNode(scene, [&](X3DNode *node) { reachable.insert(node); });
+    const auto drawn = reachable;
+    // A Script beside a PROTO instance keeps what it names until the instance
+    // is found missing, at the next tick.
+    const auto hold = [&](auto &self, const Node &node) -> void {
+      if (!node || !reachable.insert(node.get()).second) return;
+      forEachChildNode(*node, [&](const FieldInfo &, const Node &child) { self(self, child); });
+      if (const auto mounted = scene.expandedInlineScenes.find(node); mounted != scene.expandedInlineScenes.end())
+        for (const auto &root : mounted->second->rootNodes) self(self, root);
+    };
+    for (const auto &peer : scene.protoPeerNodes)
+      scene.authorFields->forEachHeldNode(*peer, [&](const Node &node) { hold(hold, node); });
     CHECK(known == reachable);
     TransformSystem transforms;
     transforms.buildIndex(scene);
@@ -320,7 +373,7 @@ struct World {
         CHECK((a.min == b.min));
         CHECK((a.max == b.max));
       }
-      CHECK(ctx.layerIndex().contains(node));
+      if (drawn.contains(node)) CHECK(ctx.layerIndex().contains(node));
     }
     for (int i = 0; i < 6; ++i) {
       const Ray ray{{float(below(20)) - 4, float(below(5)) - .5f, 30}, {0, 0, -1}};
@@ -397,6 +450,46 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
   CHECK(scopedProjectors > 20);
   MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes, "
                          << scopedEnvironments << " of EnvironmentLights, " << scopedProjectors << " of projectors");
+}
+
+TEST_CASE("root nodes and PROTO instances that come and go keep the scene whole") {
+  int scopedRemovals = 0, scopedLights = 0;
+  for (const std::string &extra : {std::string{},
+                                   std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Inline DEF='I1' url='\"shared.x3d\"' load='false'/>"},
+                                   std::string{"<ProtoDeclare name='Q'><ProtoBody><Group/><TimeSensor loop='true'/></ProtoBody></ProtoDeclare>"
+                                               "<ProtoInstance name='Q'/><Group><ProtoInstance name='Q'/></Group>"},
+                                   std::string{"<StaticGroup><Shape><Box/></Shape></StaticGroup>"},
+                                   std::string{"<LayerSet order='0 1'><Layer><Shape><Box/></Shape></Layer></LayerSet>"}})
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+      CAPTURE(extra);
+      CAPTURE(seed);
+      World world(seed, extra);
+      world.hostEdits = true;
+      // A system is told when a member of a StaticGroup leaves, not when it joins.
+      const bool callbacks = seed % 4 == 0 && !extra.starts_with("<StaticGroup") && !extra.starts_with("<Inline");
+      const auto meddler = std::make_shared<Meddler>();
+      meddler->world = &world;
+      if (callbacks) world.session->context().addSystem(meddler);
+      for (const auto *node : world.session->context().sceneNodes()) meddler->attached[node] = 1;
+      meddler->inAttach = meddler->inBefore = meddler->inDetach = true;
+      for (int step = 1; step <= 25; ++step) {
+        CAPTURE(step);
+        meddler->edits = 3;
+        for (std::size_t i = 0, n = 1 + world.below(3); i < n; ++i) world.edit();
+        if (world.below(4) == 0) world.loose.clear();
+        world.session->tick(world.time += 1);
+        world.apply(world.session->delta());
+        world.check();
+        const auto &nodes = world.session->context().sceneNodes();
+        if (callbacks) CHECK(meddler->nodes() == std::set<const X3DNode *>(nodes.begin(), nodes.end()));
+      }
+      meddler->edits = 0;
+      scopedRemovals += world.scopedRemovals;
+      scopedLights += world.scopedLights;
+    }
+  CHECK(scopedRemovals > 50);
+  CHECK(scopedLights > 20);
+  MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes");
 }
 
 TEST_CASE("random edits from the callbacks of a system keep the scene whole") {

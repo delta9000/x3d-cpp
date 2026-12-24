@@ -146,7 +146,8 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
 
   // Only a `#` line is a header; headerless content starts on its first line.
   documentVersion_ = doc.version;
-  VrmlTokenizer tok(src, /*firstLineIsHeader=*/!header.empty() && header.front() == '#');
+  const bool fragment = parts.size() == 4 && parts[3] == VrmlTokenizer::fragmentHeader;
+  VrmlTokenizer tok(src, /*firstLineIsHeader=*/!header.empty() && header.front() == '#', fragment ? 0 : 1);
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
 

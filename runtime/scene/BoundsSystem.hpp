@@ -48,6 +48,14 @@ public:
   std::optional<Aabb> particleBounds(const X3DNode *system) const;
 
   void buildBounds(const Scene &scene, const TransformSystem &ts);
+  /// Follow a change of the scene's root nodes: `arrived` and `departed` are
+  /// the new and the former ones, and `added` holds every node new to the scene.
+  /// False when only buildBounds() can: a node below one of those roots also has
+  /// another place.
+  bool editRoots(const Scene &scene, std::span<const SFNode> arrived,
+                 const std::unordered_set<const X3DNode *> &departed, std::span<const SFNode> added,
+                 const TransformSystem &ts);
+  bool indexes(const X3DNode *n) const;
 
   /// Monotonic revision — bumps whenever any node's local bound is (re)computed
   /// to a different value (buildBounds, or a propagate that actually changed a

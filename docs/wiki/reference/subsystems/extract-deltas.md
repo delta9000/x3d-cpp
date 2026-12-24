@@ -143,7 +143,7 @@ updates still appear in their usual buckets.
 | Inline mounts | Add the visible placements of each arriving document in mount order, using each site's current transform and light membership. |
 | Inline unloads | Remove each site's live placements and forget its inactive choices and transform dependencies before reusing IDs. |
 | Inline URL change | Remove the old placements and add the replacement. A pending load can deliver the additions on a later tick. |
-| A Group's or Transform's children, through `addChildren`, `removeChildren` or `children` | Remove the placements of the members that left and add those of the new members at the end of the list. The other members stay live. Several writes to one list between two ticks count as one edit. |
+| A Group's or Transform's children, through `addChildren`, `removeChildren` or `children`, and the scene's root nodes | Remove the placements of the members that left and add those of the new members, wherever they stand in the list. The other members stay live. Several edits of one list between two ticks count as one. PROTO instances can come and go like other nodes. |
 | Switch or LOD selection | Remove the outgoing choice and add the incoming choice per placement. Unedited dormant meshes keep their content identities. |
 
 A batch can cover up to 128 distinct, non-overlapping Inline sites in one
@@ -173,8 +173,8 @@ under any of the following conditions.
 | Condition | Cases |
 |---|---|
 | Incomplete or mixed edit | An unmatched topology revision, a revision in the same tick as the last pull, a missed dirty tick, mixed mounts and unloads except for one same-site URL replacement, other node-reference writes, visibility changes, layer order changes or a concurrent selection change. |
-| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, a reordered child list, a member that leaves and returns, an append or batch that reuses a node placed before, a node shared across arriving documents, an unloaded node still reachable elsewhere, or a removed branch that holds a node still placed elsewhere. Shapes on either side can share an appearance or a geometry with the rest of the scene. |
-| Additional document scopes | PROTO peers or expanded sources, dynamic fields, substituted InlineGeometry or a nested Inline in the arriving or departing branch. |
+| Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, a reordered child list, a member that leaves and returns, an edit or batch that reuses a node placed before, a node shared across arriving documents, an unloaded node still reachable elsewhere, or a removed branch that holds a node still placed elsewhere. Shapes on either side can share an appearance or a geometry with the rest of the scene. |
+| Additional document scopes | A substituted InlineGeometry anywhere in the scene; an arriving PROTO instance whose body nodes beside the first one hold a light, a TextureProjector or an Inline; a nested Inline in the arriving or departing branch. |
 | Scene-wide or ordered state | A Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture, FontLibrary, Text or NurbsSet in either census. |
 | Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
 | Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |

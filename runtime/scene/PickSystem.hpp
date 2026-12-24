@@ -87,6 +87,7 @@ public:
   void setForcedLodLevels(const ForcedLodLevels *levels);
   const geo::GeoProjection &geoProjection() const;
   void build(const Scene &scene);
+  void setRoots(const Scene &scene); ///< keeps the meshes
   void refreshInlineScenes(const Scene &scene);
 
   // ≤ (cached) graph walks: reflective node visits during the last index

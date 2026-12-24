@@ -508,4 +508,129 @@ TEST_CASE("created text obeys the scene's declared profile and the parse limits"
   CHECK(kindOf([&] { session->createNodes("<Group/><Group/>", {}, 1); }) == SceneEditError::Kind::TooManyRoots);
 }
 
+TEST_CASE("a node goes to every body field that a PROTO field feeds, or to none") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ProtoDeclare name="P"><ProtoInterface><field name="n" type="SFNode" accessType="inputOutput"/></ProtoInterface>
+      <ProtoBody><Group><IS><connect nodeField="metadata" protoField="n"/></IS>
+        <Shape><Text string='"a"'><IS><connect nodeField="fontStyle" protoField="n"/></IS></Text></Shape></Group></ProtoBody>
+    </ProtoDeclare><ProtoInstance name="P" DEF="I"/></Scene></X3D>)"));
+  session->tick(0);
+  auto *instance = session->scene().resolve("I").get();
+  const auto made = session->createNodes("<MetadataString/>");
+  // The Group takes metadata and the Text's fontStyle does not.
+  CHECK(kindOf([&] { session->insertNode(instance, "n", 0, made[0]); }) == SceneEditError::Kind::Refused);
+  CHECK(session->context().writeField(instance, "n", std::any(SFNode(made[0]))) != FieldWriteResult::Ok);
+  CHECK(session->childNodes(instance, "n").empty());
+  CHECK(session->childNodes(instance, "metadata").empty());
+  CHECK_FALSE(session->context().sceneNodes().contains(made[0].get()));
+}
+
+TEST_CASE("a node whose Script names an ancestor can be put back") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <Group DEF="A"><Group DEF="G"><Script><field name="up" type="SFNode" accessType="initializeOnly"><Group USE="A"/></field></Script>
+    </Group></Group></Scene></X3D>)"));
+  session->tick(0);
+  const auto outer = session->scene().resolve("A");
+  const auto inner = session->removeNode(outer.get(), "children", 0);
+  session->insertNode(outer.get(), "children", 0, inner);
+  CHECK(session->childNodes(outer.get(), "children") == MFNode{inner});
+  CHECK(kindOf([&] { session->insertNode(inner.get(), "children", 0, outer); }) == SceneEditError::Kind::Contains);
+}
+
+TEST_CASE("an edit takes only the node types that a field holds") {
+  auto session = world();
+  session->tick(0);
+  auto *group = session->scene().resolve("Root").get();
+  auto *shape = session->scene().resolve("Existing").get();
+  const auto refused = [&](X3DNode *parent, const char *field, const char *text) {
+    const auto made = session->createNodes(text);
+    if (parent == shape && std::string(field) == "geometry") session->removeNode(shape, "geometry", 0);
+    const auto before = session->childNodes(parent, field).size();
+    const auto kind = kindOf([&] { session->insertNode(parent, field, 0, made[0]); });
+    return kind == SceneEditError::Kind::Refused && session->childNodes(parent, field).size() == before;
+  };
+  CHECK(refused(group, "children", "<Box/>"));
+  CHECK(refused(group, "metadata", "<Shape/>"));
+  CHECK(refused(shape, "geometry", "<Group/>"));
+  CHECK(refused(shape, "appearance", "<Material/>"));
+  CHECK(refused(nullptr, "", "<Material/>"));
+
+  for (const char *text : {"<Script/>", "<Shape/>", "<Viewpoint/>", "<ProtoDeclare name='P'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoInstance name='P'/>"}) {
+    INFO(text);
+    session->insertNode(group, "children", 0, session->createNodes(text)[0]);
+    session->insertNode(nullptr, "", 0, session->createNodes(text)[0]);
+  }
+  session->insertNode(shape, "geometry", 0, session->createNodes("<Sphere/>")[0]);
+  session->insertNode(shape, "appearance", 0, session->createNodes("<Appearance/>")[0]);
+}
+
+TEST_CASE("created text reports what the reader left out") {
+  auto session = world();
+  const auto problems = [&](const char *text) {
+    std::vector<SceneTextProblem> found{{}};
+    session->createNodes(text, {}, static_cast<std::size_t>(-1), &found);
+    return found;
+  };
+  CHECK(problems("<Transform translation='1 2 3'/>").empty());
+  for (const char *text : {"<Group>\n<Nope/></Group>", "<Group>\n<Transform translation='abc'/></Group>",
+                           "<Group>\n<Transform translaton='1 2 3'/></Group>", "<Group>\n<Group USE='Nowhere'/></Group>",
+                           "<Group>\n<ProtoInstance name='Missing'/></Group>"}) {
+    INFO(text);
+    const auto found = problems(text);
+    REQUIRE(found.size() == 1);
+    CHECK_FALSE(found[0].isRoute);
+    CHECK(found[0].line == 2);
+    CHECK_FALSE(found[0].message.empty());
+  }
+  const auto routes = problems("<TimeSensor DEF='T'/>\n<Transform DEF='X'/>\n"
+                               "<ROUTE fromNode='T' fromField='isActive' toNode='X' toField='translation'/>");
+  REQUIRE(routes.size() == 1);
+  CHECK(routes[0].isRoute);
+  CHECK(routes[0].message.find("translation") != std::string::npos);
+
+  // ClassicVRML without a header counts its lines from the first one too.
+  const auto classic = problems("Group {\n  children Transform {\n    translaton 1 2 3\n  }\n}");
+  REQUIRE(classic.size() == 1);
+  CHECK(classic[0].line == 3);
+}
+
+TEST_CASE("a PROTO instance keeps its interface when it is removed and put back") {
+  auto session = world();
+  session->tick(0);
+  auto *group = session->scene().resolve("Root").get();
+  const auto made = session->createNodes(R"(<ProtoDeclare name="P">
+    <ProtoInterface><field name="at" type="SFVec3f" accessType="inputOutput" value="1 0 0"/></ProtoInterface>
+    <ProtoBody><Transform><IS><connect nodeField="translation" protoField="at"/></IS></Transform><TimeSensor/></ProtoBody>
+    </ProtoDeclare><ProtoInstance name="P"/>)");
+  for (X3DNode *parent : {group, static_cast<X3DNode *>(nullptr), group}) {
+    session->insertNode(parent, "children", 0, made[0]);
+    session->tick(1);
+    CHECK(session->context().writeField(made[0].get(), "at", std::any(SFVec3f{0, 5, 0})) == FieldWriteResult::Ok);
+    CHECK(std::dynamic_pointer_cast<x3d::nodes::Transform>(made[0])->getTranslation().y == 5);
+    session->removeNode(parent, "children", 0);
+    session->tick(2);
+  }
+}
+
+TEST_CASE("removals leave a StaticGroup and its members as they are") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <StaticGroup DEF="Still"><Transform DEF="Member"/></StaticGroup>
+    <Group DEF="Root"><Transform DEF="Free"/><StaticGroup><Transform DEF="Other"/></StaticGroup></Group>
+    </Scene></X3D>)"));
+  session->tick(0);
+  auto &ctx = session->context();
+  const auto root = session->scene().resolve("Root");
+  const auto member = session->scene().resolve("Member"), other = session->scene().resolve("Other");
+  const auto write = [&](const auto &node) {
+    return ctx.writeField(node.get(), "translation", std::any(SFVec3f{1, 2, 3}));
+  };
+  session->removeNode(root.get(), "children", 0);
+  CHECK(write(member) == FieldWriteResult::Filtered);
+  const auto still = session->removeNode(root.get(), "children", 0);
+  CHECK(write(member) == FieldWriteResult::Filtered);
+  CHECK(write(other) == FieldWriteResult::DetachedNode);
+  session->insertNode(root.get(), "children", 0, still);
+  CHECK(write(other) == FieldWriteResult::Filtered);
+}
+
 TEST_SUITE_END();
