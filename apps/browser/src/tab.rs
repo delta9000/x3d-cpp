@@ -3,9 +3,11 @@ use crate::{
     engine::{Command, Engine, Link, Picture, Setup},
     input::Input,
     location,
+    overlay::Marks,
     panel::{self, Message},
     status,
     store::Place,
+    view,
     world::Surface,
 };
 use eframe::{
@@ -14,6 +16,7 @@ use eframe::{
 };
 use std::{
     cell::LazyCell,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use url::Url;
@@ -54,6 +57,11 @@ pub struct Tab {
     // What the status row tells, and since when.
     error: Option<(String, Instant)>,
     pub(crate) paused: bool,
+    /// What the View menu shows beside the world itself.
+    pub(crate) show: view::Shown,
+    /// The marked line of the source, from 1, and whether it is still to be
+    /// scrolled to.
+    pub(crate) line: Option<(usize, bool)>,
     /// The next click in the world finds a node.
     pub(crate) finding: bool,
     /// The nodes found that way and shown so far.
@@ -86,6 +94,8 @@ impl Tab {
             messages: Vec::new(),
             error: None,
             paused: false,
+            show: view::Shown::default(),
+            line: None,
             finding: false,
             found: 0,
             typed: None,
@@ -240,6 +250,7 @@ impl Tab {
         let links = std::mem::take(&mut report.links);
         if std::mem::take(&mut report.fresh) {
             self.messages.clear();
+            self.line = None;
         }
         let since = self
             .error
@@ -283,14 +294,15 @@ impl Tab {
     }
 
     // The engine's newest picture. It draws into one while another is shown.
-    fn picture(&mut self, render: &RenderState) -> Option<egui::TextureId> {
+    fn picture(&mut self, render: &RenderState) -> Option<(egui::TextureId, Option<Arc<Marks>>)> {
         let picture = self.engine.report().picture.clone()?;
+        let marks = picture.marks.clone();
         if self.awaited.is_none_or(|n| picture.number >= n) {
             self.awaited = None;
         }
         if let Some(shown) = (self.shown.iter_mut()).find(|s| s.picture.view == picture.view) {
             shown.picture = picture;
-            return Some(shown.texture);
+            return Some((shown.texture, marks));
         }
         let mut renderer = render.renderer.write();
         if self.shown.len() == 2 {
@@ -300,7 +312,7 @@ impl Tab {
         let nearest = wgpu::FilterMode::Nearest;
         let texture = renderer.register_native_texture(&render.device, &picture.view, nearest);
         self.shown.push(Shown { picture, texture });
-        Some(texture)
+        Some((texture, marks))
     }
 
     /// Shows the world and gives it the pointer and the keys. `tree` asks for
@@ -318,15 +330,22 @@ impl Tab {
             // One CSS pixel is 3/4 of a point.
             let scale = scale * 96. / 72.;
             let surface = Surface { size, scale };
-            self.engine.send(Command::Draw { surface, tree });
+            self.engine.send(Command::Draw {
+                surface,
+                tree,
+                shown: self.show,
+            });
         }
         let rect = egui::Rect::from_min_size(ui.cursor().min, room);
         let id = ui.scope_id().with(self.number);
         let response = ui.interact(rect, id, egui::Sense::click_and_drag());
-        if let Some(texture) = picture {
+        if let Some((texture, marks)) = &picture {
             let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
             ui.painter()
-                .image(texture, rect, whole, egui::Color32::WHITE);
+                .image(*texture, rect, whole, egui::Color32::WHITE);
+            if let Some(marks) = marks {
+                marks.paint(&ui.painter().with_clip_rect(rect), rect);
+            }
         }
         let arriving = {
             let report = self.engine.report();

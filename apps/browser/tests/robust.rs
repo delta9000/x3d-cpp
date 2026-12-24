@@ -183,7 +183,11 @@ fn a_changed_file_loads_again() {
 fn draw(size: [u32; 2]) -> Command {
     let surface = Surface { size, scale: 1. };
     let tree = false;
-    Command::Draw { surface, tree }
+    Command::Draw {
+        surface,
+        tree,
+        shown: Default::default(),
+    }
 }
 fn setup() -> Setup {
     let gpu = Gpu::new().unwrap();
