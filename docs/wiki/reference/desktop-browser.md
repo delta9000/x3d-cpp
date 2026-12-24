@@ -199,7 +199,7 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 
 | Rule | Behaviour |
 |---|---|
-| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls and what belongs to Scripts and shaders |
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls, microphones, network endpoints, what belongs to Scripts and shaders, and fields that the world's ROUTEs lead to a url, microphone or endpoint |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |
