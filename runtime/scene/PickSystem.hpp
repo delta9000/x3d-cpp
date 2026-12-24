@@ -187,6 +187,10 @@ public:
   // matrices). Identity if not found. Used for camera pose in viewMatrix.
   Mat4 worldOf(const X3DNode *target,
                std::vector<const X3DNode *> *ancestors = nullptr) const;
+  /// worldOf for many nodes in one walk. A node that is not found is missing.
+  /// `paths`, if given, holds every node that leads to a target.
+  std::unordered_map<const X3DNode *, Mat4>
+  worldsOf(std::span<X3DNode *const> targets, const std::unordered_set<const X3DNode *> *paths) const;
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest hit of a world
   /// ray within `maxDist` against the geometry the avatar collides with. Unlike
@@ -344,6 +348,9 @@ private:
                   Mat4 &out, std::unordered_set<const X3DNode *> &visited,
                   bool &incomplete, std::size_t depth = 0,
                   std::vector<const X3DNode *> *ancestors = nullptr) const;
+
+  struct WorldSearch;
+  bool worldsOfRec(const X3DNode *n, const Mat4 &worldM, WorldSearch &search, std::size_t depth) const;
 
   struct CollisionSurfaceHit {
     SFVec3f point;

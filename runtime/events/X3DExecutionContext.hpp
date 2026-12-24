@@ -699,6 +699,8 @@ private:
   void captureSceneNodes(Scene &scene, InitialTree *initialTree = nullptr);
   void indexStaticInstancePeers(const Scene &scene);
   ProtoPeersByPrimary orderedProtoPeers() const;
+  /// The nodes that lead to a viewpoint, or null for every node.
+  const std::unordered_set<const X3DNode *> *viewpointPaths();
   void freezeStaticChildren(const X3DNode *node, NodeSet &frozen) const;
   void rebuildStaticMembership(const NodeSet &nodes);
   friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);

@@ -10,6 +10,7 @@
 
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
+#include "x3d/nodes/Viewpoint.hpp"
 
 #include <any>
 #include <array>
@@ -337,6 +338,38 @@ TEST_CASE("camera feed: viewpoints() lists every viewpoint of the layer with its
   CHECK(list[1].camera.ortho);
   CHECK(list[1].camera.orthoFieldOfView.size() == 4);
   CHECK(near(list[1].camera.nearPlane, 0.5f));
+}
+
+TEST_CASE("camera feed: viewpoints() agrees with worldOf() and follows moves and edits") {
+  auto s = load("<Transform DEF='Far' translation='5 0 0'>"
+                "  <Transform translation='0 3 0'><Viewpoint DEF='A' description='A'/></Transform>"
+                "  <Transform DEF='Empty' translation='1 1 1'><Shape><Box/></Shape></Transform>"
+                "</Transform>"
+                "<Transform translation='0 0 -9'><Viewpoint USE='A'/>"
+                "  <OrthoViewpoint DEF='B' description='B'/></Transform>");
+  auto &ctx = s->context();
+  const auto agree = [&](std::size_t count) {
+    const auto list = ctx.viewpoints();
+    REQUIRE(list.size() == count);
+    for (const auto &view : list) {
+      const auto expected = ctx.worldOf(view.node) * ctx.viewpointLocalPose(*view.node);
+      for (int i = 0; i < 16; ++i) CHECK(near(view.worldPose.m[i], expected.m[i]));
+    }
+  };
+  agree(2);
+  REQUIRE(ctx.writeField(def(*s, "Far"), "translation", std::any(SFVec3f{7, 0, 0})) == FieldWriteResult::Ok);
+  s->tick(0.1);
+  agree(2);
+  CHECK(near(ctx.viewpoints()[0].worldPose.m[12], 7.0f));
+  // A branch that held no viewpoint gets one.
+  auto added = std::make_shared<x3d::nodes::Viewpoint>();
+  REQUIRE(ctx.writeField(def(*s, "Empty"), "children",
+                         std::any(MFNode{added})) == FieldWriteResult::Ok);
+  s->tick(0.2);
+  agree(3);
+  REQUIRE(ctx.writeField(def(*s, "Empty"), "children", std::any(MFNode{})) == FieldWriteResult::Ok);
+  s->tick(0.3);
+  agree(2);
 }
 
 TEST_CASE("camera feed: sceneViewpoints() lists every layer in document order") {
