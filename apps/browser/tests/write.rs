@@ -10,7 +10,7 @@ fn text_is_drawn_smoothly() {
     wait(&mut window, "the world", |r| title(r) == "Writing");
     redraw(&mut window);
     save_picture(&mut window, "write.png");
-    let image = window.render().unwrap();
+    let image = image(&mut window);
     // Each Text has a colour on white, and in smooth edges some of it.
     for (what, channel) in [("the column", 0), ("the italics", 2), ("the small text", 1)] {
         let (mut full, mut part) = (0, 0);

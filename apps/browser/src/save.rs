@@ -260,8 +260,8 @@ impl Copy {
         let changes = &*self.original.changes;
         // Beside the original every url leads where it did.
         if self.original.url.to_file_path().is_ok_and(|own| {
-            let own = own.parent().and_then(|own| own.canonicalize().ok());
-            own.is_some() && own == folder.canonicalize().ok()
+            let own = own.parent().and_then(|own| dunce::canonicalize(own).ok());
+            own.is_some() && own == dunce::canonicalize(folder).ok()
         }) {
             let (document, omitted) = written(&bytes, &format, changes, |_| None)?;
             replace(&path, &document)?;
@@ -348,6 +348,17 @@ fn is_plain(name: &str) -> bool {
         && !name.ends_with(['.', ' '])
         && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
         && !name.contains(char::is_control)
+        && !is_device(name)
+}
+// Windows has devices with these names in every folder.
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default();
+    let stem = stem.trim_end().to_ascii_lowercase();
+    let numbered = ["com", "lpt"].iter().any(|d| {
+        let number = stem.strip_prefix(d);
+        number.is_some_and(|n| n.chars().count() == 1 && !n.starts_with(char::is_alphabetic))
+    });
+    numbered || matches!(&*stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
 }
 
 /// Where a resource goes: at its own place below the world's folder, or below
@@ -514,6 +525,10 @@ mod tests {
         let some = |text: &str| Some(text.to_owned());
         assert_eq!(at("https://a.b/w/t/my%20tex.png?v=2"), some("t/my tex.png"));
         assert_eq!(at("https://a.b/up.png"), some("a.b/up.png"));
+        assert_eq!(
+            at("https://a.b/w/auxiliary/com.png"),
+            some("auxiliary/com.png")
+        );
         assert_eq!(at("http://a.b/w/x.png"), some("a.b/w/x.png"));
         assert_eq!(at("https://c.d:81/e/f.x3d"), some("c.d_81/e/f.x3d"));
         assert_eq!(at("https://[::1]/f.x3d"), some("___1_/f.x3d"));
@@ -524,6 +539,8 @@ mod tests {
             "https://a.b/w/..%5Cb",
             "https://a.b/w/c:d",
             "https://a.b/w/a%00b",
+            "https://a.b/w/Aux.png",
+            "https://a.b/w/com1/b.png",
         ] {
             assert_eq!(at(bad), None, "{bad}");
         }

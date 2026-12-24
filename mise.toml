@@ -285,15 +285,15 @@ description = "Build and start the desktop browser. Arguments: an address or a f
 run = "bash apps/browser/build.sh && build-browser/cargo/release/x3d-browser"
 
 [tasks.browser-check]
-description = "Format check, clippy and tests of the desktop browser on Vulkan lavapipe, without a display."
+description = "Format check, clippy and tests of the desktop browser without a display, on Linux on Vulkan lavapipe."
 run = "bash apps/browser/check.sh"
 
 [tasks.browser-package]
-description = "Build the desktop browser's .deb and .tar.gz for x86_64 Linux in build-browser/package/. Needs dpkg-dev."
+description = "Build the desktop browser's packages for this system in build-browser/package/. Needs dpkg-dev on Linux and Inno Setup 6 on Windows."
 run = "bash apps/browser/package/package.sh"
 
 [tasks.browser-package-check]
-description = "Unpack the packages of `mise run browser-package` into a scratch directory and open a world from each under Xvfb on Vulkan lavapipe."
+description = "Open a world from each package of `mise run browser-package`: under Xvfb on Vulkan lavapipe on Linux, on the screen and with the program installed on macOS and Windows."
 run = "bash apps/browser/package/test.sh"
 
 [tasks.wgpu-window]

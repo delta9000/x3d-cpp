@@ -62,8 +62,8 @@ impl WorldView {
         }
     }
 
-    /// Draws surfaces filled, as lines or as points from the next draw on. All
-    /// but filled needs a device with [`Gpu::OUTLINES`].
+    /// Draws surfaces filled, as lines or as points from the next draw on. Those
+    /// not filled need a device with their part of [`Gpu::OUTLINES`].
     pub fn set_polygons(&mut self, polygons: PolygonMode) {
         if polygons != self.polygons {
             self.polygons = polygons;

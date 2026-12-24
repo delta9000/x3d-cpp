@@ -76,9 +76,17 @@ pub fn redraw(window: &mut Window) {
     window.step();
 }
 
+/// What the window shows. The harness gives up on a device that takes 10 seconds,
+/// and Windows takes longer to compile a world's shaders for the processor.
+pub fn image(window: &mut Window) -> image::RgbaImage {
+    let device = &window.state().render.device;
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    window.render().unwrap()
+}
+
 // How many pixels of the window have a colour, and where their middle is.
 pub fn find(window: &mut Window, colour: [u8; 3]) -> (usize, Pos2) {
-    let image = window.render().unwrap();
+    let image = image(window);
     if let Ok(path) = std::env::var("X3D_BROWSER_OUT") {
         image.save(path).unwrap();
     }
@@ -127,6 +135,6 @@ pub fn keys(window: &mut Window, modifiers: egui::Modifiers, key: egui::Key) {
 pub fn save_picture(window: &mut Window, name: &str) {
     if let Ok(path) = std::env::var("X3D_BROWSER_OUT") {
         let path = Path::new(&path).with_file_name(name);
-        window.render().unwrap().save(path).unwrap();
+        image(window).save(path).unwrap();
     }
 }

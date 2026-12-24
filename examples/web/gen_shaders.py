@@ -47,7 +47,9 @@ def compile_module(slangc: str, root: Path, options: list[str], module: dict) ->
         if run.returncode or not out.exists():
             sys.exit(f"gen_shaders: {' '.join(args)}\n{run.stdout}{run.stderr}")
         text = out.read_text()
-        used = {Path(p) for p in deps.read_text().split(": ", 1)[1].split()}
+        # A make rule, which escapes the : and \ of a Windows path.
+        rule = re.sub(r"\\([:\\])", r"\1", deps.read_text())
+        used = {Path(p).resolve() for p in rule.split(": ", 1)[1].split()}
     # slangc numbers the specialization constants. Give the hosts their names back.
     for name in re.findall(r"^@id\(\d+\) override (\w+)_0 :", text, re.MULTILINE):
         text = re.sub(rf"\b{name}_0\b", name, text)

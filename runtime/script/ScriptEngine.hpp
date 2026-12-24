@@ -95,7 +95,8 @@ public:
    *          script's top level) that never returns would otherwise hang the
    *          host. Each entry into script code (load, initialize, one invoke,
    *          prepareEvents, eventsProcessed, shutdown) gets this much wall-clock
-   *          time, including reading its outputs back. A call that exceeds it
+   *          time, including reading its outputs back. What the engine itself
+   *          sets up before the source runs does not count. A call that exceeds it
    *          is interrupted and treated as a script error; the script stays
    *          loaded and later calls get a fresh budget. Zero disables the limit.
    *          A backend without an interrupt mechanism may ignore it.
