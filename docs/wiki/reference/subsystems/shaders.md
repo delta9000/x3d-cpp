@@ -66,8 +66,9 @@ It emits:
 - `isSelected` TRUE when the shader becomes the selection of at least one
   Appearance and FALSE when it stops being selected anywhere.
 
-- Edits take effect immediately; `activate` TRUE additionally re-resolves urls
-  and re-runs the validator (an interpretation recorded in the [requirements
+- A `ShaderPart` edit compiles the part at once. A `ComposedShader` keeps
+  drawing its linked program until `activate` TRUE links the parts again (an
+  interpretation recorded in the [requirements
   audit](../x3d4-requirements-audit.md#shader-selection-and-execution-2026-10-10)).
 - On the extraction side, shaders, parts and programs are appearance-subtree
   nodes.
@@ -241,7 +242,8 @@ the headlight last.
 Not supported: GEOMETRY and tessellation stages, uniform blocks, shadow, integer
 and array samplers, and author structs that contain a `mat2`. A program with one
 of these is refused with a message, and selection moves to the next shader.
-Uniforms for EnvironmentLights stay at zero, and integer vertex inputs read zeros.
+Uniforms for EnvironmentLights stay at zero, integer vertex inputs read zeros, and
+`gl_InstanceID` is 0, also for particles.
 
 Source text is untrusted. The translator bounds source size, tokens after macro
 expansion, nesting, expression length, and the interface: 16 vertex input

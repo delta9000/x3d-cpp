@@ -14,7 +14,7 @@ const VERTEX = `uniform mat4 x3d_ModelViewMatrix, x3d_ProjectionMatrix; attribut
 void main() { gl_PointSize = 8.0; gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * x3d_Vertex; }`;
 const shader = (fragment, fields = '') => `<ComposedShader DEF='S' language='GLSL'>${fields}
   <ShaderPart type='VERTEX'><![CDATA[${VERTEX}]]></ShaderPart>
-  <ShaderPart type='FRAGMENT'><![CDATA[${fragment}]]></ShaderPart></ComposedShader>`;
+  <ShaderPart DEF='F' type='FRAGMENT'><![CDATA[${fragment}]]></ShaderPart></ComposedShader>`;
 const GAIN = "<field name='gain' type='SFFloat' accessType='inputOutput' value='0.375'/>";
 const TINTED = 'uniform float gain; uniform sampler2D image; void main() { gl_FragColor = vec4(gain) + texture2D(image, vec2(0.5)); }';
 const world = (shaders, geometry = '<Box/>') =>
@@ -23,8 +23,9 @@ const world = (shaders, geometry = '<Box/>') =>
 // Load a world and draw frames until its programs are compiled and selected.
 async function show(text, use) {
   const modules = [], pipelines = [], writes = [], errors = [];
-  const queue = standIn();
+  const queue = standIn(), compiler = { done: null };
   const device = fakeDevice({
+    createRenderPipelineAsync: async () => compiler.done,
     createShaderModule: d => { modules.push(d); return standIn(); },
     createRenderPipeline: d => { pipelines.push(d); return standIn(); },
     queue: new Proxy({}, { get: (_, key) => key === 'writeBuffer'
@@ -41,7 +42,7 @@ async function show(text, use) {
     writes.length = 0;
     pumpFrame();
     const item = [...canvas.view.items.values()][0];
-    await use({ item, view: canvas.view, browser, modules, pipelines, writes, errors });
+    await use({ item, view: canvas.view, browser, modules, pipelines, writes, errors, compiler });
   } finally { canvas.dispose(); }
 }
 const floats = bytes => new Float32Array(bytes.buffer, 0, bytes.length >> 2);
@@ -80,6 +81,26 @@ test('sized points draw as instanced squares', () =>
     assert.ok(t.item.program.program.text.pointVertex);
     assert.deepEqual(t.item.mesh.runs, [[0, 3]]);
     assert.ok(t.pipelines.some(p => p.primitive.topology === 'triangle-strip' && p.vertex.buffers?.[0]?.stepMode === 'instance'));
+  }));
+
+test('a one-shot capture is drawn again once an edited program is compiled', () =>
+  show(world(`<RenderedTexture DEF='T' update='NEXT_FRAME_ONLY'><Group containerField='scene'><Shape><Appearance>${
+    shader(TINTED, GAIN)}</Appearance><Sphere/></Shape></Group></RenderedTexture>`), async ({ view, browser, compiler }) => {
+    const drawn = [], store = view._storeCapture;
+    view._storeCapture = function (...args) {
+      drawn.push([...this.items.values()].find(it => it.target).program.program.text.fragment.includes('0.25'));
+      return store.apply(this, args);
+    };
+    const { promise, resolve } = Promise.withResolvers();
+    compiler.done = promise;
+    browser.node('F').set('sourceCode', TINTED.replace('0.5', '0.25'));
+    browser.node('S').post('activate', true);
+    browser.node('T').set('update', 'NEXT_FRAME_ONLY');
+    pumpFrame();
+    resolve(null);
+    // The part compiles first, then the program.
+    for (let i = 0; i < 4; i++) { await view.programsReady(); pumpFrame(); }
+    assert.equal(drawn.filter(edited => edited).length, 1);
   }));
 
 test('text the compiler cannot survive is refused and the next one compiles', async () => {

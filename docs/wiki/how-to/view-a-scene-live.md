@@ -17,7 +17,8 @@ what `x3d validate` reports, including Scripts that do not compile.
 ## 1. Build the viewer and the tool
 
 The viewer is the C ABI compiled to WebAssembly. `mise run web` builds it with
-[emsdk](https://emscripten.org/docs/getting_started/downloads.html) and stages
+[emsdk](https://emscripten.org/docs/getting_started/downloads.html) and
+[Rust](https://rustup.rs) and stages
 it in `build-web/site/`. Get the emsdk version CI builds with, then build from
 the checkout:
 
@@ -26,6 +27,7 @@ git clone https://github.com/emscripten-core/emsdk ~/emsdk
 ~/emsdk/emsdk install 7.0.4
 ~/emsdk/emsdk activate 7.0.4
 source ~/emsdk/emsdk_env.sh
+rustup target add wasm32-unknown-unknown
 mise run web
 cmake --preset dev
 cmake --build --preset dev --target x3d_cli
