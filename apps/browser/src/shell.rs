@@ -40,9 +40,14 @@ fn icon() -> egui::IconData {
 
 // No graphics device is the likeliest reason that a first start fails.
 fn explain(error: eframe::Error) -> anyhow::Error {
+    // Without any driver it is already the surface that fails.
     let device = matches!(
         &error,
-        eframe::Error::Wgpu(WgpuError::RequestAdapterError(_) | WgpuError::RequestDeviceError(_))
+        eframe::Error::Wgpu(
+            WgpuError::CreateSurfaceError(_)
+                | WgpuError::RequestAdapterError(_)
+                | WgpuError::RequestDeviceError(_)
+        )
     );
     if !device {
         return anyhow::anyhow!("{error}");

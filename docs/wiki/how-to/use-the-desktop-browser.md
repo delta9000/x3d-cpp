@@ -117,7 +117,7 @@ every control, what a world may reach, and the files the browser keeps.
 
 | What you see | What to do |
 |---|---|
-| Linux: an error about the graphics device or an adapter | Install a Vulkan driver: `sudo apt install mesa-vulkan-drivers`, or on Fedora `sudo dnf install mesa-vulkan-drivers`. An NVIDIA card needs NVIDIA's own driver. Start `x3d-browser` in a terminal to read the message |
+| Linux: "X3D Browser needs a Vulkan driver", or nothing | Install a Vulkan driver: `sudo apt install mesa-vulkan-drivers`, or on Fedora `sudo dnf install mesa-vulkan-drivers`. An NVIDIA card needs NVIDIA's own driver. Start `x3d-browser` in a terminal to read the message |
 | Linux: `version 'GLIBC_2.39' not found` | The system is older than the packages. [Build the browser](build-the-desktop-browser.md) on it |
 | Linux: `libxkbcommon-x11.so` or another library is missing | Only the `.deb` installs [what it needs](../reference/desktop-browser.md#packages) |
 | Windows: the first picture takes half a minute | There is no graphics card that it can use, so the processor draws |
