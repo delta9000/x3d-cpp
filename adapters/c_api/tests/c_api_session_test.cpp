@@ -706,3 +706,65 @@ TEST_CASE("C API reaches an IS-connected PROTO interface field") {
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("C API DIS nodes use the network the host lets them") {
+  const std::string xml = "<X3D version='4.1' profile='Full'><Scene>"
+      "<EspduTransform DEF='Out' networkMode='networkWriter' address='127.0.0.1' port='47117' "
+      "siteID='1' applicationID='2' entityID='3' marking='tank' writeInterval='0.01'/>"
+      "<EspduTransform DEF='In' networkMode='networkReader' address='127.0.0.1' port='47117' "
+      "siteID='1' applicationID='2' entityID='3' readInterval='0.01'/></Scene></X3D>";
+  struct Host {
+    int asked = 0, allow = 0;
+    std::string address;
+  } host;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.dis_user = &host;
+  options.dis_handler = [](void *user, const x3d_dis_request *request, size_t size) -> int {
+    auto &h = *static_cast<Host *>(user);
+    ++h.asked;
+    if (size != sizeof *request || *request->relay_address) return 0;
+    h.address = request->address + (":" + std::to_string(request->port));
+    return h.allow;
+  };
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  x3d_build_info info{};
+  REQUIRE(x3d_get_build_info(&info, sizeof info) == X3D_OK);
+  if (!(info.features & X3D_FEATURE_DIS)) {
+    CHECK(x3d_session_create(&doc, &options, &session) == X3D_ERR_UNSUPPORTED);
+    CHECK(doc != nullptr);
+    x3d_doc_free(doc);
+    return;
+  }
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  const x3d_node *in = nullptr;
+  REQUIRE(x3d_session_find_def(session, "In", &in) == X3D_OK);
+  double now = 0;
+  const auto heard = [&](int ticks) {
+    for (int i = 0; i < ticks; ++i) {
+      REQUIRE(x3d_session_tick(session, now += 0.1) == X3D_OK);
+      x3d_field_value *field = nullptr;
+      REQUIRE(x3d_session_get_field(session, in, "marking", &field) == X3D_OK);
+      x3d_value view{};
+      REQUIRE(x3d_field_value_view(field, &view) == X3D_OK);
+      const auto *text = static_cast<const x3d_string *>(view.data);
+      const bool same = std::string(text->data, text->size) == "tank";
+      x3d_field_value_free(field);
+      if (same) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+  };
+  CHECK_FALSE(heard(5));
+  CHECK(host.asked == 2);
+  CHECK(host.address == "127.0.0.1:47117");
+  host.allow = 1;
+  CHECK_FALSE(heard(5));
+  CHECK(host.asked == 2);
+  REQUIRE(x3d_session_dis_reopen(session) == X3D_OK);
+  CHECK(heard(100));
+  CHECK(host.asked == 3);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}

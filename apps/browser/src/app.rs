@@ -4,6 +4,7 @@ use crate::{
     location,
     pad::Pad,
     panel::{self, Message, Panel},
+    permit::Grant,
     save::{Copy, ENCODINGS, Format, Saved},
     shot,
     source::Source,
@@ -79,11 +80,12 @@ pub struct App {
     pub(crate) show_remote: bool,
     // What the tabs play at.
     volume: f32,
-    store: Store,
+    pub(crate) store: Store,
     pub settings: Settings,
     saved_settings: Settings,
     pub bookmarks: Vec<Place>,
     pub recent: Vec<Place>,
+    pub(crate) grants: Vec<Grant>,
     session: Session,
     saved_session: Session,
     saved_at: Instant,
@@ -128,6 +130,7 @@ impl App {
             volume: settings.loudness(),
             bookmarks: read(Item::Bookmarks),
             recent: read(Item::Recent),
+            grants: store.read(Item::Permissions).unwrap_or_default(),
             store,
             saved_settings: settings.clone(),
             settings,
@@ -229,7 +232,7 @@ impl App {
         let result = self.store.update(item, places, change);
         self.tell(result);
     }
-    fn tell(&self, result: Result<()>) {
+    pub(crate) fn tell(&self, result: Result<()>) {
         if let Err(error) = result {
             self.tab().engine.report().error = Some(format!("{error:#}"));
         }
@@ -310,8 +313,8 @@ impl App {
         let tab = &mut self.tabs[at];
         if world && !link.new_tab {
             tab.open(link.url);
-        } else if link.from_script {
-            tab.wanted = Some(link);
+        } else if link.from_script || link.url.scheme() == "mailto" {
+            self.request(at, link);
         } else if world {
             self.open_tab(Some(link.url));
         } else {
@@ -528,9 +531,7 @@ impl eframe::App for App {
         egui::Panel::top("tabs").show(ui, |ui| self.tab_strip(ui));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status(ui));
-        if self.tab().wanted.is_some() {
-            egui::Panel::top("ask").show(ui, |ui| self.ask(ui));
-        }
+        self.ask(ui);
         if let Some(panel) = self.panel {
             // The tree needs more room, and both keep the user's size.
             let (id, height) = match panel {

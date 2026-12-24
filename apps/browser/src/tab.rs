@@ -61,6 +61,10 @@ pub struct Tab {
     pub(crate) typed: Option<(Node, String, String)>,
     /// What a Script wants to open.
     pub(crate) wanted: Option<Link>,
+    /// The user has said no to a Script of this world.
+    pub(crate) refused: bool,
+    /// When the last page was opened for a Script.
+    pub(crate) opened: Option<Instant>,
 }
 
 impl Tab {
@@ -85,6 +89,8 @@ impl Tab {
             found: 0,
             typed: None,
             wanted: None,
+            refused: false,
+            opened: None,
         }
     }
 
@@ -132,6 +138,7 @@ impl Tab {
         self.at = at;
         self.address = location::shown(url);
         self.wanted = None;
+        self.refused = false;
         self.engine.send(Command::Open(url.clone()));
     }
     /// The address of the world, or of the one on its way.
@@ -157,11 +164,12 @@ impl Tab {
     }
 
     pub fn open_outside(&mut self, url: &Url) {
-        let web = matches!(url.scheme(), "http" | "https");
-        if !web {
-            let text = format!("{url}: not a world");
-            panel::add(&mut self.messages, Message::problem(&text));
-        } else if let Err(error) = webbrowser::open(url.as_str()) {
+        let opened = match url.scheme() {
+            "http" | "https" => webbrowser::open(url.as_str()),
+            "mailto" => location::open_email(url),
+            _ => Err(std::io::Error::other("not a world")),
+        };
+        if let Err(error) = opened {
             let text = format!("{url}: {error}");
             panel::add(&mut self.messages, Message::problem(&text));
         }

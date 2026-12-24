@@ -14,7 +14,7 @@ using namespace x3d::c_api;
 namespace x3d::c_api {
 
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
-                 runtime::extract::AssetResolver &&resolveAsset, uint32_t maxVoices) {
+                 runtime::extract::AssetResolver &&resolveAsset, const x3d_session_options &opts) {
   session.sound = std::make_shared<runtime::SoundSystem>(
       std::make_shared<runtime::BuiltinDspBackend>());
   session.sound->setAssetResolver(std::move(resolveAsset));
@@ -24,7 +24,28 @@ void enableAudio(x3d_session &session, sdk::SessionOptions &options,
       runtime::io::mpg123::makeMpg123AudioDecoder(),
 #endif
   }));
-  session.sound->setMaxVoices(maxVoices);
+  session.sound->setMaxVoices(opts.max_voices);
+  if (opts.audio_input_handler)
+    session.sound->setAudioInputOpener([&session, handler = opts.audio_input_handler, user = opts.audio_input_user](
+                                           const runtime::AudioStreamRequest &wanted) {
+      return [&session, handler, user, wanted](int frames, float rate, std::vector<float> &out) {
+        std::vector<x3d_string> streams;
+        for (const auto &name : wanted.streamIdentifier) streams.push_back(viewOf(name));
+        x3d_audio_input_request request{};
+        request.microphone = wanted.kind == runtime::AudioStreamRequest::Kind::Microphone;
+        request.node = handleFor(session, wanted.node);
+        request.media_device_id = wanted.mediaDeviceID.c_str();
+        request.streams = streams.data();
+        request.stream_count = streams.size();
+        request.frames = static_cast<uint32_t>(frames);
+        request.sample_rate = rate;
+        out.assign(static_cast<size_t>(frames) * 2, 0.0f);
+        const auto channels = handler(user, &request, sizeof request, out.data());
+        const bool heard = channels == 1 || channels == 2;
+        out.resize(heard ? static_cast<size_t>(frames) * channels : 0);
+        return heard ? static_cast<int>(channels) : 1;
+      };
+    });
   options.systems.push_back(session.sound);
 }
 

@@ -85,7 +85,26 @@ fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
 the local file system when no handler is set. A library built with
 `X3D_CPP_BUILD_MPG123` also decodes MP3. A MovieTexture sounds once the host has
 given it a [movie](render-feed.md#movies).
-Live audio input and output require additional host hooks in the C++ SDK.
+
+A MicrophoneSource or StreamAudioSource sounds as `x3d_session_options.audio_input_handler`
+(minor 17) says. It runs during the pull, once for each source that is enabled, active and on
+the way to an output, and writes one or two channels at the pull's rate. Without it, and where
+it returns another count, the source is silent. The library opens no device: the host captures
+the sound and asks the user. A StreamAudioDestination has no C call.
+
+## DIS
+
+A library built with `X3D_CPP_BUILD_DIS` (`X3D_FEATURE_DIS`) lets the
+[DIS nodes](../subsystems/dis.md) exchange PDUs over UDP, at the addresses that
+`x3d_session_options.dis_handler` (minor 17) allows. Without a handler every DIS node is
+standalone.
+
+| Call | Behavior |
+|---|---|
+| `dis_handler` | Runs inside a tick, for each node whose combination of address, port and relay is not open yet. Nonzero opens it, for every node there. 0 leaves this node without a network. |
+| `x3d_session_dis_reopen` | Closes every address, and the next tick asks about each again. A host calls it when its user has answered, or takes an answer back. Writers send CreateEntity again. |
+
+An address can be a name, which the tick then looks up.
 
 ## Scripts
 
