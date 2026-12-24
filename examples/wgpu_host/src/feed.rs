@@ -404,20 +404,15 @@ impl Session {
         (!self.own_cameras.get()).then(|| eye.camera())
     }
 
-    pub(crate) fn asset(&self, base: &str, url: &str, refresh: u64) -> Option<Vec<u8>> {
-        match self.assets.read(base, url, refresh) {
-            Asset::Ready(bytes) => Some(bytes),
-            Asset::Old(bytes) => {
-                self.awaits_images.set(true);
-                self.old_image.set(true);
-                Some(bytes)
-            }
-            Asset::Pending => {
-                self.awaits_images.set(true);
-                None
-            }
-            Asset::Failed => None,
+    pub(crate) fn asset(&self, base: &str, url: &str, refresh: u64) -> Asset {
+        let asset = self.assets.read(base, url, refresh);
+        if matches!(asset, Asset::Old(_) | Asset::Pending) {
+            self.awaits_images.set(true);
         }
+        if matches!(asset, Asset::Old(_)) {
+            self.old_image.set(true);
+        }
+        asset
     }
     /// Whether an image read since the last call was [`Asset::Old`].
     pub(crate) fn take_old_image(&self) -> bool {
@@ -888,7 +883,10 @@ mod tests {
             assert!(read(url).is_none());
         }
         let default = Session::load(path, 64, 32)?;
-        assert!(default.asset("", "../Cargo.toml", 0).is_none());
+        assert!(matches!(
+            default.asset("", "../Cargo.toml", 0),
+            Asset::Failed
+        ));
         let options = LoadOptions {
             root: Some(Path::new("src")),
             ..Default::default()

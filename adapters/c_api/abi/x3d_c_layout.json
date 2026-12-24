@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 18,
+ "minor": 19,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -3313,7 +3313,7 @@
   },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 368,
+   "size": 376,
    "align": 8,
    "members": [
     [
@@ -3523,6 +3523,10 @@
     [
      "dis_user",
      360
+    ],
+    [
+     "start_time",
+     368
     ]
    ]
   },

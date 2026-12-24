@@ -72,6 +72,7 @@ fn problems_are_counted_for_the_world_that_has_them() {
         assert!(from.elapsed().as_secs() < 20, "{messages:?}");
         redraw(&mut window);
     }
+    // The messages can come before the first picture.
     redraw(&mut window);
     assert!(window.query_by_label("Opening mistakes.x3d").is_none());
     save_picture(&mut window, "problems.png");
@@ -225,4 +226,23 @@ fn the_keyboard_reaches_every_control() {
     let names = walk(&mut window);
     let dialog = ["Close", "Open the last tabs at start", "Play sound"];
     assert!(dialog.iter().all(|name| names.contains(*name)), "{names:?}");
+}
+
+#[test]
+fn time_is_the_time_of_day() {
+    let mut window = open("clock.x3d");
+    let says = |window: &Window, what: &str| {
+        let messages = &window.state().tab().messages;
+        messages.iter().any(|m| m.text.contains(what))
+    };
+    let from = Instant::now();
+    while !says(&window, "year 2") {
+        assert!(from.elapsed() < Duration::from_secs(20));
+        redraw(&mut window);
+    }
+    // Some steps later, the clock whose one cycle ended in 1970 has not run.
+    for _ in 0..5 {
+        redraw(&mut window);
+    }
+    assert!(!says(&window, "ran"));
 }

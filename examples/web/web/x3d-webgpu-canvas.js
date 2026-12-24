@@ -48,6 +48,8 @@ export class WebGPUCanvas {
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
     this.view = null; this.depth = null; this.size = [0, 0]; this.frames = 0; this.fps = 0;
     this._bindInput();
+    // X3D time is seconds since 1970, so a clock whose one cycle ended long ago stays still.
+    browser.startTime = () => Date.now() / 1000;
     browser.addEventListener('load', () => this._onLoad());
     browser.addEventListener('unload', () => this._drop());
     this._raf = requestAnimationFrame(() => this._frame());
@@ -58,9 +60,9 @@ export class WebGPUCanvas {
   _onLoad() {
     if (this.disposed) return;
     this._drop();
-    this._t0 = performance.now(); this._sized = false;
+    this._t0 = this.browser.time - performance.now() / 1000; this._sized = false;
     this._resize();
-    this.browser.tick(0);
+    this._tick();
     this.view = new X3DWebGPUView(this.device, this.browser, this.format, { fitCamera: false, glyphAtlas: this.glyphAtlas, samples: 4 });
     this.view.sync(true);
     // Hold the first frame until the world's shaders have compiled and its images have decoded (their GPU readback waits on the queue).
@@ -80,6 +82,10 @@ export class WebGPUCanvas {
     this.msaa = this.device.createTexture({ size: [w, h], format: this.format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
     if (this.browser.session) this.browser.setSurface(cw, ch);   // Layout PIXEL units are CSS pixels
   }
+  _tick() {
+    const br = this.browser;
+    br.tick(Math.max(this._t0 + performance.now() / 1000, br.time));
+  }
   _frame() {
     if (this.disposed) return;
     this._raf = requestAnimationFrame(() => this._frame());
@@ -91,7 +97,7 @@ export class WebGPUCanvas {
     if (this._inFlight >= 2) return;
     this._resize();
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
-    br.tick(Math.max((performance.now() - this._t0) / 1000, br.time));
+    this._tick();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
     this.view.render(enc, this.msaa.createView(), this.depth.createView(), this.size[0], this.size[1], this.ctx.getCurrentTexture().createView());

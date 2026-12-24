@@ -498,18 +498,25 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   };
   // An array looks up an element it does not have in its prototype, so only
   // those reach the traps. A structured default is stored in the array, so
-  // `v[4].x = 1` changes the element. No element exists past `length`.
+  // `v[4].x = 1` changes the element. At or past `length`, such an element
+  // joins the array at its first write, so reading does not grow the array.
   function mfPrototype(value) {
     var base = Object.create(Array.prototype);
     var make = typeof value === 'function' ? value : null;
-    function within(key, array) {
-      if (typeof key !== 'string') return false;
-      var index = key >>> 0;
-      return String(index) === key && index < array.length;
+    function past(key, array) {
+      return new Proxy(make(), {
+        set: function (element, name, v) {
+          if (array) array[key] = element;
+          array = null;
+          element[name] = v;
+          return true;
+        }
+      });
     }
     return new Proxy(base, {
       get: function (target, key, array) {
-        if (!within(key, array)) return target[key];
+        if (typeof key !== 'string' || String(key >>> 0) !== key) return target[key];
+        if ((key >>> 0) >= array.length) return make ? past(key, array) : undefined;
         if (!make) return value;
         var element = make();
         if (Object.isExtensible(array))

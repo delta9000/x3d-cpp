@@ -336,6 +336,10 @@ public:
   /// must have attached every system and initialized the Scripts.
   void sendInitialBinds(const std::function<void()> &then = {});
   double now() const;
+  /// Sets now() before the first tick. No effect after it.
+  void startAt(double now);
+  /// The time given to startAt(), 0 without it.
+  double startedAt() const { return startedAt_; }
   /// Counts completed outer ticks, even when now() repeats.
   std::uint64_t tickGeneration() const;
   /// Most recent nonempty dirty generation before the current tick, or zero.
@@ -754,6 +758,7 @@ private:
   DirtyTracker pendingDirty_;
   bool sceneGraphBuilt_ = false;
   double now_ = 0.0;
+  double startedAt_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
   std::uint64_t lastDirtyGeneration_ = 0;
   std::uint64_t previousDirtyGeneration_ = 0;

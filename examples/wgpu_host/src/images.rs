@@ -181,12 +181,15 @@ unsafe fn find(s: &Session, t: &x3d_texture_data, limit: u32, background: bool) 
             };
             match s.decoder.find(name, limit, read) {
                 Found::Image(im) => return Some(im),
+                // The next url counts only once this one has failed.
                 Found::Decoding => return None,
                 Found::Nothing => continue,
             }
         }
-        let Some(bytes) = read() else {
-            continue;
+        let bytes = match read() {
+            Asset::Ready(bytes) | Asset::Old(bytes) => bytes,
+            Asset::Pending => return None,
+            Asset::Failed => continue,
         };
         if cube && bytes.starts_with(b"DDS ") {
             if let Some(im) = dds_cube(&bytes, limit) {
@@ -367,4 +370,51 @@ pub fn stacked(slices: &[Option<Image>], limit: u32) -> Option<Image> {
         components: 4,
         movie: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    // A url counts only once every one before it has failed.
+    #[test]
+    fn urls_are_asked_for_in_order() -> Result<()> {
+        struct Web(Mutex<Vec<String>>, Mutex<bool>);
+        impl Assets for Web {
+            fn read(&self, _: &str, url: &str, _: u64) -> Asset {
+                self.0.lock().unwrap().push(url.to_owned());
+                match url {
+                    "late.png" if *self.1.lock().unwrap() => Asset::Ready(b"no image".to_vec()),
+                    "late.png" => Asset::Pending,
+                    _ => Asset::Failed,
+                }
+            }
+        }
+        let web = Arc::new(Web(Mutex::default(), Mutex::default()));
+        let world = br#"<X3D profile="Core" version="4.1"><Scene/></X3D>"#;
+        let world = x3d::Document::parse(world, x3d::NoResolver, Default::default())?;
+        let session = Session::attach(world.start(Default::default())?, web.clone());
+        let urls = ["gone.png", "late.png", "last.png"].map(|url| x3d_string {
+            data: url.as_ptr().cast(),
+            size: url.len(),
+        });
+        let texture = x3d_texture_data {
+            urls: urls.as_ptr(),
+            url_count: urls.len(),
+            ..Default::default()
+        };
+        let asked = || {
+            assert!(unsafe { image_or_wait(&session, &texture, 64) }.is_none());
+            std::mem::take(&mut *web.0.lock().unwrap())
+        };
+        for background in [false, true] {
+            session.decoder.background.set(background);
+            assert_eq!(asked(), ["gone.png", "late.png"]);
+            assert!(session.awaits_images());
+        }
+        *web.1.lock().unwrap() = true;
+        assert_eq!(asked(), ["gone.png", "late.png", "last.png"]);
+        Ok(())
+    }
 }

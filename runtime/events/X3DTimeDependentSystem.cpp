@@ -235,6 +235,12 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
         st.completedStartTime = startTime;
         return;
       }
+      // Whether a run from before the session ended before it too shows only
+      // once the media is there.
+      if (fresh && !readLoop(node) && startTime < ctx.startedAt() && awaitsCycleInterval(node)) {
+        st.fresh = true;
+        return;
+      }
       // X3D 4.1 §8.2.4: a node "initialized and activated" with loop TRUE first
       // sets startTime to the activation time, so its first cycle begins when
       // the scene does. A start that comes due later keeps its own time.

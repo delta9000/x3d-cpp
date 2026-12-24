@@ -37,6 +37,9 @@ pub struct SessionOptions {
     /// Which addresses the DIS nodes may use. Without it they use none. Needs
     /// `sys::X3D_FEATURE_DIS`.
     pub dis: Option<DisHandler>,
+    /// The time in seconds at which the world starts, which Scripts read before
+    /// the first tick. No tick may be earlier.
+    pub start_time: f64,
     /// The time all Scripts together run in one tick, in whole milliseconds.
     /// The rest of their work waits for the next tick. `None` has no limit.
     pub script_tick_budget: Option<Duration>,
@@ -58,6 +61,7 @@ impl Default for SessionOptions {
             audio: false,
             audio_input: None,
             dis: None,
+            start_time: 0.,
             script_tick_budget: None,
             browser_options: Vec::new(),
             rendering: None,
@@ -429,6 +433,7 @@ impl Session {
             audio_input_user: callbacks.cast(),
             dis_handler: if dis { Some(on_dis) } else { None },
             dis_user: callbacks.cast(),
+            start_time: options.start_time,
             script_tick_budget_ms: options.script_tick_budget.map_or(0, |t| {
                 u32::try_from(t.as_millis()).unwrap_or(u32::MAX).max(1)
             }),

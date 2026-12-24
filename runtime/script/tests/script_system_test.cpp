@@ -365,6 +365,49 @@ TEST_CASE("external url fetch") {
                   "CONF-CRITIC-2: a Pending fetch is retried on a later tick");
   }
 
+  // While a program is fetched, the last event of each field waits for it. They
+  // run in arrival order after initialize() and before a later event.
+  for (const bool arrives : {true, false}) {
+    X3DExecutionContext ctx;
+    Script script;
+    script.setUrl(MFString{"http://x/body.js"});
+    bool answered = false;
+    MappingResolver r;
+    r.fn = [&](const std::string &) {
+      if (!answered) return extract::AssetResult::makePending();
+      return arrives ? readyWith("ok") : extract::AssetResult::makeFailed();
+    };
+    auto engine = std::make_shared<MockScriptEngine>();
+    auto sys = std::make_shared<ScriptSystem>(engine, "b", "v", r.seam());
+    ctx.addScriptSystem(sys);
+    sys->attach(&script, ctx);
+    const auto send = [&](const char *name, double now) {
+      sys->deliverInputEvent(&script, name, std::any(SFTime(now)), X3DFieldType::SFTime, now);
+    };
+    ctx.tick(1.0);
+    send("moved", 1.0);
+    send("turned", 1.0);
+    ctx.tick(2.0);
+    send("moved", 2.0);
+    ctx.tick(3.0);
+    CHECK(engine->calls.empty());
+    answered = true;
+    ctx.tick(4.0);
+    std::vector<std::pair<std::string, double>> ran;
+    for (const auto &call : engine->calls)
+      if (call.kind == "invoke") ran.emplace_back(call.eventName, call.timestamp);
+    if (arrives) {
+      CHECK(ran == std::vector<std::pair<std::string, double>>{{"turned", 1.0}, {"moved", 2.0}});
+      CHECK(indexOf(*engine, "initialize") < indexOf(*engine, "invoke"));
+      CHECK(engine->count("eventsProcessed") == 1);
+      send("moved", 4.0);
+    } else {
+      CHECK(ran.empty());
+    }
+    ctx.tick(5.0);
+    CHECK(engine->count("invoke") == (arrives ? 3 : 0)); // it now gets every event
+  }
+
   // Failed and throwing fetches advance to the next authored candidate.
   {
     X3DExecutionContext ctx;

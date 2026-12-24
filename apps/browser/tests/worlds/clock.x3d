@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="3.3">
+  <!-- Its one-shot clock ended in 1970, and its Script reads today's date. -->
+  <head><meta name="title" content="Clock"/></head>
+  <Scene>
+    <TimeSensor DEF="Once"/>
+    <Script DEF="Teller">
+      <field name="ran" type="SFBool" accessType="inputOnly"/>
+      <![CDATA[ecmascript:
+        function initialize() { Browser.println("year " + new Date().getFullYear()); }
+        function ran(value) { Browser.println("ran"); }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Once" fromField="isActive" toNode="Teller" toField="ran"/>
+    <Shape><Appearance><Material/></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

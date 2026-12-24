@@ -53,6 +53,10 @@ void X3DExecutionContext::tick(double now, TickTimings *timings) { tick(now, tim
 
 double X3DExecutionContext::now() const { return now_; }
 
+void X3DExecutionContext::startAt(double now) {
+  if (tickGeneration_ == 0 && !ticking_) now_ = startedAt_ = now;
+}
+
 std::uint64_t X3DExecutionContext::tickGeneration() const { return tickGeneration_; }
 
 std::uint64_t X3DExecutionContext::droppedDirtyGeneration() const {

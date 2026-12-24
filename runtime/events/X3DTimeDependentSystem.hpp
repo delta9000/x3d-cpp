@@ -101,6 +101,8 @@ protected:
   virtual bool readEnabled(x3d::nodes::X3DTimeDependentNode *node) const;
   virtual bool readLoop(x3d::nodes::X3DTimeDependentNode *node) const;
   virtual double readCycleInterval(x3d::nodes::X3DTimeDependentNode *node) const;
+  // The cycle interval is not known yet, as of a sound that is still loading.
+  virtual bool awaitsCycleInterval(x3d::nodes::X3DTimeDependentNode *) const { return false; }
   /**
    * @brief Derived hook: emit the node's continuous outputs for this tick.
    * @param frac    Cycle fraction in [0,1] (already loop-wrapped / clamped).
