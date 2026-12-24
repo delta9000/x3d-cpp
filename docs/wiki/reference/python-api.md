@@ -87,6 +87,7 @@ A parent of `None` means the root nodes. A field of `None` means the child's
 | `find_path(path)` | The `Node` at a path such as `"Inline::Name"` or `"/roots/0/children/1"`. |
 | `children(parent=None, field=None)` | The nodes of a node field, or the root nodes. |
 | `create_nodes(source, capacity=256)` | Parses X3D text into at most `capacity` nodes outside the scene. |
+| `create_diagnostics()` | `Diagnostic` records of what the last created text lost: dropped content, and ROUTEs that do not bind. |
 | `insert(child, parent=None, field=None, index=None)` | Places a created node, or another use of one in the scene. Without an index it goes last. |
 | `remove(parent, field, index)` | Takes out the node at `index`. |
 | `add_route(source, output, target, input)` | Adds a ROUTE. |

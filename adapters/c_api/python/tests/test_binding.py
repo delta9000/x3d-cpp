@@ -562,6 +562,10 @@ class FeatureTests(unittest.TestCase):
             with self.assertRaises(X3DError) as gone:
                 made.type
             self.assertEqual(gone.exception.status, abi.X3D_ERR_DETACHED)
+            self.assertEqual(scene.create_diagnostics(), ())
+            scene.create_nodes("<Group><Nope/></Group>")
+            problem, = scene.create_diagnostics()
+            self.assertIn("Nope", problem.message)
 
     def test_what_a_renderer_reads(self):
         xml = """<X3D profile="Full" version="4.0"><Scene>

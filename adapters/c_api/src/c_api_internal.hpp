@@ -138,6 +138,7 @@ struct x3d_session {
 
   mutable x3d::c_api::CallGate gate;
   bool busy = false;
+  std::vector<runtime::SceneTextProblem> createProblems = {}; // of the last created text
   bool failed = false;
   // The first failure of a tick, extraction or audio render, kept for
   // x3d_session_failure and the X3D_ERR_SESSION_FAILED message.
