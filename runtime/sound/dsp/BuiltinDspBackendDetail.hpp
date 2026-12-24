@@ -132,6 +132,8 @@ struct Voice {
   double cursor = std::numeric_limits<double>::quiet_NaN();
   std::optional<double> observedBufferClock;
   double renderedTo = 0.0; // clip timeline seconds at the end of the last pull
+  std::vector<float> window; // interleaved frames of a PcmTrack around the cursor
+  std::size_t windowStart = 0;
   std::vector<BiquadHistory> biquad; // one per channel
   SampleHistory history; // Delay
   ConvolverState convolver;

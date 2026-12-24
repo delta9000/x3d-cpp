@@ -1,6 +1,5 @@
 // AudioDecoder.hpp — the audio decode seam (ADR-0050).
-// An AudioClip's or MovieTexture's bytes (fetched through the AssetResolver seam) become planar PCM
-// here, app-side, before crossing the AudioBackend seam once as a Buffer node.
+// An AudioClip's bytes (fetched through the AssetResolver seam) become planar PCM here, app-side, before crossing the AudioBackend seam once as a Buffer node.
 // The application injects a decoder, such as the reference WAV reader in
 // runtime/io/wav, as it does for texture and movie decoding.
 #ifndef X3D_RUNTIME_AUDIO_DECODER_HPP

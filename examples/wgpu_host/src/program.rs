@@ -854,12 +854,12 @@ fn load(
     let mut key = b"author".to_vec();
     key.extend((s.raw as usize).to_le_bytes());
     key.extend([kind as u8, mip.into()]);
-    unsafe { identify(&mut key, t) };
+    unsafe { identify(s, &mut key, t) };
     let composed = kind != X3D_SHADER_SAMPLER_2D && t.rgba.is_null();
     let stages = if composed { t.stage_count } else { 0 };
     for i in 0..stages {
         match stage(i) {
-            Some(t) => unsafe { identify(&mut key, &t) },
+            Some(t) => unsafe { identify(s, &mut key, &t) },
             None => key.push(0),
         }
     }
@@ -883,7 +883,7 @@ fn load(
                 };
                 volume
                     .filter(|im| im.w.max(im.h).max(im.d) <= limit)
-                    .map(|im| store(&im, TextureDimension::D3, false))
+                    .map(|im| Arc::new(store(&im, TextureDimension::D3, false)))
             }
             X3D_SHADER_SAMPLER_CUBE => {
                 let faces = if stages > 0 {
@@ -906,11 +906,12 @@ fn load(
                             write(&g.queue, &layers, [0, 0, i], [f.w, f.h, 1], &f.data);
                         }
                     }
-                    cube_texture(g, &mut enc, &layers, sizes)
+                    Arc::new(cube_texture(g, &mut enc, &layers, sizes))
                 })
             }
             _ => single().filter(|im| im.d == 1).map(|im| {
-                let texture = store(&im, TextureDimension::D2, mip);
+                let texture = Arc::new(store(&im, TextureDimension::D2, mip));
+                im.keep_playing(g, &texture, [0; 3]);
                 mipmaps(g, &mut enc, &texture);
                 texture
             }),
@@ -936,6 +937,7 @@ fn split(im: Image) -> [Option<Image>; 6] {
             alpha: im.alpha,
             channel: im.channel,
             components: im.components,
+            movie: None,
         })
     })
 }

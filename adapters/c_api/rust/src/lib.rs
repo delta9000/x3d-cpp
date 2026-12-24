@@ -25,12 +25,14 @@ pub mod sys {
 mod document;
 mod error;
 mod input;
+mod movie;
 mod resource;
 mod session;
 
 pub use document::{Cancel, Diagnostic, Document, Encoding, LoadOptions, Severity};
 pub use error::{Error, Result, Status, check, out, sized};
 pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
+pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};
 pub use resource::{Answer, NoResolver, Resolver, ResourceKind, ResourceRequest};
 pub use session::{
     Event, FontLibrary, LoadProblem, NavMode, Navigation, RenderingProperties, Request, Session,

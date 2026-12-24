@@ -41,6 +41,7 @@ def vendored():
     runtime = ROOT / "runtime"
     yield "quickjs-ng", (runtime / "script/vendor/quickjs/QUICKJS_LICENSE.txt").read_text()
     yield "zstd", (runtime / "import/splats/vendor/ZSTD_LICENSE.txt").read_text()
+    yield "pl_mpeg", (runtime / "io/plmpeg/vendor/PL_MPEG_LICENSE.txt").read_text()
     for name, header in {"cgltf": "cgltf.h", "meshoptimizer": "meshoptimizer/meshoptimizer.h"}.items():
         source = (runtime / "import/gltf/vendor" / header).read_text()
         notices = [c for c in re.findall(r"/\*.*?\*/", source, re.S) if GRANT in c]

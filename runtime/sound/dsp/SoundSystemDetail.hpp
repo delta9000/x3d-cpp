@@ -44,7 +44,7 @@ NodeHandle SoundSystem::updateUrlBuffer(Source *source) {
 
   DecodedAudio audio;
   std::string selected;
-  const auto status = load ? decodeAudioUrls(source, candidates, extract::AssetKind::Audio, decoder_, audio, &selected)
+  const auto status = load ? decodeAudioUrls(source, candidates, audio, selected)
                            : ClipLoad::Failed;
   const bool pending = status == ClipLoad::Pending;
   NodeHandle fresh = kInvalidNodeHandle;
@@ -55,37 +55,6 @@ NodeHandle SoundSystem::updateUrlBuffer(Source *source) {
   if (pending && !changed) selected = it->second.selected;
   urlBuffers_.insert_or_assign(source, UrlBuffer{std::move(requested), generation, load, pending, std::move(selected)});
   return fresh;
-}
-
-template<class Media, class Load>
-SoundSystem::ClipLoad SoundSystem::attachMedia(Media *source, NodeHandle parent, NodeHandle &handle,
-                                               std::vector<PendingSource<Media>> &pending, Load load) {
-  for (auto &entry : pending) {
-    if (entry.source == source) {
-      entry.parents.push_back(parent);
-      return ClipLoad::Pending;
-    }
-  }
-  const auto result = (this->*load)(source, handle);
-  if (result == ClipLoad::Pending) pending.push_back({source, {parent}});
-  if (result == ClipLoad::Ready) noteLoaded(source);
-  return result;
-}
-
-template<class Media, class Load>
-void SoundSystem::retryPending(std::vector<PendingSource<Media>> &pending, Load load) {
-  for (auto it = pending.begin(); it != pending.end();) {
-    NodeHandle handle = kInvalidNodeHandle;
-    const auto result = (this->*load)(it->source, handle);
-    if (result == ClipLoad::Pending) { ++it; continue; }
-    if (result == ClipLoad::Ready) {
-      rememberNode(it->source, handle);
-      noteLoaded(it->source);
-      for (NodeHandle parent : it->parents)
-        if (parent != kInvalidNodeHandle) backend_->connect(parent, handle);
-    }
-    it = pending.erase(it);
-  }
 }
 
 } // namespace x3d::runtime

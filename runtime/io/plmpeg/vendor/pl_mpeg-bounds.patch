@@ -18,7 +18,20 @@
  			return TRUE;
  		}
  	}	
-@@ -3189,7 +3190,7 @@
+@@ -2893,7 +2894,11 @@
+ 		) {
+ 			return NULL;
+ 		}
+-		plm_buffer_discard_read_bytes(self->buffer);
++		// A fixed buffer keeps its bytes: moving a whole file for every picture
++		// is slow, and seeking needs them.
++		if (self->buffer->discard_read_bytes) {
++			plm_buffer_discard_read_bytes(self->buffer);
++		}
+ 		
+ 		plm_video_decode_picture(self);
+ 
+@@ -3189,7 +3194,7 @@
  	self->mb_row = self->macroblock_address / self->mb_width;
  	self->mb_col = self->macroblock_address % self->mb_width;
  
@@ -27,7 +40,7 @@
  		return; // corrupt stream;
  	}
  
-@@ -3357,7 +3358,8 @@
+@@ -3357,7 +3362,8 @@
  	unsigned int di = (self->mb_row * dw + self->mb_col) * block_size;
  	
  	unsigned int max_address = (dw * (self->mb_height * block_size - block_size + 1) - block_size);
@@ -37,7 +50,7 @@
  		return; // corrupt video
  	}
  
-@@ -3981,7 +3983,7 @@
+@@ -3981,7 +3987,7 @@
  
  int plm_audio_find_frame_sync(plm_audio_t *self) {
  	size_t i;
@@ -46,7 +59,7 @@
  		if (
  			self->buffer->bytes[i] == 0xFF &&
  			(self->buffer->bytes[i+1] & 0xFE) == 0xFC
-@@ -3990,7 +3992,7 @@
+@@ -3990,7 +3996,7 @@
  			return TRUE;
  		}
  	}
@@ -55,7 +68,7 @@
  	return FALSE;
  }
  
-@@ -4026,7 +4028,7 @@
+@@ -4026,7 +4032,7 @@
  	}
  
  	int bitrate_index = plm_buffer_read(self->buffer, 4) - 1;

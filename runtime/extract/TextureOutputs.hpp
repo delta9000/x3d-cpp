@@ -15,8 +15,7 @@
 // directly calls reportTextureLoads() itself. Movie frames are decoded by the
 // host, which calls
 // reportTextureLoaded() / reportMovieHasSound() — the same pattern as
-// reportMovieDuration (MediaTimeSystem.hpp). SoundSystem reports hasSound TRUE
-// when it decodes a movie's audio track.
+// reportMovieDuration (MediaTimeSystem.hpp).
 #ifndef X3D_RUNTIME_EXTRACT_TEXTURE_OUTPUTS_HPP
 #define X3D_RUNTIME_EXTRACT_TEXTURE_OUTPUTS_HPP
 

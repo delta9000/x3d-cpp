@@ -196,6 +196,7 @@ using x3d::runtime::extract::GeneratedCubeMapDesc;   ///< GeneratedCubeMapTextur
 using x3d::runtime::extract::BoundingBoxDisplayDesc; ///< bboxDisplay box to draw
 using x3d::runtime::extract::DisPduVisualDesc;       ///< radio PDU to visualize
 using x3d::runtime::extract::GeoMetadataDesc;        ///< geospatial summary and links
+using x3d::runtime::extract::MovieDesc;              ///< A MovieTexture and the time it shows
 using x3d::runtime::extract::FontLibraryDesc;        ///< X3D 4.1 FontLibrary for the font backend
 
 // Binary glTF export

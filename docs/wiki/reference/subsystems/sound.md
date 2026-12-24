@@ -288,18 +288,17 @@ that destination and is not a voice.
 | `BufferAudioSource` | Reads authored `buffer` PCM as consecutive channel planes and keeps the channels separate. Changes to authored PCM, channel count, or sample rate replace the buffer. An empty `buffer` loads decoded PCM channel planes from `url`, honours `load`, and posts the decoded `sampleRate`. Setting `load` to false or changing `url` releases the old URL audio. Authored PCM takes precedence over a URL. `bufferDuration` reports the frame count divided by the sample rate. A zero authored rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` and `bufferLength` report frames, and `channelCount` reports the output width. Playback uses `gain` and the `playbackRate` × detune value captured at activation. A negative rate plays in reverse. A non-looping source is silent after the final frame. With `loop`, playback wraps from `loopEnd` to `loopStart` in seconds. A zero or oversized end means the end of the buffer. A start at or beyond the end repeats the final frame. An inverted region within the buffer loops the whole buffer. |
 | `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. `channelCount` reports the latest measured width and resets to zero when the input changes or is unavailable. |
 | `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
-| `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses `gain` and plays at `speed` × `pitch`, both captured at activation. The host supplies the movie duration separately through `reportMovieDuration`. |
+| `MovieTexture` | Plays the track that the host passes to `setMovieTrack` when it opens the movie, a `PcmTrack` read while it plays. The playhead follows the movie's clock: it starts at the current picture after a late load, and seeks, loops and reverses with it. Playback uses `gain` and plays at `speed` × `pitch`, both captured at activation. The host also reports the duration and `hasSound` ([Movies](extract-textures.md#movies)). |
 
 A missing resolver or audio decoder leaves the associated file sources silent
 and pending: they load once the host sets them. An
-[autoRefresh](system-asset-io.md#autorefresh) of an AudioClip, a url
-BufferAudioSource or a MovieTexture decodes the media again and swaps the new
+[autoRefresh](system-asset-io.md#autorefresh) of an AudioClip or a url
+BufferAudioSource decodes the media again and swaps the new
 Buffer in once it is Ready. A BufferAudioSource refresh tries its selected
 URL first, then falls back to the other entries in order.
 `io::wav::makeWavDecoder()` decodes WAV integer PCM or float samples into separate
-channel planes. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
-program streams. A track longer than its `maxSamples` argument (default
-`kMaxDecodedAudioSamples`, 1 GiB of PCM) fails to decode. `firstAudioDecoderOf({...})` tries several decoders in order.
+channel planes. `io::plmpeg::Movie::sound()` is the MP2 track of an MPEG
+program stream. `firstAudioDecoderOf({...})` tries several decoders in order.
 
 `io::mpg123::makeMpg123AudioDecoder()` decodes MP3 with the system libmpg123, an
 optional library that no default build needs. Build it with
@@ -346,6 +345,7 @@ since the previous update.
 | `runtime/sound/dsp/BuiltinDspBackendProcessing.cpp` | Filters, delay, compression, convolution, wave shaping and processor tails. |
 | `runtime/sound/dsp/BuiltinDspBackendAnalysis.cpp` | FFT, analyser snapshots and meter readback. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to planar PCM. |
+| `runtime/sound/PcmTrack.hpp` | A track that a Buffer reads while it plays. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system` | Graph construction, parameters, spatial rendering, and PCM playback. |
 | `x3d_sound_immersive_*` | WAV decoding, AudioClip, BufferAudioSource, MovieTexture audio, and classic Sound. |

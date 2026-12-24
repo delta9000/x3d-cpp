@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 11
+X3D_C_API_MINOR = 12
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -33,6 +33,7 @@ X3D_FEATURE_PHYSICS = 4
 X3D_FEATURE_EXTENSIONS = 8
 X3D_FEATURE_DRACO = 16
 X3D_FEATURE_X3DRC = 32
+X3D_FEATURE_MOVIES = 64
 X3D_ENCODING_AUTO = 0
 X3D_ENCODING_XML = 1
 X3D_ENCODING_CLASSIC = 2
@@ -685,9 +686,49 @@ class x3d_texture_data(C.Structure):
         ("multi_alpha", C.c_float),
         ("components", C.c_uint32),
         ("refresh", C.c_uint64),
+        ("movie", C.c_uint64),
     ]
 
-_verify(x3d_texture_data, 336, 8, (0, 4, 8, 16, 24, 32, 36, 37, 40, 48, 52, 56, 64, 72, 80, 88, 92, 104, 120, 124, 128, 132, 136, 140, 144, 152, 160, 196, 264, 272, 276, 280, 288, 296, 304, 316, 320, 328))
+_verify(x3d_texture_data, 344, 8, (0, 4, 8, 16, 24, 32, 36, 37, 40, 48, 52, 56, 64, 72, 80, 88, 92, 104, 120, 124, 128, 132, 136, 140, 144, 152, 160, 196, 264, 272, 276, 280, 288, 296, 304, 316, 320, 328, 336))
+
+
+class x3d_session_movie_data(C.Structure):
+    _fields_ = [
+        ("node", C.c_void_p),
+        ("key", C.c_uint64),
+        ("urls", C.POINTER(x3d_string)),
+        ("url_count", C.c_size_t),
+        ("base_url", C.c_char_p),
+        ("refresh_generation", C.c_uint64),
+        ("refresh", C.c_uint64),
+        ("time", C.c_double),
+    ]
+
+_verify(x3d_session_movie_data, 64, 8, (0, 8, 16, 24, 32, 40, 48, 56))
+
+
+class x3d_movie_data(C.Structure):
+    _fields_ = [
+        ("width", C.c_uint32),
+        ("height", C.c_uint32),
+        ("sound_channels", C.c_uint32),
+        ("frame_rate", C.c_double),
+        ("duration", C.c_double),
+        ("sound_rate", C.c_float),
+    ]
+
+_verify(x3d_movie_data, 40, 8, (0, 4, 8, 16, 24, 32))
+
+
+class x3d_movie_frame(C.Structure):
+    _fields_ = [
+        ("rgba", C.POINTER(C.c_uint8)),
+        ("width", C.c_uint32),
+        ("height", C.c_uint32),
+        ("time", C.c_double),
+    ]
+
+_verify(x3d_movie_frame, 24, 8, (0, 8, 12, 16))
 
 
 class x3d_movie_report(C.Structure):
@@ -1917,6 +1958,13 @@ FUNCTIONS = {
     "x3d_material_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
     "x3d_material_back": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_material_texture_node": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_session_movie_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
+    "x3d_session_movie_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_session_movie_data), C.c_size_t]),
+    "x3d_movie_open": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_movie_free": (None, [C.c_void_p]),
+    "x3d_movie_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_movie_data), C.c_size_t]),
+    "x3d_movie_frame_at": (C.c_int32, [C.c_void_p, C.c_double, C.POINTER(x3d_movie_frame), C.c_size_t]),
+    "x3d_session_set_movie": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
     "x3d_session_report_movie": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_movie_report)]),
     "x3d_material_acoustic": (C.c_int32, [C.c_void_p, C.POINTER(x3d_acoustic_data), C.c_size_t]),
     "x3d_material_free": (None, [C.c_void_p]),

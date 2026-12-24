@@ -10,7 +10,6 @@
 #include "x3d/nodes/ChannelSelector.hpp"
 #include "x3d/nodes/ChannelSplitter.hpp"
 #include "x3d/nodes/Gain.hpp"
-#include "x3d/nodes/MovieTexture.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -330,14 +329,11 @@ TEST_CASE("The backend's configured count controls clamped stereo downmix") {
   CHECK(out == MFFloat{0});
 }
 
-TEST_CASE("A shared pending media source feeds both merger slots after one decode") {
+TEST_CASE("A shared pending AudioClip feeds both merger slots after one decode") {
   auto clip = std::make_shared<AudioClip>();
-  auto movie = std::make_shared<MovieTexture>();
-  SFNode source;
-  SUBCASE("audio clip") { clip->setUrl({"clip"}); source = clip; }
-  SUBCASE("movie audio") { movie->setUrl({"movie"}); source = movie; }
+  clip->setUrl({"clip"});
   auto merger = std::make_shared<ChannelMerger>();
-  merger->setChildren({source, source});
+  merger->setChildren({clip, clip});
   auto dest = destination({merger});
   bool ready = false;
   int decodes = 0;
@@ -346,19 +342,16 @@ TEST_CASE("A shared pending media source feeds both merger slots after one decod
   sound.setAssetResolver([&](const auto &, auto) {
     return ready ? extract::AssetResult::makeReady({1}) : extract::AssetResult::makePending();
   });
-  const auto decode = [&](const auto &) {
+  sound.setAudioDecoder([&](const auto &) {
     ++decodes;
     DecodedAudio audio;
     audio.ok = true;
     audio.sampleRate = kRate;
     audio.samples = {1, -0.5f};
     return audio;
-  };
-  sound.setAudioDecoder(decode);
-  sound.setMovieAudioDecoder(decode);
+  });
   sound.attach(dest.get(), ctx);
   clip->emitIsActive(true);
-  movie->emitIsActive(true);
   ready = true;
   sound.update(0, ctx);
   CHECK(decodes == 1);

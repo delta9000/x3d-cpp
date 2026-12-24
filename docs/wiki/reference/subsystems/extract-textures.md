@@ -405,7 +405,23 @@ The extracted volume texture identifies the selected 3D source or 2D fallback.
 It preserves coordinate mappings, per-stage transforms and packed texels.
 Consumers can distinguish pending, disabled and incompatible sources.
 
-### Movie frame decoding
+### Movies
+
+The host opens and decodes movies. `SceneExtractor::movies()` lists every
+MovieTexture in the scene as a `MovieDesc`, drawn or not: its urls and base, the
+refresh generation, and the time in the movie to show. The host reports what it
+opened (`reportTextureLoaded`, `reportMovieDuration`, `reportMovieHasSound`) and gives the
+sound to [`SoundSystem::setMovieTrack`](sound.md). C hosts use
+[`x3d_movie`](../c-api/render-feed.md#movies).
+
+| pl_mpeg entry point | Use |
+|---|---|
+| `io::plmpeg::Movie::open(bytes)` | One movie from memory: size, frame rate, duration, `frame(seconds)` and `sound()`. A jump decodes from the nearest intra picture. |
+| `io::plmpeg::makePlMpegMovieDecoder(resolver)` | A `MovieDecoder` that keeps a `Movie` for each url |
+
+Both read MPEG-1 program streams and elementary video streams when
+`X3D_CPP_BUILD_PLMPEG` is enabled.
+
 
 `MovieDecoder` is a consumer-owned callback. The OpenGL example reads the
 source-media position from `MediaTimeSystem::movieFrameTime(movie)`, then calls
@@ -416,8 +432,6 @@ and identifies the selected URL so the renderer can reuse its cached frame
 while that candidate is pending. The consumer passes a newly discovered duration to
 `reportMovieDuration` and uploads the frame. The shared media clock handles
 forward and reverse playback, looping, pauses, and the frozen frame after a stop.
-`x3d_plmpeg` provides MPEG-1 Systems and Video decoding when
-`X3D_CPP_BUILD_PLMPEG` is enabled.
 
 ### Texture load outputs (X3D 4.1)
 
@@ -429,8 +443,8 @@ They do not dirty the texture, so they republish no material.
 | Node | Outputs | Who reports them |
 |---|---|---|
 | `ImageTexture` | `width`, `height`, `colorDepth` | `RuntimeSession`, after each `fullSnapshot()`/`delta()`, from the surfaces the extractor resolved (`SceneExtractor::takeTextureLoads()` + `reportTextureLoads()`); delivered on the next tick. A host that drives `SceneExtractor` directly makes the same two calls. |
-| `MovieTexture` | `width`, `height`, `colorDepth` | The host, from its decoded frames: `reportTextureLoaded(ctx, movie, {w, h, depth})`, or from C `x3d_session_report_movie` |
-| `MovieTexture` | `hasSound` | `SoundSystem` sends TRUE when it decodes the movie's audio track; otherwise the host calls `reportMovieHasSound` (from C, `x3d_session_report_movie`) |
+| `MovieTexture` | `width`, `height`, `colorDepth` | The host, from its decoded frames: `reportTextureLoaded(ctx, movie, {w, h, depth})`, or from C `x3d_session_set_movie` or `x3d_session_report_movie` |
+| `MovieTexture` | `hasSound` | The host, with `reportMovieHasSound`, or from C as above |
 | `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | `RuntimeSession`, as for `ImageTexture`; `depth` is `TexturePixels::depth`. |
 
 `SceneExtractor::probeTextureDecode(texture, url)` decodes one url of an

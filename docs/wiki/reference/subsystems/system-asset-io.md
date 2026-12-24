@@ -110,9 +110,9 @@ loader then asks its resolver again, from the top of the url list:
 |---|---|---|
 | Script | `ScriptSystem` (own `UrlRefreshTimer`, window opened by a successful load) | Shuts down, loads and re-initializes ([Script](system-script.md)). |
 | Inline, InlineGeometry | `InlineRuntimeSystem` | Unloads the content and loads the url again; a Pending answer leaves it unloaded until Ready, as for a url change. |
-| AudioClip, BufferAudioSource (url), MovieTexture audio | `SoundSystem` | Decodes again and rewires the receivers to the new Buffer; the old Buffer plays while the fetch is Pending and stays when it fails. |
+| AudioClip, BufferAudioSource (url) | `SoundSystem` | Decodes again and rewires the receivers to the new Buffer; the old Buffer plays while the fetch is Pending and stays when it fails. |
 | ImageTexture, ImageTexture3D, ImageCubeMapTexture | `SceneExtractor` | Re-resolves the url through the TextureResolver and publishes the material as updated; the previous surface stays while the answer is Pending or Failed. |
-| MovieTexture video | host | `TextureRef::refreshGeneration` changes, and the material is published as updated: a host that decodes the movie opens it again. |
+| MovieTexture | host | `MovieDesc::refreshGeneration` and `TextureRef::refreshGeneration` change, and the material is published as updated: the host opens the movie again. |
 | ShaderPart, ShaderProgram, PackagedShader | `SceneExtractor`, `ShaderSystem` | Re-selects the shaders of the Appearances using the node, fetching their part urls again, and re-reports validity. |
 | FontLibrary | host font backend | `FontLibraryDesc::refreshGeneration` changes, so `StbttFontLibrary::update` loads the library again. |
 

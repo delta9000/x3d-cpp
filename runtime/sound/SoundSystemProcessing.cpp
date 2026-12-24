@@ -131,8 +131,7 @@ NodeHandle SoundSystem::buildChild(X3DNode *node, NodeHandle parent) {
     handle = updateUrlBuffer(clip);
   } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
     fallbackSpeed_[movie] = movie->getSpeed() * movie->getPitch();
-    const auto load = attachMedia(movie, parent, handle, pendingMovies_, &SoundSystem::loadMovieAudio);
-    if (load != ClipLoad::Ready) return kInvalidNodeHandle;
+    handle = createMovieBuffer(*movie);
   } else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
     // BufferAudioSource (§16.4.5): the authored `buffer` MFFloat is
     // PCM — feed the same Buffer node an AudioClip decodes into. An empty
@@ -345,14 +344,18 @@ void SoundSystem::pushParams(X3DNode *node, NodeHandle handle, double now, X3DEx
     // plays at speed x pitch, both captured at activation, scaled by gain.
     const bool active = movie->X3DTimeDependentNode::getIsActive();
     const bool paused = movie->X3DTimeDependentNode::getIsPaused();
-    backend_->setParam(handle, Param::PlaybackState, !active ? 0.0f : paused ? 2.0f : 1.0f);
     const auto *media = ctx_ ? ctx_->findSystem<MediaTimeSystem>() : nullptr;
     if (!active) fallbackSpeed_[movie] = movie->getSpeed() * movie->getPitch();
     // MediaTimeSystem holds pitch while the movie is active, so it is the captured value.
-    backend_->setParam(handle, Param::PlaybackRate,
-                       media ? static_cast<float>(media->playbackRate(movie) * movie->getPitch())
-                             : fallbackSpeed_[movie]);
+    const float rate = media ? static_cast<float>(media->playbackRate(movie) * movie->getPitch())
+                             : fallbackSpeed_[movie];
+    // At speed 0 the picture stands still, and so does the sound.
+    backend_->setParam(handle, Param::PlaybackState,
+                       !active ? 0.0f : paused || rate == 0.0f ? 2.0f : 1.0f);
+    backend_->setParam(handle, Param::PlaybackRate, rate);
     backend_->setParam(handle, Param::Gain, movie->getGain());
+    backend_->setParam(handle, Param::Loop, movie->getLoop() ? 1.0f : 0.0f);
+    if (active && media) backend_->setBufferClock(handle, movie->getElapsedTime());
   } else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
     // §16.4.5: playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem);
     // playbackRate x detune is captured at activation, like AudioClip.pitch.

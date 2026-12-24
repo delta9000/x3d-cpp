@@ -137,6 +137,10 @@ Only the user can read the files, and each is replaced in one step. A damaged on
 `.json.damaged`, and the browser starts without it. A tab that comes back loads
 when it is first shown.
 
+A MovieTexture plays with its sound, and seeks, loops and changes speed as the world
+says. A movie appears when its whole file has arrived, and a world's movies
+together hold at most 1 GiB.
+
 ## What a world may reach
 
 | World from | Files | Web |
@@ -168,7 +172,8 @@ program ends. The program can always be closed.
 
 ## Not covered
 
-- Movies, a microphone, DIS and 3D Tiles.
+- Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
+- A microphone, DIS and 3D Tiles.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
 - Colour fonts. Emoji are drawn in the Text's colour, from another font.
 - Frames, and what an Anchor's `parameter` field says besides `target`.
@@ -186,7 +191,7 @@ program ends. The program can always be closed.
 | `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
-| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Two pictures take turns, so a slow world does not hold up the window |
+| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
 | `src/text/` | The system's fonts: which has a character, the shaping of a line, and the texture with the glyphs |

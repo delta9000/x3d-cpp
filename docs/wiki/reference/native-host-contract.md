@@ -66,6 +66,7 @@ calls. Of the backends in the SDK:
 | `LoopbackNetwork` (DIS) | No: its channels share their queues without locking. Sessions that exchange PDUs over it run one at a time. |
 | `StbttFontLibrary` | No: `update` replaces the fonts that `metrics()` reads. Make one per session. |
 | `makePlMpegMovieDecoder` | No: copies share the decoding position of each url. Make one per session. |
+| `io::plmpeg::Movie` | One thread at a time calls `frame`. The rest may run meanwhile, and each `sound()` track belongs to the thread that renders it. |
 | `ScriptEngine` and physics backends | No: make one per session. |
 
 ## Input and view conventions

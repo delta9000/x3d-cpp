@@ -57,7 +57,7 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 | `scripts`, `script_host`, `world_url`, `browser_handler` | Run Script nodes on the linked engine or an embedder's host ([Scripts](services.md#scripts)) |
 | `shader_validator`, `shader_stage_compiler` | Check shader programs ([Shader programs](render-feed.md#shader-programs)) |
 | `glyph_handler` | Supplies Text glyph metrics ([Text glyphs](render-feed.md#text-glyphs)) |
-| `text_handler` | Shapes whole lines of Text (minor 11, [Shaped lines](render-feed.md#shaped-lines)) |
+| `text_handler` | Shapes whole lines of Text (minor 12, [Shaped lines](render-feed.md#shaped-lines)) |
 | `script_call_budget_ms`, `script_memory_bytes`, `script_total_memory_bytes`, `browser_name`, `browser_version` | Limits of the linked engine and what `Browser` reports ([Scripts](services.md#scripts)) |
 | `script_tick_budget_ms`, `browser_options`, `browser_option_count`, `rendering_properties` | The time of all Scripts in one tick, and [what Scripts and the host share](services.md#the-browser-object) (minor 10) |
 | `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |

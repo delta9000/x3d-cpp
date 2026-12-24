@@ -9,6 +9,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
+use std::sync::Arc;
 use wgpu::{
     BindGroup, BindingResource::TextureView as Tex, Buffer, BufferUsages as Usage, CommandEncoder,
     Texture,
@@ -17,7 +18,7 @@ use wgpu::{
 pub struct Environment {
     pub fog: x3d_local_fog_data,
     key: Vec<u8>,
-    background: Option<(Texture, Mat4, [f32; BG_BYTES / 4])>,
+    background: Option<(Arc<Texture>, Mat4, [f32; BG_BYTES / 4])>,
 }
 fn fog(e: &x3d_environment_data) -> x3d_local_fog_data {
     x3d_local_fog_data {
@@ -28,6 +29,7 @@ fn fog(e: &x3d_environment_data) -> x3d_local_fog_data {
 }
 // What a background shows: its colours, and its images as `identify` names them.
 unsafe fn background_key(
+    s: &Session,
     handle: &Owned<x3d_environment>,
     e: &x3d_environment_data,
 ) -> Result<Vec<u8>> {
@@ -50,7 +52,7 @@ unsafe fn background_key(
         for i in FACES {
             let t = sized(|p, n| x3d_environment_face(handle.0, i, p, n)).unwrap_or_default();
             field(&mut key, &[t.repeat_s, t.repeat_t]);
-            identify(&mut key, &t);
+            identify(s, &mut key, &t);
         }
     }
     Ok(key)
@@ -64,7 +66,7 @@ impl Environment {
         handle: Owned<x3d_environment>,
     ) -> Result<bool> {
         let e = unsafe { sized(|p, n| x3d_environment_view(handle.0, p, n))? };
-        if unsafe { background_key(&handle, &e)? } == self.key {
+        if unsafe { background_key(s, &handle, &e)? } == self.key {
             self.fog = fog(&e);
             return Ok(false);
         }
@@ -85,7 +87,7 @@ impl Environment {
         unsafe {
             let e = sized(|p, n| x3d_environment_view(handle.0, p, n))?;
             let fog = fog(&e);
-            let key = background_key(&handle, &e)?;
+            let key = background_key(s, &handle, &e)?;
             if e.has_background == 0 {
                 return Ok(Self {
                     fog,
@@ -218,14 +220,14 @@ struct CubeRef {
     target: u64,
     nearest: u32,
     sizes: Option<[[u32; 2]; 6]>,
-    texture: Option<Texture>,
+    texture: Option<Arc<Texture>>,
 }
 impl CubeRef {
     fn face_sizes(&self, t: &Texture) -> [[u32; 2]; 6] {
         self.sizes.unwrap_or([[t.width(), t.height()]; 6])
     }
     fn get<'a>(&'a self, images: &'a Captures) -> Option<&'a Texture> {
-        self.texture.as_ref().or_else(|| images.get(&self.target))
+        self.texture.as_deref().or_else(|| images.get(&self.target))
     }
 }
 struct EnvironmentLight {
@@ -272,7 +274,7 @@ pub struct Lights {
     pub head: Option<glam::Vec3>,
     indices: Buffer,
     projectors: Vec<Projector>,
-    atlas: Texture,
+    atlas: Arc<Texture>,
     env: Vec<EnvironmentLight>,
     env_indices: Buffer,
     revisions: x3d_projected_light_revisions,
@@ -453,7 +455,7 @@ impl Lights {
                         write(&g.queue, &tex, [0, 0, k as _], [im.w, im.h, 1], &im.data);
                     }
                     cube.sizes = Some(sizes);
-                    cube.texture = Some(tex);
+                    cube.texture = Some(Arc::new(tex));
                     Ok(cube)
                 };
                 let diffuse = cube(X3D_ENVIRONMENT_DIFFUSE, e.has_diffuse_texture)?;

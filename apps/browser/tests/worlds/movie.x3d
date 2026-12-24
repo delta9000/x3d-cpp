@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- A screen that is red for a second and blue for the next, with a tone. -->
+  <head><meta name="title" content="Cinema"/></head>
+  <Scene>
+    <Viewpoint position="0 0 6"/>
+    <Shape>
+      <Appearance><UnlitMaterial/><MovieTexture DEF="Clip" url='"clip.mpg"' loop="true"/></Appearance>
+      <Box size="3 3 0.1"/>
+    </Shape>
+    <Sound minFront="20" maxFront="40" minBack="20" maxBack="40"><MovieTexture USE="Clip"/></Sound>
+    <Transform translation="0 9 0">
+      <Shape><Appearance><MovieTexture url='"green.png"'/></Appearance><Box/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

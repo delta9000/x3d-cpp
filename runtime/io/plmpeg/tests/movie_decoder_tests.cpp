@@ -1,14 +1,16 @@
 // MovieDecoder behavior across codecs and composition; see ADR-0041.
 #include "MovieDecoder.hpp"
 #include "MultiFormatMovieDecoder.hpp"
+#include "PlMpegMovie.hpp"
 #include "PlMpegMovieDecoder.hpp"
 #include "doctest/doctest.h"
 
-
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -16,6 +18,7 @@
 #include <vector>
 
 using namespace x3d::runtime::extract;
+using x3d::runtime::io::plmpeg::Movie;
 
 namespace {
 
@@ -24,6 +27,12 @@ std::vector<std::uint8_t> readFixture(const char *dir, const char *name) {
   std::ifstream f(path, std::ios::binary);
   return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(f)),
                                    std::istreambuf_iterator<char>());
+}
+
+std::vector<float> samples(const x3d::runtime::PcmTrack &track, std::size_t first, std::size_t count) {
+  std::vector<float> out(count * static_cast<std::size_t>(track.channels));
+  track.read(first, count, out.data());
+  return out;
 }
 
 AssetResolver readyResolver(std::vector<std::uint8_t> bytes) {
@@ -154,26 +163,88 @@ TEST_CASE("pl_mpeg reports the complete picture duration in MPEG-1 Video and Sys
   }
 }
 
-TEST_CASE("pl_mpeg decodes a movie MP2 track to mono PCM") {
-  // Existing redsquare.m1v is video-only; red_tone.mpg is a generated 32x32 red/MPEG-1 + 1 kHz MP2 fixture.
-  // Regenerate (one command):
+TEST_CASE("Movie reads its MP2 track as long as its pictures") {
+  // redsquare.m1v is video only. Regenerate red_tone.mpg with:
   //   ffmpeg -f lavfi -i color=c=red:s=32x32:r=25 -f lavfi -i sine=frequency=1000:sample_rate=32000
   //   -t 0.4 -c:v mpeg1video -b:v 100k -c:a mp2 -b:a 64k -f mpeg red_tone.mpg
-  const auto decode = x3d::runtime::io::plmpeg::makePlMpegMovieAudioDecoder();
-  const auto audio = decode(readFixture(PLMPEG_FIXTURES_DIR, "red_tone.mpg"));
-  REQUIRE(audio.ok);
-  CHECK(audio.sampleRate == 32000.0f);
-  CHECK(audio.duration() > 0.35);
-  CHECK(audio.duration() < 0.5);
-  CHECK_FALSE(audio.samples.empty());
-  CHECK_FALSE(decode(readFixture(PLMPEG_FIXTURES_DIR, "redsquare.m1v")).ok);
+  const auto movie = Movie::open(readFixture(PLMPEG_FIXTURES_DIR, "red_tone.mpg"));
+  REQUIRE(movie);
+  const auto sound = movie->sound();
+  REQUIRE(sound);
+  CHECK(sound.channels == 1);
+  CHECK(sound.sampleRate == 32000.0f);
+  CHECK(sound.frames == 12800);
+  const auto pcm = samples(sound, 0, sound.frames);
+  // The lavfi sine has amplitude 1/8. Skip the encoder's delay.
+  float loudest = 0.0f;
+  int rises = 0;
+  for (std::size_t i = 3200; i < 9600; ++i) {
+    loudest = std::max(loudest, pcm[i]);
+    rises += pcm[i - 1] < 0.0f && pcm[i] >= 0.0f;
+  }
+  CHECK(loudest == doctest::Approx(0.125).epsilon(0.05));
+  CHECK(std::abs(rises - 200) <= 1); // 1 kHz for 0.2 s
 
-  using x3d::runtime::io::plmpeg::makePlMpegMovieAudioDecoder;
-  const auto bytes = readFixture(PLMPEG_FIXTURES_DIR, "red_tone.mpg");
-  CHECK(makePlMpegMovieAudioDecoder(audio.samples.size())(bytes).ok);
-  CHECK_FALSE(makePlMpegMovieAudioDecoder(audio.samples.size() - 1)(bytes).ok);
+  const auto silent = Movie::open(readFixture(PLMPEG_FIXTURES_DIR, "redsquare.m1v"));
+  REQUIRE(silent);
+  CHECK_FALSE(silent->sound());
 }
 
+// Regenerate gop_stereo.mpg, which has B pictures and five intra pictures, with:
+//   ffmpeg -f lavfi -i testsrc=s=48x32:r=25 -f lavfi -i "aevalsrc=
+//   '0.5*sin(2*PI*(300+200*t)*t)|0.25*sin(2*PI*900*t)':s=32000" -t 2 -c:v mpeg1video -b:v 80k
+//   -g 12 -bf 2 -c:a mp2 -b:a 64k -f mpeg gop_stereo.mpg
+TEST_CASE("Movie shows the same picture however it is reached") {
+  const auto bytes = readFixture(PLMPEG_FIXTURES_DIR, "gop_stereo.mpg");
+  const auto movie = Movie::open(bytes);
+  REQUIRE(movie);
+  CHECK(movie->width() == 48);
+  CHECK(movie->height() == 32);
+  CHECK(movie->frameRate() == 25.0);
+  CHECK(movie->duration() == doctest::Approx(2.0));
+  std::vector<std::vector<std::uint8_t>> pictures;
+  for (int i = 0; i < 50; ++i) {
+    const auto *frame = movie->frame((i + 0.5) / 25.0);
+    REQUIRE(frame);
+    CHECK(movie->frameTime() == doctest::Approx(i / 25.0));
+    pictures.push_back(frame->rgba);
+  }
+  CHECK(pictures.front() != pictures.back());
+  CHECK(movie->frame(1e300)->rgba == pictures.back());
+  CHECK(movie->frame(-1.0)->rgba == pictures.front());
+
+  const auto other = Movie::open(bytes);
+  for (int step = 1, i = 0; step < 200; ++step) {
+    i = (i + 7 * step) % 50;
+    CAPTURE(i);
+    REQUIRE(other->frame(i / 25.0)->rgba == pictures[static_cast<std::size_t>(i)]);
+  }
+  for (int i = 49; i >= 0; --i) REQUIRE(other->frame(i / 25.0)->rgba == pictures[static_cast<std::size_t>(i)]);
+}
+
+TEST_CASE("Movie sound is the same however it is reached, and outlives the movie") {
+  auto movie = Movie::open(readFixture(PLMPEG_FIXTURES_DIR, "gop_stereo.mpg"));
+  REQUIRE(movie);
+  const auto sound = movie->sound(), other = movie->sound();
+  movie.reset();
+  REQUIRE(sound);
+  CHECK(sound.channels == 2);
+  CHECK(sound.frames == 64000);
+  const auto whole = samples(sound, 0, sound.frames);
+  double left = 0.0, right = 0.0;
+  for (std::size_t i = 6400; i < 57600; ++i) {
+    left += whole[2 * i] * whole[2 * i];
+    right += whole[2 * i + 1] * whole[2 * i + 1];
+  }
+  CHECK(std::sqrt(left / 51200) == doctest::Approx(0.5 / std::sqrt(2.0)).epsilon(0.05));
+  CHECK(std::sqrt(right / 51200) == doctest::Approx(0.25 / std::sqrt(2.0)).epsilon(0.05));
+  for (std::size_t first = 63000, step = 0; step < 60; ++step, first = (first + 23456) % 63000) {
+    CAPTURE(first);
+    const auto part = samples(other, first, 1000);
+    for (std::size_t i = 0; i < part.size(); ++i)
+      REQUIRE(part[i] == doctest::Approx(whole[2 * first + i]).epsilon(1e-6));
+  }
+}
 
 TEST_CASE("MovieDecoder contract: a FROM-SCRATCH std-only backend") {
   // The seam is implementable by any downstream with only the header + std.
@@ -263,20 +334,21 @@ TEST_CASE("pl_mpeg stays inside its buffers on corrupt streams") {
   }
 
   // MP2: the "free format" bit rate index 0, which has no table entry.
-  const auto audio = x3d::runtime::io::plmpeg::makePlMpegMovieAudioDecoder();
   auto freeFormat = readFixture(PLMPEG_FIXTURES_DIR, "red_tone.mpg");
   for (std::size_t i = 0; i + 2 < freeFormat.size(); ++i)
     if (freeFormat[i] == 0xFF && freeFormat[i + 1] == 0xFD) freeFormat[i + 2] &= 0x0F;
-  CHECK_FALSE(audio(freeFormat).ok);
+  const auto quiet = Movie::open(freeFormat);
+  REQUIRE(quiet);
+  CHECK_FALSE(quiet->sound());
 
-  // An audio track of zeros: the search for a frame header runs off its end.
+  // Sound without a picture is not a movie.
   Bytes silent{0, 0, 1, 0xBA, 0x21, 0, 1, 0, 1, 0x80, 0, 1, // pack header
                0, 0, 1, 0xBB, 0, 8, 0x80, 0, 1, 4, 0, 0xFF, 0xC0, 0xE0, 0x20};
   for (int packet = 0; packet < 2; ++packet) {
     silent.insert(silent.end(), {0, 0, 1, 0xC0, 0, 41, 0x0F});
     silent.insert(silent.end(), 40, 0);
   }
-  CHECK_FALSE(audio(silent).ok);
+  CHECK_FALSE(Movie::open(silent));
 }
 
 TEST_CASE("MovieDecoder advances past rejected frames and stops at pending URLs") {
