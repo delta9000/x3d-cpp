@@ -3,7 +3,7 @@ use crate::{
     engine::{Command, Engine, Link, Picture, Setup},
     input::Input,
     location,
-    panel::Message,
+    panel::{self, Message},
     store::Place,
     world::Surface,
 };
@@ -11,7 +11,10 @@ use eframe::{
     egui::{self, Vec2},
     egui_wgpu::RenderState,
 };
-use std::{cell::LazyCell, time::Duration};
+use std::{
+    cell::LazyCell,
+    time::{Duration, Instant},
+};
 use url::Url;
 use x3d::Pointer;
 
@@ -19,6 +22,8 @@ use x3d::Pointer;
 const HISTORY: usize = 200;
 /// Messages kept, the newest.
 const MESSAGES: usize = 1000;
+/// How long the status row tells of an error.
+const ERROR: Duration = Duration::from_secs(10);
 
 struct Shown {
     picture: Picture,
@@ -45,6 +50,8 @@ pub struct Tab {
     settled: Option<Url>,
     /// What the world printed and what went wrong in it.
     pub messages: Vec<Message>,
+    // What the status row tells, and since when.
+    error: Option<(String, Instant)>,
     pub(crate) paused: bool,
     /// The next click in the world finds a node.
     pub(crate) finding: bool,
@@ -70,6 +77,7 @@ impl Tab {
             world: None,
             settled: None,
             messages: Vec::new(),
+            error: None,
             paused: false,
             finding: false,
             found: 0,
@@ -149,10 +157,10 @@ impl Tab {
         let web = matches!(url.scheme(), "http" | "https");
         if !web {
             let text = format!("{url}: not a world");
-            self.messages.push(Message::problem(&text));
+            panel::add(&mut self.messages, Message::problem(&text));
         } else if let Err(error) = webbrowser::open(url.as_str()) {
             let text = format!("{url}: {error}");
-            self.messages.push(Message::problem(&text));
+            panel::add(&mut self.messages, Message::problem(&text));
         }
     }
 
@@ -218,13 +226,22 @@ impl Tab {
         let problems = std::mem::take(&mut report.messages);
         let printed = std::mem::take(&mut report.printed);
         let links = std::mem::take(&mut report.links);
+        if std::mem::take(&mut report.fresh) {
+            self.messages.clear();
+        }
+        let since = self
+            .error
+            .take()
+            .filter(|e| Some(&e.0) == report.error.as_ref());
+        let since = since.map_or_else(Instant::now, |e| e.1);
+        if since.elapsed() >= ERROR {
+            report.error = None;
+        }
+        self.error = report.error.clone().map(|error| (error, since));
         drop(report);
         let problems = problems.iter().map(|text| Message::problem(text));
         for message in problems.chain(printed.iter().map(|text| Message::printed(text))) {
-            match self.messages.last_mut() {
-                Some(last) if last.text == message.text => last.count += 1,
-                _ => self.messages.push(message),
-            }
+            panel::add(&mut self.messages, message);
         }
         let excess = self.messages.len().saturating_sub(MESSAGES);
         self.messages.drain(..excess);
@@ -294,6 +311,26 @@ impl Tab {
             let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
             ui.painter()
                 .image(texture, rect, whole, egui::Color32::WHITE);
+        }
+        let arriving = {
+            let report = self.engine.report();
+            let arriving = report
+                .loading
+                .as_ref()
+                .or(report.world.as_ref().map(|w| &w.0));
+            arriving.map(location::name)
+        };
+        if picture.is_none()
+            && let Some(name) = arriving
+        {
+            let middle = egui::Rect::from_center_size(rect.center(), egui::vec2(room.x, 80.));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(middle), |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Spinner::new().size(32.));
+                    ui.add_space(8.);
+                    ui.add(egui::Label::new(format!("Opening {name}")).truncate());
+                });
+            });
         }
         let info = || egui::WidgetInfo::labeled(egui::Role::Image, true, "World");
         response.widget_info(info);

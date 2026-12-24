@@ -7,7 +7,10 @@ use crate::{
 use anyhow::{Context, Result, bail};
 use std::{sync::Arc, time::Duration};
 use url::Url;
-use x3d::{Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity};
+use x3d::{
+    Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity,
+    sys::X3D_DIAGNOSTIC_INLINE,
+};
 use x3d_wgpu::feed::use_builtins;
 
 /// The drawing surface: its size in pixels and the pixels in one point.
@@ -82,7 +85,9 @@ pub fn open(
     };
     let title = doc.meta()?.into_iter().find(|(name, _)| name == "title");
     let title = title.map_or(name, |(_, title)| title);
-    let problems = notes.into_iter().map(|note| {
+    // The running world tells what became of its Inlines.
+    let notes = (notes.into_iter()).filter(|note| note.category != X3D_DIAGNOSTIC_INLINE);
+    let problems = notes.map(|note| {
         let kind = match note.severity {
             Severity::Warning => "warning",
             Severity::Error => "error",

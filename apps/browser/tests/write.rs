@@ -51,6 +51,6 @@ fn a_world_brings_its_fonts() {
         let off = (count as f32 / expected - 1.).abs();
         assert!(off < 0.03, "{red} {blue} {expected}");
     }
-    press(&mut window, "Messages (1 error)");
+    press(&mut window, "Messages: 1 error");
     window.get_by_label_contains("missing.woff2: there is no such file");
 }
