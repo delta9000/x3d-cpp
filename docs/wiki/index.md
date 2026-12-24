@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-23
+updated: 2026-12-24
 related: []
 ---
 
@@ -10,7 +10,8 @@ related: []
 
 x3d-cpp is a headless C++20 X3D runtime SDK. It parses a scene, advances its
 behavior, and hands meshes, materials, lights and cameras to your renderer. The
-node bindings are generated from the X3D 4.1 Unified Object Model.
+node bindings are generated from the Unified Object Model of the X3D 4.1 draft;
+X3D 4.0 is the current ISO standard.
 
 [![A skinned H-Anim figure walking a circle](images/walker.webp)](https://delta9000.github.io/x3d-cpp/viewer/)
 
