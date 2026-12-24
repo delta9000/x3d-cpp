@@ -86,6 +86,7 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `pan(dx, dy)` | Eye and pivot slide across the view, grabbing the world (normalized screen units) | Strafe and rise | Strafe and move forward |
 | `setMove(f, r, u)` | Forward zooms, right/up orbit (held until changed) | Travel in three axes, clamped with the keys | Horizontal travel; `u` ignored |
 | `setLook(right, up)` | Orbit the eye right and up, 2 radians per second at 1 (held until changed); nothing in LOOKAT | Turn the view right and up at the same rate | Same as FLY |
+| `lookDelta(right, up)` | Nothing | Turn the view by radians, once. Calls add up to at most a full turn per axis | Same as FLY |
 | `viewAll()` | Frame the scene (below) | Same | Same |
 | `viewObject()` | Go to the object under the pointer as a LOOKAT click does, or `viewAll` where there is none | Same | Same |
 | `levelView()` | Turn to the horizon, without pitch or roll. The eye and the heading stay | Same | Same |

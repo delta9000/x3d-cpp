@@ -110,6 +110,7 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 | Input | Effect |
 |---|---|
 | One finger | Drags and clicks, as the primary button does |
+| FPS mouse look, in the View menu | In WALK and FLY a click on the world captures the mouse, which then turns the head while the keys move. Esc, another window, tab or dialog gives the mouse back and turns it off |
 | Two fingers | Pan, and zoom as they part or close |
 | Gamepad, left stick and triggers | Move. The left trigger goes down and the right one up |
 | Gamepad, right stick | Turns the head in WALK and FLY, else goes round the world |

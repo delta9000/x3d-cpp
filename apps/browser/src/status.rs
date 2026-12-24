@@ -296,6 +296,9 @@ impl App {
                 ViewpointStep::Next,
             );
         }
+        let head = navigation
+            .as_ref()
+            .is_some_and(|n| matches!(n.mode, NavMode::Walk | NavMode::Fly));
         if let Some(navigation) = navigation {
             egui::ComboBox::from_id_salt("navigation")
                 .selected_text(mode_name(navigation.mode))
@@ -323,6 +326,14 @@ impl App {
             let hint = "Look at the horizon from where you are";
             if ui.button("Level the view").on_hover_text(hint).clicked() {
                 tab.engine.send(Command::Level);
+                ui.close();
+            }
+            ui.separator();
+            let hint =
+                "In Walk and Fly, click the world, then the mouse turns your head. Esc ends it";
+            let look = egui::Checkbox::new(&mut tab.input.mouse_look, "FPS mouse look");
+            if ui.add_enabled(head, look).on_hover_text(hint).changed() {
+                // The next click is for the world.
                 ui.close();
             }
             ui.separator();
@@ -403,6 +414,9 @@ impl App {
                 ui.close();
             }
         });
+        if tab.input.mouse_look {
+            ui.label("Click the world to look around, Esc to stop");
+        }
         let hint = "Show the whole world (double-click beside its objects)";
         if ui.button("View all").on_hover_text(hint).clicked() {
             tab.engine.send(Command::ViewAll);

@@ -28,6 +28,10 @@ const WORLD: &[(&str, &str)] = &[
         "Go nearer and turn about that point, in Explore",
     ),
     ("Arrows, W A S D", "Move"),
+    (
+        "Mouse, Esc",
+        "Turn your head, and stop, with FPS mouse look on in the View menu",
+    ),
     ("Home, End", "First and last viewpoint"),
     ("Page Up, Page Down", "Previous and next viewpoint"),
 ];

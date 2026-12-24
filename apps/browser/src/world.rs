@@ -17,7 +17,7 @@ use std::{
 use url::Url;
 use x3d::{
     Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity, Status,
-    sys::X3D_DIAGNOSTIC_INLINE,
+    sys::{X3D_DIAGNOSTIC_INLINE, X3D_FEATURE_DIS},
 };
 use x3d_wgpu::feed::use_builtins;
 
@@ -180,7 +180,7 @@ pub fn start(
         pixels_per_point: surface.scale,
         audio: true,
         audio_input: Some(assets.ear.input()),
-        dis: Some(assets.exercise.handler()),
+        dis: x3d::has_feature(X3D_FEATURE_DIS).then(|| assets.exercise.handler()),
         start_time: now(),
         script_tick_budget: Some(SCRIPTS),
         rendering: Some(drawn),

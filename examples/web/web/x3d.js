@@ -558,6 +558,8 @@ export class X3DBrowser extends EventTarget {
   move(forward, right, up) { this._check(this.b.fn.x3d_session_nav_move(this.session, forward, right, up)); }
   /** Turn the view (FLY, WALK) or orbit (EXAMINE, EXPLORE) by a stick in [-1, 1] right and up, until the next call. */
   look(right, up) { this._check(this.b.fn.x3d_session_nav_look(this.session, right, up)); }
+  /** Turn the view right and up by radians on the next tick (FLY, WALK), as a captured mouse does. */
+  lookDelta(right, up) { this._check(this.b.fn.x3d_session_nav_look_delta(this.session, right, up)); }
   viewAll() { this._check(this.b.fn.x3d_session_nav_view_all(this.session)); }
   /** To the object under the pointer, or viewAll where there is none. */
   viewObject() { this._check(this.b.fn.x3d_session_nav_view_object(this.session)); }
