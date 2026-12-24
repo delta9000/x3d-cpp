@@ -310,8 +310,9 @@ impl Document {
     ///
     /// # Safety
     /// Every pointer and callback `adjust` sets follows the C ABI's rules and
-    /// stays valid until the session is dropped. The resource, Anchor and
-    /// browser handlers and the cancel flag belong to the session: leave them.
+    /// stays valid until the session is dropped. The resource handler and the
+    /// cancel flag belong to the session: leave them. An Anchor or browser
+    /// handler set here takes over from [`Session::take_events`].
     pub unsafe fn start_with(
         self,
         options: SessionOptions,

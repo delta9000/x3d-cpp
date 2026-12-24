@@ -682,17 +682,20 @@ pub(crate) fn validate_targets(
     size: [u32; 2],
     format: TextureFormat,
     color: &TextureView,
+    depth_samples: u32,
     depth: &TextureView,
 ) -> Result<()> {
     ensure!(
         matches!(format, COLOR | TextureFormat::Bgra8Unorm),
         "expected a byte colour target"
     );
-    for (view, expected) in [(color, format), (depth, DEPTH)] {
+    for (view, expected, samples) in [(color, format, 1), (depth, DEPTH, depth_samples)] {
         let t = view.texture();
         ensure!(
-            t.format() == expected && t.sample_count() == 1 && [t.width(), t.height()] == size,
-            "expected a single-sampled {size:?} {expected:?} target"
+            t.format() == expected
+                && t.sample_count() == samples
+                && [t.width(), t.height()] == size,
+            "expected a {size:?} {expected:?} target of {samples} samples"
         );
     }
     Ok(())

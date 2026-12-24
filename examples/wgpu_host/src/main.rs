@@ -6,11 +6,12 @@ use std::{
     path::Path,
 };
 
-use x3d_wgpu::{cave, feed, gpu, material, splats::Lod};
+use x3d_wgpu::{cave, feed, gpu, material, splats::Lod, world_view};
 
 const USAGE: &str = "\
 usage: x3d-wgpu scene.x3d -o out.ppm [options]
        x3d-wgpu --cave scene.x3d FRAMES [--live]
+       x3d-wgpu --window scene.x3d SECONDS [-w W -H H]
        x3d-wgpu --batch
   -o FILE               output image, binary PPM (required)
   -w W, -H H            image size in pixels (default 96 x 96)
@@ -18,6 +19,7 @@ usage: x3d-wgpu scene.x3d -o out.ppm [options]
   --camera FILE         view then reverse-Z projection, 32 column-major floats
   --splat-lod PX COUNT  merge splats narrower than PX, draw at most COUNT per layer
   --cave                time 12 CAVE views per frame and print CSV; --live draws in live mode
+  --window              time a window that looks around the world (default 1920 x 1080)
   --batch               read scene, output, width, height, samples per line, tab-separated
   -h, --help            print this help";
 
@@ -81,6 +83,23 @@ fn main() -> Result<()> {
         };
         let g = gpu::Gpu::new()?;
         cave::run(&g, Path::new(&scene), frames, mode)?;
+        ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
+        return Ok(());
+    }
+    if path == "--window" {
+        let scene = args.next().context("missing scene")?;
+        let seconds = args.next().context("missing seconds")?.parse()?;
+        let mut size = [1920, 1080];
+        while let Some(key) = args.next() {
+            let value = args.next().context("missing option value")?.parse()?;
+            match key.as_str() {
+                "-w" => size[0] = value,
+                "-H" => size[1] = value,
+                _ => bail!("unknown option {key}\n{USAGE}"),
+            }
+        }
+        let g = gpu::Gpu::new()?;
+        world_view::run(&g, Path::new(&scene), seconds, size)?;
         ensure!(gpu::validation_errors() == 0, "Vulkan validation errors");
         return Ok(());
     }

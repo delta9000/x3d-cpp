@@ -181,6 +181,7 @@ nav:
           - Browser viewer: reference/examples/web.md
           - WebGPU renderer: reference/examples/webgpu.md
           - Native wgpu host: reference/examples/wgpu-host.md
+      - Desktop browser: reference/desktop-browser.md
       - Subsystems:
           - reference/subsystems/index.md
           - Generator and bindings:

@@ -32,35 +32,9 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     println!("cargo:rerun-if-env-changed=SLANGC");
-    println!("cargo:rerun-if-env-changed=X3D_C_LIB_DIR");
-    let lib = env::var_os("X3D_C_LIB_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("../../build-wgpu/adapters/c_api"));
-    let lib = lib
-        .canonicalize()
-        .expect("build the x3d_c target first or set X3D_C_LIB_DIR");
-    println!("cargo:rustc-link-search=native={}", lib.display());
-    println!("cargo:rerun-if-env-changed=X3D_C_LIB_NAME");
-    let name = env::var("X3D_C_LIB_NAME").unwrap_or_else(|_| "x3d_c".into());
-    assert!(
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
-    );
-    println!("cargo:rustc-link-lib=dylib={name}");
-    println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
-    bindgen::Builder::default()
-        .header(header)
-        .rust_edition(bindgen::RustEdition::Edition2024)
-        .allowlist_function("x3d_.*")
-        .allowlist_var("X3D_.*")
-        .derive_default(true)
-        .layout_tests(false)
-        .generate()
-        .unwrap()
-        .write_to_file(out.join("ffi.rs"))
-        .unwrap();
+    // The x3d crate links the library. Its run path is not passed on.
+    let lib = env::var("DEP_X3D_C_LIB_DIR").unwrap();
+    println!("cargo:rustc-link-arg=-Wl,-rpath,{lib}");
 
     let site = out.join("web");
     fs::create_dir_all(&site).unwrap();

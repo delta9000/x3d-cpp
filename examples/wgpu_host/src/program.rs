@@ -208,10 +208,11 @@ fn dimension(kind: x3d_shader_sampler_kind) -> TextureViewDimension {
 impl Common {
     fn new(g: &Gpu) -> Self {
         let layout = |label, entries: &[_]| {
-            g.device.create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: Some(label),
-                entries,
-            })
+            g.device
+                .create_bind_group_layout(&BindGroupLayoutDescriptor {
+                    label: Some(label),
+                    entries,
+                })
         };
         let glyph_layout = layout("author glyphs", &sampled(0, TextureViewDimension::D2));
         let linear = g.device.create_sampler(&SamplerDescriptor {
@@ -277,7 +278,8 @@ impl Programs {
             return Ok(program.clone());
         }
         let attributes = (0..view.attribute_count).map(|i| {
-            let data = sized(|p, n| unsafe { x3d_shader_translation_attribute_at(t.0.0, i, p, n) })?;
+            let data =
+                sized(|p, n| unsafe { x3d_shader_translation_attribute_at(t.0.0, i, p, n) })?;
             let name = unsafe { string(data.name) };
             Ok(Attribute { name, data })
         });
@@ -290,10 +292,12 @@ impl Programs {
             texts: texts.map(str::to_owned),
             glyph_location: view.glyph_location,
             attributes: attributes.collect::<Result<_>>()?,
-            textures: g.device.create_bind_group_layout(&BindGroupLayoutDescriptor {
-                label: Some("author textures"),
-                entries: &entries,
-            }),
+            textures: g
+                .device
+                .create_bind_group_layout(&BindGroupLayoutDescriptor {
+                    label: Some("author textures"),
+                    entries: &entries,
+                }),
             modules: Mutex::default(),
             pipelines: Mutex::default(),
         });
@@ -328,7 +332,15 @@ impl Programs {
             1
         };
         let [u, v, w] = wrap;
-        let key = [u, v, w, nearest.into(), magnified.into(), mips.into(), anisotropy];
+        let key = [
+            u,
+            v,
+            w,
+            nearest.into(),
+            magnified.into(),
+            mips.into(),
+            anisotropy,
+        ];
         let filter = |nearest| match nearest {
             true => FilterMode::Nearest,
             false => FilterMode::Linear,
@@ -492,7 +504,12 @@ impl Program {
             let float = a.scalar == X3D_SHADER_FLOAT;
             let named = mesh.attributes.as_ref().and_then(|m| m.find(name));
             let named = named.filter(|&(_, n)| {
-                float && if a.columns == 1 { n <= 4 } else { n == a.columns * a.rows }
+                float
+                    && if a.columns == 1 {
+                        n <= 4
+                    } else {
+                        n == a.columns * a.rows
+                    }
             });
             let set = a.texcoord_set;
             let own = match a.stream {
@@ -571,7 +588,12 @@ pub struct Prepared {
 
 impl Author {
     /// The program that replaces the material of a placement, if any.
-    pub(crate) fn read(g: &Gpu, s: &Session, id: u32, m: &x3d_material_data) -> Result<Option<Self>> {
+    pub(crate) fn read(
+        g: &Gpu,
+        s: &Session,
+        id: u32,
+        m: &x3d_material_data,
+    ) -> Result<Option<Self>> {
         let mut raw = std::ptr::null_mut();
         let status = unsafe { x3d_session_item_shader(s.raw, id, &mut raw) };
         if status == X3D_ERR_NOT_FOUND as x3d_status {
@@ -602,7 +624,8 @@ impl Author {
             if d.has_texture != 0 {
                 let raw = translation.0.0;
                 let stage = |j| {
-                    let read = |p, n| unsafe { x3d_shader_translation_texture_stage(raw, i, j, p, n) };
+                    let read =
+                        |p, n| unsafe { x3d_shader_translation_texture_stage(raw, i, j, p, n) };
                     sized(read).ok()
                 };
                 let mut t: x3d_texture_data =
@@ -722,7 +745,13 @@ impl Author {
             squares,
         }))
     }
-    fn view(&self, g: &Gpu, enc: &mut CommandEncoder, s: &Source, images: &Captures) -> TextureView {
+    fn view(
+        &self,
+        g: &Gpu,
+        enc: &mut CommandEncoder,
+        s: &Source,
+        images: &Captures,
+    ) -> TextureView {
         let captured = images.get(&s.target);
         let cube = s.kind == X3D_SHADER_SAMPLER_CUBE;
         let drawn;
@@ -860,10 +889,15 @@ fn load(
                 let faces = if stages > 0 {
                     FACES.map(read)
                 } else {
-                    single().filter(|im| im.d == 6).map(split).unwrap_or_default()
+                    single()
+                        .filter(|im| im.d == 6)
+                        .map(split)
+                        .unwrap_or_default()
                 };
                 faces.iter().any(Option::is_some).then(|| {
-                    let sizes = faces.each_ref().map(|f| f.as_ref().map_or([0; 2], |f| [f.w, f.h]));
+                    let sizes = faces
+                        .each_ref()
+                        .map(|f| f.as_ref().map_or([0; 2], |f| [f.w, f.h]));
                     let widest = |i: usize| sizes.iter().map(|size| size[i]).max().unwrap();
                     let size = [widest(0), widest(1), 6];
                     let layers = image_texture(g, size, TextureDimension::D2, 1, false);
@@ -907,7 +941,12 @@ fn split(im: Image) -> [Option<Image>; 6] {
 }
 // A samplerCube's form of six layers, each with its image in the first
 // `sizes` texels. A face of size zero is white.
-fn cube_texture(g: &Gpu, enc: &mut CommandEncoder, layers: &Texture, sizes: [[u32; 2]; 6]) -> Texture {
+fn cube_texture(
+    g: &Gpu,
+    enc: &mut CommandEncoder,
+    layers: &Texture,
+    sizes: [[u32; 2]; 6],
+) -> Texture {
     let side = layers.width().max(layers.height());
     let cube = image_texture(g, [side, side, 6], TextureDimension::D2, 1, true);
     let pipeline = g.pipeline(Kind::Cube, 1);
@@ -951,7 +990,9 @@ impl Attributes {
         let (mut floats, mut streams) = (0, Vec::new());
         for i in 0..view.vertex_attribute_count {
             let a = sized(|p, n| unsafe { x3d_mesh_vertex_attribute_at(mesh.0, i, p, n) })?;
-            let name = unsafe { CStr::from_ptr(a.name) }.to_string_lossy().into_owned();
+            let name = unsafe { CStr::from_ptr(a.name) }
+                .to_string_lossy()
+                .into_owned();
             // One past the device's vertex size reads as zeros, like one that is missing.
             if floats + a.components > limit || names.iter().any(|n| n.0 == name) {
                 continue;

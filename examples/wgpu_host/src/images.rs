@@ -8,7 +8,6 @@ use std::{
     ffi::CStr,
     hash::{BuildHasher, RandomState},
     io::Cursor,
-    path::Path,
     sync::{Arc, LazyLock, Weak},
 };
 use wgpu::{BindingResource::TextureView, CommandEncoder, Texture};
@@ -141,13 +140,12 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
         });
     }
     let base = unsafe { string(t.base_url) };
-    let base = Path::new(&base);
     for url in unsafe { slice(t, t.urls, t.url_count) } {
         let Ok(name) = std::str::from_utf8(unsafe { slice(t, url.data.cast::<u8>(), url.size) })
         else {
             continue;
         };
-        let Some(bytes) = s.resources.read(base, name) else {
+        let Some(bytes) = s.asset(&base, name) else {
             continue;
         };
         if cube && bytes.starts_with(b"DDS ") {

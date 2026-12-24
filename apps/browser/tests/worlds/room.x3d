@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- A box to click, a ball that leads to the next world and a tone. -->
+  <head><meta name="title" content="Test room"/></head>
+  <Scene>
+    <Viewpoint DEF="Front" description="Front" position="0 0 6"/>
+    <Viewpoint DEF="Side" description="Side" position="6 0 0" orientation="0 1 0 1.5708"/>
+    <Background skyColor="0 0 0.3"/>
+    <Transform translation="-1.5 0 0">
+      <Shape>
+        <Appearance><Material DEF="Paint" emissiveColor="1 0 0" diffuseColor="0 0 0"/></Appearance>
+        <Box size="1.5 1.5 1.5"/>
+      </Shape>
+      <TouchSensor DEF="Touch" description="Paint the box"/>
+    </Transform>
+    <Anchor description="Next room" url='"next.x3d"'>
+      <Transform translation="1.5 0 0">
+        <Shape>
+          <Appearance><Material diffuseColor="1 1 1"/>
+            <ImageTexture url='"green.png"'/></Appearance>
+          <Box size="1.5 1.5 0.1"/>
+        </Shape>
+      </Transform>
+    </Anchor>
+    <Script DEF="Painter">
+      <field name="touched" type="SFTime" accessType="inputOnly"/>
+      <field name="color" type="SFColor" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function touched() { Browser.println('painted'); color = new SFColor(1, 1, 0); }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="Painter" toField="touched"/>
+    <ROUTE fromNode="Painter" fromField="color" toNode="Paint" toField="emissiveColor"/>
+    <Sound><OscillatorSource DEF="Tone" frequency="440" startTime="0" gain="0.5"/></Sound>
+  </Scene>
+</X3D>

@@ -9,7 +9,7 @@ import sys
 from collections.abc import Iterable
 
 CLASSES = (
-    "audio", "quickjs", "assets", "fontmetrics", "examples", "webgpu", "wgpu", "physics", "wasm", "cpp",
+    "audio", "quickjs", "assets", "fontmetrics", "examples", "webgpu", "wgpu", "browser", "physics", "wasm", "cpp",
     "cpp_tests",
     "generator", "docs",
 )
@@ -119,11 +119,11 @@ SEAM_PATTERNS = {
     ),
     # The native wgpu host against cpu_raster: the host, the shaders and page
     # modules it embeds from the web renderer, the generated bindings and font,
-    # the reference renderer, the C ABI, the scene shader translator and the
-    # gate's own files.
+    # the reference renderer, the C ABI, its Rust crate, the scene shader
+    # translator and the gate's own files.
     "wgpu": (
         r"^examples/wgpu_host/",
-        r"^adapters/c_api/(?:include|src)/",
+        r"^adapters/c_api/(?:include|src|rust)/",
         r"^examples/web/web/(?:webgpu/|x3d-webgpu\.js$|builtin-font\.js$)",
         r"^examples/web/(?:shaders/|(?:gen_bindings|gen_font8x8|gen_shaders)\.py$)",
         r"^examples/web/webgpu/off_axis\.py$",
@@ -131,6 +131,14 @@ SEAM_PATTERNS = {
         r"^runtime/extract/(?:Glsl|Shader)[^/]*$",
         r"^tests/spec_models/shader_programs\.py$",
         r"^scripts/(?:spec_oracle|gen_bench_scenes)\.py$",
+    ),
+    # The desktop browser, with the renderer, the shaders and the C ABI it is
+    # built from.
+    "browser": (
+        r"^apps/browser/",
+        r"^examples/wgpu_host/(?:src/|Cargo\.|build\.rs$|extract\.mjs$)",
+        r"^adapters/c_api/(?:include|src|rust)/",
+        r"^examples/web/shaders/",
     ),
     # The wasm viewers compile the C ABI adapter with the importer (glTF,
     # 3D Tiles) for Emscripten; the page-module tests, including the Learn

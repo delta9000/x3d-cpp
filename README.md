@@ -115,6 +115,7 @@ auto changes = session->delta();          // apply only what changed
 | Build scenes in code | [Build a scene in code](https://delta9000.github.io/x3d-cpp/how-to/build-a-scene-in-code/) |
 | See what is covered | [SDK capabilities](https://delta9000.github.io/x3d-cpp/reference/capabilities/) |
 | Render headless, convert assets, run the examples | [Examples](https://delta9000.github.io/x3d-cpp/reference/examples/) |
+| Open worlds in a desktop window | [Desktop browser](https://delta9000.github.io/x3d-cpp/reference/desktop-browser/) |
 | Embed the runtime in a C program | [Use x3d-cpp from C](https://delta9000.github.io/x3d-cpp/how-to/use-x3d-cpp-from-c/) |
 | Control a running scene from another process | [Watch and change a running scene](https://delta9000.github.io/x3d-cpp/tutorials/x3drc-first-session/) |
 | Regenerate the bindings | [Generator](https://delta9000.github.io/x3d-cpp/reference/subsystems/generator/) and [Regenerate the golden bindings](https://delta9000.github.io/x3d-cpp/how-to/regenerate-goldens/) |

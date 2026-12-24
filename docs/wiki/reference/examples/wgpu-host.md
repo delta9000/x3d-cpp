@@ -2,19 +2,20 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - webgpu.md
   - cpu-raster.md
   - ../c-api/index.md
+  - ../subsystems/rust-crate.md
   - ../../explanation/decisions/0117-native-wgpu-host.md
 ---
 
 # Native wgpu host
 
 `examples/wgpu_host/` renders a local X3D scene into a binary RGB PPM with
-wgpu on Vulkan. It links the [C ABI](../c-api/index.md) and uses the shaders of the
+wgpu on Vulkan. It runs worlds with the [`x3d` crate](../subsystems/rust-crate.md) and uses the shaders of the
 [browser renderer](webgpu.md). The SDK has no wgpu dependency.
 
 ## Build and render
@@ -33,17 +34,16 @@ cmake -S . -B build-wgpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DX3D_CPP_BUILD_C_API=ON -DX3D_CPP_BUILD_CPURASTER=ON \
   -DX3D_CPP_WERROR=OFF -DX3D_CPP_BUILD_TESTS=OFF
 cmake --build build-wgpu --target x3d_c x3d_cpu_raster
+export X3D_C_LIB_DIR="$PWD/build-wgpu/adapters/c_api"
 cargo build --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
   --target-dir build-wgpu/cargo
 build-wgpu/cargo/release/x3d-wgpu examples/web/web/worlds/scripts.x3d \
   -o build-wgpu/frame.ppm -w 512 -H 384 --samples 4
 ```
 
-`X3D_C_LIB_DIR` selects a directory containing the matching shared library.
-The default is `build-wgpu/adapters/c_api`. `X3D_C_LIB_NAME` selects its
-link name (default `x3d_c`, without the prefix or extension). The executable
-embeds the directory as a search path. A consuming binary or shared library
-sets its own runtime search path. Loading checks the C ABI version.
+The [crate's variables](../subsystems/rust-crate.md#building) select the library.
+The executable embeds its directory as a search path. A consuming binary or
+shared library sets its own.
 
 | Argument | Meaning |
 |---|---|
@@ -55,6 +55,7 @@ sets its own runtime search path. Loading checks the C ABI version.
 | `--splat-lod PX COUNT` | Merge Gaussian splats narrower than PX pixels and draw at most COUNT per layer ([level of detail](../subsystems/extract-splats.md#level-of-detail)), for a single render. |
 | `-h`, `--help` | Print the usage and exit. |
 | `--batch` | Read one tab-separated line per request with scene, output, width, height and samples. Print `ok` after each file. A batch shares the device and pipelines. Each request starts a fresh session. |
+| `--window SCENE SECONDS` | [Time a window](#window-timing), 1920 × 1080 unless `-w` and `-H` say otherwise. |
 | `--cave SCENE FRAMES [--live]` | Render [CAVE frames](#cave-frames) and print per-frame CPU times as CSV. `--live` selects live drawing. |
 
 ## Render path
@@ -91,7 +92,8 @@ to one and use a less-than test with positive slope bias.
 |---|---|
 | `src/lib.rs`, `src/main.rs` | The `x3d_wgpu` library and the `x3d-wgpu` executable over it |
 | `src/cave.rs`, `src/cave/cache.rs` | Room frames, host deltas, eyes, visibility, retained targets and live and exact drawing |
-| `build.rs`, `extract.mjs` | Generate native FFI declarations, compile the shared shaders with `examples/web/gen_shaders.py`, validate the modules, read the layout sizes and build the glyph atlas in Cargo’s output directory |
+| `src/world_view.rs` | A world in a window, through its own cameras |
+| `build.rs`, `extract.mjs` | Compile the shared shaders with `examples/web/gen_shaders.py`, validate the modules, read the layout sizes and build the glyph atlas in Cargo’s output directory |
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
@@ -106,10 +108,10 @@ rules of the [WebGPU renderer](webgpu.md#author-shader-programs). The session's
 shader callbacks run naga on the
 [translated GLSL](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan) during the
 tick, on a thread with a stack of its own, and the pipelines take naga's modules without a WGSL step. The host
-installs the callbacks when `x3d_session_options` leaves them empty. Room frames draw these shapes
+installs the callbacks with its glyphs. Room frames draw these shapes
 for each eye after the kept surfaces, as they do particles.
 
-Local resources resolve through a synchronous C callback. The host confines
+Scene files resolve through a synchronous callback. The host confines
 file reads to the scene directory and accepts data URLs. It decodes PNG,
 JPEG, GIF, BMP and WebP images and reads the top mip of DDS cube maps.
 Material and EnvironmentLight cubes use their respective C ABI stage
@@ -280,6 +282,31 @@ varying. Transparent live draws premultiply in the shader and blend with
 colour above one before blending, unlike the float target. Pipeline keys
 contain the kind, the specialization, the sample count and the colour format.
 
+### Drawing a window
+
+`world_view::WorldView` draws a running world through the cameras the world
+gives each layer, in each viewport's own shape. The host cameras of a room
+replace the active layer's camera and stretch over its viewports.
+
+```rust
+let session = feed::Session::attach(world, assets);
+let mut view = WorldView::new(session, Mode::Smooth);
+// Each frame:
+view.session().world.borrow_mut().tick(seconds)?;
+view.draw(&gpu, &color, &mut Times::default())?;
+```
+
+| Part | Contract |
+|---|---|
+| `world` | An `x3d::Session` that the host started, with the surface size of `color`. Pass `feed::use_builtins` to `Document::start_with` for Text and author shader programs. |
+| `assets` | A `feed::Assets`, which reads the image files the world names. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. Call `WorldView::reload_images` when it has arrived. |
+| `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
+| Mode | `Live`, or `Smooth` for four samples per pixel. |
+
+`Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.
+`window_views` compares both modes with the snapshot renderer over a resize, and
+measures that a ball in a narrow viewport is round.
+
 ### Drawing into host targets
 
 Use `x3d-wgpu` as a Cargo path dependency on `examples/wgpu_host` in a
@@ -292,7 +319,7 @@ multiple devices, use the same operations separately.
 | Step | API and ownership |
 |---|---|
 | Create devices | One `gpu::Gpu::from_device(device, queue)` per device. Request `Gpu::FEATURES` for exact mode and full rendering. Live retained drawing alone needs no optional features. |
-| Start one session | `Session::load` returns an `Rc<Session>`. For separate parsing and session creation use `feed::Document` as described below. Set `session.fit.set(false)` to skip automatic camera fitting. |
+| Start one session | `Session::load` returns an `Rc<Session>`. For separate parsing and session creation use `feed::Document` as described below. Set `session.fit.set(false)` to skip automatic camera fitting. `Session::world` is its `x3d::Session`. |
 | Register cameras and tick | Build each `cave::Eye::new(view, projection, [width, height])` from world-to-eye and reverse-Z matrices with depth in [0, 1]. Call `cave::set_views(&session, &eyes)` with all room eyes (up to 16), then `ffi::x3d_session_tick` once. |
 | Import the first frame | Take one `x3d_session_snapshot`. Wrap the result in `feed::Owned(ptr, x3d_delta_free)`. Call `session.snapshot(g, &full)` on each device with that same full extraction. Each `Scene` holds the shared session and device-local resources. |
 | Group eyes | Keep a `material::Captures` per scene and one `cave::Target { size, format, eyes, cache }` per range of room eyes of the same size. Use `Cache::new(g, &scene, &images, mode, size, format)`. |
@@ -319,17 +346,18 @@ This borrows only the items, layer and lights, so it cannot draw a cache that
 advancing again. A fresh visibility query each frame also tells the cache
 when to redraw shared shadow maps.
 
-Both draw calls require single-sampled, full-size `RENDER_ATTACHMENT` views
-of `Rgba8Unorm` or `Bgra8Unorm` colour and `Depth32Float` depth. For volumes
+Both draw calls require full-size `RENDER_ATTACHMENT` views of single-sampled
+`Rgba8Unorm` or `Bgra8Unorm` colour and `Depth32Float` depth. Depth has
+`Mode::samples` samples, and the full renderer draws with as many as its depth has. For volumes
 and splats also enable `TEXTURE_BINDING` on depth. They clear colour and
 depth and leave opaque reverse-Z depth, zero at uncovered pixels. Live mode
-draws directly into colour. Exact and full rendering encode from float.
+draws directly into colour, and smooth mode resolves into it. Exact and full rendering encode from float.
 Wait for the returned submission before sampling the images on another API.
 Only reuse them after every consumer, including any frame replay, finishes.
 
 #### Host options
 
-- `unsafe Document::parse(path, LoadOptions { .. })` checks the document
+- `Document::parse(path, LoadOptions { .. })` checks the document
   and local resources against a canonical content root. The default root
   and the base for relative paths are the document directory. Local files
   must be regular files of at most 256 MiB. `strict_urls` rejects empty
@@ -344,12 +372,12 @@ Only reuse them after every consumer, including any frame replay, finishes.
   It receives the scene file, then each Inline and EXTERNPROTO file with its
   URL, during the load and later ticks. An error from it fails that document.
 - Borrow `doc.as_ptr()` for `x3d_session_check_anchor_world`, then drop the
-  document or consume it with `unsafe doc.start(size, x3d_session_options { .. })`.
-  Set `interaction`, `scripts`, the Anchor callback and its user data
-  there. Script execution and external Script resources are independent.
-  `Session::load` permits external scripts and enables scripts when an engine
-  is available. Keep the parse cancellation token and callback state alive
-  through the last session reference. A custom glyph handler needs a
+  document or consume it with `doc.start(x3d::SessionOptions { .. })`.
+  `unsafe doc.start_with(options, |raw| ..)` also changes the C options, for
+  an Anchor callback or a glyph handler. Its state must stay alive through
+  the last session reference. Script execution and external Script resources
+  are independent. `Session::load` permits external scripts and enables
+  scripts when an engine is available. A custom glyph handler needs a
   matching `Gpu::glyphs` atlas on each device before importing materials.
 - Set `Layer::lighting` to `feed::Headlight::Scene` (default), `Off`, `On`
   or `Ambient(intensity)`. For host eyes set `scene.lights.head` to a
@@ -388,6 +416,17 @@ Live triangle pipelines set the constants `classicSurface` for simple Phong or
 unlit materials and `fullCoverage` when no fragment can discard. Both keep
 shadow lookups.
 
+## Window timing
+
+`mise run wgpu-window` times the [window view](#drawing-a-window) on the
+machine's GPU, with four samples per pixel at 1920 × 1080. It builds the host,
+writes [`city100`, `b10`, `shadows`, `lines` and `splats`](../benchmarks.md#generated-scenes)
+and draws ten seconds of each. The view turns from side to side. Each line gives
+the load time, then the median, the 99th percentile and the longest frame after
+the first second, and the longest frame within it. A frame runs from its tick
+until the GPU has finished, so 60 frames per second needs 16.7 ms. The device in
+use is printed first. `mise run wgpu-window SCENE...` times other scene files.
+
 ## Vulkan validation
 
 Naga validates WGSL, not the SPIR-V it emits for the driver. With
@@ -424,7 +463,7 @@ checked pixels. Full-image differences and equation mismatches are
 diagnostics. This includes the 4× `LayoutRectangles` edge samples, where
 the centre prediction can differ from the resolved colour in both images.
 
-The task also runs nineteen CAVE tests, including `draw_into_host_targets`
+The task also runs `window_views` and nineteen CAVE tests, including `draw_into_host_targets`
 (described [above](#drawing-into-host-targets)). `host_driven_frame` feeds
 two devices from one session and compares 192 × 112 off-axis eyes with
 independent snapshots of `tests/host.x3d`. It checks SpotLight caster masks,

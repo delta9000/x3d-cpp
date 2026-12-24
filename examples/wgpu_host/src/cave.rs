@@ -12,6 +12,8 @@ use crate::{
 use anyhow::{Result, ensure};
 pub use cache::Cache;
 pub use cache::Mode;
+#[cfg(test)]
+pub(crate) use cache::live_error;
 use glam::{Mat4, Vec3};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -305,29 +307,31 @@ pub fn frame(
     times: &mut Times,
 ) -> Result<Visibility> {
     set_views(&scene.session, eyes)?;
-    g.splats.borrow_mut().begin_frame();
-    let s = scene.session.raw;
-    let delta = unsafe {
-        check(x3d_session_tick(s, t))?;
-        Owned(
-            out(|p| x3d_session_delta(s, X3D_VIEW_NONE, p))?,
-            x3d_delta_free,
-        )
-    };
-    if apply_delta(g, scene, targets, images, &delta, mode)? == Apply::SnapshotRequired {
-        let full = unsafe {
-            Owned(
-                out(|p| x3d_session_snapshot(s, X3D_VIEW_NONE, p))?,
-                x3d_delta_free,
-            )
-        };
-        replace(g, scene, targets, images, &full, mode)?;
-    }
+    unsafe { check(x3d_session_tick(scene.session.raw, t))? };
+    update(g, scene, targets, images, mode)?;
     scene.lights.head = Some(head.transform_vector3(Vec3::NEG_Z));
     let start = cpu();
     let visibility = Visibility::query(scene, eyes, targets.iter())?;
     times.visible += cpu() - start;
     Ok(visibility)
+}
+
+/// Bring one replica and all its targets up to the last tick.
+pub(crate) fn update(
+    g: &Gpu,
+    scene: &mut Scene,
+    targets: &mut [Target],
+    images: &Captures,
+    mode: Mode,
+) -> Result<()> {
+    g.splats.borrow_mut().begin_frame();
+    let delta = out(|p| unsafe { x3d_session_delta(scene.session.raw, X3D_VIEW_NONE, p) })?;
+    let delta = Owned(delta, x3d_delta_free);
+    if apply_delta(g, scene, targets, images, &delta, mode)? == Apply::SnapshotRequired {
+        let full = scene.session.full()?;
+        replace(g, scene, targets, images, &full, mode)?;
+    }
+    Ok(())
 }
 
 /// Replace one replica and all its targets after `Apply::SnapshotRequired`.
@@ -659,7 +663,7 @@ pub fn run(g: &Gpu, path: &Path, frames: u32, mode: Mode) -> Result<()> {
         cfg!(target_os = "linux") && (1..=u32::MAX - 2).contains(&frames),
         "--cave needs Linux and a positive frame count"
     );
-    let session = Session::load_with_input(path, SIDE, SIDE, X3D_INTERACTION_ALL)?;
+    let session = Session::load_with_input(path, SIDE, SIDE, true)?;
     // All cameras are explicit. Skip the initial auto-fit viewpoint scan.
     session.fit.set(false);
     let view = Mat4::from_cols_array(&session.layer_camera(session.active_layer()?)?.view);

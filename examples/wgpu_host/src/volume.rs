@@ -328,7 +328,11 @@ impl Volume {
         put(&mut f, 48, &[r.x as _, r.y as _, r.w as _, r.h as _]);
         f[59] = lights.len() as _;
         put(&mut f, 72, &fog[..4]);
-        put(&mut f, 76, &point(inverse(camera.view), Vec3::ZERO).to_array());
+        put(
+            &mut f,
+            76,
+            &point(inverse(camera.view), Vec3::ZERO).to_array(),
+        );
         f[79] = fog[4];
         let mut records = vec![0.; 40 * lights.len().max(1)];
         for (f, l) in records.chunks_exact_mut(40).zip(&lights) {
