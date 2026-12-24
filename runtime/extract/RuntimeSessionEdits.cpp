@@ -3,6 +3,7 @@
 // several edits as one.
 
 #include "RuntimeSession.hpp"
+#include "AuthoredScene.hpp"
 #include "FieldTypeMatch.hpp"
 #include "JsonWriter.hpp"
 #include "LiveDocument.hpp"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace x3d::runtime {
@@ -93,13 +95,18 @@ std::string containerField(const X3DExecutionContext &ctx, const X3DNode &parent
   return field;
 }
 
+void refuseChild(const X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info,
+                 const std::shared_ptr<X3DNode> &child) {
+  if (ctx.wouldContain(parent, std::any(child)))
+    refuse(Kind::Contains, describe(*child) + " contains " + describe(parent));
+  refuseWrongType(ctx, parent, info.x3dName, *child);
+}
+
 // The value of `parent`.`info` with `child` in front of `at` (nodes, position).
 template <class At>
 std::any withChild(const X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info,
                    const std::shared_ptr<X3DNode> &child, At &&at) {
-  if (ctx.wouldContain(parent, std::any(child)))
-    refuse(Kind::Contains, describe(*child) + " contains " + describe(parent));
-  refuseWrongType(ctx, parent, info.x3dName, *child);
+  refuseChild(ctx, parent, info, child);
   auto nodes = currentNodes(parent, info);
   const auto index = at(nodes);
   if (info.type == X3DFieldType::SFNode) {
@@ -207,11 +214,17 @@ MFNode RuntimeSession::createNodes(const std::string &text) {
 
 MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLimits &limits,
                                    std::size_t maxRoots, std::vector<SceneTextProblem> *problems) {
+  return createNodes(readNodes(text, limits, maxRoots, problems));
+}
+
+X3DDocument RuntimeSession::readNodes(const std::string &text, const codec::ParseLimits &limits, std::size_t maxRoots,
+                                      std::vector<SceneTextProblem> *problems, bool loadProtos) const {
   if (problems) problems->clear();
-  Scene &scene = doc_.scene;
+  const Scene &scene = doc_.scene;
+  SceneTextFactory::References references{nullptr, createdText_.baseUrl};
+  if (loadProtos) references.protos = createdText_.protos;
   X3DDocument made = codec::parseSceneText(
-      text, limits, ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents},
-      createdText_);
+      text, limits, ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents}, references);
   std::erase(made.scene.rootNodes, nullptr);
   if (made.scene.rootNodes.size() > maxRoots)
     refuse(Kind::TooManyRoots, "the text has " + std::to_string(made.scene.rootNodes.size()) + " root nodes, more than " +
@@ -220,7 +233,7 @@ MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLi
     *problems = codec::sceneTextProblems(made);
     std::ranges::move(routeDiagnostics(made.scene), std::back_inserter(*problems));
   }
-  return createNodes(std::move(made));
+  return made;
 }
 
 MFNode RuntimeSession::createNodes(X3DDocument made) {
@@ -327,12 +340,36 @@ void RuntimeSession::removeRoute(X3DNode *from, const std::string &fromField, X3
 // The edits so far, and how each one reads and changes the staged scene.
 class RuntimeSession::Batch {
 public:
-  explicit Batch(RuntimeSession &session)
-      : ctx_(session.ctx_), scene_(session.doc_.scene), stage_(ctx_, scene_) {}
+  explicit Batch(RuntimeSession &session, const SceneEditCheck *check = nullptr)
+      : ctx_(session.ctx_), scene_(session.doc_.scene), stage_(ctx_, scene_), check_(check) {}
 
   SceneStage &stage() { return stage_; }
 
+  // As the author sees them: a slot of a PROTO body is the interface field that
+  // stands for it, once however many body fields that one feeds.
   std::vector<NodeSlot> placements(const std::shared_ptr<X3DNode> &node) {
+    std::vector<NodeSlot> shown;
+    AuthoredScene authored(ctx_, scene_);
+    for (auto &slot : storedPlacements(node)) {
+      if (slot.parent) {
+        const auto fields = ctx_.interfaceFieldsOf({slot.parent.get(), slot.field});
+        // An interface field can feed that of an instance inside the body.
+        for (const auto &field : fields)
+          if (auto owner = owned(field.node); owner && !authored.bodyOf(field.node)) {
+            slot.parent = std::move(owner);
+            slot.field = field.field;
+            break;
+          }
+      }
+      if (std::ranges::none_of(shown, [&](const NodeSlot &known) {
+            return known.parent == slot.parent && known.field == slot.field && known.index == slot.index;
+          }))
+        shown.push_back(std::move(slot));
+    }
+    return shown;
+  }
+
+  std::vector<NodeSlot> storedPlacements(const std::shared_ptr<X3DNode> &node) {
     std::vector<NodeSlot> slots;
     for (std::size_t i = 0; i < scene_.rootNodes.size(); ++i)
       if (scene_.rootNodes[i] == node) slots.push_back({nullptr, {}, i});
@@ -347,8 +384,56 @@ public:
     return slots;
   }
 
-  NodeSlot place(const SceneEdit &edit) {
-    const auto &child = edit.node;
+  // Makes the inserts from edits[at] on that go to one list with one write, since
+  // every write reads the whole list. Returns how many, or 0 when they are few or
+  // the first of them has to be looked at alone. `at` ends on the last one.
+  std::size_t placeTogether(std::span<const SceneEdit> edits, std::size_t &at, std::vector<NodeSlot> &slots) {
+    const auto &first = edits[at];
+    std::size_t count = 1;
+    for (; at + count < edits.size(); ++count) {
+      const auto &next = edits[at + count];
+      if (next.kind != first.kind || !next.node || next.into != first.into || next.field != first.field ||
+          next.before != first.before)
+        break;
+    }
+    if (count < 2) return 0;
+    auto [parent, field] = placeOf(first);
+    if (!parent) return 0;
+    if (field.empty()) {
+      field = containerField(ctx_, *parent, *first.node);
+      std::size_t same = 1;
+      while (same < count && containerField(ctx_, *parent, *edits[at + same].node) == field) ++same;
+      count = same;
+    }
+    const auto info = writableNodeField(ctx_, *parent, field);
+    if (info.type != X3DFieldType::MFNode) return 0;
+    for (; count > 1; count /= 2) {
+      const auto some = edits.subspan(at, count);
+      std::size_t index = 0;
+      try {
+        for (const auto &edit : some) refuseChild(ctx_, *parent, info, edit.node);
+        auto nodes = currentNodes(*parent, info);
+        index = first.before ? indexOf(nodes, first.before) : nodes.size();
+        MFNode added;
+        for (const auto &edit : some) added.push_back(edit.node);
+        nodes.insert(nodes.begin() + static_cast<std::ptrdiff_t>(index), added.begin(), added.end());
+        if (stage_.write(parent.get(), info.x3dName, std::any(std::move(nodes))) != FieldWriteResult::Ok) continue;
+      } catch (const SceneEditError &) {
+        continue;
+      }
+      parents_.push_back(parent);
+      const auto standing = standingOf({parent, info.x3dName, index});
+      for (std::size_t i = 0; i < count; ++i) {
+        if (i) ++at;
+        slots[at] = tell(edits[at], at, {parent, info.x3dName, index + i}, true, standing);
+      }
+      return count;
+    }
+    return 0;
+  }
+
+  // The parent and field that an edit names, or that its `before` stands in.
+  std::pair<std::shared_ptr<X3DNode>, std::string> placeOf(const SceneEdit &edit) {
     auto parent = edit.into;
     auto field = edit.field;
     if (!parent && edit.before) {
@@ -363,25 +448,29 @@ public:
       parent = first.parent;
       field = first.field;
     }
+    return {std::move(parent), std::move(field)};
+  }
+
+  NodeSlot place(const SceneEdit &edit, std::size_t number) {
+    const auto &child = edit.node;
+    const auto [parent, field] = placeOf(edit);
     std::size_t index = 0;
     const auto at = [&](const MFNode &nodes) { return index = edit.before ? indexOf(nodes, edit.before) : nodes.size(); };
     if (!parent) {
       if (!field.empty()) refuse(Kind::UnknownField, "the root nodes are in no field '" + field + "'");
       refuseWrongRoot(*child);
-      auto roots = scene_.rootNodes;
-      roots.insert(roots.begin() + static_cast<std::ptrdiff_t>(at(roots)), child);
-      if (!stage_.setRoots(std::move(roots)))
+      if (!stage_.insertRoot(at(scene_.rootNodes), child))
         refuse(Kind::Refused, "the scene refuses " + describe(*child) + " as a root node");
-      return {nullptr, {}, index};
+      return tell(edit, number, {nullptr, {}, index}, true);
     }
     const auto info = writableNodeField(ctx_, *parent, field.empty() ? containerField(ctx_, *parent, *child) : field);
     const auto value = withChild(ctx_, *parent, info, child, at);
     checkWritten(stage_.write(parent.get(), info.x3dName, value), *parent, info);
     parents_.push_back(parent);
-    return {parent, info.x3dName, index};
+    return tell(edit, number, {parent, info.x3dName, index}, true);
   }
 
-  NodeSlot leave(const SceneEdit &edit) {
+  NodeSlot leave(const SceneEdit &edit, std::size_t number) {
     auto slots = placements(edit.node);
     if (edit.from)
       std::erase_if(slots, [&](const NodeSlot &slot) {
@@ -395,20 +484,68 @@ public:
     // From the back, so the indexes before stay right.
     for (auto slot = slots.rbegin(); slot != slots.rend(); ++slot) {
       if (!slot->parent) {
-        auto roots = scene_.rootNodes;
-        roots.erase(roots.begin() + static_cast<std::ptrdiff_t>(slot->index));
-        stage_.setRoots(std::move(roots));
+        stage_.removeRoot(slot->index);
+        tell(edit, number, *slot, false);
         continue;
       }
       const auto info = writableNodeField(ctx_, *slot->parent, slot->field);
       checkWritten(stage_.write(slot->parent.get(), info.x3dName,
                                 withoutChild(info, currentNodes(*slot->parent, info), slot->index)),
                    *slot->parent, info);
+      tell(edit, number, *slot, false);
     }
     return slots.front();
   }
 
 private:
+  struct Standing {
+    std::size_t copies = 0, depth = 0;
+  };
+
+  NodeSlot tell(const SceneEdit &edit, std::size_t number, NodeSlot slot, bool placed) {
+    const auto standing = standingOf(slot);
+    return tell(edit, number, std::move(slot), placed, standing);
+  }
+
+  NodeSlot tell(const SceneEdit &edit, std::size_t number, NodeSlot slot, bool placed, const Standing &parent) {
+    if (check_ && *check_) (*check_)({number, edit.node, slot, placed, parent.copies, parent.depth});
+    return slot;
+  }
+
+  // How the parent of a slot stands in the scene. Only `check_` asks.
+  Standing standingOf(const NodeSlot &slot) {
+    Standing parent{1, 0};
+    if (!check_ || !*check_) return parent;
+    if (slot.parent) {
+      parent = {};
+      std::unordered_map<const X3DNode *, Standing> known;
+      const auto iface = ctx_.protoInterfaceField(slot.parent.get(), slot.field, false);
+      if (iface) {
+        for (const auto &target : iface->targets)
+          if (const auto body = owned(target.node)) join(parent, standing(body, known));
+      } else {
+        parent = standing(slot.parent, known);
+      }
+    }
+    return parent;
+  }
+
+  static void join(Standing &all, const Standing &one) {
+    constexpr std::size_t kMany = std::size_t{1} << 40;
+    all.copies = std::min(kMany, all.copies + one.copies);
+    all.depth = std::max(all.depth, one.depth);
+  }
+
+  Standing standing(const std::shared_ptr<X3DNode> &node, std::unordered_map<const X3DNode *, Standing> &known) {
+    if (const auto found = known.find(node.get()); found != known.end()) return found->second;
+    Standing all;
+    for (const auto &slot : storedPlacements(node)) {
+      auto above = slot.parent ? standing(slot.parent, known) : Standing{1, 0};
+      if (above.copies) join(all, {above.copies, above.depth + 1});
+    }
+    return known[node.get()] = all;
+  }
+
   std::shared_ptr<X3DNode> owned(const X3DNode *node) {
     if (auto known = ctx_.sceneNodeRef(node)) return known;
     if (auto placed = stage_.placedRef(node)) return placed;
@@ -429,6 +566,7 @@ private:
   X3DExecutionContext &ctx_;
   Scene &scene_;
   SceneStage stage_;
+  const SceneEditCheck *check_;
   MFNode parents_; // that got a node, in the scene or not
 };
 
@@ -436,8 +574,18 @@ std::vector<NodeSlot> RuntimeSession::placements(const std::shared_ptr<X3DNode> 
   return Batch(*this).placements(node);
 }
 
-std::vector<NodeSlot> RuntimeSession::editScene(std::span<const SceneEdit> edits) {
+std::vector<NodeSlot> RuntimeSession::editScene(std::span<const SceneEdit> edits, const SceneEditCheck &check) {
+  return applyEdits(edits, check, true);
+}
+
+void RuntimeSession::checkEdits(std::span<const SceneEdit> edits, const SceneEditCheck &check) {
+  applyEdits(edits, check, false);
+}
+
+std::vector<NodeSlot> RuntimeSession::applyEdits(std::span<const SceneEdit> edits, const SceneEditCheck &check,
+                                                 bool commit) {
   using Edit = SceneEdit::Kind;
+  budget_.check("RuntimeSession::editScene");
   std::vector<NodeSlot> slots(edits.size());
   std::vector<RouteTargets> removals;
   std::size_t at = 0;
@@ -446,15 +594,16 @@ std::vector<NodeSlot> RuntimeSession::editScene(std::span<const SceneEdit> edits
   };
   try {
     // Read who holds what before a staged list can be mistaken for the scene's.
-    if (std::ranges::any_of(edits, [](const SceneEdit &edit) { return edit.kind != Edit::Insert || edit.before; }))
+    if (check || std::ranges::any_of(edits, [](const SceneEdit &edit) { return edit.kind != Edit::Insert || edit.before; }))
       ctx_.parentsOf(nullptr);
-    Batch batch(*this);
+    Batch batch(*this, &check);
     for (at = 0; at < edits.size(); ++at) {
       const auto &edit = edits[at];
       if (!edit.node || (isRoute(edit) && !edit.to)) throw std::invalid_argument("editScene: null node");
       if (isRoute(edit)) continue;
-      if (edit.kind != Edit::Insert) slots[at] = batch.leave(edit);
-      if (edit.kind == Edit::Insert || edit.kind == Edit::Move) slots[at] = batch.place(edit);
+      if (edit.kind == Edit::Insert && batch.placeTogether(edits, at, slots)) continue;
+      if (edit.kind != Edit::Insert) slots[at] = batch.leave(edit, at);
+      if (edit.kind == Edit::Insert || edit.kind == Edit::Move) slots[at] = batch.place(edit, at);
     }
     for (at = 0; at < edits.size(); ++at) {
       const auto &edit = edits[at];
@@ -467,6 +616,7 @@ std::vector<NodeSlot> RuntimeSession::editScene(std::span<const SceneEdit> edits
         if (removals.back().from.empty()) refuseMissingRoute(*edit.node, edit.field, *edit.to, edit.toField);
       }
     }
+    if (!commit) return slots;
     batch.stage().commit();
   } catch (SceneEditError &error) {
     error.edit = at;

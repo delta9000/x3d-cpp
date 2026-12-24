@@ -245,9 +245,18 @@ struct World {
     const auto revision = ctx.sceneTopologyRevision();
     std::map<Node, MFNode> before;
     for (const auto &[parent, nodes] : lists) before[parent] = session->childNodes(parent.get(), "children");
+    std::optional<std::pair<SceneEditError::Kind, std::size_t>> foretold;
+    try {
+      session->checkEdits(edits);
+    } catch (const SceneEditError &error) {
+      foretold.emplace(error.kind, error.edit);
+    }
+    CHECK(ctx.sceneTopologyRevision() == revision);
+    for (const auto &[parent, nodes] : before) CHECK(session->childNodes(parent.get(), "children") == nodes);
     try {
       session->editScene(edits);
       ++batches;
+      CHECK_FALSE(foretold);
       // The events of a removal take those sent before it along.
       if (sent) return;
       for (const auto &[parent, nodes] : lists) CHECK(session->childNodes(parent.get(), "children") == nodes);
@@ -255,7 +264,7 @@ struct World {
         if (const auto known = ids.find(node); known != ids.end()) CHECK(ctx.idOf(node) == known->second);
     } catch (const SceneEditError &error) {
       ++refusals;
-      CHECK(error.edit < edits.size());
+      CHECK(foretold == std::pair(error.kind, error.edit));
       CHECK(ctx.sceneTopologyRevision() == revision);
       for (const auto &[parent, nodes] : before) CHECK(session->childNodes(parent.get(), "children") == nodes);
       CHECK(ctx.sceneNodes().size() == ids.size());

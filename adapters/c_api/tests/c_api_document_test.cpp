@@ -878,4 +878,21 @@ TEST_CASE("C API validation names coordinate-index and HAnim problems") {
   x3d_doc_free(doc);
 }
 
+TEST_CASE("C API resource urls are what a document loads, now or later") {
+  const std::string xml = "<X3D><Scene><Anchor url='\"far.x3d\"'><Inline load='false' "
+      "url='\"mill.x3d\" \"http://a.b/mill.x3d\"'/></Anchor></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  std::string seen;
+  const auto see = [](void *user, const x3d_string *urls, size_t count) {
+    auto &text = *static_cast<std::string *>(user);
+    for (size_t i = 0; i < count; ++i) text.append(urls[i].data, urls[i].size) += i + 1 < count ? '|' : ';';
+  };
+  REQUIRE(x3d_doc_resource_urls(doc, see, &seen) == X3D_OK);
+  CHECK(seen == "mill.x3d|http://a.b/mill.x3d;");
+  CHECK(x3d_doc_resource_urls(doc, nullptr, &seen) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_resource_urls(nullptr, see, &seen) == X3D_ERR_ARGUMENT);
+  x3d_doc_free(doc);
+}
+
 TEST_SUITE_END();

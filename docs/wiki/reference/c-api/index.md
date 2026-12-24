@@ -57,7 +57,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 
 | Feature | C++ entry | C entry | Page |
 |---|---|---|---|
-| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write`, `x3d_doc_write_with` | [Documents](documents.md) |
+| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers, `WriterOptions::seeResourceUrls` | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write`, `x3d_doc_write_with`, `x3d_doc_resource_urls` | [Documents](documents.md) |
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf`, `importSplats` | `x3d_doc_import_file`, `x3d_doc_import_gltf`, `x3d_doc_import_splats` | [Documents](documents.md) |
 | Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |

@@ -1,0 +1,5 @@
+@{"jsonrpc":"2.0","id":1,"method":"update.structure","params":{"edits":[{"edit":"insert","text":"<Group/>","into":"Home","field":"things","before":"Bed"},{"edit":"removeRoute","from":"Clock#fraction_changed","to":"Path#set_fraction"}]}}
+@{"jsonrpc":"2.0","id":2,"method":"update.structure","params":{"edits":[{"edit":"insert","text":"<ProtoDeclare name='P'><ProtoInterface><field name='c' type='MFNode' accessType='inputOutput'/></ProtoInterface><ProtoBody><Group><IS><connect nodeField='children' protoField='c'/></IS></Group></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I'><fieldValue name='c'><Shape><Appearance><ImageTexture url='\"https://art.example/a/b.png\"'/></Appearance></Shape></fieldValue></ProtoInstance>"}]}}
+@{"jsonrpc":"2.0","id":3,"method":"update.structure","params":{"edits":[{"edit":"move","node":"Bed","into":"I","field":"c"},{"edit":"move","node":"Home"}]}}
+@{"jsonrpc":"2.0","id":4,"method":"update.submit","params":{"ops":[{"op":"send","at":"Path#set_fraction","value":0.5}]}}
+@{"jsonrpc":"2.0","id":5,"method":"scene.routes","params":{}}

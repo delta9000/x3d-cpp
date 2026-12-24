@@ -50,6 +50,12 @@ struct Policy {
   std::vector<ExposeRule> expose;
   std::vector<std::string> origins; ///< allowed WebSocket Origin values
   std::vector<std::string> hosts;   ///< allowed Host names (without port; any letter case)
+  /// Who may add, move and remove nodes and ROUTEs with update.structure:
+  /// Editor (and Admin) or Admin. Empty: nobody.
+  std::optional<Role> structure;
+  /// Beginnings of the urls that an editor may have images, movies and sounds
+  /// load: "data:", or a url that ends with "/". Admin is not limited.
+  std::vector<std::string> urls;
 
   /// The role of `token`, or nothing for an empty or unknown token. Every
   /// token is compared in full, so the time taken does not reveal how much
@@ -76,6 +82,17 @@ struct Limits {
   std::size_t maxInboundBytes = 8u << 20;
   std::chrono::milliseconds helloTimeout{5000};
   std::size_t queryPageMax = 500;
+  // update.structure, per request. A placement is one way to a node from what
+  // the request adds, so nodes that are shared count at each place.
+  std::size_t maxEdits = 64;
+  std::size_t maxEditTextBytes = 256u << 10;
+  std::size_t maxEditNodes = 2000; ///< after PROTO expansion
+  std::size_t maxEditPlacements = 20000;
+  // What all clients together may have added to the scene at a time.
+  std::size_t maxClientNodes = 50000;
+  std::size_t maxClientBytes = 64u << 20;
+  std::size_t maxClientRoutes = 4096;
+  std::size_t maxClientPlacements = 100000;
   /// How long one service() goes on handling messages. Each session gets at
   /// least one message handled per call and they take turns after that; what is
   /// left waits for the next call, so a flood from one peer holds up neither

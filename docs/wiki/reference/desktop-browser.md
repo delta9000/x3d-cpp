@@ -192,7 +192,18 @@ such as what its Scripts changed, is not in it either. A tileset cannot be saved
 | Choice | Effect |
 |---|---|
 | Format | X3D as XML, ClassicVRML or JSON, or VRML97. The extension of the name in the file dialog decides, so `.x3dz`, `.x3dvz`, `.wrz` or a final `.gz` saves a compressed file. A glTF model or splat capture keeps its format |
-| With the files it uses | Every Inline, EXTERNPROTO, image, sound, movie, font, shader and Script the world has loaded so far goes with it |
+| With the files it uses | Every Inline, EXTERNPROTO, image, sound, movie, font, shader and Script goes with it, also the ones the world has not loaded yet |
+
+The dialog looks for these files when it opens. It takes what the world has loaded, and
+fetches the other files that the world, its Inlines, its EXTERNPROTOs and its glTF models
+name, under the same [permissions](#what-a-world-may-reach) and size limits. The running world
+does not change. Of a url list with several entries, the copy has the first that can be read.
+
+| Not in the copy | How you can tell |
+|---|---|
+| A file that cannot be read, or is outside the world's folder and was not allowed | The dialog says so, and Messages lists it when the copy is saved |
+| A file whose address only a Script's code makes | It cannot be found. Load it in the world first, and it goes with the copy |
+| The world or page that an Anchor opens | The url still leads to it |
 
 | Part of the copy | What it is |
 |---|---|
@@ -218,7 +229,8 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 
 | Rule | Behaviour |
 |---|---|
-| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls, microphones, network endpoints, what belongs to Scripts and shaders, and fields that the world's ROUTEs lead to a url, microphone or endpoint |
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene writes `inputOutput` and `inputOnly` fields, and adds, moves and removes objects. It cannot bring in or change Scripts, shaders, Inlines, microphones, network endpoints and urls, except pictures and sounds inside the text itself (`data:` urls) |
+| The file | Stays as it is. Changes last until the world is opened again |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |
@@ -356,7 +368,8 @@ program ends. The program can always be closed.
 | `src/overlay.rs`, `src/tour.rs` | The boxes, viewpoint marks and numbers over the world, and the way to a picture from each viewpoint |
 | `src/remote.rs` | Serving the world to other programs |
 | `src/store.rs` | The files kept between runs |
-| `src/source.rs`, `src/shot.rs`, `src/save.rs` | The text of a world's file, the saved picture and the saved copy |
+| `src/source.rs`, `src/shot.rs` | The text of a world's file and the saved picture |
+| `src/save.rs`, `src/gather.rs` | The saved copy, and the search for the files that go with it |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/inspect.rs`, `src/tree.rs` | What the scene panel knows of the world, and how it is shown |
 | `src/permit.rs` | What a world asks the user for, and the answers that are kept |

@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 21
+X3D_C_API_MINOR = 22
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -412,6 +412,9 @@ class x3d_write_options(C.Structure):
     ]
 
 _verify(x3d_write_options, 32, 8, (0, 4, 8, 16, 24))
+
+
+x3d_url_list_handler = C.CFUNCTYPE(None, C.c_void_p, C.POINTER(x3d_string), C.c_size_t)
 
 
 class x3d_diagnostic(C.Structure):
@@ -2004,6 +2007,7 @@ FUNCTIONS = {
     "x3d_doc_load_memory": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.POINTER(x3d_load_options), C.POINTER(C.c_void_p)]),
     "x3d_doc_free": (None, [C.c_void_p]),
     "x3d_doc_write": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(x3d_buffer)]),
+    "x3d_doc_resource_urls": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
     "x3d_doc_write_with": (C.c_int32, [C.c_void_p, C.POINTER(x3d_write_options), C.POINTER(x3d_buffer), C.POINTER(C.c_void_p)]),
     "x3d_buffer_free": (None, [C.POINTER(x3d_buffer)]),
     "x3d_doc_validate": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),

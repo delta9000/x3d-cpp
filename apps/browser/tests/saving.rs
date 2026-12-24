@@ -74,6 +74,20 @@ fn save(window: &mut Window, path: &Path) -> String {
     }
 }
 
+// Until the dialog has the files.
+fn searched(window: &mut Window) {
+    let start = Instant::now();
+    while {
+        window.step();
+        window
+            .query_by_label_contains("Looking for the files")
+            .is_some()
+    } {
+        assert!(start.elapsed().as_secs() < 30, "the search goes on");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn below(folder: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(folder).unwrap() {
@@ -108,6 +122,7 @@ fn a_world_from_the_web_is_kept_with_its_files() {
 
     keys(&mut window, Modifiers::COMMAND, Key::S);
     window.get_by_label("Save a copy");
+    searched(&mut window);
     window.get_by_label_contains("With the 3 files it uses");
     save_picture(&mut window, "copy.png");
     let copy = folder.0.join("mine.x3d");
@@ -239,6 +254,7 @@ fn a_model_from_the_web_is_kept_with_its_buffer() {
     redraw(&mut window);
     assert!(find(&mut window, [255, 0, 0]).0 > 5000);
     keys(&mut window, Modifiers::COMMAND, Key::S);
+    searched(&mut window);
     window.get_by_label_contains("With the file it uses");
     let refused = save(&mut window, &folder.0.join("m.x3d"));
     assert!(refused.contains("only be saved as .gltf"), "{refused}");
@@ -292,4 +308,88 @@ fn a_copy_has_the_changes_of_the_scene_panel() {
     // The file loads again without the changes, and so does its copy.
     keys(&mut window, Modifiers::COMMAND, Key::S);
     window.get_by_label_contains("as its author wrote it, without");
+}
+
+#[test]
+fn a_copy_has_the_files_that_the_world_has_not_loaded() {
+    // The mill has a picture of its own, a model and a way back. The Anchor's
+    // world is not part of this one.
+    const VILLAGE: &str = r##"<X3D version="4.0" profile="Immersive">
+<head><meta name="title" content="Village"/></head>
+<Scene><Anchor url='"away.x3d"'><Shape><Box/></Shape></Anchor>
+<Inline load="false" url='"gone.x3d" "late/mill.x3d"'/>
+<Inline load="false" url='"lost.x3d" "lost-too.x3d"'/></Scene></X3D>"##;
+    const MILL: &str = r##"<X3D version="4.0" profile="Immersive"><Scene>
+<Shape><Appearance><ImageTexture url='"sail.png"'/></Appearance><Box/></Shape>
+<Inline load="false" url='"m.gltf"'/><Inline load="false" url='"../village.x3d"'/></Scene></X3D>"##;
+    const MODEL: &str = r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"m.bin","byteLength":4}]}"#;
+    let server = serve(HashMap::from([
+        ("/w/village.x3d", VILLAGE.as_bytes()),
+        ("/w/away.x3d", MILL.as_bytes()),
+        ("/w/late/mill.x3d", MILL.as_bytes()),
+        ("/w/late/sail.png", PNG),
+        ("/w/late/m.gltf", MODEL.as_bytes()),
+        ("/w/late/m.bin", b"1234"),
+    ]));
+    let folder = Folder::new("late");
+    let village = server.join("w/village.x3d").unwrap();
+    let mut window = start(Some(village.clone()), Store::default());
+    wait(&mut window, "the world", |r| title(r) == "Village");
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    searched(&mut window);
+    window.get_by_label_contains("With the 4 files it uses");
+    window.get_by_label_contains("One file is not in the copy");
+    save_picture(&mut window, "copy-late.png");
+    let copy = folder.0.join("mine.x3d");
+    assert_eq!(save(&mut window, &copy), "saved");
+    let messages = &window.state().tab().messages;
+    let told = |name: &str| messages.iter().any(|m| m.text.contains(name));
+    assert!(told("w/lost.x3d: "), "{messages:?}");
+    assert!(!told("gone.x3d") && !told("away.x3d"), "{messages:?}");
+    let late = folder.0.join("late");
+    let mut expected = ["m.bin", "m.gltf", "mill.x3d", "sail.png"]
+        .map(|n| late.join(n))
+        .to_vec();
+    expected.push(copy.clone());
+    assert_eq!(below(&folder.0), expected);
+    // The way back leads to the copy.
+    let mill = fs::read_to_string(late.join("mill.x3d")).unwrap();
+    assert!(
+        mill.contains("../mine.x3d") && !mill.contains("http"),
+        "{mill}"
+    );
+
+    // Without the files there is nothing to wait for.
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    searched(&mut window);
+    window.get_by_label_contains("With the 4 files").click();
+    window.run_ok();
+    assert!(window.query_by_label_contains("not in the copy:").is_none());
+    let alone = folder.0.join("alone");
+    fs::create_dir(&alone).unwrap();
+    assert_eq!(save(&mut window, &alone.join("a.x3d")), "saved");
+    assert_eq!(below(&alone), [alone.join("a.x3d")]);
+}
+
+#[test]
+fn the_village_is_saved_with_its_windmill() {
+    let folder = Folder::new("village");
+    let worlds = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/web/web/worlds");
+    let village = location::file(&worlds.join("village.x3d")).unwrap();
+    let mut window = start(Some(village), Store::default());
+    wait(&mut window, "the village", |r| r.world.is_some());
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    let copy = folder.0.join("village.x3d");
+    assert_eq!(save(&mut window, &copy), "saved");
+    assert!(folder.0.join("village/windmill.x3d").exists());
+
+    let tab = window.state_mut().tab_mut();
+    tab.open(location::file(&copy).unwrap());
+    wait(&mut window, "the copy", |r| {
+        let world = r.world.as_ref();
+        world.is_some_and(|(url, _)| *url == location::file(&copy).unwrap())
+    });
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    searched(&mut window);
+    assert!(window.query_by_label_contains("not in the copy").is_none());
 }

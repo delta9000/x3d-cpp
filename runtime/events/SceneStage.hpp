@@ -31,7 +31,8 @@ public:
   /// reaches every body field it feeds, or none.
   FieldWriteResult write(X3DNode *node, const std::string &field, const std::any &value);
   /// False when the scene's rules refuse a new root node.
-  bool setRoots(MFNode roots);
+  bool insertRoot(std::size_t index, const SFNode &node);
+  void removeRoot(std::size_t index);
   /// Whether the scene holds the node once these writes are committed.
   bool holds(const X3DNode *node);
   /// Nodes that the writes so far brought in, with what they hold.
@@ -51,6 +52,7 @@ private:
   };
   FieldWriteResult store(const FieldAddress &target, const std::any &value);
   void track(const std::any &value);
+  MFNode &changedRoots();
   void plan();
   void putBack() noexcept;
 

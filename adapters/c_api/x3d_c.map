@@ -37,6 +37,7 @@ X3D_C_7 {
     x3d_doc_remove;
     x3d_doc_remove_route;
     x3d_doc_required_version;
+    x3d_doc_resource_urls;
     x3d_doc_route_at;
     x3d_doc_route_count;
     x3d_doc_set_def;
