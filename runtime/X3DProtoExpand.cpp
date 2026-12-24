@@ -198,7 +198,7 @@ std::shared_ptr<X3DNode> materializeCallerNode(
       auto result = primary ? primary : source;
       context.callerResults[source] = result;
       if (primary) {
-        scene.expandedSources[primary.get()] = std::move(nested);
+        if (!nested.builtinFallback) scene.expandedSources[primary.get()] = std::move(nested);
         if (!wrapper->getDEF().empty()) {
           auto def = scene.defs.find(wrapper->getDEF());
           if (def != scene.defs.end() && def->second == source)
@@ -775,7 +775,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
                                       captureInterface(nested, primary));
           else if (pending)
             wrapperInterfaces.emplace(source.get(), capturePendingInterface(nested, pending));
-          if (primary) scene.expandedSources[primary.get()] = std::move(nested);
+          if (primary && !nested.builtinFallback)
+            scene.expandedSources[primary.get()] = std::move(nested);
           activeTemplates.erase(source.get());
           return;
         }
@@ -1447,6 +1448,47 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
   return primary;
 }
 
+namespace {
+
+// A value typed by a dropped declaration, as the type the built-in field takes.
+// GeoVRML 1.0 declared the Geo nodes with their double-precision values as
+// strings ("34.5 -118.2 0", one string per point) or as single floats, since
+// VRML 2.0 has no double type. Empty when `value` has no reading as `type`.
+std::any valueForBuiltin(X3DFieldType type, const std::any &value) {
+  switch (type) {
+  case X3DFieldType::SFDouble:
+    if (const auto *number = std::any_cast<float>(&value))
+      return std::any(static_cast<double>(*number));
+    break;
+  case X3DFieldType::MFDouble:
+    if (const auto *numbers = std::any_cast<std::vector<float>>(&value))
+      return std::any(std::vector<double>(numbers->begin(), numbers->end()));
+    break;
+  case X3DFieldType::SFVec2d:
+  case X3DFieldType::MFVec2d:
+  case X3DFieldType::SFVec3d:
+  case X3DFieldType::MFVec3d:
+    break;
+  default:
+    return {};
+  }
+  std::string text;
+  if (const auto *one = std::any_cast<std::string>(&value)) {
+    text = *one;
+  } else if (const auto *several = std::any_cast<std::vector<std::string>>(&value)) {
+    for (const std::string &part : *several) {
+      if (!text.empty()) text += ' ';
+      text += part;
+    }
+  } else {
+    return {};
+  }
+  if (x3d::codec::checkValueSyntax(type, text)) return {};
+  return x3d::codec::parseValue(type, text);
+}
+
+} // namespace
+
 std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
                                             std::vector<ProtoWarning> &warnings,
                                             AuthoredScalarFields *authored) {
@@ -1476,7 +1518,8 @@ std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
             fi->getEnumString(*node) == x3d::core::canonicalEnumTokens(token))
           authored->record(node, fv.name);
       } else if (fv.value.has_value()) {
-        fi->set(*node, fv.value);
+        const std::any converted = valueForBuiltin(fi->type, fv.value);
+        fi->set(*node, converted.has_value() ? converted : fv.value);
         if (authored) authored->record(node, fv.name);
       }
     } catch (const ParseResourceLimitError &) {
@@ -1512,6 +1555,11 @@ void expandScene(Scene &scene,
       std::shared_ptr<X3DNode> primary;
       if (inst.builtinFallback) {
         // Written back as the plain built-in node, not re-emitted as an instance.
+        ExpandGuard guard;
+        for (auto &value : inst.fieldValues)
+          for (auto &node : value.nodeValue)
+            node = proto_detail::materializeCallerNode(node, scene, resolver, baseUrl, guard,
+                                                       warnings, context);
         primary = instantiateBuiltin(inst, warnings, &scene.authoredScalarFields);
       } else {
         ExpandGuard guard;

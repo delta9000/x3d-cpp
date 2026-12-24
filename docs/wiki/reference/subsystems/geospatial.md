@@ -61,6 +61,12 @@ node converts through it:
   (east/longitude columns, north/latitude rows, absolute `height × yScale`,
   authored normals read as +X east, +Y up, -Z north at the vertex). GeoMetadata.data and
   metadata references are not rendered.
+- GeoVRML 1.0 files: their EXTERNPROTOs of the Geo nodes give way to the
+  built-in nodes ([ADR-0033](../../explanation/decisions/0033-proto-builtin-shadow-error.md)).
+  Coordinates written as strings (`"34.5 -118.2 0"`) or single floats are read
+  as the double values of the built-in fields. Fields the built-in nodes lack,
+  such as `GeoViewpoint.headlight` and `navType`, are ignored with a warning,
+  as are ROUTEs that carry coordinates as strings.
 - Transforms: GeoLocation (tangent frame at `geoCoords`) and GeoTransform
   (TRS inside the `geoCenter` tangent frame).
 - Camera: GeoViewpoint position, orientation relative to the tangent frame,

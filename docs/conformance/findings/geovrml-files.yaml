@@ -1,0 +1,8 @@
+- id: GEOVRML-STRING-VALUES
+  nodes: [GeoCoordinate, GeoElevationGrid, GeoLOD, GeoLocation, GeoOrigin, GeoPositionInterpolator, GeoViewpoint]
+  component: Geospatial
+  clause: "4.4.4, 25.3"
+  severity: major
+  status: fixed
+  summary: "GeoVRML 1.0 worlds drew nothing: the built-in Geo nodes dropped coordinates that their EXTERNPROTOs declare as strings or floats, and a GeoOrigin inside another instance stayed an unexpanded ProtoInstance."
+  note: "98 files of the Web3D example archive use these EXTERNPROTOs. The values now convert, and nested instances of a shadowed name become the built-in node. Regression: proto_shadow_geovrml_values in core_diagnostics_test.cpp. GeoViewpoint.headlight and navType, which the X3D 4.1 node lacks, stay ignored with a warning."
