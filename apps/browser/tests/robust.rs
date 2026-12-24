@@ -153,10 +153,12 @@ fn a_changed_file_loads_again() {
     assert!((place - place_after).length() < 2., "{place} {place_after}");
 
     // The open nodes stay open, the selected one selected, and a program that
-    // was let in may come back.
-    window.state().tab().engine.send(Command::Serve(true));
+    // was let in may come back. Windows has no listener.
+    window.state().tab().engine.send(Command::Serve(cfg!(unix)));
     let token = |r: &Report| r.remote.as_ref().map(|remote| remote.token.clone());
-    wait(&mut window, "the listener", |r| token(r).is_some());
+    wait(&mut window, "the listener", |r| {
+        token(r).is_some() == cfg!(unix)
+    });
     let let_in = token(&window.state().tab().engine.report());
     keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
     let tree = |r: &Report| r.tree.clone();
@@ -183,7 +185,11 @@ fn a_changed_file_loads_again() {
 fn draw(size: [u32; 2]) -> Command {
     let surface = Surface { size, scale: 1. };
     let tree = false;
-    Command::Draw { surface, tree }
+    Command::Draw {
+        surface,
+        tree,
+        shown: Default::default(),
+    }
 }
 fn setup() -> Setup {
     let gpu = Gpu::new().unwrap();
@@ -246,4 +252,34 @@ fn a_lost_device_is_replaced() {
         thread::sleep(Duration::from_millis(5));
     }
     assert!(engine.report().failed.as_ref().unwrap().contains("twice"));
+}
+
+#[test]
+fn an_old_picture_is_known_as_one() {
+    let engine = Engine::new(setup());
+    engine.send(Command::Open(world("fly.x3d")));
+    let start = Instant::now();
+    let mut old = None;
+    let mut seen = false;
+    loop {
+        let report = engine.report();
+        assert!(start.elapsed().as_secs() < 60, "{:?}", report.error);
+        let number = report.picture.as_ref().map(|p| p.number);
+        if title(&report) == "Fly room" {
+            assert!(!report.stale, "the first world has no picture before it");
+            if number.is_some() && old.is_none() {
+                old = number;
+                drop(report);
+                engine.send(Command::Open(world("next.x3d")));
+            }
+        } else if title(&report) == "Next room" {
+            seen |= report.stale;
+            if !report.stale {
+                assert!(number > old);
+                break;
+            }
+        }
+        thread::sleep(Duration::from_micros(100));
+    }
+    assert!(seen);
 }

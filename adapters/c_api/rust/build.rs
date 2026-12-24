@@ -1,4 +1,4 @@
-use std::{env, path::PathBuf};
+use std::{env, fs, path::PathBuf};
 
 fn main() {
     let header = "../include/x3d/x3d_c.h";
@@ -28,7 +28,7 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
         println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
     }
-    bindgen::Builder::default()
+    let bindings = bindgen::Builder::default()
         .header(header)
         .rust_edition(bindgen::RustEdition::Edition2024)
         .allowlist_function("x3d_.*")
@@ -37,7 +37,17 @@ fn main() {
         .derive_default(true)
         .layout_tests(false)
         .generate()
-        .expect("bindgen could not read x3d_c.h")
-        .write_to_file(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("sys.rs"))
-        .unwrap();
+        .expect("bindgen could not read x3d_c.h");
+    // An enum without a negative value is unsigned, but for MSVC. The bits are the same.
+    let mut text = String::new();
+    for line in bindings.to_string().lines() {
+        if line.starts_with("pub type ") {
+            text += &line.replace("raw::c_int;", "raw::c_uint;");
+        } else {
+            text += line;
+        }
+        text.push('\n');
+    }
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("sys.rs");
+    fs::write(out, text).unwrap();
 }

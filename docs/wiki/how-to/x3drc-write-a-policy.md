@@ -35,8 +35,8 @@ Map each secret to one role. A client sends its token in `session.hello` (or in 
 |---|---|---|
 | `observer` | Exposed fields | Nothing |
 | `operator` | Exposed fields | Exposed inputOutput fields |
-| `editor` | Every node | Any inputOutput field except the denylist |
-| `admin` | Every node | Also the denylist (`url` fields, Script and shader fields, DIS endpoints) |
+| `editor` | Every node | Any inputOutput field except the denylist and fields whose ROUTEs lead to a url, microphone, stream or DIS endpoint |
+| `admin` | Every node | Also the denylist (`url` fields, Script and shader fields, microphones, DIS endpoints) |
 
 Give out the lowest role that does the job. An editor or admin token reaches the whole graph.
 
@@ -55,7 +55,7 @@ node of a `type`, and lists field names, or `"*"` for all of them.
 }
 ```
 
-A `type` rule matches that node type exactly, not types derived from it. Name fields by their
+A rule with `at` stays with the node it named when the server started. A `type` rule matches that node type exactly, not types derived from it. Name fields by their
 canonical name (`translation`, not `set_translation`). A node that no
 rule names does not exist for an observer or operator: queries skip it and addresses to it
 get `denied`.

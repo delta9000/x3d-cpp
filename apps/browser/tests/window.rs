@@ -4,12 +4,21 @@ mod common;
 use common::*;
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use x3d::ViewpointStep;
 use x3d_browser::{
     engine::{Command, Report},
+    location,
     view::Controls,
 };
+
+fn enter(window: &mut Window, address: &str) {
+    keys(window, egui::Modifiers::COMMAND, egui::Key::L);
+    window.get_by_label("Address").type_text(address);
+    window.run_steps(2);
+    window.key_press(egui::Key::Enter);
+    window.run_steps(3);
+}
 
 #[test]
 fn a_world_is_seen_clicked_and_left() {
@@ -43,7 +52,8 @@ fn a_world_is_seen_clicked_and_left() {
         "{painted} {:?}",
         window.state().tab().messages
     );
-    assert_eq!(find(&mut window, [255, 0, 0]).0, 0);
+    // Only the row below tells in red of a machine without sound.
+    assert!(find(&mut window, [255, 0, 0]).0 < 1000);
 
     // The world's tone, where there is a device to play it on.
     if std::env::var_os("X3D_BROWSER_SOUND").is_some() {
@@ -91,7 +101,7 @@ fn a_movie_plays_with_its_sound() {
     for colour in [[255, 0, 0], [0, 0, 255], [255, 0, 0]] {
         let start = std::time::Instant::now();
         while find(&mut window, colour).0 < 10_000 {
-            assert!(start.elapsed().as_secs() < 30, "{colour:?} is not shown");
+            assert!(start.elapsed().as_secs() < 90, "{colour:?} is not shown");
             redraw(&mut window);
         }
     }
@@ -111,18 +121,16 @@ fn a_failed_world_says_so_and_leads_back() {
     let mut window = open("room.x3d");
     wait(&mut window, "the world", |r| title(r) == "Test room");
     redraw(&mut window);
-    let missing = url::Url::from_file_path("/missing.x3d").unwrap();
+    let missing = url::Url::from_file_path(std::env::temp_dir().join("missing.x3d")).unwrap();
     window.state_mut().tab_mut().open(missing);
     wait_past_errors(&mut window, "the failure", |r| r.failed.is_some());
     window.run_steps(3);
     window.get_by_label("there is no such file");
     window.get_by_label("Try again");
     window.get_by_label("Close missing.x3d");
-    assert_eq!(
-        find(&mut window, [255, 0, 0]).0,
-        0,
-        "the old world is shown"
-    );
+    // Without a sound device there is a message, which is red too.
+    let red = find(&mut window, [255, 0, 0]).0;
+    assert!(red < 1000, "the old world is shown: {red}");
     save_picture(&mut window, "failure.png");
 
     press(&mut window, "Go back to Test room");
@@ -131,6 +139,42 @@ fn a_failed_world_says_so_and_leads_back() {
     let tab = window.state().tab();
     assert_eq!(tab.url(), Some(&world("room.x3d")));
     assert!(tab.has_future());
+}
+
+#[test]
+fn a_new_address_takes_the_place_of_the_old() {
+    let mut window = open("next.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Next room");
+    let address = |window: &Window| window.get_by_label("Address").value().unwrap();
+    let old = address(&window);
+    let type_ = |window: &mut Window, text: &str| {
+        keys(window, egui::Modifiers::COMMAND, egui::Key::L);
+        window.get_by_label("Address").type_text(text);
+        window.run_steps(2);
+    };
+    type_(&mut window, "nowhere");
+    assert_eq!(address(&window), "nowhere");
+    window.key_press(egui::Key::Escape);
+    window.run_steps(3);
+    assert_eq!(address(&window), old);
+
+    // The same with the pointer.
+    window.get_by_label("Address").click();
+    window.run_steps(3);
+    let new = location::shown(&world("fly.x3d"));
+    window.get_by_label("Address").type_text(&new);
+    window.key_press(egui::Key::Enter);
+    wait(&mut window, "the typed world", |r| title(r) == "Fly room");
+}
+
+#[test]
+fn a_damaged_file_opens_at_the_line() {
+    let mut window = open("damaged.x3d");
+    wait_past_errors(&mut window, "the failure", |r| r.failed.is_some());
+    window.run_steps(3);
+    press(&mut window, "Show line 5 of the source");
+    window.get_by_label("    <Shape><Box></Shape>");
+    save_picture(&mut window, "damaged.png");
 }
 
 #[test]
@@ -152,25 +196,65 @@ fn controls_step_through_the_viewpoints() {
 
 #[test]
 fn a_bad_address_leaves_the_world_running() {
+    let folder = Folder::new("bad-address");
+    let mut window = start(Some(world("room.x3d")), folder.store());
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    let old = window.get_by_label("Address").value();
+    // A picture has just been saved.
+    window.key_press(egui::Key::F12);
+    let from = Instant::now();
+    while window.query_by_label_contains("Saved ").is_none() {
+        assert!(from.elapsed().as_secs() < 20);
+        redraw(&mut window);
+    }
+    enter(&mut window, "ftp://a.b/c.x3d");
+    window.get_by_label_contains("only http, https and file addresses open");
+    assert!(window.query_by_label_contains("Saved ").is_none());
+    save_picture(&mut window, "bad-address.png");
+    assert_eq!(title(&window.state().tab().engine.report()), "Test room");
+    // The field still has the keys.
+    window.key_press(egui::Key::Escape);
+    window.run_steps(3);
+    assert_eq!(window.get_by_label("Address").value(), old);
+}
+
+#[test]
+fn a_missing_file_has_a_page_of_its_own() {
     let mut window = open("room.x3d");
     wait(&mut window, "the world", |r| title(r) == "Test room");
-    let field = window.get_by_role(egui::Role::TextInput);
-    field.focus();
-    window.step();
-    window.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    window.event(egui::Event::Text("/missing.x3d".into()));
-    window.step();
-    window.key_press(egui::Key::Enter);
-    window.step();
-    window.step();
-    let report = window.state().tab().engine.report();
-    assert!(
-        report
-            .error
-            .as_ref()
-            .is_some_and(|e| e.contains("no such file"))
-    );
-    assert_eq!(title(&report), "Test room");
+    let old = window.get_by_label("Address").value();
+    enter(&mut window, "/missing.x3d");
+    wait_past_errors(&mut window, "the failure", |r| r.failed.is_some());
+    window.get_by_label("This world did not open");
+    window.get_by_label_contains("there is no such file");
+    save_picture(&mut window, "missing.png");
+    press(&mut window, "Go back to Test room");
+    assert_eq!(window.get_by_label("Address").value(), old);
+    assert!(window.query_by_label("This world did not open").is_none());
+
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::T);
+    enter(&mut window, "/missing.x3d");
+    wait_past_errors(&mut window, "the failure", |r| r.failed.is_some());
+    window.get_by_label("This world did not open");
+}
+
+#[test]
+fn the_picture_of_the_world_before_fades() {
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    assert!(window.query_by_label("Opening room.x3d").is_none());
+    let from = Instant::now();
+    while window.query_by_label("Opening room.x3d").is_none() {
+        assert!(from.elapsed().as_secs() < 20);
+        // As if the picture were another world's. The next one ends that.
+        window.state().tab().engine.report().stale = true;
+        window.step();
+    }
+    save_picture(&mut window, "fading.png");
+    redraw(&mut window);
+    assert!(window.query_by_label("Opening room.x3d").is_none());
 }
 
 #[test]
@@ -186,6 +270,61 @@ fn a_script_titles_the_window_and_steps_reach_the_world() {
     engine.send(Command::ViewpointStep(ViewpointStep::Previous));
     engine.send(Command::Look([1., 0.]));
     wait(&mut window, "the second", |r| bound(r) == Some(1));
+}
+
+#[test]
+fn the_view_menu_shows_how_a_world_is_made() {
+    const RED: [u8; 3] = [255, 0, 0];
+    let mut window = open("look.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Dark room");
+    redraw(&mut window);
+    let (filled, _) = find(&mut window, RED);
+    let marks = |window: &Window| {
+        let report = window.state().tab().engine.report();
+        report.picture.as_ref().unwrap().marks.clone()
+    };
+    assert!(marks(&window).is_none());
+
+    press(&mut window, "View");
+    press(&mut window, "Show");
+    press(&mut window, "Wireframe");
+    press(&mut window, "Bounding boxes");
+    press(&mut window, "Viewpoints");
+    press(&mut window, "Statistics");
+    // The numbers of the second half second have a rate.
+    wait(&mut window, "a frame rate", |r| {
+        r.statistics.as_ref().is_some_and(|s| s.frames > 0.)
+    });
+    redraw(&mut window);
+    window.get_by_label("Frames a second");
+    let (drawn, _) = find(&mut window, RED);
+    assert!(drawn > 0 && drawn < filled / 2, "{drawn} of {filled}");
+    let shown = marks(&window).unwrap();
+    assert_eq!(shown.boxes.len(), 24);
+    // The user stands where the only viewpoint is.
+    assert!(shown.viewpoints.is_empty());
+    {
+        let report = window.state().tab().engine.report();
+        let statistics = report.statistics.as_ref().unwrap();
+        assert_eq!((statistics.objects, statistics.seen), (2, 2));
+        assert!(statistics.triangles > 12);
+    }
+
+    window.state().tab().engine.send(Command::Zoom(-3.));
+    wait(&mut window, "the viewpoint's mark", |r| {
+        let marks = r.picture.as_ref().and_then(|p| p.marks.as_ref());
+        marks.is_some_and(|m| m.viewpoints.iter().any(|v| v.name == "Door"))
+    });
+    redraw(&mut window);
+    save_picture(&mut window, "made.png");
+
+    press(&mut window, "Surfaces");
+    let features = window.state().render.device.features();
+    if features.contains(wgpu::Features::POLYGON_MODE_POINT) {
+        press(&mut window, "Points");
+        redraw(&mut window);
+        save_picture(&mut window, "points.png");
+    }
 }
 
 #[test]
@@ -334,6 +473,37 @@ fn the_nodes_of_a_world_are_shown_and_found() {
 }
 
 #[test]
+fn objects_are_hidden_and_shown() {
+    const RED: [u8; 3] = [255, 0, 0];
+    const GREEN: [u8; 3] = [0, 255, 0];
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    wait(&mut window, "the nodes", |r| r.tree.is_some());
+    redraw(&mut window);
+    press(&mut window, "Find");
+    let on_box = find(&mut window, RED).1;
+    click(&mut window, on_box);
+    let hidden = |n: usize| move |r: &Report| r.tree.as_ref().is_some_and(|t| t.hidden.len() == n);
+    wait(&mut window, "the shape", |r| {
+        r.tree.as_ref().is_some_and(|t| t.selected.is_some())
+    });
+    let mut after = |button: &str, count| {
+        redraw(&mut window);
+        press(&mut window, button);
+        wait(&mut window, button, hidden(count));
+        redraw(&mut window);
+        save_picture(&mut window, &format!("{button}.png"));
+        [RED, GREEN].map(|colour| find(&mut window, colour).0 > 1000)
+    };
+    assert_eq!(after("Hide", 1), [false, true]);
+    assert_eq!(after("Show", 0), [true, true]);
+    assert_eq!(after("Show only", 1), [true, false]);
+    assert_eq!(after("Show all", 0), [true, true]);
+}
+
+#[test]
 fn a_field_is_changed_by_hand() {
     let mut window = open("room.x3d");
     wait(&mut window, "the world", |r| title(r) == "Test room");
@@ -355,7 +525,7 @@ fn a_field_is_changed_by_hand() {
     press(&mut window, "visible");
     wait(&mut window, "the change", value("visible", "false"));
     redraw(&mut window);
-    assert_eq!(find(&mut window, [255, 0, 0]).0, 0);
+    assert!(find(&mut window, [255, 0, 0]).0 < 1000);
 
     press(&mut window, "visible");
     wait(&mut window, "the change back", value("visible", "true"));

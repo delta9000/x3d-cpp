@@ -34,8 +34,9 @@ pub struct Times {
     pub calls: usize,
 }
 
+/// The time this thread has run, in milliseconds. Windows does not count it.
 pub fn cpu() -> f64 {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     unsafe {
         let mut ts = std::mem::zeroed();
         assert_eq!(
@@ -44,8 +45,8 @@ pub fn cpu() -> f64 {
         );
         ts.tv_sec as f64 * 1000. + ts.tv_nsec as f64 / 1e6
     }
-    #[cfg(not(target_os = "linux"))]
-    unreachable!()
+    #[cfg(not(unix))]
+    0.
 }
 
 pub const SIDE: u32 = 1024;

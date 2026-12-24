@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="4.1">
+  <head><meta name="title" content="Damaged"/></head>
+  <Scene>
+    <Shape><Box></Shape>
+  </Scene>
+</X3D>

@@ -2,6 +2,19 @@
 use crate::app::App;
 use eframe::egui::{self, Grid, Id, Modal, RichText};
 
+pub(crate) const MAC: bool = cfg!(target_os = "macos");
+pub(crate) const BACK: &str = if MAC { "Ctrl+[" } else { "Alt+Left" };
+pub(crate) const FORWARD: &str = if MAC { "Ctrl+]" } else { "Alt+Right" };
+pub(crate) const FULL_SCREEN: &str = if MAC { "Ctrl+Cmd+F" } else { "F11" };
+
+/// The keys as this system calls them.
+pub(crate) fn name(keys: &str) -> String {
+    if MAC && !keys.contains("Tab") && !keys.contains("Cmd") {
+        return keys.replace("Ctrl+", "Cmd+");
+    }
+    keys.into()
+}
+
 const WORLD: &[(&str, &str)] = &[
     ("Drag", "Move, turn or use what is under the pointer"),
     ("Right drag", "Pan"),
@@ -21,7 +34,8 @@ const WORLD: &[(&str, &str)] = &[
 const WINDOW: &[(&str, &str)] = &[
     ("Ctrl+O", "Open a file"),
     ("Ctrl+L", "Go to the address"),
-    ("Alt+Left, Alt+Right", "Back and forward"),
+    (BACK, "Back"),
+    (FORWARD, "Forward"),
     ("Ctrl+R, F5", "Load again"),
     ("Esc", "Stop a load, or close a stuck world"),
     ("Ctrl+T, Ctrl+W", "Open and close a tab"),
@@ -30,24 +44,41 @@ const WINDOW: &[(&str, &str)] = &[
     ("Ctrl+S", "Save a copy of the world"),
     ("Ctrl+U", "Show the world's source"),
     ("Ctrl+I", "Show the world's nodes and their fields"),
-    ("F11", "Full screen"),
+    (FULL_SCREEN, "Full screen"),
     ("F12", "Save a picture"),
 ];
 
 impl App {
     pub(crate) fn keys(&mut self, ctx: &egui::Context) {
         let dialog = Modal::new(Id::unique("keys")).show(ctx, |ui| {
-            for (title, keys) in [("In the world", WORLD), ("In the window", WINDOW)] {
-                ui.heading(title);
-                Grid::new(title).num_columns(2).show(ui, |ui| {
-                    for (key, effect) in keys {
-                        ui.label(RichText::new(*key).strong());
-                        ui.label(*effect);
-                        ui.end_row();
-                    }
+            // A small window scrolls, with the button in sight.
+            let room = ui.ctx().content_rect().height() - 90.;
+            egui::ScrollArea::vertical()
+                .max_height(room)
+                .show(ui, |ui| {
+                    // Beside the scroll bar.
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin {
+                            right: 12,
+                            ..Default::default()
+                        })
+                        .show(ui, |ui| {
+                            for (title, keys) in
+                                [("In the world", WORLD), ("In the window", WINDOW)]
+                            {
+                                ui.heading(title);
+                                Grid::new(title).num_columns(2).show(ui, |ui| {
+                                    for (key, effect) in keys {
+                                        ui.label(RichText::new(name(key)).strong());
+                                        ui.label(*effect);
+                                        ui.end_row();
+                                    }
+                                });
+                                ui.add_space(8.);
+                            }
+                        });
                 });
-                ui.add_space(8.);
-            }
+            ui.add_space(4.);
             ui.button("Close").clicked()
         });
         if dialog.inner || dialog.should_close() {

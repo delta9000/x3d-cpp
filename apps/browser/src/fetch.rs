@@ -192,6 +192,14 @@ fn plainly(error: std::io::Error) -> anyhow::Error {
         _ => error.into(),
     }
 }
+// Where a missing file would be: its nearest folder without links, and the rest.
+fn nearest(path: &Path) -> PathBuf {
+    let real = path.ancestors().skip(1).find_map(|folder| {
+        let rest = path.strip_prefix(folder).ok()?;
+        Some(dunce::canonicalize(folder).ok()?.join(rest))
+    });
+    real.unwrap_or_else(|| path.to_owned())
+}
 fn read(path: &Path) -> Result<Arc<[u8]>> {
     let meta = path.metadata().map_err(plainly)?;
     ensure!(meta.is_file(), "not a file");
@@ -285,6 +293,8 @@ pub struct World {
     pub exercise: Exercise,
     /// The directory a world from a file may read without asking.
     folder: Option<PathBuf>,
+    /// The computer in the world's file address, on Windows.
+    host: Option<String>,
     jobs: mpsc::Sender<Url>,
 }
 
@@ -297,7 +307,7 @@ impl World {
     /// read from this machine or its network.
     pub fn new(url: &Url, load: Arc<Load>) -> Result<Arc<Self>> {
         let folder = (url.to_file_path().ok())
-            .and_then(|path| path.canonicalize().ok()?.parent().map(Path::to_owned));
+            .and_then(|path| dunce::canonicalize(path).ok()?.parent().map(Path::to_owned));
         let addresses = (url.host_str(), url.port_or_known_default());
         let local = match addresses {
             (Some(host), Some(port)) => (host.trim_matches(['[', ']']), port)
@@ -325,6 +335,7 @@ impl World {
             ear: Ear::default(),
             exercise: Exercise::default(),
             folder,
+            host: url.host_str().map(str::to_owned),
             jobs,
         });
         for _ in 0..WORKERS {
@@ -407,10 +418,17 @@ impl World {
     fn file(&self, url: &Url) -> Result<Option<Arc<[u8]>>> {
         let folder = self.folder.as_ref();
         let folder = folder.context("a world from the web cannot read files")?;
+        // Windows signs in to a computer to look for a file there.
+        ensure!(
+            url.host_str() == self.host.as_deref(),
+            "on another computer"
+        );
         let named = url.to_file_path().ok().context("not a file address")?;
-        let real = named.canonicalize();
+        let real = dunce::canonicalize(&named);
         // Whether there is a file is for the user to tell too.
-        let path = real.as_ref().unwrap_or(&named);
+        let path = &real
+            .as_ref()
+            .map_or_else(|_| nearest(&named), PathBuf::clone);
         if !path.starts_with(folder) {
             let mut doors = lock(&self.doors);
             let within = |folders: &[PathBuf]| folders.iter().any(|f| path.starts_with(f));
@@ -717,11 +735,13 @@ mod tests {
         // There or not, the world only learns that the user has to agree.
         assert!(matches!(read("../Cargo.toml"), Asset::Pending));
         assert!(matches!(read("../missing"), Asset::Pending));
-        let root = Path::new(".").canonicalize().unwrap();
+        let root = dunce::canonicalize(".").unwrap();
         assert_eq!(world.asking().as_ref(), Some(&root));
         world.answer(root.clone(), false);
         assert!(world.asking().is_none());
         assert!(matches!(read("../Cargo.toml"), Asset::Failed));
+        assert!(matches!(read("file://a.b/c/d.png"), Asset::Failed));
+        assert!(world.take_problems()[1].contains("another computer"));
         assert!(matches!(read("data:,a%20b"), Asset::Ready(b) if b == b"a b"));
     }
 

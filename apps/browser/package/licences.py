@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the licence texts of everything linked into the browser."""
+"""Prints the licence texts of everything linked into the browser for a Rust target."""
 
 import json
 import re
@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TARGET = "x86_64-unknown-linux-gnu"
+TARGET = sys.argv[1]
 LICENCE = re.compile(r"licen[cs]e|^copying|^notice|^copyright", re.I)
 GRANT = "Permission is hereby granted"
 
@@ -69,7 +69,8 @@ def main():
         inventory.append(f"  {name}: {crate['license']}, {crate['repository']}")
         found = list(texts(Path(crate["manifest_path"]).parent))
         # From the repository of a crate that publishes none.
-        kept = ROOT / f"apps/browser/package/licences/{name.replace(' ', '-')}.txt"
+        repository = "-".join(crate["repository"].split("/")[-2:])
+        kept = ROOT / f"apps/browser/package/licences/{repository}.txt"
         if not found and kept.exists():
             found = [kept.read_text()]
         for text in found:
@@ -84,6 +85,8 @@ def main():
         apache[1].append(name)
     for name, text in vendored():
         add(name, text)
+    if "windows" in TARGET:  # In the library that mach-dxcompiler-rs links.
+        add("DirectX Shader Compiler", (ROOT / "apps/browser/package/licences/DirectXShaderCompiler.txt").read_text())
 
     print("Third-party code in x3d-browser and libx3d_c, and its licences.\n")
     print("Where a crate offers a choice, it is used under Apache-2.0 or MIT, not the GPL.\n")

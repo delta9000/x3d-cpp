@@ -28,7 +28,18 @@ impl eframe::App for Window {
     }
 }
 
+// On macOS the application's own icon stays.
+fn icon() -> egui::IconData {
+    if cfg!(target_os = "macos") {
+        return egui::IconData::default();
+    }
+    let png = include_bytes!("../package/x3d-browser.png");
+    eframe::icon_data::from_png_bytes(png).expect("the icon is a PNG file")
+}
+
 pub fn run(address: Option<Url>) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    crate::finder::listen();
     let app = Rc::<RefCell<Option<App>>>::default();
     let mut tries = 0;
     let store = Store::user();
@@ -36,6 +47,7 @@ pub fn run(address: Option<Url>) -> Result<()> {
         let mut options = eframe::NativeOptions::default();
         let session: Session = store.read(Item::Session).unwrap_or_default();
         options.viewport = options.viewport.with_inner_size(session.window());
+        options.viewport.icon = Some(icon().into());
         options.wgpu_options.wgpu_setup = app::wgpu_setup();
         let (kept, address, store) = (app.clone(), address.clone(), store.clone());
         let window = Box::new(

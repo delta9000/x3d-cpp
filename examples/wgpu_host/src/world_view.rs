@@ -8,7 +8,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use glam::Mat4;
 use std::{path::Path, rc::Rc, time::Instant};
-use wgpu::{PollType, SubmissionIndex, TextureView};
+use wgpu::{PollType, PolygonMode, SubmissionIndex, TextureView};
 
 /// Keeps a world's meshes, images and pipelines on one device between frames.
 ///
@@ -25,6 +25,7 @@ pub struct WorldView {
     images: Captures,
     stale: bool,
     headlight: Headlight,
+    polygons: PolygonMode,
 }
 
 impl WorldView {
@@ -39,6 +40,7 @@ impl WorldView {
             images: Captures::new(),
             stale: false,
             headlight: Headlight::Scene,
+            polygons: PolygonMode::Fill,
         }
     }
 
@@ -60,6 +62,21 @@ impl WorldView {
         }
     }
 
+    /// Draws surfaces filled, as lines or as points from the next draw on. Those
+    /// not filled need a device with their part of [`Gpu::OUTLINES`].
+    pub fn set_polygons(&mut self, polygons: PolygonMode) {
+        if polygons != self.polygons {
+            self.polygons = polygons;
+            // It holds pipelines.
+            self.target.clear();
+        }
+    }
+
+    /// The world as it was drawn last.
+    pub fn scene(&self) -> Option<&Scene> {
+        self.scene.as_ref()
+    }
+
     /// Reads every image again at the next draw. Call it when images that
     /// [`Session::awaits_images`] tells of have arrived.
     pub fn reload_images(&mut self) {
@@ -74,6 +91,7 @@ impl WorldView {
         color: &TextureView,
         times: &mut Times,
     ) -> Result<SubmissionIndex> {
+        g.polygons.set(self.polygons);
         let output = color.texture();
         let (size, format) = ([output.width(), output.height()], output.format());
         match &mut self.scene {

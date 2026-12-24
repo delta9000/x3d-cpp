@@ -6,6 +6,9 @@ use url::Url;
 /// The address for typed text: a url, a file or a web site's name.
 pub fn typed(text: &str) -> Result<Url> {
     let text = text.trim();
+    let home = text.strip_prefix("~/").zip(std::env::home_dir());
+    let home = home.map(|(rest, home)| home.join(rest).to_string_lossy().into_owned());
+    let text = home.as_deref().unwrap_or(text);
     if text.is_empty() {
         bail!("no address");
     }
@@ -15,7 +18,11 @@ pub fn typed(text: &str) -> Result<Url> {
     match Url::parse(text) {
         // `localhost:8000` parses as a url of the scheme `localhost`.
         Ok(url) if matches!(url.scheme(), "http" | "https" | "file") => Ok(url),
-        _ if text.starts_with(['/', '.', '~']) => bail!("{text}: no such file"),
+        // The page of a world that does not open says why.
+        _ if Path::new(text).has_root() || text.starts_with(['.', '~']) => {
+            let path = std::path::absolute(text)?;
+            Url::from_file_path(path).map_err(|()| anyhow::anyhow!("{text}: not a file"))
+        }
         _ if text.contains("://") => bail!("{text}: only http, https and file addresses open"),
         _ => {
             let local = text.starts_with("localhost") || text.starts_with("127.");
@@ -26,7 +33,7 @@ pub fn typed(text: &str) -> Result<Url> {
 }
 
 pub fn file(path: &Path) -> Result<Url> {
-    let path = path.canonicalize().context(path.display().to_string())?;
+    let path = dunce::canonicalize(path).context(path.display().to_string())?;
     Url::from_file_path(&path).map_err(|()| anyhow::anyhow!("{}: not a file", path.display()))
 }
 
@@ -87,7 +94,8 @@ pub fn is_world(url: &Url) -> bool {
 pub fn may_open(from: &Url, to: &Url) -> bool {
     match to.scheme() {
         "http" | "https" | "mailto" => true,
-        "file" => from.scheme() == "file",
+        // Windows signs in to the computer of a file address.
+        "file" => from.scheme() == "file" && (to.host().is_none() || to.host() == from.host()),
         _ => false,
     }
 }
@@ -150,7 +158,13 @@ mod tests {
         assert_eq!(open("localhost:8000/a.x3d"), "http://localhost:8000/a.x3d");
         assert_eq!(open("http://a.b/c d.x3d"), "http://a.b/c%20d.x3d");
         assert!(open("Cargo.toml").starts_with("file:///"));
-        for bad in ["", "./missing.x3d", "/missing.x3d", "ftp://a.b/c.x3d"] {
+        let missing = open("/missing.x3d");
+        assert!(missing.starts_with("file:///") && missing.ends_with("/missing.x3d"));
+        if cfg!(windows) {
+            assert_eq!(open(r"C:\a\missing.x3d"), "file:///C:/a/missing.x3d");
+        }
+        assert!(open("./missing.x3d").ends_with("/browser/missing.x3d"));
+        for bad in ["", "ftp://a.b/c.x3d"] {
             assert!(typed(bad).is_err(), "{bad}");
         }
     }
@@ -181,6 +195,7 @@ mod tests {
         }
         let (web, file) = (url("https://a.b/c.x3d"), url("file:///a/b.x3d"));
         assert!(may_open(&web, &web) && may_open(&file, &web) && may_open(&file, &file));
+        assert!(!may_open(&file, &url("file://a.b/c/d.x3d")));
         assert!(!may_open(&web, &file) && !may_open(&file, &url("javascript:x")));
     }
 
