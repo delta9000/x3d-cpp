@@ -29,7 +29,6 @@ using Stage = ShaderStageDesc::Stage;
 // so the text handed to one stays within these.
 constexpr int kMaxDepth = 128;
 constexpr std::size_t kMaxStatementTokens = 4096;
-constexpr int kMaxElseChain = 256;
 constexpr std::size_t kMaxStructs = 256;
 constexpr std::size_t kMaxUniforms = 4096;
 constexpr std::int64_t kMaxElements = std::int64_t{1} << 20;
@@ -355,27 +354,43 @@ struct Unit {
 
 // Bounds on the shape of the text a recursive compiler reads.
 void checkShape(const Tokens &tokens) {
-  int depth = 0, chain = 0;
+  int depth = 0;
   std::size_t statement = 0;
+  // Statements around this one, those without braces too ("for (;;) if (a) ...").
+  // `outer` has the count at each open brace.
+  int nested = 0, parentheses = 0;
+  std::vector<int> outer{0};
+  const auto control = [](const Token &t) {
+    return t.is("if") || t.is("for") || t.is("while") || t.is("do") || t.is("switch");
+  };
+  // An else belongs to a statement that is still open.
+  const auto endStatement = [&](std::size_t i) {
+    if (i + 1 == tokens.size() || !tokens[i + 1].is("else")) nested = outer.back();
+  };
   for (std::size_t i = 0; i < tokens.size(); ++i) {
     const Token &t = tokens[i];
     if (t.kind == Kind::Punctuator) {
       if (t.is("(") || t.is("[") || t.is("{")) {
-        if (++depth > kMaxDepth) fail("the shader nests too deeply");
+        ++depth;
+        if (t.is("{")) outer.push_back(nested);
+        else ++parentheses;
       } else if (t.is(")") || t.is("]") || t.is("}")) {
         if (--depth < 0) fail("unbalanced " + t.text);
+        if (!t.is("}")) --parentheses;
+        else if (outer.size() > 1) {
+          outer.pop_back();
+          endStatement(i);
+        }
       }
-      if (t.is(";") || t.is("{") || t.is("}") || t.is(",")) {
-        statement = 0;
-        continue;
-      }
-    } else if (t.is("else")) {
-      if (i + 1 < tokens.size() && tokens[i + 1].is("if") && ++chain > kMaxElseChain)
-        fail("the shader has too long an else if chain");
-    } else if (t.is("void")) {
-      chain = 0;
+      if (t.is(";") && parentheses == 0) endStatement(i);
+      if (t.is(";") || t.is("{") || t.is("}") || t.is(",")) statement = 0;
+      else ++statement;
+    } else {
+      if (control(t)) ++nested;
+      ++statement;
     }
-    if (++statement > kMaxStatementTokens) fail("a shader expression is too long");
+    if (depth + nested > kMaxDepth) fail("the shader nests too deeply");
+    if (statement > kMaxStatementTokens) fail("a shader expression is too long");
   }
   if (depth != 0) fail("unbalanced brackets");
 }

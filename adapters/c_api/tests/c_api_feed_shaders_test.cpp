@@ -411,7 +411,7 @@ TEST_CASE("C feed: a translated program with its uniform buffer") {
   REQUIRE(x3d_shader_translation_view(text, &d, sizeof d) == X3D_OK);
   CHECK(shaderField(d.vertex).starts_with("#version 450"));
   CHECK(shaderField(d.fragment).starts_with("#version 450"));
-  CHECK(d.point_vertex.size > 0);
+  CHECK(d.point_vertex.size == 0);
   CHECK(shaderField(d.glyph_vertex).starts_with("#version 450"));
   CHECK(shaderField(d.glyph_fragment).starts_with("#version 450"));
   CHECK(d.glyph_location == 2); // after the two attributes

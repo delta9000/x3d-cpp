@@ -95,8 +95,19 @@ to one and use a less-than test with positive slope bias.
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
+| `src/program.rs` | [Author shader programs](#author-shader-programs): the session's shader callbacks, compiled programs, their textures, samplers and uniforms |
 | `src/lighting.rs`, `src/shadow.rs`, `src/occluders.rs` | Background and fog, scoped lights, projectors and the tree of their casters, shadow depth layers, environment maps and irradiance projection |
 | `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics, compute sorting, tile lists and the batches kept between frames |
+
+### Author shader programs
+
+A shape with a usable ComposedShader or ProgramShader is drawn by it, under the
+rules of the [WebGPU renderer](webgpu.md#author-shader-programs). The session's
+shader callbacks run naga on the
+[translated GLSL](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan) during the
+tick, on a thread with a stack of its own, and the pipelines take naga's modules without a WGSL step. The host
+installs the callbacks when `x3d_session_options` leaves them empty. Room frames draw these shapes
+for each eye after the kept surfaces, as they do particles.
 
 Local resources resolve through a synchronous C callback. The host confines
 file reads to the scene directory and accepts data URLs. It decodes PNG,
@@ -124,7 +135,7 @@ For a layer with a shadow-enabled projector and a receiver, frame binding 9
 holds the [tree of caster triangles](webgpu.md#projectors-and-cube-maps) in
 eye space, scaled by the inverse layer diagonal. Blended shapes and casters
 outside the projector’s scope contribute before particle expansion, clipping
-and material tests. Author GLSL programs are outside the WebGPU material model.
+and material tests.
 
 The shader constructors for capture, irradiance, splat sorting, projection,
 compositing and byte resolve run lazily. The extractor records

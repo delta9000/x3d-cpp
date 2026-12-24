@@ -47,6 +47,9 @@ use an infinite perspective projection in this case.
 | `x3d_material_view`, `x3d_material_texture_at`, `x3d_material_texture_stage_at`, `x3d_material_back`, `x3d_material_acoustic`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, the back material, or the AcousticProperties, or release the copy. |
 | `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |
 | `x3d_shader_view`, `x3d_shader_stage_at`, `x3d_shader_field_at`, `x3d_shader_field_texture_at`, `x3d_shader_field_texture_stage_at`, `x3d_shader_free` | Borrow the program's language and counts, a stage's type and source, an author field's uniform value, a node field's texture or its stage, or release the copy. |
+| `x3d_shader_translate`, `x3d_shader_stage_translate`, `x3d_shader_translation_view`, `x3d_shader_translation_attribute_at`, `x3d_shader_translation_sampler_at`, `x3d_shader_translation_texture`, `x3d_shader_translation_texture_stage`, `x3d_shader_translation_free` | Rewrite a program or one stage for a host without OpenGL's GLSL, borrow the result, or release it ([translated programs](#translated-programs), minor 9). |
+| `x3d_session_shader_uniforms` | Writes a translated program's uniform buffer for one placement and view (minor 9). |
+| `x3d_session_revalidate_shaders` | Checks every shader again on the next tick (minor 9). |
 | `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
 | `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_at`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. `world_to_falloff` maps a world offset from a point or spot light into the frame its attenuation, radius and cone are measured in (column-major, no translation; identity for directional lights). |
 | `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
@@ -181,7 +184,7 @@ counts. Each `x3d_shader_stage_data` has the part type
 | SFInt32, SFBool, SFString, SFColor, SFColorRGBA, SFVec2f/3f/4f | The same type |
 | SFVec2d/3d/4d | `X3D_SFVEC2F`/`3F`/`4F` |
 | SFRotation (x, y, z, angle), SFQuaternion | `X3D_SFVEC4F` |
-| SFMatrix3f/3d, SFMatrix4f/4d | `X3D_SFMATRIX3F`/`4F`, row by row |
+| SFMatrix3f/3d, SFMatrix4f/4d | `X3D_SFMATRIX3F`/`4F`, row by row; row *n* is column *n* of the GLSL matrix |
 | An MF field | The MF tag of its SF element's form |
 | SFImage, MFImage | `X3D_MFINT32`: width, height, components, then one packed int per pixel |
 | MFString, SFNode, MFNode, or an SF field without a value yet | 0, with `count` 0 |
@@ -204,12 +207,38 @@ result also drives GLSL LoadSensor activity independently of program linking.
 
 `shader_validator` checks the assembled program at initial selection and on
 explicit activation. It can read the borrowed program with the `x3d_shader_*`
-calls. It returns 1 for a usable program, or 0 with an optional error. An
-initial failure reports `isValid` FALSE and allows selection of a later
+calls. It returns `X3D_SHADER_VALID`, `X3D_SHADER_INVALID` with an optional
+error, or, from minor 9, `X3D_SHADER_PENDING` when the compiler has no verdict yet: the next
+tick asks again, and until then the scene hears nothing and the placement draws
+what it drew before. After installing or replacing a compiler, call
+`x3d_session_revalidate_shaders`. An initial failure reports `isValid` FALSE and allows selection of a later
 candidate. A failed replacement preserves the previously linked program. If no
 program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
 part and rejects duplicate stage types. Both shader callbacks run on the
 thread inside the session call. Session calls from either callback return `X3D_ERR_BUSY`.
+
+### Translated programs
+
+OpenGL hosts compile the stage sources as they are. For WebGPU, wgpu and Vulkan,
+`x3d_shader_translate` rewrites the program as GLSL 4.50 in the Vulkan form
+([what it covers](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan)).
+naga, glslang or Slang compile the result.
+
+1. In `shader_validator`, translate the `x3d_shader` and compile the text.
+   `x3d_shader_stage_translate` does the same for `shader_stage_compiler`.
+   `X3D_ERR_UNSUPPORTED` means the program has no rewritten form;
+   `x3d_last_error` has the reason for the author.
+2. For each placement, read its program with `x3d_session_item_shader`, translate
+   it and build a pipeline: `vertex` and `fragment` for triangles and lines,
+   `point_vertex` for points, `glyph_vertex` and `glyph_fragment` for Text. The text depends only on the sources and the
+   field names, so equal text can share a pipeline.
+3. Bind each `x3d_shader_attribute_data` to the mesh stream of its name, else to
+   its `stream`, else to zeros.
+4. Bind the textures and samplers of set 1. `has_texture` 0 means white.
+5. Before each draw, call `x3d_session_shader_uniforms` with the view's
+   `x3d_shader_frame` and upload the bytes to the buffer at set 0.
+
+A translation keeps no link to the `x3d_shader` it came from.
 
 ## Texture decoding
 

@@ -3,8 +3,8 @@
 #
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
-# SECONDS defaults to 60; HARNESS defaults to parse script decode draco media
-# tiles tileset x3drc. Select ktx2 to enable the optional Basis Universal decoder.
+# SECONDS defaults to 60; HARNESS defaults to parse shader script decode draco
+# media tiles tileset dis x3drc. Select ktx2 to enable the optional Basis Universal decoder.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 secs="${1:-60}"
 shift || true
 harnesses=("$@")
-[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse script decode draco media tiles tileset dis x3drc)
+[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse shader script decode draco media tiles tileset dis x3drc)
 
 configure_args=()
 for h in "${harnesses[@]}"; do
@@ -35,6 +35,18 @@ seed() { # name
   case "$1" in
     parse)
       cp runtime/parse/tests/fuzz_corpus/* "$dir"/ ;;
+    shader)
+      # First byte selects the stages (see runtime/extract/tests/shader_fuzz.cpp).
+      python3 - examples/wgpu_host/tests/programs.x3d "$dir" <<'EOF'
+import sys
+import xml.etree.ElementTree as ET
+for i, shader in enumerate(ET.parse(sys.argv[1]).iter("ComposedShader")):
+    vertex, fragment = (part.text.strip().encode() for part in shader.iter("ShaderPart"))
+    for name, data in {"vertex": b"\0" + vertex, "fragment": b"\1" + fragment, "both": b"\2" + vertex + b"\0" + fragment}.items():
+        with open(f"{sys.argv[2]}/{name}{i}", "wb") as out:
+            out.write(data)
+EOF
+      ;;
     script)
       # Statement indices with their k bytes; 0xFF separates the functions.
       printf '\x00\x01\x05\x02\x08\x00\xff\x06\x01\x10\x02\x15\x00\xff\x18\x00' > "$dir/seed-mixed" ;;

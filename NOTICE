@@ -147,6 +147,9 @@ binaries you distribute that link it.
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
   Slang             github.com/shader-slang/slang            Apache-2.0 WITH LLVM-exception
                     (examples/web/shaders; the compiler runs at build time only)
+  naga              github.com/gfx-rs/wgpu                   MIT OR Apache-2.0
+                    (examples/web/glsl, `mise run web`; crates.io, versions in
+                     its Cargo.lock; compiled into webgpu/glsl.wasm)
   Emscripten        emscripten.org                           MIT / UIUC   (examples/web, `mise run web`;
                     its JavaScript runtime is emitted into x3d_viewer.js)
   Native wgpu host (examples/wgpu_host, crates.io, versions in Cargo.lock)

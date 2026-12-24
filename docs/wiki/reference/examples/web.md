@@ -25,7 +25,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
 | `gen_preloads.py` | Adds a preload link for the wasm runtime and every module a staged page imports (`index.html`, `embed.html`, `playground.html`, `tiles.html`) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`; events `load`, `unload`, `anchor`, `loadurl`, `error`, and `resource` when a file the world asked for arrives or fails). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`; events `load`, `unload`, `anchor`, `loadurl`, `error`, `resource` when a file the world asked for arrives or fails, and `shader` when a shader program fails to compile). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
@@ -51,7 +51,8 @@ The renderer's files are listed on [WebGPU renderer](webgpu.md#files).
 
 `mise run web` needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
 activated (`source emsdk_env.sh`); CI uses 7.0.4. mise installs the Slang compiler that
-builds the shaders. It generates the bindings into
+builds the shaders. Authors' GLSL is compiled by a Rust module, so the build also
+needs Rust with `rustup target add wasm32-unknown-unknown`. It generates the bindings into
 `build-web/gen/`, builds `build-web/wasm/`, and stages the page in
 `build-web/site/`. Serve that folder over http, for example
 `python3 -m http.server -d build-web/site`, and open `index.html`.
@@ -105,7 +106,8 @@ the shaders. The time from opening the page to submitting the first frame:
 Median of three cold loads in headless Chromium over HTTP/2 with gzip,
 2026-12-23, on a machine without a GPU. The GPU's own time for the first frame,
 mostly compiling the surface shader, comes on top and is not measured here.
-On a slow network the wasm download is nearly all of the wait. Its code is
+A world with author shader programs downloads another 0.28 MB, `webgpu/glsl.wasm`,
+before they draw. On a slow network the wasm download is nearly all of the wait. Its code is
 spread over the whole runtime (no function is over 100 kB), so only splitting
 the module or leaving components out would shrink it much.
 

@@ -266,6 +266,10 @@ TEST_CASE("shader translation: hostile source is bounded") {
   refused(body(repeat("{", 5000) + repeat("}", 5000)));
   refused(body("float a = 1.0" + repeat(" + 1.0", 10000) + ";"));
   refused(body("if (true) {}" + repeat(" else if (true) {}", 2000)));
+  refused(body(repeat("for (;;) ", 1000) + "break;"));
+  refused(body(repeat("for (;;) if (true) {", 60) + repeat("}", 60)));
+  refused(body("if (true) {}" + repeat(" else for (;;) if (true) {}", 100)));
+  CHECK(fragment(body(repeat("for (;;) { if (true) discard; else break; }", 500))).error.empty());
   refused("uniform float a[2000000000]; " + body(""));
   refused("uniform float a[-1]; " + body(""));
   refused("uniform mat4 a[1000000]; " + body(""));

@@ -3,6 +3,7 @@
 // ones; only the GPU and the DOM are stand-ins. X3D_WEB_SITE names a staged site (default
 // build-web/compile/site from `mise run web-compile`).
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -27,13 +28,13 @@ export function standIn(log = null, path = 'gpu') {
 
 // WebGPU's default limits for the ones the renderer sizes buffers by; any other limit reads as 1.
 const DEFAULT_LIMITS = { maxBufferSize: 268435456, maxStorageBufferBindingSize: 134217728,
-  maxUniformBufferBindingSize: 65536, minUniformBufferOffsetAlignment: 256, maxTextureDimension2D: 8192,
+  maxUniformBufferBindingSize: 65536, minUniformBufferOffsetAlignment: 256, maxTextureDimension2D: 8192, maxTextureDimension3D: 2048,
   maxTextureArrayLayers: 256, maxStorageBuffersPerShaderStage: 8, maxStorageBuffersInFragmentStage: 8 };
 const limits = new Proxy(DEFAULT_LIMITS, { get: (t, k) => (k in t ? t[k] : 1) });
 
 // A device whose textures and buffers are plain objects (the renderer reads their fields) and
-// whose every other call is a stand-in.
-export function fakeDevice() {
+// whose every other call is a stand-in, or one of `overrides`. It finds no validation errors.
+export function fakeDevice(overrides = {}) {
   const texture = d => {
     const [width = 1, height = 1, layers = 1] = Array.isArray(d.size) ? d.size : [d.size.width, d.size.height, d.size.depthOrArrayLayers];
     return { width, height, depthOrArrayLayers: layers, mipLevelCount: d.mipLevelCount || 1, format: d.format,
@@ -46,7 +47,10 @@ export function fakeDevice() {
   const base = standIn();
   return new Proxy({}, {
     get(_, key) {
+      if (Object.hasOwn(overrides, key)) return overrides[key];
       if (key === 'createTexture') return texture;
+      if (key === 'popErrorScope') return async () => null;
+      if (key === 'createRenderPipelineAsync') return async () => ({});
       if (key === 'createBuffer') return buffer;
       if (key === 'limits') return limits;
       if (key === 'then') return undefined;
@@ -65,6 +69,10 @@ for (const name of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage', 'GPUM
 globalThis.devicePixelRatio = 1;
 Object.defineProperty(globalThis.navigator, 'gpu', { configurable: true,
   value: { getPreferredCanvasFormat: () => 'bgra8unorm', requestAdapter: async () => null } });
+
+// Node's fetch has no file: URLs, which page modules use for the files staged beside them.
+const { fetch } = globalThis;
+globalThis.fetch = async (url, ...rest) => String(url).startsWith('file:') ? new Response(await readFile(new URL(url))) : fetch(url, ...rest);
 
 export const page = name => import(pathToFileURL(resolve(site, name)).href);
 

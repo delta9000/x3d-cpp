@@ -249,6 +249,7 @@ floating-point value converted to an integer), which `undefined` leaves out.
 | Harness | Source | Input |
 | --- | --- | --- |
 | `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding; what was read is saved in all four and must read back |
+| `x3d_shader_fuzz` | `runtime/extract/tests/shader_fuzz.cpp` | GLSL of one shader stage or a program, through `ShaderTranslate.hpp` |
 | `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
 | `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH/splat importers |
 | `x3d_draco_fuzz` | `runtime/import/tests/draco_fuzz.cpp` | a Draco payload in a glTF envelope |

@@ -320,7 +320,7 @@ jobs:
       - name: Test (behavior suite under ASan + UBSan)
         run: ctest --preset san ${{ matrix.select }} --output-on-failure -j "$(nproc)"
 
-  # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, Script-driven
+  # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, scene GLSL, Script-driven
   # scene edits, binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
   # on PRs, merges and the daytime schedules, 10 min each in the nightly run,
   # with corpora kept between runs. Four harnesses run at a time. The nightly

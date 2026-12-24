@@ -1,0 +1,36 @@
+- id: SHADER-FIELD-RENDERED-TEXTURE
+  component: Shaders
+  nodes: [ComposedShader, ShaderProgram, RenderedTexture]
+  clause: "31.2.2.5; 18.4.7"
+  severity: minor
+  status: open
+  summary: "A RenderedTexture held only by an author field of a shader is never drawn, so the sampler reads white."
+  note: >-
+    Nodes in author fields are not visited by the scene walks that find RenderedTextures and
+    drive their updates. A RenderedTexture that the scene also holds elsewhere, given to the field with USE,
+    is drawn and sampled. A GeneratedCubeMapTexture in the same place is drawn.
+
+- id: SHADER-MATRIX-FIELD-ORDER
+  component: Shaders
+  nodes: [ComposedShader, ShaderProgram]
+  clause: "31.2.2.5; Annex I Table I.3"
+  severity: major
+  status: fixed
+  summary: "The OpenGL host transposed SFMatrix3f and SFMatrix4f shader fields, and the CPU host did not."
+  note: >-
+    Row n of the field's value is column n of the GLSL matrix in every host, which puts the
+    translation of an SFMatrix4f where GLSL expects it. Tests: author_shader_test.cpp (cpu_raster),
+    shader_uniform_data_test.cpp.
+
+- id: SHADER-TEXTURE-FIELD-ENCODING
+  component: Shaders
+  nodes: [ComposedShader, ShaderProgram, ImageTexture, PixelTexture]
+  clause: "31.2.2.5; 18.2.1"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "The clause does not say whether a texture given to a shader field is decoded from sRGB."
+  note: >-
+    It is sampled as stored in all four example renderers, as in OpenGL without an sRGB
+    format. Only the shader's author knows whether a texture holds colours or data. Test:
+    author_shader_test.cpp (cpu_raster).

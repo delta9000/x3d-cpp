@@ -28,9 +28,11 @@ const MAX_PROGRAMS: usize = 256;
 const GLYPH_UV: u32 = 17;
 const TEXCOORD3: u32 = 19;
 
-// Sources are untrusted, so a panic in the front end rejects the program.
+// Sources are untrusted. The front end recurses over them, so it gets a stack
+// that holds the nesting a translation allows, whichever thread the host ticks
+// on. A panic in it rejects the program.
 fn compile(text: &str, stage: naga::ShaderStage) -> Result<naga::Module> {
-    catch_unwind(|| {
+    let parse = || {
         let module = naga::front::glsl::Frontend::default()
             .parse(&stage.into(), text)
             .map_err(|e| anyhow!("{e}"))?;
@@ -39,8 +41,14 @@ fn compile(text: &str, stage: naga::ShaderStage) -> Result<naga::Module> {
             .validate(&module)
             .map_err(|e| anyhow!("{}", e.into_inner()))?;
         Ok(module)
+    };
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn_scoped(scope, parse)?
+            .join()
+            .unwrap_or_else(|_| Err(anyhow!("the GLSL front end failed")))
     })
-    .unwrap_or_else(|_| Err(anyhow!("the GLSL front end failed")))
 }
 
 thread_local! { static ERROR: RefCell<CString> = RefCell::default(); }
